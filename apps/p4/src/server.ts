@@ -90,7 +90,7 @@ import { ApplyRecords } from "./apply-records.ts";
 import { Applying } from "./applying.ts";
 import { BaseRecords, type Bases, INSTALLED_BASES } from "./base-code.ts";
 import { CurrentWorkers } from "./current-workers.ts";
-import { openDataDir, openPrivateStore, privateDirectory, takeStaged } from "./files.ts";
+import { openPiDirs, openPrivateStore, type PiDirs, privateDirectory, takeStaged } from "./files.ts";
 import { WEB_ENTRY } from "./install.ts";
 import { A_DAY, INSTALLABLE_CSP, INSTALLABLE_HEAD, installableFiles } from "./installable.ts";
 import { SignInLinks } from "./links.ts";
@@ -102,7 +102,8 @@ import { RouteRecovery } from "./route-recovery.ts";
 
 /** What the server's start takes. */
 export type ServerOptions = {
-	readonly dataDir: string;
+	/** The Pi's directories (`files.ts`): each opened private at the start; the server's own files in `data`. */
+	readonly dirs: PiDirs;
 	/** This device's home folder, where a new session works unless it names another: `os.homedir()` unless given. */
 	readonly home?: string;
 	/**
@@ -185,7 +186,8 @@ export const SERVER_MODULE = import.meta.filename;
 
 /** Starts the server: resolves once its plugins are loaded and it listens; a failure closes what it opened. */
 export async function startServer(options: ServerOptions, context: Context): Promise<RunningServer> {
-	const dataDir = await openDataDir(options.dataDir);
+	const dirs = await openPiDirs(options.dirs);
+	const dataDir = dirs.data;
 	const home = await homeFolder(options.home ?? homedir());
 	const answering: Answering = {
 		status: { kind: "starting" },
@@ -386,6 +388,8 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		let listening: ListenAddress | undefined;
 		const runtime: ServerRuntime = {
 			dataDir,
+			stateDir: dirs.state,
+			cacheDir: dirs.cache,
 			home,
 			machine: { user: userInfo().username, hostname: hostname() },
 			host,

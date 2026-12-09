@@ -21,7 +21,8 @@ npm ci --ignore-scripts && npm run hydrate:model-data && npm run build
 (cd packages/env && npm run build:daemon)     # cargo; or P4_PI_ENV_DAEMONS=<a released pi-env's bin/>
 ```
 
-Start a Pi of its own (`--pi dev`, data in `~/.pi/p4/dev`) from the checkout's source, under its supervisor:
+Start a Pi of its own (`--pi dev`, data in `~/.local/share/pi/dev`, config in `~/.config/pi/dev`) from the checkout's
+source, under its supervisor:
 
 ```sh
 alias p4dev='node --conditions=source --disable-warning=ExperimentalWarning ~/pi/apps/p4/src/bin.ts'
@@ -31,8 +32,8 @@ p4dev start --pi dev        # prints its port and an owner link; plain `p4dev --
 `start` runs the server in the background under p4's supervisor (`src/supervisor.ts`): the Restart button and the
 agent's restart need it. `p4dev server --pi dev` runs it in the foreground instead, where a restart only stops it.
 `p4dev --pi dev` again prints a fresh owner link; `p4dev status --pi dev` says what runs; the log is
-`~/.pi/p4/dev/logs/server.log`. Plugins of your own go in `~/.pi/p4/dev/plugins/` (the Pi's plugin root, one folder
-or repository each, [plugins.md](plugins.md) §1).
+`~/.local/state/pi/dev/logs/server.log`. Plugins of your own go in `~/.config/pi/dev/plugins/` (the Pi's plugin root,
+one folder or repository each, [plugins.md](plugins.md) §1).
 
 Open the owner link, then make the place the agent works in: in the coding app, **+ New** → **Project**, its Folder
 **This device** and `~/pi`. Its sessions work in the checkout with the coding tools (read, write, edit, bash), and
@@ -92,7 +93,7 @@ Commit small, by explicit paths (docs/process.md).
 
 Changing stored data bumps its version ([data.md](data.md)) here too: the dev Pi's data is the old store the next
 apply or restart opens, so it tries the migration on real rows. To start over with no data (its sessions go with it):
-`p4dev stop --pi dev && mv ~/.pi/p4/dev ~/.pi/p4/dev.old && p4dev start --pi dev`.
+`p4dev stop --pi dev && mv ~/.local/share/pi/dev ~/.local/share/pi/dev.old && p4dev start --pi dev`.
 
 ## Two ways to sit
 
@@ -119,7 +120,7 @@ The way out, from a terminal on the machine, or from a session in a stable Pi wo
 
 ```sh
 cd ~/pi
-tail -n 50 ~/.pi/p4/dev/logs/server.log      # the error, the supervisor's lines
+tail -n 50 ~/.local/state/pi/dev/logs/server.log   # the error, the supervisor's lines
 git status --short && git diff --stat        # which edit broke it
 # set the broken edit aside, kept (its files only), or undo the commit that broke it:
 git diff -- apps/p4/src/server.ts > /tmp/base-edit.patch && git restore -- apps/p4/src/server.ts

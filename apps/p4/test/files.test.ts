@@ -1,6 +1,8 @@
-// The base's files (`src/files.ts`): which Pi a command line names, the port a Pi takes at its first start, the
-// data directory and its stores made private (also when they existed looser), what is refused as a data directory (its
-// parent included), a config people edit, and data staged to replace a Pi's (taken at a start once complete). `HOME` is this file's own: the test runner gives every file a process.
+// The base's files (`src/files.ts`): which Pi a command line names and where it keeps its files by kind (the XDG base
+// directories, read from the environment except on macOS; `--dir` in one directory), the port a Pi takes at its first
+// start, its directories and stores made private (also when they existed looser), what is refused as a Pi's directory
+// (its parent included), a config people edit, and data staged to replace a Pi's (taken at a start once complete).
+// `HOME` and the `XDG_*` variables are this file's own: the test runner gives every file a process.
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
@@ -10,6 +12,7 @@ import {
 	mkdir,
 	mkdtemp,
 	open,
+	readdir,
 	readFile,
 	realpath,
 	rename,
@@ -23,28 +26,33 @@ import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import {
+	baseDirs,
 	completeStaged,
 	DEFAULT_PORT,
-	dataDirOf,
+	dirsOf,
 	existingDataDir,
 	isPiName,
 	keepPort,
 	keptPort,
 	openDataDir,
+	openPiDirs,
 	openPrivateStore,
 	pis,
 	readConfig,
 	stagedDir,
 	takeStaged,
 	writePrivate,
+	XDG_VARIABLES,
 } from "../src/files.ts";
 import { MAX_SOCKET_PATH_BYTES } from "../src/local-socket.ts";
+import { temporaryHome, withoutXdg, written } from "./support.ts";
 
 let home: string;
 
 before(async () => {
-	home = await realpath(await mkdtemp(join(tmpdir(), "p4-files-")));
+	home = await temporaryHome("p4-files-");
 	process.env.HOME = home;
+	withoutXdg(process.env);
 });
 
 after(async () => {
@@ -56,14 +64,126 @@ async function modeOf(path: string): Promise<number> {
 	return (await stat(path)).mode & 0o777;
 }
 
-describe("a Pi", () => {
-	it("is the default one in ~/.pi/p4/default, a named one beside it, or any directory", () => {
-		assert.equal(dataDirOf({}), join(home, ".pi", "p4", "default"));
-		assert.equal(dataDirOf({ pi: "work" }), join(home, ".pi", "p4", "work"));
-		assert.equal(dataDirOf({ dir: "/somewhere/else" }), "/somewhere/else");
-		assert.equal(dataDirOf({ dir: "relative" }), join(process.cwd(), "relative"));
+/** The XDG variables each set to a folder of their own under `root`. */
+function xdgUnder(root: string): NodeJS.ProcessEnv {
+	return Object.fromEntries(Object.values(XDG_VARIABLES).map((name) => [name, join(root, name.toLowerCase())]));
+}
+
+describe("a Pi's directories", () => {
+	it("are the default Pi's and a named one's under ~/.config, ~/.local/share, ~/.local/state and ~/.cache", () => {
+		const of = (name: string) => ({
+			config: join(home, ".config", "pi", name),
+			data: join(home, ".local", "share", "pi", name),
+			state: join(home, ".local", "state", "pi", name),
+			cache: join(home, ".cache", "pi", name),
+		});
+		assert.deepEqual(dirsOf({}), of("default"));
+		assert.deepEqual(dirsOf({ pi: "work" }), of("work"));
 	});
 
+	it("are one directory with --dir: its config, data and log there, its cache in cache/", () => {
+		const one = (dir: string) => ({ config: dir, data: dir, state: dir, cache: join(dir, "cache") });
+		assert.deepEqual(dirsOf({ dir: "/somewhere/else" }), one("/somewhere/else"));
+		assert.deepEqual(dirsOf({ dir: "relative" }), one(join(process.cwd(), "relative")));
+	});
+
+	it("follow the XDG variables on Linux, an absolute path only, and never on macOS", () => {
+		const set = xdgUnder("/x");
+		assert.deepEqual(baseDirs("linux", set, "/h"), {
+			config: "/x/xdg_config_home",
+			data: "/x/xdg_data_home",
+			state: "/x/xdg_state_home",
+			cache: "/x/xdg_cache_home",
+		});
+		const defaults = {
+			config: "/h/.config",
+			data: "/h/.local/share",
+			state: "/h/.local/state",
+			cache: "/h/.cache",
+		};
+		assert.deepEqual(baseDirs("linux", {}, "/h"), defaults);
+		const ignored = baseDirs("linux", { XDG_DATA_HOME: "relative", XDG_CONFIG_HOME: "" }, "/h");
+		assert.deepEqual(ignored, defaults, "a relative or empty XDG variable is ignored");
+		assert.deepEqual(baseDirs("darwin", set, "/h"), defaults, "macOS reads no XDG variable");
+	});
+
+	it("follow this process's environment where it reads it", () => {
+		const env = xdgUnder(home);
+		Object.assign(process.env, env);
+		try {
+			const bases = baseDirs(process.platform, env, home);
+			assert.deepEqual(dirsOf({}), {
+				config: join(bases.config, "pi", "default"),
+				data: join(bases.data, "pi", "default"),
+				state: join(bases.state, "pi", "default"),
+				cache: join(bases.cache, "pi", "default"),
+			});
+		} finally {
+			withoutXdg(process.env);
+		}
+	});
+
+	it("are made private at every open, each a real path, also when one existed looser", async () => {
+		const loose = dirsOf({ pi: "loose" });
+		await mkdir(loose.config, { recursive: true, mode: 0o755 });
+		await chmod(loose.config, 0o755);
+		const opened = await openPiDirs(loose);
+		assert.deepEqual(opened, loose);
+		for (const dir of Object.values(opened)) assert.equal(await modeOf(dir), 0o700, dir);
+	});
+
+	it("refuse a config directory or a plugin root others may write to, naming it", async () => {
+		const loose = dirsOf({ pi: "code" });
+		await mkdir(loose.config, { recursive: true });
+		await chmod(loose.config, 0o777);
+		await assert.rejects(
+			openPiDirs(loose),
+			new RegExp(`others may write to ${loose.config} \\(mode 777\\), which holds code p4 runs`),
+			"a config others may write to is refused",
+		);
+		assert.equal(await modeOf(loose.config), 0o777, "the refused config is left as it was");
+		await chmod(loose.config, 0o700);
+		await mkdir(join(loose.config, "plugins"), { mode: 0o777 });
+		await chmod(join(loose.config, "plugins"), 0o777);
+		await assert.rejects(
+			openPiDirs(loose),
+			/others may write to .*plugins \(mode 777\)/,
+			"a plugin root others may write to is refused",
+		);
+	});
+
+	it("make a cache others may write to again, empty", async () => {
+		const dirs = dirsOf({ pi: "cached" });
+		await written(join(dirs.cache, "node", "planted"), "planted");
+		await chmod(dirs.cache, 0o777);
+		const opened = await openPiDirs(dirs);
+		assert.deepEqual(await readdir(opened.cache), [], "a cache others may write to is made again, empty");
+		assert.equal(await modeOf(opened.cache), 0o700);
+	});
+
+	it("are each refused in a parent other users may change", async () => {
+		const parent = join(home, "shared-kinds");
+		await mkdir(parent);
+		await chmod(parent, 0o777);
+		const dirs = dirsOf({ pi: "checked" });
+		for (const kind of ["config", "state", "cache"] as const) {
+			await assert.rejects(
+				openPiDirs({ ...dirs, [kind]: join(parent, kind) }),
+				/which other users may change/,
+				`the ${kind} directory is checked as the data directory is`,
+			);
+		}
+	});
+
+	it("check only the data directory's path for its sockets", async () => {
+		const long = join(home, "l".repeat(MAX_SOCKET_PATH_BYTES));
+		const dirs = dirsOf({ pi: "long" });
+		await openPiDirs({ ...dirs, config: long, state: long, cache: long });
+		await assert.rejects(openPiDirs({ ...dirs, data: long }), /this system allows/);
+	});
+});
+
+describe("a Pi", () => {
 	it("is named by lower case letters, digits, - and _, at most 32, and never by a path", () => {
 		for (const name of ["a", "work", "pi-2", "my_pi", "0", "a".repeat(32)]) assert.ok(isPiName(name), name);
 		for (const name of ["", "A", "a b", "../x", "a/b", ".", "-a", "_a", "a".repeat(33), "ä"]) {
@@ -71,27 +191,28 @@ describe("a Pi", () => {
 		}
 	});
 
-	it("are listed by name: the directories of ~/.pi/p4 that can name one", async () => {
-		const root = join(home, ".pi", "p4");
-		for (const name of ["work", "b", "Not A Name"]) await mkdir(join(root, name), { recursive: true });
+	it("are listed by name: the directories of ~/.local/share/pi that can name one, with their directories", async () => {
+		const root = join(home, ".local", "share", "pi");
+		// The file vault's key folders live beside the data directories, named after them: never a Pi.
+		for (const name of ["work", "b", "Not A Name", ".b.secrets-key-0"]) {
+			await mkdir(join(root, name), { recursive: true });
+		}
 		await writeFile(join(root, "file"), "");
-		const names = (await pis()).map(({ name, dataDir }) => [name, dataDir]);
-		assert.deepEqual(
-			names.filter(([name]) => name !== "default"),
-			[
-				["b", join(root, "b")],
-				["work", join(root, "work")],
-			],
-		);
+		const listed = (await pis()).filter(({ name }) => name === "b" || name === "work" || !isPiName(name));
+		assert.deepEqual(listed, [
+			{ name: "b", dirs: dirsOf({ pi: "b" }) },
+			{ name: "work", dirs: dirsOf({ pi: "work" }) },
+		]);
 	});
 
 	it("takes 8799 at its first start when it is the default one, else a free one, then keeps its own", async () => {
-		const defaultDir = await openDataDir(dataDirOf({}));
-		const work = await openDataDir(dataDirOf({ pi: "work" }));
+		const defaultDirs = await openPiDirs(dirsOf({}));
+		const work = await openPiDirs(dirsOf({ pi: "work" }));
 		assert.equal(DEFAULT_PORT, 8799);
-		assert.deepEqual(await keptPort(defaultDir), { port: 8799, kept: false });
+		assert.deepEqual(await keptPort(defaultDirs), { port: 8799, kept: false });
 		assert.deepEqual(await keptPort(work), { port: 0, kept: false });
-		await keepPort(work, 41_000);
+		await keepPort(work.config, 41_000);
+		assert.deepEqual(JSON.parse(await readFile(join(work.config, "pi.json"), "utf8")), { port: 41_000 });
 		assert.deepEqual(await keptPort(work), { port: 41_000, kept: true });
 	});
 
@@ -102,23 +223,36 @@ describe("a Pi", () => {
 		await symlink(home, linked);
 		process.env.HOME = linked;
 		try {
-			const dataDir = await openDataDir(dataDirOf({}));
-			assert.equal(dataDir, join(home, ".pi", "p4", "default"));
-			assert.deepEqual(await keptPort(dataDir), { port: DEFAULT_PORT, kept: false });
+			const dirs = await openPiDirs(dirsOf({}));
+			assert.equal(dirs.data, join(home, ".local", "share", "pi", "default"));
+			assert.deepEqual(await keptPort(dirs), { port: DEFAULT_PORT, kept: false });
 		} finally {
 			process.env.HOME = home;
 		}
 	});
 
 	it("refuses a config whose port is no port number", async () => {
-		const dataDir = await openDataDir(join(home, "config"));
+		const configDir = join(home, "config");
+		await mkdir(configDir);
 		for (const port of ["0", "65536", "1.5", '"80"', "null"]) {
-			await writeFile(join(dataDir, "pi.json"), `{ "port": ${port} }`);
-			await assert.rejects(readConfig(dataDir), /"port" must be a port number/, port);
+			await writeFile(join(configDir, "pi.json"), `{ "port": ${port} }`);
+			await assert.rejects(readConfig(configDir), /"port" must be a port number/, port);
 		}
-		await writeFile(join(dataDir, "pi.json"), "{}");
-		assert.deepEqual(await readConfig(dataDir), {});
+		await writeFile(join(configDir, "pi.json"), "{}");
+		assert.deepEqual(await readConfig(configDir), {});
 	});
+
+	it(
+		"fails on a config it cannot read, rather than taking it for none",
+		{ skip: process.getuid?.() === 0 && "root reads any file" },
+		async () => {
+			const configDir = join(home, "unreadable");
+			await mkdir(configDir);
+			await writeFile(join(configDir, "pi.json"), "{}");
+			await chmod(join(configDir, "pi.json"), 0o000);
+			await assert.rejects(readConfig(configDir), /EACCES/, "an unreadable config is an error, not none");
+		},
+	);
 });
 
 describe("a data directory", () => {

@@ -19,16 +19,36 @@ p4 apply           build the plugins changed since the start or the last apply, 
 p4 list            the Pis on this machine and their state
 ```
 
-A Pi is its data directory: `~/.pi/p4/<name>` for `--pi <name>`. Without an option it is the default Pi, named
-`default` (`~/.pi/p4/default`), on port 8799. `--dir <path>` is a
-Pi in any directory whose path is short enough for its sockets (a socket path holds at most 108 bytes on Linux and
-Android, 103 on macOS; the longest is `<data directory>/supervisor.sock`, so a data directory's path has at most 92
-bytes, 87 on macOS), and whose parent is the owner's or root's and not writable by every user without the sticky bit;
-another is refused at the start (only that parent is checked, no ancestor above it: ERNDL-1059). Every Pi but the
-default takes a free port at its first start and keeps it (`pi.json`). `--port <n>` names the port for one start.
+`--pi <name>` names a Pi; without an option it is the default Pi, named `default`, on port 8799. A Pi keeps its files
+in the XDG base directories, by kind:
+
+| What | Where |
+| --- | --- |
+| config: `pi.json`, `plugins/` (what you write) | `~/.config/pi/<name>` |
+| data: its stores, sign-ins and sockets (the data directory) | `~/.local/share/pi/<name>` |
+| state: `logs/server.log` | `~/.local/state/pi/<name>` |
+| cache: Node's compile cache | `~/.cache/pi/<name>` |
+
+On Linux `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME` move them; on macOS they are not
+read (an app started from Finder does not see a shell's variables, and the command and the Mac app must find a Pi in
+one place). `--dir <path>` keeps all of a Pi in one directory (its log in `logs/`, its cache in `cache/`). An agent's
+tools on this device are told to leave the data and state directories alone; the config is not hidden, so an agent can
+work on your plugins (with `--dir` it is in the data directory, so hidden too).
+
+Every directory of a Pi is made private at each start and refused when its parent is not the owner's or root's, or
+writable by every user without the sticky bit (only that parent is checked, no ancestor above it: ERNDL-1059). A config
+directory or plugin root others may write to is refused: it holds code the server runs, so check what is in it, then
+`chmod go-w` it. The data directory's path must also be short enough for its sockets (a socket path holds at most 108
+bytes on Linux and Android, 103 on macOS; the longest is `<data directory>/supervisor.sock`, so a data directory's
+path has at most 92 bytes, 87 on macOS). Every Pi but the default takes a free port at its first start and keeps it
+(`pi.json`). `--port <n>` names the port for one start.
 
 A session that names no folder works in This device's home folder: the server user's home (`os.homedir()`, so `$HOME`
 on POSIX systems).
+
+Pis of the earlier layout (`~/.pi/p4/<name>`) move with `npm run migrate-xdg` in `apps/p4`, every Pi stopped: their
+files go to the directories above, each keeping its mode; sessions made in `~/p4-work` keep their folders there. The
+Mac app then signs in once more (it keeps its website data per data directory).
 
 The command talks to its Pi's server over a socket in the data directory (`server.sock`; the directory is private),
 not over HTTP, and sends no token: the trust boundary is the OS user. Every process of the owner's user may stop or
@@ -41,7 +61,7 @@ answer at all names none: its workers end once it is gone, unless they are stuck
 
 The background server runs under a supervisor that starts it again after a crash (a server whose store failed exits
 with an error for that), and at once when the server asks for a restart (the owner's Restart on the Plugins page);
-what it prints is in `<data directory>/logs/server.log`.
+what it prints is in `~/.local/state/pi/<name>/logs/server.log` (`<dir>/logs/server.log` with `--dir`).
 
 ## Session workers
 

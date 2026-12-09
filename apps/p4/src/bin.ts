@@ -1,11 +1,11 @@
 // The `p4` command (its usage below). It asks the server and its supervisor over their sockets in the data directory
 // (`local-socket.ts`): one that answers runs, and says what it is; one that holds its socket but does not answer is
-// hung, never taken for gone.
+// hung, never taken for gone. Where a Pi keeps its files: `files.ts`.
 
 // First: a Node too old for p4 ends here, before any other module runs.
 import "./minimum-node.ts";
 import { type ChildProcess, spawn } from "node:child_process";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
@@ -14,13 +14,15 @@ import type { ApplyAnswer } from "@earendil-works/p4/v1/server";
 import {
 	DEFAULT_PI,
 	DEFAULT_PORT,
-	dataDirOf,
+	dirsOf,
 	existingDataDir,
 	isPiName,
 	keepConfig,
 	keepPort,
 	keptPort,
-	openDataDir,
+	openPiDirs,
+	type PiChoice,
+	type PiDirs,
 	pis,
 	RESTART_EXIT,
 	readConfig,
@@ -41,7 +43,10 @@ import { type RunningServer, type ServerEnd, startServer } from "./server.ts";
 
 const USAGE = `Usage: p4 [command] [--pi <name> | --dir <path>] [--port <n>] [--wait <s>]
 
-A Pi is its data directory: ~/.pi/p4/<name> (--pi; without it the Pi named "default") or any directory (--dir).
+A Pi (--pi <name>; without it the Pi named "default") keeps its config (pi.json, plugins/) in ~/.config/pi/<name>,
+its data in ~/.local/share/pi/<name>, its log in ~/.local/state/pi/<name> and its cache in ~/.cache/pi/<name>; on
+Linux XDG_CONFIG_HOME, XDG_DATA_HOME, XDG_STATE_HOME and XDG_CACHE_HOME move them. --dir keeps all of a Pi in one
+directory.
 
 Commands:
   (none)     Start the Pi's server in the background unless it runs; print its port and, with a sign-in plugin, an
@@ -75,6 +80,13 @@ const APPLY_MS = 5 * 60_000;
 
 /** No holder of a socket (also for a data directory that does not exist). */
 const NONE = { kind: "none" } as const;
+
+/**
+ * The variable a background start hands its supervisor the Pi's opened directories in (JSON, `PiDirs`): each start of
+ * its server, also after a crash, opens the directories this command resolved, whatever a link or a variable says by
+ * then. The server reads and removes it, so its workers and their tools never see it.
+ */
+const PINNED_DIRS = "P4_PI_DIRS";
 
 /** The command line's flags. */
 type Flags = { readonly pi?: string; readonly dir?: string; readonly port?: string; readonly wait?: string };
@@ -119,18 +131,18 @@ async function run([command = "start", ...rest]: readonly string[], flags: Flags
 	// At least 1 s: a shorter wait would give a healthy server's first answer no time, and kill it unasked.
 	if (flags.wait !== undefined && !(stops && /^\d{1,4}(\.\d+)?$/.test(flags.wait) && Number(flags.wait) >= 1)) usage();
 	if (command === "list" && (flags.pi !== undefined || flags.dir !== undefined)) usage();
-	const dataDir = dataDirOf(flags);
+	const dirs = (command === "server" ? pinnedDirs() : undefined) ?? dirsOf(flags);
 	const port = flags.port === undefined ? undefined : Number(flags.port);
 	const waitMs = flags.wait === undefined ? STOP_MS : Number(flags.wait) * 1000;
 	try {
-		if (command === "server") await serve(dataDir, port);
-		else if (command === "start") await start(dataDir, port);
+		if (command === "server") await serve(dirs, port);
+		else if (command === "start") await start(flags, port);
 		else if (command === "restart") {
-			await stop(dataDir, waitMs);
-			await start(dataDir, port);
-		} else if (command === "stop") await stop(dataDir, waitMs);
-		else if (command === "status") await status(dataDir);
-		else if (command === "apply") await apply(dataDir);
+			await stop(dirs.data, waitMs);
+			await start(flags, port);
+		} else if (command === "stop") await stop(dirs.data, waitMs);
+		else if (command === "status") await status(dirs.data);
+		else if (command === "apply") await apply(dirs.data);
 		else if (command === "list") await list();
 		else usage();
 	} catch (error) {
@@ -139,12 +151,24 @@ async function run([command = "start", ...rest]: readonly string[], flags: Flags
 	}
 }
 
+/** The directories a supervisor pinned for its server (`PINNED_DIRS`), removed from the environment; none: `undefined`. */
+function pinnedDirs(): PiDirs | undefined {
+	const text = process.env[PINNED_DIRS];
+	delete process.env[PINNED_DIRS];
+	if (text === undefined) return undefined;
+	// A trust boundary: the environment (set by this command's background start).
+	const dirs = JSON.parse(text) as { readonly [kind in keyof PiDirs]?: unknown };
+	const kinds = ["config", "data", "state", "cache"] as const;
+	if (kinds.every((kind) => typeof dirs[kind] === "string" && isAbsolute(dirs[kind]))) return dirs as PiDirs;
+	throw new Error(`p4: ${PINNED_DIRS} names no directories of a Pi`);
+}
+
 /**
  * Runs the server in the foreground until a signal or the owner's stop closes it (exit 0), or its store fails (exit
  * 1: a supervisor starts it again).
  */
-async function serve(path: string, port: number | undefined): Promise<void> {
-	const dataDir = await openDataDir(path);
+async function serve(paths: PiDirs, port: number | undefined): Promise<void> {
+	const dirs = await openPiDirs(paths);
 	const started = Promise.withResolvers<RunningServer>();
 	const end = (code: number): void =>
 		void started.promise
@@ -157,17 +181,17 @@ async function serve(path: string, port: number | undefined): Promise<void> {
 				},
 			);
 	for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => end(0));
-	const kept = await keptPort(dataDir);
+	const kept = await keptPort(dirs);
 	// A supervisor runs its server with an IPC channel (it hears that the server listens): only then does a restart start
 	// it again.
 	const supervised = process.send !== undefined;
 	const server = await startServer(
 		{
-			dataDir,
+			dirs,
 			roots: [
 				// A release's own plugins change only by an upgrade, which restarts: installed; a checkout passes nothing.
 				INSTALLED ? { path: PLUGINS, required: true, installed: true } : { path: PLUGINS, required: true },
-				{ path: join(dataDir, "plugins"), required: false },
+				{ path: join(dirs.config, "plugins"), required: false },
 			],
 			// A checkout's bases are recorded for an apply's answer (this script is the server's own code); a release's not.
 			bases: INSTALLED ? { kind: "installed" } : { kind: "recorded", bootstrap: import.meta.filename },
@@ -182,10 +206,10 @@ async function serve(path: string, port: number | undefined): Promise<void> {
 	);
 	started.resolve(server);
 	// A start with `--port` keeps no port, but the Pi is there from its first start on (`p4 list`).
-	if (port === undefined && !kept.kept) await keepPort(dataDir, server.port);
-	else await keepConfig(dataDir);
+	if (port === undefined && !kept.kept) await keepPort(dirs.config, server.port);
+	else await keepConfig(dirs.config);
 	// A supervisor hears that the server listens; its log gets no owner link (`p4` prints a fresh one).
-	const link = supervised ? "" : await opening(dataDir);
+	const link = supervised ? "" : await opening(dirs.data);
 	console.log(`p4 on ${server.dataDir}, port ${server.port}${link}`);
 	process.send?.("listening");
 }
@@ -205,38 +229,45 @@ function exitCodeOf(end: ServerEnd): number {
 	}
 }
 
-/** Starts the server in the background under its supervisor unless it runs, and prints its port and an owner link. */
-async function start(path: string, port: number | undefined): Promise<void> {
-	const dataDir = await openDataDir(path);
+/**
+ * Starts the server of the Pi `choice` names in the background under its supervisor unless it runs, and prints its
+ * port and an owner link.
+ */
+async function start(choice: PiChoice, port: number | undefined): Promise<void> {
+	const dirs = await openPiDirs(dirsOf(choice));
+	const dataDir = dirs.data;
 	let supervisor: ChildProcess | undefined;
 	const server = await serverOn(dataDir);
 	if (server.kind === "silent") throw new Error(`p4: the server on ${dataDir} does not answer`);
 	if (server.kind === "none" && (await supervisorOn(dataDir)).kind === "none") {
-		const command = [...COMMAND, "server", "--dir", dataDir, ...(port === undefined ? [] : ["--port", String(port)])];
-		supervisor = spawn(process.execPath, [...SUPERVISOR, dataDir, ...command], {
+		const command = [...COMMAND, "server", ...(port === undefined ? [] : ["--port", String(port)])];
+		supervisor = spawn(process.execPath, [...SUPERVISOR, dataDir, dirs.state, ...command], {
+			env: { ...process.env, [PINNED_DIRS]: JSON.stringify(dirs) },
 			detached: true,
 			stdio: "ignore",
 			windowsHide: true,
 		});
 		supervisor.unref();
 	}
-	const running = await untilRunning(dataDir, supervisor);
+	const running = await untilRunning(dirs, supervisor);
 	console.log(`p4 on ${dataDir}, port ${running.port}${await opening(dataDir)}`);
 }
 
 /**
- * The server on `dataDir` once it runs. Fails at once when nothing holds the data directory's sockets while no
- * supervisor of this command's can still take them: none was spawned, or it exited (a busy port, another server). A
- * supervisor of another `p4` started at the same moment may hold them instead of ours: that one is waited for. Else
- * fails after 30 s. The error says which: the early end names the exit, the late one the time waited.
+ * The server of the Pi with the directories `dirs` once it runs. Fails at once when nothing holds the data directory's
+ * sockets while no supervisor of this command's can still take them: none was spawned, or it exited (a busy port,
+ * another server). A supervisor of another `p4` started at the same moment may hold them instead of ours: that one is
+ * waited for. Else fails after 30 s. The error says which: the early end names the exit, the late one the time waited;
+ * both name the log.
  */
-async function untilRunning(dataDir: string, spawned: ChildProcess | undefined): Promise<Running> {
+async function untilRunning(dirs: PiDirs, spawned: ChildProcess | undefined): Promise<Running> {
 	let exited = spawned === undefined;
 	spawned?.once("exit", () => {
 		exited = true;
 	});
 	const deadline = Date.now() + START_MS;
-	const log = join(dataDir, "logs", "server.log");
+	const dataDir = dirs.data;
+	const log = join(dirs.state, "logs", "server.log");
 	for (;;) {
 		const server = await serverOn(dataDir);
 		if (server.kind === "running") return server;
@@ -369,11 +400,11 @@ async function apply(path: string): Promise<void> {
 	console.log("applied");
 }
 
-/** Lists the Pis of `~/.pi/p4/` that started once, each with its state, port and data directory. */
+/** Lists the Pis of this machine (`pis`) that started once, each with its state, port and data directory. */
 async function list(): Promise<void> {
 	const rows: string[][] = [];
 	for (const pi of await pis()) {
-		const row = await rowOf(pi.name, pi.dataDir).catch((error: unknown) => [
+		const row = await rowOf(pi.name, pi.dirs).catch((error: unknown) => [
 			pi.name,
 			"unknown",
 			"-",
@@ -389,14 +420,17 @@ async function list(): Promise<void> {
 }
 
 /** The Pi `name`'s row of `p4 list`: name, state, port, data directory; `undefined` before its first start. */
-async function rowOf(name: string, path: string): Promise<string[] | undefined> {
-	const dataDir = await existingDataDir(path);
-	// A Pi is there once it started: it has its config then.
-	const config = dataDir === undefined ? undefined : await readConfig(dataDir);
-	if (dataDir === undefined || config === undefined) return undefined;
+async function rowOf(name: string, dirs: PiDirs): Promise<string[] | undefined> {
+	const dataDir = await existingDataDir(dirs.data);
+	if (dataDir === undefined) return undefined;
 	const server = await serverOn(dataDir);
-	const port = server.kind === "running" ? server.port : config.port;
-	return [name, await stateOf(dataDir, server), String(port ?? "-"), dataDir];
+	const state = await stateOf(dataDir, server);
+	// A Pi is there once it started (it has its config then), and while anything holds its sockets: its config may be
+	// another shell's (another `XDG_CONFIG_HOME`).
+	const config = await readConfig(dirs.config);
+	if (config === undefined && state === "stopped") return undefined;
+	const port = server.kind === "running" ? server.port : config?.port;
+	return [name, state, String(port ?? "-"), dataDir];
 }
 
 /**
