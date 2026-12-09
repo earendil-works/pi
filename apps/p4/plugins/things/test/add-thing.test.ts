@@ -285,7 +285,7 @@ describe("+ New", { skip: BROWSER_SKIP }, () => {
 			const typed = await browser.evaluate<number>(`document.querySelector("[data-things-make-name]").value.length`);
 			await browser.type("[data-things-make-name]", "n".repeat(201));
 			await browser.click("[data-things-make-go]");
-			await w.shows(`[data-things-make-step="${NOTES}"] [data-things-error]`);
+			await w.shows(`[data-things-make-step="${NOTES}"] [data-error-line]`);
 			assert.equal(
 				await browser.evaluate(`document.querySelector("[data-things-make-name]").value.length`),
 				typed + 201,
@@ -324,7 +324,7 @@ describe("+ New", { skip: BROWSER_SKIP }, () => {
 			);
 			await browser.wait(`document.querySelector("[data-things-add-thing] [data-things-make-go]") !== null`);
 			await browser.click("[data-things-add-thing] [data-things-make-go]");
-			await w.shows(`[data-things-make-step="${DEFAULTS}"] [data-things-error]`);
+			await w.shows(`[data-things-make-step="${DEFAULTS}"] [data-error-line]`);
 			assert.deepEqual(browser.errors, []);
 		} finally {
 			await w.close();

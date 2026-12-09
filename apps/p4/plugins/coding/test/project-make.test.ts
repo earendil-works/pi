@@ -76,7 +76,7 @@ describe("a project's machine", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(`document.querySelector("${MAKE}:not([disabled])") !== null`);
 			await browser.click(MAKE);
 			// The make's end: its refusal in the sheet, or (wrongly) the project made and opened.
-			const refusal = `document.querySelector("[data-things-add-thing] [data-things-error]")`;
+			const refusal = `document.querySelector("[data-things-add-thing] [data-error-line]")`;
 			await browser.wait(`${refusal} !== null || document.querySelector("[data-coding-project]") !== null`);
 			const made = await w.store(async (store, ctx) =>
 				(await store.workspaces.children.page({ parent: w.pi }, 20, ctx)).items.filter(
@@ -146,9 +146,9 @@ describe("a project's model", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(`document.querySelector("${MAKE}:not([disabled])") !== null`);
 				await browser.click(MAKE);
 				await browser.wait(
-					`document.querySelector("[data-added]").textContent !== "" || document.querySelector("[data-things-error]") !== null`,
+					`document.querySelector("[data-added]").textContent !== "" || document.querySelector("[data-error-line]") !== null`,
 				);
-				assert.ok(await w.gone("[data-things-error]"), "made with the model shown (none), not refused for another");
+				assert.ok(await w.gone("[data-error-line]"), "made with the model shown (none), not refused for another");
 			} finally {
 				await w.close();
 			}

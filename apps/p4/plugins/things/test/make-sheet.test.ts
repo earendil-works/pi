@@ -159,7 +159,7 @@ describe("an override kind's offer", { skip: BROWSER_SKIP }, () => {
 				// Another page makes Team's Defaults first: no override kind is left in `makes`.
 				await makeDefaults(w, "competing");
 				await browser.click("[data-things-add-thing] [data-things-make-go]");
-				await w.shows(`[data-things-make-step="${SessionDefaultsKind.name}"] [data-things-error]`);
+				await w.shows(`[data-things-make-step="${SessionDefaultsKind.name}"] [data-error-line]`);
 				assert.equal(await browser.evaluate(`document.querySelector("[data-things-make-name]").value`), draft);
 				assert.deepEqual(browser.errors, []);
 			} finally {
@@ -223,7 +223,7 @@ describe("an override kind's offer", { skip: BROWSER_SKIP }, () => {
 				assert.equal(await browser.evaluate(`document.querySelector("[data-things-make-name]").value`), draft);
 				await releaseFrames(w.page);
 				await browser.click("[data-things-add-thing] [data-things-make-go]");
-				await w.shows(`[data-things-make-step="${SessionDefaultsKind.name}"] [data-things-error]`);
+				await w.shows(`[data-things-make-step="${SessionDefaultsKind.name}"] [data-error-line]`);
 				assert.deepEqual(browser.errors, []);
 			} finally {
 				await w.close();

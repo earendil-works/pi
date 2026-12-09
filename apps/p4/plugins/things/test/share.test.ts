@@ -163,7 +163,7 @@ for (const [form, viewport] of [
 				);
 				await w.page.browser.settled("[data-sheet-frame]");
 				await press(w, "[data-things-add-go]");
-				await w.shows("[data-things-add-people-sheet] [data-things-error]");
+				await w.shows("[data-things-add-people-sheet] [data-error-line]");
 				assert.ok(await fits(w), "the sheet over Share fits the viewport");
 				assert.equal(await rows(w, person(kim)), "");
 				assert.deepEqual(w.page.browser.errors, []);

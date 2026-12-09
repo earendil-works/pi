@@ -100,9 +100,9 @@ describe("the session's make form", { skip: BROWSER_SKIP }, () => {
 				await w.shows("[data-things-make-go]:not([disabled])");
 				await browser.click("[data-things-make-go]");
 				await browser.wait(
-					`document.querySelector("[data-added]").textContent !== "" || document.querySelector("[data-things-error]") !== null`,
+					`document.querySelector("[data-added]").textContent !== "" || document.querySelector("[data-error-line]") !== null`,
 				);
-				assert.ok(await w.gone("[data-things-error]"), "made with the model shown (none), not refused for another");
+				assert.ok(await w.gone("[data-error-line]"), "made with the model shown (none), not refused for another");
 				const made = await browser.text("[data-added]");
 				const [line] = await w.store(
 					async (store, ctx) =>

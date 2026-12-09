@@ -101,7 +101,7 @@ describe("the folder option", { skip: BROWSER_SKIP }, () => {
 			// The machine hidden at C after the offer (no Use there): the step's move of the folder is refused there.
 			await w.hide({ kind: "thing", thing: machine }, c);
 			await w.page.browser.click("[data-things-move-confirm]");
-			await w.shows("[data-things-error]");
+			await w.shows("[data-error-line]");
 			const parent = await w.store(
 				async (store, ctx) => (await store.workspaces.one.page({ workspace: session }, 1, ctx)).items[0]?.parent,
 			);

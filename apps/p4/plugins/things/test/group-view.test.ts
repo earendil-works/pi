@@ -214,7 +214,7 @@ describe("the Add member sheet", { skip: BROWSER_SKIP }, () => {
 			await gatedFrames(w.page);
 			await w.role({ kind: "person", person: ids.person(kim) }, undefined, { workspace: w.team });
 			await releaseFrames(w.page);
-			await w.shows("[data-things-add-member-sheet] [data-things-error]");
+			await w.shows("[data-things-add-member-sheet] [data-error-line]");
 			await browser.wait(`document.querySelector('[data-things-pick="person/${tom}"]')?.disabled === false`);
 			await browser.click(`[data-things-pick="person/${tom}"]`);
 			await w.shows(`[data-things-member="${tom}"]`);
