@@ -1,7 +1,7 @@
 // The cards of the control plugin's agent tools (target §6, "The control plugin's tools"; target §18, "Tool cards"):
 // both `standalone`, as an apply or a restart is something people should see without opening the script that made it,
 // so a script's call is a row of its own after it. What a call says is its words ("Applied plugin changes", "Apply
-// failed", "Restart refused") and its lines: its output while its script runs, its error once it settled (a settled
+// failed", "Restart failed") and its lines: its output while its script runs, its error once it settled (a settled
 // script keeps only its calls' errors).
 
 import { Text } from "@earendil-works/elanor-react";
@@ -18,7 +18,7 @@ export const APPLY_CARD: ToolCard = {
 	standalone: true,
 };
 
-/** The restart's card: restarting, restarted, or refused with why. */
+/** The restart's card: restarting, restarted, or failed (refused, cut off, not restarted). */
 export const RESTART_CARD: ToolCard = {
 	describe: (call) => ({ label: { kind: "tool", verb: restartWords(call) } }),
 	running: () => ({ kind: "tool", verb: messages.message("cardRestarting") }),
@@ -32,7 +32,7 @@ function applyWords(call: CardCall): MessageData {
 	return messages.message(failed(call) ? "cardApplyFailed" : call.status === "done" ? "cardApplied" : "cardApplying");
 }
 
-/** A restart's words: restarting, restarted, or refused. */
+/** A restart's words: restarting, restarted, or failed. */
 function restartWords(call: CardCall): MessageData {
 	return messages.message(
 		failed(call) ? "cardRestartFailed" : call.status === "done" ? "cardRestarted" : "cardRestarting",

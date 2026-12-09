@@ -82,7 +82,7 @@ removals).
 | `person`, `workspace`, `thingIn`, `tick`, `holding`, `granted`, `holders`, `count`, `reload`, `giving` | `plugins/things/test/kind-server.ts` | a kind's setup, each with its doc comment |
 | `runTool`, `toolNames`, `refused(promise, code?, key?)` | `kind-server.ts` | a part's tools; a refusal's code and message key |
 | `recorded`, `first`, `pages`, `assertPlans` | `plugins/things/test/plans.ts` | query plans |
-| `testModelProvider`, `TEST_MODEL_PROVIDER`, `fauxCall` | `/v1/testing` | a faux model provider, its script's answers texts or tool calls ([recipes.md](recipes.md)) |
+| `testModelProvider`, `TEST_MODEL_PROVIDER`, `callAnswer` | `/v1/testing` | a faux model provider, its script's answers texts or tool calls ([recipes.md](recipes.md)) |
 | `testHarness(server, { plugins }, ctx)`: `held`, `respond`, `harness`, `ask`, `results`, `sections`, `reload`, `restart`, `close` | `/v1/testing` | a part with an agent on a faux model (below, "The part with an agent"; `test/test-harness.test.ts`) |
 | `storeWrites`, `onEveryPage`, frame recorder | `plugins/things/test/page-world.ts` | real data for page tests; the role-by-look matrix; what the page sends |
 | `paging(who, fn, { viewport, chrome, plugins })`, `recordHistory`, `historyMoves`, `at(page, path)` | `plugins/things/test/test-app-page.ts` | a page on the test app's tree (`chrome: true`: the real chrome); history calls; wait for an address |

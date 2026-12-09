@@ -57,10 +57,13 @@ Commit small, by explicit paths (docs/process.md).
      `reloaded`, `stopped` or `failed: <plugins>` with the failure's `file:line:column: text` under it, and
      `restart needed: <files>` for base files;
    - the owner's **Apply** on the Plugins page (the chip opens it);
-   - the agent's tool `pi__control__plugins__apply({})`, behind code mode, answering `{ plugins, record }`: the
-     plugins it changed and the same record (an error result, the record still its value, when something failed); for
-     a session whose agents hold Work on This device, the power `p4 apply` has from a shell there. The apply reloads
-     the agent's own worker too; its call goes on.
+   - the agent's tool `pi__control__plugins__apply({})`, behind code mode, answering `{ kind: "applied", plugins,
+     record }`: the plugins it changed and the same record, its text `p4 apply`'s lines (an error result, the record
+     still its value, when something failed); for a session whose agents hold Work on This device, the power `p4
+     apply` has from a shell there. The apply reloads the agent's own worker too; its call goes on. One limit: an
+     apply that reloads the control plugin's own server code (`plugins/control/*.ts`) can lose its answer when its
+     rollout outlasts the old object's drain (5 s); the tool then answers `{ kind: "replaced" }`, no failure, and the
+     apply goes on to its end: its record is on the Plugins page, and another apply shows what is still changed.
 
    The server, every running worker and the pages reload the changed plugins; running calls finish on the old code;
    tables stay. A plugin whose new code fails keeps its old code: the failure shows on the Plugins page and in the
@@ -74,8 +77,9 @@ Commit small, by explicit paths (docs/process.md).
    - the owner's **Restart** on the Plugins page (shown only on a supervised server), or
    - the agent's tool `pi__control__plugins__restart({})` (Work on This device, as the apply), refused on a server no
      supervisor runs. Its call answers after the restart: once the server took it, the call waits for its worker's
-     end (the server's close stops it), runs again on the next worker, sees a newer server and answers `{ restarted:
-     true }` without asking again; the run goes on from there.
+     end (the server's close stops it; at most 2 minutes, else it fails saying the server did not restart), runs again
+     on the next worker, sees a newer server and answers `{ restarted: true }` without asking again; the run goes on
+     from there.
 
    The server closes and its supervisor starts it again at once on the new base; open pages come back on it (a page
    whose base changed reloads); the session's worker comes back and the agent's run goes on through Durable (a read

@@ -6,8 +6,12 @@
 // supervised server once its answer is on its way; a server no supervisor starts again refuses it (it would only
 // stop). Version 1 is served too: a page from before a restart has no Restart, and binds until it reloads.
 
-import { ChordError, ControlPlugins, constant, type FacetHost, type P4Principal } from "@earendil-works/p4/v1";
+import { ControlPlugins, constant, type FacetHost, type P4Principal } from "@earendil-works/p4/v1";
 import { admitOwner, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { restartSupervised } from "./restart.ts";
+
+/** What a restart on a server no supervisor runs says. */
+const NO_SUPERVISOR = "control: no supervisor would start the server again";
 
 /** Serves `pi.control.plugins` on `host`. */
 export function servePluginsObject(host: FacetHost<P4Principal>): void {
@@ -26,16 +30,7 @@ export function servePluginsObject(host: FacetHost<P4Principal>): void {
 				lastApply: self.follow((observer, ctx) => view().lastApply(observer, ctx)),
 				supervised: constant(runtime.value.supervised),
 				apply: async (_args, ctx) => ({ seq: (await runtime.value.apply(ctx)).record.seq }),
-				restart: async () => {
-					if (!runtime.value.supervised)
-						throw new ChordError({
-							code: "unavailable",
-							message: "control: no supervisor would start the server again",
-						});
-					// After this turn: the answer goes out before the close ends the caller's link.
-					setImmediate(() => runtime.value.restart());
-					return {};
-				},
+				restart: async () => restartSupervised(runtime.value, NO_SUPERVISOR),
 			};
 		},
 		// Version 1 has the same members but `supervised` and `restart`.

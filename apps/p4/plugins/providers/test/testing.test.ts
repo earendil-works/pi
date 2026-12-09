@@ -1,12 +1,13 @@
 // `/v1/testing`'s `testModelProvider` with the test kind's plugin (`TEST_MODEL_PROVIDER`): made by a person
 // without a sign-in, it reaches a session's agent like any model provider (`SessionModels` lists it with its two faux
 // models, `definition` defines them through its kind's `ModelDefinitions` entry), and a request on its request code
-// answers the script in turn, its auth from the thing's `authorize`.
+// answers the script in turn, its auth from the thing's `authorize`: a plain text as a text (one starting `call ` too),
+// an answer `callAnswer` made as a tool call.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { type Api, BACKGROUND_CONTEXT as context, type Model, until, withCancel } from "@earendil-works/p4/v1";
-import { ids, testModelProvider } from "@earendil-works/p4/v1/testing";
+import { callAnswer, ids, testModelProvider } from "@earendil-works/p4/v1/testing";
 import { createModels, type InterfaceHeld, type SessionObjects, withChordHost } from "@earendil-works/p4/v1/worker";
 import { FauxModelProvider } from "../../../src/api/v1/faux-model-provider/contract.ts";
 import fauxServer from "../../../src/api/v1/faux-model-provider/server.ts";
@@ -29,7 +30,11 @@ describe("testModelProvider", () => {
 	it("gives a session's agent two faux models answering the script, without a sign-in", async () => {
 		const ann = await s.person("Ann");
 		const session = await s.workspace("s1");
-		const thing = await testModelProvider(s, { workspace: session, by: ann, script: ["one", "two"] }, context);
+		const thing = await testModelProvider(
+			s,
+			{ workspace: session, by: ann, script: ["call me tomorrow", callAnswer("probe", { at: 1 })] },
+			context,
+		);
 		await s.host.root(
 			async (ctx) => {
 				const list = await ctx.get(SessionModels, { session });
@@ -70,7 +75,19 @@ describe("testModelProvider", () => {
 				const first = await models.completeSimple(model, {
 					messages: [{ role: "user", content: "hi", timestamp: 0 }],
 				});
-				assert.deepEqual(first.content, [{ type: "text", text: "one" }]);
+				assert.deepEqual(first.content, [{ type: "text", text: "call me tomorrow" }], "a plain text stays a text");
+				const second = await models.completeSimple(model, {
+					messages: [
+						{ role: "user", content: "hi", timestamp: 0 },
+						first,
+						{ role: "user", content: "and?", timestamp: 0 },
+					],
+				});
+				assert.deepEqual(
+					second.content.map((part) => (part.type === "toolCall" ? [part.name, part.arguments] : part.type)),
+					[["probe", { at: 1 }]],
+					"a callAnswer is a tool call",
+				);
 				cancel();
 			},
 			context,

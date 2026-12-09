@@ -10,17 +10,18 @@ const C = "plugins/control";
 /** The mutations, one per rule the design names. */
 const MUTATIONS: readonly Mutation[] = [
 	{
-		rule: "restart() is refused where no supervisor would start the server again",
-		file: `${C}/plugins-object.ts`,
-		find: "if (!runtime.value.supervised)",
-		replace: "if (false)",
-		tests: [`${C}/test/plugins-object.test.ts`],
-		fails: "a restart refused without a supervisor",
+		rule: "a restart is refused where no supervisor would start the server again (the owner's and the agents')",
+		file: `${C}/restart.ts`,
+		find: "if (!runtime.supervised) throw",
+		replace: "if (false) throw",
+		// The agents' case unrefused waits for an end that never comes on the test server: the case times out rather
+		// than failing its own assertion; the owner's fails its own.
+		tests: [`${C}/test/plugins-object.test.ts`, `${C}/test/agent-tools.test.ts`],
 	},
 	{
-		rule: "restart() restarts a supervised server",
-		file: `${C}/plugins-object.ts`,
-		find: "setImmediate(() => runtime.value.restart());",
+		rule: "a restart restarts a supervised server",
+		file: `${C}/restart.ts`,
+		find: "setImmediate(() => runtime.restart());",
 		replace: "",
 		tests: [`${C}/test/plugins-object.test.ts`],
 	},
@@ -41,24 +42,31 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the agents apply and restart only while they hold Work on This device",
 		file: `${C}/agent-plugins.ts`,
-		find: "if (answer === undefined || !machineAvailable(agents, answer))",
+		find: "if (!machineAvailable(agents, answer))",
 		replace: "if (false)",
 		tests: [`${C}/test/agent-tools.test.ts`],
 		fails: "no Work on This device: refused, saying so",
 	},
 	{
-		rule: "the agents' restart is refused where no supervisor would start the server again",
-		file: `${C}/agent-plugins.ts`,
-		find: "if (!runtime.value.supervised)",
-		replace: "if (false)",
-		// Unrefused, the test server's restart stops nothing, so the call waits for an end that never comes: the case
-		// times out rather than failing its own assertion.
+		rule: "an apply that failed somewhere is the agents' error result",
+		file: `${C}/worker.ts`,
+		find: "isError: failedApply(applied),",
+		replace: "isError: false,",
 		tests: [`${C}/test/agent-tools.test.ts`],
+		fails: "a failed apply is an error result, its record still the value",
+	},
+	{
+		rule: "an apply that replaced the control plugin's object says its answer was lost, as no failure",
+		file: `${C}/worker.ts`,
+		find: 'if (isChordError(error, "released")) return undefined;',
+		replace: "",
+		tests: [`${C}/test/agent-apply-replaced.test.ts`],
+		fails: "the answer lost, said as such",
 	},
 	{
 		rule: "the agents' restart answers only after the restart, on the next worker (in a browser)",
 		file: `${C}/worker.ts`,
-		find: "await awaitWithContext(waited.promise, context);",
+		find: "await sleep(RESTART_WAIT_MS, context);",
 		replace: "",
 		tests: [`${C}/test/agent-e2e.test.ts`],
 	},
@@ -68,6 +76,14 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "if ((await api.memo(RESTART_FROM, now, context)) !== now) return true;",
 		replace: "",
 		tests: [`${C}/test/agent-e2e.test.ts`],
+	},
+	{
+		rule: "a test model provider's plain text answer stays a text, also one starting `call `",
+		file: "src/api/v1/faux-model-provider/contract.ts",
+		find: 'export const CALL_PREFIX = "\\u0001call ";',
+		replace: 'export const CALL_PREFIX = "call ";',
+		tests: ["plugins/providers/test/testing.test.ts"],
+		fails: "a plain text stays a text",
 	},
 ];
 

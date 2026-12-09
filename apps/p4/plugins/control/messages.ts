@@ -13,7 +13,7 @@ export const messages = controlPlugin.messages({
 			count === 1 ? "Applied plugin changes" : `Applied plugin changes ${count} times`,
 		cardRestarting: "Restarting the server",
 		cardRestarted: "Restarted the server",
-		cardRestartFailed: "Restart refused",
+		cardRestartFailed: "Restart failed",
 		cardRestarts: (count: number) => (count === 1 ? "Restarted the server" : `Restarted the server ${count} times`),
 	},
 });

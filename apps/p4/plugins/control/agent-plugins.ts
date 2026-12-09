@@ -7,7 +7,6 @@
 
 import {
 	allow,
-	ChordError,
 	type Ctx,
 	constant,
 	deny,
@@ -15,7 +14,6 @@ import {
 	type FacetHost,
 	forbidden,
 	type P4Principal,
-	sessionWorkspace,
 	ThisDevice,
 } from "@earendil-works/p4/v1";
 import {
@@ -28,9 +26,10 @@ import {
 } from "@earendil-works/p4/v1/server";
 import { AgentPlugins } from "./agent-contract.ts";
 import { messages } from "./messages.ts";
+import { restartSupervised } from "./restart.ts";
 
 /** When this server process started: one value for its life, also across a reload of the control plugin. */
-const STARTED = epochOf(Math.round(performance.timeOrigin));
+const STARTED = epochOf(performance.timeOrigin);
 
 /** What a session's agents without Work on This device read. */
 const NO_WORK =
@@ -52,12 +51,10 @@ export function serveAgentPlugins(host: FacetHost<P4Principal>): void {
 			const mayControl = async (ctx: Ctx<P4Principal>) => {
 				const device = (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value;
 				const agents = { kind: "agent", session } as const;
+				// A session's id is its workspace's.
 				const answer =
-					device === ""
-						? undefined
-						: await machineAnswer(await ctx.get(Things, {}), sessionWorkspace(session), device, agents, ctx);
-				if (answer === undefined || !machineAvailable(agents, answer))
-					throw forbidden(NO_WORK, { message: messages.message("noWork") });
+					device === "" ? undefined : await machineAnswer(await ctx.get(Things, {}), session, device, agents, ctx);
+				if (!machineAvailable(agents, answer)) throw forbidden(NO_WORK, { message: messages.message("noWork") });
 			};
 			return {
 				started: constant(STARTED),
@@ -68,14 +65,7 @@ export function serveAgentPlugins(host: FacetHost<P4Principal>): void {
 				},
 				restart: async (_args, ctx) => {
 					await mayControl(ctx);
-					if (!runtime.value.supervised)
-						throw new ChordError({
-							code: "unavailable",
-							message: NO_SUPERVISOR,
-						});
-					// After this turn: the answer goes out before the close ends the worker's link.
-					setImmediate(() => runtime.value.restart());
-					return {};
+					return restartSupervised(runtime.value, NO_SUPERVISOR);
 				},
 			};
 		},

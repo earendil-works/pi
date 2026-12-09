@@ -31,7 +31,7 @@ export default defineFacet((host) => {
 		const runtime = self.registry(ServerRuntime);
 		self.contribute(ServerCommands, {
 			name: "apply",
-			run: async (ctx) => applyAnswer((await runtime.value.apply(ctx)).record),
+			run: async (ctx) => applyAnswer((await runtime.value.apply(ctx)).record, "p4 restart"),
 		});
 	});
 	servePluginsObject(host);

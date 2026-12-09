@@ -46,7 +46,7 @@ describe("the apply's answer", () => {
 				},
 			],
 		});
-		assert.deepEqual(applyAnswer(record), {
+		assert.deepEqual(applyAnswer(record, "p4 restart"), {
 			...record,
 			lines: [
 				"server  server  reloaded",
@@ -62,7 +62,10 @@ describe("the apply's answer", () => {
 	});
 
 	it("names the step that stopped the apply, with its error's lines", () => {
-		const answer = applyAnswer(recordWith({ stopped: { step: "web", lines: ["aborted", "the page build waited"] } }));
+		const answer = applyAnswer(
+			recordWith({ stopped: { step: "web", lines: ["aborted", "the page build waited"] } }),
+			"p4 restart",
+		);
 		assert.deepEqual(answer.stopped, { step: "web", lines: ["aborted", "the page build waited"] });
 		assert.deepEqual(answer.lines, ["stopped at its web step", "    aborted", "    the page build waited"]);
 	});
@@ -73,10 +76,18 @@ describe("the apply's answer", () => {
 				restartNeeded: ["/p4/src/api/v1/index.ts", "/p4/src/api/v1/worker.ts"],
 				comparison: { kind: "not_compared", failed: [{ base: "server", error: "Error: a syntax error" }] },
 			}),
+			"p4 restart",
 		);
 		assert.deepEqual(answer.lines, [
 			"restart needed: /p4/src/api/v1/index.ts, /p4/src/api/v1/worker.ts (p4 restart applies it)",
 			"base not compared: server: Error: a syntax error",
 		]);
+		// The agents' apply tool names its restart tool instead.
+		assert.ok(
+			applyAnswer(
+				recordWith({ restartNeeded: ["/p4/src/server.ts"] }),
+				"pi__control__plugins__restart",
+			).lines.includes("restart needed: /p4/src/server.ts (pi__control__plugins__restart applies it)"),
+		);
 	});
 });

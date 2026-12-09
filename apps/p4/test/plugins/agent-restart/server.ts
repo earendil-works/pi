@@ -18,7 +18,7 @@ export default defineFacet((host) => {
 		self.contribute(ServerCommands, {
 			name: "agent-restart.setup",
 			run: async (ctx) => {
-				// The test's own file: its answers, as `fauxCall` and plain texts.
+				// The test's own file: its answers, as `callAnswer` and plain texts.
 				const script = JSON.parse(
 					await readFile(join(runtime.value.dataDir, "agent-restart-script.json"), "utf8"),
 				) as string[];

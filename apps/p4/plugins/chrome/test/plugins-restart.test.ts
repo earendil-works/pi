@@ -7,19 +7,16 @@
 // (1300 px), with screenshots of the row and the confirm. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
-import { promisify } from "node:util";
 import { BROWSER_SKIP, Browser, type Viewport } from "@earendil-works/p4/v1/testing";
-import { askServer, type ServerStatus } from "../../../src/local-socket.ts";
+import { askServer } from "../../../src/local-socket.ts";
 import { type CopiedApp, copyApp } from "../../../test/copied.ts";
+import { supervisedPi } from "../../../test/supervised.ts";
 import { homeEnv, launch } from "../../../test/support.ts";
 import { eventually } from "../../../test/until.ts";
-
-const run = promisify(execFile);
 
 /**
  * The guard of a case whose work is builds, CPU-bound: a copied p4 launched, its page built, its bases scanned, and in
@@ -59,11 +56,10 @@ after(async () => {
 /** Cases on the copy, one after another: each edits its base and puts it back. */
 let cases = 0;
 
-/** A new data directory of the case's own, removed after it. */
-async function dataDirOf(t: { after(fn: () => Promise<void>): void }): Promise<string> {
+/** A new data directory of the case's own (its remover the case's: `supervisedPi`'s teardown, or `t.after`). */
+async function dataDirOf(): Promise<string> {
 	const dataDir = join(tmpdir(), `p4-plugins-restart-${process.pid}-${++cases}`);
 	await mkdir(join(dataDir, "plugins"), { recursive: true, mode: 0o700 });
-	t.after(() => rm(dataDir, { recursive: true, force: true }));
 	return dataDir;
 }
 
@@ -78,15 +74,18 @@ async function editPageBase(t: { after(fn: () => Promise<void>): void }): Promis
 	await writeFile(edited, `${original}\ndocument.documentElement.dataset.edited = "";\n`);
 }
 
-/** A browser at `viewport` signed in as the owner through `link` (an owner link), on the Plugins page. */
+/**
+ * A browser at `viewport` signed in as the owner through `link` (an owner link), on the Plugins page; `closing` takes
+ * its close (the Pi's teardown runs it first).
+ */
 async function ownersPage(
-	t: { after(fn: () => Promise<void>): void },
+	closing: (close: () => Promise<void>) => void,
 	origin: string,
 	link: string,
 	viewport: Viewport,
 ): Promise<Browser> {
 	const browser = await Browser.start();
-	t.after(() => browser.close());
+	closing(() => browser.close());
 	const url = new URL(link, origin);
 	await browser.size(viewport);
 	await browser.open(`${origin}${url.pathname}${url.search}${url.hash}`);
@@ -96,26 +95,26 @@ async function ownersPage(
 	return browser;
 }
 
-/** The pid of the server running on `dataDir`, as `p4 status` reads it; `undefined` while none runs. */
-async function serverPid(dataDir: string): Promise<number | undefined> {
-	const reply = await askServer(dataDir, { kind: "status" }, ASK_MS);
-	if (reply.kind !== "answered") return undefined;
-	// The server's answer to `status`.
-	const status = reply.answer as ServerStatus;
-	return status.kind === "running" ? status.pid : undefined;
-}
-
 describe("the Plugins page's Restart", { skip: BROWSER_SKIP }, () => {
 	it("names an edited base file under `p4 server` and offers no Restart there", BUILDS, async (t) => {
-		const dataDir = await dataDirOf(t);
+		const dataDir = await dataDirOf();
 		const server = await launch(copy.command, dataDir, await homeEnv(t));
-		t.after(() => server.stop());
+		// The foreground server stops by its handle, then its data goes.
+		t.after(async () => {
+			await server.stop();
+			await rm(dataDir, { recursive: true, force: true });
+		});
 		const link = await askServer(dataDir, { kind: "command", name: "owner-link" }, ASK_MS);
 		assert.ok(
 			link.kind === "answered" && link.answer.kind === "answer" && typeof link.answer.value === "string",
 			JSON.stringify(link),
 		);
-		const browser = await ownersPage(t, `http://127.0.0.1:${server.port}`, link.answer.value, DESKTOP);
+		const browser = await ownersPage(
+			(close) => t.after(close),
+			`http://127.0.0.1:${server.port}`,
+			link.answer.value,
+			DESKTOP,
+		);
 		assert.equal(await browser.evaluate(present("[data-chrome-plugins-restart]")), false);
 		await editPageBase(t);
 		await browser.wait(present("[data-chrome-plugins-restart]"));
@@ -133,23 +132,10 @@ describe("the Plugins page's Restart", { skip: BROWSER_SKIP }, () => {
 			`restarts a supervised server after the owner confirms, the page back on the new base (${form})`,
 			BUILDS,
 			async (t) => {
-				const dataDir = await dataDirOf(t);
-				const env = await homeEnv(t);
-				const p4 = async (...args: string[]) =>
-					(await run(process.execPath, [...copy.command, ...args, "--dir", dataDir], { env, timeout: ASK_MS }))
-						.stdout;
-				// No `--port`: a free one, kept as the Pi's, so the restarted server listens on it again.
-				const started = await p4("start");
-				t.after(async () => {
-					await p4("stop", "--wait", "5");
-				});
-				const printed = /port (\d+)\. Open (\S+)$/m.exec(started);
-				assert.ok(printed !== null, started);
-				const [, port, link] = printed;
-				const origin = `http://127.0.0.1:${port}`;
-				const before = await serverPid(dataDir);
+				const pi = await supervisedPi(t, copy.command, await dataDirOf(), ASK_MS);
+				const before = await pi.serverPid();
 				assert.ok(before !== undefined);
-				const browser = await ownersPage(t, origin, link!, viewport);
+				const browser = await ownersPage(pi.closeFirst, pi.origin, pi.link, viewport);
 				assert.equal(await browser.evaluate(present("[data-chrome-plugins-restart-go]")), false);
 				await editPageBase(t);
 				await browser.wait(present("[data-chrome-plugins-restart-go]"));
@@ -161,7 +147,7 @@ describe("the Plugins page's Restart", { skip: BROWSER_SKIP }, () => {
 				await browser.screenshot(join(SHOTS, `plugins-restart-confirm-${form}.png`));
 				await browser.click("[data-chrome-plugins-restart-confirm] [data-things-confirm-go]");
 				await eventually(
-					() => serverPid(dataDir),
+					() => pi.serverPid(),
 					(pid) => pid !== undefined && pid !== before,
 				);
 				await browser.wait(

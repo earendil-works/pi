@@ -56,7 +56,7 @@ import { testSignIns } from "./test-sign-in.ts";
 export type { TestedPlugin } from "@earendil-works/chord/plugins";
 export type { ServerError } from "../../server.ts";
 export { BROWSER_SKIP, Browser, DESKTOP, PHONE, SHOTS, type Viewport } from "./browser.ts";
-export { fauxCall } from "./faux-model-provider/contract.ts";
+export { callAnswer } from "./faux-model-provider/contract.ts";
 export { type OpenedPage, type OpenPageOptions, openPage, type PagePerson } from "./open-page.ts";
 export { type TestHarness, type TestHarnessOptions, type ToolResultText, testHarness } from "./test-harness.ts";
 export { ids } from "./test-ids.ts";

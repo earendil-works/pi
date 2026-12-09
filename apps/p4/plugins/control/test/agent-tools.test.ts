@@ -1,9 +1,10 @@
 // The control plugin's tools for the agents (`worker.ts`, `agent-plugins.ts`; target §6), run by a real session's
 // agents on a faux model (`testHarness`) against a real server (`testServer`): a script that edited a plugin in the
 // server's user root applies it and gets the record (the plugin applied, its failure's located lines while it is
-// broken); with This device hidden in the session the agents hold no Work on it, and apply and restart are refused,
-// saying so; on a server no supervisor runs, restart is refused saying why (a restart would only stop it). A supervised
-// server's restart end to end is `agent-e2e.test.ts`'s.
+// broken, the call then an error result with the record still its value); with This device hidden in the session the
+// agents hold no Work on it, and apply and restart are refused, saying so; on a server no supervisor runs, restart
+// is refused saying why (a restart would only stop it). A supervised server's restart end to end is
+// `agent-e2e.test.ts`'s.
 
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -19,7 +20,7 @@ import {
 	testHarness,
 	testServer,
 } from "@earendil-works/p4/v1/testing";
-import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
+import { fauxAssistantMessage, fauxText, fauxToolCall, ROOT_CONVERSATION_ID } from "@earendil-works/p4/v1/worker";
 import { ThingsStore } from "../../things/contract.server.ts";
 
 /** The control plugin's folder: its worker facet is the session's. */
@@ -61,6 +62,15 @@ async function script(code: string): Promise<unknown> {
 	return JSON.parse(text.slice(text.indexOf("{")));
 }
 
+/** How the last script's apply call ended, as its result lists it (`ok`, `error`): the card's "Apply failed". */
+async function applyStatus(): Promise<string | undefined> {
+	const root = (await (await h.harness(context)).durable.conversation(ROOT_CONVERSATION_ID, context))!;
+	const result = (await root.context(context)).messages.filter((message) => message.role === "toolResult").at(-1);
+	// Code mode's result lists its script's calls in its details (the transcript's cards read them alike).
+	const calls = (result?.details as { calls?: { name: string; status: string }[] } | undefined)?.calls ?? [];
+	return calls.find(({ name }) => name === "pi__control__plugins__apply")?.status;
+}
+
 /** Writes `text` as the user-root plugin `edited`'s server facet. */
 async function edit(text: string): Promise<void> {
 	await mkdir(t.userRoot, { recursive: true });
@@ -81,11 +91,13 @@ describe("the agents' apply and restart", () => {
 	it("applies an edited plugin and answers the record, a failure with its located lines", async () => {
 		await edit(SERVER_OK);
 		const applied = (await script("return await tools.pi__control__plugins__apply({});")) as {
+			kind: string;
 			plugins: string[];
 			record: { seq: number; restartNeeded: string[] };
 		};
-		assert.ok(applied.plugins.includes("edited"), JSON.stringify(applied));
+		assert.ok(applied.kind === "applied" && applied.plugins.includes("edited"), JSON.stringify(applied));
 		assert.deepEqual(applied.record.restartNeeded, []);
+		assert.equal(await applyStatus(), "ok", "an apply that failed nowhere is no error");
 		await edit(SERVER_BROKEN);
 		const failed = (await script(`
 			const { record } = await tools.pi__control__plugins__apply({});
@@ -98,6 +110,7 @@ describe("the agents' apply and restart", () => {
 			lines.some((line) => /edited\.server\.ts:\d+:\d+: /.test(line)),
 			`the failure's located lines: ${JSON.stringify(failed)}`,
 		);
+		assert.equal(await applyStatus(), "error", "a failed apply is an error result, its record still the value");
 		await edit(SERVER_OK);
 		await script("return await tools.pi__control__plugins__apply({});");
 	});
