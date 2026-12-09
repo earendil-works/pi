@@ -1418,26 +1418,22 @@ asking the same list shares one.
 
 ```tsx
 // rc-team/team-board.tsx
-import { Stack, Text } from "@earendil-works/elanor-react";
-import { NotesKind, type ThingId, type ViewId } from "@earendil-works/p4/v1";
+import { Button, IconButton, Stack, Text } from "@earendil-works/elanor-react";
+import { NotesKind, NotesView, type ThingId, type ThingListRow } from "@earendil-works/p4/v1";
 import {
   compareNames,
-  SettingsButton,
+  SettingsIcon,
   useMessages,
   useNarrowViewport,
   useThings,
   useViewHost,
-  WhatIsHere,
   type WorkspaceViewProps,
 } from "@earendil-works/p4/v1/web";
-import { useMemo } from "react";
+import { memo, useMemo } from "react";
 import { InviteButton } from "./invite-button.tsx";
 import { messages } from "./messages.ts";
 import { NewNotebook } from "./new-notebook.tsx";
 import styles from "./team-board.module.css";
-
-/** The notes plugin's notebook view: its id, named here. */
-const NOTES_VIEW = "p4.notes.notes" as ViewId;
 
 export function TeamBoard({ workspace }: WorkspaceViewProps<undefined>) {
   const notebooks = useThings(workspace, { kind: NotesKind });
@@ -1447,8 +1443,7 @@ export function TeamBoard({ workspace }: WorkspaceViewProps<undefined>) {
   // Sorted once per list, and one callback for every row: an unchanged row keeps its props and doesn't render.
   const rows = useMemo(() => (notebooks.kind === "ready" ? [...notebooks.rows].sort(compareNames) : []), [notebooks]);
   const open = useMemo(
-    () => (thing: ThingId) =>
-      host.openTarget({ kind: "thing", workspace, thing }, { kind: "view", view: NOTES_VIEW }),
+    () => (thing: ThingId) => host.openTarget({ kind: "thing", workspace, thing }, { kind: "view", view: NotesView }),
     [host, workspace],
   );
   return (
@@ -1456,7 +1451,13 @@ export function TeamBoard({ workspace }: WorkspaceViewProps<undefined>) {
       <Stack direction="row" gap="small">
         <NewNotebook workspace={workspace} />
         <InviteButton workspace={workspace} />
-        {narrow && <SettingsButton workspace={workspace} />}
+        <IconButton
+          aria-label={t("settings")}
+          data-team-settings=""
+          onClick={() => host.openTarget({ kind: "workspace", workspace }, { kind: "settings" })}
+        >
+          <SettingsIcon />
+        </IconButton>
       </Stack>
       {notebooks.kind === "denied" || notebooks.kind === "failed" ? (
         <Text>{t("denied")}</Text>
@@ -1469,7 +1470,6 @@ export function TeamBoard({ workspace }: WorkspaceViewProps<undefined>) {
           ))}
         </div>
       )}
-      {!narrow && <WhatIsHere workspace={workspace} />}
     </Stack>
   );
 }
@@ -2320,9 +2320,9 @@ See: target [§21 "Home"](target-api.md#home).
 
 ### I want it right on a phone and a desktop
 
-The form is the viewport's, `useNarrowViewport()` ([`page.md`](page.md)): the board above shows What is here beside its
-notebooks on a desktop and only a Settings button on a phone. Where only the look should follow a pane's width (its
-columns), use a CSS container query: each pane's body is the query container.
+The form is the viewport's, `useNarrowViewport()` ([`page.md`](page.md)): the board above marks itself `phone` or
+`desktop` by it. Where only the look should follow a pane's width (its columns), use a CSS container query: each pane's
+body is the query container.
 
 ```css
 /* rc-team/team-board.module.css */
@@ -2354,15 +2354,14 @@ page](#i-want-to-make-a-thing-from-the-page)) opens its sheet with `sheet.open("
 
 See: target [§21 "Back, reload, links"](target-api.md#back-reload-links).
 
-### I want the built-in Settings, Share and What is here
+### I want the built-in Settings and Share
 
-The things layer's components render as written, through their tokens: `<Settings target={...} />`, `<WhatIsHere
-workspace />`, `<Share workspace thing? />`, `<Invite workspace thing? onClose />`, `<ManageDialog workspace part
-thing? onClose />`, `<ThingPart workspace thing part />`, `<SettingsButton workspace />`, `<PersonDetails person />`.
-Each opens its sheets through `useSheet` and works at both widths (Share a table on a desktop, a card per party on a
-phone, its role menus sheets there). The overview ([the workspaces
-below](#i-want-the-workspaces-below-or-the-readers-topmost-ones)) places `<Share workspace />` under its list; the board
-places `<WhatIsHere>` and `<SettingsButton>`.
+The things layer's components render as written, through their tokens: `<Settings target={...} />`, `<Share workspace
+thing? />` (its rows), `<Invite workspace thing? onClose />`, `<ManageDialog workspace thing? onClose />` (Share in a
+sheet), `<ThingPart workspace thing part />`, `<HereRows workspace rows />`, `<PersonDetails person />`. Each opens its
+sheets through `useSheet` and works at both widths (one list of rows; a row's sheet a bottom sheet on a phone, a
+small modal on a desktop). The overview ([the workspaces below](#i-want-the-workspaces-below-or-the-readers-topmost-ones))
+places `<Share workspace />` under its list; the board opens the place's Settings face through the view host.
 
 - A plugin replaces one everywhere by declaring it, wherever its name sorts:
   `self.contribute(Components, [componentOf(Settings, MySettings, { replaces: true })])`. A second declared

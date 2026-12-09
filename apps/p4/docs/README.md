@@ -90,7 +90,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 ### A view or other page UI
 - **Docs:** core, `page.md`; about 21k.
 - **Recipes:** "I want a view for my kind, and its piece of the address", "I want it right on a phone and a desktop",
-  "I want a sheet that Back closes", "I want the built-in Settings, Share and What is here", "I want texts in the
+  "I want a sheet that Back closes", "I want the built-in Settings and Share", "I want texts in the
   reader's language".
 - **target-api:** §5, §18; §21 "The address", "Back, reload, links" for addresses and sheets.
 - **Source:** `plugins/notes/notes-view.tsx`, `plugins/things/thing-page.ts`, `src/api/v1/held.ts`,
