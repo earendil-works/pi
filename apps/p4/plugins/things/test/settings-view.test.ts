@@ -24,8 +24,8 @@ describe("the Settings view", { skip: BROWSER_SKIP }, () => {
 			await w.page.browser.wait(
 				`document.querySelector("[data-things-head] [data-things-name]")?.textContent === "Team B"`,
 			);
-			// Archived, it is unreadable until restored: the page's hold of it is denied, its face goes; restored (from the
-			// parent's archive), the same hold is let in again.
+			// Archived, it is unreadable until restored: the page's hold of it is denied, its face goes; restored (from
+			// the parent's archive), the same hold is let in again.
 			await press(w, `[data-things-archive="archive"]`);
 			await w.page.browser.wait(`document.querySelector(${JSON.stringify(FACE)}) === null`);
 			await w.store((store, ctx) => store.setArchived({ parent: w.pi, workspace: w.team, archived: false }, ctx));

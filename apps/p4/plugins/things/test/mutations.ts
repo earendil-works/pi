@@ -907,7 +907,7 @@ const PEOPLE_PAGES: readonly Mutation[] = [
 		find: ".row[data-narrow] {\n\tmin-block-size: var(--semantic-dimension-size-x-large);",
 		replace: ".row[data-narrow] {\n\tmin-block-size: var(--semantic-dimension-size-small);",
 		tests: [`${T}/test/group-members.test.ts`],
-		fails: "Open and Remove on screen, each a 48 px tap target",
+		fails: "Open and Remove fit the phone and take taps 48 px high",
 	},
 	{
 		rule: "ERNDL-1273 r1: Remove's rule is the store's (one predicate)",
@@ -1458,7 +1458,7 @@ const MAKING_4A: readonly Mutation[] = [
 		find: "onChoose={\n\t\t\t\t\t\trename === undefined\n\t\t\t\t\t\t\t? undefined\n\t\t\t\t\t\t\t: (next) => action.run((ctx) => rename.setOpensWith({ opensWith: next }, ctx))\n\t\t\t\t\t}",
 		replace: "onChoose={(next) => action.run((ctx) => rename!.setOpensWith({ opensWith: next }, ctx))}",
 		tests: [`${T}/test/settings-opens-with.test.ts`],
-		fails: "Opens with read only",
+		fails: "Opens with is words alone without Rename",
 	},
 	{
 		rule: "ERNDL-1592 More: an interface of several offered kinds is one row, its kinds not rows of their own",

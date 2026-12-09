@@ -205,7 +205,7 @@ describe("a member's row on a phone", { skip: BROWSER_SKIP }, () => {
 			assert.deepEqual(
 				fits,
 				{ scroll: true, remove: true, open: true, tap: true },
-				"Open and Remove on screen, each a 48 px tap target",
+				"Open and Remove fit the phone and take taps 48 px high",
 			);
 			assert.deepEqual(w.page.browser.errors, []);
 		} finally {

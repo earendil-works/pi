@@ -1,13 +1,14 @@
 // Opens with on a workspace's Settings face (`opens-with-choice.tsx`, a pick; target §18, §21) in a browser, on the
 // real store: it lists the kind's views, those offered on its kind, the all-workspace views and the listed apps, a
 // choice set on the workspace itself; its Default reads the app the page host would pick ("As above: Nested" under a
-// nearer place opening with it); read only without Rename; an app an inert row's Opens with names draws for a guest
-// below it, at both widths. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// nearer place opening with it); read only without Rename. An app an inert row's Opens with names, drawing for a guest
+// below it: `settings-opens-inert.test.ts` (a file of its own, within the mutation check's limit per file). Skipped
+// without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, ids } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { ThingsStore } from "../contract.server.ts";
 import { pageWorld } from "./page-world.ts";
@@ -75,29 +76,6 @@ describe("Opens with on a workspace's Settings", { skip: BROWSER_SKIP }, () => {
 		});
 	});
 
-	for (const viewport of [DESKTOP, PHONE]) {
-		it(`an app named in an inert row's Opens with draws for a guest below it, rooted there (${viewport.phone ? "phone" : "desktop"})`, async () => {
-			await paging(
-				"kim",
-				async (page, { pi, A, C }, writes) => {
-					await writes.store((store, ctx) =>
-						store.setOpensWith(
-							{ workspace: A, opensWith: { kind: "app", app: ids.view("p4-test-app.global") } },
-							ctx,
-						),
-					);
-					await page.open(`/w/${pi}/${A}/${C}`);
-					await page.browser.wait(`document.querySelector("[data-app]")?.dataset.app === "p4-test-app.global"`);
-					assert.equal(await page.browser.evaluate(`document.querySelector("[data-app]").dataset.root`), A);
-					// Kim is inert at A: A itself is not available to her.
-					await page.open(`/w/${pi}/${A}`);
-					await page.browser.wait(`document.querySelector("[data-things-not-available]") !== null`);
-				},
-				{ viewport },
-			);
-		});
-	}
-
 	it("without the workspace's Rename (a Participant) its name is text and Opens with read only", async () => {
 		const w = await pageWorld({ as: "participant" });
 		try {
@@ -105,7 +83,11 @@ describe("Opens with on a workspace's Settings", { skip: BROWSER_SKIP }, () => {
 			await w.shows(`${FACE} [data-things-head] [data-things-name]`);
 			assert.ok(await w.gone("[data-things-rename-open]"));
 			await w.shows("[data-things-opens-with]");
-			assert.equal(await pressable(w, "[data-things-opens-with]"), false, "Opens with read only");
+			assert.equal(
+				await pressable(w, "[data-things-opens-with]"),
+				false,
+				"Opens with is words alone without Rename",
+			);
 		} finally {
 			await w.close();
 		}

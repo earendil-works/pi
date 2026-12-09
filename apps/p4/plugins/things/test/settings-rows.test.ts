@@ -2,7 +2,8 @@
 // one rule for every row) in a browser, on the real store, at both widths: a thing living here whose sheet renames it
 // in place, offers Move…, opens it and deletes it behind its question; a thing from above under From <place> whose
 // sheet opens it and hides it here, where it stays, and Hidden here showing it again; a kind's things past one as one
-// row with their count opening their searched list, a pick its sheet. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// row with their count opening their searched list, a pick its sheet. Skipped without `P4_BROWSER_TESTS=1` and
+// `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

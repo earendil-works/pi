@@ -1,7 +1,8 @@
 // A fixed thing's Settings (made in its workspace's own commit; target §8 "Things a workspace is made with") in a
 // browser, on the real store, at both widths, light and dark: its face with Rename and no Move or Delete though linked
 // only there, the line saying why worded by its workspace kind (or the things layer's), shown only once that kind is
-// known; its row's sheet on the workspace's face saying the same, with no Move or Delete. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// known; its row's sheet on the workspace's face saying the same, with no Move or Delete. Skipped without
+// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
