@@ -4070,8 +4070,9 @@ A mention type's page side (`mentionType(self, Type, page)`, `MentionTypes`, the
   named by the said words, what it is and the warning ("@Leo, person"), taking at most three quarters of the message's
   width (a chip inside takes the button's). A chip's text, as copied and read aloud, is `@<label>` (the generic chip's
   `@` is there, not seen). The chips of one transcript or composer read the registry once and share one tooltip
-  (`ChipProps.WithTooltip`). A mention of a type the page doesn't have, or whose subject its schema refuses, shows as
-  its words and opens nothing; the composer checks a draft's subject the same way before a type's `describe`.
+  (`ChipProps.WithTooltip`). In the composer a chip's root sits right in Elanor's chip place, unwrapped, which bounds
+  it. A mention of a type the page doesn't have, or whose subject its schema refuses, shows as its words and opens
+  nothing; the composer checks a draft's subject the same way before a type's `describe`.
 - **People and agents** (`PartyMention`): the session's own agent first as `pi` (the same handle in every language),
   then the people with a role there, with a name, from the session's people list (`usePeople`, held once per page);
   the chip Elanor's `Mention` (`@name`, its tooltip the name and "person" or "agent"); a person's chip opens their page.

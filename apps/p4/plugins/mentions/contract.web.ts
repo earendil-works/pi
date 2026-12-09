@@ -89,7 +89,8 @@ export type SourceItem<R extends JsonValue> = {
  * What a chip is drawn with: the mention's subject and label, where it shows, its outcome (a sent one's, or
  * `unavailable` while composing one the agent can't read), and `WithTooltip`, the list's one tooltip: a chip with a
  * tooltip renders its root through it (`<WithTooltip render={<Mention />} tooltip="Leo · person">@Leo</WithTooltip>`),
- * so a long transcript mounts no tooltip per chip.
+ * so a long transcript mounts no tooltip per chip. In the composer nothing may wrap the root: Elanor's chip place
+ * bounds a chip right in it, and a wrapped `Mention` keeps its own 75% bound and cuts its label (`@pi` as `@.`).
  */
 export type ChipProps<R extends JsonValue> = {
 	readonly subject: R;

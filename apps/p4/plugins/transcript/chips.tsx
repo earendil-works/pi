@@ -22,7 +22,6 @@ import { DescriptionIcon, MentionChip, useMessages } from "@earendil-works/p4/v1
 import { createContext, type ReactNode, use } from "react";
 import styles from "./composer.module.css";
 import type { Quote } from "./contract.web.ts";
-import mentionStyles from "./mention-chip.module.css";
 import { MentionChipView, WithTooltip } from "./mention-chip.tsx";
 import type { Marks } from "./mention-marks.ts";
 import { messages } from "./messages.ts";
@@ -259,16 +258,14 @@ function ChipView(props: { readonly chip: MessageChip }) {
 			return place === undefined ? (
 				`@${chip.label}`
 			) : (
-				<span className={mentionStyles.inField}>
-					<MentionChipView
-						label={chip.label}
-						outcome={place.marks.unavailable.has(chip.id) ? "unavailable" : undefined}
-						place="composer"
-						subject={chip.subject}
-						type={chip.type}
-						where={place.where}
-					/>
-				</span>
+				<MentionChipView
+					label={chip.label}
+					outcome={place.marks.unavailable.has(chip.id) ? "unavailable" : undefined}
+					place="composer"
+					subject={chip.subject}
+					type={chip.type}
+					where={place.where}
+				/>
 			);
 		case "paste":
 			return (
