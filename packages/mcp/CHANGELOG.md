@@ -11,6 +11,10 @@
 - `createMcpResultSchema()` titles the content block schema `McpContent`, so code mode's `api()` declares it once per answer
 - `mcpServerSummary()` skips heading lines that end in a colon ("Azure MCP server usage rules:")
 
+### Fixed
+
+- `StdioTransport` terminates the process group of a server that exited on its own, so a wrapper's server or a helper with pipes of its own no longer outlives it
+
 ## [1.8.0] - 2026-12-03
 
 ### Added
