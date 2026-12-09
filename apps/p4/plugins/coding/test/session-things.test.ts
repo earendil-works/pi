@@ -1,11 +1,13 @@
 // The agents' `open` on a session's page (ERNDL-1314), on the coding world at the phone's width (400 px) and a
 // desktop's (1300 px): a script calling `open` for the reader (written as Durable writes it, step by step, by
 // `test/plugins/transcript-answer`) shows its card as a row of its own after the script's, while it runs and once it
-// settled ("Plan · shown to Anna", Open), at the same row; a guest of the session, not let in on a notebook made in
-// another session, sees "Showed something · Not available" and no Open. Things · N in the session's header counts the
-// session's things but its fixed parts (its agent thing; `session-things-rows.test.ts` for another kind's) and lists
-// them as Settings' Here does, a popover on a desktop and a sheet on a phone; Settings' Here, its own path, lists a
-// place's fixed part of another kind (a crew's badge, `test/plugins/fixed-probe`). Shots of each, looked at.
+// settled (a file card: "Plan", "shown to Anna", Open), at the same row; a guest of the session, not let in on a
+// notebook made in another session, sees "Showed something", "Not available" and no Open. Things · N in the session's
+// header counts the session's things but its fixed parts (its agent thing; `session-things-rows.test.ts` for another
+// kind's) and lists them as Settings' Here does, a popover on a desktop and a sheet on a phone; Settings' Here, its own
+// path, lists a place's fixed part of another kind (a crew's badge, `test/plugins/fixed-probe`). Shots of each, looked
+// at.
+
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -49,7 +51,10 @@ function shown(
 ): Promise<unknown> {
 	return w.page.server.host.root(
 		async (ctx) =>
-			(await ctx.get(TranscriptAnswer, { session: w.deployFix })).shown({ call, thing, workspace, to, step }, ctx),
+			(await ctx.get(TranscriptAnswer, { session: w.deployFix })).shown(
+				{ call, things: [thing], workspace, to, step },
+				ctx,
+			),
 		context,
 	);
 }
@@ -69,13 +74,15 @@ for (const { name, viewport } of LOOKS) {
 				await browser.wait(`document.querySelector("[data-transcript-shown]") !== null`);
 				await shown(w, "s1", plan, w.deployFix, anna, "end");
 				const card = `document.querySelector("[data-things-shown='${plan}']")`;
-				await browser.wait(`${card}?.textContent.includes("Plan · shown to Anna") === true`);
+				await browser.wait(
+					`${card}?.textContent.includes("shown to Anna") === true && ${card}.textContent.startsWith("Plan")`,
+				);
 				await browser.wait(`${card}.querySelector("[data-things-shown-open]") !== null`);
 				const row = await browser.evaluate(`${card}.closest("[data-row-key]")?.dataset.rowKey ?? ""`);
 				await shown(w, "s1", plan, w.deployFix, anna, "settle");
 				// Settled: the same row, named from its arguments and its turn's author.
 				await browser.wait(
-					`document.querySelector("[data-transcript-shown]")?.closest("[data-row-key]")?.dataset.rowKey === ${JSON.stringify(row)} && ${card}?.textContent.includes("Plan · shown to Anna") === true`,
+					`document.querySelector("[data-transcript-shown]")?.closest("[data-row-key]")?.dataset.rowKey === ${JSON.stringify(row)} && ${card}?.textContent.includes("shown to Anna") === true && ${card}.textContent.startsWith("Plan")`,
 				);
 				await browser.screenshot(join(SHOTS, `open-card-${name}.png`));
 				assert.deepEqual(browser.errors, []);
@@ -96,10 +103,10 @@ for (const { name, viewport } of LOOKS) {
 				const anna = { kind: "person", person: owner, name: "Anna" } as const;
 				for (const step of ["start", "end", "settle"] as const) await shown(w, "s2", secret, w.loose, anna, step);
 				await browser.wait(`document.querySelector("[data-things-shown-unavailable]") !== null`);
-				assert.equal(
-					await browser.evaluate(`document.querySelector("[data-things-shown-unavailable]").textContent`),
-					"Showed something · Not available",
+				const unavailable = await browser.evaluate<string>(
+					`document.querySelector("[data-things-shown-unavailable]").textContent`,
 				);
+				assert.ok(unavailable.includes("Showed something") && unavailable.includes("Not available"), unavailable);
 				assert.equal(await browser.evaluate(`document.querySelector("[data-things-shown-open]") === null`), true);
 				assert.deepEqual(browser.errors, []);
 			} finally {

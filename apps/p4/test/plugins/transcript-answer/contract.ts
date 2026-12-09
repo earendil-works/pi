@@ -6,6 +6,7 @@
 
 import {
 	allow,
+	arr,
 	constant,
 	InputAuthor,
 	int,
@@ -39,17 +40,18 @@ export const TranscriptAnswer = transcriptAnswerPlugin.remote("writer", {
 		 */
 		call: method(obj({ tool: str(), what: str(), result: str(), path: opt(str()) })),
 		/**
-		 * A script (call `call`) calling `open` on `thing` for `to`, as Durable writes it, one `step` at a time: `start`,
-		 * `to`'s input, the script's call and its running slot with the nested call running; `end`, the nested call's
-		 * details and summary; `settle`, the script's result listing the call, the slots gone.
+		 * A script (call `call`) calling `open` on each of `things` for `to`, as Durable writes it, one `step` at a time:
+		 * `start`, `to`'s input, the script's call and its running slot with its calls running; `quick`, the same with its
+		 * calls already ended (they took milliseconds: the page never saw them run); `end`, its calls' details and
+		 * summaries; `settle`, the script's result listing the calls, the slots gone.
 		 */
 		shown: method(
 			obj({
 				call: str(),
-				thing: str(),
+				things: arr(str()),
 				workspace: str(),
 				to: InputAuthor,
-				step: oneOf("start", "end", "settle"),
+				step: oneOf("start", "quick", "end", "settle"),
 			}),
 		),
 	},
