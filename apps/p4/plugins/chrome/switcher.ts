@@ -38,8 +38,12 @@ export type Switcher = {
 export function useSwitcher(page: PageShown): Switcher {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
+	const apps = useRegistry(Apps);
+	// An app whose plugin left (an uninstall) is gone from the registry, its texts with it, before the page host
+	// draws what comes in its place: named as no app until then.
+	const gone = page.kind === "app" && apps !== undefined && !apps.byId.has(page.app.app);
 	return {
-		current: currentOf(page, t("home"), t("apps"), text),
+		current: gone ? t("apps") : currentOf(page, t("home"), t("apps"), text),
 		entries: useSwitcherEntries(page),
 	};
 }
