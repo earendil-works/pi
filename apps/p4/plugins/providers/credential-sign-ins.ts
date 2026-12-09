@@ -19,6 +19,7 @@ import {
 	type FacetHost,
 	invalid,
 	type JsonValue,
+	type MessageData,
 	type P4Principal,
 	reportError,
 	sleep,
@@ -138,7 +139,8 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 								// Replaced or cancelled: nothing of it is shown any more (the next start or the cancel drops it).
 								if (why === "ended") return;
 								if (why === "failed") reportError(`providers: a sign-in of ${name} failed`, nameOf(error), ctx);
-								update({ status: "ended", ...base, message: messages.message(why), notices: state.notices });
+								const message = why === "failed" ? failedMessage(error) : messages.message(why);
+								update({ status: "ended", ...base, message, notices: state.notices });
 							} finally {
 								running.close();
 								if (current === running) current = undefined;
@@ -303,6 +305,12 @@ class Running {
 		clearTimeout(this.#deadline);
 		this.#controller.abort();
 	}
+}
+
+/** What the person reads of a flow that failed with `error`: its own words, else that the sign-in failed. */
+function failedMessage(error: unknown): MessageData {
+	const why = error instanceof Error ? error.message.trim() : "";
+	return why === "" ? messages.message("failed") : messages.message("failedWith", why);
 }
 
 /** Runs `flow` by `method` for `running`, its questions and steps told through `reports`: its credential. */

@@ -32,6 +32,8 @@ export const messages = providersPlugin.messages({
 		noSignIn: "This provider has no sign-in here.",
 		// Why a sign-in ended.
 		failed: "The sign-in failed.",
+		// A flow's own words for why it failed (pi-ai's: "That code was wrong.").
+		failedWith: (why: string) => why,
 		expired: "The sign-in took too long.",
 		stopped: "The sign-in was interrupted. Start it again.",
 		// The Settings part.

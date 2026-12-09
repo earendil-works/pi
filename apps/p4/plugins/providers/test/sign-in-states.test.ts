@@ -1,59 +1,65 @@
-// Shots of every sign-in state on a phone (not a test of record: the builder's look at them), over the flows probe's
-// scripted flow in place of GitHub Copilot's.
+// Every state a sign-in shows, in a browser at both widths (`sign-in-form.tsx`), over the flows probe's scripted flow
+// in place of GitHub Copilot's (`test/plugins/flows-probe`, a `CredentialFlows` entry): a browser login's address and
+// its question, a wrong code ending the attempt with the flow's own words and Try again, the right one done; a device
+// code with its progress, waiting; an API key's masked question. Nothing scrolls sideways at 360 px.
 
-import { it } from "node:test";
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { BROWSER_SKIP, DESKTOP } from "@earendil-works/p4/v1/testing";
 import { pageWorld } from "../../things/test/page-world.ts";
 
 const KIND = "p4.providers.github-copilot";
-const DIR = "/tmp/rework/rail-simple/shots/signin/";
 
-for (const width of [360, 400]) {
-	it(`sign-in states at ${width}px`, async () => {
-		const w = await pageWorld({
-			viewport: { width, height: 800, phone: true },
-			plugins: ["test/plugins/things-probe", "test/plugins/flows-probe"],
+/** Whether the make step or the page scrolls sideways. */
+const SIDEWAYS =
+	"document.querySelector('[data-things-make-step]').scrollWidth > document.querySelector('[data-things-make-step]').clientWidth || document.documentElement.scrollWidth > innerWidth";
+
+describe("a sign-in's states", { skip: BROWSER_SKIP }, () => {
+	for (const viewport of [{ width: 360, height: 800, phone: true }, DESKTOP]) {
+		it(`shows each step of a sign-in, a failure in the flow's words (${viewport.width}px)`, async () => {
+			const w = await pageWorld({ viewport, plugins: ["test/plugins/things-probe", "test/plugins/flows-probe"] });
+			const b = w.page.browser;
+			const pick = async (method: string) => {
+				await w.probe("add");
+				await w.shows("[data-things-add-thing]");
+				// The dialog still opening moves its rows: the field is typed into once it is still.
+				await b.settled("[data-things-add-query]");
+				await b.type("[data-things-add-query]", "copilot");
+				// The list narrowed to the one kind before its row is pressed (rows move as it narrows).
+				await b.wait(
+					`[...document.querySelectorAll("[data-things-make]")].map((row) => row.dataset.thingsMake).join() === "${KIND}"`,
+				);
+				await b.settled(`[data-things-make="${KIND}"]`);
+				await b.click(`[data-things-make="${KIND}"]`);
+				await w.shows(`[data-providers-method-item="${method}"]`);
+				await b.click(`[data-providers-method-item="${method}"]`);
+			};
+			try {
+				await pick("browser");
+				await w.shows("[data-providers-prompt]");
+				assert.equal(await b.evaluate(SIDEWAYS), false, "the browser login's question fits");
+				await b.type("[data-providers-prompt]", "bad");
+				await b.click("[data-providers-submit]");
+				await w.shows("[data-providers-retry]");
+				assert.equal(await b.text("[data-things-make-step] [data-error-line]"), "That code was wrong.");
+				await b.click("[data-providers-retry]");
+				await w.shows("[data-providers-prompt]");
+				await b.type("[data-providers-prompt]", "good");
+				await b.click("[data-providers-submit]");
+				await w.shows("[data-providers-done]");
+				await pick("device");
+				await w.shows("[data-providers-device-code]");
+				assert.equal(await b.text("[data-providers-device-code]"), "7F3A-K9QD");
+				assert.match(await b.text("[data-things-make-step]"), /Waiting for you to confirm on GitHub/);
+				assert.equal(await b.evaluate(SIDEWAYS), false, "the device code fits");
+				await pick("key");
+				await w.shows(`[data-providers-prompt="secret"]`);
+				await b.type("[data-providers-prompt]", "sk-test-1234567890");
+				assert.equal(await b.evaluate(`document.querySelector("[data-providers-prompt]").type`), "password");
+				assert.deepEqual(b.errors, []);
+			} finally {
+				await w.close();
+			}
 		});
-		const b = w.page.browser;
-		const shot = async (name: string) => {
-			await new Promise((r) => setTimeout(r, 400));
-			await b.screenshot(`${DIR}${name}-${width}.png`);
-			const over = await b.evaluate(
-				"document.querySelector('[data-things-make-step]').scrollWidth > document.querySelector('[data-things-make-step]').clientWidth || document.documentElement.scrollWidth > innerWidth",
-			);
-			console.log(name, width, "overflow:", over);
-		};
-		const pick = async (method: string) => {
-			await w.probe("add");
-			await w.shows("[data-things-add-thing]");
-			await b.type("[data-things-add-query]", "copilot");
-			await w.shows(`[data-things-make="${KIND}"]`);
-			await b.click(`[data-things-make="${KIND}"]`);
-			await w.shows(`[data-providers-method-item="${method}"]`);
-			await b.click(`[data-providers-method-item="${method}"]`);
-		};
-		try {
-			await pick("browser");
-			await w.shows("[data-providers-prompt]");
-			await shot("1-browser-question");
-			await b.type("[data-providers-prompt]", "bad");
-			await b.click("[data-providers-submit]");
-			await w.shows("[data-providers-retry]");
-			await shot("2-browser-error");
-			await b.click("[data-providers-retry]");
-			await w.shows("[data-providers-prompt]");
-			await b.type("[data-providers-prompt]", "good");
-			await b.click("[data-providers-submit]");
-			await w.shows("[data-providers-done]");
-			await shot("3-browser-done");
-			await pick("device");
-			await w.shows("[data-providers-device-code]");
-			await shot("4-device-waiting");
-			await pick("key");
-			await w.shows(`[data-providers-prompt="secret"]`);
-			await b.type("[data-providers-prompt]", "sk-test-1234567890");
-			await shot("5-key-secret");
-		} finally {
-			await w.close();
-		}
-	});
-}
+	}
+});

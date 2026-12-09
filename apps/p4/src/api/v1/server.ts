@@ -122,8 +122,13 @@ export {
 	reachMachine,
 	reconnectMachine,
 } from "../../../plugins/environments/contract.server.ts";
-// The providers plugin's model definitions by kind: where a model provider kind defines its models (target §7).
+// The providers plugin's model definitions by kind: where a model provider kind defines its models (target §7); the
+// sign-in flows, which a plugin adds a flow of its own to (`CredentialFlows`).
 export {
+	type CredentialFlow,
+	CredentialFlows,
+	type CredentialInteraction,
+	type CredentialMethod,
 	CredentialSignIns,
 	type ModelDefinitionSource,
 	ModelDefinitions,
