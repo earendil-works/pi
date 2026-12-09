@@ -42,7 +42,7 @@ import {
 } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { backupPlugin } from "./plugin.ts";
-import { BackupTargets, type BackupTargetType, openChoice } from "./targets.ts";
+import { BackupTargets, type BackupTargetType, completeChoice, openChoice } from "./targets.ts";
 
 /**
  * The backup's store, once per server: whether the Pi is backed up, where backups go, and each session's backup
@@ -181,7 +181,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					? null
 					: { target: row.target, type: row.type, settings: row.settings as JsonValue };
 			}),
-			setTarget: async (choice, ctx) => {
+			setTarget: async (asked, ctx) => {
+				const choice = asked === null ? null : await completeChoice(targets.value, asked, ctx);
 				if (choice !== null) await checkTarget(targets.value, choice, ctx);
 				// Checked: installed, its settings of its schema.
 				const type = choice === null ? undefined : targets.value.get(choice.type)?.value;

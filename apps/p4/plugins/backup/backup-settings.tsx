@@ -2,8 +2,9 @@
 // Pi's backup, embeddable in any app's settings screen (`<ThingPart workspace={pi} thing={backup} part="Settings" />`).
 // As rows: the switch "Back up this Pi"; where backups go, its value the folder picker (`LocationPicker`: a folder on
 // one of the machines the owner may use in Pi, This device's home, a recent folder or one browsed to; a pick is the
-// target at once, the folder checked and opened, a refusal saying why), with Clear (nowhere) while one is chosen and a
-// note that another place is a new backup; then Sessions, how many are in each state, each opening the sessions in it
+// target at once, the folder checked and opened, a refusal saying why), or the owner's Radius account (a row choosing
+// it, the organization the Pi is signed in to completed on the server; refused while signed out), with Clear (nowhere)
+// while one is chosen and a note that another place is a new backup; then Sessions, how many are in each state, each opening the sessions in it
 // in a sheet (the longest in it first, a page at a time, named through their own holds). How the server's own store
 // stands is the thing's status line (`BackupStatusLine`). One column on a phone and a desktop alike. Nothing without
 // Manage.
@@ -79,7 +80,9 @@ export function BackupSettings({ workspace, thing, ref }: ThingViewProps<typeof 
 							empty={
 								target === null
 									? messages.message("chooseTarget")
-									: messages.message("otherTarget", target.type)
+									: target.type === "radius"
+										? messages.message("radius")
+										: messages.message("otherTarget", target.type)
 							}
 							look="row"
 							onChange={choose}
@@ -90,6 +93,14 @@ export function BackupSettings({ workspace, thing, ref }: ThingViewProps<typeof 
 					data={{ "data-backup-target": "" }}
 					label={t("where")}
 				/>
+				{target?.type === "radius" ? null : (
+					<ActionRow
+						data={{ "data-backup-radius": "" }}
+						disabled={action.pending}
+						label={t("useRadius")}
+						onChoose={() => action.run((ctx) => manage.setTarget({ type: "radius", settings: {} }, ctx))}
+					/>
+				)}
 				{target === null ? null : (
 					<ActionRow
 						data={{ "data-backup-clear": "" }}

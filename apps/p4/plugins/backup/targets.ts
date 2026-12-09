@@ -65,6 +65,11 @@ export type BackupTargetType = {
 	readonly label: MessageData;
 	readonly settings: Schema;
 	open(settings: unknown, context: Context): Promise<Opened>;
+	/**
+	 * The settings `settings` (of `settings`' schema) as a choice stores them, completed with what the page cannot know
+	 * (Radius: the organization this Pi is signed in to); unchanged for a type with nothing to add.
+	 */
+	complete(settings: unknown, context: Context): Promise<unknown>;
 	/** Whether settings `a` and `b` (both of `settings`' schema) name the same place. */
 	samePlace(a: unknown, b: unknown): boolean;
 };
@@ -91,6 +96,18 @@ export function serveTargets(host: FacetHost<P4Principal>): void {
  * settings do not fit that type's schema (checked at every open: the type that wins its name may have changed since
  * the choice was set), else what the type's `open` answers.
  */
+/** Choice `choice` as it is stored: its type's `complete`, once its settings are of its schema (else unchanged). */
+export async function completeChoice(
+	types: ReadonlyMap<string, TableItem<BackupTargetType>>,
+	choice: TargetChoice,
+	context: Context,
+): Promise<TargetChoice> {
+	const type = types.get(choice.type)?.value;
+	// Refused by `openChoice` next, with why.
+	if (type === undefined || checkValue(type.settings, choice.settings) !== undefined) return choice;
+	return { ...choice, settings: await type.complete(choice.settings, context) };
+}
+
 export async function openChoice(
 	types: ReadonlyMap<string, TableItem<BackupTargetType>>,
 	choice: TargetChoice,

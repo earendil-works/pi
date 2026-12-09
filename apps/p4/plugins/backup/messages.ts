@@ -37,6 +37,7 @@ export const messages = backupPlugin.messages({
 		noSession: "This session does not exist any more.",
 		folder: "A folder",
 		radius: "Your Radius account",
+		useRadius: "Back up to your Radius account",
 		radiusSignedOut: "This Pi is not signed in to Radius now.",
 		radiusOtherOrganization: "This Pi is signed in to another Radius organization than the one its backups are in.",
 		noTargetType: (type: string) => `There is no backup target of type ${type} here.`,

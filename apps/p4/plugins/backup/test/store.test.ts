@@ -274,6 +274,7 @@ const otherTargetType = {
 				label: { namespace: "other-target", key: "label", params: [] },
 				settings: obj({}),
 				open: async () => opened,
+				complete: async (settings) => settings,
 				samePlace: () => true,
 			}),
 		),

@@ -12,6 +12,7 @@ import {
 	contribute,
 	type FacetHost,
 	obj,
+	opt,
 	type P4Principal,
 	type SessionId,
 	type Static,
@@ -40,8 +41,12 @@ export function serveRadiusTarget(host: FacetHost<P4Principal>): void {
 	});
 }
 
-/** A Radius target's settings: the organization whose account holds the backups. */
-const RadiusSettings = obj({ organization: str({ min: 1, max: 200 }) });
+/**
+ * A Radius target's settings: the organization whose account holds the backups. A page names none (it knows the
+ * organization's name, not its id): a choice stores the one this Pi is signed in to (`complete`), and opening one
+ * without it takes that one too.
+ */
+const RadiusSettings = obj({ organization: opt(str({ min: 1, max: 200 })) });
 
 /** The Radius target type, through the access `access` gives now, naming slots with this Pi's device (`device`). */
 export function radiusTarget(
@@ -54,6 +59,12 @@ export function radiusTarget(
 		settings: RadiusSettings,
 		// `openChoice` checked them against `RadiusSettings` before this open.
 		open: (settings, context) => openRadius(settings as Static<typeof RadiusSettings>, access, device, context),
+		complete: async (settings) => {
+			const { organization } = settings as Static<typeof RadiusSettings>;
+			const now = access();
+			// Signed out: kept as it is, and refused by the open that follows.
+			return organization !== undefined || now === undefined ? settings : { organization: now.organization };
+		},
 		// One person's account in one organization is one place.
 		samePlace: (a, b) =>
 			(a as Static<typeof RadiusSettings>).organization === (b as Static<typeof RadiusSettings>).organization,
@@ -62,13 +73,14 @@ export function radiusTarget(
 
 /** Opens the owner's account in `organization`, while this Pi's Radius access is to it. */
 async function openRadius(
-	{ organization }: Static<typeof RadiusSettings>,
+	settings: Static<typeof RadiusSettings>,
 	access: () => RadiusAccessValue | undefined,
 	device: () => Promise<DeviceId>,
 	_context: Context,
 ): Promise<Opened> {
 	const signedIn = access();
 	if (signedIn === undefined) return { kind: "unreachable", message: messages.message("radiusSignedOut") };
+	const organization = settings.organization ?? signedIn.organization;
 	if (signedIn.organization !== organization) {
 		return { kind: "invalid", message: messages.message("radiusOtherOrganization") };
 	}

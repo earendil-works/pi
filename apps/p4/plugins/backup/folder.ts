@@ -70,6 +70,7 @@ export function folderTarget(hosts: MachineReach, device: () => Promise<DeviceId
 		settings: FolderSettings,
 		// `openChoice` checked them against `FolderSettings` before this open.
 		open: (settings, context) => openFolder(settings as Static<typeof FolderSettings>, hosts, device, context),
+		complete: async (settings) => settings,
 		// A folder's place is its machine and its path, as written but for a trailing `/`: another path to the same
 		// folder (through a link) is another target.
 		samePlace: (a, b) => {

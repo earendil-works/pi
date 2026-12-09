@@ -1,8 +1,8 @@
 // The Radius target type (`radius.ts`), with a stand-in access and a stand-in fetch: a choice does not open while this
 // Pi is signed out of Radius (it may later: unreachable), nor while it is signed in to another organization (invalid);
 // signed in to its organization it opens, its slots named with this Pi's device; a session deleted here is marked
-// deleted in its description (`DELETED`), Radius keeping its slots; two choices are the same place when they name the
-// same organization.
+// deleted in its description (`DELETED`), Radius keeping its slots; a choice from the page names no organization and is
+// stored with the one signed in to; two choices are the same place when they name the same organization.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -38,6 +38,20 @@ describe("opening", () => {
 		const opened = await target(access(ORGANIZATION)).open({ organization: ORGANIZATION }, context);
 		assert.ok(opened.kind === "open");
 		assert.equal(opened.target.device, DEVICE);
+	});
+});
+
+describe("a choice from the page", () => {
+	it("names no organization: stored with the one this Pi is signed in to, kept as it is while signed out", async () => {
+		assert.deepEqual(await target(access(ORGANIZATION)).complete({}, context), { organization: ORGANIZATION });
+		assert.deepEqual(await target(undefined).complete({}, context), {});
+		assert.deepEqual(await target(access("org_other")).complete({ organization: ORGANIZATION }, context), {
+			organization: ORGANIZATION,
+		});
+	});
+
+	it("opens without an organization in the one this Pi is signed in to", async () => {
+		assert.equal((await target(access(ORGANIZATION)).open({}, context)).kind, "open");
 	});
 });
 
