@@ -247,7 +247,7 @@ for (let i = 0; i < ELSEWHERE_CHOICES; i++)
 	await choice(`other-${i}`, ids.session(`other-session-${i}`), lostThings[0]!, ids.thing("p"));
 for (let i = 0; i < NOISE_CHOICES; i++)
 	await choice(`noise-${i}`, ids.session(`noise-session-${i}`), ids.thing(`thing-${i % 500}`), ids.thing("p"));
-const tables = ["workspaces", "things", "links", "roles", "switches", "marks"];
+const tables = ["workspaces", "things", "places", "roles", "switches", "marks"];
 const rows = tables.map((table) => `${table} ${w.rows(table).length}`).join(", ");
 console.log(`move: seeded ${sessions.length} live and ${ARCHIVED} archived sessions: ${rows}`);
 

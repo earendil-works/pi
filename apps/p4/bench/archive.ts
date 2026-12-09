@@ -96,7 +96,7 @@ async function session(where: WorkspaceId, name: string): Promise<SessionId> {
 const sessions: SessionId[] = [];
 for (let i = 0; i < SESSIONS; i++) sessions.push(await session(project, `s${String(i).padStart(5, "0")}`));
 const reporter = await session(elsewhere, "reporter");
-const tables = ["workspaces", "things", "links", "roles", "switches", "marks"];
+const tables = ["workspaces", "things", "places", "roles", "switches", "marks"];
 const rows = tables.map((table) => `${table} ${w.rows(table).length}`).join(", ");
 console.log(`archive: seeded ${sessions.length} sessions: ${rows}`);
 
