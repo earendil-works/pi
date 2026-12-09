@@ -1,8 +1,9 @@
 // The prompt plugin's page side (`web.tsx`, `instructions-settings.tsx`) in a browser on the real store, at the phone's
-// and the desktop's widths, light and dark: instructions in their Settings part, where Anna with Edit writes a text
-// across the part and saves it; and where Anna with Read only sees the text, with no field and no Save. AGENTS.md files
-// made in Team through + New's sheet: the make form starts from Pi's switches (the one in effect above), and the thing
-// made has the switches it showed with Anna's turn. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// and the desktop's widths, light and dark: instructions in their Settings part, where Anna with Edit writes a text in
+// the editor that opens by itself on an empty one, saved as she types ("Saved"); a draft kept to its own thing when
+// another thing's Settings opens in place; Anna with Read only sees the text, and no editor. AGENTS.md files made in
+// Team through the add sheet: the make form starts from Pi's switches (the one in effect above), and the thing made has
+// the switches it showed with Anna's turn. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -38,17 +39,18 @@ describe("the prompt plugin's page side", { skip: BROWSER_SKIP }, () => {
 				// Anna is an Editor of Team: Edit is hers there.
 				const rules = ids.thing(await w.thing("Project rules", { kind: InstructionsKind.name }), InstructionsKind);
 				await w.probe("settings-thing", { t: rules });
-				await w.shows("textarea[data-instructions-text]");
-				assert.ok(await visible(w, "textarea[data-instructions-text]"));
-				await w.page.browser.type("textarea[data-instructions-text]", "Use pnpm.");
+				// Empty and editable: the editor opens by itself, its field focused.
+				await w.shows("textarea[data-instructions-editor]");
+				assert.ok(await visible(w, "textarea[data-instructions-editor]"));
+				await w.page.browser.type("textarea[data-instructions-editor]", "Use pnpm.");
 				await w.page.browser.screenshot(join(SHOTS, `prompt-instructions-${look.replace(", ", "-")}.png`));
-				await w.page.browser.click("[data-instructions-save]");
+				// Saved as she types, no Save: "Saved" once it is in.
 				const saved = await eventually(
 					() => stored(w, rules),
 					(value) => value?.text === "Use pnpm.",
 				);
 				assert.deepEqual(saved, { text: "Use pnpm." });
-				await w.page.browser.wait(`document.querySelector("[data-instructions-save]")?.disabled === true`);
+				await w.shows('[data-instructions-saving="saved"]');
 				assert.deepEqual(w.page.browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);
 			} finally {
@@ -70,9 +72,10 @@ describe("the prompt plugin's page side", { skip: BROWSER_SKIP }, () => {
 			await w.role(w.party, "editor", { workspace: w.pi });
 			await store.set({ thing: base, text: "Use npm." }, context);
 			await store.set({ thing: rules, text: "Use pnpm." }, context);
-			const field = `document.querySelector("textarea[data-instructions-text]")`;
-			// The thing's name: an Editor renames it, so its name is the Rename field's value.
-			const name = `document.querySelector("[data-things-rename-input]")?.value`;
+			const row = `document.querySelector("[data-instructions-text]")?.textContent`;
+			const field = `document.querySelector("textarea[data-instructions-editor]")`;
+			// The thing's name: the face's title.
+			const name = `document.querySelector("[data-things-name]")?.textContent`;
 			// The same Settings, now of another thing: what opening it from a link does, without a reload.
 			// Each opened at its own place: Settings shows a thing from above read only.
 			const open = (thing: string, at: string) =>
@@ -81,19 +84,23 @@ describe("the prompt plugin's page side", { skip: BROWSER_SKIP }, () => {
 				);
 			// Project rules first, so they are held when Anna comes back to them (no loading step in between).
 			await w.probe("settings-thing", { t: rules });
-			await w.page.browser.wait(`${field}?.value === "Use pnpm."`);
+			await w.page.browser.wait(`${row} === "Use pnpm."`);
 			await open(base, w.pi);
-			await w.page.browser.wait(`${name} === "Base instructions" && ${field}?.value === "Use npm."`);
-			await w.page.browser.type("textarea[data-instructions-text]", " Draft.");
+			await w.page.browser.wait(`${name} === "Base instructions" && ${row} === "Use npm."`);
+			// Its editor, a draft typed in it.
+			await w.page.browser.click("[data-instructions-text]");
+			await w.page.browser.wait(`${field}?.value === "Use npm."`);
+			await w.page.browser.type("textarea[data-instructions-editor]", " Draft.");
 			await w.page.browser.wait(`${field}?.value.endsWith("Draft.") === true`);
 			await open(rules, w.team);
-			await w.page.browser.wait(`${name} === "Project rules" && ${field} !== null`);
-			const shown = await w.page.browser.evaluate(`${field}?.value`);
-			assert.equal(shown, "Use pnpm.", "Project rules show their own text, not the draft");
+			await w.page.browser.wait(`${name} === "Project rules" && ${row} !== undefined`);
 			assert.equal(
-				await w.page.browser.evaluate(`document.querySelector("[data-instructions-save]")?.disabled`),
-				true,
+				await w.page.browser.evaluate(row),
+				"Use pnpm.",
+				"Project rules show their own text, not the draft",
 			);
+			const editor = await w.page.browser.evaluate<string | null>(`${field}?.value ?? null`);
+			assert.ok(editor === null || editor === "Use pnpm.", `no draft of another thing: ${editor}`);
 			assert.deepEqual(w.page.browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {
@@ -101,7 +108,7 @@ describe("the prompt plugin's page side", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("shows a reader the text, with no field and no Save", async () => {
+	it("shows a reader the text, and no editor", async () => {
 		const w = await pageWorld({ ...LOOKS[0]!, as: "viewer" });
 		try {
 			const rules = ids.thing(await w.thing("Project rules", { kind: InstructionsKind.name }), InstructionsKind);
@@ -110,22 +117,21 @@ describe("the prompt plugin's page side", { skip: BROWSER_SKIP }, () => {
 			await w.probe("settings-thing", { t: rules });
 			await w.page.browser.wait(`document.querySelector("[data-instructions-text]")?.textContent === "Use pnpm."`);
 			assert.ok(await visible(w, "[data-instructions-text]"));
-			assert.ok(await w.gone("textarea[data-instructions-text]"));
-			assert.ok(await w.gone("[data-instructions-save]"));
+			assert.ok(await w.gone("textarea[data-instructions-editor]"));
 			assert.deepEqual(w.page.browser.errors, []);
 		} finally {
 			await w.close();
 		}
 	});
 
-	it("starts a new AGENTS.md files thing from the switches above: + New under Pi's keeps Pi's values", async () => {
+	it("starts a new AGENTS.md files thing from the switches above: the add sheet under Pi's keeps Pi's values", async () => {
 		const w = await pageWorld({ ...LOOKS[0]! });
 		try {
 			const files = await w.page.server.host.get(AgentsFilesStore, {}, context);
 			const one = await w.page.server.host.get(OneThing, { kind: AgentsFilesKind.name }, context);
 			const pi = await until(one.thing, (id) => id !== "", within("Pi's AGENTS.md files", context));
 			await files.set({ thing: ids.thing(pi, AgentsFilesKind), switches: { workingFolder: false } }, context);
-			// Anna, an Editor of Team, opens + New's sheet there: the kind's offer carries Pi's, the one in effect above.
+			// Anna, an Editor of Team, opens the add sheet there: the kind's offer carries Pi's, the one in effect above.
 			await w.probe("add");
 			await w.page.browser.click(`[data-things-make="${AgentsFilesKind.name}"]`);
 			const on = (name: string) =>
@@ -143,7 +149,7 @@ describe("the prompt plugin's page side", { skip: BROWSER_SKIP }, () => {
 			);
 			await w.page.browser.click(`[data-agents-files-switch="machineGlobal"]`);
 			await w.page.browser.wait(`${on("machineGlobal")} === "false"`);
-			await w.page.browser.click("[data-agents-files-make]");
+			await w.page.browser.click("[data-things-make-go]");
 			await w.page.browser.wait(`document.querySelector("[data-added]")?.textContent !== ""`);
 			const made = ids.thing(await w.page.browser.text("[data-added]"), AgentsFilesKind);
 			assert.deepEqual(
