@@ -1,6 +1,6 @@
 // The session frame: the header (status mark, name, gear; no model chip: the composer's pickers are the one source)
 // above the transcript and composer; a transcript a plugin swaps in through `Components` (`replaces`) is used with
-// nothing reported, and header items of `SessionParts` from two plugins show in plugin order after the gear; marking
+// nothing reported, and header items of `SessionParts` from two plugins show in plugin order before the gear; marking
 // read: the frame writes the reader's ReadAt with the answer time the transcript reports, the rail's row turning read,
 // a lower one refused by the mark's rise rule taken as done (no error), the open session's answer read as it lands
 // and a run's step after it (a message with a tool call) never making it unread, a closed one's answer unread; an
@@ -84,13 +84,13 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 			const { browser } = w.page;
 			await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
 			await browser.wait(`document.querySelector("[data-test-transcript='${w.deployFix}']") !== null`);
-			// The gear, then every plugin's items in plugin order.
+			// Every plugin's items in plugin order, then the gear at the row's end.
 			const items = `document.querySelectorAll("[data-coding-session-header] :is([data-coding-settings-gear], [data-test-header])")`;
 			assert.deepEqual(
 				await browser.evaluate(
 					`[...${items}].map((e) => e.dataset.testHeader ?? (e.dataset.codingSettingsGear === undefined ? "?" : "gear"))`,
 				),
-				["gear", "first", "second"],
+				["first", "second", "gear"],
 			);
 			// The default composer: no plugin swaps it.
 			await browser.wait(`document.querySelector("[data-coding-session] [data-composer]") !== null`);

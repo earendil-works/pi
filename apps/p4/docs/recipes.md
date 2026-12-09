@@ -705,7 +705,7 @@ self.contribute(SessionParts, [
 ]);
 ```
 
-- `header` items show after the gear, every plugin's, in plugin order. Each `side` entry gets a toggle in the header
+- `header` items show before the gear, every plugin's, in plugin order. Each `side` entry gets a toggle in the header
   and opens as a view of the session's area: beside the transcript, as a tab, or wherever the person drags it.
 - The token's part is `<plugin>.<short>`: the address carries the focused entry's, `~side/<part>/<piece…>`.
 - A side entry's piece is its own: declare its `RouteShape` of the token's type (as a view's), read `route.value`,

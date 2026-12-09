@@ -188,6 +188,9 @@ describe("the rail's cost", { skip: BROWSER_SKIP }, () => {
 			await beforeLoad(browser, COUNT_ROW_RENDERS);
 			await recordFrames(w.page);
 			await w.page.open(w.at([w.pi, w.p3]));
+			// Past the newest few, the level's sessions behind "N older": shown, every row draws.
+			await browser.wait(`document.querySelector("[data-coding-level='${w.p3}'] [data-coding-older]") !== null`);
+			await browser.click(`[data-coding-level='${w.p3}'] [data-coding-older]`);
 			await browser.wait(`document.querySelectorAll("[data-coding-sidebar] [data-coding-row]").length === 23`);
 			const held = (await sentHolds(w.page)).map(({ contract }) => contract);
 			assert.equal(
@@ -296,6 +299,8 @@ describe("a report's cost in the rail", { skip: BROWSER_SKIP }, () => {
 				await browser.click(`[data-coding-fold='${alpha}']`);
 				await browser.wait(`document.querySelector("[data-coding-row='${other}']") !== null`);
 				if (things) {
+					// The things switch is in the rail's ⋯ menu.
+					await browser.click("[data-coding-rail-menu]");
 					await browser.click("[data-coding-things-switch]");
 					await browser.wait(
 						`document.querySelector("[data-coding-level='${alpha}'] [data-coding-thing]") !== null`,
@@ -401,6 +406,8 @@ describe("the rail's holds", { skip: BROWSER_SKIP }, () => {
 			await frames(browser);
 			assert.deepEqual(await listings(), []);
 			// Things on: the root's listing, the folded p3's none.
+			// The things switch is in the rail's ⋯ menu.
+			await browser.click("[data-coding-rail-menu]");
 			await browser.click("[data-coding-things-switch]");
 			await browser.wait(`document.querySelector("[data-coding-level='${w.pi}'] [data-coding-thing]") !== null`);
 			await frames(browser);
