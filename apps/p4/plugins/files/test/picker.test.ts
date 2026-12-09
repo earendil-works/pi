@@ -31,7 +31,7 @@ import {
 	SHOTS,
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
-import { within } from "../../../test/until.ts";
+import { eventually, within } from "../../../test/until.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 import { NO_PARENT } from "../../things/tables.ts";
 import { gatedFrames, gateFrames, recordFrames, releaseFrames } from "../../things/test/page-world.ts";
@@ -135,6 +135,15 @@ function listed(w: World): Promise<readonly string[]> {
 	);
 }
 
+/**
+ * Asserts that the picker lists `names`, in order, once its rows are drawn: the folder's rows come a moment after its
+ * place shows (they render as the listing answers), so a read right away may see none yet.
+ */
+async function lists(w: World, names: readonly string[], message?: string): Promise<void> {
+	const same = (now: readonly string[]) => now.length === names.length && now.every((name, at) => name === names[at]);
+	assert.deepEqual(await eventually(() => listed(w), same), names, message);
+}
+
 /** Clicks the entry named `name` once it is drawn. */
 async function enter(w: World, name: string): Promise<void> {
 	const selector = `[data-files-entry=${JSON.stringify(name)}]`;
@@ -164,10 +173,10 @@ describe("the pickers", { skip: BROWSER_SKIP }, () => {
 			try {
 				await w.open("folder", { start: root });
 				await w.at(root);
-				assert.deepEqual(await listed(w), ["webshop"], "no file in the folder picker");
+				await lists(w, ["webshop"], "no file in the folder picker");
 				await enter(w, "webshop");
 				await w.at(join(root, "webshop"));
-				assert.deepEqual(await listed(w), ["src"]);
+				await lists(w, ["src"]);
 				await w.page.browser.screenshot(join(SHOTS, `files-folder-picker-${form}.png`));
 				const use = "[data-files-use]";
 				assert.ok(
@@ -202,7 +211,7 @@ describe("the pickers", { skip: BROWSER_SKIP }, () => {
 				await chmod(locked, 0o755);
 				await w.page.browser.click("[data-files-retry]");
 				await w.at(locked);
-				assert.deepEqual(await listed(w), [], "listed once it can be read");
+				await lists(w, [], "listed once it can be read");
 				assert.deepEqual(w.page.browser.errors, []);
 			} finally {
 				await chmod(locked, 0o755);
@@ -217,10 +226,10 @@ describe("the pickers", { skip: BROWSER_SKIP }, () => {
 		try {
 			await w.open("folder", { start: root });
 			await w.at(root);
-			assert.deepEqual(await listed(w), ["webshop", "website"]);
+			await lists(w, ["webshop", "website"]);
 			await w.page.browser.type("[data-files-filter]", "websi");
 			await w.page.browser.wait(`document.querySelectorAll("[data-files-entry]").length === 1`);
-			assert.deepEqual(await listed(w), ["website"]);
+			await lists(w, ["website"]);
 			assert.deepEqual(w.page.browser.errors, []);
 		} finally {
 			await w.close();
@@ -236,10 +245,10 @@ describe("the pickers", { skip: BROWSER_SKIP }, () => {
 		try {
 			await w.open("folder", { start: many });
 			await w.at(many);
-			assert.deepEqual(await listed(w), names.slice(0, PAGE), "the first page");
+			await lists(w, names.slice(0, PAGE), "the first page");
 			await w.page.browser.click("[data-files-more]");
 			await w.page.browser.wait(`document.querySelectorAll("[data-files-entry]").length === ${PAGE + 1}`);
-			assert.deepEqual(await listed(w), names, "the folders past the first page");
+			await lists(w, names, "the folders past the first page");
 			assert.deepEqual(w.page.browser.errors, []);
 		} finally {
 			await w.close();
@@ -256,7 +265,7 @@ describe("the pickers", { skip: BROWSER_SKIP }, () => {
 		try {
 			await w.open("folder", { start: mixed });
 			await w.at(mixed);
-			assert.deepEqual(await listed(w), folders);
+			await lists(w, folders);
 			assert.ok(
 				await w.page.browser.evaluate<boolean>(`document.querySelector("[data-files-more]") === null`),
 				"no More once the folders ended",
@@ -274,8 +283,8 @@ describe("the pickers", { skip: BROWSER_SKIP }, () => {
 			try {
 				await w.open("file", { start: root });
 				await w.at(root);
-				assert.deepEqual(
-					await listed(w),
+				await lists(
+					w,
 					["webshop", "link-to-notes", "link-to-webshop", "notes.txt"],
 					"folders first, then files and links",
 				);
@@ -350,7 +359,7 @@ describe("the pickers", { skip: BROWSER_SKIP }, () => {
 			await w.at(join(root, "webshop"));
 			await w.page.browser.click(`[data-files-crumb=${JSON.stringify(root)}]`);
 			await w.at(root);
-			assert.deepEqual(await listed(w), ["webshop"]);
+			await lists(w, ["webshop"]);
 			assert.deepEqual(w.page.browser.errors, []);
 		} finally {
 			await w.close();
