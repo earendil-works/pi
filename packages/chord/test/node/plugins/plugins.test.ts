@@ -885,11 +885,13 @@ describe("an apply's sweep and its base answer (D136, D172; ERNDL-1294 rounds 2 
 	it("starts no build once closed while its discovery ran (round 4)", async () => {
 		const root = await realpath(await tempRoot());
 		await writePlugin(root, "a", { "web.ts": "export default 1;" });
+		await settleFileEvents();
 		const plugins = createPlugins(
 			{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
 			context,
 		);
 		await plugins.scripts("web", context);
+		await settleFileEvents();
 		const added = await writePlugin(root, "b", { "web.ts": "export default 2;" });
 		await waitFor(() => expect(plugins.state.value).toMatchObject({ set: true }));
 		holdRead(join(added, "package.json"));
@@ -1389,9 +1391,11 @@ describe("discovery follows the sweep's rules (D207, D210; ERNDL-1294 round 10)"
 		const [shipped, user] = [join(dir, "shipped"), join(dir, "user")];
 		await writePlugin(shipped, "core", { "web.ts": "export default 0;" });
 		mkdirSync(user);
+		await settleFileEvents();
 		const { plugins, reported, names } = over([{ path: shipped, required: true, installed: true }, user]);
 		try {
 			expect(await names()).toEqual(["core"]);
+			await settleFileEvents();
 			writeFileSync(join(user, "draft.web.ts"), "export default 1;");
 			await waitFor(() => expect(plugins.state.value.set).toBe(true));
 			io.unavailable.add(`readdir ${user}`);
@@ -1788,6 +1792,7 @@ describe("installs through the component", () => {
 		await plugins.build([], context);
 		await writeFile(join(root, "a", "package.json"), JSON.stringify({ type: "module", dependencies: {} }));
 		await waitFor(() => expect(plugins.state.value).toMatchObject({ install: ["a"] }));
+		await settleFileEvents();
 		await plugins.installDependencies("a", context);
 		expect(plugins.state.value).toMatchObject({ install: [], dirty: ["a"] });
 		expect(reported).toEqual([]);
@@ -1836,6 +1841,7 @@ describe("installs through the component", () => {
 			"a/web.ts": "export default 1;",
 			"b/web.ts": "export default 2;",
 		});
+		await settleFileEvents();
 		const plugins = createPlugins(
 			{
 				roots: [root],
@@ -1846,8 +1852,11 @@ describe("installs through the component", () => {
 			context,
 		);
 		await plugins.scripts("web", context);
+		await settleFileEvents();
 		await writeFile(join(root, "suite", "package.json"), JSON.stringify({ ...manifest, dependencies: {} }));
 		await waitFor(() => expect(plugins.state.value.install).toEqual(["suite/a", "suite/b"]));
+		// macOS FSEvents may deliver the edit again, later: during the install's discovery it would keep the mark.
+		await settleFileEvents();
 		await plugins.installDependencies("suite/a", context);
 		expect(plugins.state.value.install).toEqual([]);
 		await plugins.apply([NO_PAGES], context);
@@ -2209,6 +2218,8 @@ describe("copied contracts and removed plugins (ERNDL-1292, D98 Q3, D60 Q-13)", 
 		// The plugin returns: the next apply builds its reader again, and its mark clears.
 		await writePlugin(a, "polls", { "contract.ts": pollsContract(2, "back"), "server.ts": facet });
 		await waitFor(() => expect(plugins.state.value.set).toBe(true));
+		// The removal's events set the mark already: the return's may come later (macOS FSEvents), during the apply.
+		await settleFileEvents();
 		const back = await plugins.apply(steps, context);
 		expect(back.steps.map(({ hosts }) => reportOf(hosts).plugins.changed)).toEqual([["near"]]);
 		expect((await server.get(Shown, {}, context)).label.value).toBe("back v2");
@@ -2495,6 +2506,7 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 			await reads.reached.promise;
 			await writeFile(join(dir, "worker.ts"), readerOf("new"));
 			await waitFor(() => expect(plugins.state.value.dirty).toContain("reader"));
+			await settleFileEvents();
 			const applying = plugins.apply([noHosts], context);
 			await registered.promise;
 			reads.resume.resolve();
@@ -2545,11 +2557,13 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 		await plugins.scripts("worker", context);
 		await writePlugin(a, "reader", { "worker.ts": reader });
 		await waitFor(() => expect(plugins.state.value.set).toBe(true));
+		await settleFileEvents();
 		await plugins.apply([noHosts], context);
 		expect(shows()).toMatch(/^worker\.ts:1:23: Could not resolve "\.\.\/polls\/contract\.ts"/);
 		expect(plugins.state.value.dirty).toEqual(["reader"]);
 		await writePlugin(a, "polls", { "contract.ts": titled("VALUE_PLUGIN") });
 		await waitFor(() => expect(plugins.state.value.set).toBe(true));
+		await settleFileEvents();
 		await plugins.apply([noHosts], context);
 		expect(shows()).toBe("VALUE_PLUGIN");
 		expect(plugins.state.value.dirty).toEqual([]);
@@ -2582,6 +2596,7 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 		}
 		expect(shows()).toBe("VALUE_SECOND");
 		expect(plugins.state.value.dirty).toContain("reader");
+		await settleFileEvents();
 		await plugins.apply(steps, context);
 		expect(shows()).toBe("VALUE_SECOND");
 		expect(plugins.state.value.dirty).toEqual([]);

@@ -305,6 +305,7 @@ describe("the watcher's marks", () => {
 			"stats/server.ts": "",
 		});
 		await writeFiles(join(root, "nested"), { "src/server.ts": "", "src/own.ts": "" });
+		await settleFileEvents();
 		const watcher = new PluginWatcher(
 			{ roots: [root], base: [], kinds: KINDS, failed: () => {}, compareFailed: () => {} },
 			new Batch(() => {}, undefined),
@@ -635,6 +636,8 @@ describe("the watcher, fix round 1", () => {
 		const { root, watcher } = await watched();
 		await writeFiles(join(root, "a", "lib"), { "first.ts": "" });
 		await waitFor(() => expect(watcher.value).toMatchObject({ dirty: ["a"] }));
+		// Its watch starts at that event: a write before macOS FSEvents runs it is never reported.
+		await settleFileEvents();
 		watcher.applied(["a"], watcher.snapshot(["a"]));
 		await writeFile(join(root, "a", "lib", "second.ts"), "export {};");
 		await waitFor(() => expect(watcher.value).toMatchObject({ dirty: ["a"] }));
