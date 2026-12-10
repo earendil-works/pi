@@ -4,10 +4,12 @@
 // none, and no two entries in a row show the same screen. The cases: + New → a place of a kind opening with another app
 // → Make opens it there in one step, Back returns to the coding app with the sheet closed, its row opens it there again
 // and its ⋯ "Open in Coding" shows it in the coding app once; a row of the screen shown makes no entry; a thing's or a
-// place's `/settings` address shows in the coding app in place; deleting the place one is on goes up to its parent in
-// place, Back returning to where one was before (also when that was the parent: no second entry of it); a place
-// archived or removed by someone else while shown goes up the same way, past every place archived with it; a
-// session's side view toggled on and off, or a view's × on a phone, leaves no entry to Back through. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// place's `/settings` address shows in the coding app in place; a thing from above's "Edit where it lives" opens its
+// Settings in the coding app at its place in one step; deleting the place one is on goes up to its parent in place,
+// Back returning to where one was before (also when that was the parent: no second entry of it); a place archived or
+// removed by someone else while shown goes up the same way, past every place archived with it; a session's side view
+// toggled on and off, or a view's × on a phone, leaves no entry to Back through. Skipped without `P4_BROWSER_TESTS=1`
+// and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -212,6 +214,34 @@ describe("the coding app's back stack", { skip: BROWSER_SKIP }, () => {
 				await w.page.open(pathTo([w.pi], `/t/${tools}/settings`));
 				await at(w, pathTo([w.pi], `/t/${tools}/-/~settings?app=pi.coding.app`));
 				await browser.wait(shows("[data-coding-app] [data-coding-hosted-settings]"));
+				clean(w);
+			} finally {
+				await w.close();
+			}
+		});
+
+		it(`a thing from above's "Edit where it lives" opens its Settings in the coding app where it lives, Back returning (${form})`, async () => {
+			const w = await world(viewport);
+			try {
+				const { browser } = w.page;
+				const tools = await w.store(async (store, ctx) => {
+					const rows = (await store.places.here.page({ workspace: w.pi }, 100, ctx)).items;
+					const things = (await store.things.ofIds.page({ things: rows.map((row) => row.thing) }, 100, ctx)).items;
+					return things.find((row) => row.kind === CodingToolsKind.name)!.thing;
+				});
+				const above = pathTo([w.pi, w.p3], `/t/${tools}/-/~settings?app=pi.coding.app`);
+				await w.page.open(above);
+				await browser.wait(shows("[data-coding-app] [data-things-thing-settings='above']:not([data-drawing])"));
+				const before = await index(w);
+				await browser.settled("[data-things-where-it-lives]");
+				await browser.click("[data-things-where-it-lives]");
+				await at(w, pathTo([w.pi], `/t/${tools}/-/~settings?app=pi.coding.app`));
+				await browser.wait(shows("[data-coding-app] [data-things-thing-settings='here']"));
+				assert.equal(await index(w), before + 1, "one step");
+				await browser.back();
+				await at(w, above);
+				await landed(w, before);
+				await browser.wait(shows("[data-coding-app] [data-things-thing-settings='above']"));
 				clean(w);
 			} finally {
 				await w.close();

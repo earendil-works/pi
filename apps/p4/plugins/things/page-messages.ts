@@ -276,6 +276,7 @@ export const page = thingsPlugin.messages(
 			fromPlace: (place: string) => `from ${place}`,
 			readOnlyFrom: (place: string) => `From ${place} · read only here`,
 			hideFrom: (place: string) => `From ${place} · Disable here`,
+			editWhereItLives: "Edit where it lives ›",
 			manage: "Manage",
 			moveOpen: "Move…",
 			move: "Move",

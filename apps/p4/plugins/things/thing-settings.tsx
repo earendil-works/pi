@@ -4,7 +4,8 @@
 //   Enter or leaving it saves, Escape cancels), "<kind> · in <place>" or "<kind> · from <place>", and the kind's status
 //   line where it gives one (`thingPage`'s `Status`).
 // - From above: the lines over the part: "From Pi · read only here" with Override here for a shown one of an `override`
-//   kind, and its Hide switch for a Hide holder, any kind ("From Pi · Hide here"; a hidden one turns it back).
+//   kind, and its Hide switch for a Hide holder, any kind ("From Pi · Hide here"; a hidden one turns it back); then
+//   "Edit where it lives ›", opening its Settings face at its place (in the same app), where the reader may see it there.
 // - The kind's Settings part (`ThingPart`), read only for a thing from above.
 // - Share (`ShareRows`): its parties, then Add people and Invite link for a Share holder, then its open invite links.
 // - Manage, for a thing living here: Opens with (a kind with views), Move…, Delete in the danger colour; a fixed thing
@@ -221,7 +222,8 @@ function Status({
  * The lines over a thing from above's part: an override kind's shown one "From Pi · read only here" with Override here
  * (the add sheet on its make form, starting from this one); then, for a Hide holder, its Hide switch: "From Pi · Hide
  * here" ("Hide here" under the override line), any kind (an override kind's hides the kind from above here, a hidden
- * one turns it back); a reader without Hide and no override line "From Pi · read only here".
+ * one turns it back); a reader without Hide and no override line "From Pi · read only here"; then "Edit where it lives
+ * ›".
  */
 function FromLine({
 	workspace,
@@ -244,7 +246,14 @@ function FromLine({
 	if (kind === undefined || row.from === null) return null;
 	const place = placeName(path, row.from, names);
 	const overrideLine = kind.override && !row.hidden;
-	if (!overrideLine && hide === undefined) return <RowNote>{t("readOnlyFrom", place)}</RowNote>;
+	const home = <EditWhereItLives from={row.from} thing={row.thing} />;
+	if (!overrideLine && hide === undefined)
+		return (
+			<>
+				<RowNote>{t("readOnlyFrom", place)}</RowNote>
+				{home}
+			</>
+		);
 	return (
 		<>
 			{overrideLine ? (
@@ -284,6 +293,7 @@ function FromLine({
 					{overrideLine ? t("hideHere") : t("hideFrom", place)}
 				</RowNote>
 			)}
+			{home}
 			<ErrorLine text={action.error} />
 			{overriding ? (
 				<AddThing
@@ -298,6 +308,28 @@ function FromLine({
 				/>
 			) : null}
 		</>
+	);
+}
+
+/**
+ * "Edit where it lives ›": opens thing `thing`'s Settings face at `from`, the place it lives (through the view host: in
+ * the app drawing the page, one history step), shown where the reader may see it there.
+ */
+function EditWhereItLives({ from, thing }: { readonly from: WorkspaceId; readonly thing: ThingId }) {
+	const { t } = useMessages(page);
+	const host = useViewHost();
+	const home = useLocate({ workspace: from, thing });
+	if (home.kind !== "ready") return null;
+	return (
+		<Button
+			className={styles.whereItLives}
+			data-things-where-it-lives=""
+			density="compact"
+			hierarchy="tertiary"
+			onClick={() => host.openTarget({ kind: "thing", workspace: from, thing }, SETTINGS)}
+		>
+			{t("editWhereItLives")}
+		</Button>
 	);
 }
 

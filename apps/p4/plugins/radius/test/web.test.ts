@@ -7,7 +7,8 @@
 // goes), and opens "Add a machine" (the install commands), which
 // Back closes; an Admin who is no owner reads the machines and the switches, and is offered none of it. Seen from a
 // place below Pi (read only from above), the owner reads the same state, the sign-in, the gateway, the switches and the
-// machines, with nothing to press. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// machines, with nothing to press, and "Edit where it lives ›" opens it in Pi, Back returning. Skipped without
+// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -229,7 +230,7 @@ function disabled(w: PageWorld, selector: string): Promise<boolean> {
 describe("the Radius thing from above", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [DESKTOP, PHONE]) {
 		const look = viewport.phone ? "phone" : "desktop";
-		it(`shows the owner its state read only (${look})`, async () => {
+		it(`shows the owner its state read only, and opens it where it lives (${look})`, async () => {
 			radius.machines.splice(0);
 			const kept = radius.add("Build box");
 			const deleted = radius.add("Old laptop", "offline");
@@ -256,6 +257,16 @@ describe("the Radius thing from above", { skip: BROWSER_SKIP }, () => {
 				])
 					assert.equal(await w.gone(absent), true, absent);
 				await w.page.browser.screenshot(join(SHOTS, `radius-from-above-${look}.png`));
+				// "Edit where it lives ›" opens it in Pi, one step; Back returns.
+				const face = `/w/${w.team}?probe=settings-thing&w=${w.team}&t=${thing}`;
+				const index = (await w.page.browser.history()).index;
+				await w.page.browser.settled("[data-things-where-it-lives]");
+				await w.page.browser.click("[data-things-where-it-lives]");
+				await at(w.page, `/w/${w.pi}/t/${thing}/settings`);
+				assert.equal((await w.page.browser.history()).index, index + 1, "one step");
+				await w.page.browser.back();
+				await at(w.page, face);
+				await w.shows('[data-radius-account="signedIn"]');
 				assert.deepEqual(w.page.browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);
 			} finally {

@@ -80,3 +80,8 @@
 .status:empty {
 	display: none;
 }
+
+/* "Edit where it lives ›" under a thing from above's lines: quiet, at the rows' start. */
+.whereItLives {
+	align-self: flex-start;
+}

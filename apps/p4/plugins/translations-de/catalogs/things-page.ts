@@ -253,6 +253,7 @@ export const catalog = {
 		fromPlace: (place: string) => `aus ${place}`,
 		readOnlyFrom: (place: string) => `Aus ${place} · hier nur lesbar`,
 		hideFrom: (place: string) => `Aus ${place} · Hier deaktivieren`,
+		editWhereItLives: "Dort bearbeiten, wo es liegt ›",
 		manage: "Verwalten",
 		moveOpen: "Verschieben…",
 		move: "Verschieben",
