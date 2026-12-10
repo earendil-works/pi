@@ -301,11 +301,14 @@ describe("spawning, cut off or refused", () => {
 });
 
 describe("a one-shot without a schema", () => {
-	it("answers once: no reply tool asked for; spawned by the model itself, its answer reaches main as a report; archived", async () => {
+	it("answers once: no reply tool asked for; spawned by a script that doesn't wait, its answer reaches main as a report; archived", async () => {
 		routed([
 			[
 				/start a plain one-shot/,
-				() => call("subagent", { action: "spawn", name: "plain", once: true, task: "Plain job" }),
+				() =>
+					call("codemode", {
+						code: "await tools.subagent({ action: 'spawn', name: 'plain', once: true, task: 'Plain job' }); return 'started';",
+					}),
 			],
 			[/Plain job/, say("Plain answer.")],
 			[/Call the reply tool/, say("There is no reply tool.")],
@@ -959,6 +962,30 @@ describe("orphans", () => {
 	});
 });
 
+describe("one-shots", () => {
+	it("are a script's: a model's direct spawn with once or a schema is refused, told to spawn a normal subagent", async () => {
+		const schema = { type: "object", properties: { n: { type: "number" } } };
+		routed([
+			[
+				/spawn a direct one-shot/,
+				() => call("subagent", { action: "spawn", name: "direct", task: "Job", once: true }),
+			],
+			[
+				/spawn a direct schema/,
+				() => call("subagent", { action: "spawn", name: "shaped", task: "Job", once: true, schema }),
+			],
+		]);
+		for (const ask of ["spawn a direct one-shot", "spawn a direct schema"]) {
+			await h.ask(ask, context);
+			const result = h.results().findLast(({ tool }) => tool === "subagent")!;
+			assert.ok(result.isError, `${ask}: refused`);
+			assert.match(result.text, /once is for scripts; spawn a normal subagent/);
+		}
+		const names = await registry();
+		assert.equal(names.has("direct") || names.has("shaped"), false, "none spawned");
+	});
+});
+
 describe("waiting for an answer", () => {
 	it("is a script's: a model's direct answer with wait is refused, told to end its turn", async () => {
 		routed([
@@ -1358,7 +1385,10 @@ describe("review round 1 recheck", () => {
 		routed([
 			[
 				/start a oncer/,
-				() => call("subagent", { action: "spawn", name: "restored", task: "First task", once: true, schema }),
+				() =>
+					call("codemode", {
+						code: `await tools.subagent({ action: "spawn", name: "restored", task: "First task", once: true, schema: ${JSON.stringify(schema)} }); return "started";`,
+					}),
 			],
 			[/First task/, () => call("reply", { n: 2 })],
 			[
@@ -1419,7 +1449,10 @@ describe("review round 1 recheck", () => {
 		routed([
 			[
 				/spawn a gapped one-shot/,
-				() => call("subagent", { action: "spawn", name: "oncegap", task: "Blocked result", once: true }),
+				() =>
+					call("codemode", {
+						code: "await tools.subagent({ action: 'spawn', name: 'oncegap', task: 'Blocked result', once: true }); return 'started';",
+					}),
 			],
 			[
 				/Blocked result/,

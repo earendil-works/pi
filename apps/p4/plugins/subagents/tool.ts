@@ -101,9 +101,11 @@ const DESCRIPTION =
 	"Subagents: other agents of this session working beside you, each in a conversation of its own. Don't spawn " +
 	"subagents unless the person asks or the work clearly splits; give parallel ones disjoint files. After spawning or " +
 	"sending, end your turn: answers arrive as messages and start your next turn. Never poll; `answer` with `wait` is " +
-	"for scripts (a direct call with wait is refused). Actions: spawn {name, task, context: fresh|fork (fork: it starts from your context before this turn), " +
+	"for scripts (a direct call with wait is refused). A direct spawn makes a kept subagent you can message again; " +
+	"`once` and `schema` are for scripts (fan-out, structured results; a direct call with them is refused). Actions: " +
+	"spawn {name, task, context: fresh|fork (fork: it starts from your context before this turn), " +
 	"model, location {folder, machine: an id or a name, left out: yours}, tools (an allowlist of direct tools and code-mode namespaces from `list`; [] " +
-	"none), once (a one-shot: archived once answered; with schema, a JSON Schema of an object, it answers " +
+	"none), once (scripts: a one-shot, archived once answered; with schema, a JSON Schema of an object, it answers " +
 	"through its `reply` tool and `answer` gives `result`)}; send {to: a subagent's name or main, message, steer}; " +
 	"answer {name, wait}: its latest answer {state: working|idle|failed|stopped, text, result}; configure {name, model, " +
 	"location, tools} (null: inherit again); stop {name, archive}; list {archived}: the subagents, and for the main " +
@@ -206,6 +208,8 @@ async function spawn(call: Call) {
 	await mainOnly(call, "spawn");
 	const { name, task, model, location, tools, once, schema } = args;
 	if (name === undefined || task === undefined) throw invalid("args", "subagents: spawn takes a `name` and a `task`");
+	if ((once === true || schema !== undefined) && !fromScript(api))
+		throw invalid("args", "subagents: once is for scripts; spawn a normal subagent");
 	if (schema !== undefined && once !== true) throw invalid("args", "subagents: `schema` is for a one-shot (`once`)");
 	if (schema !== undefined && schema.type !== "object")
 		throw invalid("args", 'subagents: `schema` is a JSON Schema of an object (`type: "object"`)');
@@ -408,6 +412,14 @@ type Answer = {
 };
 
 /**
+ * Whether the call is a code-mode script's (a nested call): its id is `<callId>/<key>` (Durable spec §7.3, nested
+ * calls), a model's own has no `/`. Waiting on an answer and one-shots are a script's.
+ */
+function fromScript(api: Call["api"]): boolean {
+	return api.callId.includes("/");
+}
+
+/**
  * Subagent `name`'s latest answer: working while a run is under way (with `wait`, until it ends: then that run's
  * answer, which no report repeats once this call returned it), else the newest run's end (its failure or Stop, or its
  * final answer). A one-shot's run is waited for through its reporter, which may ask once more for its reply.
@@ -417,9 +429,8 @@ async function answer(call: Call): Promise<Answer> {
 	const settings = await settingsOf(call, context);
 	const key = agentNamed(settings, args.name);
 	const conversation = conversationId(key);
-	// A model waits by ending its turn (the answer comes to it as a message); a script's nested call waits here. A nested
-	// call's id is `<callId>/<key>` (Durable spec §7.3, nested calls), a model's has no `/`.
-	if (args.wait === true && !api.callId.includes("/"))
+	// A model waits by ending its turn (the answer comes to it as a message); a script's nested call waits here.
+	if (args.wait === true && !fromScript(api))
 		throw invalid(
 			"args",
 			"subagents: answer with wait is for scripts; end your turn: the answer comes to you as a message",
