@@ -108,7 +108,7 @@ function Wired(props: SessionComposerProps & { readonly model: ConversationModel
 				: (choice, ctx) => configure.setModel({ conversation, model: choice }, ctx),
 		[configure, conversation],
 	);
-	const models = useSessionModels(session);
+	const models = useSessionModels(session, "own");
 	const choice = useModelChoice(saved, setter, models);
 	// The choice loads with the agent thing: until then, as the models loading.
 	const shownModels = saved === undefined ? undefined : models;

@@ -10,7 +10,8 @@
 // placing view gives (`state`: no model to answer, a warning without a ×), an event it gives (`notice`: a refused pick,
 // with a ×), the draft not saved, the draft's last failure. The composer's parts (`ComposerParts`): the completions at
 // their triggers (`suggestions.tsx`), buttons beside Send and in the row below (`composer-buttons.tsx`). Given `check`,
-// it marks the mentions the agent can't read (`mention-marks.ts`).
+// it marks the mentions the agent can't read (`mention-marks.ts`). The completions look where the composer is and in the
+// places its chips add (`chip-scopes.ts`).
 
 import { Composer, type ComposerActions, type ComposerSubmitDetails, Notice } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT, checkValue, type MentionWhere, type PersonId } from "@earendil-works/p4/v1";
@@ -27,6 +28,7 @@ import {
 	useRef,
 	useSyncExternalStore,
 } from "react";
+import { useChipScopes } from "./chip-scopes.ts";
 import {
 	ChipPlaceContext,
 	chipDeletion,
@@ -158,7 +160,12 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 		),
 		[t, stoppable, stop, where, controls, placeholder],
 	);
-	const suggestions = useMemo(() => (suggesting ? <MessageSuggestions where={where} /> : null), [where, suggesting]);
+	// The completions look in the composer's place and in the places the draft's chips add.
+	const scopes = useChipScopes(store, where, props.location);
+	const suggestions = useMemo(
+		() => (suggesting ? <MessageSuggestions scopes={scopes} where={where} /> : null),
+		[where, scopes, suggesting],
+	);
 	const marks = useMemo(() => mentionMarks(() => latest.current.props.check), []);
 	useEffect(() => marks.close, [marks]);
 	// A check that arrives or changes (the hold went live, a reload) asks again: a restored draft's chips included.

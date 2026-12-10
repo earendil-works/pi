@@ -15,5 +15,7 @@ export const catalog = {
 		partyAgent: "Agent",
 		mentionedPerson: (name: string) => `${name} · Person`,
 		mentionedAgent: (name: string) => `${name} · Agent`,
+		workspaces: "Arbeitsbereiche",
+		workspaceMention: "Arbeitsbereich",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

@@ -23,8 +23,8 @@ import {
 	useAction,
 	useMakeState,
 	useMessages,
-	useNewSessionModels,
 	useOverriddenStart,
+	useSessionModels,
 	useWatch,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
@@ -147,7 +147,7 @@ function DefaultsRows({
 	readonly onChange: ((changed: Partial<SessionDefaults>) => void) | undefined;
 	readonly disabled?: boolean;
 }) {
-	const models = useNewSessionModels(workspace);
+	const models = useSessionModels(workspace, "new");
 	const { t } = useMessages(messages);
 	return (
 		<>

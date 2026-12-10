@@ -37,7 +37,7 @@ describe("testModelProvider", () => {
 		);
 		await s.host.root(
 			async (ctx) => {
-				const list = await ctx.get(SessionModels, { session });
+				const list = await ctx.get(SessionModels, { workspace: session, agents: "own" });
 				await until(list.complete, (complete) => complete, within("the list", context));
 				assert.deepEqual(list.providers.value, [thing]);
 				const [rows] = await list.list!({}, ctx);

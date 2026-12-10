@@ -27,7 +27,6 @@ import {
 	type Provider,
 	type Reference,
 	reportError,
-	sessionOf,
 	type Watchable,
 	withCancel,
 } from "@earendil-works/p4/v1";
@@ -112,8 +111,7 @@ export class ModelsInUse {
 	 * stay until the next hold's reconciliation decides on them.
 	 */
 	attach(objects: SessionObjects, context: Context): void {
-		const session = sessionOf(objects.here.info.value.workspace);
-		const ref = hold(SessionModels, { session }, context);
+		const ref = hold(SessionModels, { workspace: objects.here.info.value.workspace, agents: "own" }, context);
 		const held: Attached = { ref, context, providers: undefined, complete: false };
 		this.#held = held;
 		for (const state of this.#states.values()) this.#unfollow(state);

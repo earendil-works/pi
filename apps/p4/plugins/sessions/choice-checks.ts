@@ -1,6 +1,6 @@
 // What the agent thing's choices check beyond the tick that gives them (target §9, "Models and locations: one writer"):
-// a model the session's model providers offer (`listOffers` of `SessionModels { session }`, held as the server, as the
-// things layer's `model` requirement asks `NewSessionModels`), and a move the machine
+// a model the session's model providers offer (`listOffers` of `SessionModels` of the session's own agents, held as the
+// server, as the things layer's `model` requirement asks it of a new session's agents), and a move the machine
 // rule allows, to the caller and to the session's agents (Work there). Both run before the write's transaction; a
 // cleared choice (`null`) checks nothing.
 
@@ -29,7 +29,8 @@ export async function checkModel(
 	ctx: Ctx<P4Principal>,
 ): Promise<void> {
 	const offered = await host.root(
-		async (server) => listOffers(await server.get(SessionModels, { session }), model, server),
+		async (server) =>
+			listOffers(await server.get(SessionModels, { workspace: session, agents: "own" }), model, server),
 		ctx,
 	);
 	if (!offered) {

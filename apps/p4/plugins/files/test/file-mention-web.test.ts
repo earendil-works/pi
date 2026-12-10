@@ -4,7 +4,11 @@
 // file (`OpenAt`'s `side`), and in the session's own view (no side pane) shows as a chip that is no button; a burst of
 // typing within the pause runs one search for the query it settles on, not one per keystroke. A path an answer wrote
 // (a code span with a line after it, a link's target, a `file://` address in the text) is a file's chip once the
-// machine has the file, and opens it in the File pane; a path naming nothing stays as written.
+// machine has the file, and opens it in the File pane; a path naming nothing stays as written. Before any session, on
+// the coding app's start screen, `@` lists the files where the session would work (the composer's `location`);
+// a folder's chip adds its folder as a scope, in a session and on the start screen, so its files are listed too, said
+// in full (never relative to the working folder); on the start screen at Global, a workspace's chip adds the
+// workspace, so its folder's files and the models a new session there gets are listed too.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -30,8 +34,10 @@ import {
 	ids,
 	type OpenedPage,
 	openPage,
+	owner,
 	PHONE,
 	TEST_MODEL_PROVIDER,
+	testModelProvider,
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
@@ -48,21 +54,53 @@ import { FilePane } from "../contract.web.ts";
 /** The answer writer: it appends an answer to the session's conversation. */
 const ANSWER = fileURLToPath(new URL("../../../test/plugins/transcript-answer/", import.meta.url));
 
-/** A page on a session working in `dir`, which holds `src/app.ts` and `zqabc.txt`, opened on the session. */
+/**
+ * A page on a session working in `dir` (a project's folder), which holds `src/app.ts` and `zqabc.txt`, beside
+ * `elsewhere` holding `zqnotes.md`, opened on the session or on the project's start screen (`field`: its composer's).
+ */
 type MentionWorld = {
 	readonly page: OpenedPage;
 	readonly path: readonly WorkspaceId[];
 	readonly device: MachineId;
 	readonly dir: string;
+	readonly elsewhere: string;
+	readonly field: string;
 	close(): Promise<void>;
 };
 
-/** The world at `viewport`, its page on the session. */
-async function mentionWorld(viewport: Viewport): Promise<MentionWorld> {
+/**
+ * Where a world's page opens: the session, its project's start screen, or the start screen at Global (no session
+ * there yet).
+ */
+type Opened = "session" | "start" | "global";
+
+/** The composers' fields, by where the page opens. */
+const FIELDS: Readonly<Record<Opened, string>> = {
+	session: "[data-coding-session] [data-message]",
+	start: "[data-coding-start-composer] [data-message]",
+	global: "[data-coding-start-composer] [data-message]",
+};
+
+/** The page's address, by where it opens. */
+function addressOf(opened: Opened, path: readonly WorkspaceId[]): string {
+	switch (opened) {
+		case "session":
+			return address(path);
+		case "start":
+			return `/-/~new/${path[1]}?app=pi.coding.app`;
+		case "global":
+			return `/-/~new/${path[0]}?app=pi.coding.app`;
+	}
+}
+
+/** The world at `viewport`, its page on the session or the project's start screen. */
+async function mentionWorld(viewport: Viewport, opened: Opened = "session"): Promise<MentionWorld> {
 	const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-file-mention-")));
 	await mkdir(join(dir, "src"));
 	await writeFile(join(dir, "src", "app.ts"), "export const app = 1;");
 	await writeFile(join(dir, "zqabc.txt"), "burst");
+	const elsewhere = await realpath(await mkdtemp(join(tmpdir(), "p4-file-mention-elsewhere-")));
+	await writeFile(join(elsewhere, "zqnotes.md"), "notes");
 	const made = { path: [] as WorkspaceId[], device: ids.thing("", MachineV1) };
 	const page = await openPage(
 		{
@@ -92,15 +130,19 @@ async function mentionWorld(viewport: Viewport): Promise<MentionWorld> {
 		},
 		context,
 	);
-	await page.open(address(made.path));
-	await page.browser.wait(`document.querySelector("[data-coding-session] [data-message]") !== null`);
+	const field = FIELDS[opened];
+	await page.open(addressOf(opened, made.path));
+	await page.browser.wait(`document.querySelector(${JSON.stringify(field)}) !== null`);
 	return {
 		page,
 		...made,
 		dir,
+		elsewhere,
+		field,
 		close: async () => {
 			await page.close(context);
 			await rm(dir, { recursive: true, force: true });
+			await rm(elsewhere, { recursive: true, force: true });
 		},
 	};
 }
@@ -215,6 +257,92 @@ describe("a file mention", { skip: BROWSER_SKIP }, () => {
 			await w.close();
 		}
 	});
+});
+
+/** Whether suggestion `label` is shown, answering the current query. */
+const shown = (label: string) =>
+	`document.querySelector(${JSON.stringify(`[data-suggestions]:not([data-stale]) [data-suggestion=${JSON.stringify(label)}]`)}) !== null`;
+
+/** Types `text` at the field's caret: focused where it is (a press would aim at a box that may still move). */
+async function typeIn(w: MentionWorld, text: string): Promise<void> {
+	await w.page.browser.evaluate(`document.querySelector(${JSON.stringify(w.field)}).focus()`);
+	await w.page.browser.call("Input.insertText", { text });
+}
+
+describe("a file mention before any session", { skip: BROWSER_SKIP }, () => {
+	for (const look of LOOKS)
+		it(`lists the files where the session would work, on the start screen (${look.name})`, async () => {
+			const w = await mentionWorld(look.viewport, "start");
+			try {
+				await typeIn(w, "see @app");
+				await pick(w, "src/app.ts");
+				await w.page.browser.wait(
+					`document.querySelector('[data-coding-start-composer] [data-message] [data-mention-type="pi.files.file"]') !== null`,
+				);
+				noErrors(w);
+			} finally {
+				await w.close();
+			}
+		});
+});
+
+describe("a folder's chip", { skip: BROWSER_SKIP }, () => {
+	for (const opened of ["session", "start"] as const)
+		it(`adds its folder: its files are listed too, said in full (${opened})`, async () => {
+			const w = await mentionWorld(DESKTOP, opened);
+			try {
+				const { browser } = w.page;
+				await typeIn(w, `@${w.elsewhere}/`);
+				await browser.wait(shown(`${w.elsewhere}/`));
+				// "Mention this folder", last: the up arrow wraps to it (a space after the text would make its chip too, but
+				// Elanor's query reaches only 64 characters back across a space, and a temporary folder's path is longer).
+				for (const type of ["rawKeyDown", "keyUp"])
+					await browser.call("Input.dispatchKeyEvent", {
+						type,
+						key: "ArrowUp",
+						code: "ArrowUp",
+						windowsVirtualKeyCode: 38,
+					});
+				await browser.wait(
+					`document.querySelector("[data-suggestions] [data-highlighted]")?.dataset.suggestion === ${JSON.stringify(`${w.elsewhere}/`)}`,
+				);
+				await browser.enter();
+				await browser.wait(
+					`document.querySelector(${JSON.stringify(`${w.field} [data-mention-type="pi.files.file"]`)})?.textContent === ${JSON.stringify(`@${w.elsewhere}/`)}`,
+				);
+				await typeIn(w, " @zqnotes");
+				await browser.wait(shown(`${w.elsewhere}/zqnotes.md`));
+				noErrors(w);
+			} finally {
+				await w.close();
+			}
+		});
+});
+
+describe("a workspace's chip on the start screen", { skip: BROWSER_SKIP }, () => {
+	for (const look of LOOKS)
+		it(`adds the workspace: its files and its models are listed too (${look.name})`, async () => {
+			// At Global, where a new session would work in This device's home: "work in @webshop" makes `@` look in
+			// webshop's folder and at the models a new session there gets (a provider of webshop's own).
+			const w = await mentionWorld(look.viewport, "global");
+			try {
+				const { browser } = w.page;
+				const by = await owner(w.page.server, context);
+				await testModelProvider(w.page.server, { workspace: w.path[1]!, by, name: "Webshop models" }, context);
+				await typeIn(w, "work in @webshop");
+				await pick(w, "webshop");
+				await browser.wait(
+					`document.querySelector(${JSON.stringify(`${w.field} [data-mention-type="pi.mentions.workspace"]`)}) !== null`,
+				);
+				await typeIn(w, " and see @zqabc");
+				await browser.wait(shown(`${w.dir}/zqabc.txt`));
+				await typeIn(w, " with @faux");
+				await browser.wait(shown("faux-1"));
+				noErrors(w);
+			} finally {
+				await w.close();
+			}
+		});
 });
 
 describe("a path an answer wrote", { skip: BROWSER_SKIP }, () => {

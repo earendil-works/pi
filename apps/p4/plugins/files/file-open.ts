@@ -1,10 +1,12 @@
 // Where a file mention goes on the page (ERNDL-710): the File pane in the session's area at the subject's own spot
 // (`OpenAt`'s `side`: the pane's token with the subject's machine and path, whose piece `<machine>/<names…>` a checked
-// subject gives as it is; a folder's offers the Files pane there); the full path of
+// subject gives as it is; a folder's offers the Files pane there); the place a folder's chip adds to where the
+// composer's sources look (`folderScope`) and what an item names across those places (`fileKey`); the full path of
 // a search's entry, built so its subject checks; and the `@` path completion's reading of a query (whether it names a
 // path, the folder of its step) and how a path is said (relative in the working folder, `~/…` in home, else full).
 // Page only (the base bundle's `/v1/web` types).
 
+import type { FolderPath, MentionScope, MentionWhere } from "@earendil-works/p4/v1";
 import type { OpenAt } from "@earendil-works/p4/v1/web";
 import { FilePane } from "./contract.web.ts";
 import type { FileSubject } from "./file-mention.ts";
@@ -12,6 +14,24 @@ import type { FileSubject } from "./file-mention.ts";
 /** Where a click on a mention of `subject` goes: the File pane in the session's area, at it. */
 export function fileOpenAt({ machine, path }: FileSubject): OpenAt {
 	return { kind: "side", show: (side) => side.open(FilePane, { machine, path }) };
+}
+
+/**
+ * The place a folder's chip adds (a folder's label ends in a slash, `label`): its folder on its machine, in the
+ * composer's workspace; a file's chip adds none.
+ */
+export function folderScope(subject: FileSubject, label: string, where: MentionWhere): MentionScope | undefined {
+	if (!label.endsWith("/")) return undefined;
+	// A checked subject's path is a full path (`FileSubject`), as a location's folder is.
+	return { workspace: where.workspace, location: { machine: subject.machine, folder: subject.path as FolderPath } };
+}
+
+/**
+ * What an item names, as the scopes' items are told apart: its machine and path (a machine's id holds no whitespace,
+ * `FileSubject`, so the space between them is unambiguous).
+ */
+export function fileKey({ machine, path }: FileSubject): string {
+	return `${machine} ${path}`;
 }
 
 /** Path `relative` (a listing's: `/`-separated) in folder `folder`, as a full path: its `.` and `..` resolved. */

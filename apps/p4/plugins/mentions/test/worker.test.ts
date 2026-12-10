@@ -270,7 +270,7 @@ describe("a send's mentions", () => {
 		texts.set("secret", "the secret text");
 		const input = await send(ann, ["see ", mention(NoteMention, { id: "secret" }, "Q3 plan")]);
 		assert.deepEqual(blocks(input).slice(2), [
-			'<mention n="1" type="test__note" label="Q3 plan" available="false"/>',
+			'<mention n="1" type="test__note" label="Q3 plan" available="false" reason="this session\'s agents may not read it; a person can give them a role where it is"/>',
 		]);
 		assert.ok(!JSON.stringify(input.model).includes("secret"), "neither its id nor its text reaches the model");
 		assert.equal(inputMentions(input)[0]?.outcome, "unavailable");
@@ -379,7 +379,7 @@ describe("a send's mentions", () => {
 			);
 			assert.equal(
 				text[3],
-				'<mention n="2" type="test__throwing" label="Other" available="false"/>',
+				'<mention n="2" type="test__throwing" label="Other" available="false" reason="this session\'s agents may not read it; a person can give them a role where it is"/>',
 				"a forbidden: unavailable",
 			);
 			assert.ok(!JSON.stringify(input.model).includes("you may not"), "the error's words stay out");

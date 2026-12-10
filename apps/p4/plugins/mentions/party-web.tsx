@@ -40,12 +40,19 @@ export function partyPage(self: FacetSelf): void {
 	);
 }
 
-/** The people and agents matching the query, from the people list of the session (else the workspace). */
-function PartySource({ query, where, report }: SourceProps<PartySubject>) {
+/**
+ * The people and agents matching the query, from the people list of the session (else the workspace); only in the
+ * composer's own place (`base`): a place a chip added adds no people.
+ */
+function PartySource({ query, where, base, report }: SourceProps<PartySubject>) {
 	const place: WorkspaceId = where.session ?? where.workspace;
 	const list = usePeople(place);
 	const rows = list.kind === "ready" ? list.rows : undefined;
 	useEffect(() => {
+		if (!base) {
+			report({ query, items: [], done: true });
+			return;
+		}
 		// While the page's list loads the source reports nothing, so the list waits for it and people come first.
 		if (rows === undefined) {
 			if (list.kind !== "loading") report({ query, items: [], done: true });
@@ -71,7 +78,7 @@ function PartySource({ query, where, report }: SourceProps<PartySubject>) {
 			if (score > 0) items.push({ key: party.person, subject: party, label: name, Icon: PersonIcon, score });
 		}
 		report({ query, items: topItems(items), done: true });
-	}, [query, rows, list.kind, where.session, report]);
+	}, [query, rows, list.kind, where.session, base, report]);
 	return null;
 }
 

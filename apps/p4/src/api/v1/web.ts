@@ -238,7 +238,6 @@ export {
 	type SignInFormProps,
 	type SignInForThing,
 	useModelNotice,
-	useNewSessionModels,
 	useSessionModels,
 } from "../../../plugins/providers/contract.web.ts";
 export {

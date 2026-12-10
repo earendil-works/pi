@@ -1,9 +1,9 @@
 // The providers plugin's contract (target §7, §14; promised through `/v1`): the model provider interface
 // (`pi.providers.model-provider`, `ModelProviderV1`) with one kind per pi-ai built-in provider
 // (`pi.providers.<id>`), a model's summary as pickers show it, the model lists (`ModelProviderModels`,
-// one model provider's, shared by every holder; `SessionModels`, which model providers a session's agent may Use;
-// `NewSessionModels`, which a new session's agents in a workspace would get), and the sign-in a person runs on their
-// own page before a model provider exists (`CredentialSignIn`). A finished sign-in's credential stays on the server;
+// one model provider's, shared by every holder; `SessionModels`, which model providers some agents in a workspace may
+// Use: a session's own agents, or a new session's agents there), and the sign-in a person runs on their own page before
+// a model provider exists (`CredentialSignIn`). A finished sign-in's credential stays on the server;
 // only its attempt id reaches a make. Data only: every facet imports it.
 
 import {
@@ -23,7 +23,6 @@ import {
 	oneOf,
 	opt,
 	Server,
-	SessionId,
 	type Static,
 	str,
 	ThingId,
@@ -191,15 +190,19 @@ export const ModelProviderModels = providersPlugin.remote("model-provider-models
 });
 
 /**
- * The model providers session `session`'s agent may Use, nearest last, for everyone the session's agent thing lets in
- * (`SessionAccess`). `complete` once the agent's answers are in and every listed provider has its rows; while not, only
- * providers listed before stay listed (a provider is never listed before its models; what takes away applies at
- * once). The session's own worker and the server (`worker`) also get one model's definition (pi-ai's `Model`) as its
- * provider's account has it now, and the merged rows filtered by a search.
+ * The model providers some agents in workspace `workspace` may Use, nearest last: `agents` says which, `own` the
+ * session `workspace`'s own agents (`agent:S`, for everyone the session's agent thing lets in, `SessionAccess`), `new`
+ * a new session's agents there (`NEW_AGENTS`, for everyone present there); the caller knows which (a session's
+ * composer and worker `own`, a start screen or a make form `new`), and `own` of a workspace that is no session lists
+ * none (no such agents). `complete` once the agents' answers are in and every listed provider has its rows; while not,
+ * only providers listed before stay listed (a provider is never listed before its models; what takes away applies at
+ * once). The server and a session's own worker of its `own` list (`worker`) also get one model's definition (pi-ai's
+ * `Model`) as its provider's account has it now, and the merged rows filtered by a search.
  */
 export const SessionModels = providersPlugin.remote("session-models", {
-	version: 1,
-	params: { session: SessionId },
+	// 2: keyed by a workspace and which agents there, `NewSessionModels` merged in.
+	version: 2,
+	params: { workspace: WorkspaceId, agents: oneOf("own", "new") },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { complete: bool(), providers: arr(ProviderId) },
@@ -221,18 +224,6 @@ export const SessionModels = providersPlugin.remote("session-models", {
  * the worker records it as refused, and tries any other failure again.
  */
 export const NOT_OFFERED = providersPlugin.id("not-offered");
-
-/**
- * The model providers a new session's agents in `workspace` would get (the Agents party's Use there), nearest last,
- * for everyone present in `workspace`; `complete` as in `SessionModels`.
- */
-export const NewSessionModels = providersPlugin.remote("new-session-models", {
-	version: 1,
-	params: { workspace: WorkspaceId },
-	hostAddress: () => Server(),
-	admission: obj({}),
-	state: { complete: bool(), providers: arr(ProviderId) },
-});
 
 /** A question a sign-in waits for: text, a secret, one of some options, or a code pasted from the provider's page. */
 export const Prompt = union([

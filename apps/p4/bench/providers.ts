@@ -1,8 +1,9 @@
 // The model providers' numbers (ERNDL-1260, its description's "Numbers"), on the providers plugin's server facet over
 // the things plugin's test host (`plugins/providers/test/server-world.ts`), with pi-ai's real model lists: model
 // providers of built-in kinds (Anthropic, OpenAI, Google, OpenRouter, Groq) made in Pi by a person signing in with an
-// API key, so every session's agent below gets them (agents Use at Participant: what comes down to a session's agents). Holds run on the server's host as each
-// session's worker (a root scope with that principal), as the providers plugin's tests hold them. Measured:
+// API key, so every session's agent below gets them (agents Use at Participant: what comes down to a session's
+// agents). Holds run on the server's host as each session's worker (a root scope with that principal), as the providers
+// plugin's tests hold them. Measured:
 // - `SessionModels` cold, a new session's list held by its worker until complete, with 1 and with 5 model providers
 //   (the first run apart: it loads the providers' modules and reads their accounts);
 // - a model provider's change reaching the last of 100 holders: one of the 5 hidden in a workspace holding the 100
@@ -79,7 +80,7 @@ async function main(): Promise<void> {
 			for (let i = 0; i <= runs; i++) {
 				const session = await s.workspace(`cold-${i}`);
 				const started = performance.now();
-				const held = await holdAs(s, worker(session), SessionModels, { session });
+				const held = await holdAs(s, worker(session), SessionModels, { workspace: session, agents: "own" });
 				await until(held.ref.complete, (complete) => complete, context);
 				times.push(performance.now() - started);
 				if (held.ref.providers.value.length !== count) throw new Error(`bench: ${count} providers expected`);
@@ -163,7 +164,7 @@ async function changeRow(
 	const team = await s.workspace("team");
 	for (let i = 0; i < 100; i++) {
 		const session = await s.workspace(`change-${i}`, team);
-		const one = await holdAs(s, worker(session), SessionModels, { session });
+		const one = await holdAs(s, worker(session), SessionModels, { workspace: session, agents: "own" });
 		await until(one.ref.complete, (complete) => complete, context);
 		held.push(one);
 	}
@@ -195,12 +196,12 @@ async function heapRow(s: ProvidersServer, sessions: number, results: ReturnType
 	const ids: SessionId[] = [];
 	for (let i = 0; i < sessions; i++) ids.push(await s.workspace(`heap-${sessions}-${i}`));
 	// The shared objects warm first (one session's list held and let go), so the rows count each session's own share.
-	const warm = await holdAs(s, worker(ids[0]!), SessionModels, { session: ids[0]! });
+	const warm = await holdAs(s, worker(ids[0]!), SessionModels, { workspace: ids[0]!, agents: "own" });
 	await until(warm.ref.complete, (complete) => complete, context);
 	const before = heapAfterGc();
 	const held: Held<typeof SessionModels>[] = [];
 	for (const session of ids) {
-		const one = await holdAs(s, worker(session), SessionModels, { session });
+		const one = await holdAs(s, worker(session), SessionModels, { workspace: session, agents: "own" });
 		await until(one.ref.complete, (complete) => complete, context);
 		held.push(one);
 	}
@@ -219,7 +220,7 @@ async function definitionsRow(
 ): Promise<void> {
 	const session = await s.workspace("definitions");
 	const provider = s.made[0]!;
-	const held = await holdAs(s, worker(session), SessionModels, { session });
+	const held = await holdAs(s, worker(session), SessionModels, { workspace: session, agents: "own" });
 	await until(held.ref.complete, (complete) => complete, context);
 	const rows = await holdAs(s, worker(session), ModelProviderModels, { provider });
 	const models = await until(rows.ref.models, (list) => list.length >= IN_USE, context);

@@ -20,10 +20,18 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1612: models are listed only for a match of 50 or more",
 		file: `${P}/model-mention-web.ts`,
-		find: "if (score < MATCH_MIN) continue;",
-		replace: "if (score <= 0) continue;",
+		find: "if (score >= MATCH_MIN) items.push(",
+		replace: "if (score > 0) items.push(",
 		tests: [`${P}/test/model-mention-web.test.ts`],
 		fails: "letters merely in order are left out",
+	},
+	{
+		rule: "a bare @ lists every model in the picker's order",
+		file: `${P}/model-mention-web.ts`,
+		find: 'query.trim() === "" ? everyModel(rows) : rankedModels(rows, query)',
+		replace: "rankedModels(rows, query)",
+		tests: [`${P}/test/model-mention-web.test.ts`],
+		fails: "the group shows them in the picker's order",
 	},
 	{
 		rule: "ERNDL-1612: thinking levels keep Durable's order among equal matches",
@@ -53,7 +61,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1612: a Use taken back while a model's block is made leaves it unavailable",
 		file: `${P}/model-expansion.ts`,
-		find: 'if (!found.listed.providers.value.includes(subject.provider)) return { kind: "unavailable" };',
+		find: "if (!found.listed.providers.value.includes(subject.provider)) return NOT_OFFERED_HERE;",
 		replace: "",
 		tests: [`${P}/test/model-expansion.test.ts`],
 		fails: "no id goes out once the Use is gone",
@@ -211,10 +219,19 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${P}/test/session-models.test.ts`],
 	},
 	{
+		rule: "a session's own list is its own agents', not a new session's there",
+		file: `${P}/session-models.ts`,
+		find: 'agents === "own"\n\t\t\t\t? givesTo(self, workspace, { kind: "agent", session: sessionOf(workspace) })',
+		replace:
+			'agents === "nobody"\n\t\t\t\t? givesTo(self, workspace, { kind: "agent", session: sessionOf(workspace) })',
+		tests: [`${P}/test/session-models.test.ts`],
+		fails: "the session's own agents may not Use it",
+	},
+	{
 		rule: "only the session's own worker and the server get definitions",
 		file: `${P}/session-models.ts`,
-		find: "(answer === null ? NOT_LET_IN : READER)",
-		replace: "(answer === null ? NOT_LET_IN : WORKER)",
+		find: "answer === null ? NOT_LET_IN : READER",
+		replace: "answer === null ? NOT_LET_IN : WORKER",
 		tests: [`${P}/test/session-models.test.ts`],
 	},
 	{

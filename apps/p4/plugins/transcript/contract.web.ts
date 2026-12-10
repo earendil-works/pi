@@ -23,6 +23,7 @@ import type {
 	InputAuthor,
 	JsonObject,
 	JsonValue,
+	Location,
 	MentionAvailability,
 	MentionTypeName,
 	MentionWhere,
@@ -107,9 +108,14 @@ export type ComposerProps = {
 	readonly draft: string;
 	/**
 	 * Where the composer writes: its workspace (a session's own inside one), and in a session its id and conversation.
-	 * The completions look there (`@`: its people, its agent, its things).
+	 * The completions look there (`@`: its people, its agent, its things), and in the places its chips add.
 	 */
 	readonly where: MentionWhere;
+	/**
+	 * Where work happens in `where`'s workspace, given by a host that chose it before a session exists (the start
+	 * screen's pill; `null`: This device's home): the completions' files there. Left out: the workspace's own settings.
+	 */
+	readonly location?: Location | null | undefined;
 	/**
 	 * The slots of `ComposerParts` it takes: by default all in a session (`where.session`), and `footer` and
 	 * `suggestions` without one (a new-session screen: nothing beside Send works before the session is there); an

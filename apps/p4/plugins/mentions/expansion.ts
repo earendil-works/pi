@@ -4,7 +4,8 @@
 // released when it settles), all at once, each within its share of the input's budget; then the input's budget is
 // shared in order, the `<mention>` blocks' own text counted too. Each mention becomes its `<mention>` block (its
 // number, type, the type's ids, label) around what its type gave, or one tag saying why there is nothing: unavailable
-// to the agents (no id, no content: the hard rule), failed (a fixed reason, never an error's words), or over the
+// to the agents (no id, no content: the hard rule; with why and what would make it readable, the type's `reason`, else
+// the plugin's, so the agent can act on the label it reads), failed (a fixed reason, never an error's words), or over the
 // input's budget (with its ids when its type was read; without, past the first 20). A type that cuts says what it left
 // out; past the budget the plugin cuts as a backstop and says so. Images: one per mention, four per input (the harness
 // fits them to the model). Nothing here runs inside a Durable commit.
@@ -57,6 +58,9 @@ const NOT_READY = "the session was not ready to read it";
 const TOO_LONG = "it took too long to read";
 const BROKEN = "it could not be read";
 
+/** Why a mention is unavailable when its type says nothing more: the model reads it beside the mention's label. */
+const NOT_THEIRS = "this session's agents may not read it; a person can give them a role where it is";
+
 /** Why a mention's expansion was cut short: the send's deadline passed. */
 const PAST_DEADLINE = new Error("mentions: the send's deadline passed");
 
@@ -75,6 +79,7 @@ export function expandAt(open: OpenHarness, objects: SessionObjects, conversatio
 			const env = await open.env(location, context);
 			return env === undefined ? undefined : { location, env };
 		},
+		envAt: (location, context) => open.env(location, context),
 	};
 }
 
@@ -226,7 +231,20 @@ function place(
 			],
 		};
 	if (result.kind === "unavailable")
-		return { mention: { ...sent, outcome: "unavailable" }, content: [tag(n, sent, [], [["available", "false"]])] };
+		return {
+			mention: { ...sent, outcome: "unavailable" },
+			content: [
+				tag(
+					n,
+					sent,
+					[],
+					[
+						["available", "false"],
+						["reason", result.reason ?? NOT_THEIRS],
+					],
+				),
+			],
+		};
 	if (result.kind === "failed")
 		return { mention: { ...sent, outcome: "failed" }, content: [tag(n, sent, [], [["failed", result.reason]])] };
 	// Its own block's text first, with the longer of the cuts it may say: what is left of the input's bytes after it is

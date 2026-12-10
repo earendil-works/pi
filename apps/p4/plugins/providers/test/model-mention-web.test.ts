@@ -1,11 +1,12 @@
-// The model choice's `@` sources on the page (`model-mention-web.ts`), as pure matching: a model matches by its name,
-// its id, or its provider's name with its name, each by a word, a prefix or a substring, never by letters merely in
-// order nor by an empty query; it is labelled by its name with its provider's name as the hint, and names its provider
-// thing and its id; the same model id of two providers is two items; the best 20 by score, the newest first among
-// equal matches. A thinking level matches by its label (`thinking <level>`), never for an empty query, in Durable's
-// order among equal matches. On a page, phone and desktop: `@` and a model's name lists the models the session's agents
-// may use, a pick is a chip the check finds readable, and the sent message shows it as a model mention; a thinking
-// level likewise. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// The model choice's `@` sources on the page (`model-mention-web.ts`), as pure matching: a typed query matches a model
+// by its name, its id, or its provider's name with its name, each by a word, a prefix or a substring, never by letters
+// merely in order; it is labelled by its name with its provider's name as the hint, and names its provider thing and
+// its id; the same model id of two providers is two items; the best 20 by score, the newest first among equal matches.
+// A bare query lists every model in the picker's order (the nearest provider first, its models by name), the first
+// 20. A thinking level matches by its label (`thinking <level>`), a bare query lists every one, in Durable's order
+// among equal matches. On a page, phone and desktop: a bare `@` lists models and levels; `@` and a model's name lists
+// the models the session's agents may use, a pick is a chip the check finds readable, and the sent message shows it as
+// a model mention; a thinking level likewise. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -86,11 +87,39 @@ describe("the models source", () => {
 		);
 	});
 
-	it("leaves out an empty query and letters merely in order", () => {
+	it("leaves out letters merely in order", () => {
 		// `c`, `o`, `s` appear in order in "Claude Opus", in no word, prefix or substring.
 		assert.deepEqual(matchingModels(ROWS, "cos"), [], "letters merely in order are left out");
-		assert.deepEqual(matchingModels(ROWS, ""), [], "an empty query lists no model");
-		assert.deepEqual(matchingModels(ROWS, "  "), [], "a blank query lists no model");
+	});
+
+	it("lists every model for a bare query, in the picker's order: the nearest provider first, its models by name", () => {
+		for (const query of ["", "  "]) {
+			const every = [...matchingModels(ROWS, query)].sort(byRank);
+			assert.deepEqual(
+				every.map(({ label, subject }) => [label, subject.provider]),
+				[
+					["Claude Opus 4.5", OTHER],
+					["Claude Haiku 4.5", ANTHROPIC],
+					["Claude Opus 4.5", ANTHROPIC],
+				],
+				"the group shows them in the picker's order",
+			);
+		}
+	});
+
+	it("lists the first 20 models for a bare query", () => {
+		const many: ProviderRows[] = [
+			{
+				provider: ANTHROPIC as ProviderRows["provider"],
+				providerName: "Anthropic",
+				models: Array.from({ length: 30 }, (_, at) => info(`m${at}`, `Model ${String(at).padStart(2, "0")}`)),
+			},
+		];
+		const every = matchingModels(many, "");
+		assert.deepEqual(
+			every.map(({ label }) => label),
+			Array.from({ length: 20 }, (_, at) => `Model ${String(at).padStart(2, "0")}`),
+		);
 	});
 
 	it("reports the best 20 by score", () => {
@@ -108,7 +137,7 @@ describe("the models source", () => {
 });
 
 describe("the thinking levels source", () => {
-	it("matches by the label, in Durable's order among equal matches; nothing for an empty query", () => {
+	it("matches by the label, in Durable's order among equal matches; every level for a bare query", () => {
 		// As the group shows them: by score, then by label.
 		assert.deepEqual(
 			[...matchingLevels("thinking")].sort(byRank).map(({ label }) => label),
@@ -119,7 +148,11 @@ describe("the thinking levels source", () => {
 			matchingLevels("high").map(({ subject }) => subject.level),
 			["high", "xhigh"],
 		);
-		assert.deepEqual(matchingLevels(""), []);
+		assert.deepEqual(
+			[...matchingLevels("")].sort(byRank).map(({ subject }) => subject.level),
+			[...THINKING_LEVELS],
+			"a bare query lists every level, in Durable's order",
+		);
 	});
 });
 
@@ -134,6 +167,15 @@ describe("model mentions on a page", { skip: BROWSER_SKIP }, () => {
 				await testModelProvider(page.server, { workspace: team, by: page.as }, context);
 			});
 			afterEach(() => closing(w));
+
+			it("a bare @ lists the models and the thinking levels", async () => {
+				await w.show();
+				await w.world.page.browser.type("[data-message]", "@");
+				const listed = (label: string) =>
+					`[data-suggestions]:not([data-stale]) [data-suggestion=${JSON.stringify(label)}]`;
+				await w.world.shows(listed("faux-1"));
+				await w.world.shows(listed("thinking off"));
+			});
 
 			it("a picked model and thinking level are readable chips, sent as their mentions", async () => {
 				const browser = w.world.page.browser;

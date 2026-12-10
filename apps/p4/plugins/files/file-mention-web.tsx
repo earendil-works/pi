@@ -1,40 +1,58 @@
-// The `file` mention type on the page (ERNDL-710, target §18 "Mentions on the page"): the `@` source lists files and
-// folders below where the session works (`useFilesStart`: its location, else This device's home) through `Files.search`
-// on the server, after a short pause in typing and cancelled when the query changes (`useMentionSearch`), each labelled
-// by its path relative to that folder, with a file or folder icon, dotted paths (a dotfile, anything in a dot folder)
-// after the rest unless the query is dotted. A path-shaped query (`/…`, `~/…`, `../…`, or one holding a `/`) completes
-// one folder at a time instead, as a shell does: the folder it names, read once on the server (`Files.complete`), its
-// entries matching the name begun, dotted ones last, then folders first, then "Mention this folder" last; a folder
-// picked goes on inside it (`continueWith`, no chip yet), a file picked is mentioned; labels relative in the working
-// folder, `~/…` in home, else full. Outside a session, with no start, or where the person may not use the machine, the
-// source finds nothing. Its chip is the generic one; a click on a sent one opens the File pane beside the conversation
-// at the file (`OpenAt`'s `side`, where the session shows with a side pane).
+// The `file` mention type on the page (ERNDL-710, target §18 "Mentions on the page"): the `@` source looks in the
+// place it is rendered for (the list renders it once per place: the composer's own, then those its chips add; an item
+// two places find shows once, keyed by its machine and path, `fileKey`). In a place it searches one machine's folder
+// through `Files { workspace, machine }` held at the place's workspace (Use on the machine there): the composer's own
+// place inside a session where its conversation works (`useConversationStart`, the session's `useFilesStart` for
+// cmd+K), a place with a location there (`null`: This device at its home), any other where a session made there would
+// work (`usePlaceStart`: the nearest session defaults' location, else This device at its home). So the start screen,
+// before any session exists, finds files where its pill says the session will work. Searched through `Files.search`
+// on the server after a short pause in typing and cancelled when the query changes (`useMentionSearch`), with a file
+// or folder icon, dotted paths (a dotfile, anything in a dot folder) after the rest unless the query is dotted; the
+// composer's own place labels them relative to its working folder and completes a path-shaped query (`/…`, `~/…`,
+// `../…`, or one holding a `/`) one folder at a time, as a shell does; another place says them `~/…` or full, beside
+// its place's name where it is another workspace (`fileSearch`, `FileScope`). A place with no machine to search, or
+// where the person may not use the machine, finds nothing. A folder's chip adds its folder as a place (`scope`: a
+// folder's label ends in a slash), so "@~/notes/ @todo" finds `todo.md` there. Its chip is the generic one; a click on
+// a sent one opens the File pane beside the conversation at the file (`OpenAt`'s `side`, where the session shows with
+// a side pane).
 // The paths a conversation's answers write are read where it works (`PathReader`, once per conversation: its start,
 // its machine's `Files`): a path is a file mention once the machine says it names a file or a folder (`filePathRead`);
 // until then, and outside a session, it shows as written.
 
-import type { ConversationKey, FacetSelf, MachineId, Reference, SessionId } from "@earendil-works/p4/v1";
+import {
+	type ConversationKey,
+	type FacetSelf,
+	type MachineId,
+	type MentionScope,
+	type MentionWhere,
+	type Reference,
+	type SessionId,
+	Workspace,
+} from "@earendil-works/p4/v1";
 import {
 	DescriptionIcon,
 	mentionType,
 	type PathReaderProps,
 	type SourceProps,
+	useHeld,
 	useHeldOutcome,
 	useLive,
 	useMentionSearch,
 	useMessages,
+	useNames,
 	useRefState,
+	useWatch,
 } from "@earendil-works/p4/v1/web";
 import { useEffect, useMemo } from "react";
 import { Files } from "./contract.ts";
 import { FileMention, type FileSubject } from "./file-mention.ts";
-import { fileOpenAt, isPathQuery } from "./file-open.ts";
+import { fileOpenAt, folderScope, isPathQuery } from "./file-open.ts";
 import { filePathRead } from "./file-path.ts";
-import { fileSearch, homeLookup } from "./file-source.ts";
+import { type FileScope, fileSearch, homeLookup } from "./file-source.ts";
 import { messages } from "./messages.ts";
-import { useConversationStart, useFilesStart } from "./start.ts";
+import { type FilesStart, useConversationStart, useFilesStart, useHomeStart, usePlaceStart } from "./start.ts";
 
-/** Registers the `file` mention type's page side: its source, and the File pane as where a click goes. */
+/** Registers the `file` mention type's page side: its source, a folder chip's scope, the File pane for a click. */
 export function fileMentionPage(self: FacetSelf): void {
 	mentionType(self, FileMention, {
 		title: messages.message("title"),
@@ -42,26 +60,63 @@ export function fileMentionPage(self: FacetSelf): void {
 		Source: FileSource,
 		open: fileOpenAt,
 		describe: () => messages.message("fileMention"),
+		scope: folderScope,
 		PathReader: FilePathReader,
 	});
 }
 
-/** What the source's inner parts are rendered with. */
+/** What the source's parts are rendered with. */
 type Props = SourceProps<FileSubject>;
 
-/** The files matching the query below where the session works; nothing outside a session. */
+/** The files matching the query in one place: where it searches, by what the place says (see the file's head). */
 function FileSource(props: Props) {
-	const { where, query, report } = props;
-	useEffect(() => {
-		if (where.session === undefined) report({ query, items: [], done: true });
-	}, [where.session, query, report]);
-	return where.session === undefined ? null : <SessionFiles {...props} session={where.session} />;
+	const { scope, base, where } = props;
+	const hint = usePlaceHint(scope, where);
+	if (base && where.session !== undefined)
+		return where.conversation === undefined ? (
+			<SessionScope {...props} hint={hint} session={where.session} />
+		) : (
+			<ConversationScope {...props} conversation={where.conversation} hint={hint} session={where.session} />
+		);
+	if (scope.location === null) return <HomeScope {...props} hint={hint} />;
+	if (scope.location === undefined) return <DefaultsScope {...props} hint={hint} />;
+	return <MachineFiles {...props} folder={scope.location.folder} hint={hint} machine={scope.location.machine} />;
 }
 
-/** The source in session `session`, once its start is known; nothing where it has none. */
-function SessionFiles(props: Props & { readonly session: SessionId }) {
-	const { session, query, report } = props;
-	const start = useFilesStart(session);
+/** A scope's items' hint: its place's name where that is another workspace than the composer's; else none. */
+function usePlaceHint(scope: MentionScope, where: MentionWhere): string | undefined {
+	const names = useNames();
+	const elsewhere = scope.workspace !== where.workspace;
+	const info = useWatch(useLive(useHeld(Workspace, elsewhere ? { workspace: scope.workspace } : undefined))?.info);
+	return elsewhere && info !== undefined ? names.place(info.kind, info.name) : undefined;
+}
+
+/** What a scope's parts take besides the scope: the hint its items show. */
+type Hinted = Props & { readonly hint: string | undefined };
+
+/** The scope of session `session`, where it works (cmd+K's, with no conversation). */
+function SessionScope(props: Hinted & { readonly session: SessionId }) {
+	return <Started {...props} start={useFilesStart(props.session)} />;
+}
+
+/** The composer's own scope in `session`'s `conversation`: where that conversation works. */
+function ConversationScope(props: Hinted & { readonly session: SessionId; readonly conversation: ConversationKey }) {
+	return <Started {...props} start={useConversationStart(props.session, props.conversation)} />;
+}
+
+/** A scope at This device's home, as its workspace sees This device. */
+function HomeScope(props: Hinted) {
+	return <Started {...props} start={useHomeStart(props.scope.workspace)} />;
+}
+
+/** A scope whose workspace's settings say where: where a session made there would work (`usePlaceStart`). */
+function DefaultsScope(props: Hinted) {
+	return <Started {...props} start={usePlaceStart(props.scope.workspace)} />;
+}
+
+/** A scope once where it starts is known: its machine's files; nothing where it has none. */
+function Started(props: Hinted & { readonly start: FilesStart }) {
+	const { start, query, report } = props;
 	useEffect(() => {
 		// Not known yet: still looking (`done: false`); nowhere to start: nothing found.
 		if (start.kind !== "at") report({ query, items: [], done: start.kind === "none" });
@@ -70,16 +125,10 @@ function SessionFiles(props: Props & { readonly session: SessionId }) {
 	return <MachineFiles {...props} folder={start.folder} machine={start.machine} />;
 }
 
-/** The source on `machine` (from `folder`, else its home), once `Files` is live there; nothing when it is refused. */
-function MachineFiles(
-	props: Props & {
-		readonly session: SessionId;
-		readonly machine: MachineId;
-		readonly folder: string | undefined;
-	},
-) {
-	const { session, machine, folder, query, report } = props;
-	const held = useHeldOutcome(Files, { workspace: session, machine });
+/** The scope on `machine` (from `folder`, else its home), once `Files` is live there; nothing when it is refused. */
+function MachineFiles(props: Hinted & { readonly machine: MachineId; readonly folder: string | undefined }) {
+	const { scope, machine, query, report } = props;
+	const held = useHeldOutcome(Files, { workspace: scope.workspace, machine });
 	const ref = held.kind === "held" ? held.ref : undefined;
 	const state = useRefState(ref);
 	const files = useLive(ref);
@@ -89,33 +138,40 @@ function MachineFiles(
 	useEffect(() => {
 		if (files === undefined) report({ query, items: [], done: refused });
 	}, [files, refused, query, report]);
-	return files === undefined ? null : <Searching {...props} files={files} folder={folder} machine={machine} />;
+	return files === undefined ? null : <Searching {...props} files={files} />;
 }
 
 /**
- * The search itself, over a live `Files` (`fileSearch`): a path's step shown longer, a failure said in the list. The
- * machine's home folder is asked for only when a query needs it, kept once found.
+ * The search itself, over a live `Files` (`fileSearch`): in the composer's own place a path's step shown longer, a
+ * failure said in the list. The machine's home folder is asked for only when a query needs it, kept once found.
  */
-function Searching(props: {
-	readonly query: string;
-	readonly report: Props["report"];
-	readonly files: Reference<typeof Files>;
-	readonly machine: MachineId;
-	readonly folder: string | undefined;
-}) {
+function Searching(
+	props: Hinted & {
+		readonly files: Reference<typeof Files>;
+		readonly machine: MachineId;
+		readonly folder: string | undefined;
+	},
+) {
 	const { t } = useMessages(messages);
-	const { files, machine, folder } = props;
+	const { files, machine, folder, base, hint } = props;
 	const home = useMemo(() => homeLookup(files), [files]);
-	const search = useMemo(
-		() => fileSearch(files, machine, folder, home, t("mentionFolder")),
-		[files, machine, folder, home, t],
+	const scope = useMemo(
+		(): FileScope => (base ? { kind: "base", working: folder } : { kind: "other", folder, hint }),
+		[base, folder, hint],
 	);
-	useMentionSearch(props, search, STEPS);
+	const search = useMemo(
+		() => fileSearch(files, machine, scope, home, t("mentionFolder")),
+		[files, machine, scope, home, t],
+	);
+	useMentionSearch(props, search, base ? STEPS : NO_STEPS);
 	return null;
 }
 
-/** A path-shaped query answers one folder's step: shown longer. */
+/** A path-shaped query answers one folder's step in the composer's own place: shown longer. */
 const STEPS = { step: isPathQuery };
+
+/** Another place answers no path's step. */
+const NO_STEPS = {};
 
 /** What the reader's inner parts are rendered with. */
 type ReaderProps = PathReaderProps<FileSubject>;

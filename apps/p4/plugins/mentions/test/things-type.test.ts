@@ -193,6 +193,6 @@ it("a kind without its own expansion gives its id and kind only, no tool promise
 		`<mention n="1" type="${agentKind(PinKind.name)}" kind="${agentKind(PinKind.name)}" thing="${pin}" label="Pin">`,
 		`A thing of kind ${agentKind(PinKind.name)}, id ${pin}.`,
 		"</mention>",
-		`<mention n="2" type="${agentKind(PinKind.name)}" label="Pin" available="false"/>`,
+		`<mention n="2" type="${agentKind(PinKind.name)}" label="Pin" available="false" reason="this session's agents may not read it; a person can give them a role where it is"/>`,
 	]);
 });

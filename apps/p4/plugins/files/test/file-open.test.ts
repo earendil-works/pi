@@ -4,15 +4,17 @@
 // so no address normalization moves a click to another machine's pane or another folder; a search's entry becomes a
 // full path that checks; a query is a path when it starts with `/`, `~/` or `../` or holds a `/`, its step the folder
 // it names (from the root, home or the working folder) and the name begun; a path is said relative in the working
-// folder, `~/…` in home, else in full.
+// folder, `~/…` in home, else in full. A folder's chip adds its folder on its machine as a scope in the composer's
+// workspace, a file's none; items are told apart across scopes by machine and path.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { checkValue, type MachineId } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import type { SessionSide } from "@earendil-works/p4/v1/web";
 import { FilePane } from "../contract.web.ts";
 import { FileSubject } from "../file-mention.ts";
-import { fileOpenAt, filePath, isPathQuery, pathLabel, pathStep } from "../file-open.ts";
+import { fileKey, fileOpenAt, filePath, folderScope, isPathQuery, pathLabel, pathStep } from "../file-open.ts";
 import { filesRoute } from "../spot.ts";
 
 const M1 = "machine-1" as MachineId;
@@ -86,5 +88,26 @@ describe("the path completion's reading of a query", () => {
 		assert.equal(pathLabel("/a/b/c.txt", "/a/./b", "/Users/anna"), "c.txt", "a working folder with a .");
 		assert.equal(pathLabel("/", undefined, "/"), "/", "the root with home at the root");
 		assert.equal(pathLabel("/etc/hosts", undefined, "/"), "/etc/hosts");
+	});
+});
+
+describe("a file chip's scope", () => {
+	it("is a folder's folder on its machine in the composer's workspace; a file adds none", () => {
+		const where = { workspace: ids.workspace("w1") };
+		assert.deepEqual(folderScope({ machine: M1, path: "/work/notes" }, "~/notes/", where), {
+			workspace: where.workspace,
+			location: { machine: M1, folder: "/work/notes" },
+		});
+		assert.equal(
+			folderScope({ machine: M1, path: "/work/a.md" }, "a.md", where),
+			undefined,
+			"a file's chip without a scope",
+		);
+	});
+
+	it("keys an item by its machine and path, so one path on two machines is two items", () => {
+		const other = "machine-2" as MachineId;
+		assert.notEqual(fileKey({ machine: M1, path: "/a" }), fileKey({ machine: other, path: "/a" }));
+		assert.equal(fileKey({ machine: M1, path: "/a b" }), fileKey({ machine: M1, path: "/a b" }));
 	});
 });
