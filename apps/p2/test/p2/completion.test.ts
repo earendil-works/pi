@@ -197,9 +197,9 @@ test(
 		assert.equal(done.truncated, false);
 		assert.equal(done.items.length, 40);
 		// Files named like the query, the cheapest (shallowest, then first path) first.
-		assert.deepEqual(done.items[0], { path: "d0/file0.ts", dir: false });
+		assert.deepEqual(done.items[0], { path: "d0/file0.ts", dir: false, marks: [3, 4, 5, 6] });
 		assert.deepEqual((await index.complete({ query: "d500/", limit: 5 }, BACKGROUND_CONTEXT)).items, [
-			{ path: "d500/file500.ts", dir: false },
+			{ path: "d500/file500.ts", dir: false, marks: [0, 1, 2, 3, 4] },
 		]);
 	},
 );

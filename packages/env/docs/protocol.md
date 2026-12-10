@@ -128,7 +128,7 @@ named in `defer` (a `*.ext` entry matches a suffix), and on macOS those with the
 once a query names them. The walk reads cheapest directories first: by depth, a directory named with a leading `.`
 counting three levels deeper. It ends at `maxEntries` entries (default 500 000) with `truncated`.
 
-`searchQuery { handle, query, limit? }` returns `{ matches: [{ path, dir }], scanned, complete, truncated }`: the best
+`searchQuery { handle, query, limit? }` returns `{ matches: [{ path, dir, marks? }], scanned, complete, truncated }`: the best
 `limit` (default 20, at most 200) of the entries found so far, best first, `path` relative to the searched directory
 with `/` separators; `scanned` entries found so far, `complete` while nothing is left to read. The part of a query
 before its last `/` is resolved segment by segment against found directories (each exactly, else in any case); the
@@ -137,7 +137,9 @@ it reads now); an empty rest lists the directory's own entries, directories firs
 Matching is nucleo's (fzf's syntax: words separated by spaces, `'exact`, `^prefix`, `suffix$`, `!not`), on paths;
 for one plain word without `/`, entries named as the word (also before an extension) come first, the shallowest folder
 of the word's name among them, then files whose name matches well. An entry whose parent's path holds every word
-ranks by its own name only. Ties go to the cheaper entry, then the path. A handle that is no search fails with
+ranks by its own name only. Ties go to the cheaper entry, then the name. `marks` lists the UTF-16 offsets into `path`
+of the characters the query matched, ascending, for highlighting: the directory the query named, then the rest's match
+in the entry's name when its name ranked it, else in its path. A handle that is no search fails with
 `EBADF`.
 
 `info` is `{ name, kind, size, mtimeSec, mtimeNsec, dev, ino }` with `kind` one of `file`, `directory`, `symlink`, `other`.

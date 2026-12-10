@@ -5,7 +5,12 @@ import { local, method, remote } from "@earendil-works/chord";
 import { arr, bool, int, num, obj, opt, type Static, str } from "@earendil-works/pi-schema";
 import { param, sessionHost } from "./chord.ts";
 
-export const FileItemSchema = obj({ path: str(), dir: bool() });
+export const FileItemSchema = obj({
+	path: str(),
+	dir: bool(),
+	/** UTF-16 offsets into `path` of the characters the query matched, ascending (the popover highlights them). */
+	marks: opt(arr(int({ minimum: 0 }))),
+});
 export type FileItem = Static<typeof FileItemSchema>;
 export const CompleteSchema = obj({
 	/**

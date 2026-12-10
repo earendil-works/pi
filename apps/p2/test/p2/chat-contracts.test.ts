@@ -181,7 +181,8 @@ test("FileIndex searches the session directory through pi-env, follows changes, 
 	await whenLive(index);
 	t.after(follow(index.changes, () => {}));
 	assert.deepEqual(await searched(index, { query: "view" }, BACKGROUND_CONTEXT), {
-		items: [{ path: "src/web/view.tsx", dir: false }],
+		// The matched characters: "view" in the name.
+		items: [{ path: "src/web/view.tsx", dir: false, marks: [8, 9, 10, 11] }],
 		truncated: false,
 		complete: true,
 	});

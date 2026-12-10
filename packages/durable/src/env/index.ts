@@ -230,6 +230,8 @@ export interface FileSearchMatch {
 	path: string;
 	/** A symbolic link is not followed and counts as a file. */
 	dir: boolean;
+	/** UTF-16 offsets into `path` of the characters the query matched, ascending, for highlighting; absent for none. */
+	marks?: number[];
 }
 
 export interface FileSearchResult {

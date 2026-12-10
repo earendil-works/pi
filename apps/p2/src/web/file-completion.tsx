@@ -5,7 +5,7 @@
 // never opens mid-composition. `@pi` (chat mode's agent mention) is never completed as a file; in chat mode a
 // synthetic "@pi — mention Pi" item comes first.
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import { type KeyboardEvent, type RefObject, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import {
 	applyFileCompletion,
 	atItems,
@@ -240,6 +240,23 @@ export function useFileCompletion(
 	};
 }
 
+/** `text` with the characters at `marks` (UTF-16 offsets, ascending) in `mark` elements, a run of neighbours in one. */
+function Marked({ text, marks }: { text: string; marks: readonly number[] | undefined }) {
+	if (!marks?.length) return text;
+	const parts: ReactNode[] = [];
+	let at = 0;
+	for (let index = 0; index < marks.length; ) {
+		const start = marks[index]!;
+		let end = start + 1;
+		while (marks[++index] === end) end++;
+		if (start > at) parts.push(text.slice(at, start));
+		parts.push(<mark key={start}>{text.slice(start, end)}</mark>);
+		at = end;
+	}
+	if (at < text.length) parts.push(text.slice(at));
+	return parts;
+}
+
 /** The popover above the input; pointer selection works too (mousedown keeps the input focused). */
 export function FileCompletionPopover({ completion }: { completion: FileCompletion }) {
 	const popover = completion.popover;
@@ -258,8 +275,14 @@ export function FileCompletionPopover({ completion }: { completion: FileCompleti
 						completion.choose(index);
 					}}
 				>
-					<span className="file-completion-label">{item.label}</span>
-					{item.description && <span className="file-completion-path">{item.description}</span>}
+					<span className="file-completion-label">
+						<Marked text={item.label} marks={item.labelMarks} />
+					</span>
+					{item.description && (
+						<span className="file-completion-path">
+							<Marked text={item.description} marks={item.descriptionMarks} />
+						</span>
+					)}
 				</div>
 			))}
 			{popover.hint && <div className="file-completion-hint">{popover.hint}</div>}

@@ -13,7 +13,14 @@ const PATH_DELIMITERS = new Set([" ", "\t", '"', "'", "="]);
 // Opening wrappers that may precede a path in prose, mapped to their closing counterpart.
 const PATH_WRAPPERS: Record<string, string> = { "(": ")", "[": "]", "{": "}", "<": ">", "`": "`" };
 
-export type CompletionItem = { value: string; label: string; description?: string };
+export type CompletionItem = {
+	value: string;
+	label: string;
+	description?: string;
+	/** UTF-16 offsets of the characters the query matched, in `label` and in `description` (the web highlights them). */
+	labelMarks?: readonly number[];
+	descriptionMarks?: readonly number[];
+};
 
 /**
  * Chat mode's agent mention as a whole token (plugins/chat-mode/contract.ts `mentionPattern`): `@pi`, or the agent's
@@ -129,21 +136,30 @@ export function outOfScope(rawPrefix: string): boolean {
 	return /^(?:\/|~|\.\.(?:\/|$))/.test(rawPrefix);
 }
 
-/** Items for `@` completion (pi's `getFuzzyFileSuggestions` labels: the name, the path as description). */
+/**
+ * Items for `@` completion (pi's `getFuzzyFileSuggestions` labels: the name, the path as description), with the
+ * search's matched characters in both.
+ */
 export function atItems(
-	results: readonly { path: string; dir: boolean }[],
+	results: readonly { path: string; dir: boolean; marks?: readonly number[] }[],
 	options: { isQuotedPrefix: boolean },
 ): CompletionItem[] {
-	return results.map(({ path, dir }) => {
-		const name = path.slice(path.lastIndexOf("/") + 1);
+	return results.map(({ path, dir, marks }) => {
+		const start = path.lastIndexOf("/") + 1;
 		return {
 			value: buildCompletionValue(dir ? `${path}/` : path, {
 				isDirectory: dir,
 				isAtPrefix: true,
 				isQuotedPrefix: options.isQuotedPrefix,
 			}),
-			label: name + (dir ? "/" : ""),
+			label: path.slice(start) + (dir ? "/" : ""),
 			description: path,
+			...(marks?.length
+				? {
+						labelMarks: marks.filter((mark) => mark >= start).map((mark) => mark - start),
+						descriptionMarks: marks,
+					}
+				: {}),
 		};
 	});
 }

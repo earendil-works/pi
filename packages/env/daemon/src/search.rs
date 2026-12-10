@@ -580,14 +580,25 @@ impl Search {
         };
         let found = if rest.is_empty() {
             children(&corpus, scope, limit)
+                .into_iter()
+                .map(|index| (index, false))
+                .collect()
         } else {
             rank(&corpus, scope, rest, limit)
         };
+        let pattern = Pattern::parse(rest, CaseMatching::Ignore, Normalization::Smart);
+        let mut matcher = Matcher::new(Config::DEFAULT.match_paths());
         let matches: Vec<Value> = found
             .into_iter()
-            .map(|index| {
+            .map(|(index, by_name)| {
                 let entry = &corpus.entries[index as usize];
-                json!({ "path": corpus.path(index), "dir": entry.dir })
+                let path = corpus.path(index);
+                let marks = marks(&corpus, &path, scope, &pattern, by_name, &mut matcher);
+                if marks.is_empty() {
+                    json!({ "path": path, "dir": entry.dir })
+                } else {
+                    json!({ "path": path, "dir": entry.dir, "marks": marks })
+                }
             })
             .collect();
         Ok(json!({
@@ -621,6 +632,59 @@ impl Search {
         }
         Ok(())
     }
+}
+
+/// The UTF-16 offsets into `path` of the characters the query matched, for highlighting: the folder it named (`scope`,
+/// with its `/`), then the rest's match, in the entry's name when its name ranked it (`by_name`), else in its path
+/// below the folder.
+fn marks(
+    corpus: &Corpus,
+    path: &str,
+    scope: u32,
+    pattern: &Pattern,
+    by_name: bool,
+    matcher: &mut Matcher,
+) -> Vec<u32> {
+    let chars: Vec<char> = path.chars().collect();
+    let below = if scope == ROOT {
+        0
+    } else {
+        corpus.path(scope).chars().count() + 1
+    };
+    let mut found: Vec<u32> = (0..below as u32).collect();
+    let name = chars
+        .iter()
+        .rposition(|char| *char == '/')
+        .map_or(0, |slash| slash + 1);
+    let (start, atom) = match pattern.atoms.as_slice() {
+        [atom] if by_name => (name.max(below), Some(atom)),
+        _ => (below, None),
+    };
+    let haystack = Utf32Str::Unicode(&chars[start..]);
+    // Positions only: an entry that does not match (the query changed meanwhile) has none.
+    let mut matched = Vec::new();
+    match atom {
+        Some(atom) => {
+            atom.indices(haystack, matcher, &mut matched);
+        }
+        None => {
+            pattern.indices(haystack, matcher, &mut matched);
+        }
+    }
+    found.extend(matched.into_iter().map(|index| index + start as u32));
+    found.sort_unstable();
+    found.dedup();
+    // Character positions to UTF-16 offsets, as the client's strings count.
+    let mut offsets = Vec::with_capacity(chars.len());
+    let mut offset = 0;
+    for char in &chars {
+        offsets.push(offset);
+        offset += char.len_utf16() as u32;
+    }
+    found
+        .into_iter()
+        .filter_map(|index| offsets.get(index as usize).copied())
+        .collect()
 }
 
 /// The directory a query names before its last `/`, segment by segment (each exactly, else in any case), and the rest
@@ -741,7 +805,8 @@ impl<'a> Best<'a> {
         }
     }
 
-    fn into_sorted(mut self) -> Vec<u32> {
+    /// The best first, each with whether its own name ranked it (a tier above the path's score).
+    fn into_sorted(mut self) -> Vec<(u32, bool)> {
         if let Some(folder) = self.folder {
             self.top.retain(|candidate| candidate.index != folder.index);
             self.offer(folder);
@@ -749,7 +814,7 @@ impl<'a> Best<'a> {
         self.top
             .into_sorted_vec()
             .into_iter()
-            .map(|candidate| candidate.index)
+            .map(|candidate| (candidate.index, candidate.score >= TIER))
             .collect()
     }
 }
@@ -850,8 +915,8 @@ impl Name<'_> {
 /// Progress of an entry outside the scope.
 const OUT: u8 = u8::MAX;
 
-/// The best `limit` entries below `scope` for `text`, best first.
-fn rank(corpus: &Corpus, scope: u32, text: &str, limit: usize) -> Vec<u32> {
+/// The best `limit` entries below `scope` for `text`, best first, each with whether its own name ranked it.
+fn rank(corpus: &Corpus, scope: u32, text: &str, limit: usize) -> Vec<(u32, bool)> {
     let pattern = Pattern::parse(text, CaseMatching::Ignore, Normalization::Smart);
     let query = Query::new(&pattern, text);
     let mut matcher = Matcher::new(Config::DEFAULT.match_paths());
@@ -1020,6 +1085,37 @@ mod tests {
         }
     }
 
+    /// The matched characters of each result, in brackets.
+    fn marked(search: &Search, query: &str, limit: u64) -> Vec<String> {
+        let result = search
+            .query(&json!({ "query": query, "limit": limit }))
+            .unwrap();
+        result["matches"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| {
+                let marks: Vec<u64> = entry["marks"]
+                    .as_array()
+                    .map(|marks| marks.iter().map(|mark| mark.as_u64().unwrap()).collect())
+                    .unwrap_or_default();
+                let mut text = String::new();
+                let mut offset = 0;
+                for char in entry["path"].as_str().unwrap().chars() {
+                    if marks.contains(&offset) {
+                        text.push('[');
+                        text.push(char);
+                        text.push(']');
+                    } else {
+                        text.push(char);
+                    }
+                    offset += char.len_utf16() as u64;
+                }
+                text
+            })
+            .collect()
+    }
+
     fn paths(search: &Search, query: &str, limit: u64) -> Vec<String> {
         let result = search
             .query(&json!({ "query": query, "limit": limit }))
@@ -1132,6 +1228,28 @@ mod tests {
             ["Development/pi/packages/tui/"]
         );
         assert_eq!(paths(&search, "", 2), ["Development/", "packages/"]);
+    }
+
+    #[test]
+    fn marks_the_matched_characters_in_utf16_offsets() {
+        let tree = Tree::new(&[
+            "src/ChatViewModel.kt",
+            "Développement/pi/x.md",
+            "docs/a/notes.md",
+            "a😀b/y.md",
+        ]);
+        let search = tree.open(json!({}));
+        // Ranked by its name: the name's characters.
+        assert_eq!(marked(&search, "vm", 1), ["src/Chat[V]iew[M]odel.kt"]);
+        // A path query: the path's characters; the named folder is matched whole.
+        assert_eq!(marked(&search, "dpx", 1), ["[D]éveloppement/[p]i/[x].md"]);
+        // Offsets count UTF-16 units: the emoji takes two.
+        assert_eq!(marked(&search, "by", 1), ["a😀[b]/[y].md"]);
+        assert_eq!(
+            marked(&search, "docs/nts", 1),
+            ["[d][o][c][s][/]a/[n]o[t]e[s].md"]
+        );
+        assert_eq!(marked(&search, "docs/", 1), ["[d][o][c][s][/]a"]);
     }
 
     #[test]
