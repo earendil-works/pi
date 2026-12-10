@@ -507,7 +507,7 @@ describe("This device's modes on the worker", () => {
 		);
 		workers.splice(workers.indexOf(built), 1);
 		await built.close(context);
-		await assert.rejects(program.exited, /SIGKILL/);
+		await assert.rejects(program.exited, /lost with its machine.s programs/);
 	});
 
 	it("is Node with the daemon's listFiles without the flag: commands run in the worker's own process, programs through the daemon", async () => {

@@ -3,8 +3,11 @@
 // <folder>` it creates a file named by its process id in that folder (one per start: a test counts them). With `--fail` it
 // writes a line to its error output and ends at once, as a server missing its configuration does; `quit` writes one
 // before it ends. With `--stuck` it refuses every request (`initialize` too), ignores SIGTERM and outlives its input's
-// end by 2 s: a program slow to go.
+// end by 2 s: a program slow to go. With `--lingering` it serves as usual but ignores SIGTERM and its input's end, and
+// starts a child of its own (in its process group, its id's file in `--pids` too) that runs until it is killed: a
+// server only a kill of its group ends.
 
+import { spawn } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -17,6 +20,14 @@ if (pids !== -1) writeFileSync(join(process.argv[pids + 1]!, String(process.pid)
 if (process.argv.includes("--fail")) {
 	process.stderr.write("fake: no configuration\n");
 	process.exit(3);
+}
+
+if (process.argv.includes("--lingering")) {
+	process.on("SIGTERM", () => {});
+	const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1_000_000)"], { stdio: "ignore" });
+	if (pids !== -1 && child.pid !== undefined) writeFileSync(join(process.argv[pids + 1]!, String(child.pid)), "");
+	// Past its input's end it lives on: the interval keeps it.
+	setInterval(() => {}, 1_000_000);
 }
 
 if (process.argv.includes("--stuck")) {

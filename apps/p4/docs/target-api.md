@@ -1632,8 +1632,8 @@ contract, checked in the types and again at runtime, in the declaration and in e
   Work; the machine's reference, live with Work, decides at the call), so it never names a kind, and a kind without an
   entry on the worker gives no environment. The first in plugin order keeps a kind; the second is reported. `process`
   starts a program with plain pipes in the location's folder on the machine (`MachineProcess`: pi-env's `openProcess` on
-  the kind's own connection, killed with it; This device without a daemon on Node, in a process group of its own, on
-Windows only with the daemon), for a
+  the kind's own connection, killed with it; This device without a daemon on Node, in a process group of its own,
+which a watchdog kills when the worker dies without its close; on Windows only with the daemon), for a
   program that speaks a protocol on stdin and stdout (a stdio MCP server). Plugins start one through `MachineProcesses`
   (`/v1/worker/environments`, the owner's one starter): `start(env, options, ctx)` runs it where `env`, an environment the harness
   gave (`OpenHarness.env`, asked just before), runs, while its machine's reference is live with Work; an environment the

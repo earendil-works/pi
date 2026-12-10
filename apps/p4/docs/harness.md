@@ -356,9 +356,10 @@ plain pipes (a stdio MCP server) starts where the agents work through `MachinePr
 not give and a machine that lost Work since (target §7). A program running when its machine loses Work is not
 stopped by the starter: its starter decides. The mcp plugin's file servers (`plugins/mcp/file-servers.ts`) follow
 `HeldThings` and stop theirs once `OpenHarness.env` gives none at their location, and stop every program at the end
-of their object (a worker's restart or stop, a reload): through pi-env's daemon a program also ends with its
-connection, on Node without one with the environments plugin's close, and a program whose worker was killed sees its
-input end.
+of their object (a worker's restart or stop, a reload). A worker killed hard (SIGKILL, a crash, out of memory) runs
+none of that, and still leaves no program: through pi-env's daemon a program ends with the daemon's connection, on
+Node without one a watchdog (a shell in a process group of its own, told each program's group over a pipe from the
+worker) kills every group still running once that pipe closes (`plugins/environments/node-process.ts`).
 
 ### Making as the agent
 
