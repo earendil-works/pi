@@ -40,21 +40,14 @@ import type {
 import {
 	type EntryRecord,
 	type MentionChip,
+	namedContext,
 	type OnPiece,
 	plugin,
 	type RouteShape,
 	useHostedRoute,
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
-import {
-	type ComponentType,
-	createContext,
-	createElement,
-	type ReactNode,
-	type Ref,
-	type RefObject,
-	useContext,
-} from "react";
+import { type ComponentType, createElement, type ReactNode, type Ref, type RefObject, useContext } from "react";
 import { collect } from "../things/collect.ts";
 import { transcriptPlugin } from "./plugin.ts";
 
@@ -561,8 +554,11 @@ export type SessionSide = {
 	open(thing: ThingId, options?: SideOpenOptions): void;
 };
 
-/** The session area's opener around a component; none outside one. */
-const SessionSideContext = createContext<SessionSide | undefined>(undefined);
+/**
+ * The session area's opener around a component; none outside one. Named: every plugin bundles its own copy of this
+ * contract, and the provider (the coding app's frame) and its readers (tool cards, panes) must share one context.
+ */
+const SessionSideContext = namedContext<SessionSide | undefined>(transcriptPlugin.id("session-side"), undefined);
 
 /** Provides a session area's opener to what it shows (the frame that draws the area). */
 export const SessionSideProvider = SessionSideContext.Provider;
@@ -582,8 +578,11 @@ export function useSessionSide(): SessionSide | undefined {
  */
 export type OpenConversation = (conversation: ConversationKey) => void;
 
-/** The host's conversation opener around a component; none outside one. */
-const OpenConversationContext = createContext<OpenConversation | undefined>(undefined);
+/** The host's conversation opener around a component; none outside one (named, as `SessionSideContext`). */
+const OpenConversationContext = namedContext<OpenConversation | undefined>(
+	transcriptPlugin.id("open-conversation"),
+	undefined,
+);
 
 /** Provides the host's conversation opener to what it shows (the transcript's rows and cards, the bar above it). */
 export const OpenConversationProvider = OpenConversationContext.Provider;

@@ -677,6 +677,8 @@ describe("the entry points", () => {
 				"messageOf",
 				"moveOption",
 				"movePane",
+				"namedContext",
+				"namedValue",
 				"navigate",
 				"onePerPlaceStateOf",
 				"openPane",

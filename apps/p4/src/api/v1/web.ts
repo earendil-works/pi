@@ -17,8 +17,11 @@ import { useRegistry } from "@earendil-works/chord/react";
 import { type ComponentType, createElement, type FunctionComponent, type ReactNode, useEffect } from "react";
 import type { SidePartToken } from "../../../plugins/transcript/contract.web.ts";
 import { BACKGROUND_CONTEXT, type Plugin, reportError, plugin as sharedPlugin } from "./index.ts";
+// Evaluated before the built-in contracts below, which declare named contexts as they load.
+import { namedContext, namedValue } from "./named.ts";
 
 export * from "@earendil-works/chord/react";
+export { namedContext, namedValue };
 // The icons p4 offers web facets, by name: Elanor's whole set would weigh 695 KB gzipped in every page, so a plugin
 // imports icons from here (one outside the set fails its type check) and a new one is an API addition.
 export {
