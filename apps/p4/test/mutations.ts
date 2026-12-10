@@ -1067,38 +1067,6 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["plugins/runner/test/runner.test.ts"],
 		fails: "the workers' compile cache is in the Pi's cache directory",
 	},
-	{
-		rule: "ERNDL-1538: the migration refuses a Pi whose supervisor answers",
-		file: "scripts/migrate-paths.ts",
-		find: "for (const socket of [serverSocket(old), supervisorSocket(old)]) {",
-		replace: "for (const socket of [serverSocket(old)]) {",
-		tests: ["test/migrate-paths.test.ts"],
-		fails: "a running Pi is refused before anything moves",
-	},
-	{
-		rule: "ERNDL-1538: the migration checks the vault key folders' new places before anything moves",
-		file: "scripts/migrate-paths.ts",
-		find: "for (const dir of [...dirs, to.cache, ...keys.map((key) => join(dirname(to.data), key))]) {",
-		replace: "for (const dir of [...dirs, to.cache]) {",
-		tests: ["test/migrate-paths.test.ts"],
-		fails: "a taken key place is refused before anything moves",
-	},
-	{
-		rule: "ERNDL-1538: the migration undoes every move when one fails",
-		file: "scripts/migrate-paths.ts",
-		find: "await undo(done, made);",
-		replace: "void done;",
-		tests: ["test/migrate-paths.test.ts"],
-		fails: "the old layout is whole",
-	},
-	{
-		rule: "ERNDL-1538: the migration leaves the new directories private",
-		file: "scripts/migrate-paths.ts",
-		find: "// Again: the data directory is now the old Pi folder itself, with whatever mode that had.\n\tawait openPiDirs(to);",
-		replace: "",
-		tests: ["test/migrate-paths.test.ts"],
-		fails: "a new directory is private",
-	},
 ];
 
 await mutate(MUTATIONS);

@@ -50,9 +50,10 @@ it such a data directory is refused). Every Pi but the default takes a free port
 A session that names no folder works in This device's home folder: the server user's home (`os.homedir()`, so `$HOME`
 on POSIX systems).
 
-Pis of the earlier layout (`~/.pi/p4/<name>`) move with `npm run migrate-paths` in `apps/p4`, every Pi stopped: their
-files go to the directories above, each keeping its mode; sessions made in `~/p4-work` keep their folders there. The
-Mac app then signs in once more (it keeps its website data per data directory).
+A Pi of the earlier layout (`~/.pi/p4/<name>`) is not moved for you: stop it, then move `pi.json` and `plugins/` to its
+config directory, `logs/` to its state directory, the vault's key folders (`~/.pi/p4/.<name>.secrets-key-*`) beside
+its data directory, and the rest to its data directory itself, as `p4 paths --pi <name>` names them; its cache can
+go. The Mac app then signs in once more (it keeps its website data per data directory).
 
 The command talks to its Pi's server over a socket in the data directory (`server.sock`; the directory is private),
 not over HTTP, and sends no token: the trust boundary is the OS user. Every process of the owner's user may stop or

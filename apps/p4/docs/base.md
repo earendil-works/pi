@@ -48,8 +48,7 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
   `--dir`. The layout is shared by every Pi tool and stated once in pi-env's `docs/paths.md`; its fixture
   `docs/platform-paths.json` pins `piDirsOn` (`test/files.test.ts`). On macOS no variable is read: the Mac app,
   started from Finder, would not see them. The supervisor's server opens the real paths the command resolved
-  (`P4_PI_DIRS`), also after a crash. Pis of the earlier layout (`~/.pi/p4/<name>`) move with
-  `scripts/migrate-paths.ts` (`npm run migrate-paths`), run once by hand.
+  (`P4_PI_DIRS`), also after a crash. Pis of the earlier layout (`~/.pi/p4/<name>`) are moved by hand (README).
 - **Private directories:** every open makes each 0700 (files 0600) and refuses the home directory, a root, another
   user's, a parent others may change, and for the data directory a path too long for its sockets even through a short
   link (`checkSocketPaths`). The config directory and its plugin root hold code the server runs: one others may write
