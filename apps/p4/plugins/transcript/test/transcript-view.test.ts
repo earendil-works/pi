@@ -111,13 +111,16 @@ async function rested(w: SessionWorld): Promise<Scrolled> {
 
 /**
  * Records, for each frame once the composer shows, how far the end of the transcript is below the viewport as the frame
- * is painted, in `window.paintedGaps`. Read in a ResizeObserver callback (they run after layout, right before paint)
- * of a 1 px probe whose width changes each frame; the observer is made after the list's, so it runs after the list's
- * own callback in the same delivery (the list pins the end there), and sees what is painted (Opus, round 2: a task
- * posted from the frame read React's later commit instead).
+ * is painted, in `window.paintedGaps`, and the scroller's height and position then, in `window.paintedHeights` and
+ * `window.paintedTops`. Read in a ResizeObserver callback (they run after layout, right before paint) of a 1 px probe
+ * whose width changes each frame; the observer is made after the list's, so it runs after the list's own callback in
+ * the same delivery (the list pins the end there), and sees what is painted (a task posted from the frame would read
+ * React's later commit instead).
  */
 const PAINTED_GAPS = `(() => {
 	window.paintedGaps = [];
+	window.paintedHeights = [];
+	window.paintedTops = [];
 	let probe;
 	const frame = () => {
 		requestAnimationFrame(frame);
@@ -129,7 +132,10 @@ const PAINTED_GAPS = `(() => {
 			document.body.append(probe);
 			new ResizeObserver(() => {
 				const now = document.querySelector("[data-transcript-scroller]");
-				if (now !== null) window.paintedGaps.push(Math.round(now.scrollHeight - now.clientHeight - now.scrollTop));
+				if (now === null) return;
+				window.paintedGaps.push(Math.round(now.scrollHeight - now.clientHeight - now.scrollTop));
+				window.paintedHeights.push(now.scrollHeight);
+				window.paintedTops.push(now.scrollTop);
 			}).observe(probe);
 		}
 		probe.style.width = probe.style.width === "1px" ? "2px" : "1px";
@@ -785,12 +791,16 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					w,
 					`for (const key of Object.keys(localStorage)) if (key.startsWith("pi.transcript.composer:")) localStorage.removeItem(key)`,
 				);
-				await read(w, "window.paintedGaps = []");
-				// Its own text: the cases after it wait for LONG's last paragraph.
+				await read(w, "(window.paintedGaps = [], window.paintedHeights = [])");
+				// Its own text: the cases after it wait for LONG's last paragraph. The deltas come a few frames apart, so
+				// the answer grows in frames of its own (unpaced, they land in one or two).
 				const painted = LONG.replaceAll("Paragraph", "Painted paragraph");
-				await w.writer(deploy, (probe) => probe.stream({ text: painted, deltas: 30 }, context));
+				await w.writer(deploy, (probe) => probe.stream({ text: painted, deltas: 30, every: 50 }, context));
 				await w.page.browser.wait(`document.body.textContent.includes("Painted paragraph 23")`);
 				await frames(w.page.browser, 10);
+				const heights = await read<number[]>(w, "window.paintedHeights");
+				const grew = heights.filter((height, i) => i > 0 && height > heights[i - 1]!).length;
+				assert.ok(grew >= 8, `streaming: the answer grew in frames of its own (${grew})`);
 				assert.deepEqual(await shortFrames(w), [], "streaming: frames short of the end (px)");
 				await w.page.browser.call("Page.removeScriptToEvaluateOnNewDocument", { identifier: id });
 			});
@@ -957,6 +967,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 			});
 
 			it("follows the end; scrolled away it stays; the to-end button glides it back; the end holds its room", async () => {
+				const id = await beforeLoad(w.page.browser, PAINTED_GAPS);
 				await w.show(deploy);
 				await w.writer(deploy, (probe) => probe.stream({ text: LONG, deltas: 20 }, context));
 				await w.page.browser.wait(`document.body.textContent.includes("Paragraph 23")`);
@@ -1011,7 +1022,19 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await frames(w.page.browser);
 				const short = await scrolled(w.page.browser);
 				assert.ok(short.height >= long.height, `the room held: ${short.height} >= ${long.height}`);
+				// While the held room fills, no painted frame moves the rows down (the end stays where it was).
+				await read(w, "(window.paintedGaps = [], window.paintedHeights = [], window.paintedTops = [])");
+				const filling = `Short now.\n\n${LONG.replaceAll("Paragraph", "Filling paragraph").split("\n\n").slice(0, 10).join("\n\n")}`;
+				await w.writer(deploy, (probe) =>
+					probe.stream({ text: filling, deltas: 20, every: 50, commit: false }, context),
+				);
+				await w.page.browser.wait(`document.body.textContent.includes("Filling paragraph 9")`);
+				await frames(w.page.browser, 4);
+				const tops = await read<number[]>(w, "window.paintedTops");
+				const down = tops.flatMap((top, i) => (i > 0 && top < tops[i - 1]! - 1 ? [tops[i - 1]! - top] : []));
+				assert.deepEqual(down, [], "the held room fills: frames moving the rows down (px)");
 				await w.writer(deploy, (probe) => probe.busy({ on: false }, context));
+				await w.page.browser.call("Page.removeScriptToEvaluateOnNewDocument", { identifier: id });
 			});
 
 			it("a step's thinking streaming after tool calls: the list is as tall as its rows, and no to-end button at the end", async () => {
