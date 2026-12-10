@@ -3,7 +3,10 @@
 // production code reaches another plugin and the base only through `@earendil-works/p4/v1*` (another plugin's API is its
 // contract files, `/v1/<plugin>` and `/v1/<facet>/<plugin>`), never by a relative path out of its own folder; the base's
 // code imports no plugin (`/v1/testing`'s helpers excepted: tests never reload); `package.json` maps the four contract
-// patterns and no plugin's folder takes a facet's name; contract files are `.ts`.
+// patterns and no plugin's folder takes a facet's name; contract files are `.ts`. A test imports its own plugin's files
+// (the base's tests: `src/`), `/v1*` and the shared helpers under `test/`; the imports past that it still makes are
+// pinned (`api-surface-tests.json`, by file and target) until `/v1/testing` offers what they need: the list may only
+// shrink, and an entry no test makes any more goes from it.
 
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -78,6 +81,9 @@ function relativeTargets(file: string): string[] {
 		.map((spec) => relative(APP, resolve(APP, dirname(file), spec)));
 }
 
+/** The tests' imports past their own plugin, `/v1*` and `test/`, as `<file> -> <target>`: may only shrink. */
+const PINNED: readonly string[] = JSON.parse(readFileSync(join(APP, "test/api-surface-tests.json"), "utf8"));
+
 /** The plugin folder `path` (relative to `apps/p4`) is in, or `undefined` outside `plugins/`. */
 function pluginOf(path: string): string | undefined {
 	return path.match(/^plugins\/([^/]+)\//)?.[1];
@@ -113,6 +119,31 @@ describe("p4's public API", () => {
 					.map((target) => `${file} -> ${target}`),
 			);
 		assert.deepEqual(crossings, []);
+	});
+
+	it("a test imports past its own plugin, /v1* and test/ only where the pinned list says, which only shrinks", () => {
+		const tests = [...sources("plugins"), ...sources("test")].filter(isTest);
+		const crossings = tests.flatMap((file) => {
+			const own = pluginOf(file);
+			return relativeTargets(file)
+				.filter((target) =>
+					own === undefined
+						? target.startsWith("plugins/")
+						: pluginOf(target) !== own && !target.startsWith("test/"),
+				)
+				.map((target) => `${file} -> ${target}`);
+		});
+		const made = new Set(crossings);
+		assert.deepEqual(
+			crossings.filter((crossing) => !PINNED.includes(crossing)),
+			[],
+			"a test's new import past its own plugin: use /v1* or a shared test/ helper",
+		);
+		assert.deepEqual(
+			PINNED.filter((crossing) => !made.has(crossing)),
+			[],
+			"pinned imports no test makes any more: take them off the list",
+		);
 	});
 
 	it("package.json maps the four contract patterns, and no plugin's folder takes a facet's name", () => {
