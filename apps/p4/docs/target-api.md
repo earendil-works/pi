@@ -4594,10 +4594,11 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
     neither the focus nor the address moves: the new tab is active only in a pane other than the focused one, and the
     view is unseen (a dot on its tab or chip) until first shown.
   - **Desktop** (from 48rem of the viewport): the layout plugin's pane grid (`PaneLayout`, section 21): the transcript
-    alone at first (no band of tabs: nothing to drag it to); the person drags tabs and panes anywhere in the area to
-    split, move or tab them, and resizes by the dividers; a pane of one view shows its one tab. Each tab has its view's
-    icon (the transcript's, a side entry's; none for a thing) and title. Closing the last view gives the transcript the
-    whole area.
+    alone at first under its one tab (Chat), the band of tabs always there; the person drags tabs and panes anywhere in
+    the area to split, move or tab them, and resizes by the dividers; a pane of one view shows its one tab. Each tab
+    has its view's icon (the transcript's, a side entry's; none for a thing) and title. Closing the last view gives the
+    transcript the whole area. The session's header has the bands' tone, the two one head from the rail's edge to the
+    window's.
   - **Phone:** no grid: one view full screen under the session's strip of chips: Chat (the transcript) pinned at the
     start, Things · N pinned at the end, and between them every open view in a row that scrolls sideways (no
     scrollbar, momentum, fading edges), each chip readable however many there are (its name cut at about twelve
@@ -5459,10 +5460,10 @@ groups on a wide viewport, chips on a phone, by the viewport (section 18, decisi
 desktop still splits). Each pane's body is a query container (`container-type: inline-size`), so a view's `@container`
 rules follow its pane's width, not the grid's. **Grids nest:** a view in a tab keeps its own grid, the outer grid never
 absorbs a hosted view's panes, and a drag stays within its own grid (drop targets are scoped to their layout). Each
-group has a band of tabs along its top, a group of one pane its one tab too (no band for a pane alone in its layout that
-can't close: nowhere to drag it, nothing to close); groups are set apart by hairlines. A tab is the pane's icon
-(`Pane.Icon`, if it has one), its title and its × where it closes; the tab in use has the content's tone and runs into
-it, and reads at full strength only in the group holding the focused pane (no other mark of the focus). A pane has a
+group has a band of tabs along its top, a group of one pane its one tab too, also a pane alone in its layout that can't
+close; groups are set apart by hairlines. A tab is the pane's icon (`Pane.Icon`, if it has one), its title and its ×
+where it closes; the tab in use has the content's tone and runs into it, and reads at full strength only in the group
+holding the focused pane (no other mark of the focus). A pane has a
 header row (`Pane.header`) and may be new to the person (`Pane.unseen`: a dot on its tab or chip); tabs close by ×,
 middle click, a tab's context menu or the band's ⋯ (the tab in use: Close, and with more tabs Close others, to the
 right, all); an overflowing band shows "+n"; a host may accept drops from outside (`onExternalDrop`, a typed payload: a
@@ -5578,7 +5579,9 @@ chrome knows nothing of apps beyond the routes and views above.
   at once and forgets the app's word when it goes. While the page's first address loads, no chrome draws (what draws it
   isn't known yet); a later address keeps the previous page drawn.
 - **The main area** is inset by the bar's own padding (an app's titlebar area moves only the bar's content; a
-  whole-page view draws to the window's edges).
+  whole-page view draws to the window's edges). An app drawing its own bar (`bar: "own"`) gets the main area to the
+  window's edges, no padding, and insets what it draws itself (the coding app: its screens as the chrome would, a
+  session's header and tabs to the edges on a desktop).
 - **Scrolling:** the document stays at the window's height and never scrolls; the main area below the bar does, so its
   scrollbar starts at the bar's end and never runs under an app's window controls (a document's scrollbar runs the
   window's whole height, and no CSS moves it), the same in a browser and in the apps, on a desktop and on a phone. The

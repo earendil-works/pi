@@ -1,14 +1,14 @@
 // The frame (`frame.tsx`) in a browser: the page host asked once, the bar around the main area, the view keeping its
-// place, inset as the bar is (a whole-page view to the window's edges), at both widths; `/me` and an unknown path the
-// chrome's own; home without an app says there is nothing yet, its address as it is; the things plugin's page hold of
-// the install's default app is held from the page's start, whatever the address (the page's holds across navigations:
-// `workspace-switcher.test.ts`, `hold-boundary.test.ts`). The page's view host is bound to the chrome's own pages too:
-// a page-level open pending on `/me` is dropped at Back, and its refusal shows there until the next move; one owner
-// binds it, so another reader of the page, mounted or gone, changes nothing. In an app (ERNDL-1209) the bar, the
-// desktop's and the phone's, keeps to the titlebar area: at its top, its height but at least a touch target's, its
-// content inside it and centred in it, marked for dragging; a whole-page view's area starts at the area's top; in a
-// browser the bar is full width at its own height. An app drawing its own bar that hides the chrome shows none of the
-// chrome's parts it placed. The main area's scrolling (ERNDL-1186): `frame-scroll*.test.ts`.
+// place, inset as the bar is (a whole-page view and an app drawing its own bar to the window's edges), at both widths;
+// `/me` and an unknown path the chrome's own; home without an app says there is nothing yet, its address as it is; the
+// things plugin's page hold of the install's default app is held from the page's start, whatever the address (the
+// page's holds across navigations: `workspace-switcher.test.ts`, `hold-boundary.test.ts`). The page's view host is
+// bound to the chrome's own pages too: a page-level open pending on `/me` is dropped at Back, and its refusal shows
+// there until the next move; one owner binds it, so another reader of the page, mounted or gone, changes nothing. In an
+// app (ERNDL-1209) the bar, the desktop's and the phone's, keeps to the titlebar area: at its top, its height but at
+// least a touch target's, its content inside it and centred in it, marked for dragging; a whole-page view's area starts
+// at the area's top; in a browser the bar is full width at its own height. An app drawing its own bar that hides the
+// chrome shows none of the chrome's parts it placed. The main area's scrolling (ERNDL-1186): `frame-scroll*.test.ts`.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -89,7 +89,7 @@ describe("the frame", { skip: BROWSER_SKIP }, () => {
 		["desktop", DESKTOP],
 		["phone", PHONE],
 	] as const) {
-		it(`insets a main-area view as the bar is, and a whole-page view not at all (${width})`, async () => {
+		it(`insets a main-area view as the bar is, a whole-page view and an app drawing its own bar not at all (${width})`, async () => {
 			await chromePage(
 				"anna",
 				async (page, { pi, A }) => {
@@ -116,6 +116,11 @@ describe("the frame", { skip: BROWSER_SKIP }, () => {
 					await page.browser.wait(`document.querySelector("[data-whole]") !== null`);
 					const whole = await page.browser.evaluate<{ inline: string; block: string }>(padding);
 					assert.deepEqual([whole.inline, whole.block], ["0px", "0px"]);
+					// No bar of the chrome's to inset it as: the app insets what it draws.
+					await page.open("/?app=p4-test-app.own-bar");
+					await page.browser.wait(`document.querySelector("[data-own-bar] [data-switcher]") !== null`);
+					const own = await page.browser.evaluate<{ inline: string; end: string; block: string }>(padding);
+					assert.deepEqual([own.inline, own.end, own.block], ["0px", "0px", "0px"], "an app's own bar");
 				},
 				{ viewport },
 			);

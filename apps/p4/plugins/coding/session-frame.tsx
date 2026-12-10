@@ -175,17 +175,19 @@ function FrameBody({
 		<OpenConversationProvider value={open}>
 			<SessionSideProvider value={moves.side}>
 				<div className={styles.frame} data-coding-session={session}>
-					<SessionHeader
-						conversation={shown}
-						items={parts.header}
-						onToggle={moves.act.toggle}
-						open={moves.openParts}
-						session={session}
-						side={parts.side}
-						subagent={subagent}
-						things={moves.narrow ? undefined : thingsButton}
-						workspace={held}
-					/>
+					<div className={styles.frameHead}>
+						<SessionHeader
+							conversation={shown}
+							items={parts.header}
+							onToggle={moves.act.toggle}
+							open={moves.openParts}
+							session={session}
+							side={parts.side}
+							subagent={subagent}
+							things={moves.narrow ? undefined : thingsButton}
+							workspace={held}
+						/>
+					</div>
 					<SessionArea
 						conversation={shown}
 						entries={parts.side}

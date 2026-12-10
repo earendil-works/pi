@@ -3,17 +3,17 @@
 // it the top bar (the desktop's or the phone's, by the viewport), or for a whole-page view (`area: "page"`) only the
 // corner button no view can hide; an app drawing its own bar (`bar: "own"`) gets none at either width, only an empty
 // strip as tall as a host window's titlebar area (none in a browser), so the window's controls cover nothing of the app
-// and the window still drags: it places the chrome's `AppSwitcher` (which draws the page the frame gives it,
-// `ShownPage`) and `ChromeMenu` (the statuses and the account, `OwnBar`) itself, drawn only while that bar is (not
-// while the chrome is hidden); when its view fails (`ViewBoundary`), the frame draws its own bar with the account
-// (`OwnAccount` off), so the way Home stays with the app's own controls gone; an app that decides on the chrome
-// (`chrome: "app"`) gets the whole page without it until it says, with `useChrome`, that the chrome shows
-// (`ChromeChoice`). A page no app draws gets its title row above its view (`TargetTitle`). The view keeps one place in
-// the tree whatever the frame shows around it, so it keeps its state. The document stays at the window's height and
-// the main area below the bar scrolls (frame.module.css): its position is kept per history entry, and it takes the
-// focus where the page arrives with nothing focused (`entry-scroll.ts`). `/me` and an unknown path are the chrome's
-// own; home without an app says there is nothing yet. The page's holds (`pageHold`) render here, outside every view,
-// for the page's life.
+// and the window still drags, and the main area to the window's edges (no bar to inset it as, `data-bar`): it places
+// the chrome's `AppSwitcher` (which draws the page the frame gives it, `ShownPage`) and `ChromeMenu` (the statuses and
+// the account, `OwnBar`) itself, drawn only while that bar is (not while the chrome is hidden); when its view fails
+// (`ViewBoundary`), the frame draws its own bar with the account (`OwnAccount` off), so the way Home stays with the
+// app's own controls gone; an app that decides on the chrome (`chrome: "app"`) gets the whole page without it until it
+// says, with `useChrome`, that the chrome shows (`ChromeChoice`). A page no app draws gets its title row above its view
+// (`TargetTitle`). The view keeps one place in the tree whatever the frame shows around it, so it keeps its state. The
+// document stays at the window's height and the main area below the bar scrolls (frame.module.css): its position is
+// kept per history entry, and it takes the focus where the page arrives with nothing focused (`entry-scroll.ts`). `/me`
+// and an unknown path are the chrome's own; home without an app says there is nothing yet. The page's holds
+// (`pageHold`) render here, outside every view, for the page's life.
 
 import { EmptyState, Layout } from "@earendil-works/elanor-react";
 import {
@@ -94,7 +94,12 @@ function Chrome({ onSlot }: { readonly onSlot: (element: HTMLElement | null) => 
 	return (
 		<ShownPage.Provider value={page}>
 			<OwnAccount.Provider value={ownAccount}>
-				<Layout.Root className={styles.frame} data-area={whole ? "page" : "main"} data-frame={page.kind}>
+				<Layout.Root
+					className={styles.frame}
+					data-area={whole ? "page" : "main"}
+					data-bar={own ? "own" : undefined}
+					data-frame={page.kind}
+				>
 					{whole ? null : own ? <div className={styles.titlebarStrip} data-titlebar-strip="" /> : bar}
 					<Layout.Main className={styles.main} ref={main}>
 						<ChromeChoice.Provider value={setSaid}>

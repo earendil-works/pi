@@ -187,8 +187,9 @@ the function itself, which stays the same while the link base does, so they draw
   Never measure a container for it: a narrow desktop pane shows the desktop form, and a look that follows the pane
   uses `@container` (each pane's body is a query container).
 - **The main area scrolls, never the document** (`plugins/chrome/frame.module.css`): a view sits in a scroller from the
-  bar's end to the window's, so its sticky elements stick at the main area's top inset (one padding below the bar) and
-  what it positions absolutely scrolls with it. The view's root is a flex item of the main area, a column of the
+  bar's end to the window's (padded as the bar is, but for an app drawing its own bar, [apps.md](apps.md)), so its
+  sticky elements stick at the main area's top inset (one padding below the bar) and what it positions absolutely
+  scrolls with it. The view's root is a flex item of the main area, a column of the
   window's height below the bar: `flex: 1; min-block-size: 0` fills it (`plugins/coding/coding.module.css`'s `.app`);
   never compute a height from the window's (`100dvh` less a bar's guess misses an app's titlebar area). Read a
   scroller's own position, never `scrollY` or the window's `scroll` event. The chrome keeps the main area's position per

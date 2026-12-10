@@ -147,9 +147,10 @@ By default the chrome draws its bar above an app (π and the switcher, the Plugi
 An app may take parts of it (`appView`'s options, target §21): `bar: "own"` draws its one bar itself at both widths,
 placing `AppSwitcher` and `ChromeMenu` (the connection while not connected, the Plugins chip, the account: its sheet on
 a phone, its menu on a desktop) in it, the chrome drawing none over it (the coding app: the switcher and the menu in its
-rail's head on a desktop; on a phone the switcher at its drawer's top, the menu at the end of its main area's header);
-`account: "own"` places the person itself (`Account`, the coding rail's foot), the bar and the menu leaving it out while
-the app draws; `chrome: "app"` decides at run time with `useChrome(visible)` (the game lab: none for the child). The
+rail's head on a desktop; on a phone the switcher at its drawer's top, the menu at the end of its main area's header),
+and its main area reaches the window's edges, no padding, the app insetting what it draws (the coding app: its sidebar
+and screens as the chrome would, a session's header and tabs to the edges on a desktop); `account: "own"` places the
+person itself (`Account`, the coding rail's foot), the bar and the menu leaving it out while the app draws; `chrome: "app"` decides at run time with `useChrome(visible)` (the game lab: none for the child). The
 parts an app places draw only while the frame draws its bar (none while the app hides the chrome); while its view has
 failed, the chrome draws its own bar, the account in it, so the way Home stays.
 

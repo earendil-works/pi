@@ -6,13 +6,13 @@
 // the frame's Quote into its composer and neither a Quote nor a composer without Send, code mode's card with its
 // result, a part contributed twice kept once, the session's area (ERNDL-1314: the placement rule, a drag's last group,
 // the agent's open moving no history, a phone's Back to Chat, a session met archived dropping its stored area, a
-// one-view pane's one tab, the transcript alone with no band), a picked machine kept when its row goes, the project's
-// make form; and ERNDL-1503 step 4b's ("4b ..."): the rail's model (levels, things, switches, links under Opens with,
-// the menu table, + New and ⚙), the registries' composition, the settings sheet's model (levels, claims, override
-// sections, an unknown section), one-per-place state, the route's section id, the starter pass, the rail's root at
-// home, the sheet's route moves, the rail's holds and its rows' cost; and ERNDL-1438's: a folder picked fills the
-// project's field, This device left out of its input and listed once. Run by hand (through `heavy.sh test`; the page
-// rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm test`:
+// one-view pane's one tab, the transcript alone under its one tab), a picked machine kept when its row goes, the
+// project's make form; and ERNDL-1503 step 4b's ("4b ..."): the rail's model (levels, things, switches, links under
+// Opens with, the menu table, + New and ⚙), the registries' composition, the settings sheet's model (levels, claims,
+// override sections, an unknown section), one-per-place state, the route's section id, the starter pass, the rail's
+// root at home, the sheet's route moves, the rail's holds and its rows' cost; and ERNDL-1438's: a folder picked fills
+// the project's field, This device left out of its input and listed once. Run by hand (through `heavy.sh test`; the
+// page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/coding/test/mutations.ts
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";
@@ -25,6 +25,8 @@ const AREA_GRID = [`${C}/test/area-grid.test.ts`];
 const AREA = [`${C}/test/session-area.test.ts`];
 const STRIP = [`${C}/test/session-strip.test.ts`];
 const MODEL = [`${C}/test/rail-model.test.ts`];
+/** Where a group's band begins to draw (`TabBar`'s return). */
+const BAND = '\tconst insert = <span className={styles.insert} data-pane-insert="" />;';
 
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
@@ -348,19 +350,19 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1314: a pane of one view shows its one tab",
-		file: "plugins/layout/pane-splits.tsx",
-		find: '\tif (group.tabs.length > 1) return true;\n\treturn active !== undefined && (tree.kind !== "group" || active.closable);',
-		replace: "\treturn group.tabs.length > 1;",
+		file: "plugins/layout/tab-bar.tsx",
+		find: BAND,
+		replace: `\tif (shown.length === 1 && panes.get(shown[0]!)!.closable) return null;\n${BAND}`,
 		tests: AREA,
 		fails: "its one tab",
 	},
 	{
-		rule: "ERNDL-1314: the transcript alone has no band of tabs",
-		file: "plugins/layout/pane-splits.tsx",
-		find: '(tree.kind !== "group" || active.closable)',
-		replace: "true",
+		rule: "the transcript alone shows its one tab",
+		file: "plugins/layout/tab-bar.tsx",
+		find: BAND,
+		replace: `\tif (shown.length === 1 && !panes.get(shown[0]!)!.closable) return null;\n${BAND}`,
 		tests: AREA,
-		fails: "no band for the transcript alone",
+		fails: "the transcript alone under its one tab",
 	},
 	{
 		rule: "4b sessions aren't level places",
