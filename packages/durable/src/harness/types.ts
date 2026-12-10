@@ -492,6 +492,10 @@ export type PromptInput<Tool extends ToolRegistration = ToolRegistration> = {
 
 /** One system prompt section; the agent's sections render in order before each request. */
 export type PromptSection<Tool extends ToolRegistration = ToolRegistration> = {
+	/**
+	 * Names the section, unique in its extension; `instructions` is reserved. A tagged section's key matches
+	 * `^[a-z][a-z0-9_-]*$` (it is the tag); an untagged one's is any non-empty text, such as a file's path.
+	 */
 	readonly key: string;
 	render(input: PromptInput<Tool>, context: Context): string | undefined | Promise<string | undefined>;
 	/** Default true: wrap the text as `<key>\n...\n</key>`. */

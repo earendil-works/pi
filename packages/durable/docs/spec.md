@@ -3348,6 +3348,7 @@ type PromptInput<Tool extends ToolRegistration = ToolRegistration> = {
 };
 
 type PromptSection<Tool extends ToolRegistration = ToolRegistration> = {
+  /** Unique in its extension, never empty; a tagged section's key is its tag, an untagged one's any text. */
   readonly key: string;
   render(input: PromptInput<Tool>, context: Context): string | undefined | Promise<string | undefined>;
   /** Default true: wrap the text as `<key>\n...\n</key>`. */
@@ -3438,8 +3439,10 @@ Rules:
   `tasks()` includes them, and nothing uninstalls or replaces them. Any
   extension registers hooks against them.
 - Tool names and section keys are unique within one extension; across
-  extensions they may repeat. Section keys match `^[a-z][a-z0-9_-]*$`, and the
-  key `instructions` is reserved for the agent's instructions (below).
+  extensions they may repeat. A section key is never empty; a tagged section's
+  key matches `^[a-z][a-z0-9_-]*$` (it becomes the tag), an untagged one's
+  (`tag: false`) is any text, such as a file's path. The key `instructions` is
+  reserved for the agent's instructions (below).
 - Task names are unique across the built-in tasks and every installed
   extension. `install()` validates the registry as it would be after the
   replacement, including the rules above, and throws without publishing
