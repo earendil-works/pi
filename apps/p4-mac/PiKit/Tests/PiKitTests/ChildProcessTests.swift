@@ -1,13 +1,16 @@
 // A program run to its end within a deadline (ChildProcess.swift): its exit status, or the signal that ended it, and its
 // last line on standard error; its standard output only when asked for, else on `/dev/null`; in the environment and
-// folder given, with the signals a fresh process has; past its deadline it is ended, by SIGKILL when it ignores
-// SIGTERM, with what it started in its group, but not what left the group (as p4's supervisor does); a descendant that
-// keeps its output open delays the result by the grace at most; a program that cannot start throws.
+// folder given, with the signals a fresh process has; past its deadline it is ended; ended (a deadline or its caller
+// giving up), it is killed and reaped when it ignores SIGTERM, with what it started in its group, but not what left the
+// group (as p4's supervisor does), and the group has its grace also when the leader exits at once, without spinning; a
+// descendant that keeps its output open does not hold the result; a program that cannot start throws. No case times
+// anything: each waits for its program's own signs (files it writes) and asserts effects.
 import Foundation
 import Testing
 @testable import PiKit
 
-@Suite(.timeLimit(.minutes(1))) @MainActor struct ChildProcessTests {
+// The hang guard: a minute is generous for every case but the no-spin one, which compiles a program first.
+@Suite(.timeLimit(.minutes(5))) @MainActor struct ChildProcessTests {
 	private let shell = URL(filePath: "/bin/sh")
 
 	@Test func itsExitStatusAndLastErrorLine() async throws {
@@ -41,39 +44,48 @@ import Testing
 		#expect(String(decoding: outcome.output, as: UTF8.self) == "given \(path.hasSuffix("/") ? String(path.dropLast()) : path)\n")
 	}
 
-	@Test func pastItsDeadlineItIsEndedAlsoWhenItIgnoresSIGTERM() async throws {
-		// The effect is that the run returns at all: a program left running after SIGTERM would hold it past the suite's
-		// time limit. No bound of its own on how long that takes: a loaded CI runner stalls the whole test process.
-		let outcome = try await ChildProcess.run(
-			shell, ["-c", "trap '' TERM; while :; do /bin/sleep 0.05; done"], deadline: .milliseconds(200))
+	@Test func pastItsDeadlineItIsEnded() async throws {
+		// The deadline itself, whatever the program got to by then: it is ended and its end said so.
+		let outcome = try await ChildProcess.run(shell, ["-c", "exec /bin/sleep 600"], deadline: .milliseconds(200))
 		#expect(outcome.end == .timedOut)
 	}
 
-	@Test func pastItsDeadlineWhatItStartedInItsGroupEndsToo() async throws {
-		let folder = FileManager.default.temporaryDirectory.appending(path: "child-\(UUID().uuidString)")
-		try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+	@Test func aProgramThatIgnoresSIGTERMIsKilledAndReaped() async throws {
+		let folder = try Self.folder()
+		defer { try? FileManager.default.removeItem(at: folder) }
+		let ready = folder.appending(path: "ready").path(percentEncoded: false)
+		// It says its pid once SIGTERM is ignored: the end comes only then, as a test cannot time a deadline under load.
+		let script = "trap '' TERM; echo $$ > '\(ready)'; while :; do /bin/sleep 1; done"
+		let outcome = try await ended(["-c", script], once: [ready])
+		#expect(outcome.end == .timedOut)
+		// It ignored SIGTERM: gone, it was killed; without SIGKILL `ended` never returns, and its wait says so.
+		let pid = try Self.pid(in: ready)
+		#expect(kill(pid, 0) != 0, "killed and reaped: no process \(pid) left, not even a zombie")
+	}
+
+	@Test func whatItStartedInItsGroupEndsWithItButNotWhatLeftTheGroup() async throws {
+		let folder = try Self.folder()
 		defer { try? FileManager.default.removeItem(at: folder) }
 		let inGroup = folder.appending(path: "in-group").path(percentEncoded: false)
 		let leftGroup = folder.appending(path: "left-group").path(percentEncoded: false)
-		// A command the shell waits for, as a login profile's, and a daemon in a session of its own, as p4's supervisor.
+		// A command the shell waits for, as a login profile's, and a daemon in a session of its own, as p4's supervisor
+		// (it says its pid once it left the group).
 		let script = """
-			/bin/sleep 60 & echo $! > '\(inGroup)'
-			/usr/bin/perl -MPOSIX -e 'POSIX::setsid(); sleep 60' & echo $! > '\(leftGroup)'
+			/bin/sleep 600 & echo $! > '\(inGroup)'
+			/usr/bin/perl -MPOSIX -e 'POSIX::setsid(); open my $f, ">", "\(leftGroup)"; print $f $$; close $f; sleep 600' &
 			wait
 			"""
-		let outcome = try await ChildProcess.run(shell, ["-c", script], deadline: .milliseconds(500))
-		#expect(outcome.end == .timedOut)
-		let sleeper = try #require(pid_t(try String(contentsOfFile: inGroup, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)))
-		let daemon = try #require(pid_t(try String(contentsOfFile: leftGroup, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)))
+		_ = try await ended(["-c", script], once: [inGroup, leftGroup])
+		let sleeper = try Self.pid(in: inGroup)
+		let daemon = try Self.pid(in: leftGroup)
 		defer { kill(daemon, SIGKILL) }
 		try await until("the command in its group ended") { kill(sleeper, 0) != 0 }
 		#expect(kill(daemon, 0) == 0, "the daemon that left the group runs on")
 	}
 
-	@Test func pastItsDeadlineItsGroupHasTheGraceAlsoWhenItsLeaderExitsAtOnce() async throws {
+	@Test func itsGroupHasTheGraceAlsoWhenItsLeaderExitsAtOnce() async throws {
 		// Astra, review round 1, recheck: the 2 s ended with the leader, and its members were killed in their handlers.
-		let folder = FileManager.default.temporaryDirectory.appending(path: "child-\(UUID().uuidString)")
-		try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+		let folder = try Self.folder()
 		defer { try? FileManager.default.removeItem(at: folder) }
 		let done = folder.appending(path: "done").path(percentEncoded: false)
 		let ready = folder.appending(path: "ready").path(percentEncoded: false)
@@ -82,11 +94,40 @@ import Testing
 				open my $r, ">", "\(ready)"; close $r; while (1) { sleep 1 }' &
 			wait
 			"""
-		// Long enough for the member to set its handler first, on a loaded machine too.
-		let outcome = try await ChildProcess.run(shell, ["-c", script], deadline: .seconds(3))
-		#expect(outcome.end == .timedOut)
-		#expect(FileManager.default.fileExists(atPath: ready), "the member was there")
+		let outcome = try await ended(["-c", script], once: [ready])
+		#expect(outcome.end != .exited(0))
 		#expect(FileManager.default.fileExists(atPath: done), "the member finished its handler")
+	}
+
+	/// Runs the shell with `arguments`, ends it (its caller gives up, as at a deadline: the same end) once every file of
+	/// `files` is there, and gives its outcome. No timing: the end comes when the program is ready for it.
+	private func ended(_ arguments: [String], once files: [String]) async throws -> ChildOutcome {
+		let shell = self.shell
+		let running = Task.detached { try await ChildProcess.run(shell, arguments, deadline: .seconds(3600)) }
+		try await until("the program ready: \(files)") { files.allSatisfy { FileManager.default.fileExists(atPath: $0) } }
+		running.cancel()
+		return try await awaited(running, "the program ended: SIGTERM, the group's grace, SIGKILL, reaped")
+	}
+
+	/// The outcome of `running`, waited for by name: the hang guard is the suite's time limit, and `until` says what it
+	/// still waited for then.
+	private func awaited(_ running: Task<ChildOutcome, any Error>, _ what: Comment) async throws -> ChildOutcome {
+		let outcome = Latch<Result<ChildOutcome, any Error>>()
+		Task.detached { outcome.set(await running.result) }
+		try await until(what) { await outcome.value(within: .zero) != nil }
+		return try await outcome.value(within: nil)!.get()
+	}
+
+	/// A temporary folder for a test's files.
+	private static func folder() throws -> URL {
+		let folder = FileManager.default.temporaryDirectory.appending(path: "child-\(UUID().uuidString)")
+		try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+		return folder
+	}
+
+	/// The pid written in the file at `path`.
+	private static func pid(in path: String) throws -> pid_t {
+		try #require(pid_t(try String(contentsOfFile: path, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)))
 	}
 
 	@Test func aCallerThatGivesUpEndsTheGroupWithItsGraceAndWaitsForItWithoutSpinning() async throws {
@@ -127,7 +168,7 @@ import Testing
 		let swiftc = try await ChildProcess.run(
 			URL(filePath: "/usr/bin/xcrun"),
 			["swiftc", main.path(percentEncoded: false), source.path(percentEncoded: false), "-o", program.path(percentEncoded: false)],
-			deadline: .seconds(45))
+			deadline: .seconds(240))
 		try #require(swiftc.end == .exited(0), "compiled: \(swiftc.lastErrorLine ?? "")")
 		let run = try await ChildProcess.run(program, [ready, script], keepOutput: true, deadline: .seconds(60))
 		let said = String(decoding: run.output, as: UTF8.self).split(separator: " ")
@@ -146,13 +187,20 @@ import Testing
 		#expect(outcome.end == .signalled(SIGPIPE))
 	}
 
-	@Test func aDescendantKeepingItsOutputOpenDelaysTheResultByTheGraceAtMost() async throws {
-		// The descendant outlives the suite's time limit: a result that waited for it would fail the test. No bound of
-		// its own on how long the grace takes: a loaded CI runner stalls the whole test process.
-		let outcome = try await ChildProcess.run(
-			shell, ["-c", "echo said >&2; (/bin/sleep 120 &) ; exit 0"], deadline: .seconds(30))
+	@Test func aDescendantKeepingItsOutputOpenDoesNotHoldTheResult() async throws {
+		let folder = try Self.folder()
+		defer { try? FileManager.default.removeItem(at: folder) }
+		let started = folder.appending(path: "descendant").path(percentEncoded: false)
+		// The descendant holds standard error for 10 minutes; the result comes while it still runs.
+		let script = "echo said >&2; /bin/sleep 600 & echo $! > '\(started)'; exit 0"
+		let shell = self.shell
+		let running = Task.detached { try await ChildProcess.run(shell, ["-c", script], deadline: .seconds(3600)) }
+		let outcome = try await awaited(running, "the result, while the descendant still holds its output")
+		let descendant = try Self.pid(in: started)
+		defer { kill(descendant, SIGKILL) }
 		#expect(outcome.end == .exited(0))
 		#expect(outcome.lastErrorLine == "said")
+		#expect(kill(descendant, 0) == 0, "the result came while the descendant still held its output")
 	}
 
 	@Test func aProgramThatCannotStartThrows() async throws {

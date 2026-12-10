@@ -68,24 +68,23 @@ import Testing
 		let mount = fixture.folder.appending(path: "mnt", directoryHint: .isDirectory)
 		let hdiutil = URL(filePath: "/usr/bin/hdiutil")
 		let source = fixture.app.deletingLastPathComponent().path(percentEncoded: false)
+		// hdiutil says why it fails (a busy image service, a slow machine): no `-quiet`, its last line in the failure.
 		let made = try await ChildProcess.run(
-			hdiutil, ["create", "-quiet", "-srcfolder", source, "-format", "UDZO", image.path(percentEncoded: false)],
-			deadline: .seconds(60))
-		#expect(made.end == .exited(0))
+			hdiutil, ["create", "-srcfolder", source, "-format", "UDZO", image.path(percentEncoded: false)],
+			deadline: .seconds(240))
+		try #require(made.end == .exited(0), "hdiutil create: \(made.end) \(made.lastErrorLine ?? "")")
 		let attached = try await ChildProcess.run(
-			hdiutil, ["attach", "-quiet", "-nobrowse", "-mountpoint", mount.path(percentEncoded: false), image.path(percentEncoded: false)],
-			deadline: .seconds(60))
-		#expect(attached.end == .exited(0))
-		defer {
-			let detach = Process()
-			detach.executableURL = hdiutil
-			detach.arguments = ["detach", "-quiet", "-force", mount.path(percentEncoded: false)]
-			try? detach.run()
-			detach.waitUntilExit()
-		}
+			hdiutil, ["attach", "-nobrowse", "-mountpoint", mount.path(percentEncoded: false), image.path(percentEncoded: false)],
+			deadline: .seconds(240))
+		try #require(attached.end == .exited(0), "hdiutil attach: \(attached.end) \(attached.lastErrorLine ?? "")")
 		let mounted = mount.appending(path: fixture.name, directoryHint: .isDirectory)
-		#expect(AppLocation.isReadOnly(mounted))
-		#expect(AppLocation.diskImage(of: mounted)?.standardizedFileURL.path == mount.standardizedFileURL.path)
+		let readOnly = AppLocation.isReadOnly(mounted)
+		let diskImage = AppLocation.diskImage(of: mounted)?.standardizedFileURL.path
+		// Detached before the checks count, awaited: a `defer` could only block a thread for it.
+		_ = try? await ChildProcess.run(
+			hdiutil, ["detach", "-force", mount.path(percentEncoded: false)], deadline: .seconds(240))
+		#expect(readOnly)
+		#expect(diskImage == mount.standardizedFileURL.path)
 	}
 
 	@Test func theSystemVolumeIsNoDiskImageToEject() {
