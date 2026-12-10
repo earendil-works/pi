@@ -205,14 +205,16 @@ requests and pushes to main that touch the app, p4 or the packages get PiKit's t
 unsigned build (`payload.sh` with the pinned pi-env release's daemons, `build-app.sh`) and that app signed ad hoc,
 smoke-tested and packed (`dmg.sh`), without any key. Every night, and when started by hand on main, the newest commit on
 main whose CI passed (or the one the dispatch's `sha` names, if its CI passed) is built the same way, with its update
-channel's feed and key (`PI_FEED_URL`, `PI_SPARKLE_PUBLIC_KEY`; `nightly`, or the dispatch's `channel`), then its release job, the only one with keys (the certificate
-and the notary key), signs it (`sign-app.sh`), notarizes and staples it (`notarize.sh`), and packs it into a DMG that is
-signed (`dmg.sh`), notarized and stapled in turn. It runs nothing of the app. A last job without keys checks both as
-Gatekeeper sees them (`verify-release.sh`) and runs the smoke test with the expected team. The app moves between the
-jobs as `scripts/app-zip.sh`'s zip, checked by its sha256 and its names (all inside `Pi.app/`) before it is unpacked
-into a fresh folder; the signing keychain is `scripts/keychain.sh`'s. The signed run's `Pi.dmg` and `Pi.zip` (the
-stapled app) are the run's artifacts. The publish job then puts the DMG on its channel (below, "Publishing an update"),
-when its commit is newer than the channel's: a night with nothing newer builds nothing.
+channel's feed and key (`PI_FEED_URL`, `PI_SPARKLE_PUBLIC_KEY`; `nightly`, or the dispatch's `channel`), then its
+release job, the only one with keys (the certificate and the notary key), signs it (`sign-app.sh`), notarizes and
+staples it (`notarize.sh`), and packs it into a DMG that is signed (`dmg.sh`), notarized and stapled in turn. It runs
+nothing of the app. A last job without keys checks both as Gatekeeper sees them (`verify-release.sh`) and runs the smoke
+test with the expected team. The app moves between the jobs as `scripts/app-zip.sh`'s zip, checked by its sha256 and its
+names (all inside `Pi.app/`) before it is unpacked into a fresh folder; the signing keychain is `scripts/keychain.sh`'s.
+The signed run's `Pi.dmg` and `Pi.zip` (the stapled app) are the run's artifacts. The publish job then puts the DMG on
+its channel (below, "Publishing an update"). Only a commit newer than the channel's is signed: a night with nothing
+newer builds nothing, a dispatch of a commit not newer fails at once, so no notarization is spent on a build that is not
+published.
 
 ## Updates
 
@@ -270,7 +272,7 @@ as JSON (`<channel>`). The job holds the channel's Sparkle key and its OIDC toke
   own GitHub OIDC token for dl; a 5xx answer is tried again), and checks that the channel serves it.
 
 Whether a run publishes is `scripts/channel.sh`'s answer: only a commit ahead of the channel's in git's history whose
-version is higher too. The pick job asks before anything is built (a night with nothing newer builds nothing), the
+version is higher too. The pick job asks before anything is built (only a newer commit is built and signed), the
 publish job again once it holds the channel's lock (one publish per channel at a time), and hands the channel's
 version to `appcast.sh`, whose feed must be in that state: a run that another run's publish overtook publishes nothing,
 and a re-run of this run after it published fails, for a person to look.

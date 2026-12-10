@@ -9,9 +9,10 @@
 #             stapled; the DMG made from the stapled app is signed, notarized and stapled too; both are verified; the
 #             DMG is published to the update channel (the nightly's `nightly`, a dispatch's `channel` input).
 #             It builds the newest commit on main whose CI (ci.yml) succeeded, or the one a dispatch names, which must
-#             have succeeded there too: a commit CI rejected is never signed (owner, 2026-12-08). It publishes only a
-#             commit newer than the channel's, by git's history and by its version: a nightly with nothing newer than
-#             the channel's builds nothing, a dispatch of a commit not newer is signed and verified but not published.
+#             have succeeded there too: a commit CI rejected is never signed (owner, 2026-12-08). It signs only a
+#             commit newer than the channel's, by git's history and by its version, as nothing else is published and a
+#             notarization is not spent on a build no one gets (owner, 2026-12-10): a nightly with nothing newer builds
+#             nothing, a dispatch of a commit not newer fails at once.
 #
 # Each job runs on a fresh runner and gets only the secrets of the environment it names:
 #   pick      the commit every other job checks out, its update channel and whether it publishes (scripts/channel.sh)
@@ -112,9 +113,9 @@ jobs:
   # The commit this run builds, by its SHA, which every checkout takes: a branch name would build whatever the branch
   # holds by then. The signed path's is the newest commit whose ci.yml run for a push to main succeeded, or the
   # dispatch's input if such a run succeeded for it (which also says it is on main); the unsigned path's is this run's.
-  # The signed path's channel and whether it publishes: only a commit newer than the channel's, by git's history and by
-  # its version (scripts/channel.sh); a scheduled run with nothing newer stops here, so a nightly signs and notarizes
-  # nothing twice (ERNDL-1089, decision 2).
+  # The signed path's channel; it signs only a commit newer than the channel's, by git's history and by its version
+  # (scripts/channel.sh): a scheduled run with nothing newer stops here, and a dispatch of a commit not newer fails, so
+  # no notarization is spent on a build that is not published (ERNDL-1089, decision 2; owner, 2026-12-10).
   pick:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -128,7 +129,6 @@ jobs:
       build: ${{ steps.pick.outputs.build }}
       signed: ${{ steps.pick.outputs.signed }}
       sha: ${{ steps.pick.outputs.sha }}
-      publish: ${{ steps.pick.outputs.publish }}
       channel: ${{ steps.pick.outputs.channel }}
       feed: ${{ steps.pick.outputs.feed }}
     steps:
@@ -154,7 +154,6 @@ jobs:
               echo "build=true"
               echo "signed=false"
               echo "sha=$GITHUB_SHA"
-              echo "publish=false"
             } >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -168,24 +167,23 @@ jobs:
           channel="${INPUT_CHANNEL:-nightly}"
           [[ "$channel" =~ ^(nightly|test)$ ]] || { echo "::error::No channel $channel"; exit 1; }
           state="$(apps/p4-mac/scripts/channel.sh "$DL_APP/$channel" "$sha")"
-          build=true publish=false
+          build=true
           # A re-run of a run that published already (its checks of the published feed failed or never ran, or it
           # succeeded): a person looks first.
           [[ "$state" != published\ * ]] || { echo "::error::$state: check the channel by hand"; exit 1; }
           if [[ "$state" == newer\ * ]]; then
-            publish=true
             echo "::notice::Signing $sha, whose CI succeeded on main, for $channel: $state"
           elif [ "$EVENT" = schedule ]; then
             build=false
             echo "::notice::Nothing to build: $state"
           else
-            echo "::notice::Signing $sha, whose CI succeeded on main, not published: $state"
+            echo "::error::Nothing to sign for $channel: $state"
+            exit 1
           fi
           {
             echo "build=$build"
             echo "signed=true"
             echo "sha=$sha"
-            echo "publish=$publish"
             echo "channel=$channel"
             echo "feed=$DL_APP/$channel/appcast.xml"
           } >> "$GITHUB_OUTPUT"
@@ -559,7 +557,7 @@ jobs:
   # (checked by their EdDSA signatures). One publish per channel at a time, never cut off: dl's guarantees assume it.
   publish:
     needs: [pick, release, verify]
-    if: needs.pick.outputs.publish == 'true'
+    if: needs.pick.outputs.signed == 'true'
     runs-on: xcode-27
     # p2-mac's environment, whose Sparkle key the channels reuse for now, until pi-mac-nightly-publish exists.
     environment: p2-mac-release
@@ -629,7 +627,8 @@ jobs:
           FEED: ${{ needs.pick.outputs.feed }}
           CURRENT: ${{ steps.channel.outputs.current }}
         run: |
-          ./scripts/appcast.sh "$RUNNER_TEMP/sparkle/bin" "$RUNNER_TEMP/in/Pi.dmg" "$FEED" "$CURRENT" "$RUNNER_TEMP/appcast"
+          ./scripts/appcast.sh "$RUNNER_TEMP/sparkle/bin" "$RUNNER_TEMP/in/Pi.dmg" "$FEED" "$CURRENT" \
+            "$RUNNER_TEMP/appcast"
           unset SPARKLE_PRIVATE_KEY
           cat "$RUNNER_TEMP/appcast/summary.md" >> "$GITHUB_STEP_SUMMARY"
 
