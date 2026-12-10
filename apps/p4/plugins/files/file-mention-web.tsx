@@ -4,11 +4,11 @@
 // by its path relative to that folder, with a file or folder icon, dotted paths (a dotfile, anything in a dot folder)
 // after the rest unless the query is dotted. A path-shaped query (`/…`, `~/…`, `../…`, or one holding a `/`) completes
 // one folder at a time instead, as a shell does: the folder it names, read once on the server (`Files.complete`), its
-// entries matching the name begun, dotted ones last, then folders first, after "Mention this folder"; a folder picked
-// goes on inside it (`continueWith`, no chip yet), a file picked is mentioned; labels relative in the working folder,
-// `~/…` in home, else full. Outside a session, with no start, or where the person may not use the machine, the source
-// finds nothing. Its chip is the generic one; a click on a sent one opens the Files pane beside the conversation at the
-// file (`OpenAt`'s `side`, where the session shows with a side pane).
+// entries matching the name begun, dotted ones last, then folders first, then "Mention this folder" last; a folder
+// picked goes on inside it (`continueWith`, no chip yet), a file picked is mentioned; labels relative in the working
+// folder, `~/…` in home, else full. Outside a session, with no start, or where the person may not use the machine, the
+// source finds nothing. Its chip is the generic one; a click on a sent one opens the Files pane beside the conversation
+// at the file (`OpenAt`'s `side`, where the session shows with a side pane).
 
 import type { FacetSelf, MachineId, Reference, SessionId } from "@earendil-works/p4/v1";
 import {

@@ -67,7 +67,7 @@ describe("the home folder", () => {
 		assert.deepEqual(stand.asked, ["search"], "no home asked for a plain search");
 		await assert.rejects(search("~/", context), /the machine is away/);
 		fails = false;
-		assert.equal((await search("~/", context))[0]?.label, "~", "asked again, found");
+		assert.equal((await search("~/", context)).at(-1)?.label, "~/", "asked again, found");
 		assert.deepEqual(
 			stand.asked.filter((each) => each === "home"),
 			["home", "home"],

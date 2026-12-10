@@ -1270,12 +1270,13 @@ places the expansions after the said text; pages draw chips from the data, never
   2 s deadline, which also bounds entries the machine skips itself; Pi's data folder left out, also a link into it, a
   hidden folder or a link to it refused by path; the best links resolved, one to a folder offered as a folder), its
   entries matching the name begun (`rankLabel`), dotted names last unless the name begun is dotted, then folders
-  first, the best 20, after
-  "Mention this folder" (the folder listed, first: other sources find nothing for a query holding a `/`); a step's group
-  shows 12 (6 on a phone). A folder picked goes on inside it (`SourceItem.continueWith`: the query becomes its path and
-  a `/`, no chip yet) unless its name holds what ends the `@` match (a space, `,;:!?"`): then it is mentioned. A file
-  picked is mentioned. Labels are relative in the working folder, `~/…` in home (never for a home at the root), else
-  full. Home is asked for only by a query that needs it, kept once found. A step's refusal other than "no such folder"
+  first, the best 20, then "Mention this folder" (the folder listed, last, so Enter and Tab go into the first entry;
+  the up arrow wraps to it; other sources find nothing for a query holding a `/`); a step's group shows 12 (6 on a
+  phone). A folder picked, from a step or a search, goes on inside it (`SourceItem.continueWith`: the query becomes its
+  path and a `/`, no chip yet) unless its name holds what ends the `@` match (a space, `,;:!?"`): then it is mentioned.
+  A file picked is mentioned. The folder a step lists is also mentioned by a space typed after its text (`@../notes/ `:
+  each step item's `typed` is its text as typed). Labels are relative in the working folder, `~/…` in home (never for a
+  home at the root), else full; a folder's ends in a slash. Home is asked for only by a query that needs it, kept once found. A step's refusal other than "no such folder"
   (an unreachable machine) says why in the list. A subject's machine is one plain segment and its path absolute without
   `.`, `..` or empty names, so a click on a sent one opens the Files pane beside the conversation at exactly it
   (`OpenAt`'s `side`). On the worker it reads as the conversation's tools would, through `ExpandAt.tools`: the
@@ -3057,9 +3058,11 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   secret's hash, provider and subject, label, kind, the person), read by key for each request in the transaction that
   writes its last use (at most once a minute; nothing of the table is kept in memory): a page sends its token as its
   link's second subprotocol (`["p4", "pi.token.<token>"]`, the server answers the first), HTTP as a bearer token, and a
-  navigation that carries no header (a download, a terminal attach) a single-use URL token (`urlToken({ signIn, path
-  })`, valid 60 s, only for that path, asked by the server code serving that person); no cookie is ever set. `issue({
-  person, name, provider, subject, label, kind })` makes one. The page keeps its token in `localStorage`
+  navigation that carries no header (a download, a terminal attach) a URL token (`urlToken({ signIn, path, lasts? })`,
+  only for that path, asked by the server code serving that person, ended with its sign-in: by default single-use
+  within 60 s, with `lasts: "hour"` or `"day"` any request within an hour or a day, as an audio or video element's
+  ranged reads need; `Files.download` passes its own `lasts` on); no cookie is ever set. `issue({ person, name,
+  provider, subject, label, kind })` makes one. The page keeps its token in `localStorage`
   (origin-scoped); once `/_p4/signed-in` refuses it, the page forgets the token only while it is still the one kept
   (another tab may have kept a new one) and loads again, as Sign out does: every signed-out page is one started without
   a token, where no plugin runs and the plugins' `SignedOutPageScripts` (section 2) speak for it (the host bridge's
@@ -4256,8 +4259,9 @@ A mention type's page side (`mentionType(self, Type, page)`, `MentionTypes`, the
   open?: (subject: R, where: MentionWhere) => OpenAt | undefined;   // { kind: "target", target, face? } | { kind: "side", part, piece }
   describe?: (subject: R) => MessageData }             // what a screen reader says it is; none: the title
 // SourceProps<R>: { query, where, purpose: "insert" | "open", report(found: { query, items, done }) }
-// SourceItem<R>:  { key, subject, label, hint?, Icon?, score, continueWith? }   // score on rankLabel's scale;
-//                 continueWith: a pick replaces the query with it, the list kept open, no chip (a folder gone into)
+// SourceItem<R>:  { key, subject, label, hint?, Icon?, score, continueWith?, typed? }   // score on rankLabel's scale;
+//                 continueWith: a pick replaces the query with it, the list kept open, no chip (a folder gone into);
+//                 typed: the text naming it where that is not its label (a path typed `../x/`, said in full)
 // Found<R>:       { query, items, done, step?, error? }   // step: a path's step, its group shown longer (12, 6 on a
 //                 phone); error: why a search failed, said instead of "Nothing found" (useMentionSearch's on a refusal)
 // ChipProps<R>:   { subject, label, where, place: "composer" | "transcript", outcome?, WithTooltip }
@@ -4275,7 +4279,11 @@ A mention type's page side (`mentionType(self, Type, page)`, `MentionTypes`, the
   searches, "Nothing found" once all are done. Groups in a fixed order: people and agents, things here (every kind
   opted in with `thingMention`, one group), then each other type in plugin order; a group arriving late joins below
   the groups shown, so it never moves what Enter picks. Within a group by score, then label (`byRank`); 5 per group, 3
-  on a phone.
+  on a phone. Enter and Tab pick alike.
+- **Text becomes its chip:** a mention left as words becomes its chip once a space is typed right after them, when
+  exactly one mention item reported for the words is named by them (its label, `@Leo`, or its `typed` text) and no
+  reported item goes on past the space (`@Anna` stays words while "Anna Smith" is offered); the chip and the space
+  replace the words, the caret after them. Words typed in one go, past a space no list answered, stay words.
 - **`rankLabel(query, label)`:** exact 100, prefix 80, every query word starting a word (`matchesWords`) 60 (only for a
   query with a letter or digit), substring 50, characters in order 1 to 20, else 0 (left out); folded; lengths in
   UTF-16 code units; a query holding a `/` (a path) matches only labels holding one. A server ranks on the same
@@ -4296,7 +4304,8 @@ A mention type's page side (`mentionType(self, Type, page)`, `MentionTypes`, the
 - **People and agents** (`PartyMention`): the session's own agent first as `pi` (the same handle in every language),
   then the people with a role there, with a name, from the session's people list (`usePeople`, held once per page);
   the chip Elanor's `Mention` (`@name`, its tooltip the name and "person" or "agent"); a person's chip opens their page.
-  Backspace turns a person's or an agent's chip back into its words; any other chip is selected first.
+  Backspace turns a mention's chip (of any type) back into its words, the list open on them (Max's chip spec: "a
+  reference turns back into its text"); a paste or a quote is selected first.
 - **`sentValue(entry)`:** an input entry's said text back as a composer value, each mention a chip again, by the stored
   places: the inverse of a send (for recalling a message, ERNDL-1569).
 

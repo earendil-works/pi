@@ -83,6 +83,11 @@ export type SourceItem<R extends JsonValue> = {
 	 * stays open on it, as a shell completes a folder's path and goes on inside it (a folder descended into).
 	 */
 	readonly continueWith?: string;
+	/**
+	 * The text after the trigger that names it, where that is not its label (a path typed `../notes/`, said by its full
+	 * path): a space typed after that text, or after its label, makes it its chip.
+	 */
+	readonly typed?: string;
 };
 
 /**

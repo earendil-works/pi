@@ -531,12 +531,12 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "src/app.ts said relative",
 	},
 	{
-		rule: "ERNDL-710: Mention this folder comes first",
+		rule: "ERNDL-710: Mention this folder comes last, so Enter and Tab go into the first folder",
 		file: `${F}/file-source.ts`,
-		find: "score: THIS_FOLDER,",
-		replace: "score: 0,",
+		find: "score: 0,",
+		replace: "score: 1_000_000,",
 		tests: PATHS,
-		fails: "the folder itself first",
+		fails: "the first folder",
 	},
 	{
 		rule: "ERNDL-710: a folder picked continues the query inside it",

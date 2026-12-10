@@ -14,7 +14,9 @@
 // says neither: without items the list closes, so the words typed after a trigger not picked from keep no list open. A pick inserts a mention chip, or a plain completion's text.
 // A pick, Escape or a click outside closes the trigger and unmounts its sources (a running search is cancelled); a pick
 // that continues the query (`SourceItem.continueWith`: a folder descended into) replaces the typed query with its text
-// and keeps the list open on it, no chip inserted.
+// and keeps the list open on it, no chip inserted. A mention left as text becomes its chip once a space is typed after
+// it: when exactly one mention item reported for the text before the space is named by it (its label, `@Leo`, or its
+// `typed` text, `@../notes/`), and no item goes on past the space (`@Anna` stays text while "Anna Smith" is reported).
 
 import { Composer, type ComposerSuggestionMatch, type ComposerSuggestionTrigger } from "@earendil-works/elanor-react";
 import type { JsonValue, MentionTypeName, MentionWhere, TableItem } from "@earendil-works/p4/v1";
@@ -28,7 +30,7 @@ import {
 	useNarrowViewport,
 	useRegistry,
 } from "@earendil-works/p4/v1/web";
-import { type ComponentType, memo, useCallback, useMemo, useReducer, useState } from "react";
+import { type ComponentType, memo, useCallback, useEffect, useMemo, useReducer, useState } from "react";
 import type { MessageChip } from "./chips.tsx";
 import styles from "./composer.module.css";
 import { type ComposerPart, ComposerParts, type TextItem, type TextSourceProps } from "./contract.web.ts";
@@ -116,6 +118,8 @@ type Item =
 			readonly score: number;
 			/** The query a pick continues with instead of inserting the chip (`SourceItem.continueWith`). */
 			readonly continueWith?: string | undefined;
+			/** The text after the trigger that names it, where that is not its label (`SourceItem.typed`). */
+			readonly typed?: string | undefined;
 	  }
 	| {
 			readonly kind: "text";
@@ -154,6 +158,16 @@ function Matching(props: {
 	const groups = useMemo(() => groupsOf(parts, types, text), [parts, types, text]);
 	const limits = narrow ? PHONE_LIMITS : DESKTOP_LIMITS;
 	const list = useSuggestionList(match, groups, limits);
+	const { insert } = Composer.useActions<MessageChip>();
+	const named = namedBy(match.query, list.reports);
+	const { start, end } = match.range;
+	useEffect(() => {
+		if (named === undefined) return;
+		const { label, type, subject } = named;
+		const chip: MessageChip = { kind: "mention", id: crypto.randomUUID(), label, type, subject };
+		// The trigger, the text that names it and the space typed after them: the chip and the space, the caret after it.
+		insert([chip, " "], { at: { start, end }, reason: "imperative-action" });
+	}, [named, start, end, insert]);
 	return (
 		<>
 			{list.sources.map((source) => (
@@ -226,7 +240,31 @@ function useSuggestionList(match: ComposerSuggestionMatch, groups: readonly Grou
 	const error = sources
 		.map((source) => state.reports.get(source.key))
 		.find((reported) => reported?.query === match.query && reported.error !== undefined)?.error;
-	return { sources, reporterOf, shown: state.shown, done, error };
+	return { sources, reporterOf, reports: state.reports, shown: state.shown, done, error };
+}
+
+/** A mention item of the list. */
+type MentionItem = Extract<Item, { readonly kind: "mention" }>;
+
+/**
+ * The mention item `query` names once a space was typed after its text: the one item reported for the text before the
+ * space whose label or `typed` text it is, unless another reported item goes on past the space; else `undefined`.
+ */
+function namedBy(query: string, reports: ReadonlyMap<string, Reported>): MentionItem | undefined {
+	if (!query.endsWith(" ")) return undefined;
+	const typed = query.slice(0, -1);
+	if (typed === "" || typed.endsWith(" ")) return undefined;
+	let named: MentionItem | undefined;
+	for (const reported of reports.values()) {
+		if (reported.query !== typed) continue;
+		for (const item of reported.items) {
+			if (item.label.startsWith(`${typed} `)) return undefined;
+			if (item.kind !== "mention" || (item.label !== typed && item.typed !== typed)) continue;
+			if (named !== undefined) return undefined;
+			named = item;
+		}
+	}
+	return named;
 }
 
 /**
@@ -414,6 +452,7 @@ function MentionSource(props: {
 					Icon: item.Icon ?? entry.page.Icon,
 					score: item.score,
 					continueWith: item.continueWith,
+					typed: item.typed,
 				})),
 			}),
 		[entry, report],
