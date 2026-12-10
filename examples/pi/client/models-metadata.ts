@@ -14,9 +14,13 @@ import { Grammar } from "./oracle.ts";
 const grammar = new Grammar(readFileSync(new URL("./grammar.v0.paths.tsv", import.meta.url), "utf8"));
 
 function loadDocument(params: { document?: string; path?: string }): unknown {
-  if (params.document?.trim()) return JSON.parse(params.document);
-  if (params.path?.trim()) return JSON.parse(readFileSync(params.path, "utf8"));
-  throw new Error("pass document (JSON text) or path (a file)");
+  try {
+    if (params.document?.trim()) return JSON.parse(params.document);
+    if (params.path?.trim()) return JSON.parse(readFileSync(params.path, "utf8"));
+  } catch (error) {
+    return (error as Error).message;
+  }
+  return "pass document (JSON text) or path (a file)";
 }
 
 export default function modelsMetadata(pi: ExtensionAPI): void {
