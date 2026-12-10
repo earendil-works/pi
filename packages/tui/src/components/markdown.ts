@@ -214,7 +214,7 @@ function stripHtmlComments(html: string): string {
  * lines, or at the start or end, also drops a blank line, so it leaves no extra gap.
  * See https://github.com/earendil-works/pi/issues/11710.
  */
-function removeHtmlCommentBlocks(tokens: Token[]): void {
+function removeHtmlCommentBlocks(tokens: Token[], tokenStarts?: number[]): void {
 	for (let i = tokens.length - 1; i >= 0; i--) {
 		const token = tokens[i];
 		if (token.type === "list") {
@@ -223,13 +223,150 @@ function removeHtmlCommentBlocks(tokens: Token[]): void {
 			removeHtmlCommentBlocks(token.tokens ?? []);
 		} else if (token.type === "html" && stripHtmlComments(token.raw).trim() === "") {
 			tokens.splice(i, 1);
+			tokenStarts?.splice(i, 1);
 			if (tokens[i]?.type === "space" && (i === 0 || tokens[i - 1]?.type === "space")) {
 				tokens.splice(i, 1);
+				tokenStarts?.splice(i, 1);
 			} else if (i === tokens.length && tokens[i - 1]?.type === "space") {
 				tokens.splice(--i, 1);
+				tokenStarts?.splice(i, 1);
 			}
 		}
 	}
+}
+
+/** A lexed source and the source offset of each of its top-level tokens, so a later lex can reuse the settled ones. */
+interface LexedMarkdown {
+	source: string;
+	tokens: TokensList;
+	tokenStarts: number[];
+	hasLinkDefinitions: boolean;
+	// A display-math opener that the lexer did not turn into a latexBlock. Its decision reads the whole tail, so a
+	// later character can still flip it; such sources are lexed whole until the opener settles.
+	hasUnsettledLatex: boolean;
+}
+
+const LATEX_OPENER_REGEX = /(?:^|\n) {0,3}(?:\$\$|\\\[)/;
+
+/** Whether a token outside a latexBlock still holds a display-math opener, which a later append can turn into one. */
+function hasUnsettledLatex(tokens: readonly Token[]): boolean {
+	for (const token of tokens) {
+		if (token.type === "latexBlock") continue;
+		if (token.type === "list") {
+			for (const item of token.items) {
+				if (hasUnsettledLatex(item.tokens)) return true;
+			}
+		} else if (token.type === "blockquote") {
+			if (hasUnsettledLatex(token.tokens ?? [])) return true;
+		} else if (token.type === "paragraph" || token.type === "text") {
+			if (LATEX_OPENER_REGEX.test(token.raw)) return true;
+		}
+	}
+	return false;
+}
+
+/** Lex the whole source. */
+export function lexMarkdown(source: string): LexedMarkdown {
+	const tokens = markdownParser.lexer(source);
+	const tokenStarts: number[] = [];
+	let offset = 0;
+	for (const token of tokens) {
+		tokenStarts.push(offset);
+		offset += token.raw.length;
+	}
+	trimPartialClosingFences(tokens);
+	removeHtmlCommentBlocks(tokens, tokenStarts);
+	return {
+		source,
+		tokens,
+		tokenStarts,
+		hasLinkDefinitions: Object.keys(tokens.links).length > 0,
+		hasUnsettledLatex: hasUnsettledLatex(tokens),
+	};
+}
+
+/**
+ * The ordered-ness of the list item a token can still become, or undefined when appending cannot turn it into one.
+ * Only a one-line paragraph that is a marker prefix can: appending never edits an earlier line, and a list marker
+ * takes the whole line. "1", "2)" and "-" can still become items; "1." and "- " are items already.
+ */
+function pendingListMarker(token: Token): boolean | undefined {
+	if (token.type !== "text" && token.type !== "paragraph" && token.type !== "list") return undefined;
+	if (token.raw.includes("\n")) return undefined;
+	// A bare marker item loses its marker when the next character arrives ("-x", "1.x"), and its line then becomes
+	// a lazy continuation of the list before it.
+	if (/^ {0,3}[0-9]{1,9}[.)]?[ \t]*$/.test(token.raw)) return true;
+	if (/^ {0,3}[-+*][ \t]*$/.test(token.raw)) return false;
+	return undefined;
+}
+
+/**
+ * Lex an appended source by re-lexing only its last top-level block, and reuse the tokens before it. The last block is
+ * the one a later top-level block can still change (a fence closing, a list or table growing, a paragraph extending).
+ * That block is still tentative at the end of the source: another character can turn a fence info string, a list or
+ * quote marker, a table delimiter or a display-math opener into paragraph text, and the line then joins the block
+ * before it. A list can also grow across the blank line before it, as a loose item. So re-lex what can merge into the
+ * last block. Link definitions resolve across blocks, so a source with any of them is lexed whole, as is a suffix that
+ * introduces one: an earlier reference must then resolve against it.
+ */
+export function lexMarkdownIncremental(previous: LexedMarkdown, source: string): LexedMarkdown {
+	if (source === previous.source) return previous;
+	if (previous.hasLinkDefinitions || previous.hasUnsettledLatex || !source.startsWith(previous.source)) {
+		return lexMarkdown(source);
+	}
+	let last = previous.tokens.length - 1;
+	while (last >= 0 && previous.tokens[last].type === "space") last--;
+	if (last < 0) return lexMarkdown(source);
+
+	// Re-lex the last block, the blank line before it (a trailing comment is removed together with that line), and
+	// anything that can still merge into it: an adjacent block, or the list a pending marker line would join.
+	let restart = last;
+	if (last > 0 && previous.tokens[last - 1].type === "space") {
+		restart = last - 1;
+		let previousBlock = last - 2;
+		while (previousBlock >= 0 && previous.tokens[previousBlock].type === "space") previousBlock--;
+		// A list keeps going after a line break, and a marker line joins it even across a blank line as a loose item.
+		const blankLine = /\n[ \t]*\n/.test(previous.tokens[last - 1].raw);
+		const mergesIntoList =
+			previous.tokens[last].type === "list" ||
+			pendingListMarker(previous.tokens[last]) !== undefined ||
+			(!blankLine && previous.tokens[last].type !== "space");
+		if (mergesIntoList && previous.tokens[previousBlock]?.type === "list") restart = previousBlock;
+	} else if (last > 0) {
+		restart = last - 1;
+	}
+
+	// Adjacent paragraph tokens can merge when the later one's last line changes (a setext-like line at the end of
+	// the earlier one). Back up across the run so the merge is lexed from its first line.
+	while (
+		restart > 0 &&
+		previous.tokens[restart].type === "paragraph" &&
+		previous.tokens[restart - 1].type === "paragraph"
+	) {
+		restart--;
+	}
+
+	// An ordered list directly after a paragraph is tentative: while a later line is a bare marker the lexer keeps
+	// it as a list, and when that marker settles into text the whole run joins the paragraph.
+	for (let index = last; index > 0 && index >= last - 4; index--) {
+		const token = previous.tokens[index];
+		if (token.type !== "list" || previous.tokens[index - 1].type !== "paragraph") continue;
+		if (/^ {0,3}[0-9]{1,9}[.)]/.test(token.raw)) {
+			restart = Math.min(restart, index - 1);
+			break;
+		}
+	}
+
+	const cut = previous.tokenStarts[restart];
+	const tail = lexMarkdown(source.slice(cut));
+	if (tail.hasLinkDefinitions) return lexMarkdown(source);
+
+	const tokens = previous.tokens.slice(0, restart) as TokensList;
+	tokens.links = tail.tokens.links;
+	for (const token of tail.tokens) tokens.push(token);
+	const tokenStarts = previous.tokenStarts.slice(0, restart);
+	for (const start of tail.tokenStarts) tokenStarts.push(cut + start);
+	return { source, tokens, tokenStarts, hasLinkDefinitions: false, hasUnsettledLatex: tail.hasUnsettledLatex };
 }
 
 const markdownParser = new Marked();
@@ -326,8 +463,9 @@ export class Markdown implements Component {
 	private cachedLines?: string[];
 	// Parsed tokens depend only on the source, so they survive theme and width invalidation. Held weakly: a token tree is
 	// about ten times the size of its source, and every message of a long transcript keeps a Markdown component. The
-	// tokens survive a burst of re-renders, such as a theme preview, and are collected afterwards.
-	private cachedTokens?: WeakRef<{ source: string; tokens: TokensList }>;
+	// tokens survive a burst of re-renders, such as a theme preview, and are collected afterwards. An appended source
+	// re-lexes only its last top-level block and reuses the tokens before it.
+	private cachedTokens?: WeakRef<LexedMarkdown>;
 	// The last render's top-level blocks. While a message streams only its last block changes, so a render styles and
 	// wraps only that block. Each render keeps only the blocks it used, which drops a streamed block's earlier versions.
 	// Held weakly like the tokens: the blocks repeat the source in their keys and the code in their highlighting, and
@@ -394,15 +532,14 @@ export class Markdown implements Component {
 		// Replace tabs with 3 spaces for consistent rendering
 		const normalizedText = text.replace(/\t/g, "   ");
 
-		// Parse markdown to HTML-like tokens
+		// Match marked's newline normalization before lexing, so token offsets index this source.
+		const source = normalizedText.includes("\r") ? normalizedText.replace(/\r\n?/g, "\n") : normalizedText;
+
+		// Parse markdown to HTML-like tokens, reusing the settled prefix of an appended source
 		const cached = this.cachedTokens?.deref();
-		let tokens = cached?.source === normalizedText ? cached.tokens : undefined;
-		if (!tokens) {
-			tokens = markdownParser.lexer(normalizedText);
-			trimPartialClosingFences(tokens);
-			removeHtmlCommentBlocks(tokens);
-			this.cachedTokens = new WeakRef({ source: normalizedText, tokens });
-		}
+		const lexed = cached ? lexMarkdownIncremental(cached, source) : lexMarkdown(source);
+		const tokens = lexed.tokens;
+		if (lexed !== cached) this.cachedTokens = new WeakRef(lexed);
 
 		// A reference link resolves through a definition anywhere in the text, so blocks with the same source can render
 		// differently; such texts are rare in practice and render without reusing blocks.

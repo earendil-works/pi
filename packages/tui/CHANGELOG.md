@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Markdown streaming now re-lexes only the last top-level block of an appended message and reuses the settled tokens before it, so a long streamed message no longer re-tokenizes its whole text on every frame
+
 ### Fixed
 
 - Fixed slow `visibleWidth` on framed lines (box drawing, block elements) and other non-ASCII text such as Latin, arrows and CJK, which ran `Intl.Segmenter` on every line once the width cache overflowed and stalled resizes of long transcripts ([#12869](https://github.com/earendil-works/pi/issues/12869), [#12883](https://github.com/earendil-works/pi/pull/12883) by [@muyiyr](https://github.com/muyiyr))
