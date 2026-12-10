@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { McpClient, StdioTransport } from "../src/index.ts";
@@ -7,6 +8,7 @@ const stubborn = fileURLToPath(new URL("./fixtures/stubborn-server.mjs", import.
 const exitingParent = fileURLToPath(new URL("./fixtures/exiting-parent-server.mjs", import.meta.url));
 const exitingWrapper = fileURLToPath(new URL("./fixtures/exiting-wrapper-server.mjs", import.meta.url));
 const escapingLauncher = fileURLToPath(new URL("./fixtures/escaping-launcher-server.mjs", import.meta.url));
+const exitingHost = fileURLToPath(new URL("./fixtures/exiting-host.mjs", import.meta.url));
 
 function isAlive(pid: number): boolean {
 	try {
@@ -152,6 +154,20 @@ describe("StdioTransport", () => {
 			} catch {}
 		}
 	}, 10_000);
+
+	// #12749: on Windows the host's exit used to leave what the server started running.
+	it("kills the server's tree when the host exits without closing it", async () => {
+		const output = execFileSync(process.execPath, [exitingHost], { encoding: "utf8", timeout: 10_000 });
+		const helper = Number(/helper (\d+)/.exec(output)?.[1]);
+		expect(helper).toBeGreaterThan(0);
+		try {
+			expect(await waitFor(() => !isAlive(helper))).toBe(true);
+		} finally {
+			try {
+				process.kill(helper, "SIGKILL");
+			} catch {}
+		}
+	}, 15_000);
 
 	it.skipIf(process.platform === "win32")(
 		"kills the children of a server that exited on its own, before any close",
