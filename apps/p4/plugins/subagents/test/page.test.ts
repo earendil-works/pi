@@ -541,12 +541,13 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 			});
 
 	for (const host of HOSTS)
-		it(`a spawn's card opens the conversation it made, though a later subagent took its name (${host.name})`, async () => {
+		it(`a call's card opens the conversation it resolved, though a later subagent took its name: a spawn's, a send's (${host.name})`, async () => {
 			const w = await codingWorld(DESKTOP, "light", "owner", [ANSWER]);
 			try {
 				const { browser } = w.page;
 				// Each request answers the script's entry at its count of answers so far: each helper (none yet) answers its
-				// task; main (one answer before) spawns helper, says so, takes its report, then spawns another the same way.
+				// task, the first one a message too; main (two answers before) spawns helper, says so, takes its report, sends
+				// it more, takes that report, then spawns another helper the same way.
 				const provider = await testModelProvider(
 					w.page.server,
 					{
@@ -554,9 +555,13 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 						by: await owner(w.page.server, context),
 						script: [
 							"The logs are clean.",
+							"Done more.",
 							callAnswer("subagent", { action: "spawn", name: "helper", task: "Check the logs" }),
 							"Started helper.",
 							"Noted.",
+							callAnswer("subagent", { action: "send", to: "helper", message: "Check the config too" }),
+							"Sent.",
+							"Noted more.",
 							callAnswer("subagent", { action: "spawn", name: "helper", task: "Check the logs again" }),
 							"Started another.",
 							"Noted again.",
@@ -579,6 +584,7 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 						return rows.filter(({ name }) => name === "helper").map(({ conversation }) => conversation);
 					}, context);
 				await answer(w, w.deployFix, 1000);
+				await answer(w, w.deployFix, 2000);
 				await w.page.open(host.address(w, ""));
 				const ask = async (text: string, said: string) => {
 					await browser.click(`${host.root} [data-message]`);
@@ -589,17 +595,33 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 					);
 				};
 				await ask("Spawn a helper", "Noted.");
+				await ask("Send the helper more", "Noted more.");
 				const [first] = await helpers();
 				await archive(w, w.deployFix, first!);
 				await ask("Spawn another helper", "Noted again.");
 				const second = (await helpers()).find((conversation) => conversation !== first)!;
-				// The newest activity opened: its spawn's card names helper.
-				await browser.evaluate(
-					`(Array.from(document.querySelectorAll('${host.root} [data-transcript-activity][aria-expanded="false"]')).at(-1).click(), true)`,
-				);
-				await browser.wait(shown(`${host.root} [data-subagent-card-open="helper"]`));
-				await browser.click(`${host.root} [data-subagent-card-open="helper"]`);
-				await browser.wait(`location.pathname.endsWith("~c/${second}")`);
+				// The send's turn's activity and the second spawn's opened (a turn's activity row is keyed after the input that
+				// began it): each call's card is a row of its own, with its words, naming helper.
+				const card = (words: string) =>
+					`[...document.querySelectorAll('${host.root} [data-subagent-card-open="helper"]')].find((e) => e.closest("[data-row-key]")?.textContent.includes("${words}"))`;
+				const activity = (asked: string) =>
+					`document.querySelector('${host.root} [data-row-key="act:' + [...document.querySelectorAll('${host.root} [data-row-key^="e:"]')].find((e) => e.textContent.includes("${asked}"))?.dataset.rowKey + '"] [data-transcript-activity]')`;
+				for (const [asked, words] of [
+					["Send the helper more", "Messaged helper"],
+					["Spawn another helper", "Started subagent helper"],
+				] as const) {
+					await browser.wait(`${activity(asked)} !== null`);
+					await browser.evaluate(`(${activity(asked)}.click(), true)`);
+					await browser.wait(`${card(words)} !== undefined`);
+				}
+				const opened = async (words: string, conversation: string) => {
+					await browser.evaluate(`(${card(words)}.click(), true)`);
+					await browser.wait(`location.pathname.endsWith("~c/${conversation}")`);
+				};
+				await opened("Messaged helper", first!);
+				await browser.back();
+				await browser.wait(`${card("Started subagent helper")} !== undefined`);
+				await opened("Started subagent helper", second);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);
 			} finally {

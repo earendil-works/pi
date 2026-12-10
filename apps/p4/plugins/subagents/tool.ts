@@ -208,28 +208,20 @@ export function subagentTool(
 		execute: async (args, api, context) => {
 			const call = { args, api, objects, sources, Carrier, context };
 			if (args.once === true && args.action !== "spawn") throw invalid("args", "subagents: once is for spawn");
-			switch (args.action) {
-				case "spawn": {
-					const made = await spawn(call);
-					// The conversation it made, kept with the call: its card opens it, whoever has the name later.
-					return "conversation" in made
-						? { ...answered(made), details: { conversation: made.conversation } }
-						: answered(made);
-				}
-				case "send":
-					return answered(await send(call));
-				case "answer":
-					return answered(await answer(call));
-				case "configure":
-					return answered(await configureAgent(call));
-				case "stop":
-					return answered(await stop(call));
-				case "list":
-					return answered(await list(call));
-			}
+			if (args.action === "list") return answered(await list(call));
+			// The conversation the action resolved, kept with the call (its details, never the model's): its card opens
+			// it, whoever has the name later.
+			const { value, conversation } = await ACTIONS[args.action](call);
+			return { ...answered(value), details: { conversation } };
 		},
 	});
 }
+
+/** What an action naming one conversation answers, and that conversation. */
+type Resolved<T> = { readonly value: T; readonly conversation: ConversationKey };
+
+/** The actions that resolve one conversation (a subagent, or main for a subagent's send), by name. */
+const ACTIONS = { spawn, send, answer, configure: configureAgent, stop };
 
 /** One call of the tool: its arguments and what it acts through. */
 type Call = {
@@ -384,7 +376,7 @@ async function spawn(call: Call) {
 		throw error;
 	}
 	// A script's waiting call: its carrier submits the task once A's registration applied, and answers.
-	if (waits) return waitFor(call, made.carrier, schema !== undefined);
+	if (waits) return { value: await waitFor(call, made.carrier, schema !== undefined), conversation: key };
 	// Its choices applied before its first request: the settings name it, and the harness made Durable match them. Then
 	// the task is submitted here, so the subagent works when the call returns (its carrier's own submit of it, the same
 	// request, is admitted once).
@@ -393,12 +385,13 @@ async function spawn(call: Call) {
 	const child = (await api.conversation(made.conversation, context))!;
 	await child.submit(messageDraft(task, author, requestOf(made.carrier, {}, 1), made.carrier), context);
 	const uncached = fork && (model !== undefined || tools !== undefined);
-	return {
+	const value = {
 		name,
 		conversation: key,
 		tools: granted(allowed ?? null, offers, false),
 		...(uncached ? { note: "Context not cached: a fork on another model or with fewer tools pays it in full." } : {}),
 	};
+	return { value, conversation: key };
 }
 
 /** Refuses a direct call's wait, once or schema: they are a script's. */
@@ -516,20 +509,17 @@ async function send(call: Call) {
 	}
 	const author: InputAuthor =
 		self === undefined ? mainAuthor(api, settings) : { kind: "conversation", conversation: caller(api), name: self };
-	if (waits)
-		return waitFor(
-			call,
-			await startCarrier(call, conversationId(key), to, message, author, { waits: NOT_ONCE }),
-			false,
-		);
+	// A subagent sender's answer comes back to it (and is marked delivered to it).
+	const from = self === undefined ? {} : { from: api.conversationId };
+	if (waits) {
+		const carried = await startCarrier(call, conversationId(key), to, message, author, { waits: NOT_ONCE, ...from });
+		return { value: await waitFor(call, carried, false), conversation: key };
+	}
 	if (to === MAIN_NAME) {
 		const main = (await api.conversation(conversationId(key), context))!;
 		await main.submit(messageDraft(message, author, `subagent:${api.taskId}`), context);
-	} else {
-		const from = self === undefined ? {} : { from: api.conversationId };
-		await startCarrier(call, conversationId(key), to, message, author, from);
-	}
-	return { sent: true };
+	} else await startCarrier(call, conversationId(key), to, message, author, from);
+	return { value: { sent: true }, conversation: key };
 }
 
 /** A send's waiting carrier: no reply schema, nothing archived. */
@@ -554,16 +544,18 @@ function fromScript(api: Call["api"]): boolean {
  * Subagent `name`'s latest answer, now: working while a run is under way, else the newest run's end (its failure or
  * Stop, or its final answer), read in the commit that finds it idle (a run's tool step is never its answer).
  */
-async function answer(call: Call): Promise<Answer> {
+async function answer(call: Call): Promise<Resolved<Answer>> {
 	const { args, api, context } = call;
 	const settings = await settingsOf(call, context);
-	const conversation = conversationId(agentNamed(settings, args.name));
-	return api.commit(async (tx) => {
+	const key = agentNamed(settings, args.name);
+	const conversation = conversationId(key);
+	const value = await api.commit(async (tx): Promise<Answer> => {
 		const live = await tx.doc(LiveDoc, conversation);
 		if (live.run !== undefined) return { state: "working" };
 		if (live.runFailure !== undefined) return answerOf(ended(live.runFailure.reason, live.runFailure.detail));
 		return lastAnswer(tx, conversation);
 	}, context);
+	return { value, conversation: key };
 }
 
 /** The open harness (there while a tool runs). */
@@ -628,11 +620,12 @@ async function configureAgent(call: Call) {
 		}
 		if (tools !== undefined) await configure.setTools({ conversation, tools }, ctx);
 	}, context);
-	return {
+	const value = {
 		configured: true,
 		...(tools === undefined ? {} : { tools: granted(tools, offers!, reply) }),
 		note: "A model or location applies from its next run.",
 	};
+	return { value, conversation };
 }
 
 /** Stops a subagent's work (no report: the main agent knows), and archives it when asked. */
@@ -648,7 +641,7 @@ async function stop(call: Call) {
 		await api.commit((tx) => tx.signal(carrier, Quiet, QUIET, {}), context);
 	await (await api.conversation(conversation, context))!.abort(context);
 	if (args.archive === true) await archiveAgent(call, key, true);
-	return { stopped: true };
+	return { value: { stopped: true }, conversation: key };
 }
 
 /**

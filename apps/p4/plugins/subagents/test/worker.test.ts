@@ -1256,6 +1256,56 @@ describe("reports, the edges", () => {
 		);
 	});
 
+	it("a recovered one-shot whose model this worker lacks answers why and is archived: its name is free", async () => {
+		const provider = await testModelProvider(
+			t,
+			{ workspace: h.workspace, by: await owner(t, context), name: "absent for a one-shot" },
+			context,
+		);
+		const { store, row } = await agentRow();
+		const open = await h.harness(context);
+		await open.ready(context);
+		const R = carrier(await sources());
+		// A script's one-shot spawn as a restart finds it, before A's row applied: the anchor, its conversation, its carrier.
+		const made = await open.durable.commit(async (tx) => {
+			const anchor = await tx.createTask(Anchor, null, {
+				ownership: { kind: "conversation" },
+				conversationId: ROOT_CONVERSATION_ID,
+				background: true,
+			});
+			const ownership = { ownership: { kind: "task", taskId: anchor } } as const;
+			const child = await tx.createConversation(ownership);
+			const author = {
+				kind: "conversation",
+				conversation: conversationKey(ROOT_CONVERSATION_ID),
+				name: "main",
+				main: true,
+			} as const;
+			const input = { to: child.id, name: "lostonce", text: "Never sent", first: true, author };
+			const task = await tx.createTask(R, { ...input, waits: { reply: false, archive: true } }, ownership);
+			return { child: child.id, task };
+		}, context);
+		await store.addAgent(
+			{
+				agentThing: row.agentThing,
+				agent: {
+					conversation: conversationKey(made.child),
+					name: "lostonce",
+					model: { provider, model: ids.model("faux-1"), thinking: "off" },
+				},
+			},
+			context,
+		);
+		const ended = await open.durable.waitForTask(made.task, context);
+		assert.match(JSON.stringify(ended.state.outcome), /isn't available here; the task was not sent/);
+		const archived = (await store.conversations.archivedOf.page({ agentThing: row.agentThing }, 100, context)).items;
+		assert.ok(
+			archived.some(({ conversation }) => conversation === conversationKey(made.child)),
+			"archived: its name is free",
+		);
+		assert.deepEqual(await reportsOf(conversationKey(made.child)), [], "its script's answer, never reported");
+	});
+
 	it("a recovered spawn whose model this worker lacks sends nothing and reports why", async () => {
 		const provider = await testModelProvider(
 			t,
@@ -1350,6 +1400,51 @@ describe("carriers", () => {
 			(await reportsOf(aa)).map(({ said }) => said),
 			["ready for more"],
 			"main hears only of its own message",
+		);
+	});
+
+	it("one run answering main's message and a sibling's reports to each of them", async () => {
+		const asked = Promise.withResolvers<void>();
+		const release = Promise.withResolvers<void>();
+		routed([
+			[/launch worker E/, () => call("subagent", { action: "spawn", name: "ee", task: "Hold on" })],
+			[
+				/Hold on/,
+				async () => {
+					asked.resolve();
+					await release.promise;
+					return call("subagent", { action: "list" });
+				},
+			],
+			[/launch worker F/, () => call("subagent", { action: "spawn", name: "ff", task: "Note ee something" })],
+			[/Note ee something/, () => call("subagent", { action: "send", to: "ee", message: "Sibling note" })],
+			[/"sent":true/, say("Noted ee.")],
+			[/Sibling note|"agents"/, say("both handled")],
+		]);
+		await h.ask("launch worker E", context);
+		await asked.promise;
+		await h.ask("launch worker F", context);
+		const names = await registry();
+		const ee = names.get("ee")!;
+		const ff = conversationId(names.get("ff")!);
+		const open = await h.harness(context);
+		await eventually(
+			() => open.durable.snapshot(InboxDoc, conversationId(ee), context),
+			(inbox) => JSON.stringify(inbox).includes("Sibling note"),
+		);
+		release.resolve();
+		await carriersDone();
+		const answers = (await entries(conversationId(ee))).filter((entry) => entry.model?.[0]?.role === "assistant");
+		assert.equal(answers.length, 2, "one run: its tool round, then its one answer");
+		assert.deepEqual(
+			(await reportsOf(ee)).map(({ said }) => said),
+			["both handled"],
+			"main hears it, for its task",
+		);
+		assert.deepEqual(
+			(await inputsBy(ff, "subagent")).map(({ said }) => said),
+			["both handled"],
+			"the sibling hears it too",
 		);
 	});
 

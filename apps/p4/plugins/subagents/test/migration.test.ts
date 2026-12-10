@@ -149,29 +149,33 @@ it("a version 2 carrier stopped at its delivery, its spawn's submit in: the task
 	assert.equal(got.child.length, 1, "the version 2 caller's admission and the upgraded carrier's: one");
 });
 
-it("the delivered document of version 1 keeps its answer mark; no Stop counts as reported", async () => {
-	const dir = await mkdtemp(join(tmpdir(), "subagents-upgrade-"));
-	dirs.push(dir);
-	const path = join(dir, "h.sqlite");
-	const V1 = defineDoc<{ delivered: number; stopped: number }>({
-		kind: DeliveredDoc.definition.kind,
-		version: 1,
-		scope: "conversation",
-		history: "latest",
-		fork: "initial",
-		initial: () => ({ delivered: 0, stopped: 0 }),
-		checkpointWhen: () => true,
+for (const [version, stored, mark] of [
+	[1, { delivered: 4, stopped: 57 }, { answer: 4, stops: 0 }],
+	[2, { delivered: 5, stops: 2 }, { answer: 5, stops: 2 }],
+] as const)
+	it(`the delivered document of version ${version} becomes the main agent's mark (version 1's Stop mark no count)`, async () => {
+		const dir = await mkdtemp(join(tmpdir(), "subagents-upgrade-"));
+		dirs.push(dir);
+		const path = join(dir, "h.sqlite");
+		const Old = defineDoc<{ delivered: number; stopped?: number; stops?: number }>({
+			kind: DeliveredDoc.definition.kind,
+			version,
+			scope: "conversation",
+			history: "latest",
+			fork: "initial",
+			initial: () => ({ delivered: 0 }),
+			checkpointWhen: () => true,
+		});
+		const old = await open(path, []);
+		const root = await old.root(context);
+		await old.commit(async (tx) => {
+			Object.assign(await tx.doc(Old, root.id), stored);
+		}, context);
+		await old.close(context);
+		const next = await open(path, []);
+		try {
+			assert.deepEqual(await next.snapshot(DeliveredDoc, root.id, context), { senders: { main: mark } });
+		} finally {
+			await next.close(context);
+		}
 	});
-	const old = await open(path, []);
-	const root = await old.root(context);
-	await old.commit(async (tx) => {
-		Object.assign(await tx.doc(V1, root.id), { delivered: 4, stopped: 57 });
-	}, context);
-	await old.close(context);
-	const next = await open(path, []);
-	try {
-		assert.deepEqual(await next.snapshot(DeliveredDoc, root.id, context), { delivered: 4, stops: 0 });
-	} finally {
-		await next.close(context);
-	}
-});

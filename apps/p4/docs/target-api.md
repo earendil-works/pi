@@ -2497,12 +2497,14 @@ subagent({ action: "list", archived })       // { agents, tools }: tools the mai
   restart reports nothing twice), as an input by the subagent (`<sender kind="subagent" …
   outcome="answered|failed|stopped"/>`). An archived sender gets it written into its transcript, starting no run and
   not restoring it: its model reads it with its next input. A message to the main agent needs no carrier. An answered
-  run is reported once however many messages it took: the subagent's conversation keeps the newest answer delivered (a Durable document,
-  `pi.subagents.delivered`), and only a newer answer is reported, verbatim. A failed input reports what ended its run
+  run reaches each sender of its messages once however many of them it took (main's message and a sibling's in one run:
+  both hear it): the subagent's conversation keeps the newest answer delivered to each sender (a Durable document,
+  `pi.subagents.delivered`, by sender: `main`, or the subagent's conversation), and only a newer answer is reported,
+  verbatim. A failed input reports what ended its run
   in full (the settlement's reason and detail; a missing model's name from `pi.live`), each input of a failed run for
-  itself. A person's Stop (and an archive's) is reported once ("The user stopped this subagent."), however many inputs
-  it ended: p4 counts each such stop in the conversation's `pi.sessions.stops` before Durable's abort
-  (`stopConversation`), and the subagent's `pi.subagents.delivered` keeps the count reported. An input withdrawn
+  itself. A person's Stop (and an archive's) is reported to each sender once ("The user stopped this subagent."),
+  however many inputs it ended: p4 counts each such stop in the conversation's `pi.sessions.stops` before Durable's
+  abort (`stopConversation`), and the subagent's `pi.subagents.delivered` keeps the count reported to each. An input withdrawn
   before it ran says nothing, nor does the main agent's own stop: it quiets every carrier of the run it stops, and only
   what its abort ended (an answer that lands first is reported). A tool's error never ends a run, so it is never
   reported; a spawn's task not sent (its model not on this worker after a restart) says so instead. A person's message
@@ -2534,7 +2536,8 @@ subagent({ action: "list", archived })       // { agents, tools }: tools the mai
   given (`null`: none, everything the main agent has). A subagent changes its own model, thinking and location
   (`pi__sessions__session__edit`), never its tools.
 - **One-shot:** `once: true` on a script's spawn waits as `wait` does, and its carrier archives the subagent once it
-  answered (with a schema, after the last ask), which frees its name, whether or not the script still waits. `schema` (a JSON Schema of an object), on a spawn with `wait` or `once` only ("schema needs
+  answered (with a schema, after the last ask), or once it ended without sending the task (its model gone after a
+  restart), which frees its name, whether or not the script still waits. `schema` (a JSON Schema of an object), on a spawn with `wait` or `once` only ("schema needs
   wait or once (from a script)"; a send's is refused: "schema is for spawn"), gives it a direct `reply` tool of its own
   whose parameters are the schema (Durable checks them as for every tool); the run ends after the round in which a call
   passed (whatever else that round called: an `afterTools` hook's task ends it) and the call resolves with

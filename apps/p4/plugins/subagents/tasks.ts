@@ -10,11 +10,12 @@
 // A carrier submits its message as a steer (`notify` to itself), sleeps on the settlement, and then:
 // - **reports** (a message sent without `wait`) what it came to back to whoever sent the message (the main agent's: to
 //   the main conversation the settings name then), as a steer, in the commit that ends it (a replay reports nothing
-//   twice); an archived sender gets it written into its transcript, no run started. An answered run reaches main once however many
-//   messages it took: the subagent's `DeliveredDoc` keeps the newest answer delivered, and only a newer one is
-//   reported. A failed input reports its failure, in full, for itself. A Stop is reported once however many inputs it
-//   ended (the conversation's `StopsDoc` counts p4's stops; the count reported is kept); an input withdrawn before it
-//   ran says nothing, and the main agent's own stop of the run says nothing (`Quiet`);
+//   twice); an archived sender gets it written into its transcript, no run started. An answered run reaches each of its
+//   senders once however many of its messages it took: the subagent's `DeliveredDoc` keeps the newest answer delivered
+//   to each sender, and only a newer one is reported. A failed input reports its failure, in full, for itself. A Stop is
+//   reported to each sender once however many inputs it ended (the conversation's `StopsDoc` counts p4's stops; the
+//   count reported is kept); an input withdrawn before it ran says nothing, and the main agent's own stop of the run
+//   says nothing (`Quiet`);
 // - or **answers** (a script's waiting call, `waits`): its outcome is the task's, its answer marked delivered so no
 //   report repeats it; with a reply schema, a run that ended without `reply` is asked once more; a one-shot is
 //   archived once it answered, freeing its name, whether or not its caller still waits.
@@ -91,22 +92,39 @@ export const Quiet = defineSignal({ name: subagentsPlugin.id("quiet"), version: 
 /** A carrier's `Quiet` key. */
 export const QUIET = "quiet";
 
+/** What of a subagent's conversation reached one sender: its newest answer entry, and the count of its stops (`StopsDoc`). */
+export type Delivered = { answer: number; stops: number };
+
 /**
- * What of a subagent's conversation has reached the main agent: the newest answer entry reported or taken by a script's
- * wait (`delivered`; 0, none yet), and the count of its stops reported (`StopsDoc`). A fork starts with none.
+ * What of a subagent's conversation has reached each sender (`senders`, by `senderKey`: `main` for the main agent's,
+ * whichever conversation is main, else the subagent's conversation id): the newest answer entry reported to it or taken
+ * by its script's wait, and the count of the stops reported to it. A sender not there has had none; a fork starts with
+ * none.
  */
-export const DeliveredDoc = defineDoc<{ delivered: number; stops: number }>({
+export const DeliveredDoc = defineDoc<{ senders: { [sender: string]: Delivered } }>({
 	kind: subagentsPlugin.id("delivered"),
-	version: 2,
+	version: 3,
 	scope: "conversation",
 	history: "latest",
 	fork: "initial",
-	initial: () => ({ delivered: 0, stops: 0 }),
-	// Version 1 kept the newest entry a Stop was reported at: no count of stops, so none counts as reported.
-	migrate: (value) => ({ delivered: (value as { delivered: number }).delivered, stops: 0 }),
-	// Two numbers, rewritten whole.
+	initial: () => ({ senders: {} }),
+	// Versions 1 and 2 kept one mark, the main agent's (every report went to it then); version 1 kept the newest entry
+	// a Stop was reported at, no count, so no stop counts as reported.
+	migrate: (value, from) => {
+		const { delivered, stops } = value as { delivered: number; stops?: number };
+		return { senders: { [MAIN_SENDER]: { answer: delivered, stops: from === 2 ? stops! : 0 } } };
+	},
+	// A mark per sender (the session's subagents at most), rewritten whole.
 	checkpointWhen: () => true,
 });
+
+/** The main agent's key in `DeliveredDoc`. */
+const MAIN_SENDER = "main";
+
+/** Carrier `input`'s sender's key in `DeliveredDoc`: the subagent that sent it, else the main agent. */
+function senderKey(input: Pick<CarrierInput, "from">): string {
+	return input.from === undefined ? MAIN_SENDER : String(input.from);
+}
 
 /** What a carrier carries: the message (`text` by `author`) to subagent `name`'s conversation `to`, and for whom. */
 export type CarrierInput = {
@@ -144,11 +162,12 @@ export type CarrierRuntime = TaskRuntime<CarrierInput, CarrierState, Outcome | n
 export type PhaseContext = Parameters<CarrierRuntime["commit"]>[1];
 
 /** What a one-shot subagent is asked once when its run ended without `reply`. */
-const ASK_REPLY = "Call the reply tool with your result; your answer must be its arguments.";
+export const ASK_REPLY = "Call the reply tool with your result; your answer must be its arguments.";
 
 /** The carrier task's definition over `sources` (the facet's: a reload makes it anew, as the extension it comes with). */
 export function carrier(sources: SubagentSources) {
 	return defineTask<CarrierInput, CarrierState, Outcome | null>({
+		// The stored name of version 1 and 2's reporter: renaming it would orphan stored tasks.
 		name: subagentsPlugin.id("reporter"),
 		version: 3,
 		initial: (input) => (input.first ? { phase: "setup" } : { phase: "deliver" }),
@@ -171,7 +190,7 @@ export function carrier(sources: SubagentSources) {
 					model !== null &&
 					runtime.models.getModel(model.provider, model.model) === undefined
 				)
-					return ended(sources, runtime, task.input, notSent(model), context);
+					return endUnsent(sources, runtime, task.input, notSent(model), context);
 				return runtime.commit(() => ({ status: "running", checkpoint: { phase: "deliver" } }), context);
 			},
 			deliver: async (task, runtime, context) => {
@@ -195,7 +214,7 @@ export function carrier(sources: SubagentSources) {
 					return runtime.commit(async (tx) => {
 						const outcome = await outcomeOf(tx, to, settled);
 						if (settled.type === "input" && settled.status === "done")
-							await markDelivered(tx, to, settled.answer);
+							await markDelivered(tx, to, senderKey(task.input), settled.answer);
 						if (waits.reply && attempt === 1 && outcome.state === "answered" && outcome.reply === undefined)
 							return { status: "running", checkpoint: { phase: "ask" } };
 						return waits.archive
@@ -209,7 +228,7 @@ export function carrier(sources: SubagentSources) {
 				return runtime.commit(async (tx) => {
 					// The main agent's stop silences only what its abort ended: an answer that won the race is reported.
 					const stopped = settled.status === "unanswered" && settled.reason === "aborted";
-					const outcome = quiet && stopped ? undefined : await news(tx, to, settled);
+					const outcome = quiet && stopped ? undefined : await news(tx, to, senderKey(task.input), settled);
 					if (outcome !== undefined)
 						await conversation.admit(tx, delivered(report(to, task.input.name, outcome), back, runtime.now()));
 					return done(null);
@@ -276,13 +295,12 @@ export function done(outcome: Outcome | null) {
 	return { status: "terminal", outcome: { status: "completed", result: outcome } } as const;
 }
 
-/** The checkpoint of a carrier asleep until its `attempt`'s settlement arrives (an early one wakes it at once). */
-function sleepOn(attempt: 1 | 2) {
-	return {
-		status: "sleeping" as const,
-		signals: [SubmissionSettled.key(settledKey(attempt))],
-		checkpoint: { phase: "settled" as const, attempt },
-	};
+/**
+ * A carrier asleep until its `attempt`'s settlement arrives (an early one wakes it at once), at `checkpoint` (today's
+ * `settled`; a version 1 carrier's own, `legacy.ts`).
+ */
+export function sleepOn(attempt: 1 | 2, checkpoint: CarrierState = { phase: "settled", attempt }) {
+	return { status: "sleeping" as const, signals: [SubmissionSettled.key(settledKey(attempt))], checkpoint };
 }
 
 /** The settlement signal's key of `attempt` (version 1's keys: its messages admitted then still wake it). */
@@ -309,15 +327,23 @@ function notSent(model: { readonly provider: string; readonly model: string }): 
 	};
 }
 
-/** A carrier ends with `outcome` before it sent anything: reported, or a waiting call's answer. */
-async function ended(
+/**
+ * A carrier ends with `outcome` before it sent anything: reported, or a waiting call's answer (a one-shot archived
+ * first: its name is free again).
+ */
+async function endUnsent(
 	sources: SubagentSources,
 	runtime: CarrierRuntime,
 	input: CarrierInput,
 	outcome: Outcome,
 	context: PhaseContext,
 ): Promise<void> {
-	if (input.waits !== undefined) return runtime.commit(() => done(outcome), context);
+	const { waits } = input;
+	if (waits !== undefined)
+		return runtime.commit(
+			() => (waits.archive ? { status: "running", checkpoint: { phase: "archive", outcome } } : done(outcome)),
+			context,
+		);
 	const back = await sender(sources, input, context);
 	const conversation = (await runtime.conversation(back.id, context))!;
 	return runtime.commit(async (tx) => {
@@ -327,31 +353,44 @@ async function ended(
 }
 
 /**
- * What of `settled` (an input to conversation `to`) the main agent hasn't heard, read and recorded in `tx`: its run's
- * answer when newer than the delivered one; its failure, for itself; a Stop that ended it while it ran, once per stop
- * (`StopsDoc`); nothing for an answer already delivered, a Stop reported already, or an input withdrawn before it ran.
+ * What of `settled` (an input to conversation `to`) its sender (`sender`, a `DeliveredDoc` key) hasn't heard, read and
+ * recorded in `tx`: its run's answer when newer than the one delivered to it; its failure, for itself; a Stop that ended
+ * it while it ran, once per stop (`StopsDoc`); nothing for an answer it has, a Stop reported to it already, or an input
+ * withdrawn before it ran. Each sender of a run's inputs hears its answer.
  */
-async function news(tx: Tx, to: ConversationId, settled: SettledSubmissionRecord): Promise<Outcome | undefined> {
+async function news(
+	tx: Tx,
+	to: ConversationId,
+	sender: string,
+	settled: SettledSubmissionRecord,
+): Promise<Outcome | undefined> {
 	if (settled.type !== "input") throw new Error(`subagents: a carrier woke on a ${settled.type}`);
-	const delivered = await tx.doc(DeliveredDoc, to);
+	const mark = await markOf(tx, to, sender);
 	if (settled.status === "done") {
-		if (settled.answer <= delivered.delivered) return undefined;
-		delivered.delivered = settled.answer;
+		if (settled.answer <= mark.answer) return undefined;
+		mark.answer = settled.answer;
 		return outcomeOf(tx, to, settled);
 	}
 	if (settled.reason !== "aborted") return outcomeOf(tx, to, settled);
 	// Withdrawn while queued: it never ran.
 	if (settled.entry === undefined) return undefined;
 	const stops = (await tx.doc(StopsDoc, to)).count;
-	if (stops <= delivered.stops) return undefined;
-	delivered.stops = stops;
+	if (stops <= mark.stops) return undefined;
+	mark.stops = stops;
 	return outcomeOf(tx, to, settled);
 }
 
-/** Marks conversation `to`'s answer at entry `answer` delivered, in `tx`: no report repeats it. */
-async function markDelivered(tx: Tx, to: ConversationId, answer: EntryId): Promise<void> {
-	const delivered = await tx.doc(DeliveredDoc, to);
-	if (answer > delivered.delivered) delivered.delivered = answer;
+/** Marks conversation `to`'s answer at entry `answer` delivered to `sender`, in `tx`: no report to it repeats it. */
+async function markDelivered(tx: Tx, to: ConversationId, sender: string, answer: EntryId): Promise<void> {
+	const mark = await markOf(tx, to, sender);
+	if (answer > mark.answer) mark.answer = answer;
+}
+
+/** What of conversation `to` reached `sender`, read in `tx` to be recorded (none yet: made). */
+async function markOf(tx: Tx, to: ConversationId, sender: string): Promise<Delivered> {
+	const { senders } = await tx.doc(DeliveredDoc, to);
+	senders[sender] ??= { answer: 0, stops: 0 };
+	return senders[sender];
 }
 
 /**

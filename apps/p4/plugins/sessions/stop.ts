@@ -1,7 +1,7 @@
 // A Stop of a conversation as p4 makes it (target §9, "Subagents"): counted, then Durable's abort. Durable records no
 // stop on the inputs a stop ends, so a person's Stop (`AgentConversation.abort`) and an archive's (the subagents'
 // follower) count each in the conversation's `StopsDoc` first: whoever reports what a stop ended (a subagent's
-// reporters) reports each stop once, however many inputs it ended.
+// carriers) reports each stop once, however many inputs it ended.
 
 import { type Context, type ConversationKey, conversationId } from "@earendil-works/p4/v1";
 import { defineDoc, type OpenHarness } from "@earendil-works/p4/v1/worker";

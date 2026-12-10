@@ -30,7 +30,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "subagents: an answered run reaches main once, however many messages it took",
 		file: `${S}/tasks.ts`,
-		find: "if (settled.answer <= delivered.delivered) return undefined;",
+		find: "if (settled.answer <= mark.answer) return undefined;",
 		replace: "",
 		tests: WORKER,
 		fails: "one report for the run",
@@ -62,7 +62,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "subagents: an answer a script waited for is not reported",
 		file: `${S}/tasks.ts`,
-		find: 'if (settled.type === "input" && settled.status === "done")\n\t\t\t\t\t\t\tawait markDelivered(tx, to, settled.answer);',
+		find: 'if (settled.type === "input" && settled.status === "done")\n\t\t\t\t\t\t\tawait markDelivered(tx, to, senderKey(task.input), settled.answer);',
 		replace: "",
 		tests: WORKER,
 		fails: "no report of the waited answer",
@@ -222,7 +222,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "subagents: a person's Stop of a run is reported once",
 		file: `${S}/tasks.ts`,
-		find: "if (stops <= delivered.stops) return undefined;",
+		find: "if (stops <= mark.stops) return undefined;",
 		replace: "",
 		tests: WORKER,
 		fails: "once for the run",
@@ -340,12 +340,28 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the version 1 caller's admission and the upgraded carrier's: one",
 	},
 	{
-		rule: "subagents: a spawn's card opens the conversation it made",
+		rule: "subagents: a call's card opens the conversation it resolved",
 		file: `${S}/card.tsx`,
-		find: "made(call) ?? ",
-		replace: "",
+		find: "const conversation = resolved(call);",
+		replace: "const conversation: ConversationKey | undefined = undefined;",
 		tests: PAGE,
 		fails: "~c/",
+	},
+	{
+		rule: "subagents: each sender of a run's messages hears its answer",
+		file: `${S}/tasks.ts`,
+		find: "return input.from === undefined ? MAIN_SENDER : String(input.from);",
+		replace: "return MAIN_SENDER;",
+		tests: WORKER,
+		fails: "the sibling hears it too",
+	},
+	{
+		rule: "subagents: a one-shot ended before it sent anything is archived too",
+		file: `${S}/tasks.ts`,
+		find: '(waits.archive ? { status: "running", checkpoint: { phase: "archive", outcome } } : done(outcome))',
+		replace: "done(outcome)",
+		tests: WORKER,
+		fails: "archived: its name is free",
 	},
 ];
 

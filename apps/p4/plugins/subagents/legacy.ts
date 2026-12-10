@@ -20,13 +20,13 @@ import {
 	defineSignal,
 	type SettledSubmissionRecord,
 	type SubmissionId,
-	SubmissionSettled,
 	type TaskId,
 	type Tx,
 } from "@earendil-works/p4/v1/worker";
 import { type Outcome, outcomeOf } from "./outcome.ts";
 import { subagentsPlugin } from "./plugin.ts";
 import {
+	ASK_REPLY,
 	type CarrierInput,
 	type CarrierRuntime,
 	type CarrierState,
@@ -40,6 +40,7 @@ import {
 	requestOf,
 	type SubagentSources,
 	settlement,
+	sleepOn,
 } from "./tasks.ts";
 
 /** A version 1 one-shot's: archived once answered; `reply`: asked once more for its `reply` call. */
@@ -124,7 +125,7 @@ export async function v1Deliver(
 	const target = (await runtime.conversation(to, context))!;
 	return runtime.commit(async (tx) => {
 		await target.admit(tx, messageDraft(text, author, requestOf(runtime.taskId, input, 1), runtime.taskId, 1));
-		return sleepOn(1, once);
+		return sleepOn(1, { phase: "v1settled", attempt: 1, once });
 	}, context);
 }
 
@@ -158,11 +159,13 @@ export async function v1Ask(
 	{ once }: { readonly once: Once },
 	context: PhaseContext,
 ): Promise<void> {
-	const ask = "Call the reply tool with your result; your answer must be its arguments.";
 	const target = (await runtime.conversation(input.to, context))!;
 	return runtime.commit(async (tx) => {
-		await target.admit(tx, messageDraft(ask, input.author, requestOf(runtime.taskId, input, 2), runtime.taskId, 2));
-		return sleepOn(2, once);
+		await target.admit(
+			tx,
+			messageDraft(ASK_REPLY, input.author, requestOf(runtime.taskId, input, 2), runtime.taskId, 2),
+		);
+		return sleepOn(2, { phase: "v1settled", attempt: 2, once });
 	}, context);
 }
 
@@ -179,7 +182,7 @@ export async function v1Report(
 ): Promise<void> {
 	const { outcome, target, once } = checkpoint;
 	if ((await runtime.readSignal(Quiet, QUIET, context)) !== undefined)
-		return runtime.commit(() => ended(outcome, once), context);
+		return runtime.commit(() => v1End(outcome, once), context);
 	const awaited = await runtime.readSignal(Awaited, "awaited", context);
 	if (awaited?.kind === "value" && once?.reply !== true) {
 		const { waiter } = awaited.value;
@@ -205,7 +208,7 @@ export async function v1Handed(
 ): Promise<void> {
 	const [waited] = await runtime.outcomes([checkpoint.waiter as TaskId], context);
 	if (waited?.status !== "completed") return reportTo(runtime, input, checkpoint, context);
-	return runtime.commit(() => ended(checkpoint.outcome, checkpoint.once), context);
+	return runtime.commit(() => v1End(checkpoint.outcome, checkpoint.once), context);
 }
 
 /** Reports `outcome` to `target` as version 1 did, in the commit that moves on. */
@@ -221,12 +224,12 @@ async function reportTo(
 			...report(input.to, input.name, outcome),
 			requestId: `report:${input.to}:${target.run}`,
 		});
-		return ended(outcome, once);
+		return v1End(outcome, once);
 	}, context);
 }
 
 /** A version 1 carrier's end: a one-shot archived first (today's `archive` phase). */
-function ended(outcome: Outcome, once: Once | undefined) {
+function v1End(outcome: Outcome, once: Once | undefined) {
 	return once === undefined ? done(null) : ({ status: "running", checkpoint: { phase: "archive", outcome } } as const);
 }
 
@@ -243,13 +246,4 @@ async function sameRun(tx: Tx, mine: SettledSubmissionRecord, joined: Submission
 /** Version 1's report key: an answered run's answer (its inputs report it once), else the input's own submission. */
 function runKey(settled: SettledSubmissionRecord): string {
 	return settled.status === "done" ? `a${settled.answer}` : `s${settled.id}`;
-}
-
-/** A version 1 carrier asleep until its `attempt`'s settlement. */
-function sleepOn(attempt: 1 | 2, once: Once) {
-	return {
-		status: "sleeping" as const,
-		signals: [SubmissionSettled.key(`settled-${attempt}`)],
-		checkpoint: { phase: "v1settled" as const, attempt, once },
-	};
 }
