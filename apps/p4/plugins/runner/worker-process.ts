@@ -48,7 +48,7 @@ import {
  */
 export type RunnerRuntime = Pick<
 	ServerRuntime,
-	"dataDir" | "worker" | "workerIdleMs" | "workerScripts" | "workerReported"
+	"dataDir" | "cacheDir" | "worker" | "workerIdleMs" | "workerScripts" | "workerReported"
 > & {
 	readonly store: Pick<ChordStore, "settled">;
 	readonly sessions: Pick<RouteHandle<typeof Session>, "suspend" | "retry" | "recover">;
@@ -132,7 +132,7 @@ export class WorkerProcess {
 		// `fork` hands its options to `spawn`, which takes `windowsHide`; Node's types leave it out of `ForkOptions`.
 		const options: ForkOptions & Pick<SpawnOptions, "windowsHide"> = {
 			execArgv: [...runtime.worker.execArgv],
-			env: { ...process.env, NODE_COMPILE_CACHE: join(runtime.dataDir, "cache", "node") },
+			env: { ...process.env, NODE_COMPILE_CACHE: join(runtime.cacheDir, "node") },
 			detached: true,
 			windowsHide: true,
 			serialization: "advanced",

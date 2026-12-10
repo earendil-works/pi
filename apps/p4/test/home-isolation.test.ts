@@ -1,6 +1,7 @@
 // No test works in the real home: each fixture that starts a server gives This device a home of its own (`testServer`,
 // `testPlugin`, `starting`, the sessions' and environments' worlds; a launched `p4` gets `homeEnv`'s `HOME`). The files
-// using them run in a child whose `HOME` is an empty folder; it is still empty after (`os.homedir()` reads `HOME`).
+// using them run in a child whose `HOME` is an empty folder, and whose `XDG_*` variables name folders in another empty
+// folder; both are still empty after (`os.homedir()` reads `HOME`; on Linux a Pi's folders follow the variables).
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -9,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { XDG_VARIABLES } from "../src/files.ts";
 
 /** The app's folder: the child runs there, as `npm test` does. */
 const APP = fileURLToPath(new URL("..", import.meta.url));
@@ -30,14 +32,17 @@ const BUILDS = { timeout: 600_000 };
 
 it("leaves an empty HOME empty: the fixtures' sessions and listings work in homes of their own", BUILDS, async (t) => {
 	const home = await mkdtemp(join(tmpdir(), "p4-empty-home-"));
+	const xdg = await mkdtemp(join(tmpdir(), "p4-empty-xdg-"));
 	t.after(() => rm(home, { recursive: true, force: true }));
+	t.after(() => rm(xdg, { recursive: true, force: true }));
+	const variables = Object.fromEntries(Object.values(XDG_VARIABLES).map((name) => [name, join(xdg, name)]));
 	const child = spawn(
 		process.execPath,
 		["--conditions=source", "--disable-warning=ExperimentalWarning", "--test", "--test-timeout=120000", ...FILES],
 		// A run of its own: `node --test` inside a test reports to its parent's runner when it finds the parent's context.
 		{
 			cwd: APP,
-			env: { ...process.env, HOME: home, NODE_TEST_CONTEXT: undefined },
+			env: { ...process.env, ...variables, HOME: home, NODE_TEST_CONTEXT: undefined },
 			stdio: ["ignore", "pipe", "pipe"],
 		},
 	);
@@ -48,5 +53,6 @@ it("leaves an empty HOME empty: the fixtures' sessions and listings work in home
 	const code = await new Promise<number | null>((resolve) => child.once("exit", resolve));
 	// HOME first: a fixture that fell back to it also fails its own file.
 	assert.deepEqual(await readdir(home), [], "nothing written into HOME");
+	assert.deepEqual(await readdir(xdg), [], "nothing written into the XDG folders");
 	assert.equal(code, 0, `the files pass with an empty HOME:\n${output.join("").slice(-4000)}`);
 });

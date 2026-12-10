@@ -12,7 +12,8 @@
 // (`WORKER` of p4's base) with the fixture plugins in `workers/`, built by `workerScripts` as a Pi builds them, which
 // tell the test over the same socket where they are: no test reads a process's state from `/proc`. What it reports of
 // its workers' plugins (their `ready`, each reload's answer, their exit) reaches the base in that order, each report
-// naming its worker's number, higher for each next worker of a session (also one a new runner starts).
+// naming its worker's number, higher for each next worker of a session (also one a new runner starts). Workers start
+// with Node's compile cache in the Pi's cache directory.
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -122,6 +123,8 @@ async function rig(worker?: RunnerRuntime["worker"], idleMs = 60_000): Promise<R
 	// What the runner reads of the server's runtime: of its store only the queued commits, of the route its controls.
 	const runtime: RunnerRuntime = {
 		dataDir,
+		// Not in the data directory, as a Pi's is not: the workers' compile cache follows this, not the data directory.
+		cacheDir: join(dataDir, "elsewhere", "cache"),
 		store: { settled: () => t.settled() },
 		// The stand-in imports the base's control messages from source, as the real worker of a checkout does.
 		worker: worker ?? { entry: STAND_IN, execArgv: ["--conditions=source", "--disable-warning=ExperimentalWarning"] },
@@ -535,6 +538,24 @@ describe("the local runner's rollouts", () => {
 		}
 		for (let i = 0; i < 3; i++) await t.runner.reload(cancellable);
 		assert.deepEqual(getEventListeners(controller.signal, "abort"), []);
+	});
+});
+
+describe("the local runner's worker processes", () => {
+	let t: Rig;
+	beforeEach(async () => {
+		t = await rig();
+	});
+	afterEach(() => t.close());
+
+	it("start with Node's compile cache in the Pi's cache directory", async () => {
+		const { worker } = await ready(t);
+		worker.say("cache");
+		assert.deepEqual(
+			await worker.next(),
+			{ event: "cache", scripts: join(t.runtime.cacheDir, "node") },
+			"the workers' compile cache is in the Pi's cache directory",
+		);
 	});
 });
 

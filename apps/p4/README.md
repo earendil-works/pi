@@ -17,18 +17,42 @@ p4 restart         stop, then start in the background
 p4 apply           build the plugins changed since the start or the last apply, roll them out, and name the
                    base files changed since the start ("restart needed": `p4 restart` applies them)
 p4 list            the Pis on this machine and their state
+p4 paths           where the Pi keeps its files (--json: as one JSON object)
 ```
 
-A Pi is its data directory: `~/.pi/p4/<name>` for `--pi <name>`. Without an option it is the default Pi, named
-`default` (`~/.pi/p4/default`), on port 8799. `--dir <path>` is a
-Pi in any directory whose path is short enough for its sockets (a socket path holds at most 108 bytes on Linux and
-Android, 103 on macOS; the longest is `<data directory>/supervisor.sock`, so a data directory's path has at most 92
-bytes, 87 on macOS), and whose parent is the owner's or root's and not writable by every user without the sticky bit;
-another is refused at the start (only that parent is checked, no ancestor above it: ERNDL-1059). Every Pi but the
-default takes a free port at its first start and keeps it (`pi.json`). `--port <n>` names the port for one start.
+`--pi <name>` names a Pi; without an option it is the default Pi, named `default`, on port 8799. A Pi keeps each kind
+of file where its system puts it (the layout every Pi tool shares:
+[pi-env's docs/paths.md](../../packages/env/docs/paths.md)); `p4 paths [--pi <name>] [--json]` says where:
+
+| What | macOS | Linux |
+| --- | --- | --- |
+| config: `pi.json`, `plugins/` (what you write) | `~/.config/pi/pis/<name>` | `$XDG_CONFIG_HOME/pi/pis/<name>` |
+| data: its stores, sign-ins and sockets (the data directory) | `~/Library/Application Support/Pi/Pis/<name>` | `$XDG_DATA_HOME/pi/pis/<name>` |
+| state: `logs/server.log` | `~/Library/Logs/Pi/Pis/<name>` | `$XDG_STATE_HOME/pi/pis/<name>` |
+| cache: Node's compile cache | `~/Library/Caches/Pi/Pis/<name>` | `$XDG_CACHE_HOME/pi/pis/<name>` |
+
+On Linux (and every other POSIX system but macOS) an `XDG_*` variable that is an absolute path moves its kind; unset,
+its default is `~/.config`, `~/.local/share`, `~/.local/state` or `~/.cache`. On macOS no variable is read (an app
+started from Finder does not see a shell's variables, and the command and the Mac app must find a Pi in one place).
+`--dir <path>` keeps all of a Pi in one directory (its log in `logs/`, its cache in `cache/`). An agent's tools on this
+device are told to leave the data and state directories alone; the config is not hidden, so an agent can work on your
+plugins (with `--dir` it is in the data directory, so hidden too).
+
+Every directory of a Pi is made private at each start and refused when its parent is not the owner's or root's, or
+writable by every user without the sticky bit (only that parent is checked, no ancestor above it: ERNDL-1059). A config
+directory or plugin root others may write to is refused: it holds code the server runs, so check what is in it, then
+`chmod go-w` it. A socket path holds at most 103 bytes on macOS and 108 on Linux and Android; when the data
+directory's sockets (`<data directory>/supervisor.sock`, the longest) are longer, p4 binds and connects them through a
+short link to the data directory, in the user's temporary folder on macOS and in `$XDG_RUNTIME_DIR` elsewhere (without
+it such a data directory is refused). Every Pi but the default takes a free port at its first start and keeps it
+(`pi.json`). `--port <n>` names the port for one start.
 
 A session that names no folder works in This device's home folder: the server user's home (`os.homedir()`, so `$HOME`
 on POSIX systems).
+
+Pis of the earlier layout (`~/.pi/p4/<name>`) move with `npm run migrate-paths` in `apps/p4`, every Pi stopped: their
+files go to the directories above, each keeping its mode; sessions made in `~/p4-work` keep their folders there. The
+Mac app then signs in once more (it keeps its website data per data directory).
 
 The command talks to its Pi's server over a socket in the data directory (`server.sock`; the directory is private),
 not over HTTP, and sends no token: the trust boundary is the OS user. Every process of the owner's user may stop or
@@ -41,7 +65,8 @@ answer at all names none: its workers end once it is gone, unless they are stuck
 
 The background server runs under a supervisor that starts it again after a crash (a server whose store failed exits
 with an error for that), and at once when the server asks for a restart (the owner's Restart on the Plugins page);
-what it prints is in `<data directory>/logs/server.log`.
+what it prints is in `logs/server.log` in the state directory (`p4 paths` names it; `<dir>/logs/server.log` with
+`--dir`).
 
 ## Session workers
 

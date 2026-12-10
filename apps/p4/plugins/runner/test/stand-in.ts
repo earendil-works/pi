@@ -7,11 +7,12 @@
 // disconnect, as a worker whose event loop is stuck), `drop` (closes its IPC channel and lives on, deaf), `mute` (stops
 // answering reloads), `failing` (its next `ready` or reload answer says plugin `q` failed), `throwing` (its next reload
 // applies its first plugin, then answers `reload_failed`), `unclosed` (says `closed`, then exits 1, as a worker whose
-// close failed); `stubborn`, `drop`, `failing` and `throwing` are reported once taken (the word and a reload travel
-// apart). As the real worker, it drops a reload that comes before it is ready (and reports it `dropped`), and says what
-// it runs with `ready` and each reload's answer: each plugin at the digest and directory it loaded, a failed one at
-// what it ran before (none when it never loaded). It speaks the control messages through the base's `control.ts`, imported by path:
-// `/v1/server` costs 350 to 500 ms per start, and the suite forks dozens of stand-ins.
+// close failed), `cache` (reports the compile cache it was started with, `NODE_COMPILE_CACHE`); `stubborn`, `drop`,
+// `failing` and `throwing` are reported once taken (the word and a reload travel apart). As the real worker, it drops a
+// reload that comes before it is ready (and reports it `dropped`), and says what it runs with `ready` and each reload's
+// answer: each plugin at the digest and directory it loaded, a failed one at what it ran before (none when it never
+// loaded). It speaks the control messages through the base's `control.ts`, imported by path: `/v1/server` costs 350 to
+// 500 ms per start, and the suite forks dozens of stand-ins.
 
 import { spawn } from "node:child_process";
 import { connect, type Socket } from "node:net";
@@ -88,6 +89,7 @@ const commands: Record<string, () => void> = {
 		send({ kind: "ready", ...load(started, failed()) });
 	},
 	exit: () => process.exit(1),
+	cache: () => report("cache", process.env.NODE_COMPILE_CACHE ?? ""),
 	idle: () => send({ kind: "closed" }, () => process.exit(0)),
 	orphan: () => {
 		report("orphan", String(orphaned()));

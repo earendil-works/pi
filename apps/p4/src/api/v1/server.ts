@@ -259,8 +259,12 @@ export { SessionAccess } from "./session-access.ts";
 
 /** The server's process values, for plugins: what only the base has. */
 export type ServerRuntime = {
-	/** The Pi's data directory (a real path, private). */
+	/** The Pi's data directory (a real path, private): its stores, sign-ins and sockets. */
 	readonly dataDir: string;
+	/** The Pi's state directory (a real path, private): the background server's log. */
+	readonly stateDir: string;
+	/** The Pi's cache directory (a real path, private): what can be made again, such as Node's compile cache. */
+	readonly cacheDir: string;
 	/**
 	 * This device's home folder (the server option `home`, `os.homedir()` unless given), a real path: the folder `~`
 	 * names on This device, where a new session works unless it names another.
@@ -397,8 +401,8 @@ export type WorkerPluginsReport =
 	| { readonly kind: "exited"; readonly incarnation: WorkerIncarnation };
 
 /** The server's process values (`ServerRuntime`), served by the base. */
-// 2: `home` replaced `workRoot`.
-export const ServerRuntime = defineRegistry<never, ServerRuntime>("pi.server-runtime", { version: 2 });
+// 2: `home` replaced `workRoot`. 3: `stateDir` and `cacheDir`.
+export const ServerRuntime = defineRegistry<never, ServerRuntime>("pi.server-runtime", { version: 3 });
 
 /**
  * A started session worker as the route gets it: the link to its host, and what to do when the route does not take that
