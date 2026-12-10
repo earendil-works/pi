@@ -5,7 +5,7 @@
 // and downloaded like any other, also through a link; a search's files relative to its folder (ERNDL-710); a folder's entries folders first, then by
 // name, a page at a time; a file read as text up to the limit, else only its size; the home folder; the route's ranges,
 // its single-use URL (signed in as the calling sign-in, for its file only), one asked to last an hour serving every
-// request (a player's ranged reads), its 400 and 404.
+// request (a player's ranged reads), media typed by its name and everything else as bytes, its 400 and 404.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
@@ -364,6 +364,17 @@ describe("the download route", () => {
 		assert.equal(await part.text(), "234");
 		const past = await get(route(join(dir, "a.txt")), { ...auth, range: "bytes=20-" });
 		assert.equal(past.status, 416);
+	});
+
+	it("types media by its name, every other file as bytes, each an attachment", async () => {
+		await writeFile(join(dir, "beep.wav"), "RIFF");
+		await writeFile(join(dir, "a.txt"), "hello");
+		const auth = { authorization: `Bearer ${server.token(await someone())}` };
+		const sound = await get(route(join(dir, "beep.wav")), auth);
+		assert.equal(sound.headers.get("content-type"), "audio/wav");
+		assert.match(sound.headers.get("content-disposition") ?? "", /^attachment;/, "a navigation saves it");
+		const text = await get(route(join(dir, "a.txt")), auth);
+		assert.equal(text.headers.get("content-type"), "application/octet-stream");
 	});
 
 	it("is signed in once by the address `download` answers", async () => {

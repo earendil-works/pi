@@ -33,6 +33,8 @@ export const messages = filesPlugin.messages({
 		tooLarge: "This file can't be shown here.",
 		/** A picture whose bytes didn't come. */
 		imageFailed: "This picture can't be shown.",
+		/** A sound or video its element can't play. */
+		mediaFailed: "This file can't be played here.",
 		open: "Open in Files",
 		notFound: "This file or folder is not here.",
 		notFolder: "This is not a folder.",

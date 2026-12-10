@@ -1,22 +1,43 @@
-// The files the Files pane shows as pictures, read from their names: raster formats an `img` draws in every browser the
-// page supports. Never the bytes: the download route answers every file as `application/octet-stream`, and the pane
-// types an image's bytes by this table before the page decodes them. SVG is left out: it is a document, not a picture.
+// What the Files pane shows of a file as media, read from its name: a picture (raster formats an `img` draws), a sound
+// or a video (formats an `audio` or `video` element plays), each with its MIME type. Never the bytes: the download route
+// types these files by this table (every other file is `application/octet-stream`), and all of them are inert: an
+// element decodes them, nothing runs them. SVG is left out: it is a document, not a picture.
 
-/** The picture types by lower-case extension. */
-const IMAGE_TYPES: ReadonlyMap<string, string> = new Map([
-	["png", "image/png"],
-	["jpg", "image/jpeg"],
-	["jpeg", "image/jpeg"],
-	["gif", "image/gif"],
-	["webp", "image/webp"],
-	["avif", "image/avif"],
-	["bmp", "image/bmp"],
-	["ico", "image/x-icon"],
-]);
+/** A file shown as media: its element and its MIME type. */
+export type Media = { readonly kind: "image" | "audio" | "video"; readonly type: string };
 
-/** The MIME type of file `name` when the pane shows it as a picture, else `undefined`. */
-export function imageType(name: string): string | undefined {
+/** The media types by lower-case extension. */
+const MEDIA: ReadonlyMap<string, Media> = new Map(
+	(
+		[
+			["png", "image", "image/png"],
+			["jpg", "image", "image/jpeg"],
+			["jpeg", "image", "image/jpeg"],
+			["gif", "image", "image/gif"],
+			["webp", "image", "image/webp"],
+			["avif", "image", "image/avif"],
+			["bmp", "image", "image/bmp"],
+			["ico", "image", "image/x-icon"],
+			["mp3", "audio", "audio/mpeg"],
+			["m4a", "audio", "audio/mp4"],
+			["aac", "audio", "audio/aac"],
+			["wav", "audio", "audio/wav"],
+			["flac", "audio", "audio/flac"],
+			["ogg", "audio", "audio/ogg"],
+			["oga", "audio", "audio/ogg"],
+			["opus", "audio", "audio/ogg"],
+			["mp4", "video", "video/mp4"],
+			["m4v", "video", "video/mp4"],
+			["mov", "video", "video/quicktime"],
+			["webm", "video", "video/webm"],
+			["ogv", "video", "video/ogg"],
+		] as const
+	).map(([extension, kind, type]) => [extension, { kind, type }]),
+);
+
+/** How the pane shows file `name` as media, else `undefined`. */
+export function mediaOf(name: string): Media | undefined {
 	const dot = name.lastIndexOf(".");
 	// A name starting with its only dot (`.png`) is a hidden file without an extension.
-	return dot <= 0 ? undefined : IMAGE_TYPES.get(name.slice(dot + 1).toLowerCase());
+	return dot <= 0 ? undefined : MEDIA.get(name.slice(dot + 1).toLowerCase());
 }

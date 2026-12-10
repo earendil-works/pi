@@ -78,6 +78,13 @@
 	max-inline-size: none;
 }
 
+/* A sound's controls across the card; a video as wide as the card, its height the media's. */
+.audio,
+.video {
+	display: block;
+	inline-size: 100%;
+}
+
 /* A file's text as it is: its lines kept, scrolling across when long, in the code typeface. */
 .text {
 	margin: 0;

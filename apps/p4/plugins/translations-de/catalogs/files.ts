@@ -30,6 +30,7 @@ export const catalog = {
 		uploadFailed: "Upload fehlgeschlagen.",
 		tooLarge: "Diese Datei kann hier nicht angezeigt werden.",
 		imageFailed: "Dieses Bild kann nicht angezeigt werden.",
+		mediaFailed: "Diese Datei kann hier nicht abgespielt werden.",
 		open: "In Dateien öffnen",
 		notFound: "Diese Datei oder dieser Ordner ist hier nicht vorhanden.",
 		notFolder: "Dies ist kein Ordner.",

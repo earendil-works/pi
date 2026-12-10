@@ -4,6 +4,9 @@
 // (`transfer.ts`: Files held as that person, 403 when refused), places the path as every member does, opens the file
 // without following its last component, and reads it piece by piece as the browser pulls. Use withdrawn while it runs
 // ends the hold and cuts the reads; the request's end (a disconnect included) closes the file and releases the hold.
+// Media is typed by its name (`file-type.ts`: pictures, sounds, videos, all inert), so an `audio` or `video` element
+// plays it in every browser; every other file is `application/octet-stream`. Every answer is an attachment: a
+// navigation to it saves it.
 
 import {
 	BACKGROUND_CONTEXT,
@@ -24,6 +27,7 @@ import {
 	Things,
 } from "@earendil-works/p4/v1/server";
 import { DOWNLOAD_PATH } from "./contract.ts";
+import { mediaOf } from "./file-type.ts";
 import { must, placed } from "./places.ts";
 import { filesPlugin } from "./plugin.ts";
 import { onEnd, startTransfer } from "./transfer.ts";
@@ -67,7 +71,7 @@ async function download(
 		});
 		return {
 			kind: "bytes",
-			mime: "application/octet-stream",
+			mime: mediaOf(name)?.type ?? "application/octet-stream",
 			size,
 			ranges: true,
 			download: name,
