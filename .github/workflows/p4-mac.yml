@@ -2,7 +2,7 @@
 # signs it with Developer ID, notarizes it and checks it as Gatekeeper does (ERNDL-1089). Publishing it for the updater
 # is ERNDL-1384's: its job goes at the end (see "publish" below).
 #
-# Two paths:
+# Two paths (the automatic triggers are paused for now: see `on:`):
 #   unsigned  pull requests, pushes to main (both path-filtered), a dispatch from a branch other than main: test,
 #             build, and the app signed ad hoc and smoke-tested. No environment, no secret.
 #   signed    the nightly schedule and a dispatch on main: test and build, then the app is signed, notarized and
@@ -42,14 +42,17 @@
 name: p4-mac
 
 on:
-  pull_request:
-    branches: [main]
-    paths: ["apps/p4-mac/**", "apps/p4/**", "packages/**", "package.json", "package-lock.json", ".github/workflows/p4-mac.yml"]
-  push:
-    branches: [main]
-    paths: ["apps/p4-mac/**", "apps/p4/**", "packages/**", "package.json", "package-lock.json", ".github/workflows/p4-mac.yml"]
-  schedule:
-    - cron: "30 3 * * *"
+  # Paused (owner, 2026-12-10, ERNDL-1089): no automatic runs until the Mac app's CI is fully working and robust. Only a
+  # dispatch runs it: on main a signed nightly, from another branch the unsigned path. To re-enable, restore these
+  # triggers.
+  # pull_request:
+  #   branches: [main]
+  #   paths: ["apps/p4-mac/**", "apps/p4/**", "packages/**", "package.json", "package-lock.json", ".github/workflows/p4-mac.yml"]
+  # push:
+  #   branches: [main]
+  #   paths: ["apps/p4-mac/**", "apps/p4/**", "packages/**", "package.json", "package-lock.json", ".github/workflows/p4-mac.yml"]
+  # schedule:
+  #   - cron: "30 3 * * *"
   workflow_dispatch:
     inputs:
       sha:
