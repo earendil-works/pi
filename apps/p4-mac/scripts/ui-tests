@@ -14,8 +14,14 @@
 #   - it runs longer than LIMIT seconds.
 # Ending it: xcodebuild's process group gets SIGINT first (xcodebuild then cancels the test session itself) and SIGKILL
 # after GRACE seconds. After every run, also one xcodebuild ended by itself (a crash), the runner, the app under test
-# and the package tests' xctest still running from this checkout's build/dd are stopped, and the UI tests' p4 too when
-# the scheme's post-action did not run.
+# and the package tests' xctest still running from this checkout's build/dd are stopped (SIGTERM, SIGKILL after GRACE
+# seconds), and the UI tests' p4 too when the scheme's post-action did not run.
+#
+# Its only timings are these three; every other wait is for an event (a process's exit, the output's end):
+#   - LIMIT: the longest a run may take;
+#   - GRACE: how long a process asked to stop (SIGINT, SIGTERM) has before SIGKILL;
+#   - STALLED: how long a write to the caller's output may wait before its reader counts as gone (one that stopped
+#     reading, e.g. a scroll-locked terminal, must not stall the supervisor or keep the relay alive after the run).
 #
 # A run that failed because testmanagerd (XCTest's per-user daemon) no longer answers, as a run ended mid-test can leave
 # it ("Timed out … while initiating control session with daemon", "The test runner hung before establishing
@@ -39,6 +45,7 @@ use POSIX qw(setsid sigprocmask SIG_BLOCK SIG_UNBLOCK SIGUSR1 WNOHANG);
 
 my $LIMIT = 1800;
 my $GRACE = 60;
+my $STALLED = 5;
 my $LOCK = "/tmp/p4-mac-ui.lock";
 my $XCODEBUILD = "xcodebuild";
 my $TESTMANAGERD = "/usr/libexec/testmanagerd";
@@ -178,8 +185,9 @@ sub end_group {
 }
 
 # A process that copies xcodebuild's output `$out` to this script's output and writes each sign of a wedged
-# testmanagerd it sees to `$signed`, so the supervisor's watch never waits on a reader (one that stopped reading blocks
-# only the relay). It ends at the output's end, or when the supervisor is gone. Its pid.
+# testmanagerd it sees to `$signed`, so the supervisor's watch never waits on a reader. It ends at the output's end,
+# when the supervisor is gone, or, sent SIGTERM, once it copied what the output holds now (the p4 the run started may
+# keep the output open after xcodebuild ended). Its pid.
 sub relay {
 	my ($out, $signed, $lock) = @_;
 	my $pid = fork() // fail("fork: $!");
@@ -187,11 +195,20 @@ sub relay {
 	# The lock is the supervisor's alone: a relay left holding it would hold it after the supervisor ended.
 	close($lock);
 	$SIG{PIPE} = 'IGNORE';
+	my $finish = 0;
+	$SIG{TERM} = sub { $finish = 1 };
 	my ($tail, $writing) = ('', 1);
 	while (getppid() != 1) {
 		my $ready = '';
 		vec($ready, fileno($out), 1) = 1;
-		next unless select($ready, undef, undef, 1) > 0;
+		# Polls each second for the supervisor; once told to finish, only what is there now.
+		my $readable = select($ready, undef, undef, $finish ? 0 : 1);
+		# Interrupted (the SIGTERM itself): look again, now without waiting.
+		next if $readable < 0;
+		if ($readable == 0) {
+			last if $finish;
+			next;
+		}
 		my $read = sysread($out, my $chunk, 65536);
 		next if !defined $read && ($!{EINTR} || $!{EAGAIN});
 		last unless $read;
@@ -202,24 +219,9 @@ sub relay {
 		}
 		$tail = substr($text, -200);
 		# A reader gone: the output is still read to its end, so xcodebuild never blocks on it.
-		$writing = write_all($chunk) if $writing;
+		$writing = written(\*STDOUT, $chunk) if $writing;
 	}
 	POSIX::_exit(0);
-}
-
-# Writes `$text` whole to this script's output; false once that fails or a write waits 5 s (the reader gone, or one
-# that stopped reading: a relay blocked there would outlive a killed supervisor).
-sub write_all {
-	my ($text) = @_;
-	local $SIG{ALRM} = sub { };
-	while (length $text) {
-		alarm 5;
-		my $written = syswrite(STDOUT, $text);
-		alarm 0;
-		return 0 unless defined $written;
-		substr($text, 0, $written) = '';
-	}
-	return 1;
 }
 
 # Reads the signs the relay saw, waiting up to `$wait` seconds for one, into `$relayed` (its last sign).
@@ -242,17 +244,11 @@ sub read_signs {
 	$relayed->{sign} = $lines[-1] if @lines;
 }
 
-# Lets the relay copy what is left of the output, for 2 s at most (the p4 the run started may hold the output open),
-# then ends it; the last signs it saw are read.
+# Has the relay copy what the output holds now and end, waits for that, and reads the last signs it saw.
 sub end_relay {
 	my ($relay, $signs, $relayed) = @_;
-	my $until = time + 2;
-	my $ended;
-	read_signs($signs, 0.2, $relayed) until ($ended = waitpid($relay, WNOHANG) == $relay) || time >= $until;
-	if (!$ended) {
-		kill 'KILL', $relay;
-		waitpid($relay, 0);
-	}
+	kill 'TERM', $relay;
+	read_signs($signs, 0.2, $relayed) until waitpid($relay, WNOHANG) == $relay;
 	read_signs($signs, 0, $relayed) while $relayed->{open};
 }
 
@@ -289,9 +285,11 @@ sub stop_leftovers {
 	my @left = leftovers($products_of);
 	return 0 unless @left;
 	kill 'TERM', @left;
-	my $until = time + 5;
+	my $until = time + $GRACE;
 	select(undef, undef, undef, 0.2) while leftovers($products_of) && time < $until;
 	kill 'KILL', leftovers($products_of);
+	# Gone once this returns, as the run's end promises.
+	select(undef, undef, undef, 0.2) while leftovers($products_of);
 	return 1;
 }
 
@@ -394,13 +392,24 @@ sub fail {
 	exit 1;
 }
 
-# Says `$text` on this script's error output, giving up after a second: a reader that stopped reading (the caller's
-# output with `2>&1`, which the relay may have filled) must not stall the supervisor. Perl's handlers are installed
-# without SA_RESTART, so the alarm ends a blocked write.
+# Says `$text` on this script's error output, giving up after STALLED seconds (the caller's output with `2>&1`, which
+# the relay may have filled, read by no one).
 sub note {
 	my ($text) = @_;
+	written(\*STDERR, "ui-tests: $text\n");
+}
+
+# Writes `$text` whole to `$handle`; false once a write fails or waits STALLED seconds. Perl's handlers are installed
+# without SA_RESTART, so the alarm ends a blocked write.
+sub written {
+	my ($handle, $text) = @_;
 	local $SIG{ALRM} = sub { };
-	alarm 1;
-	syswrite(STDERR, "ui-tests: $text\n");
-	alarm 0;
+	while (length $text) {
+		alarm $STALLED;
+		my $written = syswrite($handle, $text);
+		alarm 0;
+		return 0 unless defined $written;
+		substr($text, 0, $written) = '';
+	}
+	return 1;
 }

@@ -11,9 +11,8 @@ import Testing
 	private let check = URL(filePath: #filePath)
 		.deletingLastPathComponent().appending(path: "../../../scripts/test-ui-tests-interrupts.sh").standardized
 
-	// The check takes about 20 s and bounds its own waits (scripts/bounded, its `within`); the limit reports a test that
-	// ran past it, which cannot interrupt the blocking read below.
-	@Test(.timeLimit(.minutes(2))) func aRunNeverOutlivesItsCallerAndOneRunAtATimeHoldsTheLock() throws {
+	// The check takes about 25 s; its one hang guard fails it, naming what it waited for, should a regression hang it.
+	@Test func aRunNeverOutlivesItsCallerAndOneRunAtATimeHoldsTheLock() throws {
 		let shell = Process()
 		shell.executableURL = URL(filePath: "/bin/sh")
 		shell.arguments = [check.path]

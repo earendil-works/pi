@@ -14,17 +14,19 @@
 #   - a run whose supervisor was killed: its xcodebuild and runner stopped by the next run;
 #   - a run that failed on a testmanagerd that does not answer: the stand-in testmanagerd killed, or, while another test
 #     process runs, left running with what to do.
-# The work directory's path has a space, as a checkout's may. Run it after changing scripts/ui-tests (the package's
-# tests run it).
+# The work directory's path has a space, as a checkout's may. Every wait is for its event, with no limit of its own; the
+# one hang guard, GUARD, fails a check still waiting after that long, naming what it waited for. Run it after changing
+# scripts/ui-tests (the package's tests run it).
 #
 #   scripts/test-ui-tests-interrupts.sh
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
 # The physical path: the script resolves its own, and matches leftovers by it.
 work=$(cd "$(mktemp -d "/tmp/pi ui-tests-interrupts-XXXXXX")" && pwd -P)
-# The stand-in xcodebuilds too, which run as /bin/sleep.
+# The stand-in xcodebuilds too, which run as /bin/sleep, and the guard.
 trap 'pkill -KILL -f "$work/" 2>/dev/null || true
 for pid in $(cat "$work/xcodebuild.pids" 2>/dev/null); do kill -KILL "$pid" 2>/dev/null || true; done
+kill "$guard" 2>/dev/null || true
 rm -rf "$work"' EXIT
 
 lock="$work/lock"
@@ -38,17 +40,26 @@ fail() {
 	exit 1
 }
 
-# The script with the stand-ins and a limit of `$1` seconds; refused unless each of the six constants reads as replaced
-# (else the copy would run the real xcodebuild, lock and testmanagerd).
+# The one hang guard (seconds; the check takes about 25 s): a regression that leaves a wait waiting fails here.
+GUARD=600
+waiting="the start"
+trap 'fail "still waiting after $GUARD s for $waiting (left from the run: $(leftovers))"' TERM
+perl -e 'sleep $ARGV[0]; kill "TERM", $ARGV[1]' "$GUARD" $$ </dev/null >/dev/null 2>&1 &
+guard=$!
+
+# The script with the stand-ins and a limit of `$1` seconds; refused unless each of the seven constants reads as
+# replaced (else the copy would run the real xcodebuild, lock and testmanagerd).
 copy() {
 	sed -e "s#^my \$LIMIT = .*#my \$LIMIT = $1;#" \
 		-e 's#^my $GRACE = .*#my $GRACE = 2;#' \
+		-e 's#^my $STALLED = .*#my $STALLED = 1;#' \
 		-e "s#^my \$LOCK = .*#my \$LOCK = \"$lock\";#" \
 		-e "s#^my \$XCODEBUILD = .*#my \$XCODEBUILD = \"$work/xcodebuild\";#" \
 		-e "s#^my \$TESTMANAGERD = .*#my \$TESTMANAGERD = \"$work/testmanagerd\";#" \
 		-e "s#^my \$CLIENTS = .*#my \$CLIENTS = qr{\\\\Q$work/other-client\\\\E};#" \
 		"$here/ui-tests" >"$work/scripts/ui-tests"
-	for line in "my \$LIMIT = $1;" 'my $GRACE = 2;' "my \$LOCK = \"$lock\";" "my \$XCODEBUILD = \"$work/xcodebuild\";" \
+	for line in "my \$LIMIT = $1;" 'my $GRACE = 2;' 'my $STALLED = 1;' "my \$LOCK = \"$lock\";" \
+		"my \$XCODEBUILD = \"$work/xcodebuild\";" \
 		"my \$TESTMANAGERD = \"$work/testmanagerd\";" "my \$CLIENTS = qr{\\Q$work/other-client\\E};"; do
 		grep -qxF "$line" "$work/scripts/ui-tests" || fail "the copy does not read: $line"
 	done
@@ -60,39 +71,43 @@ copy() {
 named() {
 	(perl -e 'use POSIX; POSIX::setsid(); exec @ARGV' bash -c 'exec -a "$1" /bin/sleep 600' bash "$1" \
 		</dev/null >/dev/null 2>&1 &)
+	name=$1
+	within "$name to start" 'pgrep -fx "$name 600" >/dev/null'
 }
 
-# xcodebuild: records its pid; with `$work/wedged` it fails as on a testmanagerd that does not answer; else starts the
-# runner and the app under test; with `$work/quick` it ends at once, with `$work/deaf` it ignores SIGINT, with
-# `$work/loud` it first prints 400 KB.
+# xcodebuild: records its pid; with `$work/wedged` it fails as on a testmanagerd that does not answer; with
+# `$work/loud` it prints 400 KB; then starts the runner and the app under test; with `$work/quick` it ends at once,
+# with `$work/deaf` it ignores SIGINT. Each before the run counts as started (its runner and app running), so a case
+# acting on a started run always finds it so.
 cat >"$work/xcodebuild" <<XCODEBUILD
 #!/bin/sh
+[ ! -e "$work/deaf" ] || trap '' INT
 echo \$\$ >>"$work/xcodebuild.pids"
 if [ -e "$work/wedged" ]; then
 	echo "Failure collecting logarchive: Timed out after 120.0s while initiating control session with daemon."
 	exit 65
 fi
+[ ! -e "$work/loud" ] || head -c 400000 /dev/zero | tr '\\0' x
 for name in "$runner" "$app -PiDataDirectory /tmp/p4-mac-ui"; do
 	perl -e 'use POSIX; POSIX::setsid(); exec @ARGV' bash -c 'exec -a "\$1" /bin/sleep 600' bash "\$name" \
 		</dev/null >/dev/null 2>&1 &
 done
+# As with XCUITest, the runner and the app run before xcodebuild can end: a scan for leftovers before they started
+# would miss them (the race a quick run had on a loaded runner).
+until pgrep -fx "$runner 600" >/dev/null && pgrep -fx "$app -PiDataDirectory /tmp/p4-mac-ui 600" >/dev/null; do
+	sleep 0.1
+done
 [ ! -e "$work/quick" ] || exit 0
-[ ! -e "$work/deaf" ] || trap '' INT
-[ ! -e "$work/loud" ] || head -c 400000 /dev/zero | tr '\\0' x
 exec /bin/sleep 600
 XCODEBUILD
 chmod +x "$work/xcodebuild"
 printf '#!/bin/sh\necho "$1" >>"%s/stops"\n' "$work" >"$work/scripts/ui-test-pi.sh"
 chmod +x "$work/scripts/ui-test-pi.sh"
 
-# Waits up to `$1` tenths of a second until `$2` (a command) succeeds.
+# Waits until `$2` (a command) succeeds, polling; `$1` says what for, should the guard end the check meanwhile.
 within() {
-	tries=0
-	until eval "$2"; do
-		tries=$((tries + 1))
-		[ "$tries" -le "$1" ] || return 1
-		sleep 0.1
-	done
+	waiting=$1
+	until eval "$2"; do sleep 0.1; done
 }
 
 xcodebuild_runs() {
@@ -123,24 +138,26 @@ start() {
 	fresh
 	perl -e 'setpgrp(0, 0); exec @ARGV' sh -c "$1" sh "$work/scripts/ui-tests" >"$work/out" 2>&1 &
 	caller=$!
-	within 100 started || fail "the run did not start: $(cat "$work/out")"
+	within "the run to start" started
 }
 
-# The run ended whole within `$1` seconds, its p4 stopped once, what is not the run's still running.
+# The run ended whole, its p4 stopped once, what is not the run's still running.
 ends() {
-	within $(($1 * 10)) ended || fail "$2: still running after $1 s (left: $(leftovers))"
-	[ "$(cat "$work/stops" 2>/dev/null)" = "stop" ] || fail "$2: the UI tests' p4 was not stopped once"
-	bystanders || fail "$2: what is not the run's was stopped"
-	echo "ok: $2"
+	within "the run to end whole ($1)" ended
+	[ "$(cat "$work/stops" 2>/dev/null)" = "stop" ] || fail "$1: the UI tests' p4 was not stopped once"
+	bystanders || fail "$1: what is not the run's was stopped"
+	echo "ok: $1"
 }
 
 # Forgets the stand-ins' records of the run before.
 fresh() { rm -f "$work/xcodebuild.pids" "$work/stops"; }
 
-# Runs the script directly, bounded; sets `status`.
+# Runs the script directly and waits for it (in the background: the guard's trap runs during `wait`); sets `status`.
 direct() {
+	waiting="the script to return"
+	"$work/scripts/ui-tests" >"$work/out" 2>&1 &
 	set +e
-	"$here/bounded" 60 "$work/scripts/ui-tests" >"$work/out" 2>&1
+	wait "$!"
 	status=$?
 	set -e
 }
@@ -150,17 +167,17 @@ copy 1800
 start '"$1"; echo after'
 kill -KILL "$caller"
 wait "$caller" 2>/dev/null || true
-ends 10 "the caller killed ends the run"
+ends "the caller killed ends the run"
 
 start '"$1"; echo after'
 kill -KILL -- "-$caller"
 wait "$caller" 2>/dev/null || true
-ends 10 "the caller's process group killed ends the run"
+ends "the caller's process group killed ends the run"
 
 start '"$1" 2>&1 | cat'
 kill -KILL -- "-$caller"
 wait "$caller" 2>/dev/null || true
-ends 10 "the caller's group killed with the output's reader ends the run"
+ends "the caller's group killed with the output's reader ends the run"
 
 # Output and errors to a reader that holds them open and stopped reading: the relay fills it, and nothing waits on it.
 mkfifo "$work/stalled"
@@ -169,17 +186,17 @@ touch "$work/loud"
 fresh
 perl -e 'setpgrp(0, 0); exec @ARGV' sh -c '"$1" >"$2" 2>&1' sh "$work/scripts/ui-tests" "$work/stalled" &
 caller=$!
-within 100 started || fail "the run did not start"
+within "the run to start" started
 kill -KILL -- "-$caller"
 wait "$caller" 2>/dev/null || true
-ends 15 "the caller killed with its output to a reader that stopped reading ends the run"
+ends "the caller killed with its output to a reader that stopped reading ends the run"
 rm "$work/loud"
 
 touch "$work/deaf"
 start '"$1"; echo after'
 kill -KILL "$caller"
 wait "$caller" 2>/dev/null || true
-ends 15 "an xcodebuild deaf to SIGINT is killed after the grace"
+ends "an xcodebuild deaf to SIGINT is killed after the grace"
 grep -q "did not end within 2 s of SIGINT" "$work/out" ||
 	fail "the kill after the grace was not said: $(cat "$work/out")"
 rm "$work/deaf"
@@ -189,8 +206,9 @@ for signal in INT TERM KILL; do
 	fresh
 	perl -e 'setpgrp(0, 0); exec { $ARGV[0] } @ARGV' "$work/scripts/ui-tests" >"$work/out" 2>&1 &
 	front=$!
-	within 100 started || fail "the run did not start: $(cat "$work/out")"
+	within "the run to start" started
 	if [ "$signal" = INT ]; then kill -INT -- "-$front"; else kill "-$signal" "$front"; fi
+	waiting="the script to return"
 	set +e
 	wait "$front" 2>/dev/null
 	status=$?
@@ -199,7 +217,7 @@ for signal in INT TERM KILL; do
 	INT) [ "$status" -eq 130 ] && ended || fail "interrupted: exit $status, left: $(leftovers)" ;;
 	TERM) [ "$status" -eq 143 ] && ended || fail "terminated: exit $status, left: $(leftovers)" ;;
 	esac
-	ends 10 "the script sent SIG$signal ends the run"
+	ends "the script sent SIG$signal ends the run"
 done
 
 start '"$1"; echo after'
@@ -209,36 +227,36 @@ direct
 started || fail "the refused run touched the first"
 kill -KILL "$caller"
 wait "$caller" 2>/dev/null || true
-ends 10 "a second run is refused while one holds the lock"
+ends "a second run is refused while one holds the lock"
 
 copy 3
 fresh
 direct
 [ "$status" -eq 124 ] || fail "a run over the limit exited $status, not 124: $(cat "$work/out")"
-ends 1 "a run over the limit is ended, exit 124"
+ends "a run over the limit is ended, exit 124"
 copy 1800
 
 touch "$work/quick"
 fresh
 direct
 [ "$status" -eq 0 ] || fail "a run that ended by itself exited $status: $(cat "$work/out")"
-ends 1 "what an xcodebuild that ended by itself left is stopped"
+ends "what an xcodebuild that ended by itself left is stopped"
 rm "$work/quick"
 
 # A run whose supervisor was killed: its xcodebuild (in a group of its own, naming its build/dd) and its runner run on.
 stale="$work/stale/build/dd"
 named "$stale/Build/Products/Debug/PiUITests-Runner.app/Contents/MacOS/PiUITests-Runner"
 (perl -e 'setpgrp(0, 0); exec @ARGV' perl -e 'sleep 600' -- -derivedDataPath "$stale" </dev/null >/dev/null 2>&1 &)
-within 50 'pgrep -f -- "-derivedDataPath $stale" >/dev/null' || fail "the stale xcodebuild did not start"
+within "the stale xcodebuild to start" 'pgrep -f -- "-derivedDataPath $stale" >/dev/null'
 printf '%s\n%s\n%s\n' 99999 "$stale" "$(pgrep -f -- "-derivedDataPath $stale")" >"$lock"
 touch "$work/quick"
 fresh
 direct
 [ "$status" -eq 0 ] || fail "a run after one that did not clean up failed: $(cat "$work/out")"
 grep -q "ended without cleaning up" "$work/out" || fail "the run that did not clean up was not said: $(cat "$work/out")"
-within 20 '! pgrep -f "^$stale/" >/dev/null && ! pgrep -f -- "-derivedDataPath $stale" >/dev/null' ||
-	fail "the run that did not clean up still runs"
-ends 1 "a run whose supervisor was killed is stopped by the next"
+within "the run that did not clean up to be stopped" \
+	'! pgrep -f "^$stale/" >/dev/null && ! pgrep -f -- "-derivedDataPath $stale" >/dev/null'
+ends "a run whose supervisor was killed is stopped by the next"
 rm "$work/quick"
 
 # A testmanagerd that does not answer: killed once no other test process runs, else left with what to do.
@@ -254,7 +272,7 @@ pkill -fx "$work/other-client 600"
 direct
 [ "$status" -eq 65 ] || fail "a wedged run exited $status, not 65: $(cat "$work/out")"
 grep -q "killed it" "$work/out" || fail "testmanagerd was not killed: $(cat "$work/out")"
-within 50 '! pgrep -fx "$work/testmanagerd 600" >/dev/null' || fail "testmanagerd still runs"
+within "testmanagerd to be killed" '! pgrep -fx "$work/testmanagerd 600" >/dev/null'
 grep -q "initiating control session" "$work/out" || fail "xcodebuild's output was not relayed: $(cat "$work/out")"
 lock_free || fail "the lock was not released"
 echo "ok: a testmanagerd that does not answer is killed once no other test process runs"
