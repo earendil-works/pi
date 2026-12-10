@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- The system prompt now names the model it is sent to in a `model` section, which follows model switches. Without it, Qwen4 35B A3B skipped reasoning on about half of its agent turns.
+
 ### Fixed
 
 - Fixed the exported session header (`/export`, `/share`, `--export`) to count the same token and cost usage as `/session`: tool results, cache warming, compactions and branch summaries, not only assistant replies ([#12762](https://github.com/earendil-works/pi/issues/12762), [#12763](https://github.com/earendil-works/pi/pull/12763) by [@acmerfight](https://github.com/acmerfight))
