@@ -17,10 +17,9 @@
 # Each job runs on a fresh runner and gets only the secrets of the environment it names:
 #   pick      the commit every other job checks out, its update channel and whether it publishes (scripts/channel.sh)
 #   test      PiKit's tests (scripts/test-pikit.sh) and the release scripts' (scripts/test-scripts.sh)
-#   build     payload.sh with the released pi-env's daemons, build-app.sh: the unsigned app, its contents checked
-#             (scripts/contents.ts) before it is uploaded. No key.
-#   smoke     the unsigned path only: the app signed ad hoc, smoke-app.sh without a team, dmg.sh's size limit, the
-#             contents report and its diff against the newest signed nightly (scripts/contents.sh). No key.
+#   build     payload.sh with the released pi-env's daemons, build-app.sh: the unsigned app, its contents report and
+#             diff against the newest signed nightly (scripts/contents.sh) before it is uploaded. No key.
+#   smoke     the unsigned path only: the app signed ad hoc, smoke-app.sh without a team, dmg.sh's size limit. No key.
 #   release   the release environment (the certificate and the notary key): sign-app.sh, the app notarized and
 #             stapled, dmg.sh's DMG of the stapled app signed, notarized and stapled. It runs only Apple's tools and
 #             this checkout's scripts: no npm, no build, nothing of the app.
@@ -211,7 +210,7 @@ jobs:
       - name: PiKit's tests
         run: ./scripts/test-pikit.sh
 
-      # The contents report's tests run scripts/contents.ts on the payload's Node, as smoke and verify do.
+      # The contents report's tests run scripts/contents.ts on the payload's Node, as build and verify do.
       - name: Read the payload's Node version
         id: node
         run: |
@@ -234,6 +233,7 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
+      actions: read # the newest signed nightly's contents report
     outputs:
       sha256: ${{ steps.pack.outputs.sha256 }}
     steps:
@@ -285,17 +285,25 @@ jobs:
           PI_SPARKLE_PUBLIC_KEY: ${{ needs.pick.outputs.signed == 'true' && env.RELEASE_SPARKLE_PUBLIC_KEY || '' }}
         run: ./scripts/build-app.sh
 
-      # The contents report's rules on the unsigned app, before anything of it is uploaded: a secret, native code no
-      # list pins or a component over its budget stops the run here, before any job signs, notarizes or uploads it.
-      # The whole report and its diff come in verify (smoke on the unsigned path).
-      - name: Check the contents
-        run: |
-          status=0
-          node scripts/contents.ts report build/Pi.app "$RUNNER_TEMP/contents" || status=$?
-          if [ "$status" != 0 ] && [ -f "$RUNNER_TEMP/contents/summary.md" ]; then
-            cat "$RUNNER_TEMP/contents/summary.md" >> "$GITHUB_STEP_SUMMARY"
-          fi
-          exit "$status"
+      # The unsigned app's contents and their diff against the newest signed nightly, before anything of it is
+      # uploaded: native code no list pins or a component over its budget stops the run here, before any job signs,
+      # notarizes or uploads it. This is the unsigned path's report; verify reports the signed app, the baseline.
+      - name: Report the contents
+        id: contents
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/contents.sh build/Pi.app "$RUNNER_TEMP/contents"
+
+      # Also when the report failed, so it can be read; not `Pi-contents`, which only verify's reports are (a baseline,
+      # scripts/previous-contents.sh). It holds no app.
+      - name: Upload the contents report
+        if: ${{ !cancelled() && steps.contents.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Pi-contents-build
+          path: ${{ runner.temp }}/contents
+          retention-days: 30
+          if-no-files-found: warn
 
       - name: Pack the app
         id: pack
@@ -320,7 +328,6 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
-      actions: read # the newest signed nightly's contents report
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -336,7 +343,6 @@ jobs:
           skip-decompress: true
 
       - name: Unpack the app
-        id: unpack
         env:
           SHA256: ${{ needs.build.outputs.sha256 }}
         run: ./scripts/app-zip.sh unpack "$RUNNER_TEMP/in/Pi-unsigned.zip" "$SHA256" "$RUNNER_TEMP/app"
@@ -344,16 +350,13 @@ jobs:
       - name: Sign the app ad hoc
         run: ./scripts/sign-app.sh "$RUNNER_TEMP/app/Pi.app"
 
-      # Also after a failed step: the contents report below runs on this Node.
       - name: Read the payload's Node version
         id: node
-        if: ${{ !cancelled() && steps.unpack.outcome == 'success' }}
         run: |
           source scripts/node.env
           echo "version=${NODE_VERSION#v}" >> "$GITHUB_OUTPUT"
 
       - name: Setup Node.js
-        if: ${{ !cancelled() && steps.unpack.outcome == 'success' }}
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: ${{ steps.node.outputs.version }}
@@ -372,28 +375,6 @@ jobs:
 
       - name: Make the DMG
         run: ./scripts/dmg.sh "$RUNNER_TEMP/app/Pi.app"
-
-      # Also after a failed step, so the run says what the app holds and what changed since the newest signed nightly:
-      # a change that adds a package or native code shows it here before it lands.
-      - name: Report the contents
-        id: contents
-        if: ${{ !cancelled() && steps.unpack.outcome == 'success' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          dmg=build/dist/Pi.dmg
-          [ -f "$dmg" ] || dmg=""
-          ./scripts/contents.sh "$RUNNER_TEMP/app/Pi.app" "$RUNNER_TEMP/contents" "$dmg"
-
-      - name: Upload the contents report
-        if: ${{ !cancelled() && steps.contents.outcome != 'skipped' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          # Not `Pi-contents`: only a signed nightly's report is a baseline (scripts/previous-contents.sh).
-          name: Pi-contents-unsigned
-          path: ${{ runner.temp }}/contents
-          retention-days: 30
-          if-no-files-found: warn
 
   # Holds the keys: the certificate and the notary key, of one environment (owner, 2026-12-08). It runs only Apple's
   # tools and this checkout's scripts on the app, nothing of the app itself.

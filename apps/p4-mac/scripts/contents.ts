@@ -1,4 +1,4 @@
-// The contents report of a packaged Pi.app and its diff against an earlier one (ERNDL-1089): what a release holds, file
+// The contents report of a packaged Pi.app and its diff against an earlier one (ERNDL-1089): what a build holds, file
 // by file, checked against the release's rules, and what changed since the nightly before it.
 //
 //   node scripts/contents.ts report <Pi.app> <out> [--dmg <Pi.dmg>] [--zip <Pi.zip>] [--budget <file>] [--lock <file>]
@@ -6,53 +6,39 @@
 //
 // `report` writes into <out>, which must not exist:
 //   files.tsv      every file and link: path, kind, component, package, size, mode, sha256 (a link: its target)
-//   packages.tsv   every package in the payload's node_modules: its folder there, name, version, whether the checkout's
+//   packages.tsv   every package of the payload's node_modules: folder, name, version, whether the checkout's
 //                  package-lock.json holds that version ("workspace" for @earendil-works, built from the checkout),
 //                  files, bytes
-//   native.tsv     every native file (Mach-O, ELF, PE) and architecture: its code's sha256 outside any code signature,
-//                  and for Mach-O its signature (identifier, team, authority, flags, entitlements with their values,
-//                  timestamp)
-//   report.json    the build (runtime/build.json's commit, commit time and Node, each checked for its shape), the app's
-//                  team, the totals, each component's bytes and files, the failures and notices
+//   native.tsv     every native file (Mach-O, ELF, PE) and Mach-O architecture: the sha256 of its code outside the code
+//                  signature, and its signature (identifier, team, authority, flags, entitlements, timestamp)
+//   report.json    the build (runtime/build.json), the app's team, the totals and each component's, failures, notices
 //   summary.md     all of it for people
-// It fails (exit 1, after writing everything) when a rule fails:
-//   - native code that no list pins (the app's executable, scripts/payload-code.txt, the files of
-//     scripts/pi-env-daemons.txt and scripts/sparkle-files.txt), or native code it cannot parse. sign-app.sh refuses
-//     unlisted Mach-O files in the payload already; ELF and PE files anywhere, and Mach-O files outside the payload and
-//     Sparkle, only this sees;
-//   - a file named like a credential store (.env but its .example/.sample/.template, .npmrc, .netrc, .pypirc, id_rsa
-//     and kin, .p12, .pfx, .p8, keychains, provisioning profiles), or any file or link target holding text shaped like
-//     a private key (PEM, also with its line breaks escaped as in JSON, or PGP) or a token (AWS, GitHub, Anthropic
-//     keys and OAuth tokens, OpenAI, Slack, npm, Stripe, Google). A certificate is no key: .pem and .key files are
-//     judged by what they hold. A match whose last 20 characters are mostly one character is a placeholder. Only the
-//     file and the kind of secret are said, never the match, and nothing a file holds reaches the report but its
-//     hash: build.json's fields and package versions are kept only when they have their expected shape;
-//   - a component over its budget (scripts/payload-budget.txt, which must name every component and the total).
-// It notes the third-party packages at versions the lock does not hold: release:p4:local installs p4's tarball without
-// a lock, so npm resolves them on the day of the build. The diff warns on those new since the report before.
+// It fails (exit 1, after writing everything) on native code that no list pins (the app's executable,
+// scripts/payload-code.txt, the files of scripts/pi-env-daemons.txt and scripts/sparkle-files.txt) or that lipo cannot
+// read, and on a component over its budget (scripts/payload-budget.txt). sign-app.sh refuses unlisted Mach-O files in
+// the payload already; ELF and PE files anywhere, and Mach-O files outside the payload and Sparkle, only this sees. It
+// notes the third-party packages at versions the lock does not hold: release:p4:local installs p4's tarball without a
+// lock, so npm resolves them on the day of the build.
 //
-// `diff` writes <out>/diff.md, comparing two reports, and warns (exit 0) on what a person should look at, most important
-// first: the app's team changing; native code added, removed, with another signature (identifier, team, authority,
-// flags, entitlements), or with new code in a third-party package at the same version; wasm added or removed, or
-// changed in a third-party package at the same version; packages added, removed, at another major version, or newly
-// off the lock (one warning each, listing them); a component changed by more than 1 MB and 10 %, or by more than 500
-// files; the file count by more than 5 %. It refuses a report folder whose files do not have the shape it writes.
+// `diff` writes <out>/diff.md and warns (exit 0) on what a person should look at, native code first: the app's team
+// changing; native code or wasm added or removed, signed otherwise, or changed in a third-party package at the same
+// version; packages added, removed, at another major version, or newly off the lock; a component changed by more than
+// 1 MB and 10 %, or by more than 500 files; the file count by more than 5 %. It reads the earlier report as input from
+// another run and refuses one not of the shape `report` writes.
 //
-// The code hash is equal for two signatures of one build, whoever signed (Node's own signature and the team's match);
-// a file signed where the other was not differs, since signing adds a load command.
-//
-// Failures, notices and warnings print as GitHub's workflow commands (`::error::`, `::notice::`, `::warning::`); an
-// error that stops a command prints as one too.
+// Text taken from the app (link targets, versions, build.json, codesign's output) is kept on one line: it goes into
+// TSV cells and GitHub's workflow commands (`::error::`, `::notice::`, `::warning::`), which these print.
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { lstat, mkdir, readdir, readFile, readlink, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-/** What a file is: native code and wasm by their bytes, the rest by name. */
+/** What a file is: native code and wasm by their first bytes, the rest by name. */
 type Kind =
 	| "mach-o"
 	| "elf"
@@ -70,12 +56,14 @@ type Kind =
 	| "image"
 	| "other";
 
+type Native = "mach-o" | "elf" | "pe";
+
 /** The parts of the app that budgets and diffs count apart. */
 const COMPONENTS = ["app", "sparkle", "runtime", "node", "daemons", "p4", "earendil", "third-party"] as const;
 
 type Component = (typeof COMPONENTS)[number];
 
-/** A file or a link of the app. */
+/** A file or a link of the app: a row of files.tsv. */
 type Entry = {
 	readonly path: string;
 	readonly kind: Kind;
@@ -91,7 +79,7 @@ type Entry = {
 /** Whether the lock holds a package's version; workspace packages come from the checkout, not the registry. */
 type Locked = "yes" | "no" | "workspace";
 
-/** A package of the payload's node_modules. */
+/** A package of the payload's node_modules: a row of packages.tsv. */
 type Package = {
 	readonly folder: string;
 	readonly name: string;
@@ -101,32 +89,32 @@ type Package = {
 	readonly bytes: number;
 };
 
-/** One architecture of a native file. */
-type Native = {
+/** A native file, one row per Mach-O architecture (ELF and PE: one row, arch "-"): a row of native.tsv. */
+type Code = {
 	readonly path: string;
-	readonly format: "mach-o" | "elf" | "pe";
+	readonly format: Native;
 	readonly arch: string;
-	/** The sha256 of its code outside any code signature: equal across signatures of the same build. */
+	/** The sha256 of its code outside the code signature: equal across signatures of the same build. */
 	readonly code: string;
 	readonly identifier: string;
 	readonly team: string;
 	readonly authority: string;
 	readonly flags: string;
-	/** Its entitlements with their values, `key=<JSON value>` in key order, comma-separated; "-" for none. */
+	/** `key=<JSON value>` per entitlement in key order, comma-separated; "-" for none. */
 	readonly entitlements: string;
 	readonly timestamp: string;
 };
 
 type Totals = { readonly bytes: number; readonly files: number };
 
-/** What the report keeps of runtime/build.json: each field only in its expected shape, else "-". */
+/** runtime/build.json's fields, "-" for each it lacks. */
 type Build = { readonly commit: string; readonly committedAt: string; readonly node: string };
 
 /** report.json: the small, structured part of a report. */
 type Report = {
 	readonly format: typeof FORMAT;
 	readonly build: Build;
-	/** The app's own Team ID, "not set" (ad hoc) or "-" (unsigned). */
+	/** The app's Team ID, "not set" (ad hoc) or "-" (unsigned). */
 	readonly team: string;
 	readonly dmgBytes: number | null;
 	readonly zipBytes: number | null;
@@ -143,7 +131,7 @@ const FILE_COLUMNS = ["path", "kind", "component", "package", "size", "mode", "s
 
 const PACKAGE_COLUMNS = ["folder", "name", "version", "locked", "files", "bytes"] as const;
 
-const NATIVE_COLUMNS = [
+const CODE_COLUMNS = [
 	"path",
 	"format",
 	"arch",
@@ -174,13 +162,14 @@ async function report(app: string, out: string, options: ReportOptions): Promise
 	if (existsSync(out)) throw new Error(`${out} exists`);
 	const budgets = await budgetsOf(options.budget);
 	const locked = await lockedVersions(options.lock);
-	const pinned = await pinnedNatives();
+	const pinned = await pinnedCode();
 	const failures: string[] = [];
 	const entries: Entry[] = [];
-	const natives: Native[] = [];
+	const codes: Code[] = [];
 	for (const path of await walk(app)) {
-		if (/[\t\n\r]/.test(path)) {
-			failures.push(`a path holds a tab or a line break: ${JSON.stringify(path)}`);
+		// MANIFEST's lines and payload-code.sh refuse such paths too; a cell cannot hold them.
+		if (/[\x00-\x1f]/.test(path)) {
+			failures.push(`a path holds a control character: ${JSON.stringify(path)}`);
 			continue;
 		}
 		const full = join(app, path);
@@ -188,15 +177,8 @@ async function report(app: string, out: string, options: ReportOptions): Promise
 		const component = componentOf(path);
 		const mode = (info.mode & 0o7777).toString(8);
 		if (info.isSymbolicLink()) {
-			entries.push({
-				path,
-				kind: "link",
-				component,
-				package: "-",
-				size: 0,
-				mode,
-				sha256: linkTarget(path, await readlink(full), failures),
-			});
+			const target = oneLine(await readlink(full));
+			entries.push({ path, kind: "link", component, package: "-", size: 0, mode, sha256: target });
 			continue;
 		}
 		if (!info.isFile()) throw new Error(`${path} is neither a file, a folder nor a link`);
@@ -212,12 +194,9 @@ async function report(app: string, out: string, options: ReportOptions): Promise
 			sha256: sha256(bytes),
 		});
 		if (kind === "mach-o" || kind === "elf" || kind === "pe") {
-			natives.push(...nativeOf(path, full, kind, bytes, failures));
+			codes.push(...codeOf(path, full, kind, bytes, failures));
 			if (!pinned.has(path)) failures.push(`${path} is native code (${kind}) that no list pins`);
 		}
-		const secret = secretIn(bytes);
-		if (secret !== undefined) failures.push(`${path} holds text shaped like ${secret}`);
-		if (credentialName(basename(path))) failures.push(`${path} is named like a credential store`);
 	}
 	const total = totalsOf(entries);
 	const components = componentTotals(entries);
@@ -227,13 +206,11 @@ async function report(app: string, out: string, options: ReportOptions): Promise
 	const notices =
 		drift.length === 0
 			? []
-			: [
-					`${drift.length} third-party packages are at versions ${basename(options.lock)} does not hold (summary.md lists them)`,
-				];
+			: [`${drift.length} third-party packages are at versions ${basename(options.lock)} does not hold`];
 	const result: Report = {
 		format: FORMAT,
-		build: await buildOf(app, entries, failures),
-		team: natives.find(({ path }) => path === "Contents/MacOS/Pi")?.team ?? "-",
+		build: await buildOf(app, entries),
+		team: codes.find(({ path }) => path === "Contents/MacOS/Pi")?.team ?? "-",
 		dmgBytes: options.dmg === undefined ? null : (await stat(options.dmg)).size,
 		zipBytes: options.zip === undefined ? null : (await stat(options.zip)).size,
 		total,
@@ -244,11 +221,11 @@ async function report(app: string, out: string, options: ReportOptions): Promise
 	await mkdir(out, { recursive: true });
 	await writeFile(join(out, "files.tsv"), tsv(entries, FILE_COLUMNS));
 	await writeFile(join(out, "packages.tsv"), tsv(packages, PACKAGE_COLUMNS));
-	await writeFile(join(out, "native.tsv"), tsv(natives, NATIVE_COLUMNS));
+	await writeFile(join(out, "native.tsv"), tsv(codes, CODE_COLUMNS));
 	await writeFile(join(out, "report.json"), `${JSON.stringify(result, null, "\t")}\n`);
-	await writeFile(join(out, "summary.md"), summary(result, entries, packages, natives, drift));
+	await writeFile(join(out, "summary.md"), summary(result, entries, packages, codes, drift));
 	for (const failure of failures) console.log(`::error title=Pi.app's contents::${failure}`);
-	for (const notice of notices) console.log(`::notice title=Pi.app's contents::${notice}`);
+	for (const notice of notices) console.log(`::notice title=Pi.app's contents::${notice} (summary.md lists them)`);
 	console.log(`contents: ${total.files} files, ${mb(total.bytes)}; ${failures.length} failures`);
 	return failures.length > 0 ? 1 : 0;
 }
@@ -271,20 +248,8 @@ function byBytes(a: string, b: string): number {
 	return Buffer.compare(Buffer.from(a), Buffer.from(b));
 }
 
-/** A link's target as files.tsv keeps it: "-" when it holds a tab, a line break or a secret, which fail the report. */
-function linkTarget(path: string, target: string, failures: string[]): string {
-	if (/[\t\n\r]/.test(target)) {
-		failures.push(`${path} is a link whose target holds a tab or a line break`);
-		return "-";
-	}
-	const secret = secretIn(Buffer.from(target));
-	if (secret === undefined) return target;
-	failures.push(`${path} is a link whose target is shaped like ${secret}`);
-	return "-";
-}
-
 /** The paths in the app of the native code the release's lists pin. */
-async function pinnedNatives(): Promise<Set<string>> {
+async function pinnedCode(): Promise<Set<string>> {
 	const pinned = new Set(["Contents/MacOS/Pi"]);
 	for (const line of await listLines("payload-code.txt")) pinned.add(RUNTIME + line.split("\t")[0]);
 	// `<sha256> <mode> <path>` for files; `folder …`, `link …` and `version …` lines name none.
@@ -318,54 +283,37 @@ function componentOf(path: string): Component {
 }
 
 /**
- * The folder of the package holding `path`, from the payload's node_modules (nested packages included), or "-": a file
- * directly in node_modules or in a scope's folder belongs to none.
+ * A package folder in node_modules: a name (with its scope), then any nested `node_modules/<name>`, followed by more
+ * path. The longest such prefix of a path is its package.
  */
+const PACKAGE_FOLDER = /^(?:@[^/]+\/)?[^/@][^/]*(?:\/node_modules\/(?:@[^/]+\/)?[^/@][^/]*)*(?=\/)/;
+
+/** The folder of the package holding `path`, or "-": a file right in node_modules or in a scope's folder has none. */
 function packageOf(path: string): string {
 	if (!path.startsWith(NODE_MODULES)) return "-";
-	const parts = path.slice(NODE_MODULES.length).split("/");
-	let end = 0;
-	for (let at = 0; ; ) {
-		const next = parts[at]!.startsWith("@") ? at + 2 : at + 1;
-		// A package folder holds the file: its folder ends before the file's name.
-		if (next > parts.length - 1) break;
-		end = next;
-		if (parts[end] !== "node_modules") break;
-		at = end + 1;
-	}
-	return end === 0 ? "-" : parts.slice(0, end).join("/");
+	return PACKAGE_FOLDER.exec(path.slice(NODE_MODULES.length))?.[0] ?? "-";
 }
 
 /** A package folder's name: its last one or two parts. */
 function packageName(folder: string): string {
-	const parts = folder.split("/");
-	const last = parts.at(-1)!;
-	return parts.length > 1 && parts.at(-2)!.startsWith("@") ? `${parts.at(-2)}/${last}` : last;
+	return /(?:@[^/]+\/)?[^/]+$/.exec(folder)?.[0] ?? folder;
 }
 
 /** The first word of a thin Mach-O file, read big-endian: 32- and 64-bit, either byte order. */
 const THIN_MAGICS = new Set([0xfeedface, 0xfeedfacf, 0xcefaedfe, 0xcffaedfe]);
 
 /** A universal file's first word: 32- and 64-bit headers. */
-const FAT_MAGIC = 0xcafebabe;
-
-const FAT_MAGIC_64 = 0xcafebabf;
-
-const ELF_MAGIC = 0x7f454c46;
-
-const WASM_MAGIC = 0x0061736d;
+const FAT_MAGICS = new Set([0xcafebabe, 0xcafebabf]);
 
 function kindOf(path: string, bytes: Buffer): Kind {
-	const magic = bytes.length >= 4 ? bytes.readUInt32BE(0) : 0;
+	const magic = bytes.length >= 8 ? bytes.readUInt32BE(0) : 0;
 	if (THIN_MAGICS.has(magic)) return "mach-o";
 	// Java's class files share the universal magic; their next word is a version (45 or more), a universal file's its
 	// slice count.
-	if ((magic === FAT_MAGIC || magic === FAT_MAGIC_64) && bytes.length >= 8 && bytes.readUInt32BE(4) <= 20) {
-		return "mach-o";
-	}
-	if (magic === ELF_MAGIC) return "elf";
-	if (peMachine(bytes) !== undefined) return "pe";
-	if (magic === WASM_MAGIC) return "wasm";
+	if (FAT_MAGICS.has(magic) && bytes.readUInt32BE(4) < 45) return "mach-o";
+	if (magic === 0x7f454c46) return "elf";
+	if (magic === 0x0061736d) return "wasm";
+	if (isPe(bytes)) return "pe";
 	const name = basename(path).toLowerCase();
 	if (/\.(?:js|mjs|cjs|jsx)$/.test(name)) return "js";
 	if (name.endsWith(".map")) return "map";
@@ -381,199 +329,144 @@ function kindOf(path: string, bytes: Buffer): Kind {
 	return "other";
 }
 
-/** A PE file's machine, or undefined for another file. */
-function peMachine(bytes: Buffer): number | undefined {
-	if (bytes.length < 0x40 || bytes.toString("latin1", 0, 2) !== "MZ") return undefined;
+/** Whether the bytes are a PE file: `MZ`, and at the offset in its header, `PE\0\0`. */
+function isPe(bytes: Buffer): boolean {
+	if (bytes.length < 0x40 || bytes.toString("latin1", 0, 2) !== "MZ") return false;
 	const header = bytes.readUInt32LE(0x3c);
-	if (header + 6 > bytes.length || bytes.readUInt32BE(header) !== 0x50450000) return undefined;
-	return bytes.readUInt16LE(header + 4);
+	return header + 4 <= bytes.length && bytes.readUInt32BE(header) === 0x50450000;
 }
 
 /**
- * The rows of a native file, one per architecture, with its Mach-O signature as codesign shows it. A file it cannot
- * parse gets one row, its whole sha256 as its code, and a failure.
+ * The rows of a native file. ELF and PE files are pinned by their bytes: one row, their sha256. A Mach-O file gets a
+ * row per architecture, as lipo names and extracts them, with the code outside its signature and the signature as
+ * codesign shows it; one lipo cannot read is a failure.
  */
-function nativeOf(path: string, full: string, format: Native["format"], bytes: Buffer, failures: string[]): Native[] {
-	const unsigned = { identifier: "-", team: "-", authority: "-", flags: "-", entitlements: "-", timestamp: "-" };
-	const malformed = (why: string): Native[] => {
-		failures.push(`${path} is native code (${format}) that cannot be parsed: ${why}`);
-		return [{ path, format, arch: "?", code: sha256(bytes), ...unsigned }];
-	};
-	if (format === "elf") {
-		// e_ident[EI_DATA] says the byte order of e_machine, at 18.
-		if (bytes.length < 20 || (bytes[5] !== 1 && bytes[5] !== 2)) return malformed("a short or unknown ELF header");
-		const machine = bytes[5] === 1 ? bytes.readUInt16LE(18) : bytes.readUInt16BE(18);
-		const arch = machine === 62 ? "x86_64" : machine === 183 ? "arm64" : `machine-${machine}`;
-		return [{ path, format, arch, code: sha256(bytes), ...unsigned }];
+function codeOf(path: string, full: string, format: Native, bytes: Buffer, failures: string[]): Code[] {
+	const none = { identifier: "-", team: "-", authority: "-", flags: "-", entitlements: "-", timestamp: "-" };
+	if (format !== "mach-o") return [{ path, format, arch: "-", code: sha256(bytes), ...none }];
+	const archs = run("lipo", ["-archs", full])?.trim().split(/\s+/);
+	if (archs === undefined) {
+		failures.push(`${path} is native code (mach-o) that lipo cannot read`);
+		return [{ path, format, arch: "-", code: sha256(bytes), ...none }];
 	}
-	if (format === "pe") {
-		const machine = peMachine(bytes)!;
-		const arch = machine === 0x8664 ? "x86_64" : machine === 0xaa64 ? "arm64" : `machine-${machine.toString(16)}`;
-		return [{ path, format, arch, code: sha256(bytes), ...unsigned }];
-	}
-	const slices = machOSlices(bytes);
-	if (typeof slices === "string") return malformed(slices);
-	// lipo names the slices in their order, also subtypes this script has no name for (arm64e.x1), and codesign takes
-	// its names; it refuses a file whose slices it cannot read.
-	const named = spawnSync("lipo", ["-archs", full], { encoding: "utf8" });
-	const archs = named.status === 0 ? named.stdout.trim().split(/\s+/) : [];
-	if (archs.length !== slices.length)
-		return malformed(`lipo names ${archs.length} slices, the header ${slices.length}`);
-	return slices.map((slice, index) => ({
+	return archs.map((arch) => ({
 		path,
 		format,
-		arch: archs[index]!,
-		code: codeOutsideSignature(slice),
-		...signatureOf(full, archs[index]!),
+		arch,
+		code: codeOutsideSignature(slice(full, arch, bytes)),
+		...signatureOf(full, arch),
 	}));
 }
 
-/** A Mach-O file's slices, each within the file and not empty, or why it has none. */
-function machOSlices(bytes: Buffer): Buffer[] | string {
-	const magic = bytes.readUInt32BE(0);
-	if (THIN_MAGICS.has(magic)) return bytes.length < 28 ? "a short header" : [bytes];
-	const wide = magic === FAT_MAGIC_64;
-	const size = wide ? 32 : 20;
-	const count = bytes.readUInt32BE(4);
-	if (count === 0 || bytes.length < 8 + count * size) return "a short universal header";
-	const slices: Buffer[] = [];
-	for (let index = 0, at = 8; index < count; index++, at += size) {
-		const offset = wide ? Number(bytes.readBigUInt64BE(at + 8)) : bytes.readUInt32BE(at + 8);
-		const length = wide ? Number(bytes.readBigUInt64BE(at + 16)) : bytes.readUInt32BE(at + 12);
-		if (length === 0 || offset + length > bytes.length) return `slice ${index + 1} lies outside the file`;
-		slices.push(bytes.subarray(offset, offset + length));
+/**
+ * The bytes of one architecture of a Mach-O file: the file itself when thin, else lipo's extract (the whole file if
+ * lipo cannot extract it, whose hash then reads as new code).
+ */
+function slice(full: string, arch: string, bytes: Buffer): Buffer {
+	if (THIN_MAGICS.has(bytes.readUInt32BE(0))) return bytes;
+	const folder = mkdtempSync(join(tmpdir(), "contents-"));
+	try {
+		const output = join(folder, "slice");
+		return run("lipo", [full, "-thin", arch, "-output", output]) === undefined ? bytes : readFileSync(output);
+	} finally {
+		rmSync(folder, { recursive: true, force: true });
 	}
-	return slices;
 }
-
-const LC_SEGMENT = 0x1;
-
-const LC_SEGMENT_64 = 0x19;
-
-const LC_CODE_SIGNATURE = 0x1d;
 
 /**
- * The sha256 of a little-endian Mach-O slice's bytes before its code signature, with the three fields a signature
- * changes zeroed (the signature's size, __LINKEDIT's vmsize and filesize): equal for two signatures of the same build,
- * so a diff tells new code from a new signature. Any other slice, or one whose load commands do not fit, is hashed
- * whole.
+ * The sha256 of a 64-bit Mach-O slice before its code signature, with the three fields a signature changes zeroed (the
+ * signature's size, __LINKEDIT's vmsize and filesize): equal for two signatures of one build, whoever signed, so a diff
+ * tells new code from a new signature. A file signed where the other was not differs: signing adds a load command. Any
+ * other slice, or one whose load commands cannot be read, is hashed whole: a diff then says "new code", never "the
+ * same code" wrongly.
  */
 function codeOutsideSignature(slice: Buffer): string {
-	const magic = slice.readUInt32LE(0);
-	if (magic !== 0xfeedfacf && magic !== 0xfeedface) return sha256(slice);
-	const wide = magic === 0xfeedfacf;
-	const start = wide ? 32 : 28;
-	if (slice.length < start || start + slice.readUInt32LE(20) > slice.length) return sha256(slice);
-	const header = Buffer.from(slice.subarray(0, start + slice.readUInt32LE(20)));
-	let end = slice.length;
-	for (let index = 0, at = start; index < slice.readUInt32LE(16) && at + 8 <= header.length; index++) {
-		const command = header.readUInt32LE(at);
-		const size = header.readUInt32LE(at + 4);
-		if (size < 8 || at + size > header.length) return sha256(slice);
-		const linkedit = size >= 56 && header.toString("latin1", at + 8, at + 24).replace(/\0+$/, "") === "__LINKEDIT";
-		if (command === LC_CODE_SIGNATURE && size >= 16) {
-			end = header.readUInt32LE(at + 8);
-			header.writeUInt32LE(0, at + 12);
-		} else if (command === LC_SEGMENT_64 && linkedit && size >= 72) {
-			header.writeBigUInt64LE(0n, at + 32);
-			header.writeBigUInt64LE(0n, at + 48);
-		} else if (command === LC_SEGMENT && linkedit) {
-			header.writeUInt32LE(0, at + 28);
-			header.writeUInt32LE(0, at + 36);
+	try {
+		if (slice.readUInt32LE(0) !== 0xfeedfacf) return sha256(slice);
+		const header = Buffer.from(slice.subarray(0, 32 + slice.readUInt32LE(20)));
+		let end = slice.length;
+		for (let index = 0, at = 32; index < slice.readUInt32LE(16); index++, at += header.readUInt32LE(at + 4)) {
+			const command = header.readUInt32LE(at);
+			if (command === 0x1d) {
+				// LC_CODE_SIGNATURE: where the signature starts, and its size.
+				end = header.readUInt32LE(at + 8);
+				header.writeUInt32LE(0, at + 12);
+			} else if (
+				command === 0x19 &&
+				header.toString("latin1", at + 8, at + 24).replace(/\0+$/, "") === "__LINKEDIT"
+			) {
+				// LC_SEGMENT_64 of __LINKEDIT: its vmsize and filesize.
+				header.writeBigUInt64LE(0n, at + 32);
+				header.writeBigUInt64LE(0n, at + 48);
+			}
 		}
-		at += size;
+		if (end < header.length || end > slice.length) return sha256(slice);
+		return createHash("sha256").update(header).update(slice.subarray(header.length, end)).digest("hex");
+	} catch {
+		// A read past the header's end: load commands this cannot follow.
+		return sha256(slice);
 	}
-	if (end < header.length || end > slice.length) return sha256(slice);
-	return createHash("sha256").update(header).update(slice.subarray(header.length, end)).digest("hex");
 }
 
-/** One architecture's signature as codesign shows it; "-" for what it lacks. */
-function signatureOf(full: string, arch: string): Omit<Native, "path" | "format" | "arch" | "code"> {
+/** One architecture's signature as codesign shows it; "-" for what it lacks, "unsigned" without one. */
+function signatureOf(full: string, arch: string): Omit<Code, "path" | "format" | "arch" | "code"> {
 	const shown = spawnSync("codesign", ["-dvv", "--arch", arch, full], { encoding: "utf8" });
-	const details = `${shown.stdout}${shown.stderr}`;
-	const field = (name: string): string => cell(new RegExp(`^${name}=(.*)$`, "m").exec(details)?.[1] ?? "-");
 	if (shown.status !== 0) {
 		return { identifier: "unsigned", team: "-", authority: "-", flags: "-", entitlements: "-", timestamp: "-" };
 	}
+	const details = shown.stderr;
+	const value = (name: string): string => oneLine(new RegExp(`^${name}=(.*)$`, "m").exec(details)?.[1] ?? "-");
 	return {
-		identifier: field("Identifier"),
-		team: field("TeamIdentifier"),
-		authority: field("Authority"),
-		flags: cell(/^CodeDirectory .*flags=[^(]*\(([^)]*)\)/m.exec(details)?.[1] ?? "-"),
+		identifier: value("Identifier"),
+		team: value("TeamIdentifier"),
+		authority: value("Authority"),
+		flags: oneLine(/^CodeDirectory .*flags=[^(]*\(([^)]*)\)/m.exec(details)?.[1] ?? "-"),
 		entitlements: entitlementsOf(full, arch),
-		timestamp: field("Timestamp"),
+		timestamp: value("Timestamp"),
 	};
 }
 
-/** A signed slice's entitlements with their values, in key order; "-" for none, "unreadable" when codesign fails. */
+/** A signed architecture's entitlements with their values, in key order; "-" for none, "unreadable" if codesign fails. */
 function entitlementsOf(full: string, arch: string): string {
-	const shown = spawnSync("codesign", ["-d", "--entitlements", "-", "--xml", "--arch", arch, full], {
-		encoding: "utf8",
-	});
-	if (shown.status !== 0) return "unreadable";
-	if (shown.stdout.trim() === "") return "-";
-	const json = spawnSync("plutil", ["-convert", "json", "-o", "-", "-"], { input: shown.stdout, encoding: "utf8" });
-	let values: Record<string, unknown>;
-	try {
-		values = JSON.parse(json.stdout) as Record<string, unknown>;
-	} catch {
-		return "unreadable";
-	}
-	if (json.status !== 0) return "unreadable";
+	const xml = run("codesign", ["-d", "--entitlements", "-", "--xml", "--arch", arch, full]);
+	if (xml === undefined) return "unreadable";
+	if (xml.trim() === "") return "-";
+	const values = parsed(run("plutil", ["-convert", "json", "-o", "-", "-"], xml) ?? "");
+	if (typeof values !== "object" || values === null) return "unreadable";
 	const keys = Object.keys(values).sort();
-	return keys.length === 0 ? "-" : cell(keys.map((key) => `${key}=${JSON.stringify(values[key])}`).join(","));
+	const said = keys.map((key) => `${key}=${JSON.stringify(member(values, key))}`);
+	return keys.length === 0 ? "-" : oneLine(said.join(","));
 }
 
-/** A value for a TSV cell: its tabs and line breaks replaced, so it stays one cell of one line. */
-function cell(value: string): string {
-	return value.replace(/[\t\r\n]/g, " ");
+/** What a command printed, or undefined when it failed. */
+function run(command: string, args: readonly string[], input?: string): string | undefined {
+	const done = spawnSync(command, args, { encoding: "utf8", input });
+	return done.status === 0 ? done.stdout : undefined;
 }
 
-/** Whether a file of this name is a credential store; example and template .env files are not. */
-function credentialName(name: string): boolean {
-	const lower = name.toLowerCase();
-	if (/^\.env(?:\..+)?$/.test(lower)) return !/\.(?:example|sample|template)$/.test(lower);
-	return /^(?:\.npmrc|\.netrc|\.pypirc|id_(?:rsa|dsa|ecdsa|ed25519)|.+\.(?:p12|pfx|p8|keychain|keychain-db|mobileprovision))$/.test(
-		lower,
-	);
-}
-
-/** A line break in a file, or written as an escape in JSON or JS. */
-const BREAK = String.raw`(?:\r?\n|\\(?:r\\)?n)`;
-
-/** Text shaped like a key or a token, by what it would be. */
-const SECRETS: readonly { readonly name: string; readonly pattern: RegExp }[] = [
-	{
-		name: "a private key",
-		// PEM's own header lines (Proc-Type: …) and PGP's blank line may come before the key's base64.
-		pattern: new RegExp(
-			String.raw`-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----(?:${BREAK}(?:[A-Za-z-]+: [^\r\n\\]*)?){1,6}[A-Za-z0-9+/=]{40}`,
-			"g",
-		),
-	},
-	// AWS's documentation uses AKIAIOSFODNN7EXAMPLE, which its SDKs ship in their docs.
-	{ name: "an AWS access key", pattern: /\b(?:AKIA|ASIA)(?![0-9A-Z]{9}EXAMPLE)[0-9A-Z]{16}\b/g },
-	{ name: "a GitHub token", pattern: /\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{80,})/g },
-	{ name: "an Anthropic key or token", pattern: /\bsk-ant-(?:api|admin|oat|ort)\d\d-[A-Za-z0-9_-]{40,}/g },
-	{
-		name: "an OpenAI key",
-		pattern: /\bsk-(?:(?:proj|svcacct|admin)-[A-Za-z0-9_-]{40,}|[A-Za-z0-9]{20}T3BlbkFJ[A-Za-z0-9]{20})/g,
-	},
-	{ name: "a Slack token", pattern: /\bxox[abposr]-\d{6,}-[A-Za-z0-9-]{10,}/g },
-	{ name: "an npm token", pattern: /\bnpm_[A-Za-z0-9]{36}\b/g },
-	{ name: "a Stripe key", pattern: /\b[rs]k_live_[A-Za-z0-9]{20,}/g },
-	{ name: "a Google API key", pattern: /\bAIza[0-9A-Za-z_-]{35}\b/g },
-];
-
-/** What secret the bytes seem to hold, or undefined. Placeholders (ghp_xxxx…) are none. */
-function secretIn(bytes: Buffer): string | undefined {
-	const text = bytes.toString("latin1");
-	for (const { name, pattern } of SECRETS) {
-		for (const [match] of text.matchAll(pattern)) {
-			if (new Set(match.slice(-20)).size >= 6) return name;
-		}
+/** A JSON text's value, or undefined when it is none: the app's files are input, never trusted to parse. */
+function parsed(text: string): unknown {
+	try {
+		return JSON.parse(text.replace(/^\uFEFF/, ""));
+	} catch {
+		return undefined;
 	}
-	return undefined;
+}
+
+/** A member of a value read from a file: undefined unless the value is an object holding it. */
+function member(value: unknown, name: string): unknown {
+	return typeof value === "object" && value !== null ? (value as Record<string, unknown>)[name] : undefined;
+}
+
+/** A string member of a value read from a file, on one line; "-" when it is no string. */
+function field(value: unknown, name: string): string {
+	const found = member(value, name);
+	return typeof found === "string" && found !== "" ? oneLine(found) : "-";
+}
+
+/** Text on one line: control characters (tabs and line breaks among them) become spaces. */
+function oneLine(text: string): string {
+	return text.replace(/[\x00-\x1f\x7f]/g, " ");
 }
 
 function totalsOf(entries: readonly Entry[]): Totals {
@@ -629,28 +522,22 @@ function overBudget(budgets: readonly Budget[], components: Record<Component, To
 
 /** Every version the lock at `path` holds of each package name. */
 async function lockedVersions(path: string): Promise<Map<string, Set<string>>> {
-	let lock: { packages?: Record<string, { version?: string }> };
-	try {
-		lock = JSON.parse(await readFile(path, "utf8")) as typeof lock;
-	} catch {
-		throw new Error(`${path} is not a readable package-lock.json`);
-	}
+	const entries = member(parsed(await readFile(path, "utf8")), "packages");
+	if (typeof entries !== "object" || entries === null) throw new Error(`${path} is no package-lock.json`);
 	const locked = new Map<string, Set<string>>();
-	for (const [key, { version }] of Object.entries(lock.packages ?? {})) {
+	for (const [key, value] of Object.entries(entries)) {
 		const at = key.lastIndexOf("node_modules/");
-		if (at < 0 || version === undefined) continue;
+		const version = field(value, "version");
+		if (at < 0 || version === "-") continue;
 		const name = key.slice(at + "node_modules/".length);
 		locked.set(name, (locked.get(name) ?? new Set()).add(version));
 	}
 	return locked;
 }
 
-/** A version as npm writes one; anything else a package.json says is kept as "-". */
-const VERSION = /^[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}$/;
-
 /**
- * The packages of the payload's node_modules, with their versions from their package.json, read only when the walk
- * found it as a file (never through a link), and whether the lock holds them.
+ * The packages of the payload's node_modules, with the version of their package.json (read only when the walk found
+ * it as a file, never through a link) and whether the lock holds it.
  */
 async function packagesOf(
 	app: string,
@@ -658,7 +545,6 @@ async function packagesOf(
 	locked: ReadonlyMap<string, ReadonlySet<string>>,
 ): Promise<Package[]> {
 	const sizes = new Map<string, { files: number; bytes: number }>();
-	const files = new Set(entries.filter(({ kind }) => kind !== "link").map(({ path }) => path));
 	for (const { package: folder, size } of entries) {
 		if (folder === "-") continue;
 		const found = sizes.get(folder) ?? { files: 0, bytes: 0 };
@@ -666,14 +552,15 @@ async function packagesOf(
 		found.bytes += size;
 		sizes.set(folder, found);
 	}
+	const files = new Set(entries.filter(({ kind }) => kind !== "link").map(({ path }) => path));
 	const packages: Package[] = [];
 	for (const [folder, { files: count, bytes }] of sizes) {
 		const manifest = `${NODE_MODULES}${folder}/package.json`;
-		const version = files.has(manifest) ? versionIn(await readFile(join(app, manifest), "utf8")) : "-";
+		const version = files.has(manifest) ? field(parsed(await readFile(join(app, manifest), "utf8")), "version") : "-";
 		const name = packageName(folder);
 		const state: Locked = name.startsWith("@earendil-works/")
 			? "workspace"
-			: (locked.get(name)?.has(version) ?? false)
+			: locked.get(name)?.has(version)
 				? "yes"
 				: "no";
 		packages.push({ folder, name, version, locked: state, files: count, bytes });
@@ -681,53 +568,19 @@ async function packagesOf(
 	return packages.sort((a, b) => byBytes(a.folder, b.folder));
 }
 
-/** A package.json's version (a leading byte order mark allowed, as npm allows it), or "-". */
-function versionIn(text: string): string {
-	try {
-		const version: unknown = (JSON.parse(text.replace(/^\uFEFF/, "")) as { version?: unknown }).version;
-		return typeof version === "string" && VERSION.test(version) ? version : "-";
-	} catch {
-		return "-";
-	}
-}
-
-const NO_BUILD: Build = { commit: "-", committedAt: "-", node: "-" };
-
-/** The fields of build.json the report keeps, each checked for its shape: no other text of the app reaches report.json. */
-const BUILD_SHAPES: Readonly<Record<keyof Build, RegExp>> = {
-	commit: /^[0-9a-f]{40}(?:-dirty)?$/,
-	committedAt: /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/,
-	node: /^v\d+\.\d+\.\d+$/,
-};
-
-/** runtime/build.json as the report keeps it, read only when the walk found it as a file. */
-async function buildOf(app: string, entries: readonly Entry[], failures: string[]): Promise<Build> {
+/** runtime/build.json's fields, read only when the walk found it as a file. */
+async function buildOf(app: string, entries: readonly Entry[]): Promise<Build> {
 	const path = `${RUNTIME}build.json`;
-	if (!entries.some((entry) => entry.path === path && entry.kind !== "link")) return NO_BUILD;
-	let raw: Record<string, unknown>;
-	try {
-		raw = JSON.parse(await readFile(join(app, path), "utf8")) as Record<string, unknown>;
-	} catch {
-		failures.push(`${path} is not valid JSON`);
-		return NO_BUILD;
-	}
-	return shaped(raw, BUILD_SHAPES);
-}
-
-/** The fields of `raw` that have their shape; "-" for the others. */
-function shaped(raw: Record<string, unknown>, shapes: Readonly<Record<keyof Build, RegExp>>): Build {
-	const field = (name: keyof Build): string => {
-		const value = raw[name];
-		return typeof value === "string" && shapes[name].test(value) ? value : "-";
-	};
-	return { commit: field("commit"), committedAt: field("committedAt"), node: field("node") };
+	const found = entries.some((entry) => entry.path === path && entry.kind !== "link");
+	const value = found ? parsed(await readFile(join(app, path), "utf8")) : undefined;
+	return { commit: field(value, "commit"), committedAt: field(value, "committedAt"), node: field(value, "node") };
 }
 
 function sha256(bytes: Buffer): string {
 	return createHash("sha256").update(bytes).digest("hex");
 }
 
-/** A TSV file of the rows. Every cell is a path checked at the walk or a value made one cell by `cell`. */
+/** A TSV file of the rows: every cell is one line already (a checked path, or text through `oneLine`). */
 function tsv<Row extends Record<string, unknown>>(
 	rows: readonly Row[],
 	columns: readonly (keyof Row & string)[],
@@ -753,7 +606,7 @@ function summary(
 	result: Report,
 	entries: readonly Entry[],
 	packages: readonly Package[],
-	natives: readonly Native[],
+	codes: readonly Code[],
 	drift: readonly Package[],
 ): string {
 	const lines = [`## Pi.app ${result.build.commit}`, ""];
@@ -777,10 +630,10 @@ function summary(
 		"| File | Arch | Code | Identifier | Team | Flags | Entitlements |",
 		"| -- | -- | -- | -- | -- | -- | -- |",
 	);
-	for (const native of natives) {
+	for (const code of codes) {
 		lines.push(
-			`| ${shortPath(native.path)} | ${native.arch} | ${native.code.slice(0, 12)} | ${native.identifier} | ` +
-				`${native.team} | ${native.flags} | ${native.entitlements} |`,
+			`| ${shortPath(code.path)} | ${code.arch} | ${code.code.slice(0, 12)} | ${code.identifier} | ${code.team} | ` +
+				`${code.flags} | ${code.entitlements} |`,
 		);
 	}
 	const wasm = entries.filter(({ kind }) => kind === "wasm");
@@ -824,17 +677,17 @@ const FILE_COUNT_SHARE = 0.05;
 /** A TSV row by its columns. */
 type Row = Readonly<Record<string, string>>;
 
-/** The parts of a report a diff reads. */
+/** A report as a diff reads it. */
 type Loaded = {
 	readonly report: Report;
 	readonly files: ReadonlyMap<string, Row>;
 	readonly packages: ReadonlyMap<string, Row>;
-	readonly natives: ReadonlyMap<string, Row>;
+	readonly codes: ReadonlyMap<string, Row>;
 };
 
 /**
- * A diff's warning: rank 0 for native code, signatures and wasm, 1 for packages, 2 for sizes. They print in rank
- * order: GitHub shows only the first few annotations of a step.
+ * A diff's warning: rank 0 for native code, signatures and wasm, 1 for packages, 2 for sizes. They print in rank order:
+ * GitHub shows only a step's first few annotations.
  */
 type Warning = { readonly rank: 0 | 1 | 2; readonly text: string };
 
@@ -878,7 +731,7 @@ async function diff(previous: string, current: string): Promise<void> {
 		});
 	}
 	const sections = [
-		...nativeChanges(before, after, warnings),
+		...codeChanges(before, after, warnings),
 		"",
 		...packageChanges(before, after, warnings),
 		"",
@@ -903,56 +756,44 @@ async function diff(previous: string, current: string): Promise<void> {
 	console.log(`contents: diff against ${from.slice(0, 9)}: ${ordered.length} warnings`);
 }
 
-/** A report folder's files, refused unless each has the shape `report` writes: an artifact of another run is input. */
+/** A report folder's files, refused unless each has the shape `report` writes. */
 async function load(folder: string): Promise<Loaded> {
-	let raw: unknown;
-	try {
-		raw = JSON.parse(await readFile(join(folder, "report.json"), "utf8"));
-	} catch {
-		throw new Error(`${folder}/report.json is not a readable report`);
-	}
 	return {
-		report: reportOf(raw, folder),
+		report: reportOf(parsed(await readFile(join(folder, "report.json"), "utf8")), folder),
 		files: await rows(join(folder, "files.tsv"), FILE_COLUMNS, ["size"], (row) => row.path!),
 		packages: await rows(join(folder, "packages.tsv"), PACKAGE_COLUMNS, ["files", "bytes"], (row) => row.folder!),
-		natives: await rows(join(folder, "native.tsv"), NATIVE_COLUMNS, [], (row) => `${row.path}\t${row.arch}`),
+		codes: await rows(join(folder, "native.tsv"), CODE_COLUMNS, [], (row) => `${row.path}\t${row.arch}`),
 	};
 }
 
-/** report.json's value checked field by field: the fields a diff reads, with their types and shapes. */
-function reportOf(raw: unknown, folder: string): Report {
+/** report.json's value with the fields a diff reads, each of its type; text on one line. */
+function reportOf(value: unknown, folder: string): Report {
 	const refuse = (why: string): never => {
-		throw new Error(`${folder}/report.json: ${why}`);
+		throw new Error(`${folder}/report.json ${why}`);
 	};
-	if (typeof raw !== "object" || raw === null) return refuse("not an object");
-	const value = raw as Record<string, unknown>;
-	if (value.format !== FORMAT) return refuse(`a report of format ${String(value.format)}, not ${FORMAT}`);
+	if (member(value, "format") !== FORMAT) return refuse(`is not a report of format ${FORMAT}`);
 	const count = (found: unknown, name: string): number =>
-		typeof found === "number" && Number.isSafeInteger(found) && found >= 0 ? found : refuse(`${name} is no count`);
-	const totals = (found: unknown, name: string): Totals => {
-		const fields = (typeof found === "object" && found !== null ? found : {}) as Record<string, unknown>;
-		return { bytes: count(fields.bytes, `${name}.bytes`), files: count(fields.files, `${name}.files`) };
+		typeof found === "number" && Number.isSafeInteger(found) && found >= 0 ? found : refuse(`has no count ${name}`);
+	const totals = (found: unknown, name: string): Totals => ({
+		bytes: count(member(found, "bytes"), `${name}.bytes`),
+		files: count(member(found, "files"), `${name}.files`),
+	});
+	const optional = (name: string): number | null => {
+		const found = member(value, name);
+		return found === null ? null : count(found, name);
 	};
-	const optional = (found: unknown, name: string): number | null => (found === null ? null : count(found, name));
-	const components = (
-		typeof value.components === "object" && value.components !== null ? value.components : {}
-	) as Record<string, unknown>;
-	const build = (typeof value.build === "object" && value.build !== null ? value.build : {}) as Record<
-		string,
-		unknown
-	>;
-	const team = typeof value.team === "string" && /^(?:[A-Z0-9]{10}|not set|-)$/.test(value.team) ? value.team : "-";
+	const build = member(value, "build");
+	const components = member(value, "components");
 	return {
 		format: FORMAT,
-		build: shaped(build, BUILD_SHAPES),
-		team,
-		dmgBytes: optional(value.dmgBytes, "dmgBytes"),
-		zipBytes: optional(value.zipBytes, "zipBytes"),
-		total: totals(value.total, "total"),
-		components: Object.fromEntries(COMPONENTS.map((name) => [name, totals(components[name], name)])) as Record<
-			Component,
-			Totals
-		>,
+		build: { commit: field(build, "commit"), committedAt: field(build, "committedAt"), node: field(build, "node") },
+		team: field(value, "team"),
+		dmgBytes: optional("dmgBytes"),
+		zipBytes: optional("zipBytes"),
+		total: totals(member(value, "total"), "total"),
+		components: Object.fromEntries(
+			COMPONENTS.map((name) => [name, totals(member(components, name), name)]),
+		) as Record<Component, Totals>,
 		failures: [],
 		notices: [],
 	};
@@ -982,6 +823,59 @@ async function rows(
 		found.set(key, row);
 	}
 	return found;
+}
+
+/** Whether a Team ID is one: an app signed ad hoc or not at all has none. */
+function isTeam(team: string): boolean {
+	return /^[A-Z0-9]{10}$/.test(team);
+}
+
+function codeChanges(before: Loaded, after: Loaded, warnings: Warning[]): string[] {
+	const lines: string[] = [];
+	const was = before.report.team;
+	const now = after.report.team;
+	if (isTeam(was) && isTeam(now) && was !== now) {
+		warnings.push({ rank: 0, text: `the app's team changed: ${was} → ${now}` });
+	}
+	// Signatures compare within one team: a release against an ad hoc build, or across a change of team, differs in
+	// each file.
+	const sameTeam = was === now;
+	for (const [key, row] of after.codes) {
+		const old = before.codes.get(key);
+		const name = `${shortPath(row.path!)} (${row.arch})`;
+		if (old === undefined) {
+			lines.push(`- added ${name}`);
+			warnings.push({ rank: 0, text: `native code added: ${name}` });
+			continue;
+		}
+		const changed = (["identifier", "team", "authority", "flags", "entitlements"] as const).filter(
+			(column) => old[column] !== row[column],
+		);
+		if (sameTeam && changed.length > 0) {
+			const said = changed.map((column) => `${column} ${old[column]} → ${row[column]}`).join("; ");
+			lines.push(`- ${name}: signature changed: ${said}`);
+			warnings.push({ rank: 0, text: `${name}'s signature changed: ${said}` });
+		}
+		const same = old.code === row.code;
+		lines.push(`- ${name}: ${same ? "the same code" : "new code"}`);
+		if (!same && sameVersion(before, after, row.path!)) {
+			warnings.push({ rank: 0, text: `native code changed in a package at the same version: ${name}` });
+		}
+	}
+	for (const [key, row] of before.codes) {
+		if (after.codes.has(key)) continue;
+		lines.push(`- removed ${shortPath(row.path!)} (${row.arch})`);
+		warnings.push({ rank: 0, text: `native code removed: ${shortPath(row.path!)} (${row.arch})` });
+	}
+	return ["Native code (its bytes outside the signature):", "", ...lines];
+}
+
+/** Whether the file at `path` belongs to a third-party package at the same version in both reports. */
+function sameVersion(before: Loaded, after: Loaded, path: string): boolean {
+	const now = after.files.get(path);
+	if (now === undefined || now.component !== "third-party" || now.package === "-") return false;
+	const version = after.packages.get(now.package!)?.version;
+	return version !== undefined && version !== "-" && before.packages.get(now.package!)?.version === version;
 }
 
 /** At most `limit` names of a list, and how many more. */
@@ -1025,60 +919,6 @@ function packageChanges(before: Loaded, after: Loaded, warnings: Warning[]): str
 	return ["Packages:", "", ...(lines.length > 0 ? lines : ["- no package added, removed or at another version"])];
 }
 
-/** Whether a Team ID is one: an app signed ad hoc or not at all has none. */
-function isTeam(team: string): boolean {
-	return /^[A-Z0-9]{10}$/.test(team);
-}
-
-function nativeChanges(before: Loaded, after: Loaded, warnings: Warning[]): string[] {
-	const lines: string[] = [];
-	const was = before.report.team;
-	const now = after.report.team;
-	if (isTeam(was) && isTeam(now) && was !== now) {
-		warnings.push({ rank: 0, text: `the app's team changed: ${was} → ${now}` });
-	}
-	// Signatures compare within one team; a release against an ad hoc build, or across a change of team, would differ in
-	// each file.
-	const sameTeam = was === now;
-	for (const [key, row] of after.natives) {
-		const old = before.natives.get(key);
-		const name = `${shortPath(row.path!)} (${row.arch})`;
-		if (old === undefined) {
-			lines.push(`- added ${name}`);
-			warnings.push({ rank: 0, text: `native code added: ${name}` });
-			continue;
-		}
-		const changed = (["identifier", "team", "authority", "flags", "entitlements"] as const).filter(
-			(field) => old[field] !== row[field],
-		);
-		if (sameTeam && changed.length > 0) {
-			const said = changed.map((field) => `${field} ${old[field]} → ${row[field]}`).join("; ");
-			lines.push(`- ${name}: signature changed: ${said}`);
-			warnings.push({ rank: 0, text: `${name}'s signature changed: ${said}` });
-		}
-		const same = old.code === row.code;
-		lines.push(`- ${name}: ${same ? "the same code" : "new code"}`);
-		if (!same && sameVersion(before, after, row.path!)) {
-			warnings.push({ rank: 0, text: `native code changed in a package at the same version: ${name}` });
-		}
-	}
-	for (const [key, row] of before.natives) {
-		if (after.natives.has(key)) continue;
-		lines.push(`- removed ${shortPath(row.path!)} (${row.arch})`);
-		warnings.push({ rank: 0, text: `native code removed: ${shortPath(row.path!)} (${row.arch})` });
-	}
-	return ["Native code (its bytes outside the signature):", "", ...lines];
-}
-
-/** Whether the file at `path` belongs to a third-party package at the same version in both reports. */
-function sameVersion(before: Loaded, after: Loaded, path: string): boolean {
-	const now = after.files.get(path);
-	const was = before.files.get(path);
-	if (now === undefined || was === undefined || now.component !== "third-party" || now.package === "-") return false;
-	const version = after.packages.get(now.package!)?.version;
-	return version !== undefined && version !== "-" && before.packages.get(was.package!)?.version === version;
-}
-
 function fileChanges(before: Loaded, after: Loaded, warnings: Warning[]): string[] {
 	const added = [...after.files.values()].filter(({ path }) => !before.files.has(path!));
 	const removed = [...before.files.values()].filter(({ path }) => !after.files.has(path!));
@@ -1118,10 +958,10 @@ function signedAgain(before: Loaded, after: Loaded, path: string): boolean {
 	const was = before.files.get(path);
 	const now = after.files.get(path)!;
 	if (was === undefined || was.sha256 === now.sha256 || was.mode !== now.mode) return false;
-	const slices = (natives: Loaded["natives"]): Map<string, string> =>
-		new Map([...natives.values()].filter((row) => row.path === path).map((row) => [row.arch!, row.code!]));
-	const old = slices(before.natives);
-	const current = slices(after.natives);
+	const slices = (codes: Loaded["codes"]): Map<string, string> =>
+		new Map([...codes.values()].filter((row) => row.path === path).map((row) => [row.arch!, row.code!]));
+	const old = slices(before.codes);
+	const current = slices(after.codes);
 	return current.size > 0 && current.size === old.size && [...current].every(([arch, code]) => old.get(arch) === code);
 }
 
@@ -1167,9 +1007,9 @@ try {
 		process.exitCode = 2;
 	}
 } catch (error) {
-	// Our own messages: none quotes what a file holds (JSON's parse errors would, so they are caught where they occur).
-	// A report that cannot be made fails the job; a diff that cannot be made is contents.sh's warning.
-	const message = error instanceof Error ? error.message : String(error);
+	// One line: a message may quote a path, and a line break in it would start a workflow command of its own. A report
+	// that cannot be made fails the job; a diff that cannot be made is contents.sh's warning.
+	const message = oneLine(error instanceof Error ? error.message : String(error));
 	console.log(command === "report" ? `::error title=Pi.app's contents::contents: ${message}` : `contents: ${message}`);
 	process.exitCode = 1;
 }

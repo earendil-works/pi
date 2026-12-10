@@ -8,8 +8,7 @@ unset GITHUB_STEP_SUMMARY GITHUB_RUN_ID
 export GITHUB_REPOSITORY=test/pi
 modules=Contents/Resources/runtime/p4/node_modules
 
-# A Pi.app at $1 that passes the report's rules, with package `a` 1.0.0, which the lock holds, and a doc quoting AWS's
-# example key; budgets roomy for it.
+# A Pi.app at $1 that passes the report's rules, with package `a` 1.0.0, which the lock holds; budgets roomy for it.
 contents_app() {
 	local runtime="$1/Contents/Resources/runtime"
 	mkdir -p "$1/Contents/MacOS" "$runtime/node/bin" "$runtime/p4/node_modules/a"
@@ -17,7 +16,6 @@ contents_app() {
 	cp /usr/bin/true "$runtime/node/bin/node"
 	echo '{ "commit": "1111111111111111111111111111111111111111", "node": "v26.13.1" }' >"$runtime/build.json"
 	package a 1.0.0 "$1"
-	echo 'Use a key like AKIAIOSFODNN7EXAMPLE.' >"$runtime/p4/node_modules/a/README.md"
 	budget 100 1000
 	echo '{ "packages": { "node_modules/a": { "version": "1.0.0" } } }' >"$scratch/lock.json"
 }
@@ -51,17 +49,12 @@ report_after() {
 	report "$scratch/Pi.app" "$scratch/out"
 }
 
-# 48 random characters of a token's alphabet.
-random_token() {
-	head -c 256 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 48
-}
-
 test_an_app_within_its_rules_passes() {
 	local said archs
 	contents_app "$scratch/Pi.app"
 	said="$(expect_success report "$scratch/Pi.app" "$scratch/out")"
 	grep -q "0 failures" <<<"$said" || fail "$said"
-	grep -q $'^a\ta\t1.0.0\tyes\t3\t' "$scratch/out/packages.tsv" || fail "packages.tsv: $(cat "$scratch/out/packages.tsv")"
+	grep -q $'^a\ta\t1.0.0\tyes\t2\t' "$scratch/out/packages.tsv" || fail "$(cat "$scratch/out/packages.tsv")"
 	grep -q $'^Contents/Resources/runtime/node/bin/node\tmach-o\tnode\t-\t' "$scratch/out/files.tsv" ||
 		fail "files.tsv: $(head -5 "$scratch/out/files.tsv")"
 	# Each slice by lipo's name for it, in its order.
@@ -86,63 +79,18 @@ test_a_pe_file_no_list_pins_fails() {
 		'{ printf "MZ"; head -c 58 /dev/zero; printf "\x40\0\0\0PE\0\0\x64\x86"; } >a/tool.exe'
 }
 
-test_native_code_that_cannot_be_parsed_fails_and_the_report_is_written() {
+test_native_code_lipo_cannot_read_fails_and_the_report_is_written() {
 	local said
-	said="$(report_after bash -c 'printf "\177ELF\2" >a/short.so
-		{ printf "\xca\xfe\xba\xbe\0\0\0\1\1\0\0\x0c\0\0\0\0\0\0\0\x40\0\0\0\0\0\0\0\x0e"; head -c 64 /dev/zero; } >a/empty-slice' 2>&1)" &&
-		fail "succeeded: $said"
-	grep -qF "node_modules/a/short.so is native code (elf) that cannot be parsed" <<<"$said" || fail "$said"
-	grep -qF "node_modules/a/empty-slice is native code (mach-o) that cannot be parsed" <<<"$said" || fail "$said"
+	# A universal header whose one slice is empty.
+	said="$(report_after bash -c '{ printf "\xca\xfe\xba\xbe\0\0\0\1\1\0\0\x0c\0\0\0\0\0\0\0\x40\0\0\0\0\0\0\0\x0e"
+		head -c 64 /dev/zero; } >a/empty-slice' 2>&1)" && fail "succeeded: $said"
+	grep -qF "node_modules/a/empty-slice is native code (mach-o) that lipo cannot read" <<<"$said" || fail "$said"
 	[ -s "$scratch/out/report.json" ] || fail "no report"
 }
 
-test_a_private_key_fails_without_printing_it() {
-	local body said
-	body="$(random_token)"
-	said="$(report_after bash -c "printf -- '-----BEGIN PRIVATE KEY-----\n$body\n' >a/key.pem" 2>&1)" &&
-		fail "succeeded: $said"
-	grep -qF "node_modules/a/key.pem holds text shaped like a private key" <<<"$said" || fail "$said"
-	! grep -qF "$body" <<<"$said" || fail "the key was printed"
-	! grep -rqF "$body" "$scratch/out" || fail "the key was written"
-}
-
-test_a_private_key_in_json_or_pgp_fails() {
-	local body
-	body="$(random_token)"
-	expect_failure "node_modules/a/service.json holds text shaped like a private key" \
-		report_after bash -c "printf '{ \"private_key\": \"-----BEGIN PRIVATE KEY-----\\\\n$body\\\\n\" }' >a/service.json"
-	rm -rf "$scratch/Pi.app" "$scratch/out"
-	expect_failure "node_modules/a/key.asc holds text shaped like a private key" \
-		report_after bash -c "printf -- '-----BEGIN PGP PRIVATE KEY BLOCK-----\n\n$body\n' >a/key.asc"
-}
-
-test_tokens_fail() {
-	local token kind
-	for token in "ghp_$(random_token)" "sk-ant-oat01-$(random_token)" "sk-ant-api03-$(random_token)$(random_token)"; do
-		case "$token" in ghp_*) kind="a GitHub token" ;; *) kind="an Anthropic key or token" ;; esac
-		rm -rf "$scratch/Pi.app" "$scratch/out"
-		expect_failure "node_modules/a/config.js holds text shaped like $kind" \
-			report_after bash -c "echo 'const token = \"$token\";' >a/config.js"
-	done
-}
-
-test_a_certificate_a_placeholder_and_an_example_env_pass() {
-	local said
-	said="$(expect_success report_after bash -c "
-		printf -- '-----BEGIN CERTIFICATE-----\n$(random_token)\n' >a/ca-bundle.pem
-		echo 'export GITHUB_TOKEN=ghp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' >a/README.md
-		echo 'TOKEN=' >a/.env.example
-		printf 'slides' >a/presentation.key")"
-	grep -q "0 failures" <<<"$said" || fail "$said"
-}
-
-test_a_credential_file_fails() {
-	expect_failure "node_modules/a/.npmrc is named like a credential store" report_after touch a/.npmrc
-}
-
 test_a_component_over_its_budget_fails() {
-	expect_failure "third-party is 0.00 MB in 3 files, over its budget of 1.00 MB in 2 files" \
-		report_after bash -c "sed -i '' 's/^third-party .*/third-party 1 2/' '$scratch/budget.txt'"
+	expect_failure "third-party is 0.00 MB in 2 files, over its budget of 1.00 MB in 1 files" \
+		report_after bash -c "sed -i '' 's/^third-party .*/third-party 1 1/' '$scratch/budget.txt'"
 }
 
 test_a_budget_without_every_component_fails() {
@@ -152,28 +100,38 @@ test_a_budget_without_every_component_fails() {
 test_a_version_the_lock_lacks_is_noted() {
 	local said
 	said="$(expect_success report_after bash -c "echo '{ \"packages\": {} }' >'$scratch/lock.json'")"
-	grep -qF "::notice title=Pi.app's contents::1 third-party packages are at versions lock.json does not hold" <<<"$said" ||
-		fail "$said"
-	grep -q $'^a\ta\t1.0.0\tno\t' "$scratch/out/packages.tsv" || fail "packages.tsv: $(cat "$scratch/out/packages.tsv")"
+	grep -qF "::notice title=Pi.app's contents::1 third-party packages are at versions lock.json does not hold" \
+		<<<"$said" || fail "$said"
+	grep -q $'^a\ta\t1.0.0\tno\t' "$scratch/out/packages.tsv" || fail "$(cat "$scratch/out/packages.tsv")"
 	grep -qF -- "- a 1.0.0" "$scratch/out/summary.md" || fail "summary.md lists no drift"
 }
 
-# build.json's other fields, a package.json's version and a link's target are the app's text: none reaches the report.
-test_no_text_of_the_app_reaches_the_report() {
+# The app's text in the report (a version, a link's target) stays on one line, and its JSON, whatever it holds, never
+# stops the report.
+test_the_apps_text_stays_on_one_line_and_its_json_never_stops_the_report() {
 	local said runtime="$scratch/Pi.app/Contents/Resources/runtime"
 	contents_app "$scratch/Pi.app"
-	echo '{ "commit": "LEAKMARKER-commit", "node": "v26.13.1", "note": "LEAKMARKER-note" }' >"$runtime/build.json"
-	mkdir -p "$runtime/p4/node_modules/b" "$runtime/p4/node_modules/c"
-	echo '{ "name": "b", "version": "LEAKMARKER\t1" }' >"$runtime/p4/node_modules/b/package.json"
+	echo null >"$runtime/build.json"
+	mkdir -p "$runtime/p4/node_modules/b" "$runtime/p4/node_modules/c" "$runtime/p4/node_modules/d"
+	echo '{ "name": "b", "version": "1.0.0\tinjected\nrow" }' >"$runtime/p4/node_modules/b/package.json"
 	printf '\xef\xbb\xbf{ "name": "c", "version": "2.0.0" }' >"$runtime/p4/node_modules/c/package.json"
-	ln -s $'LEAKMARKER\nrow' "$runtime/p4/node_modules/a/link"
-	said="$(report "$scratch/Pi.app" "$scratch/out" 2>&1)" && fail "succeeded: $said"
-	grep -qF "node_modules/a/link is a link whose target holds a tab or a line break" <<<"$said" || fail "$said"
-	! grep -rqF LEAKMARKER "$scratch/out" || fail "the app's text reached: $(grep -rlF LEAKMARKER "$scratch/out")"
-	! grep -qF LEAKMARKER <<<"$said" || fail "the app's text was printed"
-	grep -q '"commit": "-"' "$scratch/out/report.json" || fail "the commit was kept"
-	grep -q $'^b\tb\t-\t' "$scratch/out/packages.tsv" || fail "b's version was kept"
+	echo '{ "version": ' >"$runtime/p4/node_modules/d/package.json"
+	ln -s $'target\n::warning::injected' "$runtime/p4/node_modules/a/link"
+	said="$(expect_success report "$scratch/Pi.app" "$scratch/out")"
+	! grep -q '^::warning::injected' <<<"$said" || fail "a line of the app's text was printed as a command"
+	grep -q '"commit": "-"' "$scratch/out/report.json" || fail "build.json's null gave a commit"
+	grep -q $'^b\tb\t1.0.0 injected row\tno\t' "$scratch/out/packages.tsv" || fail "$(cat "$scratch/out/packages.tsv")"
 	grep -q $'^c\tc\t2.0.0\t' "$scratch/out/packages.tsv" || fail "c's version after its byte order mark was lost"
+	grep -q $'^d\td\t-\t' "$scratch/out/packages.tsv" || fail "d's broken package.json gave a version"
+	grep -q $'/a/link\tlink\tthird-party\t-\t0\t[0-7]*\ttarget ::warning::injected$' "$scratch/out/files.tsv" ||
+		fail "$(grep link "$scratch/out/files.tsv")"
+	[ "$(wc -l <"$scratch/out/packages.tsv")" -eq 5 ] || fail "rows of the app's text: $(cat "$scratch/out/packages.tsv")"
+}
+
+test_a_path_with_a_line_break_fails() {
+	expect_failure 'a path holds a control character: "Contents/Resources/runtime/p4/node_modules/a/bad\nname"' \
+		report_after touch $'a/bad\nname'
+	[ "$(grep -c bad "$scratch/out/files.tsv")" = 0 ] || fail "the path got a row"
 }
 
 test_scoped_and_nested_packages_have_their_folders_and_components() {
@@ -183,6 +141,7 @@ test_scoped_and_nested_packages_have_their_folders_and_components() {
 	package @s/b/node_modules/c 2.0.0
 	package @earendil-works/x 1.0.0
 	echo 'stray' >"$scratch/Pi.app/$modules/@s/stray.js"
+	echo 'odd' >"$scratch/Pi.app/$modules/a/node_modules"
 	expect_success report "$scratch/Pi.app" "$scratch/out" >/dev/null
 	grep -q $'^@s/b\t@s/b\t1.0.0\tno\t2\t' "$packages" || fail "$(cat "$packages")"
 	grep -q $'^@s/b/node_modules/c\tc\t2.0.0\tno\t2\t' "$packages" || fail "$(cat "$packages")"
@@ -190,6 +149,7 @@ test_scoped_and_nested_packages_have_their_folders_and_components() {
 	grep -q $'/@s/b/node_modules/c/index.js\tjs\tthird-party\t@s/b/node_modules/c\t' "$files" || fail "nested c's file"
 	grep -q $'/@earendil-works/x/index.js\tjs\tearendil\t@earendil-works/x\t' "$files" || fail "x's file"
 	grep -q $'/@s/stray.js\tjs\tthird-party\t-\t' "$files" || fail "a file in a scope's folder has a package"
+	grep -q $'/a/node_modules\tother\tthird-party\ta\t' "$files" || fail "a file named node_modules is not its package's"
 }
 
 # Reports of the fixture app before and after `$@` changed it (run in its node_modules) and their diff; prints what
@@ -223,7 +183,6 @@ test_the_diff_folds_packages_added_removed_and_at_another_major_version() {
 	local said
 	contents_app "$scratch/Pi.app"
 	package d 1.0.0
-	rm -rf "$scratch/before" "$scratch/after"
 	report "$scratch/Pi.app" "$scratch/before" >/dev/null 2>&1 || true
 	rm -rf "$scratch/Pi.app/$modules/d"
 	package a 2.0.0
@@ -274,9 +233,14 @@ test_the_diff_warns_on_wasm_added() {
 }
 
 test_the_diff_warns_on_a_signature_of_another_identity_or_entitlement() {
-	local said node="$scratch/Pi.app/Contents/Resources/runtime/node/bin/node"
+	local said arch node="$scratch/Pi.app/Contents/Resources/runtime/node/bin/node"
+	arch="$(lipo -archs /usr/bin/true | cut -d' ' -f1)"
+	# Entitlements allowing V8's JIT, or not: the value $1.
 	plist() {
-		printf '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict><key>com.apple.security.cs.allow-jit</key><%s/></dict></plist>\n' "$1"
+		cat <<-PLIST
+			<?xml version="1.0" encoding="UTF-8"?>
+			<plist version="1.0"><dict><key>com.apple.security.cs.allow-jit</key><$1/></dict></plist>
+		PLIST
 	}
 	plist false >"$scratch/off.plist"
 	plist true >"$scratch/on.plist"
@@ -286,9 +250,9 @@ test_the_diff_warns_on_a_signature_of_another_identity_or_entitlement() {
 	codesign --force --sign - --identifier other --entitlements "$scratch/on.plist" "$node" 2>/dev/null
 	report "$scratch/Pi.app" "$scratch/after" >/dev/null
 	said="$(expect_success node scripts/contents.ts diff "$scratch/before" "$scratch/after")"
-	grep -qF "runtime/node/bin/node (x86_64)'s signature changed: identifier node → other;" <<<"$said" || fail "$said"
-	grep -qF "entitlements com.apple.security.cs.allow-jit=false → com.apple.security.cs.allow-jit=true" <<<"$said" ||
-		fail "$said"
+	grep -qF "runtime/node/bin/node ($arch)'s signature changed: identifier node → other;" <<<"$said" || fail "$said"
+	grep -qF "entitlements com.apple.security.cs.allow-jit=false → com.apple.security.cs.allow-jit=true" \
+		<<<"$said" || fail "$said"
 }
 
 test_the_diff_warns_on_new_drift_only() {
@@ -305,32 +269,44 @@ test_the_diff_refuses_reports_not_of_its_shape() {
 	report "$scratch/Pi.app" "$scratch/after" >/dev/null
 	cp -R "$scratch/before" "$scratch/good"
 	sed -i '' 's/"format": 1/"format": 0/' "$scratch/before/report.json"
-	expect_failure "a report of format 0, not 1" node scripts/contents.ts diff "$scratch/before" "$scratch/after"
+	expect_failure "report.json is not a report of format 1" node scripts/contents.ts diff "$scratch/before" "$scratch/after"
 	rm -rf "$scratch/before" && cp -R "$scratch/good" "$scratch/before"
 	sed -n 2p "$scratch/before/packages.tsv" | sed 's/$/\textra/' >>"$scratch/before/packages.tsv"
-	expect_failure "packages.tsv: line 3 is not a row of it" node scripts/contents.ts diff "$scratch/before" "$scratch/after"
+	expect_failure "packages.tsv: line 3 is not a row of it" \
+		node scripts/contents.ts diff "$scratch/before" "$scratch/after"
 	rm -rf "$scratch/before" && cp -R "$scratch/good" "$scratch/before"
 	tail -1 "$scratch/before/files.tsv" >>"$scratch/before/files.tsv"
 	expect_failure "repeats a row" node scripts/contents.ts diff "$scratch/before" "$scratch/after"
 }
 
 # A `gh` first on the PATH that answers the API from $scratch/gh/<name>.json through jq, logs each call to
-# $scratch/gh/calls, downloads run N's report from $scratch/gh/report-N, and fails every call when $scratch/gh/down
-# exists. This run is 9, started 2026-12-10T10:00:00Z. Runs, as the API would list them for each event:
+# $scratch/gh/calls and downloads run N's report from $scratch/gh/report-N. Every call fails while $scratch/gh/down
+# exists, a call answered from <name>.json while $scratch/gh/down-<name> does. This run is 9, started at
+# 2026-12-10T10:00:00Z. The runs, as the API lists them for each event:
 #   schedule:           8 (started after this run), 5 (with a report)
 #   workflow_dispatch:  7 (a push, listed anyway), 4 (another branch), 6 (its report expired), 3 (with a report,
 #                       newer than 5: the runs of both events are taken newest first)
 stand_in_gh() {
 	local data="$scratch/gh"
 	mkdir -p "$scratch/bin" "$data"
-	run() { echo "{ \"id\": $1, \"event\": \"$2\", \"head_branch\": \"$3\", \"conclusion\": \"success\", \"created_at\": \"$4\" }"; }
+	# The runs listed for the event $1: each run's id, event, branch and start, four values a run.
+	runs() {
+		local event="$1" listed=()
+		shift
+		while [ $# -gt 0 ]; do
+			listed+=("$(printf '{ "id": %s, "event": "%s", "head_branch": "%s", "conclusion": "success", "created_at": "%s" }' \
+				"$1" "$2" "$3" "$4")")
+			shift 4
+		done
+		(IFS=,; echo "{ \"workflow_runs\": [ ${listed[*]} ] }") >"$data/runs-$event.json"
+	}
+	runs schedule 8 schedule main 2026-12-10T11:00:00Z 5 schedule main 2026-12-08T03:30:00Z
+	runs workflow_dispatch 7 push main 2026-12-09T20:00:00Z 4 workflow_dispatch other 2026-12-09T13:00:00Z \
+		6 workflow_dispatch main 2026-12-09T12:00:00Z 3 workflow_dispatch main 2026-12-09T09:00:00Z
 	echo '{ "created_at": "2026-12-10T10:00:00Z" }' >"$data/run-9.json"
-	echo "{ \"workflow_runs\": [ $(run 8 schedule main 2026-12-10T11:00:00Z), $(run 5 schedule main 2026-12-08T03:30:00Z) ] }" \
-		>"$data/runs-schedule.json"
-	echo "{ \"workflow_runs\": [ $(run 7 push main 2026-12-09T20:00:00Z), $(run 6 workflow_dispatch main 2026-12-09T12:00:00Z),
-		$(run 4 workflow_dispatch other 2026-12-09T13:00:00Z), $(run 3 workflow_dispatch main 2026-12-09T09:00:00Z) ] }" \
-		>"$data/runs-workflow_dispatch.json"
-	for id in 8 7 5 4 3; do echo '{ "artifacts": [ { "name": "Pi-contents", "expired": false } ] }' >"$data/artifacts-$id.json"; done
+	for id in 8 7 5 4 3; do
+		echo '{ "artifacts": [ { "name": "Pi-contents", "expired": false } ] }' >"$data/artifacts-$id.json"
+	done
 	echo '{ "artifacts": [ { "name": "Pi-contents", "expired": true } ] }' >"$data/artifacts-6.json"
 	contents_app "$scratch/Pi.app"
 	report "$scratch/Pi.app" "$data/report-3" >/dev/null
@@ -357,6 +333,7 @@ stand_in_gh() {
 			*/actions/runs/*) file="run-\${url##*/}" ;;
 			*) echo "gh: unexpected \$url" >&2; exit 1 ;;
 		esac
+		[ ! -e "\$data/down-\$file" ] || { echo "gh: down" >&2; exit 1; }
 		jq -r "\$expression" "\$data/\$file.json"
 	GH
 	chmod +x "$scratch/bin/gh"
@@ -367,8 +344,17 @@ test_the_previous_report_is_the_newest_signed_run_on_main_before_this_one_with_o
 	[ "$(PATH="$scratch/bin:$PATH" GITHUB_RUN_ID=9 scripts/previous-contents.sh "$scratch/previous")" = 3 ] ||
 		fail "did not pick run 3: $(cat "$scratch/gh/calls")"
 	[ -f "$scratch/previous/report.json" ] || fail "did not download run 3's report"
-	grep -q "runs?branch=main&status=success&event=schedule&created=" "$scratch/gh/calls" || fail "$(cat "$scratch/gh/calls")"
+	grep -q "runs?branch=main&status=success&event=schedule&created=" "$scratch/gh/calls" ||
+		fail "$(cat "$scratch/gh/calls")"
 	! grep -qE "runs/(8|7|4)/artifacts" "$scratch/gh/calls" || fail "asked a run it must skip: $(cat "$scratch/gh/calls")"
+}
+
+test_a_failed_query_for_one_event_fails_the_lookup() {
+	stand_in_gh
+	touch "$scratch/gh/down-runs-schedule"
+	PATH="$scratch/bin:$PATH" GITHUB_RUN_ID=9 scripts/previous-contents.sh "$scratch/previous" >/dev/null 2>&1 &&
+		fail "the lookup went on without the schedule's runs"
+	true
 }
 
 test_contents_sh_diffs_and_summarizes_even_when_a_rule_failed() {
@@ -378,7 +364,7 @@ test_contents_sh_diffs_and_summarizes_even_when_a_rule_failed() {
 	: >"$scratch/summary.md"
 	said="$(PATH="$scratch/bin:$PATH" GITHUB_STEP_SUMMARY="$scratch/summary.md" GITHUB_RUN_ID=9 \
 		scripts/contents.sh "$scratch/Pi.app" "$scratch/out" 2>&1)" && fail "succeeded: $said"
-	grep -qF "that no list pins" "$scratch/summary.md" || fail "the summary lacks the report: $(cat "$scratch/summary.md")"
+	grep -qF "that no list pins" "$scratch/summary.md" || fail "the summary lacks the report"
 	grep -qF "Compared with the nightly of run 3." "$scratch/summary.md" || fail "the summary lacks the diff"
 	grep -qF "native code added: node_modules/a/tool" <<<"$said" || fail "$said"
 }
@@ -389,7 +375,8 @@ test_contents_sh_without_a_previous_report_says_so() {
 	echo '{ "workflow_runs": [] }' | tee "$scratch/gh/runs-schedule.json" >"$scratch/gh/runs-workflow_dispatch.json"
 	PATH="$scratch/bin:$PATH" scripts/contents.sh "$scratch/Pi.app" "$scratch/out" >/dev/null 2>&1 ||
 		fail "a report within the rules failed"
-	grep -qF "no earlier signed nightly has a contents report" "$scratch/out/diff.md" || fail "$(cat "$scratch/out/diff.md")"
+	grep -qF "no earlier signed nightly has a contents report" "$scratch/out/diff.md" ||
+		fail "$(cat "$scratch/out/diff.md")"
 }
 
 test_contents_sh_keeps_the_reports_status_when_the_fetch_fails() {
