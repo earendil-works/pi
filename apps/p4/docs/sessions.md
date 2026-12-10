@@ -93,7 +93,8 @@ two changes at once the last wins; `model` takes what a model mention (`pi.provi
 
 ### Subagents on A
 
-A subagent is a row of A's: its choices row (`pi.sessions.settings`: `name`, unique per session, `forkedAt`, `reply`,
+A subagent is a row of A's: its choices row (`pi.sessions.settings`: `name`, unique among the session's subagents not
+archived (`addAgent` and a restore through `archiveAgent` refuse a name one of those holds), `forkedAt`, `reply`,
 `tools`, beside model and location: the session's registry, which the worker follows in `SessionSettings` and the
 reporter follows) written by `addAgent` (agents only) at the spawn, and its conversations row (`archived`, written by
 `archiveAgent` alone, which A's `conversations` and `archivedConversations` split by and the worker follows through

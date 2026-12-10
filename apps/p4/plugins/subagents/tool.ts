@@ -6,23 +6,32 @@
 // background anchor task of the conversation that spawned it.
 //
 // Spawn, in order: in one Durable commit the anchor, the conversation it owns (made, or forked before the caller's
-// current turn), idle, and the anchor's reporter carrying the task (`tasks.ts`), which waits; then its row on A with its
-// first choices (one write, the checks of each choice's own method; a refusal aborts the anchor, its reporter with it);
-// once the worker applied them, the task is submitted (the call, and its reporter: one request, admitted once). A crash
-// before A's row leaves an idle conversation and its anchor with no row: the worker ends such anchors when it opens
-// (`worker.ts`, `orphans`); after it, the reporter submits the task when the harness opens again.
+// current turn), idle, and (unless the call waits) the anchor's reporter carrying the task (`tasks.ts`), which waits;
+// then its row on A with its first choices (one write, the checks of each choice's own method; a refusal aborts the
+// anchor, its reporter with it); once the worker applied them, the task is submitted (the call, and its reporter: one
+// request, admitted once). A crash before A's row leaves an idle conversation and its anchor with no row: the worker
+// ends such anchors when it opens (`worker.ts`, `orphans`); after it, the reporter submits the task when the harness
+// opens again.
+//
+// A message sent without `wait` (a spawn's task, a send) is carried by a reporter that reports its answer to the main
+// agent. A script's call with `wait` (spawn or send) has none: it waits for its own message's settlement and resolves
+// with `{ text }`, `{ result }` (with `schema`, after one more ask when the run ended without `reply`) or `{ error }`,
+// marking the answer delivered so the main agent hears nothing of it; `once` on a spawn waits the same and archives the
+// subagent once it answered, which frees its name (names are unique among the subagents not archived).
 
 import {
+	arr,
 	bool,
 	type Context,
 	type ConversationKey,
 	conversationId,
 	conversationKey,
+	described,
 	forbidden,
 	type InputAuthor,
-	inputDraft,
 	invalid,
 	type JsonValue,
+	lit,
 	ModelChoice,
 	map,
 	nul,
@@ -53,7 +62,6 @@ import {
 	PlaceInput,
 	placeOf,
 	type SessionObjects,
-	type TaskId,
 	type ToolExecutionApi,
 	type Tx,
 	topLevel,
@@ -62,54 +70,127 @@ import { MAIN_NAME, REPLY_TOOL, SUBAGENT_TOOL } from "./names.ts";
 import { answeredAt, ended, type Outcome, outcomeOf } from "./outcome.ts";
 import {
 	Anchor,
-	AWAITED,
-	Awaited,
+	markDelivered,
 	messageDraft,
 	QUIET,
 	Quiet,
 	type ReporterInput,
 	type reporter,
 	runReporters,
-	SentDoc,
 	type SubagentSources,
 } from "./tasks.ts";
 
-/** The tool's arguments: the action and the fields it takes. */
+/** The tool's arguments: the action and the fields it takes, each described as the model reads it. */
 const Args = obj({
 	action: oneOf("spawn", "send", "answer", "configure", "stop", "list"),
-	name: opt(str({ min: 1, max: 200 })),
-	task: opt(str({ min: 1 })),
-	context: opt(oneOf("fresh", "fork")),
-	model: opt(union([ModelChoice, nul()])),
-	location: opt(PlaceInput),
-	tools: opt(union([ToolsAllowlist, nul()])),
-	once: opt(bool()),
-	schema: opt(map(unknown())),
-	to: opt(str({ min: 1, max: 200 })),
-	message: opt(str({ min: 1 })),
-	wait: opt(bool()),
-	archive: opt(bool()),
-	archived: opt(bool()),
+	name: opt(described(str({ min: 1, max: 200 }), "The subagent's name (spawn, answer, configure, stop)")),
+	task: opt(described(str({ min: 1 }), "spawn: its first message, everything it needs to know")),
+	context: opt(
+		described(
+			oneOf("fresh", "fork"),
+			"spawn: fresh (default) starts with the task alone; fork starts from your conversation as it was before this " +
+				"turn (it knows what you discussed, and still works in your folder unless location says otherwise)",
+		),
+	),
+	model: opt(described(union([ModelChoice, nul()]), "spawn, configure: its model; left out or null: yours")),
+	location: opt(
+		described(
+			PlaceInput,
+			"spawn, configure: where it works, a full folder path and a machine by id or name (machine left out: yours); " +
+				"left out or null: your folder on your machine",
+		),
+	),
+	tools: opt(
+		described(
+			union([ToolsAllowlist, nul()]),
+			"spawn, configure: an allowlist from list's tools: direct tools, codemode, and whole code-mode namespaces (a " +
+				"namespace gives all its tools, writing ones too, and brings codemode; single tools inside a namespace can't " +
+				"be named). Left out or null: all of yours; []: only subagent: it can talk, not act",
+		),
+	),
+	wait: opt(
+		described(
+			bool(),
+			"spawn, send, scripts only: the call resolves with its answer, { text } (a spawn with a schema: { result }) " +
+				"or { error }; nothing is reported to you",
+		),
+	),
+	once: opt(described(bool(), "spawn, scripts only: wait, then archive it once it answered")),
+	schema: opt(
+		described(
+			map(unknown()),
+			"spawn, with wait or once: a JSON Schema of an object; it answers through its reply tool and you get { result }",
+		),
+	),
+	to: opt(described(str({ min: 1, max: 200 }), "send: a subagent's name, or main")),
+	message: opt(described(str({ min: 1 }), "send: the message")),
+	archive: opt(described(bool(), "stop: also archive it (a send restores it)")),
+	archived: opt(described(bool(), "list: include archived subagents")),
 });
 
 /** The tool's arguments (see `Args`). */
 type Args = Static<typeof Args>;
 
-/** The description the model reads (the others' lessons: when to spawn, end the turn, never poll). */
-const DESCRIPTION =
-	"Subagents: other agents of this session working beside you, each in a conversation of its own. Don't spawn " +
-	"subagents unless the person asks or the work clearly splits; give parallel ones disjoint files. After spawning or " +
-	"sending, end your turn: answers arrive as messages and start your next turn. Never poll; `answer` with `wait` is " +
-	"for scripts (a direct call with wait is refused). A direct spawn makes a kept subagent you can message again; " +
-	"`once` and `schema` are for scripts (fan-out, structured results; a direct call with them is refused). Actions: " +
-	"spawn {name, task, context: fresh|fork (fork: it starts from your context before this turn), " +
-	"model, location {folder, machine: an id or a name, left out: yours}, tools (an allowlist from `list`'s tools: " +
-	"direct tools, codemode, code-mode namespaces (a namespace brings codemode); left out: all of yours; subagent is " +
-	"always kept, so [] is subagent alone; the answer says exactly what it got), once (scripts: a one-shot, archived once answered; with schema, a JSON Schema of an object, it answers " +
-	"through its `reply` tool and `answer` gives `result`)}; send {to: a subagent's name or main, message} (it reaches a busy receiver at its next step); " +
-	"answer {name, wait}: its latest answer {state: working|idle|failed|stopped, text, result}; configure {name, model, " +
-	"location, tools} (null: inherit again); stop {name, archive}; list {archived}: the subagents, and for the main " +
-	"agent the tools it may give. A subagent may send, answer and list.";
+/** The description the model reads (two evaluation rounds' text: when to spawn, end the turn, never poll, scripts). */
+const DESCRIPTION = [
+	"Subagents: other agents of this session, each in a conversation of its own beside you. Spawn them only when the " +
+		"person asks or the work clearly splits. A subagent starts working at once, in your folder on your machine unless " +
+		"`location` says otherwise; parallel subagents in one folder can edit the same files.",
+	"Called directly, this tool gives you kept subagents. Their answers come to you as messages, also in the middle of " +
+		"your turn: keep working, and when you have nothing left, end your turn (answer without a tool call). Never poll " +
+		"with answer or list.\n" +
+		'  {"action":"spawn","name":"docs","task":"Document the new CLI flags in README.md.","tools":["read","edit"]}\n' +
+		'  {"action":"send","to":"docs","message":"Also add an example for --watch."}',
+	"In a codemode script, when its next step needs the answer (to fan work out with Promise.all, wait on a kept " +
+		"subagent, merge the answers before it returns): `wait: true` on spawn or send makes the call resolve " +
+		"with it, `{ text }` (`{ result }` with a schema, `{ error }` if it failed), and nothing is reported to you; the " +
+		"subagent stays for more. The script, and you with it, waits until then: to hand a kept subagent work and carry " +
+		"on, send directly instead. `once: true` on spawn waits the same and archives it once it answered: for fan-out. " +
+		"`schema` (a JSON Schema of an object, on spawn with wait or once) makes it answer through its `reply` tool. " +
+		"wait, once " +
+		"and schema are refused in a direct call.\n" +
+		'  const r = await tools.subagent({ action: "send", to: "critic", message: "Does this plan hold?\\n" + plan, wait: true }); // r.text\n' +
+		'  const all = await Promise.all(["src", "test"].map((dir) => tools.subagent({ action: "spawn", name: "dead-" + dir, task: `List dead code in $' +
+		'{dir}/.`, tools: ["read"], once: true, schema: { type: "object", properties: { items: { type: "array", items: { type: "string" } } }, required: ["items"] } })));\n' +
+		"  return all.map((a) => a.result?.items ?? a.error);",
+	"Actions (spawn, configure and stop are the main agent's; a subagent may send, answer and list):\n" +
+		"- spawn {name, task, context, model, location, tools, wait | once, schema}: answers its name and exactly the " +
+		"tools it got. Names are unique among the session's subagents that aren't archived; a one-shot frees its name " +
+		"once it answered.\n" +
+		"- send {to, message, wait}: reaches the receiver at its next step, also mid-turn; restores an archived " +
+		"subagent.\n" +
+		"- answer {name}: its latest answer now, never waiting: {state: working|idle|failed|stopped, text, result}.\n" +
+		"- configure {name, model, location, tools}: null goes back to yours.\n" +
+		"- stop {name, archive}: stops its work; archive also puts it away.\n" +
+		"- list {archived}: the subagents, and for the main agent the tools it may give.",
+].join("\n\n");
+
+/** A run's state as `answer` and `list` say it. */
+const State = oneOf("working", "idle", "failed", "stopped");
+
+/** What each action answers (scripts read it typed): a waited answer first, then spawn, send, answer, configure, stop, list. */
+const Output = union([
+	obj({ text: opt(str()), result: opt(unknown()), error: opt(str()) }),
+	obj({ name: str(), conversation: str(), tools: arr(str()), note: opt(str()) }),
+	obj({ sent: lit(true) }),
+	obj({ state: State, text: opt(str()), result: opt(unknown()) }),
+	obj({ configured: lit(true), tools: opt(arr(str())), note: str() }),
+	obj({ stopped: lit(true) }),
+	obj({
+		agents: arr(
+			obj({
+				name: str(),
+				conversation: str(),
+				state: State,
+				model: opt(unknown()),
+				location: opt(unknown()),
+				tools: arr(str()),
+				archived: bool(),
+			}),
+		),
+		tools: opt(arr(obj({ name: str(), about: str() }))),
+	}),
+]);
 
 /** The `subagent` tool for the session's `objects`, over `sources`, its reporters `Reporter`'s. */
 export function subagentTool(
@@ -122,7 +203,7 @@ export function subagentTool(
 		description: DESCRIPTION,
 		direct: true,
 		parameters: Args,
-		structuredOutputSchema: unknown(),
+		structuredOutputSchema: Output,
 		execute: async (args, api, context) => {
 			const call = { args, api, objects, sources, Reporter, context };
 			switch (args.action) {
@@ -163,7 +244,8 @@ async function settingsOf({ sources }: Call, context: Context): Promise<KnownSet
 
 /**
  * The registry of each conversations map the settings give: each subagent's conversation by its name (the entries with
- * a name), made once per map (a change of the choices makes a new map) and let go with it.
+ * a name; of a name an archived one shares with one not archived, the latter, which holds it), made once per map (a
+ * change of the choices makes a new map) and let go with it.
  */
 const registries = new WeakMap<KnownSettings["conversations"], ReadonlyMap<string, ConversationKey>>();
 
@@ -171,9 +253,12 @@ const registries = new WeakMap<KnownSettings["conversations"], ReadonlyMap<strin
 function registryOf({ conversations }: KnownSettings): ReadonlyMap<string, ConversationKey> {
 	let named = registries.get(conversations);
 	if (named === undefined) {
-		named = new Map(
-			[...conversations].flatMap(([key, own]) => (own.name === undefined ? [] : [[own.name, key] as const])),
-		);
+		const byName = new Map<string, ConversationKey>();
+		for (const [key, own] of conversations) {
+			if (own.name === undefined) continue;
+			if (own.archived !== true || !byName.has(own.name)) byName.set(own.name, key);
+		}
+		named = byName;
 		registries.set(conversations, named);
 	}
 	return named;
@@ -202,15 +287,17 @@ function missing(tick: string): never {
 	throw forbidden(`subagents: the session's agents may no longer ${tick} its subagents (ask a person)`);
 }
 
-/** Spawns a subagent (see the file's head); answers its name and conversation. */
+/**
+ * Spawns a subagent (see the file's head): answers its name, conversation and the tools it got; with `wait` or `once`
+ * (a script's), what its task came to.
+ */
 async function spawn(call: Call) {
 	const { args, api, sources, context } = call;
 	await mainOnly(call, "spawn");
-	const { name, task, model, location, tools, once, schema } = args;
+	const { name, task, model, location, tools, wait, once, schema } = args;
 	if (name === undefined || task === undefined) throw invalid("args", "subagents: spawn takes a `name` and a `task`");
-	if ((once === true || schema !== undefined) && !fromScript(api))
-		throw invalid("args", "subagents: once is for scripts; spawn a normal subagent");
-	if (schema !== undefined && once !== true) throw invalid("args", "subagents: `schema` is for a one-shot (`once`)");
+	const waits = waiting(call, wait === true || once === true);
+	if (schema !== undefined && !waits) throw invalid("args", "subagents: schema needs wait or once (from a script)");
 	if (schema !== undefined && schema.type !== "object")
 		throw invalid("args", 'subagents: `schema` is a JSON Schema of an object (`type: "object"`)');
 	// `main` names the main agent in a send: no subagent takes it.
@@ -218,7 +305,9 @@ async function spawn(call: Call) {
 		throw invalid("args", "subagents: main names the main agent; give the subagent another name");
 	if (model !== undefined && model !== null) available(api, model);
 	const settings = await settingsOf(call, context);
-	if (registryOf(settings).has(name)) throw invalid("args", `subagents: ${name} exists already: send to it`);
+	const holder = registryOf(settings).get(name);
+	if (holder !== undefined && settings.conversations.get(holder)?.archived !== true)
+		throw invalid("args", `subagents: ${name} exists already: send to it`);
 	const fork = args.context === "fork";
 	// Where it works, resolved as session__edit resolves it (its machine left out: the caller's).
 	const place =
@@ -236,6 +325,13 @@ async function spawn(call: Call) {
 						).location,
 					context,
 				);
+	const author: InputAuthor = {
+		kind: "conversation",
+		conversation: caller(api),
+		name: MAIN_NAME,
+		// Main as it writes (another top-level conversation spawns too).
+		...(caller(api) === settings.main ? { main: true as const } : {}),
+	};
 	const made = await api.commit(async (tx) => {
 		const at = fork ? await forkPoint(tx, api.conversationId) : undefined;
 		const anchor = await tx.createTask(Anchor, null, {
@@ -248,22 +344,10 @@ async function spawn(call: Call) {
 			at === undefined
 				? await tx.createConversation(ownership)
 				: await tx.forkConversation(api.conversationId, at, ownership);
-		const first: ReporterInput = {
-			to: child.id,
-			name,
-			text: task,
-			author: {
-				kind: "conversation",
-				conversation: caller(api),
-				name: MAIN_NAME,
-				// Main as it writes (another top-level conversation spawns too).
-				...(caller(api) === settings.main ? { main: true as const } : {}),
-			},
-			first: true,
-			...(once === true ? { once: { reply: schema !== undefined } } : {}),
-		};
-		const reporter = await tx.createTask(call.Reporter, first, ownership);
-		return { anchor, reporter, conversation: child.id, at, first };
+		// A waiting call carries its task itself: no reporter.
+		const first: ReporterInput = { to: child.id, name, text: task, author, first: true };
+		const reporter = waits ? undefined : await tx.createTask(call.Reporter, first, ownership);
+		return { anchor, reporter, conversation: child.id, at };
 	}, context);
 	const key = conversationKey(made.conversation);
 	try {
@@ -293,18 +377,77 @@ async function spawn(call: Call) {
 	// same request, is admitted once).
 	await until(sources.settings, (now) => now?.known === true && now.conversations.get(key)?.name === name, context);
 	await open(call).ready(context);
+	if (waits) {
+		const got = await waited(call, made.conversation, task, author, schema !== undefined);
+		if (once === true) await archiveAgent(call, key);
+		return got;
+	}
 	// Its model gone meanwhile: not sent here; its reporter finds it gone too and says so.
 	if (model === undefined || model === null || api.models.getModel(model.provider, model.model) !== undefined) {
 		const child = (await api.conversation(made.conversation, context))!;
-		await child.submit(messageDraft(made.reporter, task, made.first.author, 1), context);
+		await child.submit(messageDraft(task, author, `subagent:${made.reporter}`, made.reporter), context);
 	}
 	const uncached = fork && (model !== undefined || tools !== undefined);
 	return {
 		name,
 		conversation: key,
-		tools: granted(tools ?? null, await offered(api, context), schema !== undefined),
+		tools: granted(tools ?? null, await offered(api, context), false),
 		...(uncached ? { note: "Context not cached: a fork on another model or with fewer tools pays it in full." } : {}),
 	};
+}
+
+/** Whether a call `asks` to wait for the answer: a script's alone (a direct call with wait or once is refused). */
+function waiting({ api }: Call, asks: boolean): boolean {
+	if (asks && !fromScript(api))
+		throw invalid(
+			"args",
+			"subagents: wait, once and schema are for scripts; called directly, end your turn: the answer comes to you as a message",
+		);
+	return asks;
+}
+
+/** What a waiting call resolves with: the answer's text, a schema's `result`, or what ended the run. */
+type Waited = { readonly text: string } | { readonly result: JsonValue } | { readonly error: string };
+
+/** What a one-shot subagent is asked once when its run ended without `reply`. */
+const ASK_REPLY = "Call the reply tool with your result; your answer must be its arguments.";
+
+/**
+ * Submits `text` by `author` to subagent conversation `to` and waits for what it came to (`reply`: a schema's, asked once
+ * more when the run ended without its `reply` call); the answer is marked delivered, so no report repeats it. The
+ * call's own request ids: a rerun after a restart is admitted once.
+ */
+async function waited(
+	call: Call,
+	to: ConversationId,
+	text: string,
+	author: InputAuthor,
+	reply: boolean,
+): Promise<Waited> {
+	const { api, context } = call;
+	const target = (await api.conversation(to, context))!;
+	const settle = async (said: string, attempt: 1 | 2) => {
+		const submitted = await target.submit(messageDraft(said, author, `subagent:${api.taskId}:${attempt}`), context);
+		const settled = await submitted.wait(context);
+		return api.commit(async (tx) => {
+			if (settled.type === "input" && settled.status === "done") await markDelivered(tx, to, settled.answer);
+			return outcomeOf(tx, to, settled);
+		}, context);
+	};
+	let outcome = await settle(text, 1);
+	if (reply && outcome.state === "answered" && outcome.reply === undefined) outcome = await settle(ASK_REPLY, 2);
+	if (outcome.state !== "answered") return { error: outcome.text };
+	if (reply)
+		return outcome.reply === undefined ? { error: "It answered without calling reply." } : { result: outcome.reply };
+	return { text: outcome.text };
+}
+
+/** Archives subagent `key` as the session's agents (a one-shot once it answered: its name is free again). */
+async function archiveAgent(call: Call, key: ConversationKey): Promise<void> {
+	await chord(
+		(ctx) => agentWith(call, "archive").archiveAgent({ conversation: key, archived: true }, ctx),
+		call.context,
+	);
 }
 
 /**
@@ -353,13 +496,18 @@ async function startReporter(
 }
 
 /**
- * Sends a message: the main agent's to a subagent (restoring an archived one; its answer comes back as a report), a
- * subagent's to the main agent or a sibling (refused when the sibling is archived: only the main agent restores one).
+ * Sends a message: the main agent's to a subagent (restoring an archived one), a subagent's to the main agent or a
+ * sibling (refused when the sibling is archived: only the main agent restores one). Without `wait`, the main agent's
+ * message to a subagent is carried by a reporter (its answer comes back as a report); with `wait` (a script's), the call
+ * resolves with what it came to.
  */
 async function send(call: Call) {
 	const { args, api, context } = call;
 	const { to, message } = args;
 	if (to === undefined || message === undefined) throw invalid("args", "subagents: send takes `to` and a `message`");
+	if (args.schema !== undefined) throw invalid("args", "subagents: schema is for spawn");
+	const waits = waiting(call, args.wait === true);
+	if (waits && to === MAIN_NAME) throw invalid("args", "subagents: wait is for a subagent's answer, not main's");
 	const settings = await settingsOf(call, context);
 	const self = settings.conversations.get(caller(api))?.name;
 	if (self === undefined) {
@@ -376,30 +524,18 @@ async function send(call: Call) {
 			name: MAIN_NAME,
 			...(caller(api) === settings.main ? { main: true as const } : {}),
 		};
+		if (waits) return waited(call, conversationId(key), message, author, false);
 		await startReporter(call, conversationId(key), to, message, author);
 		return { sent: true };
 	}
 	const key = to === MAIN_NAME ? settings.main : agentNamed(settings, to);
 	if (to !== MAIN_NAME && settings.conversations.get(key)?.archived === true)
 		throw forbidden(`subagents: ${to} is archived; ask main`);
+	const author: InputAuthor = { kind: "conversation", conversation: caller(api), name: self };
+	if (waits) return waited(call, conversationId(key), message, author, false);
 	const target = await api.conversation(conversationId(key), context);
 	if (target === undefined) throw invalid("args", `subagents: no conversation ${key}`);
-	await target.submit(
-		{
-			...inputDraft({ kind: "conversation", conversation: caller(api), name: self }, message, []),
-			whenBusy: "steer" as const,
-			onAbort: "keep" as const,
-			requestId: `subagent:${api.taskId}`,
-		},
-		context,
-	);
-	// Admitted: a final answer of this run with the same words says so instead of repeating them (`tasks.ts`). A
-	// commit per reporter: one that writes reads nothing after.
-	if (to === MAIN_NAME)
-		for (const reporter of await api.commit((tx) => runReporters(tx, api.conversationId), context))
-			await api.commit(async (tx) => {
-				(await tx.doc(SentDoc, reporter)).text = message;
-			}, context);
+	await target.submit(messageDraft(message, author, `subagent:${api.taskId}`), context);
 	return { sent: true };
 }
 
@@ -412,52 +548,22 @@ type Answer = {
 
 /**
  * Whether the call is a code-mode script's (a nested call): its id is `<callId>/<key>` (Durable spec §7.3, nested
- * calls), a model's own has no `/`. Waiting on an answer and one-shots are a script's.
+ * calls), a model's own has no `/`. Waiting for an answer, one-shots and schemas are a script's.
  */
 function fromScript(api: Call["api"]): boolean {
 	return api.callId.includes("/");
 }
 
 /**
- * Subagent `name`'s latest answer: working while a run is under way (with `wait`, until it ends: then that run's
- * answer, which no report repeats once this call returned it), else the newest run's end (its failure or Stop, or its
- * final answer). A one-shot's run is waited for through its reporter, which may ask once more for its reply.
+ * Subagent `name`'s latest answer, now: working while a run is under way, else the newest run's end (its failure or
+ * Stop, or its final answer).
  */
 async function answer(call: Call): Promise<Answer> {
 	const { args, api, context } = call;
 	const settings = await settingsOf(call, context);
-	const key = agentNamed(settings, args.name);
-	const conversation = conversationId(key);
-	// A model waits by ending its turn (the answer comes to it as a message); a script's nested call waits here.
-	if (args.wait === true && !fromScript(api))
-		throw invalid(
-			"args",
-			"subagents: answer with wait is for scripts; end your turn: the answer comes to you as a message",
-		);
-	if (args.wait !== true) {
-		const running = (await api.snapshot(LiveDoc, conversation, context))?.run?.inputs[0];
-		return running === undefined ? api.commit((tx) => lastAnswer(tx, conversation), context) : { state: "working" };
-	}
-	// The run to wait for and its reporter, read in one commit; this call takes that run's answer, so the reporter of
-	// its first input (the run's report) is told there, while the run is still under way: it reports only if this call
-	// doesn't complete. A one-shot with a reply schema answers through its reporter, after its one ask.
-	const reply = settings.conversations.get(key)?.reply !== undefined;
-	const run = await api.commit(async (tx) => {
-		const running = (await tx.doc(LiveDoc, conversation)).run?.inputs[0];
-		if (running === undefined) return undefined;
-		const reporter = (await tx.submission(running))?.notify?.taskId as TaskId<Outcome> | undefined;
-		if (reporter !== undefined) await tx.signal(reporter, Awaited, AWAITED, { waiter: api.taskId });
-		return { running, reporter };
-	}, context);
-	// Ended before this call read it: its answer was reported, and this call reads it as history.
-	if (run === undefined) return api.commit((tx) => lastAnswer(tx, conversation), context);
-	if (reply && run.reporter !== undefined) {
-		const settled = await api.waitForTask(run.reporter, context);
-		if (settled.state.outcome.status === "completed") return answerOf(settled.state.outcome.result);
-	}
-	// Another's input (a person's into the subagent's transcript): its own outcome.
-	const record = await (await open(call).durable.submission(run.running, context))!.wait(context);
-	return answerOf(await api.commit((tx) => outcomeOf(tx, conversation, record), context));
+	const conversation = conversationId(agentNamed(settings, args.name));
+	const running = (await api.snapshot(LiveDoc, conversation, context))?.run?.inputs[0];
+	return running === undefined ? api.commit((tx) => lastAnswer(tx, conversation), context) : { state: "working" };
 }
 
 /** The open harness (there while a tool runs). */

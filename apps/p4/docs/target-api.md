@@ -2456,7 +2456,7 @@ Problem: a session's agent often needs helpers working beside it (a review, a pa
 again, stop and drop, and a person must see what they do. Rule ([ERNDL-1631
 Subagents](https://linear.app/earendil/issue/ERNDL-1631)): a subagent is a conversation of the session, owned in Durable
 by a background anchor task of the conversation that spawned it, and registered on A (its per-conversation row: its
-name, unique in the session, its model, location and tools allowlist, a fork's entry, a one-shot's reply schema).
+name, unique among the session's subagents not archived, its model, location and tools allowlist, a fork's entry, a one-shot's reply schema).
 Whether it is archived is its conversations row's `archived`, the one place: A's lists split by it (`conversations`,
 `archivedConversations`, index `by_archived`), and the worker gets it in its settings. A's rows of the main
 conversation and of a registered subagent are the server's: no worker report removes them (a report sent before it saw
@@ -2465,40 +2465,42 @@ a registration or a move of main included); `setMain` refuses a subagent. The ma
 tool), each action checking who calls it:
 
 ```ts
-subagent({ action: "spawn", name, task, context: "fresh" | "fork", model, location: { machine, folder }, tools, once, schema })   // once, schema: a script's
-subagent({ action: "send", to: "reviewer" | "main", message })   // main → subagent (restores an archived one); a steer
-subagent({ action: "answer", name, wait })   // { state: working | idle | failed | stopped, text?, result? }; wait: a script's only
+subagent({ action: "spawn", name, task, context: "fresh" | "fork", model, location: { machine, folder }, tools, wait | once, schema })   // wait, once, schema: a script's
+subagent({ action: "send", to: "reviewer" | "main", message, wait })   // main → subagent (restores an archived one); a steer
+subagent({ action: "answer", name })   // now, never waiting: { state: working | idle | failed | stopped, text?, result? }
 subagent({ action: "configure", name, model, location, tools })          // main only; null: inherited again
 subagent({ action: "stop", name, archive })                               // main only; no report of its own stop
 subagent({ action: "list", archived })       // { agents, tools }: tools the main agent may give, one line each
 ```
 
 - **Spawn, in order:** in one Durable commit the conversation (made, or forked at the entry before the caller's
-  current run's first, `pi.live.run.first`) with its anchor, idle, and the anchor's reporter task carrying the task;
-  then `A.addAgent` (one write: the name and the first choices, each checked as its own method checks it; agents only;
-  a refusal aborts the anchor, its conversation and reporter with it); once the worker applied them, the task is
-  submitted (by the call, and by the reporter: one request id, admitted once, so a restart in between still delivers
-  it). A model the worker's models don't have is refused before anything (a subagent never runs on another model than
-  the one asked for), at `configure` too. A spawn cut off before A's row leaves an anchor no row names: the worker
-  ends it, its reporter with it, when the harness opens.
-- **Reports:** each message to a subagent is carried by a background reporter task of the sender's conversation that
-  parks on the submission's settlement (`notify`) and posts what it came to to the main conversation A named when it
-  settled (recorded with the outcome, so a replay after a restart reports to the same one): an answered run once
-  whatever inputs it took (request id by its answer entry; a message it took mid-run is its first input's reporter's), a
-  failed or stopped input for itself (a failed run that took several inputs reports once per input, each with the
-  full reason and detail: Durable keeps no record of a failed run's inputs once a later run starts); a steer,
-  `onAbort: "keep"`, as an input by the subagent
-  (`<sender kind="subagent" … outcome="answered|failed|stopped"/>`): its final answer verbatim ("It answered with the
-  message above." when it repeats the last message the subagent sent main in that run, recorded once the send was
-  admitted, a script's too), or what ended the run in full (the settlement's reason and detail; a missing model's name
-  from `pi.live`), or "The user stopped this subagent." for a person's Stop. A tool's error never ends a run, so it is
-  never reported. Nothing is reported for the main agent's own stop (every reporter of the run it stops); an answer a script waits for with `answer({ wait })` is reported only if the script's call ends without
-  completing (the reporter waits on that call's task), and a run that had ended before the call read it was reported
-  already (the call reads it as history); a spawn's task not sent (its model not on this worker after a restart)
-  says so instead.
-- **Waiting and answering:** `answer({ wait })` is a code-mode script's (a nested call); the model's own call with
-  `wait` is refused ("end your turn: the answer comes to you as a message"). A subagent's final answer is its report:
-  the fixed `senders` section tells it so, and that `send` is for questions and notes while it works, never the result.
+  current run's first, `pi.live.run.first`) with its anchor, idle, and (unless the call waits) the anchor's reporter
+  task carrying the task; then `A.addAgent` (one write: the name and the first choices, each checked as its own method
+  checks it; agents only; a refusal aborts the anchor, its conversation and reporter with it); once the worker applied
+  them, the task is submitted (by the call, and by the reporter: one request id, admitted once, so a restart in between
+  still delivers it). A model the worker's models don't have is refused before anything (a subagent never runs on
+  another model than the one asked for), at `configure` too. A spawn cut off before A's row leaves an anchor no row
+  names: the worker ends it, its reporter with it, when the harness opens. Names are unique among the subagents not
+  archived (A's `addAgent` refuses a name one of those holds; a restore of an archived one whose name another took
+  is refused too).
+- **Reports:** each message an agent sends a subagent without `wait` (a spawn's task, a send) is carried by a
+  background reporter task of the sender's conversation: it submits the message (a steer, `onAbort: "keep"`), parks on
+  the submission's settlement (`notify`), and reports what it came to, as a steer, `onAbort: "keep"`, to the main
+  conversation A names then, in the commit that ends it (a replay after a restart reports nothing twice), as an input
+  by the subagent (`<sender kind="subagent" … outcome="answered|failed|stopped"/>`). An answered run reaches main once
+  however many messages it took: the subagent's conversation keeps the newest answer delivered (a Durable document,
+  `pi.subagents.delivered`), and only a newer answer is reported, verbatim. A failed input reports what ended its run
+  in full (the settlement's reason and detail; a missing model's name from `pi.live`), each input of a failed run for
+  itself. A person's Stop of the running input is reported once ("The user stopped this subagent.": the newest entry
+  it was reported at is kept); an input withdrawn before it ran, and the main agent's own stop (every reporter of the
+  run it stops), say nothing. A tool's error never ends a run, so it is never reported; a spawn's task not sent (its
+  model not on this worker after a restart) says so instead. A person's message gets no reporter.
+- **Waiting (scripts):** `wait: true` on spawn or send, in a code-mode script (a nested call; a model's own call with
+  `wait`, `once` or `schema` is refused: its answers come to it as messages), carries no reporter: the call submits the
+  message itself, waits for its settlement and resolves with `{ text }`, `{ result }` (a spawn with `schema`) or
+  `{ error }` (what ended the run), marking the answer delivered, so no report repeats it; the subagent stays. `answer`
+  reads the latest answer now. A subagent's final answer is its report: the fixed `senders` section tells it so, and
+  that `send` is for questions and notes while it works, never the result.
 - **Messages between agents** are inputs with the author `{ kind: "conversation", conversation, name, main? }`
   (`main: true` when the sender was the main conversation as it wrote: what the page folds by, whatever is main later):
   a message is a message (its text says whether it asks). Every one is a steer (`whenBusy: "steer"`), the main
@@ -2513,14 +2515,13 @@ subagent({ action: "list", archived })       // { agents, tools }: tools the mai
   agent has. `spawn`, `configure` and `list` answer exactly what each subagent got (`tools: ["read", "subagent"]`),
   and `list` offers `codemode` among the tools to give. A subagent changes its own model, thinking and location
   (`pi__sessions__session__edit`), never its tools.
-- **One-shot:** `once` and `schema` are a script's (fan-out, structured results), like `answer({ wait })`: a model's
-  direct spawn with either is refused ("once is for scripts; spawn a normal subagent"), as a direct spawn makes a kept
-  subagent. `once` archives the subagent once it answered; its answer reaches the main agent as a report like any
-  subagent's, unless a script's `answer({ wait })` took it; with `schema` (a JSON Schema of an
-  object) it gets a direct `reply` tool of its own whose parameters are the schema (Durable checks them as for every
-  tool); the run ends after the round in which a call passed (whatever else that round called: an `afterTools` hook's
-  task ends it) and `answer` gives the value as `result`; a run without it is asked once more. Without `schema` there
-  is no `reply` and no second ask: the answer is its final text.
+- **One-shot:** `once: true` on a script's spawn waits as `wait` does and archives the subagent once it answered,
+  which frees its name. `schema` (a JSON Schema of an object), on a spawn with `wait` or `once` only ("schema needs
+  wait or once (from a script)"; a send's is refused: "schema is for spawn"), gives it a direct `reply` tool of its own
+  whose parameters are the schema (Durable checks them as for every tool); the run ends after the round in which a call
+  passed (whatever else that round called: an `afterTools` hook's task ends it) and the call resolves with
+  `{ result }`; a run without it is asked once more. Without `schema` there is no `reply` and no second ask: the
+  answer is its final text.
 - **Settings:** `configure({ model: null })` drops the subagent's own model: it takes its owner conversation's model
   again, as at its spawn.
 - **Archive** stops a subagent's work (its conversation aborted on the worker, its queued messages kept); Durable's

@@ -389,8 +389,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					agentThing,
 					async (tx, row) => {
 						const { conversation, name, forkedAt, model, location, tools, reply } = agent;
-						const [taken] = (await tx.page(settings, named(agentThing, name), 1)).items;
-						if (taken !== undefined)
+						if (await holds(tx, agentThing, name))
 							throw invalid("args", `sessions: a subagent named ${name} exists already`, {
 								message: messages.message("agentNameTaken", name),
 							});
@@ -429,8 +428,14 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 							throw invalid("args", `sessions: ${agentThing}'s main conversation can't be archived`, {
 								message: messages.message("mainNotArchived"),
 							});
-						if ((await tx.get(conversations, { agentThing, conversation })) === undefined)
-							throw noConversation(agentThing, conversation);
+						const listed = await tx.get(conversations, { agentThing, conversation });
+						if (listed === undefined) throw noConversation(agentThing, conversation);
+						// A restored subagent takes its name back only while no other holds it (a one-shot frees its name).
+						const name = (await tx.get(settings, { agentThing, conversation }))?.name;
+						if (!archived && listed.archived === 1 && name && (await holds(tx, agentThing, name)))
+							throw invalid("args", `sessions: a subagent named ${name} exists already`, {
+								message: messages.message("agentNameTaken", name),
+							});
 						tx.update(conversations, { agentThing, conversation }, { archived: archived ? 1 : 0 });
 					},
 					ctx,
@@ -630,6 +635,18 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				tx.delete(recent, { person, machine, folder: oldest.folder });
 			}
 			tx.put(recent, { person, machine, folder, usedAt: at });
+		}
+
+		/**
+		 * Whether a subagent of agent thing `agentThing` not archived holds `name` (names are unique among those; archived
+		 * ones may share one), read in `tx`: the rows of that name (index `by_name`; archived ones of a reused name are few).
+		 */
+		async function holds(tx: Tx, agentThing: AgentThingId, name: string): Promise<boolean> {
+			for await (const row of tx.rows(settings, named(agentThing, name))) {
+				const listed = await tx.get(conversations, { agentThing, conversation: row.conversation });
+				if (listed?.archived !== 1) return true;
+			}
+			return false;
 		}
 
 		/**

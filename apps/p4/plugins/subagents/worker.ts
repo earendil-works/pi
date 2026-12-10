@@ -12,7 +12,6 @@ import {
 	LiveDoc,
 	type OpenHarness,
 	SessionHarness,
-	type SessionObjects,
 	SessionSettings,
 	type SessionSettings as Settings,
 	thingHarness,
@@ -27,20 +26,16 @@ export default defineFacet((host) => {
 	contribute(host, subagentsPlugin.id("subagents"), (self) => {
 		const settings = self.registry(SessionSettings);
 		const harness = self.registry(SessionHarness);
-		/** The session's objects as the parts were given them last (each give a new value: what a one-shot's archive waits for). */
-		const given = self.writable<SessionObjects | undefined>(undefined);
-		const sources = { settings, harness, given };
+		const sources = { settings, harness };
 		const Reporter = reporter(sources);
 		self.contribute(HarnessPlugins, [
 			defineExtension({ name: subagentsPlugin.id("tasks"), tasks: [Anchor, Reporter] }),
 		]);
 		thingHarness(self, SubagentToolsKind, (things, objects) => {
-			// Each give records its objects, given or not the tool.
-			const effect = async () => given.set(objects);
 			// The nearest one held (`override`) gives the tool while it grants Use.
 			const nearest = things.at(-1);
-			if (nearest === undefined || withTicks(nearest.ref, "use") === undefined) return { effect };
-			return { tools: [subagentTool(objects, sources, Reporter)], effect };
+			if (nearest === undefined || withTicks(nearest.ref, "use") === undefined) return {};
+			return { tools: [subagentTool(objects, sources, Reporter)] };
 		});
 		/** The archived subagents whose work was stopped on this worker (a restore lets one run again). */
 		const stopped = new Set<string>();

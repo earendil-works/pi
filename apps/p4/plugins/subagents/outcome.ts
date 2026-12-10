@@ -25,9 +25,6 @@ export type Outcome =
 /** Said when a run answered with no words. */
 const NO_CLOSING = "It left no closing message.";
 
-/** Said in place of a final answer that repeats the subagent's last message to the main agent in that run. */
-const SAID_ABOVE = "It answered with the message above.";
-
 /** Said when a person's Stop ended the run. */
 const STOPPED = "The user stopped this subagent.";
 
@@ -105,14 +102,6 @@ export function reportAuthor(conversation: ConversationId, name: string, outcome
 		name,
 		outcome: outcome.state === "answered" ? "answered" : outcome.state,
 	};
-}
-
-/**
- * `outcome` as a report says it: a final answer with the words of the last message the subagent sent the main agent in
- * the run it ends (`sent`, recorded once that send was admitted) says so instead of saying them twice.
- */
-export function reported(outcome: Outcome, sent: string | undefined): Outcome {
-	return outcome.state === "answered" && sent === outcome.text ? { ...outcome, text: SAID_ABOVE } : outcome;
 }
 
 /** Conversation `conversation`'s `pi.live.runFailure` when it is the failure of the run `settled` was in. */
