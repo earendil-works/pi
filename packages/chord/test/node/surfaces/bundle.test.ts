@@ -3,7 +3,9 @@
 // `NODE_OPTIONS`), through a given tsconfig's `paths` (none read otherwise), a browser build keeping its `module`
 // condition and `browser` field, every file read recorded with its bytes' hash, the fonts and images its stylesheet
 // names collected as assets; a page's literal `import()` a lazy chunk (its shared modules in a chunk the script
-// preloads, its inputs recorded), a computed one refused, a terminal's base one script.
+// preloads, its inputs recorded), a fully dynamic one refused (in a package it imports too) and one whose file does not
+// resolve, a template or conditional target bundled as every file it matches, every imported output served (an import
+// back to the entry too), the entry's code kept under `sideEffects: false`, and a terminal's base one script.
 
 import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -194,17 +196,109 @@ describe("lazy chunks", () => {
 			expect(base.inputs.get(join(dir, file))).toBe(contentHash(await readFile(join(dir, file))));
 	});
 
-	it("refuses a computed import(), naming its file and line", async () => {
-		const dir = await project({ "main.ts": 'const name = "./x.ts";\nglobalThis.load = () => import(name);\n' });
+	it("refuses a fully dynamic import() in the app's code and in a package it imports, naming its file and line", async () => {
+		const dir = await project(
+			{
+				"main.ts": 'const name = "./x.ts";\nglobalThis.load = () => import(name);\n',
+				"uses-dep.ts": 'import { load } from "dep";\nglobalThis.load = load;\n',
+				"workspace/dep/package.json": JSON.stringify({ name: "dep", type: "module", exports: "./index.js" }),
+				"workspace/dep/index.js": "export const load = (url) => import(url);\n",
+			},
+			["dep"],
+		);
+		for (const [entry, file, line] of [
+			["main.ts", "main.ts", 2],
+			// The package as it resolves: its real file, behind the link in node_modules.
+			["uses-dep.ts", "workspace/dep/index.js", 1],
+		] as const) {
+			const built = buildBase(join(dir, entry), "browser", "/_chord/web/", { conditions: [] }, context);
+			await expect(built).rejects.toThrow(
+				new RegExp(
+					`${file.replaceAll(".", "\\.")}:${line}:\\d+: ERROR: This "import" expression will not be bundled`,
+				),
+			);
+			await expect(built).rejects.toMatchObject({
+				errors: [
+					expect.objectContaining({
+						id: "unsupported-dynamic-import",
+						location: expect.objectContaining({ file: expect.stringContaining(file), line }),
+					}),
+				],
+			});
+		}
+	});
+
+	it("refuses a literal import() whose file does not resolve, also when the call handles its failure", async () => {
+		const dir = await project({
+			"main.ts": 'globalThis.load = () => import("./not-here.ts").catch(() => undefined);\n',
+		});
 		const built = buildBase(join(dir, "main.ts"), "browser", "/_chord/web/", { conditions: [] }, context);
 		await expect(built).rejects.toMatchObject({
 			errors: [
 				expect.objectContaining({
-					id: "unsupported-dynamic-import",
-					location: expect.objectContaining({ file: expect.stringContaining("main.ts"), line: 2 }),
+					id: "ignored-dynamic-import",
+					location: expect.objectContaining({ file: expect.stringContaining("main.ts"), line: 1 }),
 				}),
 			],
 		});
+		await expect(built).rejects.toThrow('Importing "./not-here.ts" was allowed even though it could not be resolved');
+	});
+
+	it("bundles every file a template target matches, each a chunk and an input (a file added later needs a restart)", async () => {
+		const dir = await project({
+			// A template literal in the fixture's source, not in this test's.
+			"main.ts": `globalThis.load = (lang: string) => import(\`./langs/\${lang}.ts\`);\n`,
+			"langs/python.ts": 'export const name = "Python";\n',
+			"langs/rust.ts": 'export const name = "Rust";\n',
+		});
+		const base = await buildBase(join(dir, "main.ts"), "browser", "/_chord/web/", { conditions: [] }, context);
+		// Beside a shared chunk of esbuild's helper that picks the file by name.
+		const chunks = [...base.files.keys()].filter((path) => /^\/_chord\/web\/lazy\/(?!chunk\.)/.test(path)).sort();
+		expect(chunks).toEqual([
+			expect.stringMatching(/^\/_chord\/web\/lazy\/python\.[A-Z0-9]+\.js$/),
+			expect.stringMatching(/^\/_chord\/web\/lazy\/rust\.[A-Z0-9]+\.js$/),
+		]);
+		for (const file of ["langs/python.ts", "langs/rust.ts"]) expect(base.inputs.has(join(dir, file))).toBe(true);
+	});
+
+	it("bundles both files of a conditional target, each a chunk and an input", async () => {
+		const dir = await project({
+			"main.ts": 'globalThis.load = (lang: string) => import(lang === "ts" ? "./ts.ts" : "./js.ts");\n',
+			"ts.ts": 'export const name = "TypeScript";\n',
+			"js.ts": 'export const name = "JavaScript";\n',
+		});
+		const base = await buildBase(join(dir, "main.ts"), "browser", "/_chord/web/", { conditions: [] }, context);
+		const chunks = [...base.files.keys()].filter((path) => path.startsWith("/_chord/web/lazy/")).sort();
+		expect(chunks).toEqual([
+			expect.stringMatching(/^\/_chord\/web\/lazy\/js\.[A-Z0-9]+\.js$/),
+			expect.stringMatching(/^\/_chord\/web\/lazy\/ts\.[A-Z0-9]+\.js$/),
+		]);
+		for (const file of ["ts.ts", "js.ts"]) expect(base.inputs.has(join(dir, file))).toBe(true);
+	});
+
+	it("serves every file an output imports, a lazy import back to the entry included", async () => {
+		const dir = await project({
+			"main.ts": 'export const main = 42;\nglobalThis.load = () => import("./drawing.ts");\n',
+			"drawing.ts": 'export const back = () => import("./main.ts");\n',
+		});
+		const base = await buildBase(join(dir, "main.ts"), "browser", "/_chord/web/", { conditions: [] }, context);
+		expect(base.script).toBe(`/_chord/web/base.${base.hash}.js`);
+		for (const [path, file] of base.files) {
+			for (const [, url] of new TextDecoder().decode(file.bytes).matchAll(/"(\/_chord\/web\/[^"]+)"/g))
+				expect(base.files.has(url!), `${path} imports ${url}`).toBe(true);
+		}
+		// The entry's code is in a chunk both the script and the lazy module import, so it runs once.
+		expect(base.preload).toHaveLength(1);
+		expect(new TextDecoder().decode(base.files.get(base.preload[0]!)!.bytes)).toContain("42");
+	});
+
+	it("runs the entry's code also in a package whose package.json says sideEffects: false", async () => {
+		const dir = await project({
+			"package.json": JSON.stringify({ name: "app", sideEffects: false }),
+			"main.ts": "globalThis.started = true;\n",
+		});
+		const base = await buildBase(join(dir, "main.ts"), "browser", "/_chord/web/", { conditions: [] }, context);
+		expect(scriptOf(base)).toContain("globalThis.started=!0");
 	});
 
 	it("keeps a terminal's base one CommonJS script, its lazy import inlined", async () => {

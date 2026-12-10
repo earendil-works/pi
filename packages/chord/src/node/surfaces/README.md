@@ -17,13 +17,30 @@ web.close(); tui.close();             // at the server's close, before HTTP drai
   every start from the files as they are then; never again until a restart: a change of a file it read is named in
   the plugins component's `base` once the app recorded `inputs`, decision "A base change answers restart needed") by
   esbuild from the entry (its imports inlined once: the app's API for
-  the kind, Chord, React), named by the hash of all its outputs. A page's: an ES module `base.<hash>.js`, its CSS
-  `base.<hash>.css`, assets under `assets/`, and its chunks under `lazy/` (decision "Lazy page modules"): each literal
-  `import("…")` in the page's base code is a chunk named by its content, fetched at the first call (the browser's
-  module map keeps it: one fetch, one instance), and the modules it shares with the script (React) are in shared
-  chunks both import, which the page preloads (`BaseBundle.preload`, `<link rel="modulepreload">`); a chunk's CSS is in
-  the base's stylesheet; its inputs are recorded with the rest; a computed `import(x)` fails the build, naming its file
-  and line. Plugins keep no `import()`; a terminal's base inlines it. A terminal's: one CommonJS script the sandbox evaluates from memory with its own
+  the kind, Chord, React), named by the hash of all its outputs. A page's: an ES module `base.<hash>.js` (a module of
+  its own importing the entry, so a chunk importing the entry back imports a chunk of it, and the entry's code runs
+  also under `"sideEffects": false`), its CSS `base.<hash>.css`, assets under `assets/`, and its chunks under `lazy/`
+  (decision "Lazy page modules"). Output paths are keyed relative to the build's output root (`base.js`, `lazy/…`),
+  so native Windows paths serve the same.
+  - **Lazy chunks:** each literal `import("…")` in the page's base code is a chunk named by its content, fetched at
+    the first call (the browser's module map keeps it: one fetch, one instance); the modules it shares with the script
+    (React) are in shared chunks both import, which the page preloads (`BaseBundle.preload`,
+    `<link rel="modulepreload">`); a chunk's CSS is in the base's stylesheet; its inputs are recorded with the rest.
+  - **Refused:** a fully dynamic `import(x)` anywhere the base bundles, in a package it imports too, and a literal one
+    whose file does not resolve (also when the call catches its failure): the build fails, naming the file and line.
+    A template (`` import(`./langs/${name}.ts`) ``) or a conditional (`import(ts ? "./ts.ts" : "./js.ts")`) target is
+    esbuild's to expand: every file it can match is a chunk and an input, and a file added to that folder later is
+    picked up only by a restart.
+  - **Order of side effects:** esbuild moves a module the script and a chunk share into a shared chunk, which runs
+    before the script's own code. A module that needs another's side effect imports it itself, never relying on the
+    entry's import order: with `main.ts` importing `./polyfill.ts` (it sets `globalThis.readTheme`) and then
+    `./theme.ts` (`export const theme = globalThis.readTheme()`), a lazy module importing `theme.ts` moves it ahead of
+    the polyfill and the page fails to start; `theme.ts` importing `./polyfill.ts` itself keeps the order.
+  - **A failed load stays failed:** a chunk whose fetch failed (offline, a 503) rejects every later `import()` of it in
+    that page until a reload (the browser keeps the failure in its module map). An engine shows the error and offers
+    no retry in place.
+  - Plugins keep no `import()`; a terminal's base inlines it. A terminal's: one CommonJS script the sandbox evaluates
+    from memory with its own
   `require` (the allowed builtins only). Every route of the surface (its files, its `base` hash, the page, a launcher's
   start) waits for the build and starts it when nothing did; a base that does not build makes them answer 503 (the
   surface's `build` resolves `failed` with esbuild's error, the app reports it) and fails the surface's rollout step;

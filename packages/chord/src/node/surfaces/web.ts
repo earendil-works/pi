@@ -170,7 +170,10 @@ function webRoutes(options: WebRoutesOptions, building: SurfaceBuild): Record<st
 	return routes;
 }
 
-/** What the page includes now: the bootstrap, the base script, the current combined file, the stylesheets. */
+/**
+ * What the page includes now: the bootstrap, the base script and its shared chunks, the current combined file, the
+ * stylesheets.
+ */
 function pageAssets(base: BaseBundle, published: { readonly set: ScriptSet }): PageAssets {
 	const { set } = published;
 	const styles = [

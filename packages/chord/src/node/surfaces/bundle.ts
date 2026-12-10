@@ -2,15 +2,15 @@
 // esbuild from the app's entry (its start code, its API with the kind's module, Chord, React: inlined once), named by
 // the hash of everything it is made of, served forever. A page's is an ES module script with its stylesheet and assets,
 // and a lazy chunk for each literal `import("…")` in it (decision "Lazy page modules"): fetched at the first call,
-// sharing the main script's modules through shared chunks (React once); a computed `import(x)` is refused. A
-// terminal's is one CommonJS script the sandbox evaluates with its own `require` (its allowed builtins only). Packages
-// resolve as the server process resolves them, so a base reads the same package files as the server runs: with its
-// conditions (`--conditions`), and through a tsconfig's `paths` for a server that resolves through them; every file it
-// read is recorded with its bytes' hash (`BaseInputs`). The build runs in the base child (`base-process.ts`).
-
+// sharing the main script's modules through shared chunks (React once); a fully dynamic `import(x)` is refused, in a
+// package it imports too. A terminal's is one CommonJS script the sandbox evaluates with its own `require` (its allowed
+// builtins only). Packages resolve as the server process resolves them, so a base reads the same package files as the
+// server runs: with its conditions (`--conditions`), and through a tsconfig's `paths` for a server that resolves
+// through them; every file it read is recorded with its bytes' hash (`BaseInputs`). The build runs in the base child
+// (`base-process.ts`).
 import { createHash } from "node:crypto";
-import { extname, resolve } from "node:path";
-import type { BuildResult, Metafile } from "esbuild";
+import { dirname, extname, parse, relative, resolve, sep } from "node:path";
+import type { BuildResult, Plugin } from "esbuild";
 import type { Context } from "../../context/index.ts";
 import { esbuildBuild } from "../esbuild.ts";
 import { type BaseInputs, recordedSources } from "../plugins/base-inputs.ts";
@@ -69,17 +69,23 @@ export async function buildBase(
 
 /** Builds the base bundle `request` asks for in this process: the child's work (`base-child.ts`). */
 export async function buildHere(request: Extract<BaseRequest, { readonly kind: "build" }>): Promise<BaseBundle> {
-	const { entry, platform, prefix, resolution } = request;
+	const { platform, prefix, resolution } = request;
+	const entry = resolve(request.entry);
 	const browser = platform === "browser";
 	const inputs = new Map<string, string>();
+	// Outputs are never written: an absolute root of the entry's own drive, which keys them (`outputKeys`).
+	const outdir = parse(entry).root;
 	const result = await esbuildBuild({
-		entryPoints: [entry],
-		outdir: "/",
+		// The script is a module of its own importing the entry (`BASE_ENTRY`).
+		stdin: { contents: `import ${JSON.stringify(entry)};`, resolveDir: dirname(entry), loader: "js" },
+		outdir,
 		entryNames: "base",
 		assetNames: "assets/[name]-[hash]",
 		publicPath: prefix,
 		write: false,
 		bundle: true,
+		// What the script imports statically: the chunks a page preloads (a terminal's script imports none).
+		metafile: true,
 		...(browser ? PAGE_FORMAT : { format: "cjs" }),
 		platform: browser ? "browser" : "node",
 		target: browser ? "es2022" : "node22",
@@ -95,61 +101,102 @@ export async function buildHere(request: Extract<BaseRequest, { readonly kind: "
 		// Fonts and images a stylesheet's `url()` (or a script) names: files under `assets/`, named by their content.
 		loader: Object.fromEntries(ASSET_EXTENSIONS.map((extension) => [`.${extension}`, "file" as const])),
 		// Every file read, a lazy chunk's too: an edit of any outdates the bundle.
-		plugins: [recordedSources(inputs)],
+		plugins: [BASE_ENTRY, recordedSources(inputs)],
 		logLevel: "silent",
 	});
-	return { ...servedOutputs(result, prefix), inputs };
+	return { ...servedOutputs(outputKeys(result, outdir), prefix), inputs };
 }
 
+/** The folder of a page's chunks, under the surface's prefix. */
+const LAZY = "lazy/";
+
 /**
- * How a page's base is built: an ES module, each literal `import("…")` a chunk of its own under `lazy/`, the modules a
- * chunk shares with the script (or another chunk) in shared chunks under `lazy/` that both import, so each module runs
- * once (one React). The metafile names the chunks the script imports statically. A computed `import(x)` is refused,
- * naming its file and line: it would load code the build never saw, from no file the surface serves.
+ * How a page's base is built: an ES module, each literal `import("…")` a chunk of its own under `LAZY`, the modules a
+ * chunk shares with the script (or another chunk) in shared chunks under `LAZY` that both import, so each module runs
+ * once (one React). A fully dynamic `import(x)` is refused in everything the base bundles, the packages it imports
+ * included, and so is a literal one whose file does not resolve: the error names its file and line. Either would load
+ * code the build never saw, from no file the surface serves. esbuild bundles a template (`import(\`./langs/${name}.ts\`)`)
+ * or a conditional (`import(ts ? "./ts.ts" : "./js.ts")`) as every file it can match, each recorded as an input.
  */
 const PAGE_FORMAT = {
 	format: "esm",
 	splitting: true,
-	chunkNames: "lazy/[name].[hash]",
-	metafile: true,
-	logOverride: { "unsupported-dynamic-import": "error" },
+	chunkNames: `${LAZY}[name].[hash]`,
+	logOverride: { "unsupported-dynamic-import": "error", "ignored-dynamic-import": "error" },
 } as const;
 
 /**
- * A build's outputs as served files under `prefix`: the script and stylesheet renamed `base.<hash>` (the hash of every
+ * Resolves the script's import of the app's entry as esbuild resolves an entry point (a directory to its index), its
+ * side effects kept as an entry point's are, also in a package whose `package.json` says `"sideEffects": false`. The
+ * script is a module of its own so that nothing imports it: a chunk importing the entry back gets a chunk of the
+ * entry's code, while the script keeps the name Chord gives it.
+ */
+const BASE_ENTRY: Plugin = {
+	name: "chord-base-entry",
+	setup(builder) {
+		builder.onResolve({ filter: /.*/ }, async ({ path, importer, kind, resolveDir }) => {
+			if (importer !== "<stdin>") return undefined;
+			// Asked without an importer: this callback leaves it to the others.
+			const { errors, path: resolved, namespace } = await builder.resolve(path, { kind, resolveDir });
+			return errors.length > 0 ? { errors } : { path: resolved, namespace, sideEffects: true };
+		});
+	},
+};
+
+/** A build's outputs and static imports keyed by their path under `outdir`, with `/`: `base.js`, `lazy/…`, `assets/…`. */
+type Outputs = {
+	readonly files: readonly { readonly key: string; readonly contents: Uint8Array }[];
+	readonly imports: ReadonlyMap<string, readonly string[]>;
+};
+
+/**
+ * `result`'s outputs keyed under `outdir`, the native paths of the outputs and of the metafile's edges (relative to
+ * esbuild's working directory, this process's) normalized once.
+ */
+function outputKeys(result: BuildResult<{ write: false; metafile: true }>, outdir: string): Outputs {
+	const key = (path: string): string => relative(outdir, resolve(path)).split(sep).join("/");
+	const imports = new Map(
+		Object.entries(result.metafile.outputs).map(([path, output]) => [
+			key(path),
+			output.imports.filter(({ kind }) => kind === "import-statement").map(({ path: imported }) => key(imported)),
+		]),
+	);
+	return {
+		files: result.outputFiles.map((output) => ({ key: key(output.path), contents: output.contents })),
+		imports,
+	};
+}
+
+/**
+ * The outputs as served files under `prefix`: the script and stylesheet renamed `base.<hash>` (the hash of every
  * output: a changed chunk changes the base too), chunks and assets at their own content-named paths. A chunk's own
  * stylesheet is dropped: esbuild puts it into the base's too, which the page loads.
  */
-function servedOutputs(result: BuildResult<{ write: false }>, prefix: string): Omit<BaseBundle, "inputs"> {
-	const outputs = result.outputFiles
-		.filter((output) => !(output.path.startsWith("/lazy/") && output.path.endsWith(".css")))
-		.sort((a, b) => (a.path < b.path ? -1 : 1));
+function servedOutputs(outputs: Outputs, prefix: string): Omit<BaseBundle, "inputs"> {
+	const kept = outputs.files
+		.filter(({ key }) => !(key.startsWith(LAZY) && key.endsWith(".css")))
+		.sort((a, b) => (a.key < b.key ? -1 : 1));
 	const hash = createHash("sha256");
-	for (const output of outputs) hash.update(output.path).update(output.contents);
+	for (const { key, contents } of kept) hash.update(key).update(contents);
 	const digest = hash.digest("hex").slice(0, 16);
-	const served = (path: string): string =>
-		path === "/base.js" || path === "/base.css"
-			? `${prefix}base.${digest}${extname(path)}`
-			: `${prefix}${path.slice(1)}`;
+	const servedPath = (key: string): string =>
+		key === "base.js" || key === "base.css" ? `${prefix}base.${digest}${extname(key)}` : `${prefix}${key}`;
 	const files = new Map<string, ServedFile>();
-	for (const output of outputs) {
+	for (const { key, contents } of kept) {
 		// A copy of its own: esbuild's contents are views of one buffer, which a structured clone would send whole.
-		files.set(served(output.path), { mime: mimeOf(output.path), bytes: output.contents.slice() });
+		files.set(servedPath(key), { mime: mimeOf(key), bytes: contents.slice() });
 	}
-	const preload = result.metafile === undefined ? [] : staticChunks(result.metafile, "/base.js").map(served);
-	const style = outputs.some((output) => output.path === "/base.css") ? served("/base.css") : undefined;
-	return { hash: digest, script: served("/base.js"), style, preload, files };
+	const preload = staticChunks(outputs.imports, "base.js").map(servedPath);
+	const style = kept.some(({ key }) => key === "base.css") ? servedPath("base.css") : undefined;
+	return { hash: digest, script: servedPath("base.js"), style, preload, files };
 }
 
-/** The chunks `from` imports statically, and theirs, as output paths: what a page preloads beside its script. */
-function staticChunks(metafile: Metafile, from: string): string[] {
-	// The metafile's paths are relative to esbuild's working directory, this process's.
-	const imports = new Map(Object.entries(metafile.outputs).map(([path, output]) => [resolve(path), output.imports]));
+/** The chunks `from` imports statically, and theirs, by key: what a page preloads beside its script. */
+function staticChunks(imports: ReadonlyMap<string, readonly string[]>, from: string): string[] {
 	const found = new Set<string>();
-	const visit = (path: string): void => {
-		for (const { path: imported, kind } of imports.get(path) ?? []) {
-			const chunk = resolve(imported);
-			if (kind !== "import-statement" || found.has(chunk)) continue;
+	const visit = (key: string): void => {
+		for (const chunk of imports.get(key) ?? []) {
+			if (found.has(chunk)) continue;
 			found.add(chunk);
 			visit(chunk);
 		}
