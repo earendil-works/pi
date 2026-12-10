@@ -1,8 +1,10 @@
 // `AppSwitcher` (the token is `/v1/web`'s, `contract.web.ts`): the chrome's one switcher, the same wherever it is drawn
 // (the chrome's bar, an app's drawer): π, a link Home (the Pi mark, named "Home": the one way Home), then Elanor's
 // project switcher as the app switcher (`switcher.ts`): its trigger the app drawing the page with ▾, its menu only the
-// apps, every listed one with its icon, in plugin order, each a link to its destination, the drawing one ✓. It draws the page the chrome's frame draws (`ShownPage`); nothing outside it. Everything it reads is a
-// page-wide hold, so opening it fetches nothing.
+// apps, every listed one with its icon, in plugin order, each a link to its destination, the drawing one ✓. It draws
+// the page the chrome's frame draws (`ShownPage`); nothing outside it. An app places it in its own bar
+// (`PlacedSwitcher`), drawn only while the frame draws that bar (`OwnBar`). Everything it reads is a page-wide hold, so
+// opening it fetches nothing.
 
 import { IconButton, ProjectSwitcher } from "@earendil-works/elanor-react";
 import {
@@ -18,13 +20,21 @@ import {
 import { type ReactNode, useContext } from "react";
 import styles from "./app-switcher.module.css";
 import { messages } from "./messages.ts";
-import { ShownPage } from "./shown-page.ts";
+import { OwnBar, ShownPage } from "./shown-page.ts";
 import { useSwitcher } from "./switcher.ts";
 
-/** The switcher of the page the frame draws (see the file's head). */
+/** The switcher of the page the frame draws, in the chrome's own bars (see the file's head). */
 export function AppSwitcherPart() {
 	const page = useContext(ShownPage);
 	return page === undefined ? null : <Switcher page={page} />;
+}
+
+/**
+ * The switcher an app places in its own bar (`AppSwitcher`'s implementation): drawn only while the frame draws that
+ * bar (`OwnBar`), so an app that hid the chrome, or one whose view failed under the chrome's bar, shows none.
+ */
+export function PlacedSwitcher() {
+	return useContext(OwnBar) === undefined ? null : <AppSwitcherPart />;
 }
 
 /** Home's address: the install's home, no app named. */

@@ -1,17 +1,19 @@
 // The coding app's frame (ERNDL-1277, "The frame"): on a desktop (from 48rem of the viewport) the rail is a fixed
 // sidebar beside the main area; on a phone it is a left drawer behind ☰, opened through `useSheet` so Back closes it
 // first, and a pick inside it navigates while it is open, which takes the sheet's history entry; the app's start too
-// (its start composer in the main area). The app draws a phone's one bar itself (`phoneBar: "own"`), so the drawer's
-// top is the chrome's app switcher (`AppSwitcher`: π Home and "Coding ▾"), as the chrome's bar has it elsewhere.
-// Under the rail, which scrolls, its foot in both forms (`rail-foot.tsx`: the person, Pi's ⚙). A swipe toward the
-// inline end on the main area drags it open too (`rail-swipe.ts`, p2's rules), through the same sheet. Every
-// main-area header starts with `RailButton`, the ☰ (nothing on a desktop). Opening the drawer takes the focus from
-// the main area (a field's caret would float over it). Widening the viewport with the drawer open closes it. The
-// main area keeps its place in the tree across both forms, so what it shows (a session's frame, its side pane) stays
-// mounted when the viewport crosses.
+// (its start composer in the main area). The app draws its one bar itself at both widths (`bar: "own"`), so the chrome
+// draws none over it: the rail's head (`RailHead`) is the chrome's app switcher (`AppSwitcher`: π Home and
+// "Coding ▾"), as the chrome's bar has it elsewhere, at the sidebar's top on a desktop with the chrome's statuses after
+// it (`ChromeMenu`: the Plugins chip, the connection while not connected), at the drawer's top on a phone (there the
+// statuses are the main area's header's, `main-header.tsx`). Under the rail, which scrolls, its foot in both forms
+// (`rail-foot.tsx`: the person, Pi's ⚙). A swipe toward the inline end on the main area drags it open too
+// (`rail-swipe.ts`, p2's rules), through the same sheet. Every main-area header starts with `RailButton`, the ☰
+// (nothing on a desktop). Opening the drawer takes the focus from the main area (a field's caret would float over it).
+// Widening the viewport with the drawer open closes it. The main area keeps its place in the tree across both forms, so
+// what it shows (a session's frame, its side pane) stays mounted when the viewport crosses.
 
 import { Drawer, IconButton } from "@earendil-works/elanor-react";
-import { AppSwitcher, MenuIcon, useMessages, useNarrowViewport, useSheet } from "@earendil-works/p4/v1/web";
+import { AppSwitcher, ChromeMenu, MenuIcon, useMessages, useNarrowViewport, useSheet } from "@earendil-works/p4/v1/web";
 import { createContext, type ReactNode, useContext, useEffect } from "react";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
@@ -54,6 +56,7 @@ export function AppFrame({
 		<div className={styles.app} data-coding-app={narrow ? "phone" : "desktop"}>
 			{narrow ? null : (
 				<aside aria-label={t("rail")} className={styles.sidebar} data-coding-sidebar="">
+					<RailHead menu={<ChromeMenu />} />
 					<div className={styles.railScroll}>{rail}</div>
 					{foot}
 				</aside>
@@ -77,9 +80,7 @@ export function AppFrame({
 								ref={swipe.popup}
 							>
 								<Drawer.Title className={styles.drawerTitle}>{t("rail")}</Drawer.Title>
-								<div className={styles.drawerTop} data-coding-drawer-top="">
-									<AppSwitcher />
-								</div>
+								<RailHead menu={null} />
 								<div className={styles.railScroll}>{rail}</div>
 								{foot}
 							</Drawer.Popup>
@@ -87,6 +88,16 @@ export function AppFrame({
 					</Drawer.Portal>
 				</Drawer.Root>
 			) : null}
+		</div>
+	);
+}
+
+/** The rail's head: the app switcher, then `menu` at the end (the chrome's statuses on a desktop). */
+function RailHead({ menu }: { readonly menu: ReactNode }) {
+	return (
+		<div className={styles.railHead} data-coding-rail-head="">
+			<AppSwitcher />
+			{menu === null ? null : <span className={styles.railHeadEnd}>{menu}</span>}
 		</div>
 	);
 }

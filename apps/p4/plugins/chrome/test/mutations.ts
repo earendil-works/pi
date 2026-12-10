@@ -1549,10 +1549,26 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1209 the bar: marked for dragging",
 		file: `${C}/frame.module.css`,
-		find: "\t--app-region: drag;\n",
-		replace: "",
+		find: "\t--app-region: drag;\n\t/* Its controls",
+		replace: "\t/* Its controls",
 		tests: [`${C}/test/frame.test.ts`],
 		fails: "the window drags from the bar's empty parts",
+	},
+	{
+		rule: "an app's own bar: the titlebar strip marked for dragging",
+		file: `${C}/frame.module.css`,
+		find: ".titlebarStrip {\n\t--app-region: drag;\n",
+		replace: ".titlebarStrip {\n",
+		tests: ["plugins/coding/test/app-frame.test.ts"],
+		fails: "the strip is marked for dragging",
+	},
+	{
+		rule: "an app's own bar: the titlebar strip as tall as the area",
+		file: `${C}/frame.module.css`,
+		find: "\tblock-size: calc(var(--titlebar-area-y, 0px) + var(--titlebar-area-height, 0px));\n}",
+		replace: "\tblock-size: 0px;\n}",
+		tests: ["plugins/coding/test/app-frame.test.ts"],
+		fails: "the strip is the titlebar area's height",
 	},
 	{
 		rule: "ERNDL-1209 a whole-page view: its area at the titlebar area's top",

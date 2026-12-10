@@ -2,10 +2,11 @@
 // when "new session" asked for it at a place (`StartOpener`, the piece `~new/<workspace>`), at both widths: the start
 // composer with its Where preset to the place (`start-composer.tsx`), the rail's root the top of the places Where
 // offers. No title and no gear: the place is the Where pill already, Pi's Settings the rail foot's ⚙, a place's its
-// row's ⋯; on a phone only the ☰ opening the rail stands above it.
+// row's ⋯; on a phone only the ☰ opening the rail stands above it, the chrome's statuses (`ChromeMenu`) at its end.
 
 import { type KindName, SessionWorkspace, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
+	ChromeMenu,
 	PluginsPage,
 	Settings,
 	useMessages,
@@ -40,6 +41,9 @@ export function Start({ place }: { readonly place: WorkspaceId }) {
 			{narrow ? (
 				<div className={styles.startBar}>
 					<RailButton />
+					<span className={styles.startBarEnd}>
+						<ChromeMenu />
+					</span>
 				</div>
 			) : null}
 			<div className={styles.hosted}>

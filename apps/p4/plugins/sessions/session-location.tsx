@@ -1,4 +1,4 @@
-// Where a session runs (`SessionLocation`, `/v1/web`; the line under a session's title in the coding app's header): its
+// Where a session runs (`SessionLocation`, `/v1/web`; the line by a session's title in the coding app's header): its
 // main conversation's chosen location (its own, else the session's: what a move set, by anyone, the agent's own tool
 // included), live, read from the session's agent thing through the hold its composer has too (one reference per page,
 // `useHeld`, the same follow list). Its words are the folder picker's (`location-words.tsx`): the folder as `~` or

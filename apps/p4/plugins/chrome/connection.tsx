@@ -1,6 +1,7 @@
 // The page's connection to its server in the top bar: Elanor has no status indicator, so a soft chip in its semantic
 // colour with an icon (connected, connecting, offline) says it, its word its accessible name (a status takes its name
-// from its label, not from its text); on a phone nothing while connected, the chip with its word otherwise.
+// from its label, not from its text); on a phone and in an app's own bar (`ChromeMenu`) nothing while connected, the
+// chip with its word otherwise.
 
 import { Chip } from "@earendil-works/elanor-react";
 import type { ConnectionState } from "@earendil-works/p4/v1";
@@ -22,8 +23,8 @@ const SHOWN = {
 } as const;
 
 /**
- * The connection's chip, with its word; on a phone (`narrow`) only while not connected. Nothing until the registry
- * answers (a chip mounted again, a bar coming back, would else say "Connecting…" for a frame).
+ * The connection's chip, with its word; `narrow` (a phone's bar, an app's own bar) only while not connected. Nothing
+ * until the registry answers (a chip mounted again, a bar coming back, would else say "Connecting…" for a frame).
  */
 export function ConnectionStatus({ narrow }: { readonly narrow: boolean }) {
 	const { t } = useMessages(messages);

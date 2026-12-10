@@ -4,7 +4,10 @@
 // plugin name; `test-home` brings a second), the app `p4-test-app.app`, which its workspace kind `p4-test-app.app`
 // opens with (its `making`, `server.ts`) and which shows only targets with a workspace of that kind on their path
 // (elsewhere `AppCannotShow`), the app `p4-test-app.kiosk` (not listed; it decides on the chrome: hidden at its piece `hidden`,
-// shown at `shown`, never said at `silent`), and
+// shown at `shown`, never said at `silent`), the apps `p4-test-app.own-bar`, `p4-test-app.own-account` and
+// `p4-test-app.own-kiosk` (not listed; each draws its own bar, `bar: "own"`, with the chrome's `AppSwitcher` and
+// `ChromeMenu` in it, and throws at its piece `throws`; the first leaves the account to the menu, the second places
+// it itself, `account: "own"`, the third decides on the chrome as the kiosk does), and
 // the app `p4-test-app.nested`, which `p4-test-app.nested` workspaces open with (its Settings piece `settings`, drawing
 // the focus's Settings face), each
 // printing its `AppProps` and hosting the all-workspace view `p4-test-app.items` (a nested pane layout of two panes)
@@ -22,8 +25,10 @@ import { defineFacet, type PersonId, Translations, type ViewId, type WorkspaceId
 import {
 	AppCannotShow,
 	type AppProps,
+	AppSwitcher,
 	activatePane,
 	appView,
+	ChromeMenu,
 	closePanes,
 	FolderIcon,
 	groupOf,
@@ -49,7 +54,18 @@ import {
 	workspaceView,
 } from "@earendil-works/p4/v1/web";
 import type { ReactNode } from "react";
-import { TestApp, TestAppApp, TestChild, TestKioskApp, TestNested, TestNestedApp, TestOther } from "./contract.ts";
+import {
+	TestApp,
+	TestAppApp,
+	TestChild,
+	TestKioskApp,
+	TestNested,
+	TestNestedApp,
+	TestOther,
+	TestOwnAccountApp,
+	TestOwnBarApp,
+	TestOwnKioskApp,
+} from "./contract.ts";
 import { testAppPlugin } from "./plugin.ts";
 
 /** The test app's titles, a catalog of its own, so a page that renders them (Settings' Opens with) reports nothing. */
@@ -63,6 +79,9 @@ const messages = testAppPlugin.messages({
 		kiosk: "Kiosk",
 		nested: "Nested",
 		other: "Other",
+		ownAccount: "Own account",
+		ownBar: "Own bar",
+		ownKiosk: "Own kiosk",
 		sheets: "Sheets",
 		solo: "Solo",
 		tabs: "Tabs",
@@ -113,6 +132,37 @@ export default defineFacet((_host, self) => {
 		View: KioskApp,
 		route: ONE,
 		listed: false,
+		chrome: "app",
+	});
+	// They draw their own bar at both widths: the first places no account of its own (the chrome's menu has it), the
+	// second places it itself, the third decides on the chrome too.
+	appView(self, {
+		app: TestOwnBarApp,
+		title: title("ownBar"),
+		Icon: FolderIcon,
+		View: OwnBarApp,
+		route: ONE,
+		listed: false,
+		bar: "own",
+	});
+	appView(self, {
+		app: TestOwnAccountApp,
+		title: title("ownAccount"),
+		Icon: FolderIcon,
+		View: OwnAccountApp,
+		route: ONE,
+		listed: false,
+		bar: "own",
+		account: "own",
+	});
+	appView(self, {
+		app: TestOwnKioskApp,
+		title: title("ownKiosk"),
+		Icon: FolderIcon,
+		View: OwnKioskApp,
+		route: ONE,
+		listed: false,
+		bar: "own",
 		chrome: "app",
 	});
 	workspacePage(self, TestApp, { title: title("app"), Icon: FolderIcon });
@@ -180,6 +230,40 @@ function KioskApp(props: AppProps<string | undefined>) {
 	const said = props.route.value;
 	const probe = <AppProbe {...props} app={TestKioskApp} />;
 	return said === "shown" || said === "hidden" ? <SaysChrome visible={said === "shown"}>{probe}</SaysChrome> : probe;
+}
+
+/** The app with its own bar that leaves the account to the chrome's menu. */
+function OwnBarApp(props: AppProps<string | undefined>) {
+	return <OwnBar {...props} app={TestOwnBarApp} />;
+}
+
+/** The app with its own bar that places the account itself. */
+function OwnAccountApp(props: AppProps<string | undefined>) {
+	return <OwnBar {...props} app={TestOwnAccountApp} />;
+}
+
+/** The app with its own bar that decides on the chrome: shown at its piece `shown`, hidden at `hidden`. */
+function OwnKioskApp(props: AppProps<string | undefined>) {
+	const said = props.route.value;
+	const bar = <OwnBar {...props} app={TestOwnKioskApp} />;
+	return said === "shown" || said === "hidden" ? <SaysChrome visible={said === "shown"}>{bar}</SaysChrome> : bar;
+}
+
+/**
+ * An app's own bar: the chrome's switcher and menu in a header of its own, over its probe; it throws while it renders
+ * at its piece `throws`.
+ */
+function OwnBar(props: AppProps<string | undefined> & { readonly app: string }) {
+	if (props.route.value === "throws") throw new Error(`${props.app} threw`);
+	return (
+		<>
+			<header data-own-bar="">
+				<AppSwitcher />
+				<ChromeMenu />
+			</header>
+			<AppProbe {...props} />
+		</>
+	);
 }
 
 /** Says whether the chrome shows, around `children`. */

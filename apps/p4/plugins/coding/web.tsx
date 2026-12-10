@@ -53,8 +53,9 @@ export default defineFacet((host, self) => {
 		route: codingRoute,
 		// A Settings face opened in the app, or a `/settings` address the app draws, shows in its main area.
 		settings: SETTINGS,
-		// One bar on a phone: the app's own headers, the chrome's menu in them; the person at the rail's foot.
-		phoneBar: "own",
+		// Its own bar at both widths: the rail's head on a desktop (the switcher and the chrome's menu), its headers and
+		// drawer on a phone; the person at the rail's foot.
+		bar: "own",
 		account: "own",
 	});
 	self.contribute(CodingRailSections, [{ id: codingPlugin.id("places"), order: 50, Section: PlacesSection }]);

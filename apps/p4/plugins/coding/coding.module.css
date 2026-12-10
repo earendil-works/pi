@@ -107,13 +107,24 @@
 	border-radius: 0;
 }
 
-/* The drawer's top row: the chrome's app switcher, a row's height. */
-.drawerTop {
+/* The rail's head (app-frame.tsx): the chrome's app switcher, a row's height, at the sidebar's or the drawer's top; on
+ * a desktop the chrome's statuses at its end. The switcher gives way first. */
+.railHead {
 	display: flex;
 	flex: none;
 	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
 	min-block-size: var(--semantic-dimension-size-large);
 	padding-inline: var(--semantic-dimension-space-padding-small);
+}
+
+.railHeadEnd {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	margin-inline-start: auto;
 }
 
 /* The drawer's title: for assistive technology only, the rail's header row names what it shows. */
@@ -126,10 +137,18 @@
 	white-space: nowrap;
 }
 
-/* The start screen's row on a phone: only the ☰ opening the rail, where a header's stands. */
+/* The start screen's row on a phone: the ☰ opening the rail, where a header's stands, and the chrome's statuses at its
+ * end. */
 .startBar {
 	display: flex;
 	align-items: center;
+}
+
+.startBarEnd {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	margin-inline-start: auto;
 }
 
 .hosted {

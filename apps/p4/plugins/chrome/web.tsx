@@ -19,7 +19,7 @@ import {
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import { AccountPart } from "./account-menu.tsx";
-import { AppSwitcherPart } from "./app-switcher.tsx";
+import { PlacedSwitcher } from "./app-switcher.tsx";
 import { AppTilesPart } from "./app-tiles.tsx";
 import { ChromeMenuPart } from "./chrome-menu.tsx";
 import { Account, AppSwitcher, AppTiles, ChromeMenu, PersonInitial, PluginsPage, TopBarSlot } from "./contract.web.ts";
@@ -39,7 +39,7 @@ export default defineFacet((_host, self) => {
 	pluginTitle(self, { plugin: chromePlugin.name, title: messages.message("plugin"), Icon: MenuIcon });
 	self.contribute(PageRoot, Frame);
 	self.contribute(Components, [
-		componentOf(AppSwitcher, AppSwitcherPart),
+		componentOf(AppSwitcher, PlacedSwitcher),
 		componentOf(TopBarSlot, TopBarSlotPart),
 		componentOf(AppTiles, AppTilesPart),
 		componentOf(ChromeMenu, ChromeMenuPart),

@@ -67,7 +67,7 @@ const registeredApp = (app: ViewId): RegisteredApp => ({
 	route: undefined,
 	settings: undefined,
 	listed: true,
-	phoneBar: undefined,
+	bar: undefined,
 	account: undefined,
 	chrome: undefined,
 });

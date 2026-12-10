@@ -58,10 +58,12 @@ export type AppView<R = undefined> = {
 	readonly settings?: R;
 	readonly listed?: boolean;
 	/**
-	 * `"own"`: on a phone the app draws the one bar itself, with the chrome's `ChromeMenu` in it, and the chrome draws
-	 * none; a desktop keeps the chrome's bar.
+	 * `"own"`: the app draws its one bar itself at both widths, placing the chrome's `AppSwitcher` and `ChromeMenu` in
+	 * it (the coding app: its rail's head on a desktop, its main area's header and its drawer on a phone), and the chrome
+	 * draws none over it (in a host's window only an empty strip as tall as the titlebar area); while the app's view has
+	 * failed, the chrome draws its own bar in its place. Without it the chrome's bar runs above the app.
 	 */
-	readonly phoneBar?: "own";
+	readonly bar?: "own";
 	/**
 	 * `"own"`: the app places the chrome's `Account` itself (the coding app at its rail's foot), and while it draws the
 	 * page neither the chrome's bar nor `ChromeMenu` draws the account.
@@ -85,7 +87,7 @@ export type RegisteredApp = {
 	/** Its piece showing the focus's Settings face (`AppView.settings` formatted), if it has one. */
 	readonly settings: readonly string[] | undefined;
 	readonly listed: boolean;
-	readonly phoneBar: "own" | undefined;
+	readonly bar: "own" | undefined;
 	readonly account: "own" | undefined;
 	readonly chrome: "app" | undefined;
 };
@@ -115,7 +117,7 @@ export function appView<R = undefined>(self: FacetSelf, app: AppView<R>): void {
 			route: app.route as RouteShape<unknown> | undefined,
 			settings: app.settings === undefined ? undefined : app.route?.format(app.settings),
 			listed: app.listed ?? true,
-			phoneBar: app.phoneBar,
+			bar: app.bar,
 			account: app.account,
 			chrome: app.chrome,
 		},

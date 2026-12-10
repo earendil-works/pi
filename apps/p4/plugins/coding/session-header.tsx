@@ -1,13 +1,13 @@
 // The session frame's header (`MainHeader`): the session's name (renamed in place while its Settings show,
-// `WorkspaceTitle`) after its status mark in a slot of its own, as the
-// rail's rows have it (the icon column and its gap; an idle session its own icon, so the name never moves), from its
-// row facts in `info`; under it where it runs (`SessionLocation`: its machine and folder); then who else is here
-// (`session-here.tsx`: their initials, the Share sheet with Here now); then Things · N on a desktop
-// (the things living in the session: `session-things.tsx`; on a phone the area's strip ends with it); then the plugins'
-// hook points (target §20, "The session frame"): the header items of `SessionParts` in plugin order, then a toggle per
-// side entry (its plugin's icon, named by its title, its tooltip, pressed while the entry is open in the session's
-// area): a press opens it there with the focus, or closes it when open; then the gear (the session's settings sheet, in
-// the app). No model chip: the composer's pickers are the one place to see and set the model.
+// `WorkspaceTitle`) after its status mark in a slot of its own, as the rail's rows have it (the icon column and its
+// gap; an idle session its own icon, so the name never moves), from its row facts in `info`; beside it where it runs
+// (under it on a phone) (`SessionLocation`: its machine and folder); then who else is here (`session-here.tsx`: their
+// initials, the Share sheet with Here now); then Things · N on a desktop (the things living in the session:
+// `session-things.tsx`; on a phone the area's strip ends with it); then the plugins' hook points (target §20, "The
+// session frame"): the header items of `SessionParts` in plugin order, then a toggle per side entry (its plugin's icon,
+// named by its title, its tooltip, pressed while the entry is open in the session's area): a press opens it there with
+// the focus, or closes it when open; then the gear (the session's settings sheet, in the app). No model chip: the
+// composer's pickers are the one place to see and set the model.
 
 import { IconButton, Tooltip } from "@earendil-works/elanor-react";
 import type { SessionId, Workspace } from "@earendil-works/p4/v1";

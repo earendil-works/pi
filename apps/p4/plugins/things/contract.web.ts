@@ -455,7 +455,7 @@ export type TitleRowProps = {
 	readonly name: string;
 	/** In the name's place (a name renamed in place). */
 	readonly title?: ReactNode;
-	/** Under the title. */
+	/** Beside the title on a desktop, giving way before it (the row stays one line); under it on a phone. */
 	readonly line?: ReactNode;
 	/** The screen's own buttons, before the gear. */
 	readonly actions?: ReactNode;
@@ -468,10 +468,10 @@ export type TitleRowProps = {
 
 /**
  * The one title row of a screen (target §18: the coding app's main-area headers, the chrome's row over a page no app
- * draws): `lead`, the title block (`mark`, the name, "· Settings" muted after it while its Settings show, `line`
- * under it), `actions`, the gear, `end`. The title gives way first (truncated), every button keeps its size. The gear
- * opens and closes the shown thing's Settings, pressed while they show; one whose screen is Settings alone is pressed
- * and inert.
+ * draws): `lead`, the title block (`mark`, the name, "· Settings" muted after it while its Settings show, `line` beside
+ * it on a desktop, under it on a phone), `actions`, the gear, `end`. The title gives way first (truncated), every
+ * button keeps its size. The gear opens and closes the shown thing's Settings, pressed while they show; one whose
+ * screen is Settings alone is pressed and inert.
  */
 export const TitleRow = thingsWeb.component<TitleRowProps>("title-row");
 

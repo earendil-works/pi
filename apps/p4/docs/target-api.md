@@ -3819,15 +3819,15 @@ by `PluginPath`, the folder path).
 | `FolderPicker { workspace, machine, start?, onPick, onClose, frame? }`, `FilePicker { … }`, `FolderBrowse { workspace, machine, start?, onPick }` (the files plugin's, ERNDL-1438) | the pickers: one machine browsed through `Files { workspace, machine }` (the machine rule judged in `workspace`), at `start` resolved through `info` (a link, a trailing `/`, `..`), else at the machine's home; in their own sheet (`SheetFrame`, `frame` `"sheet"`, the default: the caller opens it with its own `useSheet` and renders it while open; Back closes it with the sheets under it, one stack, one entry; its close button only it) or, with `frame` `"inline"`, drawn inside the caller's own popover or sheet (`LocationPicker`'s Browse…; `onClose` never called). The look is `LocationPicker`'s: the path as crumbs (`~ › code` below the machine's home, else `/ › srv`), each a tap back up; a filter over the names loaded (`matchesWords`); in the folder picker first the row "Use ~/code", picking the folder shown; then the entries as `ChoiceRow`s (a folder with its ›, a link, a file), More while a page follows; loading, an empty folder and a failure with Retry (the place listed again) as muted notes. Moving between folders is the picker's own state, no history step. The folder picker lists only folders and reads no page past them (a link sorts with the files: a linked folder is not offered); the file picker lists folders and files and picks a file by a tap (a link resolved first: to a folder it opens). `onPick(path)` gets a full path, resolved; an answer that comes after the folder, the machine or the open picker changed is dropped; a person without Use on the machine, or whose Use ends while it is open, sees the refusal in the picker. `FolderBrowse` is a form's Browse button opening `FolderPicker` over the form's sheet (no built-in form uses it since the project's make step took `LocationPicker`, ERNDL-1598); it renders nothing while the files plugin isn't installed |
 | `LocationPicker { workspace, value, onChange?, empty?, look }` | where a session works, the one folder picker wherever a machine and folder are chosen (a project's make step, session defaults, the coding app's start composer through `StartLocationPicker`, where backups go): its words as the trigger, `look` `"pill"` (a ghost pill, machine first: "🖥 This device · ~/code/pi ▾") or `"row"` (a settings row's value, folder first: "~/code/pi · This device ›") or `"line"` (a session header's line, machine first, on This device the folder alone: `SessionLocation`'s); a folder below the machine's home as `~` or `~/…` once `Files`' `home()` answers it (asked once per held reference), a machine no row names any more said so; `null` is This device's home ("~"), or `empty`'s words where `null` is nothing chosen yet (a project's "Choose", no Home marked current). A press opens its choices, a popover below the trigger on a desktop, a sheet on a phone (`useSheet`: Back closes it; moves inside it are no history steps), each opening at the choosing state: the machines the person may use there (`useMachines`: This device first, then by name; an offline one greyed, not offered), a tap only switching the folders below to that machine; on it Home with its full path, the person's recent folders there (`RecentFolders`, up to five, newest first) and Browse… (only with the files plugin), which draws its `FolderPicker` inline for that machine under a bar with Back (to the choosing state) and the machine's name, opening at the folder shown (the value's on that machine, else the home); its "Use ~/code" picks the folder it shows. A tap on a folder (Home, a recent one, Use) hands its `Location` to `onChange` and closes. Read-only without `onChange`: the words as text |
 | `StartLocationPicker { workspace, value, onChange }` | where one new session works, picked for its make only (the coding app's start composer, starting from the Defaults in effect at the chosen place; a pick never changes those Defaults): `LocationPicker` as a pill, `null` This device's home |
-| `SessionLocation { session }` | where a session runs, the line under its title in the coding app's session header: its main conversation's chosen location (its own, else the session's; live, whoever moved it), in the folder picker's words ("slayer · ~/code/webshop"; on This device the folder alone), one line. With Configure on the agent thing it is the folder picker (`LocationPicker` with `look: "line"`): a pick moves the session's default and its main conversation (`moveLocation`, its checks; a person's recent folder), from the next run, a muted "from the next run" after it while the run under way still works elsewhere (section 9). Without Configure a press opens it whole, read only, in the picker's look (a popover on a desktop, a sheet on a phone that Back closes): the machine and the folder as settings rows, the full path under them; nothing while it loads, for a session working nowhere, or a reader not let in on its agent thing |
+| `SessionLocation { session }` | where a session runs, the line beside its title in the coding app's session header on a desktop (under it on a phone): its main conversation's chosen location (its own, else the session's; live, whoever moved it), in the folder picker's words ("slayer · ~/code/webshop"; on This device the folder alone), one line. With Configure on the agent thing it is the folder picker (`LocationPicker` with `look: "line"`): a pick moves the session's default and its main conversation (`moveLocation`, its checks; a person's recent folder), from the next run, a muted "from the next run" after it while the run under way still works elsewhere (section 9). Without Configure a press opens it whole, read only, in the picker's look (a popover on a desktop, a sheet on a phone that Back closes): the machine and the folder as settings rows, the full path under them; nothing while it loads, for a session working nowhere, or a reader not let in on its agent thing |
 | `FromLabel { from }` | where a row comes from in words: "Set here" for `null`, else "from Team" ("from Global" for the root), naming the workspace `from` (an id on the reader's own path) through its own hold, "inherited" while it loads |
 | `Transcript { session, conversation, onShown?, onQuote? }` | a conversation's transcript (the rows only, newest at the bottom), with tool cards and entry renderers, in a virtual list (only the rows near the viewport in the DOM, their heights kept for the 8 conversations shown last, following the end, earlier pages loaded as the reader nears the start). `onShown(answeredAt)` reports the newest answer shown (its row on screen while the page is visible), at most once per answer; whoever hosts the transcript writes the read mark, never the transcript (the session's own view, `pi.transcript.session`, writes the reader's `ReadAt` as the coding app's frame does). With `onQuote`, each finished answer has a Quote action that hands it to the host (which quotes it into its composer through the handle). `SessionComposer { session, conversation, ref? }` (the composer wired to the conversation's `submit` and `abort`, with `ModelPicker` (`variant="ghost"`) over the session's agent thing in its footer: its conversation's choice (its own, else the session's model for the main conversation and a subagent's reported model for another), set with `setModel({ conversation })` by a holder of Configure, plain text for anyone else, a pick shown at once and a refused one back with its reason above the field; no model to answer said above the field as a state, a warning without a × (no model offered here, "Messages get no answer until one does"; the choice no longer offered, messages getting no answer until another is chosen); a pick and a send go out at once, unordered (the settings reach the worker eventually: a send right after a pick may go to the previous model); nothing for a reader without Send; `ref` receives the composer's handle) and `Composer { draft, where, send, stop?, check?, sending?, notice?, state?, footer?, ref? }` (the field, on Elanor's `Composer`: words and chips (mentions of every mention type, a paste of more than ten lines, a quoted long answer) in one field, sent as parts (`send(parts)`: words and mentions, a paste and a quote as their text); `where` (`MentionWhere`) is where its completions look; given `check` (the session's composer gives `Mentions.check`), a mention the agent can't read shows the warning look and "Pi can't read this", asked about its first `MENTIONS_MAX` mentions 300 ms after the set of mentions changes, on a focus from outside the composer and when `check` comes or changes (a restored draft); `sending { parts, sent }` puts a refused send started elsewhere back with its chips; `state` (`{ text, live }`) is a state from the placing view (no model to answer, `useModelNotice`) shown above the field first, a warning without a ×, while given, announced only when `live` (it started while the person watched); the composer's parts from `ComposerParts` below; Enter sends and Shift+Enter adds a line, on a touch screen Enter adds a line and only Send sends; a refusal comes back before what was written since with its reason above the field, several in the order they were sent; a send not yet answered lives only in the page (a page load or a closed tab before then loses it); Stop while the agent works for a holder with Stop and only while the field is empty, and Escape under the same rule; the draft per person and `draft` key, kept across page loads; `ComposerHandle.quote(Quote)` inserts a quote, a long answer as a chip, once per answer) are tokens of their own, so an app swaps each alone; all three hold the conversation's `AgentConversation` through `useHeld`, one reference per page. `SenderLine { sender }` (`MessageSender`: a person by name, a subagent with what its message is, another agent; drawn as Elanor's `Message.Sender`, a robot before an agent's name) is a token as well, so every transcript names senders alike. Who sent a message is the input entry's author (section 6, "Who sent an input"), never its text: the reader's own message sits at the end side, named "You", with room for the status before its time; anyone else's at the start side with the transcript's rows placing `SenderLine` first in it (a person by their name now, looked up by id in the session's people list, held once per page; one not in it by the name the entry stored; a subagent's report after a robot, "· failed" for a failure; another session's agent by its session's name; Durable's own `pi.user` as "Agent"; another plugin's message without a renderer as "Someone"); every reader sees the names; a run of queued messages carries its one "Queued" note on the last of one sender's run queued the same way. A person's message shows its quotes as short references in plain text (`Message.Quote`), its own words as written, and its mentions as their types' chips, cut from the said text at the places the input stored (never found in the words: `@Anna` typed by hand stays words); a chip whose type gives somewhere to go opens it on a click (`OpenAt`, through `useViewHost().openTarget`) |
 | the transcript's extension points | what renders inside any transcript: **entry renderers**, `entryRenderer(self, Entry, Render)` drawing another plugin's entry kind (`EntryRendererProps<D>`: `entry` typed by Durable's `plugin(...).entry<D>(name)`, never checked at run time, `session`, `conversation`), one per entry kind, the first in plugin order winning and a second reported, a kind with none rendering its model message or nothing; **tool cards** (`toolCard`, below); **the composer's parts** (`composerPart(self, part)`, `ComposerParts`, by part name in plugin order, a second of a name reported): `{ slot: "controls" | "footer", part, Button }` (a button beside Send, or in the row below the field: `ComposerButtonProps { where, insert(value), focus() }`; every entry in plugin order, a phone showing two of a row and the rest in a More popover; a press on a button, or on More and its rows, keeps the composer's focus and caret: mouse down kept from moving it; the More popover takes no focus and closes on a pick) and `{ slot: "suggestions", part, trigger, completes }` (Elanor's trigger; `completes` `{ kind: "mentions", types: "all" | names }`, a pick inserting a mention chip, or `{ kind: "text", title, Source }`, a plain completion inserting its text: `TextSourceProps`, `TextItem`). One `useSuggestionMatch` matches every contributed trigger; the entries of one character merge into one list when their triggers match alike (Elanor's defaults filled in: `{ character: "@" }` is `{ character: "@", position: "word-start", spaces: false }`), and one whose character an earlier entry took with a trigger matching otherwise is reported where the registry composes and left out. The mentions plugin contributes `@` for every mention type ("Mentions on the page", below), its query holding two single spaces (`{ character: "@", spaces: 2 }`: "@Anna Smith", "@Claude Opus 5.5"); a query holding a space shows neither "Searching…" nor "Nothing found", and no list once it answered with nothing, so words typed on after an `@` nobody picked from keep no list open. A composer takes the slots in `ComposerProps.slots`: by default every slot in a session (`where.session`), the row below and the suggestions without one (a new-session screen); an app's own composer picks. Which transcript and composer a session view shows is `Components`' (a plugin replaces either everywhere with `componentOf(Transcript, Terse, { replaces: true })`, below); what a plugin adds around a session's conversation is `SessionParts` (next row); other layouts of a transcript (reshuffling and merging its entries) are [ERNDL-1393 p4: transcript layouts: reshuffle and merge visible entries into a component](https://linear.app/earendil/issue/ERNDL-1393), whether another session view suffices still open |
 | `SessionParts`, `sidePart`, `useSessionSide` | what any plugin adds to a session view, slots named after their preferred placement; each app that shows a session picks from it as it decides. Entries (`SessionPart`, the registry the transcript plugin's, every plugin's entries in plugin order, a `part` contributed twice keeping the first, the second reported): `{ slot: "header", part, component }` (an item for the session's header, `component` given `SessionPartProps`, `{ session }`) and side entries. **A side entry has a token**, declared once in its plugin's `contract.web.ts` with `/v1/web`'s `plugin(...).sidePart<V>(short)` (a `SidePartToken<V>`: its `part`, `<plugin>.<short>`, which the address carries, and by type the value `V` its piece holds), e.g. `export const FilesPane = filesWeb.sidePart<FilesSpot \| undefined>("pane")`; the plugin registers it with `sidePart({ token, title, Icon, component, route? })` (`component` given `SidePartProps<V>`, `{ session, route: ViewRoute<V> }`, its route parsed and formatted by `route`, a `RouteShape<V>` of the token's `V`; without `route`, `V` is `undefined`). The entry `sidePart` makes hosts the pair itself: its `component` takes `{ session, piece, onPiece }` and parses `piece` with the entry's shape, and its `pieceOf(value)` formats a value of the token's type, so a host passes segments, never a value. The coding app's session frame shows every header item before its gear (the title row's end), a toggle per side entry, and every opened entry or thing as a view of the session's area (section 20, "The session frame"); the session's own view (`pi.transcript.session`) shows none of them. `useSessionSide()` answers the session area around the caller (`SessionSide`), `undefined` outside one (the session's own view, a hosted view); a frame drawing an area provides it with `SessionSideProvider`. It opens a view there: `open(token, value?, { focus }?)` a side entry at `value` (left out: where it was, else its start), `open(thing, { focus }?)` a thing by its id (where it lives is resolved, `ThingPlace`: the agent's `open`, a card's Open, Things · N). A view open already stays where it is; else it goes as a tab into the pane that last took a view other than the transcript, else beside the transcript (the first time a split to its right, the transcript keeping 60 %). `focus` (the default) makes it the focused view, named by the address (a step); `focus: false` (the agent's `open`) moves neither focus nor address: the view is active only in a pane other than the focused one, and unseen (a dot) until first shown |
 | `FilesBrowser`, `Terminal` *(reference)* | the files' and terminals' views |
 | `SessionMark { row }`, `markOf(row)` with `RowStatus`, `SessionStatus`, `SessionMarkProps` | a session's status mark over a row's facts, summary and marks (`RowStatus`: a Selection's row, or a level's child's presence when present), page functions with no data hook (sessions' web contract, section 20) |
-| `AppSwitcher {}`, `AppShell` *(reference)* | the chrome's app switcher: π (a link Home, `PiMark`) and the app drawing the page by its title with ▾ ("Coding ▾"), its menu Home and every listed app in plugin order, each with its icon; a pick shows the place in that app, `?app=` keeping the path, until the next move (section 21, "The chrome"). The chrome draws it in its bar; an app drawing a phone's bar itself places it at the top of its drawer. A sidebar-and-main layout for apps |
-| `ChromeMenu {}`, `Account {}` | the account's ways in for an app that places them itself: `ChromeMenu` in a phone's bar the app draws (`appView`'s `phoneBar: "own"`), `Account` the person (`PersonInitial` and their name) opening the account menu (desktop, upward) or sheet (phone), nothing signed out (`appView`'s `account: "own"`: the coding app's rail foot, section 20) |
+| `AppSwitcher {}`, `AppShell` *(reference)* | the chrome's app switcher: π (a link Home, `PiMark`) and the app drawing the page by its title with ▾ ("Coding ▾"), its menu Home and every listed app in plugin order, each with its icon; a pick shows the place in that app, `?app=` keeping the path, until the next move (section 21, "The chrome"). The chrome draws it in its bar; an app drawing its own bar (`appView`'s `bar: "own"`) places it itself (the coding app: its rail's head, on a phone its drawer's top). A sidebar-and-main layout for apps |
+| `ChromeMenu {}`, `Account {}` | the chrome's statuses and the account's ways in for an app that places them itself: `ChromeMenu` in the bar the app draws at both widths (`appView`'s `bar: "own"`: the connection while not connected, the Plugins chip compact while it has something to say, and unless the app places `Account` the account: on a phone its icon and its sheet, on a desktop its menu; nothing under the chrome's bar), `Account` the person (`PersonInitial` and their name) opening the account menu (desktop, upward) or sheet (phone), nothing signed out (`appView`'s `account: "own"`: the coding app's rail foot, section 20) |
 | `PiMark { size }` | the Pi mark, the pixel π, decorative (its control names it): the app switcher's way Home and the coding app's start |
 | `AppTiles { page }` | the chrome's app switcher's apps of `page` as a grid of tiles, in its order, each a link to where its entry goes, but for the app drawing the page (the switcher already leaves out, at home, the app home resolves to; a launcher's: the home app, section 21, "Home"; `AppCannotShow`'s ways on) |
 | `PersonInitial { name }` | a person drawn small: the first character of `name`, upper-cased, in a soft circle (the chrome's: `Account` at an app's rail foot, who else is in a session); decorative (hidden from assistive technology): whoever places it names the people |
@@ -3843,7 +3843,7 @@ by `PluginPath`, the folder path).
 | `SearchField { placeholder, value, onChange, data? }` | the one search above a list (the add sheet's, a picker's, a long list's): full width, its placeholder its name, bounded by `QUERY_MAX`, focused on open where a keyboard is (not on a phone, whose keyboard would cover the list) |
 | `PickerShell { trigger, title, align?, data?, children }` | the one frame of a picker a trigger opens (Where, the folder picker, where a session runs): a popover from the trigger on a wide viewport, a sheet titled `title` on a phone (its own history entry), the same choices (`children(close)`) in both; each opening starts afresh |
 | `ThingTitle { workspace, thing }`, `WorkspaceTitle { workspace }` | a thing's or a place's name in a host's header that titles its Settings face (`titled: "host"`): plain text in the header's type; pressed, where the reader may rename, a text field in place (Enter or leaving it saves, Escape cancels, a refusal under it), as the face's own title; at most `NAME_MAX` (200) characters, the wire's bound |
-| `TitleRow { lead?, mark?, name, title?, line?, actions?, gear?, end?, level, data? }` | the one title row of a screen (the coding app's main-area headers, the chrome's row over a page no app draws): `lead` (a phone's ☰), the title block (`mark`, the name or `title` in its place, "· Settings" muted after it while its Settings show, `line` under it), `actions`, the gear (`TitleGear`: pressed while its Settings show; pressed and inert where Settings are all there is), `end`; the title truncates first, every button keeps its size |
+| `TitleRow { lead?, mark?, name, title?, line?, actions?, gear?, end?, level, data? }` | the one title row of a screen (the coding app's main-area headers, the chrome's row over a page no app draws): `lead` (a phone's ☰), the title block (`mark`, the name or `title` in its place, "· Settings" muted after it while its Settings show, `line` beside it on a desktop, giving way before the title so the row stays one line, and under it on a phone), `actions`, the gear (`TitleGear`: pressed while its Settings show; pressed and inert where Settings are all there is), `end`; the title truncates first, every button keeps its size |
 | `ErrorLine { text?, failure? }` | the one failure line, under the control whose act failed: a refused call's words (`text`, as `useAction` gives it) or a list's failure (`failure`, through `useErrorText`), whole, wrapping, in the negative colour, announced as an alert; nothing for neither |
 | `NotAvailable {}` | the neutral "Not available" state with its lock, naming nothing of the target (section 21, "Fewer ticks") |
 
@@ -4321,9 +4321,10 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   person (`Account`, the account menu or sheet) and, where Pi is present to the reader, ⚙ opening Pi's Settings face in
   the app (pressed while it shows). The rail never writes a read mark and never holds an agent thing or a transcript, so
   it never starts a worker. Rows are 32 px on a desktop and 40 px on a phone, one under the other. On a desktop (from
-  48rem of the viewport) it is an 18rem sidebar under the chrome's bar; on a phone a left drawer behind ☰ (Elanor's
-  `Drawer`, the chrome's `AppSwitcher` at its top) opened through `useSheet` or a swipe from the left edge, so Back
-  closes it first and a pick inside it takes its entry.
+  48rem of the viewport) it is an 18rem sidebar from the main area's top, its head the app's one bar (`bar: "own"`: the
+  chrome draws none over the app): the chrome's `AppSwitcher`, then its `ChromeMenu` at the end; on a phone a left
+  drawer behind ☰ (Elanor's `Drawer`, the chrome's `AppSwitcher` at its top) opened through `useSheet` or a swipe from
+  the left edge, so Back closes it first and a pick inside it takes its entry.
 - **The rail's links: only tapping the place that opens with another app leaves the coding app.** A place row whose own
   Opens with names a registered app links there; everything else in the rail (a place below it without its own, a
   session, a thing) stays in the coding app. Example: the game lab's row opens the lab in Game lab; the lab's robot
@@ -4355,31 +4356,32 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   empty (its list complete), a notice: for a reader whose `makes` there offers a kind implementing `ModelProviderV1`,
   with Sign in, which opens `AddThing` over those kinds; for anyone else one line, no Sign in ("No model provider yet:
   the owner of this Pi signs in to one."). It goes once a provider reaches the reader.
-- **The session frame:** a header (☰ on a phone, the session's status mark and name from its `info`, under the name
-  where it runs (`SessionLocation`, section 18), **who else is here**, **Things · N** (on a phone the last chip of the
-  area's strip), the gear, the header items of `SessionParts`, a toggle per side entry), then the session's area: the
-  transcript and the composer (its footer has `ModelPicker`, section 18) beside every view opened there (below). Only a
-  reader with Send on the conversation gets the composer, whichever implementation `Components` has (the session's own
-  view, too), and the transcript's `onQuote`, which quotes an answer into it through its handle (`ref`). Archived or
-  gone for the reader, the frame is "Not available" in place, and its stored area is dropped. The transcript and the
-  composer are the `Transcript` and `SessionComposer` tokens: a plugin replaces either everywhere (the coding app, the
-  session's own view, a hosted view) with `componentOf(Transcript, TerseTranscript, { replaces: true })`; with a
-  preference of its own, it contributes a watchable holding that entry only while on. **Who else is here** (section 9,
-  "Who is here"): right after the title, the other people with the session open now (`SessionPresence`, which the
-  indicator holds: the reader is here as long as it shows; its count and first four, never the list). On a desktop up to
-  three overlapping initials of others (`PersonInitial`, the chrome's token, also the rail foot's `Account`) and "+N",
-  two and "+N" while the session's frame is narrow (beside other panes: a container query on the frame, under 40rem); on
-  a phone one compact element, a people icon and the count of others. Named "Anna, Leo, and 1 more are here" (label and
-  tooltip: two names at most, then how many more); nothing while the reader is the only one here, however many tabs they
-  have. Either form's press opens the Share sheet (a sheet on both widths, `useSheet`): **Here now** on top (everyone
-  here by name from `SessionHere`, held while it shows, 50 at a time with More; the reader first, "you"), then the
-  session's `Share` rows (people and roles with Remove from here, Add people, Invite link, the open links with Revoke).
-  **Things · N** (ERNDL-1314) counts the things living in the session but its fixed parts, of any kind (its own agent
-  thing among them; none: no button), and lists them as the session's Settings face's Here does (`HereRows`: by kind or
-  interface group, a group with more than one a row with their count and its sheet), a popover on a desktop and a sheet
-  on a phone; a row's tap opens the thing in the session's area (`useSessionSide().open(thing)`, focused), its ⋯ the
-  row's one sheet (`HereRows`' `tap: "open"`): the rows open through a `ViewHostProvider` of its own. Settings' Here
-  stays the place to manage them. What the frame adds comes from `SessionParts` (section 18), any plugin's:
+- **The session frame:** a header of one row on a desktop (☰ on a phone, the session's status mark and name from its
+  `info`, beside the name where it runs (`SessionLocation`, section 18; under it on a phone), **who else is here**,
+  **Things · N** (on a phone the last chip of the area's strip), the gear, the header items of `SessionParts`, a toggle
+  per side entry), then the session's area: the transcript and the composer (its footer has `ModelPicker`, section 18)
+  beside every view opened there (below). Only a reader with Send on the conversation gets the composer, whichever
+  implementation `Components` has (the session's own view, too), and the transcript's `onQuote`, which quotes an answer
+  into it through its handle (`ref`). Archived or gone for the reader, the frame is "Not available" in place, and its
+  stored area is dropped. The transcript and the composer are the `Transcript` and `SessionComposer` tokens: a plugin
+  replaces either everywhere (the coding app, the session's own view, a hosted view) with `componentOf(Transcript,
+  TerseTranscript, { replaces: true })`; with a preference of its own, it contributes a watchable holding that entry
+  only while on. **Who else is here** (section 9, "Who is here"): right after the title, the other people with the
+  session open now (`SessionPresence`, which the indicator holds: the reader is here as long as it shows; its count and
+  first four, never the list). On a desktop up to three overlapping initials of others (`PersonInitial`, the chrome's
+  token, also the rail foot's `Account`) and "+N", two and "+N" while the session's frame is narrow (beside other panes:
+  a container query on the frame, under 40rem); on a phone one compact element, a people icon and the count of others.
+  Named "Anna, Leo, and 1 more are here" (label and tooltip: two names at most, then how many more); nothing while the
+  reader is the only one here, however many tabs they have. Either form's press opens the Share sheet (a sheet on both
+  widths, `useSheet`): **Here now** on top (everyone here by name from `SessionHere`, held while it shows, 50 at a time
+  with More; the reader first, "you"), then the session's `Share` rows (people and roles with Remove from here, Add
+  people, Invite link, the open links with Revoke). **Things · N** (ERNDL-1314) counts the things living in the session
+  but its fixed parts, of any kind (its own agent thing among them; none: no button), and lists them as the session's
+  Settings face's Here does (`HereRows`: by kind or interface group, a group with more than one a row with their count
+  and its sheet), a popover on a desktop and a sheet on a phone; a row's tap opens the thing in the session's area
+  (`useSessionSide().open(thing)`, focused), its ⋯ the row's one sheet (`HereRows`' `tap: "open"`): the rows open
+  through a `ViewHostProvider` of its own. Settings' Here stays the place to manage them. What the frame adds comes from
+  `SessionParts` (section 18), any plugin's:
 
   ```ts
   // files/contract.web.ts: the side entry's token, its piece holding a spot
@@ -4790,7 +4792,8 @@ self.contribute(PiSettings, { key: "plugins", order: 10, Row: PluginsSettingRow 
 ```
 
 `~settings` on a person's or a group's address is replaced by the app's main area in place. On a phone the app's start
-is the start composer with only the ☰ above it; the rail is in its drawer.
+is the start composer with only the ☰ above it (and the chrome's `ChromeMenu` at that row's end); the rail is in its
+drawer.
 
 ### What the agent gets in Deploy fix
 
@@ -4834,23 +4837,29 @@ out. `area` is `"main"` (the default, under the top bar) or `"page"` (the whole 
 64).
 
 An **app** draws the whole main area for a path and a focus, its own way: `appView(self, { app, title, Icon, View,
-route?, settings?, listed?, chrome? })` (an id made by `<plugin>Plugin.app(name)`; one per id, the first in plugin order
-keeping it, a second reported). **`listed: false`** (default true): the switcher, the app tiles and Opens with leave it
-out, and it is never home's first app; it still draws wherever the address names it or an Opens with already set does
-(Opens with keeps showing such a choice). **`settings`**: the value of the app's piece that shows the focus's Settings
-face in the app (the coding app's `~settings`); with it a Settings face opened while the app draws the page stays in it,
-and a `/settings` address of a place or thing whose path picks the app is replaced in place by the app's (Mario's game
-lab: its ⚙ had opened a page no app drew, the chrome reading "Apps"); without it the base's full-page face shows, no
-app. **`chrome: "app"`**: the app decides whether the chrome shows around it (the bar with its switcher and account, the
-phone's bar, the corner button): it calls `useChrome(visible)` (`/v1/web`) while it renders, and the frame follows each
-call at once; until the first call the chrome stays hidden, so a reader the app keeps in never sees it flash (a game lab
-shows its child the robot alone, `useChrome(editor && !viewAsChild)`, and its parent the chrome and the switcher out);
-an app without the option keeps the chrome. While the page's first address loads (nothing decided yet), the frame draws
-no chrome for anyone, so it can't show before such an app; a later address keeps the page drawn before it, chrome and
-all, until it is decided. Every app is **global**: it draws where the address names it (`?app=`), where a place on the
-path opens with it (Opens with, `{ kind: "app", app }`, holding below: the one way a place picks its app; a workspace
-kind that wants its workspaces in an app answers it from its `making`, section 8), and at home; the coding app and the
-home app are apps. The apps are the page's data; the server never reads them. An app gets `AppProps<R>`:
+route?, settings?, listed?, bar?, account?, chrome? })` (an id made by `<plugin>Plugin.app(name)`; one per id, the first
+in plugin order keeping it, a second reported). **`listed: false`** (default true): the switcher, the app tiles and
+Opens with leave it out, and it is never home's first app; it still draws wherever the address names it or an Opens with
+already set does (Opens with keeps showing such a choice). **`settings`**: the value of the app's piece that shows the
+focus's Settings face in the app (the coding app's `~settings`); with it a Settings face opened while the app draws the
+page stays in it, and a `/settings` address of a place or thing whose path picks the app is replaced in place by the
+app's (Mario's game lab: its ⚙ had opened a page no app drew, the chrome reading "Apps"); without it the base's
+full-page face shows, no app. **`bar: "own"`**: the app draws its one bar itself at both widths, placing the chrome's
+`AppSwitcher` and `ChromeMenu` in it (section 18; the coding app: its rail's head on a desktop, its headers and drawer
+on a phone), and the chrome draws no bar over it ("The chrome"); those parts draw only while the frame draws that bar
+(nothing while the app hides the chrome), and while the app's view has failed the chrome draws its own bar, the account
+in it, so the way Home stays. **`account: "own"`**: the app places the chrome's `Account` itself (the coding rail's
+foot), and neither the chrome's bar nor `ChromeMenu` draws the account while it draws the page. **`chrome: "app"`**: the
+app decides whether the chrome shows around it (the bar with its switcher and account, the phone's bar, the corner
+button): it calls `useChrome(visible)` (`/v1/web`) while it renders, and the frame follows each call at once; until the
+first call the chrome stays hidden, so a reader the app keeps in never sees it flash (a game lab shows its child the
+robot alone, `useChrome(editor && !viewAsChild)`, and its parent the chrome and the switcher out); an app without the
+option keeps the chrome. While the page's first address loads (nothing decided yet), the frame draws no chrome for
+anyone, so it can't show before such an app; a later address keeps the page drawn before it, chrome and all, until it is
+decided. Every app is **global**: it draws where the address names it (`?app=`), where a place on the path opens with it
+(Opens with, `{ kind: "app", app }`, holding below: the one way a place picks its app; a workspace kind that wants its
+workspaces in an app answers it from its `making`, section 8), and at home; the coding app and the home app are apps.
+The apps are the page's data; the server never reads them. An app gets `AppProps<R>`:
 
 ```ts
 type AppProps<R = undefined> = {
@@ -5348,10 +5357,11 @@ chrome knows nothing of apps beyond the routes and views above.
   install's start app among them (section 21, "Home"). Each entry is a link to where it goes (a plain pick navigates on
   the page; a Ctrl, Cmd or middle click opens it elsewhere, a plain `href`): the current path with `?app=`, whatever
   Opens with says there (with no path, home with `?app=`): a view of this place in that app, until the next move, which
-  goes where moves go. The chrome draws it in its bar on a desktop, and on a phone for an app that doesn't draw its own
-  bar; an app that does (`phoneBar: "own"`) places it at the top of its drawer. It reads only page-wide holds (the
-  `Apps` registry), so opening it fetches and mounts nothing and a page's reload costs no wave for it. A long app title
-  truncates within the bar, which stays one row, its text whole as its accessible name, and so does the account's name.
+  goes where moves go. The chrome draws it in its bar for an app that doesn't draw its own bar; an app that does (`bar:
+  "own"`) places it itself (the coding app: its rail's head on a desktop, its drawer's top on a phone). It reads only
+  page-wide holds (the `Apps` registry), so opening it fetches and mounts nothing and a page's reload costs no wave for
+  it. A long app title truncates within the bar, which stays one row, its text whole as its accessible name, and so does
+  the account's name.
 - **The title row** of a page no app draws (a thing, a workspace, a person or a group opened alone; `TargetTitle`, on
   `TitleRow`, section 18): what it shows named, as an app's header names it (a thing's kind icon and its name, else the
   name), "· Settings" after it while its Settings face shows (a thing's name then its `ThingTitle`, renamed in place),
@@ -5421,7 +5431,10 @@ chrome knows nothing of apps beyond the routes and views above.
   `--titlebar-area-{x,y,width,height}` (CSS pixels); in a browser none is set. The bar, the desktop's and the phone's,
   is the titlebar area: it starts at the area's top, is its height but at least a touch target's (44 px; the phone
   bar's 48 px buttons keep it at 48), and keeps its content inside it
-  (after the macOS window buttons, before the Windows caption buttons). A whole-page view's area starts at the area's
+  (after the macOS window buttons, before the Windows caption buttons). Over an app drawing its own bar (`bar: "own"`)
+  the chrome draws an empty strip as tall as the area instead, from the window's top to the area's end and marked for
+  dragging: without it the window's controls would cover the app's top row and the window would have nowhere to drag
+  from (in a browser it is 0 px). A whole-page view's area starts at the area's
   top, the corner button keeps to its top and end, and a sheet's phone drawer (`SheetFrame`, the chrome's sheets among
   them) keeps out of the top inset and the area. The window drags only where the page marks it, `--app-region: drag`
   (the bar marks itself), `no-drag` taking a part out again; inside a marked region a control (a link, a button, a
@@ -5456,16 +5469,15 @@ chrome knows nothing of apps beyond the routes and views above.
   button only while the page's top view put controls into `TopBarSlot` (the View sheet, "This tab": only the top view
   fills it, never a view hosted inside it), the Plugins chip compact, the connection only while not connected, the
   account as an icon opening the account sheet (who is signed in as its title; the Plugins chip and the connection when
-  they have something to say; the person's own page and Sign out). An app that draws a phone's one bar itself
-  (`phoneBar: "own"`, the coding app) gets no bar from the chrome: it places `AppSwitcher` (at the top of its drawer)
-  and `ChromeMenu` (the connection while not connected, the Plugins chip, the account icon and its sheet; nothing on a
-  desktop, where the chrome's bar has them). The sheets' rows are the rows' one look (`ChoiceRow`); no entry is in two
-  sheets one bar opens. Each button and Sign out is a touch target of 48 px (Elanor's x-large size; at least 44 px);
-  π and the switcher's trigger are 40 px, a row's height.
-  The sheets are `useSheet`'s, so Back closes them first; phone Back is the browser's history. A View sheet asked for
-  closes through `useSheet` (as the last sheet open, leaving the stack's entry) when the page's view changes in place
-  (the app it showed uninstalled) or nothing is left to offer in it (no "This tab"), open or still opening: what it
-  offered was that view's.
+  they have something to say; the person's own page and Sign out). An app that draws its own bar (`bar: "own"`, the
+  coding app) gets no bar from the chrome at either width: it places `AppSwitcher` and `ChromeMenu` (the connection
+  while not connected, the Plugins chip compact, the account: on a phone its icon and its sheet, on a desktop its menu)
+  itself. The sheets' rows are the rows' one look (`ChoiceRow`); no entry is in two sheets one bar opens. Each button
+  and Sign out is a touch target of 48 px (Elanor's x-large size; at least 44 px); π and the switcher's trigger are 40
+  px, a row's height. The sheets are `useSheet`'s, so Back closes them first; phone Back is the browser's history. A
+  View sheet asked for closes through `useSheet` (as the last sheet open, leaving the stack's entry) when the page's
+  view changes in place (the app it showed uninstalled) or nothing is left to offer in it (no "This tab"), open or still
+  opening: what it offered was that view's.
 
 ---
 

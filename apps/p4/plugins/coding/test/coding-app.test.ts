@@ -82,7 +82,7 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 
 	for (const viewport of [DESKTOP, PHONE]) {
 		const form = viewport.phone ? "phone" : "desktop";
-		it(`the start screen draws no title and no gear: on a phone only the ☰ above it (${form})`, async () => {
+		it(`the start screen draws no title and no gear: on a phone the ☰ above it, no other button (${form})`, async () => {
 			const w = await codingWorld(viewport);
 			try {
 				const { browser } = w.page;

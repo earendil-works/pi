@@ -1,8 +1,9 @@
-// `TitleRow`, behind `/v1/web`'s token: the one title row of a screen (the coding app's main-area headers, the
-// chrome's row over a page no app draws): `lead` first (a phone's ☰), then the title block, what the screen shows named
-// (`mark` before it, the name or `title` in its place: a name renamed in place, and "· Settings" muted after it while
-// its Settings show), with an optional `line` under it; then `actions` (a screen's own buttons), the gear, and `end`.
-// The title gives way first (truncated), every button keeps its size. The gear opens and closes the shown thing's
+// `TitleRow`, behind `/v1/web`'s token: the one title row of a screen (the coding app's main-area headers, the chrome's
+// row over a page no app draws): `lead` first (a phone's ☰), then the title block, what the screen shows named (`mark`
+// before it, the name or `title` in its place: a name renamed in place, and "· Settings" muted after it while its
+// Settings show), with an optional `line` beside it on a desktop (giving way before the title, so the row stays one
+// line, as tall as its buttons) and under it on a phone; then `actions` (a screen's own buttons), the gear, and `end`.
+// The title block gives way first (truncated), every button keeps its size. The gear opens and closes the shown thing's
 // Settings, shown pressed while they show; one whose screen is Settings alone is pressed and inert. The title is no
 // control.
 
@@ -26,7 +27,7 @@ export function TitleRow({ lead, mark, name, title, line, actions, gear, end, le
 						{settings ? <span className={styles.face}>{` · ${t("settings")}`}</span> : null}
 					</Heading>
 				</span>
-				{line}
+				{line === undefined ? null : <span className={styles.aside}>{line}</span>}
 			</div>
 			{actions}
 			{gear === undefined ? null : (

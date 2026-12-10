@@ -19,7 +19,12 @@
  * buttons, before the Windows caption buttons. Both apps leave a gap between their controls and the area, so the bar
  * adds no padding inside it, only its own at the window's edges (`max()`). The window drags from the bar's empty parts
  * (`--app-region: drag`, the host bridge's stand-in for CSS `app-region`). A whole-page view's area starts at the
- * area's top too. In a browser the properties are absent: the bar is the top navigation's own height, full width. */
+ * area's top too. In a browser the properties are absent: the bar is the top navigation's own height, full width.
+ *
+ * An app drawing its own bar (`appView`'s `bar: "own"`, the coding app) gets no bar from the chrome, only an empty
+ * strip as tall as the titlebar area, from the window's top to the area's end: without it the window's controls would
+ * cover the app's own top row (its rail head's π), and nothing would mark where the window drags, so it marks itself as
+ * the bar does. In a browser it is 0 px tall. */
 
 /* The window's height: the root's (`#root`, 100 %) where `dvh` is unknown (Chrome before 108; p4 runs from 102); as a
  * length for the main area's padding (below), `vh` there. */
@@ -60,6 +65,13 @@
 	);
 	padding-left: max(var(--semantic-dimension-space-padding-x-large), var(--titlebar-area-x, 0px));
 	background: var(--semantic-color-background-canvas);
+}
+
+/* An app's own bar's stand-in for the chrome's (above): the titlebar area, empty, where the window drags. */
+.titlebarStrip {
+	--app-region: drag;
+	flex: none;
+	block-size: calc(var(--titlebar-area-y, 0px) + var(--titlebar-area-height, 0px));
 }
 
 .frame > header[data-top-bar="phone"] {
