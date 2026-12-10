@@ -254,6 +254,7 @@ describe("the bases", () => {
 				"plugins/mentions/things-type.ts",
 				"plugins/providers/contract.worker.ts",
 				"plugins/sessions/place.ts",
+				"plugins/sessions/stop.ts",
 				"plugins/things/agent-make.ts",
 				"plugins/things/collect.ts",
 				"plugins/things/contract.worker.ts",
