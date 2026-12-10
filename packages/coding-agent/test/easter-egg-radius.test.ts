@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
 	RADIUS_DURATION,
 	RADIUS_FEATURES,
+	RADIUS_RAINBOW,
 	type RadiusColors,
 	radiusCaptions,
 	radiusFrame,
@@ -124,6 +125,10 @@ describe("radiusCaptions", () => {
 	it("offers sign-up only when asked to", () => {
 		expect(firstShown("sign-up", false)).toBe(Infinity);
 		expect(firstShown("sign-up", true)).toBeLessThan(Infinity);
+	});
+
+	it("has the rainbow text in a feature", () => {
+		expect(RADIUS_FEATURES.some((feature) => feature.includes(RADIUS_RAINBOW))).toBe(true);
 	});
 
 	it("holds longer features longer", () => {

@@ -73,6 +73,9 @@ export const RADIUS_FEATURES: readonly string[] = [
 	"One account for your whole team",
 ];
 
+/** Text in the features that the easter egg draws in rainbow colors. */
+export const RADIUS_RAINBOW = "free usage";
+
 // Caption times, in seconds since the easter egg started. "Radius extends your Pi" decodes as the view turns to the
 // front on the finished logo; then the features cycle, the sign-up offer follows the first one, and the hint to
 // leave comes last.

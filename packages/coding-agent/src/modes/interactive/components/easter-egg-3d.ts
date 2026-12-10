@@ -14,7 +14,7 @@ import {
 } from "@earendil-works/pi-tui";
 import { theme } from "../theme/theme.ts";
 import { ARMIN_HEIGHT, ARMIN_WIDTH, isArminPixel } from "./armin.ts";
-import { type RadiusColors, radiusCaptions, radiusFrame } from "./easter-egg-radius.ts";
+import { RADIUS_RAINBOW, type RadiusColors, radiusCaptions, radiusFrame } from "./easter-egg-radius.ts";
 import { formatKeyText } from "./keybinding-hints.ts";
 
 /**
@@ -382,6 +382,9 @@ const CAPTION_WIDTH = 72;
 // "Radius" in the title shimmers in the logo's colors, as in the /login menu.
 const SHIMMER_CHARS_PER_COLOR = 1.5;
 const SHIMMER_COLORS_PER_SECOND = 1.6;
+// "free usage" runs through the rainbow: hue degrees per character, and per second.
+const RAINBOW_HUE_PER_CHAR = 36;
+const RAINBOW_HUE_PER_SECOND = 240;
 const LIGHT = normalize([-0.45, -0.6, 0.75]);
 const HALF_VECTOR = normalize([LIGHT[0], LIGHT[1], LIGHT[2] + 1]);
 
@@ -1587,7 +1590,19 @@ export class EasterEgg3dAnimation implements Component {
 					const firstRow = height - 5 - lines.length;
 					lines.forEach((line, index) => {
 						const reveal = clamp01(caption.reveal * (1 + index / 2) - index / 2);
-						labels.push(decode(firstRow + index, [{ text: line, color: muted }], reveal));
+						const at = line.indexOf(RADIUS_RAINBOW);
+						const parts =
+							at < 0
+								? [{ text: line, color: muted }]
+								: [
+										{ text: line.slice(0, at), color: muted },
+										...Array.from(RADIUS_RAINBOW, (char, offset) => ({
+											text: char,
+											color: this.rainbow(offset, background),
+										})),
+										{ text: line.slice(at + RADIUS_RAINBOW.length), color: muted },
+									];
+						labels.push(decode(firstRow + index, parts, reveal));
 					});
 					break;
 				}
@@ -1642,6 +1657,17 @@ export class EasterEgg3dAnimation implements Component {
 			}
 		}
 		return { ...label, text };
+	}
+
+	/** Color of character `index` of a rainbow text, flowing over time; darker on light backgrounds to stay legible. */
+	private rainbow(index: number, background: Rgb): Rgb {
+		const hue = (((index * RAINBOW_HUE_PER_CHAR - this.elapsed() * RAINBOW_HUE_PER_SECOND) % 360) + 360) % 360;
+		const value = isLight(background) ? 0.7 : 1;
+		const channel = (n: number) => {
+			const k = (n + hue / 60) % 6;
+			return 255 * value * (1 - 0.55 * Math.max(0, Math.min(k, 4 - k, 1)));
+		};
+		return [channel(5), channel(3), channel(1)];
 	}
 
 	/** Color of character `index` of "Radius": the logo's colors flow through it. */
