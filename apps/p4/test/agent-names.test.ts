@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import * as v1 from "@earendil-works/p4/v1";
 import { agentKind, agentTool, kindOfAgent, toolOfAgent } from "@earendil-works/p4/v1";
+import * as notes from "@earendil-works/p4/v1/notes";
 import { toCodemodeIdentifier } from "@earendil-works/pi-codemode";
 
 /** Declared names and their agent forms. */
@@ -59,8 +60,8 @@ describe("the agent form", () => {
 		});
 	});
 
-	it("every built-in name `/v1` exports round-trips and is an identifier as it is", () => {
-		const names = Object.values(v1)
+	it("every built-in name `/v1` and a contract export round-trips and is an identifier as it is", () => {
+		const names = [...Object.values(v1), ...Object.values(notes)]
 			.filter((value): value is { name: string } => typeof value === "object" && value !== null && "name" in value)
 			.map(({ name }) => name)
 			.filter((name) => typeof name === "string" && name.startsWith("pi."));

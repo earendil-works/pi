@@ -96,7 +96,10 @@ export class RecordWrites {
 	/** The plugins owning a record of `thing`, committed or not, each once. */
 	async owners(tx: Tx, thing: ThingId): Promise<readonly PluginName[]> {
 		const owners = new Set<PluginName>();
-		const ofThing = query(RecordsTable).where((row) => eq(row.thing, thing));
+		// Index `by_thing_owner`, in its order: each owner's records together.
+		const ofThing = query(RecordsTable)
+			.where((row) => eq(row.thing, thing))
+			.orderBy((row) => row.owner, "asc");
 		for await (const { owner } of tx.rows(this.#tables.records, ofThing)) owners.add(owner);
 		return [...owners];
 	}

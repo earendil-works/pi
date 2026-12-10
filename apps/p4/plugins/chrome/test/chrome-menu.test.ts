@@ -38,6 +38,7 @@ async function ownBarPage(
 		await page.open(OWN_BAR);
 		await page.browser.wait(shown("[data-own-bar] [data-switcher]"));
 		assert.equal(await page.browser.evaluate(none("[data-top-bar]")), true, "no chrome bar over the app");
+		await page.browser.wait(shown("[data-own-bar] [data-account-menu]"));
 		assert.equal(
 			await page.browser.evaluate(`document.querySelectorAll("[data-own-bar] [data-account-menu]").length`),
 			1,

@@ -127,6 +127,7 @@
 	"plugins/home/test/home-app.test.ts -> plugins/coding/test/starter-coding.ts",
 	"plugins/home/test/home-app.test.ts -> plugins/things/test/page-world.ts",
 	"plugins/home/test/home-app.test.ts -> src/things/contract.server.ts",
+	"plugins/host-bridge/spec/fixture/shim-v1.ts -> src/api/v1/check-value.ts",
 	"plugins/host-bridge/test/relay-stand-in.test.ts -> src/app.ts",
 	"plugins/host-bridge/test/relay-stand-in.test.ts -> src/things/me.ts",
 	"plugins/host-bridge/test/signed-in.test.ts -> plugins/things/test/page-world.ts",
