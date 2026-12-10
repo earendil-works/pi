@@ -54,14 +54,25 @@ export {
 } from "@earendil-works/pi-env";
 // pi-mcp's tool helpers, for the MCP servers' tools in code mode (the mcp plugin's part): a tool's name as pi names it,
 // a server's one-line summary, a tool's input schema as a tool declares it, its result's schema, and its result as
-// model content.
+// model content. Its client over a program's pipes, for the stdio servers of `mcp.json` files the worker starts where
+// the agents work, with the errors a failed connect tells apart; and the check of an `mcpServers` entry.
 export {
 	type CallToolResult,
 	createMcpResultSchema,
 	createMcpToolName,
+	isMcpServerOverride,
+	McpClient,
+	McpConnectionClosedError,
+	McpError,
+	McpInitializeRejectedError,
+	type McpPipe,
+	McpTimeoutError,
 	mcpServerSummary,
 	normalizeMcpInputSchema,
+	PipeTransport,
+	STATELESS_PROTOCOL_VERSION,
 	toMcpModelContent,
+	validateMcpServerConfig,
 } from "@earendil-works/pi-mcp";
 export { type PiEnvDaemons, piEnvDaemons } from "../../daemons.ts";
 export { admitBySessionAccess } from "./admit-by-session-access.ts";
