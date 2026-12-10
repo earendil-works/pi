@@ -147,12 +147,13 @@ The packaged app starts the Pi it shows when none runs (ERNDL-1198, part A), as 
 (`LocalPiState.swift`, run by `LocalPi.swift`) beside the window's, which it leaves as it is: that table is shared with
 the Windows app, and a start is the Pi's, which all its windows share.
 
-- **Where the app runs.** From a read-only volume (its mounted disk image, or a path macOS translocated it to) it first
-  offers to move itself to Applications (`/Applications`, else `~/Applications`) and relaunch from there (owner,
-  2026-12-05): copying the runtime out of the DMG takes 97 s, moving the app 25 to 27 s and its copy then about 1 s.
-  The move copies the app with `ditto`, takes the quarantine off every file (else macOS translocates it again), renames
-  it into place (an older app there goes to the Trash, unless it runs), starts it once this one quit and ejects the
-  disk image (`AppLocation.swift`). Not Now goes on from where the app is.
+- **Where the app runs** is the app's own step at launch, before the start (`AppMove.swift`, `AppLocation.swift`). From
+  a read-only volume (its mounted disk image, or a path macOS translocated it to) it first offers to move itself to
+  Applications (`/Applications`, else `~/Applications`) and relaunch from there (owner, 2026-12-05): copying the
+  runtime out of the DMG takes 97 s, moving the app 25 to 27 s and its copy then about 1 s. The move copies the app
+  with `ditto`, takes the quarantine off every file (else macOS translocates it again), renames it into place (an older
+  app there goes to the Trash, unless it runs, asked again once the copy is ready), starts it once this one quit and
+  ejects the disk image. Not Now, or a move that failed, goes on with the start from where the app is.
 - **When.** At launch, and when the person asks (the cover's Start Pi or Try Again); never by itself later (owner,
   2026-12-09: over the socket a stop looks like a crash, and a stop must stay a stop). One at a time.
 - **How.** A running Pi is used as it is. Otherwise the app copies its own payload (`copyRuntime` into
@@ -162,18 +163,23 @@ the Windows app, and a start is the Pi's, which all its windows share.
   `PiDataDirectory`. It runs in the login shell's environment (`LoginEnvironment.swift`: the agent's tools find what
   the person's Terminal finds), read while the runtime is copied, from the home folder; its output, which carries an
   owner link, is never read. `p4 start` waits for a Pi that is starting and leaves a supervisor that runs in charge.
-  The supervisor has a session of its own, so the Pi outlives the app's quit. Every step is bounded
-  (`ChildProcess.swift`).
+  The supervisor has a session of its own, so the Pi outlives the app's quit. Every step is bounded, and runs in a
+  process group of its own that a deadline ends whole (`ChildProcess.swift`).
 - **What the window shows.** While it waits for the Pi, its cover says the step (moving, setting up, starting); a failed
-  start shows p4's last line, Try Again, and Show Log for the log that line names (the app hardcodes no path of the
-  Pi's files); a Pi that does not answer gets Start Pi. A start that ended ends the windows' wait for the Pi at once.
+  start says why (the app's own reasons in its words, details in its log; p4's last line as p4 said it), with Try
+  Again, and Show Log for the log p4's line names (the app hardcodes no path of the Pi's files); a Pi that does not
+  answer gets Start Pi. A start that ended ends the windows' wait for the Pi at once (that wait's second counts no
+  more).
 
-`scripts/start-test.sh <Pi.app>` checks it end to end on the packaged app (`package-app.sh` runs it): launched on a new
-data directory, the app copies its runtime, starts p4 from it and shows the page; the Pi outlives its quit; the next
-launch uses it. It prints the steps' times. Measured on an M2 under load (2026-12-09): copy 1.0 to 1.4 s, Node's first
-run 1.7 to 2.1 s, `p4 start` 1.3 to 1.5 s; then a new Pi's first page took 1 to 88 s from its load to `ready` (p4
-builds its page at the first request), 7 to 93 s from launch to the page; a launch with the Pi running shows it in
-0.8 s.
+`scripts/start-test.sh <Pi.app>` checks it end to end on the packaged app (`package-app.sh` runs it; it takes the
+screen, as the UI tests do): launched on a new data directory, the app copies its runtime, starts p4 from it and shows
+the page; the Pi outlives its quit; the next launch uses it (its log says it attached). It prints the steps' times. On
+every way out its `clean` quits what it launched, stops the Pi and removes the runtime's copy it made once the Pi
+stopped (`StartTestScriptTests`). Measured on an M2 under load (2026-12-09): copy 1.0 to 1.4 s, Node's first run 1.7
+to 2.1 s, `p4 start` 1.3 to 1.5 s (2.4 to 2.9 s before the login shell was read during the copy), the page from its
+load to `ready` 1.1 to 1.2 s: 7.2 to 7.8 s from launch to the page; a launch with the Pi running shows it in 0.8 s.
+Runs whose window was off screen (another app in full screen) waited for `ready` until it came on screen: WebKit
+draws nothing there.
 
 ## CI
 

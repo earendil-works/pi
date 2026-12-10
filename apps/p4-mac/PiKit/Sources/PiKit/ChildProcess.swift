@@ -1,8 +1,10 @@
 // A program the app runs to its end within a deadline: the start's steps (the copy's Node, `p4 start`), the login
-// shell that gives the Pi's environment, and the move's `ditto`. Its output is read as it comes (a pipe never fills),
-// at most `ChildProcess.outputLimit` per stream; what is read once the program exited is kept, and a descendant that
-// still holds the program's output (a daemon a shell's profile starts) delays the result by a short grace at most.
-// Past the deadline the program gets SIGTERM, and SIGKILL a moment later.
+// shell that gives the Pi's environment, and the move's `ditto`. It runs in a process group of its own, so a deadline
+// ends what it started too (a login profile's command the shell waits for), but nothing that left the group (p4's
+// supervisor, which leads a session of its own). Past the deadline the group gets SIGTERM, and SIGKILL 2 s later.
+// Its output is read as it comes (a pipe never fills), at most `ChildProcess.outputLimit` per stream; what is read once
+// the program exited is kept, and a descendant that still holds the program's output (a daemon a shell's profile
+// starts) delays the result by a short grace at most.
 import Darwin
 import Foundation
 
@@ -32,6 +34,12 @@ enum ChildEnd: Equatable, Sendable {
 	case timedOut
 }
 
+/// Why a program did not start.
+struct ChildStartError: Error, Equatable {
+	/// `posix_spawn`'s error.
+	let code: Int32
+}
+
 enum ChildProcess {
 	/// The most of each stream kept: what the app reads is a line or an environment.
 	static let outputLimit = 1 << 20
@@ -46,72 +54,135 @@ enum ChildProcess {
 		_ executable: URL, _ arguments: [String], environment: [String: String]? = nil, directory: URL? = nil,
 		keepOutput: Bool = false, deadline: Duration
 	) async throws -> ChildOutcome {
-		let process = Process()
-		process.executableURL = executable
-		process.arguments = arguments
-		if let environment { process.environment = environment }
-		if let directory { process.currentDirectoryURL = directory }
-		process.standardInput = FileHandle.nullDevice
-		let output = keepOutput ? Collected() : nil
-		let errors = Collected()
-		process.standardOutput = output?.pipe ?? FileHandle.nullDevice
-		process.standardError = errors.pipe
+		let output = keepOutput ? try Collected() : nil
+		let errors = try Collected()
+		let pid: pid_t
+		do {
+			pid = try spawn(
+				executable.path(percentEncoded: false), arguments, environment: environment, directory: directory,
+				output: output?.writer, errors: errors.writer)
+		} catch {
+			output?.abandon()
+			errors.abandon()
+			throw error
+		}
+		output?.closeWriter()
+		errors.closeWriter()
 		let exited = Latch<ChildEnd>()
-		process.terminationHandler = { exited.set(end(of: $0)) }
-		try process.run()
-		let pid = process.processIdentifier
-		var end = await exited.value(within: deadline)
-		if end == nil {
-			// Ended by force: SIGTERM, then SIGKILL; the outcome is the deadline's either way.
-			kill(pid, SIGTERM)
-			if await exited.value(within: .seconds(2)) == nil { kill(pid, SIGKILL) }
+		// One thread per program, blocked in `waitpid`: it reaps the program, also one that ended at once (a kqueue
+		// registered after the end would never hear of it).
+		Thread.detachNewThread {
+			var status: Int32 = 0
+			while waitpid(pid, &status, 0) < 0, errno == EINTR {}
+			exited.set(status & 0x7f == 0 ? .exited((status >> 8) & 0xff) : .signalled(status & 0x7f))
+		}
+		let end: ChildEnd
+		if let ended = await exited.value(within: deadline) {
+			end = ended
+		} else {
+			// The group by its leader's pid: the leader is not reaped before it exited, so no other group has that id.
+			kill(-pid, SIGTERM)
+			_ = await exited.value(within: .seconds(2))
+			// Also when the leader exited on SIGTERM: what it started may not have.
+			kill(-pid, SIGKILL)
 			_ = await exited.value(within: nil)
 			end = .timedOut
 		}
 		return ChildOutcome(
-			end: end ?? .timedOut, output: await output?.taken(within: grace) ?? Data(),
-			errors: await errors.taken(within: grace))
+			end: end, output: await output?.taken(within: grace) ?? Data(), errors: await errors.taken(within: grace))
 	}
 
-	/// How `process`, terminated, ended.
-	private static func end(of process: Process) -> ChildEnd {
-		switch process.terminationReason {
-		case .exit: .exited(process.terminationStatus)
-		case .uncaughtSignal: .signalled(process.terminationStatus)
-		@unknown default: .exited(process.terminationStatus)
+	/// Spawns `path` with `arguments` as the leader of a process group of its own, its signals as a fresh process has
+	/// them, no file of the app's open but its standard streams: no input, `output` (else `/dev/null`) and `errors`.
+	private static func spawn(
+		_ path: String, _ arguments: [String], environment: [String: String]?, directory: URL?, output: Int32?,
+		errors: Int32
+	) throws -> pid_t {
+		var attributes: posix_spawnattr_t?
+		posix_spawnattr_init(&attributes)
+		defer { posix_spawnattr_destroy(&attributes) }
+		posix_spawnattr_setflags(
+			&attributes,
+			Int16(POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK))
+		posix_spawnattr_setpgroup(&attributes, 0)
+		// The app ignores SIGPIPE, which a child would inherit: every signal as it is by default, none blocked.
+		var all = sigset_t()
+		sigfillset(&all)
+		posix_spawnattr_setsigdefault(&attributes, &all)
+		var none = sigset_t()
+		sigemptyset(&none)
+		posix_spawnattr_setsigmask(&attributes, &none)
+		var actions: posix_spawn_file_actions_t?
+		posix_spawn_file_actions_init(&actions)
+		defer { posix_spawn_file_actions_destroy(&actions) }
+		posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0)
+		if let output {
+			posix_spawn_file_actions_adddup2(&actions, output, 1)
+		} else {
+			posix_spawn_file_actions_addopen(&actions, 1, "/dev/null", O_WRONLY, 0)
 		}
+		posix_spawn_file_actions_adddup2(&actions, errors, 2)
+		if let directory { posix_spawn_file_actions_addchdir_np(&actions, directory.path(percentEncoded: false)) }
+		let argv = ([path] + arguments).map { strdup($0) } + [nil]
+		defer { for argument in argv { free(argument) } }
+		let envp = environment.map { $0.map { strdup("\($0.key)=\($0.value)") } + [nil] }
+		defer { for entry in envp ?? [] { free(entry) } }
+		var pid = pid_t()
+		let result = envp.map { posix_spawn(&pid, path, &actions, &attributes, argv, $0) }
+			?? posix_spawn(&pid, path, &actions, &attributes, argv, environ)
+		guard result == 0 else { throw ChildStartError(code: result) }
+		return pid
 	}
 }
 
 /// A pipe's data as it comes, at most `ChildProcess.outputLimit`.
 private final class Collected: @unchecked Sendable {
-	let pipe = Pipe()
+	/// The end the program writes to, until it is closed here.
+	private(set) var writer: Int32
+	private let reader: FileHandle
 	private let lock = NSLock()
 	private var data = Data()
 	private let closed = Latch<Void>()
 
-	init() {
-		pipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
+	init() throws {
+		var ends: [Int32] = [0, 0]
+		guard pipe(&ends) == 0 else { throw ChildStartError(code: errno) }
+		writer = ends[1]
+		reader = FileHandle(fileDescriptor: ends[0], closeOnDealloc: true)
+		reader.readabilityHandler = { [weak self] handle in
 			let piece = handle.availableData
 			self?.append(piece)
 		}
 	}
 
+	/// Closes the program's end here, once it has its own: the pipe ends when the program and its descendants close
+	/// theirs.
+	func closeWriter() {
+		close(writer)
+		writer = -1
+	}
+
+	/// The program never started: both ends go.
+	func abandon() {
+		closeWriter()
+		reader.readabilityHandler = nil
+	}
+
 	private func append(_ piece: Data) {
 		guard !piece.isEmpty else {
-			pipe.fileHandleForReading.readabilityHandler = nil
+			reader.readabilityHandler = nil
 			closed.set(())
 			return
 		}
-		lock.lock()
-		if data.count < ChildProcess.outputLimit { data.append(piece.prefix(ChildProcess.outputLimit - data.count)) }
-		lock.unlock()
+		lock.withLock {
+			if data.count < ChildProcess.outputLimit { data.append(piece.prefix(ChildProcess.outputLimit - data.count)) }
+		}
 	}
 
 	/// What was read, once the pipe closed or after `grace`, whichever comes first; nothing is read after it.
 	func taken(within grace: Duration) async -> Data {
 		_ = await closed.value(within: grace)
-		pipe.fileHandleForReading.readabilityHandler = nil
+		reader.readabilityHandler = nil
 		return lock.withLock { data }
 	}
 }
@@ -138,7 +209,7 @@ final class Latch<Value: Sendable>: @unchecked Sendable {
 		for waiter in waiting { waiter.resume(returning: value) }
 	}
 
-	/// The value once it is set, or nil after `limit` (no limit: no time limit) or when the task is cancelled.
+	/// The value once it is set, or nil after `limit` (none: no time limit) or when the task is cancelled.
 	func value(within limit: Duration?) async -> Value? {
 		guard let limit else { return await value() }
 		return await withTaskGroup(of: Value?.self) { group in

@@ -388,7 +388,6 @@ final class TestPi: @unchecked Sendable {
 	}
 }
 
-/// The port a TestPi's channel names.
 /// A switch other threads read.
 private final class Switch: @unchecked Sendable {
 	private let lock = NSLock()
@@ -400,6 +399,7 @@ private final class Switch: @unchecked Sendable {
 	}
 }
 
+/// The port a TestPi's channel names.
 private final class NamedPort: @unchecked Sendable {
 	private let lock = NSLock()
 	private var current: Int

@@ -9,7 +9,8 @@ import SwiftUI
 
 @main
 struct PiApp: App {
-	/// Starts the Pi the app shows when none runs, at launch (ERNDL-1198).
+	/// Offers the move to Applications from a disk image, then starts the Pi the app shows when none runs, at launch
+	/// (ERNDL-1198).
 	@NSApplicationDelegateAdaptor(PiAppDelegate.self) private var delegate
 
 	init() {
@@ -23,6 +24,7 @@ struct PiApp: App {
 		WindowGroup("Pi", id: "pi") {
 			PiWindow()
 				.environment(delegate.localPi)
+				.environment(delegate.appMove)
 		}
 		.defaultSize(width: 1100, height: 720)
 		.windowToolbarStyle(.unified)

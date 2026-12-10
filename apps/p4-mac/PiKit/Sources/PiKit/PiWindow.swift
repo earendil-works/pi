@@ -21,6 +21,8 @@ public struct PiWindow: View {
 	@State private var model: PiWindowModel?
 	/// What starts the Pi the app shows (the app gives it), if anything.
 	@Environment(LocalPi.self) private var localPi: LocalPi?
+	/// The app's move to Applications at launch (the app gives it), if anything.
+	@Environment(AppMove.self) private var appMove: AppMove?
 
 	public init(dataDirectory: URL? = nil) {
 		self.dataDirectory = dataDirectory
@@ -39,7 +41,7 @@ public struct PiWindow: View {
 			let state = model?.state ?? .connecting
 			if !state.isShown {
 				Cover(
-					state: state, local: model?.localPi?.state, signIn: { model?.signIn() },
+					state: state, moving: appMove?.moving == true, local: model?.localPi?.state, signIn: { model?.signIn() },
 					showAnyway: { model?.showAnyway() }, start: { model?.localPi?.startAsked() })
 			}
 		}
@@ -66,12 +68,14 @@ public struct PiWindow: View {
  so and offers Sign in (owner, 2026-12-04). The fallback, and a page slow to say `ready`, say what happened and offer
  Reload, plus Show anyway where a document of the Pi is there (ERNDL-1185, "Recovery"; the words proposed there).
  While the window waits for the Pi, it says where the app's start of it is (ERNDL-1198, decision 4, owner 2026-12-09;
- the words proposals until ERNDL-1213): the move to Applications, the runtime's copy, the start, and a failed start
- with p4's line, Try Again and Show Log; a Pi that does not answer after a start or with none under way gets Start Pi;
- a build that carries no runtime says how to start one.
+ the words proposals until ERNDL-1213): the app's move to Applications, the runtime's copy, the start, and a failed
+ start with its reason, Try Again and Show Log; a Pi that does not answer after a start or with none under way gets
+ Start Pi; a build that carries no runtime says how to start one.
  */
 private struct Cover: View {
 	let state: WindowState
+	/// Whether the app is moving itself to Applications.
+	let moving: Bool
 	/// Where the app's start of the Pi is, if the app starts it.
 	let local: LocalPiState?
 	/// Signs in again: the cover's Sign in and Reload.
@@ -90,7 +94,14 @@ private struct Cover: View {
 					Text("Signed out of Pi", bundle: .module)
 					Button(String(localized: "Sign In", bundle: .module), action: signIn)
 				}
-				if case .waitingForPi = state, let local { LocalPiLine(state: local, start: start) }
+				if case .waitingForPi = state {
+					if moving {
+						ProgressView().controlSize(.small)
+						Text("Moving Pi to Applications…", bundle: .module)
+					} else if let local {
+						LocalPiLine(state: local, start: start)
+					}
+				}
 				if let trouble = state.trouble {
 					Text(Self.words(for: trouble))
 					HStack {
@@ -127,11 +138,8 @@ private struct LocalPiLine: View {
 
 	var body: some View {
 		switch state {
-		case .idle, .offeringMove, .checking:
+		case .idle, .checking:
 			EmptyView()
-		case .moving, .moved:
-			ProgressView().controlSize(.small)
-			Text("Moving Pi to Applications…", bundle: .module)
 		case .copying:
 			ProgressView().controlSize(.small)
 			Text("Setting up Pi…", bundle: .module)
@@ -141,22 +149,34 @@ private struct LocalPiLine: View {
 		case .attached, .started:
 			Text("Pi isn't answering.", bundle: .module)
 			Button(String(localized: "Start Pi", bundle: .module), action: start)
-		case .failed(let reason, let log):
+		case .failed(let failure):
 			Text("Pi didn't start.", bundle: .module)
-			Text(verbatim: reason)
-				.font(.caption)
-				.foregroundStyle(.secondary)
-				.textSelection(.enabled)
-				.multilineTextAlignment(.center)
-				.frame(maxWidth: 480)
+			if let reason = Self.reason(failure) {
+				Text(verbatim: reason)
+					.font(.caption)
+					.foregroundStyle(.secondary)
+					.textSelection(.enabled)
+					.multilineTextAlignment(.center)
+					.frame(maxWidth: 480)
+			}
 			HStack {
 				Button(String(localized: "Try Again", bundle: .module), action: start)
-				if let log {
+				if case .p4(_, let log?) = failure {
 					Button(String(localized: "Show Log", bundle: .module)) { Self.show(log) }
 				}
 			}
 		case .unavailable:
 			Text("Start a Pi with p4 to see it here.", bundle: .module)
+		}
+	}
+
+	/// Why the start failed, as the cover says it: the app's own reasons in its words, p4's as p4 said it.
+	private static func reason(_ failure: LocalPiFailure) -> String? {
+		switch failure {
+		case .copy: String(localized: "Pi's files couldn't be set up.", bundle: .module)
+		case .node: String(localized: "Pi's Node couldn't run.", bundle: .module)
+		case .timedOut: String(localized: "Pi took too long to start.", bundle: .module)
+		case .p4(let line, _): line
 		}
 	}
 

@@ -1,11 +1,12 @@
 // The start's model (LocalPi.swift) with a payload the test makes, whose Node is a stand-in script: it records how it is
 // run and acts as `node --version` and as `p4 start` (holding, failing or succeeding as the test says). A running Pi is
 // used as it is, nothing copied or run; with none, the copy's Node runs once, then `p4 start` with the copy's p4: the
-// default Pi without `--dir`, a chosen data directory with it, in the login environment the model is given, from the home
-// folder, its standard output (an owner link) never read; a Pi that is only starting is left to `p4 start`; a failed
-// start shows p4's last line and the log it names, and Try Again starts anew; a start past its deadline is ended and
-// fails; an ask while a start runs is that start; a payload that differs from its manifest starts nothing; a bundle
-// without a payload starts nothing; followers are told each change in the order they began.
+// default Pi without `--dir`, a chosen data directory with it as given, in the login environment the model is given,
+// from the home folder, its standard output (an owner link) never read; the copy's Node, never the payload's; a Pi that
+// is only starting is left to `p4 start`; a failed start keeps p4's last line and the log it names, and Try Again
+// starts anew; a start past its deadline is ended and fails; an ask while a start runs is that start; a payload that
+// differs from its manifest starts nothing; a bundle without a payload starts nothing; followers are told each change
+// in the order they began.
 import CryptoKit
 import Darwin
 import Foundation
@@ -13,13 +14,15 @@ import Testing
 @testable import PiKit
 
 @Suite(.serialized, .timeLimit(.minutes(1))) @MainActor struct LocalPiTests {
-	/// How the stand-in records a `p4 start` of the copy `key` in `root` with `arguments`, from the home folder, in the
-	/// login environment, its standard output on `/dev/null`.
-	private func started(_ fixture: StandInRuntime, _ arguments: String) throws -> String {
-		let key = try #require(fixture.copies.first)
-		let p4 = fixture.root.appending(path: "\(key)/\(StandInRuntime.p4)").path(percentEncoded: false)
+	/// How the stand-in records the copy's Node: its `--version`, and its `p4 start` of the copy's p4 with `arguments`,
+	/// from the home folder, in the login environment, its standard output on `/dev/null`.
+	private func runs(_ fixture: StandInRuntime, starting arguments: String) throws -> [String] {
+		let copy = fixture.root.appending(path: try #require(fixture.copies.first), directoryHint: .isDirectory)
+		let node = copy.appending(path: "node/bin/node").path(percentEncoded: false)
+		let p4 = copy.appending(path: StandInRuntime.p4).path(percentEncoded: false)
 		let home = URL.homeDirectory.path(percentEncoded: false)
-		return "\(p4) start\(arguments)|cwd=\(home.hasSuffix("/") ? String(home.dropLast()) : home)|mark=login|out=Character Device"
+		let cwd = home.hasSuffix("/") ? String(home.dropLast()) : home
+		return ["\(node) --version", "\(node) \(p4) start\(arguments)|cwd=\(cwd)|mark=login|out=Character Device"]
 	}
 
 	/// Waits until `pi` settled: no start under way.
@@ -49,8 +52,8 @@ import Testing
 		try await settled(pi)
 		#expect(pi.state == .started)
 		#expect(fixture.copies.count == 1, "the payload's copy, under its key")
-		let expected = try started(fixture, "")
-		#expect(fixture.runs == ["version", expected])
+		let expected = try runs(fixture, starting: "")
+		#expect(fixture.runs == expected, "the copy's Node, never the payload's")
 	}
 
 	@Test func aChosenDataDirectoryIsStartedWithDir() async throws {
@@ -61,8 +64,8 @@ import Testing
 		pi.launched()
 		try await settled(pi)
 		#expect(pi.state == .started)
-		let expected = try started(fixture, " --dir \(fixture.folder.path(percentEncoded: false))chosen pi")
-		#expect(fixture.runs == ["version", expected])
+		let expected = try runs(fixture, starting: " --dir \(chosen.path(percentEncoded: false))")
+		#expect(fixture.runs == expected)
 	}
 
 	@Test func aPiThatIsOnlyStartingIsLeftToP4Start() async throws {
@@ -87,8 +90,9 @@ import Testing
 		#expect(
 			pi.state
 				== .failed(
-					reason: "p4: the server did not start: it exited; see /tmp/p4 test/logs/server.log",
-					log: URL(filePath: "/tmp/p4 test/logs/server.log")))
+					.p4(
+						line: "p4: the server did not start: it exited; see /tmp/p4 test/logs/server.log",
+						log: URL(filePath: "/tmp/p4 test/logs/server.log"))))
 		try FileManager.default.removeItem(at: fixture.fail)
 		pi.startAsked()
 		try await settled(pi)
@@ -104,7 +108,7 @@ import Testing
 		let pi = fixture.localPi(startDeadline: .milliseconds(300))
 		pi.launched()
 		try await settled(pi)
-		#expect(pi.state == .failed(reason: "p4 start ended: timedOut", log: nil))
+		#expect(pi.state == .failed(.timedOut))
 	}
 
 	@Test func anAskWhileAStartRunsIsThatStart() async throws {
@@ -129,7 +133,7 @@ import Testing
 		let pi = fixture.localPi()
 		pi.launched()
 		try await settled(pi)
-		#expect(pi.state == .failed(reason: #"The runtime could not be copied: differs("build.json")"#, log: nil))
+		#expect(pi.state == .failed(.copy))
 		#expect(fixture.copies == [])
 		#expect(fixture.runs == [])
 	}
@@ -161,26 +165,13 @@ import Testing
 	}
 }
 
-extension LocalPi.Person {
-	/// A person who never moves the app: the tests' bundles are on a writable volume, and an offer is a failure.
-	static let refusing = LocalPi.Person(
-		offerMove: {
-			Issue.record("the move was offered")
-			return false
-		},
-		tellMoveFailed: { Issue.record("a move failed: \($0)") },
-		relaunch: { app, _ in Issue.record("relaunched \(app)") },
-		quit: { Issue.record("quit") })
-}
-
-/// A payload with a stand-in Node, a root for its copies, a data directory with no Pi and a writable "bundle", in a
-/// temporary folder removed by `done`.
+/// A payload with a stand-in Node, a root for its copies and a data directory with no Pi, in a temporary folder removed
+/// by `done`.
 struct StandInRuntime {
 	let folder: URL
 	var payload: URL { folder.appending(path: "payload", directoryHint: .isDirectory) }
 	var root: URL { folder.appending(path: "copies", directoryHint: .isDirectory) }
 	var data: URL { folder.appending(path: "pi", directoryHint: .isDirectory) }
-	var bundle: URL { folder.appending(path: "Pi.app", directoryHint: .isDirectory) }
 	/// What the stand-in Node recorded, one line per run.
 	var record: URL { folder.appending(path: "record") }
 	/// While it exists, the stand-in `p4 start` waits.
@@ -194,13 +185,13 @@ struct StandInRuntime {
 	init(differing: Bool = false) throws {
 		folder = URL(filePath: "/tmp", directoryHint: .isDirectory)
 			.appending(path: "local-pi-\(UUID().uuidString.prefix(8))", directoryHint: .isDirectory)
-		try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
 		let node = """
 			#!/bin/sh
 			exec 3>&1
-			if [ "$1" = --version ]; then echo version >> '\(record.path)'; echo v26.13.1; exit 0; fi
-			line="$*"
-			printf '%s|cwd=%s|mark=%s|out=%s\\n' "$line" "$(pwd)" "$PI_TEST_MARK" "$(/usr/bin/stat -f %HT /dev/fd/3)" >> '\(record.path)'
+			if [ "$1" = --version ]; then echo "$0 --version" >> '\(record.path)'; echo v26.13.1; exit 0; fi
+			line="$0 $*"
+			printf '%s|cwd=%s|mark=%s|out=%s\\n' "$line" "$(pwd)" "$PI_TEST_MARK" "$(/usr/bin/stat -f %HT /dev/fd/3)" \\
+				>> '\(record.path)'
 			while [ -e '\(hold.path)' ]; do /bin/sleep 0.02; done
 			if [ -e '\(fail.path)' ]; then
 				echo "p4: the server did not start: it exited; see /tmp/p4 test/logs/server.log" >&2
@@ -228,12 +219,12 @@ struct StandInRuntime {
 
 	/// The start of the Pi `choice` names (this fixture's data directory without one), with `payload`.
 	@MainActor func localPi(
-		_ choice: PiChoice = .defaultPi, payload: Bool = true, startDeadline: Duration = LocalPi.startDeadline
+		_ choice: PiChoice = .defaultPi, payload: Bool = true, startDeadline: Duration = LocalPi.defaultStartDeadline
 	) -> LocalPi {
 		let data = if case .directory(let directory) = choice { directory } else { self.data }
 		return LocalPi(
-			choice: choice, dataDirectory: data, bundle: bundle, payload: payload ? self.payload : nil, root: root,
-			person: .refusing, startDeadline: startDeadline,
+			choice: choice, dataDirectory: data, payload: payload ? self.payload : nil, root: root,
+			startDeadline: startDeadline,
 			environment: { ["PATH": "/usr/bin:/bin", "PI_TEST_MARK": "login"] })
 	}
 

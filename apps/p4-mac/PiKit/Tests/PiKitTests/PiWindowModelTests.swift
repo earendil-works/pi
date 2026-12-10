@@ -462,6 +462,27 @@ import WebKit
 		}
 	}
 
+	@Test func theWaitAStartEndedEarlyCountsNoMore() async throws {
+		// Astra, review round 1: the ended wait's second ended the next wait too, and two asked in turn from then on.
+		let pi = try TestPi()
+		defer { pi.close() }
+		let runtime = try StandInRuntime()
+		defer { runtime.done() }
+		// The Pi stays "starting" after the start ended: the window asks, finds none, and waits again.
+		pi.answerStarting(true)
+		let localPi = runtime.localPi(.directory(pi.dataDirectory))
+		try await running(pi, localPi: localPi) { model, _ in
+			try await until("waiting for the Pi") { model.state == .waitingForPi }
+			localPi.launched()
+			try await until("the start ended") { localPi.state == .started }
+			let asked = pi.channel.requests.count
+			let since = ContinuousClock.now
+			// One wait between two asks: four more asks take three seconds at least; two waits in turn, half that.
+			try await until("four more asks") { pi.channel.requests.count >= asked + 4 }
+			#expect(ContinuousClock.now - since >= .milliseconds(2900), "one wait for the Pi at a time")
+		}
+	}
+
 	@Test func aSignInDocumentThatNeverComesTimesOutAndTheWindowWaitsSpendingNoLink() async throws {
 		// Opus, review round 36: the document's load was not bounded.
 		let pi = try TestPi()

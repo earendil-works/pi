@@ -120,6 +120,22 @@
     "Start a Pi with p4 to see it here.": {
       "comment": "Says on the window's cover of a development build, which carries no Pi of its own, that no Pi runs: p4 is the command that starts one",
       "extractionState": "manual"
+    },
+    "Pi's files couldn't be set up.": {
+      "comment": "Says on the window's cover why Pi didn't start: the app could not copy the Pi it carries out of itself",
+      "extractionState": "manual"
+    },
+    "Pi's Node couldn't run.": {
+      "comment": "Says on the window's cover why Pi didn't start: the Node program the app carries for Pi did not run",
+      "extractionState": "manual"
+    },
+    "Pi took too long to start.": {
+      "comment": "Says on the window's cover why Pi didn't start: starting it did not finish in time",
+      "extractionState": "manual"
+    },
+    "Quit the Pi in %@ first.": {
+      "comment": "Says in the alert why Pi couldn't be moved to Applications: a Pi app there is open; %@ is that folder, as /Applications/",
+      "extractionState": "manual"
     }
   },
   "version": "1.0"

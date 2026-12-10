@@ -1,12 +1,13 @@
 // A program run to its end within a deadline (ChildProcess.swift): its exit status, or the signal that ended it, and its
 // last line on standard error; its standard output only when asked for, else on `/dev/null`; in the environment and
-// folder given; past its deadline it is ended, by SIGKILL when it ignores SIGTERM; a descendant that keeps its output
-// open delays the result by the grace at most; a program that cannot start throws.
+// folder given, with the signals a fresh process has; past its deadline it is ended, by SIGKILL when it ignores
+// SIGTERM, with what it started in its group, but not what left the group (as p4's supervisor does); a descendant that
+// keeps its output open delays the result by the grace at most; a program that cannot start throws.
 import Foundation
 import Testing
 @testable import PiKit
 
-@Suite(.timeLimit(.minutes(1))) struct ChildProcessTests {
+@Suite(.timeLimit(.minutes(1))) @MainActor struct ChildProcessTests {
 	private let shell = URL(filePath: "/bin/sh")
 
 	@Test func itsExitStatusAndLastErrorLine() async throws {
@@ -46,6 +47,35 @@ import Testing
 			shell, ["-c", "trap '' TERM; while :; do /bin/sleep 0.05; done"], deadline: .milliseconds(200))
 		#expect(outcome.end == .timedOut)
 		#expect(ContinuousClock.now - started < .seconds(10))
+	}
+
+	@Test func pastItsDeadlineWhatItStartedInItsGroupEndsToo() async throws {
+		let folder = FileManager.default.temporaryDirectory.appending(path: "child-\(UUID().uuidString)")
+		try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+		defer { try? FileManager.default.removeItem(at: folder) }
+		let inGroup = folder.appending(path: "in-group").path(percentEncoded: false)
+		let leftGroup = folder.appending(path: "left-group").path(percentEncoded: false)
+		// A command the shell waits for, as a login profile's, and a daemon in a session of its own, as p4's supervisor.
+		let script = """
+			/bin/sleep 60 & echo $! > '\(inGroup)'
+			/usr/bin/perl -MPOSIX -e 'POSIX::setsid(); sleep 60' & echo $! > '\(leftGroup)'
+			wait
+			"""
+		let outcome = try await ChildProcess.run(shell, ["-c", script], deadline: .milliseconds(500))
+		#expect(outcome.end == .timedOut)
+		let sleeper = try #require(pid_t(try String(contentsOfFile: inGroup, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)))
+		let daemon = try #require(pid_t(try String(contentsOfFile: leftGroup, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)))
+		defer { kill(daemon, SIGKILL) }
+		try await until("the command in its group ended") { kill(sleeper, 0) != 0 }
+		#expect(kill(daemon, 0) == 0, "the daemon that left the group runs on")
+	}
+
+	@Test func itRunsWithTheSignalsAFreshProcessHas() async throws {
+		// The test process, as the app, ignores SIGPIPE; a program must not inherit that.
+		let ignored = signal(SIGPIPE, SIG_IGN)
+		defer { signal(SIGPIPE, ignored) }
+		let outcome = try await ChildProcess.run(shell, ["-c", "kill -PIPE $$; exit 0"], deadline: .seconds(30))
+		#expect(outcome.end == .signalled(SIGPIPE))
 	}
 
 	@Test func aDescendantKeepingItsOutputOpenDelaysTheResultByTheGraceAtMost() async throws {

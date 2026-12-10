@@ -1,11 +1,14 @@
-// Where the app runs, and its move to Applications (owner, 2026-12-05, ERNDL-1198): an app opened from its mounted disk
-// image, or from a path macOS translocated it to (a quarantined app the person never moved in the Finder, run from a
-// random read-only place), is on a read-only volume. From there copying its runtime crosses volumes, file by file with
-// every hash checked: 97 s from the mounted DMG on an M2 (2026-12-05), against about 1 s for one APFS clone from
-// Applications. So the app offers to move itself first. The move copies the bundle with `ditto` (25 to 27 s out of the
-// mounted DMG, measured 2026-12-09) into a staging name beside the destination, takes the quarantine off every file of
-// the copy (it would have macOS translocate the copy again: the person did not move it in the Finder; `ditto --noqtn`
-// keeps it, measured on macOS 27.2), then renames it into place: no half-copied app is ever there. An app already there goes to the Trash first, unless it runs. Then the moved app is
+// Where the app runs, and how it moves to Applications (owner, 2026-12-05, ERNDL-1198; the offer at launch is
+// AppMove.swift's): an app opened from its mounted disk image, or from a path macOS translocated it to (a quarantined
+// app the person never moved in the Finder, run from a random read-only place), is on a read-only volume. From there
+// copying its runtime crosses volumes, file by file with every hash checked: 97 s from the mounted DMG on an M2
+// (2026-12-05), against about 1 s for one APFS clone from Applications.
+//
+// The move copies the bundle with `ditto` (25 to 27 s out of the mounted DMG, measured 2026-12-09) into a staging name
+// beside the destination, takes the quarantine off every file of the copy (it would have macOS translocate the copy
+// again: the person did not move it in the Finder; `ditto --noqtn` keeps it, measured on macOS 27.2), then renames it
+// into place: no half-copied app is ever there. An app already there goes to the Trash first, unless it runs, asked
+// again once the copy is ready (the copy takes half a minute, in which the person may open it). Then the moved app is
 // started once this one quit, and the disk image is ejected; a translocated original stays where it is (finding it
 // needs a private Security call).
 import AppKit
@@ -18,6 +21,8 @@ enum AppMoveError: Error, Equatable {
 	case running(URL)
 	/// `ditto` did not copy the app: its last line, or how it ended.
 	case copyFailed(String)
+	/// A file of the copy kept its quarantine: its path and why.
+	case quarantineKept(String)
 }
 
 enum AppLocation {
@@ -58,9 +63,11 @@ enum AppLocation {
 		_ bundle: URL, into folder: URL, isRunning: (URL) -> Bool = AppLocation.isRunning
 	) async throws -> URL {
 		let destination = folder.appending(path: bundle.lastPathComponent, directoryHint: .isDirectory)
-		let exists = FileManager.default.fileExists(atPath: destination.path(percentEncoded: false))
-		if exists, isRunning(destination) { throw AppMoveError.running(destination) }
-		let staging = folder.appending(path: ".\(bundle.lastPathComponent)-\(UUID().uuidString)", directoryHint: .isDirectory)
+		let there = { FileManager.default.fileExists(atPath: destination.path(percentEncoded: false)) }
+		// Asked before the copy too: an app that runs there stops the move before half a minute is spent on it.
+		if there(), isRunning(destination) { throw AppMoveError.running(destination) }
+		let staging = folder.appending(
+			path: ".\(bundle.lastPathComponent)-\(UUID().uuidString)", directoryHint: .isDirectory)
 		let outcome = try await ChildProcess.run(
 			URL(filePath: "/usr/bin/ditto"), [bundle.standardizedFileURL.path, staging.standardizedFileURL.path],
 			deadline: copyDeadline)
@@ -70,7 +77,10 @@ enum AppLocation {
 		}
 		do {
 			try await Task.detached { try unquarantine(staging) }.value
-			if exists { try FileManager.default.trashItem(at: destination, resultingItemURL: nil) }
+			if there() {
+				if isRunning(destination) { throw AppMoveError.running(destination) }
+				try FileManager.default.trashItem(at: destination, resultingItemURL: nil)
+			}
 			try FileManager.default.moveItem(at: staging, to: destination)
 		} catch {
 			try? FileManager.default.removeItem(at: staging)
@@ -89,15 +99,17 @@ enum AppLocation {
 		}
 		for path in paths {
 			var status = stat()
-			guard lstat(path, &status) == 0 else { throw AppMoveError.copyFailed("\(path): \(errno)") }
+			guard lstat(path, &status) == 0 else {
+				throw AppMoveError.quarantineKept("\(path): \(String(cString: strerror(errno)))")
+			}
 			if status.st_mode & S_IFMT == S_IFLNK { continue }
 			if removexattr(path, "com.apple.quarantine", XATTR_NOFOLLOW) == 0 || errno == ENOATTR { continue }
 			guard errno == EACCES || errno == EPERM, chmod(path, (status.st_mode & 0o7777) | S_IWUSR) == 0 else {
-				throw AppMoveError.copyFailed("\(path) keeps its quarantine")
+				throw AppMoveError.quarantineKept("\(path): \(String(cString: strerror(errno)))")
 			}
 			let removed = removexattr(path, "com.apple.quarantine", XATTR_NOFOLLOW) == 0 || errno == ENOATTR
 			guard chmod(path, status.st_mode & 0o7777) == 0, removed else {
-				throw AppMoveError.copyFailed("\(path) keeps its quarantine")
+				throw AppMoveError.quarantineKept("\(path): \(String(cString: strerror(errno)))")
 			}
 		}
 	}

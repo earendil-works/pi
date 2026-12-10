@@ -1,10 +1,10 @@
-// The environment the Pi the app starts runs in: the person's login shell's (owner, 2026-12-09, ERNDL-1198 decision 2).
-// An app opened from the Finder gets launchd's minimal environment (`PATH=/usr/bin:/bin:/usr/sbin:/sbin`), and the Pi,
-// its workers and the agent's tools inherit what it is started with: the agent's `npm test` would find no `npm` that the
-// person's Terminal finds. So the app reads the shell's environment once per start, as p2-mac does: the shell runs as a
-// login shell and an interactive one (many people set `PATH` in `.zshrc`, which a login shell alone does not read),
-// prints its environment between two markers, and is ended past its deadline; then the app's own environment is used,
-// with the usual tool folders added.
+// The environment the Pi the app starts runs in: the person's login shell's (owner, 2026-12-09, ERNDL-1198, decision
+// 2). An app opened from the Finder gets launchd's minimal environment (`PATH=/usr/bin:/bin:/usr/sbin:/sbin`), and the
+// Pi, its workers and the agent's tools inherit what it is started with: the agent's `npm test` would find no `npm`
+// that the person's Terminal finds. So the app reads the shell's environment once per start, as p2-mac does: the shell
+// runs as a login shell and an interactive one (many people set `PATH` in `.zshrc`, which a login shell alone does not
+// read), prints its environment between two markers, and is ended past its deadline (with what it started: a profile's
+// command); then the app's own environment is used, with the usual tool folders added.
 import Darwin
 import Foundation
 

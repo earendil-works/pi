@@ -1,8 +1,9 @@
 // Where the app runs and its move (AppLocation.swift): an app on a read-only volume (the system's here, as a mounted disk
 // image or a translocation is) is offered the move, one on a writable volume is not; the system volume is no disk image
 // to eject; the move goes to the system's Applications folder when the person may write there, else to their own; the
-// moved copy carries no quarantine and lands whole under the app's name, an app already there going to the Trash, but
-// not one that runs, and a copy that fails leaves nothing there.
+// moved copy carries no quarantine, also on a file or folder without its write bit, and lands whole under the app's
+// name, an app already there going to the Trash, but not one that runs, also one opened during the copy; a copy that
+// fails halfway leaves nothing there; an app on a mounted disk image is on a read-only volume, ejected after the move.
 import Darwin
 import Foundation
 import Testing
@@ -151,6 +152,24 @@ import Testing
 			try await AppLocation.move(fixture.app, into: fixture.destination, isRunning: { $0 == fixture.moved })
 		}
 		#expect(fixture.destinationNames == [fixture.name], "the running app stays, and nothing else came")
+	}
+
+	@Test func anAppThereThatWasOpenedDuringTheCopyStopsTheMove() async throws {
+		// Astra, review round 1: asked only before the half minute of the copy, it was trashed while it ran.
+		let fixture = try Fixture()
+		defer { fixture.done() }
+		try FileManager.default.createDirectory(at: fixture.moved, withIntermediateDirectories: true)
+		try Data("running".utf8).write(to: fixture.moved.appending(path: "running"))
+		var asked = 0
+		await #expect(throws: AppMoveError.running(fixture.moved)) {
+			try await AppLocation.move(fixture.app, into: fixture.destination, isRunning: { _ in
+				asked += 1
+				return asked > 1
+			})
+		}
+		#expect(asked == 2, "asked before the copy and again before the replacement")
+		#expect(fixture.destinationNames == [fixture.name], "the running app stays, the copy is gone")
+		#expect(FileManager.default.fileExists(atPath: fixture.moved.appending(path: "running").path(percentEncoded: false)))
 	}
 
 	@Test func aCopyThatFailsHalfwayLeavesNothingThere() async throws {

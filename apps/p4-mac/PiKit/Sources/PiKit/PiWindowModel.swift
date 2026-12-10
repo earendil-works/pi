@@ -60,6 +60,14 @@ import Observation
 import OSLog
 import WebKit
 
+/// The Pi the app shows, as p4 names it.
+enum PiChoice: Equatable {
+	/// The default Pi: `p4` with no `--dir`.
+	case defaultPi
+	/// The Pi in a chosen data directory: `p4 --dir <path>`.
+	case directory(URL)
+}
+
 @MainActor
 @Observable
 final class PiWindowModel {
@@ -149,11 +157,16 @@ final class PiWindowModel {
 	@ObservationIgnored private var localFollower: UUID?
 
 	/// A start that ended ends the window's wait for the Pi at once, in the same turn: its cover never shows the
-	/// start's end over a Pi that is there by now, and the page comes up to a second sooner.
+	/// start's end over a Pi that is there by now, and the page comes up to a second sooner. The wait it ends counts no
+	/// more: its second would end a later wait too, and two would ask in turn from then on (Astra, review round 1).
 	private func localPiChanged(_ local: LocalPiState) {
 		guard case .started = local, case .waitingForPi = state, pending != nil else { return }
+		waits += 1
 		apply(.waited)
 	}
+
+	/// How many waits for the Pi began or were ended early: only the latest one's second counts.
+	@ObservationIgnored private var waits = 0
 
 	/// The window is there: measure it, drag it, pass the full-screen bar's clicks on, until it closes.
 	func attach(to window: NSWindow) {
@@ -265,10 +278,11 @@ final class PiWindowModel {
 		apply(.showAnyway)
 	}
 
-	/// What the current run's task group runs: an effect that takes time and the sign-in that asked for it, or the
-	/// 8 s of the window's `loading` numbered `loading`.
+	/// What the current run's task group runs: an effect that takes time and the sign-in that asked for it, the
+	/// second of the wait for the Pi numbered `wait`, or the 8 s of the window's `loading` numbered `loading`.
 	private enum Pending {
 		case effect(WindowState.Effect, signIn: Int, run: Int)
+		case wait(wait: Int, signIn: Int, run: Int)
 		case slow(loading: Int, at: ContinuousClock.Instant, run: Int)
 	}
 
@@ -282,6 +296,11 @@ final class PiWindowModel {
 				!Task.isCancelled, signIn == signIns, run == runs
 			else { return }
 			apply(event)
+		case .wait(let wait, let signIn, let run):
+			guard (try? await Task.sleep(for: .seconds(1))) != nil, wait == waits, signIn == signIns, run == runs else {
+				return
+			}
+			apply(.waited)
 		case .slow(let loading, let at, let run):
 			// A run replaced keeps no timer (Astra, review round 54); the next one schedules what is left of it.
 			guard (try? await Task.sleep(until: at)) != nil, loading == loadings, run == runs else { return }
@@ -297,13 +316,12 @@ final class PiWindowModel {
 		switch effect {
 		case .ask:
 			(try? await channel.origin()).map { .connected(origin: $0) } ?? .noPi
-		case .wait:
-			(try? await Task.sleep(for: .seconds(1))).map { .waited }
 		case .check(let origin):
 			.checked(checked(await checkKeptSignIn(on: origin, in: page)))
 		case .redeem(let origin):
 			.redeemed(await redeemed(origin, signIn))
-		case .open, .load, .reload, .hello, .giveAgain:
+		// The wait is `Pending.wait`'s, numbered; the rest are done at once.
+		case .wait, .open, .load, .reload, .hello, .giveAgain:
 			nil
 		}
 	}
@@ -477,7 +495,10 @@ final class PiWindowModel {
 			// One the silent bridge does not say cannot fail: it leaves no retry asking (Astra, review round 42).
 			case .hello: apply(bridge.hello().map { .said(hello: $0) } ?? .delivered)
 			case .giveAgain: drag?.giveAgain()
-			case .ask, .wait, .check, .redeem:
+			case .wait:
+				waits += 1
+				pending?.yield(.wait(wait: waits, signIn: signIns, run: runs))
+			case .ask, .check, .redeem:
 				pending?.yield(.effect(effect, signIn: signIns, run: runs))
 			}
 		}
