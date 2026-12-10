@@ -40,10 +40,11 @@ import Testing
 		(.failed(.copy), [.startAsked, .asked(answered: false), .failed(.copy)], payload),
 	]
 
-	/// Every event.
-	private static let events: [LocalPiMachine.Event] = [
-		.startAsked, .asked(answered: true), .asked(answered: false), .copied(copy, environment: environment), .warmed,
-		.startEnded, .failed(.timedOut),
+	/// Every event, by a name for the transitions below.
+	private static let events: [(name: String, event: LocalPiMachine.Event)] = [
+		("startAsked", .startAsked), ("answered", .asked(answered: true)), ("unanswered", .asked(answered: false)),
+		("copied", .copied(copy, environment: environment)), ("warmed", .warmed), ("startEnded", .startEnded),
+		("failed", .failed(.timedOut)),
 	]
 
 	@Test func everyStateIsReachedAsListed() {
@@ -101,15 +102,17 @@ import Testing
 	}
 
 	@Test func everyOtherEventInEveryStateChangesNothing() {
-		// The transitions the table makes: (state, event) by their places in `states` and `events`.
-		let made: Set<[Int]> = [
-			[0, 0], [2, 0], [3, 0], [7, 0], [8, 0],  // a start asked for from a settled state
-			[1, 1], [1, 2],  // the socket's answer
-			[4, 3], [5, 4], [6, 5],  // copied, warmed, ended
-			[4, 6], [5, 6], [6, 6],  // a step's failure
+		// The transitions the table makes, as "<state> <event>": every other pair changes nothing.
+		let made: Set<String> = [
+			"idle startAsked", "attached startAsked", "unavailable startAsked", "started startAsked",
+			"failed: copy startAsked",
+			"checking answered", "checking unanswered",
+			"copying copied", "warming \(Self.copy.key) warmed", "starting startEnded",
+			"copying failed", "warming \(Self.copy.key) failed", "starting failed",
 		]
-		for (s, (state, events, payload)) in Self.states.enumerated() {
-			for (e, event) in Self.events.enumerated() where !made.contains([s, e]) {
+		#expect(made.count == 13)
+		for (state, events, payload) in Self.states {
+			for (name, event) in Self.events where !made.contains("\(state) \(name)") {
 				var (machine, _) = Self.taking(events, payload: payload)
 				let before = machine
 				#expect(machine.take(event) == [], "\(state) takes \(event)")

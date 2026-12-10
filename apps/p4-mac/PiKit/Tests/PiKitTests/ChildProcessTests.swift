@@ -70,6 +70,25 @@ import Testing
 		#expect(kill(daemon, 0) == 0, "the daemon that left the group runs on")
 	}
 
+	@Test func pastItsDeadlineItsGroupHasTheGraceAlsoWhenItsLeaderExitsAtOnce() async throws {
+		// Astra, review round 1, recheck: the 2 s ended with the leader, and its members were killed in their handlers.
+		let folder = FileManager.default.temporaryDirectory.appending(path: "child-\(UUID().uuidString)")
+		try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+		defer { try? FileManager.default.removeItem(at: folder) }
+		let done = folder.appending(path: "done").path(percentEncoded: false)
+		let ready = folder.appending(path: "ready").path(percentEncoded: false)
+		let script = """
+			/usr/bin/perl -e '$SIG{TERM} = sub { select undef, undef, undef, 0.4; open my $f, ">", "\(done)"; close $f; exit 0 };
+				open my $r, ">", "\(ready)"; close $r; while (1) { sleep 1 }' &
+			wait
+			"""
+		// Long enough for the member to set its handler first, on a loaded machine too.
+		let outcome = try await ChildProcess.run(shell, ["-c", script], deadline: .seconds(3))
+		#expect(outcome.end == .timedOut)
+		#expect(FileManager.default.fileExists(atPath: ready), "the member was there")
+		#expect(FileManager.default.fileExists(atPath: done), "the member finished its handler")
+	}
+
 	@Test func itRunsWithTheSignalsAFreshProcessHas() async throws {
 		// The test process, as the app, ignores SIGPIPE; a program must not inherit that.
 		let ignored = signal(SIGPIPE, SIG_IGN)

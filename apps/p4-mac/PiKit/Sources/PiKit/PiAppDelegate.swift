@@ -12,6 +12,6 @@ public final class PiAppDelegate: NSObject, NSApplicationDelegate {
 
 	public func applicationDidFinishLaunching(_ notification: Notification) {
 		let bundle = Bundle.main.bundleURL
-		appMove.atLaunch(bundle, readOnly: AppLocation.isReadOnly(bundle)) { [localPi] in localPi.launched() }
+		appMove.atLaunch(bundle, readOnly: AppLocation.isReadOnly(bundle)) { [localPi] in localPi.startAsked() }
 	}
 }

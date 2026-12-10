@@ -158,14 +158,14 @@ final class PiWindowModel {
 
 	/// A start that ended ends the window's wait for the Pi at once, in the same turn: its cover never shows the
 	/// start's end over a Pi that is there by now, and the page comes up to a second sooner. The wait it ends counts no
-	/// more: its second would end a later wait too, and two would ask in turn from then on (Astra, review round 1).
+	/// more: each wait is numbered, and only the latest one's second counts (else the second of this one would end the
+	/// next wait too, and two would ask in turn from then on: Astra, review round 1).
 	private func localPiChanged(_ local: LocalPiState) {
 		guard case .started = local, case .waitingForPi = state, pending != nil else { return }
-		waits += 1
 		apply(.waited)
 	}
 
-	/// How many waits for the Pi began or were ended early: only the latest one's second counts.
+	/// How many waits for the Pi began: only the latest one's second counts.
 	@ObservationIgnored private var waits = 0
 
 	/// The window is there: measure it, drag it, pass the full-screen bar's clicks on, until it closes.

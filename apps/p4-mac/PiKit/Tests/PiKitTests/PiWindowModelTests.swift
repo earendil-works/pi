@@ -448,7 +448,7 @@ import WebKit
 		let localPi = runtime.localPi(.directory(pi.dataDirectory))
 		try await running(pi, localPi: localPi) { model, _ in
 			try await until("waiting for the Pi") { model.state == .waitingForPi }
-			localPi.launched()
+			localPi.startAsked()
 			try await until("p4 start runs") { localPi.state == .starting }
 			// Told after the window's model, in the same turn.
 			var atTheEnd: WindowState?
@@ -473,7 +473,7 @@ import WebKit
 		let localPi = runtime.localPi(.directory(pi.dataDirectory))
 		try await running(pi, localPi: localPi) { model, _ in
 			try await until("waiting for the Pi") { model.state == .waitingForPi }
-			localPi.launched()
+			localPi.startAsked()
 			try await until("the start ended") { localPi.state == .started }
 			let asked = pi.channel.requests.count
 			let since = ContinuousClock.now

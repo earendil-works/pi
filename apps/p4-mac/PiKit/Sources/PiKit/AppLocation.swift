@@ -129,28 +129,9 @@ enum AppLocation {
 			/usr/bin/open "$2"
 			[ -z "$3" ] || /usr/bin/hdiutil detach -quiet "$3"
 			"""
-		try spawnDetached(
+		_ = try ChildProcess.spawn(
 			"/bin/sh",
-			["sh", "-c", script, "sh", String(pid), app.standardizedFileURL.path, diskImage?.standardizedFileURL.path ?? ""])
-	}
-
-	/// Spawns `path` with `arguments` in a session of its own, its standard streams on `/dev/null`, no other file of
-	/// this process open in it.
-	private static func spawnDetached(_ path: String, _ arguments: [String]) throws {
-		var attributes: posix_spawnattr_t?
-		posix_spawnattr_init(&attributes)
-		defer { posix_spawnattr_destroy(&attributes) }
-		posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_SETSID | POSIX_SPAWN_CLOEXEC_DEFAULT))
-		var actions: posix_spawn_file_actions_t?
-		posix_spawn_file_actions_init(&actions)
-		defer { posix_spawn_file_actions_destroy(&actions) }
-		for descriptor: Int32 in [0, 1, 2] {
-			posix_spawn_file_actions_addopen(&actions, descriptor, "/dev/null", descriptor == 0 ? O_RDONLY : O_WRONLY, 0)
-		}
-		let argv = arguments.map { strdup($0) } + [nil]
-		defer { for argument in argv { free(argument) } }
-		var pid = pid_t()
-		let result = posix_spawn(&pid, path, &actions, &attributes, argv, environ)
-		guard result == 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(result)) }
+			["-c", script, "sh", String(pid), app.standardizedFileURL.path, diskImage?.standardizedFileURL.path ?? ""],
+			leading: .session)
 	}
 }

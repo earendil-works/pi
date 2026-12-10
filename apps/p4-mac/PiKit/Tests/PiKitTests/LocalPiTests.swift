@@ -37,7 +37,7 @@ import Testing
 			status: #"{"kind":"running","pid":4242,"workers":[],"port":8789,"version":"0.0.1","startedAt":1}"#, command: nil)
 		defer { held.close() }
 		let pi = fixture.localPi(.directory(held.directory))
-		pi.launched()
+		pi.startAsked()
 		try await settled(pi)
 		#expect(pi.state == .attached)
 		#expect(fixture.copies == [])
@@ -48,7 +48,7 @@ import Testing
 		let fixture = try StandInRuntime()
 		defer { fixture.done() }
 		let pi = fixture.localPi()
-		pi.launched()
+		pi.startAsked()
 		try await settled(pi)
 		#expect(pi.state == .started)
 		#expect(fixture.copies.count == 1, "the payload's copy, under its key")
@@ -61,7 +61,7 @@ import Testing
 		defer { fixture.done() }
 		let chosen = fixture.folder.appending(path: "chosen pi", directoryHint: .isDirectory)
 		let pi = fixture.localPi(.directory(chosen))
-		pi.launched()
+		pi.startAsked()
 		try await settled(pi)
 		#expect(pi.state == .started)
 		let expected = try runs(fixture, starting: " --dir \(chosen.path(percentEncoded: false))")
@@ -74,7 +74,7 @@ import Testing
 		let held = try HeldSocket(status: #"{"kind":"starting","pid":4242,"workers":[]}"#, command: nil)
 		defer { held.close() }
 		let pi = fixture.localPi(.directory(held.directory))
-		pi.launched()
+		pi.startAsked()
 		try await settled(pi)
 		#expect(pi.state == .started)
 		#expect(fixture.runs.count == 2, "p4 start ran: it waits for a starting Pi itself")
@@ -85,7 +85,7 @@ import Testing
 		defer { fixture.done() }
 		fixture.touch(fixture.fail)
 		let pi = fixture.localPi()
-		pi.launched()
+		pi.startAsked()
 		try await settled(pi)
 		#expect(
 			pi.state
@@ -106,7 +106,7 @@ import Testing
 		defer { fixture.done() }
 		fixture.touch(fixture.hold)
 		let pi = fixture.localPi(startDeadline: .milliseconds(300))
-		pi.launched()
+		pi.startAsked()
 		try await settled(pi)
 		#expect(pi.state == .failed(.timedOut))
 	}
@@ -116,7 +116,7 @@ import Testing
 		defer { fixture.done() }
 		fixture.touch(fixture.hold)
 		let pi = fixture.localPi()
-		pi.launched()
+		pi.startAsked()
 		pi.startAsked()
 		try await until("p4 start runs") { fixture.runs.count == 2 }
 		pi.startAsked()
@@ -131,7 +131,7 @@ import Testing
 		let fixture = try StandInRuntime(differing: true)
 		defer { fixture.done() }
 		let pi = fixture.localPi()
-		pi.launched()
+		pi.startAsked()
 		try await settled(pi)
 		#expect(pi.state == .failed(.copy))
 		#expect(fixture.copies == [])
@@ -142,7 +142,7 @@ import Testing
 		let fixture = try StandInRuntime()
 		defer { fixture.done() }
 		let pi = fixture.localPi(payload: false)
-		pi.launched()
+		pi.startAsked()
 		try await settled(pi)
 		#expect(pi.state == .unavailable)
 		#expect(fixture.copies == [])
@@ -156,7 +156,7 @@ import Testing
 		var told: [String] = []
 		let first = pi.follow { told.append("first \($0)") }
 		_ = pi.follow { told.append("second \($0)") }
-		pi.launched()
+		pi.startAsked()
 		try await settled(pi)
 		pi.unfollow(first)
 		pi.startAsked()

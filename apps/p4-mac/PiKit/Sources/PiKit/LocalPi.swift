@@ -72,13 +72,8 @@ public final class LocalPi {
 			root: support.appending(path: "Pi/Runtime", directoryHint: .isDirectory))
 	}
 
-	/// The app launched: its start.
-	public func launched() {
-		apply(.startAsked)
-	}
-
-	/// The person's Start Pi or Try Again: a start, unless one runs.
-	func startAsked() {
+	/// A start, unless one runs: at the app's launch, and at the person's Start Pi or Try Again.
+	public func startAsked() {
 		apply(.startAsked)
 	}
 
@@ -132,14 +127,10 @@ public final class LocalPi {
 			}
 		case .warm(let copy):
 			Task {
-				do {
-					let outcome = try await ChildProcess.run(copy.node, ["--version"], deadline: Self.warmDeadline)
-					guard outcome.end == .exited(0) else { throw NodeDidNotRun(end: outcome.end) }
-					apply(.warmed)
-				} catch {
-					Self.log.error("local Pi: Node did not run: \(String(describing: error), privacy: .public)")
-					apply(.failed(.node))
-				}
+				let ended = (try? await ChildProcess.run(copy.node, ["--version"], deadline: Self.warmDeadline))?.end
+				if ended == .exited(0) { return apply(.warmed) }
+				Self.log.error("local Pi: Node did not run: \(ended.map { "\($0)" } ?? "no start", privacy: .public)")
+				apply(.failed(.node))
 			}
 		case .start(let copy, let environment):
 			let arguments = Self.startArguments(copy, choice)
@@ -183,9 +174,4 @@ public final class LocalPi {
 		let path = String(line[range.upperBound...]).trimmingCharacters(in: .whitespaces)
 		return path.hasPrefix("/") ? URL(filePath: path, directoryHint: .notDirectory) : nil
 	}
-}
-
-/// The copy's Node ran, but did not answer its version.
-private struct NodeDidNotRun: Error {
-	let end: ChildEnd
 }

@@ -2,20 +2,22 @@
 // with PiKit's Runtime.swift.
 //
 //   start-test run <Pi.app> <new data directory> <state folder>
-//     The app, launched through Launch Services on a data directory with no Pi, copies its runtime (or finds it
-//     copied), starts p4 from the copy (the server and its supervisor run the copy's Node) and shows the page (its log
-//     line "window: shown"); quitting it leaves the Pi running (Q5b); launched again it uses that Pi: its log says
-//     `attached`, never `starting`, and the server is the same. Prints the start's steps' times. What it leaves to
-//     clean goes into the state folder as it happens: each instance it launched (`launched`, one pid per line) and the
-//     runtime's copy if it made it (`made-copy`).
+//     The app, launched on a data directory with no Pi, copies its runtime (or finds it copied), starts p4 from the
+//     copy (the server and its supervisor run the copy's Node) and shows the page (its log line "window: shown");
+//     quitting it leaves the Pi running (Q5b); launched again it uses that Pi: its log says `attached`, never
+//     `starting`, and the server is the same. Prints the start's steps' times. Each instance is the run's own child, in
+//     its process group, not one Launch Services opens: an interrupt or a deadline that ends the run's group ends every
+//     instance with it, also one whose launch was under way (Astra, review round 1, recheck); the Pi it starts leaves
+//     the group, as it does any app's. What it leaves to clean goes into the state folder as it happens: each instance
+//     (`launched`, one pid per line) and the runtime's copy if it made it (`made-copy`).
 //
 //   start-test clean <Pi.app> <data directory> <state folder>
 //     Run on every way out by start-test.sh, also after an interrupt or a kill of `run`: quits the instances `run`
-//     launched, and any instance of this app (one whose launch was under way when `run` ended), stops the Pi on the
-//     data directory and, only once it is stopped, removes the runtime's copy `run` made. Exits 1 when the Pi did not
-//     stop (the copy is kept then: the Pi may run from it).
-import AppKit
+//     recorded that still run this app (no other instance of it), stops the Pi on the data directory and, only once it
+//     is stopped, removes the runtime's copy `run` made. Exits 1 when the Pi did not stop (the copy is kept then: the Pi
+//     may run from it).
 import CryptoKit
+import Darwin
 import Foundation
 
 struct Failure: Error, CustomStringConvertible {
@@ -111,10 +113,8 @@ struct Test {
 		let executable = app.appending(path: "Contents/MacOS/Pi").resolvingSymlinksInPath().path(percentEncoded: false)
 		let recorded = ((try? String(contentsOf: launchedFile, encoding: .utf8)) ?? "").split(separator: "\n")
 			.compactMap { pid_t($0) }
-		let instances = NSWorkspace.shared.runningApplications
-			.filter { $0.bundleURL?.standardizedFileURL == app.standardizedFileURL }.map(\.processIdentifier)
 		// Only a process that runs this app's executable: a recorded pid may be another's by now.
-		for pid in Set(recorded + instances) where path(of: pid) == executable { try quit(pid) }
+		for pid in recorded where path(of: pid) == executable { try quit(pid) }
 		let madeCopy = (try? String(contentsOf: madeCopyFile, encoding: .utf8)).map { URL(filePath: $0, directoryHint: .isDirectory) }
 		let copy = try madeCopy ?? copy()
 		let node = copy.appending(path: "node/bin/node").path(percentEncoded: false)
@@ -148,17 +148,22 @@ struct Test {
 		return server
 	}
 
-	/// Opens a new instance of the app on the data directory; its process, as Launch Services gives it, recorded in
-	/// the state before it is returned.
+	/// Starts a new instance of the app on the data directory, a child of this process in its process group (`Process`
+	/// would give it a group of its own); its pid, recorded in the state before it is returned.
 	func open() throws -> pid_t {
-		let configuration = NSWorkspace.OpenConfiguration()
-		configuration.createsNewApplicationInstance = true
-		configuration.arguments = ["-PiDataDirectory", data, "-ApplePersistenceIgnoreState", "YES"]
-		let opened = Opened()
-		NSWorkspace.shared.openApplication(at: app, configuration: configuration) { running, error in
-			opened.answer(running.map { .success($0.processIdentifier) } ?? .failure(error ?? Failure(description: "no instance")))
+		let executable = app.appending(path: "Contents/MacOS/Pi").path(percentEncoded: false)
+		let arguments = [executable, "-PiDataDirectory", data, "-ApplePersistenceIgnoreState", "YES"]
+		var actions: posix_spawn_file_actions_t?
+		posix_spawn_file_actions_init(&actions)
+		defer { posix_spawn_file_actions_destroy(&actions) }
+		for descriptor: Int32 in [0, 1, 2] {
+			posix_spawn_file_actions_addopen(&actions, descriptor, "/dev/null", descriptor == 0 ? O_RDONLY : O_WRONLY, 0)
 		}
-		let pid = try opened.result(within: 30)
+		let argv = arguments.map { strdup($0) } + [nil]
+		defer { for argument in argv { free(argument) } }
+		var pid = pid_t()
+		let result = posix_spawn(&pid, executable, &actions, nil, argv, environ)
+		guard result == 0 else { throw Failure(description: "the app did not start: \(String(cString: strerror(result)))") }
 		let handle = try FileHandle(forWritingTo: launchedFile)
 		defer { try? handle.close() }
 		try handle.seekToEnd()
@@ -170,27 +175,15 @@ struct Test {
 /// Asks the app instance `pid` to quit and waits until it is gone; killed after 30 s.
 func quit(_ pid: pid_t) throws {
 	kill(pid, SIGTERM)
-	if (try? waitFor("the app gone", seconds: 30) { kill(pid, 0) != 0 ? true : nil }) != nil { return }
+	if (try? waitFor("the app gone", seconds: 30) { gone(pid) ? true : nil }) != nil { return }
 	kill(pid, SIGKILL)
-	try waitFor("the app killed", seconds: 10) { kill(pid, 0) != 0 ? true : nil }
+	try waitFor("the app killed", seconds: 10) { gone(pid) ? true : nil }
 }
 
-/// The answer of Launch Services to an open, which comes on another queue.
-final class Opened: @unchecked Sendable {
-	private let done = DispatchSemaphore(value: 0)
-	private var answered: Result<pid_t, any Error>?
-
-	func answer(_ result: Result<pid_t, any Error>) {
-		answered = result
-		done.signal()
-	}
-
-	func result(within seconds: Double) throws -> pid_t {
-		guard done.wait(timeout: .now() + seconds) == .success, let answered else {
-			throw Failure(description: "the app did not open within \(Int(seconds)) s")
-		}
-		return try answered.get()
-	}
+/// Whether `pid` ended: a child of this process once it is reaped here (until then the kernel still answers for it),
+/// any other once it is no more.
+func gone(_ pid: pid_t) -> Bool {
+	waitpid(pid, nil, WNOHANG) == pid || kill(pid, 0) != 0
 }
 
 /// The app's log lines of its windows and its start, from `log stream`: each message with its time, by process.

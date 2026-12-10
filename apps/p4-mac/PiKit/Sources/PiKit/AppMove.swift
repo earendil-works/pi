@@ -12,11 +12,13 @@ public final class AppMove {
 	/// Whether the app is being copied to Applications.
 	private(set) var moving = false
 
-	@ObservationIgnored private let person: Person
+	@ObservationIgnored private let actions: Actions
+
+	private static let log = Logger(subsystem: "com.earendil.pi", category: "move")
 	@ObservationIgnored private let folder: () throws -> URL
 
-	/// What the app asks and tells the person, and how it relaunches, apart for the tests.
-	struct Person {
+	/// What the move asks and tells the person, and does to the app, apart for the tests.
+	struct Actions {
 		/// Whether to move the app to Applications.
 		var offer: @MainActor () -> Bool
 		/// That the move failed, and why.
@@ -27,30 +29,30 @@ public final class AppMove {
 		var quit: @MainActor () -> Void
 	}
 
-	/// The move, asking `person`, into what `folder` gives (Applications: `/Applications`, else `~/Applications`).
-	init(person: Person = .alerts, folder: @escaping () throws -> URL = { try AppLocation.applicationsFolder() }) {
-		self.person = person
+	/// The move, through `actions`, into what `folder` gives (Applications: `/Applications`, else `~/Applications`).
+	init(actions: Actions = .app, folder: @escaping () throws -> URL = { try AppLocation.applicationsFolder() }) {
+		self.actions = actions
 		self.folder = folder
 	}
 
 	public convenience init() {
-		self.init(person: .alerts)
+		self.init(actions: .app)
 	}
 
 	/// At launch: from a read-only volume (`readOnly`), the offer to move the app at `bundle`, and the move; then, unless
 	/// the app moved and quits, `start`.
 	public func atLaunch(_ bundle: URL, readOnly: Bool, then start: @escaping @MainActor () -> Void) {
-		guard readOnly, person.offer() else { return start() }
+		guard readOnly, actions.offer() else { return start() }
 		moving = true
 		Task {
 			do {
 				let moved = try await AppLocation.move(bundle, into: try folder())
-				try person.relaunch(moved, AppLocation.diskImage(of: bundle))
-				person.quit()
+				try actions.relaunch(moved, AppLocation.diskImage(of: bundle))
+				actions.quit()
 			} catch {
-				Logger(subsystem: "com.earendil.pi", category: "move").error("move: \(String(describing: error), privacy: .public)")
+				Self.log.error("move: \(String(describing: error), privacy: .public)")
 				moving = false
-				person.tellFailed(Self.reason(of: error))
+				actions.tellFailed(Self.reason(of: error))
 				start()
 			}
 		}
@@ -69,9 +71,9 @@ public final class AppMove {
 	}
 }
 
-extension AppMove.Person {
-	/// The app's alerts, and its relaunch from where it was moved.
-	static let alerts = AppMove.Person(
+extension AppMove.Actions {
+	/// The app's alerts, its relaunch from where it was moved, and its quit.
+	static let app = AppMove.Actions(
 		offer: {
 			let alert = NSAlert()
 			alert.messageText = String(localized: "Move Pi to Applications?", bundle: .module)

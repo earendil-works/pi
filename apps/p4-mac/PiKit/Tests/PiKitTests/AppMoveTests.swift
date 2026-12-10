@@ -23,7 +23,7 @@ import Testing
 		}
 
 		func move() -> AppMove {
-			let person = AppMove.Person(
+			let actions = AppMove.Actions(
 				offer: { [self] in
 					happened.append("offered")
 					return accepts
@@ -34,7 +34,7 @@ import Testing
 						+ (diskImage.map { ", ejecting \($0.path)" } ?? ""))
 				},
 				quit: { [self] in happened.append("quit") })
-			return AppMove(person: person, folder: { [applications] in applications })
+			return AppMove(actions: actions, folder: { [applications] in applications })
 		}
 
 		func done() {

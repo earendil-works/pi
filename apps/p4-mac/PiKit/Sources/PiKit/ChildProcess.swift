@@ -1,7 +1,8 @@
 // A program the app runs to its end within a deadline: the start's steps (the copy's Node, `p4 start`), the login
 // shell that gives the Pi's environment, and the move's `ditto`. It runs in a process group of its own, so a deadline
 // ends what it started too (a login profile's command the shell waits for), but nothing that left the group (p4's
-// supervisor, which leads a session of its own). Past the deadline the group gets SIGTERM, and SIGKILL 2 s later.
+// supervisor, which leads a session of its own). Past the deadline the group gets SIGTERM, and what is left of it
+// SIGKILL 2 s later.
 // Its output is read as it comes (a pipe never fills), at most `ChildProcess.outputLimit` per stream; what is read once
 // the program exited is kept, and a descendant that still holds the program's output (a daemon a shell's profile
 // starts) delays the result by a short grace at most.
@@ -59,8 +60,8 @@ enum ChildProcess {
 		let pid: pid_t
 		do {
 			pid = try spawn(
-				executable.path(percentEncoded: false), arguments, environment: environment, directory: directory,
-				output: output?.writer, errors: errors.writer)
+				executable.path(percentEncoded: false), arguments, leading: .group, environment: environment,
+				directory: directory, output: output?.writer, errors: errors.writer)
 		} catch {
 			output?.abandon()
 			errors.abandon()
@@ -80,10 +81,12 @@ enum ChildProcess {
 		if let ended = await exited.value(within: deadline) {
 			end = ended
 		} else {
-			// The group by its leader's pid: the leader is not reaped before it exited, so no other group has that id.
+			// The group by its leader's pid: no other group can have that id while one of its members lives.
 			kill(-pid, SIGTERM)
-			_ = await exited.value(within: .seconds(2))
-			// Also when the leader exited on SIGTERM: what it started may not have.
+			// The 2 s are the group's, not the leader's: a leader that exits at once leaves its members their SIGTERM's
+			// handlers (Astra, review round 1, recheck).
+			let grace = ContinuousClock.now + .seconds(2)
+			while kill(-pid, 0) == 0, ContinuousClock.now < grace { try? await Task.sleep(for: .milliseconds(20)) }
 			kill(-pid, SIGKILL)
 			_ = await exited.value(within: nil)
 			end = .timedOut
@@ -92,18 +95,29 @@ enum ChildProcess {
 			end: end, output: await output?.taken(within: grace) ?? Data(), errors: await errors.taken(within: grace))
 	}
 
-	/// Spawns `path` with `arguments` as the leader of a process group of its own, its signals as a fresh process has
-	/// them, no file of the app's open but its standard streams: no input, `output` (else `/dev/null`) and `errors`.
-	private static func spawn(
-		_ path: String, _ arguments: [String], environment: [String: String]?, directory: URL?, output: Int32?,
-		errors: Int32
+	/// What a spawned program leads: a process group of its own (a step the app waits for and may end whole), or a
+	/// session of its own (one that outlives the app: launchd ends what is left in an app's process group).
+	enum Leading {
+		case group
+		case session
+	}
+
+	/// Spawns `path` with `arguments` as the leader of what `leading` says, its signals as a fresh process has them, no
+	/// file of the app's open but its standard streams: no input, `output` and `errors` (each `/dev/null` when nil); in
+	/// `environment` (the app's own when nil), in `directory`.
+	static func spawn(
+		_ path: String, _ arguments: [String], leading: Leading, environment: [String: String]? = nil,
+		directory: URL? = nil, output: Int32? = nil, errors: Int32? = nil
 	) throws -> pid_t {
 		var attributes: posix_spawnattr_t?
 		posix_spawnattr_init(&attributes)
 		defer { posix_spawnattr_destroy(&attributes) }
+		let lead = switch leading {
+		case .group: POSIX_SPAWN_SETPGROUP
+		case .session: POSIX_SPAWN_SETSID
+		}
 		posix_spawnattr_setflags(
-			&attributes,
-			Int16(POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK))
+			&attributes, Int16(lead | POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK))
 		posix_spawnattr_setpgroup(&attributes, 0)
 		// The app ignores SIGPIPE, which a child would inherit: every signal as it is by default, none blocked.
 		var all = sigset_t()
@@ -116,12 +130,13 @@ enum ChildProcess {
 		posix_spawn_file_actions_init(&actions)
 		defer { posix_spawn_file_actions_destroy(&actions) }
 		posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0)
-		if let output {
-			posix_spawn_file_actions_adddup2(&actions, output, 1)
-		} else {
-			posix_spawn_file_actions_addopen(&actions, 1, "/dev/null", O_WRONLY, 0)
+		for (stream, descriptor) in [(output, Int32(1)), (errors, Int32(2))] {
+			if let stream {
+				posix_spawn_file_actions_adddup2(&actions, stream, descriptor)
+			} else {
+				posix_spawn_file_actions_addopen(&actions, descriptor, "/dev/null", O_WRONLY, 0)
+			}
 		}
-		posix_spawn_file_actions_adddup2(&actions, errors, 2)
 		if let directory { posix_spawn_file_actions_addchdir_np(&actions, directory.path(percentEncoded: false)) }
 		let argv = ([path] + arguments).map { strdup($0) } + [nil]
 		defer { for argument in argv { free(argument) } }

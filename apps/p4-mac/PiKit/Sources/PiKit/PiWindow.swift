@@ -151,14 +151,12 @@ private struct LocalPiLine: View {
 			Button(String(localized: "Start Pi", bundle: .module), action: start)
 		case .failed(let failure):
 			Text("Pi didn't start.", bundle: .module)
-			if let reason = Self.reason(failure) {
-				Text(verbatim: reason)
-					.font(.caption)
-					.foregroundStyle(.secondary)
-					.textSelection(.enabled)
-					.multilineTextAlignment(.center)
-					.frame(maxWidth: 480)
-			}
+			Text(verbatim: Self.reason(failure))
+				.font(.caption)
+				.foregroundStyle(.secondary)
+				.textSelection(.enabled)
+				.multilineTextAlignment(.center)
+				.frame(maxWidth: 480)
 			HStack {
 				Button(String(localized: "Try Again", bundle: .module), action: start)
 				if case .p4(_, let log?) = failure {
@@ -171,12 +169,13 @@ private struct LocalPiLine: View {
 	}
 
 	/// Why the start failed, as the cover says it: the app's own reasons in its words, p4's as p4 said it.
-	private static func reason(_ failure: LocalPiFailure) -> String? {
+	private static func reason(_ failure: LocalPiFailure) -> String {
 		switch failure {
 		case .copy: String(localized: "Pi's files couldn't be set up.", bundle: .module)
 		case .node: String(localized: "Pi's Node couldn't run.", bundle: .module)
 		case .timedOut: String(localized: "Pi took too long to start.", bundle: .module)
-		case .p4(let line, _): line
+		case .p4(let line?, _): line
+		case .p4(nil, _): String(localized: "Pi ended as it started, without saying why.", bundle: .module)
 		}
 	}
 

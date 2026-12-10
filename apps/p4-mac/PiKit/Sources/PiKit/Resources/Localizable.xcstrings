@@ -136,6 +136,10 @@
     "Quit the Pi in %@ first.": {
       "comment": "Says in the alert why Pi couldn't be moved to Applications: a Pi app there is open; %@ is that folder, as /Applications/",
       "extractionState": "manual"
+    },
+    "Pi ended as it started, without saying why.": {
+      "comment": "Says on the window's cover why Pi didn't start: starting it ended without a reason from Pi",
+      "extractionState": "manual"
     }
   },
   "version": "1.0"
