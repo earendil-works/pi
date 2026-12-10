@@ -3,6 +3,10 @@
 
 scratch="$(mktemp -d "${TMPDIR:-/tmp}/p4-mac-script-test.XXXXXX")"
 trap 'chmod -R u+rwx "$scratch" 2>/dev/null; rm -rf "$scratch"' EXIT
+# A command that fails a test by `set -e` says which, where: else a quiet one (a `codesign >/dev/null 2>&1`) ends the
+# test with nothing said.
+set -E
+trap 'echo "failed ($?): $BASH_COMMAND, ${BASH_SOURCE[0]}:$LINENO" >&2' ERR
 
 # The test fails, saying why.
 fail() {
