@@ -1,10 +1,10 @@
 // The `file` mention type on the page (`file-mention-web.tsx`, ERNDL-710), in the coding app's session frame on a
 // session working in a folder of the case's own, phone and desktop: `@` lists the folder's files by their paths
-// relative to it; a pick is sent as a chip, which in the transcript opens the Files pane beside the conversation at the
+// relative to it; a pick is sent as a chip, which in the transcript opens the File pane beside the conversation at the
 // file (`OpenAt`'s `side`), and in the session's own view (no side pane) shows as a chip that is no button; a burst of
 // typing within the pause runs one search for the query it settles on, not one per keystroke. A path an answer wrote
 // (a code span with a line after it, a link's target, a `file://` address in the text) is a file's chip once the
-// machine has the file, and opens it in the Files pane; a path naming nothing stays as written.
+// machine has the file, and opens it in the File pane; a path naming nothing stays as written.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -43,7 +43,7 @@ import { ThingsStore } from "../../things/contract.server.ts";
 import { NO_PARENT } from "../../things/tables.ts";
 import { BY } from "../../things/test/kind-server.ts";
 import { at, pathTo } from "../../things/test/test-app-page.ts";
-import { FilesPane } from "../contract.web.ts";
+import { FilePane } from "../contract.web.ts";
 
 /** The answer writer: it appends an answer to the session's conversation. */
 const ANSWER = fileURLToPath(new URL("../../../test/plugins/transcript-answer/", import.meta.url));
@@ -162,7 +162,7 @@ describe("a file mention", { skip: BROWSER_SKIP }, () => {
 	});
 
 	for (const look of LOOKS)
-		it(`is picked from the folder's files, sent as a chip, and opens the file in the Files pane (${look.name})`, async () => {
+		it(`is picked from the folder's files, sent as a chip, and opens the file in the File pane (${look.name})`, async () => {
 			const w = await mentionWorld(look.viewport);
 			try {
 				const { browser } = w.page;
@@ -175,7 +175,7 @@ describe("a file mention", { skip: BROWSER_SKIP }, () => {
 				assert.equal(await browser.text(chip), "@src/app.ts");
 				await browser.click(chip);
 				const file = join(w.dir, "src", "app.ts");
-				const piece = ["~side", FilesPane.part, w.device, ...file.split("/").filter(Boolean)];
+				const piece = ["~side", FilePane.part, w.device, ...file.split("/").filter(Boolean)];
 				await at(w.page, address(w.path, piece));
 				await browser.wait(
 					`document.querySelector("[data-files-text]")?.textContent.includes("export const app") === true`,
@@ -222,7 +222,7 @@ describe("a path an answer wrote", { skip: BROWSER_SKIP }, () => {
 	const CHIPS = '[data-transcript-answer="final"] [data-mention-type="pi.files.file"]';
 
 	for (const look of LOOKS)
-		it(`is the file's chip once the machine has it, opening it in the Files pane; else as written (${look.name})`, async () => {
+		it(`is the file's chip once the machine has it, opening it in the File pane; else as written (${look.name})`, async () => {
 			const w = await mentionWorld(look.viewport);
 			try {
 				const { browser } = w.page;
@@ -247,7 +247,7 @@ describe("a path an answer wrote", { skip: BROWSER_SKIP }, () => {
 				const chip = '[data-transcript-answer="final"] [data-mention-open="pi.files.file"]';
 				await browser.click(chip);
 				const file = join(w.dir, "src", "app.ts");
-				const piece = ["~side", FilesPane.part, w.device, ...file.split("/").filter(Boolean)];
+				const piece = ["~side", FilePane.part, w.device, ...file.split("/").filter(Boolean)];
 				await at(w.page, address(w.path, piece));
 				await browser.wait(
 					`document.querySelector("[data-files-text]")?.textContent.includes("export const app") === true`,

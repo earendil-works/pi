@@ -2,7 +2,7 @@
 // Shared by the page side (`file-mention-web.tsx`: the `@` source over `Files.search`, the side pane as where a click
 // goes) and the worker side (`file-expansion.ts`: what the model reads, through the conversation's tools'
 // environment). A subject is addressable as it is: its machine one plain segment of the address, its path absolute
-// with no `.`, `..` or empty names, so the pane's piece (`~side/pi.files.pane/<machine>/<names…>`) is the subject's
+// with no `.`, `..` or empty names, so the pane's piece (`~side/pi.files.file/<machine>/<names…>`) is the subject's
 // own, never one the address's normalization moves to another machine or folder (`file-open.ts`). Data only.
 
 import { defineMentionType, type MachineId, obj, type Static, str } from "@earendil-works/p4/v1";

@@ -1,0 +1,11 @@
+/*
+ * The file tools' cards: the path's link (it keeps to its own width) over the file shown in place, as wide as the
+ * result. Elanor's tokens only.
+ */
+
+.result {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}

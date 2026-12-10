@@ -1,0 +1,65 @@
+// The File pane, a side entry of a session view (`SessionParts`, `FilePane`): one file of a machine as the person
+// reaches it from the session (`Files { workspace: session, machine }`), at the spot its piece names, shown by its
+// viewers in a card whose media starts whole (`file-view.tsx`). The Files pane and `FileLink` open it (no toggle does);
+// opened again it shows the next file where it is. A refused hold shows the refusal, a path that names a folder (a
+// folder's mention) says so and offers it in the Files pane, and no spot says no file is open.
+
+import { Button, Text } from "@earendil-works/elanor-react";
+import type { SessionId } from "@earendil-works/p4/v1";
+import { type SidePartProps, useMessages, useSessionSide } from "@earendil-works/p4/v1/web";
+import { HeldPart, Spot } from "./answer.tsx";
+import { FilesPane } from "./contract.web.ts";
+import { FileView } from "./file-view.tsx";
+import styles from "./files.module.css";
+import { useMachineFiles } from "./machine-files.ts";
+import { messages } from "./messages.ts";
+import type { FilesSpot } from "./spot.ts";
+
+/** The File pane of session `session` at its route's spot. */
+export function FilePaneView({ session, route }: SidePartProps<FilesSpot | undefined>) {
+	const { t } = useMessages(messages);
+	const spot = route.value;
+	if (spot === undefined)
+		return (
+			<Text className={styles.faded} data-files-no-file="">
+				{t("noFile")}
+			</Text>
+		);
+	// Keyed by the session: nothing it shows leaks into another session's pane.
+	return <SessionFile key={session} session={session} spot={spot} />;
+}
+
+/** File `spot` of session `session`. */
+function SessionFile({ session, spot }: { readonly session: SessionId; readonly spot: FilesSpot }) {
+	const { t } = useMessages(messages);
+	const held = useMachineFiles(session, spot.machine);
+	const side = useSessionSide();
+	return (
+		<section className={styles.pane} data-files-pane-file={spot.path}>
+			<HeldPart held={held}>
+				{(files) => (
+					<Spot files={files} path={spot.path}>
+						{(entry) =>
+							entry.kind === "directory" ? (
+								<div className={styles.folderNote} data-files-folder-spot="">
+									<Text className={styles.faded}>{t("isFolder")}</Text>
+									{side === undefined ? null : (
+										<Button
+											data-files-show-folder=""
+											hierarchy="secondary"
+											onClick={() => side.open(FilesPane, spot)}
+										>
+											{t("openFolder")}
+										</Button>
+									)}
+								</div>
+							) : (
+								<FileView entry={entry} files={files} place="pane" />
+							)
+						}
+					</Spot>
+				)}
+			</HeldPart>
+		</section>
+	);
+}

@@ -1,7 +1,7 @@
 // The Files pane's tree on a desktop (Elanor's `FileTree`): one folder as its root, its entries a page at a time
 // (`useFolders`), folders expanding in place (an expand reads that folder's first page), More a row of its own for a
-// folder's next page; the open file is the tree's current row. A file or a link a tap opens (`onOpen`: the pane's
-// step); a folder a tap expands. Each folder row has a menu with "Upload here…", and takes files dropped from the
+// folder's next page; the open file is the tree's current row. A file or a link a tap opens (`onOpen`: the pane opens
+// it where it leads); a folder a tap expands. Each folder row has a menu with "Upload here…", and takes files dropped from the
 // device (it highlights while they are over it); files dropped on the tree's free space go to its root. An upload's
 // card stands first under its folder (the root's first in the tree) until it landed.
 
@@ -56,7 +56,6 @@ export function FilesTree({
 	uploads,
 	expanded,
 	current,
-	short,
 	onExpanded,
 	onOpen,
 	onUpload,
@@ -68,10 +67,8 @@ export function FilesTree({
 	readonly expanded: readonly string[];
 	/** The open file's path: the tree's current row. */
 	readonly current: string | undefined;
-	/** Whether the tree shares the pane with a file (its height kept short). */
-	readonly short: boolean;
 	readonly onExpanded: (expanded: readonly string[]) => void;
-	readonly onOpen: (path: string) => void;
+	readonly onOpen: (entry: FileEntry) => void;
 	readonly onUpload: (folder: string) => void;
 	/** Uploads files dropped on a folder into it. */
 	readonly onFiles: (picked: readonly File[], folder: string) => void;
@@ -111,7 +108,7 @@ export function FilesTree({
 	return (
 		<section
 			aria-label={t("folder")}
-			className={short ? `${styles.tree} ${styles.short}` : styles.tree}
+			className={styles.tree}
 			data-files-drop=""
 			data-files-drop-over={over === root ? "" : undefined}
 			data-files-rows=""
@@ -207,7 +204,7 @@ function Row({
 	readonly node: TreeNode;
 	readonly over: string | null;
 	readonly uploads: Uploads;
-	readonly onOpen: (path: string) => void;
+	readonly onOpen: (entry: FileEntry) => void;
 	readonly onMore: (folder: string) => void;
 	readonly onRetry: (folder: string) => void;
 	readonly onUpload: (folder: string) => void;
@@ -221,7 +218,7 @@ function Row({
 			const { entry } = node;
 			if (entry.kind !== "directory")
 				return (
-					<FileTree.Item data-files-entry={entry.name} onClick={() => onOpen(entry.path)}>
+					<FileTree.Item data-files-entry={entry.name} onClick={() => onOpen(entry)}>
 						<FileTree.ItemIcon>{entry.kind === "symlink" ? <LinkIcon /> : undefined}</FileTree.ItemIcon>
 						<FileTree.ItemLabel>{entry.name}</FileTree.ItemLabel>
 					</FileTree.Item>

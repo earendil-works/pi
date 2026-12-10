@@ -1,13 +1,13 @@
 // The session frame (target §20): the main area for a session inside the coding app, bound to one of its conversations
 // (the main one, or a subagent's after `~c/<conversation>`, target §9 "Subagents"): its header (the session's name and
 // status mark, or for a subagent "‹ session › subagent" (`SubagentTitle`, ‹ back to the main one); the conversation's
-// location; gear, the header items of `SessionParts`, a toggle per side entry: pressed while the entry is open in the
-// area; Things · N, which on a phone ends the area's strip instead), then the conversation's area
+// location; gear, the header items of `SessionParts`, a toggle per side entry a toggle opens: pressed while the entry
+// is open in the area; Things · N, which on a phone ends the area's strip instead), then the conversation's area
 // (`session-area.tsx`): its transcript and composer (the `Transcript` and `SessionComposer` tokens: a plugin swaps
 // either through `Components`; the composer's pickers set its model), beside every view opened in that area (a side
-// entry of `SessionParts`, a thing), whose opener it provides to what it shows (`useSessionSide`). Header items and side
-// entries get the conversation, so they act on it (Files at its folder). Each conversation's area is stored on its own
-// per person, device and session (`useStoredGrid`, `areaGridKey`): going to a subagent and back shows each one's
+// entry of `SessionParts`, a thing), whose opener it provides to what it shows (`useSessionSide`). Header items and
+// side entries get the conversation, so they act on it (Files at its folder). Each conversation's area is stored on its
+// own per person, device and session (`useStoredGrid`, `areaGridKey`): going to a subagent and back shows each one's
 // layout again; a session met archived or gone for the reader drops the shown one's. A reader who may write (Send) gets
 // the composer, quotes an answer into it (`onQuote` to the composer's handle) and opens its model picker from a run
 // that ended for want of a model (`onPickModel`); one who may not gets none of them, whichever composer `Components`
@@ -182,7 +182,7 @@ function FrameBody({
 							onToggle={moves.act.toggle}
 							open={moves.openParts}
 							session={session}
-							side={parts.side}
+							side={parts.toggles}
 							subagent={subagent}
 							things={moves.narrow ? undefined : thingsButton}
 							workspace={held}

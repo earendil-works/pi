@@ -2,8 +2,9 @@
 // the workspace gives the caller, `givesTo`), and each call reaching the machine anew, then placing its path
 // (`places.ts`); a search asks the machine's daemon search, kept per object (`file-index.ts`; the object lingers a minute
 // so typing pauses and a closed list keep it), else lists the folder within bounds (`search.ts`); a completion reads one
-// folder (`complete.ts`). A folder's page reads the folder whole through `openDirReader`, sorts it (folders first, then
-// by name) and answers the page after the cursor: every page reads the folder again, no cache.
+// folder (`complete.ts`); a download's or a page's address is signed in for its file only. A folder's page reads the
+// folder whole through `openDirReader`, sorts it (folders first, then by name) and answers the page after the cursor:
+// every page reads the folder again, no cache.
 
 import {
 	type Admission,
@@ -46,9 +47,11 @@ import {
 	type FilesCursor,
 	type FilesPage,
 	type FoundEntry,
+	pagePath,
 	uploadPath,
 } from "./contract.ts";
 import { FileIndex } from "./file-index.ts";
+import { isPage } from "./file-type.ts";
 import { messages } from "./messages.ts";
 import { must, placed, placedIn, reached } from "./places.ts";
 import { searchFiles } from "./search.ts";
@@ -104,6 +107,15 @@ export function serveFiles(host: FacetHost<P4Principal>): void {
 					// The calling sign-in, not the object's principal: one object serves every sign-in of the person.
 					return {
 						url: await signedUrl(signIns, ctx.principal, downloadPath(workspace, machine, file.path), ctx, lasts),
+					};
+				},
+				page: async ({ path }, ctx) => {
+					const at = await reach(ctx);
+					const file = must(await at.env.fileInfo(await placed(at, path, ctx), ctx));
+					if (file.kind !== "file") throw notFile(file.path);
+					if (!isPage(file.name)) throw notPage(file.path);
+					return {
+						url: await signedUrl(signIns, ctx.principal, pagePath(workspace, machine, file.path), ctx, "hour"),
 					};
 				},
 				entry: async ({ folder, name }, ctx) => {
@@ -231,6 +243,11 @@ async function signedUrl(
 /** The refusal of a path that is no file. */
 function notFile(path: string) {
 	return invalid("args", `files: ${path} is no file`, { message: messages.message("notFile") });
+}
+
+/** The refusal of a page that isn't HTML. */
+function notPage(path: string) {
+	return invalid("args", `files: ${path} is no page`, { message: messages.message("notPage") });
 }
 
 /** The admission of a person the machine rule lets in: one value, so an unchanged one re-admits nobody. */

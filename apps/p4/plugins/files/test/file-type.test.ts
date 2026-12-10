@@ -1,9 +1,10 @@
-// What the Files pane shows as media (`file-type.ts`): pictures, sounds and videos by extension, in any case, each
-// with its MIME type; SVG, other files, names without an extension and hidden files named like an extension are none.
+// What a file is by its name (`file-type.ts`): its extension, lower case, none for a name without one or a hidden file
+// named like an extension; media: pictures, sounds and videos by extension, in any case, each with its MIME type (SVG
+// and other files none), each kind's extensions listed; pages: HTML.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { mediaOf } from "../file-type.ts";
+import { extensionOf, isPage, mediaExtensions, mediaOf } from "../file-type.ts";
 
 describe("mediaOf", () => {
 	it("types pictures by their extension, in any case", () => {
@@ -30,8 +31,35 @@ describe("mediaOf", () => {
 		assert.equal(mediaOf("shot.png.txt"), undefined);
 	});
 
+	it("lists each kind's extensions", () => {
+		assert.ok(mediaExtensions("image").includes("png"));
+		assert.ok(mediaExtensions("audio").includes("wav"));
+		assert.ok(mediaExtensions("video").includes("webm"));
+		assert.equal(mediaExtensions("image").includes("mp3"), false);
+	});
+
 	it("reads a hidden file named like an extension as having none", () => {
 		assert.equal(mediaOf(".png"), undefined);
 		assert.deepEqual(mediaOf(".hidden.png"), { kind: "image", type: "image/png" });
+	});
+});
+
+describe("extensionOf", () => {
+	it("is the name's last extension, lower case, none without one", () => {
+		assert.equal(extensionOf("Report.PDF"), "pdf");
+		assert.equal(extensionOf("a.b.tar.gz"), "gz");
+		assert.equal(extensionOf("Makefile"), undefined);
+		assert.equal(extensionOf(".env"), undefined);
+		assert.equal(extensionOf(".hidden.md"), "md");
+	});
+});
+
+describe("isPage", () => {
+	it("is HTML by its extension, in any case", () => {
+		assert.equal(isPage("index.html"), true);
+		assert.equal(isPage("OLD.HTM"), true);
+		assert.equal(isPage("page.xhtml"), false);
+		assert.equal(isPage("notes.txt"), false);
+		assert.equal(isPage("html"), false);
 	});
 });

@@ -1,11 +1,11 @@
 // Files (target §4, "Calls naming another thing"): a person's view of one machine's files from a workspace, the whole
 // machine as its connection reaches it. `Files { workspace, machine }` answers the machine's home folder, what a path
 // names, a folder's entries a page at a time (folders first, then by name), the files below a folder best matching a
-// query (`search`: the `file` mention type's source), a folder's entries best matching a name's start (`complete`:
-// the `@` path completion's step), a text file's content, and the addresses of
-// a download and an upload: the download route streams a file's bytes, with ranges; the upload route lands a file
-// whole. For a person with Use on the machine there (the machine rule), live: no Files kind, no ticks of its own. Data
-// only: every facet imports it, and `/v1` promises it.
+// query (`search`: the `file` mention type's source), a folder's entries best matching a name's start (`complete`: the
+// `@` path completion's step), a text file's content, and the addresses of a download, a page and an upload: the
+// download route streams a file's bytes, with ranges; the page route shows an HTML file in a sandboxed frame; the
+// upload route lands a file whole. For a person with Use on the machine there (the machine rule), live: no Files kind,
+// no ticks of its own. Data only: every facet imports it, and `/v1` promises it.
 
 import {
 	arr,
@@ -128,8 +128,9 @@ export const FILES_PAGE = 200;
  * through links. `/v1` re-exports it.
  */
 export const Files = filesPlugin.remote("files", {
-	// 2: `search` (ERNDL-710); 3: `complete`. An older holder gets `contract_mismatch` (a page from before reloads).
-	version: 3,
+	// 2: `search` (ERNDL-710); 3: `complete`; 4: `page`. An older holder gets `contract_mismatch` (a page from before
+	// reloads).
+	version: 4,
 	params: { workspace: WorkspaceId, machine: FilesMachine },
 	hostAddress: () => Server(),
 	// An admitted person's admission carries no data.
@@ -161,6 +162,14 @@ export const Files = filesPlugin.remote("files", {
 		 */
 		download: method(obj({ path: FilePath, lasts: opt(DownloadLasts) }), obj({ url: str() })),
 		/**
+		 * Where a frame of the page shows HTML file `path` as a static page: its page address (`pagePath`), signed in
+		 * as `download`'s is, for every request within an hour (a frame loads it again when the layout moves it). The
+		 * page route answers it inline under a CSP of its own: its styles and `data:` pictures shown, nothing else
+		 * loaded, sandboxed (no scripts, forms, popups; an origin of its own). Refused for a file that isn't HTML
+		 * (`isPage`).
+		 */
+		page: method(obj({ path: FilePath }), obj({ url: str() })),
+		/**
 		 * Where a browser sends a file to land as `name` in folder `folder` (`PUT`, the bytes as the body, at most
 		 * `FILES_UPLOAD_MAX`): its upload address (`uploadPath`), signed in as the calling sign-in for one use within
 		 * 60 s, for that target only. It lands whole once every byte came, replacing a file of that name.
@@ -174,6 +183,9 @@ export const Files = filesPlugin.remote("files", {
 /** The download route's path: below it, the file's workspace and machine, then its full path's names. */
 export const DOWNLOAD_PATH = filesPlugin.route("download");
 
+/** The page route's path: below it, as below the download's, the page's workspace, machine and path. */
+export const PAGE_PATH = filesPlugin.route("page");
+
 /** The upload route's path (`PUT`): below it, as below the download's, the target's workspace, machine and path. */
 export const UPLOAD_PATH = filesPlugin.route("upload");
 
@@ -186,6 +198,11 @@ export const FILES_UPLOAD_MAX = 2 * 1024 * 1024 * 1024;
  */
 export function downloadPath(workspace: WorkspaceId, machine: MachineId, path: string): string {
 	return transferPath(DOWNLOAD_PATH, workspace, machine, path);
+}
+
+/** The page route's address of HTML file `path` (full) of `machine` from `workspace`, as `downloadPath`'s. */
+export function pagePath(workspace: WorkspaceId, machine: MachineId, path: string): string {
+	return transferPath(PAGE_PATH, workspace, machine, path);
 }
 
 /** The upload route's address of new file `path` (full) of `machine` from `workspace`, as `downloadPath`'s. */

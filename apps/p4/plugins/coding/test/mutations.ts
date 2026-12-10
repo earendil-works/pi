@@ -10,8 +10,9 @@
 // project's make form; and ERNDL-1503 step 4b's ("4b ..."): the rail's model (levels, things, switches, links under
 // Opens with, the menu table, + New and ⚙), the registries' composition, the settings sheet's model (levels, claims,
 // override sections, an unknown section), one-per-place state, the route's section id, the starter pass, the rail's
-// root at home, the sheet's route moves, the rail's holds and its rows' cost; and ERNDL-1438's: a folder picked fills
-// the project's field, This device left out of its input and listed once. Run by hand (through `heavy.sh test`; the
+// root at home, the sheet's route moves, the rail's holds and its rows' cost; ERNDL-1438's: a folder picked fills
+// the project's field, This device left out of its input and listed once; and ERNDL-1659's: a view placed apart in a
+// pane of its own, a side entry only `open` opens with no toggle. Run by hand (through `heavy.sh test`; the
 // page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/coding/test/mutations.ts
 
@@ -275,6 +276,22 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "plugins: [taken, plugin] });",
 		tests: ["plugins/transcript/test/session-parts.test.ts"],
 		fails: "each part once",
+	},
+	{
+		rule: "ERNDL-1659: a view placed apart opens in a pane of its own beside the last group",
+		file: `${C}/area-grid.ts`,
+		find: 'return splitPane(withTab(tree, group, pane, false), pane, group, "right");',
+		replace: "return withTab(tree, group, pane, true);",
+		tests: AREA_GRID,
+		fails: "a pane of its own beside the last group",
+	},
+	{
+		rule: "ERNDL-1659: a side entry only `open` opens gets no toggle",
+		file: `${C}/session-parts.ts`,
+		find: 'if (entry.opens === "toggle") toggles.push(entry);',
+		replace: "toggles.push(entry);",
+		tests: [`${C}/test/session-parts.test.ts`],
+		fails: "only an entry a toggle opens gets one",
 	},
 	{
 		rule: "ERNDL-1314: a view opens into the group that last took one",

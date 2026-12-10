@@ -1,7 +1,9 @@
-// What the Files pane shows of a file as media, read from its name: a picture (raster formats an `img` draws), a sound
-// or a video (formats an `audio` or `video` element plays), each with its MIME type. Never the bytes: the download route
-// types these files by this table (every other file is `application/octet-stream`), and all of them are inert: an
-// element decodes them, nothing runs them. SVG is left out: it is a document, not a picture.
+// What a file is, read from its name (never the bytes): its extension (`extensionOf`, which viewers are listed by);
+// media (`mediaOf`): a picture (raster formats an `img` draws), a sound or a video (formats an `audio` or `video`
+// element plays), each with its MIME type, which the download route types these files by (every other file is
+// `application/octet-stream`), all of them inert: an element decodes them, nothing runs them (SVG is left out: it is a
+// document, not a picture), and the extensions of each kind; and a page (`isPage`): HTML, which the page route serves
+// into a sandboxed frame.
 
 /** A file shown as media: its element and its MIME type. */
 export type Media = { readonly kind: "image" | "audio" | "video"; readonly type: string };
@@ -35,9 +37,29 @@ const MEDIA: ReadonlyMap<string, Media> = new Map(
 	).map(([extension, kind, type]) => [extension, { kind, type }]),
 );
 
-/** How the pane shows file `name` as media, else `undefined`. */
+/** How file `name` shows as media, else `undefined`. */
 export function mediaOf(name: string): Media | undefined {
+	const extension = extensionOf(name);
+	return extension === undefined ? undefined : MEDIA.get(extension);
+}
+
+/** The extensions of media of kind `kind` (the viewers list them). */
+export function mediaExtensions(kind: Media["kind"]): readonly string[] {
+	return [...MEDIA].flatMap(([extension, media]) => (media.kind === kind ? [extension] : []));
+}
+
+/** The extensions of HTML pages. */
+export const PAGE_EXTENSIONS: readonly string[] = ["html", "htm"];
+
+/** Whether file `name` is an HTML page. */
+export function isPage(name: string): boolean {
+	const extension = extensionOf(name);
+	return extension !== undefined && PAGE_EXTENSIONS.includes(extension);
+}
+
+/** File `name`'s extension, lower case without its dot; `undefined` for a name without one. */
+export function extensionOf(name: string): string | undefined {
 	const dot = name.lastIndexOf(".");
 	// A name starting with its only dot (`.png`) is a hidden file without an extension.
-	return dot <= 0 ? undefined : MEDIA.get(name.slice(dot + 1).toLowerCase());
+	return dot <= 0 ? undefined : name.slice(dot + 1).toLowerCase();
 }

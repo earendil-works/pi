@@ -2,7 +2,7 @@
 // view: opened, their Settings face shows), their Settings part and their make step (`switches.tsx`), the
 // plugin's texts, so the ticks are labelled in words; the coding app's Tools settings section (the coding tools in
 // effect at each level, Change here with bash off); and the file tools' small cards (`file-cards.tsx`, a link to the
-// file in the Files pane; ERNDL-1278 grows them).
+// file in the File pane over its preview; ERNDL-1278 grows them).
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { BuildIcon, pluginTitle, TerminalIcon, thingPage, toolCard } from "@earendil-works/p4/v1/web";

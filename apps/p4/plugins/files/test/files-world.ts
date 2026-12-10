@@ -33,6 +33,9 @@ import { recordHistory } from "../../things/test/test-app-page.ts";
  */
 export const PANE = "pi.files.pane";
 
+/** The File pane's part (`FilePane.part`), spelled out as `PANE` is. */
+export const FILE = "pi.files.file";
+
 /** Writes a finished tool call into a session's conversation. */
 const ANSWER = "test/plugins/transcript-answer";
 
@@ -114,8 +117,13 @@ export async function filesWorld(viewport: Viewport, start: Start = "at"): Promi
 	};
 }
 
-/** The pane's piece for `path` on This device. */
-export const piece = (w: FilesWorld, path: string) => ["~side", PANE, w.device, ...path.split("/").filter(Boolean)];
+/** The piece of pane `part` (the Files pane's, else the File pane's) for `path` on This device. */
+export const piece = (w: FilesWorld, path: string, part = PANE) => [
+	"~side",
+	part,
+	w.device,
+	...path.split("/").filter(Boolean),
+];
 
 /** Waits until the pane shows `path`. */
 export const showing = (w: FilesWorld, path: string) =>

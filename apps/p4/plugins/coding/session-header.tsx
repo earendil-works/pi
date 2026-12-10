@@ -2,14 +2,14 @@
 // `WorkspaceTitle`) after its status mark in a slot of its own, as the rail's rows have it (the icon column and its
 // gap; an idle session its own icon, so the name never moves), from its row facts in `info`; bound to a subagent, its
 // breadcrumb instead ("‹ session › subagent", `SubagentTitle`: ‹ back to the main conversation); beside it where the
-// conversation runs (under it on a phone) (`SessionLocation`: its machine and folder); then who else is here (`session-here.tsx`: their
-// initials, the Share sheet with Here now); then Things · N on a desktop (the things living in the session:
-// `session-things.tsx`; on a phone the area's strip ends with it); then the plugins' hook points (target §20, "The
-// session frame"): the header items of `SessionParts` in plugin order, each given the conversation the view is bound
-// to (none until the main one is known), then a toggle per side entry (its plugin's icon,
-// named by its title, its tooltip, pressed while the entry is open in the session's area): a press opens it there with
-// the focus, or closes it when open; then the gear (the session's settings sheet, in the app). No model chip: the
-// composer's pickers are the one place to see and set the model.
+// conversation runs (under it on a phone) (`SessionLocation`: its machine and folder); then who else is here
+// (`session-here.tsx`: their initials, the Share sheet with Here now); then Things · N on a desktop (the things living
+// in the session: `session-things.tsx`; on a phone the area's strip ends with it); then the plugins' hook points
+// (target §20, "The session frame"): the header items of `SessionParts` in plugin order, each given the conversation
+// the view is bound to (none until the main one is known), then a toggle per side entry opened by one (`opens`: its
+// plugin's icon, named by its title, its tooltip, pressed while the entry is open in the session's area): a press opens
+// it there with the focus, or closes it when open; then the gear (the session's settings sheet, in the app). No model
+// chip: the composer's pickers are the one place to see and set the model.
 
 import { IconButton, Tooltip } from "@earendil-works/elanor-react";
 import type { ConversationKey, SessionId, Workspace } from "@earendil-works/p4/v1";
@@ -37,8 +37,8 @@ const NO_MARKS = {};
 
 /**
  * The header of session `session` (held as `workspace`) bound to `conversation` (`undefined` until the main one is
- * known; a `subagent`'s: its breadcrumb), with the registry's header `items` and a toggle per side entry (`side`;
- * `open` the parts open in the area).
+ * known; a `subagent`'s: its breadcrumb), with the registry's header `items` and a toggle per side entry a toggle opens
+ * (`side`; `open` the parts open in the area).
  */
 export function SessionHeader({
 	session,

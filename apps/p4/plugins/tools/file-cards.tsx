@@ -1,10 +1,19 @@
 // The cards of the coding tools that act on one file (`read`, `write`, `edit`), as small as can be: their words (the
-// verb and the file's path), the path as a link that opens the file in the Files pane (`FileLink`), and the call's
-// output. The full cards come later and replace these.
+// verb and the file's path), the path as a link that opens the file in the File pane (`FileLink`) over the file shown
+// in place when a viewer shows it (`FilePreview`: a picture, a sound, a PDF, a page; nothing for a reader without Use
+// on its machine), and the call's output. The full cards come later and replace these.
 
 import { CodeSnippet } from "@earendil-works/elanor-react";
 import type { MessageData } from "@earendil-works/p4/v1";
-import { type CardCall, FileLink, type Label, type ToolCall, type ToolCard } from "@earendil-works/p4/v1/web";
+import {
+	type CardCall,
+	FileLink,
+	FilePreview,
+	type Label,
+	type ToolCall,
+	type ToolCard,
+} from "@earendil-works/p4/v1/web";
+import styles from "./file-cards.module.css";
 import { messages } from "./messages.ts";
 
 /** The file tools' cards, by tool name. */
@@ -14,14 +23,25 @@ export const FILE_CARDS: readonly { readonly tool: string; readonly card: ToolCa
 	{ tool: "edit", card: fileCard("edit", messages.message("cardEdit")) },
 ];
 
-/** A file tool's card: `verb` and the call's path as its words, the path as a link, the output below. */
+/** A file tool's card: `verb` and the call's path as its words, the path as a link over its preview, the output below. */
 function fileCard(kind: Label["kind"], verb: MessageData): ToolCard {
 	return {
 		describe: (call) => ({ label: { kind, verb, object: pathOf(call) } }),
 		hasResult: (call) => (pathOf(call) === undefined ? false : "after"),
-		Result: ({ call }) => <FileLink path={pathOf(call) ?? ""} session={call.session} />,
+		Result: FileResult,
 		Detail: Output,
 	};
+}
+
+/** The call's path as a link, then the file in place when a viewer shows it (once the call is done: it wrote it). */
+function FileResult({ call }: { readonly call: ToolCall }) {
+	const path = pathOf(call) ?? "";
+	return (
+		<div className={styles.result}>
+			<FileLink path={path} session={call.session} />
+			{call.status === "done" ? <FilePreview path={path} session={call.session} /> : null}
+		</div>
+	);
 }
 
 /** The call's output, none while empty. */

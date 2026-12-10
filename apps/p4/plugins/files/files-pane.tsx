@@ -1,15 +1,18 @@
 // The Files pane, a side entry of a session view (`SessionParts`): one machine's files as the person reaches them from
-// the session (`Files { workspace: session, machine }`), at the spot its piece names, else where the view's conversation
-// starts (the session's location, a subagent's own, else This device's home). A refused hold (no Use on the machine, or withdrawn) shows the refusal.
+// the session (`Files { workspace: session, machine }`), at the spot its piece names, else where the view's
+// conversation starts (the session's location, a subagent's own, else This device's home). A refused hold (no Use on
+// the machine, or withdrawn) shows the refusal.
 // - A folder: its path as crumbs (`~ › code`, `crumbs.tsx`), a step each (a push). On a desktop the folder is the root
 //   of a tree (`files-tree.tsx`): folders expand in place; on a phone one folder at a time as rows
 //   (`files-rows.tsx`), a folder a step deeper.
-// - A file: a tap opens it (a push): its card and text (`file-view.tsx`). On a desktop the tree stays above it (its
-//   root as before when the file is in it, else the file's folder), the file the tree's current row.
+// - A file: a tap opens it in the File pane (`file-pane.tsx`, `useSessionSide`), the pane itself staying where it is;
+//   on a desktop the file the tree's current row. A link a tap resolves first: a folder is a step, a file opens. A spot
+//   naming a file (a link into the pane) shows its folder (on a desktop the root kept when the file is in it), the file
+//   the tree's current row.
 // - Uploads (`useUploads`, their bytes through `send.ts`): on a desktop a drop from the device onto a folder's row (it
 //   highlights) or onto the tree's free space (its root), and every folder's menu "Upload here…"; on a phone "Upload
 //   here…" first in the folder. Each upload a card under its folder until it landed; a landing reads its folder again.
-// The tree's open folders, their listings and its root stay while the pane moves between its spots.
+// The tree's open folders, their listings, its root and its current row stay while the pane moves between its spots.
 
 import { Text } from "@earendil-works/elanor-react";
 import {
@@ -19,25 +22,18 @@ import {
 	type MachineId,
 	type Reference,
 	type SessionId,
-	withAbortSignal,
 } from "@earendil-works/p4/v1";
-import {
-	type SidePartProps,
-	useErrorText,
-	useHeldOutcome,
-	useLive,
-	useMessages,
-	useNarrowViewport,
-	useRefState,
-} from "@earendil-works/p4/v1/web";
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { type FileEntry, Files } from "./contract.ts";
+import { type SidePartProps, useMessages, useNarrowViewport, useSessionSide } from "@earendil-works/p4/v1/web";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Answered, HeldPart, Spot, useAnswer } from "./answer.tsx";
+import type { FileEntry, Files } from "./contract.ts";
+import { FilePane } from "./contract.web.ts";
 import { Crumbs } from "./crumbs.tsx";
-import { FileView } from "./file-view.tsx";
 import styles from "./files.module.css";
 import { FilesRows } from "./files-rows.tsx";
 import { FilesTree, FolderMenu } from "./files-tree.tsx";
 import { type Folders, useFolders } from "./folders.ts";
+import { useMachineFiles } from "./machine-files.ts";
 import { messages } from "./messages.ts";
 import type { FilesSpot } from "./spot.ts";
 import { useConversationStart } from "./start.ts";
@@ -91,29 +87,13 @@ function MachineFiles({
 	readonly path: string | undefined;
 	readonly go: Go;
 }) {
-	const { t } = useMessages(messages);
-	const errorText = useErrorText();
-	const held = useHeldOutcome(Files, { workspace: session, machine });
-	const ref = held.kind === "held" ? held.ref : undefined;
-	const state = useRefState(ref);
-	const files = useLive(ref);
-	const refusal =
-		held.kind === "refused"
-			? held.error
-			: state?.kind === "ended"
-				? state.error
-				: state?.kind === "failed" && (state.cause.kind === "denied" || state.cause.kind === "broken")
-					? state.cause.error
-					: undefined;
-	if (refusal !== undefined) {
-		return (
-			<Text className={styles.error} data-files-refused="" role="alert">
-				{errorText(refusal)}
-			</Text>
-		);
-	}
-	if (files === undefined) return <Text className={styles.faded}>{t("loading")}</Text>;
-	return <Browser files={files} go={(to) => go({ machine, path: to })} path={path} />;
+	const held = useMachineFiles(session, machine);
+	const side = useSessionSide();
+	const toFolder = useCallback((to: string) => go({ machine, path: to }), [go, machine]);
+	const toFile = useCallback((to: string) => side?.open(FilePane, { machine, path: to }), [side, machine]);
+	return (
+		<HeldPart held={held}>{(files) => <Browser files={files} go={toFolder} onFile={toFile} path={path} />}</HeldPart>
+	);
 }
 
 /** The machine's files at `path` (`undefined`: its home), with what stays while the pane moves (see the file's head). */
@@ -121,10 +101,12 @@ function Browser({
 	files,
 	path,
 	go,
+	onFile,
 }: {
 	readonly files: Reference<typeof Files>;
 	readonly path: string | undefined;
 	readonly go: (path: string) => void;
+	readonly onFile: (path: string) => void;
 }) {
 	const narrow = useNarrowViewport();
 	const home = useAnswer(useCallback((ctx: Context) => files.home({}, ctx), [files]));
@@ -141,19 +123,41 @@ function Browser({
 	const known = home.kind === "done" ? home.value : undefined;
 	const at = path ?? known;
 	// An upload's folder opens in the tree (its card shows under it) and is listed.
-	const { open } = folders;
+	const list = folders.open;
 	const upload = useCallback(
 		(picked: readonly File[], folder: string) => {
 			uploads.start(picked, folder);
-			open(folder);
+			list(folder);
 			setExpanded((shown) => (shown.includes(folder) ? shown : [...shown, folder]));
 		},
-		[uploads.start, open],
+		[uploads.start, list],
 	);
 	const pickInto = useCallback((folder: string) => {
 		target.current = folder;
 		input.current?.click();
 	}, []);
+	// The file opened from the pane last: the tree's current row while no spot names a file.
+	const [opened, setOpened] = useState<string>();
+	const openFile = useCallback(
+		(file: string) => {
+			setOpened(file);
+			onFile(file);
+		},
+		[onFile],
+	);
+	const open = useCallback(
+		(entry: FileEntry) => {
+			if (entry.kind === "directory") go(entry.path);
+			else if (entry.kind === "file") openFile(entry.path);
+			// A link leads where it resolves; one that doesn't (dangling, refused) opens, and the File pane says why.
+			else
+				files.info({ path: entry.path }, BACKGROUND_CONTEXT).then(
+					(resolved) => (resolved.kind === "directory" ? go(resolved.path) : openFile(resolved.path)),
+					() => openFile(entry.path),
+				);
+		},
+		[files, go, openFile],
+	);
 	return (
 		<>
 			<input
@@ -177,10 +181,10 @@ function Browser({
 						narrow ? (
 							<PhoneSpot
 								entry={entry}
-								files={files}
 								folders={folders}
 								go={go}
 								home={known}
+								onOpen={open}
 								onRoot={setKept}
 								onUpload={pickInto}
 								uploads={uploads}
@@ -189,15 +193,16 @@ function Browser({
 							<DesktopSpot
 								entry={entry}
 								expanded={expanded}
-								files={files}
 								folders={folders}
 								go={go}
 								home={known}
 								kept={kept}
 								onExpanded={setExpanded}
 								onFiles={upload}
+								onOpen={open}
 								onRoot={setKept}
 								onUpload={pickInto}
+								opened={opened}
 								uploads={uploads}
 							/>
 						)
@@ -210,56 +215,52 @@ function Browser({
 
 /** What a spot draws with. */
 type SpotProps = {
-	readonly files: Reference<typeof Files>;
 	readonly entry: FileEntry;
 	readonly home: string | undefined;
 	readonly folders: Folders;
 	readonly uploads: Uploads;
 	readonly go: (path: string) => void;
+	/** Opens an entry a tap names (see the file's head). */
+	readonly onOpen: (entry: FileEntry) => void;
 	readonly onUpload: (folder: string) => void;
 	/** Tells the pane the folder shown. */
 	readonly onRoot: (folder: string) => void;
 };
 
-/** A spot on a phone: its crumbs, then a folder's rows or a file's card. */
-function PhoneSpot({ files, entry, home, folders, uploads, go, onUpload, onRoot }: SpotProps) {
-	const folder = entry.kind === "directory" ? entry.path : undefined;
-	useEffect(() => {
-		if (folder !== undefined) onRoot(folder);
-	}, [folder, onRoot]);
+/** A spot on a phone: its folder's crumbs and rows (a file's: its folder's). */
+function PhoneSpot({ entry, home, folders, uploads, go, onOpen, onUpload, onRoot }: SpotProps) {
+	const folder = entry.kind === "directory" ? entry.path : folderOf(entry.path);
+	useEffect(() => onRoot(folder), [folder, onRoot]);
 	return (
 		<section className={styles.pane} data-files-path={entry.path}>
-			<Crumbs folder={entry.path} home={home} onGo={go} />
-			{folder === undefined ? (
-				<FileView entry={entry} files={files} />
-			) : (
-				<FilesRows folder={folder} folders={folders} onOpen={go} onUpload={onUpload} uploads={uploads} />
-			)}
+			<Crumbs folder={folder} home={home} onGo={go} />
+			<FilesRows folder={folder} folders={folders} onOpen={onOpen} onUpload={onUpload} uploads={uploads} />
 		</section>
 	);
 }
 
-/** A spot on a desktop: the tree's root as crumbs with its menu, the tree, and a file's card below it. */
+/** A spot on a desktop: the tree's root as crumbs with its menu, and the tree. */
 function DesktopSpot({
-	files,
 	entry,
 	home,
 	folders,
 	uploads,
 	go,
+	onOpen,
 	onUpload,
 	onRoot,
 	kept,
+	opened,
 	expanded,
 	onExpanded,
 	onFiles,
 }: SpotProps & {
 	readonly kept: string | undefined;
+	readonly opened: string | undefined;
 	readonly expanded: readonly string[];
 	readonly onExpanded: (expanded: readonly string[]) => void;
 	readonly onFiles: (picked: readonly File[], folder: string) => void;
 }) {
-	const file = entry.kind === "directory" ? undefined : entry;
 	const root = rootOf(entry, kept);
 	useEffect(() => onRoot(root), [root, onRoot]);
 	return (
@@ -269,19 +270,17 @@ function DesktopSpot({
 				<FolderMenu folder={root} name={root} onUpload={onUpload} />
 			</div>
 			<FilesTree
-				current={file?.path}
+				current={entry.kind === "directory" ? opened : entry.path}
 				expanded={expanded}
 				folders={folders}
 				key={root}
 				onExpanded={onExpanded}
 				onFiles={onFiles}
-				onOpen={go}
+				onOpen={onOpen}
 				onUpload={onUpload}
 				root={root}
-				short={file !== undefined}
 				uploads={uploads}
 			/>
-			{file === undefined ? null : <FileView entry={file} files={files} />}
 		</section>
 	);
 }
@@ -290,64 +289,11 @@ function DesktopSpot({
 function rootOf(entry: FileEntry, kept: string | undefined): string {
 	if (entry.kind === "directory") return entry.path;
 	if (kept !== undefined && entry.path.startsWith(kept === "/" ? "/" : `${kept}/`)) return kept;
-	const slash = entry.path.lastIndexOf("/");
-	return slash <= 0 ? "/" : entry.path.slice(0, slash);
+	return folderOf(entry.path);
 }
 
-/** What `path` names on the machine (resolved through `info`), drawn by `children`; loading and failure as the pane's. */
-function Spot({
-	files,
-	path,
-	children,
-}: {
-	readonly files: Reference<typeof Files>;
-	readonly path: string;
-	readonly children: (entry: FileEntry) => ReactNode;
-}) {
-	const info = useAnswer(useCallback((ctx: Context) => files.info({ path }, ctx), [files, path]));
-	return <Answered answer={info}>{children}</Answered>;
-}
-
-/** A call's answer as the pane waits for it: under way, its value, or its failure. */
-type Answer<T> =
-	| { readonly kind: "loading" }
-	| { readonly kind: "done"; readonly value: T }
-	| { readonly kind: "failed"; readonly error: unknown };
-
-const LOADING = { kind: "loading" } as const;
-
-/**
- * The answer of `call` (made once per what it reads: a `useCallback`), asked again for a new `call`, each answer shown
- * only while its call stands (a later one aborts it). For what a pane shows, not for actions: those go through
- * `useAction`.
- */
-function useAnswer<T>(call: (context: Context) => Promise<T>): Answer<T> {
-	const [answer, setAnswer] = useState<{ readonly call: typeof call; readonly answer: Answer<T> }>();
-	useEffect(() => {
-		const aborted = new AbortController();
-		call(withAbortSignal(aborted.signal, BACKGROUND_CONTEXT)).then(
-			(value) => aborted.signal.aborted || setAnswer({ call, answer: { kind: "done", value } }),
-			(error: unknown) => aborted.signal.aborted || setAnswer({ call, answer: { kind: "failed", error } }),
-		);
-		return () => aborted.abort();
-	}, [call]);
-	return answer?.call === call ? answer.answer : LOADING;
-}
-
-/** `answer`'s value drawn by `children`; loading and failed as the pane draws them. */
-function Answered<T>({ answer, children }: { readonly answer: Answer<T>; readonly children: (value: T) => ReactNode }) {
-	const { t } = useMessages(messages);
-	const errorText = useErrorText();
-	switch (answer.kind) {
-		case "loading":
-			return <Text className={styles.faded}>{t("loading")}</Text>;
-		case "failed":
-			return (
-				<Text className={styles.error} data-files-failed="" role="alert">
-					{errorText(answer.error)}
-				</Text>
-			);
-		case "done":
-			return children(answer.value);
-	}
+/** The folder holding full path `path`. */
+function folderOf(path: string): string {
+	const slash = path.lastIndexOf("/");
+	return slash <= 0 ? "/" : path.slice(0, slash);
 }

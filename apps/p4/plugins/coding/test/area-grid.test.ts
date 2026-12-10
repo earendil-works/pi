@@ -1,11 +1,13 @@
 // A session's area as the coding app keeps it (`area-grid.ts`): the placement rule (the first view split off to the
-// transcript's right at 60/40, later ones as tabs in the group that last took a view, else beside the transcript; a side
-// entry placed below in a group split under the transcript's at 65/35, never a tab of the last group, every group's tab
-// in use kept, and staying where the person moves it; a view open already stays; without the focus a new tab is active only in a group not focused, and unseen), what a drag
-// changes (a view moved into another group makes it the last; the transcript moving doesn't), what a close leaves (the
-// transcript whole once the last view goes, the focus to the neighbour), the address's focused view (opened, active,
-// seen; the same area when nothing changes), each conversation's area under its own key (the main one's the key
-// areas had before), and the stored area read back (a trust boundary; an area stored with a conversation reads as main's).
+// transcript's right at 60/40, later ones as tabs in the group that last took a view, else beside the transcript; a
+// side entry placed below in a group split under the transcript's at 65/35, never a tab of the last group, every
+// group's tab in use kept, and staying where the person moves it; one placed apart in a group split off to the last
+// group's right, that group's tab in use kept, beside the transcript the first time; a view open already stays; without
+// the focus a new tab is active only in a group not focused, and unseen), what a drag changes (a view moved into
+// another group makes it the last; the transcript moving doesn't), what a close leaves (the transcript whole once the
+// last view goes, the focus to the neighbour), the address's focused view (opened, active, seen; the same area when
+// nothing changes), each conversation's area under its own key (the main one's the key areas had before), and the
+// stored area read back (a trust boundary; an area stored with a conversation reads as main's).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -164,6 +166,39 @@ describe("a side entry placed below the transcript", () => {
 		const moved = arranged(grid, splitPane(grid.tree, terms, groupOfView(grid, thing("plan"))!, "right"));
 		const again = withFocused(moved, view(part("terms")), "below");
 		assert.equal(groupOf(again.tree, terms)?.paneGroup, groupOf(moved.tree, terms)?.paneGroup);
+	});
+});
+
+/** Opening a side entry placed apart from the last group, with the focus. */
+const APART = { ...FOCUSED, placement: "apart" } as const;
+
+describe("a side entry placed apart", () => {
+	it("opens in a group split off to the last group's right, which keeps its tab in use", () => {
+		const one = openView(FRESH_AREA, part("files"), FOCUSED);
+		const grid = openView(one, part("file"), APART);
+		assert.deepEqual(
+			groupsOf(grid.tree).map((group) => group.tabs),
+			[[TRANSCRIPT], [paneOfView(part("files"))], [paneOfView(part("file"))]],
+			"a pane of its own beside the last group",
+		);
+		assert.equal(groupOf(grid.tree, paneOfView(part("files")))?.active, paneOfView(part("files")));
+		assert.equal(grid.lastThing, one.lastThing, "no group the next view beside joins");
+		const next = openView(grid, thing("plan"), FOCUSED);
+		assert.equal(
+			groupOfView(next, thing("plan")),
+			groupOfView(next, part("files")),
+			"the next view beside the first",
+		);
+	});
+
+	it("goes beside the transcript when no view is open, and stays where it is once open", () => {
+		const grid = openView(FRESH_AREA, part("file"), APART);
+		assert.deepEqual(
+			groupsOf(grid.tree).map((group) => group.tabs),
+			[[TRANSCRIPT], [paneOfView(part("file"))]],
+		);
+		const again = withFocused(grid, view({ ...part("file"), piece: ["x"] }), "apart");
+		assert.equal(groupsOf(again.tree).length, 2, "no second split");
 	});
 });
 

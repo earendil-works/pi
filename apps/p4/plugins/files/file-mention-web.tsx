@@ -7,7 +7,7 @@
 // entries matching the name begun, dotted ones last, then folders first, then "Mention this folder" last; a folder
 // picked goes on inside it (`continueWith`, no chip yet), a file picked is mentioned; labels relative in the working
 // folder, `~/…` in home, else full. Outside a session, with no start, or where the person may not use the machine, the
-// source finds nothing. Its chip is the generic one; a click on a sent one opens the Files pane beside the conversation
+// source finds nothing. Its chip is the generic one; a click on a sent one opens the File pane beside the conversation
 // at the file (`OpenAt`'s `side`, where the session shows with a side pane).
 // The paths a conversation's answers write are read where it works (`PathReader`, once per conversation: its start,
 // its machine's `Files`): a path is a file mention once the machine says it names a file or a folder (`filePathRead`);
@@ -34,7 +34,7 @@ import { fileSearch, homeLookup } from "./file-source.ts";
 import { messages } from "./messages.ts";
 import { useConversationStart, useFilesStart } from "./start.ts";
 
-/** Registers the `file` mention type's page side: its source, and the Files pane as where a click goes. */
+/** Registers the `file` mention type's page side: its source, and the File pane as where a click goes. */
 export function fileMentionPage(self: FacetSelf): void {
 	mentionType(self, FileMention, {
 		title: messages.message("title"),
