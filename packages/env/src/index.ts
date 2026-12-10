@@ -32,5 +32,17 @@ export {
 	sshArguments,
 	sshConnection,
 } from "./ssh.ts";
-export { openTerminal, RemoteTerminal, type TerminalForeground, type TerminalOptions } from "./terminal.ts";
+export {
+	type AttachTerminalOptions,
+	attachTerminal,
+	closeTerminal,
+	type KeptTerminal,
+	listTerminals,
+	openTerminal,
+	RemoteTerminal,
+	type TerminalAttached,
+	type TerminalForeground,
+	type TerminalKeep,
+	type TerminalOptions,
+} from "./terminal.ts";
 export { RemoteWatcher, type RemoteWatchOptions } from "./watch.ts";
