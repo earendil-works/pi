@@ -4,7 +4,7 @@
 // finished answer the answer's own foot: Copy answer, Quote (when the host quotes into its composer: `onQuote`) at the
 // start, its time at the end; a press on them leaves the focus where it is. A note between steps has no footer. The
 // streaming answer is the same row, keyed as its committed entry will be, its text from the live slice (nothing before
-// its first words): only it re-renders per frame, and its Markdown lexes only its open block. Its mentions (paths,
+// its first words): only it re-renders per frame, and its Markdown lexes only its open blocks. Its mentions (paths,
 // known labels) show as chips (`KnownMentionsContext`), but in the open block, which shows them as written.
 
 import { CopyButton, IconButton } from "@earendil-works/elanor-react";
