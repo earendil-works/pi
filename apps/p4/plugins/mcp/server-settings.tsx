@@ -3,7 +3,8 @@
 // words with the details to expand or copy, "Tools 3 ›" opening the tools the server lists in a sheet, then for Edit
 // (unless the part is read-only) how it is reached (`TransportFields`) with Save once changed, Sign in while the server
 // asks for it, Sign in again and Sign out while a sign-in is kept (the providers plugin's sign-in form in a sheet,
-// started through the server, its finished attempt handed to `signIn`), and Reconnect. A server signed in through a
+// started through the server, its finished attempt handed to `signIn`), and Reconnect; read only (shown from above),
+// how it is reached as values (`TransportRows`), nothing to press. A server signed in through a
 // sign-in source (Radius's) says so, and offers Reconnect alone: its address and sign-in are the source's.
 // A reader without Edit sees the status, the problem and the tools. One column, desktop and phone alike.
 
@@ -40,7 +41,7 @@ import {
 import { messages } from "./messages.ts";
 import styles from "./server-settings.module.css";
 import { checkedTransport, draftOf, nameOf } from "./transport-draft.ts";
-import { TransportFields } from "./transport-fields.tsx";
+import { TransportFields, TransportRows } from "./transport-fields.tsx";
 
 /** The tools' sheet. */
 const TOOLS_SHEET = "tools";
@@ -72,9 +73,10 @@ export function McpServerSettings({ thing, ref, readOnly }: ThingSettingsProps<t
 	const tools = useWatch(read?.tools);
 	const source = useWatch(read?.source);
 	const text = useMessageText();
-	const edit = readOnly ? undefined : withTicks(ref, "edit");
-	const transport = useWatch(edit?.transport);
-	const signedIn = useWatch(edit?.signedIn);
+	const editing = withTicks(ref, "edit");
+	const transport = useWatch(editing?.transport);
+	const signedIn = useWatch(editing?.signedIn);
+	const edit = readOnly ? undefined : editing;
 	const action = useAction();
 	// The sign-in starts through the server (Edit decides): the form follows its attempt.
 	const forThing = useMemo(
@@ -105,6 +107,9 @@ export function McpServerSettings({ thing, ref, readOnly }: ThingSettingsProps<t
 				</Text>
 			)}
 			{edit === undefined || source === undefined || source === null ? null : <Reconnecting edit={edit} />}
+			{readOnly && source === null && transport !== undefined && transport !== null ? (
+				<TransportRows transport={transport} />
+			) : null}
 			{edit === undefined || source !== null || transport === undefined || transport === null ? null : (
 				// Keyed by the thing: a host showing another thing in the same place gets a new form, never this draft.
 				<Editing

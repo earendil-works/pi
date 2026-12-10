@@ -1,9 +1,10 @@
-// The SSH host's Settings part, for Edit (where the part isn't read-only): a status line (Ready, or Unavailable with
-// the last problem) with Test connection, then three sections. Connection: Host, Port, User, saved through `setAddress`
-// once something changed (a new host or port first passes the host-key check, whose Trust saves the keys with it).
+// The SSH host's Settings part, for Edit: a status line (Ready, or Unavailable with the last problem) with Test
+// connection, then three sections. Connection: Host, Port, User, saved through `setAddress` once something changed (a
+// new host or port first passes the host-key check, whose Trust saves the keys with it).
 // Sign-in: how the host is signed in to (Pi's key with its public key, a pasted key's type and fingerprint, "Password
 // saved", this machine's setup), and Replace: a new sign-in, staged, saved through `setSignIn`. Host key: the trusted
-// keys' fingerprints, and Check again. Of tests that overlap, only the one started last shows. A person below Editor
+// keys' fingerprints, and Check again. Of tests that overlap, only the one started last shows. Read only (shown from
+// above): the status line, the address, the sign-in and the host key as words, nothing to press. A person below Editor
 // (Use only) sees nothing here: all of it is Edit's. One column, desktop and phone alike.
 
 import { Button, Heading, Stack, Text } from "@earendil-works/elanor-react";
@@ -29,11 +30,12 @@ type Editing = WithTicks<typeof SshHost.contract, ["edit"]>;
 
 /** The Settings part: see the file's head. */
 export function SshHostSettings({ workspace, thing, ref, readOnly }: ThingSettingsProps<typeof SshHost>) {
-	const edit = readOnly ? undefined : withTicks(ref, "edit");
+	const edit = withTicks(ref, "edit");
 	const address = useWatch(edit?.address);
 	const signIn = useWatch(edit?.signIn);
 	const hostKey = useWatch(edit?.hostKey);
 	if (edit === undefined || address === undefined || signIn === undefined || hostKey === undefined) return null;
+	if (readOnly) return <ReadHost address={address} edit={edit} hostKey={hostKey} signIn={signIn} />;
 	// Keyed by the thing: a host that shows another thing in the same place gets new forms, never this one's drafts.
 	return (
 		<HostSettings
@@ -62,12 +64,9 @@ function HostSettings({
 	readonly edit: Editing;
 	readonly address: SshAddress;
 	readonly signIn: SignInView;
-	readonly hostKey: readonly { readonly type: string; readonly fingerprint: string }[];
+	readonly hostKey: readonly HostKey[];
 }) {
 	const { t } = useMessages(messages);
-	const text = useMessageText();
-	const status = useWatch(edit.status);
-	const problem = useWatch(edit.problem);
 	const draft = useLive(useHeld(SshDraft, { workspace }));
 	const run = useWatch(draft?.run);
 	const action = useAction();
@@ -138,13 +137,7 @@ function HostSettings({
 	return (
 		<Stack data-ssh-settings gap="large">
 			<Stack align="start" gap="xSmall">
-				<Text data-ssh-status={status}>
-					{t("status")}: {status === "ready" ? t("ready") : t("unavailable")}
-					{status !== "ready" && problem !== null && problem !== undefined ? ` · ${text(problem.message)}` : ""}
-				</Text>
-				{status !== "ready" && problem !== null && problem !== undefined ? (
-					<Details details={problem.details} />
-				) : null}
+				<StatusLines edit={edit} />
 				<Button
 					data-ssh-test-run
 					disabled={checked === undefined || action.pending || draft === undefined}
@@ -226,16 +219,7 @@ function HostSettings({
 				)}
 			</Stack>
 			<Stack data-ssh-host-key gap="xSmall">
-				<Heading level={4}>{t("hostKey")}</Heading>
-				{hostKey.length === 0 ? (
-					<Text>{t("noHostKeyYet")}</Text>
-				) : (
-					hostKey.map(({ type, fingerprint }) => (
-						<Text data-ssh-trusted={fingerprint} key={fingerprint}>
-							<code>{t("keyFacts", type, fingerprint)}</code>
-						</Text>
-					))
-				)}
+				<HostKeyLines hostKey={hostKey} />
 				<div>
 					<Button data-ssh-check-again disabled={action.pending} hierarchy="tertiary" onClick={() => test([])}>
 						{t("checkAgain")}
@@ -245,6 +229,84 @@ function HostSettings({
 			{action.error === undefined ? null : <Text role="alert">{action.error}</Text>}
 		</Stack>
 	);
+}
+
+/** The part where it is read only: how the host stands, its address, its sign-in and its host key, as words. */
+function ReadHost({
+	edit,
+	address,
+	signIn,
+	hostKey,
+}: {
+	readonly edit: Editing;
+	readonly address: SshAddress;
+	readonly signIn: SignInView;
+	readonly hostKey: readonly HostKey[];
+}) {
+	const { t } = useMessages(messages);
+	return (
+		<Stack data-ssh-settings="read" gap="large">
+			<Stack align="start" gap="xSmall">
+				<StatusLines edit={edit} />
+			</Stack>
+			<Stack data-ssh-connection gap="xSmall">
+				<Heading level={4}>{t("connection")}</Heading>
+				<Text data-ssh-address-host>
+					{t("host")}: {address.host}
+				</Text>
+				{address.port === undefined ? null : (
+					<Text>
+						{t("port")}: {address.port}
+					</Text>
+				)}
+				{address.user === undefined ? null : (
+					<Text>
+						{t("user")}: {address.user}
+					</Text>
+				)}
+			</Stack>
+			<Stack align="start" data-ssh-sign-in-section gap="small">
+				<Heading level={4}>{t("signIn")}</Heading>
+				<SignInSummary signIn={signIn} />
+			</Stack>
+			<Stack data-ssh-host-key gap="xSmall">
+				<Heading level={4}>{t("hostKey")}</Heading>
+				<HostKeyLines hostKey={hostKey} />
+			</Stack>
+		</Stack>
+	);
+}
+
+/** A trusted host key: its type and fingerprint. */
+type HostKey = { readonly type: string; readonly fingerprint: string };
+
+/** The status line (Ready, or Unavailable with the last problem) and the problem's details. */
+function StatusLines({ edit }: { readonly edit: Editing }) {
+	const { t } = useMessages(messages);
+	const text = useMessageText();
+	const status = useWatch(edit.status);
+	const problem = useWatch(edit.problem);
+	const failed = status !== "ready" && problem !== null && problem !== undefined ? problem : undefined;
+	return (
+		<>
+			<Text data-ssh-status={status}>
+				{t("status")}: {status === "ready" ? t("ready") : t("unavailable")}
+				{failed === undefined ? "" : ` · ${text(failed.message)}`}
+			</Text>
+			{failed === undefined ? null : <Details details={failed.details} />}
+		</>
+	);
+}
+
+/** The trusted keys' fingerprints, or that none is trusted yet. */
+function HostKeyLines({ hostKey }: { readonly hostKey: readonly HostKey[] }) {
+	const { t } = useMessages(messages);
+	if (hostKey.length === 0) return <Text>{t("noHostKeyYet")}</Text>;
+	return hostKey.map(({ type, fingerprint }) => (
+		<Text data-ssh-trusted={fingerprint} key={fingerprint}>
+			<code>{t("keyFacts", type, fingerprint)}</code>
+		</Text>
+	));
 }
 
 /** How the host is signed in to now, in words: never a secret. */

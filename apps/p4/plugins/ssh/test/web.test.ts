@@ -3,7 +3,8 @@
 // Host, Port, User; the name follows `user@host` until edited; a pasted key; Test connection shows the steps live, the
 // new host key waits for Trust, then every step passes and Make makes the host. Settings, light and dark: Anna, an
 // Editor, sees the status line, the Connection, Sign-in (Pi's key with its public key) and Host key sections, and saves
-// the user she adds (Save only once something changed); Anna as a Participant (Use only) sees nothing of it. Skipped
+// the user she adds (Save only once something changed); read only (seen from a place below), the same as words with
+// nothing to press; Anna as a Participant (Use only) sees nothing of it. Skipped
 // without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN` (the make also without an sshd).
 
 import assert from "node:assert/strict";
@@ -161,6 +162,41 @@ describe("an SSH host's Settings", { skip: BROWSER_SKIP }, () => {
 				);
 				assert.deepEqual(w.page.browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+	}
+
+	for (const viewport of [DESKTOP, PHONE]) {
+		it(`shows Anna, an Editor, its state read only, nothing to press (${viewport.phone ? "phone" : "desktop"})`, async () => {
+			const w = await pageWorld({ viewport });
+			try {
+				const box = await buildBox(w);
+				await w.probe("settings-part-read-only", { t: box });
+				await w.shows('[data-ssh-settings="read"] [data-ssh-trusted]');
+				for (const section of [
+					"[data-ssh-status]",
+					"[data-ssh-connection]",
+					"[data-ssh-sign-in-section]",
+					"[data-ssh-host-key]",
+				])
+					assert.ok(await visible(w, section), section);
+				assert.equal(await w.page.browser.text("[data-ssh-address-host]"), "Host: build.example");
+				const signIn = (await stored(w, box))?.signIn;
+				assert.equal(
+					await w.page.browser.evaluate(`document.querySelector("[data-ssh-public-key]")?.textContent`),
+					signIn?.kind === "managed" ? signIn.publicKey : "",
+				);
+				for (const absent of [
+					"[data-ssh-host]",
+					"[data-ssh-test-run]",
+					"[data-ssh-save-address]",
+					"[data-ssh-sign-in-replace]",
+					"[data-ssh-check-again]",
+				])
+					assert.equal(await w.gone(absent), true, absent);
+				assert.deepEqual(w.page.browser.errors, []);
 			} finally {
 				await w.close();
 			}

@@ -7,7 +7,8 @@
 // while one is chosen and a note that another place is a new backup; then Sessions, how many are in each state, each opening the sessions in it
 // in a sheet (the longest in it first, a page at a time, named through their own holds). How the server's own store
 // stands is the thing's status line (`BackupStatusLine`). One column on a phone and a desktop alike. Nothing without
-// Manage.
+// Manage. Read only (shown from above), the same rows with nothing to change: the switch drawn disabled, where backups
+// go as words, no Use Radius or Clear.
 
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
 import { type FolderPath, type Location, type MachineId, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
@@ -20,6 +21,7 @@ import {
 	RowNote,
 	SheetFrame,
 	SwitchRow,
+	type ThingSettingsProps,
 	type ThingViewProps,
 	useAction,
 	useHeld,
@@ -49,7 +51,7 @@ import { messages } from "./messages.ts";
 const STATES: readonly StateKind[] = ["synced", "retrying", "paused", "stopped"];
 
 /** The Settings part (see the file's head). */
-export function BackupSettings({ workspace, thing, ref }: ThingViewProps<typeof BackupKind>) {
+export function BackupSettings({ workspace, thing, ref, readOnly }: ThingSettingsProps<typeof BackupKind>) {
 	const manage = withTicks(ref, "manage");
 	const enabled = useWatch(manage?.enabled);
 	const target = useWatch(manage?.target);
@@ -72,7 +74,7 @@ export function BackupSettings({ workspace, thing, ref }: ThingViewProps<typeof 
 					data={{ "data-backup-enabled": "" }}
 					disabled={action.pending}
 					label={t("enabled")}
-					onChange={(on) => action.run((ctx) => manage.setEnabled(on, ctx))}
+					onChange={readOnly ? undefined : (on) => action.run((ctx) => manage.setEnabled(on, ctx))}
 				/>
 				<ValueRow
 					control={
@@ -85,7 +87,7 @@ export function BackupSettings({ workspace, thing, ref }: ThingViewProps<typeof 
 										: messages.message("otherTarget", target.type)
 							}
 							look="row"
-							onChange={choose}
+							onChange={readOnly ? undefined : choose}
 							value={folder ?? null}
 							workspace={workspace}
 						/>
@@ -93,7 +95,7 @@ export function BackupSettings({ workspace, thing, ref }: ThingViewProps<typeof 
 					data={{ "data-backup-target": "" }}
 					label={t("where")}
 				/>
-				{target?.type === "radius" ? null : (
+				{readOnly || target?.type === "radius" ? null : (
 					<ActionRow
 						data={{ "data-backup-radius": "" }}
 						disabled={action.pending}
@@ -101,7 +103,7 @@ export function BackupSettings({ workspace, thing, ref }: ThingViewProps<typeof 
 						onChoose={() => action.run((ctx) => manage.setTarget({ type: "radius", settings: {} }, ctx))}
 					/>
 				)}
-				{target === null ? null : (
+				{readOnly || target === null ? null : (
 					<ActionRow
 						data={{ "data-backup-clear": "" }}
 						disabled={action.pending}
@@ -110,7 +112,7 @@ export function BackupSettings({ workspace, thing, ref }: ThingViewProps<typeof 
 					/>
 				)}
 			</RowList>
-			<RowNote>{t("newPlace")}</RowNote>
+			{readOnly ? null : <RowNote>{t("newPlace")}</RowNote>}
 			<ErrorLine text={action.error} />
 			<RowHeading>{t("sessions")}</RowHeading>
 			<RowList>

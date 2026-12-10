@@ -3,8 +3,8 @@
 // Settings view, as any app's settings screen embeds it; a fixed thing of Pi, so no Remove or Delete), turns the Pi's
 // backup on, picks a folder of This device in the folder picker (Browse… and Use), the pick saved at once; a folder
 // that does not open (gone between the listing and the pick) is refused with why, nothing chosen; the counts by state
-// show, a state folds open its sessions, each by its name; Clear chooses nowhere. Skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// show, a state folds open its sessions, each by its name; Clear chooses nowhere. Read only (seen from a place below
+// Pi), the same rows with nothing to change. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { mkdir, rm } from "node:fs/promises";
@@ -21,7 +21,7 @@ import {
 	until,
 } from "@earendil-works/p4/v1";
 import { OneThing } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, ids, SHOTS } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
 import { eventually, within } from "../../../test/until.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 import { BY } from "../../things/test/kind-server.ts";
@@ -136,6 +136,33 @@ describe("the backup plugin's page side", { skip: BROWSER_SKIP }, () => {
 				await until(store.target, (target) => target === null, within("no target", context));
 				await browser.wait(`document.querySelector(${JSON.stringify(PICKER)})?.textContent === "Choose"`);
 				assert.deepEqual(browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+	}
+});
+
+describe("the backup thing's Settings part read only", { skip: BROWSER_SKIP }, () => {
+	for (const viewport of [DESKTOP, PHONE]) {
+		it(`shows the owner its rows with nothing to change (${viewport.phone ? "phone" : "desktop"})`, async () => {
+			const w = await pageWorld({ as: "owner", viewport });
+			try {
+				const backup = await one(w, BackupKind.name);
+				// Team, a place below Pi: the backup comes down from Pi, its part read only here.
+				await w.probe("settings-part-read-only", { t: backup });
+				await w.shows("[data-backup-settings] [data-sessions-location-words]");
+				assert.equal(
+					await w.page.browser.evaluate(
+						`document.querySelector("[data-backup-enabled]")?.hasAttribute("data-disabled") === true`,
+					),
+					true,
+					"the switch read only",
+				);
+				for (const absent of [PICKER, "[data-backup-radius]", "[data-backup-clear]"])
+					assert.equal(await w.gone(absent), true, absent);
+				await w.shows('[data-backup-state="synced"]');
+				assert.deepEqual(w.page.browser.errors, []);
 			} finally {
 				await w.close();
 			}
