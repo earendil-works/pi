@@ -48,8 +48,16 @@ dmg() {
 	local stage
 	stage="$scratch/stage-$(version "$1")"
 	ln -s /Applications "$stage/Applications"
-	rm -f "$scratch/Pi-$(version "$1").dmg"
-	hdiutil create -quiet -volname Pi -srcfolder "$stage" -fs HFS+ -format ULMO "$scratch/Pi-$(version "$1").dmg"
+	local dmg attempt said
+	dmg="$scratch/Pi-$(version "$1").dmg"
+	rm -f "$dmg"
+	# hdiutil create fails now and then on CI's runner ("Resource busy"): tried again, its last answer said.
+	for attempt in 1 2 3 4 5; do
+		said="$(hdiutil create -volname Pi -srcfolder "$stage" -fs HFS+ -format ULMO "$dmg" 2>&1)" && break
+		[ "$attempt" != 5 ] || fail "hdiutil create: $said"
+		rm -f "$dmg"
+		sleep 2
+	done
 	rm -rf "$stage"
 }
 
