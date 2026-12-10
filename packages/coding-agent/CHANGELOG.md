@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- Fixed bash output in interactive mode slowing down quadratically as output grows: every stdout chunk re-joined and re-truncated the whole accumulated output. The display is now rebuilt from a rolling window of the last 2000 lines at render time, while the full output is still retained for the completed message
 - Fixed the exported session header (`/export`, `/share`, `--export`) to count the same token and cost usage as `/session`: tool results, cache warming, compactions and branch summaries, not only assistant replies ([#12762](https://github.com/earendil-works/pi/issues/12762), [#12763](https://github.com/earendil-works/pi/pull/12763) by [@acmerfight](https://github.com/acmerfight))
 
 ## [1.9.0] - 2026-12-09

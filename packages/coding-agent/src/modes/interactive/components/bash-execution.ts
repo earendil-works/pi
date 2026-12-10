@@ -22,6 +22,17 @@ const PREVIEW_LINES = 20;
 export class BashExecutionComponent extends Container {
 	private command: string;
 	private outputLines: string[] = [];
+	/**
+	 * Sum of Buffer.byteLength of every line in outputLines, for the exact
+	 * total output size without re-joining the full text. The joined size is
+	 * totalLineBytes + (outputLines.length - 1) newline separators.
+	 */
+	private totalLineBytes = 0;
+	/**
+	 * Set by appendOutput; cleared by updateDisplay. The display rebuild runs
+	 * in render(), so many chunks between frames cost one rebuild (#9265 pattern).
+	 */
+	private displayPending = false;
 	private status: "running" | "complete" | "cancelled" | "error" = "running";
 	private exitCode: number | undefined = undefined;
 	private loader: Loader;
@@ -87,17 +98,33 @@ export class BashExecutionComponent extends Container {
 		// Note: binary data is already sanitized in tui-renderer.ts executeBashCommand
 		const clean = stripAnsi(chunk).replace(/\r\n/g, "\n").replace(/\r/g, "\n");
 
-		// Append to output lines
+		// Append to output lines, tracking the total byte size incrementally
+		// so updateDisplay never scans the full output to know its size.
 		const newLines = clean.split("\n");
-		if (this.outputLines.length > 0 && newLines.length > 0) {
+		if (this.outputLines.length > 0) {
 			// Append first chunk to last line (incomplete line continuation)
-			this.outputLines[this.outputLines.length - 1] += newLines[0];
-			this.outputLines.push(...newLines.slice(1));
+			const lastIndex = this.outputLines.length - 1;
+			this.totalLineBytes -= Buffer.byteLength(this.outputLines[lastIndex]);
+			this.outputLines[lastIndex] += newLines[0];
+			this.totalLineBytes += Buffer.byteLength(this.outputLines[lastIndex]);
+			for (const line of newLines.slice(1)) {
+				this.outputLines.push(line);
+				this.totalLineBytes += Buffer.byteLength(line);
+			}
 		} else {
-			this.outputLines.push(...newLines);
+			for (const line of newLines) {
+				this.outputLines.push(line);
+				this.totalLineBytes += Buffer.byteLength(line);
+			}
 		}
 
-		this.updateDisplay();
+		// Mark dirty only; render() rebuilds at most once per frame.
+		this.displayPending = true;
+	}
+
+	override render(width: number): readonly string[] {
+		if (this.displayPending) this.updateDisplay();
+		return super.render(width);
 	}
 
 	setComplete(
@@ -124,9 +151,31 @@ export class BashExecutionComponent extends Container {
 	}
 
 	private updateDisplay(): void {
-		// Apply truncation for LLM context limits (same limits as bash tool)
-		const fullOutput = this.outputLines.join("\n");
-		const contextTruncation = truncateTail(fullOutput, {
+		this.displayPending = false;
+
+		// Full-output counters first: totalLines matches truncateTail's counting
+		// (a trailing empty line from a final newline is not a line), totalBytes
+		// is the joined size.
+		const lastLine = this.outputLines[this.outputLines.length - 1];
+		const totalLines = this.outputLines.length - (lastLine === "" ? 1 : 0);
+		const totalBytes = this.totalLineBytes + Math.max(0, this.outputLines.length - 1);
+		const wasContextTruncated = totalLines > DEFAULT_MAX_LINES || totalBytes > DEFAULT_MAX_BYTES;
+
+		// Rolling window: truncateTail's output always lies within the last
+		// DEFAULT_MAX_LINES lines, and its partial-first-line edge case only
+		// occurs when fewer than the line limit was collected, so the line
+		// just before the collected suffix is inside the window too. Running
+		// truncateTail on the window therefore gives byte-identical content
+		// without joining the full output on every chunk. The trailing "" from
+		// a final newline is not a line, so the window is the last 2000 content
+		// lines; the trailing newline is kept only when nothing was dropped,
+		// because truncateTail's truncated output never ends with one.
+		const trailingEmpty = lastLine === "";
+		const totalContentLines = this.outputLines.length - (trailingEmpty ? 1 : 0);
+		const start = Math.max(0, totalContentLines - DEFAULT_MAX_LINES);
+		const windowText =
+			this.outputLines.slice(start, totalContentLines).join("\n") + (start === 0 && trailingEmpty ? "\n" : "");
+		const contextTruncation = truncateTail(windowText, {
 			maxLines: DEFAULT_MAX_LINES,
 			maxBytes: DEFAULT_MAX_BYTES,
 		});
@@ -200,7 +249,7 @@ export class BashExecutionComponent extends Container {
 			}
 
 			// Add truncation warning (context truncation, not preview truncation)
-			const wasTruncated = this.truncationResult?.truncated || contextTruncation.truncated;
+			const wasTruncated = this.truncationResult?.truncated || wasContextTruncated;
 			if (wasTruncated) {
 				statusParts.push(
 					theme.fg(
