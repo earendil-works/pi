@@ -29,14 +29,13 @@ import {
 	thingServer,
 	workspaceServer,
 } from "@earendil-works/p4/v1/server";
-import { SECRETS_OWNER } from "@earendil-works/p4/v1/server/secrets";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { RecordWrites } from "../../../src/things/thing-records.ts";
 import { Board, HOOKS, TestArea } from "../../../test/things/kinds.ts";
 import { type World, world } from "../../../test/things/world.ts";
 import { eventually, within } from "../../../test/until.ts";
-import { MAX_SECRET_VALUE_BYTES, Secrets } from "../contract.server.ts";
+import { MAX_SECRET_VALUE_BYTES, SECRETS_OWNER, Secrets } from "../contract.server.ts";
 import { FileVaultKind } from "../contract.ts";
 import { EncryptedValueStore } from "../encrypted-value-store.ts";
 import { FileVaults, fileVaultKeyPath, provisionFileVaultKey } from "../file-vault.ts";
