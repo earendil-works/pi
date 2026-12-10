@@ -85,6 +85,8 @@
 		#hooks;
 		#stopListening;
 		#visit = { kind: "waiting" };
+		#appearance;
+		#toldAppearance;
 		/** The highest number the host gave; 0 before any (the host's numbers start at 1). It survives the visits. */
 		#sequence = 0;
 		/** Whether the document's first content was ever on screen. */
@@ -100,7 +102,9 @@
 			this.#transport.arrive();
 			this.#greet();
 		};
-		constructor(transport, read2, hooks) {
+		constructor(transport, read2, hooks, appearance = "system") {
+			this.#appearance = appearance;
+			this.#toldAppearance = appearance;
 			this.#transport = transport;
 			this.#hooks = hooks;
 			this.#stopListening = transport.listen(read2, (message, origin) => this.#received(message, origin));
@@ -116,6 +120,11 @@
 		get sequence() {
 			return this.#sequence;
 		}
+		/** Remembers the raw preference and reports changes only in an answered visit. */
+		setAppearance(preference) {
+			this.#appearance = preference;
+			if (this.#visit.kind !== "waiting") this.#tellAppearance();
+		}
 		/** Sends `message` to the host. */
 		send(message) {
 			this.#transport.send(message);
@@ -130,7 +139,13 @@
 			this.#endVisit();
 		}
 		#greet() {
-			this.send({ kind: "hello", version: VERSION, appearance: "system" });
+			this.#toldAppearance = this.#appearance;
+			this.send({ kind: "hello", version: VERSION, appearance: this.#appearance });
+		}
+		#tellAppearance() {
+			if (this.#appearance === this.#toldAppearance) return;
+			this.#toldAppearance = this.#appearance;
+			this.send({ kind: "appearance", version: VERSION, preference: this.#appearance });
 		}
 		#endVisit() {
 			this.#visit = { kind: "waiting" };
@@ -143,6 +158,7 @@
 					this.#take(message, origin);
 					this.#settle();
 					this.#hooks.hello(message);
+					this.#tellAppearance();
 					return;
 				case "values":
 					if (this.#visit.kind === "waiting" || !this.#take(message, origin)) return;

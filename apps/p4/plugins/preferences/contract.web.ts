@@ -2,7 +2,6 @@
 
 import {
 	type Context,
-	checkValue,
 	type FacetSelf,
 	invalid,
 	type JsonValue,
@@ -12,7 +11,7 @@ import {
 import { useHeld, useLive, useWatch } from "@earendil-works/p4/v1/web";
 import { type ComponentType, useLayoutEffect, useMemo, useRef } from "react";
 import { collect } from "../things/collect.ts";
-import { MyPreferences } from "./contract.ts";
+import { MyPreferences, readPreferenceValue } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { preferencesPlugin } from "./plugin.ts";
 
@@ -42,13 +41,10 @@ export function usePreference<T extends JsonValue>(
 	const ref = useLive(held);
 	const current = useWatch(held?.current);
 	const last = useRef<{ readonly held: typeof held; readonly value: T } | undefined>(undefined);
-	const value = useMemo(() => {
-		if (current === undefined) return undefined;
-		if (current.version !== preference.version || checkValue(preference.schema, current.value) !== undefined)
-			return preference.default;
-		// The preference's schema just checked the wire value.
-		return current.value as T;
-	}, [preference, current]);
+	const value = useMemo(
+		() => (current === undefined ? undefined : readPreferenceValue(preference, current)),
+		[preference, current],
+	);
 	// Keep the last value of this reference if its provider becomes unavailable.
 	useLayoutEffect(() => {
 		if (value !== undefined) last.current = { held, value };

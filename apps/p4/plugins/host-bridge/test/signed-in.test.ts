@@ -5,8 +5,12 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, type Browser, DESKTOP } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, type Browser, DESKTOP, owner, PHONE } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
+import { Theme } from "../../chrome/preferences.ts";
+import { MyPreferences } from "../../preferences/contract.ts";
+import { recordFrames } from "../../things/test/page-world.ts";
+import type { Appearance } from "../spec/schemas.ts";
 import { VERSION } from "../spec/wire.ts";
 import { AppPage, areas, change, expected, READY, show } from "./app-page.ts";
 import { AREAS, ShellPage } from "./shell-page.ts";
@@ -30,7 +34,53 @@ describe("the signed-in page's bridge", { skip: BROWSER_SKIP }, () => {
 		await pi?.close(context);
 	});
 
+	const saveTheme = async (value: Appearance) => {
+		const principal = await owner(pi.server, context);
+		await pi.server.host.root(
+			async (ctx) => {
+				const theme = await ctx.get(MyPreferences, { key: Theme.name });
+				await theme.set({ version: Theme.version, value }, ctx);
+			},
+			context,
+			{ principal },
+		);
+	};
+
 	describe("in an app", () => {
+		for (const [name, viewport, options] of [
+			["WebView2 desktop", DESKTOP, { webview2: true }],
+			["WebKit phone", PHONE, {}],
+		] as const) {
+			it(`greets with the saved theme and follows personal changes in ${name}`, async () => {
+				await saveTheme("dark");
+				try {
+					await browser.colorScheme("light");
+					await app.open(areas(viewport.width), viewport, options);
+					await app.ready();
+					assert.deepEqual((await app.sent())[0], { kind: "hello", version: VERSION, appearance: "dark" });
+					await browser.wait('document.documentElement.dataset.colorScheme === "dark"');
+					await saveTheme("light");
+					await browser.wait('window.__sent.some((m) => m.kind === "appearance" && m.preference === "light")');
+					await browser.wait('document.documentElement.dataset.colorScheme === "light"');
+					await saveTheme("system");
+					await browser.wait('window.__sent.some((m) => m.kind === "appearance" && m.preference === "system")');
+					await browser.wait("document.documentElement.dataset.colorScheme === undefined");
+					await browser.colorScheme("dark");
+					await app.frames(2);
+					assert.deepEqual(
+						(await app.sent()).filter((m) => m.kind === "appearance"),
+						[
+							{ kind: "appearance", version: VERSION, preference: "light" },
+							{ kind: "appearance", version: VERSION, preference: "system" },
+						],
+					);
+				} finally {
+					await saveTheme("system");
+					await browser.colorScheme("light");
+				}
+			});
+		}
+
 		it("leaves a page as it is: no bridge, no properties, no messages", async () => {
 			await app.open(undefined);
 			assert.equal(await app.listeners("pi-host"), 0);
@@ -136,6 +186,37 @@ describe("the signed-in page's bridge", { skip: BROWSER_SKIP }, () => {
 			const kinds = (await app.sent()).map((m) => m.kind);
 			assert.ok(kinds.indexOf("pointer") >= 0 && kinds.indexOf("pointer") < kinds.indexOf("ready"), kinds.join());
 		});
+	});
+
+	it("greets with System while the theme hold is delayed and follows its recovered value without another hello", async () => {
+		await saveTheme("dark");
+		try {
+			await recordFrames({ browser });
+			await shell.withFrameScript(
+				`window.gate.match = ${JSON.stringify(Theme.name)};
+				addEventListener("release-theme", () => {
+					document.documentElement.dataset.heldTheme = String(window.gate.held.length > 0);
+					window.releaseGate();
+				});`,
+				async () => {
+					await shell.openShell();
+					assert.deepEqual((await shell.got())[0]?.message, {
+						kind: "hello",
+						version: VERSION,
+						appearance: "system",
+					});
+					await browser.evaluate("__hello()");
+					await shell.posted('m.kind === "ready"');
+					// DevTools reads the frame from an isolated world; the event reaches its real script.
+					await shell.inFrame('dispatchEvent(new Event("release-theme"))');
+					assert.equal(await shell.inFrame("document.documentElement.dataset.heldTheme"), "true");
+					await shell.posted('m.kind === "appearance" && m.preference === "dark"');
+					assert.equal((await shell.got()).filter(({ message }) => message.kind === "hello").length, 1);
+				},
+			);
+		} finally {
+			await saveTheme("system");
+		}
 	});
 
 	describe("framed", () => {

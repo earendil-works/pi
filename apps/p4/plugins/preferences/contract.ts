@@ -1,6 +1,7 @@
 // Personal preferences: a plugin's declaration and the signed-in person's object for one key.
 
 import {
+	checkValue,
 	int,
 	type JsonValue,
 	method,
@@ -22,6 +23,17 @@ export type Preference<T extends JsonValue = JsonValue> = {
 	readonly default: T;
 	readonly migrate?: (old: unknown, from: number) => T;
 };
+
+/** Reads a preference's wire value only at its declared version and schema. */
+export function readPreferenceValue<T extends JsonValue>(
+	preference: Preference<T>,
+	current: { readonly version: number; readonly value: unknown },
+): T {
+	if (current.version !== preference.version || checkValue(preference.schema, current.value) !== undefined)
+		return preference.default;
+	// The preference's schema just checked the wire value.
+	return current.value as T;
+}
 
 /** A preference key, with the same kebab-case parts and wire bound as a view or app name. */
 export const PreferenceKey = str({ pattern: VIEW_ID_PATTERN });
