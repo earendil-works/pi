@@ -1,7 +1,7 @@
 // German catalog for pi.mcp.
 
 import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
-import type { messages } from "../../mcp/messages.ts";
+import type { messages } from "@earendil-works/p4/v1/mcp";
 
 export const catalog = {
 	namespace: "pi.mcp",
