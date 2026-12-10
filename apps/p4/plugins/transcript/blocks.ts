@@ -2,14 +2,18 @@
 // (paragraphs, lists, code blocks, tables...) by Marked's lexer. While it streams, the blocks later text can't change
 // are settled: lexed once, kept, and drawn once (the block's component is memoized by its text); only the open blocks
 // at the end are lexed again as text arrives. A committed answer's blocks are lexed once, when its row mounts.
+//
+// A settled block is never lexed again while the answer streams, so what depends on text after it shows only once the
+// answer is committed and its row lexes the whole text: a reference link (`[foo]`) whose definition (`[foo]: url`) comes
+// later, and an unclosed `<a>` that keeps addresses in later blocks from becoming links. Both are rare in answers.
 
-import { lexer, type Token, type TokensList } from "marked";
+import { lexer, type Token } from "marked";
 
 /** One top-level block: its Markdown source and its token (with its inline tokens). */
 export type Block = { readonly raw: string; readonly token: Token };
 
 /** How text is lexed: Marked's lexer with GitHub's additions and a line break where a line breaks (chat). */
-export type Lex = (text: string) => TokensList;
+export type Lex = (text: string) => readonly Token[];
 
 /** Marked's lexer as the transcript reads Markdown. */
 export const lexMarkdown: Lex = (text) => lexer(text, { gfm: true, breaks: true });
@@ -45,14 +49,6 @@ export class StreamingBlocks {
 		this.#text = text;
 		const rest = text.slice(this.#offset);
 		const tokens = this.#lex(rest);
-		// A link definition resolves references in every block, settled ones too, and a rest lexed alone misses the
-		// definitions before it: a text with one is lexed whole and settles nothing.
-		if (Object.keys(tokens.links).length > 0) {
-			this.#blocks = blocksIn(this.#offset === 0 ? tokens : this.#lex(text));
-			this.#offset = 0;
-			this.#settled = [];
-			return this.#blocks;
-		}
 		const open = firstOpen(tokens);
 		const settling = tokens.slice(0, open);
 		const source = settling.map((token) => token.raw).join("");

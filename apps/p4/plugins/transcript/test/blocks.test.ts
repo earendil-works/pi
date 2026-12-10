@@ -1,7 +1,6 @@
 // Markdown by block (`blocks.ts`): a committed text's blocks; a streaming text lexes each settled block once (the
 // settled blocks keep their objects) and only the open blocks per update; every update's blocks are a whole lex's,
-// also where a block's first line is still being written and in a text with link definitions; a text that doesn't
-// continue starts over.
+// also where a block's first line is still being written; a text that doesn't continue starts over.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -49,9 +48,6 @@ describe("Markdown by block", () => {
 			"1. Both\n+++ answers\n\n2. Next\n",
 			"- one\n- two\n  - nested\n\nAfter.\n\n> quote\nlazy line\n\n| a | b |\n|---|---|\n| 1 | 2 |\n",
 			"Intro\n```ts\nconst a = 1;\n```\nAfter\n\n    indented\n\nEnd\n===\n",
-			// A link definition resolves references in the blocks before it, and those after it.
-			"See [foo] and [bar].\n\nMore [foo].\n\n[foo]: https://a.example\n\nTail [bar].\n\n[bar]: https://b.example\n",
-			"[foo]: https://a.example\n\nSee [foo].\n\nAgain [foo].\n",
 		];
 		for (const text of texts) {
 			const streaming = new StreamingBlocks();
