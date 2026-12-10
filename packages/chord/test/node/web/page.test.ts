@@ -1,7 +1,8 @@
 // Tests of a page (slice 11 §2, §4b) in a real browser (Chromium; skipped without one): `startPage` loads the plugins
 // of the combined file, keeps its link, applies a plugin edit in place keeping a component's state, writes the active
 // theme as CSS variables following the colour scheme (none with `themes: false`), the user's theme pick made before the
-// page starts at once, and reloads when the server's base bundle changed.
+// page starts at once, reloads when the server's base bundle changed, and loads a lazy chunk of its base once, at its
+// first call, sharing the page's React.
 
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -125,6 +126,36 @@ describe.skipIf(CHROMIUM === undefined)("a page", () => {
 			await browser.wait('document.querySelector(".panel")?.textContent === "Notes"');
 		} finally {
 			await second.app.close(context);
+		}
+	});
+
+	it("loads a lazy chunk once at its first call, sharing the page's React, under the page's CSP", async () => {
+		const entry = fileURLToPath(new URL("../fixtures/web/lazy-page.ts", import.meta.url));
+		const { app } = await webApp(entry, await freePort(), { plugins: { notes: panelPlugin("Notes", "#123456") } });
+		try {
+			await signIn(browser, app.ownerLink());
+			await browser.wait('document.querySelector(".panel")?.textContent === "Notes"');
+			// Nothing of the chunk before its first call; its shared chunk (React) came with the page, preloaded.
+			const fetched = (name: string) =>
+				`performance.getEntriesByType("resource").filter((entry) => entry.name.includes("/_chord/web/lazy/${name}.")).length`;
+			expect(await browser.evaluate<number>(fetched("lazy"))).toBe(0);
+			expect(await browser.evaluate<number>('document.querySelectorAll("link[rel=modulepreload]").length')).toBe(1);
+			// One module instance for both calls, and one React: a namespace import of a CommonJS package is a wrapper of
+			// its own in each importer, so its functions are compared.
+			const same = await browser.evaluate<boolean>(
+				"Promise.all([loadLazy(), loadLazy()]).then(([a, b]) => a === b && a.react.useState === pageReact.useState)",
+			);
+			expect(same).toBe(true);
+			expect(await browser.evaluate<number>(fetched("lazy"))).toBe(1);
+			await browser.evaluate('loadLazy().then(({ draw }) => draw("drawn lazily"))');
+			await browser.wait('document.querySelector("#lazy p")?.textContent === "drawn lazily"');
+			expect(await browser.evaluate<number>(fetched("lazy"))).toBe(1);
+			// The page ran under the CSP allowing scripts from the surface's files only, which hold the chunks.
+			const response = await fetch(`${new URL(app.ownerLink()).origin}/_chord/web/base`);
+			expect(response.headers.get("content-security-policy")).toMatch(/script-src http:\/\/[^ ]+\/_chord\/web\/ /);
+			expect(browser.console.filter((line) => line.includes("Content Security Policy"))).toEqual([]);
+		} finally {
+			await app.close(context);
 		}
 	});
 

@@ -17,8 +17,13 @@ web.close(); tui.close();             // at the server's close, before HTTP drai
   every start from the files as they are then; never again until a restart: a change of a file it read is named in
   the plugins component's `base` once the app recorded `inputs`, decision "A base change answers restart needed") by
   esbuild from the entry (its imports inlined once: the app's API for
-  the kind, Chord, React), named by the hash of all its outputs. A page's: an IIFE `base.<hash>.js`, its CSS
-  `base.<hash>.css`, assets under `assets/`. A terminal's: one CommonJS script the sandbox evaluates from memory with its own
+  the kind, Chord, React), named by the hash of all its outputs. A page's: an ES module `base.<hash>.js`, its CSS
+  `base.<hash>.css`, assets under `assets/`, and its chunks under `lazy/` (decision "Lazy page modules"): each literal
+  `import("…")` in the page's base code is a chunk named by its content, fetched at the first call (the browser's
+  module map keeps it: one fetch, one instance), and the modules it shares with the script (React) are in shared
+  chunks both import, which the page preloads (`BaseBundle.preload`, `<link rel="modulepreload">`); a chunk's CSS is in
+  the base's stylesheet; its inputs are recorded with the rest; a computed `import(x)` fails the build, naming its file
+  and line. Plugins keep no `import()`; a terminal's base inlines it. A terminal's: one CommonJS script the sandbox evaluates from memory with its own
   `require` (the allowed builtins only). Every route of the surface (its files, its `base` hash, the page, a launcher's
   start) waits for the build and starts it when nothing did; a base that does not build makes them answer 503 (the
   surface's `build` resolves `failed` with esbuild's error, the app reports it) and fails the surface's rollout step;
@@ -51,15 +56,16 @@ web.close(); tui.close();             // at the server's close, before HTTP drai
   reports the plugins added, changed and removed against the set before.
 - **Files** (`served.ts`): `Cache-Control: private, max-age=31536000, immutable` (the baseline's `no-store` overridden
   for these routes only).
-- **A page's load:** the page, two scripts (the combined plugins file, the base bundle) and one stylesheet per plugin
-  that has CSS (beside the base bundle's own); the bootstrap (written before the stylesheets) names each plugin's
+- **A page's load:** the page, two scripts (the combined plugins file, deferred, then the base bundle, a module script:
+  both run in document order once the page is parsed), the base's shared chunks if any (preloaded), and one stylesheet
+  per plugin that has CSS (beside the base bundle's own); the bootstrap (written before the stylesheets) names each plugin's
   stylesheet, so the page knows which `<link>` goes with which plugin's code, and records how each one's load ended (a
   failed load, an HTTP error too, is loaded again by the next update).
-- **Web routes** (`web.ts`): `GET /_chord/web/:file`, `plugin/:file`, `assets/:file` (signed in unless `public`), `GET
+- **Web routes** (`web.ts`): `GET /_chord/web/:file`, `plugin/:file`, `assets/:file`, `lazy/:file` (signed in unless `public`), `GET
   /_chord/web/base` (public, `no-store`: an outdated page asks it), the page at `paths` (`page: true`, signed in unless
   `public`). CSP additions: `style-src 'self'`, `img-src 'self' data:`, `font-src 'self'`. Scripts only from `/_chord/web/` (the HTTP component's `scripts`: `script-src` is that path of the request's origin
   and the nonce, so no other same-origin response runs as a script). `PageAssets` (`bootstrap`,
-  `script`, `plugins`, `styles`) and `pageScripts(assets, nonce)` for the app's template.
+  `script`, `preload`, `plugins`, `styles`) and `pageScripts(assets, nonce)` for the app's template.
 - **Without routes** (`routes: false`, decision "Surfaces for an app with its own HTTP stack and styling"): the
   surface's facet serves the scripts objects only; the app serves `file(path)` (an `HttpResponse`: the file forever,
   404, 503 when the build failed), the page with `pageAssets()` (and `pageScripts`) and `base()` (the hash an outdated

@@ -4520,7 +4520,10 @@ Decision "Slice 11's points", "Slice 11, P3" to "P9", and "Tutorial gaps" (1) (p
   with its connection loop (p2's `keepConnected`), loading and applying the plugins' web facets. A base bundle per
   client kind built on the server from the app's entry (content-hashed; packages resolved with the server process's
   conditions unless the app gives its own, so a page runs the Chord source the server runs; the fonts, images and
-  WebAssembly its stylesheets name are files under `assets/`, named by their content; built in the base child, which a
+  WebAssembly its stylesheets name are files under `assets/`, named by their content; a page's is an ES module, each
+  literal `import("…")` in it a lazy chunk under `lazy/` named by its content, fetched once at its first call and sharing
+  the script's modules through shared chunks the page preloads, its inputs recorded with the rest (an edit is base
+  code: restart needed), a computed `import(x)` a build error (decision "Lazy page modules"); built in the base child, which a
   surface's `close()` or its context's abort kills, or taken from a harness's build memo: decision "A build memo for
   test harnesses", a base kept for a test process's life by its request, under the harness's contract that the
   checkout does not change meanwhile); at page load the kind's

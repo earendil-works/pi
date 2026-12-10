@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Breaking Changes
+
+- A page's base bundle is an ES module: `pageScripts` writes `<script type="module" src="…/base.<hash>.js">` (after the deferred plugins' script, which still runs first) and `PageAssets` has `preload`, the shared chunks the script imports, written as `<link rel="modulepreload">`. An app writing its own tags loads `script` as a module and preloads `preload`; a static page built offline loads its one script as a module. A computed `import(x)` in a page's base code is now a build error naming its file and line.
+
+### Added
+
+- Lazy page modules: a literal `import("…")` in a page's base code is a chunk of its own under `/_chord/web/lazy/`, named by its content and served forever, fetched at the first call and sharing the script's modules (one React), allowed by the page's CSP; its CSS is in the base's stylesheet, and its inputs are in `BaseInputs`, so an edit answers restart needed. Plugins still have no `import()`, and a terminal's base inlines it (`BaseBundle.preload`, the route `GET /_chord/web/lazy/:file`).
+
 ## [1.9.0] - 2026-12-09
 
 ### Breaking Changes

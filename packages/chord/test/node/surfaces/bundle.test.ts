@@ -1,7 +1,9 @@
 // Tests of base bundles' resolution (p3 step 0a): packages resolve with the given conditions (a source checkout's
 // source, not its `dist/`), by default the server process's (`--conditions`/`-C` of its flags and of a quoted
-// `NODE_OPTIONS`), through a given tsconfig's `paths` (none read otherwise), a browser build keeping its `module` condition and `browser` field, every file read recorded
-// with its bytes' hash, and the fonts and images its stylesheet names collected as assets.
+// `NODE_OPTIONS`), through a given tsconfig's `paths` (none read otherwise), a browser build keeping its `module`
+// condition and `browser` field, every file read recorded with its bytes' hash, the fonts and images its stylesheet
+// names collected as assets; a page's literal `import()` a lazy chunk (its shared modules in a chunk the script
+// preloads, its inputs recorded), a computed one refused, a terminal's base one script.
 
 import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -154,5 +156,62 @@ describe("assets", () => {
 		const css = new TextDecoder().decode(base.files.get(base.style!)!.bytes);
 		for (const path of assets) expect(css).toContain(path);
 		expect(base.files.get(assets[0]!)!.mime).toBe("font/woff2");
+	});
+});
+
+describe("lazy chunks", () => {
+	/** A page entry loading `lazy.ts` at the first call, both importing `shared.ts`; `lazy.ts` imports a stylesheet. */
+	const LAZY = {
+		"main.ts":
+			'import { shared } from "./shared.ts";\nglobalThis.shared = shared;\nglobalThis.load = () => import("./lazy.ts");\n',
+		"lazy.ts": 'import "./lazy.css";\nimport { shared } from "./shared.ts";\nexport const lazy = shared;\n',
+		"shared.ts": "export const shared = { made: Math.random() };\n",
+		"lazy.css": ".lazy { color: red; }\n",
+	};
+
+	it("builds a literal import() as a chunk under lazy/, its shared modules in a chunk the script preloads", async () => {
+		const dir = await project(LAZY);
+		const base = await buildBase(join(dir, "main.ts"), "browser", "/_chord/web/", { conditions: [] }, context);
+		const chunks = [...base.files.keys()].filter((path) => path.startsWith("/_chord/web/lazy/")).sort();
+		// The lazy module's chunk and the shared one, each named by its content; no stylesheet of a chunk's own.
+		expect(chunks).toEqual([
+			expect.stringMatching(/^\/_chord\/web\/lazy\/chunk\.[A-Z0-9]+\.js$/),
+			expect.stringMatching(/^\/_chord\/web\/lazy\/lazy\.[A-Z0-9]+\.js$/),
+		]);
+		const [shared, lazy] = chunks as [string, string];
+		expect(base.preload).toEqual([shared]);
+		const script = scriptOf(base);
+		expect(script).toContain(`import("${lazy}")`);
+		expect(script).toContain(`from"${shared}"`);
+		expect(new TextDecoder().decode(base.files.get(lazy)!.bytes)).toContain(`from"${shared}"`);
+		// The shared module is in the shared chunk only: one instance for the script and the chunk.
+		expect(script).not.toContain("Math.random");
+		expect(base.files.get(lazy)!.mime).toBe("text/javascript; charset=utf-8");
+		// The chunk's stylesheet is in the base's, which the page loads.
+		expect(new TextDecoder().decode(base.files.get(base.style!)!.bytes)).toContain(".lazy");
+		// Every file the chunks were built from is an input: an edit of any outdates the base.
+		for (const file of ["main.ts", "lazy.ts", "shared.ts", "lazy.css"])
+			expect(base.inputs.get(join(dir, file))).toBe(contentHash(await readFile(join(dir, file))));
+	});
+
+	it("refuses a computed import(), naming its file and line", async () => {
+		const dir = await project({ "main.ts": 'const name = "./x.ts";\nglobalThis.load = () => import(name);\n' });
+		const built = buildBase(join(dir, "main.ts"), "browser", "/_chord/web/", { conditions: [] }, context);
+		await expect(built).rejects.toMatchObject({
+			errors: [
+				expect.objectContaining({
+					id: "unsupported-dynamic-import",
+					location: expect.objectContaining({ file: expect.stringContaining("main.ts"), line: 2 }),
+				}),
+			],
+		});
+	});
+
+	it("keeps a terminal's base one CommonJS script, its lazy import inlined", async () => {
+		const dir = await project(LAZY);
+		const base = await buildBase(join(dir, "main.ts"), "sandbox", "/_chord/tui/", { conditions: [] }, context);
+		expect([...base.files.keys()].filter((path) => path.includes("/lazy/"))).toEqual([]);
+		expect(base.preload).toEqual([]);
+		expect(scriptOf(base)).not.toContain("import(");
 	});
 });

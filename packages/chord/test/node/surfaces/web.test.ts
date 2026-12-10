@@ -1,6 +1,7 @@
 // Tests of the web surface's server side (slice 11 §1), through the app kit: the base bundle (content-hashed, served
 // forever, rebuilt at each start), plugin scripts as registered scripts and one combined file, `WebScripts` updated by
-// a rollout, the page through the app's template with the baseline's CSP, signed in unless public.
+// a rollout, the page through the app's template with the baseline's CSP, signed in unless public; the base an ES
+// module after the plugins' script, its shared chunks preloaded, its lazy chunks served forever.
 
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -96,6 +97,34 @@ describe("the base bundle and the page", () => {
 		expect(base.headers["content-type"]).toBe("text/javascript; charset=utf-8");
 		expect(base.body.toString()).toContain("globalThis.started=!0");
 		expect((await send(port, "GET", urls[0]!, { headers })).body.toString()).toContain("--brand:");
+		await app.close(context);
+	});
+
+	it("loads the base as a module after the plugins' script, preloads its shared chunk, serves its chunks forever", async () => {
+		const main = await entry(
+			'import { shared } from "./shared.ts";\nglobalThis.load = () => [shared, import("./lazy.ts")];\n',
+		);
+		await writeFile(join(main, "..", "shared.ts"), "export const shared = { made: Math.random() };\n");
+		await writeFile(
+			join(main, "..", "lazy.ts"),
+			'import { shared } from "./shared.ts";\nexport const lazy = shared;\n',
+		);
+		const { app, port } = await webApp({ main, plugins: { notes: WEB_PLUGIN } });
+		const headers = await owner(app);
+		const html = (await send(port, "GET", "/", { headers })).body.toString();
+		const shared = /<link rel="modulepreload" href="(\/_chord\/web\/lazy\/chunk\.[A-Z0-9]+\.js)">/.exec(html)![1]!;
+		expect(html.indexOf("modulepreload")).toBeLessThan(html.indexOf("<script defer"));
+		expect(html).toMatch(
+			/<script defer src="\/_chord\/web\/plugins\.[0-9a-f]{16}\.js"><\/script>\n<script type="module" src="\/_chord\/web\/base\.[0-9a-f]{16}\.js"><\/script>/,
+		);
+		const base = (await send(port, "GET", `/_chord/web/base.${app.web!.base}.js`, { headers })).body.toString();
+		const lazy = /import\("(\/_chord\/web\/lazy\/lazy\.[A-Z0-9]+\.js)"\)/.exec(base)![1]!;
+		for (const url of [shared, lazy]) {
+			const file = await send(port, "GET", url, { headers });
+			expect(file.status).toBe(200);
+			expect(file.headers["content-type"]).toBe("text/javascript; charset=utf-8");
+			expect(file.headers["cache-control"]).toBe("private, max-age=31536000, immutable");
+		}
 		await app.close(context);
 	});
 
@@ -409,6 +438,7 @@ describe("an app serving the surface itself (routes: false)", () => {
 			expect(assets).toEqual({
 				bootstrap: pageBootstrap(base!, set),
 				script: `/_chord/web/base.${base}.js`,
+				preload: [],
 				plugins: set.combined,
 				styles: [`/_chord/web/base.${base}.css`],
 			});
