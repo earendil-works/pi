@@ -55,7 +55,8 @@ export {
 // pi-mcp's tool helpers, for the MCP servers' tools in code mode (the mcp plugin's part): a tool's name as pi names it,
 // a server's one-line summary, a tool's input schema as a tool declares it, its result's schema, and its result as
 // model content. Its client over a program's pipes, for the stdio servers of `mcp.json` files the worker starts where
-// the agents work, with the errors a failed connect tells apart; and the check of an `mcpServers` entry.
+// the agents work, with the errors a failed connect tells apart (all those the server's API has, so the mcp plugin's
+// problems read the same on both sides); and the check of an `mcpServers` entry.
 export {
 	type CallToolResult,
 	createMcpResultSchema,
@@ -64,8 +65,10 @@ export {
 	McpClient,
 	McpConnectionClosedError,
 	McpError,
+	McpHttpError,
 	McpInitializeRejectedError,
 	type McpPipe,
+	McpSessionExpiredError,
 	McpTimeoutError,
 	mcpServerSummary,
 	normalizeMcpInputSchema,

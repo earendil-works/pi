@@ -1,35 +1,53 @@
 // The mcp plugin on a session's worker: the MCP servers' tools in code mode, named as pi names MCP tools (the one
-// exception to the harness's naming rule, names.md). Every MCP server the agents hold with Use gives one tool per tool
-// it lists, `mcp__<server>__<tool>` (pi-mcp's `createMcpToolName`: everything but letters, digits and `_` as `_`, a
-// hash after a name too long), in a namespace of its own, `mcp__<server>`, with the server's one-line summary and its
-// instructions, naming the server's thing (its row's `toolsIn`). `<server>` is the server's name; of servers whose
-// names give the same, the nearest keeps it and each other one gets a short hash of its id after it, stable whatever
-// else is held; two tools whose names would meet both get pi-mcp's hash, whatever the listing's order. A tool's
-// parameters are its input schema (behind code mode only: no model API reads it), its answer the server's
-// `CallToolResult`. A rename, a new listing or new instructions give the part again. A call goes through the server's
-// thing (`call`, Use), checked again: it waits out `loading`, then runs only while the reference is live, grants Use,
-// and the server still lists the tool.
-import { createHash } from "node:crypto";
+// exception to the harness's naming rule, names.md), from the MCP server things the agents hold and from the stdio
+// servers of `mcp.json` files running where the agents work (`file-servers.ts`), in one naming. Every MCP server the
+// agents hold with Use gives one tool per tool it lists, `mcp__<server>__<tool>` (pi-mcp's `createMcpToolName`:
+// everything but letters, digits and `_` as `_`, a hash after a name too long), in a namespace of its own,
+// `mcp__<server>`, with the server's one-line summary and its instructions, naming the server's thing (its row's
+// `toolsIn`). `<server>` is the server's name; of servers whose names give the same, the nearest keeps it and each other
+// one gets a short hash of its id after it, stable whatever else is held. The file servers come after the things: one
+// keeps its name's part unless a thing has it (`file-tools.ts`). Two tools whose names would meet both get pi-mcp's
+// hash, whatever the listing's order. A tool's parameters are its input schema (behind code mode only: no model API
+// reads it), its answer the server's `CallToolResult`. A rename, a new listing, new instructions or a file server
+// started, stopped or listing again give the part again. A thing's call goes through the server's thing (`call`, Use),
+// checked again: it waits out `loading`, then runs only while the reference is live, grants Use, and the server still
+// lists the tool; a file server's goes to the program at the caller's location. The MCP files kind's part gives
+// nothing of its own: the nearest one held tells the file servers its switches (none held: none run). An object of
+// its own follows the open harness's locations, what the agents hold (a machine's Work) and the machine part's
+// starter for the file servers, and closes them at its end; another serves their status to the page
+// (`file-status-object.ts`).
+
 import {
 	type Context,
+	contribute,
 	defineFacet,
 	forbidden,
-	type JsonValue,
 	type NativeWatchable,
 	until,
+	untilAborted,
 	withTicks,
 } from "@earendil-works/p4/v1";
 import {
-	type CallToolResult,
-	createMcpResultSchema,
 	createMcpToolName,
-	mcpServerSummary,
-	normalizeMcpInputSchema,
-	type ToolNamespace,
-	toMcpModelContent,
 } from "@earendil-works/p4/v1/worker";
-import { againWhen, type HarnessTool, type HeldThing, thingHarness } from "@earendil-works/p4/v1/worker/harness";
+import { MachineProcesses } from "@earendil-works/p4/v1/worker/environments";
+import {
+	againWhen,
+	type CodeModeTool,
+	type HarnessPart,
+	type HeldThing,
+	HeldThings,
+	type OpenHarness,
+	SessionHarness,
+	thingHarness,
+} from "@earendil-works/p4/v1/worker/harness";
+import { answerOf, hashedPart, isObject, namePart, namespaceOf, toolShape } from "./code-mode-tools.ts";
 import { McpServerKind, type McpTool } from "./contract.ts";
+import { FileServers } from "./file-servers.ts";
+import { serveFileStatus } from "./file-status-object.ts";
+import { fileToolEntries, type ToolEntry } from "./file-tools.ts";
+import { McpFilesKind } from "./files-kind.ts";
+import { mcpPlugin } from "./plugin.ts";
 
 /** An MCP server the agents hold. */
 type Held = HeldThing<typeof McpServerKind>;
@@ -41,26 +59,26 @@ type Server = {
 	readonly part: string;
 };
 
-export default defineFacet((_host, self) => {
+export default defineFacet((host, self) => {
+	// The facet's file servers (a reload's facet has its own): the parts read them, an object of their own follows the
+	// open harness for them (a registry is read from an object's `self`).
+	const files = new FileServers();
 	thingHarness(self, McpServerKind, (things) => {
 		const servers = serversOf(things);
-		if (servers.length === 0) return {};
-		const listed = servers.flatMap((server) => {
-			const schemas = server.use.inputSchemas.value;
-			return server.use.tools.value.flatMap((tool) => {
-				const schema = schemas[tool.name];
-				return isObject(schema) ? [{ server, tool, schema, plain: createMcpToolName(server.part, tool.name) }] : [];
-			});
-		});
+		const taken = new Set(servers.map(({ part }) => part));
+		const entries = [...servers.flatMap(thingEntries), ...fileToolEntries(files, taken)];
 		// A name two tools would share (`a-b` and `a_b`) gets pi-mcp's hash for both, whatever the listing's order: a
 		// relisting never hands a script's name to another tool.
+		const plainOf = (entry: ToolEntry) => createMcpToolName(entry.part, entry.tool);
 		const shared = new Set<string>();
 		const seen = new Set<string>();
-		for (const { plain } of listed) (seen.has(plain) ? shared : seen).add(plain);
-		const namespaces = new Map(servers.map((server) => [server, namespaceOf(server)] as const));
-		const tools = listed.map(({ server, tool, schema, plain }) => {
-			const name = shared.has(plain) ? createMcpToolName(server.part, tool.name, () => true) : plain;
-			return mcpTool(server, tool, name, namespaces.get(server)!, schema);
+		for (const entry of entries) {
+			const plain = plainOf(entry);
+			(seen.has(plain) ? shared : seen).add(plain);
+		}
+		const tools = entries.map((entry) => {
+			const plain = plainOf(entry);
+			return entry.make(shared.has(plain) ? createMcpToolName(entry.part, entry.tool, () => true) : plain);
 		});
 		const followed: NativeWatchable<unknown>[] = servers.flatMap(({ held, use }) => [
 			held.ref.name,
@@ -68,8 +86,72 @@ export default defineFacet((_host, self) => {
 			use.instructions,
 		]);
 		// A server's name, its schemas (made anew at each listing, with its tools) and its instructions, compared by
-		// identity: a change gives the part again.
-		return { tools, again: againWhen(followed, (value) => value) };
+		// identity: a change gives the part again; so does a file server's start, stop or listing.
+		const named = againWhen(followed, (value) => value);
+		const again: NonNullable<HarnessPart["again"]> = (refresh) => {
+			const stops = [named(refresh), files.onTools(refresh)];
+			return () => {
+				for (const stop of stops) stop();
+			};
+		};
+		// Ready once the file servers at the conversations' locations connected or failed once (the harness bounds it).
+		return { tools, again, ready: (context) => files.ready(context) };
+	});
+	thingHarness(self, McpFilesKind, (things) => {
+		// An `override` kind: the nearest held applies (held nearest last), the ones above it don't.
+		const read = withTicks(things.at(-1)?.ref, "read");
+		files.want(
+			read === undefined ? undefined : { machineFile: read.machineFile.value, projectFile: read.projectFile.value },
+		);
+		return read === undefined ? {} : { again: againWhen([read.machineFile, read.projectFile], (value) => value) };
+	});
+	serveFileStatus(host, files);
+	// The machine part's starter from an object of its own: a worker without the environments plugin (a test's) still
+	// follows the locations, its servers' starts refused until a starter is there.
+	contribute(host, mcpPlugin.id("file-starter"), (part) => {
+		const starter = part.registry(MachineProcesses);
+		part.onLive(async (ctx) => {
+			files.attachStarter(() => starter.value);
+			try {
+				await untilAborted(ctx);
+			} finally {
+				files.attachStarter(undefined);
+			}
+		});
+	});
+	contribute(host, mcpPlugin.id("file-servers"), (part) => {
+		const harnesses = part.registry(SessionHarness);
+		const held = part.registry(HeldThings);
+		part.onLive(async (ctx) => {
+			let stop: (() => Promise<unknown>) | undefined;
+			// Each harness the worker opens (a reload's new one): its locations followed, the earlier one's let go.
+			const follow = async (open: OpenHarness | undefined) => {
+				await stop?.();
+				stop = undefined;
+				files.attach(open);
+				if (open === undefined) return files.sync({});
+				const watch = await open.locations.watch(ctx);
+				stop = () => watch.stop();
+				files.sync(watch.value);
+				watch.start(async (call) => {
+					if (call.kind === "value") files.sync(call.value);
+				});
+			};
+			const opened = await harnesses.watch(ctx);
+			// What the agents hold changed: a machine's Work given or taken back changes where programs may run.
+			const holding = await held.watch(ctx);
+			try {
+				opened.start(async () => follow(harnesses.value));
+				holding.start(async () => files.refresh());
+				await follow(harnesses.value);
+				await untilAborted(ctx);
+			} finally {
+				await opened.stop();
+				await holding.stop();
+				await stop?.();
+				await files.close();
+			}
+		});
 	});
 });
 
@@ -91,82 +173,39 @@ function serversOf(things: readonly Held[]): Server[] {
 	});
 	const nearest = new Map(using.map(({ held, plain }) => [plain, held.thing] as const));
 	const taken = new Set(nearest.keys());
-	return using.map(({ held, use, plain }) => {
-		if (nearest.get(plain) === held.thing) return { held, use, part: plain };
-		const hash = createHash("sha256").update(held.thing).digest("hex");
-		let length = 6;
-		while (taken.has(`${plain}_${hash.slice(0, length)}`)) length += 2;
-		const part = `${plain}_${hash.slice(0, length)}`;
-		taken.add(part);
-		return { held, use, part };
+	return using.map(({ held, use, plain }) => ({
+		held,
+		use,
+		part: nearest.get(plain) === held.thing ? plain : hashedPart(plain, held.thing, taken),
+	}));
+}
+
+/** The tools `server` lists, each a `ToolEntry` (those whose input schema is no object left out). */
+function thingEntries(server: Server): ToolEntry[] {
+	const { held, use, part } = server;
+	const namespace = namespaceOf(part, held.ref.name.value, "", use.instructions.value);
+	const schemas = use.inputSchemas.value;
+	return use.tools.value.flatMap((tool) => {
+		const schema = schemas[tool.name];
+		return isObject(schema)
+			? [{ part, tool: tool.name, make: (name: string) => ({ ...mcpTool(server, tool, schema), name, namespace }) }]
+			: [];
 	});
 }
 
 /**
- * A server's name as a name part: everything but letters and digits as `_`, as pi names MCP tools, one `_` at most in
- * a row and none at the ends (a `__` would read as the namespace's end), at most `MAX_PART` characters (a tool's name
- * keeps its namespace whole when pi-mcp shortens it to 64).
- */
-function namePart(name: string): string {
-	const part = name
-		.replace(/[^A-Za-z0-9]+/g, "_")
-		.replace(/^_|_$/g, "")
-		.slice(0, MAX_PART)
-		.replace(/_$/, "");
-	return part === "" ? "server" : part;
-}
-
-/** The longest server part of a tool's name. */
-const MAX_PART = 30;
-
-/** The longest summary a server's namespace shows, as in pi. */
-const MAX_SUMMARY_CHARS = 250;
-
-/** `server`'s namespace: `mcp__<server>`, its name and one-line summary, and its instructions. */
-function namespaceOf({ held, use, part }: Server): ToolNamespace {
-	const instructions = use.instructions.value;
-	const summary = [...mcpServerSummary(undefined, instructions)];
-	const line =
-		summary.length <= MAX_SUMMARY_CHARS
-			? summary.join("")
-			: `${summary
-					.slice(0, MAX_SUMMARY_CHARS - 1)
-					.join("")
-					.trimEnd()}…`;
-	const name = held.ref.name.value;
-	return {
-		name: `mcp__${part}`,
-		description: line === "" ? `The MCP server "${name}".` : `The MCP server "${name}": ${line}`,
-		...(instructions === "" ? {} : { instructions }),
-	};
-}
-
-/** Whether `value`, a server's JSON, is a JSON object (trust boundary: what the server listed). */
-function isObject(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-/**
- * Tool `tool` of `server` as a tool behind code mode, named `name` in `namespace`: its parameters the tool's input
+ * Tool `tool` of `server` as a tool behind code mode, but its name and namespace: its parameters the tool's input
  * schema, its call through the server's thing (checked again at the call), its answer the server's result.
  */
 function mcpTool(
 	{ held, use }: Server,
 	tool: McpTool,
-	name: string,
-	namespace: ToolNamespace,
 	schema: Record<string, unknown>,
-): HarnessTool {
+): Omit<CodeModeTool, "name" | "namespace"> {
 	const server = held.ref.name.value;
-	const output = use.outputSchemas.value[tool.name];
 	return {
-		name,
-		namespace,
 		thing: held.thing,
-		description: tool.description.trim() || tool.title.trim() || `The MCP tool ${tool.name} of ${server}.`,
-		parameters: normalizeMcpInputSchema(schema),
-		// The tool's own output schema types its `structuredContent` for scripts (a server's JSON: an object, or none).
-		structuredOutputSchema: createMcpResultSchema(isObject(output) ? output : undefined),
+		...toolShape(server, tool, schema, use.outputSchemas.value[tool.name]),
 		execute: async (args, _api, context) => {
 			// Loading (a link down a moment, a reload) says nothing about access: the call waits until it settles; in every
 			// other state but live the grant is only its last value: refused.
@@ -179,19 +218,7 @@ function mcpTool(
 			}
 			// Durable checked `args` against `parameters`, an object schema; its type can't follow a runtime schema.
 			const called = await use.call({ tool: tool.name, arguments: args as Record<string, unknown> }, context);
-			// The server's answer to `tools/call`, as pi-mcp's client gave it (its result schema checked it).
-			const result = called as CallToolResult;
-			const content = await toMcpModelContent(server, result);
-			if (result.isError === true && !content.some((block) => block.type === "text" && block.text.trim() !== "")) {
-				content.push({ type: "text", text: `The MCP tool ${server}/${tool.name} failed.` });
-			}
-			const { _meta: _dropped, ...whole } = result;
-			return {
-				output: content,
-				isError: result.isError === true,
-				// The result arrived as JSON; its types are interfaces, without the index signature `JsonValue` asks for.
-				structuredOutput: whole as unknown as JsonValue,
-			};
+			return answerOf(server, tool.name, called);
 		},
 	};
 }

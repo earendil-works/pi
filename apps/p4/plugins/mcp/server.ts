@@ -1,11 +1,17 @@
 // The mcp plugin on the server: the MCP server kind (`mcp-server.ts`) over its store (`store.ts`) with its one writer
 // (`sign-ins.ts`) and each server's connection (`connection.ts`), its sign-in flow (`sign-in-flow.ts`), and the sign-in
-// sources other plugins contribute (`McpSignInSources`, by name).
+// sources other plugins contribute (`McpSignInSources`, by name); and the MCP files kind (`thingServer`: the things
+// layer admits every caller) over its store's documents: a caller's object pins its thing's switches and reads them
+// live, `set` writes those given, a make's input the first ones, gone with the thing (the plugin's one thing in Pi is
+// fixed; nearer ones people make can go).
 
 import { defineFacet, keyedEntries } from "@earendil-works/p4/v1";
+import { thingServer } from "@earendil-works/p4/v1/server";
 import { CredentialFlows } from "@earendil-works/p4/v1/server/providers";
 import { serveConnection } from "./connection.ts";
 import { McpSignInSources } from "./contract.server.ts";
+import { McpFilesKind } from "./files-kind.ts";
+import { McpFilesStore, serveFilesStore } from "./files-store.ts";
 import { serveMcpServer } from "./mcp-server.ts";
 import { mcpSignInFlow } from "./sign-in-flow.ts";
 import { serveSignIns } from "./sign-ins.ts";
@@ -28,4 +34,24 @@ export default defineFacet((host, self) => {
 	serveConnection(host);
 	serveMcpServer(host);
 	self.contribute(CredentialFlows, [mcpSignInFlow]);
+	serveFilesStore(host);
+	thingServer(host, McpFilesKind, {
+		implement: ({ thing, self }) => {
+			const store = self.get(McpFilesStore, {});
+			// Pinned for this object: loaded before it goes live, kept while it lives.
+			const value = store.switches.at(thing);
+			return {
+				machineFile: () => self.derive([value], ([switches]) => switches.machineFile),
+				projectFile: () => self.derive([value], ([switches]) => switches.projectFile),
+				set: (switches, ctx) => store.set({ thing, switches }, ctx),
+			};
+		},
+		making: async ({ thing, input }, ctx) => {
+			if (input.machineFile === undefined && input.projectFile === undefined) return;
+			await (await ctx.get(McpFilesStore, {})).set({ thing, switches: input }, ctx);
+		},
+		deleted: async (thing, ctx) => {
+			await (await ctx.get(McpFilesStore, {})).clear({ thing }, ctx);
+		},
+	});
 });

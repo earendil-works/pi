@@ -126,7 +126,9 @@ first apply; a release records none, its code changes by an upgrade).
   `environments` (the machine interface, This device, the machine rule, the keeper of machine connections); `ssh` (the
   SSH host machine kind: its connections, keys, the owners' ssh aliases); `mcp` (the MCP server kind: a Model Context
   Protocol server Pi's server connects to over HTTP or as a program on This device, its status and tools, an HTTP
-  server's OAuth sign-in kept in Secrets, its tools in the agents' code mode); `radius`
+  server's OAuth sign-in kept in Secrets, its tools in the agents' code mode; the MCP files kind: the stdio servers of
+  `mcp.json` files, the session's machine's `~/.pi/p4/mcp.json` and the project's `.pi/mcp.json`, run as programs where
+  the agents work, by two switches, one seeded in Pi; a session's Settings lists them with their status); `radius`
   (the Pi's one Radius sign-in on the Radius thing in Pi, `RadiusAccess`; the Radius machines, synced from the owner's
   machines at Radius; the Radius model provider and Radius's MCP server, each kept in Pi while signed in unless
   switched off; this Pi registered with Radius and opened through it by its owner, once switched on); `providers`

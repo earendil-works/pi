@@ -1,15 +1,19 @@
 // The fake MCP server as a program (`fake-tools.ts` says what it answers), run by `node` with this file: one JSON-RPC
-// message a line on its input and output. With `--pid <file>` it writes its process id there first. With `--fail` it
+// message a line on its input and output. With `--pid <file>` it writes its process id there first; with `--pids
+// <folder>` it creates a file named by its process id in that folder (one per start: a test counts them). With `--fail` it
 // writes a line to its error output and ends at once, as a server missing its configuration does; `quit` writes one
 // before it ends. With `--stuck` it refuses every request (`initialize` too), ignores SIGTERM and outlives its input's
 // end by 2 s: a program slow to go.
 
 import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { type FakeState, FIRST_TOOLS, respond } from "./fake-tools.ts";
 
 const pid = process.argv.indexOf("--pid");
 if (pid !== -1) writeFileSync(process.argv[pid + 1]!, String(process.pid));
+const pids = process.argv.indexOf("--pids");
+if (pids !== -1) writeFileSync(join(process.argv[pids + 1]!, String(process.pid)), "");
 if (process.argv.includes("--fail")) {
 	process.stderr.write("fake: no configuration\n");
 	process.exit(3);
