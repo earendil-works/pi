@@ -30,6 +30,11 @@ const CENTS: Intl.NumberFormatOptions = { style: "currency", currency: "USD" };
 const FRACTION: Intl.NumberFormatOptions = { style: "currency", currency: "USD", maximumSignificantDigits: 2 };
 const PERCENT: Intl.NumberFormatOptions = { style: "percent" };
 
+/** `why` ending as a sentence does: a reason given as words gets its full stop, one given as a sentence keeps its own. */
+function sentence(why: string): string {
+	return /[.!?]$/.test(why) ? why : `${why}.`;
+}
+
 /** An amount as exact as it is worth reading: "$12.40", "$0.031", "$0.00". */
 function exactDollars(amount: number): string {
 	return formatNumber(amount, amount === 0 || amount >= 1 ? CENTS : FRACTION);
@@ -113,6 +118,22 @@ export const messages = transcriptPlugin.messages({
 			`${name}, ${description}, selected. Press ${key} to remove it`,
 		chipRemoved: (name: string) => `Removed ${name}`,
 		quote: "Quote",
+		/** A file attached from this browser (`uploads.ts`): its chip's place, its look while it goes, the notices. */
+		upload: "Upload",
+		uploadedFile: "file",
+		attach: "Attach files",
+		uploading: (name: string) => `Uploading ${name}`,
+		uploadFailedTip: (why: string) => `Upload failed: ${why}`,
+		didntUpload: (failed: readonly { readonly name: string; readonly why: string }[]) =>
+			failed.length === 1
+				? `${failed[0]?.name} didn't upload: ${sentence(failed[0]?.why ?? "")}`
+				: `${failed.length} files didn't upload: ${failed.map(({ name, why }) => `${name} (${why})`).join(", ")}.`,
+		retry: "Retry",
+		leftOut: (names: readonly string[], limit: string) =>
+			`${names.length === 1 ? "1 file wasn't" : `${names.length} files weren't`} attached: ${names
+				.map((name) => `${name} is larger than ${limit}`)
+				.join(", and ")}.`,
+		dropFiles: "Drop files to attach",
 		modelRefused: (name: string, reason: string) => `${name} wasn't chosen: ${reason}`,
 		levelRefused: (level: string, reason: string) => `Thinking level ${level} wasn't set: ${reason}`,
 		/**

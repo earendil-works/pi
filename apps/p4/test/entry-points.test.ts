@@ -552,6 +552,7 @@ describe("the entry points", () => {
 				"AppSwitcher",
 				"AppTiles",
 				"Apps",
+				"AttachDrop",
 				"CheckRow",
 				"ChoiceList",
 				"ChoiceRow",

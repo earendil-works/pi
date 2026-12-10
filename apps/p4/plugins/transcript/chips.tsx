@@ -1,8 +1,9 @@
 // The chips in the composer's text: a mention (of any mention type: a person, an agent, a thing), sent as a mention
-// part whose words are `@<label>`; a pasted text of more than ten lines, sent as that text; and a long answer quoted
-// whole, sent as its Markdown quote in place. Backspace turns a mention back into its text (the suggestions open on it,
-// and a space typed after the text makes it the chip again) and selects any other chip first (a paste, a quote), as
-// each is costly to lose. The callbacks are module-level: the prompt renders every chip again when one changes
+// part whose words are `@<label>`; a pasted text of more than ten lines, sent as that text; a long answer quoted
+// whole, sent as its Markdown quote in place; and a file from this browser while it uploads (`uploads.ts`), never sent
+// nor stored: once landed it becomes its file's mention. Backspace turns a mention back into its text (the suggestions
+// open on it, and a space typed after the text makes it the chip again) and selects any other chip first (a paste, a
+// quote, an upload), as each is costly to lose. The callbacks are module-level: the prompt renders every chip again when one changes
 // identity. Ported from p3's transcript plugin (its composer on Elanor's Composer).
 
 import { Chip, Composer, type ComposerValue } from "@earendil-works/elanor-react";
@@ -19,13 +20,14 @@ import {
 	str,
 	union,
 } from "@earendil-works/p4/v1";
-import { DescriptionIcon, MentionChip, useMessages } from "@earendil-works/p4/v1/web";
-import { createContext, type ReactNode, use } from "react";
+import { DescriptionIcon, MentionChip, UploadFileIcon, useMessages } from "@earendil-works/p4/v1/web";
+import { createContext, type ReactNode, use, useSyncExternalStore } from "react";
 import styles from "./composer.module.css";
 import type { Quote } from "./contract.web.ts";
 import { MentionChipView, WithTooltip } from "./mention-chip.tsx";
 import type { Marks } from "./mention-marks.ts";
 import { messages } from "./messages.ts";
+import type { DraftUploads } from "./uploads.ts";
 
 /** A long pasted text, sent as `text`; `label` gives its line count. */
 const PasteChip = obj({ kind: lit("paste"), id: str(), label: str(), text: str() });
@@ -37,13 +39,19 @@ const PasteChip = obj({ kind: lit("paste"), id: str(), label: str(), text: str()
  */
 const QuoteChip = obj({ kind: lit("quote"), id: str(), label: str(), text: str() });
 
+/**
+ * A file from this browser while it uploads (or failed to): `label` is the file's name; how it goes is the draft's
+ * uploads' (`uploads.ts`), by `id`. Never stored: a draft read back has none (spec: uploads not done are discarded).
+ */
+export type UploadChip = { readonly kind: "upload"; readonly id: string; readonly label: string };
+
 const Segment = union([str(), MentionChip, PasteChip, QuoteChip]);
 
-/** The schema of a message, words and chips in order; checks a stored draft (draft.ts). */
+/** The schema of a stored message, words and chips in order, uploads left out; checks a stored draft (draft.ts). */
 export const Message = arr(Segment);
 
-/** A chip in a message: a mention, a long paste or a quoted answer. */
-export type MessageChip = MentionChip | Static<typeof PasteChip> | Static<typeof QuoteChip>;
+/** A chip in a message: a mention, a long paste, a quoted answer or an upload. */
+export type MessageChip = MentionChip | Static<typeof PasteChip> | Static<typeof QuoteChip> | UploadChip;
 
 /** A message as the composer holds it (Elanor's `ComposerValue`). */
 export type Message = ComposerValue<MessageChip>;
@@ -68,6 +76,10 @@ export function toParts(value: Message): SendPart[] {
 			afterQuote = true;
 		} else if (segment.kind === "paste") {
 			text += segment.text;
+			afterQuote = false;
+		} else if (segment.kind === "upload") {
+			// Never sent (a send waits for its uploads to land as mentions): its name, as copied.
+			text += segment.label;
 			afterQuote = false;
 		} else {
 			if (text !== "") parts.push(text);
@@ -254,10 +266,10 @@ function tooltipText(text: string): string {
 }
 
 /**
- * Where the composer's chips are and which of its mentions the agent can't read (by chip id): its mention chips read it
- * to draw themselves.
+ * Where the composer's chips are, which of its mentions the agent can't read (by chip id) and how its uploads go: its
+ * mention and upload chips read it to draw themselves.
  */
-export type ChipPlace = { readonly where: MentionWhere; readonly marks: Marks };
+export type ChipPlace = { readonly where: MentionWhere; readonly marks: Marks; readonly uploads: DraftUploads };
 
 /** The composer's `ChipPlace`, provided around its prompt. */
 export const ChipPlaceContext = createContext<ChipPlace | undefined>(undefined);
@@ -294,6 +306,8 @@ function ChipView(props: { readonly chip: MessageChip }) {
 					<Chip.Label>{chip.label}</Chip.Label>
 				</WithTooltip>
 			);
+		case "upload":
+			return place === undefined ? chip.label : <UploadChipView chip={chip} uploads={place.uploads} />;
 		case "quote":
 			return (
 				<WithTooltip
@@ -313,4 +327,41 @@ function ChipView(props: { readonly chip: MessageChip }) {
 				</WithTooltip>
 			);
 	}
+}
+
+/**
+ * A file from this browser on its way (Max's File chip): "Upload › name", the name in the secondary colour over a bar
+ * filling at its foot while it uploads (Elanor's `Chip.Progress`); failed, the negative hue and why in its tooltip.
+ */
+function UploadChipView({ chip, uploads }: { readonly chip: UploadChip; readonly uploads: DraftUploads }) {
+	const { t } = useMessages(messages);
+	const state = useSyncExternalStore(uploads.subscribe, () => uploads.state(chip.id));
+	const failed = state?.kind === "failed";
+	return (
+		<WithTooltip
+			render={
+				<Chip.Root
+					data-chip-kind="upload"
+					data-upload={state?.kind ?? "gone"}
+					density="compact"
+					semantic={failed ? "negative" : undefined}
+					variant="soft"
+				/>
+			}
+			tooltip={failed ? t("uploadFailedTip", state.why) : chip.label}
+		>
+			<Chip.Icon>
+				<UploadFileIcon />
+			</Chip.Icon>
+			<Chip.Label>{t("upload")}</Chip.Label>
+			<Chip.Separator />
+			<Chip.Label>{chip.label}</Chip.Label>
+			{state?.kind === "uploading" ? (
+				<Chip.Progress
+					aria-label={t("uploading", chip.label)}
+					value={state.size === 0 ? null : Math.round((100 * state.sent) / state.size)}
+				/>
+			) : null}
+		</WithTooltip>
+	);
 }

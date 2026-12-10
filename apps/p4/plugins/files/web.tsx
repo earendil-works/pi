@@ -3,7 +3,8 @@
 // registry of viewers (`FileViewers`, by name, the first by plugin name keeping one) with its own (text, picture,
 // sound, video, PDF, page), the tokens' implementations (`FileLink`: a path that opens in the File pane;
 // `FilePreview`: a file shown in place; the pickers and Browse), the `file` mention type's page side
-// (`file-mention-web.tsx`: `@` lists files), and the plugin's texts.
+// (`file-mention-web.tsx`: `@` lists files), the composer's `attach` part (`attach.tsx`: a file from the browser
+// uploaded to the session's uploads folder), and the plugin's texts.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import {
@@ -15,6 +16,7 @@ import {
 	sidePart,
 } from "@earendil-works/p4/v1/web";
 import { collectedByKey } from "../things/collect.ts";
+import { attachPart } from "./attach.tsx";
 import {
 	FileLink,
 	FilePane,
@@ -71,5 +73,6 @@ export default defineFacet((host, self) => {
 		componentOf(FolderBrowse, FolderBrowseButton),
 	]);
 	fileMentionPage(self);
+	attachPart(self);
 	self.contribute(Translations, messages.translations);
 });

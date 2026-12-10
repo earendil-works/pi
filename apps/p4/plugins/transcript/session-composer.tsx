@@ -136,6 +136,10 @@ function Wired(props: SessionComposerProps & { readonly model: ConversationModel
 		props.ref,
 		(): SessionComposerHandle => ({
 			quote: (quote) => field.current?.quote(quote),
+			// Read when asked: the field's handle answers it only while files can attach there.
+			get attach() {
+				return field.current?.attach;
+			},
 			pickModel: () => picker.current?.open(),
 		}),
 		[],

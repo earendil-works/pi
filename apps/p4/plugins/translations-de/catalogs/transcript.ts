@@ -29,6 +29,11 @@ function exactDollars(amount: number): string {
 	return formatNumber(amount, amount === 0 || amount >= 1 ? CENTS : FRACTION);
 }
 
+/** `why` ending as a sentence does: a reason given as words gets its full stop, one given as a sentence keeps its own. */
+function sentence(why: string): string {
+	return /[.!?]$/.test(why) ? why : `${why}.`;
+}
+
 export const catalog = {
 	namespace: "pi.transcript",
 	locale: "de",
@@ -105,6 +110,21 @@ export const catalog = {
 			`${name}, ${description}, ausgewählt. Drücke ${key}, um es zu entfernen`,
 		chipRemoved: (name: string) => `${name} entfernt`,
 		quote: "Zitieren",
+		upload: "Upload",
+		uploadedFile: "Datei",
+		attach: "Dateien anhängen",
+		uploading: (name: string) => `${name} wird hochgeladen`,
+		uploadFailedTip: (why: string) => `Upload fehlgeschlagen: ${why}`,
+		didntUpload: (failed: readonly { readonly name: string; readonly why: string }[]) =>
+			failed.length === 1
+				? `${failed[0]?.name} wurde nicht hochgeladen: ${sentence(failed[0]?.why ?? "")}`
+				: `${failed.length} Dateien wurden nicht hochgeladen: ${failed.map(({ name, why }) => `${name} (${why})`).join(", ")}.`,
+		retry: "Erneut versuchen",
+		leftOut: (names: readonly string[], limit: string) =>
+			`${names.length === 1 ? "1 Datei wurde" : `${names.length} Dateien wurden`} nicht angehängt: ${names
+				.map((name) => `${name} ist größer als ${limit}`)
+				.join(", und ")}.`,
+		dropFiles: "Dateien zum Anhängen ablegen",
 		modelRefused: (name: string, reason: string) => `${name} wurde nicht ausgewählt: ${reason}`,
 		levelRefused: (level: string, reason: string) => `Denkstufe ${level} wurde nicht eingestellt: ${reason}`,
 		sentToday: (at: number) => formatTime(at, CLOCK),

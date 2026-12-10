@@ -438,6 +438,11 @@ export {
 } from "../../../plugins/things/contract.web.ts";
 export {
 	type ArrivedCall,
+	type Attach,
+	AttachDrop,
+	type AttachDropProps,
+	type AttacherProps,
+	type AttachResult,
 	type CallStatus,
 	type CardArgs,
 	type CardCall,

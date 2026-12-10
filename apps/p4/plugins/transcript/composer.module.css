@@ -85,3 +85,8 @@
 .entry {
 	display: contents;
 }
+
+/* Attach, the first of the controls (Max's spec): Send and the parts' buttons keep to the end. */
+.attach {
+	margin-inline-end: auto;
+}
