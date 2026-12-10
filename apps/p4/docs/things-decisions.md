@@ -2164,7 +2164,9 @@ builds it.
        run, each call's slot, queued inputs, a failure, compactions); a value marks only the slices whose object
        changed, and listeners hear once per animation frame. A token re-renders the streaming row alone.
      - **Markdown by block:** settled blocks are lexed once and drawn once (memoized by their source); only the open
-       last block is lexed again as text arrives.
+       blocks are lexed again as text arrives: the last, and the one before it while the last one's first line is
+       incomplete (`#` alone is a heading, `#12959` continues the paragraph above). A text with a link definition is
+       lexed whole.
      - **Only rows near the viewport:** those within 1.5 viewports each way, between two spacers; a row's height
        measured in the commit that draws it, before the rows are placed again (a row far taller than its estimate
        drawn above the viewport moves the scroll position by the difference, the browser's anchoring: placed against
