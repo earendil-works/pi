@@ -4,7 +4,7 @@
 
 ### Breaking Changes
 
-- pi-env keeps its files where each platform expects them (`docs/paths.md`): the deployed daemon goes to the remote's Tools folder (`~/Library/Application Support/Pi/Tools` on macOS, `$XDG_DATA_HOME/pi/tools` on Linux and Android, `%LOCALAPPDATA%\Pi\Tools` on Windows) instead of `~/.pi/mobile/tools`, which is left as it is. `pi-env agent` keeps its enrollment, credentials, forwards and installed binary in its data directory (`~/Library/Application Support/Pi/Env`, `$XDG_DATA_HOME/pi/env`, `%LOCALAPPDATA%\Pi\Env`) and `agent.log` and `status.json` in its state directory (`~/Library/Logs/Pi/Env`, `$XDG_STATE_HOME/pi/env`, `%LOCALAPPDATA%\Pi\Logs\Env`) instead of `~/.pi/env`; `--state DIR` still keeps everything in one directory. The first `install`, `enroll`, `agent`, `status` or `uninstall` without `--state` that finds an enrollment only in `~/.pi/env` stops the old agent, moves its files, installs itself as the agent's binary and installs its service again from the new places; a move cut short is finished by the next command, and a failed move leaves `status` working, with `moveError` (`docs/agent.md`). `status` reports `dataDir` beside `stateDir`. On Linux and Android the service is given the `XDG_DATA_HOME` and `XDG_STATE_HOME` the installer used.
+- pi-env keeps its files where each platform expects them (`docs/paths.md`): the deployed daemon goes to the remote's Tools folder (`~/Library/Application Support/Pi/Tools` on macOS, `$XDG_DATA_HOME/pi/tools` on Linux and Android, `%LOCALAPPDATA%\Pi\Tools` on Windows) instead of `~/.pi/mobile/tools`, which is left as it is. `pi-env agent` keeps its enrollment, credentials, forwards and installed binary in its data directory (`~/Library/Application Support/Pi/Env`, `$XDG_DATA_HOME/pi/env`, `%LOCALAPPDATA%\Pi\Env`) and `agent.log` and `status.json` in its state directory (`~/Library/Logs/Pi/Env`, `$XDG_STATE_HOME/pi/env`, `%LOCALAPPDATA%\Pi\Logs\Env`) instead of `~/.pi/env`; `--state DIR` still keeps everything in one directory. A machine already enrolled in `~/.pi/env` keeps it, as if `--state ~/.pi/env` were given; only machines enrolled anew use the new directories (`docs/agent.md`). `status` reports `dataDir` beside `stateDir`. On Linux and Android the service is given the `XDG_DATA_HOME` and `XDG_STATE_HOME` the installer used.
 
 ### Added
 
@@ -15,7 +15,6 @@
 
 ### Fixed
 
-- `pi-env install`, `enroll` and `uninstall` signal an agent of the state only while the pid `status.json` names runs the agent's executable (the agent now reports it), and fail instead of signalling an unknown process; on Windows they now end a running agent at all. After a clean stop, a reused pid could be signalled before.
 - `detectPlatform` refuses a remote home that is not an absolute path, and starting a daemon on Windows through cmd.exe refuses a path with characters cmd.exe interprets.
 
 ## [1.9.0] - 2026-12-09

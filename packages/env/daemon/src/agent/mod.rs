@@ -5,14 +5,10 @@
 //! - `enroll`: enrollment only, by code or through the device flow.
 //! - `agent`: the relay host itself, what the service runs.
 //! - `status`, `uninstall`, `paths`.
-//!
-//! Every command but `paths` first finishes the move from the old layout (`~/.pi/env`) when one is due
-//! (`legacy::move_old_layout`); `status` reports even when the move fails.
 
 mod channel;
 mod forwards;
 mod http;
-mod legacy;
 mod log;
 #[cfg(unix)]
 mod login_env;
@@ -60,7 +56,7 @@ pub fn main(command: &str, args: &[String]) -> i32 {
         "install" => install(&options),
         "enroll" => enroll_command(&options),
         "status" => {
-            status_command(&options.state);
+            println!("{}", status(&options.state));
             Ok(())
         }
         "paths" => {
@@ -270,10 +266,8 @@ fn kept(options: &Options) -> Result<Option<AgentConfig>, String> {
 
 /// `enroll`: refused while an agent runs on this state, which would later write its old grant over the new one.
 fn enroll_command(options: &Options) -> Result<(), String> {
-    legacy::move_old_layout(&options.state)?;
     if kept(options)?.is_none()
-        && let service::AgentProcess::Running(pid) | service::AgentProcess::Unknown(pid) =
-            service::agent_process(&options.state)
+        && let Some(pid) = service::running_agent(&options.state)
     {
         return Err(format!(
             "an agent runs with this state (pid {pid}): stop it first, or use pi-env install, which restarts it"
@@ -286,11 +280,10 @@ fn enroll_command(options: &Options) -> Result<(), String> {
 
 fn install(options: &Options) -> Result<(), String> {
     let state = &options.state;
-    legacy::move_old_layout(state)?;
     let previous = state.agent()?.and_then(|config| config.service);
     // Stopped before enrolling, so it cannot write its old grant over the new one, and before the binary is replaced
     // (on Windows a running binary cannot be).
-    let stopped = service::stop_agent(state, previous.as_ref())?;
+    let stopped = service::stop_agent(state, previous.as_ref());
     let mut config = match enroll(options) {
         Ok(config) => config,
         Err(error) => {
@@ -301,7 +294,7 @@ fn install(options: &Options) -> Result<(), String> {
             return Err(error);
         }
     };
-    state.install_binary()?;
+    copy_binary(state)?;
     let mut installed = if options.no_service {
         service::Installed {
             record: state::ServiceRecord {
@@ -332,6 +325,37 @@ fn install(options: &Options) -> Result<(), String> {
     Ok(())
 }
 
+/// Copy the running binary to `<state>/bin/pi-env`, through a new file: a running binary is never written over.
+fn copy_binary(state: &State) -> Result<(), String> {
+    let source =
+        std::env::current_exe().map_err(|error| format!("finding this binary: {error}"))?;
+    let target = state.binary();
+    let same = |a: &std::path::Path, b: &std::path::Path| match (a.canonicalize(), b.canonicalize())
+    {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
+    };
+    if same(&source, &target) {
+        return Ok(());
+    }
+    let directory = target.parent().unwrap();
+    std::fs::create_dir_all(directory)
+        .map_err(|error| format!("{}: {error}", directory.display()))?;
+    let temporary = target.with_extension("new");
+    let copied = std::fs::copy(&source, &temporary).and_then(|_| {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&temporary, std::fs::Permissions::from_mode(0o755))?;
+        }
+        std::fs::rename(&temporary, &target)
+    });
+    copied.map_err(|error| {
+        let _ = std::fs::remove_file(&temporary);
+        format!("installing {}: {error}", target.display())
+    })
+}
+
 fn enrollment_json(config: &AgentConfig, service: Option<&str>) -> Value {
     let mut value = json!({
         "server_id": config.server_id,
@@ -359,7 +383,7 @@ fn status(state: &State) -> Value {
         });
     json!({
         "enrolled": enrolled,
-        "dataDir": state.data_dir,
+        "dataDir": state.dir,
         "stateDir": state.state_dir,
         "serverId": config.as_ref().map(|config| &config.server_id),
         "organizationId": config.as_ref().map(|config| &config.organization_id),
@@ -373,13 +397,11 @@ fn status(state: &State) -> Value {
 
 fn uninstall(options: &Options) -> Result<(), String> {
     let state = &options.state;
-    // Moved first, so the service it recorded is found and removed with the rest.
-    legacy::move_old_layout(state)?;
     if let Some(record) = state.agent()?.and_then(|config| config.service) {
         service::uninstall(state, &record)?;
     }
     if !options.keep_state {
-        for dir in [&state.data_dir, &state.state_dir] {
+        for dir in [&state.dir, &state.state_dir] {
             match std::fs::remove_dir_all(dir) {
                 Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
                     return Err(format!("removing {}: {error}", dir.display()));
@@ -397,18 +419,6 @@ fn uninstall(options: &Options) -> Result<(), String> {
 
 fn run_agent(options: &Options) -> Result<(), String> {
     let state = options.state.clone();
-    // Only a manual start finds the old layout: the old services all ran the agent with `--state`.
-    if let Some(legacy::Moved {
-        service: Some(record),
-        ..
-    }) = legacy::move_old_layout(&state)?
-    {
-        eprintln!(
-            "pi-env agent: the service {} runs the agent now (pi-env status shows it)",
-            record.name
-        );
-        return Ok(());
-    }
     // First, while no other thread runs: changing the environment is not thread-safe, and threads inherit the
     // signal mask the exit handler sets.
     #[cfg(unix)]
@@ -423,7 +433,7 @@ fn run_agent(options: &Options) -> Result<(), String> {
         gateway: Origin::parse(&config.gateway)?,
         tokens: Tokens::new(state.clone(), Origin::parse(&config.gateway)?, credentials),
         forwards: Arc::new(Forwards::open(
-            state.data_path("forwards.json"),
+            state.path("forwards.json"),
             config.public_origin.clone(),
         )?),
         sessions: Mutex::new(Vec::new()),
@@ -437,7 +447,7 @@ fn run_agent(options: &Options) -> Result<(), String> {
             relay::exit(&agent, &format!("signal {signal}"), 128 + signal)
         });
     }
-    log::open(state.state_path("agent.log"));
+    log::open(state.state_dir.join("agent.log"));
     log::line(&format!(
         "pi-env agent {} for server {} at {}",
         crate::VERSION,
@@ -454,37 +464,18 @@ fn run_agent(options: &Options) -> Result<(), String> {
     relay::run(agent)
 }
 
-/// `status`: the status of the enrollment wherever it is. A move from the old layout that fails does not fail it:
-/// p2 reads a failed `status` as a machine without an agent and would enroll a new one. The status then comes from
-/// the old directory while it holds the enrollment, with the move's problem as `moveError`.
-fn status_command(state: &State) {
-    let value = match legacy::move_old_layout(state) {
-        Ok(_) => status(state),
-        Err(error) => {
-            eprintln!(
-                "pi-env status: moving {}: {error}",
-                legacy::old_dir().display()
-            );
-            let mut value = status(&legacy::enrolled_state(state));
-            value["moveError"] = json!(error);
-            value
-        }
-    };
-    println!("{value}");
-}
-
-/// `paths`: the agent's directories and the Tools folder, as lines or (`--json`) one JSON object.
+/// `paths`: the agent's directories and this machine's Tools folder, as lines or (`--json`) one JSON object.
 fn paths(options: &Options) {
     let state = &options.state;
     let tools = crate::paths::this_machine().tools;
     if options.json {
         println!(
             "{}",
-            json!({ "data": state.data_dir, "state": state.state_dir, "tools": tools })
+            json!({ "data": state.dir, "state": state.state_dir, "tools": tools })
         );
         return;
     }
-    println!("data   {}", state.data_dir.display());
+    println!("data   {}", state.dir.display());
     println!("state  {}", state.state_dir.display());
     println!("tools  {tools}");
 }

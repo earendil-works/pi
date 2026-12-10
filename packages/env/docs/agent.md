@@ -17,8 +17,8 @@ pi-env uninstall [--state DIR] [--keep-state]
 pi-env paths [--state DIR] [--json]
 ```
 
-`--state DIR` keeps every file of the agent in that one directory; without it they go to the platform's directories
-("Files" below).
+`--state DIR` keeps every file of the agent in that one directory; without it they go to the platform's directories,
+or stay in `~/.pi/env` on a machine enrolled there ("Files" below).
 
 - `install` enrolls (below), copies the running binary to `<data>/bin/pi-env` (through a new file, so a running
   agent's binary is never written over), installs and starts the user service, and prints as its last stdout line
@@ -37,10 +37,7 @@ pi-env paths [--state DIR] [--json]
 - `status` prints `{enrolled, dataDir, stateDir, serverId, organizationId, gateway, name, publicOrigin, service: {kind, name,
   state}, relay}`, where `service.state` is `running`, `stopped`, `not_installed` or `unknown` and `relay` is what the
   agent last wrote to `status.json` (`{relay: "connecting"|"connected"|"retrying"|"revoked"|"stopped", error?, pid,
-  executable, serverId, updatedAt}`). An agent writes `stopped`, with the reason (`signal 15`, ...), when it exits.
-  When the move from `~/.pi/env` (below) fails, `status` still succeeds: it reports the enrollment where it is (the old
-  directory while it holds the only `agent.json`) and adds `moveError`, the move's problem. p2 reads a failed
-  `status` as a machine without an agent and would enroll a new one.
+  serverId, updatedAt}`). An agent writes `stopped`, with the reason (`signal 15`, ...), when it exits.
 - `uninstall` stops and removes the service and, unless `--keep-state`, the data and state directories. It does not
   remove the machine from Radius; the owner does that in the shell's Machines view, which also revokes its grant.
 - `paths` prints the data and state directories and the Tools folder (where a deployment over SSH puts pi-env on this
@@ -105,41 +102,11 @@ A service manager starts the agent with an environment of its own (systemd's may
 `env` in the Termux:Boot script and in the commands the notes give), so its agent opens the directories the installer
 did. macOS reads no variable, and Windows' `%LOCALAPPDATA%` is the user's own.
 
-The agent stops another agent of its state only by the pid it reported in `status.json`, and only while the process
-with that pid runs the executable the agent reported there (an agent too old to report one: the state's
-`bin/pi-env`): after an agent exited its pid may belong to any program. A process whose program cannot be read, or an
-old agent's pid now running another `pi-env` binary, is not signalled: the command fails and says so.
-
-### The move from `~/.pi/env`
-
-Before, every file was in `~/.pi/env` (Windows `%USERPROFILE%\.pi\env`), and the service ran
-`~/.pi/env/bin/pi-env agent --state ~/.pi/env`. Every command but `paths` that runs without `--state` first finishes
-the move when one is due: the data directory has a marker of a move under way (`moving.json`), or no `agent.json`
-while `~/.pi/env` has one.
-
-1. It takes `move.lock` in the data directory for the whole move, so two commands never move at once; the second one
-   finds the move done.
-2. It writes the marker, with the service `~/.pi/env/agent.json` records. Until the marker is removed, every command
-   finishes the move.
-3. It stops the old agent: its recorded service (failing when the service manager still reports it running) and an
-   agent process still running with `~/.pi/env` (as above, waiting up to 5 s). Otherwise the old agent could write
-   refreshed credentials to the old place afterwards.
-4. It moves each file to its directory: a rename; across file systems a copy to a temporary name beside the target,
-   renamed into place, then the original's removal. `agent.json` goes last. `credentials.json` stays 0600, the
-   directories are 0700. `~/.pi/env` is removed once empty; files it does not know stay there.
-5. It installs the running binary as `<data>/bin/pi-env`: the moved old one would look for its files in `~/.pi/env`.
-6. It installs the recorded service again (LaunchAgent, systemd unit, scheduled task or Termux:Boot script), now
-   running `<data>/bin/pi-env agent`, which starts it. A service manager that does not answer (a systemd unit whose
-   user manager is not reachable) fails the move instead of recording `none`. An agent without a service stays
-   stopped, and stderr gives the command that starts it from its new place (a crontab line needs the same change).
-7. It removes the marker.
-
-`agent` then exits when the service runs the agent; `install` installs the service once more, `uninstall` removes it.
-A failure at any step leaves the marker, and the next command goes on from there.
-
-The old services all passed `--state ~/.pi/env`, so an agent they run never moves anything: the first command of a
-newer binary does (p2 runs `status`, then `install`). pi-env binaries deployed over SSH to `~/.pi/mobile/tools` stay
-there; a deployment puts the next one in the Tools folder.
+A machine enrolled before these directories, with `~/.pi/env/agent.json` (Windows `%USERPROFILE%\.pi\env`), keeps
+that place: without `--state` pi-env uses `~/.pi/env` as if `--state ~/.pi/env` were given (every file in it, and
+the service keeps passing `--state`), and `pi-env paths` prints it for both directories. Only machines enrolled anew
+use the platform's directories. pi-env binaries deployed over SSH to `~/.pi/mobile/tools` stay there; a deployment
+puts the next one in the Tools folder.
 
 ## Relay host
 

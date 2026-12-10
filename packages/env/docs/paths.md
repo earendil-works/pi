@@ -65,8 +65,6 @@ path itself.
 
 ## Moving from the old layout
 
-The old places were `~/.pi/p4/<name>` (a Pi, every kind in one folder) and `~/.pi/env` (pi-env). p4's
-`scripts/migrate-paths.ts` moves stopped Pis into this layout. pi-env moves `~/.pi/env` at the first `status`,
-`install`, `enroll`, `agent` or `uninstall` without `--state` that finds `~/.pi/env/agent.json` and none in its new data
-folder, and updates its service ([agent.md](agent.md)). The pi-env binaries under `~/.pi/mobile/tools` on remote
-machines are left; a deploy puts the next one in the Tools folder.
+The old places were `~/.pi/p4/<name>` (a Pi, every kind in one folder) and `~/.pi/env` (pi-env). A Pi of the old
+layout is moved by hand (p4's README). A machine enrolled with pi-env in `~/.pi/env` keeps it ([agent.md](agent.md)). The pi-env binaries under `~/.pi/mobile/tools` on remote machines are left; a deploy puts the
+next one in the Tools folder.

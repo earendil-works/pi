@@ -151,16 +151,9 @@ pub fn exit(agent: &Agent, why: &str, code: i32) -> ! {
     std::process::exit(code)
 }
 
-/// Write `status.json`: the relay state with the time, the process (its pid and executable, by which `service` tells
-/// it from a later process with the same pid) and the server.
+/// Write `status.json`: the relay state with the time, the process and the server.
 fn report(agent: &Agent, mut status: Value) {
     status["pid"] = json!(std::process::id());
-    if let Some(executable) = std::env::current_exe()
-        .ok()
-        .and_then(|path| path.to_str().map(str::to_string))
-    {
-        status["executable"] = json!(executable);
-    }
     status["serverId"] = json!(agent.config.server_id);
     status["updatedAt"] = json!(log::timestamp(log::now_ms()));
     if let Err(error) = agent.state.write_status(&status) {

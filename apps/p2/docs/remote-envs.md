@@ -143,8 +143,8 @@ in `envs.json` names the server:
   code, deploys pi-env's daemon over SSH as for any connection and runs `<daemon> install --gateway <g> --name <env>
   --code-stdin` with the code on stdin (never on a command line), which copies the binary to pi-env's data directory
   (`pi-env paths` names it; pi-env's `docs/agent.md`), enrolls and installs the user service (systemd user unit,
-  LaunchAgent, scheduled task or Termux:Boot); a machine enrolled under the old `~/.pi/env` is moved there by the
-  `status` p2 runs first. The sheet shows the installer's notes. When the agent runs as a service that outlives a logout, the owner may switch at once: the entry
+  LaunchAgent, scheduled task or Termux:Boot); a machine enrolled earlier keeps `~/.pi/env`. The sheet shows the
+  installer's notes. When the agent runs as a service that outlives a logout, the owner may switch at once: the entry
   becomes `{ "type": "radius", "server": … }` under the same name, keeping its shell settings, and replaces the entry
   the listing may have made for the machine meanwhile (refused while sessions work in that one). Without a service, or
   on systemd without lingering, the switch is offered once Radius lists the machine online (**Check connection**).

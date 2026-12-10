@@ -1,7 +1,6 @@
-//! The agent's files: its enrollment (`agent.json`), its OAuth credentials (`credentials.json`, owner-only), its port
-//! forwards and installed binary in the data directory; the relay status the running agent reports (`status.json`)
-//! and its log in the state directory (`crate::paths`, docs/paths.md); and atomic writes. `--state DIR` keeps them all
-//! in one directory.
+//! The agent's directories: the data directory with its enrollment (`agent.json`), its OAuth credentials
+//! (`credentials.json`, owner-only) and its binary, the state directory with the relay status the running agent
+//! reports (`status.json`) and its log; and atomic writes. Where they are: docs/agent.md, "Files".
 
 use serde_json::{Value, json};
 use std::fs::{self, File, OpenOptions};
@@ -40,103 +39,62 @@ pub struct Credentials {
 /// The agent's directories and the files in them.
 #[derive(Clone, Debug)]
 pub struct State {
-    /// `agent.json`, `credentials.json`, `forwards.json`, `bin/`, `task.xml`.
-    pub data_dir: PathBuf,
-    /// `status.json`, `agent.log`.
+    /// The data directory: everything but what is in `state_dir`.
+    pub dir: PathBuf,
+    /// `status.json` and `agent.log`: `dir` itself when `one`.
     pub state_dir: PathBuf,
-    /// `--state DIR`: both directories are this one, and the service runs the agent with it.
-    pub given: Option<PathBuf>,
+    /// Every file is in `dir`, and the service runs the agent with `--state dir`.
+    pub one: bool,
 }
 
 impl State {
-    /// `--state DIR`, else the platform's directories (`crate::paths`).
+    /// `--state DIR`; else `~/.pi/env` (`%USERPROFILE%\.pi\env` on Windows) when a machine was enrolled there, as if
+    /// it were given; else the platform's data and state directories (`crate::paths`).
     pub fn new(dir: Option<&str>) -> State {
-        match dir {
-            Some(dir) => State::in_one(absolute(Path::new(dir))),
+        let old = PathBuf::from(crate::sys::home()).join(".pi").join("env");
+        let dir = match dir {
+            Some(dir) => absolute(Path::new(dir)),
+            None if old.join("agent.json").exists() => old,
             None => {
                 let dirs = crate::paths::this_machine();
-                State {
-                    data_dir: PathBuf::from(dirs.data),
+                return State {
+                    dir: PathBuf::from(dirs.data),
                     state_dir: PathBuf::from(dirs.state),
-                    given: None,
-                }
+                    one: false,
+                };
             }
-        }
-    }
-
-    /// Every file in the one directory `dir`.
-    pub fn in_one(dir: PathBuf) -> State {
+        };
         State {
-            data_dir: dir.clone(),
             state_dir: dir.clone(),
-            given: Some(dir),
+            dir,
+            one: true,
         }
     }
 
     /// Create the directories, readable by their owner only.
     pub fn create(&self) -> Result<(), String> {
-        for dir in [&self.data_dir, &self.state_dir] {
-            private_dir(dir).map_err(|error| format!("{}: {error}", dir.display()))?;
+        for dir in [&self.dir, &self.state_dir] {
+            let created = fs::create_dir_all(dir);
+            #[cfg(unix)]
+            let created = created.and_then(|()| {
+                use std::os::unix::fs::PermissionsExt;
+                fs::set_permissions(dir, fs::Permissions::from_mode(0o700))
+            });
+            created.map_err(|error| format!("{}: {error}", dir.display()))?;
         }
         Ok(())
     }
 
-    /// A file of the data directory.
-    pub fn data_path(&self, name: &str) -> PathBuf {
-        self.data_dir.join(name)
-    }
-
-    /// A file of the state directory.
-    pub fn state_path(&self, name: &str) -> PathBuf {
-        self.state_dir.join(name)
+    pub fn path(&self, name: &str) -> PathBuf {
+        self.dir.join(name)
     }
 
     /// The binary `install` copies itself to, which the service runs.
     pub fn binary(&self) -> PathBuf {
-        self.data_dir.join("bin").join(if cfg!(windows) {
+        self.dir.join("bin").join(if cfg!(windows) {
             "pi-env.exe"
         } else {
             "pi-env"
-        })
-    }
-
-    /// The arguments the service runs `binary()` with: `agent`, and `--state DIR` when one was given.
-    pub fn agent_args(&self) -> Vec<String> {
-        let mut args = vec!["agent".to_string()];
-        if let Some(dir) = &self.given {
-            args.push("--state".into());
-            args.push(dir.to_string_lossy().into_owned());
-        }
-        args
-    }
-
-    /// Copy the running binary to `binary()`, through a new file: a running binary is never written over.
-    pub fn install_binary(&self) -> Result<(), String> {
-        let source =
-            std::env::current_exe().map_err(|error| format!("finding this binary: {error}"))?;
-        let target = self.binary();
-        let same = |a: &Path, b: &Path| match (a.canonicalize(), b.canonicalize()) {
-            (Ok(a), Ok(b)) => a == b,
-            _ => false,
-        };
-        if same(&source, &target) {
-            return Ok(());
-        }
-        let directory = target.parent().unwrap();
-        fs::create_dir_all(directory)
-            .map_err(|error| format!("{}: {error}", directory.display()))?;
-        let temporary = target.with_extension("new");
-        let copied = fs::copy(&source, &temporary).and_then(|_| {
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                fs::set_permissions(&temporary, fs::Permissions::from_mode(0o755))?;
-            }
-            fs::rename(&temporary, &target)
-        });
-        copied.map_err(|error| {
-            let _ = fs::remove_file(&temporary);
-            format!("installing {}: {error}", target.display())
         })
     }
 
@@ -210,19 +168,21 @@ impl State {
 
     /// What the running agent last reported (`status.json`), if anything.
     pub fn status(&self) -> Option<Value> {
-        read_json(&self.state_path("status.json")).ok().flatten()
+        read_json(&self.state_dir.join("status.json"))
+            .ok()
+            .flatten()
     }
 
     pub fn write_status(&self, status: &Value) -> Result<(), String> {
-        write_json(&self.state_path("status.json"), status, false)
+        write_json(&self.state_dir.join("status.json"), status, false)
     }
 
-    fn read_json(&self, name: &str) -> Result<Option<Value>, String> {
-        read_json(&self.data_path(name))
+    pub fn read_json(&self, name: &str) -> Result<Option<Value>, String> {
+        read_json(&self.path(name))
     }
 
-    fn write_json(&self, name: &str, value: &Value, private: bool) -> Result<(), String> {
-        write_json(&self.data_path(name), value, private)
+    pub fn write_json(&self, name: &str, value: &Value, private: bool) -> Result<(), String> {
+        write_json(&self.path(name), value, private)
     }
 }
 
@@ -240,17 +200,6 @@ fn write_json(path: &Path, value: &Value, private: bool) -> Result<(), String> {
     let mut text = serde_json::to_vec_pretty(value).map_err(|error| error.to_string())?;
     text.push(b'\n');
     write_atomic(path, &text, private).map_err(|error| format!("{}: {error}", path.display()))
-}
-
-/// Create `dir` and its parents, and make `dir` readable by its owner only.
-pub fn private_dir(dir: &Path) -> io::Result<()> {
-    fs::create_dir_all(dir)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
-    }
-    Ok(())
 }
 
 /// Write `bytes` to a temporary file beside `path` and rename it over `path`, so readers see the old or the new
@@ -323,7 +272,7 @@ mod tests {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            let mode = fs::metadata(state.data_path("credentials.json"))
+            let mode = fs::metadata(state.path("credentials.json"))
                 .unwrap()
                 .permissions()
                 .mode();

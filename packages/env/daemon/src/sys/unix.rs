@@ -521,45 +521,6 @@ pub fn path_identity(_path: &str, metadata: &Metadata, _follow: bool) -> (u64, u
     identity(metadata)
 }
 
-/// Whether process `pid` exists and is this user's (signal 0; another user's process answers `EPERM`).
-pub fn process_alive(pid: u32) -> bool {
-    // SAFETY: signal 0 only checks that the process exists.
-    unsafe { libc::kill(pid as i32, 0) == 0 }
-}
-
-/// The executable process `pid` runs, as the system reports it; `None` when it cannot be read.
-#[cfg(target_os = "macos")]
-pub fn process_executable(pid: u32) -> Option<std::path::PathBuf> {
-    // PROC_PIDPATHINFO_MAXSIZE.
-    let mut buffer = vec![0u8; 4 * 1024];
-    // SAFETY: proc_pidpath writes at most `buffer.len()` bytes into the buffer.
-    let length =
-        unsafe { libc::proc_pidpath(pid as i32, buffer.as_mut_ptr().cast(), buffer.len() as u32) };
-    if length <= 0 {
-        return None;
-    }
-    buffer.truncate(length as usize);
-    Some(OsStr::from_bytes(&buffer).into())
-}
-
-/// The executable process `pid` runs, as the system reports it; `None` when it cannot be read.
-#[cfg(not(target_os = "macos"))]
-pub fn process_executable(pid: u32) -> Option<std::path::PathBuf> {
-    let path = std::fs::read_link(format!("/proc/{pid}/exe")).ok()?;
-    // A binary replaced since the process started reads as `<path> (deleted)`.
-    let bytes = path.as_os_str().as_bytes();
-    let bytes = bytes.strip_suffix(b" (deleted)").unwrap_or(bytes);
-    Some(OsStr::from_bytes(bytes).into())
-}
-
-/// Ask process `pid` to stop (SIGTERM).
-pub fn terminate(pid: u32) {
-    // SAFETY: plain signal delivery.
-    unsafe {
-        libc::kill(pid as i32, libc::SIGTERM);
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
