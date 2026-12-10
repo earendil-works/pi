@@ -80,7 +80,10 @@ acme-tools/                          apps/p4/plugins/      (the root is one repo
 - **Imports:** `@earendil-works/p4/v1`; `/v1/server`, `/v1/worker`, `/v1/web` in their facets; `/v1/testing` in
   `test/`; your own files; other files of your root by relative path (copies); your npm dependencies (bundled). A web
   facet also gets the host packages (React, React DOM, Elanor, Marked, Elanor's Base UI parts), never as dependencies.
-  No facet imports Chord directly or uses `import()`. A path out of the root is a build error.
+  No facet imports Chord directly or uses `import()`, but for one name: a server or worker facet reads a file it ships
+  (a `.wasm`, which only a page's build makes an asset) through `pluginFile(path)` from `@earendil-works/chord/plugins`,
+  bound to its own folder by the facet's loader (`terminals/ghostty-wasm.ts`; awaiting Mario's yes). A path out of the
+  root is a build error.
 - **Another plugin's kind or contract comes through `/v1*` for the built-ins**, and from another repository through
   plain npm: a dependency on that repository pinned to a version (`"@acme/polls": "1.2.0"`, then
   `import { PollsKind } from "@acme/polls/contract"`): the contract is copied into your plugin, and the polls plugin

@@ -35,7 +35,13 @@ import {
 	type Watchable,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
-import type { ExecutionEnv } from "@earendil-works/p4/v1/server";
+import type {
+	AttachTerminalOptions,
+	ExecutionEnv,
+	KeptTerminal,
+	RemoteTerminal,
+	TerminalOptions,
+} from "@earendil-works/p4/v1/server";
 import type { Things } from "../things/contract.server.ts";
 import { callerKeyOf } from "../things/contract.ts";
 import { type MachineId, type MachineStatus, MachineV1 } from "./contract.ts";
@@ -119,6 +125,31 @@ export type MachineHost = {
 	readonly hidden: readonly string[];
 	/** The machine's operating system, as its commands and paths need it: its kind's connector knows it. */
 	readonly platform: MachinePlatform;
+	/**
+	 * The machine's kept terminals, through its pi-env connection (`keptTerminals`); absent where it has none (This
+	 * device on Node without a daemon). A kept terminal's program outlives the connection that started it.
+	 */
+	readonly terminals?: KeptTerminals;
+};
+
+/**
+ * Kept terminals on one machine (pi-env's `openTerminal` with `keep`, `attachTerminal`, `listTerminals`,
+ * `closeTerminal`), bound to its connection: a program runs on in its holder on the machine when the connection ends,
+ * and a later connection lists it and attaches to it. `scope` keeps one Pi's terminals apart from another's on the
+ * same machine.
+ */
+export type KeptTerminals = {
+	/**
+	 * Starts a program in a new terminal, attached; kept with `options.keep` (its scope and tag). Refused
+	 * (`not_supported`) by a daemon that can't keep terminals.
+	 */
+	readonly open: (options: TerminalOptions) => Promise<RemoteTerminal>;
+	/** Attaches to kept terminal `options.id` from output offset `options.from`; refused (`ENOENT`) for one gone. */
+	readonly attach: (options: AttachTerminalOptions) => Promise<RemoteTerminal>;
+	/** The kept terminals of `scope`, oldest first, running or ended (until closed). */
+	readonly list: (scope: string) => Promise<readonly KeptTerminal[]>;
+	/** Kills kept terminal `id` of `scope` and forgets it; refused (`ENOENT`) for one gone. */
+	readonly close: (scope: string, id: string) => Promise<void>;
 };
 
 /** A machine's operating system family: POSIX (macOS, Linux, Android: `/bin/sh`, `/` paths) or Windows. */

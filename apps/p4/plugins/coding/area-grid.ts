@@ -4,7 +4,10 @@
 // group that last took a view other than the transcript (`lastThing`) and the views new to the person (`unseen`).
 // A session's area is bound to one of its conversations (the main one, or a subagent's: target §9 "Subagents"), whose
 // transcript it shows; each has its own, stored per person, device, session and conversation (`useStoredGrid`,
-// `areaGridKey`) and read back by `parseAreaGrid`, a trust boundary. Plain data and pure functions: where a view opens (`openView`, the placement rule), what a drag
+// `areaGridKey`) and read back by `parseAreaGrid`, a trust boundary. A side entry placed `below` (the terminals) opens
+// the first time in a group split under the transcript's, the transcript keeping `TRANSCRIPT_ABOVE_SHARE` of the
+// height; every other view beside it. Where the person moves a view afterwards is kept. Plain data and pure functions:
+// where a view opens (`openView`, the placement rule), what a drag
 // changes (`arranged`), what a close leaves (`closeViews`), what the address's focused view makes of the grid
 // (`withFocused`).
 
@@ -22,6 +25,8 @@ import {
 	panesOf,
 	paneTree,
 	parsePaneTree,
+	type SidePlacement,
+	splitPane,
 } from "@earendil-works/p4/v1/web";
 import { codingPlugin } from "./plugin.ts";
 
@@ -76,20 +81,29 @@ export function paneOfView(view: AreaView): PaneId {
 
 /**
  * `grid` with `view` opened (the placement rule): a view open already stays where it is, active in its group when
- * `focus`; else it goes as a tab into the group that last took a view other than the transcript, else into the first
- * group without the transcript, else (the first time) into a group split off to the transcript's right, the transcript
- * keeping `TRANSCRIPT_SHARE`. A new tab is active when `focus`, or when its group isn't `focusedGroup` (the one the
- * person looks at keeps what it shows); without `focus` the view is unseen until shown. Its piece is `view`'s.
+ * `focus`; else one `placement`d `below` goes into a new group split under the transcript's group (`belowTranscript`),
+ * any other as a tab into the group that last took a view other than the transcript, else into the first group without
+ * the transcript, else (the first time) into a group split off to the transcript's right, the transcript keeping
+ * `TRANSCRIPT_SHARE`. A new tab is active when `focus`, or when its group isn't `focusedGroup` (the one the person looks
+ * at keeps what it shows); without `focus` the view is unseen until shown. Its piece is `view`'s. `placement` left out:
+ * `beside`.
  */
 export function openView(
 	grid: AreaGrid,
 	view: AreaView,
-	options: { readonly focus: boolean; readonly focusedGroup: PaneGroupId | undefined },
+	options: {
+		readonly focus: boolean;
+		readonly focusedGroup: PaneGroupId | undefined;
+		readonly placement?: SidePlacement;
+	},
 ): AreaGrid {
 	const pane = paneOfView(view);
 	const views = { ...grid.views, [pane]: view };
 	if (groupOf(grid.tree, pane) !== undefined)
 		return { ...grid, views, tree: options.focus ? activatePane(grid.tree, pane) : grid.tree };
+	const unseen = options.focus ? grid.unseen : [...grid.unseen, pane];
+	// A view under the transcript is no group's other views join: the last group stays the one beside.
+	if (options.placement === "below") return { ...grid, views, tree: belowTranscript(grid.tree, pane), unseen };
 	const groups = groupsOf(grid.tree);
 	const into =
 		groups.find((group) => group.paneGroup === grid.lastThing) ??
@@ -98,8 +112,41 @@ export function openView(
 		into === undefined
 			? firstSplit(openPane(grid.tree, pane, TRANSCRIPT))
 			: withTab(grid.tree, into.paneGroup, pane, options.focus || into.paneGroup !== options.focusedGroup);
-	const unseen = options.focus ? grid.unseen : [...grid.unseen, pane];
 	return { ...grid, tree, views, lastThing: groupOf(tree, pane)!.paneGroup, unseen };
+}
+
+/** The transcript's share of the height when a view placed `below` splits off under it. */
+export const TRANSCRIPT_ABOVE_SHARE = 0.65;
+
+/**
+ * `tree` with `pane` in a new group under the transcript's, the transcript's group keeping `TRANSCRIPT_ABOVE_SHARE`
+ * of what the two hold. The layout splits only a pane already in the tree (`splitPane`): `pane` is opened first, and
+ * every group's tab in use is put back after, as opening and moving it on changed the tab in use of the group it
+ * passed through.
+ */
+function belowTranscript(tree: PaneNode, pane: PaneId): PaneNode {
+	const transcript = groupOf(tree, TRANSCRIPT)!.paneGroup;
+	const placed = splitPane(openPane(tree, pane, TRANSCRIPT), pane, transcript, "bottom");
+	const restored = groupsOf(tree).reduce(
+		(next, group) => (group.active === null ? next : activatePane(next, group.active)),
+		placed,
+	);
+	return withShare(restored, transcript, groupOf(restored, pane)!.paneGroup, TRANSCRIPT_ABOVE_SHARE);
+}
+
+/** `tree` with the split holding groups `first` and `second` side by side giving `first` `share` of their two shares. */
+function withShare(tree: PaneNode, first: PaneGroupId, second: PaneGroupId, share: number): PaneNode {
+	if (tree.kind === "group") return tree;
+	const at = tree.children.findIndex((child) => child.kind === "group" && child.paneGroup === first);
+	const next = tree.children[at + 1];
+	if (at >= 0 && next?.kind === "group" && next.paneGroup === second) {
+		const sizes = [...tree.sizes];
+		const both = sizes[at]! + sizes[at + 1]!;
+		sizes[at] = both * share;
+		sizes[at + 1] = both * (1 - share);
+		return { ...tree, sizes };
+	}
+	return { ...tree, children: tree.children.map((child) => withShare(child, first, second, share)) };
 }
 
 /** `tree` (the transcript's group split in two by `openPane`) with the transcript keeping its share. */
@@ -150,10 +197,10 @@ export type AreaFocus = { readonly kind: "transcript" } | { readonly kind: "view
 
 /**
  * `grid` with the address's focus in it: the transcript, active in its group, or a view, active in its group, shown (no
- * longer unseen), its piece the address's (a view not open opens by the placement rule). `grid` itself when nothing
- * changes, so the stored grid is written only on a change.
+ * longer unseen), its piece the address's (a view not open opens by the placement rule, at `placement`, left out:
+ * `beside`). `grid` itself when nothing changes, so the stored grid is written only on a change.
  */
-export function withFocused(grid: AreaGrid, focus: AreaFocus): AreaGrid {
+export function withFocused(grid: AreaGrid, focus: AreaFocus, placement?: SidePlacement): AreaGrid {
 	if (focus.kind === "transcript") {
 		const group = groupOf(grid.tree, TRANSCRIPT);
 		if (group?.active === TRANSCRIPT) return grid;
@@ -165,7 +212,7 @@ export function withFocused(grid: AreaGrid, focus: AreaFocus): AreaGrid {
 	const kept = grid.views[pane];
 	if (group?.active === pane && kept !== undefined && sameView(kept, focused) && !grid.unseen.includes(pane))
 		return grid;
-	const opened = openView(grid, focused, { focus: true, focusedGroup: undefined });
+	const opened = openView(grid, focused, { focus: true, focusedGroup: undefined, placement });
 	return { ...opened, unseen: opened.unseen.filter((each) => each !== pane) };
 }
 

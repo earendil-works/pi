@@ -8,8 +8,8 @@
 // `abortWhenLost`, the owner check `OwnerAccess` and `admitOwner`), the environments plugin's machine rule
 // (`machineTick`, `machineAvailable`, `machineDenial`, `checkMachine`), its machine kinds' connectors (`MachineHosts`)
 // and the keeper of their connections (`MachineConnections`, `reachMachine`, `machineGone`, `reconnectMachine`,
-// `machineStatus`) with a machine's home folder (`machineHome`), and the sessions plugin's `SessionStart`; later items
-// add theirs.
+// `machineStatus`) with a machine's home folder (`machineHome`) and its kept terminals (`keptTerminals`), and the
+// sessions plugin's `SessionStart`; later items add theirs.
 
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import {
@@ -85,21 +85,31 @@ export { findEnvKeys } from "@earendil-works/pi-ai/compat";
 export { type ExecutionEnv, FileError, type Result } from "@earendil-works/pi-durable/env";
 export { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 // pi-env's client, for machine kinds' connections (This device through its daemon, remote machines: an SSH host's
-// connection and its host-key trust, a Radius machine's relayed channel as a `Transport`) and programs started there
-// with plain pipes (`openProcess`); the daemons it starts are found by `piEnvDaemons` (exported below).
+// connection and its host-key trust, a Radius machine's relayed channel as a `Transport`), programs started there
+// with plain pipes (`openProcess`) and their kept terminals (`keptTerminals`, below); the daemons it starts are found by
+// `piEnvDaemons` (exported below).
 export {
+	type AttachTerminalOptions,
 	acceptHostKey,
+	attachTerminal,
 	Connection,
+	closeTerminal,
 	forgetHostKey,
+	type KeptTerminal,
 	LocalExecutionEnv,
+	listTerminals,
 	openProcess,
+	openTerminal,
 	RemoteExecutionEnv,
 	type RemotePlatform,
+	type RemoteTerminal,
 	type SshConnectOptions,
 	type SshTarget,
 	scanHostKey,
 	sshArguments,
 	sshConnection,
+	type TerminalForeground,
+	type TerminalOptions,
 	type Transport,
 	type TransportEvents,
 } from "@earendil-works/pi-env";
@@ -146,6 +156,7 @@ export { WebSocket } from "ws";
 // `machineStatus`).
 export {
 	checkMachine,
+	type KeptTerminals,
 	type MachineAnswer,
 	type MachineConnection,
 	MachineConnections,
@@ -165,6 +176,8 @@ export {
 	reachMachine,
 	reconnectMachine,
 } from "../../../plugins/environments/contract.server.ts";
+// A machine's kept terminals over its pi-env connection, for machine kinds' connectors (`MachineHost.terminals`).
+export { keptTerminals } from "../../../plugins/environments/kept-terminals.ts";
 // The declarations of personal preferences (target §16).
 // The mcp plugin's sign-in sources: a sign-in Pi already has, which an MCP server of its plugin's reaches its fixed
 // address with (the Radius plugin's, for Radius's MCP server).

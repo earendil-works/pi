@@ -31,6 +31,7 @@ import { createPluginRuntime, type PluginRuntime, type PluginScript } from "@ear
 import {
 	BACKGROUND_CONTEXT,
 	conversationKey,
+	type Location,
 	type ProviderId,
 	type RegistryValue,
 	Session,
@@ -84,11 +85,16 @@ export type TestHarnessOptions = {
 	 */
 	readonly plugins: readonly string[];
 	/**
-	 * Where the worker's settings come from: the fixture (the default: the faux model, no location, no conversation's
-	 * own choices), or the session's agent thing (`"agent thing"`: its main conversation and each conversation's own
+	 * Where the worker's settings come from: the fixture (the default: the faux model, `location` or none, no
+	 * conversation's own choices), or the session's agent thing (`"agent thing"`: its main conversation and each conversation's own
 	 * choices, as the sessions plugin follows them; its model set to the faux model at the setup).
 	 */
 	readonly settings?: "fixture" | "agent thing";
+	/**
+	 * Where the session works (its start location, and the fixture's settings' `location`): its conversations' location,
+	 * the environment of `env` parts. None by default: the agent works nowhere.
+	 */
+	readonly location?: Location;
 };
 
 /** One tool result as the model got it: the tool's name, whether it is an error, its text. */
@@ -172,7 +178,8 @@ export async function testHarness(
 	const first = await shippedScripts(runtime.value, dirs, provided, context);
 	if (!first.provided) throw new Error("testHarness: the test server has no TEST_MODEL_PROVIDER among its plugins");
 	const by = await owner(server, context);
-	const place = await agentPlace(server, by, context);
+	const location = options.location ?? null;
+	const place = await agentPlace(server, by, location, context);
 	const provider = await testModelProvider(server, { workspace: place.workspace, by }, context);
 	const model = recordingModel(provider);
 	const settings: SessionSettings = {
@@ -180,7 +187,7 @@ export async function testHarness(
 		ended: false,
 		main: conversationKey(ROOT_CONVERSATION_ID),
 		model: { provider, model: FAUX_MODELS[0]!.id, thinking: "off" },
-		location: null,
+		location,
 		conversations: new Map(),
 	};
 	const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-test-harness-")));
@@ -275,12 +282,14 @@ async function abandon(worker: Worker | undefined, dir: string, error: unknown, 
 }
 
 /**
- * Makes the agent's place on `server`: a session right below Pi, made by `by` (the machine's owner) with no model and
- * no start location of its own (the fixture's settings choose the faux model); its workspace and its id.
+ * Makes the agent's place on `server`: a session right below Pi, made by `by` (the machine's owner) with no model of
+ * its own (the fixture's settings choose the faux model) and `location` as its start location; its workspace and its
+ * id.
  */
 function agentPlace(
 	server: Pick<TestServer, "host">,
 	by: PagePerson,
+	location: Location | null,
 	context: Context,
 ): Promise<{ readonly workspace: WorkspaceId; readonly session: SessionId }> {
 	return server.host.root(async (ctx) => {
@@ -290,7 +299,7 @@ function agentPlace(
 		const { workspace } = await makeWorkspace(
 			things,
 			SessionWorkspace,
-			{ workspace: pi, name: "Agent", input: { model: null, location: null }, by: author },
+			{ workspace: pi, name: "Agent", input: { model: null, location }, by: author },
 			ctx,
 		);
 		const session = sessionOf(workspace);

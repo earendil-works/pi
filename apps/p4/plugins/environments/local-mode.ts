@@ -1,11 +1,12 @@
 // How This device runs, on the server and on a session's worker alike (target §7): on Node by default, for speed, with
 // `listFiles` through pi-env's daemon where one is found (`LocalExecutionEnv`), without it where none is; with
 // `P4_LOCAL_PI_ENV=1`, wholly through the daemon (`RemoteExecutionEnv`), so every test can run the path remote machines
-// take, on any machine, without SSH. Decided once per facet load, in its setup: the flag without a daemon throws there,
-// so the plugin fails to load and the server refuses to start rather than quietly falling back to Node. Both facets make
-// This device's environments here (`thisDeviceEnvs`), from the classes their own API gives: this module is imported by
-// both, so it imports neither API's values, only types (which load nothing). Programs with plain pipes start through
-// the daemon's `process` operation where the mode has a daemon connection, else on Node (`node-process.ts`).
+// take, on any machine, without SSH. Kept terminals need the daemon: in its two modes they go through its connection.
+// Decided once per facet load, in its setup: the flag without a daemon throws there, so the plugin fails to load and the
+// server refuses to start rather than quietly falling back to Node. Both facets make This device's environments here
+// (`thisDeviceEnvs`), from the classes their own API gives: this module is imported by both, so it imports neither
+// API's values, only types (which load nothing). Programs with plain pipes start through the daemon's `process`
+// operation where the mode has a daemon connection, else on Node (`node-process.ts`).
 
 import type {
 	Connection,
@@ -52,6 +53,8 @@ export type ThisDeviceEnvs = {
 	 * Ends the daemon connection, where there is one, and the programs started: an environment of it fails from then on.
 	 */
 	close(): void;
+	/** The daemon connection, where the mode has one: what This device's kept terminals go through. */
+	readonly connection: Connection | undefined;
 };
 
 /** Why the flag without a daemon refuses the start, and how to get one. */
@@ -91,6 +94,7 @@ export function thisDeviceEnvs(mode: LocalMode, classes: EnvClasses): ThisDevice
 				process: (cwd, options) => programs.start(cwd, options),
 				ready: async () => {},
 				close: () => programs.close(),
+				connection: undefined,
 			};
 		}
 		case "listing": {
@@ -100,6 +104,7 @@ export function thisDeviceEnvs(mode: LocalMode, classes: EnvClasses): ThisDevice
 				process: (cwd, options) => classes.openProcess(connection, { ...options, cwd }),
 				ready: async () => {},
 				close: () => connection.close(),
+				connection,
 			};
 		}
 		case "pi-env": {
@@ -109,6 +114,7 @@ export function thisDeviceEnvs(mode: LocalMode, classes: EnvClasses): ThisDevice
 				process: (cwd, options) => classes.openProcess(connection, { ...options, cwd }),
 				ready: async (signal) => void (await connection.info(signal)),
 				close: () => connection.close(),
+				connection,
 			};
 		}
 	}

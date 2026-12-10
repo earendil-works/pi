@@ -420,8 +420,8 @@ export type SidePartToken<V> = { readonly part: string; readonly "~value"?: (val
  * One part a plugin adds to a session view, by its preferred placement: an item in its header, or an entry of its side
  * area (`title` and `Icon` name it on its toggle and tab). `part` is a name the plugin makes, unique across plugins: a
  * side entry's is its token's, which the address carries. A side entry is made by `sidePart`: its `component` parses
- * the piece with the entry's own shape and hands the entry the route, and `pieceOf` formats a value of the token's type
- * into a piece, so a host passes segments and never a value.
+ * the piece with the entry's own shape and hands the entry the route, `pieceOf` formats a value of the token's type
+ * into a piece, so a host passes segments and never a value, and `placement` says where it opens the first time.
  */
 export type SessionPart =
 	| { readonly slot: "header"; readonly part: string; readonly component: ComponentType<SessionPartProps> }
@@ -433,14 +433,26 @@ export type SessionPart =
 			readonly component: ComponentType<SideHostProps>;
 			/** The piece of `value`, a value of the entry's token's type (`useSessionSide().open` passes one). */
 			readonly pieceOf: (value: unknown) => readonly string[];
+			/** Where the entry opens the first time (see `SidePlacement`). */
+			readonly placement: SidePlacement;
 	  };
 
-/** A side entry as a plugin gives it: its token, its name and icon, and its component over the token's value. */
+/**
+ * Where a side entry opens when it isn't open yet: `beside` the transcript (with the views opened before it), or
+ * `below` it (a split under the transcript, a terminal's place). Where the person moves it afterwards is kept.
+ */
+export type SidePlacement = "beside" | "below";
+
+/**
+ * A side entry as a plugin gives it: its token, its name and icon, its component over the token's value, and where
+ * it opens (left out: `beside`).
+ */
 type SideEntry<V> = {
 	readonly token: SidePartToken<V>;
 	readonly title: MessageData;
 	readonly Icon: ComponentType;
 	readonly component: ComponentType<SidePartProps<V>>;
+	readonly placement?: SidePlacement;
 };
 
 /**
@@ -462,6 +474,7 @@ export function sidePart<V>(entry: SideEntry<V> & { readonly route?: RouteShape<
 		component: Hosted,
 		// A value `open` passes is typed by this entry's own token: the same `V` as `shape`'s.
 		pieceOf: (value) => (shape === undefined ? [] : shape.format(value as V)),
+		placement: entry.placement ?? "beside",
 	};
 }
 

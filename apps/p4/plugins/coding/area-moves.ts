@@ -25,6 +25,7 @@ import {
 	type SessionSide,
 	type SideOpenOptions,
 	type SidePartToken,
+	type SidePlacement,
 	type StoredGrid,
 	useNarrowViewport,
 	type ViewRoute,
@@ -96,7 +97,7 @@ export function useAreaMoves(
 	const part = asked.kind === "view" && asked.view.kind === "part" ? asked.view.part : undefined;
 	const missing = part !== undefined && !entries.some((entry) => entry.part === part);
 	const focus: AreaFocus = missing ? TRANSCRIPT_FOCUS : asked;
-	const grid = withFocused(stored, focus);
+	const grid = withFocused(stored, focus, placementOf(entries, focus));
 	const focused = focus.kind === "transcript" ? TRANSCRIPT : paneOfView(focus.view);
 	useEffect(() => {
 		if (missing) route.replace(transcriptRoute(conversation));
@@ -220,7 +221,7 @@ function openIn(latest: { current: Latest }, asked: Asked, options: SideOpenOpti
 		return;
 	}
 	const focusedGroup = groupOf(grid.tree, focused)?.paneGroup;
-	const next = openView(grid, view, { focus: false, focusedGroup });
+	const next = openView(grid, view, { focus: false, focusedGroup, placement: entry?.placement });
 	latest.current.grid = next;
 	latest.current.setStored(next);
 }
@@ -248,6 +249,13 @@ function focusOfRoute(route: ViewRoute<CodingRoute>): AreaFocus {
 	if (value.kind === "side") return { kind: "view", view: { kind: "part", part: value.part, piece: inner } };
 	if (value.kind === "thing") return { kind: "view", view: { kind: "thing", thing: value.thing, piece: inner } };
 	return TRANSCRIPT_FOCUS;
+}
+
+/** Where `focus` opens the first time: its side entry's placement (none: the transcript, a thing, an unknown entry). */
+function placementOf(entries: readonly SidePart[], focus: AreaFocus): SidePlacement | undefined {
+	if (focus.kind === "transcript" || focus.view.kind !== "part") return undefined;
+	const { part } = focus.view;
+	return entries.find((entry) => entry.part === part)?.placement;
 }
 
 /** The app's route focusing the transcript of `conversation`'s area (`null`: the main one's). */

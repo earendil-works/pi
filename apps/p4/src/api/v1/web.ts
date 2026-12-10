@@ -145,6 +145,13 @@ export type {
 	RowMenu,
 } from "../../../plugins/coding/rail-model.ts";
 export { useMachines } from "../../../plugins/environments/contract.web.ts";
+// What other plugins add to every machine's Settings part, and what a machine kind's Settings part ends with.
+export {
+	MachineSettingsExtras,
+	type MachineSettingsPart,
+	type MachineSettingsPartProps,
+	MachineSettingsParts,
+} from "../../../plugins/environments/machine-settings-parts.ts";
 // The files plugin's link to a path, opening in the Files pane (tool cards), and its pickers and Browse (ERNDL-1438);
 // the Files pane's side entry token, which `useSessionSide().open` opens at a spot (a subagent's folder).
 export {
@@ -456,6 +463,7 @@ export {
 	type SideOpenOptions,
 	type SidePartProps,
 	type SidePartToken,
+	type SidePlacement,
 	sidePart,
 	type TextItem,
 	type TextSourceProps,

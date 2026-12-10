@@ -144,7 +144,9 @@ web surface, which tells no one when, so that first apply waits a full deadline 
 - **Pinned:** `test/entry-points.test.ts` pins every runtime name, `test/bases.test.ts` each base's files,
   `test/api.test.ts` the module graphs (`/v1` holds no Node module; no worker reaches `/v1/server`).
 - **Not exported:** `withoutAbortSignal` (work that outlives its caller runs under its object's own context, as
-  `self.onLive`'s) and `pluginFile`; no `terminal` facet kind.
+  `self.onLive`'s) and `pluginFile`, which Chord binds to each plugin's folder through the facet's loader, so no `/v1`
+  module can pass it on: a facet imports it from `@earendil-works/chord/plugins` itself, the one Chord import a facet
+  has (plugins.md §1; awaiting Mario's yes); no `terminal` facet kind.
 
 ## The test harness
 
@@ -298,8 +300,6 @@ Under `apps/p4/`:
 ## Planned
 
 - `reportError` records on telemetry with [ERNDL-715 Telemetry](https://linear.app/earendil/issue/ERNDL-715).
-- A `terminal` facet kind and the machine's terminal host: [ERNDL-1263 Terminals](https://linear.app/earendil/issue/ERNDL-1263)
-  (planned; target-api §19).
 - Windows, where the sockets would be named pipes any local user reaches: [ERNDL-1059 Platform hardening of the command
   channel: Windows named pipes, the takeover guard](https://linear.app/earendil/issue/ERNDL-1059).
 

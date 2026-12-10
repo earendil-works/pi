@@ -8,9 +8,10 @@
 // conversation on the same store and the tools work in the next run; a submission under way across a restart settles in
 // the next worker; `ask` sends its own input beside a test's own submit; a reload ships an edit of the plugin's worker
 // facet to the running worker; close is once and terminal, joins a restart under way and closes its worker; restarts
-// asked together start one next worker; a failed restart releases what it acquired; a setup cancelled midway closes its
-// store and removes its directory; a worker facet that throws at load, a server without the test model provider and a
-// plugin the server doesn't load are refused, leaving nothing.
+// asked together start one next worker; a failed restart releases what it acquired; given a location, the conversation
+// works there and an environment opens in its folder; a setup cancelled midway closes its store and removes its
+// directory; a worker facet that throws at load, a server without the test model provider and a plugin the server
+// doesn't load are refused, leaving nothing.
 
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -21,16 +22,19 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
+	conversationKey,
 	type PersonId,
 	SessionWorkspace,
+	ThisDevice,
 	until,
 	Workspace,
 	type WorkspaceId,
 	withCancel,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { makeThing, makeWorkspace, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
+import { makeThing, makeWorkspace, OneThing, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
 import {
+	ids,
 	owner as machineOwner,
 	type PagePerson,
 	TEST_MODEL_PROVIDER,
@@ -39,13 +43,21 @@ import {
 	testHarness,
 	testServer,
 } from "@earendil-works/p4/v1/testing";
-import { fauxAssistantMessage, fauxText, fauxToolCall, Harness, WorkerRuntime } from "@earendil-works/p4/v1/worker";
+import {
+	fauxAssistantMessage,
+	fauxText,
+	fauxToolCall,
+	Harness,
+	ROOT_CONVERSATION_ID,
+	WorkerRuntime,
+} from "@earendil-works/p4/v1/worker";
 import { type CounterId, CounterKind } from "./plugins/harness-probe/contract.ts";
 import { Place } from "./plugins/places/contract.ts";
 import { within } from "./until.ts";
 
 const PROBE = fileURLToPath(new URL("./plugins/harness-probe/", import.meta.url));
 const HOOK_PROBE = fileURLToPath(new URL("./plugins/harness-hook-probe/", import.meta.url));
+const ENVIRONMENTS = fileURLToPath(new URL("../plugins/environments/", import.meta.url));
 
 /** Linux names a process's open files in `/proc/self/fd`; elsewhere the cases reading them are skipped. */
 const FDS = { skip: process.platform !== "linux" && "reads /proc/self/fd" };
@@ -442,6 +454,28 @@ describe("a repository of several plugins", () => {
 		} finally {
 			await t?.close(context);
 			await rm(repo, { recursive: true, force: true });
+		}
+	});
+});
+
+describe("a location", () => {
+	it("works where its location says: the conversation there, and an environment in its folder", async () => {
+		const t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
+		let h: TestHarness | undefined;
+		try {
+			const one = await t.host.get(OneThing, { kind: ThisDevice.name }, context);
+			// `OneThing` answers any kind's id: this one is This device's.
+			const machine = ids.thing(
+				await until(one.thing, (id) => id !== "", within("This device", context)),
+				ThisDevice,
+			);
+			const location = { machine, folder: ids.folder(t.home) };
+			h = await testHarness(t, { plugins: [ENVIRONMENTS], location }, context);
+			const harness = await h.harness(context);
+			assert.deepEqual(await harness.location(conversationKey(ROOT_CONVERSATION_ID), context), location);
+			assert.equal((await harness.env(location, context))?.cwd, t.home, "an environment in the location's folder");
+		} finally {
+			await closeBoth(h, t);
 		}
 	});
 });

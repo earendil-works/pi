@@ -4,7 +4,9 @@
 // that exits before its `hello` makes This device `unavailable` for a person holding it, and a working one at the next
 // reach makes it `ready` again; with no daemon (`P4_PI_ENV_DAEMONS` on an empty directory: the only place then), Node
 // without `listFiles`, and under the flag the server doesn't start (the environments plugin's setup throws). The daemon
-// is this checkout's (`npm run build:daemon` in packages/env) or `P4_PI_ENV_DAEMONS`'s.
+// is this checkout's (`npm run build:daemon` in packages/env) or `P4_PI_ENV_DAEMONS`'s. Its kept terminals go through
+// the daemon in both modes that have one, and none on Node without one; a kept terminal's program outlives the
+// keeper's connection: the next connection lists it and attaches to it.
 
 import assert from "node:assert/strict";
 import { chmod, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -23,10 +25,11 @@ import {
 	piEnvDaemons,
 	RemoteExecutionEnv,
 	reachMachine,
+	reconnectMachine,
 	Things,
 } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { within } from "../../../test/until.ts";
+import { eventually, within } from "../../../test/until.ts";
 import { type KindServer, kindServer } from "../../things/test/kind-server.ts";
 import environmentsServer from "../server.ts";
 
@@ -108,7 +111,8 @@ describe("This device's host", () => {
 	it("is Node without a daemon (P4_PI_ENV_DAEMONS on a directory without one): no listFiles", async () => {
 		process.env.P4_PI_ENV_DAEMONS = dir;
 		delete process.env.P4_LOCAL_PI_ENV;
-		const { env } = await reach(await start());
+		const { env, terminals } = await reach(await start());
+		assert.equal(terminals, undefined, "no kept terminals without a daemon");
 		assert.equal(env.listFiles, undefined, "no listFiles without a daemon");
 		assert.ok(env instanceof NodeExecutionEnv && !(env instanceof LocalExecutionEnv), "Node, no daemon");
 		assert.equal(await parentOf(env), process.pid);
@@ -117,7 +121,8 @@ describe("This device's host", () => {
 	it("is Node with the daemon's listFiles without the flag: commands run in the server's own process tree", async () => {
 		daemon();
 		delete process.env.P4_LOCAL_PI_ENV;
-		const { env } = await reach(await start());
+		const { env, terminals } = await reach(await start());
+		assert.ok(terminals !== undefined, "kept terminals through the daemon");
 		assert.ok(env instanceof LocalExecutionEnv, "Node with the daemon's listing on the server");
 		assert.equal(await parentOf(env), process.pid, "a command runs under the server");
 		const listed = await env.listFiles!(await tree(), {}, context);
@@ -131,13 +136,56 @@ describe("This device's host", () => {
 	it("is wholly the daemon under P4_LOCAL_PI_ENV=1: files and commands go through it", async () => {
 		daemon();
 		process.env.P4_LOCAL_PI_ENV = "1";
-		const { env } = await reach(await start());
+		const { env, terminals } = await reach(await start());
+		assert.ok(terminals !== undefined, "kept terminals through the daemon");
 		assert.ok(env instanceof RemoteExecutionEnv, "the remote path");
 		assert.notEqual(await parentOf(env), process.pid, "a command runs under the daemon");
 		const root = await tree();
 		const read = await env.readTextFile(join(root, "src", "a.ts"), context);
 		assert.ok(read.ok && read.value === "a");
 		assert.ok((await env.listFiles!(root, {}, context)).ok);
+	});
+});
+
+describe("This device's kept terminals", () => {
+	it("keep a program across the keeper's connection: the next one lists it and attaches to it", async () => {
+		daemon();
+		const server = await start();
+		const scope = `test:${server.pi}`;
+		const { terminals } = await reach(server);
+		assert.ok(terminals !== undefined);
+		const opened = await terminals.open({
+			cwd: dir,
+			argv: ["/bin/sh"],
+			cols: 80,
+			rows: 24,
+			keep: { scope, tag: { case: 1 } },
+			onData: () => {},
+		});
+		const id = opened.kept as string;
+		try {
+			opened.write("MARK=kept-$((20+1)); echo $MARK\r");
+			await server.host.root(async (ctx) => reconnectMachine(await thisDevice(server), ctx), context);
+			const again = await reach(server);
+			assert.notEqual(again.terminals, terminals, "a new connection");
+			const [listed] = await again.terminals!.list(scope);
+			assert.deepEqual([listed?.id, listed?.tag, listed?.exitCode], [id, { case: 1 }, null]);
+			let output = "";
+			const attached = await again.terminals!.attach({
+				scope,
+				id,
+				onData: (bytes) => {
+					output += new TextDecoder().decode(bytes);
+				},
+			});
+			attached.write("echo still-$MARK\r");
+			await eventually(
+				() => output,
+				(text) => text.includes("still-kept-21"),
+			);
+		} finally {
+			await (await reach(server)).terminals!.close(scope, id);
+		}
 	});
 });
 

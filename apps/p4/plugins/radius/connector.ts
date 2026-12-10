@@ -4,11 +4,12 @@
 // every channel opens in one place, where its outcome becomes the machine's last problem and a sign-out closes it. The
 // connect waits for the agent's `hello`, so a machine that can't be reached now (signed out, offline, removed at
 // Radius) makes it unavailable (`machineStatus`). The host is the whole machine from `/`, its platform the system
-// pi-env reports. The keeper closes what a connect opened.
+// pi-env reports, its kept terminals through the same connection. The keeper closes what a connect opened.
 
 import { BACKGROUND_CONTEXT, type Context, type FolderPath, type Reference } from "@earendil-works/p4/v1";
 import {
 	Connection,
+	keptTerminals,
 	type MachineConnection,
 	type MachineConnector,
 	RemoteExecutionEnv,
@@ -53,7 +54,13 @@ async function connectMachine(
 	}
 	const env = new RemoteExecutionEnv({ connection, id: filesOf(machine), cwd: ROOT });
 	return {
-		host: { env, hidden: [], platform: os === "windows" ? "windows" : "posix", home },
+		host: {
+			env,
+			hidden: [],
+			platform: os === "windows" ? "windows" : "posix",
+			home,
+			terminals: keptTerminals(connection),
+		},
 		close: () => connection.close(),
 	};
 }

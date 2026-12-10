@@ -1,6 +1,7 @@
 // A session's area as the coding app keeps it (`area-grid.ts`): the placement rule (the first view split off to the
-// transcript's right at 60/40, later ones as tabs in the group that last took a view, else beside the transcript; a view
-// open already stays; without the focus a new tab is active only in a group not focused, and unseen), what a drag
+// transcript's right at 60/40, later ones as tabs in the group that last took a view, else beside the transcript; a side
+// entry placed below in a group split under the transcript's at 65/35, never a tab of the last group, every group's tab
+// in use kept, and staying where the person moves it; a view open already stays; without the focus a new tab is active only in a group not focused, and unseen), what a drag
 // changes (a view moved into another group makes it the last; the transcript moving doesn't), what a close leaves (the
 // transcript whole once the last view goes, the focus to the neighbour), the address's focused view (opened, active,
 // seen; the same area when nothing changes), each conversation's area under its own key (the main one's the key
@@ -22,6 +23,7 @@ import {
 	paneOfView,
 	parseAreaGrid,
 	TRANSCRIPT,
+	TRANSCRIPT_ABOVE_SHARE,
 	withFocused,
 } from "../area-grid.ts";
 
@@ -44,6 +46,14 @@ function view(area: AreaView): AreaFocus {
 
 /** The address focusing the transcript. */
 const MAIN: AreaFocus = { kind: "transcript" };
+
+/** A side entry's view at its start. */
+function part(name: string): AreaView {
+	return { kind: "part", part: name, piece: [] };
+}
+
+/** Opening a side entry placed below the transcript, with the focus. */
+const BELOW = { ...FOCUSED, placement: "below" } as const;
 
 describe("the placement rule", () => {
 	it("splits the first view off to the transcript's right, the transcript keeping 60 %", () => {
@@ -116,6 +126,44 @@ describe("the placement rule", () => {
 			"the shown tab stays",
 		);
 		assert.deepEqual(looked.unseen, [paneOfView(thing("notes"))]);
+	});
+});
+
+describe("a side entry placed below the transcript", () => {
+	it("opens in a group split under the transcript's, the transcript keeping 65 % of the height", () => {
+		const grid = openView(FRESH_AREA, part("terms"), BELOW);
+		assert.equal(grid.tree.kind, "split");
+		if (grid.tree.kind !== "split") return;
+		assert.equal(grid.tree.direction, "column");
+		assert.deepEqual(grid.tree.sizes, [TRANSCRIPT_ABOVE_SHARE, 1 - TRANSCRIPT_ABOVE_SHARE]);
+		assert.deepEqual(
+			groupsOf(grid.tree).map((group) => group.tabs),
+			[[TRANSCRIPT], [paneOfView(part("terms"))]],
+		);
+		assert.equal(grid.lastThing, null, "no group the next view beside joins");
+	});
+
+	it("goes under the transcript, never as a tab of the last group, and keeps every group's tab in use", () => {
+		const two = openView(openView(FRESH_AREA, thing("plan"), FOCUSED), thing("notes"), FOCUSED);
+		const side = groupOfView(two, thing("notes"))!;
+		const shown = openView(two, thing("plan"), FOCUSED);
+		const grid = openView(shown, part("terms"), BELOW);
+		assert.notEqual(groupOfView(grid, part("terms")), side);
+		assert.deepEqual(groupOf(grid.tree, paneOfView(part("terms")))?.tabs, [paneOfView(part("terms"))]);
+		assert.equal(groupOf(grid.tree, paneOfView(thing("plan")))?.active, paneOfView(thing("plan")), "its tab kept");
+		assert.equal(grid.lastThing, shown.lastThing);
+		if (grid.tree.kind !== "split") return assert.fail("a split");
+		assert.equal(grid.tree.direction, "row", "the transcript and the entry below it, beside the side group");
+		const column = grid.tree.children[0]!;
+		assert.equal(column.kind === "split" && column.direction, "column");
+	});
+
+	it("stays where the person moved it", () => {
+		const grid = openView(openView(FRESH_AREA, thing("plan"), FOCUSED), part("terms"), BELOW);
+		const terms = paneOfView(part("terms"));
+		const moved = arranged(grid, splitPane(grid.tree, terms, groupOfView(grid, thing("plan"))!, "right"));
+		const again = withFocused(moved, view(part("terms")), "below");
+		assert.equal(groupOf(again.tree, terms)?.paneGroup, groupOf(moved.tree, terms)?.paneGroup);
 	});
 });
 

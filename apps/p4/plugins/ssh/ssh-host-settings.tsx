@@ -5,11 +5,13 @@
 // saved", this machine's setup), and Replace: a new sign-in, staged, saved through `setSignIn`. Host key: the trusted
 // keys' fingerprints, and Check again. Of tests that overlap, only the one started last shows. Read only (shown from
 // above): the status line, the address, the sign-in and the host key as words, nothing to press. A person below Editor
-// (Use only) sees nothing here: all of it is Edit's. One column, desktop and phone alike.
+// (Use only) sees none of it: all of it is Edit's. Then, for everyone, what other plugins add to every machine's
+// Settings (`MachineSettingsExtras`). One column, desktop and phone alike.
 
 import { Button, Heading, Stack, Text } from "@earendil-works/elanor-react";
 import { type WithTicks, withTicks } from "@earendil-works/p4/v1";
 import {
+	MachineSettingsExtras,
 	type ThingSettingsProps,
 	useAction,
 	useHeld,
@@ -34,19 +36,26 @@ export function SshHostSettings({ workspace, thing, ref, readOnly }: ThingSettin
 	const address = useWatch(edit?.address);
 	const signIn = useWatch(edit?.signIn);
 	const hostKey = useWatch(edit?.hostKey);
-	if (edit === undefined || address === undefined || signIn === undefined || hostKey === undefined) return null;
-	if (readOnly) return <ReadHost address={address} edit={edit} hostKey={hostKey} signIn={signIn} />;
-	// Keyed by the thing: a host that shows another thing in the same place gets new forms, never this one's drafts.
+	const editable = edit !== undefined && address !== undefined && signIn !== undefined && hostKey !== undefined;
 	return (
-		<HostSettings
-			address={address}
-			edit={edit}
-			hostKey={hostKey}
-			key={thing}
-			signIn={signIn}
-			thing={thing}
-			workspace={workspace}
-		/>
+		<>
+			{!editable ? null : readOnly ? (
+				<ReadHost address={address} edit={edit} hostKey={hostKey} signIn={signIn} />
+			) : (
+				// Keyed by the thing: a host that shows another thing in the same place gets new forms, never this one's
+				// drafts.
+				<HostSettings
+					address={address}
+					edit={edit}
+					hostKey={hostKey}
+					key={thing}
+					signIn={signIn}
+					thing={thing}
+					workspace={workspace}
+				/>
+			)}
+			<MachineSettingsExtras machine={thing} readOnly={readOnly} workspace={workspace} />
+		</>
 	);
 }
 
