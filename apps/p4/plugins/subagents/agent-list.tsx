@@ -42,10 +42,13 @@ export const WORKING: RowStatus = { attention: "working", summary: null, marks: 
 export function AgentList({
 	session,
 	agents,
+	archivedOpen: openAtFirst,
 	onOpen,
 }: {
 	readonly session: SessionId;
 	readonly agents: Agents;
+	/** Whether the Archived fold starts open (every subagent archived). */
+	readonly archivedOpen: boolean;
 	readonly onOpen: (conversation: ConversationKey) => void;
 }) {
 	const { t } = useMessages(messages);
@@ -57,7 +60,7 @@ export function AgentList({
 			? undefined
 			: (conversation: ConversationKey) =>
 					action.run((ctx) => archive.archiveAgent({ conversation, archived: true }, ctx));
-	const [archivedOpen, setArchivedOpen] = useState(false);
+	const [archivedOpen, setArchivedOpen] = useState(openAtFirst);
 	return (
 		<div className={styles.list}>
 			<ul className={styles.rows}>

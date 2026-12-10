@@ -1,6 +1,7 @@
 // The subagents' bar (`SubagentsBar`, target §9 "Subagents"; ERNDL-1428): above the main conversation's composer while
-// the session has subagents not archived, one line: the running ones by name ("Running: reviewer, tests"; on a phone
-// their count) and how many there are. A press opens their list (`agent-list.tsx`) in the one picker frame
+// the session has subagents, one line: the running ones by name ("Running: reviewer, tests"; on a phone their count)
+// and how many there are not archived; once every one is archived, a quiet "2 archived" whose list opens with its
+// Archived fold open. A press opens their list (`agent-list.tsx`) in the one picker frame
 // (`PickerShell`: a popover on a desktop, a sheet on a phone that Back closes first); a row opens its transcript in
 // place of the main one (the host's `useOpenConversation`). All of it is A's, read on the server: the bar never wakes
 // the session's worker.
@@ -25,7 +26,12 @@ export function SubagentsBarView({ session }: { readonly session: SessionId }) {
 	const agents = useAgents(session);
 	const open = useOpenConversation();
 	const narrow = useNarrowViewport();
-	if (agents === undefined || agents.subagents.length === 0) return null;
+	if (agents === undefined) return null;
+	// Every subagent is named on A, archived ones too: once all are archived the bar says how many, and opens the
+	// list with its Archived fold open.
+	const archived = agents.named.size - agents.subagents.length;
+	const onlyArchived = agents.subagents.length === 0;
+	if (onlyArchived && archived === 0) return null;
 	const running = agents.subagents.filter(({ row }) => row.run.kind === "busy").map(({ name }) => name);
 	return (
 		<PickerShell
@@ -42,9 +48,15 @@ export function SubagentsBarView({ session }: { readonly session: SessionId }) {
 							</span>
 						</span>
 					)}
-					<span className={styles.count} data-subagents-count={agents.subagents.length}>
-						{t("subagents", agents.subagents.length)}
-					</span>
+					{onlyArchived ? (
+						<span className={styles.count} data-subagents-archived-count={archived}>
+							{t("archivedCount", archived)}
+						</span>
+					) : (
+						<span className={styles.count} data-subagents-count={agents.subagents.length}>
+							{t("subagents", agents.subagents.length)}
+						</span>
+					)}
 					<ChevronRightIcon className={styles.opens} />
 				</button>
 			}
@@ -52,6 +64,7 @@ export function SubagentsBarView({ session }: { readonly session: SessionId }) {
 			{(close) => (
 				<AgentList
 					agents={agents}
+					archivedOpen={onlyArchived}
 					onOpen={(conversation) => {
 						close();
 						open?.(conversation);

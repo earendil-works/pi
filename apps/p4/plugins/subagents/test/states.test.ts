@@ -1,5 +1,5 @@
-// What a subagent's row and header say in its states (target §9 "Subagents"; ERNDL-1428): an archived one leaves the
-// bar, and its composer says a send restores it (at both widths); its Files stays, its folder known; one its worker
+// What a subagent's row and header say in its states (target §9 "Subagents"; ERNDL-1428): with every subagent
+// archived the bar stays as "1 archived", its list opening with the Archived fold open, and its composer says a send restores it (at both widths); its Files stays, its folder known; one its worker
 // never reported says starting, with no time; the main agent's instructions stay unfolded in its transcript after main
 // moved (at both widths).
 
@@ -14,7 +14,7 @@ import { ANSWER, archive, HOSTS, shown, subagent } from "./page-world.ts";
 
 describe("a subagent's states on the page", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [DESKTOP, PHONE] as const satisfies readonly Viewport[])
-		it(`an archived subagent leaves the bar; its composer says a send restores it (${viewport.phone ? "phone" : "desktop"})`, async () => {
+		it(`with every subagent archived the bar says how many, its list's Archived fold open; its composer says a send restores it (${viewport.phone ? "phone" : "desktop"})`, async () => {
 			const w = await codingWorld(viewport, "light", "owner", [ANSWER]);
 			try {
 				const { browser } = w.page;
@@ -24,7 +24,15 @@ describe("a subagent's states on the page", { skip: BROWSER_SKIP }, () => {
 				const reviewer = await subagent(w, w.deployFix, "reviewer");
 				await browser.wait(shown(`${root} [data-subagents-bar]`));
 				await archive(w, w.deployFix, reviewer);
-				await browser.wait(`document.querySelector("${root} [data-subagents-bar]") === null`);
+				// The bar stays: a one-shot or an archived subagent remains reachable.
+				await browser.wait(shown(`${root} [data-subagents-archived-count="1"]`));
+				assert.match(
+					await browser.evaluate<string>(`document.querySelector("${root} [data-subagents-bar]").textContent`),
+					/1 archived/,
+					"the bar says how many are archived",
+				);
+				await browser.click(`${root} [data-subagents-bar]`);
+				await browser.wait(shown(`[data-subagents-archived] [data-subagents-row="reviewer"]`));
 				await w.page.open(HOSTS[0]!.address(w, `/-/~c/${reviewer}`));
 				await browser.wait(shown(`${root} [data-subagent-header="${reviewer}"]`));
 				await browser.wait(

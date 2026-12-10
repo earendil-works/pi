@@ -16,6 +16,7 @@ export const messages = subagentsPlugin.messages({
 		running: (names: string) => `Running: ${names}`,
 		runningCount: (count: number) => `${count} running`,
 		subagents: (count: number) => (count === 1 ? "1 subagent" : `${count} subagents`),
+		archivedCount: (count: number) => `${count} archived`,
 		listTitle: "Subagents",
 		main: "Main",
 		archived: "Archived",

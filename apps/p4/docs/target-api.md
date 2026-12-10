@@ -2521,8 +2521,9 @@ subagent({ action: "list", archived })       // { agents, tools }: tools the mai
 - **On the page** (ERNDL-1428's look), all read from A on the server (never waking the worker), in the session's own
   view and the coding app's frame alike, each of which places the subagents plugin's tokens and provides its
   conversation opener (section 18, `OpenConversationProvider`):
-  - **The bar** (`SubagentsBar`) above the main conversation's composer while the session has subagents not archived:
-    the running ones by name (on a phone their count) and how many there are. A press opens the list (`PickerShell`:
+  - **The bar** (`SubagentsBar`) above the main conversation's composer while the session has subagents: the running
+    ones by name (on a phone their count) and how many are not archived; once all are archived, a quiet "2 archived"
+    whose list opens with its Archived fold open (a one-shot stays reachable). A press opens the list (`PickerShell`:
     a popover on a desktop, a sheet on a phone): Main, then each subagent newest first with its status mark, name (⑂
     when forked), model, own folder, what it does (starting before its worker first reported it, thinking, its tools,
     answered, failed with Durable's reason, stopped) and last activity (`TimeAgo`; none before any); ⋯ offers Stop while it works (Stop on its conversation, held while the menu is open)

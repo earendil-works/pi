@@ -15,6 +15,7 @@ export const catalog = {
 		running: (names: string) => `Läuft: ${names}`,
 		runningCount: (count: number) => `${count} laufen`,
 		subagents: (count: number) => (count === 1 ? "1 Subagent" : `${count} Subagenten`),
+		archivedCount: (count: number) => `${count} archiviert`,
 		listTitle: "Subagenten",
 		main: "Haupt",
 		archived: "Archiviert",
