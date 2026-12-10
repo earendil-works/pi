@@ -5,11 +5,11 @@
 // `access-rules.ts`), and the World follows every commit before the write answers, so a caller's next admission sees
 // it. The World sees the kinds as the snapshot the store installs at each registry change; a check reads the registries
 // now. Each kind's summary in use is judged synchronously (`summaries.ts`). Effects come after the commit: the
-// `deleted` hooks and the records' owners' steps for what it removed (`lifecycle.ts`), the sign-ins of the persons it
-// removed (`sign-outs.ts`), a kind's seeded thing made again (`one.ts`). Pi and the machine owner's person are made at
-// the first start. The writes themselves are the tree's (`tree.ts`), the role rows' (`role-rows.ts`), the people's
-// (`people.ts`), the cleanup's (`cleanup.ts`), the records plugins bind to things (`thing-records.ts`) and the make
-// path's (`make.ts`); the tables are `tables.ts`'s.
+// `deleted` hooks and the records' owners' steps for what it removed (`lifecycle.ts`), the plugins' steps for the
+// persons it removed (`persons-removed.ts`), a kind's seeded thing made again (`one.ts`). Pi and the machine owner's
+// person are made at the first start. The writes themselves are the tree's (`tree.ts`), the role rows'
+// (`role-rows.ts`), the people's (`people.ts`), the cleanup's (`cleanup.ts`), the records plugins bind to things
+// (`thing-records.ts`) and the make path's (`make.ts`); the tables are `tables.ts`'s.
 
 import {
 	and,
@@ -62,8 +62,8 @@ import {
 	type CheckedFrom,
 	type KindHook,
 	KindHooks,
+	PersonsRemoved,
 	Selections,
-	SignOuts,
 	ThingCleanups,
 	ThingInterfaces,
 	ThingKinds,
@@ -99,11 +99,11 @@ import {
 	Persons,
 	removableRefusal,
 } from "./people.ts";
+import { servePersonsRemoved } from "./persons-removed.ts";
 import { readAll } from "./read-all.ts";
 import { serveRemoval } from "./removal.ts";
 import { openRefusal, RoleWrites, type RowAt, roleRowRefusal } from "./role-rows.ts";
 import { RowFacts } from "./row-facts.ts";
-import { serveSignOuts } from "./sign-outs.ts";
 import { Summaries } from "./summaries.ts";
 import type { SummaryDeclaration } from "./summary.ts";
 import {
@@ -182,7 +182,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const hooks = self.registry(KindHooks);
 		const workspaceKinds = self.registry(WorkspaceKinds);
 		const interfaces = self.registry(ThingInterfaces);
-		const signOutsRegistry = self.registry(SignOuts);
+		const personsRemovedSteps = self.registry(PersonsRemoved);
 		const cleanups = self.registry(ThingCleanups);
 		// The machine's user names the owner's person at the first start.
 		const runtime = self.registry(ServerRuntime);
@@ -350,7 +350,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			checked?: Checked,
 		): Promise<R> => {
 			const retired: Retired[] = [];
-			const signedOut: PersonId[] = [];
+			const removedPersons: PersonId[] = [];
 			const archivedUnder = new Set<WorkspaceId>();
 			const cut = new Set<WorkspaceId>();
 			const result = await self.tx(async (tx) => {
@@ -363,7 +363,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				};
 				const changes: Changes = {
 					retired,
-					signedOut,
+					removedPersons,
 					cut: [],
 					cleared: [],
 					archivedUnder,
@@ -373,14 +373,14 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				// The cleanup's last step, once all the write retires is known: the persons its sources made.
 				await cleanup.settle(tx, changes);
 				// What runs after the commit, started with it: the removed things' delete hooks, the removals of cut
-				// workspaces, the tellings of cleared ones, the removed persons' sign-outs.
+				// workspaces, the tellings of cleared ones, the plugins' steps for the removed persons.
 				for (const row of retired) lifecycle.retireIn(tx, row);
 				for (const line of changes.cut) {
 					removal.removeIn(tx, line);
 					cut.add(line.workspace);
 				}
 				for (const workspace of changes.cleared) removal.goneIn(tx, workspace);
-				if (signedOut.length > 0) signOuts.endIn(tx, signedOut);
+				if (removedPersons.length > 0) personsRemoved.removedIn(tx, removedPersons);
 				return result;
 			}, ctx);
 			// The archived lists the write changed, which no cache tells: asked now, after its commit.
@@ -455,7 +455,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			read: (fn, ctx) => self.tx(fn, ctx),
 			make: makeStore,
 		});
-		const signOuts = serveSignOuts(self, { signOuts: signOutsRegistry, incarnation });
+		const personsRemoved = servePersonsRemoved(self, { steps: personsRemovedSteps, incarnation });
 		self.onLive(async (ctx) => {
 			// Live first: what arrives while the store goes live (a reload, a job's wake) finds it live, never a gap.
 			live = ctx;
@@ -687,16 +687,6 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			removePerson: ({ caller, person }, ctx) =>
 				write(
 					(tx, changes) => cleanup.removePerson(tx, changes, person),
-					ctx,
-					guarded(caller, ownerCheck, (asks) => removableRefusal(asks.reads, { person })),
-				),
-			endSignIns: ({ caller, person }, ctx) =>
-				write(
-					async (_tx, changes) => {
-						// Nothing written: the commit starts the sign-outs' job for them.
-						changes.signedOut.push(person);
-						return null;
-					},
 					ctx,
 					guarded(caller, ownerCheck, (asks) => removableRefusal(asks.reads, { person })),
 				),

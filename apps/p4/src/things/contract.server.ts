@@ -4,10 +4,10 @@
 // ERNDL-1290; `OneThing`: a kind's seeded thing), `Gives` (what a workspace gives one caller, what every thing's
 // admission derives from), the registry the store hands its World to admissions through (`AccessHandles`, decision 84),
 // the kinds' and workspace kinds' data and their hooks (`ThingKinds`, `WorkspaceKinds`, `KindHooks`), the interfaces'
-// owner registrations (`ThingInterfaces`), the records plugins bind to things (`ThingRecords`), the sign-ins of removed
-// persons (`SignOuts`), whether a caller is an owner (`OwnerAccess`, behind `admitOwner`), and for kinds whose calls or
-// streams name another thing what a workspace gives a caller (`givesTo`) and a stream's hold on it (`abortWhen`,
-// `abortWhenLost`).
+// owner registrations (`ThingInterfaces`), the records plugins bind to things (`ThingRecords`) and their owners' steps
+// for a deleted thing (`ThingCleanups`), the plugins' steps for removed persons (`PersonsRemoved`), whether a caller is
+// an owner (`OwnerAccess`, behind `admitOwner`), and for kinds whose calls or streams name another thing what a
+// workspace gives a caller (`givesTo`) and a stream's hold on it (`abortWhen`, `abortWhenLost`).
 
 import {
 	type AdmitSelf,
@@ -136,12 +136,6 @@ export const Spent = union([obj({ kind: lit("spent") }), obj({ kind: lit("lost")
 
 /** Whether spending a one-use link was this completion's (see `Spent`). */
 export type Spent = Static<typeof Spent>;
-
-/**
- * Where an invite link points (`Workspace.invite` answers it, the secret after `#`): the sign-in plugin's `invite`
- * provider serves it.
- */
-export const INVITE_PATH = "/_p4/sign-in/invite/";
 
 /** A thing: its id, kind, name, own default view (`""`: none), maker. */
 export const ThingRow = obj({
@@ -308,7 +302,8 @@ export type WorldFacts = Static<typeof WorldFacts>;
 /** The things plugin's store: every table's rows as named queries (each a key or index search), and every write. */
 export const ThingsStore = thingsPlugin.local("store", {
 	// 6: `makeWorkspace` takes no starter things. 7: a group member row says whether `removeMember` takes it. 8: the
-	// records plugins bind to things (`records`, `*Record`), each with its owner, for the secrets' own.
+	// records plugins bind to things (`records`, `*Record`), each with its owner, for the secrets' own; no `endSignIns`
+	// (the sign-in plugin's `PeopleSignIns.endSignIns`).
 	version: 8,
 	params: {},
 	members: {
@@ -486,11 +481,6 @@ export const ThingsStore = thingsPlugin.local("store", {
 		 * checked at the write's turn.
 		 */
 		removePerson: method(obj({ person: PersonId, caller: opt(Caller) })),
-		/**
-		 * Ends every sign-in of person `person` after a commit that starts it (`Person.endSignIns`, an owner's), their
-		 * links closed; checked as `removePerson`.
-		 */
-		endSignIns: method(obj({ person: PersonId, caller: opt(Caller) })),
 		/** Makes a global group managed by `managedBy`. */
 		makeGroup: method(obj({ name: str({ min: 1, max: 200 }), managedBy: ManagedBy }), GroupId),
 		/**
@@ -1053,14 +1043,21 @@ export const Selections = thingsPlugin.registry<Selection, ReadonlyMap<string, T
 });
 
 /**
- * Ends every sign-in of the persons a commit removed (the cleanup of a source): the sign-in plugin contributes it; the
- * commit starts the store's `pi.things.sign-out` job, whose run calls it (and tries again until it
- * succeeds).
+ * A plugin's step for persons removed from the Pi (the cleanup of a source, an owner's removal): it clears what it
+ * keeps of them (the sign-in plugin ends their sign-ins). The commit that removed them starts the things store's job
+ * (`pi.things.sign-out`), whose run waits until some plugin contributed a step and runs every one, trying the whole
+ * attempt again until it succeeds; safe to repeat. Kept apart from `ThingCleanups`: no stored row names whose step a
+ * removed person needs, so the job can't wait for a given plugin, and it runs on its own after the commit, not inside
+ * a thing's retirement. Contributor: a plugin keeping something per person (the sign-in plugin); consumer: the things
+ * store.
  */
-export type SignOut = (persons: readonly PersonId[], context: Context) => Promise<void>;
+export type PersonsRemovedStep = (persons: readonly PersonId[], context: Context) => Promise<void>;
 
-/** The one `SignOut` (the sign-in plugin's): the first by plugin name. */
-export const SignOuts = thingsPlugin.registry<SignOut, SignOut | undefined>("sign-outs", { version: 1 });
+/** Every plugin's `PersonsRemovedStep`, by plugin name. */
+export const PersonsRemoved = thingsPlugin.registry<PersonsRemovedStep, readonly PersonsRemovedStep[]>(
+	"persons-removed",
+	{ version: 1 },
+);
 
 /**
  * The step of the plugin owning records bound to a thing (`ThingRecords`) once the thing is deleted: it clears what it

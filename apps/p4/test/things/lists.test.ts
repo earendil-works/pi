@@ -172,7 +172,8 @@ describe("the rows", () => {
 // server object, which only its own facets call and which restart with it; no stored member changed. The archive list
 // across the subtree changed `ArchivedRow` (`parent`, `archivedAt`; no `sort`) and its order: `ArchivedList` version 2.
 // A workspace's make took starter things until a make request stopped naming any: `Workspace` version 2, the store's
-// version 6.
+// version 6. The store's version 7 says on a group member row whether `removeMember` takes it; version 8 binds records
+// of any plugin to things (the secrets plugin's before) and ends no sign-ins (the sign-in plugin's).
 describe("the lists' contracts", () => {
 	it("change their declaration only with their version", () => {
 		const pinned = [ThingsList, ManagedThingsList, ShareList, Locate, Workspace, ThingsStore, ArchivedList].map(
@@ -184,7 +185,7 @@ describe("the lists' contracts", () => {
 			["pi.things.share-list", 1, "a281b3ed9aaf5b46"],
 			["pi.things.locate", 2, "164876e45567700f"],
 			["pi.things.workspace", 2, "e4266f3698729fcf"],
-			["pi.things.store", 6, "25eb4aef165cbb3e"],
+			["pi.things.store", 8, "fb15c233ce009b2c"],
 			["pi.things.archived-list", 2, "24f9a72bd0638b38"],
 		]);
 	});

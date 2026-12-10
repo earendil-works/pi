@@ -2,7 +2,7 @@
 // modules on a host with a SQLite store in a file of its own (the differential test's reference reads it directly)
 // and the in-memory telemetry adapter (counted work), or none (a bench measuring memory and time without the recorder's
 // records); `reload` renews a plugin's facet object, as after an edit, and `rows` reads a table of the things store
-// from the file, as the tests check what is on disk. `signOuts` stands in for the sign-in plugin's `SignOuts`. With
+// from the file, as the tests check what is on disk. `personsRemovedStub` stands in for the sign-in plugin's step for removed persons. With
 // `http`, Chord's HTTP component is loaded first (no listener): `fetch` answers a Web request as a server would.
 
 import { mkdtemp, rm } from "node:fs/promises";
@@ -25,7 +25,7 @@ import {
 	Server,
 	sqliteBackend,
 } from "@earendil-works/p4/v1";
-import { callerKey, createHttp, ServerRuntime, SignOuts } from "@earendil-works/p4/v1/server";
+import { callerKey, createHttp, PersonsRemoved, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { InMemoryTelemetryContext, NOOP_TELEMETRY_CONTEXT } from "@earendil-works/pi-telemetry";
 import thingsServer from "../../src/things/server.ts";
 import { World as TheWorld } from "../../src/things/world.ts";
@@ -213,13 +213,13 @@ export function storedRuns(path: string, job: string): number {
 	}
 }
 
-/** A stand-in for the sign-in plugin's `SignOuts`: the persons it was asked to sign out, in order. */
-export function signOutsStub(): { readonly plugin: PluginFacet<P4Principal>; readonly ended: string[] } {
+/** A stand-in for the sign-in plugin's step for removed persons (`PersonsRemoved`): the persons it ended, in order. */
+export function personsRemovedStub(): { readonly plugin: PluginFacet<P4Principal>; readonly ended: string[] } {
 	const ended: string[] = [];
 	const plugin: PluginFacet<P4Principal> = {
-		name: "test-sign-outs",
+		name: "test-persons-removed",
 		facet: defineFacet((_host, self) =>
-			self.contribute(SignOuts, async (persons) => {
+			self.contribute(PersonsRemoved, async (persons) => {
 				ended.push(...persons);
 			}),
 		),

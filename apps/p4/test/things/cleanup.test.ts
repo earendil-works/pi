@@ -1,6 +1,6 @@
 // The cleanup of an automated source (`cleanup.ts`, target §10): in one commit, what the source wrote (role rows, group
 // members, invite links) goes, the groups it manages with everything naming them, and the persons it made whom no one
-// else gave anything, their sign-ins ended through `SignOuts` after the commit; a person someone else gave a role (at
+// else gave anything, their sign-ins ended through `PersonsRemoved` after the commit; a person someone else gave a role (at
 // a place or on a thing) or made a member stays; what a person made or wrote keeps no one (a share's guest who wrote a note goes
 // with the share, the note stays); the owner's person is never taken; a person's or an agent's acts by hand are
 // `manual`, which no cleanup takes (its type refuses a person's source).
@@ -14,7 +14,7 @@ import type { CleanupSource } from "../../src/things/contract.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import { eventually } from "../until.ts";
 import { Board, TestArea } from "./kinds.ts";
-import { signOutsStub, type World, world } from "./world.ts";
+import { personsRemovedStub, type World, world } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 const share: CleanupSource = { kind: "thing", thing: ids.thing("share") };
@@ -27,7 +27,7 @@ let pi: WorkspaceId;
 let ended: string[];
 
 beforeEach(async () => {
-	const stub = signOutsStub();
+	const stub = personsRemovedStub();
 	ended = stub.ended;
 	w = await world(context, [stub.plugin]);
 	store = await w.host.get(ThingsStore, {}, context);

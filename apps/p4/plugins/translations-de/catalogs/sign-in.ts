@@ -25,5 +25,6 @@ export const catalog = {
 		refusedGroupGone:
 			"Die Gruppe, der du über diesen Link beitreten würdest, existiert nicht mehr. Bitte die Person, die ihn gesendet hat, um einen neuen Link.",
 		linkFailed: "Etwas ist schiefgegangen. Lade die Seite neu, um es erneut zu versuchen.",
+		ownerNotSignedOut: "Eigentümer können hier nicht abgemeldet werden.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

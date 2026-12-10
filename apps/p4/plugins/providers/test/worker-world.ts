@@ -1,10 +1,10 @@
-// A session's worker linked to the providers plugin's tests' server (`server-world.ts`), as the server's route links
-// a real worker: a host at session `session`'s address with the worker's principal, on a SQLite store of its own,
-// loaded as a worker loads its plugins (a stand-in of the base's worker facet, the harness's,
-// the providers plugin's and the test model provider's worker facets) and a fixture that stands in for the sessions
-// plugin (the holding, with the session's real objects held as the worker, and the session's settings, set by the
-// test). Its holds go to the server over an in-memory link as the session's worker, so the harness runs the
-// providers' part against the real server objects.
+// A session's worker linked to the providers plugin's tests' server (`server-world.ts`), as the server's route links a
+// real worker: a host at session `session`'s address with the worker's principal, on a SQLite store of its own, loaded
+// as a worker loads its plugins (a stand-in of the base's worker facet, the harness's, the providers plugin's and the
+// test model provider's worker facets) and a fixture that stands in for the sessions plugin (the holding, with the
+// session's real objects held as the worker, and the session's settings, set by the test). Its holds go to the server
+// over an in-memory link as the session's worker, so the harness runs the providers' part against the real server
+// objects.
 
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";

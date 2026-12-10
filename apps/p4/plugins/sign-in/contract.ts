@@ -72,16 +72,24 @@ export type PersonSignIns = Static<typeof PersonSignIns>;
 
 /**
  * Every person's sign-ins in a few words, for the owners (This Pi's All people, target §10): one row per person with
- * at least one sign-in, live, by person (a person with none has no row). Owners only (`admitOwner`): any other caller
- * is denied. Ending them is the things layer's (`Person.endSignIns`).
+ * at least one sign-in, live, by person (a person with none has no row); and ending a person's sign-ins. Owners only
+ * (`admitOwner`): any other caller is denied.
  */
 export const PeopleSignIns = signInPlugin.remote("people", {
-	version: 1,
+	// 2: `endSignIns` (the things layer's `AllPeople.endSignIns` before).
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
 	/** Followed: the sign-ins are read only while someone follows it. */
 	state: { people: whileFollowed(arr(PersonSignIns)) },
+	methods: {
+		/**
+		 * Ends every sign-in of `person` (their links close); they stay a person and may sign in again by a link. Refused
+		 * for an owner (`ownerNotSignedOut`): an owner is never signed out here.
+		 */
+		endSignIns: method(obj({ person: PersonId })),
+	},
 });
 
 /** The id of the sign-in a token `<id>.<secret>` names (`SignIns.issue`), or `undefined` for a text that is no token. */

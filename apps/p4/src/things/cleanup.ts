@@ -202,8 +202,8 @@ export class Cleanup {
 
 	/**
 	 * Drops `persons`' rows and what still names them (their role rows, their own memberships; the invite links they
-	 * made), one delete per table; their sign-ins end after the
-	 * commit (`changes.signedOut`: the job starts with it). What they made stays (`madeBy` as history).
+	 * made), one delete per table; the plugins' steps for them (their sign-ins end) run after the commit
+	 * (`changes.removedPersons`: the job starts with it). What they made stays (`madeBy` as history).
 	 */
 	async #forget(tx: Tx, changes: Changes, persons: readonly PersonId[]): Promise<void> {
 		const t = this.#t;
@@ -217,7 +217,7 @@ export class Cleanup {
 		tx.deleteWhere(t.invites, (r) => inArray(r.byKey, makers));
 		for (const person of persons) {
 			tx.delete(t.persons, { person });
-			changes.signedOut.push(person);
+			changes.removedPersons.push(person);
 		}
 	}
 }

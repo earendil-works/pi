@@ -118,6 +118,12 @@ export const LINK_PROTOCOL = "p4";
 /** The prefix of the subprotocol that carries a page's token: `pi.token.<token>`. */
 export const TOKEN_PROTOCOL = "pi.token.";
 
+/**
+ * Where an invite link points (`Workspace.invite` answers it, the secret after `#`): the base's address of an invite;
+ * the sign-in plugin serves the page behind it and the redemption it posts.
+ */
+export const INVITE_PATH = "/_p4/invite/";
+
 /** The base's route a page asks whether its token still signs it in, before it reconnects: 401 once it doesn't. */
 export const SIGNED_IN_PATH = "/_p4/signed-in";
 

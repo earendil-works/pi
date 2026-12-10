@@ -18,6 +18,7 @@ import { afterEach, beforeEach, describe, it, type TestContext } from "node:test
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
+	INVITE_PATH,
 	type P4Principal,
 	type Party,
 	type PersonId,
@@ -28,24 +29,23 @@ import {
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { INVITE_PATH } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import { eventually, within } from "../until.ts";
 import { TestArea } from "./kinds.ts";
-import { signOutsStub, THINGS, type World, world } from "./world.ts";
+import { personsRemovedStub, THINGS, type World, world } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
 let w: World;
 let store: Reference<typeof ThingsStore>;
 let pi: WorkspaceId;
-/** The persons whose sign-ins the store ended, in order (`SignOuts`). */
+/** The persons whose sign-ins the store ended, in order (`PersonsRemoved`). */
 let ended: string[];
 
 beforeEach(async () => {
-	const stub = signOutsStub();
+	const stub = personsRemovedStub();
 	ended = stub.ended;
 	w = await world(context, [stub.plugin]);
 	store = await w.host.get(ThingsStore, {}, context);

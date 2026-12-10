@@ -1,8 +1,8 @@
 // The things store's own tables (data model F: on disk only what people set): things, the workspace tree (each
-// workspace's own line: no workspace is a thing), each thing's place, the records plugins bind to things, role rows (target §11),
-// switches and the install's default home view, with the indexes their named queries and writes search; the people
-// tables are `people.ts`'s. Version 1; the roles build changed them in place and starts from fresh data (target §23).
-// What a write tells besides the rows it changed (`Changes`).
+// workspace's own line: no workspace is a thing), each thing's place, the records plugins bind to things, role rows
+// (target §11), switches and the install's default home view, with the indexes their named queries and writes search;
+// the people tables are `people.ts`'s. Version 1; the roles build changed them in place and starts from fresh data
+// (target §23). What a write tells besides the rows it changed (`Changes`).
 //
 // The archive (target §8, "Archived workspaces"; `archive.ts`): every table of a workspace's content has `archivedAt`,
 // 0 while live, else the value of the archive that took the row (one value per archive, `ArchiveClock`); the store's
@@ -372,12 +372,12 @@ export const HomeMark = thingsPlugin.table("home", {
 
 /**
  * What a write tells besides the rows it changed (those the caches' feed tells the World): the things it removed (their
- * delete hooks run after the commit), the persons it removed (their sign-ins end after it), and what it retires for its
- * cleanup (`Retiring`).
+ * delete hooks run after the commit), the persons it removed (the plugins' steps for them run after it), and what it
+ * retires for its cleanup (`Retiring`).
  */
 export type Changes = {
 	readonly retired: Retired[];
-	readonly signedOut: PersonId[];
+	readonly removedPersons: PersonId[];
 	/** The workspaces whose lines the write cut: their subtrees are cleared after it. */
 	readonly cut: { readonly workspace: WorkspaceId; readonly kind: KindName }[];
 	/** The workspaces the write cleared: their kinds are told they are gone after it. */

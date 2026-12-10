@@ -33,7 +33,7 @@ export const messages = thingsPlugin.messages({
 		markBelow: "A newer value was already saved here.",
 		groupNotManaged: "This group's members are changed by its manager, not here.",
 		ownersOnly: "Only an owner can do this.",
-		ownerNotRemoved: "Owners can't be removed or signed out here.",
+		ownerNotRemoved: "Owners can't be removed here.",
 		fromAboveOnly: "Only inherited things can be disabled or enabled here.",
 		// Target §11: a session whose agents hold a role outside it stays Private until those rows are gone.
 		staysPrivate: "This stays Private while its agents have a role outside it.",

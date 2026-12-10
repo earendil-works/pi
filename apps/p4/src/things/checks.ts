@@ -184,8 +184,8 @@ export function moveCheck(
 }
 
 /**
- * `caller` an owner now (a person with the owner flag, read at the write's turn): what removing a person or ending their
- * sign-ins asks (target §10). Refused with `ownersOnly`.
+ * `caller` an owner now (a person with the owner flag, read at the write's turn): what removing a person asks (target
+ * §10). Refused with `ownersOnly`.
  */
 export function ownerCheck(caller: Caller): Permission {
 	return {

@@ -95,7 +95,7 @@ export const SignIns = signInPlugin.local("sign-ins", {
 		 * close. Whether it ended one: `false` when `person` has no sign-in `signIn` (another's is never ended).
 		 */
 		revoke: method(obj({ person: SignedInPerson, signIn: SignInId }), bool()),
-		/** Ends every sign-in of the persons `persons` (a cleanup's sign-outs), in one write. */
+		/** Ends every sign-in of the persons `persons` (removed from the Pi, or an owner's End sign-ins), in one write. */
 		revokeOf: method(obj({ persons: arr(SignedInPerson) })),
 		/**
 		 * A URL for `path` that authenticates as sign-in `signIn` (the person calling, passed by the object that asks),

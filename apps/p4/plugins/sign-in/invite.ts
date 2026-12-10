@@ -15,6 +15,7 @@ import {
 	type Ctx,
 	contribute,
 	type FacetHost,
+	INVITE_PATH,
 	type P4Principal,
 	type PersonId,
 	type Reference,
@@ -23,69 +24,72 @@ import {
 	type ThingId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { INVITE_PATH, People, type Spent } from "@earendil-works/p4/v1/server";
+import { Http, type HttpRequest, type HttpResponse, People, type Spent } from "@earendil-works/p4/v1/server";
 import { browserLabel } from "./browser-label.ts";
 import { SignInFlow, SignInProviders, SignIns } from "./contract.server.ts";
 import { inviteLinkPage, linkAnswer, linkRefused, linkStylesheet, signedInPerson } from "./link-page.ts";
 import { messages } from "./messages.ts";
 import { signInPlugin } from "./plugin.ts";
 
-/** The invite provider's name, and so its routes' prefix (`INVITE_PATH`). */
+/** The invite provider's name: the provider its sign-ins name. */
 export const INVITE = "invite";
 
-/** Serves the invite provider on `host`. */
+/** Serves the invite provider on `host`: its title, and the page behind the base's invite address (`INVITE_PATH`). */
 export function serveInvite(host: FacetHost<P4Principal>): void {
 	contribute(host, signInPlugin.id("invite"), (self) => {
-		self.contribute(SignInProviders, {
-			name: INVITE,
-			title: messages.message("invite"),
+		// No routes under the providers' prefix: an invite link points at the base's address, served below.
+		self.contribute(SignInProviders, { name: INVITE, title: messages.message("invite"), routes: {} });
+		self.contribute(Http, {
 			routes: {
-				"GET /": async (request) => ({ kind: "html", body: inviteLinkPage(INVITE_PATH, request.nonce) }),
-				"GET /link.css": linkStylesheet,
-				"POST /": async (request, ctx) => {
-					const body = (await request.json()) as { readonly token?: unknown; readonly name?: unknown } | null;
-					// A trust boundary: anyone may post here.
-					if (typeof body?.token !== "string") return linkRefused(undefined, "invalid");
-					const name = postedName(body.name);
-					if (name.kind === "bad") return { kind: "error", status: 400 };
-					const link = body.token;
-					const people = await ctx.get(People, {});
-					const signedIn = await signedInPerson(ctx);
-					if (signedIn !== undefined) {
-						const joined = await people.redeemInvite({ link, person: signedIn.person }, ctx);
-						if (joined.kind === "joined") return linkAnswer(open(joined));
-						return linkRefused(signedIn, joined.kind === "refused" ? joined.reason : "invalid");
-					}
-					const made = await people.redeemInvite(
-						name.kind === "named" ? { link, name: name.name } : { link },
-						ctx,
-					);
-					if (made.kind === "asks") return { kind: "json", value: { ask: { note: made.note } } };
-					if (made.kind === "refused") return linkRefused(undefined, made.reason);
-					if (made.kind !== "made") return linkRefused(undefined, "invalid");
-					const flow = await ctx.get(SignInFlow, {});
-					await flow.identify({ provider: INVITE, subject: made.person, person: made.person }, ctx);
-					const done = await flow.complete(
-						{
-							provider: INVITE,
-							subject: made.person,
-							name: made.name,
-							makes: "none",
-							label: browserLabel(request.headers.get("user-agent")),
-							kind: "browser",
-						},
-						ctx,
-					);
-					// The person gone meanwhile, or another completion of the link won: as used up.
-					if (done.kind !== "signed-in") return linkRefused(undefined, "invalid");
-					if (!made.several && !(await spent(people, link, made.person, done.issued.signIn, ctx))) {
-						return linkRefused(undefined, "invalid");
-					}
-					return linkAnswer(open(made), done.issued.token);
+				[`GET ${INVITE_PATH}`]: {
+					public: true,
+					handler: async (request) => ({ kind: "html", body: inviteLinkPage(INVITE_PATH, request.nonce) }),
 				},
+				[`GET ${INVITE_PATH}link.css`]: { public: true, handler: linkStylesheet },
+				[`POST ${INVITE_PATH}`]: { public: true, handler: redeem },
 			},
 		});
 	});
+}
+
+/** The page's post: the link's token, and a newcomer's name (see the file's head). */
+async function redeem(request: HttpRequest, ctx: Ctx): Promise<HttpResponse> {
+	const body = (await request.json()) as { readonly token?: unknown; readonly name?: unknown } | null;
+	// A trust boundary: anyone may post here.
+	if (typeof body?.token !== "string") return linkRefused(undefined, "invalid");
+	const name = postedName(body.name);
+	if (name.kind === "bad") return { kind: "error", status: 400 };
+	const link = body.token;
+	const people = await ctx.get(People, {});
+	const signedIn = await signedInPerson(ctx);
+	if (signedIn !== undefined) {
+		const joined = await people.redeemInvite({ link, person: signedIn.person }, ctx);
+		if (joined.kind === "joined") return linkAnswer(open(joined));
+		return linkRefused(signedIn, joined.kind === "refused" ? joined.reason : "invalid");
+	}
+	const made = await people.redeemInvite(name.kind === "named" ? { link, name: name.name } : { link }, ctx);
+	if (made.kind === "asks") return { kind: "json", value: { ask: { note: made.note } } };
+	if (made.kind === "refused") return linkRefused(undefined, made.reason);
+	if (made.kind !== "made") return linkRefused(undefined, "invalid");
+	const flow = await ctx.get(SignInFlow, {});
+	await flow.identify({ provider: INVITE, subject: made.person, person: made.person }, ctx);
+	const done = await flow.complete(
+		{
+			provider: INVITE,
+			subject: made.person,
+			name: made.name,
+			makes: "none",
+			label: browserLabel(request.headers.get("user-agent")),
+			kind: "browser",
+		},
+		ctx,
+	);
+	// The person gone meanwhile, or another completion of the link won: as used up.
+	if (done.kind !== "signed-in") return linkRefused(undefined, "invalid");
+	if (!made.several && !(await spent(people, link, made.person, done.issued.signIn, ctx))) {
+		return linkRefused(undefined, "invalid");
+	}
+	return linkAnswer(open(made), done.issued.token);
 }
 
 /** The longest name a newcomer may give, as `Person` takes it. */

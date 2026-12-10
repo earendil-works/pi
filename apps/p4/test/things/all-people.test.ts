@@ -3,8 +3,8 @@
 // too) and their groups once each; whole and live (a person made, renamed, given or taken a role or a membership
 // anywhere, removed); owners only. Its acts: `removePerson` takes in one commit every role row, membership, mark and
 // invite link of the person with them (the rows they set for others, the things they made and whom they brought in
-// stay) and ends their sign-ins after it; `endSignIns` ends them and keeps the person; the store refuses a caller who
-// is no owner, and any owner as the person (the caller included), at the write's turn.
+// stay) and runs the plugins' steps for them after it (their sign-ins end); the store refuses a caller who is no owner,
+// and any owner as the person (the caller included), at the write's turn.
 
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
@@ -27,7 +27,7 @@ import { NO_PARENT } from "../../src/things/tables.ts";
 import { eventually, within } from "../until.ts";
 import { refused } from "./kind-server.ts";
 import { Board, TestArea } from "./kinds.ts";
-import { signOutsStub, type World, world } from "./world.ts";
+import { personsRemovedStub, type World, world } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
@@ -35,7 +35,7 @@ let w: World;
 let store: Reference<typeof ThingsStore>;
 let pi: WorkspaceId;
 let owner: Extract<P4Principal, { kind: "person" }>;
-/** The persons whose sign-ins the store ended, in order (`SignOuts`). */
+/** The persons whose sign-ins the store ended, in order (`PersonsRemoved`). */
 let ended: string[];
 /** The worlds a case stopped before it opened their store again (closed last: closing one removes its file). */
 let stopped: World[];
@@ -55,7 +55,7 @@ afterEach(async () => {
 
 /** Opens the world (its store at `at` when given), the sign-outs recorded. */
 async function open(at?: string): Promise<void> {
-	const stub = signOutsStub();
+	const stub = personsRemovedStub();
 	ended = stub.ended;
 	w = await world(context, [stub.plugin], at === undefined ? {} : { at });
 	store = await w.host.get(ThingsStore, {}, context);
@@ -220,19 +220,6 @@ describe("an owner removes a person or ends their sign-ins", () => {
 		);
 	});
 
-	it("ends a person's sign-ins and keeps them", async () => {
-		const leo = await person("Leo");
-		await holding(owner, (ref, ctx) => ref.endSignIns({ person: leo.person }, ctx));
-		await eventually(
-			() => ended,
-			(persons) => persons.includes(leo.person),
-		);
-		assert.ok(
-			w.rows("persons").some((row) => row.person === leo.person),
-			"they stay",
-		);
-	});
-
 	it("the store refuses a caller who is no owner, and any owner as the person, the caller included", async () => {
 		const leo = await person("Leo");
 		const kim = await person("Kim");
@@ -242,12 +229,10 @@ describe("an owner removes a person or ends their sign-ins", () => {
 			"ownersOnly",
 		);
 		await refused(
-			store.endSignIns({ person: kim.person, caller: callerOf(leo) }, context),
-			"forbidden",
-			"ownersOnly",
+			store.removePerson({ person: owner.person, caller: callerOf(owner) }, context),
+			"invalid",
+			"ownerNotRemoved",
 		);
-		for (const write of [store.removePerson, store.endSignIns])
-			await refused(write({ person: owner.person, caller: callerOf(owner) }, context), "invalid", "ownerNotRemoved");
 		await refused(store.removePerson({ person: ids.person("nobody"), caller: callerOf(owner) }, context), "invalid");
 		await turnOwner(kim.person);
 		await refused(
@@ -256,7 +241,7 @@ describe("an owner removes a person or ends their sign-ins", () => {
 			"ownerNotRemoved",
 		);
 		await holding(owner, async (ref, ctx) => {
-			await refused(ref.endSignIns({ person: kim.person }, ctx), "invalid", "ownerNotRemoved");
+			await refused(ref.removePerson({ person: kim.person }, ctx), "invalid", "ownerNotRemoved");
 		});
 		assert.deepEqual(ended, [], "nobody signed out");
 		assert.equal(w.rows("persons").length, 3, "nobody removed");

@@ -498,6 +498,7 @@ export {
 export * from "@earendil-works/pi-schema";
 export {
 	forgetSignIn,
+	INVITE_PATH,
 	P4Principal,
 	PAGE_SIGN_IN_STORAGE,
 	SIGN_IN_STORAGE,

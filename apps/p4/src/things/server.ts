@@ -1,19 +1,20 @@
-// The things plugin on the server: the store with its World (`store.ts`), `Gives` (what every thing's admission
-// derives from), the promised objects (`Things`, `People`, `OneThing`), `Workspace`, `Group` (with `GroupAccess`, what
-// its admission derives from), `Me`, `DefaultApp` (the install's default app), `OwnerAccess` (what `admitOwner`
-// derives from), every kind's data for workers and pages (`ThingKindsView`: with the versions each kind binds, and
-// every installed interface's owner and history), and the registries kinds and admissions meet in: `ThingKinds` (each
-// kind's data), `WorkspaceKinds` (each workspace kind's), `KindHooks` (their hooks), `ThingInterfaces` (each
-// interface's owner registration), `AccessHandles` (the store's index, decision 84) and `SignOuts` (the sign-in
-// plugin's); and the things plugin's workspace kind `pi.things.pi`, the root.
+// The things plugin on the server: the store with its World (`store.ts`), `Gives` (what every thing's admission derives
+// from), the promised objects (`Things`, `People`, `OneThing`), `Workspace`, `Group` (with `GroupAccess`, what its
+// admission derives from), `Me`, `DefaultApp` (the install's default app), `OwnerAccess` (what `admitOwner` derives
+// from), every kind's data for workers and pages (`ThingKindsView`: with the versions each kind binds, and every
+// installed interface's owner and history), and the registries kinds and admissions meet in: `ThingKinds` (each kind's
+// data), `WorkspaceKinds` (each workspace kind's), `KindHooks` (their hooks), `ThingInterfaces` (each interface's owner
+// registration), `AccessHandles` (the store's index, decision 84), `PersonsRemoved` (the plugins' steps for removed
+// persons) and `ThingCleanups` (the records' owners' steps for a deleted thing); and the things plugin's workspace kind
+// `pi.things.pi`, the root.
 
 import { defineFacet, type KindName, keyedEntries, type TableItem } from "@earendil-works/p4/v1";
 import { serveGives } from "./admission.ts";
 import {
 	AccessHandles,
 	KindHooks,
+	PersonsRemoved,
 	Selections,
-	SignOuts,
 	ThingCleanups,
 	ThingInterfaces,
 	ThingKinds,
@@ -62,7 +63,7 @@ export default defineFacet((host) => {
 	});
 	// The things store's object contributes the index admissions read, the one contribution (server code is trusted).
 	host.serve(AccessHandles, { compose: ([first]) => first?.value });
-	host.serve(SignOuts, { compose: ([first]) => first?.value });
+	host.serve(PersonsRemoved, { compose: (table) => table.map(({ value }) => value) });
 	host.serve(ThingCleanups, {
 		compose: (table, { report }) => keyedEntries(table, (cleanup) => ({ [cleanup.owner]: cleanup }), report),
 	});

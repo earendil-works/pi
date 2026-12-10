@@ -91,7 +91,7 @@ import {
 	RemoteStore,
 } from "../test/things/devices.ts";
 import { BOARD, BOARD_PLUGIN, Board, SPACES, TestArea } from "../test/things/kinds.ts";
-import { RUNTIME, signOutsStub } from "../test/things/world.ts";
+import { personsRemovedStub, RUNTIME } from "../test/things/world.ts";
 import { benchResults, type Threshold } from "./support/result.ts";
 
 const benchPlugin = plugin("bench");
@@ -480,7 +480,7 @@ async function p4Side(telemetry: TelemetryContext): Promise<BenchSide> {
 		BOARD,
 		// The tests' area: the workspace kind its spaces are.
 		SPACES,
-		signOutsStub().plugin,
+		personsRemovedStub().plugin,
 		{ name: "bench", facet: bareFacet },
 		{ name: "bench-sessions", facet: sessionFacet },
 	];

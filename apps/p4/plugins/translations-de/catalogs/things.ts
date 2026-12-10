@@ -26,7 +26,7 @@ export const catalog = {
 		markBelow: "Hier wurde bereits ein neuerer Wert gespeichert.",
 		groupNotManaged: "Die Mitglieder dieser Gruppe werden von ihrer Verwaltung geändert, nicht hier.",
 		ownersOnly: "Nur Eigentümer können das tun.",
-		ownerNotRemoved: "Eigentümer können hier nicht entfernt oder abgemeldet werden.",
+		ownerNotRemoved: "Eigentümer können hier nicht entfernt werden.",
 		fromAboveOnly: "Nur geerbte Dinge können hier deaktiviert oder aktiviert werden.",
 		staysPrivate: "Dies bleibt privat, solange seine Agenten außerhalb davon eine Rolle haben.",
 		ownerRow:

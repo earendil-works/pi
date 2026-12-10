@@ -198,7 +198,6 @@ export function serveLists(host: FacetHost<P4Principal>): void {
 			return {
 				list: self.list("rows", self.get(PiPersonRows, { callerKey: callerKey(principal) }).rows).value,
 				removePerson: ({ person }, ctx) => store.removePerson({ person, caller }, ctx),
-				endSignIns: ({ person }, ctx) => store.endSignIns({ person, caller }, ctx),
 			};
 		},
 		{ admit: admitOwner },

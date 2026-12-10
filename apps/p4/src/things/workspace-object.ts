@@ -20,6 +20,7 @@ import {
 	allow,
 	CallerKey,
 	type FacetHost,
+	INVITE_PATH,
 	NO_TIME,
 	nul,
 	type OrderedValueObserver,
@@ -33,16 +34,7 @@ import { callerKey } from "@earendil-works/p4/v1/server";
 import { DENIED } from "./admission.ts";
 import type { WorkspaceLine } from "./caches.ts";
 import { actorOfPrincipal, callerOfKey, callerOfPrincipal, sourceOfPrincipal } from "./callers.ts";
-import {
-	AccessHandles,
-	attachToWorld,
-	Gives,
-	heldIdOf,
-	INVITE_PATH,
-	OnPath,
-	PiWorkspace,
-	ThingsStore,
-} from "./contract.server.ts";
+import { AccessHandles, attachToWorld, Gives, heldIdOf, OnPath, PiWorkspace, ThingsStore } from "./contract.server.ts";
 import { NO_KIND } from "./contract.ts";
 import { LineInfo } from "./line-infos.ts";
 import { ChildRowOrder } from "./lists.ts";
