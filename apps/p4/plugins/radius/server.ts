@@ -8,13 +8,9 @@
 // provider (`model-provider.ts`, its models `models.ts`, the one the plugin keeps in Pi `provider-sync.ts`).
 
 import { contribute, defineFacet, type Reference } from "@earendil-works/p4/v1";
-import {
-	MachineHosts,
-	ModelDefinitions,
-	RadiusAccess,
-	type RadiusAccessValue,
-	ServerCommands,
-} from "@earendil-works/p4/v1/server";
+import { RadiusAccess, type RadiusAccessValue, ServerCommands } from "@earendil-works/p4/v1/server";
+import { MachineHosts } from "@earendil-works/p4/v1/server/environments";
+import { ModelDefinitions } from "@earendil-works/p4/v1/server/providers";
 import { serveAccount } from "./account.ts";
 import { RADIUS_COMMANDS, runCommand } from "./commands.ts";
 import { radiusConnector } from "./connector.ts";

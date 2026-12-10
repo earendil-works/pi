@@ -10,7 +10,9 @@
 // in its transcript, as its instructions.
 
 import { IconButton, Menu, Message } from "@earendil-works/elanor-react";
-import { type EpochMs, epochOf, type MentionWhere, type SentMention } from "@earendil-works/p4/v1";
+import { type EpochMs, epochOf } from "@earendil-works/p4/v1";
+import type { SentMention } from "@earendil-works/p4/v1/harness";
+import type { MentionWhere } from "@earendil-works/p4/v1/mentions";
 import { type EntryRecord, useNarrowViewport, usePopup } from "@earendil-works/p4/v1/web";
 import { Fragment, type ReactNode, use, useMemo } from "react";
 import { KnownMentionsContext } from "../answer-chips.tsx";

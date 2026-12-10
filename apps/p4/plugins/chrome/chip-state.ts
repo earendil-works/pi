@@ -3,7 +3,8 @@
 // needed" (base files changed: only a restart loads them, and it rebuilds every changed plugin too), "n plugins
 // changed" (changed or needing install, each once), else no chip.
 
-import { failingPlugins, type HostFailures, type PluginMarks } from "@earendil-works/p4/v1";
+import type { HostFailures, PluginMarks } from "@earendil-works/p4/v1";
+import { failingPlugins } from "@earendil-works/p4/v1/control";
 
 /** What the chip says: a failure, a restart needed, how many plugins changed, or nothing. */
 export type ChipState =

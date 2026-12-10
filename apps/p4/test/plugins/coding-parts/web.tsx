@@ -3,7 +3,8 @@
 // and a header item of `SessionParts`.
 
 import { defineFacet, epochPlus, NO_TIME } from "@earendil-works/p4/v1";
-import { Components, componentOf, SessionParts, Transcript, type TranscriptProps } from "@earendil-works/p4/v1/web";
+import { Components, componentOf } from "@earendil-works/p4/v1/web";
+import { SessionParts, Transcript, type TranscriptProps } from "@earendil-works/p4/v1/web/transcript";
 
 /** A transcript that reports `data-at`'s time as shown when its button is pressed. */
 function TestTranscript({ session, onShown }: TranscriptProps) {

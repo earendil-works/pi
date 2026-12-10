@@ -1,7 +1,7 @@
 // German catalog for pi.transcript.
 
 import { formatNumber, formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
-import type { messages } from "../../transcript/messages.ts";
+import type { messages } from "@earendil-works/p4/v1/transcript";
 
 const CLOCK: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
 const WEEKDAY: Intl.DateTimeFormatOptions = { weekday: "long" };

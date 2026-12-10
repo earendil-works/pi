@@ -29,7 +29,6 @@ import {
 	fauxProvider,
 	type HarnessPart,
 	type HeldThing,
-	type Holding,
 	hook,
 	type InterfaceHarness,
 	interfaceSlot,
@@ -51,6 +50,7 @@ import {
 	type Plugins,
 	type Tables,
 } from "../agent-parts.ts";
+import type { Holding } from "../contract.worker.ts";
 import { effectsOf } from "../effects.ts";
 import type { Own } from "../installs.ts";
 
@@ -1469,7 +1469,7 @@ describe("the kinds' tools (thingTools, workspaceTools)", () => {
 		parts.apply({ ...OTHER_PAIR, things: new Map() }, tables);
 		assert.equal(built, 2);
 		assert.notEqual(seen[0], seen[1]);
-		assert.deepEqual([seen[1]!.here, seen[1]!.agent], [OTHER_PAIR.here, OTHER_PAIR.agent]);
+		assert.equal(seen[1]!.here, OTHER_PAIR.here);
 		// A new declaration (the kind's plugin reloaded): built again.
 		parts.apply({ ...OTHER_PAIR, things: new Map() }, tablesWith({ tools: kindToolsOf(declare()) }));
 		assert.equal(built, 3);

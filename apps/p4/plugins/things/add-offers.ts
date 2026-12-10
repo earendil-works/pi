@@ -8,11 +8,16 @@
 // matches. Pure: the sheet hands it titles already in the reader's language.
 
 import type { KindName, PluginName, ThingId } from "@earendil-works/p4/v1";
-import { NO_KIND } from "./contract.ts";
-import { foldName, matches, wordsOf } from "./fold.ts";
-import type { KindView, WorkspaceKindView } from "./kinds-view.ts";
-import type { ThingListRow } from "./lists.ts";
-import { overrideStateOf } from "./override-state.ts";
+import {
+	foldName,
+	type KindView,
+	matches,
+	NO_KIND,
+	type ThingListRow,
+	type WorkspaceKindView,
+	wordsOf,
+} from "@earendil-works/p4/v1";
+import { overrideStateOf } from "@earendil-works/p4/v1/web";
 
 /**
  * One kind offered: a thing kind or a workspace kind (`makes`, as the server's kinds view says: what the make calls), its

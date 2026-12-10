@@ -18,26 +18,31 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
-	type FileEntry,
-	Files,
-	type FilesCursor,
 	type Host,
 	isChordError,
-	type MachineId,
 	type P4Principal,
 	type Reference,
 	type SignInId,
-	ThisDevice,
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { OneThing, SignIns } from "@earendil-works/p4/v1/server";
+import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
+import { OneThing } from "@earendil-works/p4/v1/server";
+import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
 import { person, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { NO_PARENT } from "../../../src/things/tables.ts";
+import { BY, type Person, refused } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
-import { NO_PARENT } from "../../things/tables.ts";
-import { BY, type Person, refused } from "../../things/test/kind-server.ts";
-import { downloadPath, FILES_PAGE, FILES_TEXT_MAX, pagePath } from "../contract.ts";
+import {
+	downloadPath,
+	FILES_PAGE,
+	FILES_TEXT_MAX,
+	type FileEntry,
+	Files,
+	type FilesCursor,
+	pagePath,
+} from "../contract.ts";
 
 let server: TestServer;
 /** Pi's workspace. */

@@ -7,7 +7,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { NotesKind } from "@earendil-works/p4/v1";
+import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
 import { pageWorld } from "./page-world.ts";
 import { FACE, inPi, press, renameIn } from "./share-page.ts";

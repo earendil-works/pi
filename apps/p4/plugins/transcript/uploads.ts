@@ -10,7 +10,8 @@
 // closed) and lands into the draft; a page load ends every upload, and the draft read back has no upload chips.
 
 import type { PersonId } from "@earendil-works/p4/v1";
-import { type MentionChip, usePageState } from "@earendil-works/p4/v1/web";
+import { usePageState } from "@earendil-works/p4/v1/web";
+import type { MentionChip } from "@earendil-works/p4/v1/web/mentions";
 import { useMemo } from "react";
 import type { Message, MessageChip, UploadChip } from "./chips.tsx";
 import type { Attach } from "./contract.web.ts";

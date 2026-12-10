@@ -8,6 +8,7 @@
 
 import type { FacetHost, P4Principal } from "@earendil-works/p4/v1";
 import { workspaceServer } from "@earendil-works/p4/v1/server";
+import { modelOfferedCheck } from "./choice-checks.ts";
 import { AgentKind, SessionWorkspace } from "./contract.ts";
 import { nearestDefaults } from "./defaults.ts";
 import { startLocation } from "./start-location.ts";
@@ -23,8 +24,7 @@ export function serveSessionWorkspace(host: FacetHost<P4Principal>): void {
 			const start = await startLocation({ parent, asked: input.location, preset: defaults.location, by }, ctx);
 			return {
 				// A model must be one a new session's agents there are offered, checked just before the commit.
-				requires:
-					model === null ? start.requires : [...start.requires, { kind: "model", workspace: parent, model }],
+				requires: model === null ? start.requires : [...start.requires, modelOfferedCheck(parent, model)],
 				// Unshared: Private from its first commit (rows from above stop there, but Admin's).
 				private: !shared,
 				...(opensWith === null ? {} : { opensWith: { kind: "view", view: opensWith } }),

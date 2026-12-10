@@ -6,16 +6,14 @@
 // and says so when there is no side pane to open (a session's own view). Both entries count their mounts on the page.
 
 import { defineFacet, type SessionId, type ThingId, Translations } from "@earendil-works/p4/v1";
+import { DescriptionIcon, plugin, type RouteShape } from "@earendil-works/p4/v1/web";
 import {
-	DescriptionIcon,
-	plugin,
-	type RouteShape,
 	SessionParts,
 	type SidePartProps,
 	sidePart,
 	toolCard,
 	useSessionSide,
-} from "@earendil-works/p4/v1/web";
+} from "@earendil-works/p4/v1/web/transcript";
 import { useEffect } from "react";
 import { codingSidePlugin } from "./plugin.ts";
 

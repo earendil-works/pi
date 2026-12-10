@@ -21,7 +21,6 @@ import {
 	query,
 	type Reference,
 	SessionId,
-	SessionWorkspace,
 	type Source,
 	sessionOf,
 	str,
@@ -36,6 +35,7 @@ import {
 	ServerRuntime,
 	Things,
 } from "@earendil-works/p4/v1/server";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { Probe, ProbeAgents } from "./contract.ts";
 import { bedrockPayload, oauthAsks } from "./late-loads.ts";
 import { probePlugin } from "./plugin.ts";

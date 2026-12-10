@@ -4,12 +4,17 @@
 // while the hold loads), and the join of such a list's rows by id (one entry per group or person).
 
 import type { PluginName } from "@earendil-works/p4/v1";
-import { useMessages, useMessageText, useNames, useRegistry, useWatch } from "@earendil-works/p4/v1/web";
-import type { ManagedBy, Source } from "./contract.ts";
-import { compareNames, type Named } from "./fold.ts";
+import { compareNames, type ManagedBy, type Named, type Source, Workspace } from "@earendil-works/p4/v1";
+import {
+	PluginTitles,
+	useMessages,
+	useMessageText,
+	useNames,
+	useRegistry,
+	useThingHold,
+	useWatch,
+} from "@earendil-works/p4/v1/web";
 import { page } from "./page-messages.ts";
-import { PluginTitles, useThingHold } from "./thing-page.ts";
-import { Workspace } from "./workspace.ts";
 
 /** The words of a people list's secondary lines: who manages a group, how someone came into one. */
 export type PeopleTexts = {

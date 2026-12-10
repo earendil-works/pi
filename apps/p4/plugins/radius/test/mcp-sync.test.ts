@@ -6,19 +6,14 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import {
-	BACKGROUND_CONTEXT as context,
-	isChordError,
-	sourceKey,
-	type ThingId,
-	until,
-	withTicks,
-} from "@earendil-works/p4/v1";
-import { McpServerKind, RadiusAccess } from "@earendil-works/p4/v1/server";
+import { BACKGROUND_CONTEXT as context, isChordError, type ThingId, until, withTicks } from "@earendil-works/p4/v1";
+import { McpServerKind } from "@earendil-works/p4/v1/mcp";
+import { RadiusAccess } from "@earendil-works/p4/v1/server";
 import { person } from "@earendil-works/p4/v1/testing";
+import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { sourceKey } from "../../../src/things/contract.ts";
 import { eventually, within } from "../../../test/until.ts";
 import { McpStore } from "../../mcp/store.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
 import { McpSync } from "../mcp-sync.ts";
 import { radiusPlugin } from "../plugin.ts";
 import { type RadiusWorld, radiusWorld } from "./radius-world.ts";

@@ -30,34 +30,36 @@ import type { Context } from "@earendil-works/chord/context";
 import { createPluginRuntime, type PluginRuntime, type PluginScript } from "@earendil-works/chord/plugins/runtime";
 import {
 	BACKGROUND_CONTEXT,
-	conversationKey,
-	type Location,
-	type ProviderId,
+	type P4Principal,
+	type Provider,
 	type RegistryValue,
 	Session,
 	type SessionId,
-	SessionWorkspace,
 	sessionOf,
 	type ThingId,
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { makeWorkspace, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
+import { conversationKey, type Location } from "@earendil-works/p4/v1/harness";
+import type { ProviderId } from "@earendil-works/p4/v1/providers";
+import { callerKey, makeWorkspace, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	fauxProvider,
 	type HeldThing,
-	HeldThings,
-	type Holding,
-	type KnownSettings,
 	type Message,
-	type OpenHarness,
-	type Provider,
 	ROOT_CONVERSATION_ID,
-	SessionHarness,
-	SessionSettings,
 	type SettledSubmissionRecord,
 	thingHarness,
 } from "@earendil-works/p4/v1/worker";
+import {
+	HeldThings,
+	type Holding,
+	type KnownSettings,
+	type OpenHarness,
+	SessionHarness,
+	SessionSettings,
+} from "@earendil-works/p4/v1/worker/harness";
 import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { ProviderDoc } from "@earendil-works/pi-durable";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
@@ -66,10 +68,10 @@ import { serveHolding } from "../../../plugins/sessions/holding.ts";
 import { serveSettings } from "../../../plugins/sessions/settings.ts";
 import { AgentStore } from "../../../plugins/sessions/store.ts";
 import { sessionTools } from "../../../plugins/sessions/tools.ts";
-import thingsWorker from "../../../plugins/things/worker.ts";
-import { callerKey, type P4Principal, SERVER, workerPrincipal } from "../../app.ts";
+import { SERVER, workerPrincipal } from "../../app.ts";
 import { openPrivateStore, privateDirectory } from "../../files.ts";
 import { IDLE_MS } from "../../server.ts";
+import thingsWorker from "../../things/worker.ts";
 import { WORKER_MODULES, workerCoreFacet, workerRuntime } from "../../worker.ts";
 import { FAUX_MODELS, FauxModelProvider } from "./faux-model-provider/contract.ts";
 import type { PagePerson } from "./open-page.ts";

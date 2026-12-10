@@ -11,15 +11,16 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, ModelProviderV1, sessionOf, until } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, sessionOf, until } from "@earendil-works/p4/v1";
+import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
 import { makeThing, makeWorkspace, Things } from "@earendil-works/p4/v1/server";
 import { ids, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { Place } from "../../../test/plugins/places/contract.ts";
 import { Walk, WalkGate, WalkProvider } from "../../../test/plugins/walk/contract.ts";
 import { within } from "../../../test/until.ts";
-import { NotesKind } from "../../notes/contract.ts";
 import { NotesStore } from "../../notes/store.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
 import { SessionWorkspace } from "../contract.ts";
 import { AgentStore } from "../store.ts";
 

@@ -14,23 +14,21 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, type MachineId, MachineV1, ThisDevice, until } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
 import {
 	type ExecutionEnv,
 	LocalExecutionEnv,
-	MachineConnections,
-	type MachineHost,
 	NodeExecutionEnv,
 	OneThing,
 	piEnvDaemons,
 	RemoteExecutionEnv,
-	reachMachine,
-	reconnectMachine,
 	Things,
 } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
+import { type KindServer, kindServer } from "../../../test/things/kind-server.ts";
 import { eventually, within } from "../../../test/until.ts";
-import { type KindServer, kindServer } from "../../things/test/kind-server.ts";
+import { MachineConnections, type MachineHost, reachMachine, reconnectMachine } from "../contract.server.ts";
+import { type MachineId, MachineV1, ThisDevice } from "../contract.ts";
 import environmentsServer from "../server.ts";
 
 /** The environments plugin's root. */

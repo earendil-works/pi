@@ -5,7 +5,8 @@
 // controls have Elanor's): the More menu takes no focus either, and a pick in it closes it.
 
 import { Composer, IconButton, Popover } from "@earendil-works/elanor-react";
-import type { MentionWhere, TableItem } from "@earendil-works/p4/v1";
+import type { TableItem } from "@earendil-works/p4/v1";
+import type { MentionWhere } from "@earendil-works/p4/v1/mentions";
 import { MoreHorizIcon, useMessages, useNarrowViewport, usePopup, useRegistry } from "@earendil-works/p4/v1/web";
 import { type MouseEvent, useMemo } from "react";
 import type { MessageChip } from "./chips.tsx";

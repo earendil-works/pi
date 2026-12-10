@@ -21,13 +21,14 @@ import {
 	type ThingId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { ServerRuntime, SignIns } from "@earendil-works/p4/v1/server";
+import { ServerRuntime } from "@earendil-works/p4/v1/server";
+import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
 import { DESKTOP, ids, type OpenedPage, openPage, type Viewport } from "@earendil-works/p4/v1/testing";
+import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { NO_PARENT } from "../../../src/things/tables.ts";
 import { BellKind } from "../../../test/plugins/hooks-probe/contract.ts";
 import { Place } from "../../../test/plugins/places/contract.ts";
 import { eventually } from "../../../test/until.ts";
-import { ThingsStore } from "../contract.server.ts";
-import { NO_PARENT } from "../tables.ts";
 import {
 	gatedFrames,
 	gateFrames,

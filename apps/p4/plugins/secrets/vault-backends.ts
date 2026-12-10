@@ -8,11 +8,11 @@ import {
 	type P4Principal,
 	PluginError,
 	type Self,
+	selectBinding,
 	type TableItem,
 	type ThingId,
 } from "@earendil-works/p4/v1";
-import { selectBinding } from "../things/binding.ts";
-import { ThingInterfaces, ThingKinds, ThingsStore } from "../things/contract.server.ts";
+import { ThingInterfaces, ThingKinds, Things } from "@earendil-works/p4/v1/server";
 import { FileVaultKind, VaultV1 } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { secretsPlugin } from "./plugin.ts";
@@ -77,11 +77,11 @@ export type VaultBackendLookup = ReturnType<typeof vaultBackendLookup>;
 
 /** Resolves a vault's kind from Things and its backend from the current registry. */
 export function vaultBackendLookup(self: Pick<Self<P4Principal>, "get" | "registry">) {
-	const things = self.get(ThingsStore, {});
+	const things = self.get(Things, {});
 	const byKind = vaultBackendByKind(self);
 	const forVault = async (vault: ThingId, context: Context): Promise<VaultBackend | undefined> => {
-		const row = (await things.things.one.page({ thing: vault }, 1, context)).items[0];
-		return row === undefined ? undefined : byKind(row.kind);
+		const kind = await things.kindOf({ thing: vault }, context);
+		return kind === null ? undefined : byKind(kind);
 	};
 	return {
 		byKind,

@@ -9,17 +9,18 @@
 // (`SenderLine`) of each kind of sender in a message bubble.
 
 import { Message } from "@earendil-works/elanor-react";
-import { type ConversationKey, defineFacet, type EpochMs, type SessionId, Translations } from "@earendil-works/p4/v1";
+import { defineFacet, type EpochMs, type SessionId, Translations } from "@earendil-works/p4/v1";
+import type { ConversationKey } from "@earendil-works/p4/v1/harness";
+import { PageRoot } from "@earendil-works/p4/v1/web";
 import {
 	Composer,
 	entryRenderer,
-	PageRoot,
 	SenderLine,
 	SessionComposer,
 	type SessionComposerHandle,
 	Transcript,
 	toolCard,
-} from "@earendil-works/p4/v1/web";
+} from "@earendil-works/p4/v1/web/transcript";
 import { useRef, useState } from "react";
 import { ProbeNote } from "./contract.ts";
 import { transcriptProbePlugin } from "./plugin.ts";

@@ -6,7 +6,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ids } from "@earendil-works/p4/v1/testing";
-import type { CardCall, EntryRecord } from "@earendil-works/p4/v1/web";
+import type { EntryRecord } from "@earendil-works/p4/v1/web";
+import type { CardCall } from "@earendil-works/p4/v1/web/transcript";
 import { toolCallOf } from "../../transcript/cards.ts";
 import type { CallRef } from "../../transcript/rows.ts";
 import { wordsOf } from "../card-words.ts";

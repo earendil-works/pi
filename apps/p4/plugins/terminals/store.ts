@@ -15,7 +15,6 @@ import {
 	int,
 	invalid,
 	json,
-	Location,
 	lit,
 	lt,
 	method,
@@ -31,6 +30,7 @@ import {
 	type Tx,
 	union,
 } from "@earendil-works/p4/v1";
+import { Location } from "@earendil-works/p4/v1/harness";
 import { CallKey, TerminalId, TerminalName, TerminalRow, TerminalRun } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { terminalsPlugin } from "./plugin.ts";

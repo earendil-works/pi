@@ -4,8 +4,9 @@
 // view, the coding app's frame), an archived one's too.
 
 import { Message } from "@earendil-works/elanor-react";
-import { SmartToyIcon, useMessages, useOpenConversation } from "@earendil-works/p4/v1/web";
+import { SmartToyIcon, useMessages } from "@earendil-works/p4/v1/web";
 import type { SenderLineProps } from "./contract.web.ts";
+import { useOpenConversation } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./transcript.module.css";
 

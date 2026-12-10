@@ -3,7 +3,8 @@
 // activity as the row's line (`TimeAgo`: "2m", "1h", "3d", in the reader's language, kept current once a minute). The mark's
 // implementation is taken once for the rail (`SessionMarks`, provided by the frame), never once per row.
 
-import { ChatBubbleIcon, markOf, type SessionMarkProps, TimeAgo } from "@earendil-works/p4/v1/web";
+import { ChatBubbleIcon } from "@earendil-works/p4/v1/web";
+import { markOf, type SessionMarkProps, TimeAgo } from "@earendil-works/p4/v1/web/sessions";
 import { type ComponentType, createContext, useContext } from "react";
 import type { RailRow } from "./contract.web.ts";
 import styles from "./rail.module.css";

@@ -2,14 +2,11 @@
 // (`ids.workspace("w1")`), so a test's ids are as typed as the code's. Types only: each returns its argument.
 
 import type { Brand, Contract } from "@earendil-works/chord";
-import type { EntryId } from "@earendil-works/pi-durable";
-import type { ConversationKey } from "../../../plugins/harness/contract.ts";
-import type { ModelId } from "../../../plugins/providers/contract.ts";
-import type { IdOf } from "../../../plugins/things/kind.ts";
 import type {
 	EpochMs,
 	FolderPath,
 	GroupId,
+	IdOf,
 	KindName,
 	PersonId,
 	PluginName,
@@ -18,7 +15,10 @@ import type {
 	SignInId,
 	ThingId,
 	WorkspaceId,
-} from "./ids.ts";
+} from "@earendil-works/p4/v1";
+import type { ConversationKey } from "@earendil-works/p4/v1/harness";
+import type { ModelId } from "@earendil-works/p4/v1/providers";
+import type { EntryId } from "@earendil-works/pi-durable";
 
 /** A kind or interface whose things' ids `ids.thing(id, Kind)` makes (`IdOf<typeof Kind>`). */
 type OfKind = { readonly contract: Contract; readonly "~interface"?: unknown };

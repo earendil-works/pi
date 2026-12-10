@@ -5,7 +5,8 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { type FolderPath, invalid, type MachineId } from "@earendil-works/p4/v1";
+import { type FolderPath, invalid } from "@earendil-works/p4/v1";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
 import type { FileEntry } from "../contract.ts";
 import { filePathRead } from "../file-path.ts";
 

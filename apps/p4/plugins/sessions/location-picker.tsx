@@ -6,7 +6,7 @@
 // there is handed on and closes it. Read-only without `onChange`: the words alone (`location-words.tsx`).
 
 import { Button } from "@earendil-works/elanor-react";
-import type { Location } from "@earendil-works/p4/v1";
+import type { Location } from "@earendil-works/p4/v1/harness";
 import {
 	ChevronRightIcon,
 	ComputerIcon,

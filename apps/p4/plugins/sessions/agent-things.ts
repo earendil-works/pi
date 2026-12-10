@@ -4,8 +4,7 @@
 // the World (`Gives` for the session's agent), so a role row's change, a hiding or a new thing reaches the worker at once.
 
 import { allow, constant, deny, type FacetHost, type P4Principal, type ThingId } from "@earendil-works/p4/v1";
-import { callerKey } from "@earendil-works/p4/v1/server";
-import { Gives } from "../things/contract.server.ts";
+import { callerKey, Gives } from "@earendil-works/p4/v1/server";
 import { AgentThings, type GivenThing } from "./contract.ts";
 
 /** Serves `AgentThings` on `host`. */

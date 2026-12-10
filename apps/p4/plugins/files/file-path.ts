@@ -5,8 +5,9 @@
 // unreadable) names nothing; any other failure (a lost link, the home folder not answered) rejects, so the transcript
 // asks again later. The transcript keeps the answers per path (`path-mentions.ts`).
 
-import { BACKGROUND_CONTEXT, checkValue, isChordError, type MachineId, type Reference } from "@earendil-works/p4/v1";
-import type { PathRead } from "@earendil-works/p4/v1/web";
+import { BACKGROUND_CONTEXT, checkValue, isChordError, type Reference } from "@earendil-works/p4/v1";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
+import type { PathRead } from "@earendil-works/p4/v1/web/mentions";
 import type { Files } from "./contract.ts";
 import { FileSubject } from "./file-mention.ts";
 import { filePath } from "./file-open.ts";

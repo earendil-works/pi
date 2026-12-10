@@ -11,22 +11,21 @@ import {
 	type Ctx,
 	forbidden,
 	invalid,
+	Locate,
+	type LocateAnswer,
 	lit,
+	thingsMessages as messages,
+	NOT_ASKED,
 	obj,
 	opt,
 	type P4Principal,
 	ThingId,
+	Workspace,
 	WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { chord } from "@earendil-works/p4/v1/worker";
-import { noPlace } from "./agent-make.ts";
-import { answered, defineTool } from "./contract.worker.ts";
-import { unlessNotGiven } from "./get-thing.ts";
-import { Locate, type LocateAnswer, NOT_ASKED } from "./locate.ts";
-import { messages } from "./messages.ts";
+import { answered, chord, defineTool, noPlace, unlessNotGiven } from "@earendil-works/p4/v1/worker";
 import { REMOVE_TOOL, type RemovedDetails } from "./remove-card.ts";
-import { Workspace } from "./workspace.ts";
 
 /** `remove`: deletes a thing living at a place, or a workspace (see the file's head). */
 export function removeTool(session: WorkspaceId) {

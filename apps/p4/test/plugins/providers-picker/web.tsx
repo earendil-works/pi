@@ -8,16 +8,11 @@
 // `useSessionModels` of a new session's agents in the workspace from two components, and of the session's own.
 
 import { Button, Fieldset } from "@earendil-works/elanor-react";
-import {
-	defineFacet,
-	type ModelChoice,
-	type ModelId,
-	type ProviderId,
-	type SessionId,
-	Translations,
-	type WorkspaceId,
-} from "@earendil-works/p4/v1";
-import { appView, FolderIcon, ModelPicker, SheetFrame, useSessionModels, useSheet } from "@earendil-works/p4/v1/web";
+import { defineFacet, type SessionId, Translations, type WorkspaceId } from "@earendil-works/p4/v1";
+import type { ModelChoice } from "@earendil-works/p4/v1/harness";
+import type { ModelId, ProviderId } from "@earendil-works/p4/v1/providers";
+import { appView, FolderIcon, SheetFrame, useSheet } from "@earendil-works/p4/v1/web";
+import { ModelPicker, useSessionModels } from "@earendil-works/p4/v1/web/providers";
 import { useRef, useState } from "react";
 import { providersPickerPlugin } from "./plugin.ts";
 

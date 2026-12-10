@@ -9,27 +9,26 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
-	AgentConversation,
-	AgentKind,
-	BackupKind,
 	type CallerKey,
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
-	FileVaultKind,
 	idOf,
-	type NotebookId,
-	NotesKind,
 	type P4Principal,
 	type SessionId,
 	type ThingOrWorkspaceId,
 	ThingsList,
-	ThisDevice,
 	until,
 	Workspace,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { callerKey, makeWorkspace, OneThing, Secrets, Things, withSecret } from "@earendil-works/p4/v1/server";
+import { BackupKind } from "@earendil-works/p4/v1/backup";
+import { ThisDevice } from "@earendil-works/p4/v1/environments";
+import { type NotebookId, NotesKind } from "@earendil-works/p4/v1/notes";
+import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
+import { callerKey, makeWorkspace, OneThing, Things } from "@earendil-works/p4/v1/server";
+import { Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
+import { AgentConversation, AgentKind } from "@earendil-works/p4/v1/sessions";
 import {
 	ids,
 	owner as machineOwner,

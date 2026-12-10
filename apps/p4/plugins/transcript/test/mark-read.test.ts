@@ -10,13 +10,13 @@ import {
 	isChordError,
 	MyMarks,
 	type P4Principal,
-	ReadAt,
 	type SessionId,
 } from "@earendil-works/p4/v1";
+import { ReadAt } from "@earendil-works/p4/v1/sessions";
 import { ids } from "@earendil-works/p4/v1/testing";
+import { BY } from "../../../test/things/kind-server.ts";
+import { TestArea } from "../../../test/things/kinds.ts";
 import { type SessionsServer, sessionsServer } from "../../sessions/test/sessions.ts";
-import { BY } from "../../things/test/kind-server.ts";
-import { TestArea } from "../../things/test/kinds.ts";
 import { markRead } from "../mark-read.ts";
 
 let s: SessionsServer;

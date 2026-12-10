@@ -6,7 +6,8 @@
 // in Pi's vault without opening it): importing it twice makes a second login. Nothing for anyone else.
 
 import { Button, Card, Checkbox, Heading, SelectionControlAndLabel, Stack, Text } from "@earendil-works/elanor-react";
-import { BUILT_IN_MODEL_PROVIDERS, BUILT_IN_PROVIDERS, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
+import { PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
+import { BUILT_IN_MODEL_PROVIDERS, BUILT_IN_PROVIDERS } from "@earendil-works/p4/v1/providers";
 import { useAction, useHeld, useMakeIn, useMe, useMessages, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
 import { memo, useCallback, useState } from "react";
 import { type FoundRow, type FoundSource, LoginImport } from "./contract.ts";

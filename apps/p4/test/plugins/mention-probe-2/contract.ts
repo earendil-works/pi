@@ -1,7 +1,8 @@
 // The second mention probe's shared names (a repository of its own, after the first in plugin order): a mention type
 // found at once, and its texts.
 
-import { defineMentionType, obj, plugin, str } from "@earendil-works/p4/v1";
+import { obj, plugin, str } from "@earendil-works/p4/v1";
+import { defineMentionType } from "@earendil-works/p4/v1/mentions";
 
 /** The maker of the probe's names. */
 export const secondProbePlugin = plugin("p4-test-mention-probe-2");

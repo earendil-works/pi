@@ -13,7 +13,6 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	ModelProviderV1,
 	type P4Principal,
 	type ParamsOf,
 	type Reference,
@@ -22,10 +21,16 @@ import {
 } from "@earendil-works/p4/v1";
 import { ids, testModelProvider } from "@earendil-works/p4/v1/testing";
 import fauxServer from "../../../src/api/v1/faux-model-provider/server.ts";
+import { refused } from "../../../test/things/kind-server.ts";
 import { collected, within } from "../../../test/until.ts";
-import { refused } from "../../things/test/kind-server.ts";
 import { SessionModelSet } from "../contract.server.ts";
-import { BUILT_IN_MODEL_PROVIDERS, ModelProviderModels, NOT_OFFERED, SessionModels } from "../contract.ts";
+import {
+	BUILT_IN_MODEL_PROVIDERS,
+	ModelProviderModels,
+	ModelProviderV1,
+	NOT_OFFERED,
+	SessionModels,
+} from "../contract.ts";
 import { own } from "./own-ids.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
 

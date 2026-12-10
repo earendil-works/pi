@@ -11,16 +11,10 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
-import {
-	BUILT_IN_MODEL_PROVIDERS,
-	BUILT_IN_PROVIDERS,
-	BACKGROUND_CONTEXT as context,
-	type KindName,
-	PI_WORKSPACE,
-	type WorkspaceId,
-} from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type KindName, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
+import { BUILT_IN_MODEL_PROVIDERS, BUILT_IN_PROVIDERS } from "@earendil-works/p4/v1/providers";
 import { BROWSER_SKIP, DESKTOP, type OpenedPage, openPage, PHONE, person } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../things/contract.server.ts";
+import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { standIn } from "./environment.ts";
 
 let dir: string;

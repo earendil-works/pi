@@ -4,16 +4,12 @@
 // and the section reads the same hold, so a phone's drawer reopened sends nothing; it tells `window.pinnedHeld` the
 // count it holds. Test code: `data-` hooks.
 
-import { type ChildRow, defineFacet, SessionWorkspace, type WorkspaceId } from "@earendil-works/p4/v1";
-import {
-	CodingRailSections,
-	type RailModel,
-	type RailRow,
-	RailRowView,
-	useWatch,
-	useWorkspace,
-} from "@earendil-works/p4/v1/web";
+import { type ChildRow, defineFacet, type WorkspaceId } from "@earendil-works/p4/v1";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import { useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
+import { CodingRailSections, type RailRow, RailRowView } from "@earendil-works/p4/v1/web/coding";
 import { useEffect } from "react";
+import type { RailModel } from "../../../plugins/coding/rail-model.ts";
 
 export default defineFacet((_host, self) => {
 	self.contribute(CodingRailSections, [{ id: "p4-test-pins.pinned", order: 20, Section: Pinned, Hold: PinnedHold }]);

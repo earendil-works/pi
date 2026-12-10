@@ -2,7 +2,7 @@
 // the home it names, so a test sets the variables it needs (a home in a temporary folder, its keys) with every
 // provider key of the developer's own environment set aside, and puts all of it back after.
 
-import { BUILT_IN_PROVIDERS } from "@earendil-works/p4/v1";
+import { BUILT_IN_PROVIDERS } from "@earendil-works/p4/v1/providers";
 import { findEnvKeys } from "@earendil-works/p4/v1/server";
 
 /**

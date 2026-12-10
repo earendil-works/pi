@@ -6,8 +6,8 @@
 
 import { BACKGROUND_CONTEXT, type EpochMs, MyMarks, reportError, type SessionId } from "@earendil-works/p4/v1";
 import { useHeld } from "@earendil-works/p4/v1/web";
+import { markRead } from "@earendil-works/p4/v1/web/transcript";
 import { useCallback, useEffect, useRef } from "react";
-import { markRead } from "../transcript/mark-read.ts";
 
 /** The `onShown` that marks session `session` read up to the answer shown. */
 export function useMarkRead(session: SessionId): (answeredAt: EpochMs) => void {

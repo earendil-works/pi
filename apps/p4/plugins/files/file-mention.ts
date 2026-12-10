@@ -5,7 +5,9 @@
 // with no `.`, `..` or empty names, so the pane's piece (`~side/pi.files.file/<machine>/<names…>`) is the subject's
 // own, never one the address's normalization moves to another machine or folder (`file-open.ts`). Data only.
 
-import { defineMentionType, type MachineId, obj, type Static, str } from "@earendil-works/p4/v1";
+import { obj, type Static, str } from "@earendil-works/p4/v1";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
+import { defineMentionType } from "@earendil-works/p4/v1/mentions";
 import { filesPlugin } from "./plugin.ts";
 
 /**

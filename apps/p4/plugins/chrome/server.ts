@@ -3,8 +3,8 @@
 // second store). The base reads no preference: without the chrome, a page follows the browser's languages.
 
 import { constant, defineFacet, forbidden, LocaleChoice } from "@earendil-works/p4/v1";
-import { Preferences } from "@earendil-works/p4/v1/server";
-import { MyPreferences, readPreferenceValue } from "../preferences/contract.ts";
+import { MyPreferences, readPreferenceValue } from "@earendil-works/p4/v1/preferences";
+import { Preferences } from "@earendil-works/p4/v1/server/preferences";
 import { Language } from "./language-preference.ts";
 import { Theme } from "./preferences.ts";
 

@@ -8,18 +8,14 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import {
-	type ConversationKey,
-	BACKGROUND_CONTEXT as context,
-	MachineV1,
-	ModelProviderV1,
-	ticksOf,
-	until,
-} from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, ticksOf, until } from "@earendil-works/p4/v1";
+import { MachineV1 } from "@earendil-works/p4/v1/environments";
+import type { ConversationKey } from "@earendil-works/p4/v1/harness";
+import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
 import { ids, ROOT_CONVERSATION, testModelProvider } from "@earendil-works/p4/v1/testing";
+import { refused } from "../../../test/things/kind-server.ts";
 import { collected, within } from "../../../test/until.ts";
 import { TestBox } from "../../environments/test/test-machine.ts";
-import { refused } from "../../things/test/kind-server.ts";
 import { AgentKind, AgentKindV1, AgentKindV2, type ConversationInfo, type Report } from "../contract.ts";
 import { SESSIONS, type SessionsServer, sessionsServer, WITH_MACHINES, WITH_MODELS } from "./sessions.ts";
 

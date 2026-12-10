@@ -3,7 +3,8 @@
 // its agents Make for notebooks; a quiet team starts without the things from above), and the plugin's one message of
 // the day in Pi (`acme.team.motd`: everyone reads it, people with Edit change it), the hub
 // `acme.team.hub` (it opens with the hub app), and the Selection of a workspace's sessions.
-import { bool, editor, type IdOf, method, obj, opt, SessionWorkspace, str, viewer } from "@earendil-works/p4/v1";
+import { bool, editor, type IdOf, method, obj, opt, str, viewer } from "@earendil-works/p4/v1";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { messages } from "./messages.ts";
 import { teamPlugin } from "./plugin.ts";
 

@@ -13,9 +13,11 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { CodingToolsKind, BACKGROUND_CONTEXT as context, NotesKind, type WorkspaceId } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type WorkspaceId } from "@earendil-works/p4/v1";
+import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { makeThing, Things } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, DESKTOP, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
+import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
 import { Place } from "../../../test/plugins/places/contract.ts";
 import { eventually } from "../../../test/until.ts";
 import { pathTo } from "../../things/test/test-app-page.ts";

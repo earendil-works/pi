@@ -1,7 +1,7 @@
 // German catalog for pi.providers.
 
 import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
-import type { messages } from "../../providers/messages.ts";
+import type { messages } from "@earendil-works/p4/v1/providers";
 
 export const catalog = {
 	namespace: "pi.providers",

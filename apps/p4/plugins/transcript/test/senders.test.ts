@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { InputAuthor } from "@earendil-works/p4/v1";
+import type { InputAuthor } from "@earendil-works/p4/v1/harness";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type Senders, sameAuthor, senderOf } from "../senders.ts";
 

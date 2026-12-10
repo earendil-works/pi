@@ -11,17 +11,16 @@ import { fileURLToPath } from "node:url";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
-	type MachineId,
 	type P4Principal,
 	type Reference,
 	type SessionId,
-	SessionWorkspace,
 	type SignInId,
 	sessionOf,
-	ThisDevice,
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { Project } from "@earendil-works/p4/v1/coding";
+import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
 import {
 	type ApplyResult,
 	Connection,
@@ -29,15 +28,15 @@ import {
 	listTerminals,
 	OneThing,
 	piEnvDaemons,
-	SignIns,
 	WebSocket,
 } from "@earendil-works/p4/v1/server";
+import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { ids, owner, person, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { NO_PARENT } from "../../../src/things/tables.ts";
+import { BY, type Person } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
-import { Project } from "../../coding/contract.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
-import { NO_PARENT } from "../../things/tables.ts";
-import { BY, type Person } from "../../things/test/kind-server.ts";
 import { Terminals, TerminalTools } from "../contract.ts";
 import { terminalsPlugin } from "../plugin.ts";
 

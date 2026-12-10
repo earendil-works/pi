@@ -22,9 +22,9 @@ import {
 	testModelProvider,
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
+import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { BY } from "../../../test/things/kind-server.ts";
 import { starterOpensWith } from "../../coding/test/starter-coding.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
-import { BY } from "../../things/test/kind-server.ts";
 import { recordFrames, sentHolds } from "../../things/test/page-world.ts";
 
 /** The page's person. */

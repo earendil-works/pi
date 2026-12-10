@@ -7,7 +7,7 @@
 //   Hide here (Hide's tick: hidden here and below; it stays where it lives; for an override kind none of the kind
 //   from above applies here and below, its note in the kind's words: `thingPage`'s `hiddenLine`).
 
-import { type KindName, type ManagedRow, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
+import { type KindName, type ManagedRow, ThingKindsView, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	AddThing,
@@ -18,24 +18,24 @@ import {
 	MoveUpIcon,
 	RowList,
 	RowSheet,
+	ThingPages,
 	useAction,
 	useHeld,
 	useKindIcon,
 	useMessages,
 	useMessageText,
 	useNames,
+	useOpenThing,
 	useRegistry,
 	useWatch,
 	useWorkspace,
 	VisibilityOffIcon,
+	WorkspacePages,
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
-import { ThingKindsView } from "./kinds-view.ts";
 import { page } from "./page-messages.ts";
 import { ConfirmSheet } from "./row-sheet.tsx";
-import { ThingPages, WorkspacePages } from "./thing-page.ts";
-import { useOpenThing } from "./use-view-order.ts";
 
 /** `row`'s sheet at `workspace`, `from` the name of the place it comes from (or lives in). */
 export function ThingRowSheet({

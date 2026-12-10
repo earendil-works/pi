@@ -9,7 +9,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
-	AgentKind,
 	type AuthPrompt,
 	and,
 	arr,
@@ -32,26 +31,26 @@ import {
 	query,
 	type Reference,
 	SessionId,
-	SessionWorkspace,
 	sessionOf,
 	str,
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
 import { callerKey, OneThing, ServerRuntime, SessionAccess } from "@earendil-works/p4/v1/server";
+import { AgentKind, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { ids } from "@earendil-works/p4/v1/testing";
+import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { NO_PARENT } from "../../../src/things/tables.ts";
+import { Board, TestArea } from "../../../test/things/kinds.ts";
+import { type World, world } from "../../../test/things/world.ts";
 import { within } from "../../../test/until.ts";
-import { FileVaultKind } from "../../secrets/contract.ts";
 import secretsFacet from "../../secrets/server.ts";
 import { serveAgentThing } from "../../sessions/agent-thing.ts";
 import { serveAgentThings } from "../../sessions/agent-things.ts";
 import { serveDefaults } from "../../sessions/defaults.ts";
 import { serveSessionWorkspace } from "../../sessions/session.ts";
 import { serveStore } from "../../sessions/store.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
-import { NO_PARENT } from "../../things/tables.ts";
-import { Board, TestArea } from "../../things/test/kinds.ts";
-import { type World, world } from "../../things/test/world.ts";
 import { CredentialFlows, ModelProviderTypes } from "../contract.server.ts";
 import {
 	type Attempt,

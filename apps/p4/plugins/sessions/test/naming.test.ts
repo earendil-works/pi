@@ -9,19 +9,12 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import {
-	BACKGROUND_CONTEXT as context,
-	conversationKey,
-	defineFacet,
-	INPUT_ENTRY,
-	type InputAuthor,
-	type MentionTypeName,
-	type SessionId,
-	until,
-	Workspace,
-} from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, defineFacet, type SessionId, until, Workspace } from "@earendil-works/p4/v1";
+import { conversationKey, INPUT_ENTRY, type InputAuthor } from "@earendil-works/p4/v1/harness";
+import type { MentionTypeName } from "@earendil-works/p4/v1/mentions";
 import { BROWSER_SKIP, DESKTOP, ids, ROOT_CONVERSATION, testModelProvider } from "@earendil-works/p4/v1/testing";
-import { fauxAssistantMessage, type OpenHarness, SessionSettings } from "@earendil-works/p4/v1/worker";
+import { fauxAssistantMessage } from "@earendil-works/p4/v1/worker";
+import { type OpenHarness, SessionSettings } from "@earendil-works/p4/v1/worker/harness";
 import { eventually, within } from "../../../test/until.ts";
 import { codingWorld } from "../../coding/test/world.ts";
 import {

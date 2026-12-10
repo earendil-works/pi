@@ -3,7 +3,9 @@
 // sections over the model it is given (the rows through `RailRowView`, as the built-in Places would).
 
 import { defineFacet } from "@earendil-works/p4/v1";
-import { Components, componentOf, type RailModel, RailView } from "@earendil-works/p4/v1/web";
+import { Components, componentOf } from "@earendil-works/p4/v1/web";
+import { RailView } from "@earendil-works/p4/v1/web/coding";
+import type { RailModel } from "../../../plugins/coding/rail-model.ts";
 
 export default defineFacet((_host, self) => {
 	self.contribute(Components, [componentOf(RailView, MyRail, { replaces: true })]);

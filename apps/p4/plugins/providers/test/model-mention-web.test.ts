@@ -10,9 +10,10 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, THINKING_LEVELS } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { THINKING_LEVELS } from "@earendil-works/p4/v1/harness";
 import { BROWSER_SKIP, ids, testModelProvider } from "@earendil-works/p4/v1/testing";
-import { byRank } from "@earendil-works/p4/v1/web";
+import { byRank } from "@earendil-works/p4/v1/web/mentions";
 import { PlanMention } from "../../../test/plugins/mention-probe/contract.ts";
 import { closing, LOOKS, type MentionsWorld, mentionsWorld, pick } from "../../transcript/test/mentions-world.ts";
 import type { ModelInfo, ProviderRows } from "../contract.ts";

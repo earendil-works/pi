@@ -27,6 +27,9 @@ import {
 import { messages } from "./messages.ts";
 import { notesPlugin } from "./plugin.ts";
 
+// The plugin's message catalog, for translations (`translations-de`).
+export { messages } from "./messages.ts";
+
 /** A note's id in its notebook: made by the store's `add`. */
 export type NoteId = Brand<string, "pi.notes.note">;
 export const NoteId = str<NoteId>();

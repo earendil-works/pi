@@ -14,7 +14,6 @@ import {
 	type Context,
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
-	conversationKey,
 	type Model,
 	type P4Principal,
 	PluginError,
@@ -23,6 +22,7 @@ import {
 	until,
 	withCancel,
 } from "@earendil-works/p4/v1";
+import { conversationKey } from "@earendil-works/p4/v1/harness";
 import { ids } from "@earendil-works/p4/v1/testing";
 import {
 	createModels,
@@ -31,9 +31,9 @@ import {
 	type InterfaceHeld,
 	ROOT_CONVERSATION_ID,
 	type SessionObjects,
-	type SessionSettings,
 	withChordHost,
 } from "@earendil-works/p4/v1/worker";
+import type { SessionSettings } from "@earendil-works/p4/v1/worker/harness";
 import { within } from "../../../test/until.ts";
 import {
 	BUILT_IN_MODEL_PROVIDERS,

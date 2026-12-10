@@ -10,7 +10,8 @@
 // while open. Rows draw through `RailRowView`, so a replaced row look applies here too.
 
 import { Button, IconButton, SideNavigation, Text } from "@earendil-works/elanor-react";
-import { type ArchivedRow, SessionWorkspace, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
+import { type ArchivedRow, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	ArchiveIcon,
 	ChevronRightIcon,

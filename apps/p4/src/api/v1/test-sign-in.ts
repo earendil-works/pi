@@ -7,9 +7,8 @@
 
 import { defineFacet, type Facet } from "@earendil-works/chord";
 import { Authenticators, type HttpRequest } from "@earendil-works/chord/http";
-import type { P4Principal } from "../../app.ts";
-import type { SignInId } from "./ids.ts";
-import { newToken } from "./server.ts";
+import type { P4Principal, SignInId } from "@earendil-works/p4/v1";
+import { newToken } from "@earendil-works/p4/v1/server";
 
 /** A test server's sign-ins: the facet it loads, how a test gets a token for a principal, and their end. */
 export type TestSignIns = {

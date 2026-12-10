@@ -15,12 +15,12 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { isDeepStrictEqual } from "node:util";
 import {
-	type ConversationKey,
 	BACKGROUND_CONTEXT as context,
 	type Host,
 	type P4Principal,
 	type Party,
 	type Reference,
+	type Role,
 	type SessionId,
 	sessionOf,
 	until,
@@ -28,6 +28,7 @@ import {
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { makeWorkspace, Things } from "@earendil-works/p4/v1/server";
 import {
 	ids,
@@ -46,10 +47,10 @@ import {
 	type SessionObjects,
 	withChordHost,
 } from "@earendil-works/p4/v1/worker";
+import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { Place } from "../../../test/plugins/places/contract.ts";
 import { within } from "../../../test/until.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
-import type { Role } from "../../things/rungs.ts";
+import { SessionAgent, type SessionAgentRef } from "../contract.worker.ts";
 import { sessionToolsOf } from "../session-tools.ts";
 import { AgentStore } from "../store.ts";
 
@@ -120,9 +121,18 @@ async function infoOnServer(done: (info: { readonly name: string }) => boolean) 
 	}, context);
 }
 
+/** The session's agent thing as the worker's holding offers it (`SessionAgent`). */
+async function heldAgent(): Promise<SessionAgentRef> {
+	return until(
+		await h.host.registry(SessionAgent, context),
+		(agent): agent is SessionAgentRef => agent !== undefined,
+		within("the agent thing", context),
+	);
+}
+
 /** The agent thing's default model and the main conversation's own, once both have thinking level `level`. */
 async function modelsOnServer(level: string): Promise<{ readonly session: unknown; readonly main: unknown }> {
-	const { agent } = (await h.harness(context)).objects!;
+	const agent = await heldAgent();
 	const session = await until(agent.model, (model) => model?.thinking === level, within("the default", context));
 	const settings = await until(
 		agent.settings,
@@ -225,7 +235,7 @@ describe("reading and editing the session", () => {
 		);
 		const agentThing = (await agentStore.agents.ofSession.page({ session: sessionOf(h.workspace) }, 1, context))
 			.items[0]!.agentThing;
-		const { agent } = (await h.harness(context)).objects!;
+		const agent = await heldAgent();
 		await store.setRole(
 			{ workspace: h.workspace, thing: agentThing, party: agents(), role: "participant", source: by, by },
 			context,
@@ -330,10 +340,11 @@ function stubbedEdit(
 		setModel: record("setModel"),
 		moveLocation: record("moveLocation"),
 	};
-	const objects = { here: workspace, agent, given: undefined } as unknown as SessionObjects;
+	const objects = { here: workspace, given: undefined } as unknown as SessionObjects;
+	const agents = { value: agent, ...standing(agent) } as never;
 	// The worker's settings: only their `main` is read, once known.
 	const settings = { value: { known: true, main }, ...standing({ known: true, main }) } as never;
-	const tool = sessionToolsOf(settings)
+	const tool = sessionToolsOf(settings, agents)
 		.tools(objects)
 		.find(({ name }) => name === "edit")!;
 	const record_ = { id: conversationId, ...(owned ? { owner: { taskId: 1, conversationId: 1 } } : {}) };

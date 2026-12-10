@@ -7,7 +7,8 @@
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, sep } from "node:path";
-import type { JsonValue, ProviderTypeId } from "@earendil-works/p4/v1";
+import type { JsonValue } from "@earendil-works/p4/v1";
+import type { ProviderTypeId } from "@earendil-works/p4/v1/providers";
 import { findEnvKeys } from "@earendil-works/p4/v1/server";
 import type { Candidate } from "./found.ts";
 

@@ -8,8 +8,6 @@ import {
 	type FacetHost,
 	type JsonValue,
 	type Model,
-	ModelId,
-	ModelInfo,
 	method,
 	nul,
 	obj,
@@ -17,6 +15,7 @@ import {
 	union,
 	unknown,
 } from "@earendil-works/p4/v1";
+import { ModelId, ModelInfo } from "@earendil-works/p4/v1/providers";
 import { loadProvider } from "@earendil-works/p4/v1/server";
 import { RADIUS_PROVIDER } from "./contract.ts";
 import { radiusPlugin } from "./plugin.ts";

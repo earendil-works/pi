@@ -5,8 +5,9 @@ import assert from "node:assert/strict";
 import { homedir } from "node:os";
 import { dirname } from "node:path";
 import { it } from "node:test";
-import { BACKGROUND_CONTEXT as context, SessionWorkspace, sessionOf } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, sessionOf } from "@earendil-works/p4/v1";
 import { makeWorkspace, Things } from "@earendil-works/p4/v1/server";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { ids, testServer } from "@earendil-works/p4/v1/testing";
 import { AgentStore } from "../plugins/sessions/store.ts";
 

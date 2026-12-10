@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type PersonId } from "@earendil-works/p4/v1";
-import { SignIns } from "@earendil-works/p4/v1/server";
+import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
 import { BROWSER_SKIP, SHOTS, type Viewport } from "@earendil-works/p4/v1/testing";
 import { type PageWorld, pageWorld } from "./page-world.ts";
 import { press } from "./share-page.ts";

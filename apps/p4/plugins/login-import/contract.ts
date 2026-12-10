@@ -2,20 +2,12 @@
 // and the picked ones held as the owner's finished sign-ins, so the page makes each login as after any sign-in. Rows
 // never carry a secret: only where it was found and its last four characters. Data only: every facet imports it.
 
-import {
-	AttemptId,
-	arr,
-	lit,
-	method,
-	obj,
-	oneOf,
-	ProviderTypeId,
-	Server,
-	type Static,
-	str,
-	union,
-} from "@earendil-works/p4/v1";
+import { arr, lit, method, obj, oneOf, Server, type Static, str, union } from "@earendil-works/p4/v1";
+import { AttemptId, ProviderTypeId } from "@earendil-works/p4/v1/providers";
 import { loginImportPlugin } from "./plugin.ts";
+
+// The plugin's message catalog, for translations (`translations-de`).
+export { messages } from "./messages.ts";
 
 /** Where a credential was found: the server's environment variable, or pi's `auth.json`. */
 export const FoundSource = union([obj({ kind: lit("env"), variable: str() }), obj({ kind: lit("pi") })]);

@@ -6,7 +6,9 @@
 // rail as its two component tokens' implementations; what "+ New" recommends; a new session's start elsewhere (the
 // app's start screen at the place, `MakeElsewhere`); its texts.
 
-import { defineFacet, NotesKind, Pi, SessionWorkspace, Translations } from "@earendil-works/p4/v1";
+import { defineFacet, Pi, Translations } from "@earendil-works/p4/v1";
+import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	appView,
 	CodeIcon,

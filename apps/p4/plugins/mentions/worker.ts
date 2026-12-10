@@ -4,9 +4,8 @@
 // conversation. `collectedByKey` is the things layer's compose of collected registries, imported from its file as
 // `/v1` doesn't export it (the same rule for every collected registry; exporting it is Mario's to decide).
 
-import { defineFacet } from "@earendil-works/p4/v1";
-import { HarnessPlugins } from "@earendil-works/p4/v1/worker";
-import { collectedByKey } from "../things/collect.ts";
+import { collectedByKey, defineFacet } from "@earendil-works/p4/v1";
+import { HarnessPlugins } from "@earendil-works/p4/v1/worker/harness";
 import { type MentionExpanderEntry, MentionExpanders } from "./contract.worker.ts";
 import { serveExpansion } from "./expansion.ts";
 import { serveMentions } from "./mentions-object.ts";

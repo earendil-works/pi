@@ -13,21 +13,20 @@
 //   start and the act at the end (the danger colour when it takes something away), a refusal above them.
 
 import { Button, Drawer, IconButton, Modal } from "@earendil-works/elanor-react";
+import { thingsMessages as messages, NAME_MAX } from "@earendil-works/p4/v1";
 import {
 	CloseIcon,
 	type ConfirmSheetProps,
 	type RowSheetProps,
 	useAction,
+	useDialog,
 	useMessages,
 	useNarrowViewport,
 } from "@earendil-works/p4/v1/web";
 import { type ComponentType, type KeyboardEvent, type ReactNode, type RefObject, useRef, useState } from "react";
-import { useDialog } from "./dialog.ts";
 import { ErrorLine } from "./error-line.tsx";
-import { messages } from "./messages.ts";
 import { page } from "./page-messages.ts";
 import styles from "./row-sheet.module.css";
-import { NAME_MAX } from "./workspace.ts";
 
 /** Test and probe hooks a sheet carries. */
 export type Data = Readonly<Record<`data-${string}`, string>>;

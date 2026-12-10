@@ -6,7 +6,8 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { type ModelChoice, ModelProviderV1 } from "@earendil-works/p4/v1";
+import type { ModelChoice } from "@earendil-works/p4/v1/harness";
+import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { levelPicked, type Pending, shownPick } from "../model-choice.ts";
 

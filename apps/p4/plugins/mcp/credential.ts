@@ -5,13 +5,8 @@
 // the same token. Server code of this plugin only.
 
 import type { Context, Reference } from "@earendil-works/p4/v1";
-import {
-	type McpClientMetadataDocuments,
-	type McpOAuthServerStore,
-	type McpOAuthState,
-	type Secrets,
-	withSecret,
-} from "@earendil-works/p4/v1/server";
+import type { McpClientMetadataDocuments, McpOAuthServerStore, McpOAuthState } from "@earendil-works/p4/v1/server";
+import { type Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
 import type { McpServerId } from "./contract.ts";
 
 /**

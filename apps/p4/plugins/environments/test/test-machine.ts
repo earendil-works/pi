@@ -9,8 +9,6 @@ import {
 	contribute,
 	defineFacet,
 	editor,
-	type MachineId,
-	MachineV1,
 	obj,
 	type P4Principal,
 	type PluginFacet,
@@ -18,6 +16,9 @@ import {
 	str,
 	type Writable,
 } from "@earendil-works/p4/v1";
+import { thingServer } from "@earendil-works/p4/v1/server";
+import { ids } from "@earendil-works/p4/v1/testing";
+import type { ExecutionEnv } from "@earendil-works/p4/v1/worker";
 import {
 	type MachineConnection,
 	type MachineConnector,
@@ -25,10 +26,9 @@ import {
 	MachineHosts,
 	machineGone,
 	machineStatus,
-	thingServer,
-} from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
-import { type ExecutionEnv, MachineEnvs } from "@earendil-works/p4/v1/worker";
+} from "../contract.server.ts";
+import { type MachineId, MachineV1 } from "../contract.ts";
+import { MachineEnvs } from "../contract.worker.ts";
 
 const testNames = plugin("test");
 

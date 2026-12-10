@@ -7,7 +7,9 @@
 // owner never holds the object (the frame's page hold asks only for an owner).
 
 import { Chip, Link } from "@earendil-works/elanor-react";
-import { CodingApp, ControlPlugins, type Reference } from "@earendil-works/p4/v1";
+import type { Reference } from "@earendil-works/p4/v1";
+import { CodingApp } from "@earendil-works/p4/v1/coding";
+import { ControlPlugins } from "@earendil-works/p4/v1/control";
 import {
 	ErrorIcon,
 	homePath,

@@ -3,8 +3,8 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { ModelProviderV1 } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
+import { ModelProviderV1 } from "../contract.ts";
 import { filtered, filteredModels } from "../search.ts";
 import { own } from "./own-ids.ts";
 

@@ -26,8 +26,8 @@ import { dirname, join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
+import { completeStaged, stagedDir } from "@earendil-works/p4/v1/server";
 import {
-	completeStaged,
 	DEFAULT_PORT,
 	dirsOf,
 	existingDataDir,
@@ -42,7 +42,6 @@ import {
 	pis,
 	pisDirsOn,
 	readConfig,
-	stagedDir,
 	takeStaged,
 	writePrivate,
 	XDG_VARIABLES,

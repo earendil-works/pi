@@ -11,7 +11,8 @@
 // asks about every chip). No `check`: nothing is asked, nothing marked.
 
 import { Composer } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, MENTIONS_MAX, type MentionAvailability, withCancel } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, withCancel } from "@earendil-works/p4/v1";
+import { MENTIONS_MAX, type MentionAvailability } from "@earendil-works/p4/v1/mentions";
 import type { Message, MessageChip } from "./chips.tsx";
 import type { ComposerProps } from "./contract.web.ts";
 

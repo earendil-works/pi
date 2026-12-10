@@ -19,34 +19,25 @@
 
 import { Heading } from "@earendil-works/elanor-react";
 import {
-	AgentConversation,
 	awaitWithContext,
 	type Context,
-	type Location,
-	type ModelChoice,
-	type ProviderRows,
-	type SendPart,
 	type SessionId,
-	SessionWorkspace,
 	sessionOf,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
+import type { Location, ModelChoice } from "@earendil-works/p4/v1/harness";
+import type { ProviderRows } from "@earendil-works/p4/v1/providers";
+import { AgentConversation, type SendPart, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import { PiMark, useHeld, useLive, useMessages, useViewHost, useWorkspace } from "@earendil-works/p4/v1/web";
+import { ModelPicker, useSessionModels } from "@earendil-works/p4/v1/web/providers";
 import {
-	Composer,
 	FirstLogin,
-	ModelPicker,
-	PiMark,
 	StartLocationPicker,
-	useHeld,
-	useLive,
 	useMainConversation,
-	useMessages,
 	useNearestDefaults,
-	useSessionModels,
-	useViewHost,
-	useWorkspace,
-} from "@earendil-works/p4/v1/web";
+} from "@earendil-works/p4/v1/web/sessions";
+import { Composer } from "@earendil-works/p4/v1/web/transcript";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";

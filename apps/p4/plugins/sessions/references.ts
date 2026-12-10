@@ -5,16 +5,9 @@
 // are no more than the subtree's workspaces together (then kept where `under` holds them, and they are the answer); once
 // more are there, what `under` holds, by key. Neither read visits more than that many index entries (and one) to decide.
 
-import type {
-	Ctx,
-	FacetHost,
-	MachineId,
-	MessageData,
-	P4Principal,
-	ProviderId,
-	QueryPage,
-	ThingId,
-} from "@earendil-works/p4/v1";
+import type { Ctx, FacetHost, MessageData, P4Principal, QueryPage, ThingId } from "@earendil-works/p4/v1";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
+import type { ProviderId } from "@earendil-works/p4/v1/providers";
 import { type SubtreeSessions, serveThingReferences } from "@earendil-works/p4/v1/server";
 import { type AgentThingId, type SessionDefaultsId, SessionDefaultsKind } from "./contract.ts";
 import { DefaultsStore } from "./defaults.ts";

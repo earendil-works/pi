@@ -51,7 +51,6 @@ import {
 	type SelectionRow,
 	type SelectionRowKey,
 	SessionId,
-	SessionWorkspace,
 	sessionOf,
 	sleep,
 	str,
@@ -60,7 +59,8 @@ import {
 	withAbortSignal,
 	withCancel,
 } from "@earendil-works/p4/v1";
-import { ServerRuntime, SessionStart, serveSelections, Things } from "@earendil-works/p4/v1/server";
+import { ServerRuntime, serveSelections, Things } from "@earendil-works/p4/v1/server";
+import { SessionStart, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { BackupStatus, BackupTargetId, StateKind } from "./contract.ts";
 import { backupPlugin } from "./plugin.ts";
 import { BackupStore } from "./store.ts";

@@ -9,17 +9,15 @@
 import type { Context } from "@earendil-works/p4/v1";
 import {
 	Connection,
-	keptTerminals,
 	LocalExecutionEnv,
-	type MachineConnection,
-	type MachineConnector,
-	type MachineHost,
 	NodeExecutionEnv,
 	openProcess,
 	RemoteExecutionEnv,
 	type ServerRuntime,
 } from "@earendil-works/p4/v1/server";
+import type { MachineConnection, MachineConnector, MachineHost } from "./contract.server.ts";
 import { ThisDevice } from "./contract.ts";
+import { keptTerminals } from "./kept-terminals.ts";
 import { type LocalMode, thisDeviceEnvs } from "./local-mode.ts";
 
 /** The server's values This device's host takes: Pi's data and state directories (hidden) and the home folder. */

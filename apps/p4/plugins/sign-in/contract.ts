@@ -24,6 +24,9 @@ import {
 } from "@earendil-works/p4/v1";
 import { signInPlugin } from "./plugin.ts";
 
+// The plugin's message catalog, for translations (`translations-de`).
+export { messages } from "./messages.ts";
+
 /**
  * One of the caller's sign-ins: its id, the provider it came through and that provider's title (`via`, as people read
  * it; none for a provider no longer there), its label (the browser and system it was made on, empty when its browser

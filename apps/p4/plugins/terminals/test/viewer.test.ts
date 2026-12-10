@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { readFile } from "node:fs/promises";
 import { afterEach, describe, it } from "node:test";
-import { MachineV1 } from "@earendil-works/p4/v1";
+import { MachineV1 } from "@earendil-works/p4/v1/environments";
 import type { RemoteTerminal, WebSocketHandle } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import type { TerminalId } from "../contract.ts";

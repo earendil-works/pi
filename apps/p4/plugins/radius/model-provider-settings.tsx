@@ -5,7 +5,7 @@
 // shows only what its plain `info` says.
 
 import { Search, Stack, Text } from "@earendil-works/elanor-react";
-import type { ModelInfo } from "@earendil-works/p4/v1";
+import type { ModelInfo } from "@earendil-works/p4/v1/providers";
 import {
 	ActionRow,
 	RowList,

@@ -14,13 +14,13 @@
 // (any other focus falls back to the main area).
 
 import type { PathRow } from "@earendil-works/p4/v1";
-import { PI_WORKSPACE, SessionWorkspace, sessionOf, type WorkspaceId } from "@earendil-works/p4/v1";
+import { PI_WORKSPACE, sessionOf, type WorkspaceId } from "@earendil-works/p4/v1";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	type AppChoice,
 	type AppProps,
 	HostedView,
 	NotAvailable,
-	SessionMark,
 	Settings,
 	type Target,
 	useComponent,
@@ -29,6 +29,7 @@ import {
 	useWorkspace,
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
+import { SessionMark } from "@earendil-works/p4/v1/web/sessions";
 import { type ReactNode, useEffect, useMemo } from "react";
 import { AppFrame } from "./app-frame.tsx";
 import { type CodingRoute, MAIN, SETTINGS } from "./app-route.ts";

@@ -49,7 +49,7 @@ async function rendered(): Promise<{ current(): Action }> {
 		},
 		useCallback: (fn: unknown) => fn,
 	};
-	const source = await readFile(new URL("../contract.web.ts", import.meta.url), "utf8");
+	const source = await readFile(new URL("../../../src/things/contract.web.ts", import.meta.url), "utf8");
 	const { code } = await transform(source, { loader: "ts", format: "cjs" });
 	const modules: Record<string, unknown> = {
 		react,

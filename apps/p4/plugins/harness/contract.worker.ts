@@ -6,7 +6,6 @@
 // the reporter. `/v1/worker` re-exports it.
 
 import type {
-	AgentKind,
 	Context,
 	EpochMs,
 	NativeWatchable,
@@ -15,6 +14,7 @@ import type {
 	Watchable,
 	Workspace,
 } from "@earendil-works/p4/v1";
+import type { AgentKind } from "@earendil-works/p4/v1/sessions";
 import type { HeldThing, SessionObjects } from "@earendil-works/p4/v1/worker";
 import type {
 	CompactionSettings,
@@ -35,6 +35,8 @@ import type {
 	ToolsAllowlist,
 } from "./contract.ts";
 import { harnessPlugin } from "./plugin.ts";
+
+export { againWhen } from "./again-when.ts";
 
 /**
  * Extensions installed in every conversation of the session, before work resumes: one contribution per facet, an array.

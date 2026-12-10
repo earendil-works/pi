@@ -24,8 +24,6 @@ import {
 	type Facet,
 	type Host,
 	type HostError,
-	type InputAuthor,
-	ModelProviderV1,
 	memoryLinkPair,
 	obj,
 	openStore,
@@ -40,30 +38,34 @@ import {
 	Workspace,
 	type Writable,
 } from "@earendil-works/p4/v1";
+import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
 import { callerKey } from "@earendil-works/p4/v1/server";
+import { AgentKind, AgentThings } from "@earendil-works/p4/v1/sessions";
 import { ids } from "@earendil-works/p4/v1/testing";
 import {
 	type ExactPart,
 	fauxProvider,
 	type HarnessPart,
 	type HeldThing,
-	HeldThings,
-	type Holding,
-	type KnownSettings,
-	type OpenHarness,
-	SessionHarness,
 	type SessionObjects,
-	SessionSettings,
 	thingHarness,
 	WorkerBusy,
 	WorkerRuntime,
 } from "@earendil-works/p4/v1/worker";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import type { TelemetryContext } from "@earendil-works/pi-telemetry";
+import thingsWorker from "../../../src/things/worker.ts";
 import { workerRuntime } from "../../../src/worker.ts";
-import { AgentKind, AgentThings } from "../../sessions/contract.ts";
 import { type SessionsServer, sessionsServer } from "../../sessions/test/sessions.ts";
-import thingsWorker from "../../things/worker.ts";
+import type { InputAuthor } from "../contract.ts";
+import {
+	HeldThings,
+	type Holding,
+	type KnownSettings,
+	type OpenHarness,
+	SessionHarness,
+	SessionSettings,
+} from "../contract.worker.ts";
 import harnessWorker from "../worker.ts";
 
 const testNames = plugin("test");

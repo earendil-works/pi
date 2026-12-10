@@ -7,7 +7,7 @@
 // export `rankLabel` (a server's search ranks with it); `matchesWords` comes from the things layer's file, which is.
 
 import type { JsonValue } from "@earendil-works/p4/v1";
-import { matchesWords } from "../things/fold.ts";
+import { matchesWords } from "@earendil-works/p4/v1";
 import type { SourceItem } from "./contract.web.ts";
 
 /** How well `label` matches `query`, from 0 (no match: leave it out) to 100 (the same); an empty query: 1. */

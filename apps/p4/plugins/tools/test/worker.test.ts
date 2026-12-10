@@ -14,7 +14,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
-	type CodingToolsId,
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	type P4Principal,
@@ -30,11 +29,11 @@ import {
 	type HarnessTool,
 	type HeldThing,
 	NodeExecutionEnv,
+	ThingHarnessParts,
 } from "@earendil-works/p4/v1/worker";
+import { refused, toolNames } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
-import { refused, toolNames } from "../../things/test/kind-server.ts";
-import { ThingHarnessParts } from "../../things/thing-harness.ts";
-import { CodingToolsKind } from "../contract.ts";
+import { type CodingToolsId, CodingToolsKind } from "../contract.ts";
 import { seeded, stored, switchOff, type ToolsWorld, toolsWorld } from "./tools-world.ts";
 
 /** Session s1, its agents Editors of a place of their own. */

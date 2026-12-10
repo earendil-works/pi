@@ -22,33 +22,26 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	defineMentionType,
 	forbidden,
-	INPUT_ENTRY,
-	inputMentions,
 	isChordError,
-	MENTIONS_MAX,
-	type MentionPart,
-	Mentions,
 	num,
 	obj,
 	type P4Principal,
-	PartyMention,
 	plugin,
-	type SendPart,
 	type SessionId,
 	str,
 	withTicks,
 } from "@earendil-works/p4/v1";
+import { INPUT_ENTRY, inputMentions } from "@earendil-works/p4/v1/harness";
+import { AgentConversation, type SendPart } from "@earendil-works/p4/v1/sessions";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
 import {
 	type EntryRecord,
 	type ExecutionEnv,
 	fauxAssistantMessage,
-	mentionExpander,
-	type OpenHarness,
 	type SessionObjects,
 } from "@earendil-works/p4/v1/worker";
+import type { OpenHarness } from "@earendil-works/p4/v1/worker/harness";
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
 import { eventually } from "../../../test/until.ts";
 import { READY_MS } from "../../harness/runtime.ts";
@@ -62,8 +55,9 @@ import {
 	SETTINGS,
 } from "../../harness/test/world.ts";
 import { serveAgentConversation } from "../../sessions/agent-conversation.ts";
-import { AgentConversation } from "../../sessions/contract.ts";
 import { type SessionsServer, sessionsServer } from "../../sessions/test/sessions.ts";
+import { defineMentionType, MENTIONS_MAX, type MentionPart, Mentions, PartyMention } from "../contract.ts";
+import { mentionExpander } from "../contract.worker.ts";
 import { cutText, expandAt, INPUT_BUDGET, MENTION_BUDGET } from "../expansion.ts";
 import { MENTIONS_TEXT } from "../section.ts";
 import mentionsWorker from "../worker.ts";

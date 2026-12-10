@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { type Brand, memberNames } from "@earendil-works/p4/v1";
-import type { DeviceId as BackupDeviceId } from "../../backup/contract.ts";
+import type { DeviceId as BackupDeviceId } from "@earendil-works/p4/v1/backup";
 import type { DeviceId } from "../contract.server.ts";
 import {
 	type AttemptId,

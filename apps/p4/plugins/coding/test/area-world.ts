@@ -6,7 +6,8 @@
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { BACKGROUND_CONTEXT as context, NotesKind, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
+import { NotesKind } from "@earendil-works/p4/v1/notes";
 import type { OpenedPage, Viewport } from "@earendil-works/p4/v1/testing";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
 import { type HistoryMove, historyMoves, pathTo, recordHistory } from "../../things/test/test-app-page.ts";

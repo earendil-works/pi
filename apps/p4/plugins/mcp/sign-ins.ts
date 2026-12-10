@@ -20,7 +20,8 @@ import {
 	str,
 	unknown,
 } from "@earendil-works/p4/v1";
-import { type McpOAuthState, SecretRecords, Secrets } from "@earendil-works/p4/v1/server";
+import { type McpOAuthState, SecretRecords } from "@earendil-works/p4/v1/server";
+import { Secrets } from "@earendil-works/p4/v1/server/secrets";
 import { McpSignInSources } from "./contract.server.ts";
 import { McpServerId, McpTransport } from "./contract.ts";
 import { encodeCredential } from "./credential.ts";

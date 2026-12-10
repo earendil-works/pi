@@ -2,7 +2,7 @@
 // shows, reporting how files attach where it writes; the composer attaches with the first part, in plugin order, that
 // reports one, and with none it takes no files (a paste of a file stays the browser's, Attach is not shown).
 
-import type { MentionWhere } from "@earendil-works/p4/v1";
+import type { MentionWhere } from "@earendil-works/p4/v1/mentions";
 import { useRegistry } from "@earendil-works/p4/v1/web";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { type Attach, type AttacherProps, type ComposerPart, ComposerParts } from "./contract.web.ts";

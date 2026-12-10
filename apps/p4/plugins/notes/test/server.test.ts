@@ -21,11 +21,11 @@ import {
 	type Reference,
 	until,
 } from "@earendil-works/p4/v1";
-import { makeThing, Things } from "@earendil-works/p4/v1/server";
+import { makeThing, ThingKinds, Things } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
+import { KindHooks } from "../../../src/things/contract.server.ts";
+import { BY, type KindServer, kindServer, type Person, refused } from "../../../test/things/kind-server.ts";
 import { collected, eventually, within } from "../../../test/until.ts";
-import { KindHooks, ThingKinds } from "../../things/contract.server.ts";
-import { BY, type KindServer, kindServer, type Person, refused } from "../../things/test/kind-server.ts";
 import { type NotebookId, NotesKind } from "../contract.ts";
 import notesServer from "../server.ts";
 import { NotesStore } from "../store.ts";

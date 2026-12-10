@@ -5,8 +5,9 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { bool, int, type KindName, marked, obj, plugin, Server, str, type ViewId } from "@earendil-works/p4/v1";
+import { bool, int, type KindName, obj, plugin, Server, str, type ViewId } from "@earendil-works/p4/v1";
 import { plugin as webPlugin } from "@earendil-works/p4/v1/web";
+import { marked } from "../src/things/selection-spec.ts";
 
 const polls = plugin("acme.polls");
 

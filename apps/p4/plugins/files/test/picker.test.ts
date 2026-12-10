@@ -12,14 +12,8 @@ import { chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import {
-	BACKGROUND_CONTEXT as context,
-	type MachineId,
-	MachineV1,
-	ThisDevice,
-	until,
-	type WorkspaceId,
-} from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, until, type WorkspaceId } from "@earendil-works/p4/v1";
+import { type MachineId, MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { OneThing } from "@earendil-works/p4/v1/server";
 import {
 	BROWSER_SKIP,
@@ -31,10 +25,10 @@ import {
 	SHOTS,
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
+import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { NO_PARENT } from "../../../src/things/tables.ts";
 import { Place } from "../../../test/plugins/places/contract.ts";
 import { eventually, within } from "../../../test/until.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
-import { NO_PARENT } from "../../things/tables.ts";
 import { gatedFrames, gateFrames, recordFrames, releaseFrames } from "../../things/test/page-world.ts";
 import { FILES_PAGE as PAGE } from "../contract.ts";
 

@@ -1,4 +1,4 @@
-// The mutation check (testing.md rule 12; `test/mutate.ts`) for the sessions plugin's core rules (ERNDL-1250: the agent
+// The mutation check (testing.md rule 12; "test/mutate.ts") for the sessions plugin's core rules (ERNDL-1250: the agent
 // thing's store, the reports and their fence, the facts and their start pass, the start pass and the sweep), and the
 // rules the machine rule and the models added (where a session starts, its model requirement, the choices' checks),
 // the read mark and the status mark (ERNDL-1276), and `AgentConversation`'s: images as references, an image's size
@@ -23,7 +23,6 @@ const HOLDING = [`${S}/test/holding.test.ts`];
 const ACCESS = [`${S}/test/session-access.test.ts`];
 const RECENT = [`${S}/test/recent.test.ts`];
 const NAMING = [`${S}/test/naming.test.ts`];
-const THINGS = "plugins/things";
 
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
@@ -206,7 +205,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a session's model is one its agents are offered there (the make's model requirement)",
 		file: `${S}/session.ts`,
-		find: 'model === null ? start.requires : [...start.requires, { kind: "model", workspace: parent, model }],',
+		find: "model === null ? start.requires : [...start.requires, modelOfferedCheck(parent, model)],",
 		replace: "start.requires,",
 		tests: SESSION,
 	},
@@ -509,7 +508,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1503: a session's own agents are its Editors from its make's commit",
-		file: `${THINGS}/tree.ts`,
+		file: "src/things/tree.ts",
 		find: 'if (data.agent === true) await this.#roles.systemRow(tx, { kind: "own-agents", session: workspace });',
 		replace: "",
 		tests: SESSION,
@@ -517,7 +516,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1503: a private session's maker is in it from its make's commit",
-		file: `${THINGS}/tree.ts`,
+		file: "src/things/tree.ts",
 		find: 'await this.#roles.systemRow(tx, { kind: "maker", at: workspace, by: made.by });',
 		replace: "",
 		tests: SESSION,
@@ -525,7 +524,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1503: Hide is agents' only at Admin: a session's own agents don't hide what comes down",
-		file: `${THINGS}/workspace.ts`,
+		file: "src/things/workspace.ts",
 		find: "hide: { people: editor, agents: admin },",
 		replace: "hide: { people: editor, agents: editor },",
 		tests: SESSION,
@@ -566,7 +565,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${S}/defaults-form.tsx`,
 		find: "return start === undefined ? null : <MakeForm {...props} value={start} />;",
 		replace: "return known ? <MakeForm {...props} value={defaults ?? NEW_DEFAULTS} /> : null;",
-		tests: [`${THINGS}/test/make-sheet.test.ts`],
+		tests: ["plugins/things/test/make-sheet.test.ts"],
 	},
 	{
 		rule: "ERNDL-1547: the holding publishes only while the session's objects are live",

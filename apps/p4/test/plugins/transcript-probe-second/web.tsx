@@ -2,7 +2,7 @@
 // kind, each the second for its name (the first by plugin name, the probe's, keeps it; this one is reported).
 
 import { defineFacet } from "@earendil-works/p4/v1";
-import { entryRenderer, toolCard } from "@earendil-works/p4/v1/web";
+import { entryRenderer, toolCard } from "@earendil-works/p4/v1/web/transcript";
 import { ProbeNote } from "../transcript-probe/contract.ts";
 
 export default defineFacet((_host, self) => {

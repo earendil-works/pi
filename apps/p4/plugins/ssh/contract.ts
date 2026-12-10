@@ -16,7 +16,6 @@ import {
 	type IdOf,
 	int,
 	lit,
-	MachineV1,
 	MessageSchema,
 	method,
 	nul,
@@ -29,8 +28,12 @@ import {
 	union,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { MachineV1 } from "@earendil-works/p4/v1/environments";
 import { messages } from "./messages.ts";
 import { sshPlugin } from "./plugin.ts";
+
+// The plugin's message catalog, for translations (`translations-de`).
+export { messages } from "./messages.ts";
 
 /** Text `ssh` takes as one word: no leading `-` (an option), no whitespace or control characters. */
 const SSH_WORD = "^[^\\s\\x00-\\x1f\\x7f-][^\\s\\x00-\\x1f\\x7f]*$";

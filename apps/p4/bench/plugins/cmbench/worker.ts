@@ -9,22 +9,21 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import {
-	AgentKind,
 	type Context,
 	constant,
 	contribute,
-	conversationKey,
 	defineFacet,
 	idOf,
-	type ModelId,
 	obj,
-	type ProviderId,
 	str,
 	type ThingId,
 	ThingsList,
 	until,
 	Workspace,
 } from "@earendil-works/p4/v1";
+import { conversationKey } from "@earendil-works/p4/v1/harness";
+import type { ModelId, ProviderId } from "@earendil-works/p4/v1/providers";
+import { AgentKind } from "@earendil-works/p4/v1/sessions";
 import {
 	type Conversation,
 	defineTool,
@@ -33,16 +32,18 @@ import {
 	fauxText,
 	fauxToolCall,
 	type HeldThing,
-	HeldThings,
-	type Holding,
-	type OpenHarness,
 	ROOT_CONVERSATION_ID,
-	SessionHarness,
-	SessionSettings,
 	thingHarness,
 	thingTools,
 	WorkerRuntime,
 } from "@earendil-works/p4/v1/worker";
+import {
+	HeldThings,
+	type Holding,
+	type OpenHarness,
+	SessionHarness,
+	SessionSettings,
+} from "@earendil-works/p4/v1/worker/harness";
 import { CmBench } from "./contract.ts";
 import { cmbenchPlugin } from "./plugin.ts";
 import { scriptGave, textOf } from "./result.ts";

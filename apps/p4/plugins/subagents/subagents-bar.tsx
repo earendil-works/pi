@@ -8,15 +8,11 @@
 // never wakes the session's worker.
 
 import { Chip, Popover } from "@earendil-works/elanor-react";
-import type { ConversationKey, SessionId } from "@earendil-works/p4/v1";
-import {
-	markOf,
-	SessionMark,
-	useMessages,
-	useNarrowViewport,
-	useOpenConversation,
-	usePopup,
-} from "@earendil-works/p4/v1/web";
+import type { SessionId } from "@earendil-works/p4/v1";
+import type { ConversationKey } from "@earendil-works/p4/v1/harness";
+import { useMessages, useNarrowViewport, usePopup } from "@earendil-works/p4/v1/web";
+import { markOf, SessionMark } from "@earendil-works/p4/v1/web/sessions";
+import { useOpenConversation } from "@earendil-works/p4/v1/web/transcript";
 import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { AgentList, runMark } from "./agent-list.tsx";
 import { type Agents, type Subagent, useAgents } from "./agents.ts";

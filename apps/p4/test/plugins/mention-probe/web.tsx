@@ -7,16 +7,10 @@
 // refusal); `aborted` says whether its context was cancelled.
 
 import { defineFacet, invalid, Translations } from "@earendil-works/p4/v1";
-import {
-	composerPart,
-	DescriptionIcon,
-	mentionType,
-	rankLabel,
-	SearchIcon,
-	type SourceProps,
-	type TextSourceProps,
-	useMentionSearch,
-} from "@earendil-works/p4/v1/web";
+import { rankLabel } from "@earendil-works/p4/v1/mentions";
+import { DescriptionIcon, SearchIcon } from "@earendil-works/p4/v1/web";
+import { mentionType, type SourceProps, useMentionSearch } from "@earendil-works/p4/v1/web/mentions";
+import { composerPart, type TextSourceProps } from "@earendil-works/p4/v1/web/transcript";
 import { useCallback, useEffect } from "react";
 import { mentionProbePlugin, messages, PlanMention, SlowMention } from "./contract.ts";
 

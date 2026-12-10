@@ -1,4 +1,4 @@
-// The mutation check (testing.md rule 12), shared by the packages' runners (`plugins/things/test/mutations.ts`,
+// The mutation check (testing.md rule 12), shared by the packages' runners (`test/things/mutations.ts`,
 // `plugins/harness/test/mutations.ts`): each mutation undoes one rule in a copy of p4 (`copyApp`, rule 9's layout),
 // runs the test files that pin it (type-checks them for a rule of the types), and must make one of them fail; the copy
 // is restored before the next. A runner is run by hand (through `heavy.sh test`), not by `npm test`; with

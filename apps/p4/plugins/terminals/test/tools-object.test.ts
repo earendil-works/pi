@@ -8,11 +8,12 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, MachineV1, withAbortSignal } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, withAbortSignal } from "@earendil-works/p4/v1";
+import { MachineV1 } from "@earendil-works/p4/v1/environments";
 import { ids } from "@earendil-works/p4/v1/testing";
+import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { BY, refused } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
-import { BY, refused } from "../../things/test/kind-server.ts";
 import { TerminalTools } from "../contract.ts";
 import { asAgents, done, keptOf, type World, world } from "./server-world.ts";
 

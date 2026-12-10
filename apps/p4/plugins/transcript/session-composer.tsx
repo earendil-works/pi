@@ -16,31 +16,19 @@
 // is held with Send (so asking never starts a worker the feed hadn't).
 
 import { Composer as ElanorComposer } from "@earendil-works/elanor-react";
-import {
-	AgentConversation,
-	type AgentKind,
-	type Context,
-	type ConversationKey,
-	Mentions,
-	type MentionWhere,
-	type ModelChoice,
-	type ProviderRows,
-	type SendPart,
-	type SessionId,
-	type WithTicks,
-	withTicks,
-} from "@earendil-works/p4/v1";
+import { type Context, type SessionId, type WithTicks, withTicks } from "@earendil-works/p4/v1";
+import type { ConversationKey, ModelChoice } from "@earendil-works/p4/v1/harness";
+import { Mentions, type MentionWhere } from "@earendil-works/p4/v1/mentions";
+import type { ProviderRows } from "@earendil-works/p4/v1/providers";
+import { AgentConversation, type AgentKind, type SendPart } from "@earendil-works/p4/v1/sessions";
+import { useHeld, useLive, useMessages, useWatch } from "@earendil-works/p4/v1/web";
 import {
 	ModelPicker,
 	type ModelPickerHandle,
-	useHeld,
-	useLive,
-	useMessages,
 	useModelNotice,
-	useSessionAgent,
 	useSessionModels,
-	useWatch,
-} from "@earendil-works/p4/v1/web";
+} from "@earendil-works/p4/v1/web/providers";
+import { useSessionAgent } from "@earendil-works/p4/v1/web/sessions";
 import {
 	type RefObject,
 	useCallback,

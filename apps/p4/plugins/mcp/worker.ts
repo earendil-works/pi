@@ -20,7 +20,6 @@ import {
 	withTicks,
 } from "@earendil-works/p4/v1";
 import {
-	againWhen,
 	type CallToolResult,
 	createMcpResultSchema,
 	createMcpToolName,
@@ -32,6 +31,7 @@ import {
 	thingHarness,
 	toMcpModelContent,
 } from "@earendil-works/p4/v1/worker";
+import { againWhen } from "@earendil-works/p4/v1/worker/harness";
 import { McpServerKind, type McpTool } from "./contract.ts";
 
 /** An MCP server the agents hold. */

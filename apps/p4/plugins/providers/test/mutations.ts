@@ -299,17 +299,17 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "a model requirement refuses a model no longer offered",
-		file: "plugins/things/requires.ts",
+		file: "src/things/requires.ts",
 		find: "if (!(await offered(workspace, model, context))) {",
 		replace: "if (false) {",
-		tests: ["plugins/things/test/requires.test.ts"],
+		tests: ["test/things/requires.test.ts"],
 	},
 	{
 		rule: "a model requirement asks for the model, not only its provider",
 		file: `${P}/list-offers.ts`,
 		find: "const offered = rows.value.some((info) => info.model === model.model);",
 		replace: "const offered = true;",
-		tests: ["plugins/things/test/requires.test.ts"],
+		tests: ["test/things/requires.test.ts"],
 	},
 	{
 		rule: "a cancelled sign-in holds up no later one",

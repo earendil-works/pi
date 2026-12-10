@@ -5,7 +5,7 @@
 import type { Context, P4Principal, PluginFacet, SignInId } from "@earendil-works/p4/v1";
 import type { ServerRuntime } from "@earendil-works/p4/v1/server";
 import { SIGNED_IN, serverCoreFacet } from "../../../src/server.ts";
-import { type World, world } from "../../things/test/world.ts";
+import { type World, world } from "../../../test/things/world.ts";
 import signInServer from "../server.ts";
 
 /** The sign-in plugin as a host loads it. */

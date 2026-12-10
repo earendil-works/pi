@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, ticksOf, until } from "@earendil-works/p4/v1";
-import { type KindServer, kindServer, refused } from "../../../../plugins/things/test/kind-server.ts";
+import { type KindServer, kindServer, refused } from "../../../../test/things/kind-server.ts";
 import { within } from "../../../../test/until.ts";
 import { GaugeAlarm } from "../alarm.ts";
 import { ManualMeter } from "../contract.ts";

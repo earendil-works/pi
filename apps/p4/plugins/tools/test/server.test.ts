@@ -10,8 +10,8 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, withTicks } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
+import { refused } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
-import { refused } from "../../things/test/kind-server.ts";
 import { CodingToolsStore } from "../server.ts";
 import { seeded, stored, switchOff, type ToolsWorld, toolsWorld } from "./tools-world.ts";
 

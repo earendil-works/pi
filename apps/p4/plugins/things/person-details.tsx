@@ -7,7 +7,7 @@
 // part. Both hold `Person` only for the person
 // themself or an owner (`useMe`), whom it admits, and draw nothing for anyone else.
 
-import { type PersonId, type Reference, withTicks } from "@earendil-works/p4/v1";
+import { type Person, type PersonGroup, type PersonId, type Reference, withTicks } from "@earendil-works/p4/v1";
 import {
 	GroupIcon,
 	RowHeading,
@@ -23,7 +23,6 @@ import {
 import type { ReactNode } from "react";
 import { page } from "./page-messages.ts";
 import { type Joined, joinedBy, type PeopleTexts, useManagingWorkspace, usePeopleTexts } from "./people-lines.ts";
-import type { Person, PersonGroup } from "./person.ts";
 import { PersonActs, PersonRoles, useSignInsByPerson } from "./person-manage.tsx";
 import { TitleInPlace } from "./title-in-place.tsx";
 

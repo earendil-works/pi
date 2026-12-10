@@ -37,12 +37,16 @@ import {
 	allow,
 	type CallerKey,
 	type Contract,
+	callerKeyOf,
 	constant,
 	BACKGROUND_CONTEXT as context,
 	createHost,
 	defineFacet,
+	Group,
 	type GroupId,
 	type Host,
+	type ManagedBy,
+	mayMake,
 	memoryLinkPair,
 	method,
 	obj,
@@ -50,30 +54,32 @@ import {
 	openStore,
 	type P4Principal,
 	type ParamsOf,
+	type Party,
 	type PersonId,
-	PickerList,
 	type PluginName,
 	plugin,
 	type Reference,
+	type Role,
 	Server,
 	type SessionId,
+	type Source,
+	sessionOf,
 	sqliteBackend,
 	str,
 	ThingId,
 	until,
+	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { Gives, OneThing, Things, thingServer, workspaceServer } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { InMemoryTelemetryContext, NOOP_TELEMETRY_CONTEXT, type TelemetryContext } from "@earendil-works/pi-telemetry";
-import { Gives, OneThing, Things, ThingsStore } from "../plugins/things/contract.server.ts";
-import type { CleanupSource, ManagedBy, Party, Source } from "../plugins/things/contract.ts";
-import { callerKeyOf, sessionOf } from "../plugins/things/contract.ts";
-import { Group } from "../plugins/things/group.ts";
-import { mayMake } from "../plugins/things/makes.ts";
-import { thingsPlugin } from "../plugins/things/plugin.ts";
-import type { Role } from "../plugins/things/rungs.ts";
-import thingsServer from "../plugins/things/server.ts";
-import { NO_PARENT } from "../plugins/things/tables.ts";
+import { ThingsStore } from "../src/things/contract.server.ts";
+import type { CleanupSource } from "../src/things/contract.ts";
+import { PickerList } from "../src/things/lists.ts";
+import { thingsPlugin } from "../src/things/plugin.ts";
+import thingsServer from "../src/things/server.ts";
+import { NO_PARENT } from "../src/things/tables.ts";
 import {
 	Address,
 	DEVICE_BUILDS,
@@ -83,11 +89,9 @@ import {
 	REMOTE,
 	Remote,
 	RemoteStore,
-} from "../plugins/things/test/devices.ts";
-import { BOARD, BOARD_PLUGIN, Board, SPACES, TestArea } from "../plugins/things/test/kinds.ts";
-import { RUNTIME, signOutsStub } from "../plugins/things/test/world.ts";
-import { thingServer, workspaceServer } from "../plugins/things/thing-server.ts";
-import { Workspace } from "../plugins/things/workspace.ts";
+} from "../test/things/devices.ts";
+import { BOARD, BOARD_PLUGIN, Board, SPACES, TestArea } from "../test/things/kinds.ts";
+import { RUNTIME, signOutsStub } from "../test/things/world.ts";
 import { benchResults, type Threshold } from "./support/result.ts";
 
 const benchPlugin = plugin("bench");

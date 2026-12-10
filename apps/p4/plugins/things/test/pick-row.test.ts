@@ -6,8 +6,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
+import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { eventually } from "../../../test/until.ts";
-import { ThingsStore } from "../contract.server.ts";
 import { paging } from "./test-app-page.ts";
 
 const ROW = "[data-things-opens-with]";

@@ -20,29 +20,24 @@ import {
 	agentTool,
 	bool,
 	type Context,
-	type ConversationKey,
 	type Ctx,
-	conversationKey,
 	forbidden,
 	invalid,
-	type ModelChoice,
-	type ModelId,
-	ModelProviderV1,
 	obj,
 	opt,
 	type P4Principal,
-	type ProviderId,
 	type RegistryValue,
 	SessionId,
 	type Static,
 	sessionOf,
 	str,
-	ThinkingLevel,
 	until,
 	type ViewId,
 	WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
+import { type ConversationKey, conversationKey, type ModelChoice, ThinkingLevel } from "@earendil-works/p4/v1/harness";
+import { type ModelId, ModelProviderV1, type ProviderId } from "@earendil-works/p4/v1/providers";
 import {
 	answered,
 	chord,
@@ -52,10 +47,9 @@ import {
 	makeWorkspaceAsAgents,
 	type SessionObjects,
 	type ToolExecutionApi,
-	topLevel,
 	WORKSPACE_FROM,
-	type SessionSettings as WorkerSettings,
 } from "@earendil-works/p4/v1/worker";
+import { topLevel, type SessionSettings as WorkerSettings } from "@earendil-works/p4/v1/worker/harness";
 import {
 	DefaultsFields,
 	LocationOrNull,
@@ -64,22 +58,34 @@ import {
 	SessionWorkspace,
 	ViewOrNull,
 } from "./contract.ts";
+import type { SessionAgentRef } from "./contract.worker.ts";
 import { moveWork } from "./move-work.ts";
 import { PlaceInput, placeOf } from "./place.ts";
 
 /** What the session's tools read of the worker's settings: the main conversation the agent thing names. */
 type Followed = RegistryValue<WorkerSettings | undefined | null>;
 
-/** The session kind's tools (`make`, `read`, `edit`), `settings` the worker's (the main conversation's). */
-export function sessionToolsOf(settings: Followed): KindToolsDeclaration {
+/** The session's agent thing as the holding offers it (`SessionAgent`). */
+type Agents = RegistryValue<SessionAgentRef | undefined>;
+
+/**
+ * The session kind's tools (`make`, `read`, `edit`), `settings` the worker's (the main conversation's), `agents` the
+ * session's agent thing as the holding offers it.
+ */
+export function sessionToolsOf(settings: Followed, agents: Agents): KindToolsDeclaration {
 	return {
 		description: "Sessions: places with an agent of their own; make one in a workspace, read and edit your own.",
-		tools: ({ here, agent }) => [
+		tools: ({ here }) => [
 			makeSession(here),
-			readSession(here, agent, settings),
-			editSession(here, agent, settings),
+			readSession(here, agents, settings),
+			editSession(here, agents, settings),
 		],
 	};
+}
+
+/** The session's agent thing, once the holding offers it. */
+function agentOf(agents: Agents, context: Context): Promise<SessionAgentRef> {
+	return until(agents, (agent): agent is SessionAgentRef => agent !== undefined, context);
 }
 
 /** The main conversation the worker's settings name, once they are known (a worker without them: refused). */
@@ -138,7 +144,7 @@ const MODEL_AND_LOCATION =
 	"session's";
 
 /** `read`: the calling session's settings. */
-function readSession(here: SessionObjects["here"], agent: SessionObjects["agent"], settings: Followed) {
+function readSession(here: SessionObjects["here"], agents: Agents, settings: Followed) {
 	return defineTool({
 		name: "read",
 		description:
@@ -151,7 +157,13 @@ function readSession(here: SessionObjects["here"], agent: SessionObjects["agent"
 			answered(
 				await chord(
 					async (ctx) =>
-						settingsOf(here, agent, conversationKey(api.conversationId), await mainOf(settings, ctx), ctx),
+						settingsOf(
+							here,
+							await agentOf(agents, ctx),
+							conversationKey(api.conversationId),
+							await mainOf(settings, ctx),
+							ctx,
+						),
 					context,
 				),
 			),
@@ -164,7 +176,7 @@ function readSession(here: SessionObjects["here"], agent: SessionObjects["agent"
  */
 async function settingsOf(
 	here: SessionObjects["here"],
-	agent: SessionObjects["agent"],
+	agent: SessionAgentRef,
 	conversation: ConversationKey,
 	main: ConversationKey,
 	ctx: Ctx<P4Principal>,
@@ -187,7 +199,7 @@ async function settingsOf(
 const Edited = obj({ ...SETTINGS, note: str() });
 
 /** `edit`: the calling session's settings, those given changed, the others kept. */
-function editSession(here: SessionObjects["here"], agent: SessionObjects["agent"], settings: Followed) {
+function editSession(here: SessionObjects["here"], agents: Agents, settings: Followed) {
 	return defineTool({
 		name: "edit",
 		description:
@@ -231,7 +243,7 @@ function editSession(here: SessionObjects["here"], agent: SessionObjects["agent"
 				async (ctx) =>
 					applyEdit(
 						here,
-						agent,
+						await agentOf(agents, ctx),
 						{ conversation, main: await mainOf(settings, ctx) },
 						{ name, model: choice, location, shared, opensWith },
 						ctx,
@@ -259,7 +271,7 @@ type Edit = {
  */
 async function applyEdit(
 	here: SessionObjects["here"],
-	agent: SessionObjects["agent"],
+	agent: SessionAgentRef,
 	{ conversation, main }: { readonly conversation: ConversationKey; readonly main: ConversationKey },
 	edit: Edit,
 	ctx: Ctx<P4Principal>,

@@ -3,7 +3,8 @@
 // grouped by where it is; two workspace kinds for children of more than one kind, and a session kind for the agents
 // picker. Registered by the probe's server facet, named by its page.
 
-import { obj, touchedWithin } from "@earendil-works/p4/v1";
+import { obj } from "@earendil-works/p4/v1";
+import { touchedWithin } from "../../../src/things/selection-spec.ts";
 import { Place } from "../places/contract.ts";
 import { listsProbePlugin } from "./plugin.ts";
 

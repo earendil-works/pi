@@ -17,39 +17,36 @@
 import type { ComposerSuggestionTrigger } from "@earendil-works/elanor-react";
 import type {
 	Context,
-	ConversationKey,
 	Entry,
 	EpochMs,
 	FacetSelf,
-	ImageReference,
-	InputAuthor,
 	JsonObject,
 	JsonValue,
-	Location,
-	MentionAvailability,
-	MentionPart,
-	MentionTypeName,
-	MentionWhere,
 	MessageData,
 	PersonId,
-	SendPart,
 	SessionId,
 	TableItem,
 	ThingId,
 } from "@earendil-works/p4/v1";
+import { collect } from "@earendil-works/p4/v1";
+import type { ConversationKey, InputAuthor, Location } from "@earendil-works/p4/v1/harness";
+import type { MentionAvailability, MentionPart, MentionTypeName, MentionWhere } from "@earendil-works/p4/v1/mentions";
+import type { ImageReference, SendPart } from "@earendil-works/p4/v1/sessions";
 import {
 	type EntryRecord,
-	type MentionChip,
 	namedContext,
 	type OnPiece,
 	plugin,
 	type RouteShape,
+	type SidePartToken,
 	useHostedRoute,
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
+import type { MentionChip } from "@earendil-works/p4/v1/web/mentions";
 import { type ComponentType, createElement, type ReactNode, type Ref, type RefObject, useContext } from "react";
-import { collect } from "../things/collect.ts";
 import { transcriptPlugin } from "./plugin.ts";
+
+export { markRead } from "./mark-read.ts";
 
 /** The plugin's names on the page: its component tokens. */
 const transcriptWeb = plugin("pi.transcript");
@@ -445,13 +442,6 @@ type SideHostProps = {
 	readonly piece: readonly string[];
 	readonly onPiece: OnPiece;
 };
-
-/**
- * A side entry's token, declared once in its plugin's `contract.web.ts` (`filesWeb.sidePart<FilesSpot | undefined>
- * ("pane")`): its `part`, `<plugin>.<short>` (the address carries it), and by type the value its piece holds, which
- * `sidePart` registers the entry with and `useSessionSide().open` opens it at.
- */
-export type SidePartToken<V> = { readonly part: string; readonly "~value"?: (value: V) => V };
 
 /**
  * One part a plugin adds to a session view, by its preferred placement: an item in its header, or an entry of its side

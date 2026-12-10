@@ -3,10 +3,9 @@
 // in a turn's activity row). The name, read before the remove, is in the call's details, which a script's settled
 // call doesn't keep. The transcript's normal card: not standalone. Browser-safe.
 
-import { agentTool, type JsonObject } from "@earendil-works/p4/v1";
-import type { CardCall, ToolCard } from "@earendil-works/p4/v1/web";
+import { agentTool, type JsonObject, Workspace } from "@earendil-works/p4/v1";
+import type { CardCall, ToolCard } from "@earendil-works/p4/v1/web/transcript";
 import { page } from "./page-messages.ts";
-import { Workspace } from "./workspace.ts";
 
 /** The `remove` tool's installed name (`pi__things__workspace__remove`), the name its calls carry. */
 export const REMOVE_TOOL = agentTool(Workspace.name, "remove");

@@ -27,10 +27,10 @@ import {
 	makeAsAgents,
 	type SessionObjects,
 	ToolTask,
-	thingMention,
 	thingTools,
 	WORKSPACE_FROM,
 } from "@earendil-works/p4/v1/worker";
+import { thingMention } from "@earendil-works/p4/v1/worker/mentions";
 import { ADD_TOOL, TallyId, TallyKind } from "./contract.ts";
 import { tallyPlugin } from "./plugin.ts";
 

@@ -24,10 +24,10 @@ import {
 } from "@earendil-works/p4/v1";
 import { ServerRuntime } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
+import { type KindServer, kindServer } from "../../../test/things/kind-server.ts";
 import { eventually, within } from "../../../test/until.ts";
 import environmentsServer from "../../environments/server.ts";
 import secretsServer from "../../secrets/server.ts";
-import { type KindServer, kindServer } from "../../things/test/kind-server.ts";
 import { McpSignInSources } from "../contract.server.ts";
 import { type McpServerId, McpServerKind, type McpStatus } from "../contract.ts";
 import { mcpPlugin } from "../plugin.ts";

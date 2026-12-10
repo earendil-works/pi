@@ -114,7 +114,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "a target gone while shown goes up to the nearest place left, past every place gone with it",
-		file: "plugins/things/page-view.ts",
+		file: "src/things/page-view.ts",
 		find: "setWalk({ route, at: at - 1 });",
 		replace: "setWalk({ route, at: 0 });",
 		tests: [`${C}/test/back-stack.test.ts`],
@@ -130,7 +130,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "an open is dropped at the first departure from the entry it was asked from",
-		file: "plugins/things/view-host.ts",
+		file: "src/things/view-host.ts",
 		find: `window.navigation.addEventListener("currententrychange", left, { signal: stop.signal });`,
 		replace: "",
 		tests: ["plugins/things/test/view-host.test.ts"],
@@ -622,17 +622,17 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "4b a one-per-place kind's one here is removed only with Move and not fixed",
-		file: "plugins/things/one-per-place-state.ts",
+		file: "src/things/one-per-place-state.ts",
 		find: "remove: here !== undefined && !here.fixed && may.move,",
 		replace: "remove: here !== undefined,",
-		tests: ["plugins/things/test/one-per-place-state.test.ts"],
+		tests: ["test/things/one-per-place-state.test.ts"],
 	},
 	{
 		rule: "4b a one-per-place kind's hidden ones from above apart",
-		file: "plugins/things/one-per-place-state.ts",
+		file: "src/things/one-per-place-state.ts",
 		find: "above: above.filter((row) => !row.hidden),",
 		replace: "above,",
-		tests: ["plugins/things/test/one-per-place-state.test.ts"],
+		tests: ["test/things/one-per-place-state.test.ts"],
 	},
 	{
 		rule: "4b Pi opens with the coding app once its Opens with is null",

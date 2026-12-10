@@ -5,14 +5,8 @@
 
 import { CodeSnippet } from "@earendil-works/elanor-react";
 import type { MessageData } from "@earendil-works/p4/v1";
-import {
-	type CardCall,
-	FileLink,
-	FilePreview,
-	type Label,
-	type ToolCall,
-	type ToolCard,
-} from "@earendil-works/p4/v1/web";
+import { FileLink, FilePreview } from "@earendil-works/p4/v1/web/files";
+import type { CardCall, Label, ToolCall, ToolCard } from "@earendil-works/p4/v1/web/transcript";
 import styles from "./file-cards.module.css";
 import { messages } from "./messages.ts";
 

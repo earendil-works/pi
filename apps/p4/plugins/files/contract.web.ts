@@ -3,18 +3,18 @@
 // part of a session view) names, opening it in the File pane beside the conversation; `FilePreview`: a file shown in
 // place by its viewers; `FileViewers`: the ways files show, which any plugin adds to (`fileViewer`).
 
-import type {
-	Context,
-	FacetSelf,
-	MachineId,
-	MessageData,
-	SessionId,
-	TableItem,
-	WorkspaceId,
+import {
+	type Context,
+	collect,
+	type FacetSelf,
+	type MessageData,
+	type SessionId,
+	type TableItem,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
 import { plugin } from "@earendil-works/p4/v1/web";
 import type { ComponentType } from "react";
-import { collect } from "../things/collect.ts";
 import type { DownloadLasts } from "./contract.ts";
 import { filesPlugin } from "./plugin.ts";
 import type { FilesSpot } from "./spot.ts";

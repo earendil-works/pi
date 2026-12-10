@@ -6,8 +6,7 @@
 // of the person the browser is still signed in as (`linkRefused`), so its page offers Pi instead of a fresh link.
 
 import { contribute, type EpochMs, epochNow, epochPlus, type FacetHost, type P4Principal } from "@earendil-works/p4/v1";
-import { hashToken, matchesHash, newToken, ServerCommands, ServerRuntime } from "@earendil-works/p4/v1/server";
-import { ThingsStore } from "../things/contract.server.ts";
+import { hashToken, matchesHash, newToken, People, ServerCommands, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { browserLabel } from "./browser-label.ts";
 import { SIGN_IN_PREFIX, SignInFlow, SignInProviders } from "./contract.server.ts";
 import { linkAnswer, linkPage, linkRefused, linkStylesheet, signedInPerson } from "./link-page.ts";
@@ -40,7 +39,7 @@ export function serveOwner(host: FacetHost<P4Principal>): void {
 					if (typeof body?.token !== "string") return linkRefused(undefined);
 					if (!ownerLink.consume(body.token)) return linkRefused(await signedInPerson(ctx));
 					// The machine's owner as the things store has them now.
-					const owner = await (await ctx.get(ThingsStore, {})).machineOwner({}, ctx);
+					const owner = await (await ctx.get(People, {})).owner({}, ctx);
 					const flow = await ctx.get(SignInFlow, {});
 					await flow.identify({ provider: OWNER, subject: owner.person, person: owner.person }, ctx);
 					const done = await flow.complete(

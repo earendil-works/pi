@@ -5,11 +5,12 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, sourceKey, type ThingId, until, withTicks } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type ThingId, until, withTicks } from "@earendil-works/p4/v1";
 import { RadiusAccess } from "@earendil-works/p4/v1/server";
 import { person } from "@earendil-works/p4/v1/testing";
+import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { sourceKey } from "../../../src/things/contract.ts";
 import { eventually, within } from "../../../test/until.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
 import { RadiusModelProvider } from "../contract.ts";
 import { ProviderSync } from "../provider-sync.ts";
 import { type RadiusWorld, radiusWorld } from "./radius-world.ts";

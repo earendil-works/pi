@@ -5,18 +5,16 @@
 import { defineFacet, Pi, Translations } from "@earendil-works/p4/v1";
 import {
 	appView,
-	CodingRailActions,
-	CodingRailRows,
-	CodingRailSections,
 	GroupIcon,
 	moveOption,
 	personView,
 	pluginTitle,
-	SessionParts,
 	thingPage,
 	workspacePage,
 	workspaceView,
 } from "@earendil-works/p4/v1/web";
+import { CodingRailActions, CodingRailRows, CodingRailSections } from "@earendil-works/p4/v1/web/coding";
+import { SessionParts } from "@earendil-works/p4/v1/web/transcript";
 import { Badge } from "./badge.tsx";
 import { OPEN_BOARD, TEAM_ROWS, TEAMS_SECTION } from "./coding.tsx";
 import {

@@ -5,10 +5,10 @@
 // it can't show the target and says so (`AppCannotShow`).
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
 import type { PathRow, WorkspaceId } from "@earendil-works/p4/v1";
+import { compareNames } from "@earendil-works/p4/v1";
 import {
 	AppCannotShow,
 	type AppProps,
-	compareNames,
 	HostedView,
 	Settings,
 	type Target,

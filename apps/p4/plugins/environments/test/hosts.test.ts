@@ -10,26 +10,19 @@ import {
 	BACKGROUND_CONTEXT as context,
 	contribute,
 	defineFacet,
-	NotesKind,
 	plugin,
-	ThisDevice,
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import {
-	MachineConnections,
-	MachineHosts,
-	makeThing,
-	OneThing,
-	reachMachine,
-	ServerRuntime,
-	Things,
-} from "@earendil-works/p4/v1/server";
+import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { makeThing, OneThing, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
 import { ids, testPlugin } from "@earendil-works/p4/v1/testing";
+import thingsServer from "../../../src/things/server.ts";
+import { BY } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
 import notesServer from "../../notes/server.ts";
-import thingsServer from "../../things/server.ts";
-import { BY } from "../../things/test/kind-server.ts";
+import { MachineConnections, MachineHosts, reachMachine } from "../contract.server.ts";
+import { ThisDevice } from "../contract.ts";
 
 /** The environments plugin's root. */
 const ROOT = fileURLToPath(new URL("../", import.meta.url));

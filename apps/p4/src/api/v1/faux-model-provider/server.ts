@@ -15,7 +15,8 @@ import {
 	ThingId,
 	type Tx,
 } from "@earendil-works/p4/v1";
-import { ModelDefinitions, thingServer } from "@earendil-works/p4/v1/server";
+import { thingServer } from "@earendil-works/p4/v1/server";
+import { ModelDefinitions } from "@earendil-works/p4/v1/server/providers";
 import { FAUX_MODELS, FAUX_PROVIDER, FauxModelProvider, fauxPlugin, SCRIPT_ENV } from "./contract.ts";
 
 /** Each test model provider's script. */

@@ -3,7 +3,7 @@
 // sources other plugins contribute (`McpSignInSources`, by name).
 
 import { defineFacet, keyedEntries } from "@earendil-works/p4/v1";
-import { CredentialFlows } from "@earendil-works/p4/v1/server";
+import { CredentialFlows } from "@earendil-works/p4/v1/server/providers";
 import { serveConnection } from "./connection.ts";
 import { McpSignInSources } from "./contract.server.ts";
 import { serveMcpServer } from "./mcp-server.ts";

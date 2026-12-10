@@ -4,9 +4,8 @@
 // hand (`manual`): no source's cleanup takes them.
 
 import type { Context } from "@earendil-works/chord/context";
-import { ThingsStore } from "../../../plugins/things/contract.server.ts";
-import type { Rung } from "../../../plugins/things/rungs.ts";
-import type { PluginName, WorkspaceId } from "./ids.ts";
+import type { PluginName, Rung, WorkspaceId } from "@earendil-works/p4/v1";
+import { ThingsStore } from "../../things/contract.server.ts";
 import type { PagePerson } from "./open-page.ts";
 import type { TestServer } from "./testing.ts";
 

@@ -22,15 +22,8 @@ import {
 	type Reference,
 	reportError,
 } from "@earendil-works/p4/v1";
-import {
-	Http,
-	type HttpRequest,
-	type HttpResponse,
-	MachineConnections,
-	type MachineHost,
-	type MachineKeep,
-	Things,
-} from "@earendil-works/p4/v1/server";
+import { Http, type HttpRequest, type HttpResponse, Things } from "@earendil-works/p4/v1/server";
+import { MachineConnections, type MachineHost, type MachineKeep } from "@earendil-works/p4/v1/server/environments";
 import { FILES_UPLOAD_MAX, UPLOAD_PATH } from "./contract.ts";
 import { joined, must, placedIn } from "./places.ts";
 import { filesPlugin } from "./plugin.ts";

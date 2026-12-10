@@ -2,16 +2,11 @@
 // and the folder, the folder as `~/…` below the machine's home once that home is known (asked once per held `Files`
 // reference: the files plugin's server object, as the person holds it, reaches the machine and answers its home).
 
-import {
-	BACKGROUND_CONTEXT,
-	Files,
-	type FolderPath,
-	type MachineId,
-	type Reference,
-	ThisDevice,
-	type WorkspaceId,
-} from "@earendil-works/p4/v1";
-import { useHeld, useLive, useMachines, useMessages, useMessageText, useThings } from "@earendil-works/p4/v1/web";
+import { BACKGROUND_CONTEXT, type FolderPath, type Reference, type WorkspaceId } from "@earendil-works/p4/v1";
+import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
+import { Files } from "@earendil-works/p4/v1/files";
+import { useHeld, useLive, useMessages, useMessageText, useThings } from "@earendil-works/p4/v1/web";
+import { useMachines } from "@earendil-works/p4/v1/web/environments";
 import { useEffect, useState } from "react";
 import type { LocationPickerProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";

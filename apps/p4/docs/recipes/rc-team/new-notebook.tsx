@@ -1,6 +1,7 @@
 // "New notebook": a button that opens a sheet (Back closes it first) with the name, made with the workspace's Make.
 import { Button, Input, Stack, Text } from "@earendil-works/elanor-react";
-import { mayMake, NotesKind, type WorkspaceId } from "@earendil-works/p4/v1";
+import { mayMake, type WorkspaceId } from "@earendil-works/p4/v1";
+import { NotesKind } from "@earendil-works/p4/v1/notes";
 import {
 	SheetFrame,
 	useAction,

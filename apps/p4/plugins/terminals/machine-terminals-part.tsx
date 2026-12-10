@@ -6,10 +6,10 @@
 // first. Nothing for a person the object doesn't admit (no Use on the machine), or while it loads.
 
 import { Button, Link } from "@earendil-works/elanor-react";
-import { formatTime, type MachineId, type WorkspaceId } from "@earendil-works/p4/v1";
+import { formatTime, type WorkspaceId } from "@earendil-works/p4/v1";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
 import {
 	ConfirmSheet,
-	type MachineSettingsPartProps,
 	RowHeading,
 	RowList,
 	RowNote,
@@ -23,6 +23,7 @@ import {
 	useWatch,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
+import type { MachineSettingsPartProps } from "@earendil-works/p4/v1/web/environments";
 import { useState } from "react";
 import { type KeptOwnerRow, type MachineTerminalRow, MachineTerminals } from "./contract.ts";
 import { useFolderWords } from "./location-words.ts";

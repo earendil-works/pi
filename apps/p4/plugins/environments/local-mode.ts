@@ -12,12 +12,11 @@ import type {
 	Connection,
 	ExecutionEnv,
 	LocalExecutionEnv,
-	MachineProcess,
-	MachineProcessOptions,
 	NodeExecutionEnv,
 	openProcess,
 	RemoteExecutionEnv,
 } from "@earendil-works/p4/v1/worker";
+import type { MachineProcess, MachineProcessOptions } from "./contract.worker.ts";
 import { NodeProcesses } from "./node-process.ts";
 
 /** How This device runs: on Node, Node with the daemon's `listFiles`, or wholly through the daemon. */

@@ -24,10 +24,6 @@
 
 import {
 	type Context,
-	conversationId,
-	conversationKey,
-	type InputAuthor,
-	inputDraft,
 	type NativeWatchable,
 	obj,
 	type RegistryValue,
@@ -35,6 +31,7 @@ import {
 	until,
 	withTicks,
 } from "@earendil-works/p4/v1";
+import { conversationId, conversationKey, type InputAuthor, inputDraft } from "@earendil-works/p4/v1/harness";
 import {
 	type ConversationId,
 	chord,
@@ -42,19 +39,17 @@ import {
 	defineSignal,
 	defineTask,
 	type EntryId,
-	type KnownSettings,
 	LiveDoc,
-	type OpenHarness,
 	type SessionObjects,
-	type SessionSettings,
 	type SettledSubmissionRecord,
-	StopsDoc,
 	type SubmissionId,
 	SubmissionSettled,
 	type TaskId,
 	type TaskRuntime,
 	type Tx,
 } from "@earendil-works/p4/v1/worker";
+import type { KnownSettings, OpenHarness, SessionSettings } from "@earendil-works/p4/v1/worker/harness";
+import { type SessionAgentRef, StopsDoc } from "@earendil-works/p4/v1/worker/sessions";
 import { type LegacyState, migrateCarrier, v1Ask, v1Deliver, v1Handed, v1Report, v1Settled } from "./legacy.ts";
 import { type Outcome, outcomeOf, reportAuthor } from "./outcome.ts";
 import { subagentsPlugin } from "./plugin.ts";
@@ -68,7 +63,14 @@ export type SubagentSources = {
 	readonly settings: RegistryValue<SessionSettings | undefined | null>;
 	readonly harness: RegistryValue<OpenHarness | undefined>;
 	readonly given: NativeWatchable<SessionObjects | undefined>;
+	/** The session's agent thing as its agents hold it (the sessions plugin's `SessionAgent`). */
+	readonly agent: RegistryValue<SessionAgentRef | undefined>;
 };
+
+/** The session's agent thing as its agents hold it, once the sessions plugin's holding offers it. */
+export function sessionAgent(sources: SubagentSources, context: Context): Promise<SessionAgentRef> {
+	return until(sources.agent, (agent): agent is SessionAgentRef => agent !== undefined, context);
+}
 
 /**
  * The anchor of a subagent's conversation: a background task that completes at once and stays `completing` while the
@@ -444,7 +446,7 @@ export async function archived(sources: SubagentSources, to: ConversationId, con
 	const open = sources.harness.value!;
 	await open.ready(context);
 	await until(sources.given, () => open.objects !== undefined, context);
-	const agent = withTicks(open.objects!.agent, "archive");
+	const agent = withTicks(await sessionAgent(sources, context), "archive");
 	if (agent === undefined) {
 		reportError(
 			"subagents: a one-shot subagent stays listed",

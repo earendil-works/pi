@@ -22,6 +22,7 @@ import {
 	type ManagedRow,
 	type PathRow,
 	type ThingId,
+	ThingKindsView,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
@@ -35,6 +36,7 @@ import {
 	RowHeading,
 	RowList,
 	RowNote,
+	ThingPages,
 	ThingPart,
 	useAction,
 	useHeld,
@@ -48,15 +50,14 @@ import {
 	useViewHost,
 	useWatch,
 	useWorkspace,
+	WorkspacePages,
 } from "@earendil-works/p4/v1/web";
 import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
-import { ThingKindsView } from "./kinds-view.ts";
 import { OpensWithRow, viewOpensWith } from "./opens-with-choice.tsx";
 import { page } from "./page-messages.ts";
 import { ShareRows } from "./share-rows.tsx";
 import { useShareTicks } from "./share-ticks.ts";
-import { ThingPages, WorkspacePages } from "./thing-page.ts";
 import styles from "./thing-settings.module.css";
 import { Name } from "./thing-title.tsx";
 

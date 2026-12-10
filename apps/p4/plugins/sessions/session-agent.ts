@@ -3,8 +3,10 @@
 // the location line and the main conversation share one reference. The main conversation (`useMainConversation`) is A's
 // `main`: `undefined` until A answers it.
 
-import { AgentKind, type ConversationKey, type SessionId } from "@earendil-works/p4/v1";
+import type { SessionId } from "@earendil-works/p4/v1";
+import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { useHeld, useLive, useThings, useWatch } from "@earendil-works/p4/v1/web";
+import { AgentKind } from "./contract.ts";
 
 /** What a session's views read of its agent thing beyond its plain members. */
 const FOLLOW = { follow: ["settings", "conversations"] } as const;

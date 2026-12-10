@@ -8,28 +8,17 @@
 // that fails refuses the make rather than start a session nowhere; This device's kind with no connector on the server
 // (no home to reach) starts it nowhere, as with no machine.
 
+import type { Caller, Ctx, IdOf, P4Principal, Source, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
+import { ThisDevice } from "@earendil-works/p4/v1/environments";
+import type { Location } from "@earendil-works/p4/v1/harness";
+import { callerOf, OneThing, type Requirement, Things } from "@earendil-works/p4/v1/server";
 import {
-	type Caller,
-	type Ctx,
-	type IdOf,
-	type Location,
-	type P4Principal,
-	type Source,
-	type ThingId,
-	ThisDevice,
-	type WorkspaceId,
-} from "@earendil-works/p4/v1";
-import {
-	callerOf,
 	checkMachine,
 	machineAnswer,
 	machineAvailable,
 	machineHome,
 	machineTick,
-	OneThing,
-	type Requirement,
-	Things,
-} from "@earendil-works/p4/v1/server";
+} from "@earendil-works/p4/v1/server/environments";
 import type { LocationOrNull, StartLocation } from "./contract.ts";
 
 /** What a session's making asks: its parent, the location the form asked (absent: left out), the preset, its maker. */

@@ -6,14 +6,15 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { sourceKey, ThisDevice } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, ids, SHOTS } from "@earendil-works/p4/v1/testing";
 import { ComputerIcon } from "@earendil-works/p4/v1/web";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { sourceKey } from "../../../src/things/contract.ts";
 import { ProbeBox } from "../../../test/plugins/machines-probe/contract.ts";
 import { eventually } from "../../../test/until.ts";
 import { LOOKS, type PageWorld, pageWorld } from "../../things/test/page-world.ts";
+import { ThisDevice } from "../contract.ts";
 
 /** The machine picker's probe plugin (pageWorld's plugins are relative to `apps/p4`). */
 const MACHINES_PROBE = "test/plugins/machines-probe";

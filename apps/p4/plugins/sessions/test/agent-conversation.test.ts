@@ -11,14 +11,11 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
-	type AgentThingId,
+	AssistantEntry,
 	bytes,
-	ConversationKey,
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
-	conversationKey,
 	defineFacet,
-	INPUT_ENTRY,
 	isChordError,
 	method,
 	obj,
@@ -34,15 +31,15 @@ import {
 	type WithTicks,
 	withTicks,
 } from "@earendil-works/p4/v1";
+import { ConversationKey, conversationKey, INPUT_ENTRY } from "@earendil-works/p4/v1/harness";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
 import {
-	AssistantEntry,
 	type ConversationView,
 	fauxAssistantMessage,
-	type OpenHarness,
 	ROOT_CONVERSATION_ID,
 	type SubmissionId,
 } from "@earendil-works/p4/v1/worker";
+import type { OpenHarness } from "@earendil-works/p4/v1/worker/harness";
 import { within } from "../../../test/until.ts";
 import {
 	FAUX,
@@ -55,7 +52,14 @@ import {
 	SETTINGS,
 } from "../../harness/test/world.ts";
 import { serveAgentConversation } from "../agent-conversation.ts";
-import { AgentConversation, EntriesPage, EntriesQuery, ImageRef, type ImageReference } from "../contract.ts";
+import {
+	AgentConversation,
+	type AgentThingId,
+	EntriesPage,
+	EntriesQuery,
+	ImageRef,
+	type ImageReference,
+} from "../contract.ts";
 import { sessionsPlugin } from "../plugin.ts";
 import { type SessionsServer, sessionsServer } from "./sessions.ts";
 

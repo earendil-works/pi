@@ -6,7 +6,9 @@
 // reads paths, which decides what it names (`PathReader`, `path-mentions.ts`). Everything else stays as written. Pure
 // functions; `known-mentions.ts` keeps a conversation's labels, `answer-chips.tsx` draws.
 
-import { inputMentions, type MentionTypeName, PartyMention, type PersonId } from "@earendil-works/p4/v1";
+import type { PersonId } from "@earendil-works/p4/v1";
+import { inputMentions } from "@earendil-works/p4/v1/harness";
+import { type MentionTypeName, PartyMention } from "@earendil-works/p4/v1/mentions";
 import type { TranscriptItem } from "@earendil-works/p4/v1/web";
 
 /** A mention an answer may name by its label: its type, what it names, and the label. */

@@ -11,7 +11,7 @@
 
 import { type Ctx, type P4Principal, type PersonId, SIGN_IN_STORAGE } from "@earendil-works/p4/v1";
 import type { HttpResponse, HttpRoute } from "@earendil-works/p4/v1/server";
-import { type RefusalReason, ThingsStore } from "../things/contract.server.ts";
+import { People, type RefusalReason } from "@earendil-works/p4/v1/server";
 import { messages } from "./messages.ts";
 
 /** The page's storage key, as script text. */
@@ -102,9 +102,7 @@ export async function signedInPerson(ctx: Ctx): Promise<SignedInPerson | undefin
 	// The server authenticated it: a p4 principal (Chord types an HTTP route's principal as any app's).
 	const me = ctx.principal as P4Principal | undefined;
 	if (me?.kind !== "person") return undefined;
-	const store = await ctx.get(ThingsStore, {});
-	const [row] = (await store.persons.one.page({ person: me.person }, 1, ctx)).items;
-	return row === undefined ? undefined : { person: row.person, name: row.name };
+	return (await (await ctx.get(People, {})).named({ person: me.person }, ctx)) ?? undefined;
 }
 
 /**

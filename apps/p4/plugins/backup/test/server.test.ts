@@ -8,11 +8,11 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { BackupKind, BACKGROUND_CONTEXT as context, isChordError, type P4Principal } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, isChordError, type P4Principal } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../things/contract.server.ts";
-import { BY, refused } from "../../things/test/kind-server.ts";
-import { SessionBackup } from "../contract.ts";
+import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { BY, refused } from "../../../test/things/kind-server.ts";
+import { BackupKind, SessionBackup } from "../contract.ts";
 import {
 	asOwner,
 	type BackupWorld,

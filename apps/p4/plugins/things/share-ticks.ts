@@ -6,16 +6,18 @@
 // each with its label from the kind's data (`KindView.roles`).
 
 import type { KindName, RoleValue, ThingId, WithTicks, WorkspaceId } from "@earendil-works/p4/v1";
-import { withTicks } from "@earendil-works/p4/v1";
-import { useHeld, useLocate, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
+import {
+	type Audience,
+	covers,
+	type KindView,
+	ManagedThingsList,
+	NO_KIND,
+	ThingKindsView,
+	type Workspace,
+	withTicks,
+} from "@earendil-works/p4/v1";
+import { useHeld, useLocate, useThingHold, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";
-import { NO_KIND } from "./contract.ts";
-import { covers } from "./declaration.ts";
-import { type KindView, ThingKindsView } from "./kinds-view.ts";
-import { ManagedThingsList } from "./lists.ts";
-import type { Audience } from "./rung-table.ts";
-import { useThingHold } from "./thing-page.ts";
-import type { Workspace } from "./workspace.ts";
 
 /** The reference's methods Share holders call (setRole, unsetRole, setPrivate, invite, revokeInvite, makeGroup). */
 export type ShareTicks = WithTicks<typeof Workspace, ["share"]>;

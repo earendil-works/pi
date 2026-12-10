@@ -2,6 +2,7 @@
 
 import {
 	type Context,
+	collect,
 	type FacetSelf,
 	invalid,
 	type JsonValue,
@@ -10,7 +11,6 @@ import {
 } from "@earendil-works/p4/v1";
 import { useHeld, useLive, useWatch } from "@earendil-works/p4/v1/web";
 import { type ComponentType, useLayoutEffect, useMemo, useRef } from "react";
-import { collect } from "../things/collect.ts";
 import { MyPreferences, readPreferenceValue } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { preferencesPlugin } from "./plugin.ts";

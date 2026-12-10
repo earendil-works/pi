@@ -8,8 +8,9 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type FolderPath, invalid, type MachineId } from "@earendil-works/p4/v1";
-import { byRank } from "@earendil-works/p4/v1/web";
+import { BACKGROUND_CONTEXT as context, type FolderPath, invalid } from "@earendil-works/p4/v1";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
+import { byRank } from "@earendil-works/p4/v1/web/mentions";
 import type { FilesCompleted, FilesFound } from "../contract.ts";
 import { type FileScope, fileSearch, homeLookup } from "../file-source.ts";
 import { messages } from "../messages.ts";

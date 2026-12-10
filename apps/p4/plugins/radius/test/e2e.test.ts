@@ -13,8 +13,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { type Ctx, BACKGROUND_CONTEXT as context, Machines, type P4Principal, until } from "@earendil-works/p4/v1";
-import { type ExecutionEnv, MachineConnections, reachMachine, Things } from "@earendil-works/p4/v1/server";
+import { type Ctx, BACKGROUND_CONTEXT as context, type P4Principal, until } from "@earendil-works/p4/v1";
+import { Machines } from "@earendil-works/p4/v1/environments";
+import { type ExecutionEnv, Things } from "@earendil-works/p4/v1/server";
+import { MachineConnections, reachMachine } from "@earendil-works/p4/v1/server/environments";
 import {
 	ids,
 	owner as machineOwner,
@@ -24,7 +26,8 @@ import {
 	testHarness,
 	testServer,
 } from "@earendil-works/p4/v1/testing";
-import { MachineEnvs, withChordHost } from "@earendil-works/p4/v1/worker";
+import { withChordHost } from "@earendil-works/p4/v1/worker";
+import { MachineEnvs } from "@earendil-works/p4/v1/worker/environments";
 import { eventually, within } from "../../../test/until.ts";
 import { talked } from "../../environments/test/program.ts";
 import { RadiusMachine, type RadiusMachineId, RadiusMachines, RadiusTargets } from "../contract.ts";

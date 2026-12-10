@@ -15,8 +15,8 @@ import {
 } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { fauxProvider } from "@earendil-works/p4/v1/worker";
+import { refused } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
-import { refused } from "../../things/test/kind-server.ts";
 import { CredentialFlows, CredentialSignIns } from "../contract.server.ts";
 import { type Attempt, type AttemptId, BUILT_IN_MODEL_PROVIDERS, flowOf } from "../contract.ts";
 import { own } from "./own-ids.ts";

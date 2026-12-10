@@ -19,15 +19,14 @@ import {
 	type PluginFacet,
 	type Reference,
 	type SessionId,
-	SessionWorkspace,
 	sessionOf,
 	type ThingId,
 	type ThingKind,
-	ThisDevice,
 	until,
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { ThisDevice } from "@earendil-works/p4/v1/environments";
 import {
 	OneThing,
 	ServerRuntime,
@@ -38,13 +37,13 @@ import {
 import { ids } from "@earendil-works/p4/v1/testing";
 import fauxServer from "../../../src/api/v1/faux-model-provider/server.ts";
 import { usedRunner } from "../../../src/server.ts";
+import { BY, type KindServer, kindServer } from "../../../test/things/kind-server.ts";
+import type { Recording } from "../../../test/things/world.ts";
 import { within } from "../../../test/until.ts";
 import environmentsServer from "../../environments/server.ts";
 import { BOXES } from "../../environments/test/test-machine.ts";
 import providersServer from "../../providers/server.ts";
-import { BY, type KindServer, kindServer } from "../../things/test/kind-server.ts";
-import type { Recording } from "../../things/test/world.ts";
-import { AgentKind, type AgentThingId, SessionStart } from "../contract.ts";
+import { AgentKind, type AgentThingId, SessionStart, SessionWorkspace } from "../contract.ts";
 import sessionsFacet from "../server.ts";
 import { AgentStore } from "../store.ts";
 

@@ -6,7 +6,8 @@
 // the mark's component once (`useComponent(SessionMark)`) and draws it per row, so its rows share one read of the
 // components' registry.
 
-import type { ConversationKey, Location, MessageData, SessionId, WorkspaceId } from "@earendil-works/p4/v1";
+import type { MessageData, SessionId, WorkspaceId } from "@earendil-works/p4/v1";
+import type { ConversationKey, Location } from "@earendil-works/p4/v1/harness";
 import { plugin } from "@earendil-works/p4/v1/web";
 import type { RowStatus } from "./status.ts";
 
@@ -16,6 +17,7 @@ export { useConversationLocation } from "./conversation-location.ts";
 export { useNearestDefaults } from "./nearest-defaults.ts";
 /** A session's agent thing and its main conversation on the page (`session-agent.ts`). */
 export { useMainConversation, useSessionAgent } from "./session-agent.ts";
+export { markOf, type RowStatus, type SessionStatus } from "./status.ts";
 /** How long ago something happened, as session lists show it (`time-ago.ts`). */
 export { TimeAgo } from "./time-ago.ts";
 

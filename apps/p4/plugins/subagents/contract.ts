@@ -9,6 +9,9 @@ import { type IdOf, obj, str, viewer } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
 import { subagentsPlugin } from "./plugin.ts";
 
+// The plugin's message catalog, for translations (`translations-de`).
+export { messages } from "./messages.ts";
+
 /** The subagent tools: Use gives the agents the `subagent` tool. */
 export const SubagentToolsKind = subagentsPlugin.thing("tools", {
 	version: 1,

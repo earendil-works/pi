@@ -4,15 +4,8 @@
 // `useSheet` and renders it while that sheet is open, so Back closes it.
 
 import { Stack, Text } from "@earendil-works/elanor-react";
-import {
-	CheckIcon,
-	ChoiceList,
-	ChoiceRow,
-	matchesWords,
-	SearchField,
-	SheetFrame,
-	useMessages,
-} from "@earendil-works/p4/v1/web";
+import { matchesWords } from "@earendil-works/p4/v1";
+import { CheckIcon, ChoiceList, ChoiceRow, SearchField, SheetFrame, useMessages } from "@earendil-works/p4/v1/web";
 import { type ComponentType, useState } from "react";
 import { page } from "./page-messages.ts";
 

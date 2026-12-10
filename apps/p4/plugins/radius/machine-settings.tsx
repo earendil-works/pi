@@ -11,7 +11,6 @@ import { BACKGROUND_CONTEXT, formatTime, withTicks } from "@earendil-works/p4/v1
 import {
 	ActionRow,
 	ConfirmSheet,
-	MachineSettingsExtras,
 	RowHeading,
 	RowList,
 	RowNote,
@@ -23,6 +22,7 @@ import {
 	useWatch,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
+import { MachineSettingsExtras } from "@earendil-works/p4/v1/web/environments";
 import { useEffect, useState } from "react";
 import { type ListedMachine, type RadiusMachine, RadiusMachines } from "./contract.ts";
 import { messages } from "./messages.ts";

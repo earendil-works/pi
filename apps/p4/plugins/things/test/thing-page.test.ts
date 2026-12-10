@@ -23,31 +23,30 @@ import {
 	type FacetSelf,
 	type Host,
 	type HostError,
-	NotesKind,
 	obj,
 	type P4Principal,
 	Pi,
 	type PluginFacet,
 	plugin,
 	Translations,
+	thingsMessages,
 	translationsFacet,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { BROWSER_SKIP, ids } from "@earendil-works/p4/v1/testing";
-import { BellKind } from "../../../test/plugins/hooks-probe/contract.ts";
-import { notesPlugin } from "../../notes/plugin.ts";
-import { Apps, appView } from "../apps.ts";
-import { messages as thingsMessages } from "../messages.ts";
-import { servePageRegistries } from "../page-registries.ts";
-import { Recommended } from "../recommended.ts";
 import {
+	Apps,
+	appView,
+	groupView,
 	headingOf,
 	InterfaceHeadings,
-	InterfaceViews,
 	interfaceHeading,
 	interfaceViews,
 	PluginTitles,
+	personView,
 	pluginTitle,
+	Recommended,
 	ThingPages,
 	type ThingViewProps,
 	thingPage,
@@ -55,11 +54,16 @@ import {
 	useWorkspace,
 	WorkspacePages,
 	workspacePage,
-} from "../thing-page.ts";
-import { GroupViews, groupView, PersonViews, personView, WorkspaceViews, workspaceView } from "../views.ts";
-import { Device, Remote } from "./devices.ts";
+	workspaceView,
+} from "@earendil-works/p4/v1/web";
+import { servePageRegistries } from "../../../src/things/page-registries.ts";
+import { InterfaceViews } from "../../../src/things/thing-page.ts";
+import { GroupViews, PersonViews, WorkspaceViews } from "../../../src/things/views.ts";
+import { BellKind } from "../../../test/plugins/hooks-probe/contract.ts";
+import { Device, Remote } from "../../../test/things/devices.ts";
+import { Board, Defaults, TestArea, TestLeaf } from "../../../test/things/kinds.ts";
+import { notesPlugin } from "../../notes/plugin.ts";
 import { BY, closeChecked, type HooksWorld, hooksWorld } from "./hooks-world.ts";
-import { Board, Defaults, TestArea, TestLeaf } from "./kinds.ts";
 
 const testNames = plugin("test");
 

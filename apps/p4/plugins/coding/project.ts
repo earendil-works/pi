@@ -5,26 +5,12 @@
 // holders change it there: the one thing a project comes with. The maker must still use that machine at the commit,
 // and the model must be one a new session's agents there are offered.
 
-import {
-	type Ctx,
-	type FacetHost,
-	forbidden,
-	type P4Principal,
-	SessionDefaultsKind,
-	type ThingId,
-	ThisDevice,
-} from "@earendil-works/p4/v1";
-import {
-	callerOf,
-	checkMachine,
-	machineAnswer,
-	machineTick,
-	OneThing,
-	type Requirement,
-	Things,
-	workspaceServer,
-} from "@earendil-works/p4/v1/server";
-import { nearestDefaults } from "../sessions/defaults.ts";
+import { type Ctx, type FacetHost, forbidden, type P4Principal, type ThingId } from "@earendil-works/p4/v1";
+import { ThisDevice } from "@earendil-works/p4/v1/environments";
+import { callerOf, OneThing, type Requirement, Things, workspaceServer } from "@earendil-works/p4/v1/server";
+import { checkMachine, machineAnswer, machineTick } from "@earendil-works/p4/v1/server/environments";
+import { modelOfferedCheck, nearestDefaults } from "@earendil-works/p4/v1/server/sessions";
+import { SessionDefaultsKind } from "@earendil-works/p4/v1/sessions";
 import { Project } from "./contract.ts";
 import { messages } from "./messages.ts";
 
@@ -44,7 +30,7 @@ export function serveProject(host: FacetHost<P4Principal>): void {
 				...(tick === undefined
 					? []
 					: [{ kind: "answer", workspace: parent, thing: machine, caller, tick } satisfies Requirement]),
-				...(model === null ? [] : [{ kind: "model", workspace: parent, model } satisfies Requirement]),
+				...(model === null ? [] : [modelOfferedCheck(parent, model)]),
 			];
 			const defaults = {
 				model,

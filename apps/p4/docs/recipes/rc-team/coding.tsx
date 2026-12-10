@@ -4,20 +4,15 @@
 // as the row's line); and a menu item on team rows opening the team's board. The message of the day needs nothing
 // here: a thing kind with a Settings part, it shows on a place's Settings face like any other.
 import type { ChildRow, WorkspaceId } from "@earendil-works/p4/v1";
+import { GroupIcon, navigate, targetPath, useMessages, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
 import {
 	type CodingRailRow,
 	type CodingRailSection,
-	GroupIcon,
-	navigate,
 	type RailAction,
-	type RailModel,
 	type RailRow,
 	RailRowView,
-	targetPath,
-	useMessages,
-	useWatch,
-	useWorkspace,
-} from "@earendil-works/p4/v1/web";
+} from "@earendil-works/p4/v1/web/coding";
+import type { RailModel } from "../../../plugins/coding/rail-model.ts";
 import { BoardView, Team } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { teamPlugin } from "./plugin.ts";

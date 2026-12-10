@@ -4,7 +4,8 @@
 
 import { Button, Text } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/p4/v1";
-import { type SessionSide, useMessages, useSessionSide } from "@earendil-works/p4/v1/web";
+import { useMessages } from "@earendil-works/p4/v1/web";
+import { type SessionSide, useSessionSide } from "@earendil-works/p4/v1/web/transcript";
 import { FilePane } from "./contract.web.ts";
 import styles from "./files.module.css";
 import { messages } from "./messages.ts";

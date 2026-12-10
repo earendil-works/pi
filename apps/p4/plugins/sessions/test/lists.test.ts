@@ -11,14 +11,12 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
-	ArchivedList,
 	type ChildRow,
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	isChordError,
 	MyMarks,
 	type P4Principal,
-	ReadAt,
 	type Reference,
 	type Selection,
 	SelectionList,
@@ -29,10 +27,11 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
+import { ArchivedList } from "../../../src/things/lists.ts";
+import { BY } from "../../../test/things/kind-server.ts";
+import { TestArea } from "../../../test/things/kinds.ts";
 import { within } from "../../../test/until.ts";
-import { BY } from "../../things/test/kind-server.ts";
-import { TestArea } from "../../things/test/kinds.ts";
-import { OwnAgent, type Report, type RunState } from "../contract.ts";
+import { OwnAgent, ReadAt, type Report, type RunState } from "../contract.ts";
 import { ActiveSessions, LISTS, Pinned, ProjectSessions } from "./lists-plugin.ts";
 import { asWorker, type SessionsServer, sessionsServer } from "./sessions.ts";
 

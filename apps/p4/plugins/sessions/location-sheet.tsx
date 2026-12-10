@@ -8,7 +8,9 @@
 // state of the sheet, not a history step: its Back returns to the choosing state, the page's Back closes the sheet.
 
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
-import { type FolderPath, type Location, type MachineId, ThisDevice, type WorkspaceId } from "@earendil-works/p4/v1";
+import type { FolderPath, WorkspaceId } from "@earendil-works/p4/v1";
+import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
+import type { Location } from "@earendil-works/p4/v1/harness";
 import {
 	CheckIcon,
 	ChevronLeftIcon,
@@ -17,18 +19,18 @@ import {
 	ChoiceRow,
 	ComputerIcon,
 	FolderOpenIcon,
-	FolderPicker,
 	HistoryIcon,
 	HomeIcon,
 	RowHeading,
 	useComponent,
 	useHeld,
 	useLive,
-	useMachines,
 	useMessages,
 	useThings,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
+import { useMachines } from "@earendil-works/p4/v1/web/environments";
+import { FolderPicker } from "@earendil-works/p4/v1/web/files";
 import { useState } from "react";
 import { RecentFolders } from "./contract.ts";
 import styles from "./location-picker.module.css";

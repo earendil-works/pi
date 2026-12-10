@@ -1,7 +1,8 @@
 // "May write": one switch per person with a role here, on Share's list for one notebook (`usePeople`): on gives them
 // Participant on the notebook alone (a role on one thing, enough for its Write), off takes that row away again.
 import { SelectionControlAndLabel, Switch } from "@earendil-works/elanor-react";
-import { type NotebookId, participant, reaches, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
+import { participant, reaches, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
+import type { NotebookId } from "@earendil-works/p4/v1/notes";
 import { useAction, usePeople, useWorkspace } from "@earendil-works/p4/v1/web";
 
 /** The switches: on where the person's role on the notebook reaches Participant; drawn for Share holders only. */

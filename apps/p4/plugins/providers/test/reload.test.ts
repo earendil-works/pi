@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type Provider, until } from "@earendil-works/p4/v1";
-import { Secrets, withSecret } from "@earendil-works/p4/v1/server";
+import { Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
 import { fauxProvider } from "@earendil-works/p4/v1/worker";
 import { within } from "../../../test/until.ts";
 import { ModelProviderStore } from "../contract.server.ts";

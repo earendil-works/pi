@@ -14,10 +14,10 @@ import {
 	PiSettings,
 	pageHold,
 	pluginTitle,
-	preferenceView,
 	useMe,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
+import { preferenceView } from "@earendil-works/p4/v1/web/preferences";
 import { AccountPart } from "./account-menu.tsx";
 import { PlacedSwitcher } from "./app-switcher.tsx";
 import { AppTilesPart } from "./app-tiles.tsx";

@@ -23,7 +23,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, MachineV1, ThingsList, ThisDevice } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, ThingsList } from "@earendil-works/p4/v1";
+import { MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
 import {
 	ids,
 	TEST_MODEL_PROVIDER,
@@ -36,9 +37,10 @@ import {
 	fauxAssistantMessage,
 	type HeldThing,
 	interfaceSlot,
-	type OpenHarness,
 	ROOT_CONVERSATION_ID,
 } from "@earendil-works/p4/v1/worker";
+import type { OpenHarness } from "@earendil-works/p4/v1/worker/harness";
+import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { eventually } from "../../../test/until.ts";
 import environmentsWorker from "../../environments/worker.ts";
 import {
@@ -51,7 +53,6 @@ import {
 	SENDER,
 	SETTINGS,
 } from "../../harness/test/world.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
 import { AgentsFilesKind, InstructionsKind } from "../contract.ts";
 import promptWorker from "../worker.ts";
 

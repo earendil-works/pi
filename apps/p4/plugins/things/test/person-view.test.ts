@@ -9,7 +9,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type GroupId } from "@earendil-works/p4/v1";
-import { ServerRuntime, SignIns } from "@earendil-works/p4/v1/server";
+import { ServerRuntime } from "@earendil-works/p4/v1/server";
+import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
 import { BROWSER_SKIP, ids } from "@earendil-works/p4/v1/testing";
 import {
 	gatedFrames,

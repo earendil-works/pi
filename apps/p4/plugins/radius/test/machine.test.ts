@@ -22,7 +22,8 @@ import {
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { Connection, MachineConnections, reachMachine, Things } from "@earendil-works/p4/v1/server";
+import { Connection, Things } from "@earendil-works/p4/v1/server";
+import { MachineConnections, reachMachine } from "@earendil-works/p4/v1/server/environments";
 import { ids, person } from "@earendil-works/p4/v1/testing";
 import { eventually, within } from "../../../test/until.ts";
 import { RadiusMachine, type RadiusMachineId, RadiusMachines, type RadiusTarget, RadiusTargets } from "../contract.ts";

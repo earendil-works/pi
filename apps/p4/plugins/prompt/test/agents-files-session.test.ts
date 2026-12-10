@@ -13,16 +13,11 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import {
-	BACKGROUND_CONTEXT as context,
-	type KindName,
-	type MachineId,
-	SessionWorkspace,
-	ThisDevice,
-	until,
-	type WorkspaceId,
-} from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type KindName, until, type WorkspaceId } from "@earendil-works/p4/v1";
+import { Project } from "@earendil-works/p4/v1/coding";
+import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { makeThing, OneThing, Things } from "@earendil-works/p4/v1/server";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	BROWSER_SKIP,
 	DESKTOP,
@@ -33,12 +28,11 @@ import {
 	TEST_MODEL_PROVIDER,
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
+import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { NO_PARENT } from "../../../src/things/tables.ts";
+import { BY } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
-import { Project } from "../../coding/contract.ts";
 import { address } from "../../coding/test/area-world.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
-import { NO_PARENT } from "../../things/tables.ts";
-import { BY } from "../../things/test/kind-server.ts";
 import { press } from "../../things/test/share-page.ts";
 import { AgentsFilesStore } from "../agents-files-store.ts";
 import { type AgentsFilesId, AgentsFilesKind } from "../contract.ts";

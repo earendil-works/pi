@@ -5,8 +5,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { byRank, rankLabel } from "@earendil-works/p4/v1/web";
-import { topItems } from "../rank.ts";
+import { byRank, rankLabel, topItems } from "../rank.ts";
 
 describe("rankLabel", () => {
 	it("orders exact, prefix, word start, substring, in order, none", () => {

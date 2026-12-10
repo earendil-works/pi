@@ -22,16 +22,16 @@ import {
 	type P4Principal,
 	type PluginFacet,
 	sleep,
-	ThisDevice,
 	until,
 	withTicks,
 } from "@earendil-works/p4/v1";
+import { ThisDevice } from "@earendil-works/p4/v1/environments";
 import { OneThing, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
+import { type KindServer, kindServer, type Person, refused } from "../../../test/things/kind-server.ts";
 import { eventually, within } from "../../../test/until.ts";
 import environmentsServer from "../../environments/server.ts";
 import secretsServer from "../../secrets/server.ts";
-import { type KindServer, kindServer, type Person, refused } from "../../things/test/kind-server.ts";
 import { type McpServerId, McpServerKind, type McpStatus, type McpTransport } from "../contract.ts";
 import { mcpPlugin } from "../plugin.ts";
 import mcpServer from "../server.ts";

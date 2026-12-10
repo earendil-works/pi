@@ -17,7 +17,7 @@
 // popover or sheet holds it.
 
 import { Button, Input, Stack, Text } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, withCancel } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, matchesWords, withCancel } from "@earendil-works/p4/v1";
 import {
 	CheckIcon,
 	ChevronRightIcon,
@@ -26,7 +26,6 @@ import {
 	DescriptionIcon,
 	FolderIcon,
 	LinkIcon,
-	matchesWords,
 	SheetFrame,
 	useErrorText,
 	useHeldOutcome,

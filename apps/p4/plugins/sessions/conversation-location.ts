@@ -4,7 +4,8 @@
 // run under way works (the worker's report, while it is busy). An archived subagent's too: it reads A's choices, not
 // its lists' rows.
 
-import { type ConversationKey, type Location, type SessionId, withTicks } from "@earendil-works/p4/v1";
+import { type SessionId, withTicks } from "@earendil-works/p4/v1";
+import type { ConversationKey, Location } from "@earendil-works/p4/v1/harness";
 import { useWatch } from "@earendil-works/p4/v1/web";
 import { useSessionAgent } from "./session-agent.ts";
 

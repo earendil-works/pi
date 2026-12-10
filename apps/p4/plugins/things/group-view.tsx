@@ -11,7 +11,7 @@
 
 import { Heading } from "@earendil-works/elanor-react";
 import type { Context, GroupId, PersonId, Reference, Rung, WorkspaceId } from "@earendil-works/p4/v1";
-import { withTicks } from "@earendil-works/p4/v1";
+import { Group, type GroupMember, type ManagedBy, RUNGS, withTicks } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	AddIcon,
@@ -27,24 +27,21 @@ import {
 	RowSheet,
 	SheetFrame,
 	useAction,
+	useDialog,
 	useLocate,
 	useMessages,
 	useNames,
+	useThingHold,
 	useViewHost,
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
-import { type ManagedBy, takenByRemoveMember } from "./contract.ts";
-import { useDialog } from "./dialog.ts";
 import { ErrorLine } from "./error-line.tsx";
-import { Group, type GroupMember } from "./group.ts";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { PartyPicker } from "./party-picker.tsx";
 import { type Joined, joinedBy, type PeopleTexts, useManagingWorkspace, usePeopleTexts } from "./people-lines.ts";
 import { PersonRow } from "./person-row.tsx";
-import { RUNGS } from "./rungs.ts";
-import { useThingHold } from "./thing-page.ts";
 import styles from "./thing-settings.module.css";
 import titles from "./thing-title.module.css";
 
@@ -151,7 +148,7 @@ function Members({
 					joined={shown}
 					onClose={() => setOpen(undefined)}
 					onRemove={
-						change === undefined || !shown.sources.some(takenByRemoveMember)
+						change === undefined || !members.rows.some((row) => row.person === shown.row.person && row.removable)
 							? undefined
 							: (ctx) => change.removeMember({ person: shown.row.person }, ctx)
 					}

@@ -13,17 +13,17 @@ import type { ConnectionState, Reference, SessionId } from "@earendil-works/p4/v
 import {
 	ConfirmSheet,
 	ErrorLine,
-	type SidePartProps,
 	useErrorText,
 	useHeldOutcome,
 	useLive,
-	useMachines,
 	useMessages,
 	useNarrowViewport,
 	useRefState,
 	useWatch,
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
+import { useMachines } from "@earendil-works/p4/v1/web/environments";
+import type { SidePartProps } from "@earendil-works/p4/v1/web/transcript";
 import { useRef, useState } from "react";
 import { type TerminalId, type TerminalRow, Terminals } from "./contract.ts";
 import { EmptyPane } from "./empty-pane.tsx";

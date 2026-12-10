@@ -6,8 +6,8 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { ModelProviderV1, type ProviderId, type ProviderRows } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
+import { ModelProviderV1, type ProviderId, type ProviderRows } from "../contract.ts";
 import { groupedModels, listedProviders, rankedModels, recentProviders, usedProvider } from "../model-list.ts";
 import { providersPlugin } from "../plugin.ts";
 import { searchWords } from "../search.ts";

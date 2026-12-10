@@ -11,23 +11,27 @@
 // registry; exporting it is Mario's to decide).
 
 import {
+	collect,
 	type FacetSelf,
 	type JsonValue,
 	lit,
-	MentionTypeName,
 	type MessageData,
 	obj,
-	type SentMention,
 	type Static,
 	str,
 	type TableItem,
 	unknown,
 } from "@earendil-works/p4/v1";
-import type { Face, SessionSide, Target } from "@earendil-works/p4/v1/web";
+import type { SentMention } from "@earendil-works/p4/v1/harness";
+import type { Face, Target } from "@earendil-works/p4/v1/web";
+import type { SessionSide } from "@earendil-works/p4/v1/web/transcript";
 import type { ComponentType, ReactElement, ReactNode } from "react";
-import { collect } from "../things/collect.ts";
-import { LABEL_MAX, type MentionScope, type MentionType, type MentionWhere } from "./contract.ts";
+import { LABEL_MAX, type MentionScope, type MentionType, MentionTypeName, type MentionWhere } from "./contract.ts";
 import { mentionsPlugin } from "./plugin.ts";
+
+export { useMentionSearch } from "./mention-search.ts";
+export { byRank } from "./rank.ts";
+export { type ThingMentionPage, thingMention } from "./things-web.ts";
 
 /** A type's page side: how `@` and cmd+K find it, how a mention of it looks, where a click on one goes. */
 export type MentionTypePage<R extends JsonValue> = {

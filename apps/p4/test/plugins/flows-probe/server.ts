@@ -4,7 +4,7 @@
 // error); "device", a device code, its address and progress, then waiting; "key", a secret question ("bad" refused).
 
 import { defineFacet } from "@earendil-works/p4/v1";
-import { type CredentialFlow, CredentialFlows } from "@earendil-works/p4/v1/server";
+import { type CredentialFlow, CredentialFlows } from "@earendil-works/p4/v1/server/providers";
 import { messages } from "./messages.ts";
 
 /** A method's label. */

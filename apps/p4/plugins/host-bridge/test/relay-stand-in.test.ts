@@ -30,7 +30,6 @@ import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
 	createHost,
-	LINK_PROTOCOL,
 	type P4Principal,
 	TOKEN_PROTOCOL,
 	until,
@@ -39,8 +38,9 @@ import {
 } from "@earendil-works/p4/v1";
 import { owner as machineOwner, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 import { type WebSocket, WebSocketServer } from "ws";
+import { LINK_PROTOCOL } from "../../../src/app.ts";
+import { Me } from "../../../src/things/me.ts";
 import { within } from "../../../test/until.ts";
-import { Me } from "../../things/me.ts";
 
 /** The fixture, copied for each run as a Pi's user root gets it: Chord loads no plugin inside another (the host bridge). */
 const STAND_IN = fileURLToPath(new URL("./relay-stand-in", import.meta.url));

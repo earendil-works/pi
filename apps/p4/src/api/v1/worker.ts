@@ -32,68 +32,12 @@ export {
 	type UploadResult,
 	uploadSession,
 } from "@earendil-works/chord/sync";
-export {
-	// For the subagents' part: a subagent's thinking level, clamped to its model.
-	clampThinkingLevel,
-	// For the harness: the session's models, composed from the providers its model-provider things give.
-	createModels,
-	// pi-ai's faux provider, for plugins' tests: a model provider that answers what the test scripts.
-	fauxAssistantMessage,
-	fauxProvider,
-	fauxText,
-	fauxToolCall,
-	// For the providers plugin's worker facet: a model provider's requests, their request code loaded on the first one.
-	lazyStream,
-	type Message,
-	type Models,
-	type ModelThinkingLevel,
-	type Provider,
-} from "@earendil-works/pi-ai";
+// Both roots name a JSON object type: pi-ai's (the same shape as Durable's).
+export type { JsonObject } from "@earendil-works/pi-ai";
+// Durable's and pi-ai's roots whole, tied to the versions p4 pins.
+export * from "@earendil-works/pi-ai";
 export { CodemodeSandbox, type CodemodeSandboxBase, toCodemodeIdentifier } from "@earendil-works/pi-codemode";
-export {
-	type AfterToolsDecision,
-	type Agent,
-	type AgentChange,
-	AgentDoc,
-	AssistantEntry,
-	CompactionTask,
-	type Conversation,
-	type ConversationHandle,
-	type ConversationId,
-	type ConversationRecord,
-	type ConversationView,
-	configure,
-	createRegistry,
-	defineDoc,
-	defineExtension,
-	defineSignal,
-	defineTask,
-	type EntryId,
-	type EntryRecord,
-	type Extension,
-	GenerationTask,
-	Harness,
-	hook,
-	hookTask,
-	LiveDoc,
-	type LiveState,
-	type PromptSection,
-	type Registry,
-	ROOT_CONVERSATION_ID,
-	type SettledSubmissionRecord,
-	type Submission,
-	type SubmissionId,
-	SubmissionSettled,
-	section,
-	type TaskGraph,
-	type TaskId,
-	type TaskRuntime,
-	type ToolExecutionApi,
-	type ToolNamespace,
-	ToolTask,
-	type Tx,
-	type Wake,
-} from "@earendil-works/pi-durable";
+export * from "@earendil-works/pi-durable";
 // `namespacesOf`: the namespace of each tool an agent's extensions bring, what `api()` lists a tool under (the things
 // plugin's lookup says which kinds have tools in the calling conversation).
 export { CODEMODE_TOOL_NAME, createCodemodeExtension, namespacesOf } from "@earendil-works/pi-durable/codemode";
@@ -127,48 +71,8 @@ export {
 	normalizeMcpInputSchema,
 	toMcpModelContent,
 } from "@earendil-works/pi-mcp";
-export {
-	type MachineEnvironment,
-	MachineEnvs,
-	type MachineProcess,
-	MachineProcesses,
-	type MachineProcessOptions,
-	type MachineProcessStarter,
-} from "../../../plugins/environments/contract.worker.ts";
-export { againWhen } from "../../../plugins/harness/again-when.ts";
-export {
-	type Deadline,
-	HarnessPlugins,
-	HarnessSettings,
-	HeldThings,
-	type Holding,
-	type KnownSettings,
-	type OpenHarness,
-	type RunSettings,
-	SessionHarness,
-	SessionSettings,
-	shownText,
-	topLevel,
-} from "../../../plugins/harness/contract.worker.ts";
-// The mentions plugin's worker side (target §6): mention types' worker registry and its registration, what an
-// expansion takes and answers, the expansion of a send's mentions, and thing kinds opting in.
-export {
-	type Availability,
-	type Budget,
-	type ExpandAt,
-	type Expanded,
-	Expansion,
-	type MentionExpanderEntry,
-	MentionExpanders,
-	type MentionTypeWorker,
-	mentionExpander,
-	type ToolsAt,
-} from "../../../plugins/mentions/contract.worker.ts";
-export { type ThingMentionWorker, thingMention } from "../../../plugins/mentions/things-type.ts";
-// The providers plugin's request code by kind: a model provider kind's requests on the worker (target §7, §19).
-export { ModelProviderCode, type ModelProviderRequests } from "../../../plugins/providers/contract.worker.ts";
-export { PlaceInput, placeOf } from "../../../plugins/sessions/place.ts";
-export { StopsDoc, stopConversation } from "../../../plugins/sessions/stop.ts";
+export { type PiEnvDaemons, piEnvDaemons } from "../../daemons.ts";
+export { kindWord } from "../../things/agent-make.ts";
 export {
 	answered,
 	type CodeModeTool,
@@ -204,8 +108,8 @@ export {
 	thingTools,
 	WORKSPACE_FROM,
 	workspaceTools,
-} from "../../../plugins/things/contract.worker.ts";
-export { type PiEnvDaemons, piEnvDaemons } from "../../daemons.ts";
+} from "../../things/contract.worker.ts";
+export { unlessNotGiven } from "../../things/get-thing.ts";
 export { admitBySessionAccess } from "./admit-by-session-access.ts";
 export { chord, hold, withChordHost } from "./chord-scope.ts";
 export { loadProvider } from "./providers.ts";

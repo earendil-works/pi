@@ -15,15 +15,11 @@
 // The tree's open folders, their listings, its root and its current row stay while the pane moves between its spots.
 
 import { Text } from "@earendil-works/elanor-react";
-import {
-	BACKGROUND_CONTEXT,
-	type Context,
-	type ConversationKey,
-	type MachineId,
-	type Reference,
-	type SessionId,
-} from "@earendil-works/p4/v1";
-import { type SidePartProps, useMessages, useNarrowViewport, useSessionSide } from "@earendil-works/p4/v1/web";
+import { BACKGROUND_CONTEXT, type Context, type Reference, type SessionId } from "@earendil-works/p4/v1";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
+import type { ConversationKey } from "@earendil-works/p4/v1/harness";
+import { useMessages, useNarrowViewport } from "@earendil-works/p4/v1/web";
+import { type SidePartProps, useSessionSide } from "@earendil-works/p4/v1/web/transcript";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Answered, HeldPart, Spot, useAnswer } from "./answer.tsx";
 import type { FileEntry, Files } from "./contract.ts";

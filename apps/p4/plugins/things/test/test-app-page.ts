@@ -18,12 +18,13 @@ import {
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { OneThing, ThingKinds } from "@earendil-works/p4/v1/server";
 import { DESKTOP, ids, type OpenedPage, openPage, type Viewport } from "@earendil-works/p4/v1/testing";
+import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { NO_PARENT } from "../../../src/things/tables.ts";
 import { Place } from "../../../test/plugins/places/contract.ts";
 import { WITHOUT_APPS } from "../../../test/support.ts";
 import { eventually, within } from "../../../test/until.ts";
-import { OneThing, ThingKinds, ThingsStore } from "../contract.server.ts";
-import { NO_PARENT } from "../tables.ts";
 import { type StoreWrites, storeWrites } from "./page-world.ts";
 
 /** Who writes the tree. */

@@ -16,11 +16,8 @@ import { basename, join } from "node:path";
 import { afterEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
-	ControlPlugins,
 	BACKGROUND_CONTEXT as context,
-	failingPlugins,
 	type PluginPath,
-	pluginState,
 	type Reference,
 	type RunningHost,
 	until,
@@ -38,6 +35,7 @@ import { recording } from "../../../test/observer.ts";
 import { Probe } from "../../../test/plugins/probe/contract.ts";
 import { AGENTS_PROBE, letIn, PROBE, WITHOUT_SESSIONS } from "../../../test/support.ts";
 import { eventually, within } from "../../../test/until.ts";
+import { ControlPlugins, failingPlugins, pluginState } from "../contract.ts";
 
 /**
  * The guard of a case whose work is builds, CPU-bound: each case applies or restarts with builds, 3-7 s alone, up to

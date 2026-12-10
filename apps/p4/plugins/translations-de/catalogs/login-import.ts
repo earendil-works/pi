@@ -1,7 +1,7 @@
 // German catalog for pi.login-import.
 
 import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
-import type { messages } from "../../login-import/messages.ts";
+import type { messages } from "@earendil-works/p4/v1/login-import";
 
 export const catalog = {
 	namespace: "pi.login-import",

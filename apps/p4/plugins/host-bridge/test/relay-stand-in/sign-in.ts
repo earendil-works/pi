@@ -8,7 +8,8 @@
 // (`server.ts` says what it is for).
 
 import { type P4Principal, plugin, type StoreSelf } from "@earendil-works/p4/v1";
-import { type HttpRequest, ServerCommands, SignInProviders } from "@earendil-works/p4/v1/server";
+import { type HttpRequest, ServerCommands } from "@earendil-works/p4/v1/server";
+import { SignInProviders } from "@earendil-works/p4/v1/server/sign-in";
 import { RELAY } from "./admission.ts";
 
 const relayStandInPlugin = plugin("pi.relay-stand-in");

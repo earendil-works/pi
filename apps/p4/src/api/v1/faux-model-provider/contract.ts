@@ -4,18 +4,8 @@
 // one repeats; an answer made by `callAnswer` is a tool call instead of a text); its data is its own store's
 // (`server.ts`).
 
-import {
-	arr,
-	editor,
-	type JsonObject,
-	type ModelId,
-	ModelProviderV1,
-	obj,
-	opt,
-	type ProviderTypeId,
-	plugin,
-	str,
-} from "@earendil-works/p4/v1";
+import { arr, editor, type JsonObject, obj, opt, plugin, str } from "@earendil-works/p4/v1";
+import { type ModelId, ModelProviderV1, type ProviderTypeId } from "@earendil-works/p4/v1/providers";
 
 /** The maker of the test model provider's names (its plugin name, target §2 "Names"). */
 export const fauxPlugin = plugin("pi.test-model-provider");

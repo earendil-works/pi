@@ -16,19 +16,16 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
-	AgentConversation,
 	BACKGROUND_CONTEXT as context,
-	type MachineId,
-	MachineV1,
 	type SessionId,
-	SessionWorkspace,
 	sessionOf,
-	ThisDevice,
 	until,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
+import { type MachineId, MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { OneThing } from "@earendil-works/p4/v1/server";
+import { AgentConversation, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	BROWSER_SKIP,
 	DESKTOP,
@@ -43,13 +40,13 @@ import {
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
 import type { ConversationView } from "@earendil-works/p4/v1/worker";
+import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { NO_PARENT } from "../../../src/things/tables.ts";
+import { BY } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
 import { Project } from "../../coding/contract.ts";
 import { address } from "../../coding/test/area-world.ts";
 import { starterOpensWith } from "../../coding/test/starter-coding.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
-import { NO_PARENT } from "../../things/tables.ts";
-import { BY } from "../../things/test/kind-server.ts";
 import { pathTo } from "../../things/test/test-app-page.ts";
 
 /** The answer writer the coding frame's tests load beside the test model provider. */

@@ -2,18 +2,10 @@
 // call, an input by an author, a run started or ended, or a script calling `open` step by step, through the session's open harness as Durable
 // would.
 
-import {
-	AssistantEntry,
-	type Context,
-	conversationId,
-	conversationKey,
-	defineFacet,
-	INPUT_ENTRY,
-	senderText,
-	ToolResultEntry,
-	until,
-} from "@earendil-works/p4/v1";
-import { LiveDoc, ROOT_CONVERSATION_ID, SessionHarness } from "@earendil-works/p4/v1/worker";
+import { AssistantEntry, type Context, defineFacet, ToolResultEntry, until } from "@earendil-works/p4/v1";
+import { conversationId, conversationKey, INPUT_ENTRY, senderText } from "@earendil-works/p4/v1/harness";
+import { LiveDoc, ROOT_CONVERSATION_ID } from "@earendil-works/p4/v1/worker";
+import { SessionHarness } from "@earendil-works/p4/v1/worker/harness";
 import { ADMIT, TranscriptAnswer } from "./contract.ts";
 
 /** Durable's root conversation: where an answer (unless told another), a step, a call and a script are written. */

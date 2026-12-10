@@ -25,6 +25,9 @@ import {
 } from "@earendil-works/p4/v1";
 import { controlPlugin } from "./plugin.ts";
 
+// The plugin's message catalog, for translations (`translations-de`).
+export { messages } from "./messages.ts";
+
 /**
  * `pi.control.plugins` version 1: the live view and `apply()`, before Restart (see `ControlPlugins`); what a page from
  * before the restart holds. Not in `/v1`.

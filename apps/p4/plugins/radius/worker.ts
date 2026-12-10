@@ -10,12 +10,12 @@ import {
 	Connection,
 	chord,
 	loadProvider,
-	MachineEnvs,
-	ModelProviderCode,
 	openProcess,
 	RemoteExecutionEnv,
 	thingHarness,
 } from "@earendil-works/p4/v1/worker";
+import { MachineEnvs } from "@earendil-works/p4/v1/worker/environments";
+import { ModelProviderCode } from "@earendil-works/p4/v1/worker/providers";
 import {
 	RADIUS_PROVIDER,
 	RadiusMachine,

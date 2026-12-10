@@ -4,7 +4,7 @@
 // The page stays signed in and Sign out stays offered: trying again is a click.
 
 import { type Context, isChordError, PluginError } from "@earendil-works/p4/v1";
-import { signOut } from "@earendil-works/p4/v1/web";
+import { signOut } from "@earendil-works/p4/v1/web/sign-in";
 import { messages } from "./messages.ts";
 import { chromePlugin } from "./plugin.ts";
 

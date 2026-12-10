@@ -3,15 +3,9 @@
 // `authorize` gives it; by the number of answers the conversation has, the last one repeating): a text, or a tool call
 // for an answer `callAnswer` made.
 
-import { defineFacet, type JsonObject } from "@earendil-works/p4/v1";
-import {
-	fauxAssistantMessage,
-	fauxProvider,
-	fauxToolCall,
-	ModelProviderCode,
-	type Provider,
-	thingHarness,
-} from "@earendil-works/p4/v1/worker";
+import { defineFacet, type JsonObject, type Provider } from "@earendil-works/p4/v1";
+import { fauxAssistantMessage, fauxProvider, fauxToolCall, thingHarness } from "@earendil-works/p4/v1/worker";
+import { ModelProviderCode } from "@earendil-works/p4/v1/worker/providers";
 import { CALL_PREFIX, FAUX_PROVIDER, FauxModelProvider, SCRIPT_ENV } from "./contract.ts";
 
 export default defineFacet((_host, self) => {

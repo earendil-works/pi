@@ -6,7 +6,6 @@
 import { IconButton } from "@earendil-works/elanor-react";
 import { PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
-	Account,
 	type AppChoice,
 	navigate,
 	SettingsIcon,
@@ -16,6 +15,7 @@ import {
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
+import { Account } from "@earendil-works/p4/v1/web/chrome";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
 import { SETTINGS_PIECE } from "./rail-model.ts";

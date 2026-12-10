@@ -8,7 +8,6 @@
 // (Secrets drops the thing's secrets); the connection ends with its last holder.
 
 import {
-	type AttemptId,
 	type Caller,
 	type Ctx,
 	type FacetHost,
@@ -16,18 +15,13 @@ import {
 	invalid,
 	type P4Principal,
 	type PersonId,
-	ThisDevice,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import {
-	CredentialSignIns,
-	callerOf,
-	machineAnswer,
-	machineAvailable,
-	OneThing,
-	Things,
-	thingServer,
-} from "@earendil-works/p4/v1/server";
+import { ThisDevice } from "@earendil-works/p4/v1/environments";
+import type { AttemptId } from "@earendil-works/p4/v1/providers";
+import { callerOf, OneThing, Things, thingServer } from "@earendil-works/p4/v1/server";
+import { machineAnswer, machineAvailable } from "@earendil-works/p4/v1/server/environments";
+import { CredentialSignIns } from "@earendil-works/p4/v1/server/providers";
 import { McpConnection } from "./connection.ts";
 import { McpSignInSources } from "./contract.server.ts";
 import { MCP_FLOW, type McpServerId, McpServerKind, type McpTransport } from "./contract.ts";

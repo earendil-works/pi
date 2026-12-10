@@ -15,31 +15,25 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
-	type AttemptId,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	FileVaultKind,
 	isChordError,
 	type P4Principal,
 	type PluginFacet,
 	until,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import {
-	CredentialSignIns,
-	OneThing,
-	SecretRecords,
-	Secrets,
-	ServerRuntime,
-	withSecret,
-} from "@earendil-works/p4/v1/server";
+import { type Attempt, type AttemptId, CredentialSignIn } from "@earendil-works/p4/v1/providers";
+import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
+import { OneThing, SecretRecords, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { CredentialSignIns } from "@earendil-works/p4/v1/server/providers";
+import { Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
+import { type KindServer, kindServer, type Person } from "../../../test/things/kind-server.ts";
 import { eventually, within } from "../../../test/until.ts";
 import environmentsServer from "../../environments/server.ts";
-import { type Attempt, CredentialSignIn } from "../../providers/contract.ts";
 import { serveCredentialFlows } from "../../providers/credential-flows.ts";
 import { serveCredentialSignIns } from "../../providers/credential-sign-ins.ts";
 import secretsServer from "../../secrets/server.ts";
-import { type KindServer, kindServer, type Person } from "../../things/test/kind-server.ts";
 import { MCP_FLOW, type McpServerId, McpServerKind, type McpStatus, type McpTransport } from "../contract.ts";
 import { mcpPlugin } from "../plugin.ts";
 import mcpServer from "../server.ts";

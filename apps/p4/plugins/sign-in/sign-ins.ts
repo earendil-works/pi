@@ -39,8 +39,8 @@ import {
 	matchesHash,
 	newToken,
 	ServerRuntime,
+	SignOuts,
 } from "@earendil-works/p4/v1/server";
-import { SignOuts } from "../things/contract.server.ts";
 import { SignIns, type UrlTokenLasts } from "./contract.server.ts";
 import { signInOf } from "./contract.ts";
 import { signInPlugin } from "./plugin.ts";

@@ -15,8 +15,6 @@ import {
 	constant,
 	deny,
 	type FacetHost,
-	type MachineId,
-	MachineV1,
 	type P4Principal,
 	type Reference,
 	type RegistryValue,
@@ -26,18 +24,15 @@ import {
 	type WorkspaceId,
 	type Writable,
 } from "@earendil-works/p4/v1";
+import { type MachineId, MachineV1 } from "@earendil-works/p4/v1/environments";
+import { callerKey, callerOfPrincipal, givesTo, type KeptTerminal, Things } from "@earendil-works/p4/v1/server";
 import {
-	callerKey,
-	callerOfPrincipal,
-	givesTo,
-	type KeptTerminal,
 	type KeptTerminals,
 	MachineConnections,
 	type MachineKeep,
 	machineDenial,
 	reachMachine,
-	Things,
-} from "@earendil-works/p4/v1/server";
+} from "@earendil-works/p4/v1/server/environments";
 import { type KeptOwnerRow, type MachineTerminalRow, MachineTerminals } from "./contract.ts";
 import { codeOf, type RunningTerminals, RunningTerminalsRegistry, type TerminalHost } from "./host.ts";
 import { type KeptTag, tagOf } from "./kept-tag.ts";

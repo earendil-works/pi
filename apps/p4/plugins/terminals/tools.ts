@@ -14,13 +14,13 @@ import {
 	type FolderPath,
 	int,
 	invalid,
-	type Location,
 	obj,
 	opt,
 	type Reference,
 	type SessionId,
 	str,
 } from "@earendil-works/p4/v1";
+import type { Location } from "@earendil-works/p4/v1/harness";
 import {
 	type ConversationId,
 	chord,

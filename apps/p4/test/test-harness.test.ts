@@ -22,17 +22,17 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
-	conversationKey,
 	type PersonId,
-	SessionWorkspace,
-	ThisDevice,
 	until,
 	Workspace,
 	type WorkspaceId,
 	withCancel,
 	withTicks,
 } from "@earendil-works/p4/v1";
+import { ThisDevice } from "@earendil-works/p4/v1/environments";
+import { conversationKey } from "@earendil-works/p4/v1/harness";
 import { makeThing, makeWorkspace, OneThing, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	ids,
 	owner as machineOwner,

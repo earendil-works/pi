@@ -13,16 +13,17 @@
 // file only its size (the opened file's); a path the machine doesn't find fails with a fixed reason.
 
 import { posix } from "node:path";
-import { agentTool, type Context, type FacetSelf, type FolderPath, SessionWorkspace } from "@earendil-works/p4/v1";
+import { agentTool, type Context, type FacetSelf, type FolderPath } from "@earendil-works/p4/v1";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import type { ExecutionEnv } from "@earendil-works/p4/v1/worker";
 import {
 	type Availability,
 	type Budget,
-	type ExecutionEnv,
 	type ExpandAt,
 	type Expanded,
 	type MentionTypeWorker,
 	mentionExpander,
-} from "@earendil-works/p4/v1/worker";
+} from "@earendil-works/p4/v1/worker/mentions";
 import { FileMention, type FileSubject } from "./file-mention.ts";
 
 const READABLE: Availability = { kind: "readable" };

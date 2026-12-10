@@ -9,11 +9,10 @@ import type {
 	Connection,
 	ExecutionEnv,
 	HarnessLocation,
-	MachineProcess,
-	MachineProcessOptions,
 	openProcess,
 	RemoteExecutionEnv,
 } from "@earendil-works/p4/v1/worker";
+import type { MachineProcess, MachineProcessOptions } from "@earendil-works/p4/v1/worker/environments";
 import type { SshHostId, SshTarget } from "./contract.ts";
 import { connectTo, filesOf, type SshConnecting } from "./ssh-connection.ts";
 

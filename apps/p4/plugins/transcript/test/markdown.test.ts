@@ -6,7 +6,8 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, SessionWorkspace, type Source, sessionOf } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type Source, sessionOf } from "@earendil-works/p4/v1";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { BROWSER_SKIP, ids } from "@earendil-works/p4/v1/testing";
 import { hrefIs } from "../../../test/plugins/framing-host/href-is.ts";
 import { changeBase, LINK_BASE } from "../../../test/plugins/framing-host/link-base.ts";

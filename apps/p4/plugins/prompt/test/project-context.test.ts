@@ -37,8 +37,8 @@ import {
 	NodeExecutionEnv,
 	type PromptSection,
 } from "@earendil-works/p4/v1/worker";
+import { type KindServer, kindServer } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
-import { type KindServer, kindServer } from "../../things/test/kind-server.ts";
 import { type AgentsFilesId, AgentsFilesKind, type AgentsFilesSwitches } from "../contract.ts";
 import { watchTargets } from "../project-context.ts";
 import promptServer from "../server.ts";

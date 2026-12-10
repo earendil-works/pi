@@ -9,7 +9,8 @@
 // desktop's grid, read flat.
 
 import { Chip } from "@earendil-works/elanor-react";
-import { type Pane, type PaneId, type PaneNode, panesOf, useMessages } from "@earendil-works/p4/v1/web";
+import { useMessages } from "@earendil-works/p4/v1/web";
+import { type Pane, type PaneId, type PaneNode, panesOf } from "@earendil-works/p4/v1/web/layout";
 import { type ReactNode, type RefObject, useEffect, useRef } from "react";
 import { TRANSCRIPT } from "./area-grid.ts";
 import type { AreaActions } from "./area-moves.ts";

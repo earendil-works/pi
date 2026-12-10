@@ -31,8 +31,8 @@ import {
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
 import { starterOpensWith } from "../plugins/coding/test/starter-coding.ts";
-import { ThingsStore } from "../plugins/things/contract.server.ts";
-import { NO_PARENT } from "../plugins/things/tables.ts";
+import { ThingsStore } from "../src/things/contract.server.ts";
+import { NO_PARENT } from "../src/things/tables.ts";
 import { Place } from "./plugins/places/contract.ts";
 
 /**

@@ -5,7 +5,7 @@
 // display), and a cut call's action and name are read from the start of its JSON, where they are.
 
 import type { MessageData } from "@earendil-works/p4/v1";
-import type { CardCall } from "@earendil-works/p4/v1/web";
+import type { CardCall } from "@earendil-works/p4/v1/web/transcript";
 import { messages } from "./messages.ts";
 
 /** The card's words for a call's action, and the agent it names (none: `list`, or a call it can't read). */

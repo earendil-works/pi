@@ -7,10 +7,10 @@ import {
 	type JsonValue,
 	type PersonId,
 	type ThingId,
+	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import type { ArrivedCall, SessionSide } from "@earendil-works/p4/v1/web";
-import { Workspace } from "./workspace.ts";
+import type { ArrivedCall, SessionSide } from "@earendil-works/p4/v1/web/transcript";
 
 /** The `open` tool's installed name (`pi__things__workspace__open`), the name its calls carry. */
 export const OPEN_TOOL = agentTool(Workspace.name, "open");

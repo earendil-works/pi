@@ -1,7 +1,7 @@
 // German catalog for pi.backup.
 
 import { formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
-import type { messages } from "../../backup/messages.ts";
+import type { messages } from "@earendil-works/p4/v1/backup";
 
 const WHEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
 

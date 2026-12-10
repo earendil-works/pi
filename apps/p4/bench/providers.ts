@@ -33,14 +33,14 @@ import {
 	untilAborted,
 	withCancel,
 } from "@earendil-works/p4/v1";
-import { loadProvider } from "@earendil-works/p4/v1/worker";
 import {
 	BUILT_IN_MODEL_PROVIDERS,
+	BUILT_IN_PROVIDERS,
 	ModelProviderModels,
 	type ProviderId,
 	SessionModels,
-} from "../plugins/providers/contract.ts";
-import { BUILT_IN_PROVIDERS } from "../plugins/providers/kinds.ts";
+} from "@earendil-works/p4/v1/providers";
+import { loadProvider } from "@earendil-works/p4/v1/worker";
 import { type Person, type ProvidersServer, providersServer } from "../plugins/providers/test/server-world.ts";
 import { benchResults } from "./support/result.ts";
 

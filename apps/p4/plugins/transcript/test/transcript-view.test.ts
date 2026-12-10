@@ -9,13 +9,13 @@ import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
-	type InputAuthor,
 	type Reference,
 	type SessionId,
-	SessionWorkspace,
 	type Source,
 	sessionOf,
 } from "@earendil-works/p4/v1";
+import type { InputAuthor } from "@earendil-works/p4/v1/harness";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE, SHOTS, type Viewport } from "@earendil-works/p4/v1/testing";
 import { TranscriptProbe } from "../../../test/plugins/transcript-probe/contract.ts";
 import {

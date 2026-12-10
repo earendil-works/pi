@@ -19,7 +19,6 @@ import {
 	BACKGROUND_CONTEXT as context,
 	contribute,
 	defineFacet,
-	INPUT_ENTRY,
 	int,
 	method,
 	nul,
@@ -30,8 +29,10 @@ import {
 	Server,
 	union,
 } from "@earendil-works/p4/v1";
+import { INPUT_ENTRY } from "@earendil-works/p4/v1/harness";
 import { ids, testPlugin } from "@earendil-works/p4/v1/testing";
-import { type OpenHarness, SessionHarness, WorkerBusy, WorkerRuntime } from "@earendil-works/p4/v1/worker";
+import { WorkerBusy, WorkerRuntime } from "@earendil-works/p4/v1/worker";
+import { type OpenHarness, SessionHarness } from "@earendil-works/p4/v1/worker/harness";
 import { eventually } from "../../../test/until.ts";
 import { BackupStatus, BackupTargetId, type DeviceId, SessionBackup } from "../contract.ts";
 import { MAX_PAUSE_MS } from "../pause.ts";

@@ -13,15 +13,8 @@ import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import {
-	BackupKind,
-	BACKGROUND_CONTEXT as context,
-	type P4Principal,
-	SessionWorkspace,
-	sessionOf,
-	ThisDevice,
-	withTicks,
-} from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type P4Principal, sessionOf, withTicks } from "@earendil-works/p4/v1";
+import { ThisDevice } from "@earendil-works/p4/v1/environments";
 import {
 	FileSyncStateStore,
 	FileSystemSyncRemote,
@@ -32,13 +25,15 @@ import {
 	Things,
 	uploadSession,
 } from "@earendil-works/p4/v1/server";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { ids, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { BackupProbe } from "../../../test/plugins/backup-probe/contract.ts";
+import { BY, refused } from "../../../test/things/kind-server.ts";
+import { SPACES, TestArea } from "../../../test/things/kinds.ts";
 import { eventually } from "../../../test/until.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
-import { BY, refused } from "../../things/test/kind-server.ts";
-import { SPACES, TestArea } from "../../things/test/kinds.ts";
 import type { TargetChoice } from "../contract.ts";
+import { BackupKind } from "../contract.ts";
 import { BackupDevice } from "../device.ts";
 import {
 	archive,

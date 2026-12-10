@@ -6,19 +6,10 @@
 // (sessions); Pi › webshop (a project, folded); Pi › Experiments (a board plugin's room that opens in its app); a
 // guest's inert way in; a fresh Pi with one session.
 
-import {
-	AgentKind,
-	type ChildRow,
-	CodingToolsKind,
-	type KindName,
-	type ManagedRow,
-	NotesKind,
-	SessionDefaultsKind,
-	SessionWorkspace,
-	type ThingId,
-	type ViewId,
-	type WorkspaceId,
-} from "@earendil-works/p4/v1";
+import type { ChildRow, KindName, ManagedRow, ThingId, ViewId, WorkspaceId } from "@earendil-works/p4/v1";
+import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { AgentKind, SessionDefaultsKind, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
 import type { RegisteredApp, RegisteredApps } from "@earendil-works/p4/v1/web";
 import type { ComponentType } from "react";
 import type { CodingRailRow, CodingRailSection, RailAction, RailRow } from "../contract.web.ts";

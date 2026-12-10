@@ -13,8 +13,6 @@ import {
 	forbidden,
 	type Host,
 	type KindName,
-	type Location,
-	Machines,
 	type P4Principal,
 	type ParamsOf,
 	type Reference,
@@ -24,6 +22,8 @@ import {
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
+import { Machines } from "@earendil-works/p4/v1/environments";
+import type { Location } from "@earendil-works/p4/v1/harness";
 import type { MoveOfferArgs, MoveOption } from "@earendil-works/p4/v1/web";
 import { AgentKind, SessionDefaultsKind, SessionWorkspace } from "./contract.ts";
 import { messages } from "./messages.ts";

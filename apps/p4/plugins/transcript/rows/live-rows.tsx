@@ -3,7 +3,8 @@
 // ended for want of one), an answer's thinking in an opened run, and an answer that failed.
 
 import { Notice, Text } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, inputAuthor, type PersonId, type SentMention } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, type PersonId } from "@earendil-works/p4/v1";
+import { inputAuthor, type SentMention } from "@earendil-works/p4/v1/harness";
 import {
 	type AssistantMessage,
 	CloseIcon,

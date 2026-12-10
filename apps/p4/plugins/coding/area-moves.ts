@@ -16,20 +16,11 @@
 // A side entry the address names that the registry doesn't have (its plugin went, a typo in a link) falls back to the
 // transcript in place; a stored view of such an entry stays stored but isn't shown, so it comes back with its plugin.
 
-import type { ConversationKey, ThingId } from "@earendil-works/p4/v1";
-import {
-	groupOf,
-	keepPanes,
-	type PaneId,
-	type PaneNode,
-	type SessionSide,
-	type SideOpenOptions,
-	type SidePartToken,
-	type SidePlacement,
-	type StoredGrid,
-	useNarrowViewport,
-	type ViewRoute,
-} from "@earendil-works/p4/v1/web";
+import type { ThingId } from "@earendil-works/p4/v1";
+import type { ConversationKey } from "@earendil-works/p4/v1/harness";
+import { type SidePartToken, useNarrowViewport, type ViewRoute } from "@earendil-works/p4/v1/web";
+import { groupOf, keepPanes, type PaneId, type PaneNode, type StoredGrid } from "@earendil-works/p4/v1/web/layout";
+import type { SessionSide, SideOpenOptions, SidePlacement } from "@earendil-works/p4/v1/web/transcript";
 import { useEffect, useMemo, useRef } from "react";
 import { type CodingRoute, MAIN } from "./app-route.ts";
 import {

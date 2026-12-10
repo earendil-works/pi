@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { NotesKind } from "@earendil-works/p4/v1";
+import type { NotesKind } from "@earendil-works/p4/v1/notes";
 import { BROWSER_SKIP, ids } from "@earendil-works/p4/v1/testing";
 import type { ThingPartProps } from "@earendil-works/p4/v1/web";
 import { notesPlugin } from "../../notes/plugin.ts";

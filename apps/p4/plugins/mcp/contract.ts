@@ -10,12 +10,10 @@
 // two transports are the same, `sameTransport`): every facet imports it.
 
 import {
-	AttemptId,
 	arr,
 	bool,
 	editor,
 	FolderPath,
-	flowOf,
 	type IdOf,
 	lit,
 	MessageSchema,
@@ -30,8 +28,12 @@ import {
 	unknown,
 	viewer,
 } from "@earendil-works/p4/v1";
+import { AttemptId, flowOf } from "@earendil-works/p4/v1/providers";
 import { messages } from "./messages.ts";
 import { mcpPlugin } from "./plugin.ts";
+
+// The plugin's message catalog, for translations (`translations-de`).
+export { messages } from "./messages.ts";
 
 /** An MCP server's address: an `http` or `https` URL. */
 export const McpUrl = str({ min: 1, max: 2048, pattern: "^https?://\\S+$" });

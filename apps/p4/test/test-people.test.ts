@@ -7,20 +7,20 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	type Contract,
-	ControlPlugins,
 	BACKGROUND_CONTEXT as context,
 	type P4Principal,
-	partyKey,
 	type Reference,
 	type RefState,
 	until,
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { ControlPlugins } from "@earendil-works/p4/v1/control";
 import { Things } from "@earendil-works/p4/v1/server";
 import { ids, owner, person, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../plugins/things/contract.server.ts";
-import { Me } from "../plugins/things/me.ts";
+import { ThingsStore } from "../src/things/contract.server.ts";
+import { partyKey } from "../src/things/contract.ts";
+import { Me } from "../src/things/me.ts";
 import { Place } from "./plugins/places/contract.ts";
 import { within } from "./until.ts";
 

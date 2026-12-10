@@ -3,7 +3,8 @@
 // list behind `SubagentsBar`, a subagent's breadcrumb behind `SubagentTitle`, and the `subagent` tool's card.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
-import { Components, componentOf, pluginTitle, SmartToyIcon, thingPage, toolCard } from "@earendil-works/p4/v1/web";
+import { Components, componentOf, pluginTitle, SmartToyIcon, thingPage } from "@earendil-works/p4/v1/web";
+import { toolCard } from "@earendil-works/p4/v1/web/transcript";
 import { subagentCard } from "./card.tsx";
 import { SubagentToolsKind } from "./contract.ts";
 import { SubagentsBar, SubagentTitle } from "./contract.web.ts";

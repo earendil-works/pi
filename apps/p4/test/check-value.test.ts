@@ -7,8 +7,16 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { arr, checkValue, BACKGROUND_CONTEXT as context, int, obj, opt, str } from "@earendil-works/p4/v1";
-import { checkValue as serverCheckValue } from "@earendil-works/p4/v1/server";
+import {
+	arr,
+	checkValue,
+	BACKGROUND_CONTEXT as context,
+	int,
+	obj,
+	opt,
+	checkValue as serverCheckValue,
+	str,
+} from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, ids, openPage } from "@earendil-works/p4/v1/testing";
 import { collected } from "./until.ts";
 

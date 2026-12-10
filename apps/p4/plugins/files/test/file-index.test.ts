@@ -14,10 +14,10 @@ import {
 	Connection,
 	type ExecutionEnv,
 	LocalExecutionEnv,
-	type MachineHost,
 	NodeExecutionEnv,
 	piEnvDaemons,
 } from "@earendil-works/p4/v1/server";
+import type { MachineHost } from "@earendil-works/p4/v1/server/environments";
 import { eventually } from "../../../test/until.ts";
 import { FileIndex } from "../file-index.ts";
 

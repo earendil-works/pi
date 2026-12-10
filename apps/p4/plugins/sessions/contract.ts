@@ -12,7 +12,6 @@ import {
 	arr,
 	bool,
 	bytes,
-	ConversationKey,
 	defineSummary,
 	type EpochMs,
 	editor,
@@ -20,12 +19,8 @@ import {
 	type IdOf,
 	int,
 	KindName,
-	Location,
 	listOf,
 	lit,
-	type MachineId,
-	MentionPart,
-	ModelChoice,
 	map,
 	method,
 	NO_TIME,
@@ -41,15 +36,20 @@ import {
 	type Static,
 	str,
 	ThingId,
-	ToolsAllowlist,
 	union,
 	unknown,
 	ViewId,
 	viewer,
 } from "@earendil-works/p4/v1";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
+import { ConversationKey, Location, ModelChoice, ToolsAllowlist } from "@earendil-works/p4/v1/harness";
+import { MentionPart } from "@earendil-works/p4/v1/mentions";
 import type { EntryId } from "@earendil-works/pi-durable";
 import { messages } from "./messages.ts";
 import { sessionsPlugin } from "./plugin.ts";
+
+// The plugin's message catalog, for translations (`translations-de`).
+export { messages } from "./messages.ts";
 
 /** A model choice, or none (`null`: no model chosen). */
 export const ModelChoiceOrNull = union([ModelChoice, nul()]);

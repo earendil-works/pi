@@ -6,7 +6,7 @@
 
 import type { Context } from "@earendil-works/chord/context";
 import { type P4Principal, SIGN_IN_STORAGE } from "@earendil-works/p4/v1";
-import { SignIns } from "@earendil-works/p4/v1/server";
+import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
 import { Browser, type Viewport } from "./browser.ts";
 import { type TestServer, testServer } from "./testing.ts";
 

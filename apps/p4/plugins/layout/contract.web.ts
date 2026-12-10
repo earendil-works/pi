@@ -14,6 +14,8 @@ import type { PaneEdge, PaneGroupId, PaneId, PaneNode } from "./tree.ts";
 const layoutWeb = plugin("pi.layout");
 
 export { type StoredGrid, useStoredGrid } from "./grid-store.ts";
+// The plugin's message catalog, for translations (`translations-de`).
+export { messages } from "./messages.ts";
 export { type PaneDrop, startPaneDrag } from "./pane-drag.ts";
 export {
 	activatePane,

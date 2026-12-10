@@ -10,16 +10,16 @@ import { Container, Heading, Stack } from "@earendil-works/elanor-react";
 import { PI_WORKSPACE } from "@earendil-works/p4/v1";
 import {
 	type AppProps,
-	AppTiles,
-	FirstLogin,
-	ImportLogins,
-	RestoreBackup,
 	useComponent,
 	useMessages,
 	usePageView,
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
+import { RestoreBackup } from "@earendil-works/p4/v1/web/backup";
+import { AppTiles } from "@earendil-works/p4/v1/web/chrome";
+import { ImportLogins } from "@earendil-works/p4/v1/web/login-import";
+import { FirstLogin } from "@earendil-works/p4/v1/web/sessions";
 import { AboutRadius } from "./about-radius.tsx";
 import styles from "./home.module.css";
 import { messages } from "./messages.ts";

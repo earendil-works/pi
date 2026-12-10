@@ -13,24 +13,22 @@
 
 import { Button, FileCard } from "@earendil-works/elanor-react";
 import type { JsonObject, JsonValue, KindName, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
+import { ThingPlace } from "@earendil-works/p4/v1";
 import {
-	type CardCall,
-	type ToolCard,
+	locatedThing,
+	thingHoldOf,
 	useKindIcon,
 	useLocate,
 	useMessages,
 	useNames,
-	useSessionSide,
+	useThingHold,
 	useViewHost,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
-import { sessionWorkspace } from "./contract.ts";
-import { locatedThing } from "./locate.ts";
+import { type CardCall, type ToolCard, useSessionSide } from "@earendil-works/p4/v1/web/transcript";
 import styles from "./open-card.module.css";
 import { detailsOf, openForAsker, thingArgument } from "./open-shown.ts";
 import { page } from "./page-messages.ts";
-import { thingHoldOf, useThingHold } from "./thing-page.ts";
-import { ThingPlace } from "./thing-place.ts";
 
 /** The `open` tool's card. */
 export const OPEN_CARD: ToolCard = {
@@ -52,7 +50,7 @@ function Shown({ call, details }: { readonly call: CardCall; readonly details: J
 	const asker = given?.to.name ?? (call.turn?.kind === "person" ? call.turn.name : undefined);
 	if (call.status !== "done" || thing === undefined) return null;
 	const shown = asker === undefined ? t("cardShown") : t("cardShownTo", asker);
-	return <Located session={sessionWorkspace(call.session)} shown={shown} thing={thing} workspace={given?.workspace} />;
+	return <Located session={call.session} shown={shown} thing={thing} workspace={given?.workspace} />;
 }
 
 /** The thing located as the reader: at `workspace` when the call said, else from the session, else at its place. */

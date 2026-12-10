@@ -6,14 +6,13 @@
 
 import {
 	BACKGROUND_CONTEXT,
-	Files,
 	type FolderPath,
-	type MachineId,
-	type MachineRow,
 	type Reference,
 	type Static,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import type { MachineId, MachineRow } from "@earendil-works/p4/v1/environments";
+import { Files } from "@earendil-works/p4/v1/files";
 import { useHeld, useLive, useMessages } from "@earendil-works/p4/v1/web";
 import { useEffect, useState } from "react";
 import type { TerminalPlace } from "./contract.ts";

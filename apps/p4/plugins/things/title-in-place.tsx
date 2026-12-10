@@ -6,12 +6,11 @@
 
 import { Heading, Stack } from "@earendil-works/elanor-react";
 import type { Context } from "@earendil-works/p4/v1";
+import { thingsMessages as messages, NAME_MAX } from "@earendil-works/p4/v1";
 import { useAction, useMessages } from "@earendil-works/p4/v1/web";
 import { type KeyboardEvent, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
-import { messages } from "./messages.ts";
 import styles from "./thing-title.module.css";
-import { NAME_MAX } from "./workspace.ts";
 
 /** `name` as the title (see the file's head); `onRename` saves a new name, none: read only. */
 export function TitleInPlace({

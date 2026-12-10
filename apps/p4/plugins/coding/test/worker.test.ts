@@ -17,8 +17,8 @@ import {
 	testServer,
 } from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
+import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { Place } from "../../../test/plugins/places/contract.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
 
 /** The coding plugin's folder: its worker facet is the session's. */
 const CODING = fileURLToPath(new URL("../", import.meta.url));

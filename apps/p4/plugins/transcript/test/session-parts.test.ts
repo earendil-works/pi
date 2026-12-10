@@ -10,18 +10,10 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { RegistryConflict, RegistryTable } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
-import {
-	DescriptionIcon,
-	plugin,
-	type RouteShape,
-	type SessionPart,
-	type SessionSide,
-	type SidePartProps,
-	sidePart,
-	type ViewRoute,
-} from "@earendil-works/p4/v1/web";
+import { DescriptionIcon, plugin, type RouteShape, type ViewRoute } from "@earendil-works/p4/v1/web";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { type SessionPart, type SessionSide, type SidePartProps, sidePart } from "../contract.web.ts";
 import { messages } from "../messages.ts";
 import { composedSessionParts } from "../session-parts.ts";
 

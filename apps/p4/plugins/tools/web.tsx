@@ -5,7 +5,8 @@
 // file in the File pane over its preview; ERNDL-1278 grows them).
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
-import { BuildIcon, pluginTitle, TerminalIcon, thingPage, toolCard } from "@earendil-works/p4/v1/web";
+import { BuildIcon, pluginTitle, TerminalIcon, thingPage } from "@earendil-works/p4/v1/web";
+import { toolCard } from "@earendil-works/p4/v1/web/transcript";
 import { CodingToolsKind } from "./contract.ts";
 import { FILE_CARDS } from "./file-cards.tsx";
 import { messages } from "./messages.ts";

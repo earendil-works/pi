@@ -18,11 +18,11 @@ import {
 	obj,
 	type P4Principal,
 	type Reference,
-	SessionWorkspace,
 	str,
 	type TableItem,
 } from "@earendil-works/p4/v1";
 import { completeStaged, NodeExecutionEnv, ServerRuntime, stagedDir, Things } from "@earendil-works/p4/v1/server";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { PiBackup, TargetChoice } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { backupPlugin } from "./plugin.ts";

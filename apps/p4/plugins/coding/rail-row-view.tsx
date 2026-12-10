@@ -10,7 +10,8 @@
 // its menu (`rail-menu.tsx`). The model's derived values go to a memoized line, so a model computed again for another
 // row's change renders this row's line only for its own.
 import { IconButton, SideNavigation, Tooltip } from "@earendil-works/elanor-react";
-import { type MessageData, SessionWorkspace } from "@earendil-works/p4/v1";
+import type { MessageData } from "@earendil-works/p4/v1";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	AddIcon,
 	AddThing,

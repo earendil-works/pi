@@ -2,7 +2,7 @@
 // answers it with a variable it was given, so one run shows where it ran, that stdin and stdout are piped both ways,
 // that the variables reached it, and its exit code.
 
-import type { MachineProcess, MachineProcessOptions } from "@earendil-works/p4/v1/worker";
+import type { MachineProcess, MachineProcessOptions } from "../contract.worker.ts";
 
 /** What the program printed (its folder, then `hi there`) and its exit code. */
 export type Talked = { readonly output: string; readonly code: number };

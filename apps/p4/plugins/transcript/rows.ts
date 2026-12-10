@@ -9,14 +9,8 @@
 // keyed alike so the list keeps their place). Each call carries the author of the input that began its turn, when the
 // loaded entries show it. Every row comes from the row cache: an unchanged row is the same object.
 
-import {
-	type EpochMs,
-	epochOf,
-	INPUT_ENTRY,
-	type InputAuthor,
-	inputAuthor,
-	type JsonObject,
-} from "@earendil-works/p4/v1";
+import { type EpochMs, epochOf, type JsonObject } from "@earendil-works/p4/v1";
+import { INPUT_ENTRY, type InputAuthor, inputAuthor } from "@earendil-works/p4/v1/harness";
 import type { AssistantMessage, EntryRecord, TranscriptItem } from "@earendil-works/p4/v1/web";
 import { CODEMODE_TOOL } from "./cards.ts";
 import { entryTime } from "./content.ts";

@@ -2,7 +2,10 @@
 // the first probe's own; a button in the row below the field that inserts `z`, after the first probe's three.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
-import { composerPart, DescriptionIcon, mentionType, rankLabel, type SourceProps } from "@earendil-works/p4/v1/web";
+import { rankLabel } from "@earendil-works/p4/v1/mentions";
+import { DescriptionIcon } from "@earendil-works/p4/v1/web";
+import { mentionType, type SourceProps } from "@earendil-works/p4/v1/web/mentions";
+import { composerPart } from "@earendil-works/p4/v1/web/transcript";
 import { useEffect } from "react";
 import { messages, PickMention, secondProbePlugin } from "./contract.ts";
 

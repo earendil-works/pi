@@ -14,14 +14,12 @@ import {
 	BACKGROUND_CONTEXT as context,
 	MyMarks,
 	type P4Principal,
-	ReadAt,
 	type SessionId,
-	type SessionSummary,
-	SessionWorkspace,
 	until,
 	Workspace,
 } from "@earendil-works/p4/v1";
 import { setRowFacts, Things } from "@earendil-works/p4/v1/server";
+import { ReadAt, type SessionSummary, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
 import { eventually, within } from "../../../test/until.ts";

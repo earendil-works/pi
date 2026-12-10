@@ -2,9 +2,9 @@
 // Settings (through the view host: the face of the place, Back returns); the grid's columns follow the pane's width
 // (a container query).
 import { Button, IconButton, Stack, Text } from "@earendil-works/elanor-react";
-import { NotesKind, NotesView, type ThingId, type ThingListRow } from "@earendil-works/p4/v1";
+import { compareNames, type ThingId, type ThingListRow } from "@earendil-works/p4/v1";
+import { NotesKind, NotesView } from "@earendil-works/p4/v1/notes";
 import {
-	compareNames,
 	SettingsIcon,
 	useMessages,
 	useNarrowViewport,

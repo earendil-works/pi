@@ -4,7 +4,8 @@
 // thinking level is not checked: the harness clamps it at use). The things layer's `model` requirement and the sessions plugin's choice of a model ask
 // it, through `/v1/server`.
 
-import { type Ctx, type ModelChoice, type P4Principal, type Reference, until } from "@earendil-works/p4/v1";
+import { type Ctx, type P4Principal, type Reference, until } from "@earendil-works/p4/v1";
+import type { ModelChoice } from "@earendil-works/p4/v1/harness";
 import { ModelProviderModels, type SessionModels } from "./contract.ts";
 
 /** Whether `list` (held in `ctx`) offers `model`: complete, the provider listed, the model in its rows. */

@@ -5,19 +5,17 @@
 // its conversation aborted, its queued messages kept), and the sweep of anchors no registry row names (a spawn cut off between its Durable conversation and
 // A's row): ended when the harness opens.
 
-import { type Context, contribute, conversationId, defineFacet, until, withTicks } from "@earendil-works/p4/v1";
+import { type Context, contribute, defineFacet, until, withTicks } from "@earendil-works/p4/v1";
+import { conversationId } from "@earendil-works/p4/v1/harness";
+import { defineExtension, LiveDoc, type SessionObjects, thingHarness } from "@earendil-works/p4/v1/worker";
 import {
-	defineExtension,
 	HarnessPlugins,
-	LiveDoc,
 	type OpenHarness,
 	SessionHarness,
-	type SessionObjects,
 	SessionSettings,
 	type SessionSettings as Settings,
-	stopConversation,
-	thingHarness,
-} from "@earendil-works/p4/v1/worker";
+} from "@earendil-works/p4/v1/worker/harness";
+import { SessionAgent, stopConversation } from "@earendil-works/p4/v1/worker/sessions";
 import { SubagentToolsKind } from "./contract.ts";
 import { endOrphans } from "./orphans.ts";
 import { subagentsPlugin } from "./plugin.ts";
@@ -30,7 +28,7 @@ export default defineFacet((host) => {
 		const harness = self.registry(SessionHarness);
 		/** The session's objects as the parts were given them last (each give a new value: what a one-shot's archive waits for). */
 		const given = self.writable<SessionObjects | undefined>(undefined);
-		const sources = { settings, harness, given };
+		const sources = { settings, harness, given, agent: self.registry(SessionAgent) };
 		const Carrier = carrier(sources);
 		self.contribute(HarnessPlugins, [
 			defineExtension({ name: subagentsPlugin.id("tasks"), tasks: [Anchor, Carrier] }),

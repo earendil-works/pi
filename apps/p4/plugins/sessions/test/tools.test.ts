@@ -12,7 +12,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	type Party,
 	type Reference,
-	SessionDefaultsKind,
+	type Role,
 	sessionOf,
 	type ViewId,
 	type WorkspaceId,
@@ -27,10 +27,9 @@ import {
 	testServer,
 } from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
+import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { Place } from "../../../test/plugins/places/contract.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
-import type { Role } from "../../things/rungs.ts";
-import { FIRST_DEFAULTS, type SessionDefaults } from "../contract.ts";
+import { FIRST_DEFAULTS, type SessionDefaults, SessionDefaultsKind } from "../contract.ts";
 
 let t: TestServer;
 let h: TestHarness;

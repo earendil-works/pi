@@ -7,7 +7,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { EntriesQuery } from "@earendil-works/p4/v1";
+import type { EntriesQuery } from "@earendil-works/p4/v1/sessions";
 import { collected } from "../../../test/until.ts";
 import { ConversationModel, ConversationModels, type FeedRef } from "../conversation-model.ts";
 

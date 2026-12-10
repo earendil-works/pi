@@ -1,8 +1,7 @@
 // Serves the registry of personal preference editors on the page.
 
-import { defineFacet, Translations } from "@earendil-works/p4/v1";
-import { PreferenceViews } from "@earendil-works/p4/v1/web";
-import { collectedByKey } from "../things/collect.ts";
+import { collectedByKey, defineFacet, Translations } from "@earendil-works/p4/v1";
+import { PreferenceViews } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 
 export default defineFacet((host, self) => {

@@ -21,7 +21,6 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	FileVaultKind,
 	isChordError,
 	type P4Principal,
 	type PluginFacet,
@@ -30,12 +29,14 @@ import {
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { OneThing, Secrets, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
+import { OneThing, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { Secrets } from "@earendil-works/p4/v1/server/secrets";
 import { ids } from "@earendil-works/p4/v1/testing";
+import { type KindServer, kindServer } from "../../../test/things/kind-server.ts";
 import { eventually, within } from "../../../test/until.ts";
 import environmentsServer from "../../environments/server.ts";
 import secretsServer from "../../secrets/server.ts";
-import { type KindServer, kindServer } from "../../things/test/kind-server.ts";
 import { hostKeyAlias, SshAccess } from "../access.ts";
 import { agentPaths } from "../agent.ts";
 import { type SignInChoice, SshDraft, SshHost, type SshHostId, type SshHostInput, SshTargets } from "../contract.ts";

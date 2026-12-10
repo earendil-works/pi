@@ -3,7 +3,8 @@
 // of their session and a moved session following its new place's folder move both; a subagent's conversation moves
 // alone. Every side's code moves through here (the page's header, the worker's tools, the server's move follower).
 
-import type { Context, ConversationKey, Location } from "@earendil-works/p4/v1";
+import type { Context } from "@earendil-works/p4/v1";
+import type { ConversationKey, Location } from "@earendil-works/p4/v1/harness";
 
 /** What a move writes through: the agent thing narrowed to Configure, with its main conversation (`main`). */
 type Configure = {

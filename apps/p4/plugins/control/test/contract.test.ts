@@ -4,8 +4,9 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { failingPlugins, type HostFailures, type PluginMarks, pluginState } from "@earendil-works/p4/v1";
+import type { HostFailures, PluginMarks } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
+import { failingPlugins, pluginState } from "../contract.ts";
 
 /** One failure of `plugin`. */
 const failed = (name: string) => ({ plugin: ids.pluginPath(name), lines: [`${name}: broken`] });

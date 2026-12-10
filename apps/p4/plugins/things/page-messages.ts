@@ -2,9 +2,8 @@
 // plugin's own catalog, apart from the base's `messages.ts` (which `/v1` re-exports), so a live apply of the things
 // plugin changes them with the components.
 
-import { formatTime } from "@earendil-works/p4/v1";
+import { formatTime, type Rung } from "@earendil-works/p4/v1";
 import { thingsPlugin } from "./plugin.ts";
-import type { Rung } from "./rungs.ts";
 
 /** How `linkUntil` shows a link's expiry: one options object, so Chord keeps one formatter per reader's language. */
 const UNTIL: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };

@@ -6,15 +6,14 @@
 
 import type { OpensWith, ViewId } from "@earendil-works/p4/v1";
 import {
+	Apps,
 	type SettingsTarget,
 	useMessages,
 	useMessageText,
-	usePathRows,
+	useOpensWith,
 	useRegistry,
 	useViewChoices,
 } from "@earendil-works/p4/v1/web";
-import { pickApp } from "./app-order.ts";
-import { Apps } from "./apps.ts";
 import { page } from "./page-messages.ts";
 import { PickRow } from "./rows.tsx";
 
@@ -27,27 +26,6 @@ function sameChoice(a: OpensWith, b: OpensWith): boolean {
 	if (a.kind === "view") return b.kind === "view" && a.view === b.view;
 	return b.kind === "app" && a.app === b.app;
 }
-
-/**
- * The title of the app that draws a workspace `target` while its own Opens with is Default, by the page host's rule
- * (`pickApp` over its path with its own Opens with cleared: the deepest app named above); none for a thing, or where no
- * app would draw it.
- */
-function useAboveApp(target: SettingsTarget): string | undefined {
-	const text = useMessageText();
-	const rows = usePathRows(
-		target.kind === "workspace" ? { kind: "workspace", workspace: target.workspace } : undefined,
-	);
-	const registered = useRegistry(Apps);
-	if (target.kind !== "workspace" || rows.kind !== "ready") return undefined;
-	const own = rows.rows.at(-1);
-	if (own === undefined) return undefined;
-	const pick = pickApp(DEFAULT_FACE, [...rows.rows.slice(0, -1), { ...own, opensWith: null }], registered);
-	return pick.kind === "app" ? text(pick.app.title) : undefined;
-}
-
-/** An address naming no app or view. */
-const DEFAULT_FACE = { kind: "none" } as const;
 
 /** A view id as an Opens with value (`null`: the default). */
 export function viewOpensWith(view: ViewId | null): OpensWith {
@@ -85,7 +63,8 @@ export function OpensWithRow({
 						label: text(app.title),
 						value: { kind: "app", app: app.app },
 					}));
-	const above = useAboveApp(target);
+	const aboveApp = useOpensWith(target.kind === "workspace" ? target.workspace : undefined);
+	const above = aboveApp === undefined ? undefined : text(aboveApp.title);
 	const all = [...views, ...apps];
 	if (all.length === 0) return null;
 	const fallback = above === undefined ? t("opensWithDefault") : t("opensWithAbove", above);

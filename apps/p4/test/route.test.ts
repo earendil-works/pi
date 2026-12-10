@@ -9,7 +9,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { homePath, RESERVED_SEGMENTS, type Route, routeOf, targetPath, VIEW_ID } from "../src/api/v1/route.ts";
+import { homePath, type Route, targetPath } from "@earendil-works/p4/v1/web";
+import { RESERVED_SEGMENTS, routeOf, VIEW_ID } from "../src/api/v1/route.ts";
 
 /** `route`'s address, as the formatters write it. */
 function pathOf(route: Route): string {

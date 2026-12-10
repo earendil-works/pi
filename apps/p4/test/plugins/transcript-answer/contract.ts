@@ -9,9 +9,7 @@ import {
 	allow,
 	arr,
 	bool,
-	ConversationKey,
 	constant,
-	InputAuthor,
 	int,
 	method,
 	obj,
@@ -21,6 +19,7 @@ import {
 	SessionId,
 	str,
 } from "@earendil-works/p4/v1";
+import { ConversationKey, InputAuthor } from "@earendil-works/p4/v1/harness";
 import { transcriptAnswerPlugin } from "./plugin.ts";
 
 /** The answer writer on a session's worker (anyone may hold it: a test's). */

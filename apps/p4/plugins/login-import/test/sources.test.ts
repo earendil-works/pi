@@ -9,7 +9,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BUILT_IN_PROVIDERS, providerTypeOf } from "@earendil-works/p4/v1";
+import { BUILT_IN_PROVIDERS, providerTypeOf } from "@earendil-works/p4/v1/providers";
 import { readLogins } from "../sources.ts";
 import { standIn } from "./environment.ts";
 

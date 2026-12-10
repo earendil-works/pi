@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { MachineV1 } from "@earendil-works/p4/v1";
+import { MachineV1 } from "@earendil-works/p4/v1/environments";
 import { BROWSER_SKIP, SHOTS, type Viewport } from "@earendil-works/p4/v1/testing";
 import { EditBox } from "../../../test/plugins/box-machine/contract.ts";
 import { pageWorld } from "./page-world.ts";

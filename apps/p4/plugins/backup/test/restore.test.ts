@@ -20,16 +20,14 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { encodeSnapshot } from "@earendil-works/chord/sync";
 import {
-	BackupKind,
 	BACKGROUND_CONTEXT as context,
 	type P4Principal,
 	type SessionId,
-	SessionWorkspace,
 	sessionOf,
-	ThisDevice,
 	type WithTicks,
 	withTicks,
 } from "@earendil-works/p4/v1";
+import { ThisDevice } from "@earendil-works/p4/v1/environments";
 import {
 	FileSystemSyncRemote,
 	makeWorkspace,
@@ -37,10 +35,12 @@ import {
 	ServerRuntime,
 	Things,
 } from "@earendil-works/p4/v1/server";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { ids, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { BackupProbe } from "../../../test/plugins/backup-probe/contract.ts";
 import { eventually } from "../../../test/until.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
+import { BackupKind } from "../contract.ts";
 import { BackupDevice } from "../device.ts";
 import { backupsAt, RestoreRefused, restorePi } from "../restore.ts";
 import { oneOf } from "./backup-world.ts";

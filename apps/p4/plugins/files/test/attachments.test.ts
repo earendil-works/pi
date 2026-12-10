@@ -8,23 +8,17 @@ import assert from "node:assert/strict";
 import { readdir, readFile, realpath } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import {
-	BACKGROUND_CONTEXT as context,
-	Files,
-	type MachineId,
-	type P4Principal,
-	ThisDevice,
-	until,
-	type WorkspaceId,
-} from "@earendil-works/p4/v1";
-import { OneThing, SignIns } from "@earendil-works/p4/v1/server";
+import { BACKGROUND_CONTEXT as context, type P4Principal, until, type WorkspaceId } from "@earendil-works/p4/v1";
+import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
+import { OneThing } from "@earendil-works/p4/v1/server";
+import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
 import { person, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { NO_PARENT } from "../../../src/things/tables.ts";
+import { BY, refused } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
-import { NO_PARENT } from "../../things/tables.ts";
-import { BY, refused } from "../../things/test/kind-server.ts";
 import { attachedName } from "../attachments.ts";
-import { UPLOADS_FOLDER } from "../contract.ts";
+import { Files, UPLOADS_FOLDER } from "../contract.ts";
 
 let server: TestServer;
 /** Pi's workspace. */

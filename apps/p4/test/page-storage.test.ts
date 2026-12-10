@@ -17,12 +17,18 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import vm from "node:vm";
-import { BACKGROUND_CONTEXT as context, SIGN_IN_STORAGE, type SignInId } from "@earendil-works/p4/v1";
-import { SignIns } from "@earendil-works/p4/v1/server";
+import {
+	BACKGROUND_CONTEXT as context,
+	forgetSignIn,
+	PAGE_SIGN_IN_STORAGE,
+	SIGN_IN_STORAGE,
+	type SignInId,
+} from "@earendil-works/p4/v1";
+import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
 import { BROWSER_SKIP, ids, type OpenedPage, openPage, SHOTS } from "@earendil-works/p4/v1/testing";
 import { transform } from "esbuild";
 import { LOOKS, type Look } from "../plugins/things/test/page-world.ts";
-import { forgetSignIn, PAGE_SIGN_IN_STORAGE, SIGNED_IN_PATH } from "../src/app.ts";
+import { SIGNED_IN_PATH } from "../src/app.ts";
 
 /**
  * The page's entry run in a sandbox with `stored` as the origin's storage and `tab` as the tab's, after a head that read

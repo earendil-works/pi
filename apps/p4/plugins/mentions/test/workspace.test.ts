@@ -13,16 +13,14 @@ import {
 	agentKind,
 	agentTool,
 	BACKGROUND_CONTEXT as context,
-	INPUT_ENTRY,
-	inputMentions,
-	Mentions,
 	type P4Principal,
-	SessionWorkspace,
 	Workspace,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
+import { INPUT_ENTRY, inputMentions } from "@earendil-works/p4/v1/harness";
 import { makeWorkspace, Things } from "@earendil-works/p4/v1/server";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	ids,
 	owner,
@@ -33,9 +31,10 @@ import {
 	testHarness,
 	testServer,
 } from "@earendil-works/p4/v1/testing";
-import { type EntryRecord, Expansion, fauxAssistantMessage } from "@earendil-works/p4/v1/worker";
+import { type EntryRecord, fauxAssistantMessage } from "@earendil-works/p4/v1/worker";
 import { Project } from "../../coding/contract.ts";
-import { WorkspaceMention } from "../contract.ts";
+import { Mentions, WorkspaceMention } from "../contract.ts";
+import { Expansion } from "../contract.worker.ts";
 
 const MENTIONS = fileURLToPath(new URL("../", import.meta.url));
 

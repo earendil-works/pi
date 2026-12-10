@@ -1,21 +1,24 @@
 // What the agent thing's choices check beyond the tick that gives them (target §9, "Models and locations: one writer"):
 // a model the session's model providers offer (`listOffers` of `SessionModels` of the session's own agents, held as the
-// server, as the things layer's `model` requirement asks it of a new session's agents), and a move the machine
-// rule allows, to the caller and to the session's agents (Work there). Both run before the write's transaction; a
-// cleared choice (`null`) checks nothing.
+// server), and a move the machine rule allows, to the caller and to the session's agents (Work there). Both run before
+// the write's transaction; a cleared choice (`null`) checks nothing. And the same model check for a make that makes a
+// session's place (`modelOfferedCheck`: a workspace kind's `check` requirement, asking `SessionModels` of a new
+// session's agents there).
 
 import {
 	type Caller,
 	type Ctx,
 	forbidden,
 	type Host,
-	type Location,
-	type ModelChoice,
 	type P4Principal,
 	type SessionId,
-	SessionModels,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { checkMachine, listOffers, machineAnswer, Things } from "@earendil-works/p4/v1/server";
+import type { Location, ModelChoice } from "@earendil-works/p4/v1/harness";
+import { SessionModels } from "@earendil-works/p4/v1/providers";
+import { type Requirement, Things } from "@earendil-works/p4/v1/server";
+import { checkMachine, machineAnswer } from "@earendil-works/p4/v1/server/environments";
+import { listOffers } from "@earendil-works/p4/v1/server/providers";
 import { messages } from "./messages.ts";
 
 /**
@@ -38,6 +41,23 @@ export async function checkModel(
 			message: messages.message("modelNotOffered"),
 		});
 	}
+}
+
+/**
+ * The `check` requirement of a make whose new session's agents in `workspace` run `model` (target §8): just before the
+ * commit, as the server, it refuses the make (`forbidden`, `modelNotOfferedHere`) unless `SessionModels` of a new
+ * session's agents there lists its model provider and that offers the model; the thinking level is not checked (the harness clamps it at use).
+ */
+export function modelOfferedCheck(workspace: WorkspaceId, model: ModelChoice): Requirement {
+	return {
+		kind: "check",
+		check: async (ctx) => {
+			if (await listOffers(await ctx.get(SessionModels, { workspace, agents: "new" }), model, ctx)) return;
+			throw forbidden(`sessions: model ${model.model} of ${model.provider} is not offered in ${workspace}`, {
+				message: messages.message("modelNotOfferedHere"),
+			});
+		},
+	};
 }
 
 /**

@@ -4,7 +4,7 @@
 // page fits a phone's width.
 
 import type { Party, PersonId, ThingOrWorkspaceId } from "@earendil-works/p4/v1";
-import { partyKey } from "../contract.ts";
+import { partyKey } from "../../../src/things/contract.ts";
 import type { Paged, PageWorld } from "./page-world.ts";
 
 /** `party`'s role rows, each as `<where> <role>` (`team`, `pi`, `thing`, else the id). */

@@ -29,27 +29,38 @@ import {
 } from "@earendil-works/chord";
 import type { JsonValue } from "@earendil-works/chord/json";
 import { defineEntry, type Entry } from "@earendil-works/pi-durable";
-import type { Preference } from "../../../plugins/preferences/contract.ts";
-import type { THING_PARAMS, ThingAdmission } from "../../../plugins/things/contract.ts";
-import type { ChordTicks, Events, Methods, States } from "../../../plugins/things/declaration.ts";
+import type { THING_PARAMS, ThingAdmission } from "../../things/contract.ts";
+import type { ChordTicks, Events, Methods, States } from "../../things/declaration.ts";
 import {
 	type InterfaceContract,
 	type InterfaceDeclaration,
 	type ThingInterface,
 	defineInterface as thingsInterface,
-} from "../../../plugins/things/interface.ts";
+} from "../../things/interface.ts";
 import {
 	type Declaration,
 	type MergedContract,
 	type ThingKind,
 	defineThing as thingsKind,
 	type ViewIds,
-} from "../../../plugins/things/kind.ts";
-import { defineMark, type Mark, type MarkOptions, type MarkValue } from "../../../plugins/things/marks.ts";
-import { type PluginRole, pluginRole } from "../../../plugins/things/rungs.ts";
-import { defineSelection, type Selection, type SelectionDefinition } from "../../../plugins/things/selection-spec.ts";
-import { defineWorkspace, type WorkspaceDeclaration, type WorkspaceKind } from "../../../plugins/things/workspace.ts";
+} from "../../things/kind.ts";
+import { defineMark, type Mark, type MarkOptions, type MarkValue } from "../../things/marks.ts";
+import { type PluginRole, pluginRole } from "../../things/rungs.ts";
+import { defineSelection, type Selection, type SelectionDefinition } from "../../things/selection-spec.ts";
+import { defineWorkspace, type WorkspaceDeclaration, type WorkspaceKind } from "../../things/workspace.ts";
 import { type PluginName, VIEW_ID_PATTERN, type ViewId } from "./ids.ts";
+
+/**
+ * A personal preference's schema, default and stored-value migration (target §16): what `plugin(...).preference`
+ * declares; the preferences plugin stores and serves the values.
+ */
+export type Preference<T extends JsonValue = JsonValue> = {
+	readonly name: string;
+	readonly version: number;
+	readonly schema: Schema<T>;
+	readonly default: T;
+	readonly migrate?: (old: unknown, from: number) => T;
+};
 
 /** Chord's params of a contract (any host kind's params). */
 type Params = NonNullable<KindShape["~params"]>;

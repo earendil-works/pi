@@ -1,7 +1,7 @@
 // German catalog for pi.things.page.
 
 import { formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
-import type { page } from "../../things/page-messages.ts";
+import type { messages as page } from "@earendil-works/p4/v1/things";
 
 const UNTIL: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
 const DAY_MONTH: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" };

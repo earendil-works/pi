@@ -6,8 +6,6 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import {
-	AgentKind,
-	type AgentThingId,
 	BACKGROUND_CONTEXT as context,
 	contribute,
 	createHost,
@@ -24,10 +22,10 @@ import {
 	until,
 	type Writable,
 } from "@earendil-works/p4/v1";
-import { SessionAccess } from "@earendil-works/p4/v1/server";
+import { callerKey, SessionAccess } from "@earendil-works/p4/v1/server";
+import { AgentKind, type AgentThingId } from "@earendil-works/p4/v1/sessions";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { admitBySessionAccess, WorkerRuntime } from "@earendil-works/p4/v1/worker";
-import { callerKey } from "../src/app.ts";
 import { within } from "./until.ts";
 
 const testNames = plugin("test");

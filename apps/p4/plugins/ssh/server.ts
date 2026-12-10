@@ -5,7 +5,7 @@
 // their SSH hosts (`targets.ts`).
 
 import { contribute, defineFacet } from "@earendil-works/p4/v1";
-import { MachineHosts } from "@earendil-works/p4/v1/server";
+import { MachineHosts } from "@earendil-works/p4/v1/server/environments";
 import { SshAccess, serveAccess } from "./access.ts";
 import { serveConfigHosts } from "./config-hosts.ts";
 import { sshConnector } from "./connector.ts";

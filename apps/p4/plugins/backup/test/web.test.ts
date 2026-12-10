@@ -11,22 +11,21 @@ import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
-	BackupKind,
 	BACKGROUND_CONTEXT as context,
 	epochNow,
 	type KindName,
 	sessionOf,
 	type ThingId,
-	ThisDevice,
 	until,
 } from "@earendil-works/p4/v1";
+import { ThisDevice } from "@earendil-works/p4/v1/environments";
 import { OneThing } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
+import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { BY } from "../../../test/things/kind-server.ts";
 import { eventually, within } from "../../../test/until.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
-import { BY } from "../../things/test/kind-server.ts";
 import { LOOKS, type PageWorld, pageWorld } from "../../things/test/page-world.ts";
-import { SessionBackup } from "../contract.ts";
+import { BackupKind, SessionBackup } from "../contract.ts";
 import { BackupStore } from "../store.ts";
 
 /** The where-backups-go row's picker. */

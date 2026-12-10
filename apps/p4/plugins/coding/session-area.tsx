@@ -8,15 +8,13 @@
 // the transcript's, an entry's own, none for a thing; a view shown to the person is no longer unseen.
 
 import { Skeleton } from "@earendil-works/elanor-react";
-import type { ConversationKey, SessionId, ThingId } from "@earendil-works/p4/v1";
+import type { SessionId, ThingId } from "@earendil-works/p4/v1";
+import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import {
 	ChatBubbleIcon,
 	HostedView,
 	NotAvailable,
 	type OnPiece,
-	type Pane,
-	type PaneId,
-	PaneLayout,
 	Settings,
 	type Target,
 	useMessages,
@@ -24,6 +22,7 @@ import {
 	usePathRows,
 	useViewOrder,
 } from "@earendil-works/p4/v1/web";
+import { type Pane, type PaneId, PaneLayout } from "@earendil-works/p4/v1/web/layout";
 import { memo, type ReactNode, useCallback, useEffect, useState } from "react";
 import { TRANSCRIPT, viewEntries } from "./area-grid.ts";
 import type { AreaActions, AreaMoves } from "./area-moves.ts";

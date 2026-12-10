@@ -13,7 +13,8 @@
 // what it shows (a session's frame, its side pane) stays mounted when the viewport crosses.
 
 import { Drawer, IconButton } from "@earendil-works/elanor-react";
-import { AppSwitcher, ChromeMenu, MenuIcon, useMessages, useNarrowViewport, useSheet } from "@earendil-works/p4/v1/web";
+import { MenuIcon, useMessages, useNarrowViewport, useSheet } from "@earendil-works/p4/v1/web";
+import { AppSwitcher, ChromeMenu } from "@earendil-works/p4/v1/web/chrome";
 import { createContext, type ReactNode, useContext, useEffect } from "react";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";

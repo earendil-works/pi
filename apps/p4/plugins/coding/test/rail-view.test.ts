@@ -21,15 +21,11 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import {
-	CodingToolsKind,
-	BACKGROUND_CONTEXT as context,
-	epochNow,
-	epochPlus,
-	SessionWorkspace,
-} from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, epochNow, epochPlus } from "@earendil-works/p4/v1";
 import { setRowFacts, Things } from "@earendil-works/p4/v1/server";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
+import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
 import { Place } from "../../../test/plugins/places/contract.ts";
 import { gatedFrames, gateFrames, recordFrames, releaseFrames } from "../../things/test/page-world.ts";
 import { pathTo } from "../../things/test/test-app-page.ts";

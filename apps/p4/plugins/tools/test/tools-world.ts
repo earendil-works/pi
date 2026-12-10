@@ -2,12 +2,12 @@
 // and write there: Pi's seeded coding tools, a thing's stored switches, a switch flipped by an Editor of Pi.
 
 import { fileURLToPath } from "node:url";
-import { type CodingToolsId, BACKGROUND_CONTEXT as context, until, withTicks } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, until, withTicks } from "@earendil-works/p4/v1";
 import { OneThing } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
+import { type KindServer, kindServer } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
-import { type KindServer, kindServer } from "../../things/test/kind-server.ts";
-import { type CodingTool, CodingToolsKind } from "../contract.ts";
+import { type CodingTool, type CodingToolsId, CodingToolsKind } from "../contract.ts";
 import toolsServer, { CodingToolsStore } from "../server.ts";
 
 /** The tools plugin's server facet and the things plugin's on a test host. */

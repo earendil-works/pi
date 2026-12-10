@@ -4,7 +4,8 @@
 // to the mover). Not `machines-probe`'s `p4-test-machines-probe.box`: that plugin brings a page root, which can't sit
 // beside the move probe's. Its page facet contributes the catalog naming Edit (the invite sheet's preview draws it).
 
-import { MachineV1, obj } from "@earendil-works/p4/v1";
+import { obj } from "@earendil-works/p4/v1";
+import { MachineV1 } from "@earendil-works/p4/v1/environments";
 import { boxMachinePlugin } from "./plugin.ts";
 
 const label = (key: string) => ({ namespace: boxMachinePlugin.name, key, params: [] });

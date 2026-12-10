@@ -7,7 +7,8 @@
 // `radiusModelDefinitions`.
 
 import { type FacetHost, invalid, type JsonValue, type P4Principal } from "@earendil-works/p4/v1";
-import { type ModelDefinitionSource, thingServer } from "@earendil-works/p4/v1/server";
+import { thingServer } from "@earendil-works/p4/v1/server";
+import type { ModelDefinitionSource } from "@earendil-works/p4/v1/server/providers";
 import { RADIUS_PROVIDER, RadiusModelProvider } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { RadiusModels } from "./models.ts";

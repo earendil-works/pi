@@ -4,8 +4,7 @@
 // tick they give included). Until a plugin serves it, no page or person reaches a session's worker.
 
 import { arr, nul, obj, remote, str, union } from "@earendil-works/chord";
-import type { AgentThingId } from "../../../plugins/sessions/contract.ts";
-import { CallerKey, SessionId } from "./ids.ts";
+import { CallerKey, SessionId, ThingId } from "./ids.ts";
 import { Server } from "./index.ts";
 
 /**
@@ -17,7 +16,5 @@ export const SessionAccess = remote("pi.session-access", {
 	version: 1,
 	params: { session: SessionId, callerKey: CallerKey },
 	hostAddress: () => Server(),
-	// `str<AgentThingId>()`, not the sessions contract's schema constant: the base imports that contract for its types
-	// only (a value import would load the plugin's contract into the base).
-	state: { answer: union([nul(), obj({ agentThing: str<AgentThingId>(), ticks: arr(str()) })]) },
+	state: { answer: union([nul(), obj({ agentThing: ThingId, ticks: arr(str()) })]) },
 });

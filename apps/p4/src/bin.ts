@@ -1,21 +1,18 @@
 // The `p4` command (its usage below). It asks the server and its supervisor over their sockets in the data directory
 // (`local-socket.ts`): one that answers runs, and says what it is; one that holds its socket but does not answer is
-// hung, never taken for gone. Where a Pi keeps its files: `files.ts`. `restore` runs here, before a server ever starts
-// on the data directory: the backup plugin's restore (`plugins/backup/restore.ts`) writes a new Pi from a backup
-// folder, as a new Pi's first start does from its page.
+// hung, never taken for gone. Where a Pi keeps its files: `files.ts`. `restore` starts a new Pi and restores it
+// through the backup plugin's commands, as a new Pi's first start does from its page.
 
 // First: a Node too old for p4 ends here, before any other module runs.
 import "./minimum-node.ts";
 import { type ChildProcess, spawn } from "node:child_process";
-import { stat } from "node:fs/promises";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { type JsonValue, reportError } from "@earendil-works/p4/v1";
-import { type ApplyAnswer, FileSystemSyncRemote, NodeExecutionEnv } from "@earendil-works/p4/v1/server";
-import { backupsAt, RestoreRefused, restorePi } from "../plugins/backup/restore.ts";
+import type { ApplyAnswer } from "@earendil-works/p4/v1/server";
 import {
 	DEFAULT_PI,
 	DEFAULT_PORT,
@@ -69,8 +66,8 @@ Commands:
              link). Without --from it starts the new Pi and asks: a folder on this computer, your Radius account
              (--radius: without asking; signs this Pi in to Radius, printing a code to approve, when it isn't), or a
              folder on a machine (your Radius machines once the Pi signs in to Radius; another one is connected in
-             the new Pi's page, its link printed); then whose backup (--device: that one). --from <folder> restores
-             from a folder on this computer offline, before the Pi's first start
+             the new Pi's page, its link printed); then whose backup (--device: that one). --from <folder>: a folder
+             on this computer, without asking
 
 Options:
   --pi <name>   The Pi of that name (lower case letters, digits, - and _); "default" is the default Pi
@@ -79,7 +76,7 @@ Options:
                 ${DEFAULT_PORT} for the default Pi, else a free one taken at its first start and kept
   --wait <s>    For stop and restart: how long the server gets to stop before it is killed (at least 1; default 10)
   --json        For paths: print them as one JSON object
-  --from <path> For restore: a backup folder on this computer, restored before the Pi's first start
+  --from <path> For restore: a backup folder on this computer
   --radius      For restore: your Radius account
   --device <id> For restore: whose backup, when the folder holds several Pis'
   --version     Print p4's version
@@ -198,10 +195,7 @@ async function run([command = "start", ...rest]: readonly string[], flags: Flags
 		else if (command === "apply") await apply(dirs.data);
 		else if (command === "list") await list();
 		else if (command === "paths") paths(dirs, flags.json === true);
-		else if (command === "restore" && flags.from !== undefined) {
-			await restore(dirs.data, flags.from, flags.device);
-			await start(dirs, port);
-		} else if (command === "restore") await restoreThroughPi(dirs, port, flags.radius === true, flags.device);
+		else if (command === "restore") await restore(dirs, port, fromFlags(flags), flags.device);
 		else usage();
 	} catch (error) {
 		console.error(error instanceof Error ? error.message : String(error));
@@ -476,44 +470,29 @@ function paths(dirs: PiDirs, json: boolean): void {
 	else for (const [kind, path] of Object.entries(all)) console.log(`${kind.padEnd(6)}  ${path}`);
 }
 
-/**
- * Makes the Pi of data directory `dataDir` from the backup folder `from` (`device`'s backup, needed when it holds
- * several Pis'), before the Pi's first start: refused (by `restorePi`) when the data directory holds anything. Names
- * the Pis' backups there when it can't tell which. The caller starts the Pi after it.
- */
-async function restore(dataDir: string, from: string, device: string | undefined): Promise<void> {
-	const folder = resolve(from);
-	const found = await stat(folder).catch(() => undefined);
-	if (found?.isDirectory() !== true) throw new Error(`p4: ${folder} is no backup folder`);
-	const remote = new FileSystemSyncRemote(new NodeExecutionEnv({ cwd: folder }), folder);
-	try {
-		const done = await restorePi(dataDir, remote, new NodeExecutionEnv({ cwd: dirname(dataDir) }), context, device);
-		console.log(`p4: restored the Pi ${done.device} into ${dataDir}: ${done.sessions.length} sessions`);
-	} catch (error) {
-		if (!(error instanceof RestoreRefused) || error.devices.length === 0) throw error;
-		console.error(error.message);
-		for (const { device: one, name } of await backupsAt(remote, context)) console.error(`  ${one}  ${name ?? ""}`);
-		process.exit(1);
-	}
+/** Where `--from` or `--radius` says the backup is; `undefined`: neither, so `restore` asks. */
+function fromFlags(flags: Flags): From | undefined {
+	if (flags.radius === true) return RADIUS;
+	return flags.from === undefined ? undefined : { kind: "folder", path: resolve(flags.from) };
 }
 
 /**
- * `p4 restore` without `--from`: starts the new Pi (or uses the one running) and restores it through its backup plugin,
- * as its page's restore card does: where the backup is (`radius`, else asked: a folder on this computer, the owner's
- * Radius account, this Pi signed in to Radius first when it isn't, or a folder on a machine), then whose (`device`,
- * else the only one, else asked). The server restarts into the restored Pi; its port and owner link are printed.
+ * `p4 restore`: starts the new Pi (or uses the one running) and restores it through its backup plugin's commands, as
+ * its page's restore card does: where the backup is (`from`, else asked: a folder on this computer, the owner's Radius
+ * account, this Pi signed in to Radius first when it isn't, or a folder on a machine), then whose (`device`, else the
+ * only one, else asked). The server restarts into the restored Pi; its port and owner link are printed.
  */
-async function restoreThroughPi(
+async function restore(
 	resolved: PiDirs,
 	port: number | undefined,
-	radius: boolean,
+	given: From | undefined,
 	device: string | undefined,
 ): Promise<void> {
 	const { dataDir, running } = await startedOn(resolved, port);
 	console.log(`p4: a new Pi on port ${running.port}`);
 	const prompts = answers();
 	try {
-		const from = radius ? RADIUS : await whereFrom(dataDir, prompts);
+		const from = given ?? (await whereFrom(dataDir, prompts));
 		if (from.kind === "radius") await radiusSignIn(dataDir);
 		const listed = await commandOn(dataDir, "backup-list", { from });
 		const backups = backupsOf(listed);

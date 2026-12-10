@@ -43,10 +43,9 @@ import {
 	OwnerAccess,
 	type SshTarget as PiEnvTarget,
 	piEnvDaemons,
-	Secrets,
 	ServerRuntime,
-	withSecret,
 } from "@earendil-works/p4/v1/server";
+import { Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
 import { Agent, agentPaths } from "./agent.ts";
 import {
 	Problem,

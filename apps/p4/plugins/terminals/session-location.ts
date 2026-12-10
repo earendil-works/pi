@@ -1,7 +1,9 @@
 // Where a session works: its own agent thing's location (the main conversation's machine and folder), where a new
 // terminal of the pane opens. The pane says so up front when it works nowhere, instead of offering New.
 
-import { AgentKind, type Location, type SessionId } from "@earendil-works/p4/v1";
+import type { SessionId } from "@earendil-works/p4/v1";
+import type { Location } from "@earendil-works/p4/v1/harness";
+import { AgentKind } from "@earendil-works/p4/v1/sessions";
 import { useHeld, useLive, useThings, useWatch } from "@earendil-works/p4/v1/web";
 
 /** Where a session works, as far as the pane needs it: not known yet, at a location, or nowhere. */

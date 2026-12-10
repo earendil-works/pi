@@ -10,20 +10,21 @@ import { describe, it, type TestContext } from "node:test";
 import {
 	type Context,
 	BACKGROUND_CONTEXT as context,
-	NotesKind,
 	type Provider,
 	type Reference,
 	type ThingId,
 	withCancel,
 } from "@earendil-works/p4/v1";
-import { OneThing, SecretRecords, Secrets, withSecret } from "@earendil-works/p4/v1/server";
+import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { OneThing, SecretRecords } from "@earendil-works/p4/v1/server";
+import { ModelProviderStore } from "@earendil-works/p4/v1/server/providers";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { fauxProvider } from "@earendil-works/p4/v1/worker";
+import { SecretRecordWrites } from "../../../src/things/secret-records.ts";
 import { eventually } from "../../../test/until.ts";
-import { ModelProviderStore } from "../../providers/contract.server.ts";
 import { own } from "../../providers/test/own-ids.ts";
 import { type ProvidersServer, providersServer, storedProvider } from "../../providers/test/server-world.ts";
-import { SecretRecordWrites } from "../../things/secret-records.ts";
+import { Secrets, withSecret } from "../contract.server.ts";
 import { FileVaultKind } from "../contract.ts";
 import { EncryptedValueStore } from "../encrypted-value-store.ts";
 import { FileVaults, fileVaultKeyPath, provisionFileVaultKey } from "../file-vault.ts";

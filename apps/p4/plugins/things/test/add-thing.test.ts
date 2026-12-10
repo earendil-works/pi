@@ -14,8 +14,8 @@ import { describe, it } from "node:test";
 import { QUERY_MAX } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import { TRACK_TRAVERSALS, TRAVERSALS_SETTLED } from "../../../test/held-traversals.ts";
+import { BY } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
-import { BY } from "./kind-server.ts";
 import { gatedFrames, gateFrames, onEveryPage, type PageWorld, pageWorld, releaseFrames } from "./page-world.ts";
 
 describe("the add dialog", { skip: BROWSER_SKIP }, () => {

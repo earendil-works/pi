@@ -10,10 +10,12 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { CodingToolsKind, SessionDefaultsKind, type WorkspaceId } from "@earendil-works/p4/v1";
+import type { WorkspaceId } from "@earendil-works/p4/v1";
+import { SessionDefaultsKind } from "@earendil-works/p4/v1/sessions";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
+import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
+import { BY } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
-import { BY } from "./kind-server.ts";
 import { gatedFrames, gateFrames, heldFrames, type PageWorld, pageWorld, releaseFrames } from "./page-world.ts";
 
 const NOTES = "pi.notes.notes";

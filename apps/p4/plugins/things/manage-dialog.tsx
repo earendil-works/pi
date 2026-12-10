@@ -5,8 +5,7 @@
 // under it.
 
 import type { ThingId, WorkspaceId } from "@earendil-works/p4/v1";
-import { Share, SheetFrame, useLocate, useMessages, useNames } from "@earendil-works/p4/v1/web";
-import { useDialog } from "./dialog.ts";
+import { Share, SheetFrame, useDialog, useLocate, useMessages, useNames } from "@earendil-works/p4/v1/web";
 import { page } from "./page-messages.ts";
 
 /** Share of `workspace` (of `thing` there, when given), in a sheet. */

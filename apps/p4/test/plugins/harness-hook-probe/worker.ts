@@ -3,7 +3,8 @@
 // the stored transcript: it adds the prompt section `marker` and redacts every tool result's text.
 
 import { defineFacet } from "@earendil-works/p4/v1";
-import { defineExtension, GenerationTask, HarnessPlugins, hook } from "@earendil-works/p4/v1/worker";
+import { defineExtension, GenerationTask, hook } from "@earendil-works/p4/v1/worker";
+import { HarnessPlugins } from "@earendil-works/p4/v1/worker/harness";
 import { harnessHookProbePlugin } from "./plugin.ts";
 
 /** The request's rewrite: the section `marker` on its system messages, every tool result's text `redacted`. */

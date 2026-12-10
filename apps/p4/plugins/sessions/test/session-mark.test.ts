@@ -9,10 +9,11 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { type Attention, ReadAt, type SessionId, SessionWorkspace, sessionOf } from "@earendil-works/p4/v1";
+import { type Attention, type SessionId, sessionOf } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, ids, SHOTS } from "@earendil-works/p4/v1/testing";
 import { LOOKS, type PageWorld, pageWorld } from "../../things/test/page-world.ts";
 import type { SessionSummary } from "../contract.ts";
+import { ReadAt, SessionWorkspace } from "../contract.ts";
 
 const PLUGINS = ["test/plugins/session-marks-probe"];
 

@@ -6,7 +6,8 @@
 
 import { Button, Text } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/p4/v1";
-import { type SidePartProps, useMessages, useSessionSide } from "@earendil-works/p4/v1/web";
+import { useMessages } from "@earendil-works/p4/v1/web";
+import { type SidePartProps, useSessionSide } from "@earendil-works/p4/v1/web/transcript";
 import { HeldPart, Spot } from "./answer.tsx";
 import { FilesPane } from "./contract.web.ts";
 import { FileView } from "./file-view.tsx";

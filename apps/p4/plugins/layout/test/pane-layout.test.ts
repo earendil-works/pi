@@ -20,7 +20,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type Source, type WorkspaceId } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, openPage, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../things/contract.server.ts";
+import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { attributeValues, LOOKS, recordAttribute } from "../../things/test/page-world.ts";
 import { at, historyMoves, paging, recordHistory } from "../../things/test/test-app-page.ts";
 import { gridRecord } from "../grid-store.ts";

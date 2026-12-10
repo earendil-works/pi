@@ -6,8 +6,9 @@
 // supervised server once its answer is on its way; a server no supervisor starts again refuses it (it would only
 // stop). Version 1 is served too: a page from before a restart has no Restart, and binds until it reloads.
 
-import { ControlPlugins, constant, type FacetHost, type P4Principal } from "@earendil-works/p4/v1";
+import { constant, type FacetHost, type P4Principal } from "@earendil-works/p4/v1";
 import { admitOwner, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { ControlPlugins } from "./contract.ts";
 import { restartSupervised } from "./restart.ts";
 
 /** What a restart on a server no supervisor runs says. */

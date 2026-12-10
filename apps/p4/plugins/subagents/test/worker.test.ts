@@ -8,17 +8,15 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { BACKGROUND_CONTEXT as context, type JsonValue, until } from "@earendil-works/p4/v1";
 import {
 	type ConversationKey,
-	BACKGROUND_CONTEXT as context,
 	conversationId,
 	conversationKey,
 	INPUT_ENTRY,
 	type InputAuthor,
 	inputAuthor,
-	type JsonValue,
-	until,
-} from "@earendil-works/p4/v1";
+} from "@earendil-works/p4/v1/harness";
 import {
 	ids,
 	owner,
@@ -37,13 +35,13 @@ import {
 	fauxToolCall,
 	LiveDoc,
 	ROOT_CONVERSATION_ID,
-	SessionHarness,
-	SessionSettings,
-	stopConversation,
 } from "@earendil-works/p4/v1/worker";
+import { SessionHarness, SessionSettings } from "@earendil-works/p4/v1/worker/harness";
+import { stopConversation } from "@earendil-works/p4/v1/worker/sessions";
 import type { AssistantMessage, FauxResponseFactory } from "@earendil-works/pi-ai";
 import { InboxDoc } from "@earendil-works/pi-durable";
 import { eventually } from "../../../test/until.ts";
+import { SessionAgent } from "../../sessions/contract.worker.ts";
 import { AgentStore } from "../../sessions/store.ts";
 import { migrateCarrier } from "../legacy.ts";
 import { Anchor, carrier, requestOf } from "../tasks.ts";
@@ -168,7 +166,8 @@ function hanging(asked?: PromiseWithResolvers<void>) {
 async function sources() {
 	const settings = await h.host.registry(SessionSettings, context);
 	const harness = await h.host.registry(SessionHarness, context);
-	return { settings, harness, given: undefined as never };
+	const agent = await h.host.registry(SessionAgent, context);
+	return { settings, harness, given: undefined as never, agent };
 }
 
 /** The session's subagents' rows on A (the registry), by name. */

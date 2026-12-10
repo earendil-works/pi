@@ -2,17 +2,16 @@
 // and a session in a workspace with a model chosen. Trusted: it checks no caller (the things layer checks the makes).
 import {
 	type Context,
-	type ModelChoice,
-	type NotebookId,
-	NotesKind,
 	type PersonId,
 	type Reference,
 	type SessionId,
-	SessionWorkspace,
 	sessionOf,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import type { ModelChoice } from "@earendil-works/p4/v1/harness";
+import { type NotebookId, NotesKind } from "@earendil-works/p4/v1/notes";
 import { makeThing, makeWorkspace, type Things } from "@earendil-works/p4/v1/server";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { Team } from "../rc-team/contract.ts";
 
 /** Makes "Home" below Pi for person `owner`, with the notebook "Groceries"; their ids. */

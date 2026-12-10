@@ -13,15 +13,8 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
-import {
-	BACKGROUND_CONTEXT as context,
-	MachineV1,
-	SessionWorkspace,
-	sessionOf,
-	ThisDevice,
-	until,
-	type WorkspaceId,
-} from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, sessionOf, until, type WorkspaceId } from "@earendil-works/p4/v1";
+import { MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { makeWorkspace, OneThing, Things } from "@earendil-works/p4/v1/server";
 import {
 	BROWSER_SKIP,
@@ -37,6 +30,7 @@ import {
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
 import { eventually, within } from "../../../test/until.ts";
+import { SessionWorkspace } from "../contract.ts";
 import { AgentStore } from "../store.ts";
 
 /** The read-only line under the session's title (a reader without Configure). */

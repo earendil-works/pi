@@ -27,20 +27,19 @@ import {
 	until,
 	type Writable,
 } from "@earendil-works/p4/v1";
+import { WorkerBusy, WorkerRuntime } from "@earendil-works/p4/v1/worker";
 import {
 	HeldThings,
 	type Holding,
 	type OpenHarness,
 	SessionHarness,
 	SessionSettings,
-	WorkerBusy,
-	WorkerRuntime,
-} from "@earendil-works/p4/v1/worker";
+} from "@earendil-works/p4/v1/worker/harness";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import fauxWorker from "../../../src/api/v1/faux-model-provider/worker.ts";
+import thingsWorker from "../../../src/things/worker.ts";
 import { workerRuntime } from "../../../src/worker.ts";
 import { HARNESS, type Held, pairOf } from "../../harness/test/world.ts";
-import thingsWorker from "../../things/worker.ts";
 import providersWorker from "../worker.ts";
 
 /** A session's worker linked to a test server, and what the test sets. */

@@ -3,7 +3,9 @@
 // conversation and the same object for its life, so a change of the labels (the people list arriving, an input with a
 // new mention) draws again only the blocks that may name a mention by label (`namesByLabel`), never every answer.
 
-import type { ConversationKey, MentionWhere, SessionId } from "@earendil-works/p4/v1";
+import type { SessionId } from "@earendil-works/p4/v1";
+import type { ConversationKey } from "@earendil-works/p4/v1/harness";
+import type { MentionWhere } from "@earendil-works/p4/v1/mentions";
 import { type TranscriptItem, usePeople } from "@earendil-works/p4/v1/web";
 import { useLayoutEffect, useMemo } from "react";
 import {

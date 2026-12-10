@@ -2,10 +2,9 @@
 // projects of 20 sessions each, and 50 teammates put into the first three projects. Written through the things
 // store as server code.
 
-import type { Context, KindName, Reference, WorkspaceId } from "@earendil-works/p4/v1";
-import type { ThingsStore } from "../../plugins/things/contract.server.ts";
-import type { Source } from "../../plugins/things/contract.ts";
-import { TestArea } from "../../plugins/things/test/kinds.ts";
+import type { Context, KindName, Reference, Source, WorkspaceId } from "@earendil-works/p4/v1";
+import type { ThingsStore } from "../../src/things/contract.server.ts";
+import { TestArea } from "../../test/things/kinds.ts";
 
 /** The team's workspaces: Coding, its projects in order, and each project's sessions in order, flat. */
 export type Team = {

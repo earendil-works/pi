@@ -16,11 +16,11 @@ import {
 	type ManagedRow,
 	type PathRow,
 	type Reference,
-	SessionWorkspace,
 	type Workspace,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	type AppChoice,
 	Apps,

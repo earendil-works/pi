@@ -3,7 +3,9 @@
 // terminal opens sized to the pane and in the page's light or dark, and shows (a step); Kill answers `busy` while a job
 // runs in front of the shell, which the pane then asks about.
 
-import type { Context, Location, MachineId, Reference, SessionId } from "@earendil-works/p4/v1";
+import type { Context, Reference, SessionId } from "@earendil-works/p4/v1";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
+import type { Location } from "@earendil-works/p4/v1/harness";
 import { useAction, type ViewRoute } from "@earendil-works/p4/v1/web";
 import { type RefObject, useState } from "react";
 import type { TerminalId, TerminalPlace, TerminalRow, Terminals } from "./contract.ts";

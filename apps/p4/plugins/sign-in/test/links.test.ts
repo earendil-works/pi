@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, createHost, type P4Principal, webSocketLink } from "@earendil-works/p4/v1";
 import { ids, person, testServer } from "@earendil-works/p4/v1/testing";
-import { kindE2E } from "../../things/test/kind-e2e.ts";
+import { kindE2E } from "../../../test/things/kind-e2e.ts";
 import { SignIns } from "../contract.server.ts";
 
 /**

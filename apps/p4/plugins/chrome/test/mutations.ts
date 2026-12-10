@@ -416,7 +416,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "the page's holds are keyed by plugin and place",
-		file: "plugins/things/page-holds.ts",
+		file: "src/things/page-holds.ts",
 		// biome-ignore lint/suspicious/noTemplateCurlyInString: the source text searched for, a template literal there.
 		find: "key: `${item.plugin}:${place}`",
 		replace: "key: item.plugin",

@@ -9,10 +9,9 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { KindName, ThingListRow } from "@earendil-works/p4/v1";
+import type { KindName, KindView, ThingListRow, WorkspaceKindView } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type Above, type KindsRead, type Offer, offersFrom, offersOf } from "../add-offers.ts";
-import type { KindView, WorkspaceKindView } from "../kinds-view.ts";
 
 const offer = (kind: KindName, plugin: string, title: string, face = "", makes: Offer["makes"] = "thing"): Offer => ({
 	makes,

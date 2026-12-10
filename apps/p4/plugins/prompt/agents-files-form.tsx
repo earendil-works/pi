@@ -49,6 +49,7 @@ import {
 	useThings,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
+import { useMainConversation } from "@earendil-works/p4/v1/web/sessions";
 import { useState } from "react";
 import { AgentsFilesList, HOME_FOLDER } from "./agents-files-list.ts";
 import { type AgentsFilesId, AgentsFilesKind, type AgentsFilesSwitches } from "./contract.ts";

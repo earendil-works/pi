@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, MENTIONS_MAX, PartyMention } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
 import { PlanMention } from "../../../test/plugins/mention-probe/contract.ts";
 import {
@@ -28,6 +28,7 @@ import {
 	mentionsWorld,
 	pick,
 } from "../../transcript/test/mentions-world.ts";
+import { MENTIONS_MAX, PartyMention } from "../contract.ts";
 
 /** The groups the suggestions show, in order. */
 const groups = (w: MentionsWorld) =>

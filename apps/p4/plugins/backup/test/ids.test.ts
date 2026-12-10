@@ -5,7 +5,8 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { type Brand, BACKGROUND_CONTEXT as context, type NotebookId } from "@earendil-works/p4/v1";
+import { type Brand, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import type { NotebookId } from "@earendil-works/p4/v1/notes";
 import type { BackupTargetId, CopyId, DeviceId, UploadId } from "../contract.ts";
 import type { MachineReach } from "../folder.ts";
 

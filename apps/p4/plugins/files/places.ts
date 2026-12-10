@@ -6,15 +6,10 @@
 // earlier component between the two is a known residual race: whoever can change the machine's files meanwhile has a
 // shell on it already.
 
-import { type Context, invalid, type MachineId, type Reference, type WorkspaceId } from "@earendil-works/p4/v1";
-import {
-	type FileError,
-	type MachineHost,
-	type MachineKeep,
-	type Result,
-	reachMachine,
-	type Things,
-} from "@earendil-works/p4/v1/server";
+import { type Context, invalid, type Reference, type WorkspaceId } from "@earendil-works/p4/v1";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
+import type { FileError, Result, Things } from "@earendil-works/p4/v1/server";
+import { type MachineHost, type MachineKeep, reachMachine } from "@earendil-works/p4/v1/server/environments";
 import { messages } from "./messages.ts";
 
 /**

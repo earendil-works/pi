@@ -16,12 +16,12 @@ import {
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { ThingKinds } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
+import { sourceKey } from "../../../src/things/contract.ts";
+import { BY, type KindServer, kindServer, refused } from "../../../test/things/kind-server.ts";
+import { world } from "../../../test/things/world.ts";
 import { eventually, within } from "../../../test/until.ts";
-import { ThingKinds } from "../../things/contract.server.ts";
-import { sourceKey } from "../../things/contract.ts";
-import { BY, type KindServer, kindServer, refused } from "../../things/test/kind-server.ts";
-import { world } from "../../things/test/world.ts";
 import { AgentsFilesStore } from "../agents-files-store.ts";
 import { type AgentsFilesId, AgentsFilesKind, type AgentsFilesSwitches } from "../contract.ts";
 import promptServer from "../server.ts";

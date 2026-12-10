@@ -4,9 +4,9 @@
 // turn limit, a fault; for a missing model, the model the conversation's `pi.live` names), or a person's Stop. A tool's
 // error never ends a run, so it is never an outcome.
 
-import { conversationKey, type InputAuthor, type JsonValue } from "@earendil-works/p4/v1";
+import { AssistantEntry, type JsonValue } from "@earendil-works/p4/v1";
+import { conversationKey, type InputAuthor } from "@earendil-works/p4/v1/harness";
 import {
-	AssistantEntry,
 	type ConversationId,
 	type EntryId,
 	LiveDoc,

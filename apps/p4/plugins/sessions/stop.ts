@@ -3,8 +3,10 @@
 // follower) count each in the conversation's `StopsDoc` first: whoever reports what a stop ended (a subagent's
 // carriers) reports each stop once, however many inputs it ended.
 
-import { type Context, type ConversationKey, conversationId } from "@earendil-works/p4/v1";
-import { defineDoc, type OpenHarness } from "@earendil-works/p4/v1/worker";
+import type { Context } from "@earendil-works/p4/v1";
+import { type ConversationKey, conversationId } from "@earendil-works/p4/v1/harness";
+import { defineDoc } from "@earendil-works/p4/v1/worker";
+import type { OpenHarness } from "@earendil-works/p4/v1/worker/harness";
 import { sessionsPlugin } from "./plugin.ts";
 
 /** How many times p4 stopped a conversation (each a commit before its abort). A fork starts with none. */

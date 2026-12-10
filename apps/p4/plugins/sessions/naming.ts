@@ -11,29 +11,28 @@
 
 import {
 	type Context,
-	type ConversationKey,
 	contribute,
-	conversationId,
 	type FacetHost,
-	INPUT_ENTRY,
 	type P4Principal,
 	type Reference,
 	type RegistryValue,
-	saidParts,
 	until,
 	withCancel,
 } from "@earendil-works/p4/v1";
+import { type ConversationKey, conversationId, INPUT_ENTRY, saidParts } from "@earendil-works/p4/v1/harness";
 import {
 	type Conversation,
 	type ConversationView,
 	type EntryId,
 	type EntryRecord,
+	WorkerRuntime,
+} from "@earendil-works/p4/v1/worker";
+import {
 	type KnownSettings,
 	type OpenHarness,
 	SessionHarness,
 	SessionSettings,
-	WorkerRuntime,
-} from "@earendil-works/p4/v1/worker";
+} from "@earendil-works/p4/v1/worker/harness";
 import { Followed } from "./agent-conversation.ts";
 import { OwnAgent } from "./contract.ts";
 import { sessionsPlugin } from "./plugin.ts";

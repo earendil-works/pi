@@ -10,8 +10,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Party } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
+import { partyKey } from "../../../src/things/contract.ts";
 import { Place } from "../../../test/plugins/places/contract.ts";
-import { partyKey } from "../contract.ts";
 import { pageWorld } from "./page-world.ts";
 import {
 	choose,

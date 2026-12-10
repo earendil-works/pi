@@ -9,28 +9,24 @@
 // this one message alone is its sender's. The transcript plugin draws it on the page.
 import {
 	type Context,
-	ConversationKey,
-	conversationId,
 	type FacetHost,
 	forbidden,
-	type InputAuthor,
-	inputAuthor,
 	invalid,
-	MENTIONS_MAX,
-	type MentionPart,
 	type P4Principal,
-	type PlacedMention,
 	unknown,
 	until,
 } from "@earendil-works/p4/v1";
 import {
-	admitBySessionAccess,
-	type Conversation,
-	type ConversationView,
-	Expansion,
-	type OpenHarness,
-	SessionHarness,
-} from "@earendil-works/p4/v1/worker";
+	ConversationKey,
+	conversationId,
+	type InputAuthor,
+	inputAuthor,
+	type PlacedMention,
+} from "@earendil-works/p4/v1/harness";
+import { MENTIONS_MAX, type MentionPart } from "@earendil-works/p4/v1/mentions";
+import { admitBySessionAccess, type Conversation, type ConversationView } from "@earendil-works/p4/v1/worker";
+import { type OpenHarness, SessionHarness } from "@earendil-works/p4/v1/worker/harness";
+import { Expansion } from "@earendil-works/p4/v1/worker/mentions";
 import type { InboxItem, InboxState } from "@earendil-works/pi-durable";
 import { AgentConversation, type EntriesQuery, type ImageRef, SAID_MAX, type SendPart } from "./contract.ts";
 import { entryContent, imageBytes, shownEntry, viewMapper } from "./image-references.ts";

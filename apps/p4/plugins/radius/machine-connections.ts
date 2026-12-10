@@ -11,11 +11,10 @@ import type {
 	Connection,
 	ExecutionEnv,
 	HarnessLocation,
-	MachineProcess,
-	MachineProcessOptions,
 	openProcess,
 	RemoteExecutionEnv,
 } from "@earendil-works/p4/v1/worker";
+import type { MachineProcess, MachineProcessOptions } from "@earendil-works/p4/v1/worker/environments";
 import { filesOf, type RadiusMachineId, type RadiusTarget } from "./contract.ts";
 import { relayed } from "./relayed.ts";
 

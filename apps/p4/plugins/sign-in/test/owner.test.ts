@@ -10,7 +10,7 @@ import { afterEach, describe, it, type TestContext } from "node:test";
 import { BACKGROUND_CONTEXT as context, type PersonId } from "@earendil-works/p4/v1";
 import { ServerCommands } from "@earendil-works/p4/v1/server";
 import { ids, owner as machineOwner } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../things/contract.server.ts";
+import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { SignIns } from "../contract.server.ts";
 import { OWNER_PATH } from "../owner.ts";
 import { request, type SignInWorld, signInWorld } from "./support.ts";

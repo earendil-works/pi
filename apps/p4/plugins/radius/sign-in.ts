@@ -32,7 +32,8 @@ import {
 	type Writable,
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
-import { OneThing, SecretRecords, Secrets, ServerRuntime, withSecret } from "@earendil-works/p4/v1/server";
+import { OneThing, SecretRecords, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
 import { AccountState, type Problem, RadiusAccount } from "./contract.ts";
 import { messages } from "./messages.ts";
 import {

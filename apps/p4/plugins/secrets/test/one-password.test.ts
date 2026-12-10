@@ -5,16 +5,11 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { rename, stat } from "node:fs/promises";
 import { dirname } from "node:path";
 import { it } from "node:test";
-import {
-	BACKGROUND_CONTEXT as context,
-	contribute,
-	defineFacet,
-	FileVaultKind,
-	PluginError,
-	plugin,
-} from "@earendil-works/p4/v1";
-import { OneThing, Secrets, withSecret } from "@earendil-works/p4/v1/server";
+import { BACKGROUND_CONTEXT as context, contribute, defineFacet, PluginError, plugin } from "@earendil-works/p4/v1";
+import { OneThing } from "@earendil-works/p4/v1/server";
 import { providersServer } from "../../providers/test/server-world.ts";
+import { Secrets, withSecret } from "../contract.server.ts";
+import { FileVaultKind } from "../contract.ts";
 import { EncryptedValueStore } from "../encrypted-value-store.ts";
 import { FileVaults, fileVaultKeyPath } from "../file-vault.ts";
 import { secretsPlugin } from "../plugin.ts";

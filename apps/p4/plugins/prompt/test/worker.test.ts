@@ -18,10 +18,10 @@ import {
 } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import type { HarnessPart, HeldThing, PromptSection } from "@earendil-works/p4/v1/worker";
+import { ThingHarnessParts } from "@earendil-works/p4/v1/worker";
+import { BY, type KindServer, kindServer, refused } from "../../../test/things/kind-server.ts";
+import { TestArea } from "../../../test/things/kinds.ts";
 import { within } from "../../../test/until.ts";
-import { BY, type KindServer, kindServer, refused } from "../../things/test/kind-server.ts";
-import { TestArea } from "../../things/test/kinds.ts";
-import { ThingHarnessParts } from "../../things/thing-harness.ts";
 import { AgentsFilesKind, type InstructionsId, InstructionsKind } from "../contract.ts";
 import promptServer from "../server.ts";
 

@@ -14,11 +14,12 @@ import {
 	newToken,
 	OneThing,
 	SecretRecords,
-	Secrets,
 	ServerRuntime,
+	ThingCleanups,
 	thingInterface,
 	thingServer,
 } from "@earendil-works/p4/v1/server";
+import { Secrets } from "./contract.server.ts";
 import { FileVaultKind, VaultV1 } from "./contract.ts";
 import { EncryptedValueStore, serveEncryptedValueStore } from "./encrypted-value-store.ts";
 import { FileVaults, provisionFileVaultKey } from "./file-vault.ts";
@@ -51,6 +52,12 @@ const FileVaultProvisioner = secretsPlugin.local("file-provisioner", {
 });
 
 export default defineFacet((host) => {
+	// A deleted thing's secrets are retired with it, in the things store's retirement of the thing.
+	contribute(host, secretsPlugin.id("cleanup"), (self) =>
+		self.contribute(ThingCleanups, async (thing, ctx) => {
+			await (await ctx.get(Secrets, {})).retire({ thing }, ctx);
+		}),
+	);
 	serveEncryptedValueStore(host);
 	serveVaultMigration(host);
 	serveVaultBackends(host);

@@ -2,8 +2,8 @@
 // Opens with at its own start, asynchronous to the test's.
 
 import type { Context, OpensWith, Reference, WorkspaceId } from "@earendil-works/p4/v1";
+import type { ThingsStore } from "../../../src/things/contract.server.ts";
 import { eventually } from "../../../test/until.ts";
-import type { ThingsStore } from "../../things/contract.server.ts";
 
 /** Pi's Opens with, as the store has it. */
 export async function opensWithOf(

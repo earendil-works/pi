@@ -3,7 +3,9 @@
 // field says why, naming the thinking level when only it changed, else the model. The picker never hands over the
 // choice it shows (`ModelPicker`: picked again, it changes nothing).
 
-import { BACKGROUND_CONTEXT, type Context, type ModelChoice, type ProviderRows } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, type Context } from "@earendil-works/p4/v1";
+import type { ModelChoice } from "@earendil-works/p4/v1/harness";
+import type { ProviderRows } from "@earendil-works/p4/v1/providers";
 import { useErrorText, useMessages } from "@earendil-works/p4/v1/web";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { ComposerProps } from "./contract.web.ts";

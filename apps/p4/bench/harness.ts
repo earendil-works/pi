@@ -42,10 +42,10 @@ import {
 	createRegistry,
 	defineTool,
 	type HarnessEffects,
-	type Holding as Held,
 	type HeldThing,
 	type ThingHarness,
 } from "@earendil-works/p4/v1/worker";
+import type { Holding as Held } from "@earendil-works/p4/v1/worker/harness";
 import { obj } from "@earendil-works/pi-schema";
 import { build } from "esbuild";
 import { AgentParts } from "../plugins/harness/agent-parts.ts";

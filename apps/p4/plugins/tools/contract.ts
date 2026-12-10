@@ -15,6 +15,9 @@ import { admin, arr, bool, editor, type IdOf, method, obj, oneOf, str, viewer } 
 import { messages } from "./messages.ts";
 import { toolsPlugin } from "./plugin.ts";
 
+// The plugin's message catalog, for translations (`translations-de`).
+export { messages } from "./messages.ts";
+
 /**
  * Durable's coding tools (`createCodingTools()`) by name, in its order: the switches the page shows (a page can't load
  * Durable's tools) and every name `disabled` may hold. The worker offers Durable's own list; a test pins this one to

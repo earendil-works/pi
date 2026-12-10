@@ -9,18 +9,13 @@ import {
 	type Ctx,
 	checkValue,
 	isChordError,
-	type MachineId,
 	type Reference,
 	WorkspaceId,
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
-import {
-	abortWhenLost,
-	type HttpResponse,
-	type MachineHost,
-	type MachineKeep,
-	type Things,
-} from "@earendil-works/p4/v1/server";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
+import { abortWhenLost, type HttpResponse, type Things } from "@earendil-works/p4/v1/server";
+import type { MachineHost, MachineKeep } from "@earendil-works/p4/v1/server/environments";
 import { FilePath, Files, FilesMachine } from "./contract.ts";
 import { reached } from "./places.ts";
 

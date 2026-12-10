@@ -8,9 +8,9 @@
 // `subagent` (the conversation's selection leaves its extension out: `settings.ts`). `null`: none of its own, the
 // filter cleared (everything the main agent has).
 
-import type { ToolsAllowlist } from "@earendil-works/p4/v1";
 import { CODEMODE_TOOL_NAME, type Extension, namespacesOf } from "@earendil-works/p4/v1/worker";
 import type { RegistrySnapshot } from "@earendil-works/pi-durable";
+import type { ToolsAllowlist } from "./contract.ts";
 import { REPLY_TOOL } from "./reply.ts";
 
 /** The tool every subagent keeps, whatever its allowlist (the subagents plugin's). */

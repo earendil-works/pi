@@ -9,16 +9,15 @@ import { afterEach, describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	ModelProviderV1,
 	type P4Principal,
 	type PluginFacet,
 	type Provider,
-	type ProviderId,
 } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { fauxProvider } from "@earendil-works/p4/v1/worker";
 import { collected } from "../../../test/until.ts";
 import { ModelProviderAccount, ModelProviderStore, ModelProviderTypes } from "../contract.server.ts";
+import { ModelProviderV1, type ProviderId } from "../contract.ts";
 import { modelInfo } from "../model-provider-account.ts";
 import { own } from "./own-ids.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";

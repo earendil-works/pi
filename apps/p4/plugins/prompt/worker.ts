@@ -12,15 +12,8 @@
 // its last state, plugins.md §7).
 
 import { contribute, defineFacet, untilAborted, withTicks } from "@earendil-works/p4/v1";
-import {
-	type HeldThing,
-	HeldThings,
-	NodeExecutionEnv,
-	type OpenHarness,
-	type PromptSection,
-	SessionHarness,
-	thingHarness,
-} from "@earendil-works/p4/v1/worker";
+import { type HeldThing, NodeExecutionEnv, type PromptSection, thingHarness } from "@earendil-works/p4/v1/worker";
+import { HeldThings, type OpenHarness, SessionHarness } from "@earendil-works/p4/v1/worker/harness";
 import { AgentsFilesKind, InstructionsKind } from "./contract.ts";
 import { AgentsLoads } from "./loads.ts";
 import { promptPlugin } from "./plugin.ts";

@@ -3,9 +3,8 @@
 // and the line for a person or group no view is registered for.
 
 import { EmptyState } from "@earendil-works/elanor-react";
-import { LockIcon } from "@earendil-works/p4/v1/web";
-import { messages } from "./messages.ts";
-import { useMessageText } from "./texts.ts";
+import { thingsMessages as messages } from "@earendil-works/p4/v1";
+import { LockIcon, useMessageText } from "@earendil-works/p4/v1/web";
 
 /** The neutral "Not available" state, with its lock. */
 export function NotAvailable() {

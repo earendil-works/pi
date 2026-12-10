@@ -19,7 +19,17 @@
 // A reader inert here (only on the path to where they are present) sees nothing.
 
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
-import { DefaultApp, type KindName, type ManagedRow, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
+import {
+	compareNames,
+	DefaultApp,
+	type KindName,
+	type KindView,
+	type ManagedRow,
+	matchesWords,
+	ThingKindsView,
+	type WorkspaceId,
+	withTicks,
+} from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	AddIcon,
@@ -29,11 +39,12 @@ import {
 	CheckIcon,
 	ChoiceList,
 	ChoiceRow,
-	compareNames,
 	DeleteIcon,
+	headingOf,
+	InterfaceHeadings,
 	LockIcon,
+	type More,
 	MoveDialog,
-	matchesWords,
 	PiSettings,
 	RowHeading,
 	RowList,
@@ -51,28 +62,27 @@ import {
 	useMessages,
 	useMessageText,
 	useNames,
+	useOpenThing,
 	useRegistry,
 	useSheet,
 	useViewHost,
 	useWatch,
 	useWorkspace,
+	useWorkspaceIf,
 	ValueRow,
 	VisibilityOffIcon,
+	WorkspacePages,
 } from "@earendil-works/p4/v1/web";
 import { type ComponentType, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
-import { type KindView, ThingKindsView } from "./kinds-view.ts";
 import { OpensWithRow } from "./opens-with-choice.tsx";
 import { page } from "./page-messages.ts";
 import { AllGroupsRow, AllLinksRow, AllPeopleRow } from "./pi-overviews.tsx";
 import { ConfirmSheet } from "./row-sheet.tsx";
-import type { More } from "./row-tokens.ts";
 import { ShareRows } from "./share-rows.tsx";
-import { headingOf, InterfaceHeadings, useWorkspaceIf, WorkspacePages } from "./thing-page.ts";
 import { ThingRowSheet } from "./thing-row-sheet.tsx";
 import styles from "./thing-settings.module.css";
 import { PlaceName } from "./thing-title.tsx";
-import { useOpenThing } from "./use-view-order.ts";
 
 /** Workspace `workspace`'s Settings face (see the file's head). */
 export function WorkspaceSettings({

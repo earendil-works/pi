@@ -9,22 +9,21 @@ import {
 	agentTool,
 	type Ctx,
 	forbidden,
+	Locate,
+	thingsMessages as messages,
+	NAME_MAX,
+	NOT_ASKED,
 	obj,
 	opt,
 	type P4Principal,
 	str,
 	ThingId,
+	Workspace,
 	WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { chord } from "@earendil-works/p4/v1/worker";
-import { noPlace } from "./agent-make.ts";
-import { answered, defineTool } from "./contract.worker.ts";
-import { unlessNotGiven } from "./get-thing.ts";
-import { Locate, NOT_ASKED } from "./locate.ts";
-import { messages } from "./messages.ts";
+import { answered, chord, defineTool, noPlace, unlessNotGiven } from "@earendil-works/p4/v1/worker";
 import { RENAME_TOOL } from "./rename-card.ts";
-import { NAME_MAX, Workspace } from "./workspace.ts";
 
 /** A name as `Workspace.setName` and `renameThing` take it. */
 const Name = str({ min: 1, max: NAME_MAX });

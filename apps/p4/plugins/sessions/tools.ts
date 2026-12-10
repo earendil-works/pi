@@ -26,11 +26,11 @@ import {
 	MAKER_NOTE,
 	makeAsAgents,
 	type SessionObjects,
-	SessionSettings,
 	thingTools,
 	WORKSPACE_FROM,
 	workspaceTools,
 } from "@earendil-works/p4/v1/worker";
+import { SessionSettings } from "@earendil-works/p4/v1/worker/harness";
 import {
 	DefaultsFields,
 	FIRST_DEFAULTS,
@@ -39,6 +39,7 @@ import {
 	SessionDefaultsKind,
 	SessionWorkspace,
 } from "./contract.ts";
+import { SessionAgent } from "./contract.worker.ts";
 import { sessionsPlugin } from "./plugin.ts";
 import { sessionToolsOf } from "./session-tools.ts";
 
@@ -55,7 +56,11 @@ export function sessionTools(host: FacetHost<P4Principal>): void {
 			description: "Session defaults: what a new session made at or below their place starts with.",
 			tools: ({ here }) => [makeDefaults(here), readDefaults(), editDefaults()],
 		});
-		workspaceTools(self, SessionWorkspace, sessionToolsOf(self.registry(SessionSettings)));
+		workspaceTools(
+			self,
+			SessionWorkspace,
+			sessionToolsOf(self.registry(SessionSettings), self.registry(SessionAgent)),
+		);
 	});
 }
 

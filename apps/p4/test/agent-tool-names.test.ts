@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, toolOfAgent, Workspace } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, ThingKindsView, toolOfAgent, Workspace } from "@earendil-works/p4/v1";
 import { makeThing, Things } from "@earendil-works/p4/v1/server";
 import {
 	owner as machineOwner,
@@ -19,7 +19,6 @@ import {
 	testHarness,
 	testServer,
 } from "@earendil-works/p4/v1/testing";
-import { ThingKindsView } from "../plugins/things/kinds-view.ts";
 import { CounterKind } from "./plugins/harness-probe/contract.ts";
 import { within } from "./until.ts";
 

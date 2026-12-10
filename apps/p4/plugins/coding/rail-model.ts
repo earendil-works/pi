@@ -36,11 +36,11 @@ import type {
 	ViewId,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { Pi, SessionWorkspace } from "@earendil-works/p4/v1";
+import { compareNames, Pi } from "@earendil-works/p4/v1";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	type AppChoice,
 	appOfMove,
-	compareNames,
 	type OpensWithRow,
 	type RegisteredApps,
 	targetPath,

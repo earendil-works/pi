@@ -13,7 +13,8 @@ import {
 	type ThingId,
 	unknown,
 } from "@earendil-works/p4/v1";
-import { OneThing, SecretRecords, Secrets, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
+import { OneThing, SecretRecords, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
+import { Secrets } from "./contract.server.ts";
 import { FileVaultKind } from "./contract.ts";
 import { EncryptedValueStore } from "./encrypted-value-store.ts";
 import { secretsPlugin } from "./plugin.ts";

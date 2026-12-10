@@ -18,9 +18,9 @@ import {
 	memoryLinkPair,
 	type P4Principal,
 	type SessionId,
-	SessionPresence,
 	until,
 } from "@earendil-works/p4/v1";
+import { SessionPresence } from "@earendil-works/p4/v1/sessions";
 import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS, type Viewport } from "@earendil-works/p4/v1/testing";
 import { within } from "../../../test/until.ts";
 import { BY, type CodingWorld, codingWorld } from "./world.ts";

@@ -13,32 +13,28 @@
 // composer (`AttachDrop`).
 
 import { Notice } from "@earendil-works/elanor-react";
+import { checkValue, type EpochMs, MyMarks, type SessionId, sessionOf, withTicks } from "@earendil-works/p4/v1";
+import { ConversationKey } from "@earendil-works/p4/v1/harness";
+import { AgentConversation } from "@earendil-works/p4/v1/sessions";
 import {
-	AgentConversation,
-	ConversationKey,
-	checkValue,
-	type EpochMs,
-	MyMarks,
-	type SessionId,
-	sessionOf,
-	withTicks,
-} from "@earendil-works/p4/v1";
-import {
-	type OpenConversation,
-	OpenConversationProvider,
 	type RouteShape,
-	SessionLocation,
-	SubagentsBar,
-	SubagentTitle,
 	useAction,
 	useHeld,
 	useLive,
-	useMainConversation,
 	type ViewRoute,
 	type WorkspaceViewProps,
 } from "@earendil-works/p4/v1/web";
+import { SessionLocation, useMainConversation } from "@earendil-works/p4/v1/web/sessions";
+import { SubagentsBar, SubagentTitle } from "@earendil-works/p4/v1/web/subagents";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { AttachDrop, SessionComposer, type SessionComposerHandle, Transcript } from "./contract.web.ts";
+import {
+	AttachDrop,
+	type OpenConversation,
+	OpenConversationProvider,
+	SessionComposer,
+	type SessionComposerHandle,
+	Transcript,
+} from "./contract.web.ts";
 import { markRead } from "./mark-read.ts";
 import styles from "./session-view.module.css";
 

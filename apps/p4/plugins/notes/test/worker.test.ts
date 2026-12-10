@@ -14,17 +14,17 @@ import {
 	agentKind,
 	BACKGROUND_CONTEXT as context,
 	type EpochMs,
-	type ExpandedMention,
-	type MentionTypeName,
-	NotesKind,
 	type Party,
 	type Reference,
-	SessionDefaultsKind,
+	type Role,
 	sessionOf,
 	type ThingId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import type { ExpandedMention } from "@earendil-works/p4/v1/harness";
+import type { MentionTypeName } from "@earendil-works/p4/v1/mentions";
 import { makeThing, makeWorkspace, Things } from "@earendil-works/p4/v1/server";
+import { SessionDefaultsKind } from "@earendil-works/p4/v1/sessions";
 import {
 	owner as machineOwner,
 	ROOT_CONVERSATION,
@@ -34,10 +34,11 @@ import {
 	testHarness,
 	testServer,
 } from "@earendil-works/p4/v1/testing";
-import { Expansion, fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
+import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
+import { Expansion } from "@earendil-works/p4/v1/worker/mentions";
+import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { Place } from "../../../test/plugins/places/contract.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
-import type { Role } from "../../things/rungs.ts";
+import { NotesKind } from "../contract.ts";
 
 /** The notes plugin's folder: its worker facet is the session's. */
 const NOTES = fileURLToPath(new URL("../", import.meta.url));

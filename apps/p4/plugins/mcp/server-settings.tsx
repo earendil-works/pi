@@ -19,7 +19,6 @@ import {
 	RowList,
 	RowNote,
 	SheetFrame,
-	SignInForm,
 	type ThingSettingsProps,
 	useAction,
 	useMessages,
@@ -28,6 +27,7 @@ import {
 	useWatch,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
+import { SignInForm } from "@earendil-works/p4/v1/web/providers";
 import { useMemo, useState } from "react";
 import {
 	MCP_FLOW,

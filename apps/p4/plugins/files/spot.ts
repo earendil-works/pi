@@ -2,7 +2,8 @@
 // full path on it, the path's names one segment each (`[machine]` alone: the machine's root). No piece is the pane's
 // start (the session's location, else This device's home), never written into the address.
 
-import { checkValue, type MachineId } from "@earendil-works/p4/v1";
+import { checkValue } from "@earendil-works/p4/v1";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
 import type { RouteShape } from "@earendil-works/p4/v1/web";
 import { FilesMachine } from "./contract.ts";
 

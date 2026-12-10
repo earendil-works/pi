@@ -13,20 +13,19 @@ import {
 	MyMarks,
 	type P4Principal,
 	PI_WORKSPACE,
-	ReadAt,
 	type SessionId,
-	SessionWorkspace,
 	type Source,
 	sessionOf,
 	until,
 	Workspace,
 } from "@earendil-works/p4/v1";
+import { ReadAt, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, openPage, PHONE } from "@earendil-works/p4/v1/testing";
+import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
 import { TranscriptProbe } from "../../../test/plugins/transcript-probe/contract.ts";
 import { within } from "../../../test/until.ts";
 import { AgentStore } from "../../sessions/store.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
 import { gatedFrames, gateFrames, pageWorld, recordFrames, releaseFrames } from "../../things/test/page-world.ts";
 import { pathTo } from "../../things/test/test-app-page.ts";
 import { beforeLoad } from "./page-tools.ts";

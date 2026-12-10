@@ -18,8 +18,7 @@ import {
 	type SessionId,
 	type Watchable,
 } from "@earendil-works/p4/v1";
-import { callerKey, ServerRuntime } from "@earendil-works/p4/v1/server";
-import { Gives } from "../things/contract.server.ts";
+import { callerKey, Gives, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { type AgentThingId, type FollowedSettings, OwnAgent } from "./contract.ts";
 import { FactsPublisher } from "./facts.ts";
 import { nameSession } from "./first-message-name.ts";

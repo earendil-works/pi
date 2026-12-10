@@ -7,29 +7,21 @@
 // fold at the bottom, A's `archivedConversations` followed only while it is open, each with Restore. All of it is A's, read on the server: the list never wakes the session's worker.
 
 import { Collapsible, IconButton, Menu } from "@earendil-works/elanor-react";
-import {
-	type ConversationKey,
-	type ModelChoice,
-	NO_TIME,
-	type ProviderRows,
-	type SessionId,
-	withTicks,
-} from "@earendil-works/p4/v1";
+import { matchesWords, NO_TIME, type SessionId, withTicks } from "@earendil-works/p4/v1";
+import type { ConversationKey, ModelChoice } from "@earendil-works/p4/v1/harness";
+import type { ProviderRows } from "@earendil-works/p4/v1/providers";
 import {
 	ChevronRightIcon,
 	ErrorLine,
 	MoreHorizIcon,
-	matchesWords,
-	type RowStatus,
 	SearchField,
-	SessionMark,
-	TimeAgo,
 	useAction,
 	useMessages,
 	usePopup,
-	useSessionModels,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
+import { useSessionModels } from "@earendil-works/p4/v1/web/providers";
+import { type RowStatus, SessionMark, TimeAgo } from "@earendil-works/p4/v1/web/sessions";
 import { useState } from "react";
 import type { Agents, ConversationRow } from "./agents.ts";
 import { messages } from "./messages.ts";

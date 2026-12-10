@@ -9,8 +9,9 @@
 // before the file it names), the best `COMPLETE_MAX` answered. Never a walk: the person goes deeper by picking a
 // folder, one step each.
 
-import { awaitWithContext, BACKGROUND_CONTEXT, type Context, rankLabel, withCancel } from "@earendil-works/p4/v1";
-import type { MachineHost } from "@earendil-works/p4/v1/server";
+import { awaitWithContext, BACKGROUND_CONTEXT, type Context, withCancel } from "@earendil-works/p4/v1";
+import { rankLabel } from "@earendil-works/p4/v1/mentions";
+import type { MachineHost } from "@earendil-works/p4/v1/server/environments";
 import type { FilesCompleted } from "./contract.ts";
 import { dotted } from "./dotted.ts";
 import { must } from "./places.ts";

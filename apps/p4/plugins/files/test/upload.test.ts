@@ -11,29 +11,17 @@ import { request as httpRequest, type IncomingMessage } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import {
-	BACKGROUND_CONTEXT as context,
-	Files,
-	type MachineId,
-	type P4Principal,
-	ThisDevice,
-	until,
-	type WorkspaceId,
-} from "@earendil-works/p4/v1";
-import {
-	type ExecutionEnv,
-	FileError,
-	type MachineHost,
-	NodeExecutionEnv,
-	OneThing,
-	SignIns,
-} from "@earendil-works/p4/v1/server";
+import { BACKGROUND_CONTEXT as context, type P4Principal, until, type WorkspaceId } from "@earendil-works/p4/v1";
+import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
+import { type ExecutionEnv, FileError, NodeExecutionEnv, OneThing } from "@earendil-works/p4/v1/server";
+import type { MachineHost } from "@earendil-works/p4/v1/server/environments";
+import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
 import { person, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { NO_PARENT } from "../../../src/things/tables.ts";
+import { BY, refused } from "../../../test/things/kind-server.ts";
 import { eventually, within } from "../../../test/until.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
-import { NO_PARENT } from "../../things/tables.ts";
-import { BY, refused } from "../../things/test/kind-server.ts";
-import { FILES_UPLOAD_MAX, uploadPath } from "../contract.ts";
+import { FILES_UPLOAD_MAX, Files, uploadPath } from "../contract.ts";
 import { land } from "../upload.ts";
 
 let server: TestServer;

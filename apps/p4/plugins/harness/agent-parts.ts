@@ -21,6 +21,7 @@ import {
 	agentTool,
 	BACKGROUND_CONTEXT,
 	type Context,
+	type Provider,
 	reportError,
 	type SessionId,
 	type TableItem,
@@ -35,18 +36,17 @@ import {
 	type HarnessPart,
 	type HarnessTool,
 	type HeldThing,
-	type Holding,
 	type InterfaceHarness,
 	interfaceSlot,
 	type KindPart,
 	type KindToolsEntry,
 	type Models,
 	type PromptSection,
-	type Provider,
 	type Registry,
 	type SessionObjects,
 	type ThingHarness,
 } from "@earendil-works/p4/v1/worker";
+import type { Holding } from "./contract.worker.ts";
 import { GivenWaits } from "./given-waits.ts";
 import { installedTool } from "./installed-tool.ts";
 import { Installs, type Own } from "./installs.ts";
@@ -98,6 +98,12 @@ export type AgentPartsOptions = {
 	readonly readyMs: number;
 };
 
+/** The pair of a holding: the session's workspace and agent thing, as the holding holds them. */
+type Pair = Pick<Holding, "here" | "agent">;
+
+/** The session's objects made for one pair, with it. */
+type Made = { readonly objects: SessionObjects; readonly pair: Pair };
+
 /**
  * What one slot gives now, and what it was given from: its held things, its part and the objects (its identity), and
  * the kind's tools' declaration its extension was last built with.
@@ -106,6 +112,8 @@ type Given = {
 	readonly things: readonly HeldThing[];
 	readonly part: KindPart | undefined;
 	readonly objects: SessionObjects;
+	/** The holding's pair `objects` were made for: no effect starts before it is live. */
+	readonly pair: Pair;
 	entry: KindToolsEntry | undefined;
 	/** The part's tools, their names checked once for the give (those failing left out). */
 	partTools: readonly HarnessTool[];
@@ -209,7 +217,7 @@ export class AgentParts {
 	/** Each kind's tools as built for the objects last given (again for new objects or a new declaration). */
 	readonly #kindTools = new WeakMap<KindToolsEntry, BuiltTools>();
 	/** The session's objects for the holding's pair: one object per pair of references. */
-	#objects: SessionObjects | undefined;
+	#objects: Made | undefined;
 	/** What the parts are to be given (`undefined`: no holding), and what they were given last. */
 	#inputs: Inputs | undefined;
 	#applied: Inputs | undefined;
@@ -341,7 +349,7 @@ export class AgentParts {
 	 * while none is (before the first, once withdrawn): what work done as the agents outside a part runs with.
 	 */
 	get objects(): SessionObjects | undefined {
-		return this.#applied === undefined ? undefined : this.#objects;
+		return this.#applied === undefined ? undefined : this.#objects?.objects;
 	}
 
 	/**
@@ -416,7 +424,7 @@ export class AgentParts {
 		const before = this.#given;
 		const next = new Map<string, Given>();
 		const wanted = inputs === undefined ? new Map<string, Wanted>() : wantedOf(inputs);
-		const objects = inputs === undefined ? undefined : this.#objectsOf(inputs.holding);
+		const made = inputs === undefined ? undefined : this.#objectsOf(inputs.holding);
 		for (const kind of [...before.keys(), ...wanted.keys()]) {
 			const want = wanted.get(kind);
 			if (want === undefined || next.has(kind)) continue;
@@ -425,10 +433,10 @@ export class AgentParts {
 				old !== undefined &&
 				old.things === want.things &&
 				old.part === want.part &&
-				old.objects === objects &&
+				old.objects === made?.objects &&
 				stale.get(kind) !== old;
-			// `objects` is set whenever something is wanted (a holding is applied).
-			next.set(kind, same ? old : this.#give(kind, want, objects!, old));
+			// `made` is set whenever something is wanted (a holding is applied).
+			next.set(kind, same ? old : this.#give(kind, want, made!, old));
 		}
 		// Built once every slot was given: an interface's namespace takes its owner's part's description, so a kept give
 		// may get a new extension.
@@ -462,18 +470,18 @@ export class AgentParts {
 	}
 
 	/** The session's objects for `holding`'s pair: the same object while the pair is the same. */
-	#objectsOf({ here, agent }: Holding): SessionObjects {
-		const objects = this.#objects;
-		if (objects?.here === here && objects.agent === agent) return objects;
-		const made: SessionObjects = {
+	#objectsOf({ here, agent }: Holding): Made {
+		const last = this.#objects;
+		if (last !== undefined && last.pair.here === here && last.pair.agent === agent) return last;
+		const objects: SessionObjects = {
 			here,
-			agent,
 			// Closed or withdrawn, nothing is given (a caller that kept these objects gets no stale answer).
 			given: (Kind, thing, context) =>
 				this.#closed || this.#inputs === undefined
 					? Promise.resolve("not-given")
 					: this.#waits.wait(Kind.name, thing, this.#installedGive, context),
 		};
+		const made = { objects, pair: { here, agent } };
 		this.#objects = made;
 		return made;
 	}
@@ -494,11 +502,12 @@ export class AgentParts {
 	 * (kept when nothing it is built from changed). A new task waits for the part's effect, which starts once the
 	 * extension is installed. A part or `again` that throws gives that slot nothing of its part, reported.
 	 */
-	#give(kind: string, { part, things, name }: Wanted, objects: SessionObjects, old: Given | undefined): Given {
+	#give(kind: string, { part, things, name }: Wanted, { objects, pair }: Made, old: Given | undefined): Given {
 		const given: Given = {
 			things,
 			part,
 			objects,
+			pair,
 			entry: old?.entry,
 			partTools: NO_TOOLS,
 			result: NO_RESULT,
@@ -642,7 +651,7 @@ export class AgentParts {
 			const kind = given.extension?.name;
 			if (kind === undefined || this.#installs.installed("kind", kind) !== given.extension) continue;
 			// No effect starts with a pair that isn't live: it waits for the pair (`#settle`) or goes with the give.
-			if (pairState(given.objects) !== "live") continue;
+			if (pairState(given.pair) !== "live") continue;
 			this.#starting.delete(given);
 			// `#give` only marks a give whose part has an effect.
 			this.#run(kind, given, given.result.effect!);

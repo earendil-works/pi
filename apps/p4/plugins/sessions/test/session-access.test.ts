@@ -23,9 +23,9 @@ import {
 } from "@earendil-works/p4/v1";
 import { callerKey, SessionAccess } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
+import { BY } from "../../../test/things/kind-server.ts";
+import { TestArea } from "../../../test/things/kinds.ts";
 import { collected, within } from "../../../test/until.ts";
-import { BY } from "../../things/test/kind-server.ts";
-import { TestArea } from "../../things/test/kinds.ts";
 import { SessionDefaultsKind, SessionWorkspace } from "../contract.ts";
 import {
 	onWorkspace as holding,

@@ -7,8 +7,9 @@
 // `~/…` in home, else full; in a path's step `~/…` only after `~/`).
 // Page only (the base bundle's `/v1/web` types).
 
-import type { FolderPath, MentionScope, MentionWhere } from "@earendil-works/p4/v1";
-import type { OpenAt } from "@earendil-works/p4/v1/web";
+import type { FolderPath } from "@earendil-works/p4/v1";
+import type { MentionScope, MentionWhere } from "@earendil-works/p4/v1/mentions";
+import type { OpenAt } from "@earendil-works/p4/v1/web/mentions";
 import { FilePane, FilesPane } from "./contract.web.ts";
 import type { FileSubject } from "./file-mention.ts";
 

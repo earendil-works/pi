@@ -3,8 +3,10 @@
 // a checkout, `dist/main.js` (the command's bundle), or `dist/src/` (compiled one by one with the API, which
 // `/v1/testing` imports); `filesOf` finds p4's root from each.
 
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import type { AppApi } from "@earendil-works/chord/plugins";
+import { API } from "./app.ts";
 
 /** p4's files. */
 export type Files = {
@@ -103,6 +105,18 @@ export const COMMAND = FILES.command;
 
 /** Node's arguments that run the background server's supervisor. */
 export const SUPERVISOR = FILES.supervisor;
+
+/**
+ * p4's API as plugin builds take it: `API` with the files it publishes, the built-in plugins' contracts
+ * (`@earendil-works/p4/v1/<plugin>`, `/v1/<facet>/<plugin>`: `package.json` patterns onto each plugin's `contract.ts`
+ * and `contract.<facet>.ts`). A plugin importing one gets a copy of the running p4's file, resolved under `source`
+ * (the contracts ship as source in both layouts) and tracked, so an edit of a contract reloads every plugin that
+ * copied it. The API's own modules are never copied.
+ */
+export const PLUGIN_API: AppApi = {
+	...API,
+	files: { dir: realpathSync(FILES.root), modules: ["server", "worker", "web", "testing"], conditions: ["source"] },
+};
 
 /** p4's version: its `package.json`'s. */
 export function version(): string {

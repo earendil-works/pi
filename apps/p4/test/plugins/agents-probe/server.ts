@@ -4,8 +4,9 @@
 // id, without the things and sessions plugins. A test loads it in the sessions plugin's place (`leaveOut:
 // ["sessions"]`: one plugin serves `SessionAccess`).
 
-import { type AgentThingId, defineFacet, forbidden } from "@earendil-works/p4/v1";
+import { defineFacet, forbidden } from "@earendil-works/p4/v1";
 import { SessionAccess } from "@earendil-works/p4/v1/server";
+import type { AgentThingId } from "@earendil-works/p4/v1/sessions";
 import { ProbeAgents } from "../probe/contract.ts";
 
 export default defineFacet((host) => {

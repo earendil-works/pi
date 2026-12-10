@@ -11,7 +11,6 @@ import { describe, it, type TestContext } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	FileVaultKind,
 	obj,
 	type P4Principal,
 	PluginError,
@@ -26,18 +25,18 @@ import {
 	OneThing,
 	type ServerRuntime as Runtime,
 	SecretRecords,
-	Secrets,
 	ServerRuntime,
 	thingServer,
 	workspaceServer,
 } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
+import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { SecretRecordWrites } from "../../../src/things/secret-records.ts";
+import { Board, HOOKS, TestArea } from "../../../test/things/kinds.ts";
+import { type World, world } from "../../../test/things/world.ts";
 import { eventually, within } from "../../../test/until.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
-import { SecretRecordWrites } from "../../things/secret-records.ts";
-import { Board, HOOKS, TestArea } from "../../things/test/kinds.ts";
-import { type World, world } from "../../things/test/world.ts";
-import { MAX_SECRET_VALUE_BYTES } from "../contract.server.ts";
+import { MAX_SECRET_VALUE_BYTES, Secrets } from "../contract.server.ts";
+import { FileVaultKind } from "../contract.ts";
 import { EncryptedValueStore } from "../encrypted-value-store.ts";
 import { FileVaults, fileVaultKeyPath, provisionFileVaultKey } from "../file-vault.ts";
 import { messages } from "../messages.ts";

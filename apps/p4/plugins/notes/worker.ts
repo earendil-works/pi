@@ -22,17 +22,16 @@ import {
 } from "@earendil-works/p4/v1";
 import {
 	answered,
-	type Budget,
 	chord,
 	defineTool,
 	getThingWith,
 	MAKER_NOTE,
 	makeAsAgents,
 	type SessionObjects,
-	thingMention,
 	thingTools,
 	WORKSPACE_FROM,
 } from "@earendil-works/p4/v1/worker";
+import { type Budget, thingMention } from "@earendil-works/p4/v1/worker/mentions";
 import { NotebookId, NoteId, NotesKind, NotesOrder, NotesPage, NoteText } from "./contract.ts";
 
 export default defineFacet((_host, self) => {

@@ -15,21 +15,20 @@ import {
 	awaitWithContext,
 	BACKGROUND_CONTEXT,
 	type Context,
-	type ConversationKey,
 	checkValue,
 	type EpochMs,
-	type ExpandedMention,
 	type FacetHost,
 	type Host,
 	invalid,
 	isChordError,
 	type JsonValue,
 	type P4Principal,
-	type PlacedMention,
 	reportError,
 	withCancel,
 } from "@earendil-works/p4/v1";
-import { type OpenHarness, SessionHarness, type SessionObjects, WorkerRuntime } from "@earendil-works/p4/v1/worker";
+import type { ConversationKey, ExpandedMention, PlacedMention } from "@earendil-works/p4/v1/harness";
+import { type SessionObjects, WorkerRuntime } from "@earendil-works/p4/v1/worker";
+import { type OpenHarness, SessionHarness } from "@earendil-works/p4/v1/worker/harness";
 import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
 import {
 	type Budget,

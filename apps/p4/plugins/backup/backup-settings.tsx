@@ -11,11 +11,12 @@
 // go as words, no Use Radius or Clear.
 
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
-import { type FolderPath, type Location, type MachineId, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
+import { type FolderPath, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
+import type { Location } from "@earendil-works/p4/v1/harness";
 import {
 	ActionRow,
 	ErrorLine,
-	LocationPicker,
 	RowHeading,
 	RowList,
 	RowNote,
@@ -33,6 +34,7 @@ import {
 	useWorkspace,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
+import { LocationPicker } from "@earendil-works/p4/v1/web/sessions";
 import { useState } from "react";
 import styles from "./backup.module.css";
 import {

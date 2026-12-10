@@ -15,7 +15,6 @@ import {
 	BACKGROUND_CONTEXT as context,
 	type KindName,
 	type P4Principal,
-	SessionWorkspace,
 	sessionOf,
 	type ThingId,
 	until,
@@ -33,9 +32,10 @@ import {
 	ServerCommands,
 	Things,
 } from "@earendil-works/p4/v1/server";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { owner as machineOwner, person, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { kindE2E } from "../../../test/things/kind-e2e.ts";
 import { eventually, within } from "../../../test/until.ts";
-import { kindE2E } from "../../things/test/kind-e2e.ts";
 import { type AccountState, RadiusAccount, RadiusModelProvider } from "../contract.ts";
 import {
 	ORGANIZATION,

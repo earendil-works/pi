@@ -6,16 +6,9 @@
 // (`file-mention-web.tsx`: `@` lists files), the composer's `attach` part (`attach.tsx`: a file from the browser
 // uploaded to the session's uploads folder), and the plugin's texts.
 
-import { defineFacet, Translations } from "@earendil-works/p4/v1";
-import {
-	Components,
-	componentOf,
-	DescriptionIcon,
-	FolderIcon,
-	SessionParts,
-	sidePart,
-} from "@earendil-works/p4/v1/web";
-import { collectedByKey } from "../things/collect.ts";
+import { collectedByKey, defineFacet, Translations } from "@earendil-works/p4/v1";
+import { Components, componentOf, DescriptionIcon, FolderIcon } from "@earendil-works/p4/v1/web";
+import { SessionParts, sidePart } from "@earendil-works/p4/v1/web/transcript";
 import { attachPart } from "./attach.tsx";
 import {
 	FileLink,

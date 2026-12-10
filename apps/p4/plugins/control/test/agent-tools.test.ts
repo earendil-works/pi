@@ -11,7 +11,9 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, conversationKey, ThisDevice } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { ThisDevice } from "@earendil-works/p4/v1/environments";
+import { conversationKey } from "@earendil-works/p4/v1/harness";
 import { OneThing } from "@earendil-works/p4/v1/server";
 import {
 	TEST_MODEL_PROVIDER,
@@ -27,7 +29,7 @@ import {
 	fauxToolCall,
 	ROOT_CONVERSATION_ID,
 } from "@earendil-works/p4/v1/worker";
-import { ThingsStore } from "../../things/contract.server.ts";
+import { ThingsStore } from "../../../src/things/contract.server.ts";
 
 /** The control plugin's folder: its worker facet is the session's. */
 const CONTROL = fileURLToPath(new URL("../", import.meta.url));

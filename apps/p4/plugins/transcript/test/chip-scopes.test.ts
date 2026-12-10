@@ -4,19 +4,17 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { obj, type TableItem, WorkspaceId } from "@earendil-works/p4/v1";
+import { MachineV1 } from "@earendil-works/p4/v1/environments";
+import type { Location } from "@earendil-works/p4/v1/harness";
 import {
 	defineMentionType,
-	type Location,
-	MachineV1,
 	type MentionScope,
 	type MentionTypeName,
 	type MentionWhere,
-	obj,
-	type TableItem,
-	WorkspaceId,
-} from "@earendil-works/p4/v1";
+} from "@earendil-works/p4/v1/mentions";
 import { ids } from "@earendil-works/p4/v1/testing";
-import type { MentionTypeEntry, MentionTypePage } from "@earendil-works/p4/v1/web";
+import type { MentionTypeEntry, MentionTypePage } from "@earendil-works/p4/v1/web/mentions";
 import { chipScopes, sameScope } from "../chip-scopes.ts";
 import type { Message } from "../chips.tsx";
 

@@ -18,16 +18,23 @@
 // address kept.
 
 import { Skeleton } from "@earendil-works/elanor-react";
+import { type SessionId, type Workspace, withTicks } from "@earendil-works/p4/v1";
+import type { ConversationKey } from "@earendil-works/p4/v1/harness";
+import { AgentConversation } from "@earendil-works/p4/v1/sessions";
 import {
-	AgentConversation,
-	type ConversationKey,
-	type SessionId,
-	type Workspace,
-	withTicks,
-} from "@earendil-works/p4/v1";
+	NotAvailable,
+	type ThingHold,
+	useHeld,
+	useLive,
+	useRegistry,
+	useWorkspace,
+	type ViewRoute,
+} from "@earendil-works/p4/v1/web";
+import { type StoredGrid, useStoredGrid } from "@earendil-works/p4/v1/web/layout";
+import { useMainConversation } from "@earendil-works/p4/v1/web/sessions";
+import { SubagentsBar } from "@earendil-works/p4/v1/web/subagents";
 import {
 	AttachDrop,
-	NotAvailable,
 	type OpenConversation,
 	OpenConversationProvider,
 	type Quote,
@@ -35,18 +42,8 @@ import {
 	type SessionComposerHandle,
 	SessionParts,
 	SessionSideProvider,
-	type StoredGrid,
-	SubagentsBar,
-	type ThingHold,
 	Transcript,
-	useHeld,
-	useLive,
-	useMainConversation,
-	useRegistry,
-	useStoredGrid,
-	useWorkspace,
-	type ViewRoute,
-} from "@earendil-works/p4/v1/web";
+} from "@earendil-works/p4/v1/web/transcript";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { CodingRoute } from "./app-route.ts";
 import { type AreaGrid, areaGridKey, FRESH_AREA, parseAreaGrid } from "./area-grid.ts";

@@ -23,7 +23,7 @@ import {
 	type ExpandAt,
 	type MentionTypeWorker,
 	mentionExpander,
-} from "@earendil-works/p4/v1/worker";
+} from "@earendil-works/p4/v1/worker/mentions";
 import { ModelProviderModels, NOT_OFFERED, SessionModels } from "./contract.ts";
 import { ModelMention, type ModelSubject, ThinkingMention, type ThinkingSubject } from "./model-mention.ts";
 

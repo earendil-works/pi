@@ -10,22 +10,19 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
-	type MachineId,
-	MachineV1,
-	ModelProviderV1,
 	type P4Principal,
 	type Reference,
-	SessionWorkspace,
 	sessionOf,
-	ThisDevice,
 	until,
 } from "@earendil-works/p4/v1";
+import { type MachineId, MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
+import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
 import { OneThing } from "@earendil-works/p4/v1/server";
 import { ids, testModelProvider } from "@earendil-works/p4/v1/testing";
+import { KindHooks } from "../../../src/things/contract.server.ts";
+import { type Person, refusalKey, refused } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
-import { KindHooks } from "../../things/contract.server.ts";
-import { type Person, refusalKey, refused } from "../../things/test/kind-server.ts";
-import { AgentKind, RecentFolders } from "../contract.ts";
+import { AgentKind, RecentFolders, SessionWorkspace } from "../contract.ts";
 import { type SessionsServer, sessionsServer, WITH_MACHINES, WITH_MODELS } from "./sessions.ts";
 
 let s: SessionsServer;
@@ -94,7 +91,7 @@ describe("a person's recent folders", () => {
 		await refused(
 			make(ann, "/never-used", { model: { provider, model: ids.model("no-such-model"), thinking: "off" } }),
 			"forbidden",
-			"modelNotOffered",
+			"modelNotOfferedHere",
 		);
 		await make(ann, "/f");
 		await recent(ann, device, async (held, ctx) => {

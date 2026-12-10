@@ -6,27 +6,12 @@
 // session defaults' location (`usePlaceStart`), else This device at its home (`useHomeStart`), as the `file` mention
 // source searches each scope.
 
-import {
-	AgentKind,
-	type ConversationKey,
-	idOf,
-	type MachineId,
-	MachineV1,
-	type SessionId,
-	type ThingListRow,
-	ThisDevice,
-	type WorkspaceId,
-} from "@earendil-works/p4/v1";
-import {
-	useConversationLocation,
-	useHeld,
-	useLive,
-	useMainConversation,
-	useNearestDefaults,
-	useThings,
-	useWatch,
-	type WholeHold,
-} from "@earendil-works/p4/v1/web";
+import { idOf, type SessionId, type ThingListRow, type WorkspaceId } from "@earendil-works/p4/v1";
+import { type MachineId, MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
+import type { ConversationKey } from "@earendil-works/p4/v1/harness";
+import { AgentKind } from "@earendil-works/p4/v1/sessions";
+import { useHeld, useLive, useThings, useWatch, type WholeHold } from "@earendil-works/p4/v1/web";
+import { useConversationLocation, useMainConversation, useNearestDefaults } from "@earendil-works/p4/v1/web/sessions";
 
 /**
  * Where Files starts: not known yet, a machine and a folder on it (`undefined`: its home folder), or nowhere (no

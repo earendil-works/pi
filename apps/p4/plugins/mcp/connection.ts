@@ -49,12 +49,12 @@ import {
 	McpOAuthAuthorizationRequiredError,
 	type OAuthChallenge,
 	parseWwwAuthenticate,
-	Secrets,
 	ServerRuntime,
 	STATELESS_PROTOCOL_VERSION,
 	StdioTransport,
 	StreamableHttpTransport,
 } from "@earendil-works/p4/v1/server";
+import { Secrets } from "@earendil-works/p4/v1/server/secrets";
 import { type McpSignInSource, McpSignInSources } from "./contract.server.ts";
 import { McpServerId, McpStatus, McpTool, McpToolCall, sameTransport, statusProblem } from "./contract.ts";
 import { PI_CLIENT, SecretOAuthStore } from "./credential.ts";

@@ -17,13 +17,16 @@ import {
 	BACKGROUND_CONTEXT as context,
 	contribute,
 	defineFacet,
-	type MachineId,
-	MachineV1,
 	plugin,
-	ThisDevice,
 	until,
 	withCancel,
 } from "@earendil-works/p4/v1";
+import { makeThing, OneThing, Things } from "@earendil-works/p4/v1/server";
+import { ids } from "@earendil-works/p4/v1/testing";
+import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { BY } from "../../../test/things/kind-server.ts";
+import { type World, world } from "../../../test/things/world.ts";
+import { collected, eventually, within } from "../../../test/until.ts";
 import {
 	MachineConnections,
 	type MachineConnector,
@@ -31,17 +34,10 @@ import {
 	MachineHosts,
 	machineGone,
 	machineHome,
-	makeThing,
-	OneThing,
 	reachMachine,
 	reconnectMachine,
-	Things,
-} from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
-import { collected, eventually, within } from "../../../test/until.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
-import { BY } from "../../things/test/kind-server.ts";
-import { type World, world } from "../../things/test/world.ts";
+} from "../contract.server.ts";
+import { type MachineId, MachineV1, ThisDevice } from "../contract.ts";
 import environmentsServer from "../server.ts";
 import { BOX_HOME, BoxConnects, connectedBoxes, TestBox } from "./test-machine.ts";
 

@@ -21,15 +21,7 @@
 // The pins are published at each change (`pinsChanged`): with the settings they make where each conversation works
 // (`locationsOf`, the harness's `locations`).
 
-import {
-	BACKGROUND_CONTEXT,
-	type Context,
-	type ConversationKey,
-	conversationId,
-	conversationKey,
-	type Location,
-	type ModelChoice,
-} from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, type Context } from "@earendil-works/p4/v1";
 import {
 	type AgentChange,
 	AgentDoc,
@@ -39,14 +31,14 @@ import {
 	type EntryId,
 	type Extension,
 	type Harness,
-	type KnownSettings,
 	LiveDoc,
 	type Models,
 	ROOT_CONVERSATION_ID,
-	type SessionSettings,
 	type Tx,
 } from "@earendil-works/p4/v1/worker";
 import type { Registry, RegistrySnapshot } from "@earendil-works/pi-durable";
+import { type ConversationKey, conversationId, conversationKey, type Location, type ModelChoice } from "./contract.ts";
+import type { KnownSettings, SessionSettings } from "./contract.worker.ts";
 import { isReplyExtension, replyExtension } from "./reply.ts";
 import { allowedTools } from "./tool-allowlist.ts";
 import { Completion } from "./waits.ts";

@@ -19,13 +19,13 @@ import {
 	type ComposeContext,
 	type Context,
 	contribute,
-	conversationKey,
 	defineFacet,
 	forbidden,
 	type KindName,
 	type RegistryTable,
 	type ThingId,
 } from "@earendil-works/p4/v1";
+import { conversationKey } from "@earendil-works/p4/v1/harness";
 import {
 	Connection,
 	type ConversationId,
@@ -39,10 +39,9 @@ import {
 	type PromptSection,
 	piEnvDaemons,
 	RemoteExecutionEnv,
-	SessionHarness,
-	shownText,
 	thingHarness,
 } from "@earendil-works/p4/v1/worker";
+import { SessionHarness, shownText } from "@earendil-works/p4/v1/worker/harness";
 import { MachineV1, ThisDevice } from "./contract.ts";
 import {
 	type MachineEnvironment,

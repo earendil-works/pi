@@ -8,13 +8,13 @@
 // root and their changes reach the page only then.
 
 import { Button, Stack } from "@earendil-works/elanor-react";
-import { type KindName, Pi, SessionWorkspace, type WorkspaceId } from "@earendil-works/p4/v1";
+import { type KindName, matchesWords, Pi, type WorkspaceId } from "@earendil-works/p4/v1";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	CheckIcon,
 	ChoiceList,
 	ChoiceRow,
 	KeyboardArrowDownIcon,
-	matchesWords,
 	PickerShell,
 	SearchField,
 	useKindIcon,

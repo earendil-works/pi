@@ -7,20 +7,12 @@
 // identity. Ported from p3's transcript plugin (its composer on Elanor's Composer).
 
 import { Chip, Composer, type ComposerValue } from "@earendil-works/elanor-react";
-import {
-	arr,
-	lit,
-	type MentionPart,
-	type MentionWhere,
-	obj,
-	PartyMention,
-	type SendPart,
-	type SentMention,
-	type Static,
-	str,
-	union,
-} from "@earendil-works/p4/v1";
-import { DescriptionIcon, MentionChip, UploadFileIcon, useMessages } from "@earendil-works/p4/v1/web";
+import { arr, lit, obj, type Static, str, union } from "@earendil-works/p4/v1";
+import type { SentMention } from "@earendil-works/p4/v1/harness";
+import { type MentionPart, type MentionWhere, PartyMention } from "@earendil-works/p4/v1/mentions";
+import type { SendPart } from "@earendil-works/p4/v1/sessions";
+import { DescriptionIcon, UploadFileIcon, useMessages } from "@earendil-works/p4/v1/web";
+import { MentionChip } from "@earendil-works/p4/v1/web/mentions";
 import { createContext, type ReactNode, use, useSyncExternalStore } from "react";
 import styles from "./composer.module.css";
 import type { Quote } from "./contract.web.ts";

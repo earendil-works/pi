@@ -11,17 +11,14 @@
 import { Tooltip } from "@earendil-works/elanor-react";
 import {
 	BACKGROUND_CONTEXT,
-	SessionHere as Here,
 	type PersonId,
-	type PresentPerson,
 	reportError,
 	type SessionId,
-	SessionPresence,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { SessionHere as Here, type PresentPerson, SessionPresence } from "@earendil-works/p4/v1/sessions";
 import {
 	GroupIcon,
-	PersonInitial,
 	Share,
 	SheetFrame,
 	useHeld,
@@ -31,6 +28,7 @@ import {
 	useSheet,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
+import { PersonInitial } from "@earendil-works/p4/v1/web/chrome";
 import { useEffect, useMemo } from "react";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";

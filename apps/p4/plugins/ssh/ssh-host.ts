@@ -7,7 +7,8 @@
 // server user's configuration, agent and key files) is an owner's, and a saved secret never goes to a new destination.
 
 import type { FacetHost, P4Principal } from "@earendil-works/p4/v1";
-import { machineGone, machineStatus, reconnectMachine, thingServer } from "@earendil-works/p4/v1/server";
+import { thingServer } from "@earendil-works/p4/v1/server";
+import { machineGone, machineStatus, reconnectMachine } from "@earendil-works/p4/v1/server/environments";
 import { SshAccess } from "./access.ts";
 import { type SignInView, SshHost } from "./contract.ts";
 import { fingerprintOf } from "./fingerprint.ts";

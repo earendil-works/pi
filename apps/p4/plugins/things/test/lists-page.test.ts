@@ -11,16 +11,10 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import {
-	type KindName,
-	NotesKind,
-	type Party,
-	partyKey,
-	QUERY_MAX,
-	SIGN_IN_STORAGE,
-	type WorkspaceId,
-} from "@earendil-works/p4/v1";
+import { type KindName, type Party, QUERY_MAX, SIGN_IN_STORAGE, type WorkspaceId } from "@earendil-works/p4/v1";
+import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { BROWSER_SKIP, Browser, ids, type OpenedPage } from "@earendil-works/p4/v1/testing";
+import { partyKey } from "../../../src/things/contract.ts";
 import { Place } from "../../../test/plugins/places/contract.ts";
 import { eventually } from "../../../test/until.ts";
 import {

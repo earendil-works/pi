@@ -11,6 +11,7 @@
 // scrolls in a box of its own. Then the open invite links (`LinkRows`), only when there are some.
 
 import type { PersonId, Rung, ShareRow, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
+import { matchesWords, RUNGS } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	AddIcon,
@@ -34,26 +35,23 @@ import {
 	useViewHost,
 	useWatch,
 	useWorkspace,
+	useWorkspaceIf,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { type ComponentType, createElement, useMemo, useState } from "react";
 import { AddPeople } from "./add-people.tsx";
 import { ErrorLine } from "./error-line.tsx";
-import { matchesWords } from "./fold.ts";
 import { useFromText } from "./from-label.tsx";
 import { LinkRows } from "./link-rows.tsx";
 import { MakeGroup } from "./make-group.tsx";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { partyIcon, usePartyLabel, usePartyMark } from "./party-label.ts";
 import { PrivateSwitch } from "./private-switch.tsx";
-
-import { RUNGS } from "./rungs.ts";
 import { labelsOf, type RoleChoice, roleText, targetOf, write } from "./share.ts";
 import { hereFirst, inheritedChoice, isHere, shareOrder } from "./share-order.ts";
 import styles from "./share-rows.module.css";
 import { type ShareTicks, usePluginRoles, useShareTicks } from "./share-ticks.ts";
 import { WhyLine } from "./share-why.tsx";
-import { useWorkspaceIf } from "./thing-page.ts";
 
 /**
  * Thing `thing`'s Share at `workspace`, or the workspace's own without `thing`, as rows (see the file's head): a Share

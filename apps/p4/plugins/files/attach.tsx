@@ -7,14 +7,15 @@
 
 import {
 	BACKGROUND_CONTEXT,
-	type ConversationKey,
 	type FacetSelf,
-	type MachineId,
 	type Reference,
 	type SessionId,
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
-import { type Attach, type AttacherProps, composerPart, useErrorText, useMessages } from "@earendil-works/p4/v1/web";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
+import type { ConversationKey } from "@earendil-works/p4/v1/harness";
+import { useErrorText, useMessages } from "@earendil-works/p4/v1/web";
+import { type Attach, type AttacherProps, composerPart } from "@earendil-works/p4/v1/web/transcript";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import type { Files } from "./contract.ts";
 import { FileMention } from "./file-mention.ts";

@@ -12,24 +12,23 @@
 import {
 	arr,
 	type Context,
-	ConversationKey,
 	type Ctx,
+	collect,
 	EpochMs,
-	ExpandedMention,
 	type FacetSelf,
 	type JsonValue,
-	type Location,
 	method,
 	obj,
 	type P4Principal,
-	PlacedMention,
 	type TableItem,
 } from "@earendil-works/p4/v1";
+import { ConversationKey, ExpandedMention, type Location, PlacedMention } from "@earendil-works/p4/v1/harness";
 import type { ExecutionEnv, SessionObjects } from "@earendil-works/p4/v1/worker";
 import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
-import { collect } from "../things/collect.ts";
 import { MENTIONS_MAX, type MentionType } from "./contract.ts";
 import { mentionsPlugin } from "./plugin.ts";
+
+export { type ThingMentionWorker, thingMention } from "./things-type.ts";
 
 /**
  * Where a mention is expanded: the session's objects (its workspace, its agent thing), the conversation sent to,

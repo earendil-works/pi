@@ -6,9 +6,9 @@
 // life lives here, in the facet (a reload of the plugin starts it over): the models of the held conversations, the
 // measured heights of the 8 conversations shown last, the rows' estimator.
 
-import { defineFacet, SessionWorkspace, Translations } from "@earendil-works/p4/v1";
-import { Components, componentOf, ForumIcon, pluginTitle, toolCard, workspaceView } from "@earendil-works/p4/v1/web";
-import { collectedByKey } from "../things/collect.ts";
+import { collectedByKey, defineFacet, Translations } from "@earendil-works/p4/v1";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import { Components, componentOf, ForumIcon, pluginTitle, workspaceView } from "@earendil-works/p4/v1/web";
 import { AttachDropZone } from "./attach-drop.tsx";
 import { CODEMODE_TOOL } from "./cards.ts";
 import { codemodeWords } from "./codemode-card.ts";
@@ -29,6 +29,7 @@ import {
 	ToolCards,
 	Transcript,
 	type TranscriptProps,
+	toolCard,
 } from "./contract.web.ts";
 import { ConversationModels } from "./conversation-model.ts";
 import { RowEstimator } from "./list/estimate.ts";

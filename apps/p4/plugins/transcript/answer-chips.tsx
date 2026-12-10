@@ -5,7 +5,7 @@
 // transcript's place: a click opens what they name.
 
 import { InlineCode } from "@earendil-works/elanor-react";
-import type { MentionWhere } from "@earendil-works/p4/v1";
+import type { MentionWhere } from "@earendil-works/p4/v1/mentions";
 import { createContext, Fragment, type ReactNode, use, useCallback, useSyncExternalStore } from "react";
 import { codeMention, type Known, type KnownLabels, runsOf } from "./answer-mentions.ts";
 import type { KnownMentions } from "./known-mentions.ts";

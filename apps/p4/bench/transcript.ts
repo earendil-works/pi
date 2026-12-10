@@ -18,7 +18,8 @@
 
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, SessionWorkspace, type Source, sessionOf } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type Source, sessionOf } from "@earendil-works/p4/v1";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { type Browser, DESKTOP, ids, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
 import type { ConversationView, EntryRecord } from "@earendil-works/p4/v1/worker";
 import { viewMapper } from "../plugins/sessions/image-references.ts";

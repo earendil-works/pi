@@ -7,10 +7,10 @@ import {
 	type EpochMs,
 	isChordError,
 	type MyMarks,
-	ReadAt,
 	type Reference,
 	type SessionId,
 } from "@earendil-works/p4/v1";
+import { ReadAt } from "@earendil-works/p4/v1/sessions";
 import { messageOf } from "@earendil-works/p4/v1/web";
 
 /** Sets the reader's read mark on `session` to `answeredAt` through `marks`; a refusal for being lower is done. */

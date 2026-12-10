@@ -13,17 +13,10 @@ import { createContextKey, withContextValue } from "@earendil-works/chord/contex
 import {
 	bool,
 	type Context,
-	type ConversationKey,
 	BACKGROUND_CONTEXT as context,
 	contribute,
-	conversationKey,
 	defineFacet,
-	type ExpandedMention,
-	INPUT_ENTRY,
 	isChordError,
-	MachineV1,
-	type MentionTypeName,
-	ModelProviderV1,
 	obj,
 	type P4Principal,
 	type PluginFacet,
@@ -35,10 +28,12 @@ import {
 	type Writable,
 	withCancel,
 } from "@earendil-works/p4/v1";
+import { MachineV1 } from "@earendil-works/p4/v1/environments";
+import type { MentionTypeName } from "@earendil-works/p4/v1/mentions";
+import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
 import {
 	AgentDoc,
-	againWhen,
 	type Conversation,
 	type ConversationId,
 	chord,
@@ -53,21 +48,13 @@ import {
 	fauxText,
 	fauxToolCall,
 	type HarnessPart,
-	HarnessPlugins,
-	HarnessSettings,
 	type HeldThing,
-	HeldThings,
 	hold,
 	hook,
 	interfaceSlot,
-	type KnownSettings,
 	LiveDoc,
-	type OpenHarness,
 	ROOT_CONVERSATION_ID,
-	type RunSettings,
-	SessionHarness,
 	type SessionObjects,
-	SessionSettings,
 	type SubmissionId,
 	ToolTask,
 	type Tx,
@@ -78,6 +65,18 @@ import {
 } from "@earendil-works/p4/v1/worker";
 import { collected, eventually, within } from "../../../test/until.ts";
 import runnerWorker from "../../runner/worker.ts";
+import { againWhen } from "../again-when.ts";
+import { type ConversationKey, conversationKey, type ExpandedMention, INPUT_ENTRY } from "../contract.ts";
+import {
+	HarnessPlugins,
+	HarnessSettings,
+	HeldThings,
+	type KnownSettings,
+	type OpenHarness,
+	type RunSettings,
+	SessionHarness,
+	SessionSettings,
+} from "../contract.worker.ts";
 import { AppliedHolding, LOADING_MS } from "../pair.ts";
 import { READY_MS } from "../runtime.ts";
 import { ConversationSettings } from "../settings.ts";
@@ -2395,7 +2394,7 @@ describe("the session's objects (the pair)", () => {
 		const harness = await world.harness(context);
 		const installed = async () => (await extensions(harness)).map(({ name }) => name);
 		await eventually(installed, (names) => names.includes(Leased.name) && names.includes(Board.name));
-		assert.deepEqual([seen[0]!.here, seen[0]!.agent], [world.pair!.here, world.pair!.agent]);
+		assert.equal(seen[0]!.here, world.pair!.here);
 		const before = calls;
 		// The session's own agents' row unset: neither their workspace nor their agent thing admits them any more.
 		const things = world.sessions!.n.things;

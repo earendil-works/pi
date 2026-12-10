@@ -13,24 +13,24 @@
 import type { WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	type AppChoice,
+	Apps,
+	appNamed,
 	homePath,
 	navigate,
 	type OnPiece,
+	type PageShown,
 	type Route,
 	redirect,
+	Settings,
 	type Target,
 	targetPath,
+	useHostedRoute,
 	useRegistry,
 	useRoute,
 } from "@earendil-works/p4/v1/web";
 import { useCallback, useMemo, useRef } from "react";
-import { appNamed } from "./app-order.ts";
-import { Apps } from "./apps.ts";
-import { Settings } from "./contract.web.ts";
-import { useHostedRoute } from "./hosted-route.ts";
 import { HostedShown } from "./hosted-view.tsx";
 import { NotAvailable, NoView } from "./not-available.tsx";
-import type { PageShown } from "./page-view.ts";
 
 /** What `usePageView()` decided (see the file's head). */
 export function PageViewPart({ page }: { readonly page: PageShown }) {

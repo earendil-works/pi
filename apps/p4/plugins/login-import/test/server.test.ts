@@ -9,19 +9,14 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import {
-	BUILT_IN_MODEL_PROVIDERS,
-	BUILT_IN_PROVIDERS,
-	BACKGROUND_CONTEXT as context,
-	flowOf,
-	type P4Principal,
-} from "@earendil-works/p4/v1";
-import { CredentialSignIns } from "@earendil-works/p4/v1/server";
+import { BACKGROUND_CONTEXT as context, type P4Principal } from "@earendil-works/p4/v1";
+import { BUILT_IN_MODEL_PROVIDERS, BUILT_IN_PROVIDERS, flowOf } from "@earendil-works/p4/v1/providers";
+import { CredentialSignIns } from "@earendil-works/p4/v1/server/providers";
 import { ids } from "@earendil-works/p4/v1/testing";
+import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { BY, refused } from "../../../test/things/kind-server.ts";
+import { type World, world } from "../../../test/things/world.ts";
 import providersServer from "../../providers/server.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
-import { BY, refused } from "../../things/test/kind-server.ts";
-import { type World, world } from "../../things/test/world.ts";
 import { LoginImport } from "../contract.ts";
 import loginImportServer from "../server.ts";
 import { standIn } from "./environment.ts";

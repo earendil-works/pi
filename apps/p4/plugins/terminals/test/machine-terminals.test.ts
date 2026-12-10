@@ -15,9 +15,9 @@ import {
 } from "@earendil-works/p4/v1";
 import { Connection, openTerminal, piEnvDaemons } from "@earendil-works/p4/v1/server";
 import { ids, person } from "@earendil-works/p4/v1/testing";
+import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { BY, type Person, refused } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
-import { BY, type Person, refused } from "../../things/test/kind-server.ts";
 import { type MachineTerminalRow, MachineTerminals } from "../contract.ts";
 import { as, done, keptOf, scopeOf, type World, world } from "./server-world.ts";
 

@@ -17,10 +17,11 @@ import {
 	type ThingId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { Secrets, thingServer, withSecret } from "@earendil-works/p4/v1/server";
+import { thingServer } from "@earendil-works/p4/v1/server";
+import { Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
 import { ids } from "@earendil-works/p4/v1/testing";
+import { refused } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
-import { refused } from "../../things/test/kind-server.ts";
 import { ModelProviderStore } from "../contract.server.ts";
 import { BUILT_IN_MODEL_PROVIDERS, flowOf, ModelProviderV1, type ProviderId } from "../contract.ts";
 import { providersPlugin } from "../plugin.ts";

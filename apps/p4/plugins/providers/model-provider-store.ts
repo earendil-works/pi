@@ -36,15 +36,8 @@ import {
 	type Tx,
 	union,
 } from "@earendil-works/p4/v1";
-import {
-	createModels,
-	MAX_SECRET_VALUE_BYTES,
-	ModelsError,
-	SecretRecords,
-	Secrets,
-	ServerRuntime,
-	withSecret,
-} from "@earendil-works/p4/v1/server";
+import { createModels, ModelsError, SecretRecords, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { MAX_SECRET_VALUE_BYTES, Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
 import { DeviceId, ModelProviderStore, ModelProviderTypes, type ProviderChange } from "./contract.server.ts";
 import { ModelId, ProviderId, ProviderTypeId, type RequestAuth, SignInMethod } from "./contract.ts";
 import { messages } from "./messages.ts";

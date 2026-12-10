@@ -6,7 +6,8 @@
 
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { SessionWorkspace, type Source, sessionOf } from "@earendil-works/p4/v1";
+import { type Source, sessionOf } from "@earendil-works/p4/v1";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { DESKTOP, ids, PHONE, TEST_MODEL_PROVIDER, type Viewport } from "@earendil-works/p4/v1/testing";
 import { CardKind } from "../../../test/plugins/mention-kind/contract.ts";
 import { type PageWorld, pageWorld } from "../../things/test/page-world.ts";

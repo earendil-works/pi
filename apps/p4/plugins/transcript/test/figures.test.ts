@@ -8,15 +8,14 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
-	type AgentThingId,
 	BACKGROUND_CONTEXT as context,
 	type P4Principal,
 	type SessionId,
-	SessionWorkspace,
 	type Source,
 	sessionOf,
+	until,
 } from "@earendil-works/p4/v1";
-import { SessionAccess } from "@earendil-works/p4/v1/server";
+import { type AgentThingId, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	BROWSER_SKIP,
 	DESKTOP,
@@ -28,6 +27,7 @@ import {
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
 import { TranscriptProbe } from "../../../test/plugins/transcript-probe/contract.ts";
+import { SessionOf } from "../../sessions/session-access.ts";
 import { AgentStore } from "../../sessions/store.ts";
 import { type PageWorld, pageWorld } from "../../things/test/page-world.ts";
 import { beforeLoad, frames } from "./page-tools.ts";
@@ -92,7 +92,7 @@ async function figuresWorld(look: (typeof LOOKS)[number]) {
 		),
 	);
 	const agent: AgentThingId = await world.page.server.host.root(
-		async (ctx) => (await ctx.get(SessionAccess, { session, callerKey: world.callerKey })).answer.value!.agentThing,
+		async (ctx) => until((await ctx.get(SessionOf, { session })).agentThing, (id) => id !== "", ctx),
 		context,
 	);
 	const provider = await testModelProvider(

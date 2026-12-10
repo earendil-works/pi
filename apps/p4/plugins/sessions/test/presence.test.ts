@@ -18,16 +18,14 @@ import {
 	type PersonId,
 	type Presence,
 	type Reference,
-	SessionHere,
 	type SessionId,
-	SessionPresence,
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
+import { BY } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
-import { BY } from "../../things/test/kind-server.ts";
-import { FIRST_HERE } from "../contract.ts";
+import { FIRST_HERE, SessionHere, SessionPresence } from "../contract.ts";
 import { bySession } from "../presence.ts";
 import { type SessionsServer, sessionsServer, WITH_MACHINES, WITH_MODELS } from "./sessions.ts";
 

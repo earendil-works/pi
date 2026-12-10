@@ -2,9 +2,9 @@
 // reload or removal, and contributes the host's link base to the base's LinkBase. A browser tab has no host.
 
 import { contribute, defineFacet } from "@earendil-works/p4/v1";
+import { MyPreferences, readPreferenceValue } from "@earendil-works/p4/v1/preferences";
 import { LinkBase } from "@earendil-works/p4/v1/web";
-import { Theme } from "../chrome/preferences.ts";
-import { MyPreferences, readPreferenceValue } from "../preferences/contract.ts";
+import { Theme } from "@earendil-works/p4/v1/web/chrome";
 import { hostBridgePlugin } from "./plugin.ts";
 import { removeSafeAreas } from "./safe-areas.ts";
 import { SignedInBridge } from "./signed-in.ts";

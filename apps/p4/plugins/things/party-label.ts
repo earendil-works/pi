@@ -4,9 +4,10 @@
 // (`PersonInitial`, as who is here shows people), a group's or an agent's icon (`partyIcon`).
 
 import type { Party } from "@earendil-works/p4/v1";
-import { GroupIcon, PersonIcon, PersonInitial, SmartToyIcon, useMessages } from "@earendil-works/p4/v1/web";
+import { thingsMessages as messages } from "@earendil-works/p4/v1";
+import { GroupIcon, PersonIcon, SmartToyIcon, useMessages } from "@earendil-works/p4/v1/web";
+import { PersonInitial } from "@earendil-works/p4/v1/web/chrome";
 import { type ComponentType, createElement, useMemo } from "react";
-import { messages } from "./messages.ts";
 
 /** The page's label of a party a row names with `label` (see the file's head). */
 export function usePartyLabel(): (party: Party, label: string) => string {

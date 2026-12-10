@@ -7,7 +7,6 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import {
-	type AgentThingId,
 	BACKGROUND_CONTEXT as context,
 	isChordError,
 	type P4Principal,
@@ -19,11 +18,11 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
+import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { Probe } from "../../../test/plugins/probe/contract.ts";
 import { type Topology, topology } from "../../../test/topology.ts";
 import { within } from "../../../test/until.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
-import { SessionWorkspace } from "../contract.ts";
+import { type AgentThingId, SessionWorkspace } from "../contract.ts";
 import { AgentStore } from "../store.ts";
 
 /** Who makes what a case sets up. */

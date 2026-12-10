@@ -6,26 +6,22 @@ import {
 	allow,
 	constant,
 	defineFacet,
-	INPUT_ENTRY,
-	type InputAuthor,
-	inputDraft,
 	type JsonObject,
-	senderText,
+	type Provider,
 	ToolResultEntry,
 	UserEntry,
 	until,
 } from "@earendil-works/p4/v1";
+import { INPUT_ENTRY, type InputAuthor, inputDraft, senderText } from "@earendil-works/p4/v1/harness";
 import {
 	fauxAssistantMessage,
 	fauxProvider,
 	LiveDoc,
-	type OpenHarness,
-	type Provider,
 	ROOT_CONVERSATION_ID,
-	SessionHarness,
 	type Tx,
 	thingHarness,
 } from "@earendil-works/p4/v1/worker";
+import { type OpenHarness, SessionHarness } from "@earendil-works/p4/v1/worker/harness";
 import { ProbeNote, ProbeProvider, TranscriptProbe } from "./contract.ts";
 
 /** The main conversation. */

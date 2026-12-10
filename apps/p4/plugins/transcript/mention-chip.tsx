@@ -9,25 +9,17 @@
 // said text's `@<label>`.
 
 import { Chip, Tooltip, type TooltipHandle } from "@earendil-works/elanor-react";
-import {
-	checkValue,
-	type JsonValue,
-	type MentionTypeName,
-	type MentionWhere,
-	type TableItem,
-} from "@earendil-works/p4/v1";
+import { checkValue, type JsonValue, type TableItem } from "@earendil-works/p4/v1";
+import type { MentionTypeName, MentionWhere } from "@earendil-works/p4/v1/mentions";
+import { useMessages, useMessageText, useRegistry, useViewHost } from "@earendil-works/p4/v1/web";
 import {
 	type ChipProps,
 	type MentionOutcome,
 	type MentionTypeEntry,
 	MentionTypes,
-	useMessages,
-	useMessageText,
-	useRegistry,
-	useSessionSide,
-	useViewHost,
-} from "@earendil-works/p4/v1/web";
+} from "@earendil-works/p4/v1/web/mentions";
 import { cloneElement, createContext, type ReactElement, type ReactNode, use, useMemo, useState } from "react";
+import { useSessionSide } from "./contract.web.ts";
 import styles from "./mention-chip.module.css";
 import { messages } from "./messages.ts";
 

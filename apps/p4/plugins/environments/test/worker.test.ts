@@ -26,11 +26,9 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	MachineV1,
 	type P4Principal,
 	type PluginFacet,
 	type ThingId,
-	ThisDevice,
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
@@ -41,23 +39,22 @@ import {
 	type ExecutionEnv,
 	type HarnessLocation,
 	type HarnessPart,
+	InterfaceHarnessParts,
 	type InterfaceHeld,
 	LocalExecutionEnv,
-	MachineEnvs,
-	MachineProcesses,
-	type MachineProcessOptions,
 	NodeExecutionEnv,
-	type OpenHarness,
 	type PromptSection,
 	piEnvDaemons,
 	RemoteExecutionEnv,
-	SessionHarness,
 	type SessionObjects,
+	ThingHarnessParts,
 } from "@earendil-works/p4/v1/worker";
+import { type OpenHarness, SessionHarness } from "@earendil-works/p4/v1/worker/harness";
+import thingsWorker from "../../../src/things/worker.ts";
+import { BY, type KindServer, kindServer, workerObjects } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
-import { BY, type KindServer, kindServer, workerObjects } from "../../things/test/kind-server.ts";
-import { InterfaceHarnessParts, ThingHarnessParts } from "../../things/thing-harness.ts";
-import thingsWorker from "../../things/worker.ts";
+import { MachineV1, ThisDevice } from "../contract.ts";
+import { MachineEnvs, MachineProcesses, type MachineProcessOptions } from "../contract.worker.ts";
 import environmentsServer from "../server.ts";
 import { talked } from "./program.ts";
 import { BOX_ENVS, BOXES, type BoxEnv, boxEnvs, TestBox } from "./test-machine.ts";

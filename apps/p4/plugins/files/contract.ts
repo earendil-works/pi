@@ -15,7 +15,6 @@ import {
 	FolderPath,
 	int,
 	lit,
-	type MachineId,
 	method,
 	obj,
 	oneOf,
@@ -26,7 +25,11 @@ import {
 	union,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
 import { filesPlugin } from "./plugin.ts";
+
+// The plugin's message catalog, for translations (`translations-de`).
+export { messages } from "./messages.ts";
 
 /** A full path on a machine (POSIX: starting with `/`), a file's or a folder's, checked at the wire. */
 export const FilePath = str({ min: 1, max: 4096, pattern: "^/" });

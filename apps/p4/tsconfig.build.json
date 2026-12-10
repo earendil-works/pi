@@ -11,5 +11,5 @@
 		"sourceMap": false,
 		"inlineSources": false
 	},
-	"include": ["src/api/v1/*.ts"]
+	"include": ["src/api/v1/*.ts", "plugins/*/contract.ts", "plugins/*/contract.*.ts"]
 }

@@ -19,20 +19,20 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
-	BackupKind,
 	BACKGROUND_CONTEXT as context,
 	type P4Principal,
 	type SessionId,
-	SessionWorkspace,
 	sessionOf,
 	type WithTicks,
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { makeWorkspace, NodeExecutionEnv, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { ids, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { BackupProbe } from "../../../test/plugins/backup-probe/contract.ts";
 import { eventually } from "../../../test/until.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
+import { BackupKind } from "../contract.ts";
 import { BackupDevice } from "../device.ts";
 import { RadiusSyncRemote } from "../radius-remote.ts";
 import { restorePi } from "../restore.ts";

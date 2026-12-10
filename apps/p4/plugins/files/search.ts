@@ -8,8 +8,9 @@
 // either bound says so (`partial`); the caller's cancellation stops it. No cache: each query lists again; this is the
 // fallback where the machine's daemon has no search (`file-index.ts`).
 
-import { awaitWithContext, BACKGROUND_CONTEXT, type Context, rankLabel, withCancel } from "@earendil-works/p4/v1";
-import type { MachineHost } from "@earendil-works/p4/v1/server";
+import { awaitWithContext, BACKGROUND_CONTEXT, type Context, withCancel } from "@earendil-works/p4/v1";
+import { rankLabel } from "@earendil-works/p4/v1/mentions";
+import type { MachineHost } from "@earendil-works/p4/v1/server/environments";
 import type { FilesFound } from "./contract.ts";
 import { dotted } from "./dotted.ts";
 import { joined, must } from "./places.ts";

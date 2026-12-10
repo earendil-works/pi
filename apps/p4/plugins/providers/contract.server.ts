@@ -51,6 +51,8 @@ import {
 } from "./contract.ts";
 import { providersPlugin } from "./plugin.ts";
 
+export { listOffers } from "./list-offers.ts";
+
 /**
  * A model provider as its many holders read it: its thing, its pi-ai provider, how it signed in, whether its last
  * refresh worked, and the ids of its account's models (`null`: all of its provider's). Never the credential.

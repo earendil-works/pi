@@ -3,7 +3,8 @@
 // more authoritative place comes first, among the rows and among a row's places: an environment variable before pi's
 // `auth.json`. The credentials stay beside the rows, by row, for `hold`.
 
-import type { JsonValue, ProviderTypeId } from "@earendil-works/p4/v1";
+import type { JsonValue } from "@earendil-works/p4/v1";
+import type { ProviderTypeId } from "@earendil-works/p4/v1/providers";
 import type { FoundRow, FoundSource, LoginMethod } from "./contract.ts";
 
 /**

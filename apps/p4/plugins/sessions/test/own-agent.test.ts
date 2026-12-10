@@ -10,18 +10,18 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
-	MachineV1,
-	ModelProviderV1,
 	type P4Principal,
 	type Reference,
 	type RefState,
 	type SessionId,
 	until,
 } from "@earendil-works/p4/v1";
+import { MachineV1 } from "@earendil-works/p4/v1/environments";
+import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
 import { Things } from "@earendil-works/p4/v1/server";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
+import { RowFacts } from "../../../src/things/row-facts.ts";
 import { collected, within } from "../../../test/until.ts";
-import { RowFacts } from "../../things/row-facts.ts";
 import { OwnAgent, type Report } from "../contract.ts";
 import { asWorker, type SessionsServer, sessionsServer } from "./sessions.ts";
 

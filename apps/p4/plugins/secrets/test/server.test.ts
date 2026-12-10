@@ -15,13 +15,14 @@ import {
 	type PluginFacet,
 	until,
 } from "@earendil-works/p4/v1";
-import { OneThing, type ServerRuntime as Runtime, Secrets, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { OneThing, type ServerRuntime as Runtime, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
+import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { refused } from "../../../test/things/kind-server.ts";
+import { Board } from "../../../test/things/kinds.ts";
+import { type World, world } from "../../../test/things/world.ts";
 import { eventually, within } from "../../../test/until.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
-import { refused } from "../../things/test/kind-server.ts";
-import { Board } from "../../things/test/kinds.ts";
-import { type World, world } from "../../things/test/world.ts";
+import { Secrets } from "../contract.server.ts";
 import { FileVaultKind } from "../contract.ts";
 import { EncryptedValueStore } from "../encrypted-value-store.ts";
 import { FileVaults, fileVaultKeyPath } from "../file-vault.ts";

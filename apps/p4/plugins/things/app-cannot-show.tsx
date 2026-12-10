@@ -10,7 +10,6 @@ import { Button, EmptyState, Text } from "@earendil-works/elanor-react";
 import type { PathRow, ViewId } from "@earendil-works/p4/v1";
 import {
 	Apps,
-	AppTiles,
 	redirect,
 	type Target,
 	targetPath,
@@ -22,10 +21,11 @@ import {
 	usePathRows,
 	useRegistry,
 	useViewOrder,
+	type ViewPick,
 } from "@earendil-works/p4/v1/web";
+import { AppTiles } from "@earendil-works/p4/v1/web/chrome";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
-import type { ViewPick } from "./use-view-order.ts";
 
 /** "<App> can't show <place>." for `target`, app `app` drawing the page, with the ways on (see the file's head). */
 export function AppCannotShowView({ target, app }: { readonly target: Target; readonly app: ViewId }) {

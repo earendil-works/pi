@@ -7,10 +7,10 @@
 // anyone else, and nothing once the Pi is in use: a restore replaces the Pi whole.
 
 import { Button, Card, Heading, Stack, Text } from "@earendil-works/elanor-react";
-import { type Location, PI_WORKSPACE, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
+import { PI_WORKSPACE, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
+import type { Location } from "@earendil-works/p4/v1/harness";
 import {
 	ErrorLine,
-	LocationPicker,
 	PageConnection,
 	useAction,
 	useHeld,
@@ -22,6 +22,7 @@ import {
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
+import { LocationPicker } from "@earendil-works/p4/v1/web/sessions";
 import { useEffect, useState } from "react";
 import { BackupKind, type PiBackup, type TargetChoice } from "./contract.ts";
 import { messages } from "./messages.ts";

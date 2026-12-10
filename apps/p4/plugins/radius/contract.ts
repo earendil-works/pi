@@ -15,23 +15,25 @@ import {
 	editor,
 	type IdOf,
 	lit,
-	MachineV1,
 	MessageSchema,
-	ModelProviderV1,
 	method,
 	nul,
 	obj,
 	oneOf,
 	opt,
-	type ProviderTypeId,
 	Server,
 	type Static,
 	str,
 	union,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { MachineV1 } from "@earendil-works/p4/v1/environments";
+import { ModelProviderV1, type ProviderTypeId } from "@earendil-works/p4/v1/providers";
 import { messages } from "./messages.ts";
 import { radiusPlugin } from "./plugin.ts";
+
+// The plugin's message catalog, for translations (`translations-de`).
+export { messages } from "./messages.ts";
 
 /**
  * What went wrong signing in, refreshing, or with a request to Radius or a connection through it: in plain words with

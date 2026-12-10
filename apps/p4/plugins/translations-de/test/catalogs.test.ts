@@ -15,35 +15,35 @@ import {
 	Server,
 	type Translation,
 	Translations,
+	thingsMessages as things,
 	translationsFacet,
 } from "@earendil-works/p4/v1";
-import { messages as backup } from "../../backup/messages.ts";
-import { messages as chrome } from "../../chrome/messages.ts";
-import { messages as coding } from "../../coding/messages.ts";
-import { messages as control } from "../../control/messages.ts";
-import { messages as environments } from "../../environments/messages.ts";
-import { messages as files } from "../../files/messages.ts";
-import { messages as harness } from "../../harness/messages.ts";
-import { messages as home } from "../../home/messages.ts";
-import { messages as layout } from "../../layout/messages.ts";
-import { messages as loginImport } from "../../login-import/messages.ts";
-import { messages as mcp } from "../../mcp/messages.ts";
-import { messages as mentions } from "../../mentions/messages.ts";
-import { messages as notes } from "../../notes/messages.ts";
-import { messages as preferences } from "../../preferences/messages.ts";
-import { messages as prompt } from "../../prompt/messages.ts";
-import { messages as providers } from "../../providers/messages.ts";
-import { messages as radius } from "../../radius/messages.ts";
-import { messages as secrets } from "../../secrets/messages.ts";
-import { messages as sessions } from "../../sessions/messages.ts";
-import { messages as signIn } from "../../sign-in/messages.ts";
-import { messages as ssh } from "../../ssh/messages.ts";
-import { messages as subagents } from "../../subagents/messages.ts";
-import { messages as terminals } from "../../terminals/messages.ts";
-import { messages as things } from "../../things/messages.ts";
-import { page as thingsPage } from "../../things/page-messages.ts";
-import { messages as tools } from "../../tools/messages.ts";
-import { messages as transcript } from "../../transcript/messages.ts";
+import { messages as backup } from "@earendil-works/p4/v1/backup";
+import { messages as coding } from "@earendil-works/p4/v1/coding";
+import { messages as control } from "@earendil-works/p4/v1/control";
+import { messages as environments } from "@earendil-works/p4/v1/environments";
+import { messages as files } from "@earendil-works/p4/v1/files";
+import { messages as harness } from "@earendil-works/p4/v1/harness";
+import { messages as home } from "@earendil-works/p4/v1/home";
+import { messages as loginImport } from "@earendil-works/p4/v1/login-import";
+import { messages as mcp } from "@earendil-works/p4/v1/mcp";
+import { messages as mentions } from "@earendil-works/p4/v1/mentions";
+import { messages as notes } from "@earendil-works/p4/v1/notes";
+import { messages as preferences } from "@earendil-works/p4/v1/preferences";
+import { messages as prompt } from "@earendil-works/p4/v1/prompt";
+import { messages as providers } from "@earendil-works/p4/v1/providers";
+import { messages as radius } from "@earendil-works/p4/v1/radius";
+import { messages as secrets } from "@earendil-works/p4/v1/secrets";
+import { messages as sessions } from "@earendil-works/p4/v1/sessions";
+import { messages as signIn } from "@earendil-works/p4/v1/sign-in";
+import { messages as ssh } from "@earendil-works/p4/v1/ssh";
+import { messages as subagents } from "@earendil-works/p4/v1/subagents";
+import { messages as terminals } from "@earendil-works/p4/v1/terminals";
+import { messages as thingsPage } from "@earendil-works/p4/v1/things";
+import { messages as tools } from "@earendil-works/p4/v1/tools";
+import { messages as transcript } from "@earendil-works/p4/v1/transcript";
+import { messages as chrome } from "@earendil-works/p4/v1/web/chrome";
+import { messages as layout } from "@earendil-works/p4/v1/web/layout";
 import { catalogs } from "../catalogs.ts";
 import german from "../web.ts";
 

@@ -10,7 +10,8 @@
 // reads by position, user images keep their index). An emptied block says what it held, never its text (`Emptied`: a
 // text's characters, or an image), so the page's context estimate counts what the model was sent.
 
-import { inputMentions, invalid, type JsonValue, mapShared } from "@earendil-works/p4/v1";
+import { invalid, type JsonValue, mapShared } from "@earendil-works/p4/v1";
+import { inputMentions } from "@earendil-works/p4/v1/harness";
 import type { ConversationView, EntryRecord } from "@earendil-works/p4/v1/worker";
 import type { ImageRef, ImageReference } from "./contract.ts";
 import { imageSize } from "./image-size.ts";

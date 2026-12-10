@@ -17,7 +17,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, ids, type OpenedPage, PHONE } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../contract.server.ts";
+import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { at, BY, paging, pathTo, personOf } from "./test-app-page.ts";
 
 const NOT_AVAILABLE = `document.querySelector("[data-things-not-available]") !== null`;

@@ -12,7 +12,8 @@
 // edit between them. A send not yet answered lives only in this page's memory: a page closed or loaded before it was
 // answered loses it, as p2 does.
 
-import { type ConversationKey, checkValue, type PersonId, type SessionId } from "@earendil-works/p4/v1";
+import { checkValue, type PersonId, type SessionId } from "@earendil-works/p4/v1";
+import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { usePageState } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";
 import { Message } from "./chips.tsx";

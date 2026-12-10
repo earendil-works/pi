@@ -16,22 +16,16 @@ import {
 	type WorkspaceId,
 	withCancel,
 } from "@earendil-works/p4/v1";
-import {
-	MAX_SECRET_VALUE_BYTES,
-	OneThing,
-	openNodeSqliteDatabase,
-	SecretRecords,
-	Secrets,
-	withSecret,
-} from "@earendil-works/p4/v1/server";
+import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
+import { OneThing, openNodeSqliteDatabase, SecretRecords } from "@earendil-works/p4/v1/server";
+import { MAX_SECRET_VALUE_BYTES, Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { fauxProvider } from "@earendil-works/p4/v1/worker";
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
+import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { SecretRecordWrites } from "../../../src/things/secret-records.ts";
 import { eventually } from "../../../test/until.ts";
-import { FileVaultKind } from "../../secrets/contract.ts";
 import { FileVaults, fileVaultKeyPath } from "../../secrets/file-vault.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
-import { SecretRecordWrites } from "../../things/secret-records.ts";
 import { ModelProviderStore } from "../contract.server.ts";
 import { flowOf, ModelProviderInput, ModelProviderV1, type ProviderId } from "../contract.ts";
 import { serveBuiltInKind } from "../model-provider.ts";

@@ -33,7 +33,11 @@ import {
 	type KindName,
 	kindOfAgent,
 	Locate,
+	type LocateAnswer,
 	lit,
+	thingsMessages as messages,
+	NO_KIND,
+	NOT_ASKED,
 	obj,
 	oneOf,
 	opt,
@@ -46,36 +50,35 @@ import {
 	type Static,
 	str,
 	ThingId,
+	ThingKindsView,
 	type ThingListRow,
 	ThingsList,
 	union,
 	type Watchable,
+	Workspace,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import {
 	type Agent,
+	answered,
 	CODEMODE_TOOL_NAME,
+	type CodeModeTool,
 	chord,
 	defineExtension,
-	HarnessPlugins,
+	defineTool,
+	kindWord,
 	namespacesOf,
-	SessionHarness,
+	noPlace,
 	section,
-	shownText,
+	unlessNotGiven,
+	WORKSPACE_FROM,
 	WorkerRuntime,
 } from "@earendil-works/p4/v1/worker";
-import { kindWord, noPlace, WORKSPACE_FROM } from "./agent-make.ts";
-import { NO_KIND, sessionWorkspace } from "./contract.ts";
-import { answered, type CodeModeTool, defineTool } from "./contract.worker.ts";
-import { unlessNotGiven } from "./get-thing.ts";
-import { ThingKindsView } from "./kinds-view.ts";
-import { type LocateAnswer, NOT_ASKED } from "./locate.ts";
-import { messages } from "./messages.ts";
+import { HarnessPlugins, SessionHarness, shownText } from "@earendil-works/p4/v1/worker/harness";
 import { openTool } from "./open-tool.ts";
 import { thingsPlugin } from "./plugin.ts";
 import { removeTool } from "./remove-tool.ts";
 import { renameTool } from "./rename-tool.ts";
-import { Workspace } from "./workspace.ts";
 
 /** The extension's namespace: the `Workspace` contract's agent form. */
 export const WORKSPACE_TOOLS = agentKind(Workspace.name);
@@ -187,7 +190,7 @@ export function serveAgentTools(host: FacetHost<P4Principal>): void {
 	contribute(host, thingsPlugin.id("agent"), (self) => {
 		const runtime = self.registry(WorkerRuntime);
 		const harness = self.registry(SessionHarness);
-		const session = sessionWorkspace(runtime.value.session);
+		const session = runtime.value.session;
 		const where = self.open(
 			async (context) => runtime.value.host.hold(Locate, { ...NOT_ASKED, workspace: session }, context),
 			(located) => located.release(),

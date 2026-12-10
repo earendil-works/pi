@@ -17,19 +17,13 @@ import { join } from "node:path";
 import { StatementSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import {
-	AgentKind,
-	type AgentThingId,
 	bool,
-	type ConversationKey,
 	BACKGROUND_CONTEXT as context,
 	createHost,
 	defineFacet,
 	type Host,
 	int,
 	json,
-	MachineV1,
-	ModelChoice,
-	ModelProviderV1,
 	method,
 	nul,
 	obj,
@@ -37,18 +31,28 @@ import {
 	type P4Principal,
 	type PluginFacet,
 	Server,
-	SessionDefaultsKind,
 	type SessionId,
 	sqliteBackend,
 	str,
 	union,
 	ViewId,
 } from "@earendil-works/p4/v1";
+import { MachineV1 } from "@earendil-works/p4/v1/environments";
+import { type ConversationKey, ModelChoice } from "@earendil-works/p4/v1/harness";
+import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
 import { callerKey, openNodeSqliteDatabase, ServerRuntime, WorkerRunners } from "@earendil-works/p4/v1/server";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
+import { THINGS } from "../../../test/things/world.ts";
 import { eventually } from "../../../test/until.ts";
-import { THINGS } from "../../things/test/world.ts";
-import { type ConversationInfo, type Report, type RunState, RunState as RunStateSchema } from "../contract.ts";
+import {
+	AgentKind,
+	type AgentThingId,
+	type ConversationInfo,
+	type Report,
+	type RunState,
+	RunState as RunStateSchema,
+	SessionDefaultsKind,
+} from "../contract.ts";
 import { DefaultsStore } from "../defaults.ts";
 import { sessionsPlugin } from "../plugin.ts";
 import sessionsFacet from "../server.ts";

@@ -6,17 +6,17 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	isChordError,
-	NotesKind,
 	type P4Principal,
 	until,
 	Workspace,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
+import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { makeWorkspace, OneThing, Things } from "@earendil-works/p4/v1/server";
 import { ids, owner, person } from "@earendil-works/p4/v1/testing";
 import notesServer from "../../../../plugins/notes/server.ts";
-import { type World, world } from "../../../../plugins/things/test/world.ts";
+import { type World, world } from "../../../../test/things/world.ts";
 import { within } from "../../../../test/until.ts";
 import { Hub, HubApp, MotdKind, Team } from "../contract.ts";
 import { fileNotebook } from "../filing.ts";

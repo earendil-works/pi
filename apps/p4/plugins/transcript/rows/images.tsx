@@ -7,8 +7,8 @@
 // Elanor's ImageViewer, not built yet (ERNDL-1237).
 
 import { ImageGrid } from "@earendil-works/elanor-react";
-import type { ImageReference } from "@earendil-works/p4/v1";
 import { BACKGROUND_CONTEXT, reportError, withAbortSignal } from "@earendil-works/p4/v1";
+import type { ImageReference } from "@earendil-works/p4/v1/sessions";
 import { useMessages } from "@earendil-works/p4/v1/web";
 import { useEffect, useState } from "react";
 import { messages } from "../messages.ts";

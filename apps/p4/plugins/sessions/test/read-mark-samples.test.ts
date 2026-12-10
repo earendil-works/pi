@@ -19,13 +19,13 @@ import {
 	isChordError,
 	MyMarks,
 	type P4Principal,
-	ReadAt,
 	type Reference,
 	type SessionId,
 } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { BY } from "../../things/test/kind-server.ts";
-import { TestArea } from "../../things/test/kinds.ts";
+import { BY } from "../../../test/things/kind-server.ts";
+import { TestArea } from "../../../test/things/kinds.ts";
+import { ReadAt } from "../contract.ts";
 import { type SessionsServer, sessionsServer } from "./sessions.ts";
 
 const DOCS = new URL("../../../docs/", import.meta.url);

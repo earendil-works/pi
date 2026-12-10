@@ -7,12 +7,9 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import {
-	BACKGROUND_CONTEXT as context,
-	type ModelChoice,
-	SessionDefaultsKind,
-	type WorkspaceId,
-} from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type WorkspaceId } from "@earendil-works/p4/v1";
+import type { ModelChoice } from "@earendil-works/p4/v1/harness";
+import { SessionDefaultsKind } from "@earendil-works/p4/v1/sessions";
 import { BROWSER_SKIP, DESKTOP, owner, PHONE, testModelProvider } from "@earendil-works/p4/v1/testing";
 import { Place } from "../../../test/plugins/places/contract.ts";
 import { eventually } from "../../../test/until.ts";

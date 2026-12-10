@@ -8,12 +8,12 @@ import {
 	BACKGROUND_CONTEXT as context,
 	isChordError,
 	type P4Principal,
-	PeopleSignIns,
 	type PersonId,
 	until,
 } from "@earendil-works/p4/v1";
 import { owner, person } from "@earendil-works/p4/v1/testing";
 import { SignIns } from "../contract.server.ts";
+import { PeopleSignIns } from "../contract.ts";
 import { signInWorld } from "./support.ts";
 
 describe("every person's sign-ins, for the owners", () => {

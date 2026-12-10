@@ -11,15 +11,17 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
+	type Party,
 	type PersonId,
-	partyKey,
 	type Reference,
+	type Source,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { INVITE_PATH } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { INVITE_PATH, ThingsStore } from "../../things/contract.server.ts";
-import type { Party, Source } from "../../things/contract.ts";
-import { TestArea } from "../../things/test/kinds.ts";
+import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { partyKey } from "../../../src/things/contract.ts";
+import { TestArea } from "../../../test/things/kinds.ts";
 import { SignIns } from "../contract.server.ts";
 import { request, SIGN_IN, type SignInWorld, signInWorld } from "./support.ts";
 

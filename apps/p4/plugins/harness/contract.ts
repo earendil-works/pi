@@ -10,22 +10,24 @@ import {
 	FolderPath,
 	int,
 	lit,
-	type MachineId,
-	type MentionTypeName,
-	type ModelId,
 	obj,
 	oneOf,
 	opt,
 	PersonId,
-	type ProviderId,
 	SessionId,
 	type Static,
 	str,
 	union,
 	unknown,
 } from "@earendil-works/p4/v1";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
+import type { MentionTypeName } from "@earendil-works/p4/v1/mentions";
+import type { ModelId, ProviderId } from "@earendil-works/p4/v1/providers";
 import type { ConversationId, InputEntry, UserInput } from "@earendil-works/pi-durable";
 import { harnessPlugin } from "./plugin.ts";
+
+// The plugin's message catalog, for translations (`translations-de`).
+export { messages } from "./messages.ts";
 
 /** Durable's `ConversationId` as decimal text: a conversation's one spelling outside Durable (as on main). */
 export const ConversationKey = str<ConversationKey>({ max: 20, pattern: "^[1-9][0-9]*$" });

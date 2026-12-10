@@ -17,14 +17,14 @@ import {
 	defineFacet,
 	type GroupId,
 	type KindName,
-	ModelProviderV1,
-	NotesKind,
 	type PersonId,
 	type ThingId,
 	type ThingOrWorkspaceId,
 	type ViewId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
 import {
 	AddThing,
 	FromLabel,

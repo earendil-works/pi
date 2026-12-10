@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { PartyMention } from "@earendil-works/p4/v1";
+import { PartyMention } from "@earendil-works/p4/v1/mentions";
 import type { Message, MessageChip } from "../chips.tsx";
 import { type Naming, namedAtSpace, namedBy, noneSeen, seenWith, withChipAt } from "../named-mention.ts";
 

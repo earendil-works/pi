@@ -12,8 +12,8 @@ import {
 	type P4Principal,
 	translationsFacet,
 } from "@earendil-works/p4/v1";
-import { PageHolds, pageHold } from "../page-holds.ts";
-import { servePageRegistries } from "../page-registries.ts";
+import { PageHolds, pageHold } from "@earendil-works/p4/v1/web";
+import { servePageRegistries } from "../../../src/things/page-registries.ts";
 
 /** Components standing in for holds (never rendered here). */
 const First = () => null;

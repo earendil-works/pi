@@ -5,16 +5,11 @@
 // the tree is hidden. It reads what it draws itself (no `Hold`: the tests don't close the drawer). Test code: `data-`
 // hooks.
 
-import { type ChildRow, defineFacet, type ManagedRow, SessionWorkspace, type WorkspaceId } from "@earendil-works/p4/v1";
-import {
-	CodingRailSections,
-	type RailModel,
-	type RailRow,
-	RailRowView,
-	useManagedThings,
-	useWatch,
-	useWorkspace,
-} from "@earendil-works/p4/v1/web";
+import { type ChildRow, defineFacet, type ManagedRow, type WorkspaceId } from "@earendil-works/p4/v1";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import { useManagedThings, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
+import { CodingRailSections, type RailRow, RailRowView } from "@earendil-works/p4/v1/web/coding";
+import type { RailModel } from "../../../plugins/coding/rail-model.ts";
 
 export default defineFacet((_host, self) => {
 	self.contribute(CodingRailSections, [{ id: "p4-test-deep-pins.pinned", order: 30, Section: DeepPins }]);

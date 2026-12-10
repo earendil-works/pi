@@ -13,7 +13,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type FolderPath, withAbortSignal } from "@earendil-works/p4/v1";
-import { type ExecutionEnv, FileError, type MachineHost, NodeExecutionEnv } from "@earendil-works/p4/v1/server";
+import { type ExecutionEnv, FileError, NodeExecutionEnv } from "@earendil-works/p4/v1/server";
+import type { MachineHost } from "@earendil-works/p4/v1/server/environments";
 import { SEARCH_BOUNDS, SEARCH_MAX, searchFiles } from "../search.ts";
 
 let dir: string;

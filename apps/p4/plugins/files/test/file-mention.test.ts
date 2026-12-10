@@ -9,22 +9,13 @@ import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, it } from "node:test";
-import {
-	BACKGROUND_CONTEXT as context,
-	INPUT_ENTRY,
-	inputMentions,
-	MachineV1,
-	type MentionTypeName,
-	ThisDevice,
-} from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
+import { INPUT_ENTRY, inputMentions } from "@earendil-works/p4/v1/harness";
+import type { MentionTypeName } from "@earendil-works/p4/v1/mentions";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
-import {
-	type EntryRecord,
-	Expansion,
-	fauxAssistantMessage,
-	type HeldThing,
-	interfaceSlot,
-} from "@earendil-works/p4/v1/worker";
+import { type EntryRecord, fauxAssistantMessage, type HeldThing, interfaceSlot } from "@earendil-works/p4/v1/worker";
+import { Expansion } from "@earendil-works/p4/v1/worker/mentions";
 import environmentsWorker from "../../environments/worker.ts";
 import {
 	FAUX,

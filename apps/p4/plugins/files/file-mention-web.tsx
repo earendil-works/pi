@@ -19,30 +19,26 @@
 // its machine's `Files`): a path is a file mention once the machine says it names a file or a folder (`filePathRead`);
 // until then, and outside a session, it shows as written.
 
-import {
-	type ConversationKey,
-	type FacetSelf,
-	type MachineId,
-	type MentionScope,
-	type MentionWhere,
-	type Reference,
-	type SessionId,
-	Workspace,
-} from "@earendil-works/p4/v1";
+import { type FacetSelf, type Reference, type SessionId, Workspace } from "@earendil-works/p4/v1";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
+import type { ConversationKey } from "@earendil-works/p4/v1/harness";
+import type { MentionScope, MentionWhere } from "@earendil-works/p4/v1/mentions";
 import {
 	DescriptionIcon,
-	mentionType,
-	type PathReaderProps,
-	type SourceProps,
 	useHeld,
 	useHeldOutcome,
 	useLive,
-	useMentionSearch,
 	useMessages,
 	useNames,
 	useRefState,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
+import {
+	mentionType,
+	type PathReaderProps,
+	type SourceProps,
+	useMentionSearch,
+} from "@earendil-works/p4/v1/web/mentions";
 import { useEffect, useMemo } from "react";
 import { Files } from "./contract.ts";
 import { FileMention, type FileSubject } from "./file-mention.ts";

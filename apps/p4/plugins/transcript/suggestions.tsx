@@ -29,18 +29,16 @@ import {
 	type ComposerSuggestionsChangeReason,
 	type ComposerSuggestionTrigger,
 } from "@earendil-works/elanor-react";
-import type { JsonValue, MentionScope, MentionTypeName, MentionWhere, TableItem } from "@earendil-works/p4/v1";
+import type { JsonValue, TableItem } from "@earendil-works/p4/v1";
+import type { MentionScope, MentionTypeName, MentionWhere } from "@earendil-works/p4/v1/mentions";
 import {
-	byRank,
 	ChevronRightIcon,
-	type Found,
-	type MentionTypeEntry,
-	MentionTypes,
 	useMessages,
 	useMessageText,
 	useNarrowViewport,
 	useRegistry,
 } from "@earendil-works/p4/v1/web";
+import { byRank, type Found, type MentionTypeEntry, MentionTypes } from "@earendil-works/p4/v1/web/mentions";
 import {
 	type ComponentType,
 	memo,

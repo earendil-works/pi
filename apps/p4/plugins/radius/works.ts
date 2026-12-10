@@ -2,7 +2,8 @@
 // machine. What `RadiusTargets` admits by, and what the server's channels follow for each agent's ticket.
 
 import type { Caller } from "@earendil-works/p4/v1";
-import { type givesTo, machineAvailable } from "@earendil-works/p4/v1/server";
+import type { givesTo } from "@earendil-works/p4/v1/server";
+import { machineAvailable } from "@earendil-works/p4/v1/server/environments";
 import { RadiusMachine } from "./contract.ts";
 
 /** Whether `answers` (a caller's, by thing) make `machine` a Radius machine `caller` may work on. */

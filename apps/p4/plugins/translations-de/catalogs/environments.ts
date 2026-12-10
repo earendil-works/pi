@@ -1,7 +1,7 @@
 // German catalog for pi.environments.
 
 import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
-import type { messages } from "../../environments/messages.ts";
+import type { messages } from "@earendil-works/p4/v1/environments";
 
 export const catalog = {
 	namespace: "pi.environments",

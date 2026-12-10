@@ -11,23 +11,29 @@ import {
 	type Context,
 	type Ctx,
 	forbidden,
-	inputAuthor,
+	Locate,
 	lit,
+	thingsMessages as messages,
+	NOT_ASKED,
 	obj,
 	type P4Principal,
 	type PersonId,
 	str,
 	ThingId,
+	ThingPlace,
+	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { chord, LiveDoc, type ToolExecutionApi } from "@earendil-works/p4/v1/worker";
-import { answered, defineTool } from "./contract.worker.ts";
-import { unlessNotGiven } from "./get-thing.ts";
-import { Locate, NOT_ASKED } from "./locate.ts";
-import { messages } from "./messages.ts";
+import { inputAuthor } from "@earendil-works/p4/v1/harness";
+import {
+	answered,
+	chord,
+	defineTool,
+	LiveDoc,
+	type ToolExecutionApi,
+	unlessNotGiven,
+} from "@earendil-works/p4/v1/worker";
 import { OPEN_TOOL, type OpenDetails } from "./open-shown.ts";
-import { ThingPlace } from "./thing-place.ts";
-import { Workspace } from "./workspace.ts";
 
 /** What `open` answers: shown, to whom (the asker's name as their message carried it). */
 const Opened = obj({ opened: lit(true), for: str() });

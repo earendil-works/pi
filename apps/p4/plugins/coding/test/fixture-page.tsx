@@ -8,17 +8,10 @@
 // (the act's name and its first argument). Test code: plain elements around the components.
 
 import { defineFacet } from "@earendil-works/p4/v1";
-import {
-	CodingRailRows,
-	CodingRailSections,
-	PageRoot,
-	RailView,
-	SessionMark,
-	useComponent,
-	useRegistry,
-	useRoute,
-} from "@earendil-works/p4/v1/web";
+import { PageRoot, useComponent, useRegistry, useRoute } from "@earendil-works/p4/v1/web";
+import { SessionMark } from "@earendil-works/p4/v1/web/sessions";
 import { useMemo } from "react";
+import { CodingRailRows, CodingRailSections, RailView } from "../contract.web.ts";
 import { type RailFixture, railFixtures } from "../fixtures/rail.ts";
 import { railModelOf } from "../rail-model.ts";
 import { SessionMarks } from "../session-rows.tsx";

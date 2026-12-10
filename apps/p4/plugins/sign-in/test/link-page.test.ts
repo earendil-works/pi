@@ -9,10 +9,10 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, SIGN_IN_STORAGE, type WorkspaceId } from "@earendil-works/p4/v1";
-import { ServerCommands } from "@earendil-works/p4/v1/server";
+import { INVITE_PATH, ServerCommands } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, Browser, DESKTOP, ids, PHONE, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { Place } from "../../../test/plugins/places/contract.ts";
-import { INVITE_PATH, ThingsStore } from "../../things/contract.server.ts";
 import { SignIns } from "../contract.server.ts";
 import { signInOf } from "../contract.ts";
 

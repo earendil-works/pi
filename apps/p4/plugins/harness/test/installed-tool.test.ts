@@ -14,9 +14,9 @@ import {
 	fauxAssistantMessage,
 	fauxText,
 	fauxToolCall,
-	HarnessPlugins,
 	ROOT_CONVERSATION_ID,
 } from "@earendil-works/p4/v1/worker";
+import { HarnessPlugins } from "../contract.worker.ts";
 import { installedTool } from "../installed-tool.ts";
 import {
 	FAUX,

@@ -15,21 +15,18 @@ import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import {
-	AgentConversation,
-	type AgentThingId,
 	BACKGROUND_CONTEXT as context,
-	type ModelChoice,
-	ModelProviderV1,
 	type P4Principal,
 	type Reference,
 	type SessionId,
-	SessionWorkspace,
 	type Source,
 	sessionOf,
 	until,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { SessionAccess } from "@earendil-works/p4/v1/server";
+import type { ModelChoice } from "@earendil-works/p4/v1/harness";
+import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
+import { AgentConversation, type AgentThingId, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	BROWSER_SKIP,
 	DESKTOP,
@@ -42,6 +39,7 @@ import {
 } from "@earendil-works/p4/v1/testing";
 import type { ConversationView } from "@earendil-works/p4/v1/worker";
 import { ProbeProvider, TranscriptProbe } from "../../../test/plugins/transcript-probe/contract.ts";
+import { SessionOf } from "../../sessions/session-access.ts";
 import { AgentStore } from "../../sessions/store.ts";
 import { gatedFrames, gateFrames, type PageWorld, pageWorld, releaseFrames } from "../../things/test/page-world.ts";
 import { frames } from "./page-tools.ts";
@@ -78,7 +76,7 @@ async function composerWorld(look: (typeof LOOKS)[number], role: "participant" |
 		),
 	);
 	const agent = await world.page.server.host.root(
-		async (ctx) => (await ctx.get(SessionAccess, { session, callerKey: world.callerKey })).answer.value!.agentThing,
+		async (ctx) => until((await ctx.get(SessionOf, { session })).agentThing, (id) => id !== "", ctx),
 		context,
 	);
 	// An Editor row on the agent thing: Configure (a Participant sends and stops).
@@ -195,8 +193,7 @@ async function runningSession(world: PageWorld, name: string): Promise<SessionId
 		),
 	);
 	const agentThing = await world.page.server.host.root(
-		async (ctx) =>
-			(await ctx.get(SessionAccess, { session: running, callerKey: world.callerKey })).answer.value!.agentThing,
+		async (ctx) => until((await ctx.get(SessionOf, { session: running })).agentThing, (id) => id !== "", ctx),
 		context,
 	);
 	// The probe's provider is no model provider the providers plugin lists (its part gives it to the harness): its model

@@ -32,6 +32,26 @@
 			"source": "./src/api/v1/testing.ts",
 			"types": "./dist/src/api/v1/testing.d.ts",
 			"import": "./dist/src/api/v1/testing.js"
+		},
+		"./v1/server/*": {
+			"source": "./plugins/*/contract.server.ts",
+			"types": "./dist/plugins/*/contract.server.d.ts",
+			"import": "./dist/plugins/*/contract.server.js"
+		},
+		"./v1/worker/*": {
+			"source": "./plugins/*/contract.worker.ts",
+			"types": "./dist/plugins/*/contract.worker.d.ts",
+			"import": "./dist/plugins/*/contract.worker.js"
+		},
+		"./v1/web/*": {
+			"source": "./plugins/*/contract.web.ts",
+			"types": "./dist/plugins/*/contract.web.d.ts",
+			"import": "./dist/plugins/*/contract.web.js"
+		},
+		"./v1/*": {
+			"source": "./plugins/*/contract.ts",
+			"types": "./dist/plugins/*/contract.d.ts",
+			"import": "./dist/plugins/*/contract.js"
 		}
 	},
 	"files": [

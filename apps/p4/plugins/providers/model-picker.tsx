@@ -25,7 +25,8 @@ import {
 	Skeleton,
 	Text,
 } from "@earendil-works/elanor-react";
-import { type ModelChoice, ModelProviderV1, THINKING_LEVELS, type WorkspaceId } from "@earendil-works/p4/v1";
+import type { WorkspaceId } from "@earendil-works/p4/v1";
+import { type ModelChoice, THINKING_LEVELS } from "@earendil-works/p4/v1/harness";
 import {
 	AddThing,
 	CheckIcon,
@@ -37,6 +38,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { memo, type ReactNode, type Ref, useImperativeHandle, useMemo, useState } from "react";
 import type { ProviderRows } from "./contract.ts";
+import { ModelProviderV1 } from "./contract.ts";
 import {
 	type ModelPickerHandle,
 	type ModelPickerProps,

@@ -7,7 +7,8 @@
 // project's view, Home).
 
 import { Button, EmptyState } from "@earendil-works/elanor-react";
-import { ModelProviderV1, SessionModels, ThingKindsView, type WorkspaceId } from "@earendil-works/p4/v1";
+import { ThingKindsView, type WorkspaceId } from "@earendil-works/p4/v1";
+import { ModelProviderV1, SessionModels } from "@earendil-works/p4/v1/providers";
 import { AddThing, useHeld, useMessages, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import { messages } from "./messages.ts";

@@ -4,8 +4,7 @@
 // Share and its tests read one rule; `shareOrder` is exported through `/v1/web`.
 
 import type { PersonId, ShareRow } from "@earendil-works/p4/v1";
-import { compareNames } from "./fold.ts";
-import { RUNGS } from "./rungs.ts";
+import { compareNames, RUNGS } from "@earendil-works/p4/v1";
 
 /**
  * Share's order: owners first, then by role (Admin, Editor, Participant, Viewer), within a role named parties by name

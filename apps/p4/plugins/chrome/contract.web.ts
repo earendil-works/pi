@@ -13,6 +13,10 @@
 import { type PageShown, plugin } from "@earendil-works/p4/v1/web";
 import type { ReactNode } from "react";
 
+// The plugin's message catalog, for translations (`translations-de`).
+export { messages } from "./messages.ts";
+export { Theme } from "./preferences.ts";
+
 /** The plugin's names on the page: its component tokens. */
 const chromeWeb = plugin("pi.chrome");
 

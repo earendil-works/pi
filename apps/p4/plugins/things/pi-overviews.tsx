@@ -6,18 +6,18 @@
 // opening the same sheet with who came through it and Revoke. Each a row of "This Pi", its list in a sheet (Back
 // closes it).
 
-import type {
-	GroupId,
-	PersonId,
-	PersonSignIns,
-	PiGroupRow,
-	PiLinkRow,
-	PiPersonRow,
-	WorkspaceId,
-} from "@earendil-works/p4/v1";
-import { withTicks } from "@earendil-works/p4/v1";
 import {
 	compareNames,
+	type GroupId,
+	type PersonId,
+	type PiGroupRow,
+	type PiLinkRow,
+	type PiPersonRow,
+	type WorkspaceId,
+	withTicks,
+} from "@earendil-works/p4/v1";
+import type { PersonSignIns } from "@earendil-works/p4/v1/sign-in";
+import {
 	GroupIcon,
 	LinkIcon,
 	PersonIcon,
@@ -29,20 +29,20 @@ import {
 	useAllGroups,
 	useAllInviteLinks,
 	useAllPeople,
+	useDialog,
 	useMessages,
+	usePlaceAt,
 	useViewHost,
+	useWorkspaceIf,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { useMemo, useState } from "react";
-import { useDialog } from "./dialog.ts";
 import { ErrorLine } from "./error-line.tsx";
 import styles from "./link-rows.module.css";
 import { GoneCloses, LinkRowView, LinkSheet } from "./link-rows.tsx";
-import { usePlaceAt } from "./names.ts";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { usePartyMark } from "./party-label.ts";
 import { PersonManageRows, useSignInsByPerson } from "./person-manage.tsx";
-import { useWorkspaceIf } from "./thing-page.ts";
 
 /** "All people ›": everyone in the Pi, in a sheet. */
 export function AllPeopleRow() {

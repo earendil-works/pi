@@ -5,7 +5,8 @@
 // `SettingsRoute`); last, on a phone, the chrome's `ChromeMenu`: the app's one bar (on a desktop the rail's head has
 // it). The title is no control: no way up, no menu (the rail is the map; rename is the row's ⋯ and Settings).
 
-import { ChromeMenu, TitleRow, useMessages, useNarrowViewport } from "@earendil-works/p4/v1/web";
+import { TitleRow, useMessages, useNarrowViewport } from "@earendil-works/p4/v1/web";
+import { ChromeMenu } from "@earendil-works/p4/v1/web/chrome";
 import { type ReactNode, useContext } from "react";
 import { RailButton } from "./app-frame.tsx";
 import { messages } from "./messages.ts";

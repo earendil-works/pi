@@ -12,7 +12,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type FolderPath } from "@earendil-works/p4/v1";
-import { type ExecutionEnv, type MachineHost, NodeExecutionEnv } from "@earendil-works/p4/v1/server";
+import { type ExecutionEnv, NodeExecutionEnv } from "@earendil-works/p4/v1/server";
+import type { MachineHost } from "@earendil-works/p4/v1/server/environments";
 import { COMPLETE_ENTRIES, COMPLETE_MAX, COMPLETE_MS, completeIn } from "../complete.ts";
 
 let dir: string;

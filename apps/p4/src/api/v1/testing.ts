@@ -30,16 +30,15 @@ import {
 	type TestedPlugin,
 } from "@earendil-works/chord/plugins";
 import { BuildMemo } from "@earendil-works/chord/surfaces";
-import { Server, Session } from "@earendil-works/p4/v1";
+import { type FolderPath, Server, Session, type SessionId } from "@earendil-works/p4/v1";
 import type { ApplyResult, ServerRuntime, WorkerState } from "@earendil-works/p4/v1/server";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import type { ImageProcessor } from "@earendil-works/pi-durable/tools";
-import { API, callerKey, KINDS, type P4Principal, SERVER, workerPrincipal } from "../../app.ts";
+import { callerKey, KINDS, type P4Principal, SERVER, workerPrincipal } from "../../app.ts";
 import { inOneDirectory, type PiDirs } from "../../files.ts";
 import { idlePluginsView } from "../../idle-plugins-view.ts";
-import { INSTALLED, PLUGINS, ROOT, WORKER } from "../../install.ts";
+import { INSTALLED, PLUGIN_API, PLUGINS, ROOT, WORKER } from "../../install.ts";
 import { PluginFailures } from "../../plugin-failures.ts";
-// The processes' own maps: a worker facet gets a worker's modules (never the server's), as in a real worker.
 import {
 	admitRoute,
 	IDLE_MS,
@@ -50,8 +49,8 @@ import {
 	startServer,
 	usedRunner,
 } from "../../server.ts";
+// The processes' own maps: a worker facet gets a worker's modules (never the server's), as in a real worker.
 import { WORKER_MODULES, workerCoreFacet, workerRuntime } from "../../worker.ts";
-import type { FolderPath, SessionId } from "./ids.ts";
 import { testSignIns } from "./test-sign-in.ts";
 
 export type { TestedPlugin } from "@earendil-works/chord/plugins";
@@ -121,7 +120,7 @@ export async function testPlugin(
 			root,
 			{
 				kind: facet.kind,
-				api: API,
+				api: PLUGIN_API,
 				kinds: Object.keys(KINDS),
 				platform: KINDS[facet.kind].platform,
 				stubs: facet.stubs ?? [],
@@ -256,7 +255,7 @@ function workerStubs(
 export async function workerScripts(root: string, context: Context): Promise<readonly PluginScript[]> {
 	// One build, closed at once: the watcher it starts has nothing to report before then.
 	const plugins = createPlugins(
-		{ roots: [{ path: root, required: true }], api: API, kinds: KINDS, onError: () => {} },
+		{ roots: [{ path: root, required: true }], api: PLUGIN_API, kinds: KINDS, onError: () => {} },
 		context,
 	);
 	try {

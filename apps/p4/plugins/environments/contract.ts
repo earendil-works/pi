@@ -11,6 +11,9 @@ import { arr, bool, type IdOf, obj, oneOf, participant, Server, str, viewer, Wor
 import { messages } from "./messages.ts";
 import { environmentsPlugin } from "./plugin.ts";
 
+// The plugin's message catalog, for translations (`translations-de`).
+export { messages } from "./messages.ts";
+
 /** Whether a machine can be used now. */
 export const MachineStatus = oneOf("ready", "unavailable");
 

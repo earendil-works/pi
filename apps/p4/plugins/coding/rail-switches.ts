@@ -3,7 +3,7 @@
 // (`useStoredGrid`: per person, quota handling, no store of its own). It moves into the person's `pi.coding.sidebar`
 // preference with ERNDL-1283.
 
-import { useStoredGrid } from "@earendil-works/p4/v1/web";
+import { useStoredGrid } from "@earendil-works/p4/v1/web/layout";
 import type { RailSwitches } from "./rail-model.ts";
 
 /** The record's key among the person's stored arrangements on this device. */

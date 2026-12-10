@@ -4,7 +4,8 @@
 // model picker) and the feed's `withdraw` (with Send: the reader's own queued messages are taken back through it); and
 // the hook a row reads one live slice with (it re-renders at the frames that change that slice alone).
 
-import type { Context, ConversationKey, SessionId } from "@earendil-works/p4/v1";
+import type { Context, SessionId } from "@earendil-works/p4/v1";
+import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { createContext, useContext, useSyncExternalStore } from "react";
 import type { Quote } from "./contract.web.ts";
 import type { ConversationModel } from "./conversation-model.ts";

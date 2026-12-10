@@ -12,19 +12,11 @@
 // chip: the composer's pickers are the one place to see and set the model.
 
 import { IconButton, Tooltip } from "@earendil-works/elanor-react";
-import type { ConversationKey, SessionId, Workspace } from "@earendil-works/p4/v1";
-import {
-	ChatBubbleIcon,
-	markOf,
-	type RowStatus,
-	SessionLocation,
-	SessionMark,
-	SubagentTitle,
-	type ThingHold,
-	useMessageText,
-	useWatch,
-	WorkspaceTitle,
-} from "@earendil-works/p4/v1/web";
+import type { SessionId, Workspace } from "@earendil-works/p4/v1";
+import type { ConversationKey } from "@earendil-works/p4/v1/harness";
+import { ChatBubbleIcon, type ThingHold, useMessageText, useWatch, WorkspaceTitle } from "@earendil-works/p4/v1/web";
+import { markOf, type RowStatus, SessionLocation, SessionMark } from "@earendil-works/p4/v1/web/sessions";
+import { SubagentTitle } from "@earendil-works/p4/v1/web/subagents";
 import { type ReactNode, useContext } from "react";
 import styles from "./coding.module.css";
 import { MainHeader } from "./main-header.tsx";

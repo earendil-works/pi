@@ -11,7 +11,6 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
-	BackupKind,
 	BACKGROUND_CONTEXT as context,
 	contribute,
 	defineFacet,
@@ -22,11 +21,12 @@ import {
 } from "@earendil-works/p4/v1";
 import { ServerRuntime, type SessionSyncStore } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
+import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { refused } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
-import { refused } from "../../things/test/kind-server.ts";
 import { CatchUp } from "../catch-up.ts";
 import {
+	BackupKind,
 	type BackupState,
 	type BackupStatus,
 	BackupsList,

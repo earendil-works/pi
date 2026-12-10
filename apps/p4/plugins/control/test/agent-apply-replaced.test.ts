@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { ControlPlugins, BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
 import { WorkerRunners } from "@earendil-works/p4/v1/server";
 import {
 	owner as machineOwner,
@@ -22,6 +22,7 @@ import {
 } from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
 import { eventually, within } from "../../../test/until.ts";
+import { ControlPlugins } from "../contract.ts";
 
 /** The checkout's built-in plugins, which the case copies (no tests). */
 const BUILT_IN = fileURLToPath(new URL("../../", import.meta.url));

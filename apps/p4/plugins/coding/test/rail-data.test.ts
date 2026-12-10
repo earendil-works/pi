@@ -14,10 +14,10 @@ import {
 	epochNow,
 	epochPlus,
 	ManagedThingsList,
-	SessionWorkspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { setRowFacts, Things } from "@earendil-works/p4/v1/server";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import { Place } from "../../../test/plugins/places/contract.ts";
 import {

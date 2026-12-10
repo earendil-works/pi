@@ -4,11 +4,10 @@
 
 import { Text } from "@earendil-works/elanor-react";
 import type { WorkspaceId } from "@earendil-works/p4/v1";
-import { useMessages, useNames, useWatch } from "@earendil-works/p4/v1/web";
+import { Workspace } from "@earendil-works/p4/v1";
+import { useMessages, useNames, useThingHold, useWatch } from "@earendil-works/p4/v1/web";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
-import { useThingHold } from "./thing-page.ts";
-import { Workspace } from "./workspace.ts";
 
 /** Where something comes from, in words: `from` the workspace's id, `null` for here. */
 export function FromLabel({ from }: { readonly from: WorkspaceId | null }) {

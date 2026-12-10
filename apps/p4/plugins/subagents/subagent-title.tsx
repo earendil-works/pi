@@ -8,16 +8,17 @@
 // Archive; stopping it is its composer's, as for the main one.
 
 import { IconButton } from "@earendil-works/elanor-react";
-import { type ConversationKey, type SessionId, withTicks } from "@earendil-works/p4/v1";
+import { type SessionId, withTicks } from "@earendil-works/p4/v1";
+import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import {
 	ChevronLeftIcon,
 	ChevronRightIcon,
 	useAction,
 	useMessages,
-	useOpenConversation,
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
+import { useOpenConversation } from "@earendil-works/p4/v1/web/transcript";
 import { ArchiveMenu } from "./agent-list.tsx";
 import { useAgents } from "./agents.ts";
 import { messages } from "./messages.ts";

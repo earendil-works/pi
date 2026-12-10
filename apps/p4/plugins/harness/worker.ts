@@ -3,14 +3,8 @@
 // one host-lifetime object that runs Durable for the session's agent (`runtime.ts`).
 
 import { contribute, defineFacet } from "@earendil-works/p4/v1";
-import {
-	HarnessPlugins,
-	HarnessSettings,
-	HeldThings,
-	SessionHarness,
-	SessionSettings,
-} from "@earendil-works/p4/v1/worker";
 import { onlyContribution, pluginsByName, runSettings } from "./compose.ts";
+import { HarnessPlugins, HarnessSettings, HeldThings, SessionHarness, SessionSettings } from "./contract.worker.ts";
 import { harnessPlugin } from "./plugin.ts";
 import { harnessRuntime } from "./runtime.ts";
 

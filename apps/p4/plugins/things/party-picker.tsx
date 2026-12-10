@@ -7,13 +7,12 @@
 
 import { Stack } from "@earendil-works/elanor-react";
 import type { Context, PickerRow, WorkspaceId } from "@earendil-works/p4/v1";
+import { compareNames, matchesWords } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	CheckIcon,
 	ChoiceList,
 	ChoiceRow,
-	compareNames,
-	matchesWords,
 	RowNote,
 	SearchField,
 	useAction,

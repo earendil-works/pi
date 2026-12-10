@@ -6,7 +6,8 @@
 // `RadiusMachines.remove`.
 
 import type { FacetHost, P4Principal } from "@earendil-works/p4/v1";
-import { machineGone, machineStatus, thingServer } from "@earendil-works/p4/v1/server";
+import { thingServer } from "@earendil-works/p4/v1/server";
+import { machineGone, machineStatus } from "@earendil-works/p4/v1/server/environments";
 import { RadiusMachine } from "./contract.ts";
 import { RadiusChannels } from "./machine-channels.ts";
 import { RadiusStore } from "./store.ts";

@@ -16,12 +16,12 @@ import {
 	useMessages,
 	useNarrowViewport,
 	usePopup,
-	useSessionSide,
 	useSheet,
 	useViewHost,
 	type ViewHost,
 	ViewHostProvider,
 } from "@earendil-works/p4/v1/web";
+import { useSessionSide } from "@earendil-works/p4/v1/web/transcript";
 import { useMemo } from "react";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";

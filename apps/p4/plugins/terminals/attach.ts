@@ -11,14 +11,13 @@ import {
 	contribute,
 	type FacetHost,
 	isChordError,
-	type MachineRow,
-	Machines,
 	type P4Principal,
 	type Reference,
 	SessionId,
 	type Static,
 	until,
 } from "@earendil-works/p4/v1";
+import { type MachineRow, Machines } from "@earendil-works/p4/v1/environments";
 import { abortWhenLost, Http, type HttpRequest, type WebSocketHandle } from "@earendil-works/p4/v1/server";
 import { ATTACH_PATH, TerminalId } from "./contract.ts";
 import { type RunningTerminals, RunningTerminalsRegistry } from "./host.ts";

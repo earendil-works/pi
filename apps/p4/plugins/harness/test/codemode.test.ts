@@ -44,7 +44,6 @@ import {
 	type HarnessTool,
 	type HeldThing,
 	hook,
-	type OpenHarness,
 	ROOT_CONVERSATION_ID,
 	type TaskId,
 	ToolTask,
@@ -54,6 +53,7 @@ import { defineSignal, MemoryStorage, type Storage } from "@earendil-works/pi-du
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { collected, eventually } from "../../../test/until.ts";
 import { CODEMODE_HEAP_BYTES, sessionCodemode, workerSandbox } from "../codemode.ts";
+import type { OpenHarness } from "../contract.worker.ts";
 import {
 	FAUX,
 	HARNESS,

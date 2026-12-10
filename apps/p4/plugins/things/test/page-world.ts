@@ -10,10 +10,10 @@ import { it } from "node:test";
 import {
 	type CallerKey,
 	type Context,
+	callerKeyOf,
 	BACKGROUND_CONTEXT as context,
 	type GroupId,
 	type KindName,
-	NotesKind,
 	type Party,
 	type PersonId,
 	type Reference,
@@ -24,6 +24,7 @@ import {
 	type ThingOrWorkspaceId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { NotesKind } from "@earendil-works/p4/v1/notes";
 import {
 	type Browser,
 	DESKTOP,
@@ -34,10 +35,10 @@ import {
 	SHOTS,
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
+import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { asThing, asWorkspace, type Item } from "../../../src/things/contract.ts";
+import { NO_PARENT } from "../../../src/things/tables.ts";
 import { Place } from "../../../test/plugins/places/contract.ts";
-import { ThingsStore } from "../contract.server.ts";
-import { asThing, asWorkspace, callerKeyOf, type Item } from "../contract.ts";
-import { NO_PARENT } from "../tables.ts";
 
 /** Who writes the world's rows. */
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };

@@ -7,8 +7,8 @@
 // `Person` could not answer once the removal ends every hold of them), each through a question saying what it does.
 // An owner's rows show the same, without the acts.
 
-import type { PersonSignIns, PiPersonRow } from "@earendil-works/p4/v1";
-import { AllPeople, PeopleSignIns, type PersonId, PI_WORKSPACE, withTicks } from "@earendil-works/p4/v1";
+import { AllPeople, type PersonId, PI_WORKSPACE, type PiPersonRow, withTicks } from "@earendil-works/p4/v1";
+import { PeopleSignIns, type PersonSignIns } from "@earendil-works/p4/v1/sign-in";
 import {
 	ActionRow,
 	RowHeading,
@@ -16,16 +16,16 @@ import {
 	RowNote,
 	useHeld,
 	useMessages,
+	usePlaceAt,
 	useViewHost,
 	useWatch,
 	useWorkspace,
+	useWorkspaceIf,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { useMemo, useState } from "react";
-import { usePlaceAt } from "./names.ts";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { ConfirmSheet } from "./row-sheet.tsx";
-import { useWorkspaceIf } from "./thing-page.ts";
 
 /** Every person's sign-ins by person (`PeopleSignIns`, live, owners only); empty until it is there. */
 export function useSignInsByPerson(): ReadonlyMap<PersonId, PersonSignIns> {

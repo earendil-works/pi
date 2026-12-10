@@ -9,14 +9,9 @@
 // Without Read it says so; while the feed loads, a skeleton.
 
 import { Message, Prose, SkeletonText, Text } from "@earendil-works/elanor-react";
-import {
-	AgentConversation,
-	type Context,
-	type ConversationKey,
-	type SessionId,
-	type TableItem,
-	withTicks,
-} from "@earendil-works/p4/v1";
+import { type Context, type SessionId, type TableItem, withTicks } from "@earendil-works/p4/v1";
+import type { ConversationKey } from "@earendil-works/p4/v1/harness";
+import { AgentConversation } from "@earendil-works/p4/v1/sessions";
 import {
 	type AssistantMessage,
 	useHeld,
@@ -26,9 +21,6 @@ import {
 	usePageState,
 	useRefState,
 	useRegistry,
-	// Through `/v1/web`: the frame provides the base bundle's context, which this plugin's own copy of the contract
-	// would not see.
-	useSessionSide,
 } from "@earendil-works/p4/v1/web";
 import {
 	Fragment,
@@ -43,7 +35,7 @@ import {
 import { KnownMentionsContext } from "./answer-chips.tsx";
 import { Arrivals } from "./arrivals.ts";
 import { answerOf, contentOf, imagesOf, saidOf, textOf } from "./content.ts";
-import { type Quote, type ToolCardEntry, ToolCards, type TranscriptProps } from "./contract.web.ts";
+import { type Quote, type ToolCardEntry, ToolCards, type TranscriptProps, useSessionSide } from "./contract.web.ts";
 import type { ConversationModel, ConversationModels, FeedRef } from "./conversation-model.ts";
 import { useKnownMentions } from "./known-mentions.ts";
 import type { Estimable, RowEstimator } from "./list/estimate.ts";

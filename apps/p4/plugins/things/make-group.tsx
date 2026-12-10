@@ -5,13 +5,14 @@
 // role leaves the group made, its page opening all the same (its role row there sets one).
 
 import { Button, Text } from "@earendil-works/elanor-react";
-import { type GroupId, type Rung, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
+import { type GroupId, RUNGS, type Rung, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
 import {
 	GroupIcon,
 	PickRow,
 	RowList,
 	SheetFrame,
 	useAction,
+	useDialog,
 	useMessages,
 	useNames,
 	useNarrowViewport,
@@ -21,11 +22,9 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import { NameInPlace } from "./add-thing.tsx";
-import { useDialog } from "./dialog.ts";
 import { ErrorLine } from "./error-line.tsx";
 import makeStyles from "./make-step.module.css";
 import { page, RUNG_WORD } from "./page-messages.ts";
-import { RUNGS } from "./rungs.ts";
 
 /** The Make group sheet of `workspace` (see the file's head). */
 export function MakeGroup({ workspace, onClose }: { readonly workspace: WorkspaceId; readonly onClose: () => void }) {

@@ -1,7 +1,6 @@
 // German catalog for pi.things.
 
-import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
-import type { messages } from "../../things/messages.ts";
+import type { MessagesOf, thingsMessages as messages, Translation } from "@earendil-works/p4/v1";
 
 export const catalog = {
 	namespace: "pi.things",
@@ -55,8 +54,6 @@ export const catalog = {
 		fixedStays: "Dies gehört zu seinem Arbeitsbereich: Es kann nicht entfernt oder verschoben werden.",
 		requirementLost:
 			"Dies konnte nicht erstellt werden: Eine Voraussetzung steht dir nicht mehr zur Verfügung. Versuche es erneut.",
-		modelNotOffered:
-			"Dies konnte nicht erstellt werden: Das Modell wird hier nicht mehr angeboten. Wähle ein anderes.",
 		aThing: "Ein Ding",
 		workspaces: "Arbeitsbereiche",
 		root: "Global",

@@ -11,14 +11,11 @@ import {
 	type Brand,
 	bool,
 	Caller,
-	ConversationKey,
 	EpochMs,
 	FolderPath,
 	int,
-	Location,
 	listOf,
 	lit,
-	type MachineId,
 	method,
 	nul,
 	obj,
@@ -32,7 +29,12 @@ import {
 	WorkspaceId,
 	whileFollowed,
 } from "@earendil-works/p4/v1";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
+import { ConversationKey, Location } from "@earendil-works/p4/v1/harness";
 import { terminalsPlugin } from "./plugin.ts";
+
+// The plugin's message catalog, for translations (`translations-de`).
+export { messages } from "./messages.ts";
 
 /** A terminal's id, the plugin's own (one per opened terminal, never reused). */
 export type TerminalId = Brand<string, "pi.terminals.terminal">;

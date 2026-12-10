@@ -13,8 +13,6 @@ import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	type IdOf,
-	type MachineId,
-	MachineV1,
 	method,
 	obj,
 	type P4Principal,
@@ -23,17 +21,17 @@ import {
 	type PluginFacet,
 	plugin,
 	str,
-	ThisDevice,
 	until,
 	Workspace,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { callerKey, OneThing, Things, thingAs } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
+import { UNINSTALLED } from "../../../src/things/binding.ts";
+import { BY, type KindServer, kindServer, refused } from "../../../test/things/kind-server.ts";
+import { world } from "../../../test/things/world.ts";
 import { within } from "../../../test/until.ts";
-import { UNINSTALLED } from "../../things/binding.ts";
-import { BY, type KindServer, kindServer, refused } from "../../things/test/kind-server.ts";
-import { world } from "../../things/test/world.ts";
+import { type MachineId, MachineV1, ThisDevice } from "../contract.ts";
 import environmentsServer from "../server.ts";
 import { BOXES, TestBox } from "./test-machine.ts";
 
