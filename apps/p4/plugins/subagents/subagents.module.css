@@ -1,32 +1,70 @@
-/* The subagents on the page (subagents-bar.tsx, subagent-header.tsx, card.tsx): the bar above the main conversation's
- * composer, one line in the secondary type (the running ones cut with an ellipsis, the count always whole); the list in
- * its popover or sheet, a row per conversation (the open button over the mark, the name, the model and folder, the
- * state and the last activity; ⋯ after it), the archived fold; a subagent's header (‹, the session › the subagent,
- * Files, ⋯; the location line under it); a card's subagent name. Rows are at least the phone's touch height. Elanor's
- * tokens only. */
+/* The subagents on the page (subagents-bar.tsx, agent-list.tsx, subagent-title.tsx, card.tsx): the bar, one quiet line
+ * in the composer's column (its width and inset, so it starts where the field starts) in the composer footer's type and
+ * muted colour: the running ones' chips (cut on a desktop, "+N" after them; scrolling sideways on a phone), then the
+ * count; the list in its popover above the bar (as high as the room above, its rows scrolling under the filter) or a
+ * phone's sheet, a compact row per conversation (the open button over the mark, the name, the model, the state and the
+ * last activity; ⋯ after it), the archived fold; a subagent's breadcrumb (‹, the session › the subagent, ⋯); a card's
+ * subagent name. Rows are at least the phone's touch height. Elanor's tokens only. */
 
 .bar {
 	display: flex;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-small);
+	box-sizing: border-box;
 	inline-size: 100%;
-	min-block-size: var(--semantic-dimension-size-large);
-	margin: 0;
-	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
-	border-radius: var(--semantic-dimension-radius-medium);
-	padding: 0 var(--semantic-dimension-space-padding-small);
-	background: none;
+	max-inline-size: var(--semantic-dimension-size-max-width-content-medium);
+	margin-inline: auto;
+	padding-inline: var(--semantic-dimension-space-padding-large);
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
-	text-align: start;
+}
+
+.chips {
+	display: flex;
+	flex: 0 1 auto;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+	overflow: hidden;
+}
+
+.chip {
+	flex: none;
+	max-inline-size: 12rem;
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.chip[data-cut] {
+	visibility: hidden;
+}
+
+.more,
+.count {
+	flex: none;
+	margin: 0;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	padding: 0 var(--semantic-dimension-space-padding-x-small);
+	min-block-size: var(--semantic-dimension-size-small);
+	background: none;
+	color: inherit;
+	font: inherit;
+	white-space: nowrap;
 	cursor: pointer;
 }
 
-.bar:hover {
-	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+.count {
+	margin-inline-start: auto;
 }
 
-.bar:focus-visible,
+.more:hover,
+.count:hover {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	color: var(--semantic-color-text-primary);
+}
+
+.more:focus-visible,
+.count:focus-visible,
 .open:focus-visible,
 .fold:focus-visible,
 .cardName:focus-visible {
@@ -34,13 +72,25 @@
 	outline-offset: var(--semantic-dimension-border-width-focus-ring);
 }
 
-.running {
+.popup {
+	display: flex;
+	flex-direction: column;
+	box-sizing: border-box;
+	inline-size: min(34rem, var(--available-width));
+	max-block-size: var(--available-height);
+	padding: var(--semantic-dimension-space-padding-x-small);
+}
+
+.sheet {
+	padding-block-end: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+}
+
+.list {
 	display: flex;
 	flex: 1;
-	align-items: center;
+	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-x-small);
-	min-inline-size: 0;
-	color: var(--semantic-color-text-primary);
+	min-block-size: 0;
 }
 
 .cut {
@@ -49,29 +99,16 @@
 	white-space: nowrap;
 }
 
-.count {
-	flex: none;
-	margin-inline-start: auto;
-}
-
-.opens {
-	flex: none;
-	inline-size: var(--semantic-dimension-size-icon-small);
-	block-size: var(--semantic-dimension-size-icon-small);
-	transform: rotate(-90deg);
-}
-
-.list {
-	display: flex;
-	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-x-small);
-	min-inline-size: min(28rem, 100%);
-}
-
 .rows {
 	margin: 0;
 	padding: 0;
 	list-style: none;
+}
+
+.popup .rows {
+	flex: 0 1 auto;
+	min-block-size: 0;
+	overflow-y: auto;
 }
 
 .row {
@@ -83,7 +120,7 @@
 .open {
 	display: grid;
 	flex: 1;
-	grid-template-columns: auto minmax(4rem, auto) minmax(0, 1fr) auto auto;
+	grid-template-columns: auto minmax(4rem, 1fr) minmax(0, 9rem) minmax(0, 10rem) auto;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-small);
 	min-inline-size: 0;
@@ -106,7 +143,7 @@
 .name {
 	display: flex;
 	gap: var(--semantic-dimension-space-gap-xx-small);
-	overflow: hidden;
+	min-inline-size: 0;
 	font-weight: var(--semantic-font-weight-ui-selected);
 	white-space: nowrap;
 }
@@ -122,10 +159,6 @@
 	color: var(--semantic-color-text-secondary);
 	text-overflow: ellipsis;
 	white-space: nowrap;
-}
-
-.state {
-	max-inline-size: 12rem;
 }
 
 .fold {
@@ -169,16 +202,7 @@
 	font: var(--semantic-typography-ui-secondary);
 }
 
-.header {
-	display: flex;
-	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-xx-small);
-	min-inline-size: 0;
-	padding-block-end: var(--semantic-dimension-space-padding-x-small);
-	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
-}
-
-.titleRow {
+.crumb {
 	display: flex;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-x-small);
@@ -191,7 +215,6 @@
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-xx-small);
 	min-inline-size: 0;
-	font: var(--semantic-typography-ui-primary);
 	white-space: nowrap;
 }
 
@@ -229,7 +252,18 @@ span.cardName {
 	cursor: auto;
 }
 
+.refused {
+	color: var(--semantic-color-text-negative);
+	font: var(--semantic-typography-ui-secondary);
+}
+
 @media (width < 48rem) {
+	/* One line that scrolls sideways under a finger, no scrollbar. */
+	.chips {
+		overflow-x: auto;
+		scrollbar-width: none;
+	}
+
 	.open {
 		grid-template-columns: auto minmax(0, 1fr) auto;
 		min-block-size: var(--semantic-dimension-size-x-large);

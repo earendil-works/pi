@@ -382,14 +382,32 @@ export function toolCard(self: FacetSelf, tool: string, card: ToolCard): void {
 	collect(self, ToolCards, [{ tool, card }]);
 }
 
-/** What a header item of `SessionParts` gets: the session it shows in. */
-export type SessionPartProps = { readonly session: SessionId };
+/**
+ * What a header item of `SessionParts` gets: the session it shows in, and the conversation the view is bound to (the
+ * main one, or a subagent's: what the item acts on, such as the folder it works in).
+ */
+export type SessionPartProps = { readonly session: SessionId; readonly conversation: ConversationKey };
 
-/** What a side entry's component gets: the session, and its own piece of the address (after `~side/<part>`). */
-export type SidePartProps<V> = { readonly session: SessionId; readonly route: ViewRoute<V> };
+/**
+ * What a side entry's component gets: the session, the conversation the view is bound to (the main one, or a
+ * subagent's), and its own piece of the address (after `~side/<part>`).
+ */
+export type SidePartProps<V> = {
+	readonly session: SessionId;
+	readonly conversation: ConversationKey;
+	readonly route: ViewRoute<V>;
+};
 
-/** What a host renders a side entry with: the session, the entry's piece as segments, and where its moves go. */
-type SideHostProps = { readonly session: SessionId; readonly piece: readonly string[]; readonly onPiece: OnPiece };
+/**
+ * What a host renders a side entry with: the session, the conversation the view is bound to, the entry's piece as
+ * segments, and where its moves go.
+ */
+type SideHostProps = {
+	readonly session: SessionId;
+	readonly conversation: ConversationKey;
+	readonly piece: readonly string[];
+	readonly onPiece: OnPiece;
+};
 
 /**
  * A side entry's token, declared once in its plugin's `contract.web.ts` (`filesWeb.sidePart<FilesSpot | undefined>
@@ -434,8 +452,8 @@ export function sidePart(entry: SideEntry<undefined> & { readonly route?: undefi
 export function sidePart<V>(entry: SideEntry<V> & { readonly route?: RouteShape<V> }): SessionPart {
 	const { component: Entry, route: shape } = entry;
 	// The entry's route is parsed here, with its own shape, so its one `V` never leaves this function.
-	const Hosted = ({ session, piece, onPiece }: SideHostProps) =>
-		createElement(Entry, { session, route: useHostedRoute(shape, piece, onPiece) });
+	const Hosted = ({ session, conversation, piece, onPiece }: SideHostProps) =>
+		createElement(Entry, { session, conversation, route: useHostedRoute(shape, piece, onPiece) });
 	return {
 		slot: "side",
 		part: entry.token.part,

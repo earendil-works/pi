@@ -8,10 +8,14 @@
 // conversation's answers mark the session read. What a subagent's row and header say in its states: `states.test.ts`.
 
 import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
 	type ConversationKey,
 	BACKGROUND_CONTEXT as context,
+	type InputAuthor,
 	ReadAt,
 	type SessionId,
 	until,
@@ -21,7 +25,9 @@ import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS, type Viewport } from "@earendil-wo
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
 import { within } from "../../../test/until.ts";
 import { type CodingWorld, codingWorld } from "../../coding/test/world.ts";
-import { ANSWER, HOSTS, shown, subagent } from "./page-world.ts";
+import { AgentStore } from "../../sessions/store.ts";
+import { beforeLoad, COUNT_RENDERS, frames } from "../../transcript/test/page-tools.ts";
+import { ANSWER, crowd, HOSTS, MAIN, shown, subagent } from "./page-world.ts";
 
 /** Waits until the signed-in person's stored read mark on Deploy fix is `value` (their row in p3's children). */
 function readMarkIs(w: CodingWorld, value: number): Promise<void> {
@@ -92,7 +98,7 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 					);
 					// The list: Main and the subagent; its row opens its transcript in place, one step.
 					const before = (await browser.history()).index;
-					await browser.click(`${host.root} [data-subagents-bar]`);
+					await browser.click(`${host.root} [data-subagents-count]`);
 					await browser.wait(shown(`[data-subagents-list] [data-subagents-row="main"]`));
 					await browser.wait(shown(`[data-subagents-list] [data-subagents-row="reviewer"]`));
 					await browser.wait(
@@ -101,7 +107,7 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 					const look = `${host.root === HOSTS[0]!.root ? "view" : "frame"}-${viewport.phone ? "phone" : "desktop"}`;
 					await browser.screenshot(`${SHOTS}/subagents-list-${look}.png`);
 					await browser.click(`[data-subagents-list] [data-subagents-row="reviewer"] button`);
-					await browser.wait(shown(`${host.root} [data-subagent-header="${reviewer}"]`));
+					await browser.wait(shown(`${host.root} [data-subagent-title="${reviewer}"]`));
 					await browser.wait(`location.pathname.endsWith("/-/~c/${reviewer}")`);
 					assert.equal(
 						await browser.evaluate(`document.querySelector("[data-subagent-name]").textContent`),
@@ -133,13 +139,13 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 					assert.equal((await browser.history()).index, before + 1);
 					// Back: the main conversation again.
 					await browser.back();
-					await browser.wait(`document.querySelector("${host.root} [data-subagent-header]") === null`);
+					await browser.wait(`document.querySelector("${host.root} [data-subagent-title]") === null`);
 					await browser.wait(shown(`${host.root} [data-subagents-bar]`));
 					// ‹ in its header goes back the same way.
 					await w.page.open(host.address(w, `/-/~c/${reviewer}`));
 					await browser.wait(shown(`${host.root} [data-subagent-back]`));
 					await browser.click(`${host.root} [data-subagent-back]`);
-					await browser.wait(`document.querySelector("${host.root} [data-subagent-header]") === null`);
+					await browser.wait(`document.querySelector("${host.root} [data-subagent-title]") === null`);
 					await browser.wait(`!location.pathname.includes("~c")`);
 					assert.deepEqual(browser.errors, []);
 					assert.deepEqual(w.page.server.errors, []);
@@ -148,52 +154,187 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 				}
 			});
 
-	it("keeps a subagent in the transcript pane beside another view (the coding app's frame, desktop)", async () => {
-		const w = await codingWorld(DESKTOP, "light", "owner", [ANSWER]);
-		try {
-			const { browser } = w.page;
-			await w.page.open(HOSTS[1]!.address(w, ""));
-			await browser.wait(`document.querySelector("[data-coding-session] [data-composer]") !== null`);
-			const reviewer = await subagent(w, w.deployFix, "reviewer");
-			await w.page.open(HOSTS[1]!.address(w, `/-/~c/${reviewer}`));
-			await browser.wait(shown(`[data-coding-session] [data-subagent-header="${reviewer}"]`));
-			// Another view takes the focus (a side entry's toggle): the transcript pane keeps the subagent.
-			await browser.click(`[data-coding-side-toggle]`);
-			await browser.wait(`location.pathname.includes("/-/~side/")`);
-			await browser.wait(shown(`[data-coding-session] [data-subagent-header="${reviewer}"]`));
-			assert.deepEqual(browser.errors, []);
-			assert.deepEqual(w.page.server.errors, []);
-		} finally {
-			await w.close();
-		}
-	});
+	for (const viewport of [DESKTOP, PHONE] as const satisfies readonly Viewport[])
+		it(`a subagent's view is the session view bound to it: the same header items, its own area and folder (the coding app's frame, ${viewport.phone ? "phone" : "desktop"})`, async () => {
+			const w = await codingWorld(viewport, "light", "owner", [ANSWER]);
+			const folder = await mkdtemp(join(tmpdir(), "p4-subagent-"));
+			try {
+				const { browser } = w.page;
+				const host = HOSTS[1]!;
+				const pressed = `document.querySelector('[data-coding-side-toggle="pi.files.pane"]')?.getAttribute("aria-pressed")`;
+				// What the header offers, by its hooks: the same for main and a subagent.
+				const offered = `[...document.querySelectorAll("[data-coding-session-header] [data-coding-header-item], [data-coding-session-header] [data-coding-side-toggle], [data-coding-session-header] [data-coding-settings-gear]")].map((e) => e.dataset.codingHeaderItem ?? e.dataset.codingSideToggle ?? "gear")`;
+				await w.page.open(host.address(w, ""));
+				await browser.wait(`document.querySelector("${host.root} [data-composer]") !== null`);
+				const reviewer = await subagent(w, w.deployFix, "reviewer", folder);
+				const main = await browser.evaluate<readonly string[]>(offered);
+				assert.ok(main.includes("pi.files.pane"), `Files among them: ${JSON.stringify(main)}`);
+				// Main's area: Files open beside (or over, on a phone) its transcript.
+				await browser.click('[data-coding-side-toggle="pi.files.pane"]');
+				await browser.wait(`location.pathname.endsWith("/-/~side/pi.files.pane")`);
+				await browser.wait(`${pressed} === "true"`);
+				// The subagent's view: one header, its breadcrumb, its location; the same items; its own area, Files shut.
+				await w.page.open(host.address(w, `/-/~c/${reviewer}`));
+				await browser.wait(shown(`${host.root} [data-subagent-title="${reviewer}"]`));
+				assert.equal(
+					await browser.evaluate(`document.querySelectorAll("${host.root} [data-coding-session-header]").length`),
+					1,
+					"one header",
+				);
+				assert.deepEqual(await browser.evaluate<readonly string[]>(offered), main, "the same header items");
+				await browser.wait(`${pressed} === "false"`);
+				// Files there opens at its folder, in its own area: one step.
+				const before = (await browser.history()).index;
+				await browser.click('[data-coding-side-toggle="pi.files.pane"]');
+				await browser.wait(`location.pathname.endsWith("/-/~c/${reviewer}/~side/pi.files.pane")`);
+				assert.equal((await browser.history()).index, before + 1, "one step");
+				await browser.wait(shown(`[data-files-path=${JSON.stringify(folder)}]`));
+				await browser.screenshot(`${SHOTS}/subagents-files-${viewport.phone ? "phone" : "desktop"}.png`);
+				// Back: its transcript, its Files still open in its area.
+				await browser.back();
+				await browser.wait(`location.pathname.endsWith("/-/~c/${reviewer}")`);
+				await browser.wait(`${pressed} === "true"`);
+				// ‹ to main: main's area as it was, Files open there.
+				await browser.click(`${host.root} [data-subagent-back]`);
+				await browser.wait(`document.querySelector("${host.root} [data-subagent-title]") === null`);
+				await browser.wait(`${pressed} === "true"`);
+				// Main's Files closed; a reload of the subagent's view shows its own area again, Files open.
+				await browser.click('[data-coding-side-toggle="pi.files.pane"]');
+				await browser.wait(`${pressed} === "false"`);
+				await w.page.open(host.address(w, `/-/~c/${reviewer}`));
+				await browser.wait(shown(`${host.root} [data-subagent-title="${reviewer}"]`));
+				await browser.wait(`${pressed} === "true"`);
+				assert.deepEqual(browser.errors, []);
+				assert.deepEqual(w.page.server.errors, []);
+			} finally {
+				await w.close();
+				await rm(folder, { recursive: true, force: true });
+			}
+		});
 
 	for (const viewport of [DESKTOP, PHONE] as const satisfies readonly Viewport[])
-		it(`a subagent's Files opens the area's Files pane, one step (${viewport.phone ? "phone" : "desktop"})`, async () => {
+		it(`scales to 40 subagents: running chips on one line, the list ordered, filtered and scrolling above the composer (${viewport.phone ? "phone" : "desktop"})`, async () => {
 			const w = await codingWorld(viewport, "light", "owner", [ANSWER]);
 			try {
 				const { browser } = w.page;
 				const host = HOSTS[1]!;
 				await w.page.open(host.address(w, ""));
 				await browser.wait(`document.querySelector("${host.root} [data-composer]") !== null`);
-				const reviewer = await subagent(w, w.deployFix, "reviewer");
-				await w.page.open(host.address(w, `/-/~c/${reviewer}`));
-				await browser.wait(shown(`${host.root} [data-subagent-files]`));
-				const before = (await browser.history()).index;
-				await browser.click(`${host.root} [data-subagent-files]`);
-				await browser.wait(`location.pathname.includes("/-/~side/pi.files.pane/")`);
-				assert.equal((await browser.history()).index, before + 1, "one step");
-				await browser.screenshot(`${SHOTS}/subagents-files-${viewport.phone ? "phone" : "desktop"}.png`);
-				// Back: the subagent's transcript again.
+				const made = await crowd(w, w.deployFix, 40, 12);
+				await browser.wait(`document.querySelector("[data-subagents-count]")?.dataset.subagentsCount === "40"`);
+				await browser.wait(`document.querySelectorAll("[data-subagents-chip]").length === 12`);
+				// One line, in the composer's column: no taller than a chip's line, its start the composer's.
+				const line = await browser.evaluate<{ bar: number; chip: number; left: number; field: number }>(`(() => {
+					const bar = document.querySelector("[data-subagents-bar]").getBoundingClientRect();
+					const chip = document.querySelector("[data-subagents-chip]").getBoundingClientRect();
+					const field = document.querySelector("${host.root} [data-composer]").getBoundingClientRect();
+					return { bar: bar.height, chip: chip.height, left: chip.left, field: field.left };
+				})()`);
+				assert.ok(line.bar <= line.chip + 8, `one line: ${JSON.stringify(line)}`);
+				assert.ok(Math.abs(line.left - line.field) <= 24, `in the composer's column: ${JSON.stringify(line)}`);
+				if (viewport.phone) {
+					// The chips scroll sideways; no "+N".
+					assert.ok(
+						await browser.evaluate(
+							`(() => { const c = document.querySelector("[data-subagents-chips]"); return c.scrollWidth > c.clientWidth; })()`,
+						),
+						"the chips scroll",
+					);
+					assert.equal(await browser.evaluate(`document.querySelector("[data-subagents-more-running]")`), null);
+				} else {
+					// The chips that fit, then "+N" for the rest: every running one counted once.
+					await browser.wait(`document.querySelector("[data-subagents-more-running]") !== null`);
+					const { shown: visible, more } = await browser.evaluate<{ shown: number; more: number }>(`({
+						shown: [...document.querySelectorAll("[data-subagents-chip]")].filter((c) => !c.hasAttribute("data-cut")).length,
+						more: Number(document.querySelector("[data-subagents-more-running]").dataset.subagentsMoreRunning),
+					})`);
+					assert.ok(visible > 0, "some chips shown");
+					assert.equal(visible + more, 12, "the rest as +N");
+				}
+				await browser.screenshot(`${SHOTS}/subagents-crowd-bar-${viewport.phone ? "phone" : "desktop"}.png`);
+				// A chip opens its subagent.
+				const first = await browser.evaluate<string>(
+					`document.querySelector("[data-subagents-chip]").dataset.subagentsChip`,
+				);
+				await browser.click(`[data-subagents-chip="${first}"]`);
+				await browser.wait(`location.pathname.endsWith("/-/~c/${made[Number(first.slice(-2)) - 1]}")`);
 				await browser.back();
-				await browser.wait(`location.pathname.endsWith("/-/~c/${reviewer}")`);
-				await browser.wait(shown(`${host.root} [data-subagent-header="${reviewer}"]`));
+				await browser.wait(shown("[data-subagents-count]"));
+				// The list: Main, the running ones newest first, then the rest newest first.
+				await browser.click(viewport.phone ? "[data-subagents-count]" : "[data-subagents-more-running]");
+				await browser.wait(shown("[data-subagents-list] [data-subagents-filter]"));
+				const order = await browser.evaluate<readonly string[]>(
+					`[...document.querySelectorAll("[data-subagents-list] [data-subagents-rows] [data-subagents-row]")].map((r) => r.dataset.subagentsRow)`,
+				);
+				const name = (at: number) => `agent-${String(at).padStart(2, "0")}`;
+				const running = Array.from({ length: 12 }, (_, at) => name(12 - at));
+				const idle = Array.from({ length: 28 }, (_, at) => name(40 - at));
+				assert.deepEqual(order, ["main", ...running, ...idle]);
+				// On a desktop its rows scroll on their own, above the composer, never over it (a phone's sheet scrolls).
+				const box = await browser.evaluate<{ scrolls: boolean; bottom: number; composer: number }>(`(() => {
+					const rows = document.querySelector("[data-subagents-list] [data-subagents-rows]");
+					const list = document.querySelector("[data-subagents-list]").getBoundingClientRect();
+					const composer = document.querySelector("${host.root} [data-composer]").getBoundingClientRect();
+					return { scrolls: rows.scrollHeight > rows.clientHeight, bottom: list.bottom, composer: composer.top };
+				})()`);
+				if (!viewport.phone) {
+					assert.ok(box.scrolls, "the rows scroll");
+					assert.ok(box.bottom <= box.composer, `above the composer: ${JSON.stringify(box)}`);
+				}
+				await browser.screenshot(`${SHOTS}/subagents-crowd-list-${viewport.phone ? "phone" : "desktop"}.png`);
+				// The filter: by name.
+				await browser.click("[data-subagents-list] [data-subagents-filter]");
+				await browser.call("Input.insertText", { text: "agent-3" });
+				await browser.wait(
+					`[...document.querySelectorAll("[data-subagents-list] [data-subagents-rows] [data-subagents-row]")].map((r) => r.dataset.subagentsRow).join() === "main,agent-39,agent-38,agent-37,agent-36,agent-35,agent-34,agent-33,agent-32,agent-31,agent-30"`,
+				);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);
 			} finally {
 				await w.close();
 			}
 		});
+
+	for (const host of HOSTS)
+		for (const viewport of [DESKTOP, PHONE] as const satisfies readonly Viewport[])
+			it(`a subagent's spawn renders no row of the main transcript again (${host.name}, ${viewport.phone ? "phone" : "desktop"})`, async () => {
+				const w = await codingWorld(viewport, "light", "owner", [ANSWER]);
+				try {
+					const { browser } = w.page;
+					await beforeLoad(browser, COUNT_RENDERS);
+					await answer(w, w.deployFix, 1000);
+					await answer(w, w.deployFix, 2000);
+					await w.page.open(host.address(w, ""));
+					await browser.wait(`document.querySelector("${host.root} [data-composer]") !== null`);
+					await browser.wait(
+						`document.querySelector("${host.root} [data-transcript]")?.textContent.includes("An answer at 2000.")`,
+					);
+					await frames(browser, 10);
+					const before: readonly string[] = await browser.evaluate(
+						`[...document.querySelectorAll("${host.root} [data-row-key]")].map((e) => e.dataset.rowKey)`,
+					);
+					await browser.evaluate("(window.rowRenders = {}, window.rowUpdates = {})");
+					// A spawn as the subagent tool makes it: its conversation, its name on A, the task sent to it.
+					await w.page.server.host.root(async (ctx) => {
+						const writer = await ctx.get(TranscriptAnswer, { session: w.deployFix });
+						const conversation = await writer.branch({}, ctx);
+						const store = await ctx.get(AgentStore, {});
+						const [row] = (await store.agents.ofSession.page({ session: w.deployFix }, 1, ctx)).items;
+						await store.addAgent({ agentThing: row!.agentThing, agent: { conversation, name: "helper" } }, ctx);
+						const main: InputAuthor = { kind: "conversation", conversation: MAIN, name: "main", main: true };
+						await writer.input({ text: "Check the logs", author: main, conversation }, ctx);
+					}, context);
+					await browser.wait(shown(`${host.root} [data-subagents-bar]`));
+					await frames(browser, 10);
+					const renders = await browser.evaluate<Record<string, number>>("window.rowRenders");
+					const again = Object.keys(renders).filter((key) => before.includes(key));
+					assert.deepEqual(again, [], `rows rendered again: ${JSON.stringify(renders)}`);
+					assert.deepEqual(browser.errors, []);
+					assert.deepEqual(w.page.server.errors, []);
+				} finally {
+					await w.close();
+				}
+			});
 
 	for (const host of HOSTS)
 		it(`only the main conversation's answers mark the session read, never a subagent's (${host.name})`, async () => {
@@ -214,7 +355,7 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 				// Back on the main conversation, its next answer is the mark: had the subagent's been written, the mark
 				// (which only rises) would have stayed at 5000.
 				await browser.back();
-				await browser.wait(`document.querySelector("${host.root} [data-subagent-header]") === null`);
+				await browser.wait(`document.querySelector("${host.root} [data-subagent-title]") === null`);
 				await answer(w, w.deployFix, 2000);
 				await readMarkIs(w, 2000);
 				assert.deepEqual(browser.errors, []);

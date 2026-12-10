@@ -5,25 +5,26 @@
 // Plugins page (the chrome's `PluginsPage`, opened by the Plugins chip and Pi's This Pi row), with nothing after it; in
 // a session's area, the focused view: `~side/<part>` a side entry `part` (a name of `SessionParts`, read back as it is:
 // the frame checks it against the registry), `~thing/<thing>` a thing (where it lives is resolved), and what follows is
-// that view's own piece; `~c/<conversation>` the transcript showing a subagent's conversation in place of the main one
-// (target §9 "Subagents"). Anything else starting with `~settings`, `~side`, `~thing` or `~c` is malformed: the page
-// replaces it with the main area.
+// that view's own piece; none, the transcript. A session's area is bound to one of its conversations (target §9
+// "Subagents", §20): the main one without a prefix, a subagent's after `~c/<conversation>`, followed by its own area's
+// focused view (`~c/7`, `~c/7/~side/pi.files.pane/…`). Anything else starting with `~settings`, `~side`, `~thing` or
+// `~c` is malformed: the page replaces it with the main area.
 
 import { ConversationKey, checkValue, type ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import type { RouteShape } from "@earendil-works/p4/v1/web";
 
 /**
  * What the app's main area shows for its focus: its own screen, the focus's Settings face, the start screen, the Plugins
- * page, or in a session's area the focused view: a side entry, a thing, or the transcript showing a subagent's
- * conversation.
+ * page, or in a session's area bound to a conversation (`null`: the main one) its focused view: a side entry, a thing,
+ * or a subagent's transcript (`conversation`; the main one's is `main`).
  */
 export type CodingRoute =
 	| { readonly kind: "main" }
 	| { readonly kind: "settings" }
 	| { readonly kind: "start"; readonly place: WorkspaceId }
 	| { readonly kind: "plugins" }
-	| { readonly kind: "side"; readonly part: string }
-	| { readonly kind: "thing"; readonly thing: ThingId }
+	| { readonly kind: "side"; readonly part: string; readonly conversation: ConversationKey | null }
+	| { readonly kind: "thing"; readonly thing: ThingId; readonly conversation: ConversationKey | null }
 	| { readonly kind: "conversation"; readonly conversation: ConversationKey };
 
 /** The main area by the focus. */
@@ -67,17 +68,13 @@ export const codingRoute: RouteShape<CodingRoute> = {
 		}
 		if (first === CONVERSATION_SEGMENT) {
 			// A conversation's key, checked: the address is a trust boundary.
-			if (segments.length !== 2 || part === undefined || checkValue(ConversationKey, part) !== undefined)
-				return undefined;
-			return { value: { kind: "conversation", conversation: part as ConversationKey }, inner: [] };
+			if (part === undefined || checkValue(ConversationKey, part) !== undefined) return undefined;
+			const conversation = part as ConversationKey;
+			if (inner.length === 0) return { value: { kind: "conversation", conversation }, inner: [] };
+			return areaView(inner, conversation);
 		}
-		// A thing's id: any segment but an empty one (the address is a trust boundary).
-		if (first === THING_SEGMENT)
-			return part === undefined || part === ""
-				? undefined
-				: { value: { kind: "thing", thing: part as ThingId }, inner };
-		if (first !== SIDE_SEGMENT) return { value: MAIN, inner: segments };
-		return part === undefined || part === "" ? undefined : { value: { kind: "side", part }, inner };
+		if (first === THING_SEGMENT || first === SIDE_SEGMENT) return areaView(segments, null);
+		return { value: MAIN, inner: segments };
 	},
 	format: (value) => {
 		switch (value.kind) {
@@ -90,11 +87,32 @@ export const codingRoute: RouteShape<CodingRoute> = {
 			case "plugins":
 				return [PLUGINS_SEGMENT];
 			case "side":
-				return [SIDE_SEGMENT, value.part];
+				return [...conversationPrefix(value.conversation), SIDE_SEGMENT, value.part];
 			case "thing":
-				return [THING_SEGMENT, value.thing];
+				return [...conversationPrefix(value.conversation), THING_SEGMENT, value.thing];
 			case "conversation":
-				return [CONVERSATION_SEGMENT, value.conversation];
+				return conversationPrefix(value.conversation);
 		}
 	},
 };
+
+/**
+ * A session area's focused view in `segments` (`~side/<part>/…` or `~thing/<thing>/…`, the view's own piece after it),
+ * in the area of `conversation`; `undefined` when malformed.
+ */
+function areaView(
+	segments: readonly string[],
+	conversation: ConversationKey | null,
+): { readonly value: CodingRoute; readonly inner: readonly string[] } | undefined {
+	const [first, part, ...inner] = segments;
+	// A part's or a thing's id: any segment but an empty one (the address is a trust boundary).
+	if (part === undefined || part === "") return undefined;
+	if (first === THING_SEGMENT) return { value: { kind: "thing", thing: part as ThingId, conversation }, inner };
+	if (first === SIDE_SEGMENT) return { value: { kind: "side", part, conversation }, inner };
+	return undefined;
+}
+
+/** The segments before a view of `conversation`'s area: none for the main one's. */
+function conversationPrefix(conversation: ConversationKey | null): readonly string[] {
+	return conversation === null ? [] : [CONVERSATION_SEGMENT, conversation];
+}

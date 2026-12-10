@@ -1,6 +1,6 @@
 // The Files pane, a side entry of a session view (`SessionParts`): one machine's files as the person reaches them from
-// the session (`Files { workspace: session, machine }`), at the spot its piece names, else at the session's start (its
-// location, else This device's home). A refused hold (no Use on the machine, or withdrawn) shows the refusal.
+// the session (`Files { workspace: session, machine }`), at the spot its piece names, else where the view's conversation
+// starts (the session's location, a subagent's own, else This device's home). A refused hold (no Use on the machine, or withdrawn) shows the refusal.
 // - A folder: its path as crumbs (`~ › code`, `crumbs.tsx`), a step each (a push). On a desktop the folder is the root
 //   of a tree (`files-tree.tsx`): folders expand in place; on a phone one folder at a time as rows
 //   (`files-rows.tsx`), a folder a step deeper.
@@ -15,6 +15,7 @@ import { Text } from "@earendil-works/elanor-react";
 import {
 	BACKGROUND_CONTEXT,
 	type Context,
+	type ConversationKey,
 	type MachineId,
 	type Reference,
 	type SessionId,
@@ -39,30 +40,32 @@ import { FilesTree, FolderMenu } from "./files-tree.tsx";
 import { type Folders, useFolders } from "./folders.ts";
 import { messages } from "./messages.ts";
 import type { FilesSpot } from "./spot.ts";
-import { useFilesStart } from "./start.ts";
+import { useConversationStart } from "./start.ts";
 import { type Uploads, useUploads } from "./uploads.ts";
 
-/** The pane for session `session` at its route's spot (none: the start). */
-export function FilesPane({ session, route }: SidePartProps<FilesSpot | undefined>) {
+/** The pane for session `session`'s view of `conversation` at its route's spot (none: the conversation's start). */
+export function FilesPane({ session, conversation, route }: SidePartProps<FilesSpot | undefined>) {
 	// Keyed by the session: nothing it shows leaks into another session's pane.
-	return <SessionFiles go={route.go} key={session} session={session} spot={route.value} />;
+	return <SessionFiles conversation={conversation} go={route.go} key={session} session={session} spot={route.value} />;
 }
 
 /** Where the pane goes: a step in the history. */
 type Go = (spot: FilesSpot) => void;
 
-/** The pane of one session: at `spot`, else at the session's start. */
+/** The pane of one session's view of `conversation`: at `spot`, else at the conversation's start. */
 function SessionFiles({
 	session,
+	conversation,
 	spot,
 	go,
 }: {
 	readonly session: SessionId;
+	readonly conversation: ConversationKey;
 	readonly spot: FilesSpot | undefined;
 	readonly go: Go;
 }) {
 	const { t } = useMessages(messages);
-	const start = useFilesStart(session);
+	const start = useConversationStart(session, conversation);
 	const machine = spot?.machine ?? (start.kind === "at" ? start.machine : undefined);
 	if (machine === undefined && start.kind === "none") {
 		return (

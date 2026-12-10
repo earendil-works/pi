@@ -6,7 +6,7 @@
 // §2, §18): the things layer's (`thingPage`, `pluginTitle`, its hooks and props), the environments plugin's machine
 // picker (`useMachines`), the sessions plugin's status mark (`markOf`, `SessionMark`) and the files plugin's `FileLink`,
 // its folder and file pickers and Browse (`FolderPicker`, `FilePicker`, `FolderBrowse`), the subagents plugin's bar and
-// header (`SubagentsBar`, `SubagentHeader`); later items add theirs.
+// breadcrumb (`SubagentsBar`, `SubagentTitle`); later items add theirs.
 // Browser only.
 
 /// <reference path="./css.d.ts" />
@@ -236,7 +236,7 @@ export {
 	useSessionAgent,
 } from "../../../plugins/sessions/contract.web.ts";
 export { markOf, type RowStatus, type SessionStatus } from "../../../plugins/sessions/status.ts";
-export { SubagentHeader, SubagentsBar } from "../../../plugins/subagents/contract.web.ts";
+export { SubagentsBar, SubagentTitle } from "../../../plugins/subagents/contract.web.ts";
 export {
 	type Action,
 	ActionRow,

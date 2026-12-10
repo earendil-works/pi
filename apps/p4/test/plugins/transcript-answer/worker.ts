@@ -1,5 +1,5 @@
 // The answer writer's worker facet: `TranscriptAnswer`, appending a finished answer, a run's step, a finished tool
-// call, an input by an author, or a script calling `open` step by step, through the session's open harness as Durable
+// call, an input by an author, a run started or ended, or a script calling `open` step by step, through the session's open harness as Durable
 // would.
 
 import {
@@ -82,6 +82,14 @@ export default defineFacet((host) => {
 							}),
 						ctx,
 					);
+					return null;
+				},
+				run: async ({ conversation, running }, ctx) => {
+					await (await open(ctx)).durable.commit(async (tx) => {
+						const live = await tx.doc(LiveDoc, conversationId(conversation));
+						if (running) live.run = { taskId: 1 as never, inputs: [], turns: 1 };
+						else delete live.run;
+					}, ctx);
 					return null;
 				},
 				branch: async (_args, ctx) =>

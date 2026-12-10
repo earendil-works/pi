@@ -1,22 +1,25 @@
 // The session frame's header (`MainHeader`): the session's name (renamed in place while its Settings show,
 // `WorkspaceTitle`) after its status mark in a slot of its own, as the rail's rows have it (the icon column and its
-// gap; an idle session its own icon, so the name never moves), from its row facts in `info`; beside it where it runs
-// (under it on a phone) (`SessionLocation`: its machine and folder); then who else is here (`session-here.tsx`: their
+// gap; an idle session its own icon, so the name never moves), from its row facts in `info`; bound to a subagent, its
+// breadcrumb instead ("‹ session › subagent", `SubagentTitle`: ‹ back to the main conversation); beside it where the
+// conversation runs (under it on a phone) (`SessionLocation`: its machine and folder); then who else is here (`session-here.tsx`: their
 // initials, the Share sheet with Here now); then Things · N on a desktop (the things living in the session:
 // `session-things.tsx`; on a phone the area's strip ends with it); then the plugins' hook points (target §20, "The
-// session frame"): the header items of `SessionParts` in plugin order, then a toggle per side entry (its plugin's icon,
+// session frame"): the header items of `SessionParts` in plugin order, each given the conversation the view is bound
+// to (none until the main one is known), then a toggle per side entry (its plugin's icon,
 // named by its title, its tooltip, pressed while the entry is open in the session's area): a press opens it there with
 // the focus, or closes it when open; then the gear (the session's settings sheet, in the app). No model chip: the
 // composer's pickers are the one place to see and set the model.
 
 import { IconButton, Tooltip } from "@earendil-works/elanor-react";
-import type { SessionId, Workspace } from "@earendil-works/p4/v1";
+import type { ConversationKey, SessionId, Workspace } from "@earendil-works/p4/v1";
 import {
 	ChatBubbleIcon,
 	markOf,
 	type RowStatus,
 	SessionLocation,
 	SessionMark,
+	SubagentTitle,
 	type ThingHold,
 	useMessageText,
 	useWatch,
@@ -33,11 +36,14 @@ import { SettingsRoute } from "./settings-route.tsx";
 const NO_MARKS = {};
 
 /**
- * The header of session `session` (held as `workspace`), with the registry's header `items` and a toggle per side
- * entry (`side`; `open` the parts open in the area).
+ * The header of session `session` (held as `workspace`) bound to `conversation` (`undefined` until the main one is
+ * known; a `subagent`'s: its breadcrumb), with the registry's header `items` and a toggle per side entry (`side`;
+ * `open` the parts open in the area).
  */
 export function SessionHeader({
 	session,
+	conversation,
+	subagent,
 	workspace,
 	items,
 	side,
@@ -46,6 +52,8 @@ export function SessionHeader({
 	things,
 }: {
 	readonly session: SessionId;
+	readonly conversation: ConversationKey | undefined;
+	readonly subagent: boolean;
 	readonly workspace: ThingHold<typeof Workspace>;
 	readonly items: readonly HeaderPart[];
 	readonly side: readonly SidePart[];
@@ -63,11 +71,13 @@ export function SessionHeader({
 				<>
 					<SessionHere session={session} />
 					{things}
-					{items.map(({ part, component: Item }) => (
-						<span data-coding-header-item={part} key={part}>
-							<Item session={session} />
-						</span>
-					))}
+					{conversation === undefined
+						? null
+						: items.map(({ part, component: Item }) => (
+								<span data-coding-header-item={part} key={part}>
+									<Item conversation={conversation} session={session} />
+								</span>
+							))}
 					{side.map(({ part, title, Icon }) => (
 						<Tooltip.Root key={part}>
 							<Tooltip.Trigger
@@ -95,12 +105,20 @@ export function SessionHeader({
 			}
 			data={{ "data-coding-session-header": "" }}
 			gear="toggle"
-			line={<SessionLocation session={session} />}
+			line={<SessionLocation conversation={subagent ? conversation : undefined} session={session} />}
 			mark={
-				info?.present === true ? <HeaderMark row={{ attention: info.attention, summary: info.summary }} /> : null
+				!subagent && info?.present === true ? (
+					<HeaderMark row={{ attention: info.attention, summary: info.summary }} />
+				) : null
 			}
 			name={info?.name}
-			title={settings && info !== undefined ? <WorkspaceTitle workspace={info.workspace} /> : undefined}
+			title={
+				subagent && conversation !== undefined ? (
+					<SubagentTitle conversation={conversation} session={session} />
+				) : settings && info !== undefined ? (
+					<WorkspaceTitle workspace={info.workspace} />
+				) : undefined
+			}
 		/>
 	);
 }

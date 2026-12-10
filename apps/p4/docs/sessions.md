@@ -101,10 +101,11 @@ reporter follows) written by `addAgent` (agents only) at the spawn, and its conv
 main conversation's row or a registered subagent's (a whole report built before a registration or a move of main
 included); the reporter sends nothing before the worker's settings are known. `setMain` refuses a subagent. The tool and its
 tasks are the subagents plugin's (target §9, "Subagents"), and so is their page: the bar and list (`SubagentsBar`) and a
-subagent's header (`SubagentHeader`), which a host of the session's conversations places (the session's own view, the
+subagent's breadcrumb (`SubagentTitle`), which a host of the session's conversations places (the session's own view, the
 coding app's frame), read from A as the page holds it (`useSessionAgent`; the archived fold watches
-`archivedConversations` only while open). The host shows a subagent's transcript in place of the main one
-(`~c/<conversation>`) and gives what it shows its opener (`OpenConversationProvider`, `useOpenConversation`);
+`archivedConversations` only while open). The host binds its session view to a subagent's conversation
+(`~c/<conversation>`: in the coding app its header, its own area and its composer; header items and side entries get
+the `conversation`) and gives what it shows its opener (`OpenConversationProvider`, `useOpenConversation`);
 `SessionLocation` takes the subagent's `conversation`.
 
 ### Reaching the worker

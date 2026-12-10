@@ -48,7 +48,7 @@ function drawn(pane: string): string {
 
 /** An expression: whether session `session`'s stored area is in this browser's storage. */
 function storedArea(session: SessionId): string {
-	return `Object.keys(localStorage).some((key) => key.endsWith(${JSON.stringify(`:${areaGridKey(session)}`)}))`;
+	return `Object.keys(localStorage).some((key) => key.endsWith(${JSON.stringify(`:${areaGridKey(session, null)}`)}))`;
 }
 
 describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {

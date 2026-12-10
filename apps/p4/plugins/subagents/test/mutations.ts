@@ -194,7 +194,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "open?.(conversation);",
 		replace: "",
 		tests: PAGE,
-		fails: "data-subagent-header",
+		fails: "data-subagent-title",
 	},
 	{
 		rule: "subagents: a subagent its worker never reported is starting",
@@ -205,13 +205,12 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "starting, before its worker reported it",
 	},
 	{
-		rule: "subagents: an archived subagent's Files stays",
-		file: `${S}/subagent-header.tsx`,
-		find: "const at = where?.running ?? where?.chosen ?? undefined;",
-		replace:
-			"const at = agents?.subagents.find(({ row }) => row.conversation === conversation)?.row.location ?? undefined;",
+		rule: "subagents: Files in a subagent's view opens at its folder, archived too",
+		file: "plugins/files/start.ts",
+		find: "if (conversation === main) return sessions;",
+		replace: "return sessions;",
 		tests: STATES,
-		fails: "its Files, archived: its folder known",
+		fails: "data-files-path",
 	},
 	{
 		rule: "subagents: a subagent's composer names it",

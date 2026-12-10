@@ -20,20 +20,58 @@ export const ANSWER = "test/plugins/transcript-answer";
 /** The session's main conversation: Durable's root (a case that moves it does so in its own world). */
 export const MAIN = ids.conversation("1");
 
-/** Makes subagent `name` of `session`: a conversation on its worker, named on A, its answer and its report to main. */
-export async function subagent(w: CodingWorld, session: SessionId, name: string): Promise<ConversationKey> {
+/**
+ * Makes subagent `name` of `session`: a conversation on its worker, named on A (working in `folder` on the session's
+ * machine when given), its answer and its report to main.
+ */
+export async function subagent(
+	w: CodingWorld,
+	session: SessionId,
+	name: string,
+	folder?: string,
+): Promise<ConversationKey> {
 	return await w.page.server.host.root(async (ctx) => {
 		const writer = await ctx.get(TranscriptAnswer, { session });
 		const conversation = await writer.branch({}, ctx);
 		const store = await ctx.get(AgentStore, {});
 		const [row] = (await store.agents.ofSession.page({ session }, 1, ctx)).items;
-		await store.addAgent({ agentThing: row!.agentThing, agent: { conversation, name } }, ctx);
+		const location =
+			folder === undefined ? {} : { location: { machine: row!.location!.machine, folder: ids.folder(folder) } };
+		await store.addAgent({ agentThing: row!.agentThing, agent: { conversation, name, ...location } }, ctx);
 		const main: InputAuthor = { kind: "conversation", conversation: MAIN, name: "main", main: true };
 		await writer.input({ text: "Review the diff in auth.ts", author: main, conversation }, ctx);
 		await writer.answer({ text: "Found 3 issues in auth.ts.", conversation }, ctx);
 		const report: InputAuthor = { kind: "subagent", conversation, name, outcome: "answered" };
 		await writer.input({ text: "Found 3 issues in auth.ts.\nThe token refresh races.", author: report }, ctx);
 		return conversation;
+	}, context);
+}
+
+/**
+ * Makes `count` subagents of `session`, `agent-01` on, each answered a minute after the one before (`agent-01` the
+ * oldest, the newest just now), the first `running` of them with a run under way; their conversations in that order.
+ */
+export async function crowd(
+	w: CodingWorld,
+	session: SessionId,
+	count: number,
+	running: number,
+): Promise<readonly ConversationKey[]> {
+	return await w.page.server.host.root(async (ctx) => {
+		const writer = await ctx.get(TranscriptAnswer, { session });
+		const store = await ctx.get(AgentStore, {});
+		const [row] = (await store.agents.ofSession.page({ session }, 1, ctx)).items;
+		const made: ConversationKey[] = [];
+		const now = Date.now();
+		for (let at = 0; at < count; at++) {
+			const conversation = await writer.branch({}, ctx);
+			const name = `agent-${String(at + 1).padStart(2, "0")}`;
+			await store.addAgent({ agentThing: row!.agentThing, agent: { conversation, name } }, ctx);
+			await writer.answer({ text: `${name} answered.`, at: now - (count - at) * 60_000, conversation }, ctx);
+			if (at < running) await writer.run({ conversation, running: true }, ctx);
+			made.push(conversation);
+		}
+		return made;
 	}, context);
 }
 

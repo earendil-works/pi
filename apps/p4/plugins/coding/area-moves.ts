@@ -1,10 +1,11 @@
 // The moves of a session's area (target §20 "The session frame", §21 "Back, reload, links"): the stored area
 // (`area-grid.ts`) with the address's focused view in it, and every move that opens, focuses, arranges, closes or moves
-// inside a view. The focused view and its piece are the coding app's piece (`~side/<part>/<entry piece…>`,
-// `~thing/<thing>/<view piece…>`; the transcript: none for the main conversation, `~c/<conversation>` for a subagent's
-// shown in its place), so a link, a reload or Back lands on them; the other views keep their last piece, and the
-// transcript the conversation it shows, in the stored area. Showing a subagent's conversation is a step; going back to
-// the main one a replace (a Back when the entry below shows it).
+// inside a view. The area is the one of the conversation the session view is bound to (the main one, or a subagent's
+// after `~c/<conversation>`: each has its own); the focused view and its piece are the coding app's piece
+// (`~side/<part>/<entry piece…>`, `~thing/<thing>/<view piece…>`, none for the transcript, each after the subagent's
+// `~c/<conversation>`), so a link, a reload or Back lands on them; the other views keep their last piece in the stored
+// area. Showing a subagent's area is a step; going back to the main one's a replace (a Back when the entry below shows
+// it).
 //
 // On a desktop focusing a view (its tab, a toggle, an open with the focus, an entry's `go`) is a history step;
 // closing one is a replace (the focus goes to its neighbour, else the transcript); the agent's open without the focus,
@@ -76,13 +77,17 @@ export type AreaActions = {
 	seen(pane: PaneId): void;
 	/** A side entry's header toggle: opens it with the focus at its kept piece, or closes it when open. */
 	toggle(part: string): void;
-	/** Shows `conversation` (a subagent's; `null`: the main one) in the transcript, with the focus. */
+	/** Shows the area of `conversation` (a subagent's; `null`: the main one), its transcript focused. */
 	conversation(conversation: ConversationKey | null): void;
 };
 
-/** The area's moves over the app's `route`, the registry's side `entries`, and the session's stored area. */
+/**
+ * The moves of the area of `conversation` (`null`: the main one's) over the app's `route`, the registry's side
+ * `entries`, and that area as stored.
+ */
 export function useAreaMoves(
 	route: ViewRoute<CodingRoute>,
+	conversation: ConversationKey | null,
 	entries: readonly SidePart[],
 	[stored, setStored]: StoredGrid<AreaGrid>,
 ): AreaMoves {
@@ -90,19 +95,19 @@ export function useAreaMoves(
 	const asked = focusOfRoute(route);
 	const part = asked.kind === "view" && asked.view.kind === "part" ? asked.view.part : undefined;
 	const missing = part !== undefined && !entries.some((entry) => entry.part === part);
-	const focus: AreaFocus = missing ? MAIN_FOCUS : asked;
+	const focus: AreaFocus = missing ? TRANSCRIPT_FOCUS : asked;
 	const grid = withFocused(stored, focus);
 	const focused = focus.kind === "transcript" ? TRANSCRIPT : paneOfView(focus.view);
 	useEffect(() => {
-		if (missing) route.replace(MAIN);
-	}, [missing, route]);
+		if (missing) route.replace(transcriptRoute(conversation));
+	}, [missing, route, conversation]);
 	// The focused view's stored state follows the address: written once it differs (a write per change, not per render).
 	useEffect(() => {
 		if (grid !== stored) setStored(grid);
 	}, [grid, stored, setStored]);
 	// What the actions read: set by each render; the area's changes made before the next render compose.
-	const latest = useRef<Latest>({ grid, focused, route, setStored, narrow, entries });
-	latest.current = { grid, focused, route, setStored, narrow, entries };
+	const latest = useRef<Latest>({ grid, focused, route, conversation, setStored, narrow, entries });
+	latest.current = { grid, focused, route, conversation, setStored, narrow, entries };
 	const act = useMemo(() => areaActions(latest), []);
 	const side = useMemo<SessionSide>(
 		() => ({
@@ -134,6 +139,8 @@ type Latest = {
 	grid: AreaGrid;
 	readonly focused: PaneId;
 	readonly route: ViewRoute<CodingRoute>;
+	/** The conversation the area is bound to (`null`: the main one). */
+	readonly conversation: ConversationKey | null;
 	readonly setStored: (grid: AreaGrid) => void;
 	readonly narrow: boolean;
 	readonly entries: readonly SidePart[];
@@ -154,25 +161,25 @@ function areaActions(latest: { current: Latest }): AreaActions {
 			show(latest.current, pane === TRANSCRIPT ? undefined : grid.views[pane]);
 		},
 		close: (panes) => {
-			const { grid, focused, route, narrow } = latest.current;
+			const { grid, focused, route, conversation, narrow } = latest.current;
 			const closed = closeViews(grid, panes, focused);
 			write(() => closed.grid);
 			if (closed.focus === focused) return;
 			// On a phone closing the shown view shows Chat, as Back from any view does.
 			const view = closed.focus === TRANSCRIPT || narrow ? undefined : closed.grid.views[closed.focus];
-			if (view === undefined) route.replace(transcriptRoute(closed.grid.conversation));
-			else route.replace(routeOfView(view), view.piece);
+			if (view === undefined) route.replace(transcriptRoute(conversation));
+			else route.replace(routeOfView(view, conversation), view.piece);
 		},
 		arrange: (tree) => write((grid) => arranged(grid, tree)),
 		piece: (pane, piece, how) => {
-			const { grid, focused, route, narrow } = latest.current;
+			const { grid, focused, route, conversation, narrow } = latest.current;
 			const view = grid.views[pane];
 			if (view === undefined) return;
 			if (pane !== focused) {
 				if (how === "push") show(latest.current, { ...view, piece });
 				else write((now) => withPiece(now, pane, piece));
-			} else if (how === "push" && !narrow) route.go(routeOfView(view), piece);
-			else route.replace(routeOfView(view), piece);
+			} else if (how === "push" && !narrow) route.go(routeOfView(view, conversation), piece);
+			else route.replace(routeOfView(view, conversation), piece);
 		},
 		seen: (pane) => write((grid) => seen(grid, pane)),
 		toggle: (part) => {
@@ -181,8 +188,8 @@ function areaActions(latest: { current: Latest }): AreaActions {
 			else show(latest.current, { kind: "part", part, piece: [] });
 		},
 		conversation: (conversation) => {
-			const { grid, focused, route } = latest.current;
-			if (focused === TRANSCRIPT && grid.conversation === conversation) return;
+			const { focused, route, conversation: bound } = latest.current;
+			if (focused === TRANSCRIPT && bound === conversation) return;
 			if (conversation === null) route.replace(MAIN);
 			else route.go({ kind: "conversation", conversation });
 		},
@@ -223,34 +230,34 @@ function openIn(latest: { current: Latest }, asked: Asked, options: SideOpenOpti
  * or to the transcript and a replace between two views. Nothing when it is focused already at that piece.
  */
 function show(now: Latest, view: AreaView | undefined): void {
-	const { focused, route, narrow, grid } = now;
+	const { focused, route, narrow, conversation } = now;
 	const pane = view === undefined ? TRANSCRIPT : paneOfView(view);
 	if (pane === focused && (view === undefined || samePiece(view.piece, route.inner))) return;
 	const between = narrow && focused !== TRANSCRIPT && view !== undefined;
-	// The transcript shows the conversation it showed last.
-	if (view === undefined) route.go(transcriptRoute(grid.conversation));
-	else if (between) route.replace(routeOfView(view), view.piece);
-	else route.go(routeOfView(view), view.piece);
+	if (view === undefined) route.go(transcriptRoute(conversation));
+	else if (between) route.replace(routeOfView(view, conversation), view.piece);
+	else route.go(routeOfView(view, conversation), view.piece);
 }
 
-/** The transcript focused on the main conversation. */
-const MAIN_FOCUS: AreaFocus = { kind: "transcript", conversation: null };
+/** The transcript focused. */
+const TRANSCRIPT_FOCUS: AreaFocus = { kind: "transcript" };
 
-/** What the app's route focuses: a view at the route's piece, else the transcript with its conversation. */
+/** What the app's route focuses: a view at the route's piece, else the transcript. */
 function focusOfRoute(route: ViewRoute<CodingRoute>): AreaFocus {
 	const { value, inner } = route;
 	if (value.kind === "side") return { kind: "view", view: { kind: "part", part: value.part, piece: inner } };
 	if (value.kind === "thing") return { kind: "view", view: { kind: "thing", thing: value.thing, piece: inner } };
-	if (value.kind === "conversation") return { kind: "transcript", conversation: value.conversation };
-	return MAIN_FOCUS;
+	return TRANSCRIPT_FOCUS;
 }
 
-/** The app's route showing `conversation` (`null`: the main one) in the transcript. */
+/** The app's route focusing the transcript of `conversation`'s area (`null`: the main one's). */
 function transcriptRoute(conversation: ConversationKey | null): CodingRoute {
 	return conversation === null ? MAIN : { kind: "conversation", conversation };
 }
 
-/** The app's route naming `view`. */
-function routeOfView(view: AreaView): CodingRoute {
-	return view.kind === "part" ? { kind: "side", part: view.part } : { kind: "thing", thing: view.thing };
+/** The app's route naming `view` in `conversation`'s area (`null`: the main one's). */
+function routeOfView(view: AreaView, conversation: ConversationKey | null): CodingRoute {
+	return view.kind === "part"
+		? { kind: "side", part: view.part, conversation }
+		: { kind: "thing", thing: view.thing, conversation };
 }

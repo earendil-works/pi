@@ -1,9 +1,12 @@
 // What a subagent's row and header say in its states (target §9 "Subagents"; ERNDL-1428): with every subagent
-// archived the bar stays as "1 archived", its list opening with the Archived fold open, its composer showing its model (no loading skeleton), and its composer says a send restores it (at both widths); its Files stays, its folder known; one its worker
+// archived the bar stays as "1 archived", its list opening with the Archived fold open, its composer showing its model (no loading skeleton), and its composer says a send restores it (at both widths); its view's Files opens at its folder; one its worker
 // never reported says starting, with no time; the main agent's instructions stay unfolded in its transcript after main
 // moved (at both widths).
 
 import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
@@ -31,10 +34,10 @@ describe("a subagent's states on the page", { skip: BROWSER_SKIP }, () => {
 					/1 archived/,
 					"the bar says how many are archived",
 				);
-				await browser.click(`${root} [data-subagents-bar]`);
+				await browser.click(`${root} [data-subagents-archived-count]`);
 				await browser.wait(shown(`[data-subagents-archived] [data-subagents-row="reviewer"]`));
 				await w.page.open(HOSTS[0]!.address(w, `/-/~c/${reviewer}`));
-				await browser.wait(shown(`${root} [data-subagent-header="${reviewer}"]`));
+				await browser.wait(shown(`${root} [data-subagent-title="${reviewer}"]`));
 				await browser.wait(
 					`document.querySelector("${root} [data-composer-state]")?.textContent.includes("Sending restores this subagent")`,
 				);
@@ -62,7 +65,7 @@ describe("a subagent's states on the page", { skip: BROWSER_SKIP }, () => {
 				await store.addAgent({ agentThing: row!.agentThing, agent: { conversation, name: "fresh" } }, ctx);
 			}, context);
 			await browser.wait(shown(`${host.root} [data-subagents-bar]`));
-			await browser.click(`${host.root} [data-subagents-bar]`);
+			await browser.click(`${host.root} [data-subagents-count]`);
 			await browser.wait(shown(`[data-subagents-list] [data-subagents-row="fresh"]`));
 			const words = await browser.evaluate(
 				`document.querySelector('[data-subagents-list] [data-subagents-row="fresh"]').textContent`,
@@ -76,29 +79,27 @@ describe("a subagent's states on the page", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("an archived subagent's Files stays: its folder is known (desktop)", async () => {
+	it("an archived subagent's view opens Files at its folder, still known (desktop)", async () => {
 		const w = await codingWorld(DESKTOP, "light", "owner", [ANSWER]);
+		const folder = await mkdtemp(join(tmpdir(), "p4-subagent-"));
 		try {
 			const { browser } = w.page;
 			const host = HOSTS[1]!;
 			await w.page.open(host.address(w, ""));
 			await browser.wait(`document.querySelector("${host.root} [data-composer]") !== null`);
-			const reviewer = await subagent(w, w.deployFix, "filed");
-			await w.page.open(host.address(w, `/-/~c/${reviewer}`));
-			await browser.wait(shown(`${host.root} [data-subagent-files]`));
+			const reviewer = await subagent(w, w.deployFix, "filed", folder);
 			await archive(w, w.deployFix, reviewer);
+			await w.page.open(host.address(w, `/-/~c/${reviewer}`));
 			await browser.wait(
 				`document.querySelector("${host.root} [data-composer-state]")?.textContent.includes("Sending restores")`,
 			);
-			assert.equal(
-				await browser.evaluate(`document.querySelector("${host.root} [data-subagent-files]") !== null`),
-				true,
-				"its Files, archived: its folder known",
-			);
+			await browser.click('[data-coding-side-toggle="pi.files.pane"]');
+			await browser.wait(shown(`[data-files-path=${JSON.stringify(folder)}]`));
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {
 			await w.close();
+			await rm(folder, { recursive: true, force: true });
 		}
 	});
 

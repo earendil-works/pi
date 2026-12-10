@@ -15,7 +15,7 @@
 // and models' types, `PersonName`, the override rule set and the page helpers `useKindIcon` and `useDialog`
 // to `/v1/web`; ERNDL-1550 takes `DescendantsList` with its row and order from `/v1` and
 // `useDescendants` from `/v1/web`, replaces `keepsApp` with `appOfMove` (where a move from an app goes) and adds
-// `AppCannotShow`; ERNDL-1631 the subagents' bar and header (`SubagentsBar`, `SubagentHeader`), the host's conversation
+// `AppCannotShow`; ERNDL-1631 the subagents' bar and breadcrumb (`SubagentsBar`, `SubagentTitle`), the host's conversation
 // opener (`OpenConversationProvider`, `useOpenConversation`) and the Files pane's token (`FilesPane`) to `/v1/web`.
 // `api.test.ts` pins the module graphs (`/v1` holds no Node module, a worker never reaches `/v1/server`); the bases'
 // file lists (`bases.test.ts`, with the base change detection) pin each base's files.
@@ -624,7 +624,7 @@ describe("the entry points", () => {
 				"SheetFrame",
 				"SignInForm",
 				"StartLocationPicker",
-				"SubagentHeader",
+				"SubagentTitle",
 				"SubagentsBar",
 				"SwitchRow",
 				"TextRow",

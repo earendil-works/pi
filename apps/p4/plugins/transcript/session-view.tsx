@@ -7,8 +7,9 @@
 // view writes the reader's `ReadAt` with the newest answer the main conversation's transcript reports shown
 // (`onShown`), as target §20's frame does. Its piece names a subagent's conversation shown in place of the main one
 // (`~c/<conversation>`, target §9 "Subagents"): the subagents' bar (`SubagentsBar`) sits above the main conversation's
-// composer, a subagent's header (`SubagentHeader`) above its transcript, and the view's conversation opener
-// (`OpenConversationProvider`) pushes a subagent's piece and goes back to the main conversation.
+// composer; above a subagent's transcript, the view's one header line: its breadcrumb (`SubagentTitle`) and where it
+// works (`SessionLocation` for its conversation); the view's conversation opener (`OpenConversationProvider`) pushes a
+// subagent's piece and goes back to the main conversation.
 
 import { Notice } from "@earendil-works/elanor-react";
 import {
@@ -25,8 +26,9 @@ import {
 	type OpenConversation,
 	OpenConversationProvider,
 	type RouteShape,
-	SubagentHeader,
+	SessionLocation,
 	SubagentsBar,
+	SubagentTitle,
 	useAction,
 	useHeld,
 	useLive,
@@ -73,7 +75,12 @@ function SessionContents({ workspace, route }: WorkspaceViewProps<ConversationKe
 						<Notice.Title>{error}</Notice.Title>
 					</Notice.Root>
 				)}
-				{subagent ? <SubagentHeader conversation={shown} session={session} /> : null}
+				{subagent ? (
+					<div className={styles.subagent} data-transcript-subagent={shown}>
+						<SubagentTitle conversation={shown} session={session} />
+						<SessionLocation conversation={shown} session={session} />
+					</div>
+				) : null}
 				<Transcript
 					conversation={shown}
 					session={session}

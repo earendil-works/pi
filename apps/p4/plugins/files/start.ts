@@ -1,9 +1,25 @@
 // Where Files starts in a session: the session's location (its agent thing's `location`: a machine and a folder), else
 // This device at its home folder (which only the machine knows: `Files.home`), else nowhere, which the pane says. The pane opens there without a piece of
-// its own; a tool card's link resolves a relative path against it.
+// its own; a tool card's link resolves a relative path against it. A pane in a subagent's view starts where that
+// subagent works (its run's place while one is under way, else its chosen one: target §9 "Subagents").
 
-import { AgentKind, idOf, type MachineId, MachineV1, type SessionId, ThisDevice } from "@earendil-works/p4/v1";
-import { useHeld, useLive, useThings, useWatch } from "@earendil-works/p4/v1/web";
+import {
+	AgentKind,
+	type ConversationKey,
+	idOf,
+	type MachineId,
+	MachineV1,
+	type SessionId,
+	ThisDevice,
+} from "@earendil-works/p4/v1";
+import {
+	useConversationLocation,
+	useHeld,
+	useLive,
+	useMainConversation,
+	useThings,
+	useWatch,
+} from "@earendil-works/p4/v1/web";
 
 /**
  * Where Files starts: not known yet, a machine and a folder on it (`undefined`: its home folder), or nowhere (no
@@ -39,4 +55,19 @@ export function useFilesStart(session: SessionId): FilesStart {
 	const machine = device === undefined ? undefined : idOf(MachineV1, device);
 	// The list answered without This device, or refused: nowhere to start.
 	return machine === undefined ? NONE : { kind: "at", machine, folder: undefined };
+}
+
+/**
+ * Where Files starts in a view of session `session` bound to `conversation`: the session's start (`useFilesStart`) for
+ * the main one; for a subagent, where it works (its run's place, else its chosen one), else the session's start.
+ */
+export function useConversationStart(session: SessionId, conversation: ConversationKey): FilesStart {
+	const main = useMainConversation(session);
+	const where = useConversationLocation(session, conversation);
+	const sessions = useFilesStart(session);
+	if (main === undefined) return LOADING;
+	if (conversation === main) return sessions;
+	if (where === undefined) return LOADING;
+	const at = where.running ?? where.chosen;
+	return at === null ? sessions : { kind: "at", machine: at.machine, folder: at.folder };
 }

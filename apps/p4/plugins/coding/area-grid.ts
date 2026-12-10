@@ -1,15 +1,14 @@
 // A session's area as the coding app keeps it (target §20, "The session frame"; §21, "The pane grid"): the pane tree of
 // the layout plugin's grid, holding the transcript (`TRANSCRIPT`, never closed) and the views the person or the agent
 // opened (a side entry of `SessionParts`, a thing by its id), each view's last piece, the
-// group that last took a view other than the transcript (`lastThing`), the views new to the person (`unseen`), and the
-// conversation the transcript shows (`conversation`: a subagent's, while another view has the focus; `null`: the main
-// one).
-// It is stored per person, device and session (`useStoredGrid`, `areaGridKey`) and read back by `parseAreaGrid`, a
-// trust boundary. Plain data and pure functions: where a view opens (`openView`, the placement rule), what a drag
+// group that last took a view other than the transcript (`lastThing`) and the views new to the person (`unseen`).
+// A session's area is bound to one of its conversations (the main one, or a subagent's: target §9 "Subagents"), whose
+// transcript it shows; each has its own, stored per person, device, session and conversation (`useStoredGrid`,
+// `areaGridKey`) and read back by `parseAreaGrid`, a trust boundary. Plain data and pure functions: where a view opens (`openView`, the placement rule), what a drag
 // changes (`arranged`), what a close leaves (`closeViews`), what the address's focused view makes of the grid
 // (`withFocused`).
 
-import { ConversationKey, checkValue, type SessionId, type ThingId } from "@earendil-works/p4/v1";
+import type { ConversationKey, SessionId, ThingId } from "@earendil-works/p4/v1";
 import {
 	activatePane,
 	closePanes,
@@ -33,15 +32,13 @@ export type AreaView =
 
 /**
  * A session's area: the pane tree, each view by its pane id, the group that last took a view other than the transcript
- * (`null`: none yet, or it went), the views not shown to the person since they opened (by pane id), and the
- * subagent's conversation the transcript shows (`null`: the main one).
+ * (`null`: none yet, or it went), and the views not shown to the person since they opened (by pane id).
  */
 export type AreaGrid = {
 	readonly tree: PaneNode;
 	readonly views: Readonly<Record<PaneId, AreaView>>;
 	readonly lastThing: PaneGroupId | null;
 	readonly unseen: readonly PaneId[];
-	readonly conversation: ConversationKey | null;
 };
 
 /** The transcript's pane id. */
@@ -53,7 +50,6 @@ export const FRESH_AREA: AreaGrid = {
 	views: {},
 	lastThing: null,
 	unseen: [],
-	conversation: null,
 };
 
 /** The transcript's share of the area when the first view splits off to its right. */
@@ -63,11 +59,13 @@ export const TRANSCRIPT_SHARE = 0.6;
 const AREA = codingPlugin.id("session");
 
 /**
- * The key session `session`'s area is stored under (`useStoredGrid`'s keys are every host's): the coding plugin's name
- * for it, then `:` (no name holds one) and the session's id.
+ * The key the area of session `session`'s conversation `conversation` (`null`: the main one) is stored under
+ * (`useStoredGrid`'s keys are every host's): the coding plugin's name for it, then `:` (no name holds one) and the
+ * session's id, then a subagent's `:<conversation>` (a session's id and a conversation's key hold no `:`). The main
+ * one's is the key every session's area had before subagents had areas of their own, so a stored area reads as main's.
  */
-export function areaGridKey(session: SessionId): string {
-	return `${AREA}:${session}`;
+export function areaGridKey(session: SessionId, conversation: ConversationKey | null): string {
+	return conversation === null ? `${AREA}:${session}` : `${AREA}:${session}:${conversation}`;
 }
 
 /** The pane id of a view: `side:<part>`, or `thing:<thing>`. */
@@ -147,22 +145,19 @@ export function closeViews(
 	return { grid: { ...grid, tree: next.tree, views, lastThing, unseen }, focus: next.focus ?? TRANSCRIPT };
 }
 
-/** What the address focuses in a session's area: the transcript showing a conversation (`null`: the main one), or a view. */
-export type AreaFocus =
-	| { readonly kind: "transcript"; readonly conversation: ConversationKey | null }
-	| { readonly kind: "view"; readonly view: AreaView };
+/** What the address focuses in a session's area: the transcript, or a view. */
+export type AreaFocus = { readonly kind: "transcript" } | { readonly kind: "view"; readonly view: AreaView };
 
 /**
- * `grid` with the address's focus in it: the transcript, active in its group and showing the focus's conversation, or a
- * view, active in its group, shown (no longer unseen), its piece the address's (a view not open opens by the placement
- * rule; the transcript keeps the conversation it shows). `grid` itself when nothing changes, so the stored grid is
- * written only on a change.
+ * `grid` with the address's focus in it: the transcript, active in its group, or a view, active in its group, shown (no
+ * longer unseen), its piece the address's (a view not open opens by the placement rule). `grid` itself when nothing
+ * changes, so the stored grid is written only on a change.
  */
 export function withFocused(grid: AreaGrid, focus: AreaFocus): AreaGrid {
 	if (focus.kind === "transcript") {
 		const group = groupOf(grid.tree, TRANSCRIPT);
-		if (group?.active === TRANSCRIPT && grid.conversation === focus.conversation) return grid;
-		return { ...grid, tree: activatePane(grid.tree, TRANSCRIPT), conversation: focus.conversation };
+		if (group?.active === TRANSCRIPT) return grid;
+		return { ...grid, tree: activatePane(grid.tree, TRANSCRIPT) };
 	}
 	const focused = focus.view;
 	const pane = paneOfView(focused);
@@ -211,7 +206,8 @@ export function samePiece(a: readonly string[], b: readonly string[]): boolean {
  */
 export function parseAreaGrid(value: unknown): AreaGrid | undefined {
 	if (typeof value !== "object" || value === null) return undefined;
-	const { tree, views, lastThing, unseen, conversation } = value as Record<string, unknown>;
+	// A `conversation` an area stored before each conversation had its own is left out: it reads as the main one's.
+	const { tree, views, lastThing, unseen } = value as Record<string, unknown>;
 	const parsed = parsePaneTree(tree);
 	if (parsed === undefined || typeof views !== "object" || views === null) return undefined;
 	const read: Record<PaneId, AreaView> = {};
@@ -230,11 +226,6 @@ export function parseAreaGrid(value: unknown): AreaGrid | undefined {
 		lastThing:
 			typeof lastThing === "string" && groups.has(lastThing as PaneGroupId) ? (lastThing as PaneGroupId) : null,
 		unseen: Array.isArray(unseen) ? unseen.filter((pane): pane is PaneId => panes.has(pane)) : [],
-		// A conversation's key this code stored, read back as one (an area stored before it had none: the main one).
-		conversation:
-			typeof conversation === "string" && checkValue(ConversationKey, conversation) === undefined
-				? (conversation as ConversationKey)
-				: null,
 	};
 }
 

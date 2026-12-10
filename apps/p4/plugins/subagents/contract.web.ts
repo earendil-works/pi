@@ -18,11 +18,11 @@ const subagentsWeb = plugin("pi.subagents");
 export const SubagentsBar = subagentsWeb.component<{ readonly session: SessionId }>("bar");
 
 /**
- * The header above a subagent's transcript shown in place of the main one: back to the main conversation, the
- * session's and the subagent's names (not editable here), where it works (`SessionLocation` for its conversation),
- * Files at its location (in a session's area, `useSessionSide`), and Stop and Archive.
+ * The title of a session view bound to a subagent's conversation, a breadcrumb: back to the main conversation (the
+ * host's `useOpenConversation`), then the session's and the subagent's names (not editable here). The host places it
+ * where its header names what it shows, with the conversation's location (`SessionLocation` for it) beside or under it.
  */
-export const SubagentHeader = subagentsWeb.component<{
+export const SubagentTitle = subagentsWeb.component<{
 	readonly session: SessionId;
 	readonly conversation: ConversationKey;
-}>("header");
+}>("title");
