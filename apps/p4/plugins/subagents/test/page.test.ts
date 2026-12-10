@@ -114,17 +114,11 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 					await browser.screenshot(
 						`${SHOTS}/subagents-report-${host.root === HOSTS[0]!.root ? "view" : "frame"}-${viewport.phone ? "phone" : "desktop"}.png`,
 					);
-					// The list: Main and the subagent; its row opens its transcript in place, one step.
+					// Its pill opens its transcript in place, one step; no list button (the list is "+N"'s).
+					assert.equal(await browser.evaluate(`document.querySelector("[data-subagents-hidden]")`), null);
 					const before = (await browser.history()).index;
-					await browser.click(`${host.root} [data-subagents-list-button]`);
-					await browser.wait(shown(`[data-subagents-list] [data-subagents-row="main"]`));
-					await browser.wait(shown(`[data-subagents-list] [data-subagents-row="reviewer"]`));
-					await browser.wait(
-						`document.querySelector('[data-subagents-list] [data-subagents-row="reviewer"]').textContent.includes("answered")`,
-					);
 					const look = `${host.root === HOSTS[0]!.root ? "view" : "frame"}-${viewport.phone ? "phone" : "desktop"}`;
-					await browser.screenshot(`${SHOTS}/subagents-list-${look}.png`);
-					await browser.click(`[data-subagents-list] [data-subagents-row="reviewer"] button`);
+					await browser.click(`${host.root} [data-subagents-chip="reviewer"]`);
 					await browser.wait(shown(`${host.root} [data-subagent-title="${reviewer}"]`));
 					await browser.wait(`location.pathname.endsWith("/-/~c/${reviewer}")`);
 					assert.equal(
@@ -165,6 +159,23 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 					await w.page.open(host.address(w, `/-/~c/${reviewer}`));
 					await browser.wait(shown(`${host.root} [data-subagent-back]`));
 					await browser.click(`${host.root} [data-subagent-back]`);
+					await browser.wait(`document.querySelector("${host.root} [data-subagent-title]") === null`);
+					await browser.wait(`!location.pathname.includes("~c")`);
+					// The session's name in its breadcrumb goes back too: a step back to the main one it came from.
+					const atMain = (await browser.history()).index;
+					// A phone's emulated taps a moment apart are one gesture to the browser: the next press comes some frames
+					// after the last (a person's do).
+					await frames(browser, 30);
+					await browser.click(`${host.root} [data-subagents-chip="reviewer"]`);
+					await browser.wait(shown(`${host.root} [data-subagent-session]`));
+					await browser.click(`${host.root} [data-subagent-session]`);
+					await browser.wait(`document.querySelector("${host.root} [data-subagent-title]") === null`);
+					await browser.wait(`!location.pathname.includes("~c")`);
+					assert.equal((await browser.history()).index, atMain, "back to the entry it came from");
+					// Opened by its address (no main entry before it): the name goes to the main one all the same.
+					await w.page.open(host.address(w, `/-/~c/${reviewer}`));
+					await browser.wait(shown(`${host.root} [data-subagent-session]`));
+					await browser.click(`${host.root} [data-subagent-session]`);
 					await browser.wait(`document.querySelector("${host.root} [data-subagent-title]") === null`);
 					await browser.wait(`!location.pathname.includes("~c")`);
 					assert.deepEqual(browser.errors, []);
@@ -233,6 +244,49 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 		});
 
 	for (const viewport of [DESKTOP, PHONE] as const satisfies readonly Viewport[])
+		for (const scheme of ["light", "dark"] as const)
+			it(`a pill's content starts at its padding: a working one's mark, an idle one's name (${viewport.phone ? "phone" : "desktop"}, ${scheme})`, async () => {
+				const w = await codingWorld(viewport, scheme, "owner", [ANSWER]);
+				try {
+					const { browser } = w.page;
+					const host = HOSTS[1]!;
+					await w.page.open(host.address(w, ""));
+					await browser.wait(`document.querySelector("${host.root} [data-composer]") !== null`);
+					await crowd(w, w.deployFix, 3, 1);
+					await browser.wait(`document.querySelectorAll("[data-subagents-chip]").length === 3`);
+					await browser.wait(
+						`document.querySelector('[data-subagents-chip-state="busy"] [data-session-mark="working"]') !== null`,
+					);
+					const insets = await browser.evaluate<{ state: string; inset: number; padding: number }[]>(
+						`[...document.querySelectorAll("[data-subagents-chip]")].map((chip) => {
+							const box = chip.getBoundingClientRect();
+							const first = chip.firstElementChild.getBoundingClientRect();
+							return { state: chip.dataset.subagentsChipState, inset: first.left - box.left, padding: Number.parseFloat(getComputedStyle(chip).paddingInlineStart) };
+						})`,
+					);
+					for (const { state, inset, padding } of insets)
+						assert.ok(
+							Math.abs(inset - padding) <= 1,
+							`${state}: content at the padding: ${JSON.stringify(insets)}`,
+						);
+					assert.equal(
+						await browser.evaluate(
+							`document.querySelectorAll('[data-subagents-chip-state="idle"] [data-session-mark]').length`,
+						),
+						0,
+						"an idle pill has no mark, no empty slot",
+					);
+					await browser.screenshot(
+						`${SHOTS}/subagents-pills-${viewport.phone ? "phone" : "desktop"}-${scheme}.png`,
+					);
+					assert.deepEqual(browser.errors, []);
+					assert.deepEqual(w.page.server.errors, []);
+				} finally {
+					await w.close();
+				}
+			});
+
+	for (const viewport of [DESKTOP, PHONE] as const satisfies readonly Viewport[])
 		it(`scales to 40 subagents: running chips on one line, the list ordered, filtered and scrolling above the composer (${viewport.phone ? "phone" : "desktop"})`, async () => {
 			const w = await codingWorld(viewport, "light", "owner", [ANSWER]);
 			try {
@@ -282,9 +336,15 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 				await browser.click(`[data-subagents-chip="${first}"]`);
 				await browser.wait(`location.pathname.endsWith("/-/~c/${made[Number(first.slice(-2)) - 1]}")`);
 				await browser.back();
-				await browser.wait(shown("[data-subagents-list-button]"));
-				// The list ("+N" on a desktop, its button on a phone): Main, the running ones newest first, then the rest.
-				await browser.click(viewport.phone ? "[data-subagents-list-button]" : "[data-subagents-hidden]");
+				// No list on a phone: its pills scroll, and "+N" never shows.
+				if (viewport.phone) {
+					assert.deepEqual(browser.errors, []);
+					assert.deepEqual(w.page.server.errors, []);
+					return;
+				}
+				// The list ("+N"): Main, the running ones newest first, then the rest.
+				await browser.wait(shown("[data-subagents-hidden]"));
+				await browser.click("[data-subagents-hidden]");
 				await browser.wait(shown("[data-subagents-list] [data-subagents-filter]"));
 				const order = await browser.evaluate<readonly string[]>(
 					`[...document.querySelectorAll("[data-subagents-list] [data-subagents-rows] [data-subagents-row]")].map((r) => r.dataset.subagentsRow)`,
@@ -293,17 +353,15 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 				const running = Array.from({ length: 12 }, (_, at) => name(12 - at));
 				const idle = Array.from({ length: 28 }, (_, at) => name(40 - at));
 				assert.deepEqual(order, ["main", ...running, ...idle]);
-				// On a desktop its rows scroll on their own, above the composer, never over it (a phone's sheet scrolls).
+				// Its rows scroll on their own, above the composer, never over it.
 				const box = await browser.evaluate<{ scrolls: boolean; bottom: number; composer: number }>(`(() => {
 					const rows = document.querySelector("[data-subagents-list] [data-subagents-rows]");
 					const list = document.querySelector("[data-subagents-list]").getBoundingClientRect();
 					const composer = document.querySelector("${host.root} [data-composer]").getBoundingClientRect();
 					return { scrolls: rows.scrollHeight > rows.clientHeight, bottom: list.bottom, composer: composer.top };
 				})()`);
-				if (!viewport.phone) {
-					assert.ok(box.scrolls, "the rows scroll");
-					assert.ok(box.bottom <= box.composer, `above the composer: ${JSON.stringify(box)}`);
-				}
+				assert.ok(box.scrolls, "the rows scroll");
+				assert.ok(box.bottom <= box.composer, `above the composer: ${JSON.stringify(box)}`);
 				await browser.screenshot(`${SHOTS}/subagents-crowd-list-${viewport.phone ? "phone" : "desktop"}.png`);
 				// The filter: by name.
 				await browser.click("[data-subagents-list] [data-subagents-filter]");

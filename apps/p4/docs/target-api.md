@@ -2537,11 +2537,11 @@ subagent({ action: "list", archived })       // { agents, tools }: tools the mai
   conversation opener (section 18, `OpenConversationProvider`):
   - **The bar** (`SubagentsBar`), one quiet line in the composer's own column right above the main conversation's
     composer while the session has subagents not archived (nothing otherwise: an archived one is the agents' to restore
-    when a person asks): a pill per subagent, the working ones first and then by last activity, each with its status
-    mark (working, failed, idle) and its name, a press opening it; as many as fit the line on a desktop and "+N" for
-    the rest, sideways scrolling pills on a phone; no count. At the line's end a quiet button opens the list, as "+N"
-    does: on a desktop a popover above the bar, anchored to that button, as high as the room above it (never over the
-    composer), on a phone a sheet. The list:
+    when a person asks): a pill per subagent, the working ones first and then by last activity, its status mark before
+    its name while it works or failed (an idle one has none, no empty slot), a press opening it; as many as fit the line
+    on a desktop and "+N" for the rest, which opens the list in a popover above the bar, as high as the room above it
+    (never over the composer); sideways scrolling pills on a phone; no count, no other button (with every pill shown the
+    list isn't reached from the bar: the agents list and restore subagents). The list:
     Main pinned on top, then the subagents, the running ones first, then by last activity, newest first; past eight a
     name filter on top (about the rows that fit without scrolling above a laptop's composer); one compact line a row:
     its status mark, name (⑂ when forked), model, what it does (starting before its worker first reported it, thinking,
@@ -2551,8 +2551,8 @@ subagent({ action: "list", archived })       // { agents, tools }: tools the mai
     (`archivedConversations`, read whole, followed only while open), each with Restore. Not in the rail.
   - **A subagent's view** is the session view bound to its conversation: the address's piece `~c/<conversation>` (a
     history step; Back, or ‹, returns to the main one), its area's own views after it (`~c/7/~side/pi.files.pane/…`).
-    In the coding app's frame its header names it with a breadcrumb (`SubagentTitle`: ‹, the session's and the
-    subagent's names, not editable; ⋯ Archive, or Restore once archived), then where it works (`SessionLocation` with
+    In the coding app's frame its header names it with a breadcrumb (`SubagentTitle`: ‹, the session's name (a press
+    goes back to the main one too) and the subagent's, not editable; ⋯ Archive, or Restore once archived), then where it works (`SessionLocation` with
     its `conversation`: the folder picker with Configure), then the same header items and side toggles as the main
     one's, each given the conversation (`SessionPartProps`, `SidePartProps`), so Files opens at its folder (its run's,
     else its chosen one, also once archived); its area (panes and tabs) is its own, stored per person, device, session

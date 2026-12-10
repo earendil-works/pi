@@ -1,8 +1,7 @@
 /* The subagents on the page (subagents-bar.tsx, agent-list.tsx, subagent-title.tsx, card.tsx): the bar, one quiet line
  * in the composer's column (its width and inset, so it starts where the field starts) in the composer footer's type and
- * muted colour: a pill per subagent (cut on a desktop, "+N" after them; scrolling sideways on a phone), then the list's
- * button; the list in its popover above the bar (as high as the room above, its rows scrolling under the filter) or a
- * phone's sheet, a compact row per conversation (the open button over the mark, the name, the model, the state and the
+ * muted colour: a pill per subagent (cut on a desktop, "+N" after them opening the list; scrolling sideways on a
+ * phone); the list in its popover above the bar (as high as the room above, its rows scrolling under the filter), a compact row per conversation (the open button over the mark, the name, the model, the state and the
  * last activity; ⋯ after it), the archived fold; a subagent's breadcrumb (‹, the session › the subagent, ⋯); a card's
  * subagent name. Rows are at least the phone's touch height. Elanor's tokens only. */
 
@@ -55,10 +54,6 @@
 	cursor: pointer;
 }
 
-.listButton {
-	flex: none;
-}
-
 .more:hover {
 	background: var(--semantic-color-background-fill-ghost-neutral-hover);
 	color: var(--semantic-color-text-primary);
@@ -79,10 +74,6 @@
 	inline-size: min(34rem, var(--available-width));
 	max-block-size: var(--available-height);
 	padding: var(--semantic-dimension-space-padding-x-small);
-}
-
-.sheet {
-	padding-block-end: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
 }
 
 .list {
@@ -216,6 +207,26 @@
 	gap: var(--semantic-dimension-space-gap-xx-small);
 	min-inline-size: 0;
 	white-space: nowrap;
+}
+
+.crumbLink {
+	min-inline-size: 0;
+	margin: 0;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	padding: 0;
+	background: none;
+	font: inherit;
+	cursor: pointer;
+}
+
+.crumbLink:hover {
+	color: var(--semantic-color-text-primary);
+}
+
+.crumbLink:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	outline-offset: var(--semantic-dimension-border-width-focus-ring);
 }
 
 .sessionName {

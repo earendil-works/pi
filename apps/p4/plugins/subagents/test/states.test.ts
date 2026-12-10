@@ -14,7 +14,7 @@ import { BROWSER_SKIP, DESKTOP, PHONE, type Viewport } from "@earendil-works/p4/
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
 import { codingWorld } from "../../coding/test/world.ts";
 import { AgentStore } from "../../sessions/store.ts";
-import { ANSWER, archive, HOSTS, shown, subagent } from "./page-world.ts";
+import { ANSWER, archive, crowd, HOSTS, shown, subagent } from "./page-world.ts";
 
 describe("a subagent's states on the page", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [DESKTOP, PHONE] as const satisfies readonly Viewport[])
@@ -58,8 +58,10 @@ describe("a subagent's states on the page", { skip: BROWSER_SKIP }, () => {
 				const [row] = (await store.agents.ofSession.page({ session: w.deployFix }, 1, ctx)).items;
 				await store.addAgent({ agentThing: row!.agentThing, agent: { conversation, name: "fresh" } }, ctx);
 			}, context);
-			await browser.wait(shown(`${host.root} [data-subagents-bar]`));
-			await browser.click(`${host.root} [data-subagents-list-button]`);
+			// Enough others that it is under "+N" (never reported, it sorts last), which opens the list.
+			await crowd(w, w.deployFix, 30, 0);
+			await browser.wait(shown(`${host.root} [data-subagents-hidden]`));
+			await browser.click(`${host.root} [data-subagents-hidden]`);
 			await browser.wait(shown(`[data-subagents-list] [data-subagents-row="fresh"]`));
 			const words = await browser.evaluate(
 				`document.querySelector('[data-subagents-list] [data-subagents-row="fresh"]').textContent`,

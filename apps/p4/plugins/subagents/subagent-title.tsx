@@ -1,6 +1,7 @@
 // A subagent's breadcrumb (`SubagentTitle`, target §9 "Subagents"; ERNDL-1428): the title of a session view bound to a
 // subagent's conversation, "‹ Fix deploy › reviewer": ‹ goes back to the main conversation (the host's
-// `useOpenConversation`), then the session's name and the subagent's (neither editable here). It names what the view
+// `useOpenConversation`), then the session's name (a press on it goes back too) and the subagent's (neither editable
+// here). It names what the view
 // shows (in the coding app's session header in place of the session's name, as its heading; in the session's own view
 // on the line above the transcript), with the conversation's location beside or under it and, in the coding app, the
 // session's header items as for the main one. Its ⋯ archives it, or restores an archived one, with the reader's
@@ -53,7 +54,18 @@ export function SubagentTitleView({
 				</IconButton>
 			)}
 			<span className={styles.title}>
-				<span className={styles.sessionName}>{info?.name}</span>
+				{agents === undefined || open === undefined ? (
+					<span className={styles.sessionName}>{info?.name}</span>
+				) : (
+					<button
+						className={`${styles.sessionName} ${styles.crumbLink}`}
+						data-subagent-session=""
+						onClick={() => open(agents.main)}
+						type="button"
+					>
+						{info?.name}
+					</button>
+				)}
 				<ChevronRightIcon aria-hidden className={styles.separator} />
 				<span className={styles.agentName} data-subagent-name="">
 					{name}
