@@ -127,7 +127,7 @@ import Testing
 		let swiftc = try await ChildProcess.run(
 			URL(filePath: "/usr/bin/xcrun"),
 			["swiftc", main.path(percentEncoded: false), source.path(percentEncoded: false), "-o", program.path(percentEncoded: false)],
-			deadline: .seconds(300))
+			deadline: .seconds(45))
 		try #require(swiftc.end == .exited(0), "compiled: \(swiftc.lastErrorLine ?? "")")
 		let run = try await ChildProcess.run(program, [ready, script], keepOutput: true, deadline: .seconds(60))
 		let said = String(decoding: run.output, as: UTF8.self).split(separator: " ")

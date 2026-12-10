@@ -166,6 +166,7 @@ import Testing
 		let fixture = try Fixture(stopAnswer: "not running")
 		defer { fixture.done() }
 		try fixture.record("launch")
+		// It waits the cleanup's whole 30 s for the launch: there is no other wait to set (no test modes).
 		#expect(try !fixture.cleaned())
 		#expect(fixture.copyThere)
 	}
