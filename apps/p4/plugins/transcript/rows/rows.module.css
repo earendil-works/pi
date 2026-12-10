@@ -17,9 +17,15 @@
 
 /*
  * A run's line (no box of its own: its words start where the transcript's text starts, and the Ticker's fill under the
- * pointer reaches past each end into the column's padding, as p3's hangs out of the text's edge). A step's verb is
- * stressed, as in Elanor's agent-activity example.
+ * pointer reaches past each end into the column's padding, as p3's hangs out of the text's edge). The fill fills the
+ * column's padding (`--column-padding`, the list's) and stops at its edge: Elanor's own hang, 16 px, is wider than the
+ * column's 12 px and made the list wider than its pane (a sideways scroll bar on a phone). A step's verb is stressed,
+ * as in Elanor's agent-activity example.
  */
+.line::before {
+	inset-inline: calc(-1 * var(--column-padding));
+}
+
 .verb {
 	font-weight: var(--semantic-font-weight-ui-selected);
 }

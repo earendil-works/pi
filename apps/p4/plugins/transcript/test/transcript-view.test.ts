@@ -688,6 +688,52 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await read(w, `document.querySelector("[data-probe-page]").style.height = ""`);
 			});
 
+			// Mario (Android Chrome, 390 px, the keyboard up): a horizontal scroll bar under the transcript. A run's line
+			// (Elanor's Ticker) hung its fill past the column's padding, 4 px past the list's edge.
+			it("never scrolls sideways: at 390 and 412 px with a phone's density and its keyboard up, and a pane just wider than the column", async () => {
+				await w.show(deploy);
+				await w.shows('[data-row-key^="act:"]');
+				const b = w.page.browser;
+				const sideways = () =>
+					read<{ scroll: number; client: number }>(
+						w,
+						`(() => { const s = document.querySelector("[data-transcript-scroller]"); return { scroll: s.scrollWidth, client: s.clientWidth }; })()`,
+					);
+				try {
+					if (look.viewport.phone) {
+						for (const [width, height] of [
+							[390, 844],
+							[412, 915],
+							[390, 420],
+							[412, 460],
+						] as const) {
+							await b.call("Emulation.setDeviceMetricsOverride", {
+								width,
+								height,
+								deviceScaleFactor: 2.625,
+								mobile: true,
+							});
+							await frames(b, 6);
+							const { scroll, client } = await sideways();
+							assert.ok(scroll <= client, `${width}x${height}: ${scroll} px wide in ${client} px`);
+						}
+					} else {
+						// The column at its widest, 4 px less room around it than a run's line hung past it.
+						const column = await read<number>(
+							w,
+							`Number.parseFloat(getComputedStyle(document.querySelector("[data-transcript-scroller]").firstElementChild).maxWidth)`,
+						);
+						await read(w, `document.querySelector("[data-probe-page]").style.width = "${column + 4}px"`);
+						await frames(b, 6);
+						const { scroll, client } = await sideways();
+						assert.ok(scroll <= client, `a ${column + 4} px pane: ${scroll} px wide in ${client} px`);
+					}
+				} finally {
+					await read(w, `document.querySelector("[data-probe-page]").style.width = ""`);
+					await b.size(look.viewport);
+				}
+			});
+
 			// Astra, round 1 (must 1): the edge rule kept a range that no longer covered the viewport.
 			it("jumping back to a band drawn before draws it", async () => {
 				await w.show(deploy);
