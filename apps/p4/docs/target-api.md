@@ -2492,8 +2492,7 @@ subagent({ action: "list", archived })       // { agents, tools }: tools the mai
   message above." when it repeats the last message the subagent sent main in that run, recorded once the send was
   admitted, a script's too), or what ended the run in full (the settlement's reason and detail; a missing model's name
   from `pi.live`), or "The user stopped this subagent." for a person's Stop. A tool's error never ends a run, so it is
-  never reported. Nothing is reported for the main agent's own stop (every reporter of the run it stops), or a
-  one-shot; an answer a script waits for with `answer({ wait })` is reported only if the script's call ends without
+  never reported. Nothing is reported for the main agent's own stop (every reporter of the run it stops); an answer a script waits for with `answer({ wait })` is reported only if the script's call ends without
   completing (the reporter waits on that call's task), and a run that had ended before the call read it was reported
   already (the call reads it as history); a spawn's task not sent (its model not on this worker after a restart)
   says so instead.
@@ -2508,7 +2507,8 @@ subagent({ action: "list", archived })       // { agents, tools }: tools the mai
   made by the harness from the tools installed now: a namespace's tools, code mode with any tool given, `subagent`
   (and a one-shot's `reply`) always; `[]` leaves those alone, without code mode. A subagent changes its own model,
   thinking and location (`pi__sessions__session__edit`), never its tools.
-- **One-shot:** `once` archives the subagent once it answered and reports nothing; with `schema` (a JSON Schema of an
+- **One-shot:** `once` archives the subagent once it answered; its answer reaches the main agent as a report like any
+  subagent's, unless a script's `answer({ wait })` took it; with `schema` (a JSON Schema of an
   object) it gets a direct `reply` tool of its own whose parameters are the schema (Durable checks them as for every
   tool); the run ends after the round in which a call passed (whatever else that round called: an `afterTools` hook's
   task ends it) and `answer` gives the value as `result`; a run without it is asked once more. Without `schema` there

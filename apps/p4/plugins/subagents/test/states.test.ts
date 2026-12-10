@@ -1,5 +1,5 @@
 // What a subagent's row and header say in its states (target §9 "Subagents"; ERNDL-1428): with every subagent
-// archived the bar stays as "1 archived", its list opening with the Archived fold open, and its composer says a send restores it (at both widths); its Files stays, its folder known; one its worker
+// archived the bar stays as "1 archived", its list opening with the Archived fold open, its composer showing its model (no loading skeleton), and its composer says a send restores it (at both widths); its Files stays, its folder known; one its worker
 // never reported says starting, with no time; the main agent's instructions stay unfolded in its transcript after main
 // moved (at both widths).
 
@@ -37,6 +37,10 @@ describe("a subagent's states on the page", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(shown(`${root} [data-subagent-header="${reviewer}"]`));
 				await browser.wait(
 					`document.querySelector("${root} [data-composer-state]")?.textContent.includes("Sending restores this subagent")`,
+				);
+				// Its model and thinking are shown, never the pickers' loading skeletons.
+				await browser.wait(
+					`document.querySelector("${root} [data-composer] [data-providers-picker]") !== null && document.querySelector("${root} [data-composer] [data-providers-picker='loading']") === null`,
 				);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);

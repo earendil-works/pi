@@ -92,10 +92,14 @@ function Wired(props: SessionComposerProps & { readonly model: ConversationModel
 	// The session's main conversation (a switch of the session's tree moves it).
 	const main = useWatch(read?.main) ?? undefined;
 	const configure = withTicks(agent, "configure");
-	const restore = useRestore(agent, conversation, main);
+	// A subagent's composer follows A's archived subagents too: whether a send restores it, and an archived one's model.
+	const subagent = main !== undefined && conversation !== main;
+	const archived = useWatch(subagent ? read?.archivedConversations : undefined);
+	const restore = useRestore(agent, conversation, main, archived?.rows);
 	// This conversation's own choice, else what it follows: the session's model for the main conversation, a
-	// subagent's own reported model for another; the agent thing is the one source the session header reads too.
-	const saved = savedChoice(conversation, main, settings?.rows, sessionModel, conversations?.rows);
+	// subagent's own reported model for another (archived or not); the agent thing is the one source the session header
+	// reads too.
+	const saved = savedChoice(conversation, main, settings?.rows, sessionModel, conversations?.rows, archived?.rows);
 	const setter = useMemo<ModelSetter | undefined>(
 		() =>
 			configure === undefined
@@ -117,10 +121,11 @@ function Wired(props: SessionComposerProps & { readonly model: ConversationModel
 		conversation === main ? undefined : settings?.rows.find((row) => row.conversation === conversation)?.name;
 	const state = useMemo(
 		() =>
-			noModel !== undefined
-				? { text: noModel, live: answering }
-				: restore?.kind === "archived"
-					? { text: t("restoresSubagent"), live: false }
+			// An archived subagent's note first: a send restores it before anything answers.
+			restore?.kind === "archived"
+				? { text: t("restoresSubagent"), live: false }
+				: noModel !== undefined
+					? { text: noModel, live: answering }
 					: undefined,
 		[noModel, answering, restore, t],
 	);
@@ -221,14 +226,19 @@ function savedChoice(
 	main: ConversationKey | undefined,
 	settings: readonly { readonly conversation: ConversationKey; readonly model?: ModelChoice | null }[] | undefined,
 	sessionModel: ModelChoice | null | undefined,
-	conversations: readonly { readonly conversation: ConversationKey; readonly model: ModelChoice | null }[] | undefined,
+	conversations: readonly ReportedRow[] | undefined,
+	archived: readonly ReportedRow[] | undefined,
 ): ModelChoice | null | undefined {
 	if (settings === undefined) return undefined;
 	const own = settings.find((row) => row.conversation === conversation)?.model;
 	if (own !== undefined) return own;
 	if (conversation === main) return sessionModel;
-	return conversations?.find((row) => row.conversation === conversation)?.model;
+	const listed = conversations?.find((row) => row.conversation === conversation);
+	return (listed ?? archived?.find((row) => row.conversation === conversation))?.model;
 }
+
+/** A conversation as A's lists report it, as far as the composer reads it. */
+type ReportedRow = { readonly conversation: ConversationKey; readonly model: ModelChoice | null };
 
 /**
  * The context window of the model `choice` names among `models`: `undefined` while either loads, `null` without a
@@ -253,17 +263,16 @@ function useRestore(
 	agent: ReturnType<typeof useSessionAgent>,
 	conversation: ConversationKey,
 	main: ConversationKey | undefined,
+	archived: readonly ReportedRow[] | undefined,
 ): { readonly kind: "live" } | { readonly kind: "archived"; readonly archive: Archiver } | undefined {
-	const subagent = main !== undefined && conversation !== main;
-	const archived = useWatch(subagent ? withTicks(agent, "read")?.archivedConversations : undefined);
 	const archive = withTicks(agent, "archive");
 	return useMemo(() => {
 		if (main === undefined) return undefined;
-		if (!subagent) return LIVE;
+		if (conversation === main) return LIVE;
 		if (archived === undefined) return undefined;
-		if (!archived.rows.some((row) => row.conversation === conversation)) return LIVE;
+		if (!archived.some((row) => row.conversation === conversation)) return LIVE;
 		return archive === undefined ? undefined : { kind: "archived", archive };
-	}, [main, subagent, archived, conversation, archive]);
+	}, [main, archived, conversation, archive]);
 }
 
 /** A conversation not archived. */
