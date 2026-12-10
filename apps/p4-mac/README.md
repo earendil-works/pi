@@ -47,9 +47,9 @@ Per change, the package's tests and the UI tests the change concerns (`-only-tes
 whole UI suite in a complete review (owner, 2026-12-04). The scheme's Test action starts a p4 from this checkout for the
 UI tests and stops it after them (`scripts/ui-test-pi.sh`, with the Node on the `PATH`, nvm's or Homebrew's): the tests'
 runner is sandboxed and cannot start one. The tests take the screen while they run, and need an unlocked Mac in
-automation mode: once, `sudo automationmodetool enable-automationmode-without-authentication`. They choose the
-full-screen bar's mode in the Debug menu, which keeps it as the dev app's user default. The page's side of the bridge is
-tested in p4's browser tests (`apps/p4/plugins/host-bridge/test/`).
+automation mode: once, `sudo automationmodetool enable-automationmode-without-authentication`. They set the
+full-screen bar's mode at launch (`-fullScreenBar`, in the arguments domain), so the dev app's user defaults keep what a
+person chose. The page's side of the bridge is tested in p4's browser tests (`apps/p4/plugins/host-bridge/test/`).
 
 `scripts/test-pikit.sh` runs `swift test` (arguments passed on, `--filter` for one suite) and fails unless Swift
 Testing reported a run that passed: `swift test` alone can exit 0 with tests left unrun, when a test leaves the test
@@ -65,7 +65,7 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the Windows app fol
 - A behaviour is tested in the lowest layer that can show it: the page's side in p4's browser tests, the app's logic in
   `PiKit` without the pointer (its windows open briefly), the rest in the UI tests.
 - No test modes: tests use only what a person or the platform has (user defaults, system settings, put back
-  afterwards). The one exception is Debug › Full-Screen Bar, a menu for people.
+  afterwards).
 - Tests read what the page shows through accessibility, and use real input.
 - A stand-in Pi (`TestPi.swift`, `scripts/stand-in-pi.mjs`) acts as a Pi from outside: it answers the command channel
   and serves the host bridge's shared stand-in page.

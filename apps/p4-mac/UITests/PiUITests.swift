@@ -3,9 +3,9 @@
 // XCUIAutomation: frames and elements are read through accessibility, clicks and drags are the real pointer's. The page
 // loads through the Pi's command channel and replaces the cover once the page is ready (that the app waits for `ready`
 // is pinned by PiWindowModelTests, when the page says it by `apps/p4/plugins/host-bridge/test/signed-in.test.ts`); clicks on
-// the page's controls in the top row reach the page, windowed and in full screen, in both full-screen bar modes chosen
-// in the Debug menu (in the transparent one in the bar's row, also while the menu bar is shown; below the bar in the
-// opaque one, also with the menu bar away); the empty part of the top bar drags the window, a drag from the page's
+// the page's controls in the top row reach the page, windowed and in full screen, in both full-screen bar modes (set
+// at launch as a user default; in the transparent one in the bar's row, also while the menu bar is shown; below the
+// bar in the opaque one, also with the menu bar away); the empty part of the top bar drags the window, a drag from the page's
 // control there does not; the Edit menu is there; File > New Pi Window opens another window showing the Pi, a window of
 // its own also with tabs preferred; with no Pi the window shows the cover, says it waits for one and, a Debug build
 // carrying no runtime, how to start one, and its covered page is out of the accessibility tree. Run with
@@ -189,8 +189,9 @@ final class PiUITests: XCTestCase {
 	}
 
 	func testFullScreenTransparentBarPassesClicksInItsRowToThePage() throws {
+		app.terminate()
+		launch(showing: try XCTUnwrap(ProcessInfo.processInfo.environment["P4_DATA_DIR"]), settings: ["-fullScreenBar", "transparent"])
 		pageShown()
-		chooseFullScreenBar("Transparent, Page Bar in Its Row")
 		fullScreen { menu, barHeight in
 			XCTAssertLessThan(menu.frame.minY - window.frame.minY, barHeight, "the page's top bar is in the bar's row")
 		} revealed: { menu, barTop, barHeight in
@@ -202,8 +203,9 @@ final class PiUITests: XCTestCase {
 	}
 
 	func testFullScreenOpaqueBarLeavesClicksBelowItToThePage() throws {
+		app.terminate()
+		launch(showing: try XCTUnwrap(ProcessInfo.processInfo.environment["P4_DATA_DIR"]), settings: ["-fullScreenBar", "opaque"])
 		pageShown()
-		chooseFullScreenBar("Opaque, Page Bar Below")
 		fullScreen { menu, barHeight in
 			// The bar stays with the menu bar away (astra, review round 6: it once showed only with the menu bar).
 			XCTAssertGreaterThanOrEqual(menu.frame.minY - window.frame.minY, barHeight, "the page's top bar is below the bar")
@@ -221,50 +223,54 @@ final class PiUITests: XCTestCase {
 		2 * (window.buttons[XCUIIdentifierCloseWindow].frame.midY - window.frame.minY)
 	}
 
-	/// Chooses the full-screen bar's mode in the Debug menu, as a person compares them; it is kept as a user default.
-	private func chooseFullScreenBar(_ title: String) {
-		app.menuBars.menuBarItems["Debug"].click()
-		app.menuBars.menuItems["Full-Screen Bar"].hover()
-		app.menuBars.menuItems[title].click()
-	}
-
 	/**
 	 Puts the window in full screen, runs `away` with the page's person menu and the bar's height (measured before) with
-	 the menu bar away (the bar's window buttons hidden) and checks a click on the menu, then shows the menu bar (the
-	 pointer at the screen's top edge) and runs `revealed` with the menu, the bar's top in the window (below the menu
-	 bar on a display without a notch, 0 on one with a notch, whose menu bar is above the window) and the bar's height;
-	 leaves full screen. The bar's window buttons are not in the accessibility tree there; the menu bar, which they show
-	 with, says whether they show.
+	 the menu bar away (the bar's window buttons hidden) and checks a click on the menu, then shows the menu bar
+	 (`showBar`) and runs `revealed` with the menu, the bar's top in the window (where the menu bar's own frame ends, 0
+	 when the menu bar is above the window) and the bar's height; leaves full screen. The bar's window buttons are not in
+	 the accessibility tree there; the menu bar, which they show with, says whether they show.
 	 */
 	private func fullScreen(away: (XCUIElement, CGFloat) -> Void, revealed: (XCUIElement, CGFloat, CGFloat) -> Void) {
 		let windowed = window.frame
 		let bar = barHeight
 		app.menuBars.menuItems["Enter Full Screen"].click()
 		wait(until: "in full screen") { [window] in window.exists && window.frame.height > windowed.height + 50 }
-		let menuBar = app.menuBars.menuBarItems["Debug"]
+		let appMenu = app.menuBars.menuBarItems["Pi"]
 		// The pointer in the middle: the menu bar away, the window buttons hidden.
 		window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).hover()
-		wait(until: "the menu bar away") { !menuBar.isHittable }
+		wait(until: "the menu bar away") { !appMenu.isHittable }
 		let menu = personMenu()
 		away(menu, bar)
 		click(menu, atWindowY: menu.frame.midY - window.frame.minY)
 		XCTAssertTrue(personMenuOpened(), "a click on the page's top bar reaches the page with the menu bar away")
-		showBar(menuBar)
+		showBar(appMenu)
 		addScreenshot("full-screen-bar-shown")
-		revealed(personMenu(), max(0, app.menuBars.firstMatch.frame.maxY - window.frame.minY), bar)
+		revealed(personMenu(), app.menuBars.firstMatch.frame.maxY - window.frame.minY, bar)
 		// `revealed` may have moved the pointer away (a click below the bar): the menu bar is hidden again.
-		showBar(menuBar)
+		showBar(appMenu)
 		app.menuBars.menuItems["Exit Full Screen"].click()
 		// The window is briefly out of the accessibility tree while it leaves full screen.
 		wait(until: "windowed again") { [window] in window.exists && abs(window.frame.height - windowed.height) < 2 }
 	}
 
-	/// The pointer at the screen's top edge, moved along it: the menu bar slides in, the window buttons show.
-	private func showBar(_ menuBar: XCUIElement) {
-		let above = CGVector(dx: 0, dy: -window.frame.minY)
-		window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(above).hover()
-		window.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0)).withOffset(above).hover()
-		wait(until: "the bar shown") { menuBar.isHittable }
+	/// Shows the menu bar and with it the window buttons: the pointer on `appMenu`, the app's menu in the menu bar, moved
+	/// a point to and fro until the menu is hittable (up to 10 s). Its frame is where macOS shows it, also while it is
+	/// hidden: on the full-screen window's display. So the pointer reaches that menu bar however many displays there are
+	/// and however they are arranged.
+	private func showBar(_ appMenu: XCUIElement) {
+		let deadline = Date.now.addingTimeInterval(10)
+		var step = 0
+		while !appMenu.isHittable {
+			let point = appMenu.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+				.withOffset(CGVector(dx: step % 2, dy: 0))
+			guard Date.now < deadline else {
+				addScreenshot("full-screen-bar-not-shown")
+				let menuBarFrame = app.menuBars.firstMatch.frame
+				return XCTFail("the bar not shown: window \(window.frame), menu bar \(menuBarFrame), pointer \(point.screenPoint)")
+			}
+			point.hover()
+			step += 1
+		}
 	}
 
 	/// Waits up to 10 s until `done` holds, named `what` in the failure.
