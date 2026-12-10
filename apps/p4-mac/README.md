@@ -164,7 +164,7 @@ the Windows app, and a start is the Pi's, which all its windows share.
   `PiDataDirectory`. It runs in the login shell's environment (`LoginEnvironment.swift`: the agent's tools find what
   the person's Terminal finds), read while the runtime is copied, from the home folder; its output, which carries an
   owner link, is never read. `p4 start` waits for a Pi that is starting and leaves a supervisor that runs in charge.
-  The supervisor has a session of its own, so the Pi outlives the app's quit. Every step is bounded, and runs in a
+  The supervisor has a session of its own, so the Pi outlives the app's quit. Every program it runs is bounded, in a
   process group of its own that a deadline ends whole (`ChildProcess.swift`).
 - **What the window shows.** While it waits for the Pi, its cover says the step (moving, setting up, starting); a failed
   start says why (the app's own reasons in its words, details in its log; p4's last line as p4 said it), with Try
@@ -229,7 +229,8 @@ is `scripts/keychain.sh`'s. The signed run's `Pi.dmg` and `Pi.zip` (the stapled 
   the full-screen bar's two modes and the Debug menu (`FullScreenBar.swift`, `FullScreenClickForwarder.swift`), links
   (`PageNavigation.swift`), dialogs (`PageDialogs.swift`), the keyboard held from a covered page (`PageKeyboard.swift`),
   the copy of the payload the Pi runs from (`Runtime.swift`), and the start of the Pi (`LocalPiState.swift`,
-  `LocalPi.swift`, `LoginEnvironment.swift`, `AppLocation.swift`, `ChildProcess.swift`, `PiAppDelegate.swift`).
+  `LocalPi.swift`, `LoginEnvironment.swift`, `AppMove.swift`, `AppLocation.swift`, `ChildProcess.swift`,
+  `PiAppDelegate.swift`).
 - `Pi.xcodeproj`: a thin project with the app target (`App/`: the entry point, the icon and the asset catalog) and the
   UI tests (`UITests/`). Swift Package Manager alone builds no app bundle and runs no UI tests. Its build settings are
   all in `Config/*.xcconfig`, its folders are synchronized with the disk, so adding a file never changes the project
