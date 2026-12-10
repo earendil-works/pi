@@ -1,6 +1,7 @@
 // A search for files by name below a folder on a machine (`Files.search`, the `file` mention type's source, ERNDL-710):
 // the folder listed whole within bounds (`SEARCH_BOUNDS`: entries and time), each entry ranked by its path relative to
-// the folder on the composer's one scale (`rankLabel`), the best `SEARCH_MAX` answered. Through the machine's
+// the folder on the composer's one scale (`rankLabel`), the best `SEARCH_MAX` answered, dotted paths (`dotted`: a
+// dotfile, anything in a dot folder) after the rest unless the query is dotted itself. Through the machine's
 // `listFiles` (pi-env's daemon: hidden files listed, what git ignores skipped, `node_modules` left out) where it has
 // one; else, or where its daemon is older than `listFiles`, a walk over `openDirReader` here, breadth first, skipping
 // `.git` and `node_modules`. One deadline for the whole listing, its entries counted as read (skipped ones too); a cut by
@@ -11,7 +12,8 @@
 import { awaitWithContext, BACKGROUND_CONTEXT, type Context, rankLabel, withCancel } from "@earendil-works/p4/v1";
 import type { MachineHost } from "@earendil-works/p4/v1/server";
 import type { FilesFound } from "./contract.ts";
-import { hiddenIn, joined, must } from "./places.ts";
+import { dotted } from "./dotted.ts";
+import { hiddenIn, holdsHidden, joined, must } from "./places.ts";
 
 /** How far one search lists: at most this many entries, for at most this long. */
 export const SEARCH_BOUNDS = { entries: 20_000, ms: 2_000 } as const;
@@ -27,15 +29,31 @@ export async function searchFiles(
 	context: Context,
 ): Promise<FilesFound> {
 	const listing = await listed(at, folder, context);
-	const ranked: { readonly path: string; readonly kind: "file" | "directory"; readonly score: number }[] = [];
+	const last = !dotted(query);
+	const ranked: Ranked[] = [];
 	for (const { path, kind } of listing.entries) {
 		const score = rankLabel(query, path);
 		// A link is offered as a file: what it names is the reader's to resolve.
-		if (score > 0) ranked.push({ path, kind: kind === "directory" ? "directory" : "file", score });
+		if (score > 0)
+			ranked.push({ path, kind: kind === "directory" ? "directory" : "file", score, last: last && dotted(path) });
 	}
-	ranked.sort((a, b) => b.score - a.score || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-	return { files: ranked.slice(0, SEARCH_MAX), partial: listing.truncated };
+	ranked.sort(
+		(a, b) =>
+			Number(a.last) - Number(b.last) || b.score - a.score || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0),
+	);
+	return {
+		files: ranked.slice(0, SEARCH_MAX).map(({ path, kind, score }) => ({ path, kind, score })),
+		partial: listing.truncated,
+	};
 }
+
+/** An entry matching the query: its path, kind as offered, score, and whether it goes after the rest (dotted). */
+type Ranked = {
+	readonly path: string;
+	readonly kind: "file" | "directory";
+	readonly score: number;
+	readonly last: boolean;
+};
 
 /** An entry of a listing: its path relative to the folder, and its kind (a machine's: `file`, `directory`, ...). */
 type Listed = { readonly path: string; readonly kind: string };
@@ -59,8 +77,7 @@ async function listed(at: MachineHost, folder: string, context: Context): Promis
 	const { context: bound, cancel } = withCancel(context);
 	const timer = setTimeout(() => cancel(PAST_BOUNDS), SEARCH_BOUNDS.ms);
 	try {
-		const holdsHidden = at.hidden.some((hidden) => hiddenIn({ ...at, hidden: [folder] }, hidden));
-		if (at.env.listFiles !== undefined && !holdsHidden) {
+		if (at.env.listFiles !== undefined && !holdsHidden(at, folder)) {
 			const options = { exclude: ["node_modules"], maxEntries: SEARCH_BOUNDS.entries, timeoutMs: SEARCH_BOUNDS.ms };
 			const result = await bounded(at.env.listFiles(folder, options, bound), bound, context);
 			if (result === undefined) return CUT;

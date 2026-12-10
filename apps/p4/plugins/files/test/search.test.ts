@@ -1,12 +1,13 @@
-// A search for files by name below a folder (`search.ts`, `Files.search`, ERNDL-710) over a real environment on a folder
-// of the case's own (Durable's `NodeExecutionEnv`, which has no `listFiles`: the walk), and over one with `listFiles`
-// (a stand-in recording what it is asked): the best entries by `rankLabel` on their paths relative to the folder, at
-// most `SEARCH_MAX`, files and folders; Pi's data folder pruned as the folder is listed (never opened, so a large one
-// ahead of a match uses up nothing; a folder holding it is walked, as `listFiles` can't leave out a path); `listFiles`
-// asked within the bounds (entries, time, `node_modules` left out) where the machine has it, and the walk where its
-// daemon is older; the walk's cost within the same bounds: no more entries read than the bound, skipped ones counted,
-// and stopped at its one deadline, also by a batch that never comes, the answer saying it was cut; the caller's
-// cancellation stops it, also when a folder fails to open.
+// A search for files by name below a folder (`search.ts`, `Files.search`, ERNDL-710) over a real environment on a
+// folder of the case's own (Durable's `NodeExecutionEnv`, which has no `listFiles`: the walk), and over one with
+// `listFiles` (a stand-in recording what it is asked): the best entries by `rankLabel` on their paths relative to the
+// folder, at most `SEARCH_MAX`, files and folders, dotted paths after the rest unless the query is dotted; Pi's data
+// folder pruned as the folder is listed (never opened, so a large one ahead of a match uses up nothing; a folder
+// holding it is walked, as `listFiles` can't leave out a path); `listFiles` asked within the bounds (entries, time,
+// `node_modules` left out) where the machine has it, and the walk where its daemon is older; the walk's cost within the
+// same bounds: no more entries read than the bound, skipped ones counted, and stopped at its one deadline, also by a
+// batch that never comes, the answer saying it was cut; the caller's cancellation stops it, also when a folder fails to
+// open.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -72,6 +73,30 @@ describe("a search", () => {
 			found.files.map(({ path }) => path),
 			["work/secret.txt"],
 			"the data folder left out",
+		);
+	});
+});
+
+describe("dotted paths", () => {
+	it("come after the rest, even when better ranked, unless the query is dotted", async () => {
+		await files([
+			".env",
+			".config/env.ts",
+			"src/.env.local",
+			"src/environment.ts",
+			"docs/setup-env.md",
+			"docs/e-n-v.md",
+		]);
+		const at = host(new NodeExecutionEnv({ cwd: dir }));
+		assert.deepEqual(
+			(await searchFiles(at, dir, "env", context)).files.map(({ path }) => path),
+			["docs/setup-env.md", "src/environment.ts", "docs/e-n-v.md", ".config/env.ts", ".env", "src/.env.local"],
+			"dotted paths last, each part by rank",
+		);
+		assert.deepEqual(
+			(await searchFiles(at, dir, ".env", context)).files.map(({ path }) => path)[0],
+			".env",
+			"a dotted query: by rank alone",
 		);
 	});
 });

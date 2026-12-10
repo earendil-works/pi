@@ -1,7 +1,9 @@
 // `Files { workspace, machine }` on the server: admitted by the machine rule for a person, live (one derive over what
 // the workspace gives the caller, `givesTo`), and each call reaching the machine anew, then placing its path
-// (`places.ts`); a search lists the folder within bounds (`search.ts`), a completion reads one folder (`complete.ts`). A folder's page reads the folder whole through `openDirReader`, sorts it (folders first, then by
-// name) and answers the page after the cursor: every page reads the folder again, no cache.
+// (`places.ts`); a search asks the machine's daemon search, kept per object (`file-index.ts`; the object lingers a minute
+// so typing pauses and a closed list keep it), else lists the folder within bounds (`search.ts`); a completion reads one
+// folder (`complete.ts`). A folder's page reads the folder whole through `openDirReader`, sorts it (folders first, then
+// by name) and answers the page after the cursor: every page reads the folder again, no cache.
 
 import {
 	type Admission,
@@ -45,9 +47,13 @@ import {
 	type FoundEntry,
 	uploadPath,
 } from "./contract.ts";
+import { FileIndex } from "./file-index.ts";
 import { messages } from "./messages.ts";
 import { hiddenIn, must, placed, placedIn, reached } from "./places.ts";
 import { searchFiles } from "./search.ts";
+
+/** How long a `Files` object outlives its last holder: its search kept over typing pauses and a closed `@` list. */
+const LINGER_MS = 60_000;
 
 /** Serves `Files` on `host`: for a person with Use on the machine in the workspace. */
 export function serveFiles(host: FacetHost<P4Principal>): void {
@@ -58,6 +64,10 @@ export function serveFiles(host: FacetHost<P4Principal>): void {
 			const keep = self.registry(MachineConnections);
 			const signIns = self.get(SignIns, {});
 			const reach = (ctx: Context) => reached(things, keep.value, workspace, machine, ctx);
+			const index = self.open(
+				async () => new FileIndex(),
+				(opened) => opened.close(),
+			);
 			return {
 				home: async (_args, ctx) => {
 					const at = await reach(ctx);
@@ -75,7 +85,8 @@ export function serveFiles(host: FacetHost<P4Principal>): void {
 				},
 				search: async ({ folder, query }, ctx) => {
 					const at = await reach(ctx);
-					return searchFiles(at, await placed(at, folder, ctx), query, ctx);
+					const where = await placed(at, folder, ctx);
+					return (await index.value.search(at, where, query, ctx)) ?? searchFiles(at, where, query, ctx);
 				},
 				complete: async ({ folder, prefix }, ctx) => {
 					const at = await reach(ctx);
@@ -109,7 +120,7 @@ export function serveFiles(host: FacetHost<P4Principal>): void {
 				},
 			};
 		},
-		{ admit: admitUser },
+		{ admit: admitUser, linger: LINGER_MS },
 	);
 }
 

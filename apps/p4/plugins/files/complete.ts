@@ -4,12 +4,14 @@
 // the machine skips itself (a FIFO, a socket: the reader returns none of them, so only time bounds them). Pi's own data
 // folder is left out; its names ranked on the composer's one scale (`rankLabel` of the prefix against each name; an
 // empty prefix keeps every name). A link is resolved before it is offered, the best ones only (`LINKS_MAX`): one into
-// Pi's data folder is left out, one to a folder is a folder (it can be gone into), any other a file. Folders first, the
-// best `COMPLETE_MAX` answered. Never a walk: the person goes deeper by picking a folder, one step each.
+// Pi's data folder is left out, one to a folder is a folder (it can be gone into), any other a file. Dotted names
+// (`dotted`) last unless the start typed is dotted itself, then folders first, the best `COMPLETE_MAX` answered. Never a
+// walk: the person goes deeper by picking a folder, one step each.
 
 import { awaitWithContext, BACKGROUND_CONTEXT, type Context, rankLabel, withCancel } from "@earendil-works/p4/v1";
 import type { MachineHost } from "@earendil-works/p4/v1/server";
 import type { FilesCompleted } from "./contract.ts";
+import { dotted } from "./dotted.ts";
 import { hiddenIn, must } from "./places.ts";
 
 /** How many of a folder's entries one step reads at most. */
@@ -27,10 +29,19 @@ export const LINKS_MAX = 40;
 /** Why a step's read ended when its deadline passed. */
 const PAST_DEADLINE = new Error("files: the completion's deadline passed");
 
-/** An entry ranked: its name, full path, kind as the folder lists it, and score. */
-type Ranked = { readonly name: string; readonly path: string; readonly kind: string; readonly score: number };
+/** An entry ranked: its name, full path, kind as the folder lists it, score, and whether it goes last (dotted). */
+type Ranked = {
+	readonly name: string;
+	readonly path: string;
+	readonly kind: string;
+	readonly score: number;
+	readonly last: boolean;
+};
 
-/** Folder `folder` (placed) on `at`: its entries best matching `prefix`, folders first, and whether the read was cut. */
+/**
+ * Folder `folder` (placed) on `at`: its entries best matching `prefix`, dotted ones last, then folders first, and
+ * whether the read was cut.
+ */
 export async function completeIn(
 	at: MachineHost,
 	folder: string,
@@ -41,9 +52,10 @@ export async function completeIn(
 	const timer = setTimeout(() => cancel(PAST_DEADLINE), COMPLETE_MS);
 	try {
 		const { ranked, partial } = await rankedIn(at, folder, prefix, bound, context);
-		// Folders first already here, so the best folders are among those offered.
+		// Ordered already here, so the best entries are among those offered.
 		ranked.sort(
 			(a, b) =>
+				Number(a.last) - Number(b.last) ||
 				(a.kind === b.kind ? 0 : a.kind === "directory" ? -1 : b.kind === "directory" ? 1 : 0) ||
 				b.score - a.score ||
 				(a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
@@ -72,6 +84,7 @@ async function rankedIn(
 ): Promise<{ readonly ranked: Ranked[]; readonly partial: boolean }> {
 	const reader = must(await at.env.openDirReader(folder, caller));
 	const ranked: Ranked[] = [];
+	const last = !dotted(prefix);
 	let read = 0;
 	try {
 		for (;;) {
@@ -95,7 +108,7 @@ async function rankedIn(
 			for (const { name, path, kind } of entries) {
 				if (hiddenIn(at, path)) continue;
 				const score = prefix === "" ? 1 : rankLabel(prefix, name);
-				if (score > 0) ranked.push({ name, path, kind, score });
+				if (score > 0) ranked.push({ name, path, kind, score, last: last && dotted(name) });
 			}
 			if (done) return { ranked, partial: false };
 		}
@@ -106,30 +119,36 @@ async function rankedIn(
 }
 
 /**
- * The best `COMPLETE_MAX` of `ranked` (best first) as offered, folders first: a link resolved (at most `LINKS_MAX`
- * of them; one past that is left out, never offered unresolved) and left out when it leads into Pi's data folder or
- * nowhere, a folder when it leads to one.
+ * The best `COMPLETE_MAX` of `ranked` (best first) as offered, dotted ones last, then folders first: a link resolved
+ * (at most `LINKS_MAX` of them; one past that is left out, never offered unresolved) and left out when it leads into
+ * Pi's data folder or nowhere, a folder when it leads to one.
  */
 async function offered(
 	at: MachineHost,
 	ranked: readonly Ranked[],
 	context: Context,
 ): Promise<FilesCompleted["entries"]> {
-	const chosen: { readonly name: string; readonly kind: "file" | "directory"; readonly score: number }[] = [];
+	const chosen: {
+		readonly name: string;
+		readonly kind: "file" | "directory";
+		readonly score: number;
+		readonly last: boolean;
+	}[] = [];
 	let links = 0;
 	for (const entry of ranked) {
 		if (chosen.length >= COMPLETE_MAX) break;
 		if (entry.kind !== "symlink") {
-			chosen.push({ name: entry.name, kind: entry.kind === "directory" ? "directory" : "file", score: entry.score });
+			chosen.push({ ...entry, kind: entry.kind === "directory" ? "directory" : "file" });
 			continue;
 		}
 		if (links >= LINKS_MAX) continue;
 		links += 1;
 		const target = await linkKind(at, entry.path, context);
-		if (target !== undefined) chosen.push({ name: entry.name, kind: target, score: entry.score });
+		if (target !== undefined) chosen.push({ ...entry, kind: target });
 	}
 	chosen.sort(
 		(a, b) =>
+			Number(a.last) - Number(b.last) ||
 			(a.kind === b.kind ? 0 : a.kind === "directory" ? -1 : 1) ||
 			b.score - a.score ||
 			(a.name < b.name ? -1 : a.name > b.name ? 1 : 0),

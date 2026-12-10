@@ -1,8 +1,9 @@
-// One step of the `@` path completion (`complete.ts`, `Files.complete`, ERNDL-710) over a real environment on a folder of
-// the case's own: a folder's entries whose names best match the start typed (all for none), folders first, at most
-// `COMPLETE_MAX`; Pi's data folder left out, also a link into it; a link to a folder offered as a folder; the folder
-// read once within `COMPLETE_ENTRIES` entries, a cut one answered `partial`, one of exactly that many not; entries the
-// machine skips itself (FIFOs) bounded by the deadline, a read that never ends cut there.
+// One step of the `@` path completion (`complete.ts`, `Files.complete`, ERNDL-710) over a real environment on a folder
+// of the case's own: a folder's entries whose names best match the start typed (all for none), dotted names last unless
+// the start typed is dotted, then folders first, at most `COMPLETE_MAX`; Pi's data folder left out, also a link into
+// it; a link to a folder offered as a folder; the folder read once within `COMPLETE_ENTRIES` entries, a cut one
+// answered `partial`, one of exactly that many not; entries the machine skips itself (FIFOs) bounded by the deadline, a
+// read that never ends cut there.
 
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
@@ -112,6 +113,27 @@ describe("a completion step", () => {
 		await Promise.all(Array.from({ length: COMPLETE_ENTRIES }, (_, n) => writeFile(join(dir, `f${n}`), "")));
 		const found = await completeIn(host(new NodeExecutionEnv({ cwd: dir })), dir, "f1", context);
 		assert.equal(found.partial, false, "exactly at the bound: whole");
+	});
+});
+
+describe("dotted names in a step", () => {
+	it("come after the rest, dotted folders too, unless the start typed is dotted", async () => {
+		await mkdir(join(dir, ".github"));
+		await mkdir(join(dir, "src"));
+		await writeFile(join(dir, ".env"), "");
+		await writeFile(join(dir, "README.md"), "");
+		const at = host(new NodeExecutionEnv({ cwd: dir }));
+		assert.deepEqual(
+			(await completeIn(at, dir, "", context)).entries.map(({ name }) => name),
+			["src", "README.md", ".github", ".env"],
+			"dotted last, each part folders first",
+		);
+		await writeFile(join(dir, "a.env"), "");
+		assert.deepEqual(
+			(await completeIn(at, dir, ".e", context)).entries.map(({ name }) => name),
+			[".env", "a.env"],
+			"a dotted start: by rank alone",
+		);
 	});
 });
 

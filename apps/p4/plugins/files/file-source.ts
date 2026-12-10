@@ -47,12 +47,13 @@ export function fileSearch(
 			return completed(files, machine, query, working, await home.get(context), mentionFolder, context);
 		const under = working ?? (await home.get(context));
 		const found = await files.search({ folder: under, query }, context);
-		return found.files.map(({ path, kind, score }) => ({
+		return found.files.map(({ path, kind }, index) => ({
 			key: path,
 			subject: { machine, path: filePath(under, path) },
 			label: path,
 			Icon: kind === "directory" ? FolderIcon : DescriptionIcon,
-			score,
+			// The server's order (dotted paths last, then by rank) kept: a group orders by score.
+			score: found.files.length - index,
 		}));
 	};
 }
@@ -106,7 +107,7 @@ async function completed(
 			subject: { machine, path },
 			label: pathLabel(path, working, homeFolder),
 			Icon: kind === "directory" ? FolderIcon : DescriptionIcon,
-			// The server's order (folders first, then by rank) kept: a group orders by score.
+			// The server's order (dotted names last, then folders first, then by rank) kept: a group orders by score.
 			score: THIS_FOLDER - 1 - index,
 			...(goesOn ? { continueWith: `${step.typed}${name}/` } : {}),
 		});

@@ -73,6 +73,11 @@ export function hiddenIn(at: MachineHost, path: string): boolean {
 	});
 }
 
+/** Whether one of `at`'s hidden folders lies at or below folder `folder` (resolved): a walk of it must prune that one. */
+export function holdsHidden(at: MachineHost, folder: string): boolean {
+	return at.hidden.some((hidden) => hiddenIn({ ...at, hidden: [folder] }, hidden));
+}
+
 /** macOS's Data volume: a firmlinked folder (`/Users`, `/private`) is also below it (`/System/Volumes/Data/Users`). */
 const DATA_VOLUME = "/System/Volumes/Data";
 

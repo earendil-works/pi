@@ -82,8 +82,9 @@ export const FoundEntry = union([obj({ kind: lit("absent") }), obj({ kind: lit("
 export type FoundEntry = Static<typeof FoundEntry>;
 
 /**
- * What a search found below a folder: the best entries by rank (each path relative to the folder, a link as a file),
- * and whether a bound cut the listing (`partial`: a very large folder).
+ * What a search found below a folder: the best entries first, dotted paths last unless the query is dotted (each path
+ * relative to the folder, a link as a file; `score` higher for a better one), and whether the answer may miss some
+ * (`partial`: a very large folder, cut by a bound or still being walked).
  */
 export const FilesFound = obj({
 	files: arr(obj({ path: str(), kind: oneOf("file", "directory"), score: int({ min: 0 }) })),
@@ -94,8 +95,8 @@ export const FilesFound = obj({
 export type FilesFound = Static<typeof FilesFound>;
 
 /**
- * What a completion found in a folder: its best entries by name (folders first, then by rank; a link as a file), and
- * whether a bound cut the folder's read (`partial`).
+ * What a completion found in a folder: its best entries by name (dotted ones last unless the start typed is dotted,
+ * then folders first, then by rank; a link as a file), and whether a bound cut the folder's read (`partial`).
  */
 export const FilesCompleted = obj({
 	entries: arr(obj({ name: str(), kind: oneOf("file", "directory") })),
@@ -132,8 +133,9 @@ export const Files = filesPlugin.remote("files", {
 		/** Folder `path`'s entries after `after` (else from the start), `FILES_PAGE` at most, folders first, by name. */
 		entries: method(obj({ path: FilePath, after: opt(FilesCursor) }), FilesPage),
 		/**
-		 * The files and folders below folder `folder` best matching `query` (the composer's ranking on their paths
-		 * relative to it), within the search's bounds: the `file` mention type's source.
+		 * The files and folders below folder `folder` best matching `query` on their paths relative to it (the
+		 * machine's daemon search where it has one, else the composer's ranking within the search's bounds): the
+		 * `file` mention type's source.
 		 */
 		search: method(obj({ folder: FilePath, query: str({ max: 200 }) }), FilesFound),
 		/**
