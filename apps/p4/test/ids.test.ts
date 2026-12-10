@@ -24,7 +24,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { useThing } from "@earendil-works/p4/v1/web";
-import type { HeldThing } from "@earendil-works/p4/v1/worker";
+import type { HeldThing } from "@earendil-works/p4/v1/worker/harness";
 import type { EntryId } from "@earendil-works/pi-durable";
 
 const testNames = plugin("test");

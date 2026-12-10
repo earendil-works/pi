@@ -12,23 +12,24 @@
 // place open it there.
 
 import {
+	type AnyKind,
 	agentKind,
 	agentTool,
 	type Ctx,
 	forbidden,
+	type IdOf,
 	isChordError,
 	type MessageData,
+	thingsMessages as messages,
 	type P4Principal,
 	type Reference,
+	ThingPlace,
 	type TickName,
 	type WithTicks,
+	Workspace,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import type { AnyKind, IdOf } from "./kind.ts";
-import { messages } from "./messages.ts";
-import { ThingPlace } from "./thing-place.ts";
-import { Workspace } from "./workspace.ts";
 
 /**
  * A thing of `Kind` for this call scope, as the session's agents: opened through the session, else at its place

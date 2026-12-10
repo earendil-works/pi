@@ -22,8 +22,8 @@ import {
 	type SessionObjects,
 	ThingHarnessParts,
 	thingHarness,
-} from "@earendil-works/p4/v1/worker";
-import thingsWorker from "../../src/things/worker.ts";
+} from "@earendil-works/p4/v1/worker/harness";
+import thingsWorker from "../../plugins/harness/thing-parts.ts";
 import { Device, Remote } from "./devices.ts";
 import { Board, Defaults } from "./kinds.ts";
 import { workerBase } from "./worker-base.ts";

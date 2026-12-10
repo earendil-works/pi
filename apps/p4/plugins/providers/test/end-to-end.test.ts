@@ -16,8 +16,9 @@ import {
 	withCancel,
 } from "@earendil-works/p4/v1";
 import { ids, ROOT_CONVERSATION, testModelProvider } from "@earendil-works/p4/v1/testing";
-import { type HeldThing, interfaceSlot, ROOT_CONVERSATION_ID, thingHarness } from "@earendil-works/p4/v1/worker";
+import { ROOT_CONVERSATION_ID } from "@earendil-works/p4/v1/worker";
 import type { KnownSettings, OpenHarness } from "@earendil-works/p4/v1/worker/harness";
+import { type HeldThing, interfaceSlot, thingHarness } from "@earendil-works/p4/v1/worker/harness";
 import { FAUX_MODELS, FauxModelProvider } from "../../../src/api/v1/faux-model-provider/contract.ts";
 import fauxServer from "../../../src/api/v1/faux-model-provider/server.ts";
 import { scripted } from "../../../src/api/v1/faux-model-provider/worker.ts";

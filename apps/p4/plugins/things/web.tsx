@@ -1,11 +1,9 @@
-// The things plugin's web facet: the page's components behind
-// `/v1/web`'s tokens (target §18, §21: Settings, an app's "can't show" screen, Share, the add dialog, the
-// manage dialog, the from label, the invite dialog, the move dialog and its notice, the sheet frame, the row and
-// confirm sheets, a person's details, the settings rows, the failure line, "Not available", the picker shell, the
-// titles and the title row, and the views' hosts `PageView` and `HostedView`), the views of persons and groups
-// (`pi.things.person`, `pi.things.group`: the person and group pages, target §10), and the cards of the agents' `open`,
-// `rename` and `remove` tools. The registries these and every kind's page parts meet in are the base's
-// (`src/things/page-registries.ts`).
+// The things plugin's web facet: the page's components behind `/v1/web`'s tokens (target §18, §21: Settings, an app's
+// "can't show" screen, Share, the add dialog, the manage dialog, the from label, the invite dialog, the move dialog and
+// its notice, the sheet frame, the row and confirm sheets, a person's details, the settings rows, the failure line,
+// "Not available", the picker shell, the titles and the title row, and the views' hosts `PageView` and `HostedView`),
+// the views of persons and groups (`pi.things.person`, `pi.things.group`: the person and group pages, target §10). The
+// registries these and every kind's page parts meet in are the base's (`src/things/page-registries.ts`).
 
 import {
 	defineFacet,
@@ -59,7 +57,6 @@ import {
 	ValueRow,
 	WorkspaceTitle,
 } from "@earendil-works/p4/v1/web";
-import { toolCard } from "@earendil-works/p4/v1/web/transcript";
 import { AddThing as AddThingView } from "./add-thing.tsx";
 import { AppCannotShowView } from "./app-cannot-show.tsx";
 import { ErrorLine as ErrorLineView } from "./error-line.tsx";
@@ -71,16 +68,12 @@ import { ManageDialog as ManageDialogView } from "./manage-dialog.tsx";
 import { MoveDialog as MoveDialogView } from "./move-dialog.tsx";
 import { MovedNotice as MovedNoticeView } from "./moved-notice.tsx";
 import { NotAvailable as NotAvailableView } from "./not-available.tsx";
-import { OPEN_CARD } from "./open-card.tsx";
-import { OPEN_TOOL } from "./open-shown.ts";
 import { page } from "./page-messages.ts";
 import { PageViewPart } from "./page-view.tsx";
 import { PersonDetails as PersonDetailsView, PersonName as PersonNameView } from "./person-details.tsx";
 import { PersonScreen } from "./person-view.tsx";
 import { PickerShell as PickerShellView } from "./picker-shell.tsx";
 import { PrivateChoice as PrivateChoiceView } from "./private-choice.tsx";
-import { REMOVE_CARD, REMOVE_TOOL } from "./remove-card.ts";
-import { RENAME_CARD, RENAME_TOOL } from "./rename-card.ts";
 import { ConfirmSheet as ConfirmSheetView, RowSheetView } from "./row-sheet.tsx";
 import * as rows from "./rows.tsx";
 import { Settings as SettingsView } from "./settings-view.tsx";
@@ -135,9 +128,6 @@ export default defineFacet((_host, self) => {
 	]);
 	personView(self, { view: PersonView, title: page.message("personView"), View: PersonScreen });
 	groupView(self, { view: GroupView, title: page.message("groupView"), View: GroupScreen });
-	toolCard(self, OPEN_TOOL, OPEN_CARD);
-	toolCard(self, RENAME_TOOL, RENAME_CARD);
-	toolCard(self, REMOVE_TOOL, REMOVE_CARD);
 });
 
 /** `Share`: the Settings faces' Share rows, without their heading (the sheet that shows them is titled Share). */

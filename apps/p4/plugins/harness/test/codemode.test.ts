@@ -35,25 +35,24 @@ import {
 	createModels,
 	createRegistry,
 	defineExtension,
-	defineTool,
 	type Extension,
 	fauxAssistantMessage,
 	fauxText,
 	fauxToolCall,
 	Harness,
-	type HarnessTool,
-	type HeldThing,
 	hook,
 	ROOT_CONVERSATION_ID,
 	type TaskId,
 	ToolTask,
-	thingTools,
 } from "@earendil-works/p4/v1/worker";
 import { defineSignal, MemoryStorage, type Storage } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { collected, eventually } from "../../../test/until.ts";
 import { CODEMODE_HEAP_BYTES, sessionCodemode, workerSandbox } from "../codemode.ts";
 import type { OpenHarness } from "../contract.worker.ts";
+import { thingTools } from "../thing-tools.ts";
+import type { HarnessTool, HeldThing } from "../things-worker.ts";
+import { defineTool } from "../things-worker.ts";
 import {
 	FAUX,
 	HARNESS,

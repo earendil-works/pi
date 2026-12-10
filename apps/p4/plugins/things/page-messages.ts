@@ -326,22 +326,8 @@ export const page = thingsPlugin.messages(
 			// A row's ⋯ where its tap opens the thing (`HereRows`' `tap: "open"`).
 			rowActions: (name: string) => `Actions for ${name}`,
 			// The agents' `open` tool's card (`open-card.tsx`).
-			cardShowed: "Showed a thing",
-			cardShowing: "Showing a thing",
-			cardShowedThings: (count: number) => (count === 1 ? "Showed a thing" : `Showed ${count} things`),
-			cardShownTo: (name: string) => `shown to ${name}`,
-			cardShown: "shown",
-			cardShowedSomething: "Showed something",
-			cardOpen: "Open",
 			// The agents' `rename` tool's card (`rename-card.ts`).
-			cardRenamed: "Renamed to",
-			cardRenaming: "Renaming to",
-			cardRenamedTimes: (count: number) => (count === 1 ? "Renamed once" : `Renamed ${count} times`),
 			// The agents' `remove` tool's card (`remove-card.ts`).
-			cardRemovedThing: "Removed a thing",
-			cardRemovedPlace: "Removed a place",
-			cardRemoving: "Removing",
-			cardRemovedTimes: (count: number) => (count === 1 ? "Removed one" : `Removed ${count}`),
 		},
 	},
 	"page",

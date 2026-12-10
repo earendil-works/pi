@@ -1,6 +1,6 @@
-// The things layer's worker side (target §6, `/v1/worker`): what a session's agent gets. Every harness part and every
-// kind's tool builder gets the session's own objects (`SessionObjects`: its `Workspace`, held as the session's worker;
-// its agent thing is the sessions plugin's `SessionAgent`). Shaping kinds (coding tools, machines, model providers) give a part over the things the agent
+// The harness's API for the things a session's agent gets (target §6, `/v1/worker/harness`). Every harness part and
+// every kind's tool builder gets the session's own objects (`SessionObjects`: its `Workspace` and its agent thing, held
+// as the session's worker). Shaping kinds (coding tools, machines, model providers) give a part over the things the agent
 // holds (`thingHarness`, `thing-harness.ts`): called with every held thing of its kind (`HeldThing`), it answers what
 // it gives (`HarnessPart`): tools (`HarnessTool`, made with `defineTool`), prompt sections, Durable hooks, tasks, a
 // one-time effect, how it follows live state, an execution environment, model providers, and when it is complete.
@@ -9,27 +9,24 @@
 // re-exports. `/v1/worker` re-exports it.
 
 import type {
+	AnyKind,
 	Context,
 	FolderPath,
+	IdOf,
+	IdOfEither,
+	InterfaceRef,
 	JsonValue,
 	KindName,
+	Provider,
 	Reference,
 	ThingId,
+	ThingInterface,
 	Workspace,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
-import type {
-	Agent,
-	ConversationId,
-	ExecutionEnv,
-	Extension,
-	PromptSection,
-	Provider,
-} from "@earendil-works/p4/v1/worker";
+import type { AgentKind } from "@earendil-works/p4/v1/sessions";
+import type { Agent, ConversationId, ExecutionEnv, Extension, PromptSection } from "@earendil-works/p4/v1/worker";
 import type { Harness, Submission, SubmissionId, ToolRegistration } from "@earendil-works/pi-durable";
-import type { ThingInterface } from "./interface.ts";
-import type { InterfaceRef } from "./interface-ref.ts";
-import type { AnyKind, IdOf, IdOfEither } from "./kind.ts";
 
 export {
 	inEffectAt,
@@ -67,11 +64,13 @@ export type GivenAnswer = "last" | "not-last" | "not-given";
 
 /**
  * What every harness part and every tool builder on a session's worker gets: the session's own objects, held as its
- * worker (its agents) and given only while the holding's pair (its workspace and its agent thing) is live.
+ * worker (its agents) and given only while both are live.
  */
 export type SessionObjects = {
 	/** The session's workspace, held as its worker: info, makes, makeThing, makeWorkspace, ... */
 	readonly here: Reference<typeof Workspace>;
+	/** The session's agent thing: model, location, settings, conversations (its own agents configure it: Editor). */
+	readonly agent: Reference<typeof AgentKind.contract>;
 	/**
 	 * Resolves once the harness has given `Kind`'s part a list holding `thing` and that give's extension is the one
 	 * installed for the kind (the agent's next request has it), saying where `thing` is in that list: `"last"` (the

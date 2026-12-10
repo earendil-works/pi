@@ -11,25 +11,30 @@
 // the place as a make does, then reads its things list once and opens the last row not hidden at that place.
 
 import {
+	type AnyKind,
 	agentKind,
 	agentTool,
 	type Ctx,
 	forbidden,
+	type IdOf,
+	type InputOf,
+	idOf,
 	isChordError,
 	type KindName,
+	type MakeFields,
 	type MessageData,
+	mayMake,
+	thingsMessages as messages,
 	type P4Principal,
 	type Reference,
+	ThingKindsView,
 	ThingsList,
+	Workspace,
 	type WorkspaceId,
+	type WorkspaceKind,
+	type WorkspaceKindView,
 } from "@earendil-works/p4/v1";
 import { unlessNotGiven } from "./get-thing.ts";
-import type { MakeFields } from "./held-make.ts";
-import { type AnyKind, type IdOf, type InputOf, idOf } from "./kind.ts";
-import { ThingKindsView, type WorkspaceKindView } from "./kinds-view.ts";
-import { mayMake } from "./makes.ts";
-import { messages } from "./messages.ts";
-import { Workspace, type WorkspaceKind } from "./workspace.ts";
 
 /** The sentence every make tool's description ends with. */
 export const MAKER_NOTE = "You are Admin of what you make.";

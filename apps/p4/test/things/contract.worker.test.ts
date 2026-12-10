@@ -7,7 +7,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { obj, str } from "@earendil-works/p4/v1";
-import { type CodeModeTool, type DirectTool, defineTool, type HarnessPart } from "@earendil-works/p4/v1/worker";
+import type { CodeModeTool, DirectTool, HarnessPart } from "@earendil-works/p4/v1/worker/harness";
+import { defineTool } from "@earendil-works/p4/v1/worker/harness";
 
 /** A tool's answer for the cases. */
 const answer = async (text: string) => ({ output: [{ type: "text" as const, text }], structuredOutput: text });

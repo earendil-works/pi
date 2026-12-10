@@ -28,6 +28,7 @@ import {
 	evolveInterface,
 	type InterfaceRef,
 	isChordError,
+	type KindInfo,
 	method,
 	nul,
 	oneOf,
@@ -49,7 +50,6 @@ import { ids } from "@earendil-works/p4/v1/testing";
 import type { Selection } from "../../src/things/binding.ts";
 import { type RegisteredKind, type ServedBinding, ThingsStore } from "../../src/things/contract.server.ts";
 import { kindAccepts, servedOf } from "../../src/things/interface-accepts.ts";
-import type { KindInfo } from "../../src/things/kind.ts";
 import { kindView } from "../../src/things/kinds-view.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import { reportOnce } from "../../src/things/thing-as-page.ts";

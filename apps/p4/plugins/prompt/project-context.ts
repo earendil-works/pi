@@ -22,7 +22,8 @@
 // without it (a reference keeps its last state, plugins.md §7).
 
 import { type Context, withTicks } from "@earendil-works/p4/v1";
-import type { ExecutionEnv, HeldThing, PromptSection } from "@earendil-works/p4/v1/worker";
+import type { ExecutionEnv, PromptSection } from "@earendil-works/p4/v1/worker";
+import type { HeldThing } from "@earendil-works/p4/v1/worker/harness";
 import type { AgentsFilesKind, AgentsFilesSwitches } from "./contract.ts";
 import type { AgentsLoads } from "./loads.ts";
 

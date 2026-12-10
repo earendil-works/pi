@@ -26,15 +26,15 @@ import {
 	useWatch,
 } from "@earendil-works/p4/v1/web";
 import { type CardCall, type ToolCard, useSessionSide } from "@earendil-works/p4/v1/web/transcript";
+import { messages } from "./messages.ts";
 import styles from "./open-card.module.css";
 import { detailsOf, openForAsker, thingArgument } from "./open-shown.ts";
-import { page } from "./page-messages.ts";
 
 /** The `open` tool's card. */
 export const OPEN_CARD: ToolCard = {
-	describe: () => ({ label: { kind: "tool", verb: page.message("cardShowed") } }),
-	running: () => ({ kind: "tool", verb: page.message("cardShowing") }),
-	summary: (count) => ({ message: page.message("cardShowedThings", count), count }),
+	describe: () => ({ label: { kind: "tool", verb: messages.message("cardShowed") } }),
+	running: () => ({ kind: "tool", verb: messages.message("cardShowing") }),
+	summary: (count) => ({ message: messages.message("cardShowedThings", count), count }),
 	hasResult: (call) => (call.status === "done" ? "after" : false),
 	Result: ({ call }) => <Shown call={call} details={call.details} />,
 	CallDetail: ({ call }) => <Shown call={call} details={call.details} />,
@@ -44,7 +44,7 @@ export const OPEN_CARD: ToolCard = {
 
 /** A call's line: the thing as the reader sees it, whom it was shown to, and Open. */
 function Shown({ call, details }: { readonly call: CardCall; readonly details: JsonValue | undefined }) {
-	const { t } = useMessages(page);
+	const { t } = useMessages(messages);
 	const given = detailsOf(details);
 	const thing = given?.thing ?? thingOf(call);
 	const asker = given?.to.name ?? (call.turn?.kind === "person" ? call.turn.name : undefined);
@@ -95,7 +95,7 @@ function Line({
 	readonly shown: string;
 	readonly target: { readonly workspace: WorkspaceId; readonly thing: ThingId };
 }) {
-	const { t } = useMessages(page);
+	const { t } = useMessages(messages);
 	const names = useNames();
 	const Icon = useKindIcon()(kind);
 	const side = useSessionSide();
@@ -123,7 +123,7 @@ function Line({
 
 /** "Showed something · Not available": the reader isn't let in on the thing (its card, nothing to open). */
 function NotAvailable() {
-	const { t } = useMessages(page);
+	const { t } = useMessages(messages);
 	return (
 		<FileCard.Root className={styles.card} data-things-shown-unavailable="">
 			<FileCard.Title>{t("cardShowedSomething")}</FileCard.Title>

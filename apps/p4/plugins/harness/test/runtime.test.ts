@@ -41,25 +41,18 @@ import {
 	defineExtension,
 	defineSignal,
 	defineTask,
-	defineTool,
 	type Extension,
 	fauxAssistantMessage,
 	fauxProvider,
 	fauxText,
 	fauxToolCall,
-	type HarnessPart,
-	type HeldThing,
 	hold,
 	hook,
-	interfaceSlot,
 	LiveDoc,
 	ROOT_CONVERSATION_ID,
-	type SessionObjects,
 	type SubmissionId,
 	ToolTask,
 	type Tx,
-	thingHarness,
-	thingTools,
 	WorkerBusy,
 	WorkerRuntime,
 } from "@earendil-works/p4/v1/worker";
@@ -80,6 +73,10 @@ import {
 import { AppliedHolding, LOADING_MS } from "../pair.ts";
 import { READY_MS } from "../runtime.ts";
 import { ConversationSettings } from "../settings.ts";
+import { interfaceSlot, thingHarness } from "../thing-harness.ts";
+import { thingTools } from "../thing-tools.ts";
+import type { HarnessPart, HeldThing, SessionObjects } from "../things-worker.ts";
+import { defineTool } from "../things-worker.ts";
 import {
 	CHOICE,
 	FAUX,
@@ -498,7 +495,7 @@ describe("the always-installed extensions", () => {
 			[
 				"codemode",
 				"pi.harness.inputs",
-				"pi.things.agent",
+				"pi.harness.things",
 				"test.first",
 				"test.later",
 				"pi.harness.replies",
@@ -2394,7 +2391,7 @@ describe("the session's objects (the pair)", () => {
 		const harness = await world.harness(context);
 		const installed = async () => (await extensions(harness)).map(({ name }) => name);
 		await eventually(installed, (names) => names.includes(Leased.name) && names.includes(Board.name));
-		assert.equal(seen[0]!.here, world.pair!.here);
+		assert.deepEqual([seen[0]!.here, seen[0]!.agent], [world.pair!.here, world.pair!.agent]);
 		const before = calls;
 		// The session's own agents' row unset: neither their workspace nor their agent thing admits them any more.
 		const things = world.sessions!.n.things;

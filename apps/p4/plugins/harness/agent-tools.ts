@@ -60,25 +60,21 @@ import {
 } from "@earendil-works/p4/v1";
 import {
 	type Agent,
-	answered,
 	CODEMODE_TOOL_NAME,
-	type CodeModeTool,
 	chord,
 	defineExtension,
-	defineTool,
-	kindWord,
 	namespacesOf,
-	noPlace,
 	section,
-	unlessNotGiven,
-	WORKSPACE_FROM,
 	WorkerRuntime,
 } from "@earendil-works/p4/v1/worker";
-import { HarnessPlugins, SessionHarness, shownText } from "@earendil-works/p4/v1/worker/harness";
+import { kindWord, noPlace, WORKSPACE_FROM } from "./agent-make.ts";
+import { HarnessPlugins, SessionHarness, shownText } from "./contract.worker.ts";
+import { unlessNotGiven } from "./get-thing.ts";
 import { openTool } from "./open-tool.ts";
-import { thingsPlugin } from "./plugin.ts";
+import { harnessPlugin } from "./plugin.ts";
 import { removeTool } from "./remove-tool.ts";
 import { renameTool } from "./rename-tool.ts";
+import { answered, type CodeModeTool, defineTool } from "./things-worker.ts";
 
 /** The extension's namespace: the `Workspace` contract's agent form. */
 export const WORKSPACE_TOOLS = agentKind(Workspace.name);
@@ -187,7 +183,7 @@ export type PlaceRow = Static<typeof PlaceRow>;
  * the `where` section, which reads what may be made from the open harness's objects).
  */
 export function serveAgentTools(host: FacetHost<P4Principal>): void {
-	contribute(host, thingsPlugin.id("agent"), (self) => {
+	contribute(host, harnessPlugin.id("things"), (self) => {
 		const runtime = self.registry(WorkerRuntime);
 		const harness = self.registry(SessionHarness);
 		const session = runtime.value.session;
@@ -197,7 +193,7 @@ export function serveAgentTools(host: FacetHost<P4Principal>): void {
 		);
 		self.contribute(HarnessPlugins, [
 			defineExtension({
-				name: thingsPlugin.id("agent"),
+				name: harnessPlugin.id("things"),
 				namespace: {
 					name: WORKSPACE_TOOLS,
 					description:

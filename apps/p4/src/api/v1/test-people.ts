@@ -5,9 +5,9 @@
 
 import type { Context } from "@earendil-works/chord/context";
 import type { PluginName, Rung, WorkspaceId } from "@earendil-works/p4/v1";
+import type { TestServer } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../things/contract.server.ts";
 import type { PagePerson } from "./open-page.ts";
-import type { TestServer } from "./testing.ts";
 
 /** The machine's owner, as a link or a page signs in: `openPage({ as: owner, … })`. */
 export function owner(server: Pick<TestServer, "host">, context: Context): Promise<PagePerson> {

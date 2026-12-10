@@ -19,9 +19,8 @@ import {
 	LiveDoc,
 	ROOT_CONVERSATION_ID,
 	type Tx,
-	thingHarness,
 } from "@earendil-works/p4/v1/worker";
-import { type OpenHarness, SessionHarness } from "@earendil-works/p4/v1/worker/harness";
+import { type OpenHarness, SessionHarness, thingHarness } from "@earendil-works/p4/v1/worker/harness";
 import { ProbeNote, ProbeProvider, TranscriptProbe } from "./contract.ts";
 
 /** The main conversation. */

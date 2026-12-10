@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { SessionId } from "@earendil-works/p4/v1";
 import type { CardCall } from "@earendil-works/p4/v1/web/transcript";
-import { RENAME_CARD, RENAME_TOOL } from "../../plugins/things/rename-card.ts";
+import { RENAME_CARD, RENAME_TOOL } from "../../plugins/harness/rename-card.ts";
 
 const call = (args: CardCall["args"]): CardCall => ({
 	name: RENAME_TOOL,

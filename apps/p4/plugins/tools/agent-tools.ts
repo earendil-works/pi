@@ -21,9 +21,9 @@ import {
 	WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
+import { chord } from "@earendil-works/p4/v1/worker";
 import {
 	answered,
-	chord,
 	defineTool,
 	type GivenAnswer,
 	getThingWith,
@@ -35,7 +35,7 @@ import {
 	type SessionObjects,
 	thingTools,
 	WORKSPACE_FROM,
-} from "@earendil-works/p4/v1/worker";
+} from "@earendil-works/p4/v1/worker/harness";
 import { CodingTool, CodingToolsId, CodingToolsKind, Disabled } from "./contract.ts";
 
 /** Where a coding tools make applies for the agent that made it (see the file's head). */

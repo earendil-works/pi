@@ -5,14 +5,9 @@
 // closed. Closing latches first: a lookup still waiting when the entry's object ends opens nothing afterwards.
 
 import type { Context, WorkspaceId } from "@earendil-works/p4/v1";
-import type {
-	Connection,
-	ExecutionEnv,
-	HarnessLocation,
-	openProcess,
-	RemoteExecutionEnv,
-} from "@earendil-works/p4/v1/worker";
+import type { Connection, ExecutionEnv, openProcess, RemoteExecutionEnv } from "@earendil-works/p4/v1/worker";
 import type { MachineProcess, MachineProcessOptions } from "@earendil-works/p4/v1/worker/environments";
+import type { HarnessLocation } from "@earendil-works/p4/v1/worker/harness";
 import type { SshHostId, SshTarget } from "./contract.ts";
 import { connectTo, filesOf, type SshConnecting } from "./ssh-connection.ts";
 

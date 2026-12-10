@@ -50,21 +50,25 @@ import {
 	ToolsAllowlist,
 } from "@earendil-works/p4/v1/harness";
 import {
-	answered,
 	CODEMODE_TOOL_NAME,
 	type ConversationId,
 	chord,
-	defineTool,
 	type EntryId,
-	type HarnessTool,
 	LiveDoc,
 	namespacesOf,
-	type SessionObjects,
 	type TaskId,
 	type ToolExecutionApi,
 	type Tx,
 } from "@earendil-works/p4/v1/worker";
-import { type KnownSettings, type OpenHarness, topLevel } from "@earendil-works/p4/v1/worker/harness";
+import {
+	answered,
+	defineTool,
+	type HarnessTool,
+	type KnownSettings,
+	type OpenHarness,
+	type SessionObjects,
+	topLevel,
+} from "@earendil-works/p4/v1/worker/harness";
 import { PlaceInput, placeOf } from "@earendil-works/p4/v1/worker/sessions";
 import { MAIN_NAME, REPLY_TOOL, SUBAGENT_TOOL } from "./names.ts";
 import { answeredAt, ended, type Outcome } from "./outcome.ts";
@@ -78,7 +82,6 @@ import {
 	requestOf,
 	runCarriers,
 	type SubagentSources,
-	sessionAgent,
 } from "./tasks.ts";
 
 /** The tool's arguments: the action and the fields it takes, each described as the model reads it. */
@@ -277,8 +280,8 @@ async function mainOnly({ api, context }: Call, action: string): Promise<void> {
 }
 
 /** The agent thing narrowed to `tick` as the session's agents hold it (they are Editor of their session). */
-async function agentWith<T extends "configure" | "archive">({ sources, context }: Call, tick: T) {
-	return withTicks(await sessionAgent(sources, context), tick) ?? missing(tick);
+function agentWith<T extends "configure" | "archive">({ objects }: Call, tick: T) {
+	return withTicks(objects.agent, tick) ?? missing(tick);
 }
 
 /** The refusal of a tick the session's agents lost. */
@@ -354,10 +357,9 @@ async function spawn(call: Call) {
 	}, context);
 	const key = conversationKey(made.conversation);
 	try {
-		const configure = await agentWith(call, "configure");
 		await chord(
 			(ctx) =>
-				configure.addAgent(
+				agentWith(call, "configure").addAgent(
 					{
 						conversation: key,
 						name,
@@ -422,8 +424,7 @@ async function waitFor({ api, context }: Call, id: TaskId<Outcome | null>, reply
 
 /** Archives subagent `key` (`archived`), or restores it, as the session's agents. */
 async function archiveAgent(call: Call, key: ConversationKey, archived: boolean): Promise<void> {
-	const archive = await agentWith(call, "archive");
-	await chord((ctx) => archive.archiveAgent({ conversation: key, archived }, ctx), call.context);
+	await chord((ctx) => agentWith(call, "archive").archiveAgent({ conversation: key, archived }, ctx), call.context);
 }
 
 /** The author of a top-level conversation's message to a subagent: `main` while it is the main one. */
@@ -610,7 +611,7 @@ async function configureAgent(call: Call) {
 	const offers = args.tools === undefined ? undefined : await offered(api, context);
 	// As at spawn: A stores the selectors given that name something offered.
 	const tools = args.tools === undefined || args.tools === null ? args.tools : recognized(args.tools, offers!);
-	const configure = await agentWith(call, "configure");
+	const configure = agentWith(call, "configure");
 	await chord(async (ctx) => {
 		if (args.model !== undefined) await configure.setModel({ conversation, model: args.model }, ctx);
 		// `null`: its own dropped (it follows its owner again); else resolved as session__edit resolves it.
@@ -651,9 +652,9 @@ async function stop(call: Call) {
  * for the main agent, the tools it may give: its direct tools and code-mode namespaces, one line each.
  */
 async function list(call: Call): Promise<JsonValue> {
-	const { args, api, context } = call;
+	const { args, api, objects, context } = call;
 	const settings = await settingsOf(call, context);
-	const read = await sessionAgent(call.sources, context);
+	const read = objects.agent;
 	// What each subagent got is told from the main agent's tools; a subagent asking sees the allowlists as given
 	// (`null`: none, everything the main agent has).
 	const main = await topLevel(api, context);

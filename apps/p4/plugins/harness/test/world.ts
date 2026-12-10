@@ -42,19 +42,9 @@ import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
 import { callerKey } from "@earendil-works/p4/v1/server";
 import { AgentKind, AgentThings } from "@earendil-works/p4/v1/sessions";
 import { ids } from "@earendil-works/p4/v1/testing";
-import {
-	type ExactPart,
-	fauxProvider,
-	type HarnessPart,
-	type HeldThing,
-	type SessionObjects,
-	thingHarness,
-	WorkerBusy,
-	WorkerRuntime,
-} from "@earendil-works/p4/v1/worker";
+import { fauxProvider, WorkerBusy, WorkerRuntime } from "@earendil-works/p4/v1/worker";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import type { TelemetryContext } from "@earendil-works/pi-telemetry";
-import thingsWorker from "../../../src/things/worker.ts";
 import { workerRuntime } from "../../../src/worker.ts";
 import { type SessionsServer, sessionsServer } from "../../sessions/test/sessions.ts";
 import type { InputAuthor } from "../contract.ts";
@@ -66,6 +56,8 @@ import {
 	SessionHarness,
 	SessionSettings,
 } from "../contract.worker.ts";
+import { type ExactPart, thingHarness } from "../thing-harness.ts";
+import type { HarnessPart, HeldThing, SessionObjects } from "../things-worker.ts";
 import harnessWorker from "../worker.ts";
 
 const testNames = plugin("test");
@@ -271,7 +263,6 @@ export async function harnessWorld(context: Context, options: WorldOptions = {})
 	});
 	let facets: readonly PluginFacet<P4Principal>[] = [
 		{ name: "pi.worker", facet: base },
-		{ name: "pi.things", facet: thingsWorker },
 		HARNESS,
 		{ name: "test.session", facet: session },
 		...(options.facets ?? []),

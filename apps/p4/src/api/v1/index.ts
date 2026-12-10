@@ -536,13 +536,22 @@ export { DefaultApp } from "../../things/default-app.ts";
 // Names sorted and matched by words, one rule on every host.
 export { compareNames, foldName, matches, matchesWords, type Named, wordsOf } from "../../things/fold.ts";
 export { Group, GroupMember } from "../../things/group.ts";
+export type { MakeFields } from "../../things/held-make.ts";
 export {
 	evolveInterface,
 	type InterfaceIdentity,
 	type ThingInterface,
 } from "../../things/interface.ts";
 export type { InterfaceGranted, InterfaceRef } from "../../things/interface-ref.ts";
-export { type IdOf, type IdOfEither, idOf, type ThingKind } from "../../things/kind.ts";
+export {
+	type AnyKind,
+	type IdOf,
+	type IdOfEither,
+	type InputOf,
+	idOf,
+	type KindInfo,
+	type ThingKind,
+} from "../../things/kind.ts";
 export { KindView, ThingKindsView, type WorkspaceKindView } from "../../things/kinds-view.ts";
 export {
 	AllPeople,
@@ -685,14 +694,8 @@ export function contribute(
  * The first value of `source` (a registry, a reference's state member, its `state`), now or later, for which `done`
  * holds; rejects with `context`'s reason when it aborts (also before the call, or while the watch is made: no value
  * then, not even one that passes), or when the watch ends first. A JSON watchable is a native one too: only each call's
- * value is read. A `done` that is a type guard narrows the answer (`(value) => value !== undefined`).
+ * value is read.
  */
-export function until<T, S extends T>(
-	source: NativeWatchable<T>,
-	done: (value: T) => value is S,
-	context: Context,
-): Promise<S>;
-export function until<T>(source: NativeWatchable<T>, done: (value: T) => boolean, context: Context): Promise<T>;
 export async function until<T>(source: NativeWatchable<T>, done: (value: T) => boolean, context: Context): Promise<T> {
 	const watch = await source.watch(context);
 	try {

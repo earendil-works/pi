@@ -33,13 +33,9 @@ import {
 	testHarness,
 	testServer,
 } from "@earendil-works/p4/v1/testing";
-import {
-	fauxAssistantMessage,
-	type HeldThing,
-	interfaceSlot,
-	ROOT_CONVERSATION_ID,
-} from "@earendil-works/p4/v1/worker";
+import { fauxAssistantMessage, ROOT_CONVERSATION_ID } from "@earendil-works/p4/v1/worker";
 import type { OpenHarness } from "@earendil-works/p4/v1/worker/harness";
+import { type HeldThing, interfaceSlot } from "@earendil-works/p4/v1/worker/harness";
 import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { eventually } from "../../../test/until.ts";
 import environmentsWorker from "../../environments/worker.ts";

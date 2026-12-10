@@ -30,13 +30,13 @@ import {
 	createModels,
 	createRegistry,
 	defineExtension,
-	defineTool,
 	fauxAssistantMessage,
 	fauxProvider,
 	fauxText,
 	fauxToolCall,
 	Harness,
 } from "@earendil-works/p4/v1/worker";
+import { defineTool } from "@earendil-works/p4/v1/worker/harness";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { sessionCodemode, workerSandbox } from "../plugins/harness/codemode.ts";
 import { COMMAND } from "../src/install.ts";

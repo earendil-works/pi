@@ -4,16 +4,8 @@
 
 import { allow, constant, defineFacet, deny, obj, type PersonId, type Provider, until } from "@earendil-works/p4/v1";
 import type { NotebookId } from "@earendil-works/p4/v1/notes";
-import {
-	chord,
-	defineExtension,
-	defineTool,
-	fauxAssistantMessage,
-	fauxProvider,
-	fauxToolCall,
-	thingHarness,
-} from "@earendil-works/p4/v1/worker";
-import { HarnessPlugins, SessionHarness } from "@earendil-works/p4/v1/worker/harness";
+import { chord, defineExtension, fauxAssistantMessage, fauxProvider, fauxToolCall } from "@earendil-works/p4/v1/worker";
+import { defineTool, HarnessPlugins, SessionHarness, thingHarness } from "@earendil-works/p4/v1/worker/harness";
 import { Walk, WalkGate, WalkProvider } from "./contract.ts";
 
 /** The notes tools' script for notebook `notebook`, waiting at the gate between its two writes. */

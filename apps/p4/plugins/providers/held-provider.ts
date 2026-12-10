@@ -15,7 +15,8 @@ import {
 	PluginError,
 	type Provider,
 } from "@earendil-works/p4/v1";
-import { type InterfaceHeld, lazyStream } from "@earendil-works/p4/v1/worker";
+import { lazyStream } from "@earendil-works/p4/v1/worker";
+import type { InterfaceHeld } from "@earendil-works/p4/v1/worker/harness";
 import { type ModelProviderV1, NOT_OFFERED, type ProviderId } from "./contract.ts";
 
 /** What a held provider reads of the session: its definitions now, and its kind's request code (loaded once). */

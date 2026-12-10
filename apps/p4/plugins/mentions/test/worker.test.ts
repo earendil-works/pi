@@ -35,13 +35,8 @@ import {
 import { INPUT_ENTRY, inputMentions } from "@earendil-works/p4/v1/harness";
 import { AgentConversation, type SendPart } from "@earendil-works/p4/v1/sessions";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
-import {
-	type EntryRecord,
-	type ExecutionEnv,
-	fauxAssistantMessage,
-	type SessionObjects,
-} from "@earendil-works/p4/v1/worker";
-import type { OpenHarness } from "@earendil-works/p4/v1/worker/harness";
+import { type EntryRecord, type ExecutionEnv, fauxAssistantMessage } from "@earendil-works/p4/v1/worker";
+import type { OpenHarness, SessionObjects } from "@earendil-works/p4/v1/worker/harness";
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
 import { eventually } from "../../../test/until.ts";
 import { READY_MS } from "../../harness/runtime.ts";

@@ -30,11 +30,11 @@ import {
 	str,
 } from "@earendil-works/p4/v1";
 import { callerKey } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, type ServerError } from "@earendil-works/p4/v1/testing";
 import { DEFAULT_PI, inOneDirectory, type PiDirs, piDirsOn, pisDirsOn, XDG_VARIABLES } from "../src/files.ts";
 import { PLUGINS, WORKER } from "../src/install.ts";
 import { MAX_SOCKET_PATH_BYTES, shortLink, supervisorSocket } from "../src/local-socket.ts";
-import { SERVER_MODULE, type ServerEnd, type ServerError, startServer } from "../src/server.ts";
+import { SERVER_MODULE, type ServerEnd, startServer } from "../src/server.ts";
 import { ProbeAgents } from "./plugins/probe/contract.ts";
 
 /**

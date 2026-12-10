@@ -16,20 +16,17 @@ import {
 	WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
+import { chord, defineSignal, hook, ToolTask } from "@earendil-works/p4/v1/worker";
 import {
 	answered,
-	chord,
-	defineSignal,
 	defineTool,
 	getThingWith,
-	hook,
 	MAKER_NOTE,
 	makeAsAgents,
 	type SessionObjects,
-	ToolTask,
 	thingTools,
 	WORKSPACE_FROM,
-} from "@earendil-works/p4/v1/worker";
+} from "@earendil-works/p4/v1/worker/harness";
 import { thingMention } from "@earendil-works/p4/v1/worker/mentions";
 import { ADD_TOOL, TallyId, TallyKind } from "./contract.ts";
 import { tallyPlugin } from "./plugin.ts";

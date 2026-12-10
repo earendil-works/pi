@@ -30,18 +30,21 @@ import {
 	Connection,
 	type ConversationId,
 	type ExecutionEnv,
-	type HarnessLocation,
-	type HarnessPart,
-	type InterfaceHeld,
 	LocalExecutionEnv,
 	NodeExecutionEnv,
 	openProcess,
 	type PromptSection,
 	piEnvDaemons,
 	RemoteExecutionEnv,
-	thingHarness,
 } from "@earendil-works/p4/v1/worker";
-import { SessionHarness, shownText } from "@earendil-works/p4/v1/worker/harness";
+import {
+	type HarnessLocation,
+	type HarnessPart,
+	type InterfaceHeld,
+	SessionHarness,
+	shownText,
+	thingHarness,
+} from "@earendil-works/p4/v1/worker/harness";
 import { MachineV1, ThisDevice } from "./contract.ts";
 import {
 	type MachineEnvironment,

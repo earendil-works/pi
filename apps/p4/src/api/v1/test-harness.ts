@@ -44,21 +44,22 @@ import { conversationKey, type Location } from "@earendil-works/p4/v1/harness";
 import type { ProviderId } from "@earendil-works/p4/v1/providers";
 import { callerKey, makeWorkspace, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import type { TestServer } from "@earendil-works/p4/v1/testing";
 import {
 	fauxProvider,
-	type HeldThing,
 	type Message,
 	ROOT_CONVERSATION_ID,
 	type SettledSubmissionRecord,
-	thingHarness,
 } from "@earendil-works/p4/v1/worker";
 import {
+	type HeldThing,
 	HeldThings,
 	type Holding,
 	type KnownSettings,
 	type OpenHarness,
 	SessionHarness,
 	SessionSettings,
+	thingHarness,
 } from "@earendil-works/p4/v1/worker/harness";
 import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { ProviderDoc } from "@earendil-works/pi-durable";
@@ -71,13 +72,11 @@ import { sessionTools } from "../../../plugins/sessions/tools.ts";
 import { SERVER, workerPrincipal } from "../../app.ts";
 import { openPrivateStore, privateDirectory } from "../../files.ts";
 import { IDLE_MS } from "../../server.ts";
-import thingsWorker from "../../things/worker.ts";
 import { WORKER_MODULES, workerCoreFacet, workerRuntime } from "../../worker.ts";
 import { FAUX_MODELS, FauxModelProvider } from "./faux-model-provider/contract.ts";
 import type { PagePerson } from "./open-page.ts";
 import { TEST_MODEL_PROVIDER, testModelProvider } from "./test-model-provider.ts";
 import { owner } from "./test-people.ts";
-import type { TestServer } from "./testing.ts";
 
 /** What a test harness starts with. */
 export type TestHarnessOptions = {
@@ -518,7 +517,6 @@ async function startWorker(
 				kind: "worker",
 				core: [
 					{ name: "pi.worker", facet: workerCoreFacet(runtime) },
-					{ name: "pi.things", facet: thingsWorker },
 					{ name: "pi.harness", facet: harnessWorker },
 					{ name: "pi.test-harness", facet: fixture },
 				],

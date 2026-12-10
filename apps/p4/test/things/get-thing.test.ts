@@ -32,7 +32,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { thingServer } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { getThing, getThingWith } from "@earendil-works/p4/v1/worker";
+import { getThing, getThingWith } from "@earendil-works/p4/v1/worker/harness";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import { BOARD_PATH, Board, boardFacet, Login, TestArea } from "./kinds.ts";

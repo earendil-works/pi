@@ -37,22 +37,25 @@ import { ids, type TestedPlugin, testPlugin } from "@earendil-works/p4/v1/testin
 import {
 	type ConversationId,
 	type ExecutionEnv,
-	type HarnessLocation,
-	type HarnessPart,
-	InterfaceHarnessParts,
-	type InterfaceHeld,
 	LocalExecutionEnv,
 	NodeExecutionEnv,
 	type PromptSection,
 	piEnvDaemons,
 	RemoteExecutionEnv,
+} from "@earendil-works/p4/v1/worker";
+import {
+	type HarnessLocation,
+	type HarnessPart,
+	InterfaceHarnessParts,
+	type InterfaceHeld,
+	type OpenHarness,
+	SessionHarness,
 	type SessionObjects,
 	ThingHarnessParts,
-} from "@earendil-works/p4/v1/worker";
-import { type OpenHarness, SessionHarness } from "@earendil-works/p4/v1/worker/harness";
-import thingsWorker from "../../../src/things/worker.ts";
+} from "@earendil-works/p4/v1/worker/harness";
 import { BY, type KindServer, kindServer, workerObjects } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
+import thingsWorker from "../../harness/thing-parts.ts";
 import { MachineV1, ThisDevice } from "../contract.ts";
 import { MachineEnvs, MachineProcesses, type MachineProcessOptions } from "../contract.worker.ts";
 import environmentsServer from "../server.ts";

@@ -20,7 +20,7 @@ import {
 	testModelProvider,
 	testServer,
 } from "@earendil-works/p4/v1/testing";
-import type { SessionObjects } from "@earendil-works/p4/v1/worker";
+import type { SessionObjects } from "@earendil-works/p4/v1/worker/harness";
 import type { Budget, ExpandAt } from "@earendil-works/p4/v1/worker/mentions";
 import { within } from "../../../test/until.ts";
 import { type ModelId, ModelProviderModels, NOT_OFFERED, type ProviderId, SessionModels } from "../contract.ts";

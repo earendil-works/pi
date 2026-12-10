@@ -39,18 +39,18 @@ import {
 	Workspace,
 	type Writable,
 } from "@earendil-works/p4/v1";
+import { WorkerRuntime } from "@earendil-works/p4/v1/worker";
 import {
 	type HeldThing,
+	HeldThings,
+	type Holding,
 	type InterfaceHarness,
 	InterfaceHarnessParts,
 	interfaceSlot,
 	type ThingHarness,
 	ThingHarnessParts,
-	WorkerRuntime,
-} from "@earendil-works/p4/v1/worker";
-import { HeldThings, type Holding } from "@earendil-works/p4/v1/worker/harness";
+} from "@earendil-works/p4/v1/worker/harness";
 import { AgentKind, AgentThings, type GivenThing } from "./contract.ts";
-import { SessionAgent } from "./contract.worker.ts";
 import { sessionsPlugin } from "./plugin.ts";
 
 /** Serves the holding on `host`: it follows the agent's things, the parts and the server's bindings. */
@@ -104,7 +104,6 @@ export function serveHolding(host: FacetHost<P4Principal>): void {
 			}
 		});
 		self.contribute(HeldThings, held);
-		self.contribute(SessionAgent, held);
 	});
 }
 

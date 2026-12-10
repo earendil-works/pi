@@ -25,7 +25,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { inEffectAt, MAKER_NOTE, makeAsAgents, makeWorkspaceAsAgents } from "@earendil-works/p4/v1/worker";
+import { inEffectAt, MAKER_NOTE, makeAsAgents, makeWorkspaceAsAgents } from "@earendil-works/p4/v1/worker/harness";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import { eventually } from "../until.ts";

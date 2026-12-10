@@ -9,6 +9,7 @@ import { describe, it } from "node:test";
 import {
 	admin,
 	editor,
+	type KindInfo,
 	type KindName,
 	mayMake,
 	obj,
@@ -20,7 +21,6 @@ import {
 	type TableItem,
 	viewer,
 } from "@earendil-works/p4/v1";
-import type { KindInfo } from "../../src/things/kind.ts";
 import { catalogOf, makesOf, mayMakeKind, sameCatalog, sameMakes } from "../../src/things/makes.ts";
 import type { WorkspaceKindInfo } from "../../src/things/workspace.ts";
 import { Board, Defaults, Login, TestArea, TestLeaf, TestSession, Tools } from "./kinds.ts";

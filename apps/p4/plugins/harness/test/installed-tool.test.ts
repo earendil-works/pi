@@ -10,7 +10,6 @@ import { BACKGROUND_CONTEXT as context, defineFacet, obj, plugin, str } from "@e
 import {
 	type ConversationId,
 	defineExtension,
-	defineTool,
 	fauxAssistantMessage,
 	fauxText,
 	fauxToolCall,
@@ -18,6 +17,7 @@ import {
 } from "@earendil-works/p4/v1/worker";
 import { HarnessPlugins } from "../contract.worker.ts";
 import { installedTool } from "../installed-tool.ts";
+import { defineTool } from "../things-worker.ts";
 import {
 	FAUX,
 	type HarnessWorld,

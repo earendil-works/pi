@@ -33,7 +33,12 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { ids, type TestedPlugin, testPlugin } from "@earendil-works/p4/v1/testing";
-import { type HarnessPart, type HeldThing, type SessionObjects, ThingHarnessParts } from "@earendil-works/p4/v1/worker";
+import {
+	type HarnessPart,
+	type HeldThing,
+	type SessionObjects,
+	ThingHarnessParts,
+} from "@earendil-works/p4/v1/worker/harness";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import { TestArea } from "./kinds.ts";
@@ -318,6 +323,9 @@ export async function workerObjects(workspace: WorkspaceId, ctx: Ctx<P4Principal
 	const here = await ctx.get(Workspace, { workspace }, { readyTimeout: 500 });
 	return {
 		here,
+		get agent(): never {
+			throw new Error("kind-server: this tier serves no agent thing (testHarness has one)");
+		},
 		given: () => {
 			throw new Error("kind-server: this tier has no harness to give a part (testHarness has one)");
 		},

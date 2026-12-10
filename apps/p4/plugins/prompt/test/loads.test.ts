@@ -23,8 +23,8 @@ import { awaitWithContext, type Context, BACKGROUND_CONTEXT as context, withCanc
 import { MachineV1 } from "@earendil-works/p4/v1/environments";
 import { type ConversationKey, conversationId, conversationKey, type Location } from "@earendil-works/p4/v1/harness";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
-import { type ExecutionEnv, type HeldThing, NodeExecutionEnv } from "@earendil-works/p4/v1/worker";
-import type { OpenHarness } from "@earendil-works/p4/v1/worker/harness";
+import { type ExecutionEnv, NodeExecutionEnv } from "@earendil-works/p4/v1/worker";
+import type { HeldThing, OpenHarness } from "@earendil-works/p4/v1/worker/harness";
 import { eventually, within } from "../../../test/until.ts";
 import type { AgentsFilesKind, AgentsFilesSwitches } from "../contract.ts";
 import { AgentsLoads } from "../loads.ts";

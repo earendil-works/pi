@@ -19,8 +19,8 @@ import {
 	sleep,
 	union,
 } from "@earendil-works/p4/v1";
-import { answered, chord, defineExtension, defineTool, WorkerRuntime } from "@earendil-works/p4/v1/worker";
-import { HarnessPlugins } from "@earendil-works/p4/v1/worker/harness";
+import { chord, defineExtension, WorkerRuntime } from "@earendil-works/p4/v1/worker";
+import { answered, defineTool, HarnessPlugins } from "@earendil-works/p4/v1/worker/harness";
 import { type AgentApplied, AgentPlugins, APPLIED } from "./agent-contract.ts";
 import { applyAnswer } from "./answer.ts";
 import { controlPlugin } from "./plugin.ts";

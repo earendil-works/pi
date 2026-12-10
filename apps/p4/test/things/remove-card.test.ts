@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { MessageData, SessionId } from "@earendil-works/p4/v1";
 import type { CardCall } from "@earendil-works/p4/v1/web/transcript";
-import { REMOVE_CARD, REMOVE_TOOL } from "../../plugins/things/remove-card.ts";
+import { REMOVE_CARD, REMOVE_TOOL } from "../../plugins/harness/remove-card.ts";
 
 const call = (args: CardCall["args"]): CardCall => ({
 	name: REMOVE_TOOL,

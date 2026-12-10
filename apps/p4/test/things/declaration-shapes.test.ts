@@ -20,7 +20,7 @@ import {
 	type Workspace,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { thingHarness } from "@earendil-works/p4/v1/worker";
+import { thingHarness } from "@earendil-works/p4/v1/worker/harness";
 
 const codingPlugin = plugin("pi.coding");
 

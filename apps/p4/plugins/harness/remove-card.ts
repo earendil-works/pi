@@ -5,7 +5,7 @@
 
 import { agentTool, type JsonObject, Workspace } from "@earendil-works/p4/v1";
 import type { CardCall, ToolCard } from "@earendil-works/p4/v1/web/transcript";
-import { page } from "./page-messages.ts";
+import { messages } from "./messages.ts";
 
 /** The `remove` tool's installed name (`pi__things__workspace__remove`), the name its calls carry. */
 export const REMOVE_TOOL = agentTool(Workspace.name, "remove");
@@ -16,10 +16,10 @@ export type RemovedDetails = { readonly name: string; readonly removed: "thing" 
 /** The `remove` tool's card. */
 export const REMOVE_CARD: ToolCard = {
 	describe: (call) => ({
-		label: { kind: "edit", verb: page.message(placeOf(call) ? "cardRemovedPlace" : "cardRemovedThing") },
+		label: { kind: "edit", verb: messages.message(placeOf(call) ? "cardRemovedPlace" : "cardRemovedThing") },
 	}),
-	running: () => ({ kind: "edit", verb: page.message("cardRemoving") }),
-	summary: (count) => ({ message: page.message("cardRemovedTimes", count), count }),
+	running: () => ({ kind: "edit", verb: messages.message("cardRemoving") }),
+	summary: (count) => ({ message: messages.message("cardRemovedTimes", count), count }),
 };
 
 /** Whether a call removes a workspace (`workspace` alone): from its arguments, whole or in a script's cut text. */

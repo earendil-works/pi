@@ -24,8 +24,11 @@ import {
 	WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { answered, chord, defineTool, noPlace, unlessNotGiven } from "@earendil-works/p4/v1/worker";
+import { chord } from "@earendil-works/p4/v1/worker";
+import { noPlace } from "./agent-make.ts";
+import { unlessNotGiven } from "./get-thing.ts";
 import { REMOVE_TOOL, type RemovedDetails } from "./remove-card.ts";
+import { answered, defineTool } from "./things-worker.ts";
 
 /** `remove`: deletes a thing living at a place, or a workspace (see the file's head). */
 export function removeTool(session: WorkspaceId) {

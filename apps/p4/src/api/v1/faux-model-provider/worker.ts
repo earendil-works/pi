@@ -4,7 +4,8 @@
 // for an answer `callAnswer` made.
 
 import { defineFacet, type JsonObject, type Provider } from "@earendil-works/p4/v1";
-import { fauxAssistantMessage, fauxProvider, fauxToolCall, thingHarness } from "@earendil-works/p4/v1/worker";
+import { fauxAssistantMessage, fauxProvider, fauxToolCall } from "@earendil-works/p4/v1/worker";
+import { thingHarness } from "@earendil-works/p4/v1/worker/harness";
 import { ModelProviderCode } from "@earendil-works/p4/v1/worker/providers";
 import { CALL_PREFIX, FAUX_PROVIDER, FauxModelProvider, SCRIPT_ENV } from "./contract.ts";
 

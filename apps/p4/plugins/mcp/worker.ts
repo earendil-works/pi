@@ -23,15 +23,12 @@ import {
 	type CallToolResult,
 	createMcpResultSchema,
 	createMcpToolName,
-	type HarnessTool,
-	type HeldThing,
 	mcpServerSummary,
 	normalizeMcpInputSchema,
 	type ToolNamespace,
-	thingHarness,
 	toMcpModelContent,
 } from "@earendil-works/p4/v1/worker";
-import { againWhen } from "@earendil-works/p4/v1/worker/harness";
+import { againWhen, type HarnessTool, type HeldThing, thingHarness } from "@earendil-works/p4/v1/worker/harness";
 import { McpServerKind, type McpTool } from "./contract.ts";
 
 /** An MCP server the agents hold. */

@@ -4,16 +4,16 @@
 
 import { agentTool, type JsonObject, Workspace } from "@earendil-works/p4/v1";
 import type { CardCall, ToolCard } from "@earendil-works/p4/v1/web/transcript";
-import { page } from "./page-messages.ts";
+import { messages } from "./messages.ts";
 
 /** The `rename` tool's installed name (`pi__things__workspace__rename`), the name its calls carry. */
 export const RENAME_TOOL = agentTool(Workspace.name, "rename");
 
 /** The `rename` tool's card. */
 export const RENAME_CARD: ToolCard = {
-	describe: (call) => ({ label: { kind: "edit", verb: page.message("cardRenamed"), object: quoted(call) } }),
-	running: (call) => ({ kind: "edit", verb: page.message("cardRenaming"), object: quoted(call) }),
-	summary: (count) => ({ message: page.message("cardRenamedTimes", count), count }),
+	describe: (call) => ({ label: { kind: "edit", verb: messages.message("cardRenamed"), object: quoted(call) } }),
+	running: (call) => ({ kind: "edit", verb: messages.message("cardRenaming"), object: quoted(call) }),
+	summary: (count) => ({ message: messages.message("cardRenamedTimes", count), count }),
 };
 
 /** The call's new name in quotes, if its arguments show it. */

@@ -19,6 +19,7 @@ import type { ConversationKey, InputAuthor } from "@earendil-works/p4/v1/harness
 import { ReadAt } from "@earendil-works/p4/v1/sessions";
 import {
 	BROWSER_SKIP,
+	callAnswer,
 	DESKTOP,
 	ids,
 	owner,
@@ -28,7 +29,6 @@ import {
 	testModelProvider,
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
-import { callAnswer } from "../../../src/api/v1/faux-model-provider/contract.ts";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
 import { within } from "../../../test/until.ts";
 import { type CodingWorld, codingWorld } from "../../coding/test/world.ts";

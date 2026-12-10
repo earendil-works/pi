@@ -13,10 +13,10 @@ import {
 	type HeldThing,
 	InterfaceHarnessParts,
 	type SessionObjects,
+	SessionSettings,
 	ThingHarnessParts,
-} from "@earendil-works/p4/v1/worker";
-import { SessionSettings } from "@earendil-works/p4/v1/worker/harness";
-import thingsWorker from "../../../src/things/worker.ts";
+} from "@earendil-works/p4/v1/worker/harness";
+import thingsWorker from "../../harness/thing-parts.ts";
 import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV1 } from "../contract.ts";
 import { ModelProviderCode } from "../contract.worker.ts";
 

@@ -24,18 +24,10 @@ import {
 	createRegistry,
 	defineExtension,
 	defineTask,
-	defineTool,
 	type Extension,
 	fauxProvider,
-	type HarnessPart,
-	type HeldThing,
 	hook,
-	type InterfaceHarness,
-	interfaceSlot,
-	type KindPart,
-	type KindToolsEntry,
 	type Registry,
-	type SessionObjects,
 	ToolTask,
 } from "@earendil-works/p4/v1/worker";
 import { Harness, MemoryStorage } from "@earendil-works/pi-durable";
@@ -53,6 +45,10 @@ import {
 import type { Holding } from "../contract.worker.ts";
 import { effectsOf } from "../effects.ts";
 import type { Own } from "../installs.ts";
+import { type InterfaceHarness, interfaceSlot, type KindPart } from "../thing-harness.ts";
+import type { KindToolsEntry } from "../thing-tools.ts";
+import type { HarnessPart, HeldThing, SessionObjects } from "../things-worker.ts";
+import { defineTool } from "../things-worker.ts";
 
 const testNames = plugin("test");
 
@@ -1469,7 +1465,7 @@ describe("the kinds' tools (thingTools, workspaceTools)", () => {
 		parts.apply({ ...OTHER_PAIR, things: new Map() }, tables);
 		assert.equal(built, 2);
 		assert.notEqual(seen[0], seen[1]);
-		assert.equal(seen[1]!.here, OTHER_PAIR.here);
+		assert.deepEqual([seen[1]!.here, seen[1]!.agent], [OTHER_PAIR.here, OTHER_PAIR.agent]);
 		// A new declaration (the kind's plugin reloaded): built again.
 		parts.apply({ ...OTHER_PAIR, things: new Map() }, tablesWith({ tools: kindToolsOf(declare()) }));
 		assert.equal(built, 3);

@@ -16,8 +16,8 @@ import {
 	plugin,
 } from "@earendil-works/p4/v1";
 import { workspaceServer } from "@earendil-works/p4/v1/server";
-import { ThingHarnessParts, thingHarness } from "@earendil-works/p4/v1/worker";
-import thingsWorker from "../../src/things/worker.ts";
+import { ThingHarnessParts, thingHarness } from "@earendil-works/p4/v1/worker/harness";
+import thingsWorker from "../../plugins/harness/thing-parts.ts";
 import { collected } from "../until.ts";
 import { Board, Defaults } from "./kinds.ts";
 import { world } from "./world.ts";

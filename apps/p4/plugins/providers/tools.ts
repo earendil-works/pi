@@ -3,7 +3,7 @@
 // and filtered on the server). One tool whatever the number of model provider kinds.
 
 import { agentTool, arr, obj, opt, PluginError, str } from "@earendil-works/p4/v1";
-import { defineTool } from "@earendil-works/p4/v1/worker";
+import { defineTool } from "@earendil-works/p4/v1/worker/harness";
 import { ModelProviderV1, ProviderRows } from "./contract.ts";
 import type { ModelsInUse } from "./models-in-use.ts";
 import { providersPlugin } from "./plugin.ts";

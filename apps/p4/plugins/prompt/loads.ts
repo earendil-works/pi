@@ -32,8 +32,8 @@ import {
 } from "@earendil-works/p4/v1";
 import { MachineV1 } from "@earendil-works/p4/v1/environments";
 import { type ConversationKey, conversationKey, type Location } from "@earendil-works/p4/v1/harness";
-import type { ConversationId, ExecutionEnv, InterfaceHeld } from "@earendil-works/p4/v1/worker";
-import type { Holding, OpenHarness } from "@earendil-works/p4/v1/worker/harness";
+import type { ConversationId, ExecutionEnv } from "@earendil-works/p4/v1/worker";
+import type { Holding, InterfaceHeld, OpenHarness } from "@earendil-works/p4/v1/worker/harness";
 import type { AgentsFilesSwitches } from "./contract.ts";
 import { type ContextFile, projectContextFiles, type WatchTarget, watchTargets } from "./project-context.ts";
 

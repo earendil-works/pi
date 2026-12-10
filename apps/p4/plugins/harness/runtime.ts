@@ -42,11 +42,8 @@ import {
 	Harness,
 	hold,
 	type ImageProcessor,
-	InterfaceHarnessParts,
 	imageLimits,
-	KindTools,
 	StoreStorage,
-	ThingHarnessParts,
 	type Wake,
 	WorkerBusy,
 	WorkerRuntime,
@@ -73,6 +70,8 @@ import { harnessPlugin } from "./plugin.ts";
 import { REPLIES } from "./reply.ts";
 import { SENDERS } from "./senders.ts";
 import { ConversationSettings, locationsOf, type Pins } from "./settings.ts";
+import { InterfaceHarnessParts, ThingHarnessParts } from "./thing-harness.ts";
+import { KindTools } from "./thing-tools.ts";
 import { Wakeups } from "./wakeups.ts";
 
 /**

@@ -17,8 +17,8 @@ import { BACKGROUND_CONTEXT, type Ctx, type P4Principal } from "@earendil-works/
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import type { Location } from "@earendil-works/p4/v1/harness";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
-import { NodeExecutionEnv, type SessionObjects } from "@earendil-works/p4/v1/worker";
-import type { OpenHarness } from "@earendil-works/p4/v1/worker/harness";
+import { NodeExecutionEnv } from "@earendil-works/p4/v1/worker";
+import type { OpenHarness, SessionObjects } from "@earendil-works/p4/v1/worker/harness";
 import type { Budget, ExpandAt, Expanded } from "@earendil-works/p4/v1/worker/mentions";
 import { expandAt } from "../../mentions/expansion.ts";
 import { ELSEWHERE, FILE_EXPANDER, FOLDER_NAMES, NO_MACHINE, NO_WORK } from "../file-expansion.ts";

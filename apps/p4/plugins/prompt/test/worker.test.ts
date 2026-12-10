@@ -17,8 +17,8 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
-import type { HarnessPart, HeldThing, PromptSection } from "@earendil-works/p4/v1/worker";
-import { ThingHarnessParts } from "@earendil-works/p4/v1/worker";
+import type { PromptSection } from "@earendil-works/p4/v1/worker";
+import { type HarnessPart, type HeldThing, ThingHarnessParts } from "@earendil-works/p4/v1/worker/harness";
 import { BY, type KindServer, kindServer, refused } from "../../../test/things/kind-server.ts";
 import { TestArea } from "../../../test/things/kinds.ts";
 import { within } from "../../../test/until.ts";

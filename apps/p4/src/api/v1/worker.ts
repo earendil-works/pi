@@ -72,44 +72,6 @@ export {
 	toMcpModelContent,
 } from "@earendil-works/pi-mcp";
 export { type PiEnvDaemons, piEnvDaemons } from "../../daemons.ts";
-export { kindWord } from "../../things/agent-make.ts";
-export {
-	answered,
-	type CodeModeTool,
-	type DirectTool,
-	defineTool,
-	type ExactPart,
-	type GivenAnswer,
-	getThing,
-	getThingWith,
-	type HarnessEffects,
-	type HarnessLocation,
-	type HarnessPart,
-	type HarnessTool,
-	type HeldThing,
-	type InterfaceHarness,
-	InterfaceHarnessParts,
-	type InterfaceHeld,
-	inEffectAt,
-	interfaceSlot,
-	type KindPart,
-	type KindTool,
-	KindTools,
-	type KindToolsDeclaration,
-	type KindToolsEntry,
-	MAKER_NOTE,
-	makeAsAgents,
-	makeWorkspaceAsAgents,
-	noPlace,
-	type SessionObjects,
-	type ThingHarness,
-	ThingHarnessParts,
-	thingHarness,
-	thingTools,
-	WORKSPACE_FROM,
-	workspaceTools,
-} from "../../things/contract.worker.ts";
-export { unlessNotGiven } from "../../things/get-thing.ts";
 export { admitBySessionAccess } from "./admit-by-session-access.ts";
 export { chord, hold, withChordHost } from "./chord-scope.ts";
 export { loadProvider } from "./providers.ts";

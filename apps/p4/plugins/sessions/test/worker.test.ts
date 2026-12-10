@@ -33,19 +33,24 @@ import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
 import {
 	defineExtension,
 	defineTask,
-	defineTool,
 	fauxAssistantMessage,
 	fauxText,
 	fauxToolCall,
 	Harness,
-	type HarnessPart,
-	interfaceSlot,
 	ROOT_CONVERSATION_ID,
-	thingHarness,
 	WorkerBusy,
 	WorkerRuntime,
 } from "@earendil-works/p4/v1/worker";
-import { HarnessPlugins, HeldThings, SessionHarness, SessionSettings } from "@earendil-works/p4/v1/worker/harness";
+import {
+	defineTool,
+	type HarnessPart,
+	HarnessPlugins,
+	HeldThings,
+	interfaceSlot,
+	SessionHarness,
+	SessionSettings,
+	thingHarness,
+} from "@earendil-works/p4/v1/worker/harness";
 import { DEVICES, Device, Local } from "../../../test/things/devices.ts";
 import { eventually, within } from "../../../test/until.ts";
 import { AgentParts } from "../../harness/agent-parts.ts";

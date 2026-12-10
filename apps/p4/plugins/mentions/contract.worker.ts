@@ -23,7 +23,8 @@ import {
 	type TableItem,
 } from "@earendil-works/p4/v1";
 import { ConversationKey, ExpandedMention, type Location, PlacedMention } from "@earendil-works/p4/v1/harness";
-import type { ExecutionEnv, SessionObjects } from "@earendil-works/p4/v1/worker";
+import type { ExecutionEnv } from "@earendil-works/p4/v1/worker";
+import type { SessionObjects } from "@earendil-works/p4/v1/worker/harness";
 import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
 import { MENTIONS_MAX, type MentionType } from "./contract.ts";
 import { mentionsPlugin } from "./plugin.ts";

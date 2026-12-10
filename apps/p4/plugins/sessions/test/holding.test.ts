@@ -25,8 +25,13 @@ import {
 	until,
 } from "@earendil-works/p4/v1";
 import { thingInterface, thingServer } from "@earendil-works/p4/v1/server";
-import { interfaceSlot, thingHarness, thingTools } from "@earendil-works/p4/v1/worker";
-import { HeldThings, type Holding } from "@earendil-works/p4/v1/worker/harness";
+import {
+	HeldThings,
+	type Holding,
+	interfaceSlot,
+	thingHarness,
+	thingTools,
+} from "@earendil-works/p4/v1/worker/harness";
 import { DEVICES, Local } from "../../../test/things/devices.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { collected, within } from "../../../test/until.ts";

@@ -28,12 +28,10 @@ import {
 	createModels,
 	fauxAssistantMessage,
 	fauxProvider,
-	type InterfaceHeld,
 	ROOT_CONVERSATION_ID,
-	type SessionObjects,
 	withChordHost,
 } from "@earendil-works/p4/v1/worker";
-import type { SessionSettings } from "@earendil-works/p4/v1/worker/harness";
+import type { InterfaceHeld, SessionObjects, SessionSettings } from "@earendil-works/p4/v1/worker/harness";
 import { within } from "../../../test/until.ts";
 import {
 	BUILT_IN_MODEL_PROVIDERS,

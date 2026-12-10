@@ -6,7 +6,8 @@
 // twice; the second is reported.
 
 import type { Context, KindName, WorkspaceId } from "@earendil-works/p4/v1";
-import type { ExecutionEnv, HarnessLocation } from "@earendil-works/p4/v1/worker";
+import type { ExecutionEnv } from "@earendil-works/p4/v1/worker";
+import type { HarnessLocation } from "@earendil-works/p4/v1/worker/harness";
 import type { MachineId } from "./contract.ts";
 import { environmentsPlugin } from "./plugin.ts";
 

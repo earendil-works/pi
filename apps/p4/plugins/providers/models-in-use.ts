@@ -30,8 +30,8 @@ import {
 	type Watchable,
 	withCancel,
 } from "@earendil-works/p4/v1";
-import { hold, type InterfaceHeld, type SessionObjects } from "@earendil-works/p4/v1/worker";
-import type { SessionSettings } from "@earendil-works/p4/v1/worker/harness";
+import { hold } from "@earendil-works/p4/v1/worker";
+import type { InterfaceHeld, SessionObjects, SessionSettings } from "@earendil-works/p4/v1/worker/harness";
 import {
 	type ModelId,
 	type ModelInfo,

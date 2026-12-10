@@ -26,23 +26,23 @@ import type { ModelId, ProviderId } from "@earendil-works/p4/v1/providers";
 import { AgentKind } from "@earendil-works/p4/v1/sessions";
 import {
 	type Conversation,
-	defineTool,
 	fauxAssistantMessage,
 	fauxProvider,
 	fauxText,
 	fauxToolCall,
-	type HeldThing,
 	ROOT_CONVERSATION_ID,
-	thingHarness,
-	thingTools,
 	WorkerRuntime,
 } from "@earendil-works/p4/v1/worker";
 import {
+	defineTool,
+	type HeldThing,
 	HeldThings,
 	type Holding,
 	type OpenHarness,
 	SessionHarness,
 	SessionSettings,
+	thingHarness,
+	thingTools,
 } from "@earendil-works/p4/v1/worker/harness";
 import { CmBench } from "./contract.ts";
 import { cmbenchPlugin } from "./plugin.ts";

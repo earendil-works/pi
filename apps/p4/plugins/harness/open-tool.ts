@@ -24,16 +24,11 @@ import {
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { inputAuthor } from "@earendil-works/p4/v1/harness";
-import {
-	answered,
-	chord,
-	defineTool,
-	LiveDoc,
-	type ToolExecutionApi,
-	unlessNotGiven,
-} from "@earendil-works/p4/v1/worker";
+import { chord, LiveDoc, type ToolExecutionApi } from "@earendil-works/p4/v1/worker";
+import { inputAuthor } from "./contract.ts";
+import { unlessNotGiven } from "./get-thing.ts";
 import { OPEN_TOOL, type OpenDetails } from "./open-shown.ts";
+import { answered, defineTool } from "./things-worker.ts";
 
 /** What `open` answers: shown, to whom (the asker's name as their message carried it). */
 const Opened = obj({ opened: lit(true), for: str() });

@@ -15,7 +15,6 @@ import type {
 	Workspace,
 } from "@earendil-works/p4/v1";
 import type { AgentKind } from "@earendil-works/p4/v1/sessions";
-import type { HeldThing, SessionObjects } from "@earendil-works/p4/v1/worker";
 import type {
 	CompactionSettings,
 	HarnessSettings as DurableSettings,
@@ -35,8 +34,49 @@ import type {
 	ToolsAllowlist,
 } from "./contract.ts";
 import { harnessPlugin } from "./plugin.ts";
+import type { HeldThing, SessionObjects } from "./things-worker.ts";
 
 export { againWhen } from "./again-when.ts";
+export { kindWord } from "./agent-make.ts";
+export { unlessNotGiven } from "./get-thing.ts";
+// The things a session's agent gets: parts, kind tools and the session's objects (`thing-harness.ts`, `thing-tools.ts`,
+// `things-worker.ts`).
+export {
+	answered,
+	type CodeModeTool,
+	type DirectTool,
+	defineTool,
+	type ExactPart,
+	type GivenAnswer,
+	getThing,
+	getThingWith,
+	type HarnessEffects,
+	type HarnessLocation,
+	type HarnessPart,
+	type HarnessTool,
+	type HeldThing,
+	type InterfaceHarness,
+	InterfaceHarnessParts,
+	type InterfaceHeld,
+	inEffectAt,
+	interfaceSlot,
+	type KindPart,
+	type KindTool,
+	KindTools,
+	type KindToolsDeclaration,
+	type KindToolsEntry,
+	MAKER_NOTE,
+	makeAsAgents,
+	makeWorkspaceAsAgents,
+	noPlace,
+	type SessionObjects,
+	type ThingHarness,
+	ThingHarnessParts,
+	thingHarness,
+	thingTools,
+	WORKSPACE_FROM,
+	workspaceTools,
+} from "./things-worker.ts";
 
 /**
  * Extensions installed in every conversation of the session, before work resumes: one contribution per facet, an array.

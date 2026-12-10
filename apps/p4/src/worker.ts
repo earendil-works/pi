@@ -23,7 +23,6 @@ import { type FromWorker, type ToWorker, workerControl, workerMessage } from "./
 import type { SessionId } from "./api/v1/ids.ts";
 import { callerKey, type P4Principal, SERVER, workerPrincipal } from "./app.ts";
 import { openPrivateStore, privateDirectory } from "./files.ts";
-import thingsWorkerFacet from "./things/worker.ts";
 
 /** How long a shutdown's closes get before the worker exits anyway. */
 export const FORCED_EXIT_MS = 3000;
@@ -91,10 +90,7 @@ function runWorker(): void {
 			started.host,
 			{
 				kind: "worker",
-				core: [
-					{ name: "pi.worker", facet: workerCoreFacet(started) },
-					{ name: "pi.things", facet: thingsWorkerFacet },
-				],
+				core: [{ name: "pi.worker", facet: workerCoreFacet(started) }],
 				scripts: message.scripts,
 				modules: WORKER_MODULES,
 			},

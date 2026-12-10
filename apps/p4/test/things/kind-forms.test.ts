@@ -5,9 +5,8 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type KindName, type TableItem } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type KindInfo, type KindName, type TableItem } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
-import type { KindInfo } from "../../src/things/kind.ts";
 import { FormRecorder, type KindFormRow, recordedTicksOf } from "../../src/things/kind-forms.ts";
 import { lookupOf } from "../../src/things/lookup.ts";
 import { ticksAt } from "../../src/things/rung-table.ts";

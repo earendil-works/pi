@@ -11,7 +11,6 @@ import {
 	type AfterToolsDecision,
 	defineExtension,
 	defineTask,
-	defineTool,
 	type Extension,
 	GenerationTask,
 	hook,
@@ -19,6 +18,7 @@ import {
 } from "@earendil-works/p4/v1/worker";
 import type { ConversationKey } from "./contract.ts";
 import { harnessPlugin } from "./plugin.ts";
+import { defineTool } from "./things-worker.ts";
 
 /** The reply tool's name: every one-shot subagent's own. */
 export const REPLY_TOOL = "reply";

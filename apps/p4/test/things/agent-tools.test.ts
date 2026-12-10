@@ -33,6 +33,7 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	createHost,
+	defineFacet,
 	type Host,
 	type KindName,
 	kindOfAgent,
@@ -81,14 +82,15 @@ import {
 	marked,
 	PlaceRow,
 	type RowFacts,
+	serveAgentTools,
 	toolNamespaces,
 	toolsIn,
 	whereText,
 	withInert,
-} from "../../plugins/things/agent-tools.ts";
+} from "../../plugins/harness/agent-tools.ts";
+import { harnessPlugin } from "../../plugins/harness/plugin.ts";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { thingsPlugin } from "../../src/things/plugin.ts";
-import thingsWorker from "../../src/things/worker.ts";
 import { Place } from "../plugins/places/contract.ts";
 import { workerBase } from "./worker-base.ts";
 
@@ -399,9 +401,12 @@ describe("the where section on a cold worker", () => {
 		// No server: the session's `Locate` never comes.
 		const errors: unknown[] = [];
 		host = createHost<P4Principal>({ readyTimeout: 2000, onError: (error) => errors.push(error) });
-		const loaded = await host.load([...workerBase(() => host!), { name: "pi.things", facet: thingsWorker }], context);
+		const loaded = await host.load(
+			[...workerBase(() => host!), { name: "pi.agent-tools", facet: defineFacet((h) => serveAgentTools(h)) }],
+			context,
+		);
 		assert.deepEqual(loaded.failed, []);
-		const extension = (await host.registry(HarnessPlugins, context)).value.get(thingsPlugin.id("agent"))!.value;
+		const extension = (await host.registry(HarnessPlugins, context)).value.get(harnessPlugin.id("things"))!.value;
 		const where = extension.sections!.find(({ key }) => key === "where")!;
 		const line =
 			'You are in session "Fix deploy" (s1), in no workspace: right below the root, which people see as Global.';
@@ -478,7 +483,7 @@ describe("the extension in a session", () => {
 
 	/** The extension's tool `verb` as the session's worker has it. */
 	async function extensionTool(verb: string) {
-		const extension = (await h.host.registry(HarnessPlugins, context)).value.get(thingsPlugin.id("agent"))!.value;
+		const extension = (await h.host.registry(HarnessPlugins, context)).value.get(harnessPlugin.id("things"))!.value;
 		return extension.tools!.find(({ name }) => name === agentTool(Workspace.name, verb))!;
 	}
 

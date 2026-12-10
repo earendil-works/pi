@@ -13,6 +13,7 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	type FollowObserver,
+	type KindInfo,
 	type KindName,
 	type P4Principal,
 	type Party,
@@ -31,7 +32,6 @@ import {
 import { ids } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { partyKey, WORKSPACE_KIND } from "../../src/things/contract.ts";
-import type { KindInfo } from "../../src/things/kind.ts";
 import { lookupOf } from "../../src/things/lookup.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import { WORKSPACE_ITEM } from "../../src/things/workspace.ts";

@@ -27,7 +27,8 @@ import {
 } from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall, withChordHost } from "@earendil-works/p4/v1/worker";
 import { HarnessPlugins } from "@earendil-works/p4/v1/worker/harness";
-import { OPEN_TOOL } from "../../plugins/things/open-shown.ts";
+import { OPEN_TOOL } from "../../plugins/harness/open-shown.ts";
+import { harnessPlugin } from "../../plugins/harness/plugin.ts";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { thingsPlugin } from "../../src/things/plugin.ts";
 import { Place } from "../plugins/places/contract.ts";
@@ -95,7 +96,7 @@ describe("open from a script", () => {
 
 	it("writes its details before answering: the thing, where it lives, the asker (read from the run's first entry)", async () => {
 		const plan = await notebook(h.workspace, "Details");
-		const extension = (await h.host.registry(HarnessPlugins, context)).value.get(thingsPlugin.id("agent"))!.value;
+		const extension = (await h.host.registry(HarnessPlugins, context)).value.get(harnessPlugin.id("things"))!.value;
 		const tool = extension.tools!.find(({ name }) => name === OPEN_TOOL)!;
 		const written: unknown[] = [];
 		const first = 7;
@@ -162,7 +163,7 @@ describe("open from a script", () => {
 		const agents = { kind: "agent", session: sessionOf(h.workspace) } as const;
 		await store.setRole({ workspace: shared, party: agents, role: "viewer", source: by(), by: by() }, context);
 		const there = await notebook(shared, "There");
-		const extension = (await h.host.registry(HarnessPlugins, context)).value.get(thingsPlugin.id("agent"))!.value;
+		const extension = (await h.host.registry(HarnessPlugins, context)).value.get(harnessPlugin.id("things"))!.value;
 		const tool = extension.tools!.find(({ name }) => name === OPEN_TOOL)!;
 		const input = { kind: INPUT_ENTRY, data: { author: { kind: "person", person: owner.person, name: "Ann" } } };
 		const api = {

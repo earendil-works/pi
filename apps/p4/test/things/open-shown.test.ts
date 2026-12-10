@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { PersonId, SessionId, ThingId } from "@earendil-works/p4/v1";
 import type { ArrivedCall, SessionSide } from "@earendil-works/p4/v1/web/transcript";
-import { OPEN_TOOL, openForAsker } from "../../plugins/things/open-shown.ts";
+import { OPEN_TOOL, openForAsker } from "../../plugins/harness/open-shown.ts";
 
 const ANNA = "p-anna" as PersonId;
 const BOB = "p-bob" as PersonId;

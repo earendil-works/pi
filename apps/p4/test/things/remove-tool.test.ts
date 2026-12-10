@@ -28,7 +28,8 @@ import {
 } from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall, withChordHost } from "@earendil-works/p4/v1/worker";
 import { HarnessPlugins } from "@earendil-works/p4/v1/worker/harness";
-import { REMOVE_TOOL } from "../../plugins/things/remove-card.ts";
+import { harnessPlugin } from "../../plugins/harness/plugin.ts";
+import { REMOVE_TOOL } from "../../plugins/harness/remove-card.ts";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { thingsPlugin } from "../../src/things/plugin.ts";
 import { Place } from "../plugins/places/contract.ts";
@@ -129,7 +130,7 @@ describe("remove from a script", () => {
 
 	it("writes the removed thing's name, read before, as its details", async () => {
 		const plan = await notebook(h.workspace, "Plan");
-		const extension = (await h.host.registry(HarnessPlugins, context)).value.get(thingsPlugin.id("agent"))!.value;
+		const extension = (await h.host.registry(HarnessPlugins, context)).value.get(harnessPlugin.id("things"))!.value;
 		const tool = extension.tools!.find(({ name }) => name === REMOVE_TOOL)!;
 		const written: unknown[] = [];
 		// The one part of a tool call's api `remove` uses: its details.

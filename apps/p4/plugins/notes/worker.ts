@@ -20,9 +20,9 @@ import {
 	WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
+import { chord } from "@earendil-works/p4/v1/worker";
 import {
 	answered,
-	chord,
 	defineTool,
 	getThingWith,
 	MAKER_NOTE,
@@ -30,7 +30,7 @@ import {
 	type SessionObjects,
 	thingTools,
 	WORKSPACE_FROM,
-} from "@earendil-works/p4/v1/worker";
+} from "@earendil-works/p4/v1/worker/harness";
 import { type Budget, thingMention } from "@earendil-works/p4/v1/worker/mentions";
 import { NotebookId, NoteId, NotesKind, NotesOrder, NotesPage, NoteText } from "./contract.ts";
 

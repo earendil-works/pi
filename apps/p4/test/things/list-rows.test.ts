@@ -11,6 +11,7 @@ import {
 	type Caller,
 	editor,
 	type FollowObserver,
+	type KindInfo,
 	type KindName,
 	NO_KIND,
 	NOT_ASKED,
@@ -27,7 +28,6 @@ import {
 } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { WORKSPACE_KIND } from "../../src/things/contract.ts";
-import type { KindInfo } from "../../src/things/kind.ts";
 import { type ListReads, managedList, type ThingsFilter, thingsList } from "../../src/things/list-rows.ts";
 import { locatedOf } from "../../src/things/located.ts";
 import { lookupOf } from "../../src/things/lookup.ts";

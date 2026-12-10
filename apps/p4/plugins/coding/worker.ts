@@ -5,16 +5,16 @@
 import { agentTool, bool, defineFacet, FolderPath, obj, opt, str, Workspace, WorkspaceId } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import { ModelChoiceOrNull } from "@earendil-works/p4/v1/sessions";
+import { chord } from "@earendil-works/p4/v1/worker";
 import {
 	answered,
-	chord,
 	defineTool,
 	MAKER_NOTE,
 	makeWorkspaceAsAgents,
 	type SessionObjects,
 	WORKSPACE_FROM,
 	workspaceTools,
-} from "@earendil-works/p4/v1/worker";
+} from "@earendil-works/p4/v1/worker/harness";
 import { Project } from "./contract.ts";
 
 export default defineFacet((_host, self) => {

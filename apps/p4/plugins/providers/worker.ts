@@ -6,8 +6,8 @@
 // models and thinking levels (`model-expansion.ts`).
 
 import { contribute, defineFacet, type Provider } from "@earendil-works/p4/v1";
-import { loadProvider, thingHarness } from "@earendil-works/p4/v1/worker";
-import { SessionSettings } from "@earendil-works/p4/v1/worker/harness";
+import { loadProvider } from "@earendil-works/p4/v1/worker";
+import { SessionSettings, thingHarness } from "@earendil-works/p4/v1/worker/harness";
 import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV1, type ProviderTypeId } from "./contract.ts";
 import { ModelProviderCode, type ModelProviderRequests } from "./contract.worker.ts";
 import { BUILT_IN_PROVIDERS, providerTypeOf } from "./kinds.ts";

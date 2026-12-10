@@ -2,16 +2,16 @@
 // (their role there, the kind's `make`), Private in its make's commit when asked.
 
 import { bool, defineFacet, obj, opt, str, WorkspaceId } from "@earendil-works/p4/v1";
+import { chord } from "@earendil-works/p4/v1/worker";
 import {
 	answered,
-	chord,
 	defineTool,
 	MAKER_NOTE,
 	makeWorkspaceAsAgents,
 	type SessionObjects,
 	WORKSPACE_FROM,
 	workspaceTools,
-} from "@earendil-works/p4/v1/worker";
+} from "@earendil-works/p4/v1/worker/harness";
 import { Place } from "./contract.ts";
 
 export default defineFacet((_host, self) => {

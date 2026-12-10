@@ -23,14 +23,13 @@ import {
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
+import { createCodingTools, NodeExecutionEnv } from "@earendil-works/p4/v1/worker";
 import {
-	createCodingTools,
 	type HarnessPart,
 	type HarnessTool,
 	type HeldThing,
-	NodeExecutionEnv,
 	ThingHarnessParts,
-} from "@earendil-works/p4/v1/worker";
+} from "@earendil-works/p4/v1/worker/harness";
 import { refused, toolNames } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
 import { type CodingToolsId, CodingToolsKind } from "../contract.ts";

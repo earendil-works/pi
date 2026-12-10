@@ -3,20 +3,24 @@
 // holds, with the session's objects (`SessionObjects`; no part: the kind registered only); `thingHarness(self,
 // Interface, part)` gives one part over the held things of every kind implementing the interface, typed by it. Every
 // call of a facet's setup goes into the facet's one contribution per registry (the collector, target §19):
-// `pi.things.harness-parts`, where the first by plugin name wins a kind and a second is reported;
-// `pi.things.interface-harness-parts`, one entry per plugin and interface, all applied (a plugin's second for one
+// `pi.harness.parts`, where the first by plugin name wins a kind and a second is reported;
+// `pi.harness.interface-parts`, one entry per plugin and interface, all applied (a plugin's second for one
 // interface reported). The sessions plugin's holding publishes the held things, the harness calls the parts. Acting
 // kinds give their tools with `thingTools` (`thing-tools.ts`) instead and are never held.
 
 import type { FacetSelf, KindName, TableItem } from "@earendil-works/p4/v1";
-import { collect } from "./collect.ts";
-import type { HarnessPart, HeldThing, InterfaceHeld, SessionObjects } from "./contract.worker.ts";
-import type { InterfaceIdentity, ThingInterface } from "./interface.ts";
-import type { AnyKind, KindInfo } from "./kind.ts";
-import { thingsPlugin } from "./plugin.ts";
+import {
+	type AnyKind,
+	collect,
+	type InterfaceIdentity,
+	type KindInfo,
+	type ThingInterface,
+} from "@earendil-works/p4/v1";
+import { harnessPlugin } from "./plugin.ts";
+import type { HarnessPart, HeldThing, InterfaceHeld, SessionObjects } from "./things-worker.ts";
 
 /**
- * A kind as `pi.things.harness-parts` holds it: its name, its data with its version chain (what a
+ * A kind as `pi.harness.parts` holds it: its name, its data with its version chain (what a
  * holder through an interface selects a binding from), and its part over the held things, if it gives one.
  */
 export type ThingHarness = {
@@ -32,13 +36,13 @@ export type ThingHarness = {
 export type KindPart = (things: readonly HeldThing[], objects: SessionObjects) => HarnessPart;
 
 /** The kinds on this worker, by kind name (the first by plugin name wins a kind; a second is reported). */
-export const ThingHarnessParts = thingsPlugin.registry<
+export const ThingHarnessParts = harnessPlugin.registry<
 	readonly ThingHarness[],
 	ReadonlyMap<string, TableItem<ThingHarness>>
->("harness-parts", { version: 1 });
+>("parts", { version: 1 });
 
 /**
- * An interface-wide part as `pi.things.interface-harness-parts` holds it: the interface version it was
+ * An interface-wide part as `pi.harness.interface-parts` holds it: the interface version it was
  * built against.
  */
 export type InterfaceHarness = {
@@ -47,10 +51,10 @@ export type InterfaceHarness = {
 };
 
 /** The interface-wide parts by interface name: each plugin's, by plugin name, all applied. */
-export const InterfaceHarnessParts = thingsPlugin.registry<
+export const InterfaceHarnessParts = harnessPlugin.registry<
 	readonly InterfaceHarness[],
 	ReadonlyMap<string, readonly TableItem<InterfaceHarness>[]>
->("interface-harness-parts", { version: 1 });
+>("interface-parts", { version: 1 });
 
 /**
  * The slot of plugin `plugin`'s interface-wide part for interface `name` (`InterfaceHarnessParts`):

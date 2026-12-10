@@ -43,17 +43,13 @@ import {
 } from "@earendil-works/p4/v1/server";
 import { MachineConnections, reachMachine } from "@earendil-works/p4/v1/server/environments";
 import { ids, testPlugin } from "@earendil-works/p4/v1/testing";
-import {
-	InterfaceHarnessParts,
-	type InterfaceHeld,
-	NodeExecutionEnv,
-	type SessionObjects,
-} from "@earendil-works/p4/v1/worker";
+import { NodeExecutionEnv } from "@earendil-works/p4/v1/worker";
+import { InterfaceHarnessParts, type InterfaceHeld, type SessionObjects } from "@earendil-works/p4/v1/worker/harness";
 import environmentsServer from "../plugins/environments/server.ts";
 import { BOXES, BoxConnects, connectedBoxes, TestBox } from "../plugins/environments/test/test-machine.ts";
+import thingsWorker from "../plugins/harness/thing-parts.ts";
 import { ThingsStore } from "../src/things/contract.server.ts";
 import { NO_PARENT } from "../src/things/tables.ts";
-import thingsWorker from "../src/things/worker.ts";
 import { Board, TestArea } from "../test/things/kinds.ts";
 import { type Recording, type World, world } from "../test/things/world.ts";
 import { benchResults } from "./support/result.ts";
