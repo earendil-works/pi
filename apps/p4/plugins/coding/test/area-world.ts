@@ -37,9 +37,6 @@ export default defineFacet((_host, self) => {
 });
 `;
 
-/** The built-ins left out: the Files pane's side entry would be one more than the cases' own. */
-export const NO_FILES = ["files"];
-
 /** The address of `path` in the coding app with its piece `piece` (none: no piece). */
 export function address(
 	path: readonly WorkspaceId[],
@@ -114,13 +111,13 @@ export async function areaWorld(
 	piece: readonly string[] = [],
 	options: { readonly plugins?: readonly string[]; readonly scheme?: "light" | "dark" } = {},
 ): Promise<{ readonly w: CodingWorld; readonly deployFix: readonly WorkspaceId[] }> {
-	const w = await codingWorld(
-		viewport,
-		options.scheme ?? "light",
-		"owner",
-		[SIDE, ANSWER, ...(options.plugins ?? [])],
-		NO_FILES,
-	);
+	// Every built-in, the files plugin among them: the session's header holds its Files (where the session works), and
+	// a hold of a contract no plugin serves is reported once a case outlasts five seconds.
+	const w = await codingWorld(viewport, options.scheme ?? "light", "owner", [
+		SIDE,
+		ANSWER,
+		...(options.plugins ?? []),
+	]);
 	const deployFix = [w.pi, w.p3, w.deployFix];
 	await opened(w, async () => {
 		await recordHistory(w.page);
@@ -131,13 +128,13 @@ export async function areaWorld(
 }
 
 /**
- * The coding world at `viewport` whose one side entry is the owner's single-file plugin (`GONE_PLUGIN`, at `file`),
+ * The coding world at `viewport` with a side entry of the owner's single-file plugin (`GONE_PLUGIN`, at `file`),
  * its page recording history, open at Deploy fix.
  */
 export async function goneWorld(
 	viewport: Viewport,
 ): Promise<{ readonly w: CodingWorld; readonly deployFix: readonly WorkspaceId[]; readonly file: string }> {
-	const w = await codingWorld(viewport, "light", "owner", [], NO_FILES);
+	const w = await codingWorld(viewport, "light", "owner");
 	const deployFix = [w.pi, w.p3, w.deployFix];
 	const file = join(w.page.server.userRoot, "gone-side.web.tsx");
 	await opened(w, async () => {
