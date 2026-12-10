@@ -160,6 +160,10 @@ import {
 	type VirtualModelStateData,
 } from "./virtual-models.ts";
 
+const MANUAL_RETRY_ENTRY = "pi.manual-retry";
+
+type ManualRetryData = { targetId: string; available: boolean };
+
 /**
  * Stream functions that resolve auth through a given ModelRuntime themselves, such as the one
  * createAgentSession installs. Summaries sent through them must not pass pre-resolved credentials:
@@ -471,6 +475,10 @@ export class AgentSession {
 	 * retry is routed with it as `failed`, since the context no longer contains it.
 	 */
 	private _failedResponse: AssistantMessage | undefined;
+	/** A retryable response that exhausted its automatic retry budget and can be retried manually. */
+	private _recoverableFailedResponse: AssistantMessage | undefined;
+	/** A manual retry is validating its model and auth before it can start the agent run. */
+	private _manualRetryStarting = false;
 
 	// Bash execution state
 	private readonly _bashAbortControllers = new Set<AbortController>();
@@ -1261,6 +1269,7 @@ export class AgentSession {
 			if (event.message.role === "assistant") {
 				const assistantMsg = event.message as AssistantMessage;
 				this._lastAssistantMessage = assistantMsg;
+				if (assistantMsg.stopReason !== "error") this._recoverableFailedResponse = undefined;
 				if (assistantMsg.stopReason !== "error" && assistantMsg.stopReason !== "length") {
 					this._overflowRecoveryAttempted = false;
 				}
@@ -1372,6 +1381,48 @@ export class AgentSession {
 			}
 		}
 		return undefined;
+	}
+
+	/** Return the exhausted transient failure from this process or the current session branch. */
+	private _getRecoverableFailedResponse(): AssistantMessage | undefined {
+		if (this._recoverableFailedResponse) return this._recoverableFailedResponse;
+		const marker = [...this.sessionManager.getBranch()]
+			.reverse()
+			.find(
+				(entry): entry is Extract<SessionEntry, { type: "custom" }> =>
+					entry.type === "custom" && entry.customType === MANUAL_RETRY_ENTRY,
+			);
+		const data = marker?.data;
+		if (!this._isAvailableManualRetryData(data)) return undefined;
+		const failed = this.agent.state.messages.find(
+			(message): message is AssistantMessage =>
+				message.role === "assistant" && this._findPersistedMessageEntryId(message) === data.targetId,
+		);
+		return failed && this._isRetryableError(failed) ? failed : undefined;
+	}
+
+	/** Persist whether an exhausted transient failure may be retried after the session is restored. */
+	private _recordManualRetry(message: AssistantMessage, available: boolean): void {
+		const targetId = this._findPersistedMessageEntryId(message);
+		if (!targetId) return;
+		const entryId = this.sessionManager.appendCustomEntry(MANUAL_RETRY_ENTRY, {
+			targetId,
+			available,
+		} satisfies ManualRetryData);
+		const entry = this.sessionManager.getEntry(entryId);
+		if (entry) this._emit({ type: "entry_appended", entry });
+	}
+
+	/** Validate persisted manual-retry data at the session-file trust boundary. */
+	private _isAvailableManualRetryData(data: unknown): data is ManualRetryData {
+		return (
+			typeof data === "object" &&
+			data !== null &&
+			"targetId" in data &&
+			typeof data.targetId === "string" &&
+			"available" in data &&
+			data.available === true
+		);
 	}
 
 	private _replaceMessageInPlace(target: AgentMessage, replacement: AgentMessage): void {
@@ -1584,6 +1635,11 @@ export class AgentSession {
 	/** Current retry attempt (0 if not retrying) */
 	get retryAttempt(): number {
 		return this._retryAttempt;
+	}
+
+	/** Whether the last settled request failed transiently and can be retried without adding a user message. */
+	get canRetryLastFailure(): boolean {
+		return this.isIdle && this._getRecoverableFailedResponse() !== undefined;
 	}
 
 	/**
@@ -1981,6 +2037,9 @@ export class AgentSession {
 	private async _startRun(trigger: BeforeAgentStartTrigger, onStarted?: () => void): Promise<void> {
 		this._isAgentRunActive = true;
 		this._agentRunAbortRequested = false;
+		const recoverableFailure = this._getRecoverableFailedResponse();
+		if (recoverableFailure) this._recordManualRetry(recoverableFailure, false);
+		this._recoverableFailedResponse = undefined;
 		let messages: AgentMessage[];
 		try {
 			messages = await this._prepareRun(trigger);
@@ -2003,8 +2062,13 @@ export class AgentSession {
 		// The run records the loadout in the transcript; restored tools that did not register by now
 		// are dropped, so a tool that never registers does not stay pending.
 		this._pendingToolNames.clear();
+		await this._runAgentLoop(() => this.agent.prompt(messages));
+	}
+
+	/** Run an agent request and all automatic continuations until it settles. */
+	private async _runAgentLoop(start: () => Promise<void>): Promise<void> {
 		try {
-			await this.agent.prompt(messages);
+			await start();
 			while (!this._agentRunAbortRequested) {
 				if (await this._handlePostAgentRun()) {
 					if (this._agentRunAbortRequested) break;
@@ -2101,6 +2165,11 @@ export class AgentSession {
 		if (this._agentRunAbortRequested) {
 			this._finishCancelledRetry();
 			return false;
+		}
+		const retrySettings = this.settingsManager.getRetrySettings();
+		if (this._isRetryableError(message) && retrySettings.enabled && this._retryAttempt >= retrySettings.maxRetries) {
+			this._recoverableFailedResponse = message;
+			this._recordManualRetry(message, true);
 		}
 
 		if (message.stopReason === "error" && this._retryAttempt > 0) {
@@ -2203,6 +2272,9 @@ export class AgentSession {
 			this._deferredSettledActions.push(async () => await this.prompt(text, options));
 			return;
 		}
+		if (this._manualRetryStarting) {
+			throw new Error("Wait for the manual retry to start before sending another request.");
+		}
 		const expandPromptTemplates = options?.expandPromptTemplates ?? true;
 		const preflightResult = options?.preflightResult;
 		// Handle extension commands first (execute immediately, even during streaming)
@@ -2249,6 +2321,38 @@ export class AgentSession {
 		await this._startRun({ messageType: "user", prompt: prepared.text, images: prepared.images }, () =>
 			preflightResult?.("started"),
 		);
+	}
+
+	/**
+	 * Retry the last transient failure with a fresh automatic retry budget.
+	 * The retry reuses the failed provider request and does not append a user message.
+	 */
+	async retryLastFailure(): Promise<void> {
+		if (!this.isIdle || this._promptPreflightCount > 0 || this._manualRetryStarting) {
+			throw new Error("Wait for the current request to finish before retrying.");
+		}
+		const failed = this._getRecoverableFailedResponse();
+		if (!failed) throw new Error("No retryable failed request is available.");
+		this._recoverableFailedResponse = undefined;
+		this._recordManualRetry(failed, false);
+		this._manualRetryStarting = true;
+		let started = false;
+		try {
+			await this._validateModelAndAuth();
+			this._omitRecoveryAttempt(failed);
+			this._failedResponse = failed;
+			this._isAgentRunActive = true;
+			this._agentRunAbortRequested = false;
+			started = true;
+			this._recordSelection();
+			await this._runAgentLoop(() => this.agent.continue());
+		} finally {
+			if (!started) {
+				this._recoverableFailedResponse = failed;
+				this._recordManualRetry(failed, true);
+			}
+			this._manualRetryStarting = false;
+		}
 	}
 
 	/**
@@ -4193,7 +4297,7 @@ export class AgentSession {
 		targetId: string,
 		options: { summarize?: boolean; customInstructions?: string; replaceInstructions?: boolean; label?: string } = {},
 	): Promise<{ editorText?: string; cancelled: boolean; aborted?: boolean; summaryEntry?: BranchSummaryEntry }> {
-		if (this.isStreaming || this._promptPreflightCount > 0) {
+		if (this.isStreaming || this._promptPreflightCount > 0 || this._manualRetryStarting) {
 			throw new Error("Wait for the current response to finish before navigating the session tree.");
 		}
 		if (this.isCompacting) {

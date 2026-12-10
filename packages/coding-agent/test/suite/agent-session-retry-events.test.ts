@@ -122,6 +122,115 @@ describe("AgentSession retry and event characterization", () => {
 		expect(harness.session.isRetrying).toBe(false);
 	});
 
+	it("retries an exhausted transient failure without adding a user message", async () => {
+		const harness = await createHarness({ settings: { retry: { enabled: true, maxRetries: 2, baseDelayMs: 1 } } });
+		harnesses.push(harness);
+		harness.setResponses([
+			fauxAssistantMessage("", { stopReason: "error", errorMessage: "overloaded_error" }),
+			fauxAssistantMessage("", { stopReason: "error", errorMessage: "overloaded_error" }),
+			fauxAssistantMessage("", { stopReason: "error", errorMessage: "overloaded_error" }),
+			fauxAssistantMessage("", { stopReason: "error", errorMessage: "overloaded_error" }),
+			fauxAssistantMessage("recovered"),
+		]);
+
+		await harness.session.prompt("test");
+
+		expect(harness.session.canRetryLastFailure).toBe(true);
+		expect(harness.faux.state.callCount).toBe(3);
+		expect(
+			harness.sessionManager.buildSessionProjection().messages.filter((message) => message.role === "user"),
+		).toHaveLength(1);
+
+		const retryEvents: string[] = [];
+		harness.session.subscribe((event) => {
+			if (event.type === "auto_retry_start") retryEvents.push(`start:${event.attempt}`);
+			if (event.type === "auto_retry_end") retryEvents.push(`end:${event.success}`);
+		});
+
+		await harness.session.retryLastFailure();
+
+		expect(harness.faux.state.callCount).toBe(5);
+		expect(retryEvents).toEqual(["start:1", "end:true"]);
+		expect(harness.session.canRetryLastFailure).toBe(false);
+		expect(
+			harness.sessionManager.buildSessionProjection().messages.filter((message) => message.role === "user"),
+		).toHaveLength(1);
+		expect(harness.session.state.messages.at(-1)).toMatchObject({ role: "assistant", stopReason: "stop" });
+	});
+
+	it("rejects a manual retry when no transient failure is available", async () => {
+		const harness = await createHarness();
+		harnesses.push(harness);
+
+		await expect(harness.session.retryLastFailure()).rejects.toThrow("No retryable failed request is available.");
+	});
+
+	it("allows only one manual retry to start", async () => {
+		const harness = await createHarness({ settings: { retry: { enabled: true, maxRetries: 0, baseDelayMs: 1 } } });
+		harnesses.push(harness);
+		harness.setResponses([
+			fauxAssistantMessage("", { stopReason: "error", errorMessage: "overloaded_error" }),
+			fauxAssistantMessage("recovered"),
+		]);
+
+		await harness.session.prompt("test");
+
+		const retry = harness.session.retryLastFailure();
+		await expect(harness.session.retryLastFailure()).rejects.toThrow(
+			"Wait for the current request to finish before retrying.",
+		);
+		await retry;
+
+		expect(harness.faux.state.callCount).toBe(2);
+	});
+
+	it("rejects tree navigation while a manual retry is starting", async () => {
+		const harness = await createHarness({ settings: { retry: { enabled: true, maxRetries: 0, baseDelayMs: 1 } } });
+		harnesses.push(harness);
+		harness.setResponses([
+			fauxAssistantMessage("first"),
+			fauxAssistantMessage("", { stopReason: "error", errorMessage: "overloaded_error" }),
+			fauxAssistantMessage("recovered"),
+		]);
+
+		await harness.session.prompt("first");
+		const target = harness.sessionManager
+			.getBranch()
+			.findLast((entry) => entry.type === "message" && entry.message.role === "assistant");
+		if (!target) throw new Error("Expected an assistant message to navigate to.");
+		await harness.session.prompt("second");
+
+		const retry = harness.session.retryLastFailure();
+		await expect(harness.session.navigateTree(target.id)).rejects.toThrow(
+			"Wait for the current response to finish before navigating the session tree.",
+		);
+		await retry;
+
+		expect(harness.faux.state.callCount).toBe(3);
+	});
+
+	it("restores an exhausted manual retry from the session branch", async () => {
+		const first = await createHarness({ settings: { retry: { enabled: true, maxRetries: 0, baseDelayMs: 1 } } });
+		harnesses.push(first);
+		first.setResponses([fauxAssistantMessage("", { stopReason: "error", errorMessage: "overloaded_error" })]);
+
+		await first.session.prompt("test");
+
+		const resumed = await createHarness({
+			sessionManager: first.sessionManager,
+			settings: { retry: { enabled: true, maxRetries: 0, baseDelayMs: 1 } },
+		});
+		harnesses.push(resumed);
+		resumed.session.agent.state.messages = resumed.sessionManager.buildSessionProjection().messages;
+		resumed.setResponses([fauxAssistantMessage("recovered")]);
+
+		expect(resumed.session.canRetryLastFailure).toBe(true);
+		await resumed.session.retryLastFailure();
+
+		expect(resumed.faux.state.callCount).toBe(1);
+		expect(resumed.session.state.messages.at(-1)).toMatchObject({ role: "assistant", stopReason: "stop" });
+	});
+
 	it("prompt waits for retry completion even when assistant message_end handling is delayed", async () => {
 		const harness = await createHarness({
 			settings: { retry: { enabled: true, maxRetries: 3, baseDelayMs: 1 } },

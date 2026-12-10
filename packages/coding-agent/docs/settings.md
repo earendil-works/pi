@@ -138,6 +138,8 @@ See [Themes](themes.md) and [Terminal Setup](terminal-setup.md) for format and p
 
 Keep `retry.provider.maxRetries` at `0` unless provider-level retries are required. Provider retries can delay Pi from handling quota and usage-limit errors itself.
 
+After automatic retries are exhausted for a transient failure, use `/retry` in interactive mode to start a fresh agent-level retry budget for the same request. It does not add a user message or retry authentication and other non-transient failures.
+
 ## Shell
 
 | Setting | Type | Default | Description |
