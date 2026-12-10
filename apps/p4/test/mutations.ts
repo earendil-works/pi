@@ -8,18 +8,18 @@ import { type Mutation, mutate } from "./mutate.ts";
 const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the language follower reads the person's saved preference",
-		file: "src/locale-choice.ts",
+		file: "plugins/chrome/server.ts",
 		find: "([current]) => readPreferenceValue(Language, current)",
 		replace: "() => Language.default",
-		tests: ["test/locale-choice.test.ts"],
+		tests: ["plugins/chrome/test/locale-choice.test.ts"],
 		fails: "the follower reads the saved preference",
 	},
 	{
 		rule: "the language contract writes the same personal preference",
-		file: "src/locale-choice.ts",
+		file: "plugins/chrome/server.ts",
 		find: "choose: (value, ctx) => mine.set({ version: Language.version, value }, ctx),",
 		replace: "choose: async () => null,",
-		tests: ["test/locale-choice.test.ts"],
+		tests: ["plugins/chrome/test/locale-choice.test.ts"],
 		fails: "choose writes the personal preference",
 	},
 	{

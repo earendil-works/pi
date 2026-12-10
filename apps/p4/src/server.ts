@@ -96,7 +96,6 @@ import { WEB_ENTRY } from "./install.ts";
 import { A_DAY, INSTALLABLE_CSP, INSTALLABLE_HEAD, installableFiles } from "./installable.ts";
 import { SignInLinks } from "./links.ts";
 import { type ServerAnswer, type ServerStatus, serverSocket, takeSocket } from "./local-socket.ts";
-import { personalLocaleFacet } from "./locale-choice.ts";
 import { ObservedPlugins } from "./observed-plugins.ts";
 import { PluginFailures } from "./plugin-failures.ts";
 import { RouteRecovery } from "./route-recovery.ts";
@@ -419,8 +418,6 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		const core = [
 			{ name: "chord.http", facet: http.facet },
 			{ name: "chord.web", facet: web.facet },
-			// Chord's startPage follows LocaleChoice; p4 serves it from the person's preference.
-			{ name: "chord.locale.choice", facet: personalLocaleFacet },
 			{ name: "pi.page", facet: pageFacet(await pageAssets()) },
 			{ name: "pi.server", facet: serverCoreFacet(runtime) },
 			{ name: "pi.signed-in", facet: SIGNED_IN },

@@ -1,21 +1,20 @@
-// The language contract used by Chord reads and writes the person's p4 preference, including after restart.
+// The chrome serves Chord's language contract from the person's p4 preference: reads and writes it, also after a
+// restart.
 
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { BACKGROUND_CONTEXT as context, isChordError, LocaleChoice } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { Language } from "../plugins/chrome/language-preference.ts";
-import chrome from "../plugins/chrome/server.ts";
-import { MyPreferences } from "../plugins/preferences/contract.ts";
-import preferences from "../plugins/preferences/server.ts";
-import { world } from "../plugins/things/test/world.ts";
-import { personalLocaleFacet } from "../src/locale-choice.ts";
+import { MyPreferences } from "../../preferences/contract.ts";
+import preferences from "../../preferences/server.ts";
+import { world } from "../../things/test/world.ts";
+import { Language } from "../language-preference.ts";
+import chrome from "../server.ts";
 
 const LEO = { kind: "person", person: ids.person("leo"), name: "Leo" } as const;
 const PAT = { kind: "person", person: ids.person("pat"), name: "Pat" } as const;
 
 const facets = [
-	{ name: "chord.locale.choice", facet: personalLocaleFacet },
 	{ name: "pi.chrome", facet: chrome },
 	{ name: "pi.preferences", facet: preferences },
 ];

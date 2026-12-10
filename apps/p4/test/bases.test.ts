@@ -327,7 +327,6 @@ describe("the bases", () => {
 				"src/install.ts",
 				"src/installable.ts",
 				"src/links.ts",
-				"src/locale-choice.ts",
 				"src/local-socket.ts",
 				"src/failure-lines.ts",
 				"src/followed-value.ts",
