@@ -28,6 +28,7 @@ window says to start one with `p4`. The packaged app starts its own ("Starting t
 scripts/ui-tests                                         # UI tests and the package's tests (or ⌘U in Xcode)
 scripts/ui-tests -only-testing:PiUITests/PiUITests/<test>
 scripts/test-pikit.sh                                    # the package's tests alone, no Xcode project (windows open briefly, no pointer)
+scripts/test-scripts.sh                                  # the release scripts' tests (scripts/test/)
 ```
 
 `scripts/ui-tests` runs `xcodebuild test -scheme Pi -derivedDataPath build/dd` with the arguments given, so that a run
@@ -52,7 +53,9 @@ tested in p4's browser tests (`apps/p4/plugins/host-bridge/test/`).
 
 `scripts/test-pikit.sh` runs `swift test` (arguments passed on, `--filter` for one suite) and fails unless Swift
 Testing reported a run that passed: `swift test` alone can exit 0 with tests left unrun, when a test leaves the test
-process's main run loop stopped.
+process's main run loop stopped. `scripts/test-scripts.sh` runs the release scripts' tests, Bash files in
+`scripts/test/` (one per script), each test under `scripts/bounded 300`, on fixtures made from Sparkle's package
+artifact.
 
 The UI tests also need an awake session (WebKit draws nothing while the Mac is locked) and no other window taking focus;
 they need no Screen Recording. Which process macOS asks Accessibility for is not yet known.
