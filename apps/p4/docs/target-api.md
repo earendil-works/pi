@@ -2466,7 +2466,7 @@ tool), each action checking who calls it:
 
 ```ts
 subagent({ action: "spawn", name, task, context: "fresh" | "fork", model, location: { machine, folder }, tools, once, schema })   // once, schema: a script's
-subagent({ action: "send", to: "reviewer" | "main", message, steer })   // main → subagent (restores an archived one)
+subagent({ action: "send", to: "reviewer" | "main", message })   // main → subagent (restores an archived one); a steer
 subagent({ action: "answer", name, wait })   // { state: working | idle | failed | stopped, text?, result? }; wait: a script's only
 subagent({ action: "configure", name, model, location, tools })          // main only; null: inherited again
 subagent({ action: "stop", name, archive })                               // main only; no report of its own stop
@@ -2484,9 +2484,9 @@ subagent({ action: "list", archived })       // { agents, tools }: tools the mai
 - **Reports:** each message to a subagent is carried by a background reporter task of the sender's conversation that
   parks on the submission's settlement (`notify`) and posts what it came to to the main conversation A named when it
   settled (recorded with the outcome, so a replay after a restart reports to the same one): an answered run once
-  whatever inputs it took (request id by its answer entry; a steer it took is its first input's reporter's), a
+  whatever inputs it took (request id by its answer entry; a message it took mid-run is its first input's reporter's), a
   failed or stopped input for itself (a failed run that took several inputs reports once per input, each with the
-  full reason and detail: Durable keeps no record of a failed run's inputs once a later run starts); a follow-up,
+  full reason and detail: Durable keeps no record of a failed run's inputs once a later run starts); a steer,
   `onAbort: "keep"`, as an input by the subagent
   (`<sender kind="subagent" … outcome="answered|failed|stopped"/>`): its final answer verbatim ("It answered with the
   message above." when it repeats the last message the subagent sent main in that run, recorded once the send was
@@ -2501,7 +2501,9 @@ subagent({ action: "list", archived })       // { agents, tools }: tools the mai
   the fixed `senders` section tells it so, and that `send` is for questions and notes while it works, never the result.
 - **Messages between agents** are inputs with the author `{ kind: "conversation", conversation, name, main? }`
   (`main: true` when the sender was the main conversation as it wrote: what the page folds by, whatever is main later):
-  a message is a message (its text says whether it asks). A subagent's message to an archived sibling is refused; only the main
+  a message is a message (its text says whether it asks). Every one is a steer (`whenBusy: "steer"`), the main
+  agent's, a subagent's and a report alike: it reaches a busy receiver at its run's next step, never waiting for the
+  run to end (a person's message keeps the composer's choice). A subagent's message to an archived sibling is refused; only the main
   agent's send restores one (and a person's, below). `main` names the main agent in a send: no subagent takes it.
 - **Tools:** a subagent's allowlist (`setTools`, the main agent's only: people are refused) is its Durable tools filter,
   made by the harness from the tools installed now: the direct tools it names, a named namespace's tools, code mode

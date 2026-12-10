@@ -12,7 +12,8 @@
 // the settings and the harness applied its choices. A one-shot subagent with a reply schema that ended its run without
 // calling `reply` is asked once more ("Call the reply tool…") and waited for again. Then it reports to the main
 // conversation the settings named when the message settled (recorded
-// with the outcome, so a replay reports to the same one): a follow-up kept through a Stop (`onAbort: "keep"`), with a
+// with the outcome, so a replay reports to the same one): a steer kept through a Stop (`onAbort: "keep"`: messages
+// between agents never wait for the receiver's run to end, they join it at its next step), with a
 // request id of the answer it reports, so an answered run is reported once whatever inputs it took (a steer it took
 // is its first input's reporter's), while a failed or stopped input reports its failure for itself: Durable keeps no
 // record of a failed run's inputs once a later run starts, so a failed run that took several inputs reports once per
@@ -120,8 +121,6 @@ export type ReporterInput = {
 	readonly name: string;
 	readonly text: string;
 	readonly author: InputAuthor;
-	/** Steer the subagent's run under way (else a follow-up after its current answer). */
-	readonly steer: boolean;
 	/** A spawn's task: submitted once A's registration is in the settings and applied. */
 	readonly first: boolean;
 	/** A one-shot subagent's: archived once answered; `reply`: asked once more for its `reply` call. */
@@ -191,12 +190,14 @@ export function reporter(sources: SubagentSources) {
 				return runtime.commit(() => ({ status: "running", checkpoint: { phase: "deliver" } }), context);
 			},
 			deliver: async (task, runtime, context) => {
-				const { to, text, author, steer } = task.input;
+				const { to, text, author } = task.input;
 				const target = (await runtime.conversation(to, context))!;
-				// Admitted in the commit that reads the run under way: a steer into it joins it (its first input owns the report).
+				// Admitted in the commit that reads the run under way: it joins it (its first input owns the report), unless
+				// that run is its own message's (a spawn's task, submitted by the call too under the same request).
 				return runtime.commit(async (tx) => {
-					const joined = steer ? (await tx.doc(LiveDoc, to)).run?.inputs[0] : undefined;
-					await target.admit(tx, messageDraft(runtime.taskId, text, author, steer ? "steer" : "followUp", 1));
+					const first = (await tx.doc(LiveDoc, to)).run?.inputs[0];
+					const own = await target.admit(tx, messageDraft(runtime.taskId, text, author, 1));
+					const joined = first === own ? undefined : first;
 					return {
 						status: "sleeping",
 						signals: [SubmissionSettled.key("settled-1")],
@@ -226,7 +227,7 @@ export function reporter(sources: SubagentSources) {
 			},
 			ask: async (task, runtime, context) => {
 				const { to, author } = task.input;
-				await submitTo(runtime, to, ASK_REPLY, author, "followUp", 2, context);
+				await submitTo(runtime, to, ASK_REPLY, author, 2, context);
 				return sleepOn(runtime, 2, context);
 			},
 			report: async (task, runtime, context) => {
@@ -299,30 +300,24 @@ async function submitTo(
 	to: ConversationId,
 	text: string,
 	author: InputAuthor,
-	whenBusy: "steer" | "followUp",
 	attempt: 1 | 2,
 	context: PhaseContext,
 ): Promise<void> {
 	const target = (await runtime.conversation(to, context))!;
-	await target.submit(messageDraft(runtime.taskId, text, author, whenBusy, attempt), context);
+	await target.submit(messageDraft(runtime.taskId, text, author, attempt), context);
 }
 
 /**
- * Reporter `reporter`'s message for its `attempt`: `text` by `author`, settling into the reporter's `settled-<attempt>`;
+ * Reporter `reporter`'s message for its `attempt`: `text` by `author`, a steer (messages between agents join the run
+ * under way at its next step, never waiting for it to end), settling into the reporter's `settled-<attempt>`;
  * kept through a Stop of the subagent (`onAbort: "keep"`: another agent's message, which a person's Stop must not drop);
  * a request id per reporter and attempt, so it is admitted once however often it is submitted (a rerun after a
  * restart, the spawn's own submit beside its reporter's).
  */
-export function messageDraft(
-	reporter: TaskId,
-	text: string,
-	author: InputAuthor,
-	whenBusy: "steer" | "followUp",
-	attempt: 1 | 2,
-) {
+export function messageDraft(reporter: TaskId, text: string, author: InputAuthor, attempt: 1 | 2) {
 	return {
 		...inputDraft(author, text, []),
-		whenBusy,
+		whenBusy: "steer" as const,
 		onAbort: "keep" as const,
 		requestId: `subagent:${reporter}:${attempt}`,
 		notify: { taskId: reporter, key: `settled-${attempt}` },
@@ -363,7 +358,7 @@ function sleepOn(runtime: Runtime, attempt: 1 | 2, context: PhaseContext) {
 
 /**
  * Reports `outcome` of subagent `name` (conversation `to`) to `target`'s main conversation: an input by the subagent, a
- * follow-up when the main agent works, kept through its Stop, sent once per run of the subagent (`report:<to>:<run>`).
+ * steer when the main agent works (it reaches it at its next step), kept through its Stop, sent once per run of the subagent (`report:<to>:<run>`).
  */
 async function report(
 	runtime: Runtime,
@@ -377,7 +372,7 @@ async function report(
 	await conversation.submit(
 		{
 			...inputDraft(reportAuthor(to, name, outcome), outcome.text, []),
-			whenBusy: "followUp",
+			whenBusy: "steer",
 			onAbort: "keep",
 			requestId: `report:${to}:${run}`,
 		},

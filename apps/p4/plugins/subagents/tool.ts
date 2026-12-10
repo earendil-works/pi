@@ -87,7 +87,6 @@ const Args = obj({
 	schema: opt(map(unknown())),
 	to: opt(str({ min: 1, max: 200 })),
 	message: opt(str({ min: 1 })),
-	steer: opt(bool()),
 	wait: opt(bool()),
 	archive: opt(bool()),
 	archived: opt(bool()),
@@ -107,7 +106,7 @@ const DESCRIPTION =
 	"model, location {folder, machine: an id or a name, left out: yours}, tools (an allowlist from `list`'s tools: " +
 	"direct tools, codemode, code-mode namespaces (a namespace brings codemode); left out: all of yours; subagent is " +
 	"always kept, so [] is subagent alone; the answer says exactly what it got), once (scripts: a one-shot, archived once answered; with schema, a JSON Schema of an object, it answers " +
-	"through its `reply` tool and `answer` gives `result`)}; send {to: a subagent's name or main, message, steer}; " +
+	"through its `reply` tool and `answer` gives `result`)}; send {to: a subagent's name or main, message} (it reaches a busy receiver at its next step); " +
 	"answer {name, wait}: its latest answer {state: working|idle|failed|stopped, text, result}; configure {name, model, " +
 	"location, tools} (null: inherit again); stop {name, archive}; list {archived}: the subagents, and for the main " +
 	"agent the tools it may give. A subagent may send, answer and list.";
@@ -260,7 +259,6 @@ async function spawn(call: Call) {
 				// Main as it writes (another top-level conversation spawns too).
 				...(caller(api) === settings.main ? { main: true as const } : {}),
 			},
-			steer: false,
 			first: true,
 			...(once === true ? { once: { reply: schema !== undefined } } : {}),
 		};
@@ -298,7 +296,7 @@ async function spawn(call: Call) {
 	// Its model gone meanwhile: not sent here; its reporter finds it gone too and says so.
 	if (model === undefined || model === null || api.models.getModel(model.provider, model.model) !== undefined) {
 		const child = (await api.conversation(made.conversation, context))!;
-		await child.submit(messageDraft(made.reporter, task, made.first.author, "followUp", 1), context);
+		await child.submit(messageDraft(made.reporter, task, made.first.author, 1), context);
 	}
 	const uncached = fork && (model !== undefined || tools !== undefined);
 	return {
@@ -341,9 +339,8 @@ async function startReporter(
 	name: string,
 	text: string,
 	author: InputAuthor,
-	steer: boolean,
 ): Promise<void> {
-	const input: ReporterInput = { to, name, text, author, steer, first: false };
+	const input: ReporterInput = { to, name, text, author, first: false };
 	await api.commit(
 		(tx) =>
 			tx.createTask(Reporter, input, {
@@ -361,7 +358,7 @@ async function startReporter(
  */
 async function send(call: Call) {
 	const { args, api, context } = call;
-	const { to, message, steer } = args;
+	const { to, message } = args;
 	if (to === undefined || message === undefined) throw invalid("args", "subagents: send takes `to` and a `message`");
 	const settings = await settingsOf(call, context);
 	const self = settings.conversations.get(caller(api))?.name;
@@ -379,7 +376,7 @@ async function send(call: Call) {
 			name: MAIN_NAME,
 			...(caller(api) === settings.main ? { main: true as const } : {}),
 		};
-		await startReporter(call, conversationId(key), to, message, author, steer === true);
+		await startReporter(call, conversationId(key), to, message, author);
 		return { sent: true };
 	}
 	const key = to === MAIN_NAME ? settings.main : agentNamed(settings, to);
@@ -390,7 +387,7 @@ async function send(call: Call) {
 	await target.submit(
 		{
 			...inputDraft({ kind: "conversation", conversation: caller(api), name: self }, message, []),
-			whenBusy: steer === true ? ("steer" as const) : ("followUp" as const),
+			whenBusy: "steer" as const,
 			onAbort: "keep" as const,
 			requestId: `subagent:${api.taskId}`,
 		},

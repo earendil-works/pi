@@ -135,12 +135,13 @@ async function reportersDone(): Promise<void> {
 		() =>
 			harness.durable.commit(
 				async (tx) =>
-					(await tx.scanTasks({ kind: "pi.subagents.reporter" }, 100)).items.filter(
-						({ state }) => state.status !== "terminal",
-					).length,
+					// The live ones' states: what a wait that never passes says.
+					(await tx.scanTasks({ kind: "pi.subagents.reporter" }, 100)).items
+						.filter(({ state }) => state.status !== "terminal")
+						.map(({ state }) => state),
 				context,
 			),
-		(live) => live === 0,
+		(live) => live.length === 0,
 	);
 }
 
@@ -484,10 +485,7 @@ describe("reports, what they say", () => {
 	it("a refused send is no message sent: the answer with its words is reported", async () => {
 		routed([
 			[/start a bad sender/, () => call("subagent", { action: "spawn", name: "badsend", task: "Send badly" })],
-			[
-				/Send badly/,
-				() => call("subagent", { action: "send", to: "main", message: "My actual answer.", steer: 42 }),
-			],
+			[/Send badly/, () => call("subagent", { action: "send", to: "main", message: 42 })],
 			[/.*/, say("My actual answer.")],
 		]);
 		await h.ask("start a bad sender", context);
@@ -523,7 +521,7 @@ describe("reports, what they say", () => {
 		);
 	});
 
-	it("a run that took a steer too is reported once", async () => {
+	it("a message to a busy subagent joins its run at its next step: the run is reported once", async () => {
 		const asked = Promise.withResolvers<void>();
 		const release = Promise.withResolvers<void>();
 		routed([
@@ -536,10 +534,7 @@ describe("reports, what they say", () => {
 					return call("subagent", { action: "list" });
 				},
 			],
-			[
-				/steer it/,
-				() => call("subagent", { action: "send", to: "steered", steer: true, message: "One more point" }),
-			],
+			[/steer it/, () => call("subagent", { action: "send", to: "steered", message: "One more point" })],
 			[/One more point|"agents"/, say("Finished, both points.")],
 		]);
 		await h.ask("start a steered one", context);
@@ -560,6 +555,35 @@ describe("reports, what they say", () => {
 		);
 	});
 
+	it("reaches a busy main agent at its next step, inside its run", async () => {
+		const open = await h.harness(context);
+		routed([
+			[/spawn a quick one/, () => call("subagent", { action: "spawn", name: "quick", task: "Quick job" })],
+			[
+				/"name":"quick"/,
+				async () => {
+					// Main works on: its next step waits until the report is queued for it.
+					await eventually(
+						() => open.durable.snapshot(InboxDoc, ROOT_CONVERSATION_ID, context),
+						(inbox) => JSON.stringify(inbox).includes("Quick done."),
+					);
+					return call("subagent", { action: "list" });
+				},
+			],
+			[/Quick job/, say("Quick done.")],
+			[/Quick done\./, say("Main saw it mid-run.")],
+		]);
+		await h.ask("spawn a quick one", context);
+		const all = await entries(ROOT_CONVERSATION_ID);
+		const at = all.findIndex(
+			(entry) => inputAuthor(entry)?.kind === "subagent" && JSON.stringify(entry.model).includes("Quick done."),
+		);
+		assert.ok(at > 0, "reported");
+		assert.equal(all[at - 1]!.kind, "pi.tool-result", "taken right after a step of main's run");
+		assert.ok(JSON.stringify(all[at + 1]!.model).includes("Main saw it mid-run."), "answered in the same run");
+		await reportersDone();
+	});
+
 	it("goes to the main conversation of the settlement: a replay after a move of main reports there once", async () => {
 		const { store, row } = await agentRow();
 		const open = await h.harness(context);
@@ -575,7 +599,6 @@ describe("reports, what they say", () => {
 				name: "replayed",
 				text: "",
 				author: { kind: "conversation", conversation: conversationKey(ROOT_CONVERSATION_ID), name: "main" },
-				steer: false,
 				first: false,
 			},
 			state: {
@@ -836,10 +859,7 @@ describe("stopping a run that took a steer", () => {
 					return call("subagent", { action: "list" });
 				},
 			],
-			[
-				/steer the sleeper/,
-				() => call("subagent", { action: "send", to: "steerstop", steer: true, message: "Also this" }),
-			],
+			[/steer the sleeper/, () => call("subagent", { action: "send", to: "steerstop", message: "Also this" })],
 			[/stop the steered one/, () => call("subagent", { action: "stop", name: "steerstop" })],
 			[/Also this|"agents"/, hanging(consumed)],
 		]);
@@ -1194,10 +1214,7 @@ describe("review round 1 recheck", () => {
 						code: "return await tools.subagent({ action: 'answer', wait: true, name: 'producer' })",
 					}),
 			],
-			[
-				/push a late point/,
-				() => call("subagent", { action: "send", to: "producer", steer: true, message: "Extra steer" }),
-			],
+			[/push a late point/, () => call("subagent", { action: "send", to: "producer", message: "Extra steer" })],
 			[/Extra steer|"agents"/, say("Finished with the steer.")],
 			[/"state"/, say("Consumer got the answer.")],
 		]);
@@ -1242,10 +1259,7 @@ describe("review round 1 recheck", () => {
 					return call("subagent", { action: "list" });
 				},
 			],
-			[
-				/queue a point/,
-				() => call("subagent", { action: "send", to: "fail2", steer: true, message: "Other point" }),
-			],
+			[/queue a point/, () => call("subagent", { action: "send", to: "fail2", message: "Other point" })],
 			[/Other point|"agents"/, () => fauxAssistantMessage([], { stopReason: "error", errorMessage: "401 no" })],
 			[/Failed: model_error/, say("Noted.")],
 		]);
@@ -1271,58 +1285,6 @@ describe("review round 1 recheck", () => {
 		);
 	});
 
-	it("a follow-up and a steer one failed run took report its failure each, in full", async () => {
-		const asked = Promise.withResolvers<void>();
-		const release = Promise.withResolvers<void>();
-		const fail = (message: string) => () => fauxAssistantMessage([], { stopReason: "error", errorMessage: message });
-		routed([
-			[
-				/start a queued one/,
-				() => call("subagent", { action: "spawn", name: "mixedq", task: "Blocked previous run" }),
-			],
-			[
-				/Blocked previous run/,
-				async () => {
-					asked.resolve();
-					await release.promise;
-					return say("Done with the first.")();
-				},
-			],
-			[/first queue/, () => call("subagent", { action: "send", to: "mixedq", message: "Follow-up Q" })],
-			[/second queue/, () => call("subagent", { action: "send", to: "mixedq", steer: true, message: "Steer S" })],
-			[/Steer S|Follow-up Q/, fail("401 mixed run")],
-		]);
-		await h.ask("start a queued one", context);
-		await asked.promise;
-		await h.ask("first queue", context);
-		await h.ask("second queue", context);
-		const mixedq = (await registry()).get("mixedq")!;
-		const id = conversationId(mixedq);
-		const open = await h.harness(context);
-		await eventually(
-			() => open.durable.snapshot(InboxDoc, id, context),
-			(inbox) => JSON.stringify(inbox).includes("Steer S") && JSON.stringify(inbox).includes("Follow-up Q"),
-		);
-		release.resolve();
-		await reportersDone();
-		assert.equal(
-			(await open.durable.snapshot(LiveDoc, id, context))!.runFailure!.inputs.length,
-			2,
-			"one run took both",
-		);
-		// Placed once the main agent takes them (it may be busy with an earlier report).
-		const failures = async () =>
-			(await reportsOf(mixedq))
-				.filter(({ author }) => author.kind === "subagent" && author.outcome === "failed")
-				.map(({ said }) => said);
-		await eventually(failures, (found) => found.length >= 2);
-		assert.deepEqual(
-			await failures(),
-			["Failed: model_error. 401 mixed run", "Failed: model_error. 401 mixed run"],
-			"one failure report per input, in full",
-		);
-	});
-
 	it("a failed input replayed after later runs reports its own failure, whatever failed before it", async () => {
 		const busy = Promise.withResolvers<void>();
 		const release = Promise.withResolvers<void>();
@@ -1342,7 +1304,7 @@ describe("review round 1 recheck", () => {
 			],
 			[
 				/queue a late steer/,
-				() => call("subagent", { action: "send", to: "twofail", steer: true, message: "Start a new generation" }),
+				() => call("subagent", { action: "send", to: "twofail", message: "Start a new generation" }),
 			],
 			[/Start a new generation|Resume queued work/, fail("401 trace from the second run")],
 			[/Replace live/, say("The third succeeded.")],
@@ -1409,7 +1371,6 @@ describe("review round 1 recheck", () => {
 					name: "recovered",
 					text: "Not for the default provider",
 					first: true,
-					steer: false,
 					author: {
 						kind: "conversation",
 						conversation: conversationKey(ROOT_CONVERSATION_ID),
