@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { int, local, obj, str } from "../../src/contracts/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { createHost, defineFacet } from "../../src/host/index.ts";
 import { defineJob, type JobHandle, type RunState } from "../../src/jobs/index.ts";
 import { openNodeSqliteDatabase } from "../../src/sqlite/node.ts";
@@ -21,13 +21,13 @@ const RUNS = 7;
 
 type Progress = { done: number };
 
-const InMemoryProgress = defineState("bench.progress", {
+const InMemoryProgress = defineDocument("bench.progress", {
 	schema: obj({ done: int() }),
 	version: 1,
 	initial: () => ({ done: 0 }),
 });
 
-const PersistedProgress = defineState("bench.progress", {
+const PersistedProgress = defineDocument("bench.progress", {
 	schema: obj({ done: int() }),
 	version: 1,
 	initial: () => ({ done: 0 }),

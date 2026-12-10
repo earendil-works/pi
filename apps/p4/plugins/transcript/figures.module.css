@@ -1,0 +1,240 @@
+/*
+ * The figures below the composer (`figures.tsx`) and their popovers. Elanor has no neutral ghost button (its tertiary
+ * button reads in the information colour): a figure is a plain button with the look of the footer's ghost picker
+ * triggers beside it (Elanor's ghost `Dropdown`: the ghost neutral fills, the focus ring and halo), until Elanor has
+ * one. Nor has it a bar of several parts: the popover's bar (its parts side by side in the data-viz colours, the room
+ * left as the track) waits for an Elanor component too. Elanor's tokens only.
+ */
+
+/*
+ * At the footer's end, whole: the model picker's name gives way first (Elanor's footer cuts its children's text when
+ * narrow; `flex: none` keeps this one whole). A narrow composer keeps all three, shorter (below).
+ */
+.figures {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	margin-inline-start: auto;
+	overflow: visible;
+}
+
+.figure {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-control-gap-medium);
+	padding-block: 0;
+	padding-inline: calc(
+		var(--semantic-dimension-space-control-padding-inline-small) -
+		var(--semantic-dimension-border-width-default)
+	);
+	border: var(--semantic-dimension-border-width-default) solid transparent;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-ghost-neutral);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	letter-spacing: var(--semantic-typography-ui-secondary-letter-spacing);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+	cursor: pointer;
+	transition: background-color var(--semantic-transition-feedback);
+}
+
+/* The target as tall as a control's, as Elanor's compact triggers have it. */
+.figure::after {
+	content: "";
+	position: absolute;
+	inset-block: calc(-1 * var(--semantic-dimension-space-control-padding-block-small));
+	inset-inline: 0;
+}
+
+@media (hover: hover) {
+	.figure:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+.figure:active,
+.figure[data-popup-open] {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+.figure:focus-visible {
+	border-color: var(--semantic-color-focus-ring);
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: 0;
+}
+
+@media (forced-colors: active) {
+	.figure {
+		border-color: ButtonBorder;
+	}
+
+	.figure:focus-visible,
+	.figure[data-popup-open] {
+		outline-color: Highlight;
+	}
+}
+
+/* Elanor's inline meter: a thin, short track (meter.md, "Inline"). */
+.meter {
+	display: inline-flex;
+}
+
+.track {
+	display: block;
+	inline-size: var(--semantic-dimension-size-x-large);
+	block-size: var(--semantic-dimension-size-xxx-small);
+}
+
+.track > span {
+	display: block;
+	block-size: 100%;
+}
+
+/*
+ * A narrow composer (a phone's, a narrow pane's; the composer's panel is the nearest container, as for the quote chip's
+ * lead): the three stay, closer together, the meter shorter, and the context's size is left out after the tokens used
+ * (its meter shows how full the window is; its name and its popover say the size), so the model's name keeps some room.
+ */
+@container (inline-size < 30rem) {
+	.figures {
+		gap: 0;
+	}
+
+	.figure {
+		gap: var(--semantic-dimension-space-control-gap-small);
+		padding-inline: calc(
+			var(--semantic-dimension-space-control-padding-inline-x-small) -
+			var(--semantic-dimension-border-width-default)
+		);
+	}
+
+	.track {
+		inline-size: var(--semantic-dimension-size-small);
+	}
+
+	.size {
+		display: none;
+	}
+}
+
+/*
+ * A figure in detail: its parts' colours, the same in its bar and its rows (and for the same kind in each). At least
+ * five 48 px targets wide, so a short title still gives its bar some length.
+ */
+.section {
+	--part-read: var(--semantic-color-background-fill-data-viz-100);
+	--part-written: var(--semantic-color-background-fill-data-viz-400);
+	--part-input: var(--semantic-color-background-fill-data-viz-200);
+	--part-output: var(--semantic-color-background-fill-data-viz-700);
+
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: calc(5 * var(--semantic-dimension-size-x-large));
+	font: var(--semantic-typography-ui-secondary);
+	letter-spacing: var(--semantic-typography-ui-secondary-letter-spacing);
+	font-variant-numeric: tabular-nums;
+}
+
+.section [data-part="used"],
+.section [data-part="read"] {
+	--part: var(--part-read);
+}
+
+.section [data-part="written"] {
+	--part: var(--part-written);
+}
+
+.section [data-part="input"] {
+	--part: var(--part-input);
+}
+
+.section [data-part="output"] {
+	--part: var(--part-output);
+}
+
+/* The title, and the headline figure at the end in the title's look. */
+.head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.headline {
+	flex: none;
+	font: var(--semantic-typography-heading-app-6);
+	letter-spacing: var(--semantic-typography-heading-app-6-letter-spacing);
+	font-variant-numeric: tabular-nums;
+}
+
+/* The parts side by side in one rounded bar, each in its colour; the room left is the track (Elanor's meter's). */
+.bar {
+	display: flex;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	block-size: var(--semantic-dimension-size-xxx-small);
+	overflow: hidden;
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--semantic-color-background-fill-secondary);
+}
+
+.bar > span {
+	flex-basis: 0;
+	min-inline-size: var(--semantic-dimension-space-gap-xx-small);
+	background: var(--part);
+}
+
+@media (forced-colors: active) {
+	.bar {
+		outline: var(--semantic-dimension-border-width-small) solid CanvasText;
+	}
+
+	.bar > span {
+		background: Highlight;
+		forced-color-adjust: none;
+	}
+}
+
+/* A row per part: its dot and name, its amount at the end; the row about the whole without a dot. */
+.rows {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	margin: 0;
+}
+
+.rows > div {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.rows dt {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	color: var(--semantic-color-text-secondary);
+}
+
+.rows dd {
+	margin: 0;
+	color: var(--semantic-color-text-primary);
+}
+
+.rows > [data-part] > dt::before {
+	content: "";
+	flex: none;
+	inline-size: var(--semantic-dimension-size-xx-small);
+	block-size: var(--semantic-dimension-size-xx-small);
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--part);
+}
+
+/* The window's size after the room left: "of 128K". */
+.of {
+	color: var(--semantic-color-text-secondary);
+}

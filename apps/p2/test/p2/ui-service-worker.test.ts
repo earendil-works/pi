@@ -40,11 +40,7 @@ describe("the app without its server", { skip: !browserTests }, () => {
 		const chat = await holdWith(owner, Chat, { session: session.id, conversation: 1 }, ...CHAT_PARTICIPANT);
 		const stop = follow(chat.view, () => {});
 		await chat.send({ text: "still here offline", requestId: "away" }, BACKGROUND_CONTEXT);
-		await until(
-			chat.view,
-			(view) => JSON.stringify(view?.entries ?? []).includes("Echo: still here offline"),
-			30_000,
-		);
+		await until(chat.view, (view) => JSON.stringify(view?.entries ?? []).includes("Echo: still here offline"));
 		stop();
 		chat.release();
 

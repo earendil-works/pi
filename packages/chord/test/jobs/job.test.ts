@@ -14,7 +14,7 @@ import {
 import { arr, int, local, obj, remote, str, unknown } from "../../src/contracts/index.ts";
 import { ChordError, PluginError, type Principal } from "../../src/data/index.ts";
 import type { Op } from "../../src/delta/index.ts";
-import { defineState, type SingletonHandle } from "../../src/documents/index.ts";
+import { defineDocument, type SingletonHandle } from "../../src/documents/index.ts";
 import { createHost, defineFacet, type HostError, type Self, untilAborted } from "../../src/host/index.ts";
 import {
 	defineJob,
@@ -41,9 +41,9 @@ import {
 	transported,
 } from "../support.ts";
 
-const Log = defineState("app.log", { schema: obj({ list: arr(str()) }), version: 1, initial: () => ({ list: [] }) });
+const Log = defineDocument("app.log", { schema: obj({ list: arr(str()) }), version: 1, initial: () => ({ list: [] }) });
 
-const Progress = defineState("app.progress", {
+const Progress = defineDocument("app.progress", {
 	schema: obj({ output: str() }),
 	version: 1,
 	initial: () => ({ output: "" }),
@@ -84,7 +84,7 @@ async function declared<A, R, S>(
 	const { host, errors } = await loaded(
 		(h) =>
 			h.serve(Store, (_, self) => {
-				const log = self.state(Log);
+				const log = self.document(Log);
 				found = { self, log, job: self.job(definition, implement(self, log)) };
 				return { log };
 			}),
@@ -375,7 +375,7 @@ describe("start", () => {
 	});
 
 	it("rolls back the transaction's other writes when the state's initial() fails, naming the definition", async () => {
-		const Bad = defineState("app.bad-state", {
+		const Bad = defineDocument("app.bad-state", {
 			schema: obj({ output: str() }),
 			version: 1,
 			// Plugin code: a wrong initial value.
@@ -397,7 +397,7 @@ describe("start", () => {
 		let early: Promise<unknown> | undefined;
 		const { host } = await loaded((h) =>
 			h.serve(Item, (_, self) => {
-				const log = self.state(Log);
+				const log = self.document(Log);
 				const job = self.job(Echo, { run: async ({ text }) => text });
 				self.open(
 					async () => {
@@ -423,7 +423,7 @@ describe("self.job", () => {
 				later = self;
 				self.job(Echo, { run: async ({ text }) => text });
 				self.job(Echo, { run: async ({ text }) => text });
-				return { log: self.state(Log) };
+				return { log: self.document(Log) };
 			}),
 		);
 		expect(await rejection(host.get(Item, { id: 1 }, context))).toMatchObject({
@@ -450,7 +450,7 @@ describe("run", () => {
 						return text;
 					},
 				});
-				return { log: self.state(Log) };
+				return { log: self.document(Log) };
 			}),
 		);
 		await host.load([{ name: "@test/app", facet }], context);
@@ -491,7 +491,7 @@ describe("run", () => {
 		let job: JobHandle<{ n: number }, number, { output: string }> | undefined;
 		await loaded((h) =>
 			h.serve(Store, (_, self) => {
-				mine = self.state(Progress);
+				mine = self.document(Progress);
 				job = self.job(Many, {
 					run: async ({ n }, ctx) => {
 						await ctx.state.change((d) => {
@@ -501,7 +501,7 @@ describe("run", () => {
 						return n;
 					},
 				});
-				return { log: self.state(Log) };
+				return { log: self.document(Log) };
 			}),
 		);
 		const runs = await Promise.all([job!.start({ n: 1 }, context), job!.start({ n: 2 }, context)]);
@@ -636,7 +636,7 @@ describe("run", () => {
 		});
 		let job: JobHandle<{ text: string }, string, undefined> | undefined;
 		const { host } = await loaded((h) => {
-			h.serve(Other, (_, self) => ({ log: self.state(Log) }));
+			h.serve(Other, (_, self) => ({ log: self.document(Log) }));
 			h.serve(Store, (_, self) => {
 				job = self.job(Echo, {
 					run: async ({ text }, ctx) => {
@@ -645,7 +645,7 @@ describe("run", () => {
 						return text;
 					},
 				});
-				return { log: self.state(Log) };
+				return { log: self.document(Log) };
 			});
 		});
 		await (await job!.start({ text: "a" }, context)).outcome(context);
@@ -998,7 +998,7 @@ describe("keep-alive", () => {
 						await untilAborted(ctx);
 						ended = true;
 					});
-					return { log: self.state(Log) };
+					return { log: self.document(Log) };
 				},
 				{ linger: 20 },
 			),
@@ -1044,7 +1044,7 @@ describe("keep-alive", () => {
 						chained = tx.start(b, { text: "chained" });
 					},
 				});
-				return { log: self.state(Log) };
+				return { log: self.document(Log) };
 			}),
 		);
 		const item = await host.get(Item, { id: 1 }, context);
@@ -1120,7 +1120,7 @@ describe("keep-alive", () => {
 							throw new Error("stuck");
 						},
 					});
-					return { log: self.state(Log) };
+					return { log: self.document(Log) };
 				}),
 			);
 			await host.load([{ name: "@test/app", facet }], context);
@@ -1144,7 +1144,7 @@ describe("keep-alive", () => {
 				Item,
 				(_, self) => {
 					job = self.job(Echo, { run: gated(gate.promise) });
-					return { log: self.state(Log) };
+					return { log: self.document(Log) };
 				},
 				{ linger: 20 },
 			),
@@ -1372,7 +1372,7 @@ describe("GC", () => {
 						return { exit: 1 };
 					},
 				});
-				return { log: self.state(Log) };
+				return { log: self.document(Log) };
 			}),
 		);
 		const item = await host.get(Item, { id: 1 }, context);

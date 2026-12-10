@@ -44,10 +44,10 @@ describe("an open Chromium tab reconnects after backend downtime", { skip: !brow
 		child.stderr?.on("data", (chunk: Buffer) => {
 			log += chunk.toString();
 		});
-		await poll(() => /p2 dev supervisor: (\d+)/.test(log), 10_000, "own Node supervisor");
+		await poll(() => /p2 dev supervisor: (\d+)/.test(log), "own Node supervisor");
 		supervisor = Number(/p2 dev supervisor: (\d+)/.exec(log)?.[1]);
 		assert(supervisor > 0);
-		await poll(() => /p2: http:\/\/127\.0\.0\.1:/.test(log), 30_000, "own dev server ready");
+		await poll(() => /p2: http:\/\/127\.0\.0\.1:/.test(log), "own dev server ready");
 	};
 	const stop = async () => {
 		if (!child || child.exitCode !== null || child.signalCode !== null) return;
@@ -171,12 +171,8 @@ export default defineFacet((host) => host.serve(Delay, (_params, self) => {
 	});
 	it("re-holds state and owner controls after SIGUSR2 to the Node supervisor", async () => {
 		process.kill(supervisor, "SIGUSR2");
-		await poll(() => log.includes("restarting backend"), 5000, "supervisor restart request");
-		await poll(
-			() => [...log.matchAll(/p2: http:\/\/127\.0\.0\.1:/g)].length === 2,
-			30_000,
-			"restarted backend ready",
-		);
+		await poll(() => log.includes("restarting backend"), "supervisor restart request");
+		await poll(() => [...log.matchAll(/p2: http:\/\/127\.0\.0\.1:/g)].length === 2, "restarted backend ready");
 		await recovered("unsent supervisor draft");
 		assert.equal(await browser.evaluate<number>("window.reconnectOpens"), 2);
 	});

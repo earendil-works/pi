@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { int, local, obj, str } from "../../src/contracts/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { Claims } from "../../src/store/claims.ts";
 import { defineTable } from "../../src/store/table.ts";
 import { loaded, memoryStore } from "../support.ts";
@@ -44,7 +44,7 @@ describe("claims", () => {
 
 	it("an object claims its tables and documents when it declares them, and releases them at its end", async () => {
 		const store = await memoryStore();
-		const Note = defineState("note", {
+		const Note = defineDocument("note", {
 			schema: obj({ n: int() }),
 			version: 1,
 			initial: () => ({ n: 0 }),
@@ -56,7 +56,7 @@ describe("claims", () => {
 		const { host } = await loaded(
 			(h) =>
 				h.serve(Notes, (_, self) => {
-					self.state(Note);
+					self.document(Note);
 					self.table(Edits);
 					return {};
 				}),

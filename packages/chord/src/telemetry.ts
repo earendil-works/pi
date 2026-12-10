@@ -355,6 +355,26 @@ export const CHORD_TELEMETRY_SCHEMA = defineTelemetrySchema({
 			description: "Rows live query runs returned (output, not what the backend scanned).",
 			attributes: {},
 		},
+		"chord.cache.loaded": {
+			kind: "counter",
+			description: "Rows cached tables loaded at their activation.",
+			attributes: {},
+		},
+		"chord.cache.read_back": {
+			kind: "counter",
+			description: "Changed keys of cached tables a commit step read back.",
+			attributes: {},
+		},
+		"chord.cache.splices": {
+			kind: "counter",
+			description: "Splices of ordered index arrays adoptions made.",
+			attributes: {},
+		},
+		"chord.cache.bytes_moved": {
+			kind: "counter",
+			description: "Bytes the splices of ordered index arrays moved (8 per slot).",
+			attributes: {},
+		},
 		"chord.cycle.visits": { kind: "counter", description: "Objects a cycle check visited.", attributes: {} },
 		"chord.derive.computes": { kind: "counter", description: "Derive computations.", attributes: {} },
 		"chord.derive.diffs": { kind: "counter", description: "Derive diffs.", attributes: {} },
@@ -434,15 +454,21 @@ export const CHORD_TELEMETRY_SCHEMA = defineTelemetrySchema({
 		"chord.ordered.attaches": {
 			kind: "counter",
 			description:
-				"Attachments an ordered source made (`self.ordered`, ERNDL-1317): for its first window (`demand`), or again after a failure (`retry`).",
+				"Attachments an ordered source made (`self.ordered`, ERNDL-1317): for its first window (`demand`), again after a failure (`retry`), or for a new input (`input`, `self.ordered(over, attach)`, ERNDL-1399).",
 			attributes: {
 				reason: {
 					type: "string",
 					required: true,
-					values: ["demand", "retry"],
+					values: ["demand", "retry", "input"],
 					description: "Why it attached.",
 				},
 			},
+		},
+		"chord.ordered.projected": {
+			kind: "counter",
+			description:
+				"Values lists over ordered sources projected to rows (`self.ordered(attach, { project })`, ERNDL-1381): the values entering a window, and those compared with a window's end (the first past it, a search's probes).",
+			attributes: {},
 		},
 		"chord.ordered.rows_copied": {
 			kind: "counter",

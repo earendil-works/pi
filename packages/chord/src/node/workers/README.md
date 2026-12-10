@@ -150,33 +150,32 @@ workerMain(async ({ address, start, parent, plugins, onClose }, ctx) => {
   to every worker that does not run it, one reload outstanding per child: `{ kind: "reloaded", host, report }`,
   `{ kind: "stopped", host }` (stopped cleanly meanwhile) or `{ kind: "failed", host, error }` (a crash, a failed
   reload, the link lost). Each address's steps take turns in the order they arrived (a turn is reserved on arrival,
-  whatever the start's phase). Whether a worker runs the set is decided at its turn from what it runs (`runs`, sent
-  with `ready`, `reloaded` and `reload_failed`; before `ready`, its start message's builds, so no rollout waits for a
-  starting worker's `ready`; ERNDL-1296, D144, D164): the same plugins at the same digests ship nothing and are not
-  listed; after `ready` a set it runs only in part (a plugin that failed at a reload or its start, or whose build
-  failed) ships again; before it an unchanged start set ships nothing, a failed build in it too. A worker whose start
-  has not recorded its set yet, and a start another step recovered, are decided once they started, within the 60 s
-  start timer; any other start before its fork reads the newest set itself. A failure whose start still unwinds is
-  recovered once that start settled; a new hold's resolve of a failed address throws its failure synchronously (D176). The step's
-  context bounds only its wait (an abort lists the waiting ones with the abort's error; a late reply still frees the
-  child's slot).
+  whatever the start's phase). Whether a worker runs the set is decided at its turn from what it runs (`runs`, sent with
+  `ready`, `reloaded` and `reload_failed`; before `ready`, its start message's builds, so no rollout waits for a
+  starting worker's `ready`; ERNDL-1296): the same plugins at the same digests from the same plugin directories (the
+  same script from another root binds another `pluginFile`: it ships; ERNDL-1548) ship nothing and are not listed; after
+  `ready` a set it runs only in part (a plugin that failed at a reload or its start, or whose build failed) ships again;
+  before it an unchanged start set ships nothing, a failed build in it too. A worker whose start has not recorded its
+  set yet, and a start another step recovered, are decided once they started, within the 60 s start timer; any other
+  start before its fork reads the newest set itself. A failure whose start still unwinds is recovered once that start
+  settled; a new hold's resolve of a failed address throws its failure synchronously. The step's context bounds only its
+  wait (an abort lists the waiting ones with the abort's error; a late reply still frees the child's slot).
 - **The child** (`workerMain`): reads the start message, takes the lock, makes its parent link (`started` on the app's
   `connect`), gives the app `plugins` (`WorkerPlugins.load(host, { kind, core })` over the shipped scripts, with the
   child's own `hostPackages`), applies `reload` messages once the app's function returned (none while shutting down),
   and sends what its runtime runs (`PluginRuntime.runs`) with `ready`, `reloaded` and `reload_failed`.
   `shutdown`, the parent's disconnect, `SIGTERM` and `SIGINT` abort its context and run the closers registered so far,
   also during startup. An uncaught error or a throwing function sends `fatal` with `redact(error)` and exits 1.
-- `processLock(name, ctx)`: the lock (an abstract socket on Linux, a named pipe on Windows, a socket file elsewhere).
-  A taker fails closed on a socket file nobody accepts on; the component clears one (a worker killed by a signal left
-  it) before each start and after a child's exit by a signal, in the address's queue (decision "Stale lock files are
-  cleared by the starter").
+- `processLock(name, ctx)`: the lock (an abstract socket on Linux, a named pipe on Windows, a flock on a directory on
+  macOS and the BSDs), freed by the kernel when its holder exits. `processLockState(name, ctx)` reads it without
+  taking it.
 
 ## Examples
 
 `test/examples/`: `41-workers` (a worker started on the first hold, stopped when idle), `42-worker-crash` (a crash
 stays failed, Retry brings it back), `43-rollout` (an edit rolled out to the server and its workers),
 `76-worker-reports` (a worker that reports and exits: the report never lands after the exit; what is kept across runs
-is tagged with the incarnation).
+is tagged with the incarnation), `80-process-locks` (a lock's state; a killed holder's lock free at once).
 
 ## Inside the directory
 

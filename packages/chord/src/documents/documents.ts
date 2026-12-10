@@ -9,7 +9,7 @@ import { ChordError } from "../data/index.ts";
 import type { Batch } from "../state/internal.ts";
 import type { ChordStore } from "../store/store.ts";
 import { chordMetrics, untraced } from "../telemetry.ts";
-import type { CommitPersistence, JsonObject, KeyedBy, StateDefinition } from "./definition.ts";
+import type { CommitPersistence, DocumentDefinition, JsonObject, KeyedBy } from "./definition.ts";
 import { SealToken } from "./fence.ts";
 import { type HandleOf, type KeyDeclarer, Keyed, Singleton } from "./handles.ts";
 import { KeyedSlot } from "./keyed-slot.ts";
@@ -90,6 +90,11 @@ export class Documents {
 		this.#owner = owner;
 	}
 
+	/** The host's store, when it has one (a transaction's step checks commit through it, ERNDL-1354). */
+	get store(): ChordStore | undefined {
+		return this.#owner.store?.store;
+	}
+
 	/**
 	 * The idle persisted keyed documents and their eviction. A sweep's only rejection is `onLine`'s `released` once
 	 * the object ended (a sweep itself drops trackers in memory and does not throw): nothing to report. One made after
@@ -110,7 +115,7 @@ export class Documents {
 	 * made by the first declaration of its name, checked against the values for later ones (`SlotDefinition.check`).
 	 * "Declared twice" is the attempt's check.
 	 */
-	declare<D extends StateDefinition<JsonObject, KeyedBy, boolean>>(
+	declare<D extends DocumentDefinition<JsonObject, KeyedBy, boolean>>(
 		definition: D,
 		token: SealToken,
 		declarer: KeyDeclarer,

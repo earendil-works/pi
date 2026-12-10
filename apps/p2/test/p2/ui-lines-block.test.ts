@@ -13,7 +13,7 @@ const SHOWN = `[...document.querySelectorAll('.diff-line .diff-code')].map((code
 
 test(
 	"browser: a block comment's lines in a file and across a patch's added line",
-	{ skip: !browserTests, timeout: 60_000 },
+	{ skip: !browserTests },
 	async () => {
 		const fixture = await startFixture({ web: true });
 		let browser: Browser | undefined;

@@ -30,10 +30,10 @@ export type TelemetryBackend = {
 export const TELEMETRY_NAMESPACE: ToolNamespace = {
 	name: "telemetry",
 	description:
-		'The owner\'s traces and metrics: telemetry_find_traces, telemetry_get_trace, telemetry_find_metrics (describeNamespace("telemetry") gives their declarations).',
+		'The owner\'s traces and metrics: telemetry__find_traces, telemetry__get_trace, telemetry__find_metrics (describeNamespace("telemetry") gives their declarations).',
 	instructions: [
 		"Traces are what p2 recorded (Chord's calls, holds, methods, relays, activations; Durable's submits and phases; model requests), kept 7 days. Times are wall-clock milliseconds.",
-		"telemetry_find_traces searches by the earliest span's name, attributes one span has (chord.host: `server`, `session|<id>`, `browser`; p2.principal; type; member), errors and a time window, newest first; page with cursor. telemetry_get_trace gives one trace as a tree (text) and its spans. telemetry_find_metrics gives a metric's 10 s aggregates.",
+		"telemetry__find_traces searches by the earliest span's name, attributes one span has (chord.host: `server`, `session|<id>`, `browser`; p2.principal; type; member), errors and a time window, newest first; page with cursor. telemetry__get_trace gives one trace as a tree (text) and its spans. telemetry__find_metrics gives a metric's 10 s aggregates.",
 		"Only in sessions shared with nobody and not locked: elsewhere the tools are refused.",
 	].join("\n"),
 };
@@ -80,7 +80,7 @@ export function createTelemetryExtension(backend: TelemetryBackend) {
 		namespace: TELEMETRY_NAMESPACE,
 		tools: [
 			telemetryTool<TraceQuery>({
-				name: "telemetry_find_traces",
+				name: "telemetry__find_traces",
 				description:
 					"Traces in the owner's telemetry store, newest first: traceId, the earliest span's name, start (ms since epoch), duration, span and error counts, hosts. Filters: name (the earliest span's), attributes (equalities one span matches, at most 8), errors, startMin/startMax (ms), limit (at most 50), cursor (the previous page's).",
 				parameters: TraceQuerySchema,
@@ -96,7 +96,7 @@ export function createTelemetryExtension(backend: TelemetryBackend) {
 				},
 			}),
 			telemetryTool<{ traceId: string }>({
-				name: "telemetry_get_trace",
+				name: "telemetry__get_trace",
 				description:
 					"One trace: as text (a tree of spans with their lengths, attributes, events and links) and its spans (at most 2000, by start; truncated says when there were more). found is false for an unknown or expired trace.",
 				parameters: obj({ traceId: str({ minLength: 1, maxLength: 256 }) }),
@@ -113,7 +113,7 @@ export function createTelemetryExtension(backend: TelemetryBackend) {
 				},
 			}),
 			telemetryTool<MetricQuery>({
-				name: "telemetry_find_metrics",
+				name: "telemetry__find_metrics",
 				description:
 					"A metric's 10 s aggregates (count, sum, min, max per series and interval), e.g. chord.link.bytes, pi.ai.request.duration. Filters: startMin/startMax (ms), attributes (equalities). At most 1000 rows.",
 				parameters: MetricQuerySchema,

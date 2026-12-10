@@ -10,7 +10,6 @@ import { BACKGROUND_CONTEXT, whenLive } from "@p2/app/v1";
 import { Chat } from "../../plugins/chat/contract.ts";
 import chatTui from "../../plugins/chat/tui.ts";
 import { Drafts } from "../../plugins/drafts/contract.ts";
-import { rankFiles, withDirectories } from "../../plugins/file-index/rank.ts";
 import { SESSIONS_OWNER, Sessions } from "../../plugins/sessions/contract.ts";
 import {
 	applyFileCompletion,
@@ -23,8 +22,12 @@ import {
 import { FileIndex } from "../../src/runtime/file-index.ts";
 import { FileCompletionProvider, type FileSource, OUT_OF_SCOPE_HINT } from "../../src/tui/completion.ts";
 import { tuiCoreFacet } from "../../src/tui/core-commands.ts";
-import { holdWith, poll, startFixture } from "./helpers.ts";
+import { holdWith, poll, searched, startFixture } from "./helpers.ts";
 import { SESSION, type Stub, sessionsStub, topology } from "./tui-fixture.ts";
+
+/** A stand-in for the search: the files whose path holds `query`. */
+const matching = (paths: string[], query: string) =>
+	paths.filter((path) => path.toLowerCase().includes(query.toLowerCase())).map((path) => ({ path, dir: false }));
 
 test("prefix extraction, quoting and insertion follow pi-tui", () => {
 	assert.equal(extractAtPrefix("look at @src/ma"), "@src/ma");
@@ -71,10 +74,7 @@ test("the TUI provider: @ asks the index, Tab lists the directory, / goes to com
 	const files: FileSource = {
 		complete: async ({ query }) => {
 			calls.push(`complete:${query}`);
-			return {
-				items: rankFiles(withDirectories(["src/app.ts", "src/main.ts", "README.md"]), query),
-				truncated: true,
-			};
+			return { items: matching(["src/app.ts", "src/main.ts", "README.md"], query), truncated: true, complete: true };
 		},
 		list: async ({ path }) => {
 			calls.push(`list:${path}`);
@@ -151,8 +151,9 @@ test("in the chat editor, @ completes from the session's FileIndex and inserts t
 			(_input, _principal, self) => ({
 				changes: self.state(0),
 				complete: ({ query }: { query: string }) => ({
-					items: rankFiles(withDirectories(["src/parser.ts", "docs/guide.md"]), query),
+					items: matching(["src/parser.ts", "docs/guide.md"], query),
 					truncated: false,
+					complete: true,
 				}),
 				list: () => ({ entries: [], truncated: false }),
 			}),
@@ -171,34 +172,34 @@ test("in the chat editor, @ completes from the session's FileIndex and inserts t
 	await poll(() => runtime.drafts.get("s#1") === "fix @src/parser.ts ");
 });
 
-test("the index stays within its bounds on a large directory and says so", { timeout: 120_000 }, async (t) => {
-	const fixture = await startFixture();
-	t.after(() => fixture.close());
-	// More entries than either source lists: the daemon's listFiles (50 000 entries) and the bounded fallback walk
-	// (5000 directories) both truncate.
-	for (let index = 0; index < 50_100; index++) {
-		const dir = join(fixture.workspace, `d${index}`);
-		mkdirSync(dir);
-		if (index % 500 === 0) writeFileSync(join(dir, `file${index}.ts`), "");
-	}
-	const owner = fixture.browser();
-	const session = (
-		await (
-			await holdWith(owner, Sessions, {}, ...SESSIONS_OWNER)
-		).create({ cwd: fixture.workspace }, BACKGROUND_CONTEXT)
-	).id;
-	const index = owner.hold(FileIndex, { session, conversation: 1 }, BACKGROUND_CONTEXT);
-	await whenLive(index);
-	const started = Date.now();
-	const result = await index.complete({ query: "file", limit: 100 }, BACKGROUND_CONTEXT);
-	assert.equal(result.truncated, true);
-	assert(result.items.length > 0 && result.items.length <= 100);
-	assert(result.items.every((item) => item.path.includes("file")));
-	// Both sources keep the first names in byte order whatever the filesystem's directory order (the daemon depth first,
-	// the walk breadth first), so d0/file0.ts is in the index. Ranked: name prefix matches first, shallow and short
-	// paths first among equals.
-	assert.deepEqual(result.items[0], { path: "d0/file0.ts", dir: false });
-	const again = Date.now();
-	await index.complete({ query: "file4", limit: 5 }, BACKGROUND_CONTEXT);
-	assert(Date.now() - again < Date.now() - started + 1000, "the cached index answers");
-});
+test(
+	"the search answers while it walks a large directory, and below a folder it names",
+	{ timeout: 120_000 },
+	async (t) => {
+		const fixture = await startFixture();
+		t.after(() => fixture.close());
+		for (let index = 0; index < 20_000; index++) {
+			const dir = join(fixture.workspace, `d${index}`);
+			mkdirSync(dir);
+			if (index % 500 === 0) writeFileSync(join(dir, `file${index}.ts`), "");
+		}
+		const owner = fixture.browser();
+		const session = (
+			await (
+				await holdWith(owner, Sessions, {}, ...SESSIONS_OWNER)
+			).create({ cwd: fixture.workspace }, BACKGROUND_CONTEXT)
+		).id;
+		const index = owner.hold(FileIndex, { session, conversation: 1 }, BACKGROUND_CONTEXT);
+		await whenLive(index);
+		const first = await index.complete({ query: "file", limit: 100 }, BACKGROUND_CONTEXT);
+		assert(first.items.every((item) => item.path.includes("file")));
+		const done = await searched(index, { query: "file", limit: 100 }, BACKGROUND_CONTEXT);
+		assert.equal(done.truncated, false);
+		assert.equal(done.items.length, 40);
+		// Files named like the query, the cheapest (shallowest, then first path) first.
+		assert.deepEqual(done.items[0], { path: "d0/file0.ts", dir: false, marks: [3, 4, 5, 6] });
+		assert.deepEqual((await index.complete({ query: "d500/", limit: 5 }, BACKGROUND_CONTEXT)).items, [
+			{ path: "d500/file500.ts", dir: false, marks: [0, 1, 2, 3, 4] },
+		]);
+	},
+);

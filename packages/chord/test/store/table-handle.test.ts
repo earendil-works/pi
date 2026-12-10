@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { bool, int, obj, opt, str } from "../../src/contracts/index.ts";
-import { eq, gte, isNull, prefix } from "../../src/store/expression.ts";
+import { and, eq, gte, inArray, isNull, prefix } from "../../src/store/expression.ts";
 import { json } from "../../src/store/json-column.ts";
 import { query } from "../../src/store/query.ts";
 import type { StagedWrite } from "../../src/store/step.ts";
@@ -11,9 +11,18 @@ import type { ChordStore } from "../../src/store/store.ts";
 import { defineTable } from "../../src/store/table.ts";
 import { TableChanges } from "../../src/store/table-changes.ts";
 import { evolveTable } from "../../src/store/table-evolve.ts";
-import type { TableHandle } from "../../src/store/table-handle.ts";
+import { rowsPage, type TableHandle } from "../../src/store/table-handle.ts";
 import { COUNTS_COMPILES } from "../sqlite/helpers.ts";
-import { compileCountingStore, holdNextCommit, memoryStore, rejection, tableIn, tableOwner } from "../support.ts";
+import {
+	compileCountingStore,
+	holdNextCommit,
+	listCountingStore,
+	memoryStore,
+	rejection,
+	tableIn,
+	tableOwner,
+	visitCountingStore,
+} from "../support.ts";
 
 const Edits = defineTable("edits", {
 	version: 1,
@@ -138,6 +147,127 @@ describe("reads outside a transaction", () => {
 		const edits = await filled(1);
 		await store.close(context);
 		expect(await rejection(edits.get({ id: "e000" }, context))).toMatchObject({ code: "released" });
+	});
+});
+
+const Links = defineTable("links", {
+	version: 1,
+	columns: { workspace: str(), thing: str(), at: int() },
+	key: ["workspace", "thing"],
+});
+
+/** `keys` workspaces w00000.., each with `per(i)` links t00..; on `on`. */
+async function linked(on: ChordStore, keys: number, per: (index: number) => number): Promise<TableHandle> {
+	store = on;
+	const links = await tableIn(store, Links);
+	const staged: StagedWrite[] = [];
+	const changes = new TableChanges(links, staged);
+	for (let i = 0; i < keys; i++) {
+		for (let j = 0; j < per(i); j++)
+			changes.put({ workspace: workspaceKey(i), thing: `t${String(j).padStart(2, "0")}`, at: (i * 7 + j) % 13 });
+	}
+	await store.commit(staged, { admit: () => true, adopt: () => {} }, context);
+	return links;
+}
+
+function workspaceKey(index: number): string {
+	return `w${String(index).padStart(5, "0")}`;
+}
+
+/** Each link as `workspace/thing`. */
+function linkNames(rows: readonly { readonly [column: string]: unknown }[]): string[] {
+	return rows.map((row) => `${row.workspace}/${row.thing}`);
+}
+
+function keysOf(count: number): string[] {
+	return Array.from({ length: count }, (_, index) => workspaceKey(index));
+}
+
+describe("rows over a list of keys (ERNDL-1403)", () => {
+	it("pages by 100, or by the values the condition's lists bind when they are more", () => {
+		expect(rowsPage(query(Links))).toBe(100);
+		expect(rowsPage(query(Links).where((l) => inArray(l.workspace, keysOf(99))))).toBe(100);
+		const both = query(Links).where((l) => and(inArray(l.workspace, keysOf(150)), inArray(l.thing, ["t00", "t01"])));
+		expect(rowsPage(both)).toBe(152);
+	});
+
+	// On main every page bound the whole list: 1,000 keys over 30 pages 30,000 values, 4,000 over 120 pages 480,000.
+	it("binds at most n + rows values over all its pages, not n per 100 rows", async () => {
+		for (const keys of [1_000, 2_000, 4_000]) {
+			const counting = await listCountingStore();
+			const links = await linked(counting.store, keys, () => 3);
+			const q = query(Links).where((l) => inArray(l.workspace, keysOf(keys)));
+			let rows = 0;
+			for await (const _ of links.rows(q, context)) rows++;
+			expect([rows, counting.listed()]).toEqual([3 * keys, 3 * keys]);
+			await store.close(context);
+		}
+	});
+
+	// Round 1 of ERNDL-1406 (Astra): the arms bound a second list once per arm (708 values where n + rows is 502).
+	it("binds each of two lists once a page, the arms reading them from one place", async () => {
+		const counting = await listCountingStore();
+		const links = await linked(counting.store, 2, () => 200);
+		const ats = Array.from({ length: 13 }, (_, at) => at);
+		const q = query(Links).where((l) => and(inArray(l.workspace, keysOf(2)), inArray(l.at, ats)));
+		let rows = 0;
+		for await (const _ of links.rows(q, context)) rows++;
+		// 400 rows in pages of 100 (15 values listed): 4 pages, each binding both lists once.
+		expect([rowsPage(q), rows, counting.listed()]).toEqual([100, 400, 60]);
+	});
+
+	it("binds a short list once per 100 rows", async () => {
+		const counting = await listCountingStore();
+		const links = await linked(counting.store, 10, () => 30);
+		let rows = 0;
+		for await (const _ of links.rows(
+			query(Links).where((l) => inArray(l.workspace, keysOf(10))),
+			context,
+		))
+			rows++;
+		expect([rows, counting.listed()]).toEqual([300, 30]);
+	});
+
+	it("reads every row once, in the query's order, across pages that split a key's rows and skip keys without rows", async () => {
+		// 0 to 4 links a key: 250 keys, 500 rows, pages of 262 (the list's length): every fifth key and the last twelve
+		// listed have none; the first 130 keys hold 260 rows, so the first page ends inside w00132's two rows.
+		const links = await linked(await memoryStore(), 250, (index) => index % 5);
+		const keys = keysOf(262);
+		const byKey = query(Links).where((l) => inArray(l.workspace, keys));
+		const first = await links.page(byKey, rowsPage(byKey), context);
+		const second = await links.page(byKey, rowsPage(byKey), context, { after: first.next! });
+		const [firstNames, secondNames] = [linkNames(first.items), linkNames(second.items)];
+		expect([firstNames.length, firstNames.at(-1), secondNames[0]]).toEqual([262, "w00132/t00", "w00132/t01"]);
+		for (const q of [
+			byKey,
+			query(Links)
+				.where((l) => and(inArray(l.workspace, keys), gte(l.at, 3)))
+				.orderBy((l) => l.at, "desc"),
+		]) {
+			const read: { readonly [column: string]: unknown }[] = [];
+			for await (const row of links.rows(q, context)) read.push(row);
+			const whole = linkNames((await links.page(q, 1_000, context)).items);
+			expect(linkNames(read)).toEqual(whole);
+			expect(new Set(whole).size).toBe(whole.length);
+		}
+		expect((await links.page(query(Links), 1_000, context)).items).toHaveLength(500);
+	});
+});
+
+describe("rows within one key (ERNDL-1406)", () => {
+	// Before, each page tested the cursor row by row over the key's rows before it: 3,000 rows, 49,500 visits.
+	it("reads one key's rows in pages that seek to their cursor: about one visit a row", async () => {
+		const counting = await visitCountingStore();
+		const links = await linked(counting.store, 1, () => 3_000);
+		const before = counting.visits();
+		let rows = 0;
+		for await (const _ of links.rows(
+			query(Links).where((l) => eq(l.workspace, workspaceKey(0))),
+			context,
+		))
+			rows++;
+		// 30 pages of 100, each but the last fetching 101 rows (whether more follow): 29 visits more.
+		expect([rows, counting.visits() - before]).toEqual([3_000, 3_029]);
 	});
 });
 

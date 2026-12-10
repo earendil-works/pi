@@ -4,7 +4,7 @@ import { type Context, BACKGROUND_CONTEXT as context, withCancel, withTelemetry 
 import { arr, int, local, method, obj, str } from "../../src/contracts/index.ts";
 import { ChordError } from "../../src/data/index.ts";
 import type { Tx } from "../../src/documents/index.ts";
-import { defineState, type KeyedHandle, type SingletonHandle } from "../../src/documents/index.ts";
+import { defineDocument, type KeyedHandle, type SingletonHandle } from "../../src/documents/index.ts";
 import { createHost, defineFacet, type FollowObserver, type HostError } from "../../src/host/index.ts";
 import { defineJob } from "../../src/jobs/index.ts";
 import { eq } from "../../src/store/expression.ts";
@@ -12,8 +12,8 @@ import type { TableOf } from "../../src/store/index.ts";
 import { defineTable } from "../../src/store/table.ts";
 import { delivered, framesOf, loaded, memoryStore, rejection, until } from "../support.ts";
 
-const List = defineState("list", { schema: obj({ items: arr(str()) }), version: 1, initial: () => ({ items: [] }) });
-const Drafts = defineState("drafts", {
+const List = defineDocument("list", { schema: obj({ items: arr(str()) }), version: 1, initial: () => ({ items: [] }) });
+const Drafts = defineDocument("drafts", {
 	schema: obj({ body: str() }),
 	version: 1,
 	initial: () => ({ body: "" }),
@@ -30,8 +30,8 @@ async function owner() {
 	const handles: { list?: SingletonHandle<{ items: string[] }>; drafts?: KeyedHandle<{ body: string }> } = {};
 	const { host, errors } = await loaded((h) =>
 		h.serve(Owner, (_, self) => {
-			handles.list = self.state(List);
-			handles.drafts = self.state(Drafts);
+			handles.list = self.document(List);
+			handles.drafts = self.document(Drafts);
 			return { list: handles.list, touch: async () => null };
 		}),
 	);
@@ -67,7 +67,7 @@ describe("singleton documents", () => {
 	it("throw not_ready when read in the factory", async () => {
 		const { host } = await loaded((h) =>
 			h.serve(Owner, (_, self) => {
-				const list = self.state(List);
+				const list = self.document(List);
 				void list.value;
 				return { list, touch: async () => null };
 			}),
@@ -200,7 +200,7 @@ describe("transactions their own object's end cancelled (ERNDL-1190)", () => {
 		const facet = () =>
 			defineFacet((h) => {
 				h.serve(Owner, (_, self) => {
-					const list = self.state(List);
+					const list = self.document(List);
 					const run = async (ctx: Context): Promise<void> => {
 						await self
 							.tx(async (tx) => {
@@ -391,7 +391,7 @@ describe("transactions their own object's end cancelled (ERNDL-1190)", () => {
 			const done = Promise.withResolvers<void>();
 			const { host, errors } = await loaded((h) =>
 				h.serve(Owner, (_, self) => {
-					const list = self.state(List);
+					const list = self.document(List);
 					self.onLive(async (ctx) => {
 						try {
 							await self.tx(() => {
@@ -482,7 +482,7 @@ describe("commits in telemetry (slice 9)", () => {
 		const { host } = await loaded(
 			(h) =>
 				h.serve(Owner, (_, self) => {
-					list = self.state(List);
+					list = self.document(List);
 					return { list, touch: async () => null };
 				}),
 			{ telemetry },

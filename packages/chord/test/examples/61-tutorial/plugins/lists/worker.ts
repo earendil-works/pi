@@ -11,8 +11,8 @@ import {
 	bool,
 	type Ctx,
 	constant,
+	defineDocument,
 	defineFacet,
-	defineState,
 	defineTable,
 	eq,
 	int,
@@ -41,7 +41,7 @@ const NEWEST = query(Items).orderBy((item) => item.id, "desc");
 const WINDOW = 50;
 
 /** The list's latest notice (in memory: a notice is news, gone with the worker). */
-const Notices = defineState("todo.notice", {
+const Notices = defineDocument("todo.notice", {
 	schema: obj({ notice: Notice }),
 	version: 1,
 	initial: () => ({ notice: null }),
@@ -65,7 +65,7 @@ export default defineFacet((host) => {
 		const items = self.table(Items);
 		// The newest todos, live: read before the store goes live, read again after every commit writing the table.
 		const newest = self.query(items, NEWEST, WINDOW);
-		const notices = self.state(Notices);
+		const notices = self.document(Notices);
 		return {
 			// Oldest first, as the list shows them.
 			items: self.derive([newest], ([rows]) => [...rows].reverse()),

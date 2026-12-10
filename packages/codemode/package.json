@@ -1,6 +1,6 @@
 {
 	"name": "@earendil-works/pi-codemode",
-	"version": "1.7.0",
+	"version": "1.9.0",
 	"description": "Sandboxed JavaScript execution where the only capability is calling injected tools",
 	"type": "module",
 	"main": "./dist/index.js",
@@ -15,6 +15,11 @@
 			"source": "./src/declarations.ts",
 			"types": "./dist/declarations.d.ts",
 			"import": "./dist/declarations.js"
+		},
+		"./discovery": {
+			"source": "./src/discovery.ts",
+			"types": "./dist/discovery.d.ts",
+			"import": "./dist/discovery.js"
 		},
 		"./source": {
 			"source": "./src/source.ts",

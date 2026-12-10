@@ -1,33 +1,55 @@
-// The probe on the server: `SessionAgent` served from the answers a test set (`ProbeAgents`), so the route to session
-// workers admits whom a test names, as the harness plugin's answer does in a Pi; `GET /_probe/principal`, which answers
-// who a request signed in as (401 for nobody: the route is not public); and two commands over the data directory's
-// socket for a launched `p4 server`, which no test can sign in to: `probe.start` starts the worker of a new session
-// (held by the server until it closes) and answers its session and pid, `probe.commit` commits one row.
+// The probe on the server: the answers a test sets (`ProbeAgents`), which the agents probe
+// (`test/plugins/agents-probe`) serves as `SessionAccess` in the sessions plugin's place; `GET /_probe/principal`,
+// which answers who a request signed in as (401 for nobody: the route is not public); and commands over the data
+// directory's socket for a launched `p4 server`, which no test can sign in to: `probe.start` makes a new session in Pi
+// as the server and starts its worker (held by the server until it closes), answering its session and pid (a real
+// session: the sessions plugin stops the worker of a session that is no workspace), `probe.image` has the last started
+// worker fit an image (`Probe.collectsAfterImage`), `probe.script` has it run a code-mode script (`Probe.script`),
+// `probe.late-loads` checks pi-ai's late loads here and on that worker (`late-loads.ts`), `probe.commit` commits one
+// row.
 
 import {
 	and,
 	arr,
 	BACKGROUND_CONTEXT,
+	CallerKey,
 	contribute,
 	defineFacet,
-	defineTable,
 	eq,
-	forbidden,
 	json,
+	type PluginName,
 	query,
 	type Reference,
+	SessionId,
+	SessionWorkspace,
+	type Source,
+	sessionOf,
 	str,
 	until,
 } from "@earendil-works/p4/v1";
-import { Http, ServerCommands, ServerRuntime, SessionAgent } from "@earendil-works/p4/v1/server";
+import {
+	createModels,
+	Http,
+	loadProvider,
+	makeWorkspace,
+	ServerCommands,
+	ServerRuntime,
+	Things,
+} from "@earendil-works/p4/v1/server";
 import { Probe, ProbeAgents } from "./contract.ts";
+import { bedrockPayload, oauthAsks } from "./late-loads.ts";
+import { probePlugin } from "./plugin.ts";
 
 /** One row per caller let in on a session's agent thing, with its ticks. */
-const Answers = defineTable("probe.answers", {
+const Answers = probePlugin.table("answers", {
 	version: 1,
-	columns: { session: str(), caller: str(), ticks: json(arr(str()), { version: 1 }) },
-	key: ["session", "caller"],
+	columns: { session: SessionId, callerKey: CallerKey, ticks: json(arr(str()), { version: 1 }) },
+	key: ["session", "callerKey"],
 });
+
+/** Who makes the probe's sessions: the probe, as plugin server code. */
+// Its own plugin name: the name the test server loads it by.
+const PROBE_SOURCE: Source = { kind: "plugin", plugin: "p4-test-probe" as PluginName };
 
 export default defineFacet((host) => {
 	host.serve(ProbeAgents, (_params, self) => {
@@ -38,35 +60,27 @@ export default defineFacet((host) => {
 				{ map: ({ ticks }) => ({ ticks }), reads: ["ticks"] },
 				{
 					// The key.
-					one: ({ session, caller }: { session: string; caller: string }) =>
-						query(Answers).where((a) => and(eq(a.session, session), eq(a.caller, caller))),
+					one: ({ session, callerKey }: { session: SessionId; callerKey: CallerKey }) =>
+						query(Answers).where((a) => and(eq(a.session, session), eq(a.callerKey, callerKey))),
 				},
 			),
-			letIn: ({ session, caller, ticks }, ctx) =>
+			letIn: ({ session, callerKey, ticks }, ctx) =>
 				self.tx(async (tx) => {
-					tx.put(answers, { session, caller, ticks });
+					tx.put(answers, { session, callerKey, ticks });
 					return null;
 				}, ctx),
-			shut: ({ session, caller }, ctx) =>
+			shut: ({ session, callerKey }, ctx) =>
 				self.tx(async (tx) => {
-					tx.delete(answers, { session, caller });
+					tx.delete(answers, { session, callerKey });
 					return null;
 				}, ctx),
 		};
 	});
-	host.serve(SessionAgent, ({ session, caller }, principal, self) => {
-		// Asked by the route's admission (the server), as the harness plugin's answer is.
-		if (principal.kind !== "server") throw forbidden("probe: the server asks");
-		const rows = self.liveQuery(self.get(ProbeAgents, {}).answers.one, { session, caller }, { first: 1 });
-		return {
-			answer: self.derive([rows], ([{ rows: found }]) =>
-				found[0] === undefined ? null : { agent: `agent-of-${session}`, ticks: found[0].ticks },
-			),
-		};
-	});
-	contribute(host, "probe.start", (self) => {
+	/** The workers `probe.start` started, each held until its object ends (the server's close, a reload of the probe). */
+	const held: Reference<typeof Probe>[] = [];
+	contribute(host, probePlugin.id("start"), (self) => {
 		const runtime = self.registry(ServerRuntime);
-		const held: Reference<typeof Probe>[] = [];
+		const things = self.get(Things, {});
 		// The server's holds end with this object (the server's close, a reload of the probe).
 		self.open(
 			async () => held,
@@ -77,8 +91,14 @@ export default defineFacet((host) => {
 		self.contribute(ServerCommands, {
 			name: "probe.start",
 			run: async (ctx) => {
-				const session = `probe-${held.length + 1}`;
+				const made = await makeWorkspace(
+					things,
+					SessionWorkspace,
+					{ workspace: await things.pi({}, ctx), name: `probe-${held.length + 1}`, input: {}, by: PROBE_SOURCE },
+					ctx,
+				);
 				// Held past the command's answer, until this object ends.
+				const session = sessionOf(made.workspace);
 				const probe = runtime.value.host.hold(Probe, { session }, BACKGROUND_CONTEXT);
 				held.push(probe);
 				await until(probe.state, (state) => state.kind === "live", ctx);
@@ -86,14 +106,43 @@ export default defineFacet((host) => {
 			},
 		});
 	});
-	contribute(host, "probe.commit", (self) => {
+	contribute(host, probePlugin.id("image"), (self) => {
+		self.contribute(ServerCommands, {
+			name: "probe.image",
+			// The last started worker fits an image and says whether it collected after it (`Probe.collectsAfterImage`).
+			run: (ctx) => held.at(-1)!.collectsAfterImage({}, ctx),
+		});
+	});
+	contribute(host, probePlugin.id("script"), (self) => {
+		self.contribute(ServerCommands, {
+			name: "probe.script",
+			// The last started worker runs a code-mode script (`Probe.script`).
+			run: (ctx) => held.at(-1)!.script({ code: "return [1, 2, 3].map((n) => n * 2).join(',');" }, ctx),
+		});
+	});
+	contribute(host, probePlugin.id("commit"), (self) => {
 		const agents = self.get(ProbeAgents, {});
 		self.contribute(ServerCommands, {
 			name: "probe.commit",
-			run: async (ctx) => agents.letIn({ session: "committed", caller: "server", ticks: [] }, ctx),
+			// The command's own session and caller key: text the test reads back.
+			run: async (ctx) =>
+				agents.letIn({ session: "committed" as SessionId, callerKey: "server" as CallerKey, ticks: [] }, ctx),
 		});
 	});
-	contribute(host, "probe.routes", (self) => {
+	contribute(host, probePlugin.id("late-loads"), (self) => {
+		self.contribute(ServerCommands, {
+			name: "probe.late-loads",
+			// pi-ai's late loads here on the server and on the last started worker (`late-loads.ts`).
+			run: async (ctx) => ({
+				server: {
+					oauth: await oauthAsks(await loadProvider("anthropic")),
+					bedrock: await bedrockPayload(await loadProvider("amazon-bedrock"), createModels()),
+				},
+				worker: await held.at(-1)!.lateLoads({}, ctx),
+			}),
+		});
+	});
+	contribute(host, probePlugin.id("routes"), (self) => {
 		self.contribute(Http, {
 			routes: {
 				"GET /_probe/principal": {

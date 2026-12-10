@@ -37,7 +37,7 @@ import type {
 import { nextCursor, type ScanStart, scanStart } from "../scan.ts";
 import { CommitState, claimOf, type DocumentAction, PendingWrites, prepareDocumentActions } from "./commit.ts";
 import { applySqliteMigrationsForSchema } from "./migrations.ts";
-import { addressParts, encodeIndexedString, isCurrentOnly, parseJson, scopeColumns } from "./rows.ts";
+import { addressParts, isCurrentOnly, parseJson, scopeColumns } from "./rows.ts";
 import { createSqliteSchema, type SqliteSchema } from "./schema.ts";
 
 type StoredTask = TaskRecord<JsonValue, JsonValue, JsonValue>;
@@ -485,7 +485,7 @@ export class SqliteStorage implements Storage {
 		}
 		if (query.kind !== undefined) {
 			clauses.push("kind = ?");
-			params.push(encodeIndexedString(query.kind));
+			params.push(query.kind);
 		}
 		if (query.status !== undefined) {
 			clauses.push("status = ?");
@@ -557,7 +557,7 @@ export class SqliteStorage implements Storage {
 		const row = await this.db.get<JsonRow>(
 			`SELECT record FROM ${this.schema.tables.submissions} WHERE conversation_id = ? AND request_id = ?`,
 			conversationId,
-			encodeIndexedString(requestId),
+			requestId,
 		);
 		return row === undefined ? undefined : parseJson<SubmissionRecord>(row.record);
 	}
@@ -602,7 +602,7 @@ export class SqliteStorage implements Storage {
 		const params: SqliteValue[] = [scope.scopeKind, scope.ownerId, cursorId(cursor) ?? -1];
 		if (query.kind !== undefined) {
 			clauses.push("kind = ?");
-			params.push(encodeIndexedString(query.kind));
+			params.push(query.kind);
 		}
 		if (query.at === "current") {
 			clauses.push("retired_at IS NULL");

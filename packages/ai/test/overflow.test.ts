@@ -44,6 +44,14 @@ describe("isContextOverflow", () => {
 		expect(isContextOverflow(createErrorMessage(errorMessage))).toBe(true);
 	});
 
+	// OpenCode Go reports its request body cap as HTTP 400. The "Upstream request failed" prefix also
+	// matches a transient retry pattern, so overflow must win to compact instead of resending (#12625).
+	it("detects OpenCode Go request body size overflow sent as HTTP 400", () => {
+		const errorMessage =
+			'400: {"param":null,"type":"invalid_request_error","code":"invalid_request_error","message":"Upstream request failed: [invalid_request_error] decoded body exceeds 50331648 bytes (request_id: gw-ede9672ddf8c-33635dd)"}';
+		expect(isContextOverflow(createErrorMessage(errorMessage, "opencode-go"), 1_000_000)).toBe(true);
+	});
+
 	// Regression for #12343: request_too_large must be a complete error code, not part of another identifier.
 	it.each([
 		"request_too_large",

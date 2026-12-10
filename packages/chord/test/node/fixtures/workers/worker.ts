@@ -10,7 +10,7 @@ import { appendFileSync, writeFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { BACKGROUND_CONTEXT } from "../../../../src/context/index.ts";
 import { int, local, map, method } from "../../../../src/contracts/index.ts";
-import { defineState } from "../../../../src/documents/index.ts";
+import { defineDocument } from "../../../../src/documents/index.ts";
 import { createHost, defineFacet } from "../../../../src/host/index.ts";
 import * as chord from "../../../../src/index.ts";
 import { PluginError } from "../../../../src/node/plugins/runtime.ts";
@@ -27,7 +27,7 @@ process.send = ((...args: unknown[]) => {
 
 const Busy = local("test.busy", { version: 1, params: {}, members: { counts: map(int()), set: method(int()) } });
 const Echo = local("test.echo", { version: 1, params: {}, members: { echo: method(int(), int()) } });
-const Counts = defineState("counts", { schema: map(int()), version: 1, initial: () => ({ tasks: 0 }) });
+const Counts = defineDocument("counts", { schema: map(int()), version: 1, initial: () => ({ tasks: 0 }) });
 
 /** The worker's host, set once made: a timer reaches its objects through it. */
 let host: ReturnType<typeof createHost>;
@@ -45,7 +45,7 @@ function serverReports(): ReturnType<typeof holdReports> {
 
 const core = defineFacet((facet) => {
 	facet.serve(Busy, (_, self) => {
-		const counts = self.state(Counts);
+		const counts = self.document(Counts);
 		return {
 			counts: self.derive([counts], ([value]) => value),
 			set: async (n, ctx) => {

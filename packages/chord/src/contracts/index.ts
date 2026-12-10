@@ -1,13 +1,39 @@
 // Contracts for apps: declaring, evolving and implementing Chord object types.
 
 export type { AcceptsTable } from "./accepts.ts";
+export {
+	ByEq,
+	ByPrefix,
+	byEq,
+	byPrefix,
+	type CacheValue,
+	type IndexForm,
+	type IndexOptions,
+	type IndexValues,
+	type IndexWhere,
+	type OrderedForm,
+	type PrefixOptions,
+} from "./cache-forms.ts";
+export {
+	type CachedFact,
+	CachedFacts,
+	type CachedFactsOf,
+	CachedMember,
+	type CachedRowsOf,
+	cached,
+	cachedFacts,
+	type FactDeclaration,
+	type FactsShape,
+} from "./cached.ts";
 export type {
 	AdmittedOf,
 	AllowedOf,
 	Contract,
+	CurrentTicks,
 	EventMember,
 	EventSource,
 	EventSubscription,
+	FollowedName,
 	GrantedName,
 	HostKeyed,
 	Implementation,
@@ -23,6 +49,7 @@ export type {
 export { memberNames } from "./contract.ts";
 export { local, remote, type TickDeclaration, type TicksOf } from "./declare.ts";
 export { evolve } from "./evolve.ts";
+export { schemaFingerprint } from "./fingerprint.ts";
 export { type Address, type HostKind, hostKind, type KindShape, type ParamsOfKind } from "./host-kind.ts";
 export type { TickImages } from "./images.ts";
 export { OrderedMember, type OrderedOptions, ordered } from "./ordered.ts";
@@ -30,6 +57,7 @@ export {
 	arr,
 	type BooleanSchema,
 	type Bounds,
+	type Brand,
 	bool,
 	bytes,
 	type Defaulted,

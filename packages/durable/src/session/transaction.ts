@@ -23,6 +23,7 @@ import {
 } from "../documents.ts";
 import { ReadAfterWrite } from "../errors.ts";
 import type { SettledSubmissionRecord } from "../harness/types.ts";
+import { checkIdentity } from "../ids.ts";
 import { deliverSignal, isSettled, type SignalResult, type SignalToken, SubmissionSettled } from "../signals.ts";
 import type {
 	ConversationDocFamilyToken,
@@ -530,6 +531,7 @@ export class Transaction implements Tx {
 	/** Create a raw submission record with a fresh ID; no admission rules apply. */
 	createSubmission(create: SubmissionCreate): Promise<SubmissionRecord> {
 		return this.#write(async () => {
+			if (create.requestId !== undefined) checkIdentity("Request ID", create.requestId);
 			await this.#requireConversation(create.conversationId);
 			this.#assertOpen();
 			const id = await this.#host.storage.mintId<SubmissionId>();

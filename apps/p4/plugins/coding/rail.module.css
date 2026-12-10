@@ -1,0 +1,243 @@
+/* The coding rail's default views (rail-view.tsx, rail-row-view.tsx, rail-sections.tsx, rail-menu.tsx,
+ * rail-dialogs.tsx, name-and-confirm.tsx): the top row ("+ New session", ⋯), the sections, a row's one line (icon and
+ * name and the app it opens in, the fold after it, the line at the end, "+", ⋯), highlighted whole while selected, the
+ * menus and dialogs. Elanor's tokens only. */
+
+.rail {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+/* Rows stand one under the other, no gap between them: a row is 32 px on a desktop, 40 px on a phone. */
+.rail ul {
+	gap: 0;
+}
+
+.top {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.section {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.sectionTitle {
+	color: var(--semantic-color-text-secondary);
+}
+
+.line {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+	padding-inline-end: var(--semantic-dimension-space-padding-x-small);
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.line:hover {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+/* The whole line opens its row, not only its name: the link's click area stretches over the line (`.line` is its
+ * box), under the line's own controls (the fold, "+", ⋯, a line's end), which stay above it. */
+.line .link::after,
+.line .fromAbove::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+}
+
+/* The link's own parts too: a hit on its icon, name or mark finds that part, as before. */
+.line :is(button, input, [role="button"]),
+.line a:not(.link, .fromAbove),
+.line :is(.link, .fromAbove) > * {
+	position: relative;
+	z-index: 1;
+}
+
+/* The whole line is the selected row's, not only its name. */
+.line:has([data-active]) {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+.fill {
+	flex: 1;
+}
+
+.newSession {
+	flex: 1;
+}
+
+/* A rail row that is no place or thing ("+ New", Archive): the side navigation link's box (its padding, gap and icon
+ * size), so its icon and name stand in the same columns as every row's. */
+.plainRow {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: var(--semantic-dimension-space-control-gap-large);
+	min-inline-size: 0;
+	padding-block: var(--semantic-dimension-space-control-padding-block-small);
+	padding-inline: var(--semantic-dimension-space-control-padding-inline-small);
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-ghost-neutral);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-primary);
+	text-align: start;
+	cursor: pointer;
+}
+
+.plainRow:hover {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.plainRow:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: 0;
+}
+
+.plainRow[data-narrow] {
+	min-block-size: var(--semantic-dimension-size-large);
+}
+
+.plainRow > svg {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+	color: var(--semantic-color-icon-secondary);
+}
+
+/* A block (in a row's link, its label's), so a name longer than its room ends in an ellipsis. */
+.name {
+	display: block;
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* An archived place or session: greyed, its name and where it is ("Fix · in Mono"); each ends in an ellipsis when
+ * longer than its room, the place giving way first. */
+.archived {
+	display: flex;
+	flex: 1;
+	align-items: baseline;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+	padding-inline: var(--semantic-dimension-space-padding-medium);
+	color: var(--semantic-color-text-secondary);
+}
+
+.archivedName,
+.archivedPlace {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.archivedName {
+	flex: 0 1 auto;
+}
+
+/* The place takes the room the name leaves: none of its own to give up first. */
+.archivedPlace {
+	flex: 1 1 0;
+}
+
+.archivedPlace::before {
+	content: "· ";
+}
+
+/* A thing from above: greyed. */
+.fromAbove {
+	min-inline-size: 0;
+	color: var(--semantic-color-text-secondary);
+}
+
+/* The name's link as wide as its name: the fold follows it, the line's end takes the rest. Its box is the line's
+ * (`position: static`, the click area below), not its own. */
+.line .link,
+.line .fromAbove {
+	flex: 0 1 auto;
+	inline-size: auto;
+	background: transparent;
+	position: static;
+}
+
+.from {
+	flex: none;
+	color: var(--semantic-color-text-secondary);
+	font-size: var(--semantic-typography-ui-secondary-font-size);
+}
+
+.mark {
+	display: inline-flex;
+	flex: none;
+	color: var(--semantic-color-text-secondary);
+}
+
+/* The other app a row opens in: its icon, small and muted, in the link after the name. */
+.opensIn {
+	display: inline-flex;
+	inline-size: var(--semantic-dimension-size-icon-small);
+	block-size: var(--semantic-dimension-size-icon-small);
+	color: var(--semantic-color-icon-secondary);
+}
+
+.opensIn > svg {
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+.inert {
+	display: flex;
+	align-items: center;
+	min-block-size: var(--semantic-dimension-size-large);
+	padding-inline: var(--semantic-dimension-space-padding-medium);
+	color: var(--semantic-color-text-secondary);
+}
+
+.nested {
+	padding-inline-start: var(--semantic-dimension-space-padding-medium);
+}
+
+.more {
+	flex: none;
+}
+
+.foldButton {
+	justify-content: flex-start;
+	color: var(--semantic-color-text-secondary);
+}
+
+.quiet {
+	padding-inline: var(--semantic-dimension-space-padding-medium);
+	color: var(--semantic-color-text-secondary);
+}
+
+.dialog {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+/* A row's control on a phone: 40 px, the row's height (the row's whole width is its own touch target). */
+.touch {
+	min-block-size: var(--semantic-dimension-size-large);
+	min-inline-size: var(--semantic-dimension-size-large);
+}
+
+/* A row menu's destructive item (Remove): the danger colour, its icon too. */
+.danger,
+.danger svg {
+	color: var(--semantic-color-text-negative);
+}

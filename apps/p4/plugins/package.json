@@ -1,0 +1,10 @@
+{
+	"private": true,
+	"type": "module",
+	"description": "p4's built-in plugins: one repository, each folder a plugin",
+	"chord": {
+		"plugins": [
+			"*"
+		]
+	}
+}

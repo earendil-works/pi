@@ -32,6 +32,13 @@ const NON_RETRYABLE_PROVIDER_LIMIT_ERROR_PATTERN = buildProviderErrorPattern([
 	// Zhipu/Z.ai (open.bigmodel.cn) error code 1308: the plan's usage limit is
 	// reached, sent as HTTP 429. It resets after hours, not seconds (#11537).
 	'"code"\\s*:\\s*"?1308(?![0-9])',
+
+	// Google AI Ultra plan: the monthly allowance shared by all plan models, and a model the plan does not
+	// include (a 429 with a limit of zero). The first is Google's own allowance text; the others are hints
+	// api/google-interactions-errors.ts adds to Google's text, which may read "429 ... rate limit exceeded".
+	"reached (?:your monthly|today's) .*?(?:allowance|limit)",
+	"Monthly Google AI Ultra allowance reached",
+	"is not available on the Google AI Ultra plan",
 ]);
 
 const RETRYABLE_PROVIDER_ERROR_PATTERN = buildProviderErrorPattern([
@@ -46,6 +53,8 @@ const RETRYABLE_PROVIDER_ERROR_PATTERN = buildProviderErrorPattern([
 	"admission ceiling",
 	"rate.?limit",
 	"too many requests",
+	// formatBedrockError uses this prefix for ThrottlingException.
+	"^throttling error:",
 	// OpenAI 429 `slow_down` (Codex) and Alibaba Qwen throttle wording (#12240, #2952).
 	"rate increased too quickly",
 	// Status codes must not be part of a longer word or number, e.g. a request id or byte count (#11057).
@@ -78,6 +87,8 @@ const RETRYABLE_PROVIDER_ERROR_PATTERN = buildProviderErrorPattern([
 	"upstream_stream_read_error",
 	"stream was interrupted",
 	"http/?2 stream failed",
+	// e.g. "upstream_error: upstream SSE stream failed" (#12605).
+	"upstream.?sse.?stream.?failed",
 
 	// Network, proxy, and fetch transport failures. This includes OpenAI Codex
 	// raw-fetch failures such as "upstream connect", "connection refused", and
@@ -129,6 +140,9 @@ const RETRYABLE_PROVIDER_ERROR_PATTERN = buildProviderErrorPattern([
 	// Mistral's `finish_reason: "error"` for a transient server failure; see `mapChatStopReason`
 	// in mistral-conversations.ts (#10487).
 	"provider stopped with: error",
+	// Gemini's transient `MALFORMED_RESPONSE` stop on native google-generative-ai and google-vertex
+	// adapters (#12622).
+	"provider stopped with: malformed_response",
 	// OpenRouter: "Provider returned an empty response", and its wrapper for a provider that
 	// gave up, e.g. "Upstream error from Relace: The model stopped before completing the response."
 	"returned an empty response",

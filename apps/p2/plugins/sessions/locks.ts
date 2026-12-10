@@ -2,7 +2,7 @@
 // through and each session's worker follows its own lock with.
 import { obj } from "@earendil-works/pi-schema";
 import {
-	defineState,
+	defineDocument,
 	deriveTyped,
 	type FacetHost,
 	forbidden,
@@ -15,7 +15,7 @@ import {
 } from "@p2/app/v1";
 import { SessionLock, SessionLocks } from "./contract.ts";
 
-const Locks = defineState("p2.session-locks", {
+const Locks = defineDocument("p2.session-locks", {
 	schema: obj({ locks: record(SessionLockSchema) }),
 	version: 1,
 	initial: () => ({ locks: {} }),
@@ -25,7 +25,7 @@ const Locks = defineState("p2.session-locks", {
 
 export function serveLocks(host: FacetHost): void {
 	host.serve(SessionLocks, (_params, self) => {
-		const state = self.state(Locks);
+		const state = self.document(Locks);
 		return {
 			locks: deriveTyped(self, [state], ([value]) => value.locks),
 			set: async ({ session, lock }, ctx) => {

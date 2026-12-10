@@ -1,6 +1,6 @@
 import type { Op } from "@earendil-works/chord/delta";
 import { copyJson, type JsonValue } from "@earendil-works/chord/json";
-import { idFromNumber } from "./ids.ts";
+import { checkIdentity, idFromNumber } from "./ids.ts";
 import type {
 	CheckpointInfo,
 	CommonDocDefinition,
@@ -93,6 +93,7 @@ export type AnyDocDefinition = DocumentSemantics & {
 export type AnyDocToken = { readonly definition: AnyDocDefinition };
 
 function validateDefinition(definition: AnyDocDefinition): void {
+	checkIdentity("Document kind", definition.kind);
 	if (!Number.isSafeInteger(definition.version) || definition.version < 1) {
 		throw new TypeError(`Document ${definition.kind} version must be a positive integer`);
 	}
@@ -120,7 +121,10 @@ export function resolveAddress(definition: AnyDocDefinition, args: readonly unkn
 			scope = { kind: "task", taskId: ownerId<TaskId>(args[index++], definition) };
 			break;
 	}
-	const key = definition.family === true ? (args[index++] as string) : undefined;
+	// A key comes from data (a name, a slice of text): its lone surrogates become U+FFFD as in Chord's store, so the
+	// stored key, the record's and every lookup's are one string.
+	const key = definition.family === true ? (args[index++] as string).toWellFormed() : undefined;
+	if (key !== undefined) checkIdentity("Document key", key);
 	const address: DocumentAddress =
 		key === undefined ? { kind: definition.kind, scope } : { kind: definition.kind, scope, key };
 	return { address, id: addressId(address), nextArgument: index };

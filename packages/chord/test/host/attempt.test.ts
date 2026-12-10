@@ -8,6 +8,8 @@ import {
 	int,
 	local,
 	method,
+	type NamedQuery,
+	type OrderedRows,
 	obj,
 	opt,
 	queries,
@@ -17,15 +19,17 @@ import {
 	whileFollowed,
 } from "../../src/contracts/index.ts";
 import { broken, ChordError, isChordError } from "../../src/data/index.ts";
-import { defineState, type SingletonHandle } from "../../src/documents/index.ts";
+import { defineDocument, type SingletonHandle } from "../../src/documents/index.ts";
 import {
 	allow,
 	createHost,
 	defineFacet,
 	type HostError,
+	type ListHandle,
 	type Reference,
 	type Self,
 	type StoreSelf,
+	type WholeList,
 } from "../../src/host/index.ts";
 import { OwnQuery } from "../../src/host/named-query.ts";
 import { ChordObject } from "../../src/host/object.ts";
@@ -69,12 +73,12 @@ import {
 
 const objects = instancesOf(ChordObject, "attempt");
 
-const List = defineState("list", { schema: obj({ items: arr(str()) }), version: 1, initial: () => ({ items: [] }) });
+const List = defineDocument("list", { schema: obj({ items: arr(str()) }), version: 1, initial: () => ({ items: [] }) });
 const Page = local("app.page", { version: 1, params: { id: int() }, members: { label: str(), slow: method() } });
 
 describe("failure kinds", () => {
 	const Broken = local("app.broken", { version: 1, params: { id: int() }, members: { label: str() } });
-	const Bad = defineState("bad", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: "x" }) as never });
+	const Bad = defineDocument("bad", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: "x" }) as never });
 
 	it.each<[string, (self: Self) => unknown, string]>([
 		[
@@ -102,7 +106,7 @@ describe("failure kinds", () => {
 		],
 		[
 			"an initial() that fails its schema",
-			(self) => ({ label: self.derive([self.state(Bad)], () => "") }),
+			(self) => ({ label: self.derive([self.document(Bad)], () => "") }),
 			"app.broken(1): bad: initial() does not match the schema",
 		],
 		[
@@ -228,7 +232,7 @@ describe("failure kinds", () => {
 	});
 
 	it("a keyed document's initial() failing its schema fails that transaction, not the object", async () => {
-		const Keys = defineState("keys", {
+		const Keys = defineDocument("keys", {
 			schema: obj({ n: int() }),
 			version: 1,
 			initial: () => ({ n: "x" }) as never,
@@ -236,7 +240,7 @@ describe("failure kinds", () => {
 		});
 		const { host, errors } = await loaded((h) =>
 			h.serve(Page, (_, self) => {
-				const keys = self.state(Keys);
+				const keys = self.document(Keys);
 				return {
 					label: constant("live"),
 					slow: async (ctx) => {
@@ -277,7 +281,7 @@ describe("ending", () => {
 		const finished = Promise.withResolvers<{ aborted?: boolean; error?: unknown }>();
 		const { host } = await loaded((h) =>
 			h.serve(Page, (_, self) => {
-				const list = self.state(List);
+				const list = self.document(List);
 				return {
 					label: constant(""),
 					slow: async (ctx) => {
@@ -381,7 +385,7 @@ describe("ending", () => {
 		const seen = Promise.withResolvers<unknown[]>();
 		const { host } = await loaded((h) =>
 			h.serve(Page, (_, self) => {
-				const handle = self.state(List);
+				const handle = self.document(List);
 				list = handle;
 				self.open(
 					async () => null,
@@ -463,7 +467,7 @@ describe("declarations", () => {
 			}),
 		);
 		await host.get(Page, { id: 1 }, context);
-		expect(() => later!.state(List)).toThrow("app.page(1): self.state is valid only in the factory");
+		expect(() => later!.document(List)).toThrow("app.page(1): self.document is valid only in the factory");
 		expect(() => later!.derive([], () => 1)).toThrow("self.derive is valid only in the factory");
 		expect(() => later!.get(Page, { id: 2 })).toThrow("self.get is valid only in the factory");
 		expect(() =>
@@ -504,15 +508,34 @@ describe("declarations", () => {
 		await host.close(context);
 	});
 
+	it("type a whole list's handle without more, a paged one's with it (ERNDL-1411)", () => {
+		type Row = { readonly id: string };
+		const whole = (self: Self, rows: OrderedRows<Row>, named: NamedQuery<Row, { group: string }>) =>
+			[self.list("rows", rows), self.list("named", [[named, { group: "a" }]])] as const;
+		const paged = (self: Self, rows: OrderedRows<Row>) => self.list("rows", rows, { first: 3 });
+		expectTypeOf<ReturnType<typeof whole>>().toEqualTypeOf<readonly [WholeList<Row>, WholeList<Row>]>();
+		expectTypeOf<ReturnType<typeof paged>>().toEqualTypeOf<ListHandle<Row>>();
+		expectTypeOf<WholeList<Row>>().not.toHaveProperty("more");
+	});
+
+	// Round 1 (Astra): TypeScript reflects the last overload; the whole forms listed last made `Parameters` and
+	// `ReturnType` of `Self["list"]` give the whole form and broke helpers typed by them.
+	it("keep the paged forms last: helpers typed by Self['list'] see the options and more", () => {
+		expectTypeOf<Parameters<Self["list"]>[2]>().toEqualTypeOf<{ readonly first: number }>();
+		expectTypeOf<ReturnType<Self["list"]>>().toEqualTypeOf<ListHandle<unknown>>();
+	});
+
 	it("refuse a document definition declared twice", async () => {
 		const Twice = local("app.twice", { version: 1, params: { n: int() }, members: {} });
 		const { host } = await loaded((h) =>
 			h.serve(Twice, (_, self) => {
-				[self.state(List), self.state(List)];
+				[self.document(List), self.document(List)];
 				return {};
 			}),
 		);
-		await expect(host.get(Twice, { n: 2 }, context)).rejects.toThrow('app.twice(2): state "list" is declared twice');
+		await expect(host.get(Twice, { n: 2 }, context)).rejects.toThrow(
+			'app.twice(2): document "list" is declared twice',
+		);
 	});
 });
 

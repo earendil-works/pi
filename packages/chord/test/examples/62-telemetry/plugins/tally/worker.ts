@@ -2,9 +2,9 @@
 // counter clients call. `add` checks its argument in a child span of its own (`ctx.trace`) and commits through the
 // store: its trace shows both.
 
-import { Counter, defineFacet, defineState, int, local, method, obj } from "@tally/app/v1";
+import { Counter, defineDocument, defineFacet, int, local, method, obj } from "@tally/app/v1";
 
-const Total = defineState("tally.total", {
+const Total = defineDocument("tally.total", {
 	schema: obj({ total: int() }),
 	version: 1,
 	initial: () => ({ total: 0 }),
@@ -17,7 +17,7 @@ const Store = local("tally.store", { version: 1, params: {}, members: { total: i
 
 export default defineFacet((host) => {
 	host.serve(Store, (_params, self) => {
-		const total = self.state(Total);
+		const total = self.document(Total);
 		return {
 			total: self.derive([total], ([value]) => value.total),
 			add: async (n, ctx) => {

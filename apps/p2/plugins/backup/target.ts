@@ -25,7 +25,7 @@ export async function openTarget(
 ): Promise<OpenBackupTarget> {
 	if (target.kind === "folder")
 		return {
-			remote: openFolderRemote(target.path, dataDir),
+			remote: await openFolderRemote(target.path, dataDir, context),
 			device: await deviceId(dataDir),
 			server: SERVER_STORE,
 		};
@@ -75,9 +75,15 @@ async function offeredWithin(
 /** The target as the log names it. */
 export const describe = (target: BackupTarget): string => (target.kind === "folder" ? target.path : target.name);
 
-/** A folder's remote, its paths resolved from `dataDir`. */
-export function openFolderRemote(path: string, dataDir: string): SessionSyncStore {
-	return new FileSystemSyncRemote(new NodeExecutionEnv({ cwd: dataDir }), path);
+/**
+ * A folder's remote, its paths resolved from `dataDir`. The folder is made here if missing: `P2_BACKUP_DIR` names a
+ * folder to back up into, made on first use, and Chord's remote never makes its root.
+ */
+export async function openFolderRemote(path: string, dataDir: string, context: Context): Promise<SessionSyncStore> {
+	const env = new NodeExecutionEnv({ cwd: dataDir });
+	const made = await env.createDir(path, { recursive: true }, context);
+	if (!made.ok) throw made.error;
+	return new FileSystemSyncRemote(env, path);
 }
 
 /** This instance's device ID: `device.json` in the data directory, as logins keep it (made on first use). */

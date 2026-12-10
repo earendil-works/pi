@@ -1,0 +1,10 @@
+{
+	"private": true,
+	"description": "p2's built-in plugins: one repository; quiet-tools has a terminal facet only, which p2 bundles itself",
+	"chord": {
+		"plugins": [
+			"*",
+			"!quiet-tools"
+		]
+	}
+}

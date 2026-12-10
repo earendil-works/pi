@@ -64,7 +64,7 @@ export type StoredChange =
 
 /**
  * The documents of one persisted name on one object: `(<object type>, namespace, name, key)`, the namespace `chord` for
- * `self.state`, `chord.jobs` and `chord.job-states` for persisted job runs (slice 6b D5).
+ * `self.document`, `chord.jobs` and `chord.job-states` for persisted job runs (slice 6b D5).
  */
 export class Persistence {
 	readonly store: ChordStore;

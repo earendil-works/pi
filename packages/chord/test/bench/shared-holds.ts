@@ -13,7 +13,7 @@ import { performance } from "node:perf_hooks";
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { hostKind, int, method, obj, remote, str } from "../../src/contracts/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { createHost, defineFacet, type Host, type Reference } from "../../src/host/index.ts";
 import { type Link, memoryLinkPair } from "../../src/link/index.ts";
 
@@ -37,11 +37,11 @@ const Counter = remote("bench.shared-counter", {
 
 type Live = Reference<typeof Counter>;
 
-const Count = defineState("count", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
+const Count = defineDocument("count", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
 
 const facet = defineFacet<P>((host) =>
 	host.serve(Counter, (_, _principal, self) => {
-		const count = self.state(Count);
+		const count = self.document(Count);
 		return {
 			count: self.derive([count], ([doc]) => doc.n),
 			bump: async (ctx) => {

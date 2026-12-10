@@ -1,0 +1,301 @@
+/*
+ * The Terminals pane (terminals-pane.tsx), as an editor's terminal panel: the shown terminal filling it with its status
+ * line under it, and on a desktop the narrow list of terminals on its right edge behind a hairline splitter (a phone:
+ * the switcher at its top), or the empty state. The pane fills its
+ * view's box and never scrolls itself: the terminal scrolls its own rows, the list its own. Elanor's tokens only; a
+ * phone's touch targets are full size (`data-narrow`).
+ */
+
+.pane {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	min-inline-size: 0;
+	/* Its own size is the box's it is given, never its content's: the terminal is sized to it. */
+	contain: size;
+}
+
+.pane[data-narrow] {
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+/* The terminal and, on a desktop, the list beside it, over the status line. */
+.work {
+	display: flex;
+	flex: 1;
+	min-block-size: 0;
+	min-inline-size: 0;
+}
+
+/* The terminal, taking all the room the list leaves. */
+.main {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	min-block-size: 0;
+	min-inline-size: 0;
+}
+
+.body {
+	position: relative;
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-block-size: 0;
+}
+
+/* The list's border: a hairline, the strip taking the pointer wider than the line (as the pane splits' dividers). */
+.splitter {
+	position: relative;
+	flex: none;
+	inline-size: var(--semantic-dimension-border-width-default);
+	margin-inline-start: var(--semantic-dimension-space-gap-x-small);
+	background: var(--semantic-color-border-secondary);
+	cursor: col-resize;
+	outline: none;
+	touch-action: none;
+	z-index: 1;
+}
+
+.splitter::before {
+	position: absolute;
+	inset-block: 0;
+	inset-inline: calc(-1 * var(--semantic-dimension-space-padding-x-small));
+	content: "";
+}
+
+.splitter:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+}
+
+/* The desktop's list: narrow by default, the width the person dragged it to within two rows' minimum and half the pane. */
+.list {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	inline-size: var(--list-width, var(--semantic-dimension-size-min-width-dropdown));
+	min-inline-size: calc(2 * var(--semantic-dimension-size-x-large));
+	max-inline-size: 50%;
+	min-block-size: 0;
+	padding-inline-start: var(--semantic-dimension-space-padding-xx-small);
+}
+
+/* New: a small icon row at the list's top, at its end. */
+.listHead {
+	display: flex;
+	flex: none;
+	justify-content: flex-end;
+}
+
+.rows {
+	gap: 0;
+	min-block-size: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+/* A row: compact, in the rail's small size, its name giving way to its marker and its ×, which shows on hover, on the selected row and with
+   the focus. An ended terminal's row is muted. */
+.row {
+	min-inline-size: 0;
+	padding-block: 0;
+	font-size: var(--semantic-typography-ui-secondary-font-size);
+}
+
+.row[data-terminals-ended] {
+	color: var(--semantic-color-text-secondary);
+}
+
+/* Its icon in a slot of one icon (the tree's has room for a folder's chevron too). */
+.row .rowIcon {
+	inline-size: var(--semantic-dimension-size-x-small);
+	color: var(--semantic-color-icon-secondary);
+}
+
+.rowIcon svg {
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+.rowLabel {
+	flex: 1;
+}
+
+.rowClose {
+	display: inline-flex;
+	flex: none;
+	visibility: hidden;
+}
+
+.row:hover .rowClose,
+.row[data-current] .rowClose,
+.row:focus-within .rowClose {
+	visibility: visible;
+}
+
+/* The quiet marker of news in a hidden terminal: a small dot. */
+.unseen {
+	display: inline-block;
+	flex: none;
+	inline-size: var(--semantic-dimension-size-xxx-small);
+	block-size: var(--semantic-dimension-size-xxx-small);
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--semantic-color-icon-information);
+}
+
+.split {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+}
+
+/* A phone's touch target: 48 px (Elanor's x-large size, 3rem), the icon drawn at its own size inside it. */
+.touch[data-narrow] {
+	min-block-size: var(--semantic-dimension-size-x-large);
+	min-inline-size: var(--semantic-dimension-size-x-large);
+}
+
+/* A phone's switcher: the pane's own title, a full touch target, shrinking with an ellipsis. */
+.switcher {
+	flex: none;
+	align-self: flex-start;
+	max-inline-size: 100%;
+	min-block-size: var(--semantic-dimension-size-x-large);
+}
+
+/* What the switcher shows: the icon, the name, the marker for the others, in a line. */
+.shown {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	max-inline-size: 100%;
+	vertical-align: middle;
+}
+
+.label {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.shownIcon {
+	display: inline-flex;
+	flex: none;
+	inline-size: var(--semantic-dimension-size-icon-small);
+	block-size: var(--semantic-dimension-size-icon-small);
+	color: var(--semantic-color-icon-secondary);
+}
+
+.shownIcon svg {
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+.chevron {
+	color: var(--semantic-color-icon-secondary);
+}
+
+/* The switcher's menu: at most a popover's width, an item's end cut with an ellipsis. */
+.menu {
+	min-inline-size: var(--semantic-dimension-size-min-width-dropdown);
+	max-inline-size: min(var(--semantic-dimension-size-max-width-popover), var(--available-width));
+}
+
+/* An item's words: its name whole, then where it runs or how it ended, muted, giving way first. */
+.itemText {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-inline-size: 0;
+}
+
+.itemLabel {
+	flex: 0 1 auto;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.sub {
+	flex: 1 1 0;
+	min-inline-size: 0;
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	text-align: end;
+	text-overflow: ellipsis;
+}
+
+.agent {
+	display: inline-flex;
+	align-self: center;
+	color: var(--semantic-color-text-secondary);
+}
+
+.agent svg {
+	inline-size: var(--semantic-dimension-size-icon-small);
+	block-size: var(--semantic-dimension-size-icon-small);
+}
+
+/* The footer: a status line across the pane, small and muted, under a hairline; where the terminal runs gives way
+   first. Its button is small too, link-style. */
+.footer {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+	padding-block-start: var(--semantic-dimension-space-padding-xx-small);
+	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	color: var(--semantic-color-text-secondary);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+}
+
+/* Elanor's text in the line's size and colour; the place cut with an ellipsis. */
+.footer .where {
+	min-inline-size: 0;
+	overflow: hidden;
+	color: inherit;
+	font-size: inherit;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.footer .state {
+	flex: none;
+	color: inherit;
+	font-size: inherit;
+	white-space: nowrap;
+}
+
+.separator {
+	flex: none;
+}
+
+.footer .again {
+	flex: none;
+	min-block-size: 0;
+	padding-block: 0;
+	font-size: inherit;
+}
+
+.footer .again[data-narrow] {
+	min-block-size: var(--semantic-dimension-size-x-large);
+}
+
+/* The empty state's buttons: 48 px tall on a phone. */
+.wide[data-narrow] {
+	min-block-size: var(--semantic-dimension-size-x-large);
+}
+
+.faded {
+	color: var(--semantic-color-text-secondary);
+}
+
+.error {
+	color: var(--semantic-color-text-negative);
+}

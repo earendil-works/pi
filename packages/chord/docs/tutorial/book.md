@@ -124,8 +124,8 @@ export {
 	bool,
 	type Ctx,
 	constant,
+	defineDocument,
 	defineMessages,
-	defineState,
 	defineTable,
 	eq,
 	forbidden,
@@ -413,9 +413,9 @@ caller has only if the type's admission granted them: the owner's `Todos` has `c
 
 ## The worker facet
 
-The lists plugin is a directory with a `package.json` (its name is the plugin's name) and one file per host kind it
-runs on. `worker.ts` is its **worker facet**: what every list's worker serves. It keeps the todos in a **table** of the
-worker's store:
+The lists plugin is a folder of the plugin root, named by it (`lists`), with one file per host kind it runs on; its
+`package.json` only holds its dependencies. `worker.ts` is its **worker facet**: what every list's worker serves. It
+keeps the todos in a **table** of the worker's store:
 
 <!-- quote: plugins/lists/worker.ts -->
 ```ts
@@ -462,7 +462,7 @@ of references. Its factory declares its parts and returns its members:
 		const items = self.table(Items);
 		// The newest todos, live: read before the store goes live, read again after every commit writing the table.
 		const newest = self.query(items, NEWEST, WINDOW);
-		const notices = self.state(Notices);
+		const notices = self.document(Notices);
 		return {
 			// Oldest first, as the list shows them.
 			items: self.derive([newest], ([rows]) => [...rows].reverse()),
@@ -841,7 +841,7 @@ await watch.stop();
 ```text
 4. the page loads:
    /_chord/web/base.<hash>.css
-   /_chord/web/plugin/@todo~lists.<hash>.<hash>.css
+   /_chord/web/plugin/lists.<hash>.<hash>.css
    /_chord/web/plugins.<hash>.js
    /_chord/web/base.<hash>.js
    watch.value: 1 done
@@ -1039,7 +1039,7 @@ scripts.release();
 <!-- output: main -->
 ```text
 6. harbor added, rolled out to: server, list, web, tui
-   the page's plugins: @todo/french, @todo/harbor, @todo/lists
+   the page's plugins: french, harbor, lists
 ```
 
 <!-- output: tui -->
@@ -1341,7 +1341,7 @@ const BEFORE = "add: (text: string, ctx: Ctx) => store.add({ text, by }, ctx),";
 const AFTER = "add: (text: string, ctx: Ctx) => store.add({ text: text.trim(), by }, ctx),";
 const workerFile = join(root, "lists", "worker.ts");
 await writeFile(workerFile, (await readFile(workerFile, "utf8")).replace(BEFORE, AFTER));
-await until(() => app.plugins.state.value.dirty.includes("@todo/lists"));
+await until(() => app.plugins.state.value.dirty.includes("lists"));
 const applied = await app.applyChanges(context);
 console.log("9. lists changed, rolled out to:", applied.steps.map(({ name }) => name).join(", "));
 for (const host of applied.steps.find(({ name }) => name === "list")!.hosts) {
@@ -1366,7 +1366,7 @@ console.log("   ada adds ' ':", refused);
    ada adds ' ': { code: 'invalid', reason: 'args' }
 ```
 
-The watcher marked `@todo/lists` dirty when the file changed; `applyChanges` rebuilt it (one esbuild call per facet)
+The watcher marked `lists` dirty when the file changed; `applyChanges` rebuilt it (one esbuild call per facet)
 and rolled it out host by host. On each host Chord stages the new code (it runs the new factories against a recording
 `self` to see what they declare), commits it in one step, and gives each object of the changed plugin its **fate**
 (design §21):
@@ -1991,7 +1991,7 @@ plugin author sees is the same model: contracts, factories, registries, facets p
 | principals | server, worker, owner, user | `owner` (with `access`), `guest` (with `sessions` and `revision`), `worker`, `server`, `host` |
 | API | `@todo/app/v1`, `/server`, `/web`, `/tui` | `@p2/app/v1` (browser-safe), `/node` (server and worker), `/server`, `/worker`, `/web`, `/tui` |
 | other host packages | React for the web | pi-ai, pi-durable, pi-schema, pi-env, pi-tui, `ws`, `yaml`: plugins import them directly |
-| plugins | `plugins/<name>/`, `package.json` named `@todo/<name>` | `apps/p2/plugins/<name>/`, `package.json` named `<name>` |
+| plugins | `plugins/<name>/`, named by the folder | `apps/p2/plugins/<name>/`, named by the folder |
 | a Chord store | the kit's, per host: persisted documents and tables | none: durable data is Durable's (documents with a conversation) or p2's own files |
 | page and terminal | kit surfaces, `Panels` and `Screens` | p2's bundles; the page's `Slots` registry, `useObject`, `useReadable` |
 | applying changes | `app.applyChanges` | the owner's Reload button, `npm run reload` in `apps/p2`, the `reload_plugins` tool |
@@ -2017,7 +2017,7 @@ whoever `canView` the session:
 
 <!-- p2: apps/p2/plugins/scratchpad/worker.ts -->
 ```ts
-const Notes = defineState("p2.scratchpad.notes", {
+const Notes = defineDocument("p2.scratchpad.notes", {
 	schema: obj({ items: arr(str()) }),
 	version: 1,
 	initial: () => ({ items: [] }),
@@ -2027,7 +2027,7 @@ const Notes = defineState("p2.scratchpad.notes", {
 ```ts
 export default defineFacet((host) => {
 	host.serve(ScratchpadStore, (_params, self) => {
-		const notes = self.state(Notes);
+		const notes = self.document(Notes);
 		self.contribute(Extensions, {
 			scratchpad: defineExtension({
 				name: "scratchpad",

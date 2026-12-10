@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { type Context, BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { arr, bool, int, keyed, local, method, obj, remote, str } from "../../src/contracts/index.ts";
 import { ChordError } from "../../src/data/index.ts";
-import { defineState, type SingletonHandle } from "../../src/documents/index.ts";
+import { defineDocument, type SingletonHandle } from "../../src/documents/index.ts";
 import { allow, createHost, defineFacet, type Reference, type Self, type StoreSelf } from "../../src/host/index.ts";
 import { ChordObject } from "../../src/host/object.ts";
 import { resolveWatchable } from "../../src/host/reference.ts";
@@ -35,7 +35,7 @@ import {
 
 const attempted = instancesOf(ChordObject, "attempt");
 
-const List = defineState("list", { schema: obj({ items: arr(str()) }), version: 1, initial: () => ({ items: [] }) });
+const List = defineDocument("list", { schema: obj({ items: arr(str()) }), version: 1, initial: () => ({ items: [] }) });
 const Store = local("app.store", {
 	version: 1,
 	params: {},
@@ -50,7 +50,7 @@ async function served(options: Parameters<typeof loaded>[1] = {}) {
 	const { host, errors } = await loaded((h) => {
 		h.serve(Store, (_, self) => {
 			attempts.push(self);
-			const list = self.state(List);
+			const list = self.document(List);
 			lists.push(list);
 			return {
 				list,
@@ -128,8 +128,8 @@ describe("a failed object's members", () => {
 
 	it("re-exposed from another object hold with the re-exposing object; the provider's source goes on", async () => {
 		const Note = obj({ title: str() });
-		const Memo = defineState("memo", { schema: Note, version: 1, initial: () => ({ title: "" }), keyed: true });
-		const Own = defineState("own", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
+		const Memo = defineDocument("memo", { schema: Note, version: 1, initial: () => ({ title: "" }), keyed: true });
+		const Own = defineDocument("own", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
 		const Provider = local("app.provider", {
 			version: 1,
 			params: {},
@@ -139,7 +139,7 @@ describe("a failed object's members", () => {
 		let exposer: Self | undefined;
 		const { host } = await loaded((h) => {
 			h.serve(Provider, (_, self) => {
-				const memos = self.state(Memo);
+				const memos = self.document(Memo);
 				const n = self.derive([memos.at("a")], ([note]) => note.title.length);
 				return {
 					n,
@@ -158,7 +158,7 @@ describe("a failed object's members", () => {
 			});
 			h.serve(Exposer, (_, self) => {
 				exposer = self;
-				self.state(Own);
+				self.document(Own);
 				const provider = self.get(Provider, {});
 				return { n: provider.n, note: provider.notes.at("a") };
 			});
@@ -184,8 +184,8 @@ describe("a failed object's members", () => {
 
 describe("the window of a live failure", () => {
 	it("every member follows on while an admitted commit of the object runs, then all hold (audit A10)", async () => {
-		const Counter = defineState("counter", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
-		const Persisted = defineState("own", {
+		const Counter = defineDocument("counter", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
+		const Persisted = defineDocument("own", {
 			schema: obj({ n: int() }),
 			version: 1,
 			initial: () => ({ n: 0 }),
@@ -200,7 +200,7 @@ describe("the window of a live failure", () => {
 		const { host } = await loaded(
 			(h) => {
 				h.serve(Provider, (_, self) => {
-					const doc = self.state(Counter);
+					const doc = self.document(Counter);
 					return {
 						n: self.derive([doc], ([d]) => d.n),
 						set: async (n, ctx) => {
@@ -213,7 +213,7 @@ describe("the window of a live failure", () => {
 				});
 				h.serve(Exposer, (_, self) => {
 					exposer = self;
-					own = self.state(Persisted);
+					own = self.document(Persisted);
 					return { n: self.get(Provider, {}).n, own };
 				});
 			},
@@ -254,7 +254,7 @@ describe("re-binding when a new attempt goes live", () => {
 			h.serve(Counted, (_, self) => {
 				selves.push(self);
 				const first = selves.length === 1;
-				const list = self.state(List);
+				const list = self.document(List);
 				return {
 					count: self.derive([list], ([l]) => {
 						if (first && l.items.length === 1) throw new Error("count broke");
@@ -316,7 +316,7 @@ describe("re-binding when a new attempt goes live", () => {
 		const { host } = await loaded((h) =>
 			h.serve(Shown, (_, self) => {
 				selves.push(self);
-				self.state(List);
+				self.document(List);
 				const label = labels[attempt++]!;
 				return { label: self.derive([], () => label) };
 			}),
@@ -342,12 +342,12 @@ describe("subscribers", () => {
 			hostAddress: () => Server(),
 			state: { n: obj({ n: int() }) },
 		});
-		const Counter = defineState("counter", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
+		const Counter = defineDocument("counter", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
 		const selves: Self[] = [];
 		const { server, client } = await linked((h) => {
 			h.serve(Count, (_, self) => {
 				selves.push(self);
-				const counter = self.state(Counter);
+				const counter = self.document(Counter);
 				return {
 					n: self.derive([counter], ([c]) => ({ n: c.n * 10 })),
 					add: async (ctx: Context) => {
@@ -382,7 +382,7 @@ describe("subscribers, directly", () => {
 			h.serve(Counted, (_, self) => {
 				selves.push(self);
 				const first = selves.length === 1;
-				const list = self.state(List);
+				const list = self.document(List);
 				return {
 					count: self.derive([list], ([l]) => {
 						if (first && l.items.length === 2) throw new Error("count broke");
@@ -417,30 +417,48 @@ describe("subscribers, directly", () => {
 	});
 });
 
-describe("a denied reference's source (slice 14 §2.2)", () => {
-	it("keeps no value: reads throw the denial, a watch opened now has nothing to start at, the next bind is whole", () => {
-		const batch = new Batch(() => {}, undefined);
-		const owner = { none: () => new ChordError({ code: "not_ready", message: "none" }) };
+describe("an ended reference's source (ERNDL-1536)", () => {
+	const batch = new Batch(() => {}, undefined);
+	const owner = { none: () => new ChordError({ code: "not_ready", message: "none" }) };
+	const end = new ChordError({ code: "released", message: "app.x: released" });
+
+	it("reads, before its end, the bound member's value, its held value while its target failed, its own failure; keeps it", () => {
+		const bound = new ReferenceSource(batch, owner);
+		batch.commit(() => bound.bind(constant(1) as unknown as Source), context);
+		const held = new ReferenceSource(batch, owner);
+		batch.commit(() => held.bind(constant(2) as unknown as Source), context);
+		batch.commit(
+			() => held.fail(new ChordError({ code: "unavailable", message: "its object failed" }), context),
+			context,
+		);
+		const lacking = new ReferenceSource(batch, owner);
+		const forbidden = new ChordError({ code: "forbidden", message: "not granted" });
+		batch.commit(() => lacking.vanish(forbidden, context), context);
+		const never = new ReferenceSource(batch, owner);
+		batch.commit(() => {
+			for (const source of [bound, held, lacking, never]) source.end(end, source.kept);
+		}, context);
+		expect([bound.value, held.value]).toEqual([1, 2]);
+		expect(() => lacking.value).toThrow("not granted");
+		expect(() => never.value).toThrow("app.x: released");
+		// What a new watch starts at (a re-exposure's holder): the kept value, which never moves; else a failure.
+		expect([bound.start(), lacking.start(), never.start()]).toEqual([
+			{ kind: "value", value: 1 },
+			{ kind: "failed", error: forbidden, last: undefined },
+			{ kind: "failed", error: end, last: undefined },
+		]);
+	});
+
+	it("keeps the state it is handed at its end, marks its dependents (an admission learns of the end so), ends its subscribers", () => {
 		const source = new ReferenceSource(batch, owner);
-		const events: unknown[] = [];
-		const subscriber: Subscriber = {
-			advance: (call) =>
-				void events.push(call.kind === "value" ? [call.value, call.ops] : (call.error as Error).message),
-			end: () => {},
-			endAfterDelivery: () => {},
-		};
-		const denial = new ChordError({ code: "forbidden", message: "no access" });
 		batch.commit(() => source.bind(constant(1) as unknown as Source), context);
-		source.subscribe(subscriber);
-		batch.commit(() => source.deny(denial, context), context);
-		expect(() => source.value).toThrow("no access");
-		// Unlike a failed target's source: no last value to show.
-		expect(source.start()).toEqual({ kind: "failed", error: denial, last: undefined });
-		expect(() => source.openWatch(context)).toThrow("no access");
-		// The same denial told again (its object notifies for another reason) is no second call.
-		batch.commit(() => source.deny(denial, context), context);
-		batch.commit(() => source.bind(constant(1) as unknown as Source), context);
-		expect(events).toEqual(["no access", [1, [["r", 1]]]]);
+		const told: string[] = [];
+		source.dependents.add({ invalidate: () => void told.push("marked"), sourceRetired: () => {} });
+		source.subscribe({ advance: () => {}, end: (ended) => void told.push(ended.kind), endAfterDelivery: () => {} });
+		// It keeps what it is handed (read before its reference let go), not what its member reads at the end.
+		batch.commit(() => source.end(end, { kind: "value", value: 2 }), context);
+		expect(told).toEqual(["ended", "marked"]);
+		expect(source.value).toBe(2);
 	});
 });
 
@@ -494,20 +512,50 @@ describe("a member the new attempt was not granted (slice 15 §1.4)", () => {
 });
 
 describe("an ended object's members", () => {
-	it("mark the derives over them: a consumer's derive keeps no cached value, its read throws released", async () => {
-		const Paged = local("app.paged", { version: 1, params: { id: int() }, members: { n: int() } });
-		const Reader = local("app.reader", { version: 1, params: {}, members: { twice: int() } });
-		const { host } = await loaded((h) => {
-			h.serve(Paged, () => ({ n: constant(4) }));
-			h.serve(Reader, (_, self) => ({ twice: self.derive([self.get(Paged, { id: 1 }).n], ([n]) => n * 2) }));
-		});
-		const reader = await host.get(Reader, {}, context);
-		expect(reader.twice.value).toBe(8);
+	const Paged = local("app.paged", { version: 1, params: { id: int() }, members: { n: int() } });
+
+	/** Ends the object `app.paged(1)`, which a live consumer declared. */
+	function endPaged(): void {
 		for (const object of attempted) {
 			const paged = object.deref();
 			if (paged?.label === "app.paged(1)") paged.end();
 		}
-		expect(() => reader.twice.value).toThrow(expect.objectContaining({ code: "released" }));
+	}
+
+	it("mark the derives over them: a live consumer's derive computes once more, on the last value", async () => {
+		const Reader = local("app.reader", { version: 1, params: {}, members: { twice: int() } });
+		let computes = 0;
+		const { host } = await loaded((h) => {
+			h.serve(Paged, () => ({ n: constant(4) }));
+			h.serve(Reader, (_, self) => ({
+				twice: self.derive([self.get(Paged, { id: 1 }).n], ([n]) => {
+					computes++;
+					return n * 2;
+				}),
+			}));
+		});
+		const reader = await host.get(Reader, {}, context);
+		expect([reader.twice.value, computes]).toEqual([8, 1]);
+		endPaged();
+		// The consumer stays live (its dependency check is behind it): the dependency's last value, as over a link.
+		expect([reader.twice.value, computes, reader.state.value.kind]).toEqual([8, 2, "live"]);
+		await host.close(context);
+	});
+
+	it("re-exposed, keep the last value: a watch through it ends with the dependency, a new one opens at that value", async () => {
+		const Reader = local("app.reader", { version: 1, params: {}, members: { n: int() } });
+		const { host } = await loaded((h) => {
+			h.serve(Paged, () => ({ n: constant(4) }));
+			h.serve(Reader, (_, self) => ({ n: self.get(Paged, { id: 1 }).n }));
+		});
+		const reader = await host.get(Reader, {}, context);
+		const watch = await reader.n.watch(context);
+		endPaged();
+		expect(await watch.closed).toEqual({ kind: "ended" });
+		expect(reader.n.value).toBe(4);
+		const again = await reader.n.watch(context);
+		expect(again.value).toBe(4);
+		await again.stop();
 		await host.close(context);
 	});
 });
@@ -518,7 +566,7 @@ describe("member sources and memory", () => {
 		const { host } = await loaded((h) =>
 			h.serve(Store, (_, self) => {
 				attempts.push(new WeakRef(self));
-				const list = self.state(List);
+				const list = self.document(List);
 				return {
 					list,
 					count: self.derive([list], ([l]) => l.items.length),
@@ -558,12 +606,12 @@ describe("member sources and memory", () => {
 describe('what a reference keeps (decision "References are the only indirection")', () => {
 	it("keeps nothing of an ended instance while it waits with an open watch, its failure's error included", async () => {
 		const Count = local("app.kept", { version: 1, params: {}, members: { n: int() } });
-		const Doc = defineState("kept", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 5 }) });
+		const Doc = defineDocument("kept", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 5 }) });
 		const selves: WeakRef<object>[] = [];
 		const facet = defineFacet((h) =>
 			h.serve(Count, (_, self) => {
 				selves.push(new WeakRef(self));
-				const doc = self.state(Doc);
+				const doc = self.document(Doc);
 				return { n: self.derive([doc], ([value]) => value.n) };
 			}),
 		);

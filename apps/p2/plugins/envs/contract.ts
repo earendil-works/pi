@@ -1,7 +1,17 @@
 import { arr, bool, nul, num, obj, opt, type Static, str, union } from "@earendil-works/pi-schema";
-import { DirectoryListingSchema, defineRegistry, literal, local, method, record, remote, serverHost } from "@p2/app/v1";
+import {
+	DirectoryListingSchema,
+	defineRegistry,
+	evolve,
+	literal,
+	local,
+	method,
+	record,
+	remote,
+	serverHost,
+} from "@p2/app/v1";
 import type { EnvManager } from "./manager.ts";
-import { EnvConfigSchema } from "./schema.ts";
+import { EnvConfigSchema, GondolinEnvConfigSchema, SshEnvConfigSchema } from "./schema.ts";
 
 /**
  * Whether an SSH env can host sandboxes (`detail` says why or how). `docker` is no longer reported (launchers before
@@ -65,6 +75,28 @@ export const EnvSummarySchema = obj({
 export type EnvSummary = Static<typeof EnvSummarySchema>;
 export { type DirectoryListing, DirectoryListingSchema } from "@p2/app/v1";
 
+/** One of the owner's machines at Radius (a server of kind `env`, running `pi-env agent`), as Radius lists it. */
+export const RadiusMachineSchema = obj({
+	server: str(),
+	name: opt(str()),
+	status: union([literal("online"), literal("offline"), literal("unknown")]),
+	lastSeenAt: str(),
+});
+export type RadiusMachine = Static<typeof RadiusMachineSchema>;
+
+/**
+ * The owner's machines at Radius as the server last listed them, every one an environment (envs.json type `radius`):
+ * `reading` before the first listing, `signedOut` while this p2 is not signed in to Radius, `failed` with why the last
+ * listing failed.
+ */
+export const MachineListingSchema = union([
+	obj({ kind: literal("reading") }),
+	obj({ kind: literal("signedOut") }),
+	obj({ kind: literal("listed"), machines: arr(RadiusMachineSchema) }),
+	obj({ kind: literal("failed"), error: str() }),
+]);
+export type MachineListing = Static<typeof MachineListingSchema>;
+
 /** Server-only independently observed configuration. No key material is in state. The SSH manager is `EnvManagers`. */
 export const EnvService = local("p2.env-service", {
 	version: 2,
@@ -75,6 +107,8 @@ export const EnvService = local("p2.env-service", {
 		test: method(obj({ name: str() }), EnvTestSchema),
 		failure: union([str(), nul()]),
 		reload: method(),
+		/** The owner's machines at Radius, listed when the server starts, every few minutes and on `refreshMachines`. */
+		machines: MachineListingSchema,
 	},
 });
 /**
@@ -89,23 +123,33 @@ export const EnvManagers = defineRegistry<
 const Name = obj({ name: str() });
 const Key = obj({ publicKey: str(), identityFile: str() });
 
+/** The environment configuration of version 4 of `Envs`: SSH environments and sandboxes. */
+const EnvConfigSchemaV4 = union([SshEnvConfigSchema, GondolinEnvConfigSchema]);
+
+/** The `EnvSummarySchema` of version 4 of `Envs`. */
+const EnvSummarySchemaV4 = obj({
+	name: str(),
+	config: EnvConfigSchemaV4,
+	sessions: num(),
+	/** The sessions counted in `sessions` (the Envs sheet's list; absent from `list`). */
+	users: opt(arr(EnvUserSchema)),
+	test: opt(EnvTestSchema),
+});
+
 /**
- * The owner's environments and sandboxes. 2: `EnvSummary.users` (the sessions using an environment), and `delete`'s
- * `force`: refused while sessions use the env unless `force`; their history stays, and their tools refuse to run until
- * they move to another location (never on this device instead). 3: a sandbox's `diskGb`, and `sandboxResetDisk`: stops
- * the VM and removes its disk, so the next start begins from the guest image again. 4: a new base (grantable members
- * replaced variants; older versions are refused, their pages reload).
+ * Version 4, as released: a new base (grantable members replaced variants; older versions are refused, their pages
+ * reload).
  */
-export const Envs = remote("p2.envs", {
+const EnvsV4 = remote("p2.envs", {
 	version: 4,
 	params: {},
 	hostAddress: serverHost,
-	state: { envs: arr(EnvSummarySchema), failure: union([str(), nul()]) },
+	state: { envs: arr(EnvSummarySchemaV4), failure: union([str(), nul()]) },
 	methods: {
-		list: method(undefined, arr(EnvSummarySchema)),
+		list: method(undefined, arr(EnvSummarySchemaV4)),
 		/** Starts every environment's SSH connection in the background (the folder picker opened). */
 		warm: method(),
-		save: method(obj({ name: str(), config: EnvConfigSchema })),
+		save: method(obj({ name: str(), config: EnvConfigSchemaV4 })),
 		delete: method(obj({ name: str(), force: opt(bool()) })),
 		test: method(Name, EnvTestSchema),
 		acceptHostKey: method(obj({ name: str(), lines: arr(str()) })),
@@ -123,6 +167,61 @@ export const Envs = remote("p2.envs", {
 		sandboxResetDisk: method(Name, SandboxStatusSchema),
 	},
 });
+
+/** A one-time code that enrolls a machine with Radius (an hour), and the commands that install `pi-env agent` with it. */
+export const EnrollmentSchema = obj({
+	code: str(),
+	expiresAt: str(),
+	gateway: str(),
+	install: obj({ sh: str(), ps1: str() }),
+});
+export type Enrollment = Static<typeof EnrollmentSchema>;
+
+/**
+ * `pi-env agent` installed on an SSH environment: its Radius server ID, the service that runs it (`none`: nothing starts
+ * it again after a reboot or logout), whether it outlives the user's logout (`linger`: systemd's lingering; null where
+ * that does not apply) and what the installer told the user to do (`notes`).
+ */
+export const InstalledSchema = obj({
+	server: str(),
+	service: str(),
+	linger: union([bool(), nul()]),
+	notes: arr(str()),
+});
+export type Installed = Static<typeof InstalledSchema>;
+
+/**
+ * Whether an installed agent can be used at once: it runs as a service that outlives the user's logout. Otherwise it
+ * may not be running (the owner starts it by hand, as the notes say): use it once Radius lists it online.
+ */
+export function installedReady(installed: Installed, machines: readonly RadiusMachine[] | undefined): boolean {
+	if (installed.service !== "none" && installed.linger !== false) return true;
+	return machines?.some((machine) => machine.server === installed.server && machine.status === "online") ?? false;
+}
+
+/**
+ * The owner's environments and sandboxes. 2: `EnvSummary.users` (the sessions using an environment), and `delete`'s
+ * `force`: refused while sessions use the env unless `force`; their history stays, and their tools refuse to run until
+ * they move to another location (never on this device instead). 3: a sandbox's `diskGb`, and `sandboxResetDisk`: stops
+ * the VM and removes its disk, so the next start begins from the guest image again. 4: a new base (grantable members
+ * replaced variants; older versions are refused, their pages reload). 5: machines running `pi-env agent` through
+ * Radius (`type: "radius"`): every machine of the owner at Radius is an environment, kept in envs.json by the server
+ * (`machines`: the last listing; `refreshMachines` lists again now); `delete` of one removes it at Radius too; `enroll`
+ * mints a code with the commands that install the agent, `install` installs it as a service on an SSH environment (the
+ * owner then saves the environment as that machine). The provider still serves 4 (its `accepts`), without Radius
+ * machines: its saves and deletes carry `withoutRadius`, refused for a Radius machine it cannot see.
+ */
+export const Envs = evolve(EnvsV4, (e) =>
+	e
+		.state("envs", arr(EnvSummarySchema))
+		.result("list", arr(EnvSummarySchema))
+		.addState("machines", MachineListingSchema)
+		.args("save", obj({ name: str(), config: EnvConfigSchema, withoutRadius: opt(bool()) }))
+		.args("delete", obj({ name: str(), force: opt(bool()), withoutRadius: opt(bool()) }))
+		.addMethod("refreshMachines", obj({}), MachineListingSchema)
+		.addMethod("enroll", obj({ name: opt(str({ maxLength: 64 })) }), EnrollmentSchema)
+		.addMethod("install", Name, InstalledSchema),
+);
 
 /** Browser-safe display: the machine is part of a directory's identity. */
 export function environmentPath(env: string | null | undefined, cwd: string): string {

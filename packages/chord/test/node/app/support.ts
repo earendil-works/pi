@@ -2,11 +2,11 @@
 // the tests' API (Chord's surface as `@test/app/v1`), a worker kind whose entry is the fixture worker, and requests to
 // it as a browser or a command-line client would make them.
 
-import { mkdtemp, rm } from "node:fs/promises";
+import { type FileHandle, mkdtemp, open, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach } from "vitest";
+import { afterEach, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
 import { type Address, hostKind, int, method, remote, str, unknown } from "../../../src/contracts/index.ts";
 import type { Principal } from "../../../src/data/index.ts";
@@ -110,8 +110,7 @@ export async function startTestApp<P extends Principal>(
 	const dataDir = options.dataDir ?? join(base, "data");
 	const root = options.root ?? join(base, "plugins");
 	await writeFiles(root, { ".keep": "" });
-	for (const [dir, files] of Object.entries(options.plugins ?? {}))
-		await writePlugin(root, dir, `@test/${dir}`, files);
+	for (const [dir, files] of Object.entries(options.plugins ?? {})) await writePlugin(root, dir, files);
 	await settleFileEvents();
 	const errors: unknown[] = [];
 	const app = await startServer<P>(
@@ -192,14 +191,14 @@ export const NOTES_PLUGIN: Readonly<Record<string, string>> = {
 		"});",
 	].join("\n"),
 	"worker.ts": [
-		'import { defineFacet, defineState, defineTable, Files, int, local, method, obj, str, WorkerInfo } from "@test/app/v1";',
+		'import { defineFacet, defineDocument, defineTable, Files, int, local, method, obj, str, WorkerInfo } from "@test/app/v1";',
 		'import { Notes } from "./contract.ts";',
-		'const Text = defineState("test.text", { schema: obj({ text: str() }), version: 1, initial: () => ({ text: "" }), persist: true, checkpointWhen: () => false });',
+		'const Text = defineDocument("test.text", { schema: obj({ text: str() }), version: 1, initial: () => ({ text: "" }), persist: true, checkpointWhen: () => false });',
 		'const Visits = defineTable("test.visits", { version: 1, columns: { page: str(), count: int() }, key: ["page"] });',
 		'const Store = local("test.store", { version: 1, params: {}, members: { text: str(), write: method(str()), visit: method(str(), int()) } });',
 		"export default defineFacet((host) => {",
 		"\thost.serve(Store, (_params, self) => {",
-		"\t\tconst text = self.state(Text);",
+		"\t\tconst text = self.document(Text);",
 		"\t\tconst visits = self.table(Visits);",
 		"\t\treturn {",
 		"\t\t\ttext: self.derive([text], ([value]) => value.text),",
@@ -242,4 +241,30 @@ export async function bearerFor<P extends Principal>(
 		context,
 	);
 	return { authorization: `Bearer ${token}` };
+}
+
+/** A sync of a file handle: a file or a directory, and its inode. */
+export type Sync = { readonly kind: "file" | "directory"; readonly ino: number };
+
+/**
+ * Records every file handle's `sync` from now on (Node's FileHandle prototype, found through a handle on `dir`), and
+ * runs `during` at each one, before it syncs; `restore` ends it.
+ */
+export async function recordSyncs(
+	dir: string,
+	during: (sync: Sync) => Promise<void> = async () => {},
+): Promise<{ readonly syncs: Sync[]; restore(): void }> {
+	const probe = await open(dir, "r");
+	const prototype = Object.getPrototypeOf(probe) as FileHandle;
+	await probe.close();
+	const original = prototype.sync;
+	const syncs: Sync[] = [];
+	const spy = vi.spyOn(prototype, "sync").mockImplementation(async function (this: FileHandle) {
+		const info = await this.stat();
+		const sync: Sync = { kind: info.isDirectory() ? "directory" : "file", ino: info.ino };
+		syncs.push(sync);
+		await during(sync);
+		return Reflect.apply(original, this, []);
+	});
+	return { syncs, restore: () => spy.mockRestore() };
 }

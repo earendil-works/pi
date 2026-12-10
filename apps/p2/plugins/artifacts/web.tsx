@@ -1,6 +1,6 @@
 // Artifacts in the browser: the html and md artifact kinds (`ArtifactKinds`) and their panes (`ViewKinds`), the top
 // bar's button counting every kind's items and the side panel listing them (opening one opens a view of its kind, or
-// for a reader shows it in the panel), the artifact tools' activities (`artifact_show` in place), the artifact
+// for a reader shows it in the panel), the artifact tools' activities (`artifact__show` in place), the artifact
 // commands (commands.tsx), and the viewer of sent files over the chat (viewer.ts).
 import { BACKGROUND_CONTEXT, contribute, defineFacet, liveWith, serveKeyed } from "@p2/app/v1";
 import {

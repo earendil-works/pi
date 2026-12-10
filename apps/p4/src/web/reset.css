@@ -1,4 +1,7 @@
-/* The page's reset: box sizing, the canvas and the text in the brand's tokens, the root filling the window. */
+/*
+ * The page's reset: box sizing, the canvas and the text in the brand's tokens, and the root filling the window. Base
+ * UI's scrollbar hiding, whose inline `<style>` page.tsx turns off for the CSP, is Elanor's own CSS.
+ */
 
 *,
 *::before,

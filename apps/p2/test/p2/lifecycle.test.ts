@@ -16,7 +16,7 @@ import type { Host } from "../../src/runtime/chord.ts";
 import { envDefaultModel } from "../../src/runtime/default-model.ts";
 import { processLogs } from "../../src/runtime/logs.ts";
 import { Hosts } from "../../src/runtime/server.ts";
-import { type Fixture, failureOf, holdWith, startFixture, until } from "./helpers.ts";
+import { type Fixture, failureOf, holdWith, never, startFixture, until } from "./helpers.ts";
 
 describe("worker lifecycle (fake provider)", () => {
 	let fixture: Fixture;
@@ -104,10 +104,7 @@ describe("worker lifecycle (fake provider)", () => {
 			const failed = await until(status.statuses, (value) => Boolean(value?.[session.id]?.error));
 			assert.match(failed?.[session.id]?.error ?? "", /^Worker exited \(SIGKILL\)/);
 			// It stays failed: no start follows on its own.
-			await assert.rejects(
-				until(status.statuses, (value) => !value?.[session.id]?.error, 1_500),
-				/timed out/,
-			);
+			await never(status.statuses, (value) => !value?.[session.id]?.error, 1_500);
 			// The owner's Retry starts it again, and clears the count: it answers once the new worker runs.
 			await control.restart(BACKGROUND_CONTEXT);
 			assert.equal(hosts.workers.value[session.id]?.running, true, "running when Retry answered");

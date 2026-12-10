@@ -1,0 +1,133 @@
+/* A row's sheet (row-sheet.tsx): a bottom sheet sized to its content on a phone, a modal on a wide viewport; the head
+ * (the icon in a soft square, the name, its line), the rows, a muted note. Elanor's tokens only. */
+
+.sheet {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	max-block-size: 85dvh;
+	padding-block: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	overflow: auto;
+	border-start-start-radius: var(--semantic-dimension-radius-large);
+	border-start-end-radius: var(--semantic-dimension-radius-large);
+}
+
+.modal {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	inline-size: min(28rem, 100%);
+	max-block-size: 85dvh;
+	overflow: auto;
+}
+
+/* The drag handle: a short bar centred at the top. */
+.handle {
+	align-self: center;
+	inline-size: var(--semantic-dimension-size-large);
+	block-size: var(--semantic-dimension-border-width-focus-halo);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-border-secondary);
+}
+
+.head {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-medium);
+	padding-block: var(--semantic-dimension-space-padding-x-small);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+}
+
+.icon {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	inline-size: var(--semantic-dimension-size-large);
+	block-size: var(--semantic-dimension-size-large);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	color: var(--semantic-color-icon-primary);
+}
+
+.icon > svg {
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+}
+
+.headText {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	min-inline-size: 0;
+}
+
+.title {
+	margin: 0;
+	overflow: hidden;
+	font: var(--semantic-typography-heading-app-5);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.line {
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.rows {
+	display: flex;
+	flex-direction: column;
+}
+
+.note {
+	margin: 0;
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+/* The name renamed in place: the title's own type, no field's box, a thin accent line under it that takes no room. */
+.titleInput {
+	inline-size: 100%;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	outline: none;
+	background: none;
+	box-shadow: inset 0 calc(-1 * var(--semantic-dimension-border-width-small)) 0 var(--semantic-color-focus-ring);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-heading-app-5);
+}
+
+.confirmModal {
+	display: flex;
+	flex-direction: column;
+	inline-size: min(26rem, 100%);
+}
+
+/* A question: its title, what happens, its rows, Cancel at the start and the act at the end. */
+.confirm {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+}
+
+.text {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-primary);
+}
+
+.buttons {
+	display: flex;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+}

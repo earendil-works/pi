@@ -189,7 +189,7 @@ describe("search, viewers, artifacts and cost parity", { skip: !browserTests }, 
 		mkdirSync(directory);
 		await browser.call("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: directory });
 		await browser.click(".viewer-head a");
-		await poll(() => existsSync(join(directory, "created.txt")), 5000, "explicit file download");
+		await poll(() => existsSync(join(directory, "created.txt")), "explicit file download");
 		assert.equal(
 			readFileSync(join(directory, "created.txt"), "utf8"),
 			"A private test snapshot, not configuration.\n",

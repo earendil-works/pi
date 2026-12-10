@@ -1,6 +1,6 @@
 //! `pty`: a program in a pseudo-terminal, for interactive terminals. Unlike `exec`, output is the terminal's raw
 //! bytes, and the program reads input: `ptyWrite`, `ptyResize` and `ptyForeground` address the running `pty` request by
-//! its id.
+//! its id. A `pty` with `keep` runs under a holder instead (kept/).
 
 use crate::errors::Failure;
 use crate::exec::{Control, Groups, running};
@@ -22,8 +22,18 @@ const EXIT_GRACE: std::time::Duration = std::time::Duration::from_millis(100);
 /// Largest terminal size accepted, in cells.
 const MAX_CELLS: u64 = 4096;
 
-/// What `ptyWrite`, `ptyResize` and `ptyForeground` reach: the terminal of one running `pty` request.
-pub struct Terminal {
+/// What `ptyWrite`, `ptyResize` and `ptyForeground` reach: the terminal of one running `pty` request, or an attachment
+/// to a kept terminal (`pty` with `keep`, `ptyAttach`), whose holder does the work.
+pub enum Terminal {
+    // Windows runs no `pty` (it answers ENOTSUP), so nothing makes one there.
+    #[cfg_attr(not(unix), allow(dead_code))]
+    Own(Own),
+    #[cfg(unix)]
+    Kept(crate::kept::Attachment),
+}
+
+/// The terminal a `pty` request without `keep` runs its program in.
+pub struct Own {
     input: Sender<Vec<u8>>,
     #[cfg(unix)]
     master: Arc<std::fs::File>,
@@ -38,11 +48,11 @@ pub type Terminals = Arc<Mutex<HashMap<u32, Arc<Terminal>>>>;
 #[cfg_attr(not(unix), allow(dead_code))]
 pub struct PtyRequest {
     argv: Option<Vec<String>>,
-    cwd: String,
+    pub cwd: String,
     env: Map<String, Value>,
     inherit_env: bool,
-    cols: u16,
-    rows: u16,
+    pub cols: u16,
+    pub rows: u16,
 }
 
 fn size(json: &Value, key: &str) -> Result<u16, Failure> {
@@ -77,44 +87,62 @@ fn find(terminals: &Terminals, json: &Value) -> Result<Arc<Terminal>, Failure> {
 
 /// Queue input for the terminal; it is written in the order it arrives, without holding up other requests.
 pub fn write(terminals: &Terminals, json: &Value, payload: Vec<u8>) -> Result<Value, Failure> {
-    let terminal = find(terminals, json)?;
-    terminal
-        .input
-        .send(payload)
-        .map_err(|_| Failure::new("EBADF", "the terminal has ended"))?;
-    Ok(json!({}))
+    match &*find(terminals, json)? {
+        Terminal::Own(terminal) => {
+            terminal
+                .input
+                .send(payload)
+                .map_err(|_| Failure::new("EBADF", "the terminal has ended"))?;
+            Ok(json!({}))
+        }
+        #[cfg(unix)]
+        Terminal::Kept(attachment) => attachment.write(payload),
+    }
 }
 
 /// Change the terminal's size; the program receives `SIGWINCH`.
 pub fn resize(terminals: &Terminals, json: &Value) -> Result<Value, Failure> {
     let terminal = find(terminals, json)?;
     let (cols, rows) = (size(json, "cols")?, size(json, "rows")?);
-    #[cfg(unix)]
-    unix::set_size(&terminal.master, cols, rows)
-        .map_err(|error| Failure::io(&error, "ioctl", "pty"))?;
-    #[cfg(not(unix))]
-    let _ = (terminal, cols, rows);
-    Ok(json!({}))
+    match &*terminal {
+        Terminal::Own(terminal) => {
+            #[cfg(unix)]
+            unix::set_size(&terminal.master, cols, rows)
+                .map_err(|error| Failure::io(&error, "ioctl", "pty"))?;
+            #[cfg(not(unix))]
+            let _ = (terminal, cols, rows);
+            Ok(json!({}))
+        }
+        #[cfg(unix)]
+        Terminal::Kept(attachment) => attachment.resize(cols, rows),
+    }
 }
 
 /// The process group in the terminal's foreground when it is not the program's own: a job a shell started, such as an
-/// editor. `{ foreground: null }` while the program itself is in front (a shell at its prompt).
-pub fn foreground(terminals: &Terminals, json: &Value) -> Result<Value, Failure> {
+/// editor. `{ foreground: null }` while the program itself is in front (a shell at its prompt). `None` when the holder
+/// of a kept terminal answers request `id` itself, later.
+pub fn foreground(terminals: &Terminals, json: &Value, id: u32) -> Result<Option<Value>, Failure> {
     let terminal = find(terminals, json)?;
-    #[cfg(unix)]
-    {
-        let group = unix::foreground(&terminal.master)
-            .map_err(|error| Failure::io(&error, "tcgetpgrp", "pty"))?;
-        if group <= 0 || group as u32 == terminal.pid {
-            return Ok(json!({ "foreground": null }));
+    match &*terminal {
+        #[cfg(unix)]
+        Terminal::Own(terminal) => {
+            let group = unix::foreground(&terminal.master)
+                .map_err(|error| Failure::io(&error, "tcgetpgrp", "pty"))?;
+            if group <= 0 || group as u32 == terminal.pid {
+                return Ok(Some(json!({ "foreground": null })));
+            }
+            let name = unix::process_name(group);
+            Ok(Some(
+                json!({ "foreground": { "pid": group, "name": name } }),
+            ))
         }
-        let name = unix::process_name(group);
-        Ok(json!({ "foreground": { "pid": group, "name": name } }))
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = terminal;
-        Ok(json!({ "foreground": null }))
+        #[cfg(not(unix))]
+        Terminal::Own(_) => {
+            let _ = id;
+            Ok(Some(json!({ "foreground": null })))
+        }
+        #[cfg(unix)]
+        Terminal::Kept(attachment) => attachment.foreground(id).map(|()| None),
     }
 }
 
@@ -167,11 +195,11 @@ pub fn run(
     let (input, inputs) = mpsc::channel::<Vec<u8>>();
     terminals.lock().unwrap().insert(
         id,
-        Arc::new(Terminal {
+        Arc::new(Terminal::Own(Own {
             input,
             master: master.clone(),
             pid,
-        }),
+        })),
     );
     output.control(Frame::new(
         EVENT,
@@ -321,8 +349,9 @@ pub fn run(
     }
 }
 
+/// The pseudo-terminal itself, which kept terminals' holders use too.
 #[cfg(unix)]
-mod unix {
+pub mod unix {
     use super::PtyRequest;
     use std::fs::File;
     use std::io::{self, Read, Write};

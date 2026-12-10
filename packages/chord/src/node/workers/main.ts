@@ -230,7 +230,10 @@ class Worker {
 		this.#flip();
 	}
 
-	/** What this worker runs: its loaded host's plugins and their digests; none before its `plugins.load` settled. */
+	/**
+	 * What this worker runs: its loaded host's plugins, each script's digest and directory; none before its
+	 * `plugins.load` settled.
+	 */
 	#runs(): Runs {
 		const loaded = this.#loaded;
 		return loaded === undefined ? new Map() : loaded.runtime.runs(loaded.host);

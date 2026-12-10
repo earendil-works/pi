@@ -8,7 +8,7 @@
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
 import { BACKGROUND_CONTEXT } from "../../src/context/index.ts";
 import { hostKind, int, method, obj, remote } from "../../src/contracts/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { createHost, defineFacet, type Reference } from "../../src/host/index.ts";
 import { binaryCodec, type Link, memoryLinkPair } from "../../src/link/index.ts";
 
@@ -27,7 +27,7 @@ const Counter = remote("example.shared-counter", {
 	methods: { bump: method() },
 });
 
-const Count = defineState("count", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
+const Count = defineDocument("count", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
 
 /** `link` with the kinds of the messages it sends counted in `sent` (decoded: the binary codec is the wire's). */
 function counted(link: Link, sent: Map<string, number>): Link {
@@ -52,7 +52,7 @@ await server.load(
 			name: "@example/counter",
 			facet: defineFacet<P>((host) =>
 				host.serve(Counter, (_, _principal, self) => {
-					const count = self.state(Count);
+					const count = self.document(Count);
 					return {
 						count: self.derive([count], ([doc]) => doc.n),
 						bump: async (ctx) => {

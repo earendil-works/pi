@@ -14,12 +14,14 @@ export type Value = null | boolean | number | string | Uint8Array | Value[] | { 
 
 /**
  * A provider's binding of a contract with the older versions it accepts and their mappings (the table as checked, for
- * the state mappings of an older consumer's binding).
+ * the state mappings of an older consumer's binding), and whether a mapping replaces a method (its objects then keep
+ * their members for the replacement's `current`).
  */
 export type Provider<C extends Contract> = {
 	readonly contract: C;
 	readonly accepted: readonly AcceptedVersion[];
 	readonly accepts: AcceptsTable<C>;
+	readonly replaces: boolean;
 };
 
 /**
@@ -28,7 +30,13 @@ export type Provider<C extends Contract> = {
  */
 export type CheckedArgs<C extends Contract, M extends string> =
 	| { readonly kind: "method"; readonly args: ArgsOf<C, M>; readonly result?: (current: Value) => Value }
-	| { readonly kind: "call"; readonly args: Value; readonly call: (args: Value, context: Context) => Promise<Value> };
+	| { readonly kind: "call"; readonly args: Value; readonly call: ReplacementCall };
+
+/**
+ * A provider's replacement of a method as Chord calls it: the old arguments, the call's context and the object's
+ * current members as its factory returned them (typed by the accepts table, `AcceptsTable`).
+ */
+type ReplacementCall = (args: Value, context: Context, current: unknown) => Promise<Value>;
 
 type ArgsOf<C extends Contract, M extends string> = M extends keyof CurrentMembers<C>["methods"]
 	? Static<CurrentMembers<C>["methods"][M]["args"]>
@@ -45,11 +53,14 @@ export function bindProvider<C extends Contract>(contract: C, accepts: AcceptsTa
 	// checkAccepts established this shape.
 	const mappings = accepts as CheckedAccepts;
 	const table: Dispatch = new Map([[current.version, dispatchEntries(current, undefined)]]);
+	let replaces = false;
 	for (const { version } of accepted) {
 		const data = versions.find((candidate) => candidate.version === version)!;
-		table.set(version, dispatchEntries(data, mappings[version]?.methods));
+		const entries = dispatchEntries(data, mappings[version]?.methods);
+		for (const entry of entries.values()) if (entry.kind === "call") replaces = true;
+		table.set(version, entries);
 	}
-	const provider = { contract, accepted, accepts };
+	const provider = { contract, accepted, accepts, replaces };
 	dispatchTables.set(provider, table);
 	return provider;
 }
@@ -71,11 +82,7 @@ type CheckedAccepts = {
 
 type CheckedMethodMapping =
 	| "refuse"
-	| {
-			readonly call: (args: Value, context: Context) => Promise<Value>;
-			readonly args?: never;
-			readonly result?: never;
-	  }
+	| { readonly call: ReplacementCall; readonly args?: never; readonly result?: never }
 	| { readonly call?: never; readonly args?: (old: Value) => Value; readonly result?: (current: Value) => Value };
 
 /** Accepted version -> method -> entry. */
@@ -86,7 +93,7 @@ type DispatchEntry =
 	| {
 			readonly kind: "call";
 			readonly args: Snapshot;
-			readonly call: (args: Value, context: Context) => Promise<Value>;
+			readonly call: ReplacementCall;
 			validator: Validator | undefined;
 	  }
 	| {

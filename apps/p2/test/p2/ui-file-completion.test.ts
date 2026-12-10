@@ -76,6 +76,13 @@ describe("web composer file completion", { skip: !browserTests }, () => {
 	it("opens on @, applies with Enter instead of sending, closes with Escape", async () => {
 		await browser.call("Input.insertText", { text: "fix @pars" });
 		await browser.wait(`document.querySelector('.file-completion')?.textContent.includes('src/parser.ts')`);
+		// The characters the query matched are marked in the name.
+		assert.equal(
+			await browser.evaluate<string>(
+				`[...document.querySelectorAll('.file-completion .selected .file-completion-label mark')].map((m) => m.textContent).join('|')`,
+			),
+			"pars",
+		);
 		await enter(browser);
 		await browser.wait(`${composerText}==='fix @src/parser.ts '`);
 		assert.equal(await popover(browser), "");

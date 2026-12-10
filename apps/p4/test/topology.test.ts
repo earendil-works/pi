@@ -1,19 +1,20 @@
 // The topology tier (`test/topology.ts`): the server and session workers as hosts in one process. What it pins of the
-// base: the route's admission (a caller reaches a session's worker only while `SessionAgent` lets it in, followed live;
-// a worker never reaches another session's worker; the server's own holds are admitted without asking; no worker starts
-// for a refused caller), the runner's and the control plugin's facets reloaded while in use, and what a hold of a
-// session's worker costs in counted reads.
+// base: the route's admission (a caller reaches a session's worker only while `SessionAccess` lets it in, followed
+// live; a worker never reaches another session's worker; the server's own holds are admitted without asking; no worker
+// starts for a refused caller), the runner's and the control plugin's facets reloaded while in use, and what a hold of
+// a session's worker costs in counted reads.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, isChordError, type P4Principal, until } from "@earendil-works/p4/v1";
 import { ServerCommands } from "@earendil-works/p4/v1/server";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { Probe } from "./plugins/probe/contract.ts";
 import { ANN, letIn, shut } from "./support.ts";
 import { type Topology, topology } from "./topology.ts";
 import { eventually, within } from "./until.ts";
 
-const BOB: P4Principal = { kind: "person", id: "bob", name: "Bob" };
+const BOB: P4Principal = { kind: "person", person: ids.person("bob"), name: "Bob" };
 
 let running: Topology | undefined;
 
@@ -26,7 +27,7 @@ afterEach(async () => {
 async function withSession(idleMs?: number) {
 	const t = await topology(context, idleMs);
 	running = t;
-	const id = "s1";
+	const id = ids.session("s1");
 	await letIn(t.server, id, ANN, context);
 	return { t, id };
 }
@@ -59,16 +60,34 @@ describe("the route's admission", () => {
 
 	it("never lets a session's worker reach another session's worker, whatever the other's agent thing says", async () => {
 		const { t, id } = await withSession();
-		await letIn(t.server, "s2", { kind: "worker", session: id }, context);
-		const worker = await t.client({ kind: "worker", session: id });
-		await refused(worker.get(Probe, { session: "s2" }, context, { readyTimeout: 1000 }), "forbidden");
+		await letIn(t.server, ids.session("s2"), { kind: "worker", session: ids.session(id) }, context);
+		const worker = await t.client({ kind: "worker", session: ids.session(id) });
+		await refused(worker.get(Probe, { session: ids.session("s2") }, context, { readyTimeout: 1000 }), "forbidden");
 		assert.equal(t.workers.has("s2"), false, "no worker started for a refused principal");
 	});
 
 	it("admits the server's own holds without asking the agent thing", async () => {
 		const { t } = await withSession();
-		const probe = await t.server.get(Probe, { session: "nobody-let-in" }, context);
+		const probe = await t.server.get(Probe, { session: ids.session("nobody-let-in") }, context);
 		assert.equal(probe.state.value.kind, "live");
+	});
+});
+
+describe("the current worker", () => {
+	it("is the greeted worker's incarnation until its link closes, for the report fence", async () => {
+		const { t, id } = await withSession();
+		assert.equal(t.currentWorker(id), undefined);
+		await (await t.client(ANN)).get(Probe, { session: id }, context);
+		const worker = t.workers.get(id)!;
+		await eventually(
+			() => t.currentWorker(id),
+			(current) => current === worker.host.incarnation,
+		);
+		await worker.host.close(context);
+		await eventually(
+			() => t.currentWorker(id),
+			(current) => current === undefined,
+		);
 	});
 });
 
@@ -80,7 +99,7 @@ describe("reloads while in use", () => {
 			return ["stop", "apply"].map((name) => served.get(name) !== undefined);
 		};
 		assert.deepEqual(await commands(), [true, true]);
-		await t.reload("@earendil-works/p4-control");
+		await t.reload("pi.control");
 		assert.deepEqual(await commands(), [true, true]);
 		assert.deepEqual(t.errors, []);
 	});
@@ -88,7 +107,7 @@ describe("reloads while in use", () => {
 	it("the runner's worker facet: a worker still stops itself once idle", async () => {
 		const { t, id } = await withSession(200);
 		const probe = await (await t.client(ANN)).get(Probe, { session: id }, context);
-		await t.reload("@earendil-works/p4-runner", id);
+		await t.reload("pi.runner", id);
 		probe.release();
 		await eventually(
 			async () => t.closed,
@@ -99,7 +118,7 @@ describe("reloads while in use", () => {
 });
 
 describe("counted work", () => {
-	// The route's admission follows the caller's `SessionAgent`: one read (the probe's answer) per caller, shared by
+	// The route's admission follows the caller's `SessionAccess`: one read (the probe's answer) per caller, shared by
 	// every hold of that caller; the worker's own start reads nothing on the server.
 	it("a hold of a session's worker costs the caller's one agent-thing read; a second hold of the same caller none", async () => {
 		const { t, id } = await withSession();

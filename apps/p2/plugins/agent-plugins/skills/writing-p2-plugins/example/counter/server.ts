@@ -5,8 +5,8 @@ import { int, obj, str } from "@earendil-works/pi-schema";
 import {
 	canSend,
 	canView,
+	defineDocument,
 	defineFacet,
-	defineState,
 	event,
 	forbidden,
 	isWorker,
@@ -17,7 +17,7 @@ import {
 } from "@p2/app/v1";
 import { Counter } from "./contract.ts";
 
-const Counts = defineState("counter.counts", {
+const Counts = defineDocument("counter.counts", {
 	schema: obj({ value: int() }),
 	version: 1,
 	initial: () => ({ value: 0 }),
@@ -39,7 +39,7 @@ const Store = local("counter.store", {
 
 export default defineFacet((host) => {
 	host.serve(Store, (_params, self) => {
-		const counts = self.state(Counts);
+		const counts = self.document(Counts);
 		const waved = self.events<{ session: string; from: string }>();
 		return {
 			counts,

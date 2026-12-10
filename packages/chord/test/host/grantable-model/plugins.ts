@@ -14,7 +14,7 @@ import {
 	str,
 	unknown,
 } from "../../../src/contracts/index.ts";
-import { defineState, type StateDefinition } from "../../../src/documents/index.ts";
+import { type DocumentDefinition, defineDocument } from "../../../src/documents/index.ts";
 import { allow, defineFacet, deny, type FacetHost, type Self } from "../../../src/host/index.ts";
 import type { PluginFacet } from "../../../src/host/staging.ts";
 import type { JsonValue } from "../../../src/json.ts";
@@ -176,7 +176,7 @@ export type Shared = {
 	readonly probes: Map<string, number>;
 	busy: Busy | undefined;
 	/** The keyed contract's document definitions, by member: one each, so a reload keeps the documents. */
-	readonly documents: Map<string, StateDefinition<{ n: string }, true, false>>;
+	readonly documents: Map<string, DocumentDefinition<{ n: string }, true, false>>;
 };
 
 /** Waits at a `busy` serve's gate, telling the runner the call runs. */
@@ -422,7 +422,7 @@ export function keyedContractsOf(spec: Case, name: string): Contract[] {
 }
 
 /** What a local factory's `self` is used for here. */
-export type KeyedSelf = { state(definition: StateDefinition<{ n: string }, true, false>): KeyedDocuments };
+export type KeyedSelf = { document(definition: DocumentDefinition<{ n: string }, true, false>): KeyedDocuments };
 
 /** A keyed document handle, as `put` changes it. */
 export type KeyedDocuments = {
@@ -457,7 +457,7 @@ export function keyedPlugin(
 					}
 					let definition = shared.documents.get(member);
 					if (definition === undefined) {
-						definition = defineState(`kdoc.${member}`, {
+						definition = defineDocument(`kdoc.${member}`, {
 							version: 1,
 							schema: KeyedDocument,
 							initial: () => ({ n: "" }),
@@ -465,7 +465,7 @@ export function keyedPlugin(
 						});
 						shared.documents.set(member, definition);
 					}
-					const handle = self.state(definition);
+					const handle = self.document(definition);
 					documents.set(member, handle);
 					exposed[member] = handle;
 				}

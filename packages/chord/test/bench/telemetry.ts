@@ -12,7 +12,7 @@ import { GCProfiler } from "node:v8";
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
 import { BACKGROUND_CONTEXT, type Context, withTelemetry } from "../../src/context/index.ts";
 import { arr, hostKind, int, local, method, obj, remote, str } from "../../src/contracts/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { createHost, defineFacet } from "../../src/host/index.ts";
 import { memoryLinkPair } from "../../src/link/index.ts";
 import { mapShared } from "../../src/state/index.ts";
@@ -61,7 +61,7 @@ const Counter = remote("bench.counter", {
 	methods: { bump: method(), add: method(int(), int()) },
 });
 
-const Count = defineState("bench.count", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
+const Count = defineDocument("bench.count", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
 
 /** A server serving `Counter` and a client connected to it over a memory link, both recording to `telemetry`. */
 async function linked(telemetry: InMemoryTelemetryContext | undefined) {
@@ -77,7 +77,7 @@ async function linked(telemetry: InMemoryTelemetryContext | undefined) {
 				name: "@bench/counter",
 				facet: defineFacet<P>((h) =>
 					h.serve(Counter, (_params, _principal, self) => {
-						const count = self.state(Count);
+						const count = self.document(Count);
 						return {
 							n: self.derive([count], ([c]) => c.n),
 							bump: async () => null,
@@ -126,7 +126,7 @@ if (!process.argv.includes("--noop")) {
 async function containerWidth(): Promise<void> {
 	const Item = obj({ id: int(), text: str() });
 	const Shape = obj({ items: arr(Item) });
-	const Items = defineState("bench.items", { schema: Shape, version: 1, initial: () => ({ items: [] }) });
+	const Items = defineDocument("bench.items", { schema: Shape, version: 1, initial: () => ({ items: [] }) });
 	const Wide = local("bench.wide", {
 		version: 1,
 		params: { size: int() },
@@ -142,7 +142,7 @@ async function containerWidth(): Promise<void> {
 				name: "@bench/wide",
 				facet: defineFacet((h) =>
 					h.serve(Wide, (_params, self) => {
-						const items = self.state(Items);
+						const items = self.document(Items);
 						const visible = mapShared((item: { id: number; text: string }) => {
 							visits++;
 							return { id: item.id, text: item.text };

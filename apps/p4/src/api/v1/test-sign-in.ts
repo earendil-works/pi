@@ -1,13 +1,15 @@
 // The sign-ins of a test's server (`testServer`): one more core facet of that server only, which authenticates a
 // request carrying a token `testServer` issued in the test's own process (`Authorization: Bearer <token>`), as the
-// principal it was issued for, and tracks its links as a sign-in plugin must (`LinkOpened`). p4's base has no sign-in
-// of its own (a plugin brings one, ERNDL-1272); this facet lets a plugin's end-to-end test reach the server as a page
-// does without one. Never part of a Pi's own server: only `testServer` passes it.
+// principal it was issued for: a person's with a sign-in id of its own per token, as the sign-in plugin issues them
+// (the base records each link under it). p4's base has no sign-in of its own (a plugin brings one,
+// ERNDL-1272); this facet lets a plugin's end-to-end test reach the server as a page does without one. Never part of a
+// Pi's own server: only `testServer` passes it.
 
 import { defineFacet, type Facet } from "@earendil-works/chord";
 import { Authenticators, type HttpRequest } from "@earendil-works/chord/http";
 import type { P4Principal } from "../../app.ts";
-import { LinkOpened, newToken } from "./server.ts";
+import type { SignInId } from "./ids.ts";
+import { newToken } from "./server.ts";
 
 /** A test server's sign-ins: the facet it loads, how a test gets a token for a principal, and their end. */
 export type TestSignIns = {
@@ -27,17 +29,16 @@ export function testSignIns(): TestSignIns {
 		const token = header === null ? undefined : /^Bearer\s+(\S+)$/i.exec(header)?.[1];
 		return token === undefined ? undefined : issued.get(token);
 	};
-	const facet = defineFacet<P4Principal>((_host, self) => {
-		self.contribute(Authenticators, principalOf);
-		// A test's tokens are never revoked: the link stays until it or the server closes.
-		self.contribute(LinkOpened, (request) => (principalOf(request) === undefined ? undefined : () => {}));
-	});
+	// A test's tokens are never revoked: a link stays until it or the server closes (the base records it).
+	const facet = defineFacet<P4Principal>((_host, self) => self.contribute(Authenticators, principalOf));
 	return {
 		facet,
 		issue: (principal) => {
 			if (closed) throw new Error("testServer: the server stopped, it signs nobody in");
 			const token = newToken();
-			issued.set(token, principal);
+			// The test authenticator's own sign-ins: their ids are made here, as `SignIns.issue` makes the real ones.
+			const signIn = newToken(12) as SignInId;
+			issued.set(token, principal.kind === "person" ? { ...principal, signIn } : principal);
 			return token;
 		},
 		close: () => {

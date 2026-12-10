@@ -11,7 +11,7 @@
 import { Session } from "node:inspector/promises";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { arr, hostKind, int, local, method, obj, oneOf, remote, str } from "../../src/contracts/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { allow, createHost, defineFacet } from "../../src/host/index.ts";
 import { memoryLinkPair } from "../../src/link/index.ts";
 import { constant } from "../../src/state/index.ts";
@@ -27,7 +27,7 @@ type Principal = { kind: "server" } | { kind: "person"; id: string };
 const Server = hostKind("server");
 type Granted = "adder" | "export" | "historian";
 const Name = oneOf("adder", "export", "historian");
-const Roles = defineState("roles", {
+const Roles = defineDocument("roles", {
 	schema: obj({ names: arr(Name), touched: int() }),
 	version: 1,
 	initial: () => ({ names: ["adder", "export"] as Granted[], touched: 0 }),
@@ -53,7 +53,7 @@ const Thing = remote("bench.thing", {
 let built = 0;
 const facet = defineFacet<Principal>((h) => {
 	h.serve(Access, (_, self) => {
-		const state = self.state(Roles);
+		const state = self.document(Roles);
 		return {
 			roles: state,
 			grant: async (names, ctx) => {

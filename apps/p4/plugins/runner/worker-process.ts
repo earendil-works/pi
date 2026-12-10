@@ -1,10 +1,14 @@
 // One session worker as a forked process: a process group of its own (killed as one at its end; the tools' processes
-// get groups of their own, which the worker kills itself, with the harness core, ERNDL-855), its IPC link made at the
-// fork. It ships reloads one after another, knows what the worker runs from what the worker says (`PluginRuntime.runs`
-// with `ready` and each reload's answer), and counts its exit only once its link closed and the commits its calls
-// queued in the server's store settled, so nothing it reported lands after it. A worker whose link is gone, by either
-// side (Chord's `TellingLink` tells which), gets the grace to exit and is killed after it. It decides a rollout as
-// Chord's workers do (`sameStart` before `ready`, `runsAll` after) and keeps no plugin code for it.
+// get groups of their own, which the worker kills itself, with the harness: ERNDL-1265 "p4: harness reimplemented"),
+// its IPC link made at the fork. It ships reloads one after another, knows what the worker runs from what the
+// worker says (`PluginRuntime.runs` with `ready` and each reload's answer), and counts its exit only once its
+// link closed and the commits its calls queued in the server's store settled, so nothing it reported lands after
+// it. A worker whose link is gone, by either side (Chord's `TellingLink` tells which), gets the grace to exit and
+// is killed after it. It decides a rollout as Chord's workers do (`sameStart` before `ready`, `runsAll` after)
+// and keeps no plugin code for it. What its plugins did goes to the base (`ServerRuntime.workerReported`), each report
+// naming this process by its number (the server's clock at its fork): its `ready` report, each reload's, a reload it
+// skips once ready because it runs the set (nothing fails there), and its exit, so the owner's
+// `pi.control.plugins` shows each running worker's failures.
 
 import { type ChildProcess, type ForkOptions, fork, type SpawnOptions } from "node:child_process";
 import { join } from "node:path";
@@ -17,6 +21,7 @@ import {
 	type RouteHandle,
 	reportError,
 	type Session,
+	type SessionId,
 	TellingLink,
 } from "@earendil-works/p4/v1";
 import {
@@ -32,6 +37,7 @@ import {
 	type ToWorker,
 	uncrossed,
 	uncrossedReport,
+	type WorkerIncarnation,
 	workerControl,
 	workerMessage,
 } from "@earendil-works/p4/v1/server";
@@ -40,7 +46,10 @@ import {
  * What the runner reads of the server's runtime (read at each use): where workers keep what they keep and how they
  * start, the scripts they get, the store's queued commits an exit waits for, and the route's controls of a session.
  */
-export type RunnerRuntime = Pick<ServerRuntime, "dataDir" | "worker" | "workerIdleMs" | "workerScripts"> & {
+export type RunnerRuntime = Pick<
+	ServerRuntime,
+	"dataDir" | "worker" | "workerIdleMs" | "workerScripts" | "workerReported"
+> & {
 	readonly store: Pick<ChordStore, "settled">;
 	readonly sessions: Pick<RouteHandle<typeof Session>, "suspend" | "retry" | "recover">;
 };
@@ -49,9 +58,9 @@ export type RunnerRuntime = Pick<ServerRuntime, "dataDir" | "worker" | "workerId
 export type Exit = { readonly kind: "clean" } | { readonly kind: "crash"; readonly reason: string };
 
 /**
- * What it runs as a rollout decides from it: until `ready` the set it was started with (its digests and failed builds,
- * never the builds' sources; D144: a starting worker is decided without waiting for `ready`), then what it said it runs
- * with `ready` and each reload's answer.
+ * What it runs as a rollout decides from it: until `ready` the set it was started with (its digests with their
+ * directories and failed builds, never the builds' sources: a starting worker is decided without waiting for its
+ * `ready`), then what it said it runs with `ready` and each reload's answer.
  */
 type WorkerRuns =
 	| { readonly kind: "starting"; readonly start: StartSet }
@@ -62,7 +71,7 @@ type WorkerRuns =
  * answers, or one queued after it).
  */
 type ReloadReply =
-	| Extract<FromWorker, { readonly kind: "reloaded" | "reload_failed" }>
+	| Extract<FromWorker, { readonly kind: "reloaded" | "reload_failed" | "ending" }>
 	| { readonly kind: "unsent"; readonly error: Error }
 	| { readonly kind: "exited" };
 
@@ -76,7 +85,13 @@ export class WorkerProcess {
 	readonly gone: Promise<Exit>;
 	status: "starting" | "running" | "stopping" = "starting";
 	readonly #process: ChildProcess;
-	readonly #session: string;
+	readonly #session: SessionId;
+	/**
+	 * Its number in its reports: the server's monotonic clock at its fork, above every earlier worker's of the session.
+	 */
+	readonly #incarnation: WorkerIncarnation;
+	/** Where its plugins' reports go (`ServerRuntime.workerReported`): its `ready`, each reload, its exit. */
+	readonly #reported: RunnerRuntime["workerReported"];
 	/** The start's context: what the worker reports later is reported in it. */
 	readonly #context: Context;
 	/** What it runs, as a rollout decides from it. */
@@ -109,6 +124,9 @@ export class WorkerProcess {
 		context: Context,
 	) {
 		this.#session = start.session;
+		// Taken before the fork: the runner forks a session's next worker only after this one's exit counted.
+		this.#incarnation = performance.now();
+		this.#reported = runtime.workerReported;
 		this.#context = context;
 		this.#runs = { kind: "starting", start: startSetOf(start.scripts) };
 		// `fork` hands its options to `spawn`, which takes `windowsHide`; Node's types leave it out of `ForkOptions`.
@@ -142,12 +160,14 @@ export class WorkerProcess {
 			clearTimeout(this.#grace);
 			// However the leader ended, nothing it spawned outlives it.
 			this.#kill();
-			// Before its exit counts: what the channel still holds is never handled, and the calls it made are aborted (the
-			// channel closes by itself only later, on its own event), so no commit is queued after the store settled. Ended,
-			// not closed: the exit tells, so nothing arms a kill of a process group that may be another's by now.
+			// Before its exit counts: what the channel still holds is never handled, and the calls it made are aborted
+			// (the channel closes by itself only later, on its own event), so no commit is queued after the store settled.
+			// Ended, not closed: the exit tells, so nothing arms a kill of a process group that may be another's by now.
 			this.link.end();
 			this.#started.resolve();
 			this.#reloaded?.({ kind: "exited" });
+			// Before its exit counts: the session's next worker, which waits for it, reports after it.
+			this.#reported(this.#session, { kind: "exited", incarnation: this.#incarnation });
 			void runtime.store.settled().then(() => exited.resolve(exit));
 		};
 		this.#process.on("message", (message: unknown) => this.#control(workerControl<FromWorker>(message)));
@@ -195,7 +215,10 @@ export class WorkerProcess {
 	 * still ships.
 	 */
 	reload(scripts: readonly PluginScript[]): Promise<RolloutHost | undefined> {
-		if (this.#queued === 0 && this.#exit === undefined && this.#runsNow(scripts)) return Promise.resolve(undefined);
+		if (this.#queued === 0 && this.#exit === undefined && this.#runsNow(scripts)) {
+			this.#skipped();
+			return Promise.resolve(undefined);
+		}
 		this.#queued++;
 		const reload = this.#reloading.then(() => this.#turn(scripts));
 		// The queue keeps that the reload ended: its result is its caller's alone.
@@ -205,17 +228,17 @@ export class WorkerProcess {
 
 	/** How its process's exit with `code` or `signal` counts. */
 	#exitOf(code: number | null, signal: NodeJS.Signals | null): Exit {
-		// Asked to stop (or leaving idle) and gone by itself with 0, or killed after the grace. A non-zero code is its own
-		// close failing: its store may not have settled.
+		// Asked to stop (or leaving idle) and gone by itself with 0, or killed after the grace. A non-zero code is its
+		// own close failing: its store may not have settled.
 		if (this.status === "stopping" && (code === 0 || signal !== null)) return { kind: "clean" };
 		return { kind: "crash", reason: this.#cause ?? `exited (${signal ?? `code ${code}`})` };
 	}
 
 	/**
 	 * Its link is gone. Closed by the server (the route's heartbeat, a protocol error, the server's close): unless a
-	 * stop was asked, its exit is a crash with that reason. Closed by the worker (it exits, or it dropped its IPC channel
-	 * and lives on): its exit decides. Either way it gets the grace to exit, then its group is killed. Never told after
-	 * its exit: the exit ends the link without telling.
+	 * stop was asked, its exit is a crash with that reason. Closed by the worker (it exits, or it dropped its IPC
+	 * channel and lives on): its exit decides. Either way it gets the grace to exit, then its group is killed. Never
+	 * told after its exit: the exit ends the link without telling.
 	 */
 	#linkGone(by: "server" | "worker"): void {
 		if (by === "server" && this.status !== "stopping") this.#cause ??= "its link was lost (closed by the server)";
@@ -240,7 +263,17 @@ export class WorkerProcess {
 		if (this.#exit !== undefined || this.#runs.kind === "starting" || !runsAll(this.#runs.runs, scripts))
 			return this.#ship(scripts);
 		this.#queued--;
+		this.#skipped();
 		return Promise.resolve(undefined);
+	}
+
+	/**
+	 * A reload it ships nothing for: once ready, it runs the set (`runsAll` holds only when every script runs at its
+	 * digest from its directory and no build failed), so its report is that nothing fails there; while it starts its
+	 * `ready` reports.
+	 */
+	#skipped(): void {
+		if (this.#runs.kind === "said") this.#reported(this.#session, { kind: "runs", incarnation: this.#incarnation });
 	}
 
 	/** Sends `scripts` unless it exited. */
@@ -270,6 +303,8 @@ export class WorkerProcess {
 				return { kind: "failed", host, error: uncrossed(reply.error) };
 			case "unsent":
 				return { kind: "failed", host, error: reply.error };
+			case "ending":
+				return { kind: "stopped", host };
 			case "exited":
 				return this.#exit?.kind === "crash"
 					? {
@@ -292,6 +327,11 @@ export class WorkerProcess {
 				if (this.status === "starting") this.status = "running";
 				this.#runs = { kind: "said", runs: message.runs };
 				this.#started.resolve();
+				this.#reported(this.#session, {
+					kind: "ready",
+					incarnation: this.#incarnation,
+					report: uncrossedReport(message.report),
+				});
 				if (message.report.failed.length > 0) {
 					reportError(`p4 runner: ${this.#session}: plugins failed`, message.report.failed, this.#context);
 				}
@@ -301,8 +341,20 @@ export class WorkerProcess {
 				void this.stop();
 				return;
 			case "reloaded":
+				this.#runs = { kind: "said", runs: message.runs };
+				this.#reported(this.#session, {
+					kind: "reloaded",
+					incarnation: this.#incarnation,
+					report: uncrossedReport(message.report),
+				});
+				this.#reloaded?.(message);
+				return;
 			case "reload_failed":
 				this.#runs = { kind: "said", runs: message.runs };
+				this.#reloaded?.(message);
+				return;
+			case "ending":
+				// It takes no reload while it ends: the rollout goes on, its session's next worker runs the new code.
 				this.#reloaded?.(message);
 		}
 	}

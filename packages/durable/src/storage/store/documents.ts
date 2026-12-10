@@ -1,7 +1,6 @@
 // Durable's documents in the store's documents engine (slice 6b §1.5, R1): a Durable address as an engine address
-// under the storage's owner name (its scope as the namespace, its kind and key JSON-encoded as Durable's indexed
-// strings), a Durable record as an engine record and back (the Durable record in `meta`), and a document read at a
-// point.
+// under the storage's owner name (its scope as the namespace, its kind and key as they are), a Durable record as an
+// engine record and back (the Durable record in `meta`), and a document read at a point.
 
 import {
 	type DocumentEntry,
@@ -23,7 +22,6 @@ import type {
 	JsonObject,
 	StoredDocument,
 } from "../../types.ts";
-import { encodeIndexed } from "./tables.ts";
 
 /** The namespaces a storage claims under its owner: Durable's scopes (Chord's namespaces never contain a `:`). */
 export const SCOPE_NAMESPACES = ["session", "conversation:", "task:"] as const;
@@ -42,8 +40,8 @@ export function namespaceOf(scope: DocumentRecord["scope"]): string {
 
 /** The engine address of a Durable address under `owner`. */
 export function addressOf(address: DocumentAddress | DocumentCreate, owner: string): EngineAddress {
-	const at = { owner, namespace: namespaceOf(address.scope), kind: encodeIndexed(address.kind) };
-	return address.key === undefined ? at : { ...at, key: encodeIndexed(address.key) };
+	const at = { owner, namespace: namespaceOf(address.scope), kind: address.kind };
+	return address.key === undefined ? at : { ...at, key: address.key };
 }
 
 /** What a record of `scope` keeps: session and task documents and latest conversation ones their latest state. */

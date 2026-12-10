@@ -7,8 +7,8 @@ import { CodemodeSandbox, type CodemodeTool } from "@earendil-works/pi-codemode"
 import { obj } from "@earendil-works/pi-schema";
 import {
 	type Ctx,
+	defineDocument,
 	defineFacet,
-	defineState,
 	deriveTyped,
 	forbidden,
 	grantBy,
@@ -39,7 +39,7 @@ import {
 } from "./runner.ts";
 
 /** The saved rollups by key, with their last results. */
-const Saved = defineState("p2.rollups", {
+const Saved = defineDocument("p2.rollups", {
 	schema: obj({ rollups: record(RollupEntrySchema) }),
 	version: 1,
 	initial: () => ({ rollups: {} }),
@@ -52,7 +52,7 @@ const TICK_MS = 30_000;
 
 export default defineFacet((host) => {
 	host.serve(RollupStore, (_params, self) => {
-		const saved = self.state(Saved);
+		const saved = self.document(Saved);
 		const catalog = self.get(Catalog, {});
 		const statuses = self.get(StatusStore, {});
 		const search = self.get(SearchIndex, {});

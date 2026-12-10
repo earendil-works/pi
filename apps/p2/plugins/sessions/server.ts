@@ -12,9 +12,9 @@ import {
 	type AcceptsTable,
 	type Context,
 	type Ctx,
+	defineDocument,
 	defineFacet,
 	defineJob,
-	defineState,
 	deriveTyped,
 	forbidden,
 	grantBy,
@@ -190,7 +190,7 @@ const CloneJob = defineJob("p2.sessions.clone", {
 });
 
 /** A fork's progress: copying its files (its worker waits), then seeding its history (through its worker). */
-const ForkProgress = defineState("p2.sessions.fork.progress", {
+const ForkProgress = defineDocument("p2.sessions.fork.progress", {
 	schema: obj({ copying: bool() }),
 	version: 1,
 	initial: () => ({ copying: true }),
@@ -215,7 +215,7 @@ const ArchiveJob = defineJob("p2.sessions.archive", {
 });
 
 /** Failed operations, until dismissed (the latest `MAX_FAILED`). */
-const Failed = defineState("p2.sessions.failed", {
+const Failed = defineDocument("p2.sessions.failed", {
 	schema: obj({ list: arr(OperationSchema) }),
 	version: 1,
 	initial: () => ({ list: [] }),
@@ -325,7 +325,7 @@ export default defineFacet((host) => {
 		const archivedStarts = self.get(ArchivedStarts, {});
 		const archived = self.registry(SessionArchived);
 		const copied = self.registry(SessionCopied);
-		const failed = self.state(Failed);
+		const failed = self.document(Failed);
 		/** Copies whose row is being made: their worker waits like one whose files are being copied. */
 		const preparing = self.writable<readonly string[]>([]);
 

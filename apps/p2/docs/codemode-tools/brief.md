@@ -13,14 +13,14 @@ The `codemode` prompt section lists callable tools, rendered by `codemodeSection
 - namespace heading + description always shown (outside the budget); deferred tools (MCP) never listed;
 - what does not fit: one generic line for ungrouped tools, **nothing** inside a namespace.
 
-One tool, as listed (about 130 tokens; `bash` about 200, `view_list` over 300):
+One tool, as listed (about 130 tokens; `bash` about 200, `view__list` over 300):
 
 ```ts
-### `artifact_list`
+### `artifact__list`
 The session's artifacts (id, kind, title, newest version, updated), the newest first.
 
 codemode tool declaration:
-declare const tools: { artifact_list(args: { kind?: "html" | "md"; }): Promise<{ artifacts: Array<{
+declare const tools: { artifact__list(args: { kind?: "html" | "md"; }): Promise<{ artifacts: Array<{
   // @pattern ^[a-z0-9][a-z0-9_-]{0,63}$
   id: string;
   kind: "html" | "md";
@@ -48,8 +48,8 @@ so the prompt is byte-identical whether a server is connected or not.
 ## Problem
 
 A p2 session after last night's artifacts plugin: about 60 callable tools, about 20 fit. The section listed 9 of the
-12 `artifact` tools in full; `artifact_write`, `artifact_edit` and `artifact_html_logs` lost the round-robin (long
-declarations sort late) and the namespace showed no hint. The agent found `artifact_write` only by calling `ALL_TOOLS`.
+12 `artifact` tools in full; `artifact__write`, `artifact__edit` and `artifact__html_logs` lost the round-robin (long
+declarations sort late) and the namespace showed no hint. The agent found `artifact__write` only by calling `ALL_TOOLS`.
 
 | Measure | Now |
 | --- | --- |
@@ -84,21 +84,21 @@ history_search(args: { query: string; before?: number; limit?: number }): string
 +6 more: history_read, reload_plugins, location_envs, location_dirs, location_move, send_file (describeTool(name))
 
 ## artifact: Artifacts (html, md) of this session: write, edit, show inline or beside the chat.
-Write first, then show (transcript) or open (beside the chat). After each change to an open html page, read artifact_html_errors.
+Write first, then show (transcript) or open (beside the chat). After each change to an open html page, read artifact__html_errors.
 type Artifact = { id: string; kind: "html" | "md"; title: string; version: number; updated: number }
-artifact_write(args: { id?: string; kind: "html" | "md"; title: string; content: string }): { id: string; version: number }  // New artifact, or a new version of id.
-artifact_edit(args: { id: string; edits: { old: string; new: string }[] }): { version: number }  // Exact replacements in the newest version.
-artifact_read(args: { id: string; version?: number }): Artifact & { content: string }
-artifact_list(args: { kind?: "html" | "md" }): { artifacts: Artifact[] }  // Newest first.
-artifact_show(args: { id: string }): { id: string; kind: string }  // In the transcript, for everyone.
-artifact_open(args: { id: string }): { view: string }  // Beside the chat.
-+6 more: artifact_delete, artifact_html_errors, artifact_html_logs, artifact_html_eval, artifact_html_state, artifact_html_set_state (listTools("artifact"))
+artifact__write(args: { id?: string; kind: "html" | "md"; title: string; content: string }): { id: string; version: number }  // New artifact, or a new version of id.
+artifact__edit(args: { id: string; edits: { old: string; new: string }[] }): { version: number }  // Exact replacements in the newest version.
+artifact__read(args: { id: string; version?: number }): Artifact & { content: string }
+artifact__list(args: { kind?: "html" | "md" }): { artifacts: Artifact[] }  // Newest first.
+artifact__show(args: { id: string }): { id: string; kind: string }  // In the transcript, for everyone.
+artifact__open(args: { id: string }): { view: string }  // Beside the chat.
++6 more: artifact__delete, artifact__html_errors, artifact__html_logs, artifact__html_eval, artifact__html_state, artifact__html_set_state (listTools("artifact"))
 
 ## view: Panes beside the transcript: list, open, close, arrange, resolve annotations.
 type Selection = { view: string; summary: string; data?: unknown; kind?: string; item?: string }
-view_open(args: { kind: string; item?: string; title?: string; id?: string }): { id: string }  // markdown (item: a file), changes, or a plugin's kind.
-view_list(args: {}): { views: { id: string; kind: string; item?: string; title: string }[]; selections: Selection[]; annotations: Annotation[] }
-+3 more: view_close, view_arrange, view_resolve (listTools("view"))
+view__open(args: { kind: string; item?: string; title?: string; id?: string }): { id: string }  // markdown (item: a file), changes, or a plugin's kind.
+view__list(args: {}): { views: { id: string; kind: string; item?: string; title: string }[]; selections: Selection[]; annotations: Annotation[] }
++3 more: view__close, view__arrange, view__resolve (listTools("view"))
 
 ## mcp__radius: MCP server "radius": organization artifacts and knowledge. Needs the user's sign-in (MCP panel). Tools: listTools("mcp__radius").
 ```
@@ -149,10 +149,10 @@ describeTool(name: string | string[]): string
 Errors carry the fix (nested-call path and schema validation):
 
 ```text
-Unknown tool artifact_create. Did you mean:
-  artifact_write(args: { id?: string; kind: "html" | "md"; title: string; content: string }): { id: string; version: number }
-artifact_write: id "My Page" does not match ^[a-z0-9][a-z0-9_-]{0,63}$; expected
-  artifact_write(args: { id?: string; kind: "html" | "md"; title: string; content: string }): { id: string; version: number }
+Unknown tool artifact__create. Did you mean:
+  artifact__write(args: { id?: string; kind: "html" | "md"; title: string; content: string }): { id: string; version: number }
+artifact__write: id "My Page" does not match ^[a-z0-9][a-z0-9_-]{0,63}$; expected
+  artifact__write(args: { id?: string; kind: "html" | "md"; title: string; content: string }): { id: string; version: number }
 ```
 
 Typical cold use: two scripts (discover, work). Listed tools: one.

@@ -2,13 +2,13 @@
 // per principal, kept by the kit's server and held by every page and terminal of that principal, so choosing restyles
 // or re-renders them all at once. The theme choice and the locale choice are two of them. Bounded (fix round 1: Opus
 // M4, Fable L7): the store keeps the picks of the `MAX_PICKS` principals who chose last (a public app's guests choose
-// too).
+// too). Picks are keyed by the host's principal key (ERNDL-1320), so an app whose key leaves a principal's sign-in out
+// keeps one pick per person on all their devices.
 
 import { BACKGROUND_CONTEXT } from "../context/index.ts";
 import { hostKind, local, map, method, obj, remote, type Schema, str } from "../contracts/index.ts";
 import type { Principal } from "../data/index.ts";
-import { principalKey } from "../data/principal.ts";
-import { defineState } from "../documents/index.ts";
+import { defineDocument } from "../documents/index.ts";
 import { defineFacet, type Facet } from "../host/index.ts";
 import type { JsonValue } from "../json.ts";
 
@@ -31,7 +31,7 @@ const MAX_PICKS = 10_000;
 
 /**
  * The kit's server facet of the preference `Choice`: every principal's pick in one persisted document of the store
- * `store` by principal key, and each principal's `Choice` (`none` before a choice).
+ * `store` by the host's principal key, and each principal's `Choice` (`none` before a choice).
  */
 export function preferenceFacet<P extends Principal>(
 	Choice: PreferenceContract,
@@ -39,7 +39,7 @@ export function preferenceFacet<P extends Principal>(
 	pick: Schema<JsonValue>,
 	none: JsonValue,
 ): Facet<P> {
-	const Picks = defineState(store, {
+	const Picks = defineDocument(store, {
 		schema: obj({ picks: map(pick) }),
 		version: 1,
 		initial: () => ({ picks: {} }),
@@ -54,7 +54,7 @@ export function preferenceFacet<P extends Principal>(
 	});
 	return defineFacet<P>((host) => {
 		host.serve(PickStore, (_params, self) => {
-			const picks = self.state(Picks);
+			const picks = self.document(Picks);
 			return {
 				picks: self.derive([picks], ([value]) => value.picks),
 				set: async ({ key, pick: next }, ctx) => {
@@ -71,9 +71,13 @@ export function preferenceFacet<P extends Principal>(
 		});
 		host.serve(Choice, (_params, principal, self) => {
 			const picks = self.get(PickStore, {});
-			const key = principalKey(principal, BACKGROUND_CONTEXT);
+			// A remote object's identity has the same key: the factory runs once per key, whichever principal
+			// came first. Stored with `~` in front: never an array index, which an object lists first, before keys
+			// added earlier, so a key like `"42"` would count as the earliest chooser and be evicted at once. Picks
+			// stored before ERNDL-1320 (without it) are never read again and age out under the bound.
+			const key = `~${host.principalKey(principal, BACKGROUND_CONTEXT)}`;
 			return {
-				// A key that is a principal's canonical JSON: `Object.hasOwn`, no inherited member is a pick.
+				// A key the app's function makes: `Object.hasOwn`, no inherited member is a pick.
 				pick: self.derive([picks.picks], ([all]) => (Object.hasOwn(all, key) ? all[key]! : none)),
 				choose: (next, ctx) => picks.set({ key, pick: next }, ctx),
 			};

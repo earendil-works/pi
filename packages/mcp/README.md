@@ -202,6 +202,15 @@ for (const [name, entry] of Object.entries(file.mcpServers)) {
 
 `isMcpServerOverride(entry)` is true for entries without `command`, `url`, or `type`, which applications treat as overriding a few fields of a server defined in another file.
 
+`@earendil-works/pi-mcp/config-schema` has the same shape as a JSON Schema, built with [`@earendil-works/pi-schema`](../schema/README.md); the config types above are derived from it. `McpStdioServerSchema` and `McpHttpServerSchema` are closed entry schemas, for example for an editor schema of a config file. An application that adds fields of its own builds its entries from the property maps (`mcpStdioServerProperties`, `mcpHttpServerProperties`, `mcpServerBaseProperties`, `mcpOAuthProperties`) with the same pi-schema copy. It does not express the cross-field rules (transport selection, port agreement, `cimd`): `validateMcpServerConfig` stays the check for loaded files.
+
+```typescript
+import { mcpServerBaseProperties, mcpStdioServerProperties } from "@earendil-works/pi-mcp/config-schema";
+import { bool, obj, opt } from "@earendil-works/pi-schema";
+
+const StdioEntrySchema = obj({ ...mcpStdioServerProperties, ...mcpServerBaseProperties, shared: opt(bool()) });
+```
+
 ## Supported protocol surface
 
 - MCP protocol version `2025-11-25`, accepting servers that negotiate `2025-06-18`, `2025-03-26`, or `2024-11-05`

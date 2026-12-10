@@ -1,0 +1,155 @@
+# Developing p4 in p4
+
+p4 is built fastest from inside p4: a Pi runs from your checkout, a session of that Pi works in the same checkout, and
+its agent changes the code of the Pi it runs in. You say what you want; the agent edits; an apply puts a plugin change
+live in seconds, a restart puts a base change live; you look at the result on the page and ask for the next change.
+
+```text
+you ──► session (in the dev Pi, working in ~/pi) ──► edits apps/p4/plugins/notes/notes-view.tsx
+                                                 ──► apply: server, workers and pages reload the notes plugin
+you ◄── the page shows the change (tables kept; the session's run goes on)
+```
+
+## Setup, once
+
+Node 26.3.1 or newer, a checkout of the pi repository, its dependencies and builds (the root build: Durable imports
+pi-ai's built files; the pi-env daemon: This device's tools and Files run through it, testing.md "Commands"):
+
+```sh
+git clone git@github.com:earendil-works/pi.git ~/pi && cd ~/pi
+npm ci --ignore-scripts && npm run hydrate:model-data && npm run build
+(cd packages/env && npm run build:daemon)     # cargo; or P4_PI_ENV_DAEMONS=<a released pi-env's bin/>
+```
+
+Start a Pi of its own (`--pi dev`, data in `~/.pi/p4/dev`) from the checkout's source, under its supervisor:
+
+```sh
+alias p4dev='node --conditions=source --disable-warning=ExperimentalWarning ~/pi/apps/p4/src/bin.ts'
+p4dev start --pi dev        # prints its port and an owner link; plain `p4dev --pi dev` is the same
+```
+
+`start` runs the server in the background under p4's supervisor (`src/supervisor.ts`): the Restart button and the
+agent's restart need it. `p4dev server --pi dev` runs it in the foreground instead, where a restart only stops it.
+`p4dev --pi dev` again prints a fresh owner link; `p4dev status --pi dev` says what runs; the log is
+`~/.pi/p4/dev/logs/server.log`. Plugins of your own go in `~/.pi/p4/dev/plugins/` (the Pi's plugin root, one folder
+or repository each, [plugins.md](plugins.md) §1).
+
+Open the owner link, then make the place the agent works in: in the coding app, **+ New** → **Project**, its Folder
+**This device** and `~/pi`. Its sessions work in the checkout with the coding tools (read, write, edit, bash), and
+the repository's `AGENTS.md` files reach their prompt. Give the project **Instructions** (on its Settings face, **+ New
+here** → Instructions) so every session knows the loop, written out in full (the agent's shell has no alias):
+
+```text
+You work on p4 in its checkout ~/pi; the Pi you run in is served from it (--pi dev).
+After editing plugin files, apply them from a script: await tools.pi__control__plugins__apply({})
+  (or in your shell: node --conditions=source --disable-warning=ExperimentalWarning apps/p4/src/bin.ts apply --pi dev).
+If the apply says "restart needed", check (cd apps/p4 && npm run check), then restart from a script:
+  await tools.pi__control__plugins__restart({}); your run goes on after it. Never p4 restart from your shell.
+Commit small, by explicit paths (docs/process.md).
+```
+
+## The loop
+
+1. **Ask for a change.** The agent edits files in the checkout. The owner's Plugins chip in the bar says what changed
+   since the last apply ("1 plugin changed", "Restart needed").
+2. **Apply a plugin change.** One of:
+   - the agent runs `p4 apply` in its shell (the command above): it prints a line per step and host, each ending
+     `reloaded`, `stopped` or `failed: <plugins>` with the failure's `file:line:column: text` under it, and
+     `restart needed: <files>` for base files;
+   - the owner's **Apply** on the Plugins page (the chip opens it);
+   - the agent's tool `pi__control__plugins__apply({})`, behind code mode, answering `{ kind: "applied", plugins,
+     record }`: the plugins it changed and the same record, its text `p4 apply`'s lines (an error result, the record
+     still its value, when something failed); for a session whose agents hold Work on This device, the power `p4
+     apply` has from a shell there. The apply reloads the agent's own worker too; its call goes on. One limit: an
+     apply that reloads the control plugin's own server code (`plugins/control/*.ts`) can lose its answer when its
+     rollout outlasts the old object's drain (5 s); the tool then answers `{ kind: "replaced" }`, no failure: a rollout
+     that already started continues (an apply still queued behind it is cancelled), so check the Plugins page for the
+     latest record and pending changes, and apply again if something is still changed.
+
+   The server, every running worker and the pages reload the changed plugins; running calls finish on the old code;
+   tables stay. A plugin whose new code fails keeps its old code: the failure shows on the Plugins page and in the
+   apply's lines, and nothing else is hurt. Fix and apply again.
+3. **Restart for a base change.** The base is what the server's, the workers' and the page's bases read: `src/`, the
+   `/v1*` modules, every plugin file they re-export (each built-in kind's `contract.ts`, the things layer's shared
+   files) and Chord ([base.md](base.md), "Apply and restart"). An apply changes none of it and says `restart needed`,
+   naming the files; the Plugins page shows Restart needed. First check what a restart will run (`cd apps/p4 && npm
+   run check`, the base's tests the change touches: a type error or a throw at start is a Pi that doesn't come back).
+   Then:
+   - the owner's **Restart** on the Plugins page (shown only on a supervised server), or
+   - the agent's tool `pi__control__plugins__restart({})` (Work on This device, as the apply), refused on a server no
+     supervisor runs. Its call answers after the restart: once the server took it, the call waits for its worker's
+     end (the server's close stops it; at most 2 minutes, else it fails saying the server did not restart), runs again
+     on the next worker, sees a newer server and answers `{ restarted: true }` without asking again; the run goes on
+     from there.
+
+   The server closes and its supervisor starts it again at once on the new base; open pages come back on it (a page
+   whose base changed reloads); the session's worker comes back and the agent's run goes on through Durable (a read
+   cut off runs again, a write cut off answers `interrupted`).
+   Not `p4 restart` from the agent's own shell: it stops the server, and with it the worker running the command, so
+   nothing may be left to start the server again. `p4 restart` is for a terminal outside the Pi.
+4. **Check and commit.** `npm run check` in `apps/p4`, the tests of what changed ([testing.md](testing.md)); then a
+   small commit (below).
+
+Changing stored data bumps its version ([data.md](data.md)) here too: the dev Pi's data is the old store the next
+apply or restart opens, so it tries the migration on real rows. To start over with no data (its sessions go with it):
+`p4dev stop --pi dev && mv ~/.pi/p4/dev ~/.pi/p4/dev.old && p4dev start --pi dev`.
+
+## Two ways to sit
+
+| | The session lives in | A broken base |
+| --- | --- | --- |
+| **Inside** (above) | the dev Pi it changes | takes down the session that would fix it: the way out below |
+| **Beside** | a stable Pi, its session working in `~/pi` and driving the dev Pi with the checkout's command (`apply --pi dev`, `restart --pi dev`) | leaves the session running: it reads the log and fixes the base |
+
+Inside is the quickest loop for plugin and page work. For work on the base, sit beside: a stable Pi runs from code the
+edits don't touch, a release (`npm run release:p4:local -- --out ~/p4-stable --force` at the repository root, then
+`~/p4-stable/p4 --pi stable`) or another worktree at a commit that works, never the dev checkout. From the stable Pi's
+session `p4dev restart --pi dev` is safe: it restarts another Pi.
+
+## When the base breaks
+
+What the supervisor does (`src/supervisor.ts`) decides what you see:
+
+- **The server fails before it listens** (a syntax error, a throw in a start step): the supervisor gives up and ends.
+  The page says offline (the service worker keeps it) and stays so; `p4dev status --pi dev` says nothing runs.
+- **It crashes after it listened:** the supervisor starts it again after 1 s, doubling per crash in a row up to 30 s
+  (a minute up resets it). The log shows `the server exited with <code>; starting it again in <ms> ms`.
+
+The way out, from a terminal on the machine, or from a session in a stable Pi working in `~/pi`:
+
+```sh
+cd ~/pi
+tail -n 50 ~/.pi/p4/dev/logs/server.log      # the error, the supervisor's lines
+git status --short && git diff --stat        # which edit broke it
+# set the broken edit aside, kept (its files only), or undo the commit that broke it:
+git diff -- apps/p4/src/server.ts > /tmp/base-edit.patch && git restore -- apps/p4/src/server.ts
+git revert --no-edit <commit>
+p4dev status --pi dev
+p4dev stop --pi dev                          # ends a crash loop, the supervisor with it
+p4dev start --pi dev
+```
+
+`git restore` takes back every edit of the files it names, also another session's: look at the diff first, and name
+only the files of the broken edit (a person alone in the checkout may `git stash` instead; agents never do, root
+`AGENTS.md` "Git"). The command loads the base too, so a base broken at import breaks `p4dev` itself until the edit is
+set aside; another install's command reaches the same Pi meanwhile, over its sockets (`~/p4-stable/p4 status --pi
+dev`). Once the server runs, the session resumes where it was; give its agent the patch back (`git apply
+/tmp/base-edit.patch`) with the log's error, and restart again once its check and tests pass.
+
+## What to commit when
+
+- **A plugin or page change:** once it applies clean, looks right on the page and its tests pass. Commit it then, small
+  ([process.md](process.md) "Land"); push once the checks the change needs passed.
+- **A base change:** once the dev Pi restarted on it clean and its tests pass. Never push a base change that hasn't
+  run.
+- **Never leave a broken change in the checkout over a restart.** Set it aside first (above).
+- **Pulling** (`git pull --rebase`) changes the running Pi too: apply for plugin changes, restart when it says restart
+  needed; stored data migrates as each store opens.
+- **By explicit paths:** other sessions of the same Pi may be editing the checkout.
+
+## Several people and agents
+
+- One dev Pi per checkout. Sessions sharing a checkout stay off each other's files, and each commits only its own.
+- Work that would collide gets a worktree of its own with a Pi of its own: `git worktree add ../pi-<topic> origin/main`,
+  set up as above (`npm ci`, the builds), `start --pi <topic>` from its `apps/p4/src/bin.ts`; stop the Pi and remove
+  the worktree by its path once the work landed.

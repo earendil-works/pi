@@ -17,6 +17,8 @@ import type { JobDefinition } from "../jobs/index.ts";
 import { NO_ITEMS } from "../lists.ts";
 import type { Registry, RegistryProvider } from "../registries/index.ts";
 import { checkProvider, type RegistryValueSource } from "../registries/internal.ts";
+import type { DeclaredSpec } from "../store/cache.ts";
+import { CommitFeed } from "../store/cache-commit.ts";
 import { checkExposedOnce } from "../store/column-set.ts";
 import { checkLiveQuery } from "../store/live-query.ts";
 import type { Query } from "../store/query.ts";
@@ -26,11 +28,14 @@ import type { TableDefinition } from "../store/table.ts";
 import type { Watchable } from "../watch.ts";
 import { type AdmitSelf, type AdmittedValue, refuseAdmittedJob } from "./admission.ts";
 import type { StoreSelf } from "./attempt.ts";
+import { checkCached } from "./cached-member.ts";
+import { AttemptCaches } from "./cached-table.ts";
 import { type Facet, type FacetContribution, type ServedEntry, setUp } from "./facet.ts";
 import { followedOver } from "./follow-over.ts";
 import { checkListRule, followedMemberNode, listNode, type ReadNode } from "./member-reads.ts";
 import { grantedImplementation, notOwnOrdered, reexposedOrdered } from "./members.ts";
 import type { ChordObject, LocalContract, RemoteContract, Served, ServedAdmission } from "./object.ts";
+import { notWritable } from "./ordered-source.ts";
 import type { Presence } from "./presence.ts";
 import {
 	firstOf,
@@ -39,12 +44,13 @@ import {
 	namedQueryExpected,
 	oneSource,
 	ownOrderedRefused,
+	pagesOf,
 	tableExpected,
 	undeclaredTable,
 } from "./read-declarations.ts";
 import { retrySource } from "./retry-on.ts";
 
-/** A plugin's facet as `load` and `reload` take it: its name (its `package.json` name) and its facet. */
+/** A plugin's facet as `load` and `reload` take it: its name (its folder's path in its root) and its facet. */
 export type PluginFacet<P extends Principal = Principal> = { readonly name: string; readonly facet: Facet<P> };
 
 /** A registry a staged plugin serves: the defining plugin, the token and its provider. */
@@ -72,23 +78,31 @@ export type Staged = {
 	readonly plugins: Map<string, StagedPlugin>;
 };
 
-/** What staging needs of its host: whom it acts as, where it lives, and its presence lists for setups. */
+/** What staging needs of its host: whom it acts as, where it lives, and its presence lists and keys for setups. */
 export type StagingHost = {
 	readonly principal: Principal | undefined;
 	readonly address: unknown;
 	references<C extends Contract>(Type: C): Watchable<readonly Presence<C, Principal>[]>;
+	principalKey(principal: Principal, context: Context): string;
 };
 
-/** An npm package name, scoped or not. */
-const PLUGIN_NAME = /^(?:@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*$/;
+/** One segment of a plugin's name: a folder's name of letters, digits, `.`, `_` and `-`. */
+const NAME_SEGMENT = /^[A-Za-z0-9._-]+$/;
 
-/** Whether `name` is a valid plugin name: an npm package name, scoped or not (the plugins component checks it too). */
+/**
+ * Whether `name` is a valid plugin name: a plugin folder's path inside its root (`notes`, `acme-suite/polls`), its
+ * segments `/`-separated, each of letters, digits, `.`, `_` and `-` but `.` and `..`, the first one perhaps a scope
+ * (`@acme/polls`, as npm installs it) (the plugins component checks it too).
+ */
 export function isPluginName(name: string): boolean {
-	return PLUGIN_NAME.test(name);
+	return name.split("/").every((segment, index) => {
+		const bare = index === 0 && segment.startsWith("@") ? segment.slice(1) : segment;
+		return NAME_SEGMENT.test(bare) && bare !== "." && bare !== "..";
+	});
 }
 
 /**
- * Throws for the first plugin of `facets` whose name is no npm package name: a programming error, so `load` and
+ * Throws for the first plugin of `facets` whose name is no plugin name: a programming error, so `load` and
  * `reload` throw before they change anything (decision "Mistakes that wait are reported at once" (d)).
  */
 export function checkPluginNames(facets: readonly { readonly name: string }[]): void {
@@ -111,7 +125,7 @@ export function stagePlugin<P extends Principal>({ name, facet }: PluginFacet<P>
 	const types = new Map<string, Served>();
 	const registries = new Map<string, StagedRegistry>();
 	try {
-		const { served, contributions } = setUp(name, facet, references);
+		const { served, contributions } = setUp<P>(name, facet, { references, principalKey: host.principalKey });
 		for (const entry of served) stageEntry(name, entry, types, registries, host);
 		return { name, types, registries, contributions };
 	} catch (error) {
@@ -294,9 +308,6 @@ function inert(inside: (handle: never) => never = (handle) => handle, named?: Re
 /** Any handle whose kind staging does not follow: a reference and everything reached through one, a derive. */
 const INERT = inert();
 
-/** A declared table's handle: what `self.query` and `self.queries` take, and no reader does. */
-const INERT_TABLE = inert(() => INERT);
-
 /** What `self.queries` returns and each named query of it: what readers take, and `self.query` does not. */
 const INERT_NAMED = inert();
 
@@ -314,6 +325,13 @@ class RecordingSelf {
 	readonly #context: Context;
 	readonly #documents = new Map<string, AnyDefinition>();
 	readonly #tables = new Map<string, TableDefinition>();
+	/**
+	 * Its declared tables' handles, each its own (what `self.query`, `self.queries` and `self.cache` take, and no reader
+	 * does), with the definition it stands for.
+	 */
+	readonly #tableHandles = new Map<unknown, TableDefinition>();
+	/** Its caches (`self.cache`), their specs checked as an attempt checks them; never loaded. Made by the first. */
+	#caches: AttemptCaches | undefined;
 	readonly #jobs = new Map<string, JobDefinition<unknown, unknown, unknown>>();
 	readonly #contributions = new Map<string, Registry<unknown, unknown>>();
 	readonly #requests: Request[] = [];
@@ -361,6 +379,7 @@ class RecordingSelf {
 			if (value === INERT_ORDERED) throw reexposedOrdered(member);
 			if (this.#ownOrdered === undefined || value !== this.#ownOrdered) throw notOwnOrdered(member);
 		}
+		if (members.cached.size > 0) checkCached(members.cached, (member) => fields?.[member], this.#caches);
 	}
 
 	get recorded(): Recorded {
@@ -373,9 +392,9 @@ class RecordingSelf {
 		};
 	}
 
-	state(definition: AnyDefinition): never {
-		this.#assertDeclaring("state");
-		const what = `state "${definition.name}"`;
+	document(definition: AnyDefinition): never {
+		this.#assertDeclaring("document");
+		const what = `document "${definition.name}"`;
 		if (this.#documents.has(definition.name)) throw new Error(`${this.#object.label}: ${what} is declared twice`);
 		if (definition.persist) this.#assertClaimable(what, ["chord"]);
 		this.#object.documents.check(definition);
@@ -393,7 +412,9 @@ class RecordingSelf {
 		store.claims.assertTable(tableSqlName(object.served.contract.name, definition.name), object);
 		checkExposedOnce(definition, this.#tables.values(), object.label);
 		this.#tables.set(definition.name, definition);
-		return INERT_TABLE;
+		const handle = inert(() => INERT);
+		this.#tableHandles.set(handle, definition);
+		return handle;
 	}
 
 	/** A live query over a table this factory declared (the query names which), limited. */
@@ -401,8 +422,8 @@ class RecordingSelf {
 		this.#assertDeclaring("query");
 		const label = this.#object.label;
 		if (table === INERT_NAMED) throw tableExpected(label);
-		const declared = this.#tables.get(q.table.name);
-		if (table !== INERT_TABLE || declared !== q.table) throw undeclaredTable(label, "query");
+		const declared = this.#tableHandles.get(table);
+		if (declared === undefined || declared !== q.table) throw undeclaredTable(label, "query");
 		checkLiveQuery(declared, q, limit, label);
 		return INERT;
 	}
@@ -418,15 +439,34 @@ class RecordingSelf {
 	queries(table: unknown, _options: unknown, builders: unknown): never {
 		this.#assertDeclaring("queries");
 		const { label } = this.#object;
-		if (table !== INERT_TABLE) throw undeclaredTable(label, "queries");
+		if (!this.#tableHandles.has(table)) throw undeclaredTable(label, "queries");
 		namedBuilders(label, builders);
 		return INERT_NAMED;
+	}
+
+	/** A cache of a table this factory declared: its spec checked against the table as an attempt checks it. */
+	cache(table: unknown, spec: unknown): never {
+		this.#assertDeclaring("cache");
+		const { label, served } = this.#object;
+		const definition = this.#tableHandles.get(table);
+		if (definition === undefined) throw undeclaredTable(label, "cache");
+		const store = this.#assertPersistable(`cache of "${definition.name}"`);
+		// Never loaded: its caches adopt no commit, so their commit feed tells nothing.
+		this.#caches ??= new AttemptCaches(store, new CommitFeed());
+		const sqlName = tableSqlName(served.contract.name, definition.name);
+		// Plugin code: the spec is checked as declaration input.
+		return this.#caches.declare(definition, sqlName, spec as DeclaredSpec, label) as never;
+	}
+
+	/** A commit listener: inert, as the staging's caches are (nothing it stages adopts a commit). */
+	subscribeCommit(_listener: unknown): void {
+		this.#assertDeclaring("subscribeCommit");
 	}
 
 	liveQuery(query: unknown, args: unknown, range: unknown): never {
 		this.#assertDeclaring("liveQuery");
 		const { label } = this.#object;
-		firstOf(label, "liveQuery", range);
+		firstOf(label, range);
 		this.#checkNamed(query, "liveQuery");
 		return this.#recorded({ kind: "reads", sources: [args] });
 	}
@@ -437,17 +477,18 @@ class RecordingSelf {
 		return this.#recorded({ kind: "reads", sources: [args] });
 	}
 
-	list(name: unknown, sources: unknown, options: unknown): never {
+	list(name: unknown, sources: unknown, options?: unknown): never {
 		this.#assertDeclaring("list");
 		const { label } = this.#object;
-		firstOf(label, "list", options);
+		const pages = pagesOf(label, options);
 		if (this.#ownOrdered !== undefined && sources === this.#ownOrdered) throw ownOrderedRefused(label);
 		const query = sources === INERT_ORDERED ? undefined : oneSource(label, sources)[0];
 		const listed = listName(label, name, this.#listed);
 		if (query !== undefined) this.#checkNamed(query, `list "${listed}"`);
 		const value = this.#recorded(listNode(listed, NO_ITEMS));
-		// `{ value, more }`: its `value` the recorded list, as are its other properties (nothing reads them).
-		return inert(() => value);
+		// The attempt's handle as it is, a whole list's `{ value }` or a paged one's `{ value, more }`: spread or read,
+		// its `value` stays the recorded list (`more` runs only in a method, never in staging).
+		return (pages.kind === "whole" ? { value } : { value, more: INERT }) as never;
 	}
 
 	/** A fresh inert handle that the list rule knows as `node`. */
@@ -499,8 +540,10 @@ class RecordingSelf {
 		return INERT;
 	}
 
-	ordered(): never {
+	ordered(first?: unknown, second?: unknown): never {
 		this.#assertDeclaring("ordered");
+		// Over an input (an attach after it): a writable, here staging's own; anything else is refused.
+		if (typeof second === "function" && first !== INERT_WRITABLE) throw notWritable(this.#object.label);
 		this.#ownOrdered ??= inert();
 		// Its handle, typed as every recording handle is (`inert`).
 		return this.#ownOrdered as never;

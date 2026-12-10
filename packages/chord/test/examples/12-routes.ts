@@ -6,7 +6,7 @@
 import { BACKGROUND_CONTEXT } from "../../src/context/index.ts";
 import { arr, hostKind, int, local, method, obj, remote, str } from "../../src/contracts/index.ts";
 import { isChordError } from "../../src/data/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { allow, createHost, defineFacet, type Host } from "../../src/host/index.ts";
 import { type Link, memoryLinkPair } from "../../src/link/index.ts";
 import { constant } from "../../src/state/index.ts";
@@ -48,12 +48,16 @@ const NoteStore = local("example.note-store", {
 	members: { list: arr(str()), add: method(obj({ text: str() }), int()) },
 });
 
-const NotesDoc = defineState("notes", { schema: obj({ list: arr(str()) }), version: 1, initial: () => ({ list: [] }) });
+const NotesDoc = defineDocument("notes", {
+	schema: obj({ list: arr(str()) }),
+	version: 1,
+	initial: () => ({ list: [] }),
+});
 
 /** The worker's facet: an owner edits, anyone else reads; `whoami` shows whom a call acts for. */
 const workerFacet = defineFacet<P>((host) => {
 	host.serve(NoteStore, (_, self) => {
-		const doc = self.state(NotesDoc);
+		const doc = self.document(NotesDoc);
 		return {
 			list: self.derive([doc], ([d]) => d.list),
 			add: async ({ text }, ctx) => {

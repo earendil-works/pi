@@ -1,5 +1,5 @@
 // The skeleton end to end: the real server in this process, its session workers as real processes, a client signed in
-// as a test person over WebSocket. One case per rule of the base and the runner: the route admits by `SessionAgent`
+// as a test person over WebSocket. One case per rule of the base and the runner: the route admits by `SessionAccess`
 // (served by the probe as a test sets it), workers start, idle, crash and take reloads.
 
 import assert from "node:assert/strict";
@@ -9,12 +9,22 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, it } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type SessionId, until } from "@earendil-works/p4/v1";
 import { WorkerRunners } from "@earendil-works/p4/v1/server";
-import { type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { ids, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 import { askServer } from "../src/local-socket.ts";
 import { Probe } from "./plugins/probe/contract.ts";
-import { ANN, alive, constantContract, constantPlugin, letIn, PROBE, shut } from "./support.ts";
+import {
+	AGENTS_PROBE,
+	ANN,
+	alive,
+	constantContract,
+	constantPlugin,
+	letIn,
+	PROBE,
+	shut,
+	WITHOUT_SESSIONS,
+} from "./support.ts";
 import { eventually, within } from "./until.ts";
 
 let running: TestServer | undefined;
@@ -28,9 +38,9 @@ afterEach(async () => {
 });
 
 /** A server with one session Ann is let in on; its id. */
-async function withSession(): Promise<{ readonly t: TestServer; readonly id: string }> {
-	running = await testServer({ plugins: [PROBE] }, context);
-	const id = "s1";
+async function withSession(): Promise<{ readonly t: TestServer; readonly id: SessionId }> {
+	running = await testServer({ plugins: [PROBE, AGENTS_PROBE], leaveOut: WITHOUT_SESSIONS }, context);
+	const id = ids.session("s1");
 	await letIn(running.host, id, ANN, context);
 	return { t: running, id };
 }
@@ -46,7 +56,7 @@ function outboxOf(dir: string): number {
 }
 
 /** The probe on session `id`'s worker, held by a new client signed in as Ann until `release`. */
-async function probe(t: TestServer, id: string) {
+async function probe(t: TestServer, id: SessionId) {
 	const client = await t.client(ANN, context);
 	const held = await client.get(Probe, { session: id }, context);
 	assert.equal(held.state.value.kind, "live");
@@ -63,7 +73,7 @@ describe("session workers", () => {
 
 	it("a caller the session's agent thing doesn't let in starts no worker, and one let out is cut off", async () => {
 		const { t, id } = await withSession();
-		const bob = { kind: "person", id: "bob", name: "Bob" } as const;
+		const bob = { kind: "person", person: ids.person("bob"), name: "Bob" } as const;
 		const client = await t.client(bob, context);
 		await assert.rejects(client.get(Probe, { session: id }, context, { readyTimeout: 1000 }));
 		assert.deepEqual(await t.workers(context), {});
@@ -124,6 +134,15 @@ describe("session workers", () => {
 		assert.equal(outboxOf(dir), 0);
 	});
 
+	it("a worker collects its image processor's dropped instance with a full collection, not at V8's leisure", async () => {
+		const { t, id } = await withSession();
+		assert.deepEqual(await (await probe(t, id)).collectsAfterImage({}, context), {
+			width: 1,
+			height: 1,
+			collected: true,
+		});
+	});
+
 	it("a worker that crashes fails its session until retry", async () => {
 		const { t, id } = await withSession();
 		const held = await probe(t, id);
@@ -141,7 +160,7 @@ describe("session workers", () => {
 	});
 
 	// Sol, review round 2 (S6): the case applied again and again until the code changed; now one apply per change,
-	// once the watcher marked it, through the command `p4 apply` sends (D11).
+	// once the watcher marked it, through the command `p4 apply` sends.
 	it("an apply ships a changed worker plugin to a running worker", async () => {
 		const { t, id } = await withSession();
 		const file = join(t.userRoot, "versioned.worker.ts");
@@ -177,8 +196,12 @@ describe("session workers", () => {
  * A single-file server plugin contributing a wrap that runs everything on the runner beneath, and says it runs `pid`.
  */
 function wrapPlugin(pid: number): string {
-	return `import { defineFacet } from "@earendil-works/p4/v1";
-import { WorkerRunnerWraps } from "@earendil-works/p4/v1/server";
+	return `import {
+	defineFacet,
+} from "@earendil-works/p4/v1";
+import {
+	WorkerRunnerWraps,
+} from "@earendil-works/p4/v1/server";
 export default defineFacet((_host, self) =>
 	self.contribute(WorkerRunnerWraps, (inner) => ({
 		start: (address, ctx) => inner.start(address, ctx),
@@ -196,7 +219,7 @@ export default defineFacet((_host, self) =>
  * Waits until the watcher's marks pass `marked`, then applies once with the command `apply`; asserts no step stopped.
  */
 async function applied(t: TestServer, marked: (marks: typeof t.plugins.value) => boolean): Promise<void> {
-	await until(t.plugins, marked, within("the watcher's marks", context, 10_000));
+	await until(t.plugins, marked, within("the watcher's marks", context));
 	const reply = await askServer(t.dataDir, { kind: "command", name: "apply" }, 60_000);
 	assert.ok(reply.kind === "answered" && reply.answer.kind === "answer", JSON.stringify(reply));
 	assert.equal((reply.answer.value as { readonly stopped: unknown }).stopped, null);

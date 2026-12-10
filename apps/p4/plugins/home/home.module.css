@@ -1,0 +1,6 @@
+/* The home app (home-app.tsx): space above and below its column, which Elanor's `Container` pads only inline. Elanor's
+ * tokens only. */
+
+.home {
+	padding-block: var(--semantic-dimension-space-padding-large);
+}

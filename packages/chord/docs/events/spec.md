@@ -105,7 +105,7 @@ export const MatchStore = local("game.match-store", {
 
 ```ts
 host.serve(MatchStore, ({ match }, self) => {
-	const score = self.state(ScoreDoc);
+	const score = self.document(ScoreDoc);
 	const paddle = self.events<Static<typeof Paddle>>();
 	return {
 		score,

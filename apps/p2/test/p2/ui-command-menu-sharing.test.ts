@@ -87,7 +87,7 @@ describe("command menu: sharing and artifacts", { skip: !browserTests }, () => {
 		try {
 			for (let version = 1; version <= versions; version++) {
 				await chat.send({ text: "artifact", requestId: `artifact-${session}-${version}` }, BACKGROUND_CONTEXT);
-				await until(list.artifacts, (value) => value?.[0]?.version === version, 30_000);
+				await until(list.artifacts, (value) => value?.[0]?.version === version);
 			}
 		} finally {
 			chat.release();

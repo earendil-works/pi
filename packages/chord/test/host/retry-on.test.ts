@@ -188,11 +188,14 @@ describe("retryOn", () => {
 			serveUser(h, opens);
 		});
 		const refs = await (async () => {
+			const from = objects.length;
 			const user = host.hold(User, { id: 1 }, context);
 			await flushed();
+			// Taken while held: once released, a collection may take it before the test looks (ERNDL-1412).
+			const made = objects.slice(from).filter((ref) => ref.deref()?.label === "app.user(1)");
 			user.release();
 			await flushed();
-			return objects.filter((ref) => ref.deref()?.label === "app.user(1)");
+			return made;
 		})();
 		expect(refs.length).toBeGreaterThan(0);
 		await expectCollected(...refs);

@@ -40,14 +40,16 @@ try {
   context)`: the same check of an address's params against its host kind's (`invalid/host_address`), and its key.
 - `bindProvider(contract, accepts)` once per registration, then `checkArgs(provider, method, raw, boundVersion,
   context)` per call. It returns `{ kind: "method", args, result? }` (current-shape arguments, and the result mapping
-  back to the caller's version) or `{ kind: "call", args, call }` (old arguments for the provider's replacement).
+  back to the caller's version) or `{ kind: "call", args, call }` (old arguments for the provider's replacement, which
+  its caller invokes as `call(args, context, current)` with the object's current members). The provider records
+  whether a mapping replaces a method (`replaces`), so only then do its objects keep those members.
   `Value` is JSON plus bytes.
 - `validatorFor(owner, context)`: the compiled validator of a Chord-owned schema, cached weakly by its owner;
   `check(validator, value, reason, context)` runs it (counted) and throws `invalid/<reason>` naming the path (a job's
   args, `jobs/`).
 - `principalKey(principal, context, customKey?)`, `canonicalJson(value, context)`.
 - `sameJson(kept, value, skip?)`: whether a plain JSON value is one read before (as canonical JSON's texts were the
-  same), without making text.
+  same), without making text, nested any depth.
 - `invalid`, `asChordError`, `chordErrorFromJson`, `PROTOCOL_VERSION`, `CHORD_ERROR_REASONS`;
   `openFailure(thrown, label)`.
 

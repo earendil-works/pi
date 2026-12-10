@@ -1,0 +1,330 @@
+// A tab group's band from 48rem (`pane-splits.tsx`): Elanor's tabs, one per pane, a group of one pane too, drawn as a
+// code editor's view tabs (the look in `tab-bar.module.css`). Each tab is its pane's icon (`Pane.Icon`, if it has
+// one), its title, its dot while unseen (`Pane.unseen`) and its × (Elanor's icon button) where the person may close it;
+// the tab in use is the one the group shows. A press on a tab shows its pane and makes it the focus (also a press on
+// the tab in use of a group not focused); a tab is dragged to reorder, move or split (its drag begins here), and a
+// tab dropped on the band joins the group at the insertion mark. Closing: the ×, a middle click, the tab's context
+// menu, or the band's ⋯ (Elanor's menu, the same items for the tab in use, reachable by keyboard and touch): Close,
+// and with more than one tab Close others, Close to the right, Close all. A band wider than its group scrolls, with
+// "+n" listing the tabs out of sight (Elanor's menu) to show one. Closing asks the host (`onClose`), which closes them
+// and moves the history; the menus close when the page traverses (`usePopup`).
+
+import { Button, ContextMenu, IconButton, Menu, Tabs } from "@earendil-works/elanor-react";
+import { CloseIcon, ExpandMoreIcon, MoreHorizIcon, useMessages, usePopup } from "@earendil-works/p4/v1/web";
+import { Fragment, type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
+import type { Pane } from "./contract.web.ts";
+import { messages } from "./messages.ts";
+import styles from "./tab-bar.module.css";
+import type { PaneGroup, PaneId } from "./tree.ts";
+
+/** What a group's band takes from its layout. */
+export type TabBarProps = {
+	readonly group: PaneGroup;
+	readonly panes: ReadonlyMap<PaneId, Pane>;
+	/** Whether the layout's focused pane is in this group: only then the tab in use reads at full strength. */
+	readonly focused: boolean;
+	/** Where a tab dragged over this band would drop (an index among its tabs), shown as a mark. */
+	readonly insertAt: number | undefined;
+	readonly onShow: (pane: PaneId) => void;
+	readonly onClose: (panes: readonly PaneId[]) => void;
+	readonly onDrag: (pane: PaneId, event: ReactPointerEvent) => void;
+};
+
+/** A group's band (see the file's head). */
+export function TabBar({ group, panes, focused, insertAt, onShow, onClose, onDrag }: TabBarProps) {
+	const { t } = useMessages(messages);
+	const scroller = useRef<HTMLDivElement>(null);
+	const hidden = useHiddenTabs(scroller, group.tabs);
+	const shown = group.tabs.filter((tab) => panes.has(tab));
+	// Whether a tab has a closable one to its right, from one walk: the band renders on every drag move.
+	const lastClosable = shown.findLastIndex((tab) => panes.get(tab)!.closable);
+	const active = group.active === null ? -1 : shown.indexOf(group.active);
+	const insert = <span className={styles.insert} data-pane-insert="" />;
+	return (
+		<div
+			className={styles.band}
+			data-focused={focused ? "" : undefined}
+			data-pane-solo={shown.length === 1 ? shown[0] : undefined}
+			data-pane-tabs=""
+		>
+			<Tabs.Root className={styles.tabs} value={group.active}>
+				<div className={styles.scroller} ref={scroller}>
+					<Tabs.List aria-label={t("tabs")} className={styles.list}>
+						{shown.map((tab, index) => (
+							<Fragment key={tab}>
+								{insertAt === index ? insert : null}
+								<PaneTab
+									pane={tab}
+									index={index}
+									shown={shown}
+									panes={panes}
+									active={tab === group.active}
+									closesRight={index < lastClosable}
+									onShow={onShow}
+									onClose={onClose}
+									onDrag={onDrag}
+								/>
+							</Fragment>
+						))}
+						{insertAt !== undefined && insertAt >= shown.length ? insert : null}
+					</Tabs.List>
+				</div>
+			</Tabs.Root>
+			{hidden.length === 0 ? null : <HiddenTabs hidden={hidden} panes={panes} onShow={onShow} />}
+			{lastClosable === -1 || active === -1 ? null : (
+				<GroupMenu
+					pane={shown[active]!}
+					index={active}
+					shown={shown}
+					panes={panes}
+					closesRight={active < lastClosable}
+					onClose={onClose}
+				/>
+			)}
+		</div>
+	);
+}
+
+/** One tab with its context menu (`closeItems`); the menu closes when the page traverses (`usePopup`). */
+function PaneTab({
+	pane,
+	index,
+	shown,
+	panes,
+	active,
+	closesRight,
+	onShow,
+	onClose,
+	onDrag,
+}: {
+	readonly pane: PaneId;
+	readonly index: number;
+	readonly shown: readonly PaneId[];
+	readonly panes: ReadonlyMap<PaneId, Pane>;
+	readonly active: boolean;
+	/** Whether a closable tab is to its right (Close to the right is offered). */
+	readonly closesRight: boolean;
+	readonly onShow: (pane: PaneId) => void;
+	readonly onClose: (panes: readonly PaneId[]) => void;
+	readonly onDrag: (pane: PaneId, event: ReactPointerEvent) => void;
+}) {
+	const { t } = useMessages(messages);
+	const popup = usePopup();
+	const tab = panes.get(pane)!;
+	return (
+		<ContextMenu.Root {...popup}>
+			<ContextMenu.Trigger
+				render={<span className={styles.tab} data-active={active ? "" : undefined} data-pane-tab={pane} />}
+			>
+				{/* A press, not Tabs' value change: a press on the tab in use still makes its pane the focus. */}
+				<Tabs.Tab
+					className={styles.tabButton}
+					value={pane}
+					onAuxClick={(event) => {
+						if (event.button === MIDDLE && tab.closable) onClose([pane]);
+					}}
+					onClick={() => onShow(pane)}
+					onPointerDown={(event) => onDrag(pane, event)}
+				>
+					<PaneIcon pane={tab} />
+					<span className={styles.title}>{tab.title}</span>
+				</Tabs.Tab>
+				<Unseen pane={tab} />
+				{tab.closable ? (
+					<IconButton
+						aria-label={t("close", tab.title)}
+						className={styles.close}
+						data-pane-close={pane}
+						onClick={() => onClose([pane])}
+					>
+						<CloseIcon />
+					</IconButton>
+				) : null}
+			</ContextMenu.Trigger>
+			<ContextMenu.Portal>
+				<ContextMenu.Positioner>
+					<ContextMenu.Popup data-pane-menu={pane}>
+						{closeItems(pane, index, shown, panes, closesRight).map((item) => (
+							<ContextMenu.Item disabled={item.disabled} key={item.label} onClick={() => onClose(item.closes())}>
+								{t(item.label)}
+							</ContextMenu.Item>
+						))}
+					</ContextMenu.Popup>
+				</ContextMenu.Positioner>
+			</ContextMenu.Portal>
+		</ContextMenu.Root>
+	);
+}
+
+/** A pane's icon before its title, if it has one; decorative: the title names the tab. */
+function PaneIcon({ pane }: { readonly pane: Pane }) {
+	const { Icon } = pane;
+	if (Icon === undefined) return null;
+	return (
+		<span aria-hidden="true" className={styles.icon}>
+			<Icon />
+		</span>
+	);
+}
+
+/** A pane's dot while it is new to the person, named for those who listen (no dot otherwise). */
+export function Unseen({ pane }: { readonly pane: Pane }) {
+	const { t } = useMessages(messages);
+	if (pane.unseen !== true) return null;
+	return <span aria-label={t("unseen")} className={styles.unseen} data-pane-unseen={pane.pane} role="img" />;
+}
+
+/** The band's ⋯ at its end: `closeItems` for the tab in use (`pane`). */
+function GroupMenu(props: {
+	readonly pane: PaneId;
+	readonly index: number;
+	readonly shown: readonly PaneId[];
+	readonly panes: ReadonlyMap<PaneId, Pane>;
+	readonly closesRight: boolean;
+	readonly onClose: (panes: readonly PaneId[]) => void;
+}) {
+	const { t } = useMessages(messages);
+	const popup = usePopup();
+	const { pane, index, shown, panes, closesRight, onClose } = props;
+	return (
+		<Menu.Root {...popup}>
+			<Menu.Trigger
+				render={
+					<IconButton aria-label={t("groupMenu")} className={styles.menu} data-pane-group-menu="">
+						<MoreHorizIcon />
+					</IconButton>
+				}
+			/>
+			<Menu.Portal>
+				<Menu.Positioner align="end" sideOffset={4}>
+					<Menu.Popup data-pane-menu={pane}>
+						{closeItems(pane, index, shown, panes, closesRight).map((item) => (
+							<Menu.Item disabled={item.disabled} key={item.label} onClick={() => onClose(item.closes())}>
+								{t(item.label)}
+							</Menu.Item>
+						))}
+					</Menu.Popup>
+				</Menu.Positioner>
+			</Menu.Portal>
+		</Menu.Root>
+	);
+}
+
+/**
+ * One item of a tab's close menu: its text's key, whether it is offered disabled, and the closable panes it closes,
+ * found at the click.
+ */
+type CloseItem = {
+	readonly label: "closeTab" | "closeOthers" | "closeRight" | "closeAll";
+	readonly disabled: boolean;
+	readonly closes: () => readonly PaneId[];
+};
+
+/**
+ * The close menu of tab `pane` (at `index` among the group's `shown` tabs): Close (disabled where it can't close); with
+ * more than one tab also Close others, Close to the right (disabled without a closable tab to its right,
+ * `closesRight`) and Close all. Each item's panes are found at its click: a band renders on every drag move, and its
+ * menus' items render with it while closed.
+ */
+function closeItems(
+	pane: PaneId,
+	index: number,
+	shown: readonly PaneId[],
+	panes: ReadonlyMap<PaneId, Pane>,
+	closesRight: boolean,
+): readonly CloseItem[] {
+	const close: CloseItem = {
+		label: "closeTab",
+		disabled: panes.get(pane)?.closable !== true,
+		closes: () => [pane],
+	};
+	if (shown.length === 1) return [close];
+	return [
+		close,
+		{
+			label: "closeOthers",
+			disabled: false,
+			closes: () =>
+				closable(
+					panes,
+					shown.filter((other) => other !== pane),
+				),
+		},
+		{ label: "closeRight", disabled: !closesRight, closes: () => closable(panes, shown.slice(index + 1)) },
+		{ label: "closeAll", disabled: false, closes: () => closable(panes, shown) },
+	];
+}
+
+/** "+n": the tabs out of sight, one shown on a pick. */
+function HiddenTabs(props: {
+	readonly hidden: readonly PaneId[];
+	readonly panes: ReadonlyMap<PaneId, Pane>;
+	readonly onShow: (pane: PaneId) => void;
+}) {
+	const { t } = useMessages(messages);
+	const popup = usePopup();
+	const { hidden, panes } = props;
+	return (
+		<Menu.Root {...popup}>
+			<Menu.Trigger
+				render={
+					<Button
+						className={styles.more}
+						hierarchy="tertiary"
+						density="compact"
+						iconEnd={<ExpandMoreIcon aria-hidden />}
+						data-pane-more=""
+						aria-label={t("hiddenTabs", hidden.length)}
+					/>
+				}
+			>
+				+{hidden.length}
+			</Menu.Trigger>
+			<Menu.Portal>
+				<Menu.Positioner align="end" sideOffset={4}>
+					<Menu.Popup>
+						{hidden.map((pane) => (
+							<Menu.Item key={pane} data-pane-hidden={pane} onClick={() => props.onShow(pane)}>
+								{panes.get(pane)?.title ?? pane}
+							</Menu.Item>
+						))}
+					</Menu.Popup>
+				</Menu.Positioner>
+			</Menu.Portal>
+		</Menu.Root>
+	);
+}
+
+/** The middle mouse button. */
+const MIDDLE = 1;
+
+/** Of `closed`, the panes the person may close. */
+function closable(panes: ReadonlyMap<PaneId, Pane>, closed: readonly PaneId[]): readonly PaneId[] {
+	return closed.filter((pane) => panes.get(pane)?.closable === true);
+}
+
+/** The tabs of `tabs` out of sight in `scroller` (scrolled out of its width), following its scroll and size. */
+function useHiddenTabs(scroller: { readonly current: HTMLElement | null }, tabs: readonly PaneId[]): readonly PaneId[] {
+	const [hidden, setHidden] = useState<readonly PaneId[]>([]);
+	useEffect(() => {
+		const element = scroller.current;
+		if (element === null) return;
+		const out = new Set<PaneId>();
+		const observer = new IntersectionObserver(
+			(entries) => {
+				for (const entry of entries) {
+					// A tab's element carries its pane's id (`data-pane-tab`): read back as one here.
+					const pane = (entry.target as HTMLElement).dataset.paneTab as PaneId | undefined;
+					if (pane === undefined) continue;
+					if (entry.intersectionRatio < 1) out.add(pane);
+					else out.delete(pane);
+				}
+				setHidden(tabs.filter((tab) => out.has(tab)));
+			},
+			{ root: element, threshold: [1] },
+		);
+		for (const tab of element.querySelectorAll("[data-pane-tab]")) observer.observe(tab);
+		return () => observer.disconnect();
+	}, [scroller, tabs]);
+	return hidden;
+}

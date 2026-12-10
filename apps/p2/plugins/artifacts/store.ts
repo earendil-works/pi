@@ -1,15 +1,15 @@
-// Artifacts in the server's store (decision "Artifacts and views", apps/p3/docs/decisions.md): data belonging to the
-// session's host address, so a session's export, import and delete carry it. Per session two documents keyed by the
-// session (`keyed: Session`): its artifacts (kind, title, newest version, times) and its html pages' states; each
-// version's content a row of a table with a `host(Session)` column, written once. Every write is one transaction of the
-// server's `ArtifactStoreHost`; the reads before a write run inside it.
+// Artifacts in the server's store (decision "Artifacts and views", apps/p3/docs/decisions.md in git at 075bf7226): data
+// belonging to the session's host address, so a session's export, import and delete carry it. Per session two
+// documents keyed by the session (`keyed: Session`): its artifacts (kind, title, newest version, times) and its html
+// pages' states; each version's content a row of a table with a `host(Session)` column, written once. Every write is
+// one transaction of the server's `ArtifactStoreHost`; the reads before a write run inside it.
 import { int, map, num, obj, oneOf, str, unknown } from "@earendil-works/pi-schema";
 import {
 	type Address,
 	type Context,
 	columnInt,
 	columnStr,
-	defineState,
+	defineDocument,
 	defineTable,
 	hostColumn,
 	type JsonValue,
@@ -46,7 +46,7 @@ export const StatesSchema = obj({ states: map(unsafe<JsonValue>(unknown())) });
 export type StatesDoc = { states: Record<string, JsonValue> };
 
 /** Each session's artifacts (persisted: they show while the session's worker is stopped). */
-export const ArtifactsState = defineState("p2.artifacts", {
+export const ArtifactsState = defineDocument("p2.artifacts", {
 	schema: ArtifactsSchema,
 	version: 1,
 	initial: (): ArtifactsDoc => ({ artifacts: {} }),
@@ -56,7 +56,7 @@ export const ArtifactsState = defineState("p2.artifacts", {
 });
 
 /** Each session's html pages' states (a state replaces the whole value: a delta is as large as a base). */
-export const StatesState = defineState("p2.artifact-states", {
+export const StatesState = defineDocument("p2.artifact-states", {
 	schema: StatesSchema,
 	version: 1,
 	initial: (): StatesDoc => ({ states: {} }),

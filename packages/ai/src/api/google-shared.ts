@@ -30,7 +30,7 @@ import { collapseSystemMessages, withoutInitialSystemMessage } from "../utils/tr
 import { getJsonSchemaToolParameters, resolveJsonSchemaStrictSampling } from "./constrained-sampling.ts";
 import { transformMessages } from "./transform-messages.ts";
 
-type GoogleApiType = "google-generative-ai" | "google-vertex";
+type GoogleApiType = "google-generative-ai" | "google-vertex" | "google-interactions";
 
 /**
  * Thinking level for Gemini models that use `thinkingLevel` instead of `thinkingBudget`.
@@ -196,8 +196,9 @@ export function retainThoughtSignature(existing: string | undefined, incoming: s
 	return existing;
 }
 
-// Thought signatures must be base64 for Google APIs (TYPE_BYTES).
-const base64SignaturePattern = /^[A-Za-z0-9+/]+={0,2}$/;
+// Thought signatures must be base64 for Google APIs (TYPE_BYTES). The proto3 JSON mapping accepts
+// both standard and URL-safe base64, and some Gemini-compatible hosts return URL-safe signatures.
+const base64SignaturePattern = /^[A-Za-z0-9+/_-]+={0,2}$/;
 
 function isValidThoughtSignature(signature: string | undefined): boolean {
 	if (!signature) return false;

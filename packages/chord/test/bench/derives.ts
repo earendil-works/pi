@@ -7,7 +7,7 @@
 import { performance } from "node:perf_hooks";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { arr, int, local, method, obj, str } from "../../src/contracts/index.ts";
-import { defineState, type SingletonHandle } from "../../src/documents/index.ts";
+import { defineDocument, type SingletonHandle } from "../../src/documents/index.ts";
 import { createHost, defineFacet, type Self } from "../../src/host/index.ts";
 import type { Watchable } from "../../src/watch.ts";
 
@@ -15,7 +15,7 @@ const STEPS = 1_000;
 const RUNS = 7;
 const LAYERS = 13;
 
-const List = defineState("bench.list", {
+const List = defineDocument("bench.list", {
 	schema: obj({ items: arr(str()) }),
 	version: 1,
 	initial: () => ({ items: [] }),
@@ -43,7 +43,7 @@ async function bursts(): Promise<{ readonly median: number; readonly p95: number
 		const facet = defineFacet((h) =>
 			h.serve(Diamond, (_, declared) => {
 				self = declared;
-				list = declared.state(List);
+				list = declared.document(List);
 				return { bottom: diamond(declared, list), touch: async () => null };
 			}),
 		);

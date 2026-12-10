@@ -1,0 +1,164 @@
+// The agents' `open` on a session's page (ERNDL-1314), on the coding world at the phone's width (400 px) and a
+// desktop's (1300 px): a script calling `open` for the reader (written as Durable writes it, step by step, by
+// `test/plugins/transcript-answer`) shows its card as a row of its own after the script's, while it runs and once it
+// settled (a file card: "Plan", "shown to Anna", Open), at the same row; a guest of the session, not let in on a
+// notebook made in another session, sees "Showed something", "Not available" and no Open. Things · N in the session's
+// header counts the session's things but its fixed parts (its agent thing; `session-things-rows.test.ts` for another
+// kind's) and lists them as Settings' Here does, a popover on a desktop and a sheet on a phone; Settings' Here, its own
+// path, lists a place's fixed part of another kind (a crew's badge, `test/plugins/fixed-probe`). Shots of each, looked
+// at.
+
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { describe, it } from "node:test";
+import {
+	BACKGROUND_CONTEXT as context,
+	type InputAuthor,
+	type KindName,
+	NotesKind,
+	type ThingId,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
+import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS, type Viewport } from "@earendil-works/p4/v1/testing";
+import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
+import { pathTo } from "../../things/test/test-app-page.ts";
+import { BY, type CodingWorld, codingWorld } from "./world.ts";
+
+/** Writes a script's `open` call into the session's conversation. */
+const ANSWER = "test/plugins/transcript-answer";
+
+/** The looks: a phone's width and a desktop's. */
+const LOOKS: readonly { readonly name: string; readonly viewport: Viewport }[] = [
+	{ name: "400", viewport: PHONE },
+	{ name: "1300", viewport: DESKTOP },
+];
+
+/** A notebook named `name` living in `workspace`, made by the test. */
+function notebook(w: CodingWorld, workspace: WorkspaceId, name: string): Promise<ThingId> {
+	return w.store(
+		(store, ctx) => store.make({ kind: NotesKind.name, workspace, name, input: {}, by: BY }, ctx) as Promise<ThingId>,
+	);
+}
+
+/** Writes step `step` of script `call`'s `open` of `thing` (living in `workspace`) for `to` into Deploy fix. */
+function shown(
+	w: CodingWorld,
+	call: string,
+	thing: ThingId,
+	workspace: WorkspaceId,
+	to: InputAuthor,
+	step: "start" | "end" | "settle",
+): Promise<unknown> {
+	return w.page.server.host.root(
+		async (ctx) =>
+			(await ctx.get(TranscriptAnswer, { session: w.deployFix })).shown(
+				{ call, things: [thing], workspace, to, step },
+				ctx,
+			),
+		context,
+	);
+}
+
+for (const { name, viewport } of LOOKS) {
+	describe(`open on a session's page at ${name} px`, { skip: BROWSER_SKIP }, () => {
+		it("shows the card after the script, live and settled at the same row, with Open", async () => {
+			const w = await codingWorld(viewport, "light", "owner", [ANSWER]);
+			try {
+				const { browser } = w.page;
+				const plan = await notebook(w, w.deployFix, "Plan");
+				await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
+				await browser.wait(`document.querySelector("[data-transcript]") !== null`);
+				const anna = { kind: "person", person: w.page.as.person, name: "Anna" } as const;
+				await shown(w, "s1", plan, w.deployFix, anna, "start");
+				// Running: the live row, its card not drawn until the call is done.
+				await browser.wait(`document.querySelector("[data-transcript-shown]") !== null`);
+				await shown(w, "s1", plan, w.deployFix, anna, "end");
+				const card = `document.querySelector("[data-things-shown='${plan}']")`;
+				await browser.wait(
+					`${card}?.textContent.includes("shown to Anna") === true && ${card}.textContent.startsWith("Plan")`,
+				);
+				await browser.wait(`${card}.querySelector("[data-things-shown-open]") !== null`);
+				const row = await browser.evaluate(`${card}.closest("[data-row-key]")?.dataset.rowKey ?? ""`);
+				await shown(w, "s1", plan, w.deployFix, anna, "settle");
+				// Settled: the same row, named from its arguments and its turn's author.
+				await browser.wait(
+					`document.querySelector("[data-transcript-shown]")?.closest("[data-row-key]")?.dataset.rowKey === ${JSON.stringify(row)} && ${card}?.textContent.includes("shown to Anna") === true && ${card}.textContent.startsWith("Plan")`,
+				);
+				await browser.screenshot(join(SHOTS, `open-card-${name}.png`));
+				assert.deepEqual(browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
+		it("names nothing to a reader not let in on the thing", async () => {
+			const w = await codingWorld(viewport, "light", "guest", [ANSWER]);
+			try {
+				const { browser } = w.page;
+				// Made in Loose ends, beside p3: Kim is a guest of Deploy fix only.
+				const secret = await notebook(w, w.loose, "Secret");
+				await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
+				await browser.wait(`document.querySelector("[data-transcript]") !== null`);
+				const owner = await w.store(async (store, ctx) => (await store.machineOwner({}, ctx)).person);
+				const anna = { kind: "person", person: owner, name: "Anna" } as const;
+				for (const step of ["start", "end", "settle"] as const) await shown(w, "s2", secret, w.loose, anna, step);
+				await browser.wait(`document.querySelector("[data-things-shown-unavailable]") !== null`);
+				const unavailable = await browser.evaluate<string>(
+					`document.querySelector("[data-things-shown-unavailable]").textContent`,
+				);
+				assert.ok(unavailable.includes("Showed something") && unavailable.includes("Not available"), unavailable);
+				assert.equal(await browser.evaluate(`document.querySelector("[data-things-shown-open]") === null`), true);
+				assert.deepEqual(browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
+		it("lists a place's fixed part of another kind in Settings' Here (Things · N leaves fixed parts out)", async () => {
+			const w = await codingWorld(viewport, "light", "owner", ["test/plugins/fixed-probe"]);
+			try {
+				const { browser } = w.page;
+				// A crew starts with its fixed badge (`test/plugins/fixed-probe`).
+				const crew = await w.store((store, ctx) =>
+					store.makeWorkspace(
+						{ kind: "p4-test-fixed-probe.crew" as KindName, workspace: w.pi, name: "Crew", input: {}, by: BY },
+						ctx,
+					),
+				);
+				await w.page.open(pathTo([w.pi, crew], "/-/~settings?app=pi.coding.app"));
+				await browser.wait(
+					`[...document.querySelectorAll("[data-things-here] [data-things-row]")].some((row) => row.textContent.includes("Badge"))`,
+				);
+				assert.deepEqual(browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
+		it("counts and lists the session's things in Things · N", async () => {
+			const w = await codingWorld(viewport, "light", "owner", [ANSWER]);
+			try {
+				const { browser } = w.page;
+				await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
+				await browser.wait(`document.querySelector("[data-coding-session-header]") !== null`);
+				// None yet (the session's agent thing doesn't count): no button.
+				assert.equal(await browser.evaluate(`document.querySelector("[data-coding-things]") === null`), true);
+				const plan = await notebook(w, w.deployFix, "Plan");
+				await notebook(w, w.deployFix, "Notes two");
+				await browser.wait(`document.querySelector("[data-coding-things]")?.textContent === "Things · 2"`);
+				await browser.click("[data-coding-things]");
+				// Two notebooks: one row "Notebooks 2" as Settings' Here groups them, its sheet listing both.
+				await browser.wait(`document.querySelector("[data-coding-things-list] [data-things-kind-group]") !== null`);
+				await browser.settled("[data-coding-things-popup], [data-coding-things-list]");
+				await browser.screenshot(join(SHOTS, `open-things-${name}.png`));
+				await browser.click("[data-coding-things-list] [data-things-kind-group]");
+				await browser.wait(`document.querySelector("[data-things-kind-item='${plan}']") !== null`);
+				await browser.settled("[data-things-kind-list]");
+				await browser.screenshot(join(SHOTS, `open-things-kind-${name}.png`));
+				assert.deepEqual(browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+	});
+}

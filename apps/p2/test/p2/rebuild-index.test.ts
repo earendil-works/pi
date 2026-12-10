@@ -14,7 +14,7 @@ import { failureOf, holdWith, poll, startFixture, until } from "./helpers.ts";
 const answered = (text: string) => (view: ConversationView | null | undefined) =>
 	JSON.stringify(view?.entries ?? []).includes(text) && !(view?.docs["pi.live"] as LiveState | undefined)?.run;
 
-test("rebuildIndex re-indexes active and archived sessions", { timeout: 90_000 }, async (t) => {
+test("rebuildIndex re-indexes active and archived sessions", async (t) => {
 	const fixture = await startFixture();
 	t.after(() => fixture.close());
 	const owner = fixture.browser();
@@ -28,7 +28,7 @@ test("rebuildIndex re-indexes active and archived sessions", { timeout: 90_000 }
 		(await search.search({ query: "pangolin", archived }, BACKGROUND_CONTEXT)).messages.filter(
 			(hit) => hit.session === session.id,
 		).length;
-	await poll(async () => (await hits()) === 2, 20_000, "indexed");
+	await poll(async () => (await hits()) === 2, "indexed");
 	const rebuilt = () => until(search.rebuilds, (list) => list?.length === 0);
 	chat.release();
 

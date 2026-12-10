@@ -148,7 +148,7 @@ describe("web page and link protocol versions", { skip: !browserTests }, () => {
 
 		// The base unknown: several links refused, the page stays (no reload loop).
 		const current = browser;
-		await poll(async () => started.links() >= 3 || (await current.evaluate(`window.__mark !== 1`)), 20_000);
+		await poll(async () => started.links() >= 3 || (await current.evaluate(`window.__mark !== 1`)));
 		assert.equal(await browser.evaluate<number | undefined>(`window.__mark`), 1, "the page reloaded");
 
 		// Another base: this page is outdated and reloads.

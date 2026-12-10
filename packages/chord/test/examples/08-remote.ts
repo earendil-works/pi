@@ -5,7 +5,7 @@
 //   node --conditions=source --experimental-strip-types test/examples/08-remote.ts
 import { BACKGROUND_CONTEXT } from "../../src/context/index.ts";
 import { arr, hostKind, int, local, method, obj, remote, str } from "../../src/contracts/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { allow, createHost, defineFacet } from "../../src/host/index.ts";
 import { memoryLinkPair } from "../../src/link/index.ts";
 import { constant, mapShared } from "../../src/state/index.ts";
@@ -39,14 +39,18 @@ const NoteStore = local("example.note-store", {
 	members: { notes: arr(Note), add: method(Note) },
 });
 
-const NotesDoc = defineState("notes", { schema: obj({ list: arr(Note) }), version: 1, initial: () => ({ list: [] }) });
+const NotesDoc = defineDocument("notes", {
+	schema: obj({ list: arr(Note) }),
+	version: 1,
+	initial: () => ({ list: [] }),
+});
 
 // A redaction computed once per store element, so a reader's derive keeps unchanged notes identical.
 const redact = mapShared((note: { text: string; author: string }) => ({ text: note.text }));
 
 const facet = defineFacet<P>((host) => {
 	host.serve(NoteStore, (_, self) => {
-		const doc = self.state(NotesDoc);
+		const doc = self.document(NotesDoc);
 		return {
 			notes: self.derive([doc], ([d]) => d.list),
 			add: async (note, ctx) => {

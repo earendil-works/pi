@@ -447,7 +447,7 @@ test(
 			.trim()
 			.split("\n");
 		for (const pid of qemu) process.kill(Number(pid), "SIGKILL");
-		await poll(() => launch("status", name).includes('"stopped"'), 30_000, "the supervisor notices the dead VM");
+		await poll(() => launch("status", name).includes('"stopped"'), "the supervisor notices the dead VM");
 		start();
 		connection = new Connection({
 			command: ["sh", join(launcher, "p2-sandbox.sh"), "daemon", name, argument, daemon, "--"],
@@ -532,7 +532,6 @@ test(
 					socket.once("error", () => resolve(false));
 					socket.connect(port, "127.0.0.1");
 				}),
-			10_000,
 			"local sshd",
 		);
 		const key = await envs.generateKey({ name: "host" }, BACKGROUND_CONTEXT);
@@ -579,13 +578,13 @@ test(
 				.join("\n");
 		const script = 'return (await tools.bash({ command: "cat hello.txt; echo made > made.txt; uname -s" })).output;';
 		await chat.send({ text: `codemode ${script}`, requestId: "sandbox-bash" }, BACKGROUND_CONTEXT);
-		await until(chat.view, (view) => /from the host[\s\S]*Linux/.test(output(view)), 120_000);
+		await until(chat.view, (view) => /from the host[\s\S]*Linux/.test(output(view)));
 		assert.equal(readFileSync(join(shared, "made.txt"), "utf8"), "made\n");
 		await chat.send(
 			{ text: `location_move ${JSON.stringify({ location: "host:/tmp" })}`, requestId: "sandbox-leave" },
 			BACKGROUND_CONTEXT,
 		);
-		await until(chat.view, (view) => output(view).includes("sandbox sbx and cannot leave it"), 60_000);
+		await until(chat.view, (view) => output(view).includes("sandbox sbx and cannot leave it"));
 		chat.release();
 
 		// A session outside places a subagent in the sandbox; configure cannot take it out again.
@@ -609,7 +608,6 @@ test(
 			(view) =>
 				(view?.entries ?? []).some((entry) => entry.kind === "p2.agent-message") &&
 				!(view?.docs["pi.live"] as { run?: unknown } | undefined)?.run,
-			60_000,
 		);
 		const results = (view: ConversationView | null | undefined) =>
 			(view?.entries ?? []).flatMap((entry) => entry.model ?? []).filter((message) => message.role === "toolResult");
@@ -623,7 +621,7 @@ test(
 					{ text: `subagent ${configure}`, requestId: `sandbox-configure-${++serial}` },
 					BACKGROUND_CONTEXT,
 				);
-				const view = await until(main.view, (value) => results(value).length > before, 60_000);
+				const view = await until(main.view, (value) => results(value).length > before);
 				const last = output({ ...view, entries: view?.entries.slice(-2) ?? [] } as ConversationView);
 				if (last.includes("boxed works in sandbox sbx and cannot leave it")) break;
 				assert.match(last, /is working/);
@@ -652,12 +650,12 @@ test(
 				socket.once("error", reject);
 			});
 			await terminals.open({ cols: 60, rows: 12, conversation: 1 }, BACKGROUND_CONTEXT);
-			await poll(() => events.some((event) => event.type === "attached" || event.type === "error"), 60_000);
+			await poll(() => events.some((event) => event.type === "attached" || event.type === "error"));
 			const attached = events.find((event) => event.type === "attached");
 			assert(attached?.type === "attached", JSON.stringify(events));
 			assert.equal(attached.terminal.env, "sbx");
 			socket.send(Buffer.from("cat /workspace/made.txt; uname -s\r"));
-			await poll(() => /made[\s\S]*Linux/.test(Buffer.concat(screen).toString("utf8")), 30_000);
+			await poll(() => /made[\s\S]*Linux/.test(Buffer.concat(screen).toString("utf8")));
 			await terminals.close({ force: true }, BACKGROUND_CONTEXT);
 		} finally {
 			socket.close();

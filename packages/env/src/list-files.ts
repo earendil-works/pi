@@ -6,6 +6,8 @@ import {
 	type FileKind,
 	type FileListEntry,
 	type FileListing,
+	type FileSearch,
+	type FileSearchOptions,
 	type ListFilesOptions,
 	ok,
 	type Result,
@@ -13,6 +15,7 @@ import {
 import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 import type { Connection } from "./connection.ts";
 import { abortResult, toFileError } from "./errors.ts";
+import { openFileSearchOver } from "./file-search.ts";
 
 /** Kind bytes of `listFiles` records: `f`, `d`, `l`. */
 const KINDS: Record<number, FileKind> = { 102: "file", 100: "directory", 108: "symlink" };
@@ -72,12 +75,12 @@ export async function listFilesOver(
 }
 
 export type LocalExecutionEnvOptions = ConstructorParameters<typeof NodeExecutionEnv>[0] & {
-	/** A connection to this machine's daemon, `new Connection({ command: [localDaemon()] })`, for `listFiles`. */
+	/** A connection to this machine's daemon, `new Connection({ command: [localDaemon()] })`, for `listFiles` and `openFileSearch`. */
 	connection: Connection;
 };
 
 /**
- * `NodeExecutionEnv` with `listFiles` through a pi-env daemon on the same machine, so local and remote environments
+ * `NodeExecutionEnv` with `listFiles` and `openFileSearch` through a pi-env daemon on the same machine, so local and remote environments
  * list files with the same code. Everything else is `NodeExecutionEnv`'s. The connection belongs to the caller, who
  * closes it; several environments may share it.
  */
@@ -98,5 +101,15 @@ export class LocalExecutionEnv extends NodeExecutionEnv implements ExecutionEnv 
 		const resolved = await this.absolutePath(path, context);
 		if (!resolved.ok) return resolved;
 		return listFilesOver(this.#connection, resolved.value, options, context);
+	}
+
+	async openFileSearch(
+		path: string,
+		options: FileSearchOptions | undefined,
+		context: Context,
+	): Promise<Result<FileSearch, FileError>> {
+		const resolved = await this.absolutePath(path, context);
+		if (!resolved.ok) return resolved;
+		return openFileSearchOver(this.#connection, resolved.value, options, context);
 	}
 }

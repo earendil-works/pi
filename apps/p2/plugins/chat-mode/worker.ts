@@ -17,8 +17,8 @@ import {
 	type Ctx,
 	canView,
 	contribute,
+	defineDocument,
 	defineFacet,
-	defineState,
 	deriveTyped,
 	forbidden,
 	grantBy,
@@ -86,7 +86,7 @@ export async function replyTarget(durable: DurableHarness, id: ConversationId, e
 }
 
 /** How many chat messages a mention would pass on now: computed from the transcript, which the view only windows. */
-const Waiting = defineState("p2.chat-mode-setting.waiting", {
+const Waiting = defineDocument("p2.chat-mode-setting.waiting", {
 	schema: obj({ count: num() }),
 	version: 1,
 	initial: () => ({ count: 0 }),
@@ -114,7 +114,7 @@ export default defineFacet((host) => {
 				}, ctx);
 				return durable.observeDoc(ChatModeDoc, holder, observer, ctx);
 			});
-			const waiting = self.state(Waiting);
+			const waiting = self.document(Waiting);
 			const counted = deriveTyped(self, [settings, chat.view], ([doc, view]) => ({
 				enabled: doc.enabled,
 				newest: view?.entries.at(-1)?.id ?? 0,

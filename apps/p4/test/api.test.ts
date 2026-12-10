@@ -14,9 +14,9 @@ import {
 	constant,
 	contribute,
 	defineFacet,
-	defineRegistry,
-	local,
 	type P4Principal,
+	PluginError,
+	plugin,
 	reportError,
 	str,
 	until,
@@ -26,10 +26,12 @@ import {
 } from "@earendil-works/p4/v1";
 import { build, type Metafile } from "esbuild";
 
-/** A registry of greetings, composed into one list. */
-const Greetings = defineRegistry<string, readonly string[]>("test.greetings", { version: 1 });
+const testNames = plugin("test");
 
-const Names = local("test.names", { version: 1, params: {}, members: { name: str() } });
+/** A registry of greetings, composed into one list. */
+const Greetings = testNames.registry<string, readonly string[]>("greetings", { version: 1 });
+
+const Names = testNames.local("names", { version: 1, params: {}, members: { name: str() } });
 
 const facet = defineFacet((host) => {
 	host.serve(Greetings, { compose: (table) => table.map(({ value }) => value) });
@@ -55,7 +57,7 @@ describe("contribute", () => {
 });
 
 /** A registry summing its contributions: one writable count, set by the test. */
-const Counts = defineRegistry<number, number>("test.counts", { version: 1 });
+const Counts = testNames.registry<number, number>("counts", { version: 1 });
 
 /** A host serving `Counts` with one contributed count, and that count. */
 async function counted() {
@@ -146,6 +148,14 @@ describe("reportError", () => {
 		assert.match(printed(chord), /p4 test: unavailable: store: storage failed \(cause: disk full\)$/);
 		assert.match(printed(new TypeError("bad")), /p4 test: TypeError: bad\n\s+at /);
 		assert.match(printed("plain"), /p4 test: plain$/);
+	});
+
+	// A plugin's error fell through to its stack: its code and details were lost (piece B round 1).
+	it("prints a plugin's error by its code, message and details, also inside a report", () => {
+		const error = new PluginError("interface_version", "incompatible", { wanted: 2, has: 1 });
+		assert.match(printed(error), /p4 test: interface_version: incompatible \{"wanted":2,"has":1\}$/);
+		assert.match(printed(new PluginError("gone", "no such thing")), /p4 test: gone: no such thing$/);
+		assert.match(printed({ failed: [{ plugin: "p", error }] }), /"error":"interface_version: incompatible \{/);
 	});
 
 	it("prints a report object as JSON, its errors described", () => {

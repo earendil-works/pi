@@ -1,0 +1,468 @@
+{
+	"name": "git",
+	"tools": [
+		{
+			"annotations": {
+				"destructiveHint": false,
+				"idempotentHint": true,
+				"openWorldHint": false,
+				"readOnlyHint": true
+			},
+			"description": "Shows the working tree status",
+			"inputSchema": {
+				"properties": {
+					"repo_path": {
+						"title": "Repo Path",
+						"type": "string"
+					}
+				},
+				"required": [
+					"repo_path"
+				],
+				"type": "object",
+				"title": "statusArguments"
+			},
+			"name": "git_status"
+		},
+		{
+			"annotations": {
+				"destructiveHint": false,
+				"idempotentHint": true,
+				"openWorldHint": false,
+				"readOnlyHint": true
+			},
+			"description": "Shows changes in the working directory that are not yet staged",
+			"inputSchema": {
+				"properties": {
+					"repo_path": {
+						"title": "Repo Path",
+						"type": "string"
+					},
+					"context_lines": {
+						"default": 3,
+						"title": "Context Lines",
+						"type": "integer"
+					}
+				},
+				"required": [
+					"repo_path"
+				],
+				"type": "object",
+				"title": "diff_unstagedArguments"
+			},
+			"name": "git_diff_unstaged"
+		},
+		{
+			"annotations": {
+				"destructiveHint": false,
+				"idempotentHint": true,
+				"openWorldHint": false,
+				"readOnlyHint": true
+			},
+			"description": "Shows changes that are staged for commit",
+			"inputSchema": {
+				"properties": {
+					"repo_path": {
+						"title": "Repo Path",
+						"type": "string"
+					},
+					"context_lines": {
+						"default": 3,
+						"title": "Context Lines",
+						"type": "integer"
+					}
+				},
+				"required": [
+					"repo_path"
+				],
+				"type": "object",
+				"title": "diff_stagedArguments"
+			},
+			"name": "git_diff_staged"
+		},
+		{
+			"annotations": {
+				"destructiveHint": false,
+				"idempotentHint": true,
+				"openWorldHint": false,
+				"readOnlyHint": true
+			},
+			"description": "Shows differences between branches or commits, or across a revision range (main..feature, main...feature)",
+			"inputSchema": {
+				"properties": {
+					"repo_path": {
+						"title": "Repo Path",
+						"type": "string"
+					},
+					"target": {
+						"title": "Target",
+						"type": "string"
+					},
+					"context_lines": {
+						"default": 3,
+						"title": "Context Lines",
+						"type": "integer"
+					}
+				},
+				"required": [
+					"repo_path",
+					"target"
+				],
+				"type": "object",
+				"title": "diffArguments"
+			},
+			"name": "git_diff"
+		},
+		{
+			"annotations": {
+				"destructiveHint": false,
+				"idempotentHint": false,
+				"openWorldHint": false,
+				"readOnlyHint": false
+			},
+			"description": "Records changes to the repository",
+			"inputSchema": {
+				"properties": {
+					"repo_path": {
+						"title": "Repo Path",
+						"type": "string"
+					},
+					"message": {
+						"title": "Message",
+						"type": "string"
+					}
+				},
+				"required": [
+					"repo_path",
+					"message"
+				],
+				"type": "object",
+				"title": "commitArguments"
+			},
+			"name": "git_commit"
+		},
+		{
+			"annotations": {
+				"destructiveHint": false,
+				"idempotentHint": true,
+				"openWorldHint": false,
+				"readOnlyHint": false
+			},
+			"description": "Adds file contents to the staging area",
+			"inputSchema": {
+				"properties": {
+					"repo_path": {
+						"title": "Repo Path",
+						"type": "string"
+					},
+					"files": {
+						"items": {
+							"type": "string"
+						},
+						"minItems": 1,
+						"title": "Files",
+						"type": "array"
+					}
+				},
+				"required": [
+					"repo_path",
+					"files"
+				],
+				"type": "object",
+				"title": "addArguments"
+			},
+			"name": "git_add"
+		},
+		{
+			"annotations": {
+				"destructiveHint": true,
+				"idempotentHint": true,
+				"openWorldHint": false,
+				"readOnlyHint": false
+			},
+			"description": "Unstages all staged changes",
+			"inputSchema": {
+				"properties": {
+					"repo_path": {
+						"title": "Repo Path",
+						"type": "string"
+					}
+				},
+				"required": [
+					"repo_path"
+				],
+				"type": "object",
+				"title": "resetArguments"
+			},
+			"name": "git_reset"
+		},
+		{
+			"annotations": {
+				"destructiveHint": false,
+				"idempotentHint": true,
+				"openWorldHint": false,
+				"readOnlyHint": true
+			},
+			"description": "Shows the commit log, newest commit first. For the latest commits, pass only repo_path (and optionally max_count). start_timestamp and end_timestamp are optional filters for a date range: omit them unless a specific period is asked for, because a range that holds no commits returns none.",
+			"inputSchema": {
+				"properties": {
+					"repo_path": {
+						"title": "Repo Path",
+						"type": "string"
+					},
+					"max_count": {
+						"default": 10,
+						"description": "Maximum number of commits to show. Must be at least 1.",
+						"minimum": 1,
+						"title": "Max Count",
+						"type": "integer"
+					},
+					"start_timestamp": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"default": null,
+						"description": "Optional: only show commits at or after this time. Omit for no lower bound. Accepts: ISO 8601 format (e.g., '2024-01-15T14:30:25'), relative dates (e.g., '2 weeks ago', 'yesterday'), or absolute dates (e.g., '2024-01-15', 'Jan 15 2024')",
+						"title": "Start Timestamp"
+					},
+					"end_timestamp": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"default": null,
+						"description": "Optional: only show commits at or before this time. Omit for no upper bound. Accepts: ISO 8601 format (e.g., '2024-01-15T14:30:25'), relative dates (e.g., '2 weeks ago', 'yesterday'), or absolute dates (e.g., '2024-01-15', 'Jan 15 2024')",
+						"title": "End Timestamp"
+					}
+				},
+				"required": [
+					"repo_path"
+				],
+				"type": "object",
+				"title": "logArguments"
+			},
+			"name": "git_log"
+		},
+		{
+			"annotations": {
+				"destructiveHint": false,
+				"idempotentHint": false,
+				"openWorldHint": false,
+				"readOnlyHint": false
+			},
+			"description": "Creates a new branch from an optional base branch or commit",
+			"inputSchema": {
+				"properties": {
+					"repo_path": {
+						"title": "Repo Path",
+						"type": "string"
+					},
+					"branch_name": {
+						"title": "Branch Name",
+						"type": "string"
+					},
+					"base_branch": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"default": null,
+						"description": "Branch, tag or commit SHA to create the branch from. Defaults to the current branch, or to the current commit when HEAD is detached",
+						"title": "Base Branch"
+					}
+				},
+				"required": [
+					"repo_path",
+					"branch_name"
+				],
+				"type": "object",
+				"title": "create_branchArguments"
+			},
+			"name": "git_create_branch"
+		},
+		{
+			"annotations": {
+				"destructiveHint": false,
+				"idempotentHint": false,
+				"openWorldHint": false,
+				"readOnlyHint": false
+			},
+			"description": "Switches branches",
+			"inputSchema": {
+				"properties": {
+					"repo_path": {
+						"title": "Repo Path",
+						"type": "string"
+					},
+					"branch_name": {
+						"title": "Branch Name",
+						"type": "string"
+					}
+				},
+				"required": [
+					"repo_path",
+					"branch_name"
+				],
+				"type": "object",
+				"title": "checkoutArguments"
+			},
+			"name": "git_checkout"
+		},
+		{
+			"annotations": {
+				"destructiveHint": false,
+				"idempotentHint": true,
+				"openWorldHint": false,
+				"readOnlyHint": false
+			},
+			"description": "Merges a branch into the current branch. Fast-forward only unless fast_forward_only is false; refuses a dirty working tree, and aborts a merge that conflicts, leaving the repository unchanged",
+			"inputSchema": {
+				"properties": {
+					"repo_path": {
+						"title": "Repo Path",
+						"type": "string"
+					},
+					"source_branch": {
+						"description": "Branch, tag or commit to merge into the current branch",
+						"title": "Source Branch",
+						"type": "string"
+					},
+					"fast_forward_only": {
+						"default": true,
+						"description": "Only fast-forward, failing if the branches have diverged. False allows a merge commit",
+						"title": "Fast Forward Only",
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"repo_path",
+					"source_branch"
+				],
+				"type": "object",
+				"title": "mergeArguments"
+			},
+			"name": "git_merge"
+		},
+		{
+			"annotations": {
+				"destructiveHint": false,
+				"idempotentHint": true,
+				"openWorldHint": false,
+				"readOnlyHint": true
+			},
+			"description": "Shows the contents of a commit, or of a file or directory given as <revision>:<path>",
+			"inputSchema": {
+				"properties": {
+					"repo_path": {
+						"title": "Repo Path",
+						"type": "string"
+					},
+					"revision": {
+						"title": "Revision",
+						"type": "string"
+					}
+				},
+				"required": [
+					"repo_path",
+					"revision"
+				],
+				"type": "object",
+				"title": "showArguments"
+			},
+			"name": "git_show"
+		},
+		{
+			"annotations": {
+				"destructiveHint": false,
+				"idempotentHint": true,
+				"openWorldHint": false,
+				"readOnlyHint": true
+			},
+			"description": "List Git branches",
+			"inputSchema": {
+				"properties": {
+					"repo_path": {
+						"description": "The path to the Git repository.",
+						"title": "Repo Path",
+						"type": "string"
+					},
+					"branch_type": {
+						"description": "Whether to list local branches ('local'), remote branches ('remote') or all branches('all').",
+						"title": "Branch Type",
+						"type": "string"
+					},
+					"contains": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"default": null,
+						"description": "The commit sha that branch should contain. Do not pass anything to this param if no commit sha is specified",
+						"title": "Contains"
+					},
+					"not_contains": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"default": null,
+						"description": "The commit sha that branch should NOT contain. Do not pass anything to this param if no commit sha is specified",
+						"title": "Not Contains"
+					}
+				},
+				"required": [
+					"repo_path",
+					"branch_type"
+				],
+				"type": "object",
+				"title": "branchArguments"
+			},
+			"name": "git_branch"
+		},
+		{
+			"annotations": {
+				"destructiveHint": false,
+				"idempotentHint": true,
+				"openWorldHint": false,
+				"readOnlyHint": true
+			},
+			"description": "Lists the repository's remotes with their fetch and push URLs, like `git remote -v`. Credentials embedded in a URL's userinfo, query values or fragment are shown as <redacted>; path segments are shown as configured",
+			"inputSchema": {
+				"properties": {
+					"repo_path": {
+						"description": "The path to the Git repository.",
+						"title": "Repo Path",
+						"type": "string"
+					}
+				},
+				"required": [
+					"repo_path"
+				],
+				"type": "object",
+				"title": "remoteArguments"
+			},
+			"name": "git_remote"
+		}
+	]
+}

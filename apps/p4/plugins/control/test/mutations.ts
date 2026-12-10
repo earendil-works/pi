@@ -1,0 +1,94 @@
+// The mutation check (testing.md rule 12; `test/mutate.ts`) for the control plugin's rules on `pi.control.plugins` and
+// the agents' apply and restart. Run by hand (through `heavy.sh test`, the browser cases with `P4_BROWSER_TESTS=1` and
+// `CHROMIUM_BIN`), not by `npm test`:
+//   node --conditions=source --disable-warning=ExperimentalWarning plugins/control/test/mutations.ts [--rule=<rule>...]
+
+import { type Mutation, mutate } from "../../../test/mutate.ts";
+
+const C = "plugins/control";
+
+/** The mutations, one per rule the design names. */
+const MUTATIONS: readonly Mutation[] = [
+	{
+		rule: "a restart is refused where no supervisor would start the server again (the owner's and the agents')",
+		file: `${C}/restart.ts`,
+		find: "if (!runtime.supervised) throw",
+		replace: "if (false) throw",
+		// The agents' case unrefused waits for an end that never comes on the test server: the case times out rather
+		// than failing its own assertion; the owner's fails its own.
+		tests: [`${C}/test/plugins-object.test.ts`, `${C}/test/agent-tools.test.ts`],
+	},
+	{
+		rule: "a restart restarts a supervised server",
+		file: `${C}/restart.ts`,
+		find: "setImmediate(() => runtime.restart());",
+		replace: "",
+		tests: [`${C}/test/plugins-object.test.ts`],
+	},
+	{
+		rule: "version 1 is served: a page from before a restart binds",
+		file: `${C}/plugins-object.ts`,
+		find: "{ admit: admitOwner, accepts: { 1: {} } },",
+		replace: "{ admit: admitOwner },",
+		tests: [`${C}/test/plugins-object.test.ts`],
+	},
+	{
+		rule: "supervised is the base's",
+		file: `${C}/plugins-object.ts`,
+		find: "supervised: constant(runtime.value.supervised),",
+		replace: "supervised: constant(true),",
+		tests: [`${C}/test/plugins-object.test.ts`],
+	},
+	{
+		rule: "the agents apply and restart only while they hold Work on This device",
+		file: `${C}/agent-plugins.ts`,
+		find: "if (!machineAvailable(agents, answer))",
+		replace: "if (false)",
+		tests: [`${C}/test/agent-tools.test.ts`],
+		fails: "no Work on This device: refused, saying so",
+	},
+	{
+		rule: "an apply that failed somewhere is the agents' error result",
+		file: `${C}/worker.ts`,
+		find: "isError: failedApply(applied),",
+		replace: "isError: false,",
+		tests: [`${C}/test/agent-tools.test.ts`],
+		fails: "a failed apply is an error result, its record still the value",
+	},
+	{
+		rule: "an apply that replaced the control plugin's object says its answer was lost, as no failure",
+		file: `${C}/worker.ts`,
+		find: 'if (isChordError(error, "released")) return undefined;',
+		replace: "",
+		tests: [`${C}/test/agent-apply-replaced.test.ts`],
+		fails: "the answer lost, said as such",
+	},
+	{
+		rule: "the agents' restart answers only after the restart, on the next worker (in a browser)",
+		file: `${C}/worker.ts`,
+		find: "await sleep(RESTART_WAIT_MS, context);",
+		replace: "",
+		tests: [`${C}/test/agent-e2e.test.ts`],
+		// The broken call fails at once: the case asserts the tool's row settled failed, its teardown stops the Pi.
+		fails: "the tool's call failed",
+	},
+	{
+		rule: "a rerun of the agents' restart after the restart asks no second one (in a browser)",
+		file: `${C}/worker.ts`,
+		find: "if ((await api.memo(RESTART_FROM, now, context)) !== now) return true;",
+		replace: "",
+		tests: [`${C}/test/agent-e2e.test.ts`],
+		// Each rerun restarts the server again: the case fails on the third server, its teardown stops the Pi.
+		fails: "the server restarted again",
+	},
+	{
+		rule: "a test model provider's plain text answer stays a text, also one starting `call `",
+		file: "src/api/v1/faux-model-provider/contract.ts",
+		find: 'export const CALL_PREFIX = "\\u0001call ";',
+		replace: 'export const CALL_PREFIX = "call ";',
+		tests: ["plugins/providers/test/testing.test.ts"],
+		fails: "a plain text stays a text",
+	},
+];
+
+await mutate(MUTATIONS);

@@ -15,13 +15,13 @@ export const VIEW_CHANNEL = "p2-view";
  * - `p2view.setState(next)`: saves the state (a JSON value, or a function of the current one); saved after a short
  *   pause, so call it freely while the person edits.
  * - `p2view.select(summary, data)`, `p2view.clearSelection()`: the person's selection in the view showing the page;
- *   `summary` is what the agent reads with their next message, `data` what `view_list` shows.
+ *   `summary` is what the agent reads with their next message, `data` what `view__list` shows.
  * - `p2view.readOnly`: true for people who may only view the session (their changes are not saved).
  * - `p2view.onDescribeRegion(fn)`: `fn({ x, y, width, height })` returns what lies in that rectangle (CSS pixels of the
  *   frame) as text, for drawings the person makes over the view; by default the texts and labels of the elements there.
  *
  * The page's console lines (`log`, `info`, `debug`; errors and warnings come with the diagnostics) go to the page, and
- * the agent's code (`artifact_html_eval`) runs here as an async function body; its returned value comes back as JSON.
+ * the agent's code (`artifact__html_eval`) runs here as an async function body; its returned value comes back as JSON.
  */
 export const VIEW_BRIDGE_SCRIPT = `(() => {
 	const channel = ${JSON.stringify(VIEW_CHANNEL)};

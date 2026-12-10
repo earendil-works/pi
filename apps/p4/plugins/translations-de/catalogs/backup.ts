@@ -1,0 +1,58 @@
+// German catalog for pi.backup.
+
+import { formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
+import type { messages } from "../../backup/messages.ts";
+
+const WHEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
+
+export const catalog = {
+	namespace: "pi.backup",
+	locale: "de",
+	messages: {
+		plugin: "Sicherung",
+		kindTitle: "Sicherung",
+		tickManage: "Verwalten",
+		enabled: "Dieses Pi sichern",
+		where: "Speicherort der Sicherungen",
+		newPlace:
+			"Ein anderer Ordner oder Rechner ist eine neue Sicherung: Jede Sitzung wird vollständig dorthin hochgeladen.",
+		chooseTarget: "Auswählen",
+		otherTarget: (type: string) => `Ein Ziel vom Typ ${type}`,
+		clear: "Entfernen",
+		serverStore: "Die Daten dieses Pi",
+		notYet: "Noch nicht gesichert",
+		sessions: "Sitzungen",
+		synced: "Gesichert",
+		retrying: "Erneuter Versuch",
+		paused: "Pausiert",
+		stopped: "Angehalten",
+		uploading: "Wird hochgeladen",
+		retryingWhy: (error: string) => `Erneuter Versuch: ${error}`,
+		pausedOff: "Pausiert: Sicherung ist ausgeschaltet",
+		pausedNoTarget: "Pausiert: Kein Speicherort gewählt",
+		stoppedWhy: (error: string) => `Angehalten: ${error}`,
+		since: (at: number) => `Seit ${formatTime(at, WHEN)}`,
+		more: "Weitere Sitzungen",
+		aSession: "Eine Sitzung",
+		noSession: "Diese Sitzung existiert nicht mehr.",
+		folder: "Ein Ordner",
+		radius: "Dein Radius-Konto",
+		useRadius: "In deinem Radius-Konto sichern",
+		radiusSignedOut: "Dieses Pi ist derzeit nicht bei Radius angemeldet.",
+		radiusOtherOrganization:
+			"Dieses Pi ist bei einer anderen Radius-Organisation angemeldet als der, in der seine Sicherungen liegen.",
+		noTargetType: (type: string) => `Hier gibt es kein Sicherungsziel vom Typ ${type}.`,
+		badTargetSettings: (reason: string) => `Diese Einstellungen passen nicht zum Sicherungsziel: ${reason}`,
+		machineUnavailable: "Der Rechner dieses Ordners ist momentan nicht erreichbar.",
+		folderMissing: (path: string) =>
+			`Der Ordner ${path} ist derzeit nicht vorhanden (Laufwerk oder Freigabe nicht verbunden?).`,
+		notAFolder: (path: string) => `${path} ist kein Ordner.`,
+		noAccess: (path: string) => `Pi darf nicht in ${path} schreiben.`,
+		notAbsolute: (path: string) => `${path} ist kein vollständiger Pfad: Beginne an der Wurzel des Dateisystems.`,
+		insidePiData: "Eine Sicherung darf nicht in Pis eigenem Datenordner liegen.",
+		noTarget: "Wähle zuerst einen Speicherort für Sicherungen.",
+		notNewPi: "Dieses Pi ist nicht neu: Eine Wiederherstellung würde seine Daten ersetzen.",
+		noBackupThere: (device: string) => `Hier liegt keine Sicherung von ${device}.`,
+		restoring: "Eine Wiederherstellung läuft bereits.",
+	} satisfies Partial<MessagesOf<typeof messages>>,
+} satisfies Translation;

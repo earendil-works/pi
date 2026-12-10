@@ -3,13 +3,13 @@
 //   node --conditions=source --experimental-strip-types test/examples/03-derives.ts
 import { BACKGROUND_CONTEXT } from "../../src/context/index.ts";
 import { arr, int, local, method, obj, str } from "../../src/contracts/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { createHost, defineFacet } from "../../src/host/index.ts";
 import { mapShared } from "../../src/state/index.ts";
 
 const context = BACKGROUND_CONTEXT;
 
-const NotesDoc = defineState("notes", {
+const NotesDoc = defineDocument("notes", {
 	schema: obj({ list: arr(obj({ text: str() })) }),
 	version: 1,
 	initial: () => ({ list: [] }),
@@ -24,7 +24,7 @@ const Badge = local("example.badge", { version: 1, params: { user: str() }, memb
 
 const facet = defineFacet((host) => {
 	host.serve(Notes, (_, self) => {
-		const notes = self.state(NotesDoc);
+		const notes = self.document(NotesDoc);
 		// mapShared calls its function once per note object: unchanged notes keep the same title, so the derive's
 		// diff after an append is one insert, not a comparison of every title.
 		const title = mapShared((note: { text: string }) => {

@@ -1,0 +1,265 @@
+// A caller-checked write's check (target §8, §10, §11, §14): decided in the write's commit step
+// (`tx.check`), at its turn, by the access rules (`access-rules.ts`) over the caches through the step: the caller's
+// permission first (none for server code), then the write's structure (a missing or wrong target, ...), so a caller
+// the permission refuses learns nothing of the targets. Such a write's body only stages; it may read what it stages
+// (the caches, as of its turn) but refuses nothing. A write only server code or the store makes has no check: it
+// refuses in its body, which holds the store's line from its start through its commit step, so its refusal is decided
+// at its turn too. Here: the check's shape, the access rules a check reads through, and the permissions the store's
+// writes ask.
+
+import {
+	type CheckRead,
+	type Ctx,
+	forbidden,
+	invalid,
+	type KindName,
+	type P4Principal,
+	type TableItem,
+	type ThingId,
+	type ThingOrWorkspaceId,
+	type Tx,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
+import { AccessRules, type Asks, stepAccess, stepRoles } from "./access-rules.ts";
+import { type Caches, readsOf } from "./caches.ts";
+import { type Caller, type Party, partyKey } from "./contract.ts";
+import type { OwnerHistories } from "./interface.ts";
+import type { KindInfo } from "./kind.ts";
+import { type KindsOver, kindsLookupOf } from "./lookup.ts";
+import { catalogOf, type MakeCatalog } from "./makes.ts";
+import { messages } from "./messages.ts";
+import { offers } from "./picker.ts";
+import { admin } from "./rungs.ts";
+import type { WorkspaceKindInfo } from "./workspace.ts";
+
+/**
+ * A caller's permission for a write: whether it may (asked over the caches through the write's step), and its
+ * refusal.
+ */
+export type Permission = { allowed(asks: Asks): boolean; refusal(): Error };
+
+/**
+ * A write's check (see the file's head): the caller's permission (none for server code), then `structure`, which throws
+ * why the write may not run.
+ */
+export type Checked = { readonly permission?: Permission; readonly structure?: (asks: Asks) => void };
+
+/** Puts a check into the running write: one that reads what its check needs first (an invite's row). */
+export type CheckIn = (checked: Checked) => void;
+
+/** `permission` for a caller over the wire (none for server code), then `structure`. */
+export function guarded(
+	caller: Caller | undefined,
+	permission: (caller: Caller) => Permission,
+	structure: (asks: Asks) => void,
+): Checked {
+	return { permission: permitted(caller, permission), structure };
+}
+
+/** Every one of `permissions`, the first refusing one's refusal. */
+export function allOf(...permissions: readonly Permission[]): Permission {
+	let refused: Permission | undefined;
+	return {
+		allowed: (asks) => {
+			refused = permissions.find((permission) => !permission.allowed(asks));
+			return refused === undefined;
+		},
+		refusal: () => refused!.refusal(),
+	};
+}
+
+/** `permission` for a caller over the wire; none for server code (its writes are trusted, target §10). */
+export function permitted(
+	caller: Caller | undefined,
+	permission: (caller: Caller) => Permission,
+): Permission | undefined {
+	return caller === undefined || caller.kind === "server" ? undefined : permission(caller);
+}
+
+/** What checks read besides the caches: the registries now, and the store's live context. */
+export type CheckSources = {
+	readonly kinds: () => ReadonlyMap<KindName, TableItem<KindInfo>>;
+	readonly workspaceKinds: () => ReadonlyMap<KindName, TableItem<WorkspaceKindInfo>>;
+	readonly interfaces: () => OwnerHistories;
+	readonly context: () => Ctx<P4Principal>;
+};
+
+/** The store's checks over its caches `c`. */
+export class Checks {
+	readonly #c: Caches;
+	readonly #s: CheckSources;
+	/** The kinds and the Make catalog a check reads, built again when a registry's value changed. */
+	#kinds:
+		| { readonly inputs: readonly unknown[]; readonly kinds: KindsOver; readonly catalog: MakeCatalog }
+		| undefined;
+
+	constructor(c: Caches, sources: CheckSources) {
+		this.#c = c;
+		this.#s = sources;
+	}
+
+	/** Puts `checked` into `tx`: decided at the write's turn, the permission's refusal thrown first. */
+	put(tx: Tx, { permission, structure }: Checked): void {
+		tx.check((read) => {
+			const asks = this.#rulesOf(read);
+			if (permission !== undefined && !permission.allowed(asks)) throw permission.refusal();
+			structure?.(asks);
+		});
+	}
+
+	/** The access rules over the caches through a step check's `read` (memos for that one check). */
+	#rulesOf(read: CheckRead): AccessRules {
+		const reads = readsOf(this.#c, read);
+		const now = this.#kindsNow();
+		// An uninstalled kind's ticks as the step sees them recorded.
+		const kinds = now.kinds((kind) => reads.forms.get({ kind })?.ticks);
+		return new AccessRules({
+			reads,
+			kinds: () => kinds,
+			catalog: () => now.catalog,
+			accessOf: stepAccess(reads, kinds),
+			memo: stepRoles(),
+			context: this.#s.context(),
+		});
+	}
+
+	/** The registries' kinds and catalog now (a step check's: the registries' current values). */
+	#kindsNow() {
+		const inputs = [this.#s.kinds(), this.#s.workspaceKinds(), this.#s.interfaces()] as const;
+		const known = this.#kinds;
+		if (known === undefined || inputs.some((value, i) => value !== known.inputs[i])) {
+			this.#kinds = {
+				inputs,
+				kinds: kindsLookupOf(inputs[0], inputs[2]),
+				catalog: catalogOf(inputs[0], inputs[1]),
+			};
+		}
+		return this.#kinds!;
+	}
+}
+
+/** The picker's check, at the write's turn: the picker offers `caller` the party there; refused with `notOffered`. */
+export function offerCheck({
+	workspace,
+	caller,
+	party,
+}: {
+	readonly workspace?: WorkspaceId;
+	readonly caller: Caller;
+	readonly party: Party;
+}): Permission {
+	return {
+		allowed: (asks) => offers(asks, { ...(workspace === undefined ? {} : { workspace }), caller, party }),
+		refusal: () =>
+			invalid("args", `things: ${partyKey(party)} is not offered to the caller here`, {
+				message: messages.message("notOffered"),
+			}),
+	};
+}
+
+/**
+ * Moving's check (target §8, `moveThing`), at the write's turn: Move in `workspace` and in `from`, the caller let in on
+ * `thing` at `from`, and, when `from` is above `workspace` (on its path, keyed: O(depth)), the thing available in
+ * `workspace` (not hidden on its way down). Refused with `mayNotMove`.
+ */
+export function moveCheck(
+	{ workspace, from, thing }: { readonly workspace: WorkspaceId; readonly from: WorkspaceId; readonly thing: ThingId },
+	caller: Caller,
+): Permission {
+	return {
+		allowed: (asks) => {
+			if (!holds(asks, workspace, "move", caller) || !holds(asks, from, "move", caller)) return false;
+			if (asks.answer(from, thing, caller) === undefined) return false;
+			const line = asks.reads.workspaces.get({ workspace });
+			const above = asks.reads.workspaces.get({ workspace: from });
+			if (line === undefined) return false;
+			const below = above !== undefined && line.pathText.startsWith(above.pathText);
+			return !below || asks.available(workspace, thing) !== undefined;
+		},
+		refusal: () =>
+			invalid("args", `things: no Move where ${thing} is and here`, {
+				message: messages.message("mayNotMove"),
+			}),
+	};
+}
+
+/**
+ * `caller` an owner now (a person with the owner flag, read at the write's turn): what removing a person or ending their
+ * sign-ins asks (target §10). Refused with `ownersOnly`.
+ */
+export function ownerCheck(caller: Caller): Permission {
+	return {
+		allowed: (asks) => caller.kind === "person" && asks.reads.persons.get({ person: caller.person })?.owner === 1,
+		refusal: () => forbidden("things: only an owner removes people", { message: messages.message("ownersOnly") }),
+	};
+}
+
+/**
+ * `caller` let in on `thing` in `workspace` (a workspace's own: `thing` is it), at the write's turn (a person's mark on
+ * a row they see there); refused with `notGiven` alike for a row they don't see and one that doesn't exist.
+ */
+export function letInCheck(workspace: WorkspaceId, thing: ThingOrWorkspaceId, caller: Caller): Permission {
+	return {
+		allowed: (asks) => asks.answer(workspace, thing, caller) !== undefined,
+		refusal: () =>
+			forbidden(`things: ${thing} is not given in ${workspace}`, { message: messages.message("notGiven") }),
+	};
+}
+
+/**
+ * `caller` holds `Workspace` tick `tick` in `workspace` (Move, Rename, Hide, Share: their rung there reaches it), at the
+ * write's turn; refused with `notGiven`.
+ */
+export function tickCheck(workspace: WorkspaceId, tick: string, caller: Caller): Permission {
+	return {
+		allowed: (asks) => holds(asks, workspace, tick, caller),
+		refusal: () => forbidden(`things: no ${tick} in ${workspace}`, { message: messages.message("notGiven") }),
+	};
+}
+
+/**
+ * Share's check for a row or an invite (target §10, §11), at the write's turn: Share (Admin) in `workspace`, and for one
+ * on `thing` the thing available there and the caller Admin on it as seen from there (rule (c): Admin where it lives,
+ * or by a row on it), so nobody hands out more on a thing than they hold. Refused with `notGiven`.
+ */
+export function shareCheck(
+	{ workspace, thing }: { readonly workspace: WorkspaceId; readonly thing?: ThingId },
+	caller: Caller,
+): Permission {
+	return {
+		allowed: (asks) => {
+			if (!holds(asks, workspace, "share", caller)) return false;
+			if (thing === undefined) return true;
+			const given = asks.available(workspace, thing);
+			return given !== undefined && asks.roleOn(asks.who(caller), workspace, thing, given).role === admin;
+		},
+		refusal: () =>
+			forbidden(`things: no Share in ${workspace}${thing === undefined ? "" : ` on ${thing}`}`, {
+				message: messages.message("notGiven"),
+			}),
+	};
+}
+
+/** Move in `parent` and in `to` for `caller`, at the write's turn (moving a workspace right below `parent`, target §8). */
+export function moveWorkspaceCheck(
+	{ parent, to }: { readonly parent: WorkspaceId; readonly to: WorkspaceId },
+	caller: Caller,
+): Permission {
+	return {
+		allowed: (asks) => holds(asks, parent, "move", caller) && holds(asks, to, "move", caller),
+		refusal: () =>
+			forbidden(`things: no Move in ${parent} and in ${to}`, { message: messages.message("mayNotMoveWorkspace") }),
+	};
+}
+
+/** Whether `caller` holds `Workspace` tick `tick` in `workspace` now. */
+function holds(asks: Asks, workspace: WorkspaceId, tick: string, caller: Caller): boolean {
+	return asks.answer(workspace, workspace, caller)?.ticks.includes(tick) === true;
+}
+
+/** The refusal of `below`, no (live, to rename or archive; archived, to restore) workspace right below `workspace`. */
+export function notWorkspaceBelow(below: string, workspace: WorkspaceId) {
+	return invalid("args", `things: ${below} is not a workspace below ${workspace}`, {
+		message: messages.message("notWorkspaceBelow"),
+	});
+}

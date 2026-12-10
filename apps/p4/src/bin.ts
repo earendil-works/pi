@@ -22,11 +22,13 @@ import {
 	keptPort,
 	openDataDir,
 	pis,
+	RESTART_EXIT,
 	readConfig,
 } from "./files.ts";
 import { COMMAND, INSTALLED, PLUGINS, SUPERVISOR, version, WORKER } from "./install.ts";
 import {
 	ASK_MS,
+	applyNotDone,
 	askServer,
 	askSupervisor,
 	type NoAnswer,
@@ -35,7 +37,7 @@ import {
 	type ServerStatus,
 	type SupervisorAnswer,
 } from "./local-socket.ts";
-import { type RunningServer, startServer } from "./server.ts";
+import { type RunningServer, type ServerEnd, startServer } from "./server.ts";
 
 const USAGE = `Usage: p4 [command] [--pi <name> | --dir <path>] [--port <n>] [--wait <s>]
 
@@ -156,11 +158,14 @@ async function serve(path: string, port: number | undefined): Promise<void> {
 			);
 	for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => end(0));
 	const kept = await keptPort(dataDir);
+	// A supervisor runs its server with an IPC channel (it hears that the server listens): only then does a restart start
+	// it again.
+	const supervised = process.send !== undefined;
 	const server = await startServer(
 		{
 			dataDir,
 			roots: [
-				// A release's own plugins change only by an upgrade, which restarts (D210): installed; a checkout passes nothing.
+				// A release's own plugins change only by an upgrade, which restarts: installed; a checkout passes nothing.
 				INSTALLED ? { path: PLUGINS, required: true, installed: true } : { path: PLUGINS, required: true },
 				{ path: join(dataDir, "plugins"), required: false },
 			],
@@ -169,7 +174,8 @@ async function serve(path: string, port: number | undefined): Promise<void> {
 			port: port ?? kept.port,
 			version: version(),
 			worker: WORKER,
-			onStop: (why) => end(why.kind === "stopped" ? 0 : 1),
+			onStop: (why) => end(exitCodeOf(why)),
+			supervised,
 			onError: (error) => reportError(`p4: ${error.kind}`, error.error, context),
 		},
 		context,
@@ -179,10 +185,24 @@ async function serve(path: string, port: number | undefined): Promise<void> {
 	if (port === undefined && !kept.kept) await keepPort(dataDir, server.port);
 	else await keepConfig(dataDir);
 	// A supervisor hears that the server listens; its log gets no owner link (`p4` prints a fresh one).
-	const supervised = process.send !== undefined;
 	const link = supervised ? "" : await opening(dataDir);
 	console.log(`p4 on ${server.dataDir}, port ${server.port}${link}`);
 	process.send?.("listening");
+}
+
+/**
+ * The exit code of a server ending as `end`: 0 when stopped, `RESTART_EXIT` when it asked to be started again (its
+ * supervisor does so at once; a foreground server only stops), 1 when its store failed.
+ */
+function exitCodeOf(end: ServerEnd): number {
+	switch (end.kind) {
+		case "stopped":
+			return 0;
+		case "restart":
+			return RESTART_EXIT;
+		case "failed":
+			return 1;
+	}
 }
 
 /** Starts the server in the background under its supervisor unless it runs, and prints its port and an owner link. */
@@ -208,7 +228,7 @@ async function start(path: string, port: number | undefined): Promise<void> {
  * The server on `dataDir` once it runs. Fails at once when nothing holds the data directory's sockets while no
  * supervisor of this command's can still take them: none was spawned, or it exited (a busy port, another server). A
  * supervisor of another `p4` started at the same moment may hold them instead of ours: that one is waited for. Else
- * fails after 30 s.
+ * fails after 30 s. The error says which: the early end names the exit, the late one the time waited.
  */
 async function untilRunning(dataDir: string, spawned: ChildProcess | undefined): Promise<Running> {
 	let exited = spawned === undefined;
@@ -216,14 +236,17 @@ async function untilRunning(dataDir: string, spawned: ChildProcess | undefined):
 		exited = true;
 	});
 	const deadline = Date.now() + START_MS;
+	const log = join(dataDir, "logs", "server.log");
 	for (;;) {
 		const server = await serverOn(dataDir);
 		if (server.kind === "running") return server;
-		if (exited && server.kind === "none" && (await supervisorOn(dataDir)).kind === "none") break;
-		if (Date.now() > deadline) break;
+		if (exited && server.kind === "none" && (await supervisorOn(dataDir)).kind === "none") {
+			throw new Error(`p4: the server did not start: it exited; see ${log}`);
+		}
+		if (Date.now() > deadline)
+			throw new Error(`p4: the server did not start within ${START_MS / 1000} s; see ${log}`);
 		await sleep(50);
 	}
-	throw new Error(`p4: the server did not start; see ${join(dataDir, "logs", "server.log")}`);
 }
 
 /**
@@ -332,13 +355,17 @@ async function status(path: string): Promise<void> {
 async function apply(path: string): Promise<void> {
 	const dataDir = await existingDataDir(path);
 	const reply = dataDir === undefined ? NONE : await askServer(dataDir, { kind: "command", name: "apply" }, APPLY_MS);
+	if (dataDir !== undefined && reply.kind === "silent") {
+		// The server holds the apply: its status says what that apply waits on.
+		throw new Error(applyNotDone(dataDir, APPLY_MS, await serverOn(dataDir).catch(() => undefined)));
+	}
 	if (reply.kind !== "answered" || reply.answer.kind !== "answer") {
 		throw new Error(`p4: no apply on ${dataDir ?? path}: ${described(reply)}`);
 	}
 	// The control plugin's answer (`ApplyAnswer`), from the server of this install on the owner's own socket.
 	const applied = reply.answer.value as ApplyAnswer;
 	for (const line of applied.lines) console.log(line);
-	if (applied.stopped !== null) throw new Error(`p4: the apply stopped at its ${applied.stopped} step`);
+	if (applied.stopped !== null) throw new Error(`p4: the apply stopped at its ${applied.stopped.step} step`);
 	console.log("applied");
 }
 

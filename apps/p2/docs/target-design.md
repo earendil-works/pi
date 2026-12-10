@@ -112,13 +112,13 @@ export default defineFacet((host, self) => {
 ## 7. Documents (T)
 
 ```ts
-const Settings = defineState("settings", {
+const Settings = defineDocument("settings", {
   schema: SettingsSchema,
   version: 1,
   initial: () => ({ theme: "dark" }),
   persist: true,                                    // default: in memory
 });
-const Draft = defineState("draft", {
+const Draft = defineDocument("draft", {
   schema: DraftSchema,
   version: 2,
   migrate: (old, from) => ({ body: old.text }),     // pure
@@ -129,8 +129,8 @@ const Draft = defineState("draft", {
 });
 
 host.serve(DraftStore, ({ session }, _p, self) => {
-  const settings = self.state(Settings);           // handle: THE settings document
-  const drafts = self.state(Draft);                // handle: all Draft documents of this object
+  const settings = self.document(Settings);           // handle: THE settings document
+  const drafts = self.document(Draft);                // handle: all Draft documents of this object
   return {
     settings,                                      // a singleton handle is a readable, exposable
     get: ({ conversation }) => drafts.get(conversation),             // async; missing → undefined
@@ -148,7 +148,7 @@ host.serve(DraftStore, ({ session }, _p, self) => {
 - **Ownership:** a document belongs to exactly one object identity (type, input, principal key), across all its
   instances. Other objects see it only through exposed members. Documents are JSON; references to other objects are
   stored as data.
-- **Handles:** `self.state(Def)` in the factory returns the one handle used for everything. Singleton (`keyed` absent):
+- **Handles:** `self.document(Def)` in the factory returns the one handle used for everything. Singleton (`keyed` absent):
   loaded at activation, kept in memory while the object lives, `handle.value` is synchronous and the handle is an
   exposable readable. Keyed (`keyed: true`): documents addressed by a short key local to the object, loaded on demand;
   `await handle.get(key)` reads one (creates nothing), `for await (const key of handle.keys())` lists keys page by page
@@ -186,7 +186,7 @@ host.serve(DraftStore, ({ session }, _p, self) => {
 
 | Kind | For | API |
 | --- | --- | --- |
-| document | data the object owns | `self.state`, `self.tx` |
+| document | data the object owns | `self.document`, `self.tx` |
 | derived | computed values | `self.derive(sources, fn)`, recomputed and diffed |
 | source readable | external data (Durable, files, logs) | value plus changes, atomic; via `derive` |
 | paged method | large or queryable collections | a method returning pages (Chat's history) |
@@ -241,7 +241,7 @@ const ShellJob = defineJob("chat.shell", {
   concurrency: 1,
 });
 
-const results = self.state(ShellResult);                      // keyed by job id
+const results = self.document(ShellResult);                      // keyed by job id
 const shell = self.job(ShellJob, {
   run: async ({ command }, ctx) => {                         // 2. effect: may do anything
     const out = new OutputBuffer({ maxBytes: 50_000, maxLines: 2000, retain: "tail" });
@@ -570,7 +570,7 @@ beyond Chat's existing `requestId`. References re-hold by themselves.
 
 ## 22. Implementation order
 
-1. **Chord store:** `DocumentStorage`, memory storage, conformance suite, `defineState`, `self.state`, `snapshot`,
+1. **Chord store:** `DocumentStorage`, memory storage, conformance suite, `defineDocument`, `self.document`, `snapshot`,
    `tx`, keys, retire, lines per object, migration commits; `OutputBuffer`/`Progress` arrive from Durable.
 2. **Chord jobs, routines, resources (replace in place, backoff), registries (versions, immutable tables), host values,
    facet object, wire batch,** `host.references`.

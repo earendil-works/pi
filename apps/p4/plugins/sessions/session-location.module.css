@@ -1,0 +1,50 @@
+/* Where a session runs (session-location.tsx): the line by the title in the secondary type, in the link colour (a
+ * press opens it whole), one line truncating; in its popover or sheet (the folder picker's, location-picker.module.css)
+ * the full folder wrapping anywhere (a path has no spaces). Elanor's tokens only. */
+
+.line {
+	display: block;
+	min-inline-size: 0;
+	max-inline-size: 100%;
+	margin: 0;
+	border: 0;
+	padding: 0;
+	overflow: hidden;
+	background: none;
+	color: var(--semantic-color-text-link);
+	font: var(--semantic-typography-ui-secondary);
+	text-align: start;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.line:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	outline-offset: var(--semantic-dimension-border-width-focus-ring);
+}
+
+.folder {
+	overflow-wrap: anywhere;
+}
+
+/* With Configure: the picker's line and, while a turn under way works elsewhere, a muted "from the next turn" after it
+ * on the same line; a refused move's reason under them. */
+.picked {
+	min-inline-size: 0;
+	max-inline-size: 100%;
+}
+
+.where {
+	display: flex;
+	align-items: baseline;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	min-inline-size: 0;
+}
+
+.later {
+	flex: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	white-space: nowrap;
+}

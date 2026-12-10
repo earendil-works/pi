@@ -5,13 +5,13 @@ import type { Schema, Static } from "../contracts/index.ts";
 import { checkName, hash64 } from "../contracts/internal.ts";
 import { type Snapshot, snapshotArguments, snapshotSchema } from "../contracts/snapshot.ts";
 import type { ChordError, PluginError } from "../data/index.ts";
-import type { JsonObject, StateDefinition } from "../documents/index.ts";
+import type { DocumentDefinition, JsonObject } from "../documents/index.ts";
 
 /** What `defineJob` takes besides the name. */
 export type JobOptions<
 	A extends Schema,
 	R extends Schema,
-	D extends StateDefinition<JsonObject, false, boolean> | undefined,
+	D extends DocumentDefinition<JsonObject, false, boolean> | undefined,
 > = {
 	/** The job's version; every change of its args, result or state bumps it. */
 	readonly version: number;
@@ -45,7 +45,7 @@ export type JobAccepts<A extends Schema = Schema, R extends Schema = Schema> = {
 };
 
 /** The value of a job's state document: the definition's document, `undefined` without one. */
-type StateOf<D> = D extends StateDefinition<infer T, false, boolean> ? T : undefined;
+type StateOf<D> = D extends DocumentDefinition<infer T, false, boolean> ? T : undefined;
 
 /** What a run ended with, as `finish` and `outcome` get it: its args and state, and its result or its error. */
 export type Outcome<A, R, S> = { readonly id: string; readonly args: A; readonly state: S } & (
@@ -68,7 +68,7 @@ export type JobError =
 export function defineJob<
 	const A extends Schema,
 	const R extends Schema,
-	D extends StateDefinition<JsonObject, false, boolean> | undefined = undefined,
+	D extends DocumentDefinition<JsonObject, false, boolean> | undefined = undefined,
 >(name: string, options: JobOptions<A, R, D>): JobDefinition<Static<A>, Static<R>, StateOf<D>> {
 	// Declaration policy: JavaScript callers reach every check below.
 	checkName(name, "A job name");
@@ -93,7 +93,7 @@ export function defineJob<
 /** A persisted job's declaration: a resume rule, a persisted state document (if any), a JSON-only result. */
 function checkPersistence(
 	persist: unknown,
-	state: StateDefinition<JsonObject, false, boolean> | undefined,
+	state: DocumentDefinition<JsonObject, false, boolean> | undefined,
 	result: Snapshot,
 	name: string,
 ): void {
@@ -128,7 +128,7 @@ export class JobDefinition<A, R, S> {
 	/** The args schema, Chord's copy; its compiled check is cached by this snapshot. */
 	readonly args: Snapshot;
 	readonly result: Snapshot;
-	readonly state: StateDefinition<JsonObject, false, boolean> | undefined;
+	readonly state: DocumentDefinition<JsonObject, false, boolean> | undefined;
 	readonly concurrency: number | undefined;
 	/** The older versions' mappings, checked at declaration; slice 7 maps older runs with them. */
 	readonly accepts: JobAccepts;
@@ -144,7 +144,7 @@ export class JobDefinition<A, R, S> {
 		version: number,
 		args: Snapshot,
 		result: Snapshot,
-		state: StateDefinition<JsonObject, false, boolean> | undefined,
+		state: DocumentDefinition<JsonObject, false, boolean> | undefined,
 		concurrency: number | undefined,
 		accepts: JobAccepts,
 		persist: JobPersistence | undefined,

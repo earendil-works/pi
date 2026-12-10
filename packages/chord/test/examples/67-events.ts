@@ -8,7 +8,7 @@
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
 import { BACKGROUND_CONTEXT } from "../../src/context/index.ts";
 import { event, hostKind, int, local, num, obj, remote } from "../../src/contracts/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { createHost, defineFacet, type Host, sleep } from "../../src/host/index.ts";
 import { type Link, memoryLinkPair } from "../../src/link/index.ts";
 
@@ -33,11 +33,11 @@ const Game = remote("example.game", {
 	events: { paddle: Sample },
 });
 
-const Ticks = defineState("ticks", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
+const Ticks = defineDocument("ticks", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
 
 const serverFacet = defineFacet<P>((host) => {
 	host.serve(Clock, (_, self) => {
-		const ticks = self.state(Ticks);
+		const ticks = self.document(Ticks);
 		const paddle = self.events<{ t: number; y: number }>();
 		// The ticking: a routine emits a sample every 10 ms; every tenth also commits the tick (emit is no transaction work:
 		// commit first, then emit).

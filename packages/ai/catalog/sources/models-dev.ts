@@ -233,15 +233,16 @@ export function modelsDevCost(cost: ModelsDevCost): ModelCost {
 	return tiers && tiers.length > 0 ? { ...base, tiers } : base;
 }
 
-/**
- * Chat models of one models.dev provider. Specialized types (image, speech,
- * realtime, decision, ...) only appear in v2 and are left out here.
- */
-export function modelsDevChatModels(catalog: ModelsDevV2Catalog, provider: string): ModelsDevModel[] {
+/** Models of one type (`chat`, `decision`, ...) of one models.dev provider. */
+export function modelsDevModelsOfType(
+	catalog: ModelsDevV2Catalog,
+	provider: string,
+	type: "chat" | "decision",
+): ModelsDevModel[] {
 	return (
 		Object.values(catalog[provider]?.models ?? {})
 			// Unlike pi models, models.dev v2 always states the type.
-			.filter(({ type }) => type === "chat")
+			.filter((model) => model.type === type)
 			.map(normalizeModelsDevModel)
 	);
 }

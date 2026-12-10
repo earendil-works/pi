@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { arr, int, local, method, obj, str } from "../../src/contracts/index.ts";
 import { applyImmutable, type Op } from "../../src/delta/index.ts";
-import { defineState, type SingletonHandle } from "../../src/documents/index.ts";
+import { defineDocument, type SingletonHandle } from "../../src/documents/index.ts";
 import type { Self } from "../../src/host/index.ts";
 import { ChordObject } from "../../src/host/object.ts";
 import type { JsonValue } from "../../src/json.ts";
@@ -22,7 +22,7 @@ import {
 
 const objects = instancesOf(ChordObject, "attempt");
 
-const Num = defineState("num", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
+const Num = defineDocument("num", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
 const Store = local("app.store", {
 	version: 1,
 	params: {},
@@ -31,7 +31,7 @@ const Store = local("app.store", {
 
 /** A store with a number, its double, and a setter. */
 function serveStore(self: Self) {
-	const num = self.state(Num);
+	const num = self.document(Num);
 	return {
 		n: self.derive([num], ([v]) => v.n),
 		double: self.derive([num], ([v]) => v.n * 2),
@@ -75,7 +75,7 @@ describe("the pull model", () => {
 		const { host } = await loaded(
 			(h) =>
 				h.serve(Diamond, (_, self) => {
-					const num = self.state(Num);
+					const num = self.document(Num);
 					const b = self.derive([num], ([v]) => v.n + 1);
 					const c = self.derive([num], ([v]) => v.n + 2);
 					return {
@@ -123,7 +123,7 @@ describe("the pull model", () => {
 		const { host } = await loaded(
 			(h) =>
 				h.serve(Parity, (_, self) => {
-					const num = self.state(Num);
+					const num = self.document(Num);
 					return {
 						even: self.derive([num], ([v]) => ({ even: v.n % 2 })),
 						set: async (n, ctx) => {
@@ -392,7 +392,7 @@ async function failingDerives() {
 	});
 	const { host, errors } = await loaded((h) =>
 		h.serve(Failing, (_, self) => {
-			const num = self.state(Num);
+			const num = self.document(Num);
 			const t = self.derive([num], ([v]) => {
 				if (v.n === 1 || v.n < 0) throw THREW;
 				return v.n;
@@ -441,7 +441,7 @@ describe("GC", () => {
 		const refs: WeakRef<object>[] = [];
 		const { host } = await loaded((h) =>
 			h.serve(Paged, (_, self) => {
-				const num = self.state(Num);
+				const num = self.document(Num);
 				const t = self.derive([num], ([v]) => {
 					if (v.n === 1) throw THREW;
 					return v.n;
@@ -481,7 +481,7 @@ describe("GC of handed-out errors", () => {
 		await (async () => {
 			const { host } = await loaded((h) =>
 				h.serve(Fresh, (_, self) => {
-					const num = self.state(Num);
+					const num = self.document(Num);
 					const t = self.derive([num], ([v]) => {
 						// A fresh error: its stack's frames hold the derive, the document and the attempt.
 						if (v.n === 1) throw new Error("fresh");
@@ -542,7 +542,11 @@ describe("mapShared", () => {
 	});
 });
 
-const ListV1 = defineState("list", { schema: obj({ items: arr(str()) }), version: 1, initial: () => ({ items: [] }) });
+const ListV1 = defineDocument("list", {
+	schema: obj({ items: arr(str()) }),
+	version: 1,
+	initial: () => ({ items: [] }),
+});
 
 describe("the retired flag", () => {
 	it("a derive over a retired source publishes retired: true although its value and ops are unchanged (rule 21)", async () => {
@@ -550,7 +554,7 @@ describe("the retired flag", () => {
 		let many: Watchable<boolean> | undefined;
 		let twice: Watchable<boolean> | undefined;
 		await restartable(objects, (_, self) => {
-			list = self.state(ListV1);
+			list = self.document(ListV1);
 			many = self.derive([list], ([value]) => value.items.length > 1);
 			twice = self.derive([many], ([value]) => !value);
 		});
@@ -567,13 +571,13 @@ describe("the retired flag", () => {
 	});
 
 	it("a retirement while the derive is failed travels with its next good value", async () => {
-		const Gate = defineState("gate", { schema: obj({ on: int() }), version: 1, initial: () => ({ on: 0 }) });
+		const Gate = defineDocument("gate", { schema: obj({ on: int() }), version: 1, initial: () => ({ on: 0 }) });
 		let num: SingletonHandle<{ n: number }> | undefined;
 		let gate: SingletonHandle<{ on: number }> | undefined;
 		let n: Watchable<number> | undefined;
 		await restartable(objects, (_, self) => {
-			num = self.state(Num);
-			gate = self.state(Gate);
+			num = self.document(Num);
+			gate = self.document(Gate);
 			n = self.derive([num, gate], ([v, g]) => {
 				if (g.on === 1 && v.n === 0) throw THREW;
 				return v.n;
@@ -602,7 +606,7 @@ describe("the retired flag", () => {
 		let list: SingletonHandle<{ items: string[] }> | undefined;
 		let bottom: Watchable<number> | undefined;
 		await restartable(objects, (_, self) => {
-			list = self.state(ListV1);
+			list = self.document(ListV1);
 			let previous: Watchable<number> = self.derive([list], ([value]) => value.items.length);
 			// 13 layers of two derives joined by a third: 2^13 paths from the top to the bottom.
 			for (let layer = 0; layer < 13; layer++) {

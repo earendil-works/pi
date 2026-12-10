@@ -23,7 +23,7 @@ import type { ExprNode, SetNode, WhereNode } from "./expression.ts";
 import { checkScalar, ROW_VERSION, toSqlite, versionColumn } from "./rows.ts";
 import { recordedPut, TableSql } from "./sql.ts";
 import type { Step } from "./step.ts";
-import { INDEX_NAME } from "./table.ts";
+import { INDEX_COLUMN_TYPES, INDEX_NAME, KEY_COLUMN_TYPES } from "./table.ts";
 import { applyAlter, applyDropIndex, applyIndex, applyTable, type StoredKey, type TableWrite } from "./table-writes.ts";
 import type { StoreWrite } from "./writes.ts";
 
@@ -291,7 +291,7 @@ function checkTable(write: Extract<TableWrite, { readonly kind: "table" }>, what
 		checkColumn(column, where);
 	}
 	if (write.key.length === 0) throw invalid("args", `${what}: the key has no column`);
-	checkOrderColumns(write.columns, write.key, `${what}: the key`);
+	checkColumns(write.columns, write.key, `${what}: the key`, KEY_COLUMN_TYPES, "a non-opt str or int column");
 }
 
 function checkColumn(column: ColumnRecord, what: string): void {
@@ -339,17 +339,21 @@ function checkAlter(record: TableRecord, write: Extract<TableWrite, { readonly k
 		checkColumn(edit.column, `${what}: column ${JSON.stringify(edit.name)}`);
 }
 
-/** `names` are distinct, recorded, non-`opt` `str` or `int` columns. */
-function checkOrderColumns(
+/**
+ * `names` are distinct, recorded, non-`opt` columns of `types` (`allowed` names them in errors): a key's or an index's.
+ */
+function checkColumns(
 	columns: { readonly [name: string]: ColumnRecord },
 	names: readonly string[],
 	what: string,
+	types: ReadonlySet<string>,
+	allowed: string,
 ): void {
 	if (new Set(names).size !== names.length) throw invalid("args", `${what}: a column occurs twice`);
 	for (const name of names) {
 		const column = Object.hasOwn(columns, name) ? columns[name] : undefined;
-		if (column === undefined || column.optional || (column.type !== "str" && column.type !== "int")) {
-			throw invalid("args", `${what}: ${JSON.stringify(name)} is not a non-opt str or int column`);
+		if (column === undefined || column.optional || !types.has(column.type)) {
+			throw invalid("args", `${what}: ${JSON.stringify(name)} is not ${allowed}`);
 		}
 	}
 }
@@ -358,7 +362,13 @@ function checkIndex(record: TableRecord, write: Extract<TableWrite, { readonly k
 	if (!INDEX_NAME.test(write.name) || Object.hasOwn(record.indexes, write.name)) {
 		throw invalid("args", `${what}: index ${JSON.stringify(write.name)}: not a new index name`);
 	}
-	checkOrderColumns(record.columns, write.columns, `${what}: index ${write.name}`);
+	checkColumns(
+		record.columns,
+		write.columns,
+		`${what}: index ${write.name}`,
+		INDEX_COLUMN_TYPES,
+		"a non-opt str, int or bool column",
+	);
 }
 
 /** The record of `table` in `step`; a write for a table not recorded is refused. */

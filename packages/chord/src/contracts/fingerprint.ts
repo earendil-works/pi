@@ -1,9 +1,12 @@
-// Fingerprints: the normal form of a contract version and its portable 64-bit hash. Not a security boundary.
+// Fingerprints: the normal form of a contract version and its portable 64-bit hash, and a schema's alone (what
+// documents and an app's own stored shapes keep). Not a security boundary.
 
 import type { JsonValue } from "../json.ts";
 import type { Kind, MembersData, TickData, VersionData } from "./contract.ts";
 import type { Change } from "./history.ts";
 import type { ParamsData } from "./params.ts";
+import type { Schema } from "./schema.ts";
+import { snapshotSchema } from "./snapshot.ts";
 import type { VersionTicks } from "./ticks.ts";
 
 /**
@@ -55,6 +58,15 @@ export function ticksNormal(ticks: readonly TickData[]): JsonValue {
 	return ticks.map(({ name, gives }) => ({ name, gives: [...gives] }));
 }
 
+/**
+ * The fingerprint of `schema`'s normal form (annotations left out, keys sorted), a document's: what an app keeps with a
+ * stored shape of its own to tell, at its next declaration, the same shape built anew (the same fingerprint) from a
+ * changed one at the same version. Throws an Error naming `name` for a schema outside Chord's vocabulary.
+ */
+export function schemaFingerprint(schema: Schema, name: string): string {
+	return fingerprintOf(snapshotSchema(schema, name).normal);
+}
+
 /** `hash64` of `JSON.stringify({ normalFormVersion, value: normal })`: the fingerprint of a normal form. */
 export function fingerprintOf(normal: JsonValue): string {
 	return hash64(JSON.stringify({ normalFormVersion: NORMAL_FORM_VERSION, value: normal }));
@@ -62,13 +74,14 @@ export function fingerprintOf(normal: JsonValue): string {
 
 /**
  * Members as a sorted dictionary of `{ state }` (`{ state, followed: true }` for a followed one, ERNDL-1242),
- * `{ args, result }`, `{ keyed }` (`{ keyed, key }` keyed by a host kind), `{ event }` or `{ ordered: { item, key,
- * order, direction } }` (slice 6a §12, decision "Events: fire-and-forget members", ERNDL-1317: a node of its own per
- * kind, so contracts without keyed, event or ordered members keep their fingerprints and `NORMAL_FORM_VERSION` stays;
- * so do contracts without followed members).
+ * `{ args, result }`, `{ keyed }` (`{ keyed, key }` keyed by a host kind), `{ event }`, `{ ordered: { item, key,
+ * order, direction } }` or `{ cached: { <cache>: { row, key, indexes, ordered } } }` (slice 6a §12, decision "Events:
+ * fire-and-forget members", ERNDL-1317, ERNDL-1354: a node of its own per kind, so contracts without keyed, event,
+ * ordered or `cached` members keep their fingerprints and `NORMAL_FORM_VERSION` stays; so do contracts without
+ * followed members).
  */
 function membersNormal(
-	{ state, methods, keyed, events, queries, ordered }: MembersData,
+	{ state, methods, keyed, events, queries, ordered, cached }: MembersData,
 	followed: ReadonlySet<string>,
 ): JsonValue {
 	return sortedDict([
@@ -79,6 +92,10 @@ function membersNormal(
 		}),
 		...[...ordered].map(([member, { item, key, order, direction }]) => {
 			const node: JsonValue = { ordered: { item: item.normal, key: [...key], order: [...order], direction } };
+			return [member, node] as const;
+		}),
+		...[...cached].map(([member, facts]) => {
+			const node: JsonValue = { cached: sortedDict([...facts].map(([name, fact]) => [name, fact.normal] as const)) };
 			return [member, node] as const;
 		}),
 		...[...state].map(([member, schema]) => {

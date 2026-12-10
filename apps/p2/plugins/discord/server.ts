@@ -7,8 +7,8 @@ import { obj } from "@earendil-works/pi-schema";
 import {
 	BACKGROUND_CONTEXT,
 	type Ctx,
+	defineDocument,
 	defineFacet,
-	defineState,
 	deriveTyped,
 	followNative,
 	forbidden,
@@ -28,7 +28,7 @@ import { BindingSchema, Discord, DiscordIngress, DiscordStore, PendingSchema } f
 import { FIRST_BOT, Fleet } from "./fleet.ts";
 import { Relay, type RelayState, type SessionPort } from "./relay.ts";
 
-const State = defineState("p2.discord-bindings", {
+const State = defineDocument("p2.discord-bindings", {
 	schema: obj({ bindings: record(BindingSchema), pending: record(PendingSchema) }),
 	// 2: several bots; links and pending replies name theirs (the first release's one bot is `FIRST_BOT`).
 	version: 2,
@@ -59,7 +59,7 @@ export default defineFacet((host) => {
 		const locks = self.get(SessionLocks, {});
 		const moves = self.get(SessionMoves, {});
 		const statuses = self.get(StatusStore, {});
-		const state = self.state(State);
+		const state = self.document(State);
 		const dataDir = () => server.info.value.dataDir;
 		const fleet = self.open(
 			() => Fleet.open(dataDir()),

@@ -9,7 +9,7 @@ import { GCProfiler } from "node:v8";
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
 import { BACKGROUND_CONTEXT, type Context, withTelemetry } from "../../src/context/index.ts";
 import { arr, bytes, hostKind, int, local, method, obj, remote, str } from "../../src/contracts/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { createHost, defineFacet, type Host, type RefState } from "../../src/host/index.ts";
 import { type Codec, type Link, memoryLinkPair } from "../../src/link/index.ts";
 import { binaryCodec, type Message, textCodec } from "../../src/link/internal.ts";
@@ -51,14 +51,14 @@ const Files = remote("bench.files", {
 	methods: { ping: method(obj({ n: int() }), int()), put: method(obj({ data: bytes() }), int()) },
 });
 
-const Doc = defineState("doc", { schema: Shape, version: 1, initial: () => ({ entries: [] }) });
+const Doc = defineDocument("doc", { schema: Shape, version: 1, initial: () => ({ entries: [] }) });
 
 /** The `n` of every `ping` in the order the provider ran them. */
 const pings: number[] = [];
 
 const facet = defineFacet<P>((host) => {
 	host.serve(Store, (_, self) => {
-		const doc = self.state(Doc);
+		const doc = self.document(Doc);
 		const change = (
 			fn: (draft: { entries: { id: number; text: string; author: string; at: number }[] }) => void,
 			ctx: Context,

@@ -59,9 +59,24 @@ jobs:
           test -x "$linker"
           variable="CARGO_TARGET_$(echo '${{ matrix.target }}' | tr 'a-z-' 'A-Z_')_LINKER"
           echo "$variable=$linker" >> "$GITHUB_ENV"
+          # aws-lc-rs (rustls' cryptography, for pi-env agent) compiles AWS-LC's C and assembly for the target with the
+          # same clang.
+          target="$(echo '${{ matrix.target }}' | tr '-' '_')"
+          echo "CC_$target=$linker" >> "$GITHUB_ENV"
+          echo "AR_$target=$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar" >> "$GITHUB_ENV"
+
+      - name: Install the musl C compiler
+        if: contains(matrix.target, 'musl')
+        # aws-lc-rs (rustls' cryptography, for pi-env agent) compiles AWS-LC's C and assembly for the target; each musl
+        # target is built on a runner of its own architecture, so the native musl-gcc is the target's compiler.
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q musl-tools
+          echo "CC_$(echo '${{ matrix.target }}' | tr '-' '_')=musl-gcc" >> "$GITHUB_ENV"
 
       - name: Build
-        # Static C runtime on Windows, so the daemon needs no Visual C++ redistributable on the remote machine.
+        # Static C runtime on Windows, so the daemon needs no Visual C++ redistributable on the remote machine. AWS-LC
+        # uses its prebuilt NASM objects on x64 and needs clang-cl (in PATH or Visual Studio's LLVM) on arm64.
         env:
           RUSTFLAGS: ${{ contains(matrix.target, 'windows') && '-C target-feature=+crt-static' || '' }}
         run: cargo build --release --locked --target ${{ matrix.target }}

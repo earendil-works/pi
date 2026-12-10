@@ -1,14 +1,29 @@
 // The base's files (`src/files.ts`): which Pi a command line names, the port a Pi takes at its first start, the
 // data directory and its stores made private (also when they existed looser), what is refused as a data directory (its
-// parent included), and a config people edit. `HOME` is this file's own: the test runner gives every file a process.
+// parent included), a config people edit, and data staged to replace a Pi's (taken at a start once complete). `HOME` is this file's own: the test runner gives every file a process.
 
 import assert from "node:assert/strict";
-import { chmod, mkdir, mkdtemp, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import {
+	chmod,
+	type FileHandle,
+	mkdir,
+	mkdtemp,
+	open,
+	readFile,
+	realpath,
+	rename,
+	rm,
+	stat,
+	symlink,
+	writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import {
+	completeStaged,
 	DEFAULT_PORT,
 	dataDirOf,
 	existingDataDir,
@@ -19,6 +34,8 @@ import {
 	openPrivateStore,
 	pis,
 	readConfig,
+	stagedDir,
+	takeStaged,
 	writePrivate,
 } from "../src/files.ts";
 import { MAX_SOCKET_PATH_BYTES } from "../src/local-socket.ts";
@@ -127,7 +144,7 @@ describe("a data directory", () => {
 		if (process.getuid?.() !== 0) await assert.rejects(openDataDir("/usr"), /belongs to another user/);
 	});
 
-	// Sol, Astra, Opus and Fable, review round 2 (D12).
+	// Sol, Astra, Opus and Fable, review round 2.
 	it("refuses a path too long for its sockets, naming the limit", async () => {
 		// `/supervisor.sock`, the longest socket, is 16 bytes: this directory's is one byte too long.
 		const deep = join(home, "d".repeat(MAX_SOCKET_PATH_BYTES - home.length - 16));
@@ -183,4 +200,93 @@ describe("a store and a private file", () => {
 		await writePrivate(path, "new");
 		assert.deepEqual([await readFile(path, "utf8"), await modeOf(path)], ["new", 0o600]);
 	});
+
+	it("syncs the file, then its directory, so the new name survives a power loss (#12683)", async () => {
+		const dir = await openDataDir(join(home, "synced"));
+		const probe = await open(dir, "r");
+		const prototype = Object.getPrototypeOf(probe) as FileHandle;
+		await probe.close();
+		const original = prototype.sync;
+		const path = join(dir, "secret");
+		await writeFile(path, "old");
+		const kinds: string[] = [];
+		prototype.sync = async function (this: FileHandle) {
+			const directory = (await this.stat()).isDirectory();
+			// The directory is synced once the rename put the new content in place.
+			kinds.push(directory ? `directory: ${await readFile(path, "utf8")}` : "file");
+			return Reflect.apply(original, this, []);
+		};
+		try {
+			await writePrivate(path, "new");
+		} finally {
+			prototype.sync = original;
+		}
+		assert.deepEqual(kinds, ["file", "directory: new"]);
+	});
 });
+
+describe("data staged to replace a Pi's", () => {
+	it("is dropped at the next start while not marked complete, the data directory as it was", async () => {
+		const dataDir = await piWithStore("cut-off");
+		await stage(dataDir);
+		await takeStaged(dataDir);
+		const store = await serverStoreOf(dataDir);
+		assert.equal(store, "fresh", "staging cut off takes nothing");
+		assert.equal(existsSync(stagedDir(dataDir)), false, "staging cut off is dropped");
+	});
+
+	it("replaces the data directory's entries of its names once complete, the rest kept", async () => {
+		const dataDir = await piWithStore("complete");
+		await stage(dataDir);
+		await completeStaged(dataDir);
+		await takeStaged(dataDir);
+		const store = await serverStoreOf(dataDir);
+		assert.equal(store, "restored", "complete staging replaces the server store");
+		assert.ok(existsSync(join(dataDir, "workers", "s1", "store.sqlite")), "complete staging brings the sessions");
+		assert.equal(await readFile(join(dataDir, "pi.json"), "utf8"), "kept", "what is not staged stays");
+		assert.equal(existsSync(stagedDir(dataDir)), false, "taken staging is gone");
+	});
+
+	it("finishes a swap a crash cut off: an entry moved already stays, the rest is taken", async () => {
+		const dataDir = await piWithStore("crashed");
+		await stage(dataDir);
+		await completeStaged(dataDir);
+		// The crash came after `server/` was taken: it is the restored one, and no longer staged.
+		await rm(join(dataDir, "server"), { recursive: true });
+		await rename(join(stagedDir(dataDir), "server"), join(dataDir, "server"));
+		await takeStaged(dataDir);
+		const store = await serverStoreOf(dataDir);
+		assert.equal(store, "restored", "the entry moved before the crash stays");
+		assert.ok(existsSync(join(dataDir, "workers", "s1", "store.sqlite")), "a swap cut off is finished");
+		assert.equal(existsSync(stagedDir(dataDir)), false, "the finished swap's staging is gone");
+	});
+
+	it("takes nothing when nothing is staged", async () => {
+		const dataDir = await piWithStore("nothing");
+		await takeStaged(dataDir);
+		const store = await serverStoreOf(dataDir);
+		assert.equal(store, "fresh", "nothing staged changes nothing");
+	});
+});
+
+/** A data directory `name` in the home with a server store (`fresh`), a config (`kept`) and nothing staged. */
+async function piWithStore(name: string): Promise<string> {
+	const dataDir = join(home, name);
+	await mkdir(join(dataDir, "server"), { recursive: true });
+	await writeFile(join(dataDir, "server", "store.sqlite"), "fresh");
+	await writeFile(join(dataDir, "pi.json"), "kept");
+	return dataDir;
+}
+
+/** Stages a restored Pi in `dataDir`, unmarked: a server store (`restored`) and one session's. */
+async function stage(dataDir: string): Promise<void> {
+	await mkdir(join(stagedDir(dataDir), "server"), { recursive: true });
+	await writeFile(join(stagedDir(dataDir), "server", "store.sqlite"), "restored");
+	await mkdir(join(stagedDir(dataDir), "workers", "s1"), { recursive: true });
+	await writeFile(join(stagedDir(dataDir), "workers", "s1", "store.sqlite"), "session");
+}
+
+/** What the server store of `dataDir` holds; `missing` when there is none (a swap that took it away). */
+function serverStoreOf(dataDir: string): Promise<string> {
+	return readFile(join(dataDir, "server", "store.sqlite"), "utf8").catch(() => "missing");
+}

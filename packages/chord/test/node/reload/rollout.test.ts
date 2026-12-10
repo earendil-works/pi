@@ -28,7 +28,7 @@ describe.skipIf(CHROMIUM === undefined)("a rollout across hosts", () => {
 	beforeAll(async () => {
 		browser = await Browser.start();
 		page = new ReloadPage(browser);
-	}, 120_000);
+	});
 
 	afterAll(async () => {
 		await browser?.close();
@@ -71,7 +71,7 @@ describe.skipIf(CHROMIUM === undefined)("a rollout across hosts", () => {
 		} finally {
 			await app.app.close(context);
 		}
-	}, 120_000);
+	});
 
 	it("binds a page that connects while a restart drains to the new code once it is live", async () => {
 		const app = await started(true);
@@ -96,7 +96,7 @@ describe.skipIf(CHROMIUM === undefined)("a rollout across hosts", () => {
 			await second.close();
 			await app.app.close(context);
 		}
-	}, 120_000);
+	});
 
 	it("ends two rollouts back to back on the second's code, the page following without failing", async () => {
 		const app = await started();
@@ -118,7 +118,7 @@ describe.skipIf(CHROMIUM === undefined)("a rollout across hosts", () => {
 		} finally {
 			await app.app.close(context);
 		}
-	}, 120_000);
+	});
 
 	it("brings a page whose link was down during the rollout onto the new scripts and the new code", async () => {
 		const app = await started();
@@ -146,7 +146,7 @@ describe.skipIf(CHROMIUM === undefined)("a rollout across hosts", () => {
 		} finally {
 			await app.app.close(context);
 		}
-	}, 120_000);
+	});
 
 	// A case the table leaves out (the audit's "a contract change between hosts, consumer first"): the counter's
 	// contract moves to v2 without `accepts`, and the server's summary, which holds it, changes with it (it copies the
@@ -184,6 +184,5 @@ describe.skipIf(CHROMIUM === undefined)("a rollout across hosts", () => {
 				await app.app.close(context);
 			}
 		},
-		120_000,
 	);
 });

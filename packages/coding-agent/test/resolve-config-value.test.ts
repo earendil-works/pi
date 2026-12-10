@@ -118,4 +118,18 @@ describe("resolveConfigValue", () => {
 			if (platformDescriptor) Object.defineProperty(process, "platform", platformDescriptor);
 		}
 	});
+
+	// #12340: Git Bash cuts quoted arguments after about 8 KB and splits unquoted ones at newlines.
+	const hostBash = process.platform === "win32" ? `${process.env.ProgramFiles}\\Git\\bin\\bash.exe` : "/bin/bash";
+	test.skipIf(!existsSync(hostBash))("passes the command in an environment variable to Windows bash", () => {
+		const platformDescriptor = Object.getOwnPropertyDescriptor(process, "platform");
+		Object.defineProperty(process, "platform", { configurable: true, value: "win32" });
+		const config = shellModule.getShellConfig(hostBash);
+		if (platformDescriptor) Object.defineProperty(process, "platform", platformDescriptor);
+		expect(config.commandTransport).toBe("env");
+		vi.spyOn(shellModule, "getShellConfig").mockReturnValue(config);
+
+		expect(resolveConfigValueUncached(`!# ${"a ".repeat(10_000)}\necho value`)).toBe("value");
+		expect(resolveConfigValueUncached("!true\nfalse")).toBeUndefined();
+	});
 });

@@ -842,11 +842,18 @@ describe("durable code mode", () => {
 
 	it("times a script out across a restart, without admitting new calls", async () => {
 		const chat = codemodeChat();
+		// The deadline passes while the Harness is closed, on its clock, which the restart moves a minute past it: on the
+		// wall clock a 300 ms deadline also ran out before a loaded machine reached the script's first call, and the case
+		// waited for that call forever (ERNDL-1412).
+		let skipped = 0;
+		chat.setup.now = () => Date.now() + skipped;
 		const { harness, result } = await restart(
 			chat,
-			`// @options: {"timeout_ms": 300}
+			`// @options: {"timeout_ms": 60000}
 			await tools.hold({}); await tools.echo({ text: "late" });`,
-			() => new Promise((resolve) => setTimeout(resolve, 400)),
+			async () => {
+				skipped = 120_000;
+			},
 		);
 		expect(result.isError).toBe(true);
 		expect(result.text).toContain("deadline passed");
@@ -1146,7 +1153,7 @@ describe("durable code mode output and tool search", () => {
 		expect(text).toContain("Tool calls made before the failure (they are not undone): echo (ok)");
 	});
 
-	it("finds tools with searchTools(), describeTool(), and describeNamespace(), and lists them in ALL_TOOLS", async () => {
+	it("finds tools with api(), searchTools(), describeTool(), and describeNamespace(), and lists them in ALL_TOOLS", async () => {
 		const chat = codemodeChat();
 		// The namespace is the extension's: its tools belong to it whatever their names.
 		chat.setup.registry.install(
@@ -1177,6 +1184,7 @@ describe("durable code mode output and tool search", () => {
 				namespace: await describeNamespace("github"),
 				empty: await describeNamespace("linear"),
 				all: ALL_TOOLS.map((tool) => tool.name).includes("list_issues"),
+				api: await api("GitHub", { query: "issues" }),
 			};`,
 			chat,
 		);
@@ -1194,6 +1202,10 @@ describe("durable code mode output and tool search", () => {
 			},
 			empty: { name: "linear", description: "Linear: sign in first.", tools: [] },
 			all: true,
+			api: [
+				"// github\n// Pass the repository as owner/name.\n// list_issues\ntools.list_issues(args: { text?: string; id?: number }): Promise<string>;",
+				'// best matches for "issues"\n// list_issues\ntools.list_issues(args: { text?: string; id?: number }): Promise<string>;',
+			].join("\n\n"),
 		});
 	});
 });

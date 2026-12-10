@@ -16,9 +16,9 @@ import { Backup, type BackupStatus } from "../../plugins/backup/contract.ts";
 import { RadiusSyncRemote } from "../../plugins/backup/radius-remote.ts";
 import { backupFiles } from "../../plugins/backup/uploader.ts";
 import { CHAT_PARTICIPANT, Chat } from "../../plugins/chat/contract.ts";
-import { readRadiusConfig } from "../../plugins/radius/brain.ts";
 import { SESSIONS_OWNER, Sessions } from "../../plugins/sessions/contract.ts";
 import { type P2Server, startServer } from "../../src/hosts/server.ts";
+import { readRadiusConfig } from "../../src/runtime/radius-config.ts";
 import { clientHost, holdWith, localOwner, until } from "./helpers.ts";
 import { radiusFixture } from "./radius-fixture.ts";
 
@@ -63,7 +63,6 @@ test("backs up to the Radius it is signed in to, as its server, and restores a s
 		backup.statuses,
 		(value) =>
 			value?.[name]?.state === "synced" && (value[name]?.syncedHead ?? 0) > 0 && value.server?.state === "synced",
-		20_000,
 	);
 
 	// On Radius: the server's store under its server's name, the session's, every slot recorded as this server's.
@@ -114,7 +113,6 @@ test("stops uploading when Radius refuses sync (403: the feature off), instead o
 	const stopped = await until(
 		backup.statuses,
 		(value) => value?.server?.state === "stopped" && value.server.reason === "refused",
-		20_000,
 	);
 	const status = stopped?.server;
 	assert.ok(status?.state === "stopped");
@@ -137,7 +135,7 @@ test("keeps a session's backup with the account that made it when another person
 		const owner = clientHost(await localOwner(running));
 		const backup = await running.host.get(Backup, {}, BACKGROUND_CONTEXT);
 		try {
-			await steps(owner, (predicate) => until(backup.statuses, predicate, 20_000));
+			await steps(owner, (predicate) => until(backup.statuses, predicate));
 		} finally {
 			backup.release();
 			await owner.close(BACKGROUND_CONTEXT);

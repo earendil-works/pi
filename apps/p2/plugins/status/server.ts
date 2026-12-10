@@ -2,7 +2,7 @@ import { num, obj } from "@earendil-works/pi-schema";
 import {
 	canView,
 	defineFacet,
-	defineTypedState,
+	defineTypedDocument,
 	deriveTyped,
 	forbidden,
 	grantBy,
@@ -17,7 +17,7 @@ import { Hosts, serverOf } from "@p2/app/v1/server";
 import { ReportFields, SessionMetrics, SessionStatus, type Status, StatusStore, WorkerControl } from "./contract.ts";
 
 /** The latest report of each session's worker, with the generation that sent it. 2: `work`. 3: `failure`. */
-const Reports = defineTypedState("p2.status-reports", {
+const Reports = defineTypedDocument("p2.status-reports", {
 	schema: obj({ reports: record(obj({ generation: num(), ...ReportFields })) }),
 	version: 3,
 	initial: () => ({ reports: {} }),
@@ -28,7 +28,7 @@ export default defineFacet((host) => {
 	const metrics = host.references(SessionMetrics);
 
 	host.serve(StatusStore, (_params, self) => {
-		const reports = self.state(Reports);
+		const reports = self.document(Reports);
 		const hosts = self.get(Hosts, {});
 		// Whether a worker runs comes from the workers component, what it does from its own generation's latest report.
 		const statuses = deriveTyped(self, [hosts.workers, reports], ([workers, { reports: latest }]) =>

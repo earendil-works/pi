@@ -1,0 +1,2814 @@
+{
+	"name": "mongodb",
+	"tools": [
+		{
+			"name": "aggregate-db",
+			"description": "Run an aggregation against a MongoDB database",
+			"inputSchema": {
+				"type": "object",
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"properties": {
+					"connectionId": {
+						"type": "string",
+						"description": "The connection to run the operation against. Use the id returned by one of the connect tools, or \"preconfigured\" to use the connection string the server was configured with."
+					},
+					"database": {
+						"type": "string",
+						"description": "Database name"
+					},
+					"pipeline": {
+						"minItems": 1,
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {},
+							"additionalProperties": true
+						},
+						"description": "An array of aggregation stages to execute. The first stage must be a database-level aggregation stage (one of `$changeStream`, `$currentOp`, `$documents`, `$listLocalSessions`, `$queryStats`). https://www.mongodb.com/docs/manual/reference/mql/aggregation-stages/#db.aggregate---stages"
+					},
+					"responseBytesLimit": {
+						"default": 1048576,
+						"description": "The maximum number of bytes to return in the response. This value is capped by the server's configured maximum and cannot be exceeded.",
+						"type": "number"
+					}
+				},
+				"required": [
+					"connectionId",
+					"database",
+					"pipeline"
+				],
+				"additionalProperties": false
+			},
+			"annotations": {
+				"title": "aggregate-db",
+				"openWorldHint": true,
+				"readOnlyHint": true,
+				"destructiveHint": false
+			},
+			"_meta": {
+				"com.mongodb/transport": "stdio",
+				"com.mongodb/maxRequestPayloadBytes": 52428800
+			},
+			"outputSchema": {
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"type": "object",
+				"properties": {
+					"documents": {
+						"type": "array",
+						"description": "The documents returned by the aggregation pipeline"
+					},
+					"aggResultsCount": {
+						"description": "The total number of documents returned by the aggregation pipeline",
+						"type": "number"
+					},
+					"appliedLimits": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"enum": [
+								"config.maxDocumentsPerQuery",
+								"config.maxBytesPerQuery",
+								"tool.responseBytesLimit"
+							]
+						},
+						"description": "The limits applied to the aggregation pipeline"
+					}
+				},
+				"required": [
+					"documents",
+					"appliedLimits"
+				],
+				"additionalProperties": false
+			}
+		},
+		{
+			"name": "aggregate",
+			"description": "Run an aggregation against a MongoDB collection",
+			"inputSchema": {
+				"type": "object",
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"properties": {
+					"connectionId": {
+						"type": "string",
+						"description": "The connection to run the operation against. Use the id returned by one of the connect tools, or \"preconfigured\" to use the connection string the server was configured with."
+					},
+					"database": {
+						"type": "string",
+						"description": "Database name"
+					},
+					"collection": {
+						"type": "string",
+						"description": "Collection name"
+					},
+					"pipeline": {
+						"type": "array",
+						"items": {
+							"anyOf": [
+								{
+									"type": "object",
+									"properties": {
+										"$vectorSearch": {
+											"anyOf": [
+												{
+													"type": "object",
+													"properties": {
+														"exact": {
+															"default": false,
+															"description": "When true, uses an ENN algorithm, otherwise uses ANN. Using ENN is not compatible with numCandidates, in that case, numCandidates must be left empty.",
+															"type": "boolean"
+														},
+														"index": {
+															"type": "string",
+															"description": "Name of the index, as retrieved from the `collection-indexes` tool."
+														},
+														"path": {
+															"type": "string",
+															"description": "Field, in dot notation, where to search. There must be a vector search index for that field."
+														},
+														"numCandidates": {
+															"description": "Number of candidates for the ANN algorithm. Mandatory when exact is false.",
+															"type": "integer",
+															"exclusiveMinimum": 0,
+															"maximum": 9007199254740991
+														},
+														"limit": {
+															"default": 10,
+															"type": "integer",
+															"exclusiveMinimum": 0,
+															"maximum": 9007199254740991
+														},
+														"filter": {
+															"description": "MQL filter that can only use filter fields from the index definition. Note to LLM: If unsure, use the `collection-indexes` tool to learn which fields can be used for filtering.",
+															"type": "object",
+															"properties": {},
+															"additionalProperties": true
+														},
+														"queryVector": {
+															"type": "array",
+															"items": {
+																"type": "number"
+															},
+															"description": "The vector embeddings to search for when using classic vector search indexes (type: 'vector'). Provide embeddings as an array of numbers. Use this for classic vector indexes. For auto-embed indexes (type: 'autoEmbed'), use 'query' instead."
+														}
+													},
+													"required": [
+														"index",
+														"path",
+														"queryVector"
+													],
+													"description": "Classic vector search using 'queryVector'. Use this when the indexed field has a classic vector index (type: 'vector'). Note to LLM: Use the collection-indexes tool to verify the target field has a classic vector index before using 'queryVector'."
+												},
+												{
+													"type": "object",
+													"properties": {
+														"exact": {
+															"default": false,
+															"description": "When true, uses an ENN algorithm, otherwise uses ANN. Using ENN is not compatible with numCandidates, in that case, numCandidates must be left empty.",
+															"type": "boolean"
+														},
+														"index": {
+															"type": "string",
+															"description": "Name of the index, as retrieved from the `collection-indexes` tool."
+														},
+														"path": {
+															"type": "string",
+															"description": "Field, in dot notation, where to search. There must be a vector search index for that field."
+														},
+														"numCandidates": {
+															"description": "Number of candidates for the ANN algorithm. Mandatory when exact is false.",
+															"type": "integer",
+															"exclusiveMinimum": 0,
+															"maximum": 9007199254740991
+														},
+														"limit": {
+															"default": 10,
+															"type": "integer",
+															"exclusiveMinimum": 0,
+															"maximum": 9007199254740991
+														},
+														"filter": {
+															"description": "MQL filter that can only use filter fields from the index definition. Note to LLM: If unsure, use the `collection-indexes` tool to learn which fields can be used for filtering.",
+															"type": "object",
+															"properties": {},
+															"additionalProperties": true
+														},
+														"query": {
+															"type": "object",
+															"properties": {
+																"text": {
+																	"type": "string",
+																	"description": "The text query to search for."
+																}
+															},
+															"required": [
+																"text"
+															],
+															"description": "The query to search for when using auto-embed indexes (type: 'autoEmbed'). MongoDB will automatically generate embeddings for the text at query time. Use this for auto-embed indexes, not 'queryVector'."
+														},
+														"model": {
+															"description": "The embedding model to use for generating embeddings from the query text. If not specified, defaults to the model configured in the auto-embed index definition. Voyage-4 models share one embedding space: a cheaper Voyage-4 model can query any Voyage-4 index with no rebuild or re-embedding, though query tokens are still billed. Never mix families (e.g. voyage-code-3 on a Voyage-4 index). When explaining overrides, cover: the default (index model when omitted), shared space, family restriction, no rebuild, billing, and cost/latency vs relevance.",
+															"type": "string",
+															"enum": [
+																"voyage-4",
+																"voyage-4-large",
+																"voyage-4-lite",
+																"voyage-code-3"
+															]
+														}
+													},
+													"required": [
+														"index",
+														"path",
+														"query"
+													],
+													"description": "Auto-embed vector search using 'query'. Use this when the indexed field has an auto-embed index (type: 'autoEmbed'). Note to LLM: Use the collection-indexes tool to verify the target field has an auto-embed index before using 'query'."
+												}
+											]
+										}
+									},
+									"required": [
+										"$vectorSearch"
+									]
+								},
+								{
+									"type": "object",
+									"properties": {},
+									"additionalProperties": true
+								}
+							]
+						},
+						"description": "An array of aggregation stages to execute.\n\nIf the user has asked for a vector search, `$vectorSearch` **MUST** be the first stage\nof the pipeline (or the first stage of a `$unionWith` sub-pipeline only when explicitly\ncombining unrelated result sets — for hybrid full-text + vector search, use `$rankFusion`\nor `$scoreFusion` instead, see below).\n\nIf the user has asked for lexical/Atlas search, use `$search` instead of `$text`.\n### Usage Rules for `$vectorSearch`\n- **Index Type Detection:**\n  Use the collection-indexes tool to determine if the target field has a classic vector index (type: 'vector') or an auto-embed index (type: 'autoEmbed').\n- **Classic Vector Search (type: 'vector'):**\n  Use 'queryVector' with embeddings as an array of numbers.\n- **Auto-Embed Vector Search (type: 'autoEmbed'):**\n  Use 'query' - MongoDB automatically generates embeddings at query time. Do NOT use 'queryVector' or 'embeddingParameters' for auto-embed indexes.\n- **Unset embeddings:**\n  Unless the user explicitly requests the embeddings, add an `$unset` stage **at the end of the pipeline** to remove the embedding field and avoid context limits. **The $unset stage in this situation is mandatory**.\n- **Pre-filtering:**\n  If the user requests additional filtering, include filters in `$vectorSearch.filter` only for pre-filter fields in the vector index.\n  NEVER include fields in $vectorSearch.filter that are not part of the vector index.\n- **Post-filtering:**\n  For all remaining filters, add a $match stage after $vectorSearch.\n- If unsure which fields are filterable, use the collection-indexes tool to determine valid prefilter fields.\n- If no requested filters are valid prefilters, omit the filter key from $vectorSearch.\n\n### Usage Rules for `$search`\n- Include the index name, unless you know for a fact there's a default index. If unsure, use the collection-indexes tool to determine the index name.\n- The `$search` stage supports multiple operators, such as 'autocomplete', 'text', 'geoWithin', and others. Choose the appropriate operator based on the user's query. If unsure of the exact syntax, consult the MongoDB Atlas Search documentation, which can be found here: https://www.mongodb.com/docs/atlas/atlas-search/operators-and-collectors/\n\n### Usage Rules for `$rankFusion` and `$scoreFusion` (Hybrid Search)\nUse these stages when the user wants to combine full-text (`$search`) and vector\n(`$vectorSearch`) retrieval into a single fused result set. **Prefer native\nfusion over a `$unionWith` + `$group` workaround** — the workaround averages\nincompatible score scales and produces wrong rankings.\n\n**Which stage to use:**\n- `$rankFusion` (MongoDB 8.0+) — Reciprocal Rank Fusion. The recommended default.\n  Normalizes scores across incompatible scales automatically. No score tuning needed.\n- `$scoreFusion` (MongoDB 8.2+) — Score-based fusion. Use when the user needs explicit\n  per-pipeline weights, score normalisation (sigmoid / minMaxScaler), or a custom\n  combination expression.\n\n**Construction rules:**\n- `$rankFusion` / `$scoreFusion` MUST be the first stage of the top-level pipeline.\n- Sub-pipelines go inside `input.pipelines` as a named map (not an array). Each name\n  must be non-empty, must not start with `$`, and must not contain `.` or null bytes.\n- Allowed stages inside sub-pipelines: `$search`, `$vectorSearch`, `$match`, `$sort`,\n  `$geoNear`, `$skip`, `$limit`. `$project` and `$unset` are NOT allowed inside sub-pipelines.\n- Do field shaping (`$project` / `$unset`) only AFTER the fusion stage, at the root.\n- Both a vectorSearch (or autoEmbed) index AND a search (lexical) index must exist on\n  the collection. Use the collection-indexes tool to confirm both before running a hybrid query.\n- Add a `$limit` stage after the fusion stage to cap the final result set.\n- Add `$unset` at the end to remove embedding fields and avoid context bloat.\n\n### Usage Rules for `$rerank` (Native Reranking)\nUse this stage when the user wants to reorder a set of candidate documents using a cross-encoder reranker model.\n\n**Construction rules:**\n- `$rerank` can be any stage in the pipeline on an Atlas cluster running MongoDB 8.3 or higher.\n- It is recommended to use `$rerank` after a sorted pipeline, e.g. `$search`, `$vectorSearch`, `$rankFusion`, `$scoreFusion`, or [`$match`, `$sort`].\n- $rerank must be enabled via the Native Reranking Project Setting\n- Set `numDocsToRerank` as the number of documents passed into `$rerank`. This will also limit the number of documents returned by `$rerank`\n- Set `path` as a field name or an array of field names that exist in all documents. Use `$match` or `$set` before `$rerank` to validate no fields are missing.\n- Add `$addFields` after `$rerank` to retrieve the reranker score.\n\n**`$rerank` example (recommended default):**\n```javascript\n[\n  {\n    $match: {\n      description: { $exists: true },\n      name: { $exists: true }\n    }\n  },\n  {\n    $sort: {\n      lastUpdated: -1\n    }\n  },\n  {\n    $rerank: {\n      query: {\n        text: \"query text including instructions\"\n      },\n      model: \"rerank-2.5\",\n      numDocsToRerank: 100,\n      path: [\"description\", \"name\"]\n    }\n  },\n  {\n    $addFields: {\n      rerankScore: { $meta: \"score\" }\n    }\n  }\n]\n```\n"
+					},
+					"responseBytesLimit": {
+						"default": 1048576,
+						"description": "The maximum number of bytes to return in the response. This value is capped by the server's configured maximum and cannot be exceeded.",
+						"type": "number"
+					}
+				},
+				"required": [
+					"connectionId",
+					"database",
+					"collection",
+					"pipeline"
+				],
+				"additionalProperties": false
+			},
+			"annotations": {
+				"title": "aggregate",
+				"openWorldHint": true,
+				"readOnlyHint": true,
+				"destructiveHint": false
+			},
+			"_meta": {
+				"com.mongodb/transport": "stdio",
+				"com.mongodb/maxRequestPayloadBytes": 52428800
+			},
+			"outputSchema": {
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"type": "object",
+				"properties": {
+					"documents": {
+						"type": "array",
+						"description": "The documents returned by the aggregation pipeline"
+					},
+					"count": {
+						"anyOf": [
+							{
+								"type": "number"
+							},
+							{
+								"type": "string",
+								"const": "indeterminate"
+							}
+						],
+						"description": "The total number of documents returned by the aggregation pipeline"
+					},
+					"appliedLimits": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"enum": [
+								"config.maxDocumentsPerQuery",
+								"config.maxBytesPerQuery",
+								"tool.responseBytesLimit"
+							]
+						},
+						"description": "The limits applied to the aggregation pipeline"
+					}
+				},
+				"required": [
+					"documents",
+					"count",
+					"appliedLimits"
+				],
+				"additionalProperties": false
+			}
+		},
+		{
+			"name": "collection-indexes",
+			"description": "Describe the indexes for a collection",
+			"inputSchema": {
+				"type": "object",
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"properties": {
+					"connectionId": {
+						"type": "string",
+						"description": "The connection to run the operation against. Use the id returned by one of the connect tools, or \"preconfigured\" to use the connection string the server was configured with."
+					},
+					"database": {
+						"type": "string",
+						"description": "Database name"
+					},
+					"collection": {
+						"type": "string",
+						"description": "Collection name"
+					}
+				},
+				"required": [
+					"connectionId",
+					"database",
+					"collection"
+				],
+				"additionalProperties": false
+			},
+			"annotations": {
+				"title": "collection-indexes",
+				"openWorldHint": true,
+				"readOnlyHint": true,
+				"destructiveHint": false
+			},
+			"_meta": {
+				"com.mongodb/transport": "stdio",
+				"com.mongodb/maxRequestPayloadBytes": 52428800
+			},
+			"outputSchema": {
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"type": "object",
+				"properties": {
+					"classicIndexes": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"name": {
+									"type": "string"
+								},
+								"key": {
+									"type": "object",
+									"propertyNames": {
+										"type": "string"
+									},
+									"additionalProperties": true
+								}
+							},
+							"required": [
+								"name",
+								"key"
+							],
+							"additionalProperties": false
+						}
+					},
+					"searchIndexes": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"name": {
+									"type": "string"
+								},
+								"type": {
+									"type": "string"
+								},
+								"status": {
+									"type": "string"
+								},
+								"queryable": {
+									"type": "boolean"
+								},
+								"latestDefinition": {
+									"type": "object",
+									"propertyNames": {
+										"type": "string"
+									},
+									"additionalProperties": true
+								}
+							},
+							"required": [
+								"name",
+								"type",
+								"status",
+								"queryable",
+								"latestDefinition"
+							],
+							"additionalProperties": false
+						}
+					},
+					"classicIndexesCount": {
+						"type": "number"
+					},
+					"searchIndexesCount": {
+						"type": "number"
+					}
+				},
+				"required": [
+					"classicIndexes",
+					"searchIndexes",
+					"classicIndexesCount",
+					"searchIndexesCount"
+				],
+				"additionalProperties": false
+			}
+		},
+		{
+			"name": "collection-schema",
+			"description": "Describe the schema for a collection",
+			"inputSchema": {
+				"type": "object",
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"properties": {
+					"connectionId": {
+						"type": "string",
+						"description": "The connection to run the operation against. Use the id returned by one of the connect tools, or \"preconfigured\" to use the connection string the server was configured with."
+					},
+					"database": {
+						"type": "string",
+						"description": "Database name"
+					},
+					"collection": {
+						"type": "string",
+						"description": "Collection name"
+					},
+					"schemaSource": {
+						"default": "auto",
+						"description": "Where to derive the schema from. 'auto' uses the collection's $jsonSchema validator when it rejects invalid writes (validationLevel 'strict' with validationAction 'error' or 'errorAndLog', or validationLevel 'constraint'), otherwise samples documents. 'validator' only uses the validator. 'sample' always samples documents.",
+						"type": "string",
+						"enum": [
+							"auto",
+							"validator",
+							"sample"
+						]
+					},
+					"sampleSize": {
+						"default": 50,
+						"description": "Number of documents to sample for schema inference. Ignored when the schema comes from the validator.",
+						"type": "number"
+					},
+					"responseBytesLimit": {
+						"default": 1048576,
+						"description": "The maximum number of bytes to return in the response. This value is capped by the server's configured maximum and cannot be exceeded. Ignored when the schema comes from the validator.",
+						"type": "number"
+					}
+				},
+				"required": [
+					"connectionId",
+					"database",
+					"collection"
+				],
+				"additionalProperties": false
+			},
+			"annotations": {
+				"title": "collection-schema",
+				"openWorldHint": true,
+				"readOnlyHint": true,
+				"destructiveHint": false
+			},
+			"_meta": {
+				"com.mongodb/transport": "stdio",
+				"com.mongodb/maxRequestPayloadBytes": 52428800
+			},
+			"outputSchema": {
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"type": "object",
+				"properties": {
+					"schema": {
+						"type": "object",
+						"propertyNames": {
+							"type": "string"
+						},
+						"additionalProperties": true
+					},
+					"fieldsCount": {
+						"type": "number"
+					},
+					"source": {
+						"type": "string",
+						"enum": [
+							"validator",
+							"sample",
+							"merged"
+						],
+						"description": "Where the schema came from: the collection's $jsonSchema validator, a sample of documents, or both merged."
+					}
+				},
+				"required": [
+					"schema",
+					"fieldsCount",
+					"source"
+				],
+				"additionalProperties": false
+			}
+		},
+		{
+			"name": "collection-storage-size",
+			"description": "Gets the size of the collection",
+			"inputSchema": {
+				"type": "object",
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"properties": {
+					"connectionId": {
+						"type": "string",
+						"description": "The connection to run the operation against. Use the id returned by one of the connect tools, or \"preconfigured\" to use the connection string the server was configured with."
+					},
+					"database": {
+						"type": "string",
+						"description": "Database name"
+					},
+					"collection": {
+						"type": "string",
+						"description": "Collection name"
+					}
+				},
+				"required": [
+					"connectionId",
+					"database",
+					"collection"
+				],
+				"additionalProperties": false
+			},
+			"annotations": {
+				"title": "collection-storage-size",
+				"openWorldHint": true,
+				"readOnlyHint": true,
+				"destructiveHint": false
+			},
+			"_meta": {
+				"com.mongodb/transport": "stdio",
+				"com.mongodb/maxRequestPayloadBytes": 52428800
+			},
+			"outputSchema": {
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"type": "object",
+				"properties": {
+					"size": {
+						"type": "number"
+					},
+					"units": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"size",
+					"units"
+				],
+				"additionalProperties": false
+			}
+		},
+		{
+			"name": "connect",
+			"description": "Connect to a MongoDB instance and get back a connectionId to pass to the other MongoDB tools. Each call establishes a new, independent connection — multiple connections can be active at the same time. A connection with the id \"preconfigured\" already exists for the connection string the server was configured with — there is no need to call this tool to use it.",
+			"inputSchema": {
+				"type": "object",
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"properties": {
+					"connectionString": {
+						"type": "string",
+						"description": "MongoDB connection string (in the mongodb:// or mongodb+srv:// format)"
+					},
+					"connectionName": {
+						"description": "Optional short label for the connection (stored slugified with a short suffix, e.g. \"staging\" becomes staging-<suffix>). Shown in connection listings; helpful for telling multiple connections apart.",
+						"type": "string"
+					}
+				},
+				"required": [
+					"connectionString"
+				],
+				"additionalProperties": false
+			},
+			"annotations": {
+				"title": "connect",
+				"openWorldHint": true,
+				"readOnlyHint": true,
+				"destructiveHint": false
+			},
+			"_meta": {
+				"com.mongodb/transport": "stdio",
+				"com.mongodb/maxRequestPayloadBytes": 52428800
+			},
+			"outputSchema": {
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"type": "object",
+				"properties": {
+					"connectionId": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"connectionId"
+				],
+				"additionalProperties": false
+			}
+		},
+		{
+			"name": "count",
+			"description": "Gets the number of documents in a MongoDB collection using db.collection.count() and query as an optional filter parameter",
+			"inputSchema": {
+				"type": "object",
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"properties": {
+					"connectionId": {
+						"type": "string",
+						"description": "The connection to run the operation against. Use the id returned by one of the connect tools, or \"preconfigured\" to use the connection string the server was configured with."
+					},
+					"database": {
+						"type": "string",
+						"description": "Database name"
+					},
+					"collection": {
+						"type": "string",
+						"description": "Collection name"
+					},
+					"query": {
+						"description": "A filter/query parameter. Allows users to filter the documents to count. Matches the syntax of the filter argument of db.collection.count().",
+						"type": "object",
+						"properties": {},
+						"additionalProperties": true
+					}
+				},
+				"required": [
+					"connectionId",
+					"database",
+					"collection"
+				],
+				"additionalProperties": false
+			},
+			"annotations": {
+				"title": "count",
+				"openWorldHint": true,
+				"readOnlyHint": true,
+				"destructiveHint": false
+			},
+			"_meta": {
+				"com.mongodb/transport": "stdio",
+				"com.mongodb/maxRequestPayloadBytes": 52428800
+			},
+			"outputSchema": {
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"type": "object",
+				"properties": {
+					"count": {
+						"type": "number",
+						"description": "The number of documents in the collection"
+					}
+				},
+				"required": [
+					"count"
+				],
+				"additionalProperties": false
+			}
+		},
+		{
+			"name": "create-collection",
+			"description": "Creates a new collection in a database. If the database doesn't exist, it will be created automatically.",
+			"inputSchema": {
+				"type": "object",
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"properties": {
+					"connectionId": {
+						"type": "string",
+						"description": "The connection to run the operation against. Use the id returned by one of the connect tools, or \"preconfigured\" to use the connection string the server was configured with."
+					},
+					"database": {
+						"type": "string",
+						"description": "Database name"
+					},
+					"collection": {
+						"type": "string",
+						"description": "Collection name"
+					}
+				},
+				"required": [
+					"connectionId",
+					"database",
+					"collection"
+				],
+				"additionalProperties": false
+			},
+			"annotations": {
+				"title": "create-collection",
+				"openWorldHint": true,
+				"destructiveHint": false,
+				"readOnlyHint": false
+			},
+			"_meta": {
+				"com.mongodb/transport": "stdio",
+				"com.mongodb/maxRequestPayloadBytes": 52428800
+			},
+			"outputSchema": {
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"type": "object",
+				"properties": {
+					"database": {
+						"type": "string"
+					},
+					"collection": {
+						"type": "string"
+					},
+					"created": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"database",
+					"collection",
+					"created"
+				],
+				"additionalProperties": false
+			}
+		},
+		{
+			"name": "create-index",
+			"description": "Create an index for a collection",
+			"inputSchema": {
+				"type": "object",
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"properties": {
+					"connectionId": {
+						"type": "string",
+						"description": "The connection to run the operation against. Use the id returned by one of the connect tools, or \"preconfigured\" to use the connection string the server was configured with."
+					},
+					"database": {
+						"type": "string",
+						"description": "Database name"
+					},
+					"collection": {
+						"type": "string",
+						"description": "Collection name"
+					},
+					"name": {
+						"description": "The name of the index",
+						"type": "string"
+					},
+					"definition": {
+						"type": "array",
+						"items": {
+							"oneOf": [
+								{
+									"type": "object",
+									"properties": {
+										"type": {
+											"type": "string",
+											"const": "classic"
+										},
+										"keys": {
+											"type": "object",
+											"propertyNames": {
+												"type": "string"
+											},
+											"additionalProperties": {
+												"anyOf": [
+													{
+														"type": "number",
+														"const": 1
+													},
+													{
+														"type": "number",
+														"const": -1
+													},
+													{
+														"type": "string",
+														"const": "2d"
+													},
+													{
+														"type": "string",
+														"const": "2dsphere"
+													},
+													{
+														"type": "string",
+														"const": "text"
+													},
+													{
+														"type": "string",
+														"const": "geoHaystack"
+													},
+													{
+														"type": "string",
+														"const": "hashed"
+													}
+												],
+												"description": "The index key and its direction"
+											},
+											"description": "The index definition"
+										}
+									},
+									"required": [
+										"type",
+										"keys"
+									],
+									"description": "Definition for a MongoDB index (e.g. ascending/descending/geospatial/text)."
+								},
+								{
+									"type": "object",
+									"properties": {
+										"type": {
+											"type": "string",
+											"const": "vectorSearch"
+										},
+										"fields": {
+											"minItems": 1,
+											"type": "array",
+											"items": {
+												"oneOf": [
+													{
+														"type": "object",
+														"properties": {
+															"type": {
+																"type": "string",
+																"const": "filter"
+															},
+															"path": {
+																"type": "string",
+																"description": "Name of the field to index. For nested fields, use dot notation to specify path to embedded fields"
+															}
+														},
+														"required": [
+															"type",
+															"path"
+														],
+														"additionalProperties": false,
+														"description": "Definition for a field that will be used for pre-filtering results. Only add fields the user asked to filter on."
+													},
+													{
+														"type": "object",
+														"properties": {
+															"type": {
+																"type": "string",
+																"const": "vector"
+															},
+															"path": {
+																"type": "string",
+																"description": "Name of the field containing vector embeddings as arrays of numbers. This must be a dedicated embeddings field, separate from any source text field, if any. For nested fields, use dot notation to specify path to embedded fields."
+															},
+															"numDimensions": {
+																"default": 1024,
+																"description": "Number of vector dimensions that MongoDB Vector Search enforces at index-time and query-time",
+																"type": "number",
+																"minimum": 1,
+																"maximum": 8192
+															},
+															"similarity": {
+																"default": "euclidean",
+																"description": "Vector similarity function to use to search for top K-nearest neighbors. You can set this field only for vector-type fields.",
+																"type": "string",
+																"enum": [
+																	"cosine",
+																	"euclidean",
+																	"dotProduct"
+																]
+															},
+															"quantization": {
+																"default": "none",
+																"description": "Type of automatic vector quantization for your vectors. Use this setting only if your embeddings are float or double vectors.",
+																"type": "string",
+																"enum": [
+																	"none",
+																	"scalar",
+																	"binary"
+																]
+															}
+														},
+														"required": [
+															"type",
+															"path"
+														],
+														"additionalProperties": false,
+														"description": "Definition for a field that contains vector embeddings. Use this type when the field you're indexing is supposed to store vector embeddings or when the user have specified one of the relevant parameters."
+													},
+													{
+														"type": "object",
+														"properties": {
+															"type": {
+																"type": "string",
+																"const": "autoEmbed"
+															},
+															"path": {
+																"type": "string",
+																"description": "Name of the field containing the source text from which embeddings will be automatically generated by MongoDB. This should be the text field itself, NOT a separate embeddings field containing the vector embeddings. For nested fields, use dot notation to specify the path to embedded fields."
+															},
+															"model": {
+																"type": "string",
+																"enum": [
+																	"voyage-4",
+																	"voyage-4-large",
+																	"voyage-4-lite",
+																	"voyage-code-3"
+																],
+																"description": "Voyage embedding model to use for automatically generating embeddings from the source text in the indexed field. voyage-4-large: most accurate; voyage-4: balanced; voyage-4-lite: cheapest and fastest; voyage-code-3: source code."
+															},
+															"modality": {
+																"type": "string",
+																"enum": [
+																	"text"
+																],
+																"description": "The data type / modality of the source content in the indexed field. Currently only 'text' is supported."
+															}
+														},
+														"required": [
+															"type",
+															"path",
+															"model",
+															"modality"
+														],
+														"additionalProperties": false,
+														"description": "Definition for a field containing source text from which embeddings will be automatically generated and managed by MongoDB at indexing time. Use this type when you want MongoDB to handle all embedding generation and storage internally. If the user specifies a dedicated field name for storing embeddings, use 'vector' type instead.\n\nAuto-embedding facts (cover every point when answering):\n- Availability: every Atlas tier (M0, Flex, dedicated), coupled or decoupled architecture, on AWS, GCP and Azure; no dedicated cluster needed. Inference runs on GCP in the US, so AWS and Azure clusters pay cross-cloud transfer, even within free tokens.\n- Billing: free tokens are per Atlas Organization, shared by indexing and queries across all indexes and models; then billed per token.\n- Query rate limits (separate from the free-token pool; indexing limits are internal and unrelated): per cluster and per model, in RPM and TPM, shared by that model's indexes; not per index or project, no auto-scaling. An M0 without a payment method is Tier 0 (lowest); adding one moves it to Tier 1 (voyage-4 ~8M TPM / 2k RPM, voyage-4-lite ~16M TPM / 2k RPM). On errors: backoff and retry, check the Atlas auto-embedding dashboard, request more via a support ticket. Never suggest bring-your-own embeddings.\n- Shrinking: (1) quantization lowers precision per number: float (default, full precision, largest), scalar (smaller, some loss), binary (much smaller, rescored), binaryNoRescore (no rescoring, lower ranking quality); (2) numDimensions shortens each vector: only 256, 512, 1024 (default) or 2048; fewer means less storage and relevance; (3) both combine; test on real queries; (4) either change rebuilds the index with per-token re-embedding, though queries stay the same; (5) later changes need the user's agreement on settings and cost.\n- Atlas supports quantization and numDimensions on autoEmbed fields, but this tool and MongoDB Community reject them: never drop an index to try them; leave it and show the Atlas definition.\n- Changing the model or fields also rebuilds and re-embeds, billed per token.\n"
+													}
+												]
+											},
+											"description": "Definitions for the vector, autoEmbed and filter fields to index, one definition per document. Use 'vector' when user specifies a dedicated field that could contain vector embeddings. Use 'autoEmbed' when user wants MongoDB to automatically generate and manage embeddings internally from a text field (no separate embeddings field). Use 'filter' for additional fields to filter on. At least one 'vector' or 'autoEmbed' type field definition is required. If the user asks only for semantic search without saying who produces the embeddings (MongoDB: 'autoEmbed'; they: 'vector'), don't create the index: explain both and ask. For keyword plus semantic (hybrid) setup, use 'autoEmbed' without asking."
+										}
+									},
+									"required": [
+										"type",
+										"fields"
+									],
+									"description": "Definition for a Vector Search index."
+								},
+								{
+									"type": "object",
+									"properties": {
+										"type": {
+											"type": "string",
+											"const": "search"
+										},
+										"analyzer": {
+											"default": "lucene.standard",
+											"description": "The analyzer to use for the index. Can be one of the built-in lucene analyzers (`lucene.standard`, `lucene.simple`, `lucene.whitespace`, `lucene.keyword`), a language-specific analyzer, such as `lucene.cjk` or `lucene.czech`, or a custom analyzer defined by name in `analyzers`.",
+											"type": "string"
+										},
+										"mappings": {
+											"type": "object",
+											"properties": {
+												"dynamic": {
+													"default": false,
+													"description": "Enables or disables dynamic mapping of fields for this index. If set to true, Atlas Search recursively indexes all dynamically indexable fields. If set to false, you must specify individual fields to index using mappings.fields. Can also be set to `{ typeSet: '<name>' }` to reference a named entry in this index's `typeSets`, restricting dynamic mapping to only the field types listed in that type set.",
+													"anyOf": [
+														{
+															"type": "boolean"
+														},
+														{
+															"type": "object",
+															"properties": {
+																"typeSet": {
+																	"type": "string",
+																	"description": "Name of a type set defined in this index's `typeSets`."
+																}
+															},
+															"required": [
+																"typeSet"
+															],
+															"additionalProperties": false
+														}
+													]
+												},
+												"fields": {
+													"description": "The field mapping definitions. If `dynamic` is set to `false`, this is required.",
+													"type": "object",
+													"propertyNames": {
+														"type": "string",
+														"description": "The field name"
+													},
+													"additionalProperties": {
+														"anyOf": [
+															{
+																"type": "object",
+																"properties": {},
+																"additionalProperties": true
+															},
+															{
+																"type": "array",
+																"items": {
+																	"type": "object",
+																	"properties": {},
+																	"additionalProperties": true
+																}
+															}
+														],
+														"description": "The field index definition. It must contain the field type (e.g. `{ type: 'string' }`), as well as any additional options for that field type (e.g. `analyzer`). Field types include `autocomplete`, `boolean`, `date`, `dateFacet`, `document`, `embeddedDocuments`, `geo`, `number`, `numberFacet`, `objectId`, `string`, `stringFacet`, `token`, `uuid`. Provide an array of field definitions instead of a single object to index the same field as multiple types, e.g. `[{ type: 'string' }, { type: 'autocomplete' }]`."
+													}
+												}
+											},
+											"additionalProperties": true,
+											"description": "Document describing the index to create. `fields` is required and must define at least one field when `dynamic` is `false` (the default). When `dynamic` is `true` or a typeSet object, `fields` may still be provided to index additional fields explicitly."
+										},
+										"numPartitions": {
+											"description": "Specifies the number of sub-indexes to create if the document count exceeds two billion. If omitted, defaults to 1.",
+											"default": "1",
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "1"
+												},
+												{
+													"type": "string",
+													"const": "2"
+												},
+												{
+													"type": "string",
+													"const": "4"
+												}
+											]
+										}
+									},
+									"required": [
+										"type",
+										"mappings"
+									],
+									"additionalProperties": true,
+									"description": "Definition for an Atlas Search (lexical) index. Use this only if user explicitly asked for creating an Atlas search index or simply a search index.\n\nThis definition also accepts the following top-level fields, which are forwarded as-is and are not exhaustively typed here:\n- `analyzers`: array of custom analyzer definitions, e.g. `{ name: 'myAnalyzer', tokenizer: { type: 'standard' }, tokenFilters: [{ type: 'lowercase' }], charFilters: [{ type: 'htmlStrip' }] }`. Reference a custom analyzer by its `name` from a field's `analyzer`/`searchAnalyzer` option, instead of a built-in `lucene.*` analyzer. Tokenizer types include `standard`, `keyword`, `whitespace`, `nGram`, `edgeGram`, `regexSplit`, `regexCaptureGroup`, `uaxUrlEmail`. Token filter types include `lowercase`, `stopword`, `snowballStemming`, `asciiFolding`, `nGram`, `shingle`, `trim`, among others.\n- `synonyms`: array of synonym mappings, e.g. `{ name: 'mySynonyms', source: { collection: 'synonymsCollectionName' }, analyzer: 'lucene.standard' }`. The `analyzer` should match the analyzer used on the field(s) being searched.\n- `storedSource`: controls which fields are stored on search nodes for fast retrieval without a round trip to the database. `true` stores all fields, `false` (default) stores none, `{ include: ['fieldA', 'fieldB'] }` stores only the listed fields, `{ exclude: ['fieldC'] }` stores all except the listed fields.\n- `typeSets`: array of named field-type sets for use with `mappings.dynamic`, e.g. `{ name: 'myTypeSet', types: [{ type: 'string' }, { type: 'number' }] }`, to restrict dynamic mapping to only the listed types instead of every dynamically indexable type.\n"
+								}
+							]
+						},
+						"description": "The index definition. Use 'classic' for standard indexes, 'vectorSearch' for vector search indexes, and 'search' for Atlas Search (lexical) indexes."
+					}
+				},
+				"required": [
+					"connectionId",
+					"database",
+					"collection",
+					"definition"
+				],
+				"additionalProperties": false
+			},
+			"annotations": {
+				"title": "create-index",
+				"openWorldHint": true,
+				"destructiveHint": false,
+				"readOnlyHint": false
+			},
+			"_meta": {
+				"com.mongodb/transport": "stdio",
+				"com.mongodb/maxRequestPayloadBytes": 52428800
+			},
+			"outputSchema": {
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"type": "object",
+				"properties": {
+					"database": {
+						"type": "string"
+					},
+					"collection": {
+						"type": "string"
+					},
+					"indexName": {
+						"type": "string"
+					},
+					"indexType": {
+						"type": "string",
+						"enum": [
+							"classic",
+							"vectorSearch",
+							"search"
+						]
+					}
+				},
+				"required": [
+					"database",
+					"collection",
+					"indexName",
+					"indexType"
+				],
+				"additionalProperties": false
+			}
+		},
+		{
+			"name": "db-stats",
+			"description": "Returns statistics that reflect the use state of a single database",
+			"inputSchema": {
+				"type": "object",
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"properties": {
+					"connectionId": {
+						"type": "string",
+						"description": "The connection to run the operation against. Use the id returned by one of the connect tools, or \"preconfigured\" to use the connection string the server was configured with."
+					},
+					"database": {
+						"type": "string",
+						"description": "Database name"
+					}
+				},
+				"required": [
+					"connectionId",
+					"database"
+				],
+				"additionalProperties": false
+			},
+			"annotations": {
+				"title": "db-stats",
+				"openWorldHint": true,
+				"readOnlyHint": true,
+				"destructiveHint": false
+			},
+			"_meta": {
+				"com.mongodb/transport": "stdio",
+				"com.mongodb/maxRequestPayloadBytes": 52428800
+			},
+			"outputSchema": {
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"type": "object",
+				"properties": {
+					"stats": {
+						"type": "object",
+						"propertyNames": {
+							"type": "string"
+						},
+						"additionalProperties": true
+					}
+				},
+				"required": [
+					"stats"
+				],
+				"additionalProperties": false
+			}
+		},
+		{
+			"name": "delete-many",
+			"description": "Removes all documents that match the filter from a MongoDB collection",
+			"inputSchema": {
+				"type": "object",
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"properties": {
+					"connectionId": {
+						"type": "string",
+						"description": "The connection to run the operation against. Use the id returned by one of the connect tools, or \"preconfigured\" to use the connection string the server was configured with."
+					},
+					"database": {
+						"type": "string",
+						"description": "Database name"
+					},
+					"collection": {
+						"type": "string",
+						"description": "Collection name"
+					},
+					"filter": {
+						"description": "The query filter, specifying the deletion criteria. Matches the syntax of the filter argument of db.collection.deleteMany()",
+						"type": "object",
+						"properties": {},
+						"additionalProperties": true
+					}
+				},
+				"required": [
+					"connectionId",
+					"database",
+					"collection"
+				],
+				"additionalProperties": false
+			},
+			"annotations": {
+				"title": "delete-many",
+				"openWorldHint": true,
+				"readOnlyHint": false,
+				"destructiveHint": true
+			},
+			"_meta": {
+				"com.mongodb/transport": "stdio",
+				"com.mongodb/maxRequestPayloadBytes": 52428800
+			},
+			"outputSchema": {
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"type": "object",
+				"properties": {
+					"database": {
+						"type": "string"
+					},
+					"collection": {
+						"type": "string"
+					},
+					"deletedCount": {
+						"type": "number"
+					}
+				},
+				"required": [
+					"database",
+					"collection",
+					"deletedCount"
+				],
+				"additionalProperties": false
+			}
+		},
+		{
+			"name": "disconnect",
+			"description": "Close a MongoDB connection and revoke its connectionId. Disconnecting a connection the server configuration declares (\"preconfigured\" or a named connection) only closes it — it reconnects automatically on next use.",
+			"inputSchema": {
+				"type": "object",
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"properties": {
+					"connectionId": {
+						"type": "string",
+						"description": "The connectionId to disconnect."
+					}
+				},
+				"required": [
+					"connectionId"
+				],
+				"additionalProperties": false
+			},
+			"annotations": {
+				"title": "disconnect",
+				"openWorldHint": true,
+				"readOnlyHint": true,
+				"destructiveHint": false
+			},
+			"_meta": {
+				"com.mongodb/transport": "stdio",
+				"com.mongodb/maxRequestPayloadBytes": 52428800
+			},
+			"outputSchema": {
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"type": "object",
+				"properties": {
+					"outcome": {
+						"type": "string",
+						"enum": [
+							"removed",
+							"disconnected"
+						]
+					}
+				},
+				"required": [
+					"outcome"
+				],
+				"additionalProperties": false
+			}
+		},
+		{
+			"name": "drop-collection",
+			"description": "Removes a collection or view from the database. The method also removes any indexes associated with the dropped collection.",
+			"inputSchema": {
+				"type": "object",
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"properties": {
+					"connectionId": {
+						"type": "string",
+						"description": "The connection to run the operation against. Use the id returned by one of the connect tools, or \"preconfigured\" to use the connection string the server was configured with."
+					},
+					"database": {
+						"type": "string",
+						"description": "Database name"
+					},
+					"collection": {
+						"type": "string",
+						"description": "Collection name"
+					}
+				},
+				"required": [
+					"connectionId",
+					"database",
+					"collection"
+				],
+				"additionalProperties": false
+			},
+			"annotations": {
+				"title": "drop-collection",
+				"openWorldHint": true,
+				"readOnlyHint": false,
+				"destructiveHint": true
+			},
+			"_meta": {
+				"com.mongodb/transport": "stdio",
+				"com.mongodb/maxRequestPayloadBytes": 52428800
+			},
+			"outputSchema": {
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"type": "object",
+				"properties": {
+					"database": {
+						"type": "string"
+					},
+					"collection": {
+						"type": "string"
+					},
+					"dropped": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"database",
+					"collection",
+					"dropped"
+				],
+				"additionalProperties": false
+			}
+		},
+		{
+			"name": "drop-database",
+			"description": "Removes the specified database, deleting the associated data files",
+			"inputSchema": {
+				"type": "object",
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"properties": {
+					"connectionId": {
+						"type": "string",
+						"description": "The connection to run the operation against. Use the id returned by one of the connect tools, or \"preconfigured\" to use the connection string the server was configured with."
+					},
+					"database": {
+						"type": "string",
+						"description": "Database name"
+					}
+				},
+				"required": [
+					"connectionId",
+					"database"
+				],
+				"additionalProperties": false
+			},
+			"annotations": {
+				"title": "drop-database",
+				"openWorldHint": true,
+				"readOnlyHint": false,
+				"destructiveHint": true
+			},
+			"_meta": {
+				"com.mongodb/transport": "stdio",
+				"com.mongodb/maxRequestPayloadBytes": 52428800
+			},
+			"outputSchema": {
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"type": "object",
+				"properties": {
+					"database": {
+						"type": "string"
+					},
+					"dropped": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"database",
+					"dropped"
+				],
+				"additionalProperties": false
+			}
+		},
+		{
+			"name": "drop-index",
+			"description": "Drop an index for the provided database and collection.",
+			"inputSchema": {
+				"type": "object",
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"properties": {
+					"connectionId": {
+						"type": "string",
+						"description": "The connection to run the operation against. Use the id returned by one of the connect tools, or \"preconfigured\" to use the connection string the server was configured with."
+					},
+					"database": {
+						"type": "string",
+						"description": "Database name"
+					},
+					"collection": {
+						"type": "string",
+						"description": "Collection name"
+					},
+					"indexName": {
+						"type": "string",
+						"minLength": 1,
+						"description": "The name of the index to be dropped."
+					},
+					"type": {
+						"type": "string",
+						"enum": [
+							"classic",
+							"search"
+						],
+						"description": "The type of index to be deleted. Use 'classic' for standard indexes and 'search' for atlas search and vector search indexes."
+					}
+				},
+				"required": [
+					"connectionId",
+					"database",
+					"collection",
+					"indexName",
+					"type"
+				],
+				"additionalProperties": false
+			},
+			"annotations": {
+				"title": "drop-index",
+				"openWorldHint": true,
+				"readOnlyHint": false,
+				"destructiveHint": true
+			},
+			"_meta": {
+				"com.mongodb/transport": "stdio",
+				"com.mongodb/maxRequestPayloadBytes": 52428800
+			},
+			"outputSchema": {
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"type": "object",
+				"properties": {
+					"database": {
+						"type": "string"
+					},
+					"collection": {
+						"type": "string"
+					},
+					"indexName": {
+						"type": "string"
+					},
+					"dropped": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"database",
+					"collection",
+					"indexName",
+					"dropped"
+				],
+				"additionalProperties": false
+			}
+		},
+		{
+			"name": "explain",
+			"description": "Returns statistics describing the execution of the winning plan chosen by the query optimizer for the evaluated method. Pipelines with $out or $merge stages are not accepted, because explain never writes.",
+			"inputSchema": {
+				"type": "object",
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"properties": {
+					"connectionId": {
+						"type": "string",
+						"description": "The connection to run the operation against. Use the id returned by one of the connect tools, or \"preconfigured\" to use the connection string the server was configured with."
+					},
+					"database": {
+						"type": "string",
+						"description": "Database name"
+					},
+					"collection": {
+						"type": "string",
+						"description": "Collection name"
+					},
+					"method": {
+						"type": "array",
+						"items": {
+							"oneOf": [
+								{
+									"type": "object",
+									"properties": {
+										"name": {
+											"type": "string",
+											"const": "aggregate"
+										},
+										"arguments": {
+											"type": "object",
+											"properties": {
+												"pipeline": {
+													"type": "array",
+													"items": {
+														"anyOf": [
+															{
+																"type": "object",
+																"properties": {
+																	"$vectorSearch": {
+																		"anyOf": [
+																			{
+																				"type": "object",
+																				"properties": {
+																					"exact": {
+																						"default": false,
+																						"description": "When true, uses an ENN algorithm, otherwise uses ANN. Using ENN is not compatible with numCandidates, in that case, numCandidates must be left empty.",
+																						"type": "boolean"
+																					},
+																					"index": {
+																						"type": "string",
+																						"description": "Name of the index, as retrieved from the `collection-indexes` tool."
+																					},
+																					"path": {
+																						"type": "string",
+																						"description": "Field, in dot notation, where to search. There must be a vector search index for that field."
+																					},
+																					"numCandidates": {
+																						"description": "Number of candidates for the ANN algorithm. Mandatory when exact is false.",
+																						"type": "integer",
+																						"exclusiveMinimum": 0,
+																						"maximum": 9007199254740991
+																					},
+																					"limit": {
+																						"default": 10,
+																						"type": "integer",
+																						"exclusiveMinimum": 0,
+																						"maximum": 9007199254740991
+																					},
+																					"filter": {
+																						"description": "MQL filter that can only use filter fields from the index definition. Note to LLM: If unsure, use the `collection-indexes` tool to learn which fields can be used for filtering.",
+																						"type": "object",
+																						"properties": {},
+																						"additionalProperties": true
+																					},
+																					"queryVector": {
+																						"type": "array",
+																						"items": {
+																							"type": "number"
+																						},
+																						"description": "The vector embeddings to search for when using classic vector search indexes (type: 'vector'). Provide embeddings as an array of numbers. Use this for classic vector indexes. For auto-embed indexes (type: 'autoEmbed'), use 'query' instead."
+																					}
+																				},
+																				"required": [
+																					"index",
+																					"path",
+																					"queryVector"
+																				],
+																				"description": "Classic vector search using 'queryVector'. Use this when the indexed field has a classic vector index (type: 'vector'). Note to LLM: Use the collection-indexes tool to verify the target field has a classic vector index before using 'queryVector'."
+																			},
+																			{
+																				"type": "object",
+																				"properties": {
+																					"exact": {
+																						"default": false,
+																						"description": "When true, uses an ENN algorithm, otherwise uses ANN. Using ENN is not compatible with numCandidates, in that case, numCandidates must be left empty.",
+																						"type": "boolean"
+																					},
+																					"index": {
+																						"type": "string",
+																						"description": "Name of the index, as retrieved from the `collection-indexes` tool."
+																					},
+																					"path": {
+																						"type": "string",
+																						"description": "Field, in dot notation, where to search. There must be a vector search index for that field."
+																					},
+																					"numCandidates": {
+																						"description": "Number of candidates for the ANN algorithm. Mandatory when exact is false.",
+																						"type": "integer",
+																						"exclusiveMinimum": 0,
+																						"maximum": 9007199254740991
+																					},
+																					"limit": {
+																						"default": 10,
+																						"type": "integer",
+																						"exclusiveMinimum": 0,
+																						"maximum": 9007199254740991
+																					},
+																					"filter": {
+																						"description": "MQL filter that can only use filter fields from the index definition. Note to LLM: If unsure, use the `collection-indexes` tool to learn which fields can be used for filtering.",
+																						"type": "object",
+																						"properties": {},
+																						"additionalProperties": true
+																					},
+																					"query": {
+																						"type": "object",
+																						"properties": {
+																							"text": {
+																								"type": "string",
+																								"description": "The text query to search for."
+																							}
+																						},
+																						"required": [
+																							"text"
+																						],
+																						"description": "The query to search for when using auto-embed indexes (type: 'autoEmbed'). MongoDB will automatically generate embeddings for the text at query time. Use this for auto-embed indexes, not 'queryVector'."
+																					},
+																					"model": {
+																						"description": "The embedding model to use for generating embeddings from the query text. If not specified, defaults to the model configured in the auto-embed index definition. Voyage-4 models share one embedding space: a cheaper Voyage-4 model can query any Voyage-4 index with no rebuild or re-embedding, though query tokens are still billed. Never mix families (e.g. voyage-code-3 on a Voyage-4 index). When explaining overrides, cover: the default (index model when omitted), shared space, family restriction, no rebuild, billing, and cost/latency vs relevance.",
+																						"type": "string",
+																						"enum": [
+																							"voyage-4",
+																							"voyage-4-large",
+																							"voyage-4-lite",
+																							"voyage-code-3"
+																						]
+																					}
+																				},
+																				"required": [
+																					"index",
+																					"path",
+																					"query"
+																				],
+																				"description": "Auto-embed vector search using 'query'. Use this when the indexed field has an auto-embed index (type: 'autoEmbed'). Note to LLM: Use the collection-indexes tool to verify the target field has an auto-embed index before using 'query'."
+																			}
+																		]
+																	}
+																},
+																"required": [
+																	"$vectorSearch"
+																]
+															},
+															{
+																"type": "object",
+																"properties": {},
+																"additionalProperties": true
+															}
+														]
+													},
+													"description": "An array of aggregation stages to execute.\n\nIf the user has asked for a vector search, `$vectorSearch` **MUST** be the first stage\nof the pipeline (or the first stage of a `$unionWith` sub-pipeline only when explicitly\ncombining unrelated result sets — for hybrid full-text + vector search, use `$rankFusion`\nor `$scoreFusion` instead, see below).\n\nIf the user has asked for lexical/Atlas search, use `$search` instead of `$text`.\n### Usage Rules for `$vectorSearch`\n- **Index Type Detection:**\n  Use the collection-indexes tool to determine if the target field has a classic vector index (type: 'vector') or an auto-embed index (type: 'autoEmbed').\n- **Classic Vector Search (type: 'vector'):**\n  Use 'queryVector' with embeddings as an array of numbers.\n- **Auto-Embed Vector Search (type: 'autoEmbed'):**\n  Use 'query' - MongoDB automatically generates embeddings at query time. Do NOT use 'queryVector' or 'embeddingParameters' for auto-embed indexes.\n- **Unset embeddings:**\n  Unless the user explicitly requests the embeddings, add an `$unset` stage **at the end of the pipeline** to remove the embedding field and avoid context limits. **The $unset stage in this situation is mandatory**.\n- **Pre-filtering:**\n  If the user requests additional filtering, include filters in `$vectorSearch.filter` only for pre-filter fields in the vector index.\n  NEVER include fields in $vectorSearch.filter that are not part of the vector index.\n- **Post-filtering:**\n  For all remaining filters, add a $match stage after $vectorSearch.\n- If unsure which fields are filterable, use the collection-indexes tool to determine valid prefilter fields.\n- If no requested filters are valid prefilters, omit the filter key from $vectorSearch.\n\n### Usage Rules for `$search`\n- Include the index name, unless you know for a fact there's a default index. If unsure, use the collection-indexes tool to determine the index name.\n- The `$search` stage supports multiple operators, such as 'autocomplete', 'text', 'geoWithin', and others. Choose the appropriate operator based on the user's query. If unsure of the exact syntax, consult the MongoDB Atlas Search documentation, which can be found here: https://www.mongodb.com/docs/atlas/atlas-search/operators-and-collectors/\n\n### Usage Rules for `$rankFusion` and `$scoreFusion` (Hybrid Search)\nUse these stages when the user wants to combine full-text (`$search`) and vector\n(`$vectorSearch`) retrieval into a single fused result set. **Prefer native\nfusion over a `$unionWith` + `$group` workaround** — the workaround averages\nincompatible score scales and produces wrong rankings.\n\n**Which stage to use:**\n- `$rankFusion` (MongoDB 8.0+) — Reciprocal Rank Fusion. The recommended default.\n  Normalizes scores across incompatible scales automatically. No score tuning needed.\n- `$scoreFusion` (MongoDB 8.2+) — Score-based fusion. Use when the user needs explicit\n  per-pipeline weights, score normalisation (sigmoid / minMaxScaler), or a custom\n  combination expression.\n\n**Construction rules:**\n- `$rankFusion` / `$scoreFusion` MUST be the first stage of the top-level pipeline.\n- Sub-pipelines go inside `input.pipelines` as a named map (not an array). Each name\n  must be non-empty, must not start with `$`, and must not contain `.` or null bytes.\n- Allowed stages inside sub-pipelines: `$search`, `$vectorSearch`, `$match`, `$sort`,\n  `$geoNear`, `$skip`, `$limit`. `$project` and `$unset` are NOT allowed inside sub-pipelines.\n- Do field shaping (`$project` / `$unset`) only AFTER the fusion stage, at the root.\n- Both a vectorSearch (or autoEmbed) index AND a search (lexical) index must exist on\n  the collection. Use the collection-indexes tool to confirm both before running a hybrid query.\n- Add a `$limit` stage after the fusion stage to cap the final result set.\n- Add `$unset` at the end to remove embedding fields and avoid context bloat.\n\n### Usage Rules for `$rerank` (Native Reranking)\nUse this stage when the user wants to reorder a set of candidate documents using a cross-encoder reranker model.\n\n**Construction rules:**\n- `$rerank` can be any stage in the pipeline on an Atlas cluster running MongoDB 8.3 or higher.\n- It is recommended to use `$rerank` after a sorted pipeline, e.g. `$search`, `$vectorSearch`, `$rankFusion`, `$scoreFusion`, or [`$match`, `$sort`].\n- $rerank must be enabled via the Native Reranking Project Setting\n- Set `numDocsToRerank` as the number of documents passed into `$rerank`. This will also limit the number of documents returned by `$rerank`\n- Set `path` as a field name or an array of field names that exist in all documents. Use `$match` or `$set` before `$rerank` to validate no fields are missing.\n- Add `$addFields` after `$rerank` to retrieve the reranker score.\n\n**`$rerank` example (recommended default):**\n```javascript\n[\n  {\n    $match: {\n      description: { $exists: true },\n      name: { $exists: true }\n    }\n  },\n  {\n    $sort: {\n      lastUpdated: -1\n    }\n  },\n  {\n    $rerank: {\n      query: {\n        text: \"query text including instructions\"\n      },\n      model: \"rerank-2.5\",\n      numDocsToRerank: 100,\n      path: [\"description\", \"name\"]\n    }\n  },\n  {\n    $addFields: {\n      rerankScore: { $meta: \"score\" }\n    }\n  }\n]\n```\n"
+												}
+											},
+											"required": [
+												"pipeline"
+											]
+										}
+									},
+									"required": [
+										"name",
+										"arguments"
+									]
+								},
+								{
+									"type": "object",
+									"properties": {
+										"name": {
+											"type": "string",
+											"const": "find"
+										},
+										"arguments": {
+											"type": "object",
+											"properties": {
+												"filter": {
+													"description": "The query filter, matching the syntax of the query argument of db.collection.find()",
+													"type": "object",
+													"properties": {},
+													"additionalProperties": true
+												},
+												"projection": {
+													"description": "The projection, matching the syntax of the projection argument of db.collection.find()",
+													"type": "object",
+													"properties": {},
+													"additionalProperties": true
+												},
+												"limit": {
+													"default": 10,
+													"description": "The maximum number of documents to return",
+													"type": "number"
+												},
+												"sort": {
+													"description": "A document, describing the sort order, matching the syntax of the sort argument of cursor.sort(). The keys of the object are the fields to sort on, while the values are the sort directions (1 for ascending, -1 for descending).",
+													"type": "object",
+													"propertyNames": {
+														"type": "string"
+													},
+													"additionalProperties": {
+														"anyOf": [
+															{
+																"type": "number",
+																"const": 1
+															},
+															{
+																"type": "number",
+																"const": -1
+															},
+															{
+																"type": "string",
+																"const": "asc"
+															},
+															{
+																"type": "string",
+																"const": "desc"
+															},
+															{
+																"type": "string",
+																"const": "ascending"
+															},
+															{
+																"type": "string",
+																"const": "descending"
+															},
+															{
+																"type": "object",
+																"properties": {
+																	"$meta": {
+																		"type": "string"
+																	}
+																},
+																"required": [
+																	"$meta"
+																]
+															}
+														],
+														"description": "The sort key and its direction"
+													}
+												}
+											}
+										}
+									},
+									"required": [
+										"name",
+										"arguments"
+									]
+								},
+								{
+									"type": "object",
+									"properties": {
+										"name": {
+											"type": "string",
+											"const": "count"
+										},
+										"arguments": {
+											"type": "object",
+											"properties": {
+												"query": {
+													"description": "A filter/query parameter. Allows users to filter the documents to count. Matches the syntax of the filter argument of db.collection.count().",
+													"type": "object",
+													"properties": {},
+													"additionalProperties": true
+												}
+											}
+										}
+									},
+									"required": [
+										"name",
+										"arguments"
+									]
+								}
+							]
+						},
+						"description": "The method and its arguments to run"
+					},
+					"verbosity": {
+						"default": "queryPlanner",
+						"description": "The verbosity of the explain plan, defaults to queryPlanner. If the user wants to know how fast is a query in execution time, use executionStats. It supports all verbosities as defined in the MongoDB Driver.",
+						"type": "string",
+						"enum": [
+							"queryPlanner",
+							"queryPlannerExtended",
+							"executionStats",
+							"allPlansExecution"
+						]
+					}
+				},
+				"required": [
+					"connectionId",
+					"database",
+					"collection",
+					"method"
+				],
+				"additionalProperties": false
+			},
+			"annotations": {
+				"title": "explain",
+				"openWorldHint": true,
+				"readOnlyHint": true,
+				"destructiveHint": false
+			},
+			"_meta": {
+				"com.mongodb/transport": "stdio",
+				"com.mongodb/maxRequestPayloadBytes": 52428800
+			},
+			"outputSchema": {
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"type": "object",
+				"properties": {
+					"explainResult": {
+						"type": "object",
+						"propertyNames": {
+							"type": "string"
+						},
+						"additionalProperties": true
+					},
+					"method": {
+						"type": "string",
+						"enum": [
+							"aggregate",
+							"find",
+							"count"
+						]
+					},
+					"verbosity": {
+						"type": "string",
+						"enum": [
+							"queryPlanner",
+							"queryPlannerExtended",
+							"executionStats",
+							"allPlansExecution"
+						]
+					}
+				},
+				"required": [
+					"explainResult",
+					"method",
+					"verbosity"
+				],
+				"additionalProperties": false
+			}
+		},
+		{
+			"name": "export",
+			"description": "Export a query or aggregation results in the specified EJSON format.",
+			"inputSchema": {
+				"type": "object",
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"properties": {
+					"connectionId": {
+						"type": "string",
+						"description": "The connection to run the operation against. Use the id returned by one of the connect tools, or \"preconfigured\" to use the connection string the server was configured with."
+					},
+					"database": {
+						"type": "string",
+						"description": "Database name"
+					},
+					"collection": {
+						"type": "string",
+						"description": "Collection name"
+					},
+					"exportTitle": {
+						"type": "string",
+						"description": "A short description to uniquely identify the export."
+					},
+					"exportTarget": {
+						"type": "array",
+						"items": {
+							"oneOf": [
+								{
+									"type": "object",
+									"properties": {
+										"name": {
+											"type": "string",
+											"const": "find",
+											"description": "The literal name 'find' to represent a find cursor as target."
+										},
+										"arguments": {
+											"type": "object",
+											"properties": {
+												"filter": {
+													"description": "The query filter, matching the syntax of the query argument of db.collection.find()",
+													"type": "object",
+													"properties": {},
+													"additionalProperties": true
+												},
+												"projection": {
+													"description": "The projection, matching the syntax of the projection argument of db.collection.find()",
+													"type": "object",
+													"properties": {},
+													"additionalProperties": true
+												},
+												"limit": {
+													"type": "number"
+												},
+												"sort": {
+													"description": "A document, describing the sort order, matching the syntax of the sort argument of cursor.sort(). The keys of the object are the fields to sort on, while the values are the sort directions (1 for ascending, -1 for descending).",
+													"type": "object",
+													"propertyNames": {
+														"type": "string"
+													},
+													"additionalProperties": {
+														"anyOf": [
+															{
+																"type": "number",
+																"const": 1
+															},
+															{
+																"type": "number",
+																"const": -1
+															},
+															{
+																"type": "string",
+																"const": "asc"
+															},
+															{
+																"type": "string",
+																"const": "desc"
+															},
+															{
+																"type": "string",
+																"const": "ascending"
+															},
+															{
+																"type": "string",
+																"const": "descending"
+															},
+															{
+																"type": "object",
+																"properties": {
+																	"$meta": {
+																		"type": "string"
+																	}
+																},
+																"required": [
+																	"$meta"
+																]
+															}
+														],
+														"description": "The sort key and its direction"
+													}
+												}
+											},
+											"description": "The arguments for 'find' operation."
+										}
+									},
+									"required": [
+										"name",
+										"arguments"
+									]
+								},
+								{
+									"type": "object",
+									"properties": {
+										"name": {
+											"type": "string",
+											"const": "aggregate",
+											"description": "The literal name 'aggregate' to represent an aggregation cursor as target."
+										},
+										"arguments": {
+											"type": "object",
+											"properties": {
+												"pipeline": {
+													"type": "array",
+													"items": {
+														"anyOf": [
+															{
+																"type": "object",
+																"properties": {
+																	"$vectorSearch": {
+																		"anyOf": [
+																			{
+																				"type": "object",
+																				"properties": {
+																					"exact": {
+																						"default": false,
+																						"description": "When true, uses an ENN algorithm, otherwise uses ANN. Using ENN is not compatible with numCandidates, in that case, numCandidates must be left empty.",
+																						"type": "boolean"
+																					},
+																					"index": {
+																						"type": "string",
+																						"description": "Name of the index, as retrieved from the `collection-indexes` tool."
+																					},
+																					"path": {
+																						"type": "string",
+																						"description": "Field, in dot notation, where to search. There must be a vector search index for that field."
+																					},
+																					"numCandidates": {
+																						"description": "Number of candidates for the ANN algorithm. Mandatory when exact is false.",
+																						"type": "integer",
+																						"exclusiveMinimum": 0,
+																						"maximum": 9007199254740991
+																					},
+																					"limit": {
+																						"default": 10,
+																						"type": "integer",
+																						"exclusiveMinimum": 0,
+																						"maximum": 9007199254740991
+																					},
+																					"filter": {
+																						"description": "MQL filter that can only use filter fields from the index definition. Note to LLM: If unsure, use the `collection-indexes` tool to learn which fields can be used for filtering.",
+																						"type": "object",
+																						"properties": {},
+																						"additionalProperties": true
+																					},
+																					"queryVector": {
+																						"type": "array",
+																						"items": {
+																							"type": "number"
+																						},
+																						"description": "The vector embeddings to search for when using classic vector search indexes (type: 'vector'). Provide embeddings as an array of numbers. Use this for classic vector indexes. For auto-embed indexes (type: 'autoEmbed'), use 'query' instead."
+																					}
+																				},
+																				"required": [
+																					"index",
+																					"path",
+																					"queryVector"
+																				],
+																				"description": "Classic vector search using 'queryVector'. Use this when the indexed field has a classic vector index (type: 'vector'). Note to LLM: Use the collection-indexes tool to verify the target field has a classic vector index before using 'queryVector'."
+																			},
+																			{
+																				"type": "object",
+																				"properties": {
+																					"exact": {
+																						"default": false,
+																						"description": "When true, uses an ENN algorithm, otherwise uses ANN. Using ENN is not compatible with numCandidates, in that case, numCandidates must be left empty.",
+																						"type": "boolean"
+																					},
+																					"index": {
+																						"type": "string",
+																						"description": "Name of the index, as retrieved from the `collection-indexes` tool."
+																					},
+																					"path": {
+																						"type": "string",
+																						"description": "Field, in dot notation, where to search. There must be a vector search index for that field."
+																					},
+																					"numCandidates": {
+																						"description": "Number of candidates for the ANN algorithm. Mandatory when exact is false.",
+																						"type": "integer",
+																						"exclusiveMinimum": 0,
+																						"maximum": 9007199254740991
+																					},
+																					"limit": {
+																						"default": 10,
+																						"type": "integer",
+																						"exclusiveMinimum": 0,
+																						"maximum": 9007199254740991
+																					},
+																					"filter": {
+																						"description": "MQL filter that can only use filter fields from the index definition. Note to LLM: If unsure, use the `collection-indexes` tool to learn which fields can be used for filtering.",
+																						"type": "object",
+																						"properties": {},
+																						"additionalProperties": true
+																					},
+																					"query": {
+																						"type": "object",
+																						"properties": {
+																							"text": {
+																								"type": "string",
+																								"description": "The text query to search for."
+																							}
+																						},
+																						"required": [
+																							"text"
+																						],
+																						"description": "The query to search for when using auto-embed indexes (type: 'autoEmbed'). MongoDB will automatically generate embeddings for the text at query time. Use this for auto-embed indexes, not 'queryVector'."
+																					},
+																					"model": {
+																						"description": "The embedding model to use for generating embeddings from the query text. If not specified, defaults to the model configured in the auto-embed index definition. Voyage-4 models share one embedding space: a cheaper Voyage-4 model can query any Voyage-4 index with no rebuild or re-embedding, though query tokens are still billed. Never mix families (e.g. voyage-code-3 on a Voyage-4 index). When explaining overrides, cover: the default (index model when omitted), shared space, family restriction, no rebuild, billing, and cost/latency vs relevance.",
+																						"type": "string",
+																						"enum": [
+																							"voyage-4",
+																							"voyage-4-large",
+																							"voyage-4-lite",
+																							"voyage-code-3"
+																						]
+																					}
+																				},
+																				"required": [
+																					"index",
+																					"path",
+																					"query"
+																				],
+																				"description": "Auto-embed vector search using 'query'. Use this when the indexed field has an auto-embed index (type: 'autoEmbed'). Note to LLM: Use the collection-indexes tool to verify the target field has an auto-embed index before using 'query'."
+																			}
+																		]
+																	}
+																},
+																"required": [
+																	"$vectorSearch"
+																]
+															},
+															{
+																"type": "object",
+																"properties": {},
+																"additionalProperties": true
+															}
+														]
+													},
+													"description": "An array of aggregation stages to execute.\n\nIf the user has asked for a vector search, `$vectorSearch` **MUST** be the first stage\nof the pipeline (or the first stage of a `$unionWith` sub-pipeline only when explicitly\ncombining unrelated result sets — for hybrid full-text + vector search, use `$rankFusion`\nor `$scoreFusion` instead, see below).\n\nIf the user has asked for lexical/Atlas search, use `$search` instead of `$text`.\n### Usage Rules for `$vectorSearch`\n- **Index Type Detection:**\n  Use the collection-indexes tool to determine if the target field has a classic vector index (type: 'vector') or an auto-embed index (type: 'autoEmbed').\n- **Classic Vector Search (type: 'vector'):**\n  Use 'queryVector' with embeddings as an array of numbers.\n- **Auto-Embed Vector Search (type: 'autoEmbed'):**\n  Use 'query' - MongoDB automatically generates embeddings at query time. Do NOT use 'queryVector' or 'embeddingParameters' for auto-embed indexes.\n- **Unset embeddings:**\n  Unless the user explicitly requests the embeddings, add an `$unset` stage **at the end of the pipeline** to remove the embedding field and avoid context limits. **The $unset stage in this situation is mandatory**.\n- **Pre-filtering:**\n  If the user requests additional filtering, include filters in `$vectorSearch.filter` only for pre-filter fields in the vector index.\n  NEVER include fields in $vectorSearch.filter that are not part of the vector index.\n- **Post-filtering:**\n  For all remaining filters, add a $match stage after $vectorSearch.\n- If unsure which fields are filterable, use the collection-indexes tool to determine valid prefilter fields.\n- If no requested filters are valid prefilters, omit the filter key from $vectorSearch.\n\n### Usage Rules for `$search`\n- Include the index name, unless you know for a fact there's a default index. If unsure, use the collection-indexes tool to determine the index name.\n- The `$search` stage supports multiple operators, such as 'autocomplete', 'text', 'geoWithin', and others. Choose the appropriate operator based on the user's query. If unsure of the exact syntax, consult the MongoDB Atlas Search documentation, which can be found here: https://www.mongodb.com/docs/atlas/atlas-search/operators-and-collectors/\n\n### Usage Rules for `$rankFusion` and `$scoreFusion` (Hybrid Search)\nUse these stages when the user wants to combine full-text (`$search`) and vector\n(`$vectorSearch`) retrieval into a single fused result set. **Prefer native\nfusion over a `$unionWith` + `$group` workaround** — the workaround averages\nincompatible score scales and produces wrong rankings.\n\n**Which stage to use:**\n- `$rankFusion` (MongoDB 8.0+) — Reciprocal Rank Fusion. The recommended default.\n  Normalizes scores across incompatible scales automatically. No score tuning needed.\n- `$scoreFusion` (MongoDB 8.2+) — Score-based fusion. Use when the user needs explicit\n  per-pipeline weights, score normalisation (sigmoid / minMaxScaler), or a custom\n  combination expression.\n\n**Construction rules:**\n- `$rankFusion` / `$scoreFusion` MUST be the first stage of the top-level pipeline.\n- Sub-pipelines go inside `input.pipelines` as a named map (not an array). Each name\n  must be non-empty, must not start with `$`, and must not contain `.` or null bytes.\n- Allowed stages inside sub-pipelines: `$search`, `$vectorSearch`, `$match`, `$sort`,\n  `$geoNear`, `$skip`, `$limit`. `$project` and `$unset` are NOT allowed inside sub-pipelines.\n- Do field shaping (`$project` / `$unset`) only AFTER the fusion stage, at the root.\n- Both a vectorSearch (or autoEmbed) index AND a search (lexical) index must exist on\n  the collection. Use the collection-indexes tool to confirm both before running a hybrid query.\n- Add a `$limit` stage after the fusion stage to cap the final result set.\n- Add `$unset` at the end to remove embedding fields and avoid context bloat.\n\n### Usage Rules for `$rerank` (Native Reranking)\nUse this stage when the user wants to reorder a set of candidate documents using a cross-encoder reranker model.\n\n**Construction rules:**\n- `$rerank` can be any stage in the pipeline on an Atlas cluster running MongoDB 8.3 or higher.\n- It is recommended to use `$rerank` after a sorted pipeline, e.g. `$search`, `$vectorSearch`, `$rankFusion`, `$scoreFusion`, or [`$match`, `$sort`].\n- $rerank must be enabled via the Native Reranking Project Setting\n- Set `numDocsToRerank` as the number of documents passed into `$rerank`. This will also limit the number of documents returned by `$rerank`\n- Set `path` as a field name or an array of field names that exist in all documents. Use `$match` or `$set` before `$rerank` to validate no fields are missing.\n- Add `$addFields` after `$rerank` to retrieve the reranker score.\n\n**`$rerank` example (recommended default):**\n```javascript\n[\n  {\n    $match: {\n      description: { $exists: true },\n      name: { $exists: true }\n    }\n  },\n  {\n    $sort: {\n      lastUpdated: -1\n    }\n  },\n  {\n    $rerank: {\n      query: {\n        text: \"query text including instructions\"\n      },\n      model: \"rerank-2.5\",\n      numDocsToRerank: 100,\n      path: [\"description\", \"name\"]\n    }\n  },\n  {\n    $addFields: {\n      rerankScore: { $meta: \"score\" }\n    }\n  }\n]\n```\n"
+												}
+											},
+											"required": [
+												"pipeline"
+											],
+											"description": "The arguments for 'aggregate' operation."
+										}
+									},
+									"required": [
+										"name",
+										"arguments"
+									]
+								}
+							]
+						},
+						"description": "The export target along with its arguments."
+					},
+					"jsonExportFormat": {
+						"default": "relaxed",
+						"description": "The format to be used when exporting collection data as EJSON with default being relaxed.\nrelaxed: A string format that emphasizes readability and interoperability at the expense of type preservation. That is, conversion from relaxed format to BSON can lose type information.\ncanonical: A string format that emphasizes type preservation at the expense of readability and interoperability. That is, conversion from canonical to BSON will generally preserve type information except in certain specific cases.",
+						"type": "string",
+						"enum": [
+							"relaxed",
+							"canonical"
+						]
+					}
+				},
+				"required": [
+					"connectionId",
+					"database",
+					"collection",
+					"exportTitle",
+					"exportTarget"
+				],
+				"additionalProperties": false
+			},
+			"annotations": {
+				"title": "export",
+				"openWorldHint": true,
+				"readOnlyHint": true,
+				"destructiveHint": false
+			},
+			"_meta": {
+				"com.mongodb/transport": "stdio",
+				"com.mongodb/maxRequestPayloadBytes": 52428800
+			}
+		},
+		{
+			"name": "find",
+			"description": "Run a find query against a MongoDB collection",
+			"inputSchema": {
+				"type": "object",
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"properties": {
+					"connectionId": {
+						"type": "string",
+						"description": "The connection to run the operation against. Use the id returned by one of the connect tools, or \"preconfigured\" to use the connection string the server was configured with."
+					},
+					"database": {
+						"type": "string",
+						"description": "Database name"
+					},
+					"collection": {
+						"type": "string",
+						"description": "Collection name"
+					},
+					"filter": {
+						"description": "The query filter, matching the syntax of the query argument of db.collection.find()",
+						"type": "object",
+						"properties": {},
+						"additionalProperties": true
+					},
+					"projection": {
+						"description": "The projection, matching the syntax of the projection argument of db.collection.find()",
+						"type": "object",
+						"properties": {},
+						"additionalProperties": true
+					},
+					"limit": {
+						"default": 10,
+						"description": "The maximum number of documents to return",
+						"type": "number"
+					},
+					"sort": {
+						"description": "A document, describing the sort order, matching the syntax of the sort argument of cursor.sort(). The keys of the object are the fields to sort on, while the values are the sort directions (1 for ascending, -1 for descending).",
+						"type": "object",
+						"propertyNames": {
+							"type": "string"
+						},
+						"additionalProperties": {
+							"anyOf": [
+								{
+									"type": "number",
+									"const": 1
+								},
+								{
+									"type": "number",
+									"const": -1
+								},
+								{
+									"type": "string",
+									"const": "asc"
+								},
+								{
+									"type": "string",
+									"const": "desc"
+								},
+								{
+									"type": "string",
+									"const": "ascending"
+								},
+								{
+									"type": "string",
+									"const": "descending"
+								},
+								{
+									"type": "object",
+									"properties": {
+										"$meta": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"$meta"
+									]
+								}
+							],
+							"description": "The sort key and its direction"
+						}
+					},
+					"responseBytesLimit": {
+						"default": 1048576,
+						"description": "The maximum number of bytes to return in the response. This value is capped by the server's configured maximum and cannot be exceeded.",
+						"type": "number"
+					}
+				},
+				"required": [
+					"connectionId",
+					"database",
+					"collection"
+				],
+				"additionalProperties": false
+			},
+			"annotations": {
+				"title": "find",
+				"openWorldHint": true,
+				"readOnlyHint": true,
+				"destructiveHint": false
+			},
+			"_meta": {
+				"com.mongodb/transport": "stdio",
+				"com.mongodb/maxRequestPayloadBytes": 52428800
+			},
+			"outputSchema": {
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"type": "object",
+				"properties": {
+					"documents": {
+						"type": "array",
+						"description": "The documents returned by the find query"
+					},
+					"queryResultsCount": {
+						"description": "The total number of documents returned by the find query",
+						"type": "number"
+					},
+					"appliedLimits": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"enum": [
+								"config.maxDocumentsPerQuery",
+								"config.maxBytesPerQuery",
+								"tool.responseBytesLimit"
+							]
+						},
+						"description": "The limits applied to the find query"
+					}
+				},
+				"required": [
+					"documents",
+					"appliedLimits"
+				],
+				"additionalProperties": false
+			}
+		},
+		{
+			"name": "insert-many",
+			"description": "Insert an array of documents into a MongoDB collection. If the list of documents is above com.mongodb/maxRequestPayloadBytes, consider inserting them in batches.",
+			"inputSchema": {
+				"type": "object",
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"properties": {
+					"connectionId": {
+						"type": "string",
+						"description": "The connection to run the operation against. Use the id returned by one of the connect tools, or \"preconfigured\" to use the connection string the server was configured with."
+					},
+					"database": {
+						"type": "string",
+						"description": "Database name"
+					},
+					"collection": {
+						"type": "string",
+						"description": "Collection name"
+					},
+					"documents": {
+						"type": "array",
+						"items": {
+							"description": "An individual MongoDB document",
+							"type": "object",
+							"properties": {},
+							"additionalProperties": true
+						},
+						"description": "The array of documents to insert, matching the syntax of the document argument of db.collection.insertMany()."
+					}
+				},
+				"required": [
+					"connectionId",
+					"database",
+					"collection",
+					"documents"
+				],
+				"additionalProperties": false
+			},
+			"annotations": {
+				"title": "insert-many",
+				"openWorldHint": true,
+				"destructiveHint": false,
+				"readOnlyHint": false
+			},
+			"_meta": {
+				"com.mongodb/transport": "stdio",
+				"com.mongodb/maxRequestPayloadBytes": 52428800
+			},
+			"outputSchema": {
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"type": "object",
+				"properties": {
+					"database": {
+						"type": "string"
+					},
+					"collection": {
+						"type": "string"
+					},
+					"insertedCount": {
+						"type": "number"
+					},
+					"insertedIds": {
+						"type": "array"
+					}
+				},
+				"required": [
+					"database",
+					"collection",
+					"insertedCount",
+					"insertedIds"
+				],
+				"additionalProperties": false
+			}
+		},
+		{
+			"name": "list-collections",
+			"description": "List all collections for a given database",
+			"inputSchema": {
+				"type": "object",
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"properties": {
+					"connectionId": {
+						"type": "string",
+						"description": "The connection to run the operation against. Use the id returned by one of the connect tools, or \"preconfigured\" to use the connection string the server was configured with."
+					},
+					"database": {
+						"type": "string",
+						"description": "Database name"
+					}
+				},
+				"required": [
+					"connectionId",
+					"database"
+				],
+				"additionalProperties": false
+			},
+			"annotations": {
+				"title": "list-collections",
+				"openWorldHint": true,
+				"readOnlyHint": true,
+				"destructiveHint": false
+			},
+			"_meta": {
+				"com.mongodb/transport": "stdio",
+				"com.mongodb/maxRequestPayloadBytes": 52428800
+			},
+			"outputSchema": {
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"type": "object",
+				"properties": {
+					"collections": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"name": {
+									"type": "string"
+								}
+							},
+							"required": [
+								"name"
+							],
+							"additionalProperties": false
+						}
+					},
+					"totalCount": {
+						"type": "number"
+					}
+				},
+				"required": [
+					"collections",
+					"totalCount"
+				],
+				"additionalProperties": false
+			}
+		},
+		{
+			"name": "list-connections",
+			"description": "List the active MongoDB connections and their connectionIds. Use this to discover the connections the server was configured with (\"preconfigured\" or named ones) or to find a connectionId established earlier.",
+			"inputSchema": {
+				"type": "object",
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"properties": {},
+				"additionalProperties": false
+			},
+			"annotations": {
+				"title": "list-connections",
+				"openWorldHint": true,
+				"readOnlyHint": true,
+				"destructiveHint": false
+			},
+			"_meta": {
+				"com.mongodb/transport": "stdio",
+				"com.mongodb/maxRequestPayloadBytes": 52428800
+			},
+			"outputSchema": {
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"type": "object",
+				"properties": {
+					"connections": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"connectionId": {
+									"type": "string"
+								},
+								"name": {
+									"type": "string"
+								},
+								"source": {
+									"type": "string",
+									"enum": [
+										"explicit",
+										"preconfigured"
+									]
+								},
+								"state": {
+									"type": "string",
+									"enum": [
+										"connected",
+										"connecting",
+										"disconnected",
+										"errored"
+									]
+								},
+								"description": {
+									"type": "string"
+								},
+								"lastError": {
+									"type": "string"
+								},
+								"createdAt": {
+									"type": "string"
+								},
+								"lastUsedAt": {
+									"type": "string"
+								}
+							},
+							"required": [
+								"connectionId",
+								"name",
+								"source",
+								"description",
+								"createdAt",
+								"lastUsedAt"
+							],
+							"additionalProperties": false
+						}
+					}
+				},
+				"required": [
+					"connections"
+				],
+				"additionalProperties": false
+			}
+		},
+		{
+			"name": "list-databases",
+			"description": "List all databases for a MongoDB connection",
+			"inputSchema": {
+				"type": "object",
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"properties": {
+					"connectionId": {
+						"type": "string",
+						"description": "The connection to run the operation against. Use the id returned by one of the connect tools, or \"preconfigured\" to use the connection string the server was configured with."
+					}
+				},
+				"required": [
+					"connectionId"
+				],
+				"additionalProperties": false
+			},
+			"annotations": {
+				"title": "list-databases",
+				"openWorldHint": true,
+				"readOnlyHint": true,
+				"destructiveHint": false
+			},
+			"_meta": {
+				"com.mongodb/transport": "stdio",
+				"com.mongodb/maxRequestPayloadBytes": 52428800
+			},
+			"outputSchema": {
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"type": "object",
+				"properties": {
+					"databases": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"name": {
+									"type": "string"
+								},
+								"size": {
+									"type": "number"
+								}
+							},
+							"required": [
+								"name",
+								"size"
+							],
+							"additionalProperties": false
+						}
+					},
+					"totalCount": {
+						"type": "number"
+					}
+				},
+				"required": [
+					"databases",
+					"totalCount"
+				],
+				"additionalProperties": false
+			}
+		},
+		{
+			"name": "mongodb-logs",
+			"description": "Returns the most recent logged mongod events",
+			"inputSchema": {
+				"type": "object",
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"properties": {
+					"connectionId": {
+						"type": "string",
+						"description": "The connection to run the operation against. Use the id returned by one of the connect tools, or \"preconfigured\" to use the connection string the server was configured with."
+					},
+					"type": {
+						"default": "global",
+						"description": "The type of logs to return. Global returns all recent log entries, while startupWarnings returns only warnings and errors from when the process started.",
+						"type": "string",
+						"enum": [
+							"global",
+							"startupWarnings"
+						]
+					},
+					"limit": {
+						"default": 50,
+						"description": "The maximum number of log entries to return.",
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 1024
+					}
+				},
+				"required": [
+					"connectionId"
+				],
+				"additionalProperties": false
+			},
+			"annotations": {
+				"title": "mongodb-logs",
+				"openWorldHint": true,
+				"readOnlyHint": true,
+				"destructiveHint": false
+			},
+			"_meta": {
+				"com.mongodb/transport": "stdio",
+				"com.mongodb/maxRequestPayloadBytes": 52428800
+			},
+			"outputSchema": {
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"type": "object",
+				"properties": {
+					"logs": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"totalLinesWritten": {
+						"type": "number"
+					},
+					"shownCount": {
+						"type": "number"
+					}
+				},
+				"required": [
+					"logs",
+					"totalLinesWritten",
+					"shownCount"
+				],
+				"additionalProperties": false
+			}
+		},
+		{
+			"name": "rename-collection",
+			"description": "Renames a collection in a MongoDB database",
+			"inputSchema": {
+				"type": "object",
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"properties": {
+					"connectionId": {
+						"type": "string",
+						"description": "The connection to run the operation against. Use the id returned by one of the connect tools, or \"preconfigured\" to use the connection string the server was configured with."
+					},
+					"database": {
+						"type": "string",
+						"description": "Database name"
+					},
+					"collection": {
+						"type": "string",
+						"description": "Collection name"
+					},
+					"newName": {
+						"type": "string",
+						"description": "The new name for the collection"
+					},
+					"dropTarget": {
+						"default": false,
+						"description": "If true, drops the target collection if it exists",
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"connectionId",
+					"database",
+					"collection",
+					"newName"
+				],
+				"additionalProperties": false
+			},
+			"annotations": {
+				"title": "rename-collection",
+				"openWorldHint": true,
+				"readOnlyHint": false,
+				"destructiveHint": true
+			},
+			"_meta": {
+				"com.mongodb/transport": "stdio",
+				"com.mongodb/maxRequestPayloadBytes": 52428800
+			},
+			"outputSchema": {
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"type": "object",
+				"properties": {
+					"database": {
+						"type": "string"
+					},
+					"oldCollection": {
+						"type": "string"
+					},
+					"newCollection": {
+						"type": "string"
+					},
+					"renamed": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"database",
+					"oldCollection",
+					"newCollection",
+					"renamed"
+				],
+				"additionalProperties": false
+			}
+		},
+		{
+			"name": "update-many",
+			"description": "Updates all documents that match the specified filter for a collection. If the list of documents is above com.mongodb/maxRequestPayloadBytes, consider updating them in batches.",
+			"inputSchema": {
+				"type": "object",
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"properties": {
+					"connectionId": {
+						"type": "string",
+						"description": "The connection to run the operation against. Use the id returned by one of the connect tools, or \"preconfigured\" to use the connection string the server was configured with."
+					},
+					"database": {
+						"type": "string",
+						"description": "Database name"
+					},
+					"collection": {
+						"type": "string",
+						"description": "Collection name"
+					},
+					"filter": {
+						"description": "The selection criteria for the update, matching the syntax of the filter argument of db.collection.updateOne()",
+						"type": "object",
+						"properties": {},
+						"additionalProperties": true
+					},
+					"update": {
+						"description": "An update document describing the modifications to apply using update operator expressions",
+						"type": "object",
+						"properties": {},
+						"additionalProperties": true
+					},
+					"upsert": {
+						"description": "Controls whether to insert a new document if no documents match the filter",
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"connectionId",
+					"database",
+					"collection",
+					"update"
+				],
+				"additionalProperties": false
+			},
+			"annotations": {
+				"title": "update-many",
+				"openWorldHint": true,
+				"readOnlyHint": false,
+				"destructiveHint": true
+			},
+			"_meta": {
+				"com.mongodb/transport": "stdio",
+				"com.mongodb/maxRequestPayloadBytes": 52428800
+			},
+			"outputSchema": {
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"type": "object",
+				"properties": {
+					"database": {
+						"type": "string"
+					},
+					"collection": {
+						"type": "string"
+					},
+					"matchedCount": {
+						"type": "number"
+					},
+					"modifiedCount": {
+						"type": "number"
+					},
+					"upsertedCount": {
+						"type": "number"
+					},
+					"upsertedId": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"database",
+					"collection",
+					"matchedCount",
+					"modifiedCount",
+					"upsertedCount"
+				],
+				"additionalProperties": false
+			}
+		},
+		{
+			"name": "search-knowledge",
+			"description": "Search for information in the MongoDB Assistant knowledge base. This includes official documentation, curated expert guidance, and other resources provided by MongoDB. Supports filtering by data source and version.",
+			"inputSchema": {
+				"type": "object",
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"properties": {
+					"query": {
+						"type": "string",
+						"description": "A natural language query to search for in the MongoDB Assistant knowledge base. This should be a single question or a topic that is relevant to the user's MongoDB use case."
+					},
+					"limit": {
+						"default": 5,
+						"description": "The maximum number of results to return",
+						"type": "number",
+						"minimum": 1,
+						"maximum": 100
+					},
+					"dataSources": {
+						"description": "A list of one or more data sources to limit the search to. You can specify a specific version of a data source by providing the version label. If not provided, the latest version of all data sources will be searched. Available data sources and their versions can be listed by calling the list-knowledge-sources tool.",
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"name": {
+									"type": "string",
+									"description": "The name of the data source"
+								},
+								"versionLabel": {
+									"description": "The version label of the data source",
+									"type": "string"
+								}
+							},
+							"required": [
+								"name"
+							]
+						}
+					}
+				},
+				"required": [
+					"query"
+				],
+				"additionalProperties": false
+			},
+			"annotations": {
+				"title": "search-knowledge",
+				"openWorldHint": true,
+				"readOnlyHint": true,
+				"destructiveHint": false
+			},
+			"_meta": {
+				"com.mongodb/transport": "stdio",
+				"com.mongodb/maxRequestPayloadBytes": 52428800
+			}
+		},
+		{
+			"name": "list-knowledge-sources",
+			"description": "List available data sources in the MongoDB Assistant knowledge base. Use this to explore available data sources or to find search filter parameters to use in search-knowledge.",
+			"inputSchema": {
+				"type": "object",
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"properties": {},
+				"additionalProperties": false
+			},
+			"annotations": {
+				"title": "list-knowledge-sources",
+				"openWorldHint": true,
+				"readOnlyHint": true,
+				"destructiveHint": false
+			},
+			"_meta": {
+				"com.mongodb/transport": "stdio",
+				"com.mongodb/maxRequestPayloadBytes": 52428800
+			}
+		}
+	]
+}

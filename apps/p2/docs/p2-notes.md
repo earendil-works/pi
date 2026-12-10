@@ -33,7 +33,7 @@ P2_FAKE=1 npm start          # http://127.0.0.1:8788, data in ~/.pi/p2
 | `P2_IDLE_MS` | `300000` | idle time before a session worker stops |
 | `P2_PROVIDER`, `P2_MODEL` | unset | default model for new sessions after settings.json's `defaultModel` (both or neither; Pi Mobile's `PI_MOBILE_PROVIDER`/`PI_MOBILE_MODEL` work too) |
 | `P2_RADIUS` | unset | `0`: disable the outbound Radius brain connection even when signed in |
-| `PI_RADIUS_GATEWAY` | production Radius | gateway selected by `npm run radius:login` |
+| `PI_RADIUS_GATEWAY` | production Radius | gateway selected by `npm run radius:login`; `https:` only, plain HTTP for loopback (`secureRadiusGateway`: the owner's tokens go there) |
 | `P2_TERMINAL_DAEMON` | unset | optional local pi-env daemon binary; otherwise use packages/env release/development builds |
 
 - **Web UI** (Chord's web surface, slice 11; `src/hosts/server.ts`, `src/hosts/web.ts`): `webSurface` with
@@ -61,8 +61,8 @@ P2_FAKE=1 npm start          # http://127.0.0.1:8788, data in ~/.pi/p2
   another plugin's files (each plugin's script holds its own copy of a file it imports from another plugin):
   `plugin-practices.md`. The TUI launcher still polls `/__p2_tui` (p2's own TUI bundle). There is no Vite,
   source-module server or `index.html`.
-- **Radius Cloud Brain** (`scripts/cloud-bundle.ts`, `.github/workflows/p2-cloud-bundle.yml` after CI passes on main;
-  the R2 bucket `pi-ui` under the commit's full SHA, served by Radius under `/pi/ui/`): a static page built with
+- **Radius Cloud Brain** (`scripts/cloud-bundle.ts`, run by hand; uploaded to the R2 bucket `pi-ui` under the
+  commit's full SHA, served by Radius under `/pi/ui/`): a static page built with
   Chord's builders as a p2 page is (`buildBase`, the plugins' web scripts registered with `registeredSource`,
   `pageBootstrap`), written as one script (the bootstrap, the plugins, the base bundle) and one stylesheet, assets
   under `/pi/ui/<sha>/assets/`. `main.tsx` sees Radius's `data-pi-bootstrap` on `#root`: it connects to its Chord URL
@@ -141,6 +141,10 @@ Use a temporary `P2_DATA_DIR` and a different `PORT` for experiments.
   ones with no viewer, without resubmitting inputs; Durable resumes committed work and browsers reconnect.
   Detached terminals remain running. A crash or startup error is not retried automatically: fix the source,
   inspect Logs, then request another restart. The CLI waits for replacement readiness and reports startup failure.
+  No command has a deadline (a slow start on a loaded machine or a phone is no failure): a reload waits for its
+  result, a restart for the new server's readiness, each until the server answers or exits; Ctrl-C ends the CLI's
+  wait. One reload runs at a time and none during a restart; a restart is always taken: it ends a waiting command
+  (its server exits) and an older restart (which starts nothing), so it stays the way out of a server that hangs.
 - **Supervisor controls:** `kill -USR2 "$P2_DEV_SUPERVISOR_PID"` is still an explicit graceful restart, with an
   owner notice. Stop the supervisor with SIGTERM/SIGINT. The running set is in memory and is lost if the supervisor
   dies. Supervisor/package/dependency/environment changes require relaunching `npm run dev`; a supervisor already
@@ -447,7 +451,7 @@ p2 runs on Chord v2 (`packages/chord`, `docs/design.md` there); the port's notes
   is there only while its binding granted it, else `undefined` (also while it loads again or failed: the last
   binding's grant holds). So test `granted`, never the member's presence: `liveWith`/`keptWith` do (they return
   `undefined` before the first binding); a worker that knows its grant uses `expectGranted`.
-- **Objects and state:** factories declare state with `defineState` (`defineTypedState` where pi-schema's optional
+- **Objects and state:** factories declare state with `defineDocument` (`defineTypedDocument` where pi-schema's optional
   fields are not JSON to TypeScript) and change it with `change(fn, ctx)`; derived members are `self.derive`; a
   `self.writable` is exposed through a derive. Natives (a Durable Harness, a database, a socket) are `self.open`
   values; another object reaches one through a single-native registry (`serveNative`, `nativeOf`): `WorkerProcess`
@@ -574,10 +578,39 @@ npm start
   removes any archived-session forwards left by an interrupted archive. A remote-environment session cannot open
   (mobile's message names the env); list and close work. The transcript shows mobile's `ports` card (summary,
   **Open … →** / **Public link →** from `details.forward`).
+- **Radius machines' forwards** (`plugins/ports/machine-forwards.ts`): a session working on a Radius machine
+  (`envs.json` type `radius`, [guide](remote-envs.md#radius-machines)) opens and closes forwards on that machine: its
+  agent keeps them and Radius relays their origins to it, so `ports` there talks to the agent (`forwards`,
+  `forwardSet`, `forwardRemove`) over the server's connection to it (`EnvManager.agentRequest`), with the same
+  one-forward-per-port rule (the owner's `machineAdd` too); its forwards carry the tag `{ p2: <radius.json serverId>,
+  session }`. A list and the write after it run in `EnvManager.withAgent`, one at a time per machine. `Ports` v4 adds
+  the owner's `machine`, `machineAdd`, `machineRemove`, `machineSetPublic` (the Ports sheet's section per machine; the
+  changes answer with the list, so the sheet's guesses settle on it). An archive records the session in
+  `p2.ports-machine-cleanups`; a routine removes its tagged forwards from every Radius machine and keeps the sessions
+  a machine could not take, throwing (`routine_failed`) so the failure is reported; it runs again at the next archive
+  and at server start. SSH environments and sandboxes still refuse `open`.
 - `test/p2/ports.test.ts` covers persistence, validation, ownership, fake-provider tool calls, reload, guest denial
   and archive cleanup. `test/p2/radius.test.ts` uses only a disposable localhost fake gateway/relay: remote-owner
   admission and provider access, HTTP credit in both directions, congestion, forwards, redirects, WebSockets,
   unavailable ports and anonymous public/private gates. All listeners use port 0 and private temporary data.
+
+### Machines through Radius
+
+A Radius machine (`envs.json` `{ "type": "radius", "server" }`, [guide](remote-envs.md#radius-machines)) is reached
+through the same client channel the TUI launcher uses: `radiusClientChannel` in `src/runtime/radius-client.ts` opens
+`/v1/servers/<server>/connect` with `pi-server.client.v2`, here with the owner credential of the data directory's
+`radius.json` (`ownerRadiusAccess`, one per data directory and process: read at every connect, refreshed in memory,
+never written: Radius does not rotate refresh tokens, and the brain saves its own). The brain, the TUI launcher and the
+owner access share one refresh implementation (`radiusCredentials`). The channel's first message is the head `{ type: "pi-env", token }`;
+then it carries pi-env's byte stream (`Connection`'s `transport` option in packages/env). The agent, not this server,
+answers it, so the brain plays no part: it works with `P2_RADIUS=0`. Every machine of the owner at Radius is an
+environment: the server lists them with the same credential (`plugins/envs/radius-machines.ts`; at start, every five
+minutes and on `refreshMachines`) and keeps envs.json's Radius entries equal to the listing (`syncMachineEnvs` in
+`config.ts`; an entry sessions use outlives its machine's removal). Deleting one removes the machine at Radius first.
+`Envs` v5 adds the `machines` state (the last listing), `refreshMachines`, `enroll` and `install` (the agent installed
+over an SSH environment, re-enrolling one installed before; its `notes`, `service` and `linger` decide when the sheet
+offers the switch); pages built with v4 still bind, see no Radius machines, and may not save over or delete one (their
+calls carry `withoutRadius`).
 
 ### TUI through Radius
 
@@ -795,7 +828,7 @@ locked; anyone else `forbidden`. The Traces view kind (a pane: search by the fir
 a window; traces newest first, more by cursor; one trace as a span tree on its timeline with attributes, events and
 links that open their trace; list or trace on narrow panes, side by side from 620px), also a Settings section (a trace
 a layer of the sheet) and the command "Show traces" (owners). The agent's code-mode tools, namespace `telemetry`
-(`telemetry_find_traces`, `telemetry_get_trace`: `renderTrace` text and the spans, `telemetry_find_metrics`;
+(`telemetry__find_traces`, `telemetry__get_trace`: `renderTrace` text and the spans, `telemetry__find_metrics`;
 `locked: "never"`; deferred: the code-mode section names the namespace only, `describeNamespace("telemetry")` gives
 the declarations, so they take no place from the tools the agent uses all the time). Test: `telemetry-traces.test.ts`. Cost: Chord's (§30): a span per
 call, hold, method, relay and activation; nothing is measured or walked for it. The TUI records nothing. Test:
@@ -1759,14 +1792,14 @@ call, hold, method, relay and activation; nothing is measured or walked for it. 
   laid out per device (tabs, splits, drag and drop; one pane at a time on phones), with an annotation layer (comments,
   removals, drawings on any pane, the transcript included). Selections and annotations go with the person's next
   message (send router `views`, entry kind `p2.view-input`; other plugins add blocks through `MessageContexts`); the
-  agent's code-mode tools `view_list`, `view_open`, `view_close`, `view_arrange`, `view_resolve` (namespace `view`)
+  agent's code-mode tools `view__list`, `view__open`, `view__close`, `view__arrange`, `view__resolve` (namespace `view`)
   open and arrange them. Core: `AppLayout` wraps `main` in the `workbench` slot, the chat's top bar has
   `view-actions`; `ViewKinds` (`{ Pane }`) and `ArtifactKinds` are the web registries. Custom views, view state, the
   library, rooms and view principals were removed on 2026-11-12 (docs/glyph-editor-port.md).
 - **Artifacts** (`plugins/artifacts`, `docs/artifacts.md`): html pages and Markdown documents the agent writes with
   code-mode tools (namespace `artifact`), kept on the server per session (documents and a version table keyed by the
   session's host address, so export, import and delete carry them; clone and fork copy them through `SessionCopied`).
-  `artifact_show` renders the artifact's pane in place in the transcript (mounted only while on screen); views of kind
+  `artifact__show` renders the artifact's pane in place in the transcript (mounted only while on screen); views of kind
   `html` and `md` show one beside the chat; the top bar's counter toggles the side panel listing every `ArtifactKinds`
   item (`SidePanel`, `Route.panel` "artifacts": docked on the right from 700px like a run's activity, which it replaces
   and which replaces it; a sheet on phones), where a row opens the item as a view, or for a read-only guest shows it in
@@ -2121,7 +2154,7 @@ call, hold, method, relay and activation; nothing is measured or walked for it. 
   icon, tool and argument, state), opening its detail alone; no wheels (a waiting wheel still stands for a run before
   its first call). `chatItems`' `detail` merges what goes on the wheels into the runs of calls (`wheels` in `model.ts`,
   `WheelEntry`); the summary of a wheel with thinking leads with "Thought". A result its tool shows in place (an
-  artifact `artifact_show` showed, `hasResult` "inline") stays in place at 2, 3 and 4 (between wheels, or after its call's row at 4;
+  artifact `artifact__show` showed, `hasResult` "inline") stays in place at 2, 3 and 4 (between wheels, or after its call's row at 4;
   the wheel after it is the row that waited there); at 1 it joins the results after the answer, drawn in full, so the
   turn keeps its one wheel. `activity-model.test.ts` covers the levels, `ui-detail.test.ts` the transcript and the
   sheet as the setting changes live, and the answer arriving once.
@@ -2133,7 +2166,7 @@ call, hold, method, relay and activation; nothing is measured or walked for it. 
   summary as a function of the count (tools sharing the function count together: write and edit), its `Detail`, the
   calls it made (`nestedCalls`) and how it words repeats of them (`repeated`), a nested call's `CallInput` and
   `CallDetail`, and a `Result` with `hasResult` saying where: after the answer, or inline, right after its call (an
-  artifact `artifact_show` showed; the run of calls splits around it; at detail 1 after the answer). A script's
+  artifact `artifact__show` showed; the run of calls splits around it; at detail 1 after the answer). A script's
   nested calls place their results as top-level calls do (`withResults` in `model.ts`, from the nested call's name,
   arguments and status: it has no result of its own). Writing one:
   `docs/tool-ui.md`. A detail shows everything at once (no

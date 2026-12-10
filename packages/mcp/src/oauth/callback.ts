@@ -110,8 +110,10 @@ export class OAuthCallbackServer {
 		const closed = new Promise<void>((resolve, reject) => {
 			this.server.close((error) => (error ? reject(error) : resolve()));
 		});
-		// `close()` waits for every connection, and a browser may keep an unused one open (a preconnect or a
-		// spare keep-alive socket) for minutes. Responses have been sent by now, so drop them.
+		// close() only stops accepting new connections and calls back once every connection has ended. A
+		// browser may keep a connection open that has not sent a request (a preconnect or a spare keep-alive
+		// socket), and Node does not count it as idle. Waiting for it can take minutes. The callback page has
+		// been sent by now, so drop them all.
 		this.server.closeAllConnections();
 		await closed;
 	}
@@ -126,6 +128,11 @@ export class OAuthCallbackServer {
 	}
 
 	private handle(rawUrl: string, response: ServerResponse): void {
+		// Any local process can send a request target `URL` refuses; it must not throw out of the server's handler.
+		if (!URL.canParse(rawUrl, this.redirectUrl)) {
+			this.reply(response, 400, { ok: false, message: "Bad request" });
+			return;
+		}
 		const url = new URL(rawUrl, this.redirectUrl);
 		if (!this.paths.includes(url.pathname)) {
 			this.reply(response, 404, { ok: false, message: "Not found" });

@@ -1,0 +1,165 @@
+// German catalog for pi.transcript.
+
+import { formatNumber, formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
+import type { messages } from "../../transcript/messages.ts";
+
+const CLOCK: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
+const WEEKDAY: Intl.DateTimeFormatOptions = { weekday: "long" };
+const DAY: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" };
+const DAY_IN_YEAR: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" };
+const TOKENS: Intl.NumberFormatOptions = {
+	notation: "compact",
+	maximumFractionDigits: 1,
+	maximumSignificantDigits: 3,
+	roundingPriority: "lessPrecision",
+};
+const DOLLARS: Intl.NumberFormatOptions = { style: "currency", currency: "USD", maximumFractionDigits: 0 };
+const KILODOLLARS: Intl.NumberFormatOptions = {
+	style: "currency",
+	currency: "USD",
+	notation: "compact",
+	maximumFractionDigits: 1,
+};
+const CENTS: Intl.NumberFormatOptions = { style: "currency", currency: "USD" };
+const FRACTION: Intl.NumberFormatOptions = { style: "currency", currency: "USD", maximumSignificantDigits: 2 };
+const PERCENT: Intl.NumberFormatOptions = { style: "percent" };
+
+/** An amount as exact as it is worth reading: "$12.40", "$0.031", "$0.00". */
+function exactDollars(amount: number): string {
+	return formatNumber(amount, amount === 0 || amount >= 1 ? CENTS : FRACTION);
+}
+
+export const catalog = {
+	namespace: "pi.transcript",
+	locale: "de",
+	messages: {
+		plugin: "Gesprächsverlauf",
+		sessionView: "Unterhaltung",
+		denied: "Du kannst diese Unterhaltung nicht lesen.",
+		missing: "Diese Unterhaltung ist hier nicht vorhanden.",
+		loading: "Wird geladen…",
+		loadingConversation: "Unterhaltung wird geladen",
+		earlier: "Frühere Nachrichten",
+		loadingEarlier: "Frühere Nachrichten werden geladen…",
+		start: "Beginn der Unterhaltung",
+		gap: "Mehr laden",
+		toEnd: "Zum Ende scrollen",
+		copyAnswer: "Antwort kopieren",
+		copied: "Kopiert",
+		thought: "Nachgedacht",
+		compacted: "Kontext zusammengefasst",
+		handoff: "Kontext übergeben",
+		reset: "Neuer Kontext",
+		compacting: "Kontext wird zusammengefasst…",
+		stopped: "Angehalten",
+		answerFailed: "Die Antwort ist fehlgeschlagen",
+		runFailed: "Der Durchlauf endete ohne Antwort",
+		pickModel: "Modell auswählen",
+		used: (count: number) => (count === 1 ? "Ein Werkzeug verwendet" : `${count} Werkzeuge verwendet`),
+		failures: (count: number) => `${count} fehlgeschlagen`,
+		working: "Arbeitet…",
+		thinking: "Denkt nach…",
+		steps: (count: number) => (count === 1 ? "1 Schritt" : `${count} Schritte`),
+		elapsed: (seconds: number) =>
+			seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${String(seconds % 60).padStart(2, "0")} s`,
+		joined: (parts: readonly string[]) => parts.join(", "),
+		running: (tool: string) => `${tool} wird ausgeführt`,
+		statusRunning: "Läuft",
+		statusParked: "Wartet",
+		statusError: "Fehlgeschlagen",
+		statusInterrupted: "Unterbrochen",
+		statusCancelled: "Abgebrochen",
+		arguments: "Argumente",
+		ranScript: "Ein Skript ausgeführt",
+		runningScript: "Ein Skript wird ausgeführt",
+		ranScripts: (count: number) => (count === 1 ? "Ein Skript ausgeführt" : `${count} Skripte ausgeführt`),
+		scriptCalls: (count: number, failed: number) =>
+			`${count === 1 ? "1 Aufruf" : `${count} Aufrufe`}${failed === 0 ? "" : `, ${failed} fehlgeschlagen`}`,
+		script: "Skript",
+		output: "Ausgabe",
+		message: "Nachricht",
+		placeholder: "Nachricht an den Agenten…",
+		placeholderTo: (name: string) => `Nachricht an ${name}…`,
+		restoresSubagent: "Senden stellt diesen Subagenten wieder her",
+		send: "Senden",
+		stop: "Stoppen",
+		close: "Schließen",
+		draftNotSaved:
+			"Dieser Entwurf kann auf diesem Gerät nicht gespeichert werden: Der Browserspeicher ist voll oder deaktiviert.",
+		suggestions: "Vorschläge",
+		nothingFound: "Nichts gefunden",
+		searching: "Suche läuft…",
+		more: "Mehr",
+		mentioned: (label: string, what: string) => `${label} · ${what}`,
+		mentionOpens: (label: string, what: string) => `@${label}, ${what}`,
+		mentionOpensWarned: (label: string, what: string, warning: string) => `@${label}, ${what}: ${warning}`,
+		unavailable: "Pi kann dies nicht lesen",
+		notRead: "Pi konnte dies nicht lesen",
+		pasted: "Eingefügt",
+		pastedText: "eingefügter Text",
+		lines: (count: number) => (count === 1 ? "1 Zeile" : `${count} Zeilen`),
+		quoted: "Zitierte Antwort:",
+		quotedShort: "Zitat:",
+		quotedResponse: "zitierte Antwort",
+		chipSelected: (name: string, description: string, key: string) =>
+			`${name}, ${description}, ausgewählt. Drücke ${key}, um es zu entfernen`,
+		chipRemoved: (name: string) => `${name} entfernt`,
+		quote: "Zitieren",
+		modelRefused: (name: string, reason: string) => `${name} wurde nicht ausgewählt: ${reason}`,
+		levelRefused: (level: string, reason: string) => `Denkstufe ${level} wurde nicht eingestellt: ${reason}`,
+		sentToday: (at: number) => formatTime(at, CLOCK),
+		sentYesterday: (at: number) => `Gestern ${formatTime(at, CLOCK)}`,
+		sentThisWeek: (at: number) => `${formatTime(at, WEEKDAY)} ${formatTime(at, CLOCK)}`,
+		sentThisYear: (at: number) => `${formatTime(at, DAY)}, ${formatTime(at, CLOCK)}`,
+		sentBefore: (at: number) => `${formatTime(at, DAY_IN_YEAR)}, ${formatTime(at, CLOCK)}`,
+		you: "Du",
+		messageRole: "Nachricht",
+		someone: "Jemand",
+		anAgent: "Agent",
+		subagentFailed: (name: string) => `${name} · fehlgeschlagen`,
+		subagentStopped: (name: string) => `${name} · gestoppt`,
+		showMore: "Mehr anzeigen",
+		showLess: "Weniger anzeigen",
+		imageOf: (index: number, count: number) => `Bild ${index} von ${count}`,
+		morePictures: (count: number) => `+${formatNumber(count)}`,
+		queuedSteer: "Wartend (Steuerung)",
+		queuedFollowUp: "Wartend (Folgenachricht)",
+		contextSize: (size: number | null) => `/${size === null ? "–" : formatNumber(size, TOKENS)}`,
+		contextFigureName: (used: number, size: number | null) =>
+			size === null
+				? `Kontext: ${formatNumber(used)} Tokens`
+				: `Kontext: ${formatNumber(used)} von ${formatNumber(size)} Tokens belegt`,
+		contextName: "Kontext",
+		contextShare: (share: number) => `${formatNumber(share, PERCENT)} belegt`,
+		contextUsed: "Belegt",
+		contextFree: "Frei",
+		contextOf: (size: number) => `von ${formatNumber(size, TOKENS)}`,
+		tokenCount: (count: number) => formatNumber(count, TOKENS),
+		cacheFigure: (rate: number | null) => `CH ${rate === null ? "–" : formatNumber(rate, PERCENT)}`,
+		cacheFigureName: (rate: number | null) =>
+			rate === null
+				? "Cache-Trefferquote: noch keine Anfrage"
+				: `Cache-Trefferquote: ${formatNumber(rate, PERCENT)}`,
+		cacheName: "Cache-Trefferquote",
+		cacheTitle: "Cache-Trefferquote, letzte Anfrage",
+		cacheRead: "Aus dem Cache",
+		cacheWritten: "In den Cache geschrieben",
+		cacheMissed: "Nicht im Cache",
+		cacheConversation: "Diese Unterhaltung",
+		share: (share: number) => formatNumber(share, PERCENT),
+		costFigure: (amount: number) =>
+			amount > 0 && amount < 1
+				? `<${formatNumber(1, DOLLARS)}`
+				: formatNumber(amount, amount < 1000 ? DOLLARS : KILODOLLARS),
+		costFigureName: (amount: number) => `Kosten dieser Unterhaltung: ${exactDollars(amount)}`,
+		costName: "Kosten",
+		costTitle: "Kosten, diese Unterhaltung",
+		costInput: "Eingabe",
+		costOutput: "Ausgabe",
+		costCacheRead: "Cache-Lesen",
+		costCacheWrite: "Cache-Schreiben",
+		costLast: "Letzte Antwort",
+		money: (amount: number) => exactDollars(amount),
+		noFigure: "–",
+	} satisfies Partial<MessagesOf<typeof messages>>,
+} satisfies Translation;

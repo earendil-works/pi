@@ -15,7 +15,7 @@ import {
 	str,
 } from "../../src/contracts/index.ts";
 import { broken, ChordError } from "../../src/data/index.ts";
-import { defineState, type SingletonHandle } from "../../src/documents/index.ts";
+import { defineDocument, type SingletonHandle } from "../../src/documents/index.ts";
 import { Attempt } from "../../src/host/attempt.ts";
 import {
 	type Admit,
@@ -76,8 +76,9 @@ import {
 	transported,
 	valuesOf,
 } from "../support.ts";
+import { waitFor } from "../wait-for.ts";
 
-const List = defineState("list", { schema: obj({ items: arr(str()) }), version: 1, initial: () => ({ items: [] }) });
+const List = defineDocument("list", { schema: obj({ items: arr(str()) }), version: 1, initial: () => ({ items: [] }) });
 const COUNTER = { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) } as const;
 const Store = local("app.store", {
 	version: 1,
@@ -88,7 +89,7 @@ const Page = local("app.page", { version: 1, params: { id: int() }, members: { l
 
 /** The store: a list document, its count, and methods to add and clear. */
 function serveStore(self: Self) {
-	const list = self.state(List);
+	const list = self.document(List);
 	return {
 		count: self.derive([list], ([l]) => l.items.length),
 		add: async ({ text }: { text: string }, ctx: Context) => {
@@ -519,7 +520,7 @@ describe("GC", () => {
 		const { host } = await loaded((h) => {
 			h.serve(Store, (_, self) => serveStore(self));
 			h.serve(Page, (_, self) => {
-				const list = self.state(List);
+				const list = self.document(List);
 				const label = self.derive([list, self.get(Store, {}).count], ([l, c]) => `${l.items.length}/${c}`);
 				refs.push(new WeakRef(self), new WeakRef(list), new WeakRef(label));
 				return { label, slow: async () => null };
@@ -586,7 +587,7 @@ describe("GC of failed objects", () => {
 		const { host, errors } = await loaded((h) => {
 			h.serve(Store, (_, self) => serveStore(self));
 			h.serve(Page, (_, self) => {
-				const list = self.state(List);
+				const list = self.document(List);
 				const label = self.derive([list, self.get(Store, {}).count], ([l, c]) => `${l.items.length}/${c}`);
 				const native = self.open(
 					async () => ({ buffer: new Uint8Array(16) }),
@@ -641,7 +642,11 @@ describe("GC of a retired contract", () => {
 		expect(ref.granted.has("show")).toBe(true);
 		await h.reload(picture(declarePicture(), false), context);
 		await delivered();
-		expect([ref.state.value, ref.granted.size]).toMatchObject([{ kind: "failed", cause: { kind: "denied" } }, 0]);
+		// Denied, the reference keeps its last grant (ERNDL-1536): a set of names, which keeps no contract.
+		expect([ref.state.value, [...ref.granted]]).toMatchObject([
+			{ kind: "failed", cause: { kind: "denied" } },
+			["show"],
+		]);
 		await expectCollected(retired.Type);
 		ref.release();
 		await h.close(context);
@@ -756,13 +761,13 @@ describe("ref.retry()", () => {
 describe("linger", () => {
 	fakeTimers();
 	const Tally = local("app.tally", { version: 1, params: { id: int() }, members: { n: int(), bump: method() } });
-	const N = defineState("n", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
+	const N = defineDocument("n", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
 
 	/** Serves `Tally` with `linger`: a document, a derive that fails at 2, a native whose closes `closes` records. */
 	async function tallies(linger: number, open: () => Promise<void> = async () => {}) {
 		const closes: string[] = [];
 		const factory = vi.fn(({ id }: { id: number }, self: Self) => {
-			const doc = self.state(N);
+			const doc = self.document(N);
 			self.open(open, (_, reason) => void closes.push(`${id} ${reason.kind}`));
 			return {
 				n: self.derive([doc], ([{ n }]) => {
@@ -1121,7 +1126,7 @@ describe("a live object failing (slice 6a §1.4)", () => {
 		const { reference, fail, errors } = await restartable(
 			attempted,
 			(_, self) => {
-				list = self.state(List);
+				list = self.document(List);
 				const core = self.get(Core, {});
 				self.open(
 					async () => null,
@@ -1182,7 +1187,7 @@ describe("a live object failing (slice 6a §1.4)", () => {
 	});
 
 	it("lets a commit admitted before the failure adopt and publish once, derives and dependents included", async () => {
-		const Counter = defineState("counter", { ...COUNTER, persist: true, checkpointWhen: () => false });
+		const Counter = defineDocument("counter", { ...COUNTER, persist: true, checkpointWhen: () => false });
 		const Doubled = local("app.doubled", { version: 1, params: {}, members: { double: int() } });
 		const Viewer = local("app.double-viewer", { version: 1, params: {}, members: { tens: int() } });
 		const store = await memoryStore();
@@ -1192,7 +1197,7 @@ describe("a live object failing (slice 6a §1.4)", () => {
 			(h) => {
 				h.serve(Doubled, (_, s) => {
 					self = s;
-					counter = s.state(Counter);
+					counter = s.document(Counter);
 					return { double: s.derive([counter], ([c]) => c.n * 2) };
 				});
 				h.serve(Viewer, (_, s) => ({ tens: s.derive([s.get(Doubled, {}).double], ([n]) => n * 10) }));
@@ -1223,8 +1228,8 @@ describe("a live object failing (slice 6a §1.4)", () => {
 	});
 
 	it("starts a retry's factory only once a commit admitted before the failure adopted", async () => {
-		const V1 = defineState("counter", { ...COUNTER, persist: true, checkpointWhen: () => false });
-		const V2 = defineState("counter", {
+		const V1 = defineDocument("counter", { ...COUNTER, persist: true, checkpointWhen: () => false });
+		const V2 = defineDocument("counter", {
 			schema: obj({ m: int() }),
 			version: 2,
 			initial: () => ({ m: 0 }),
@@ -1236,7 +1241,7 @@ describe("a live object failing (slice 6a §1.4)", () => {
 		const counters: SingletonHandle<{ n: number } | { m: number }>[] = [];
 		const { host, reference, attempts } = await storeRestartable(
 			attempted,
-			(attempt, self) => void counters.push(self.state(attempt === 1 ? V1 : V2)),
+			(attempt, self) => void counters.push(self.document(attempt === 1 ? V1 : V2)),
 			{ store, closeTimeout: 5 },
 		);
 		const v1 = counters[0] as SingletonHandle<{ n: number }>;
@@ -1265,7 +1270,7 @@ describe("a live object failing (slice 6a §1.4)", () => {
 	it("is recovered by ref.retry(): a new attempt, the documents as they were", async () => {
 		const lists: SingletonHandle<{ items: string[] }>[] = [];
 		const { restart } = await restartable(attempted, (_, self) => {
-			lists.push(self.state(List));
+			lists.push(self.document(List));
 		});
 		await lists[0]!.change((draft) => void draft.items.push("a"), context);
 		await restart();
@@ -1288,7 +1293,7 @@ const Pure = local("app.pure", {
 /** Serves `Pure` labelled `label`; `bump` adds `by`, first awaiting `gates.shift()` when one is queued. */
 function servePure(h: FacetHost, label: string, by: number, gates: Promise<void>[] = []): void {
 	h.serve(Pure, (_, self) => {
-		const doc = self.state(defineState("pure", COUNTER));
+		const doc = self.document(defineDocument("pure", COUNTER));
 		return {
 			n: self.derive([doc], ([d]) => d.n),
 			label: constant(label),
@@ -1323,7 +1328,7 @@ describe('reload: fates (decision "Reload restarts every affected object")', () 
 		const closes: string[] = [];
 		const serve = (h: FacetHost, label: string, gates: Promise<void>[] = []) =>
 			h.serve(Pure, (_, self) => {
-				const doc = self.state(defineState("pure", COUNTER));
+				const doc = self.document(defineDocument("pure", COUNTER));
 				self.open(
 					async () => label,
 					(value, reason) => void closes.push(`${value} ${reason.kind}`),
@@ -1510,7 +1515,7 @@ describe("reload: a restart's readiness while the old attempt drains", () => {
 		);
 		const pure = await host.get(Pure, {}, context);
 		const down = host.hold(Flaky, { id: 1 }, context);
-		await vi.waitFor(() => expect(down.state.value.kind).toBe("failed"));
+		await waitFor(() => expect(down.state.value.kind).toBe("failed"));
 		const running = pure.bump(context);
 		await flushed();
 		const needsFlaky = (h: FacetHost) =>
@@ -1529,7 +1534,7 @@ describe("reload: a restart's readiness while the old attempt drains", () => {
 		expect(pure.state.value).toMatchObject({ kind: "failed", cause: { kind: "waiting" } });
 		failing = false;
 		down.retry();
-		await vi.waitFor(() => expect(down.state.value.kind).toBe("live"));
+		await waitFor(() => expect(down.state.value.kind).toBe("live"));
 		// Recovered during the drain: the old attempt is shown again, and a new call waits for the new code.
 		expect(pure.state.value).toEqual({ kind: "live" });
 		const next = pure.bump(context);
@@ -1558,8 +1563,8 @@ describe("reload: a restart's old attempt (rules 1-4)", () => {
 	});
 
 	it("old work writes a document whose version the reload raises; the new code migrates what it wrote", async () => {
-		const V1 = defineState("doc", COUNTER);
-		const V2 = defineState("doc", {
+		const V1 = defineDocument("doc", COUNTER);
+		const V2 = defineDocument("doc", {
 			schema: obj({ n: int(), unit: str() }),
 			version: 2,
 			initial: () => ({ n: 0, unit: "" }),
@@ -1568,7 +1573,7 @@ describe("reload: a restart's old attempt (rules 1-4)", () => {
 		const gate = Promise.withResolvers<void>();
 		const serve = (h: FacetHost, definition: typeof V1 | typeof V2, gates: Promise<void>[]) =>
 			h.serve(Pure, (_, self) => {
-				const doc = self.state(definition as typeof V1);
+				const doc = self.document(definition as typeof V1);
 				return {
 					n: self.derive([doc], ([d]) => d.n),
 					label: self.derive([doc], ([d]) => JSON.stringify(d)),
@@ -1606,7 +1611,7 @@ describe("reload: a restart's old attempt (rules 1-4)", () => {
 		});
 		const dep = defineFacet((h) =>
 			h.serve(Dep, (_, self) => {
-				const doc = self.state(defineState("dep", COUNTER));
+				const doc = self.document(defineDocument("dep", COUNTER));
 				return {
 					n: self.derive([doc], ([d]) => d.n),
 					set: async ({ n }: { n: number }, ctx: Context) => {
@@ -1750,7 +1755,7 @@ describe("reload: a stuck routine call past the drain", () => {
 		const errors: HostError[] = [];
 		const serve = (h: FacetHost, label: string) =>
 			h.serve(Pure, (_, self) => {
-				const doc = self.state(defineState("pure", COUNTER));
+				const doc = self.document(defineDocument("pure", COUNTER));
 				self.onLive(async (ctx) => {
 					if (label !== "v1") return;
 					await stuck.promise;
@@ -2044,14 +2049,14 @@ describe('reload: old work finishes on old code (decision "Reload restarts every
 		const store = await memoryStore();
 		const opened: string[] = [];
 		const latch = Promise.withResolvers<void>();
-		const Notes1 = defineState("notes", {
+		const Notes1 = defineDocument("notes", {
 			schema: obj({ list: arr(str()) }),
 			version: 1,
 			initial: () => ({ list: [] }),
 			persist: true,
 			checkpointWhen: () => true,
 		});
-		const Notes2 = defineState("notes", {
+		const Notes2 = defineDocument("notes", {
 			schema: obj({ list: arr(str()), count: int() }),
 			version: 2,
 			initial: () => ({ list: [], count: 0 }),
@@ -2082,7 +2087,7 @@ describe('reload: old work finishes on old code (decision "Reload restarts every
 					async () => void opened.push("v1"),
 					() => {},
 				);
-				const notes = self.state(Notes1);
+				const notes = self.document(Notes1);
 				const job = self.job(Job1, { run: async ({ text }) => `v1 ran ${text}` });
 				const items = self.table(Items);
 				const rows = self.query(
@@ -2110,7 +2115,7 @@ describe('reload: old work finishes on old code (decision "Reload restarts every
 					async () => void opened.push("v2"),
 					() => {},
 				);
-				const notes = self.state(Notes2);
+				const notes = self.document(Notes2);
 				self.job(Job2, { run: async ({ text, priority }) => `v2 ran ${text} ${priority}` });
 				const items = self.table(Items);
 				return {
@@ -2371,7 +2376,7 @@ describe("a live failure: an older version's mapping follows the admitted commit
 	it("stops an older reference after its instance's admitted final commit published (Astra, G1)", async () => {
 		const V1 = local("app.admitted", { version: 1, params: {}, members: { n: int() } });
 		const V2 = evolve(V1, (e) => e.state("n", obj({ n: int() })));
-		const State = defineState("state", {
+		const State = defineDocument("state", {
 			version: 1,
 			schema: obj({ n: int() }),
 			initial: () => ({ n: 0 }),
@@ -2386,7 +2391,7 @@ describe("a live failure: an older version's mapping follows the admitted commit
 				V2,
 				(_, declared) => {
 					self = declared;
-					own = declared.state(State);
+					own = declared.document(State);
 					return { n: own };
 				},
 				{ accepts: { 1: { state: { n: (value) => value.n } } } },
@@ -2422,7 +2427,7 @@ describe("a live failure: an older version's mapping follows the admitted commit
 describe("a native restart: references take their last values after the admitted commits (final review)", () => {
 	it("keeps the value of a commit admitted before the restart's seal while the new instance opens (Sol, G1)", async () => {
 		const Type = local("app.restart-admitted", { version: 1, params: {}, members: { x: obj({ n: int() }) } });
-		const Doc = defineState("doc", {
+		const Doc = defineDocument("doc", {
 			version: 1,
 			schema: obj({ n: int() }),
 			initial: () => ({ n: 0 }),
@@ -2432,7 +2437,7 @@ describe("a native restart: references take their last values after the admitted
 		const facet = (open: () => Promise<number>) =>
 			defineFacet((h) =>
 				h.serve(Type, (_, self) => {
-					counter = self.state(Doc);
+					counter = self.document(Doc);
 					self.open(open, () => {});
 					return { x: counter };
 				}),
@@ -2545,7 +2550,7 @@ describe("versions and grants together (review round 2, granttest F3 and F5)", (
 			await (await server.get(Gate, {}, context)).set("deny", context);
 			const holder = where === "on its host" ? server : client;
 			const ref = holder.hold(V2, {}, context);
-			await vi.waitFor(() => expect(shown(ref)).toBe("failed denied forbidden"));
+			await waitFor(() => expect(shown(ref)).toBe("failed denied forbidden"));
 			await server.reload(plugins(1), context);
 			await flushed();
 			expect(shown(ref)).toBe("failed waiting contract_mismatch");
@@ -2560,14 +2565,14 @@ describe("versions and grants together (review round 2, granttest F3 and F5)", (
 				await server.reload(plugins(2, { e0: "map", slow }), context);
 				const holder = where === "on its host" ? server : client;
 				const ref = holder.hold(V1, {}, context);
-				await vi.waitFor(() => expect(shown(ref)).toBe("live"));
+				await waitFor(() => expect(shown(ref)).toBe("live"));
 				await (await server.get(Gate, {}, context)).set("deny", context);
-				await vi.waitFor(() => expect(shown(ref)).toBe("failed denied forbidden"));
+				await waitFor(() => expect(shown(ref)).toBe("failed denied forbidden"));
 				// The provider refuses v1 a member now: the denial is no answer for its holder, as for a fresh hold.
 				await server.reload(plugins(2, { e0: "refuse", slow }), context);
-				await vi.waitFor(() => expect(shown(ref)).toBe("failed waiting contract_mismatch"));
+				await waitFor(() => expect(shown(ref)).toBe("failed waiting contract_mismatch"));
 				const fresh = holder.hold(V1, {}, context);
-				await vi.waitFor(() => expect(shown(fresh)).toBe("failed waiting contract_mismatch"));
+				await waitFor(() => expect(shown(fresh)).toBe("failed waiting contract_mismatch"));
 				await client.close(context);
 				await server.close(context);
 			});
@@ -2579,10 +2584,10 @@ describe("versions and grants together (review round 2, granttest F3 and F5)", (
 			await (await server.get(Gate, {}, context)).set("deny", context);
 			const holder = where === "on its host" ? server : client;
 			const current = holder.hold(V2, {}, context);
-			await vi.waitFor(() => expect(shown(current)).toBe("failed denied forbidden"));
+			await waitFor(() => expect(shown(current)).toBe("failed denied forbidden"));
 			// Refusals are static per provider and version: the denial is no answer for v1.
 			const older = holder.hold(V1, {}, context);
-			await vi.waitFor(() => expect(shown(older)).toBe("failed waiting contract_mismatch"));
+			await waitFor(() => expect(shown(older)).toBe("failed waiting contract_mismatch"));
 			await client.close(context);
 			await server.close(context);
 		});
@@ -2592,14 +2597,14 @@ describe("versions and grants together (review round 2, granttest F3 and F5)", (
 			await server.reload(plugins(2), context);
 			const holder = where === "on its host" ? server : client;
 			const ref = holder.hold(V1, {}, context);
-			await vi.waitFor(() => expect(shown(ref)).toBe("failed waiting contract_mismatch"));
+			await waitFor(() => expect(shown(ref)).toBe("failed waiting contract_mismatch"));
 			// Refusals are static per provider and version: the grant going changes nothing for it.
 			await (await server.get(Gate, {}, context)).set("none", context);
 			await delivered();
 			expect(shown(ref)).toBe("failed waiting contract_mismatch");
 			// A publication whose provider takes v1 as it is binds it.
 			await server.reload(plugins(1), context);
-			await vi.waitFor(() => expect(shown(ref)).toBe("live"));
+			await waitFor(() => expect(shown(ref)).toBe("live"));
 			// Bound, granted nothing: the gate says none.
 			expect([[...ref.granted], ref.e0]).toEqual([[], undefined]);
 			await client.close(context);
@@ -2640,14 +2645,14 @@ describe("a version refused while its object lives (review round 3, Astra 1, 3 a
 		const working = ref.work(context);
 		await flushed();
 		const reloading = host.reload([{ name: "test", facet: v2 }], context);
-		await vi.waitFor(() => expect(holding.at(-1)!.deref()!.openOldAttempt).toBeDefined());
+		await waitFor(() => expect(holding.at(-1)!.deref()!.openOldAttempt).toBeDefined());
 		expect(ref.state.value.kind).toBe("live");
 		const acting = rejection(ref.act(context));
 		await flushed();
 		gate.resolve();
 		await working;
 		await reloading;
-		await vi.waitFor(() => expect(ref.state.value.kind).toBe("failed"));
+		await waitFor(() => expect(ref.state.value.kind).toBe("failed"));
 		expect([await acting, ran.mock.calls.length]).toEqual([
 			expect.objectContaining({ code: "contract_mismatch" }),
 			0,
@@ -2662,7 +2667,7 @@ describe("a version refused while its object lives (review round 3, Astra 1, 3 a
 		const facet = defineFacet((h) => h.serve(V2, () => ({}), { accepts: { 1: { state: { x: "refuse" } } } }));
 		await host.load([{ name: "test", facet }], context);
 		const older = host.hold(V1, {}, context);
-		await vi.waitFor(() => expect(older.state.value.kind).toBe("failed"));
+		await waitFor(() => expect(older.state.value.kind).toBe("failed"));
 		const store = watchStore(older.state);
 		expect(Object.is(store.snapshot(), store.snapshot())).toBe(true);
 		await host.close(context);
@@ -2682,10 +2687,10 @@ describe("a version refused while its object lives (review round 3, Astra 1, 3 a
 		const one = defineFacet((h) => h.serve(V1, () => ({}), denying));
 		await host.load([{ name: "test", facet: two }], context);
 		const ref = host.hold(V2, {}, context);
-		await vi.waitFor(() => expect(ref.state.value).toMatchObject({ kind: "failed", cause: { kind: "denied" } }));
+		await waitFor(() => expect(ref.state.value).toMatchObject({ kind: "failed", cause: { kind: "denied" } }));
 		const object = holding.at(-1)!.deref()!;
 		await host.reload([{ name: "test", facet: one }], context);
-		await vi.waitFor(() => expect(ref.state.value).toMatchObject({ kind: "failed", cause: { kind: "waiting" } }));
+		await waitFor(() => expect(ref.state.value).toMatchObject({ kind: "failed", cause: { kind: "waiting" } }));
 		ref.release();
 		await flushed();
 		expect(object.state.kind).toBe("ended");
@@ -2723,7 +2728,7 @@ describe("a holder refused at its version: one state, refused once per reload (r
 			const { server, client } = await linked(() => {});
 			await server.reload(identityPlugins("a"), context);
 			const older = (where === "on its host" ? server : client).hold(IdentityV1, {}, context);
-			await expect.poll(() => older.state.value.kind).toBe("failed");
+			await waitFor(async () => expect(await (() => older.state.value.kind)()).toBe("failed"));
 			// A native watch compares states by identity (`ref-state.ts`), as React's external store does.
 			expect(older.state.value).toBe(older.state.value);
 			const states = statesOf(await older.state.watch(context));
@@ -2769,7 +2774,9 @@ describe("a holder refused a member (review round 2, Sol)", () => {
 				context,
 			);
 			const held = host.hold(V1, {}, context);
-			await expect.poll(() => held.state.value).toMatchObject({ kind: "failed", cause: { kind: "waiting" } });
+			await waitFor(async () =>
+				expect(await (() => held.state.value)()).toMatchObject({ kind: "failed", cause: { kind: "waiting" } }),
+			);
 			const first = held.state.value;
 			expect(held.state.value === first).toBe(true);
 		} finally {
@@ -2846,7 +2853,9 @@ describe("a holder refused a member (review round 2, Sol)", () => {
 		try {
 			const sameHost = server.hold(V1, {}, context);
 			const peer = client.hold(V1, {}, context);
-			await expect.poll(() => [sameHost.state.value.kind, peer.state.value.kind]).toEqual(["failed", "failed"]);
+			await waitFor(async () =>
+				expect(await (() => [sameHost.state.value.kind, peer.state.value.kind])()).toEqual(["failed", "failed"]),
+			);
 			const watch = await sameHost.state.watch(context);
 			const seen: string[] = [];
 			watch.start(async (call) => {
@@ -2979,7 +2988,9 @@ describe("a holder refused a member (review round 2, Sol)", () => {
 				context,
 			);
 			const held = host.hold(V2, {}, context);
-			await expect.poll(() => held.state.value).toMatchObject({ kind: "failed", cause: { kind: "denied" } });
+			await waitFor(async () =>
+				expect(await (() => held.state.value)()).toMatchObject({ kind: "failed", cause: { kind: "denied" } }),
+			);
 			await host.reload(
 				[
 					{ name: "dependency", facet: dependency },
@@ -2990,7 +3001,7 @@ describe("a holder refused a member (review round 2, Sol)", () => {
 			await expect
 				.poll(() => held.state.value)
 				.toMatchObject({ kind: "failed", cause: { kind: "waiting", error: { code: "contract_mismatch" } } });
-			await expect.poll(() => closed).toBe(1);
+			await waitFor(async () => expect(await (() => closed)()).toBe(1));
 		} finally {
 			await host.close(context);
 		}
@@ -3074,7 +3085,7 @@ describe("refusals are static per provider and version (final review, Astra and 
 			curr.release();
 			expect(server.activity.value.lingering).toBe(1);
 			const old = server.hold(V1, params, context);
-			await vi.waitFor(() => expect(old.state.value).toMatchObject({ kind: "failed", cause: { kind: "waiting" } }));
+			await waitFor(() => expect(old.state.value).toMatchObject({ kind: "failed", cause: { kind: "waiting" } }));
 			// Refused, it holds nothing: the object lingers on, its timer running.
 			expect(server.activity.value.lingering).toBe(1);
 			await gate.set("none", context);
@@ -3091,14 +3102,14 @@ describe("refusals are static per provider and version (final review, Astra and 
 		const { server, client } = await linked(setup);
 		try {
 			const wrong = client.hold(V3, { id: "B" }, context);
-			await vi.waitFor(() => expect(wrong.state.value.kind).toBe("failed"));
+			await waitFor(() => expect(wrong.state.value.kind).toBe("failed"));
 			const frames = statesOf(await wrong.state.watch(context));
 			await delivered();
 			const at = frames.length;
 			const p = { id: "A" },
 				gate = await server.get(FinalGate, p, context),
 				a = server.hold(V1, p, context);
-			await vi.waitFor(() => expect(a.state.value.kind).toBe("failed"));
+			await waitFor(() => expect(a.state.value.kind).toBe("failed"));
 			await gate.set("none", context);
 			await delivered();
 			await delivered();
@@ -3187,7 +3198,7 @@ describe("refusals are static per provider and version (final review, Astra and 
 			);
 			const ref = host.hold(V1, { id: "a" }, context);
 			waiting = ref;
-			await vi.waitFor(() => expect(ref.state.value.kind).toBe("failed"));
+			await waitFor(() => expect(ref.state.value.kind).toBe("failed"));
 			// The object its hold was refused by, made for it.
 			const object = held.at(-1)!;
 			await host.reload([], context);
@@ -3219,7 +3230,7 @@ describe("refusals are static per provider and version (final review, Astra and 
 		try {
 			const local = server.hold(one, {}, context),
 				peer = client.hold(one, {}, context);
-			await vi.waitFor(() => expect([local.state.value.kind, peer.state.value.kind]).toEqual(["failed", "failed"]));
+			await waitFor(() => expect([local.state.value.kind, peer.state.value.kind]).toEqual(["failed", "failed"]));
 			await server.reload([], context);
 			const p = server.reload(
 				[
@@ -3246,7 +3257,7 @@ describe("refusals are static per provider and version (final review, Astra and 
 			const states = [local.state.value.kind, peer.state.value.kind];
 			opening.resolve();
 			await p;
-			await vi.waitFor(() => expect([local.state.value.kind, peer.state.value.kind]).toEqual(["live", "live"]));
+			await waitFor(() => expect([local.state.value.kind, peer.state.value.kind]).toEqual(["live", "live"]));
 			expect(states).toEqual(["loading", "loading"]);
 		} finally {
 			opening.resolve();
@@ -3342,7 +3353,9 @@ describe("refusals are static per provider and version (final review, Astra and 
 		try {
 			const local = server.hold(V1, {}, context);
 			const peer = client.hold(V1, {}, context);
-			await expect.poll(() => [local.state.value.kind, peer.state.value.kind]).toEqual(["failed", "failed"]);
+			await waitFor(async () =>
+				expect(await (() => [local.state.value.kind, peer.state.value.kind])()).toEqual(["failed", "failed"]),
+			);
 			await server.reload([], context);
 			await server.reload(
 				[
@@ -3437,7 +3450,7 @@ describe("a restart's old attempt and the versions it refuses (final check, Astr
 			expect(() => ref.x.value).toThrow(expect.objectContaining({ code: "not_ready" }));
 			gate.resolve();
 			await working;
-			await vi.waitFor(() => expect(ref.x.value).toBe("new"));
+			await waitFor(() => expect(ref.x.value).toBe("new"));
 		} finally {
 			gate.resolve();
 			await host.close(context);
@@ -3492,7 +3505,7 @@ describe("a restart's old attempt and the versions it refuses (final check, Astr
 			expect(() => ref.rows.all.page({}, 1, context)).toThrow(expect.objectContaining({ code: "not_ready" }));
 			gate.resolve();
 			await working;
-			await vi.waitFor(() => expect(ref.state.value.kind).toBe("live"));
+			await waitFor(() => expect(ref.state.value.kind).toBe("live"));
 			expect((await ref.rows.all.page({}, 1, context)).items).toEqual(["new"]);
 		} finally {
 			gate.resolve();
@@ -3533,9 +3546,9 @@ describe("a failed successor and the versions it refuses (final check, Astra)", 
 			const holder = where === "on its host" ? server : client;
 			const existing = await holder.get(V1, {}, context);
 			await server.reload([{ name: "@test/app", facet: failing }], context);
-			await vi.waitFor(() => expect(existing.state.value.kind).toBe("failed"));
+			await waitFor(() => expect(existing.state.value.kind).toBe("failed"));
 			const fresh = holder.hold(V1, {}, context);
-			await vi.waitFor(() => expect(fresh.state.value.kind).toBe("failed"));
+			await waitFor(() => expect(fresh.state.value.kind).toBe("failed"));
 			// The failure is no answer for v1: both wait for a provider that serves it, and nobody is listed.
 			for (const ref of [existing, fresh]) {
 				expect(ref.state.value).toMatchObject({ cause: { kind: "waiting", error: { code: "contract_mismatch" } } });
@@ -3566,5 +3579,5 @@ describe("what an object keeps (hold memory)", () => {
 		expect(each).toBeLessThan(4.5 * 1024);
 		for (const reference of [...warm, ...held]) reference.release();
 		await host.close(context);
-	}, 30_000);
+	});
 });

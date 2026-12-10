@@ -575,6 +575,18 @@ describe("decodePrintableKey", () => {
 		assert.strictEqual(decodePrintableKey("\x1b[27;2;13~"), undefined);
 		assert.strictEqual(decodePrintableKey("\x1b[27;6;69~"), undefined);
 	});
+
+	// #12727
+	it("should reject DEL (Shift+Backspace) and C1 control codepoints", () => {
+		assert.strictEqual(decodePrintableKey("\x1b[27;2;127~"), undefined);
+		assert.strictEqual(decodePrintableKey("\x1b[127;2u"), undefined);
+		assert.strictEqual(decodeKittyPrintable("\x1b[127;2u"), undefined);
+		assert.strictEqual(decodeKittyPrintable("\x1b[127u"), undefined);
+		assert.strictEqual(decodePrintableKey("\x1b[27;2;128~"), undefined);
+		assert.strictEqual(decodePrintableKey("\x1b[159u"), undefined);
+		assert.strictEqual(decodePrintableKey("\x1b[126u"), "~");
+		assert.strictEqual(decodePrintableKey("\x1b[160u"), "\u00a0");
+	});
 });
 
 describe("parseKey", () => {

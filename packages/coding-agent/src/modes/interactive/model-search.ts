@@ -2,12 +2,28 @@ export interface ModelSearchItem {
 	id: string;
 	provider: string;
 	name?: string;
+	label?: string;
 }
 
 export function getModelSearchText(item: ModelSearchItem): string {
 	const { id, provider } = item;
+	return `${id} ${provider} ${provider}/${id} ${provider} ${id}${searchSuffix(item)}`;
+}
+
+function searchSuffix(item: ModelSearchItem): string {
 	const name = item.name ? ` ${item.name}` : "";
-	return `${id} ${provider} ${provider}/${id} ${provider} ${id}${name}`;
+	const label = item.label ? ` ${item.label}` : "";
+	return `${name}${label}`;
+}
+
+// Half a word-boundary match per rank step: a lower rank wins among near-equal matches, while a
+// better match still wins. "3b" must find Llama-3.2-3B (rank 1) before the preset gemma-3-12b,
+// which matches only through "3-12b" and scores about 8 worse.
+const RANK_SEARCH_PENALTY = 5;
+
+/** Fuzzy-search score penalty for a model's `rank`, to pass as `fuzzyFilter`'s `getPenalty`. */
+export function getModelSearchPenalty(model: { rank?: number }): number {
+	return (model.rank ?? 0) * RANK_SEARCH_PENALTY;
 }
 
 const splitModelLabel = (value: string): string[] =>
@@ -39,6 +55,5 @@ export function getDistinctModelName(item: { id: string; name?: string }): strin
  */
 export function getModelSelectorSearchText(item: ModelSearchItem): string {
 	const { id, provider } = item;
-	const name = item.name ? ` ${item.name}` : "";
-	return `${provider} ${provider}/${id} ${provider} ${id}${name}`;
+	return `${provider} ${provider}/${id} ${provider} ${id}${searchSuffix(item)}`;
 }

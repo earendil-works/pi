@@ -1,0 +1,25 @@
+<!doctype html>
+<!--
+  A blank page that speaks the host bridge's page side, for `tools/vm measure` only: it replaces the stand-in's page
+  (`stand-in.html`) in a published build, so the app's own memory and start are measured on a page that costs next to
+  nothing (the app's budget is defined with a blank page; the macOS app measures the same with a blank page). The bridge
+  is the shared stand-in's (`stand-in.js` beside it, ERNDL-1474, section 8), which renders its content into the root:
+  hidden here, so the page's first contentful paint is its one line.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<title>Pi</title>
+<style>
+	:root { background: #f8f8f8; color: #1d1d1d; font: 13px "Segoe UI", sans-serif; }
+	@media (prefers-color-scheme: dark) { :root { background: #161616; color: #ededed; } }
+	body { margin: 0; padding: 60px 20px; }
+</style>
+</head>
+<body>
+<p>Blank page.</p>
+<div id="root" hidden></div>
+<script src="stand-in.js"></script>
+</body>
+</html>

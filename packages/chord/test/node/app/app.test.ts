@@ -29,6 +29,7 @@ import { addressParam, HostData } from "../../../src/node/app/data.ts";
 import { AppInfo, type AppOptions } from "../../../src/node/app/index.ts";
 import { PluginWatcher } from "../../../src/node/plugins/watcher.ts";
 import { changesOf, flushed, rejection } from "../../support.ts";
+import { waitFor } from "../../wait-for.ts";
 import { send } from "../http/support.ts";
 import { holdPipe, readerHolds, untilHeld } from "../pipes.ts";
 import { gitRepository, writePlugin } from "../plugins/support.ts";
@@ -62,13 +63,13 @@ const MetaStore = local("test.meta-store", {
 /** A plugin keeping data about projects on the server: a document and table rows keyed by the project's address. */
 const META_PLUGIN: Readonly<Record<string, string>> = {
 	"server.ts": [
-		'import { arr, defineFacet, defineState, defineTable, eq, host, hostKind, local, method, obj, query, str } from "@test/app/v1";',
+		'import { arr, defineFacet, defineDocument, defineTable, eq, host, hostKind, local, method, obj, query, str } from "@test/app/v1";',
 		'const Project = hostKind("project", { id: str() });',
-		'const Meta = defineState("test.meta", { schema: obj({ title: str() }), version: 1, initial: () => ({ title: "" }), keyed: Project, persist: true, checkpointWhen: () => false });',
+		'const Meta = defineDocument("test.meta", { schema: obj({ title: str() }), version: 1, initial: () => ({ title: "" }), keyed: Project, persist: true, checkpointWhen: () => false });',
 		'const Labels = defineTable("test.labels", { version: 1, columns: { project: host(Project), label: str() }, key: ["project", "label"] });',
 		'const MetaStore = local("test.meta-store", { version: 1, params: {}, members: { set: method(obj({ id: str(), title: str(), label: str() })), get: method(str(), obj({ title: str(), labels: arr(str()) })) } });',
 		"export default defineFacet((h) => h.serve(MetaStore, (_params, self) => {",
-		"	const meta = self.state(Meta);",
+		"	const meta = self.document(Meta);",
 		"	const labels = self.table(Labels);",
 		"	return {",
 		"		set: async ({ id, title, label }, ctx) => { await self.tx(async (tx) => { (await tx.draft(meta, Project({ id }))).title = title; tx.put(labels, { project: Project({ id }), label }); }, ctx); return null; },",
@@ -172,11 +173,11 @@ describe("starting and closing", () => {
 	it("rejects when a plugin of the app's root fails, with everything closed", async () => {
 		const base = await tempDir();
 		const root = join(base, "plugins");
-		await writePlugin(root, "broken", "@test/broken", { "server.ts": "export default {" });
+		await writePlugin(root, "broken", { "server.ts": "export default {" });
 		const dataDir = join(base, "data");
 		const error = await rejection(testApp({ root, dataDir }));
 		expect(error).toMatchObject({ name: "PluginError" });
-		expect(String(error)).toContain('"@test/broken"');
+		expect(String(error)).toContain('"broken"');
 		// Closed: the data directory's lock is free again (a second start fails only on the same plugin).
 		expect(await rejection(testApp({ root, dataDir }))).toMatchObject({ name: "PluginError" });
 	});
@@ -223,8 +224,8 @@ describe("workers", () => {
 		].join("\n");
 		const base = await tempDir();
 		const root = join(base, "plugins");
-		await writePlugin(root, "notes", "@test/notes", NOTES_PLUGIN);
-		await writePlugin(root, "team", "@test/team", { "teamworker.ts": team });
+		await writePlugin(root, "notes", NOTES_PLUGIN);
+		await writePlugin(root, "team", { "teamworker.ts": team });
 		const { app, dataDir } = await testApp({
 			root,
 			withWorkers: true,
@@ -255,14 +256,13 @@ describe("workers", () => {
 		notes.release();
 		members.release();
 		await app.close(context);
-	}, 60_000);
+	});
 
 	it("applies changes: builds the dirty plugins and rolls them out to the server, then the workers", async () => {
 		const { app, root } = await testApp({ plugins: { echo: { "server.ts": ECHO_SERVER } } });
 		const echo = await app.host.get(Echo, {}, context);
 		await writeFile(join(root, "echo", "server.ts"), ECHO_SERVER.replace('"echo"', '"changed"'));
-		while (!app.plugins.state.value.dirty.includes("@test/echo"))
-			await new Promise((resolve) => setTimeout(resolve, 10));
+		while (!app.plugins.state.value.dirty.includes("echo")) await new Promise((resolve) => setTimeout(resolve, 10));
 		const result = await app.applyChanges(context);
 		expect(result.stopped).toBeUndefined();
 		expect(result.steps.map(({ name }) => name)).toEqual(["server"]);
@@ -318,7 +318,7 @@ describe("applying changes one after another", () => {
 		const edit = async (text: string): Promise<void> => {
 			const seen = marks.length;
 			await writeFile(join(root, "echo", "server.ts"), ECHO_SERVER.replace('"echo"', JSON.stringify(text)));
-			await vi.waitFor(() => expect(marks.length).toBeGreaterThan(seen), { timeout: 5_000 });
+			await waitFor(() => expect(marks.length).toBeGreaterThan(seen));
 		};
 		try {
 			await edit("v2");
@@ -361,7 +361,7 @@ describe("base code", () => {
 			],
 		);
 		expect(stdout).toEqual(["v1 none", "marked and cleared"]);
-	}, 60_000);
+	});
 
 	it("starts with an entry whose inactive optional import is missing: the import is left out, the rest compared", async () => {
 		const dir = await tempDir();
@@ -382,7 +382,7 @@ describe("base code", () => {
 			],
 		);
 		expect(stdout).toEqual(["started v1 0", "marked"]);
-	}, 60_000);
+	});
 
 	it("starts when the scan of its entry fails (a lazy import of a file it cannot parse): reported, not compared", async () => {
 		const dir = await tempDir();
@@ -397,7 +397,7 @@ describe("base code", () => {
 			],
 		);
 		expect(stdout).toEqual(["started 0", "scanned server_scan"]);
-	}, 60_000);
+	});
 
 	it.skipIf(process.platform !== "linux")(
 		"answers before the scan of its own code finished: the scan runs after the start",
@@ -420,7 +420,6 @@ describe("base code", () => {
 			);
 			expect(stdout).toEqual(["answered 200", "scanned"]);
 		},
-		60_000,
 	);
 
 	it.skipIf(process.platform !== "linux")(
@@ -452,7 +451,6 @@ describe("base code", () => {
 			);
 			expect(stdout).toEqual(["closed true", "http refused", "reader gone", "errors 0 base none"]);
 		},
-		60_000,
 	);
 
 	it("marks a file of its own code edited right after the start, before the scan read it (Node loaded the old)", async () => {
@@ -468,7 +466,7 @@ describe("base code", () => {
 			],
 		);
 		expect(stdout).toEqual(["v1 helper.ts"]);
-	}, 60_000);
+	});
 
 	it("does not mark a file of its own code stamped in the future: compared by its bytes (Astra)", async () => {
 		const dir = await tempDir();
@@ -481,7 +479,7 @@ describe("base code", () => {
 			["await started.baseWatched;", "console.log(label, named());"],
 		);
 		expect(stdout).toEqual(["v1 none"]);
-	}, 60_000);
+	});
 
 	it("settles baseWatched only once the base bundles' records were compared (an edit right after the start)", async () => {
 		const dir = await tempDir();
@@ -537,9 +535,7 @@ describe("base code", () => {
 				await new Promise((resolve) => setTimeout(resolve, 200));
 				expect(app.plugins.state.value.base).toEqual([]);
 				await writeFile(changed, "export const changed = 1;");
-				await vi.waitFor(() => expect(app.plugins.state.value.base).toEqual([realpathSync(changed)]), {
-					timeout: 5_000,
-				});
+				await waitFor(() => expect(app.plugins.state.value.base).toEqual([realpathSync(changed)]));
 			} finally {
 				await app.close(context);
 			}
@@ -606,7 +602,6 @@ describe("bases built after the listen", () => {
 				await app.close(context);
 			}
 		},
-		30_000,
 	);
 
 	it.skipIf(process.platform !== "linux")(
@@ -645,7 +640,6 @@ describe("bases built after the listen", () => {
 				await app.close(context);
 			}
 		},
-		30_000,
 	);
 
 	it.skipIf(process.platform !== "linux")(
@@ -700,15 +694,12 @@ describe("bases built after the listen", () => {
 				fd = -1;
 				await old.app.basesBuilt;
 				await writeFile(join(dir, "go"), "");
-				await vi.waitFor(async () => expect(await readFile(join(dir, "result"), "utf8")).toBe("lazy"), {
-					timeout: 5_000,
-				});
+				await waitFor(async () => expect(await readFile(join(dir, "result"), "utf8")).toBe("lazy"));
 			} finally {
 				if (fd >= 0) closeSync(fd);
 				await next.app.close(context);
 			}
 		},
-		30_000,
 	);
 
 	it.skipIf(process.platform !== "linux")(
@@ -739,7 +730,6 @@ describe("bases built after the listen", () => {
 				await app.close(context);
 			}
 		},
-		30_000,
 	);
 
 	it("reports a base that fails after the listen and runs on: the page answers 503, the kind's workers fail their start", async () => {
@@ -765,7 +755,7 @@ describe("bases built after the listen", () => {
 			expect((await send(port, "GET", "/_chord/web/base")).status).toBe(503);
 			expect((await send(port, "GET", "/_chord/owner")).status).toBe(200);
 			const notes = app.host.hold(Notes, { id: "p1" }, context);
-			await vi.waitFor(() => expect(notes.state.value.kind).toBe("failed"));
+			await waitFor(() => expect(notes.state.value.kind).toBe("failed"));
 			expect(notes.state.value).toMatchObject({ cause: { error: { message: "worker failed to start" } } });
 			notes.release();
 		} finally {
@@ -788,9 +778,7 @@ describe('restart needed (decision "A base change answers restart needed")', () 
 			const base = app.web!.base;
 			expect((await app.applyChanges(context)).restartNeeded).toEqual([]);
 			await writeFile(join(dir, "dep.ts"), "export const v = 2;\n");
-			await vi.waitFor(() => expect(app.plugins.state.value.base).toEqual([join(dir, "dep.ts")]), {
-				timeout: 5_000,
-			});
+			await waitFor(() => expect(app.plugins.state.value.base).toEqual([join(dir, "dep.ts")]));
 			const result = await app.applyChanges(context);
 			expect(result.restartNeeded).toEqual([join(dir, "dep.ts")]);
 			expect(result.steps.map(({ name, hosts }) => `${name} ${hosts.map(({ kind }) => kind).join(",")}`)).toEqual([
@@ -850,7 +838,6 @@ describe('restart needed (decision "A base change answers restart needed")', () 
 			);
 			expect(stdout).toEqual(["loaded 1 early waiting answers true true"]);
 		},
-		60_000,
 	);
 
 	it.skipIf(process.platform !== "linux")(
@@ -881,13 +868,12 @@ describe('restart needed (decision "A base change answers restart needed")', () 
 					await Promise.race([applied, new Promise((resolve) => setTimeout(() => resolve("pending"), 400))]),
 				).toBe("settled");
 				// Only the test's own end of the pipe stays: the watcher never keeps it open for a read that waits.
-				await vi.waitFor(() => expect(opened()).toBe(1));
+				await waitFor(() => expect(opened()).toBe(1));
 			} finally {
 				held.close();
 				await app.close(context);
 			}
 		},
-		15_000,
 	);
 
 	it("keeps a base that did not build restart needed, also once its file is fixed (round 1, must 14)", async () => {
@@ -943,7 +929,6 @@ describe("the kit's close and its surfaces (round 1, must 5)", () => {
 				await asking;
 			}
 		},
-		15_000,
 	);
 });
 
@@ -953,13 +938,11 @@ describe("installs", () => {
 		await writeFile(join(tools, "npm.mjs"), "process.exit(0);");
 		const repository = await gitRepository(
 			"echo",
-			{ "package.json": JSON.stringify({ name: "@bob/echo" }), "server.ts": ECHO_SERVER },
+			{ "package.json": JSON.stringify({ name: "echo" }), "server.ts": ECHO_SERVER },
 			"v1",
 		);
 		const { app, dataDir } = await testApp({ install: { npmCommand: [process.execPath, join(tools, "npm.mjs")] } });
-		expect(await app.plugins.install({ kind: "git", git: repository.url, ref: "v1" }, context)).toEqual([
-			"@bob/echo",
-		]);
+		expect(await app.plugins.install({ kind: "git", git: repository.url, ref: "v1" }, context)).toEqual(["echo"]);
 		expect(await readdir(join(dataDir, "plugins"))).toEqual(["echo"]);
 		expect(app.plugins.state.value.set).toBe(true);
 		await app.applyChanges(context);
@@ -972,7 +955,7 @@ describe("export and import per address", () => {
 	it('exports a running worker\'s data without stopping it: the worker packs its own store (decision "App kit naming and export")', async () => {
 		const base = await tempDir();
 		const root = join(base, "plugins");
-		await writePlugin(root, "notes", "@test/notes", NOTES_PLUGIN);
+		await writePlugin(root, "notes", NOTES_PLUGIN);
 		const { app } = await testApp({ root, withWorkers: true });
 		const notes = await app.host.get(Notes, { id: "p1" }, context);
 		await notes.write("before", context);
@@ -994,12 +977,12 @@ describe("export and import per address", () => {
 		copy.release();
 		notes.release();
 		await app.close(context);
-	}, 60_000);
+	});
 
 	it("refuses the worker's data object to any principal but the server's", async () => {
 		const base = await tempDir();
 		const root = join(base, "plugins");
-		await writePlugin(root, "notes", "@test/notes", NOTES_PLUGIN);
+		await writePlugin(root, "notes", NOTES_PLUGIN);
 		const { app } = await testApp({ root, withWorkers: true });
 		const notes = await app.host.get(Notes, { id: "p1" }, context);
 		const refused = await rejection(
@@ -1010,12 +993,12 @@ describe("export and import per address", () => {
 		expect(refused).toMatchObject({ code: "forbidden" });
 		notes.release();
 		await app.close(context);
-	}, 60_000);
+	});
 
 	it("exports without a worker under its lock: a hold arriving meanwhile starts the worker after it (review M1)", async () => {
 		const base = await tempDir();
 		const root = join(base, "plugins");
-		await writePlugin(root, "notes", "@test/notes", NOTES_PLUGIN);
+		await writePlugin(root, "notes", NOTES_PLUGIN);
 		const { app, dataDir } = await testApp({ root, withWorkers: true });
 		const notes = await app.host.get(Notes, { id: "p1" }, context);
 		await notes.write("one", context);
@@ -1049,12 +1032,12 @@ describe("export and import per address", () => {
 		expect(ref.text.value).toBe("one");
 		ref.release();
 		await app.close(context);
-	}, 60_000);
+	});
 
 	it("leaves a failed address failed after an export (recheck N5)", async () => {
 		const base = await tempDir();
 		const root = join(base, "plugins");
-		await writePlugin(root, "notes", "@test/notes", NOTES_PLUGIN);
+		await writePlugin(root, "notes", NOTES_PLUGIN);
 		let failing = false;
 		const { app } = await testApp({
 			root,
@@ -1086,12 +1069,12 @@ describe("export and import per address", () => {
 		expect(status()).toBe("failed");
 		hold.release();
 		await app.close(context);
-	}, 60_000);
+	});
 
 	it("round-trips a worker's documents, tables and files; refuses an existing address", async () => {
 		const base = await tempDir();
 		const root = join(base, "plugins");
-		await writePlugin(root, "notes", "@test/notes", NOTES_PLUGIN);
+		await writePlugin(root, "notes", NOTES_PLUGIN);
 		const { app, dataDir } = await testApp({ root, withWorkers: true });
 		const notes = await app.host.get(Notes, { id: "p1" }, context);
 		await notes.write("buy milk", context);
@@ -1122,13 +1105,13 @@ describe("export and import per address", () => {
 			'an archive of "chord-test", not "other-app"',
 		);
 		await other.app.close(context);
-	}, 60_000);
+	});
 
 	it("carries the server's records and rows of the address: copied, refused, replaced and deleted with it", async () => {
 		const base = await tempDir();
 		const root = join(base, "plugins");
-		await writePlugin(root, "notes", "@test/notes", NOTES_PLUGIN);
-		await writePlugin(root, "meta", "@test/meta", META_PLUGIN);
+		await writePlugin(root, "notes", NOTES_PLUGIN);
+		await writePlugin(root, "meta", META_PLUGIN);
 		const { app, dataDir } = await testApp({ root, withWorkers: true });
 		const meta = await app.host.get(MetaStore, {}, context);
 		const notes = await app.host.get(Notes, { id: "p1" }, context);
@@ -1163,13 +1146,13 @@ describe("export and import per address", () => {
 		expect(await meta.get("p1", context)).toEqual({ title: "first", labels: ["red"] });
 		meta.release();
 		await app.close(context);
-	}, 60_000);
+	});
 
 	it("orders an import and a delete around the server's one commit: undone before it, kept after an unknown outcome", async () => {
 		const base = await tempDir();
 		const root = join(base, "plugins");
-		await writePlugin(root, "notes", "@test/notes", NOTES_PLUGIN);
-		await writePlugin(root, "meta", "@test/meta", META_PLUGIN);
+		await writePlugin(root, "notes", NOTES_PLUGIN);
+		await writePlugin(root, "meta", META_PLUGIN);
 		const { app, dataDir } = await testApp({ root, withWorkers: true });
 		const projects = join(dataDir, "workers", "project");
 		const textOf = async (id: string) => {
@@ -1224,7 +1207,7 @@ describe("export and import per address", () => {
 		await app.deleteData(Project({ id: "p1" }), context);
 		expect(await readdir(projects)).not.toContain("project%7Cp1");
 		await app.close(context);
-	}, 60_000);
+	});
 });
 
 /**

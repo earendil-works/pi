@@ -16,8 +16,9 @@ import {
 	createHost as chordCreateHost,
 	defineFacet as chordDefineFacet,
 	constant,
+	type DocumentDefinition,
+	defineDocument,
 	defineRegistry,
-	defineState,
 	type FacetSelf,
 	forbidden,
 	type HostError,
@@ -30,7 +31,6 @@ import {
 	type Reference,
 	type Registry,
 	type Schema,
-	type StateDefinition,
 	str,
 	type TickName,
 	type Watchable,
@@ -144,15 +144,15 @@ export function deriveTyped<const S extends readonly (Watchable<unknown> | Nativ
 }
 
 /**
- * `defineState` (in memory, a singleton) for a schema whose static type TypeScript does not see as JSON (see
+ * `defineDocument` (in memory, a singleton) for a schema whose static type TypeScript does not see as JSON (see
  * `deriveTyped`). The document is JSON at runtime all the same.
  */
-export function defineTypedState<T extends object>(
+export function defineTypedDocument<T extends object>(
 	name: string,
 	options: { readonly schema: Schema<T>; readonly version: number; readonly initial: () => NoInfer<T> },
-): StateDefinition<T & JsonObject, false, false> {
-	// Typed as Chord's defineState is, but for any object type `T` (see above).
-	return defineState(name, options as never) as unknown as StateDefinition<T & JsonObject, false, false>;
+): DocumentDefinition<T & JsonObject, false, false> {
+	// Typed as Chord's defineDocument is, but for any object type `T` (see above).
+	return defineDocument(name, options as never) as unknown as DocumentDefinition<T & JsonObject, false, false>;
 }
 
 const NEVER_ABORTED = new AbortController().signal;

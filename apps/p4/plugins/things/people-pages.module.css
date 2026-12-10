@@ -1,0 +1,48 @@
+/* The person and group pages (person-view.tsx, group-view.tsx): their header and sections stacked within Elanor's
+ * content width, the same at any width; a member's name wraps (a long unbroken one too) and its action sits at the
+ * row's end (on a phone under the name, in the same cell, each a 48 px touch target). Elanor's tokens only. */
+
+.page {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-flow-large);
+	inline-size: 100%;
+	max-inline-size: var(--semantic-dimension-size-max-width-content-medium);
+	margin-inline: auto;
+}
+
+/* The name and its chips (You, Hidden here), on one line that wraps. */
+.title {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+/* The header's description: the group a person is here through and where they come from, on one line that wraps. */
+.line {
+	display: inline-flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+/* A member's name as a button: it wraps within the cell, an unbroken name anywhere. */
+.name {
+	max-inline-size: 100%;
+	block-size: auto;
+	white-space: normal;
+	overflow-wrap: anywhere;
+	text-align: start;
+}
+
+/* A phone's touch target: at least 48 px high (Elanor's x-large size, 3rem); a compact button's own area is less. */
+.touch {
+	min-block-size: var(--semantic-dimension-size-x-large);
+}
+
+/* A row's action at its end, never wrapping its word. */
+.action {
+	inline-size: 1%;
+	text-align: end;
+	white-space: nowrap;
+}

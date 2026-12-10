@@ -29,19 +29,19 @@ const plugins = createPlugins(
 
 // 2. The first build: every discovered plugin.
 const built = await plugins.build([], context);
-const gallery = built.facets.find(({ plugin }) => plugin === "@example/gallery")!;
-const bad = built.facets.find(({ plugin }) => plugin === "@example/bad-web")!;
+const gallery = built.facets.find(({ plugin }) => plugin === "gallery")!;
+const bad = built.facets.find(({ plugin }) => plugin === "bad-web")!;
 if (gallery.kind !== "script" || bad.kind !== "failed") throw new Error("unexpected build results");
-console.log("1. @example/gallery/web: script of", gallery.source.length, "bytes, digest", gallery.digest.slice(0, 12));
+console.log("1. gallery/web: script of", gallery.source.length, "bytes, digest", gallery.digest.slice(0, 12));
 console.log("   stylesheet:", gallery.css?.name, JSON.stringify(gallery.css?.text.split("\n")[0]));
 for (const asset of gallery.assets) console.log("   asset:", asset.name, `(${asset.bytes.length} bytes)`);
 console.log("   the asset's URL in the script:", /\/plugin-assets\/[^"]+/.exec(gallery.source)?.[0]);
 console.log("   read:", gallery.inputs.map(({ file }) => file.slice(root.length)).join(", "));
-console.log("2. @example/bad-web/web:", bad.errors.join("; "));
+console.log("2. bad-web/web:", bad.errors.join("; "));
 
 // 3. Plain data: a structured clone (what a message to a page or a worker carries) is the same build.
 const shipped = structuredClone(built);
-const copy = shipped.facets.find(({ plugin }) => plugin === "@example/gallery")!;
+const copy = shipped.facets.find(({ plugin }) => plugin === "gallery")!;
 console.log(
 	"3. cloned:",
 	copy.kind === "script" && copy.digest === gallery.digest,
@@ -52,9 +52,9 @@ console.log(
 // 4. Where it runs (a page; Node stands in here), the script is evaluated with the host packages and loaded.
 const Gallery = local("example.gallery", { version: 1, params: {}, members: { logo: str() } });
 if (copy.kind === "script") {
-	const facet = evaluateFacet(copy, { hostPackages, plugin: shipped.plugins["@example/gallery"]! });
+	const facet = evaluateFacet(copy, { hostPackages, plugin: shipped.plugins["gallery"]! });
 	const page = createHost({ onError: () => {} });
-	await page.load([{ name: "@example/gallery", facet }], context);
+	await page.load([{ name: "gallery", facet }], context);
 	console.log("4. the gallery's logo on the page:", (await page.get(Gallery, {}, context)).logo.value);
 	await page.close(context);
 }

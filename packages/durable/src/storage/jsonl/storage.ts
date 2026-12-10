@@ -268,6 +268,12 @@ export class JsonlStorage implements Storage {
 	private readonly memory = new MemoryStorage();
 	private readonly currentOnlyDocuments = new Set<DocumentId>();
 	private readonly liveTaskSidecars = new Set<TaskId>();
+	/**
+	 * The sidecar files whose names are on disk with `fsync`: listed at open, or created by a commit that flushed the
+	 * directory. A file a reclamation renamed or removed leaves it, so the next commit that appends to it flushes the
+	 * directory before its marker.
+	 */
+	private readonly durableSidecars = new Set<string>();
 	private closed = false;
 	/** Bytes of `main.jsonl` recovery read (`mainChanged()`). */
 	private mainSize = 0;
@@ -296,8 +302,15 @@ export class JsonlStorage implements Storage {
 		const absolute = await fs.absolutePath(directory, context);
 		if (!absolute.ok) throw errorFromFile("path resolution", absolute.error);
 		if (options.readOnly !== true) {
+			const made = options.fsync === true ? await missingDirectories(fs, absolute.value, context) : [];
 			const created = await fs.createDir(absolute.value, { recursive: true }, context);
 			if (!created.ok) throw errorFromFile("directory creation", created.error);
+			// A directory the open made has its name in its parent, which only a flush of the parent puts on disk. An open
+			// that stopped between creating and flushing leaves those names to the system's own write-back.
+			for (const dir of made) {
+				const flushed = await fs.flushDir(await parentOf(fs, dir, context), context);
+				if (!flushed.ok) throw errorFromFile("flush of a new directory's parent", flushed.error);
+			}
 		}
 		const mainPathResult = await fs.joinPath([absolute.value, MAIN_FILE], context);
 		if (!mainPathResult.ok) throw errorFromFile("path join", mainPathResult.error);
@@ -398,6 +411,13 @@ export class JsonlStorage implements Storage {
 			for (const sidecar of sidecars) {
 				const result = await this.fs.flushFile(sidecar.path, context);
 				if (!result.ok) throw this.poison(errorFromFile(`flush of ${sidecar.file}`, result.error));
+			}
+			// A sidecar this commit created (or one a reclamation replaced) has its content on disk, its name not yet:
+			// a marker that survived it would make the next open fail as corrupt.
+			if (sidecars.some((sidecar) => !this.durableSidecars.has(sidecar.file))) {
+				const result = await this.fs.flushDir(this.directory, context);
+				if (!result.ok) throw this.poison(errorFromFile("flush of the storage directory", result.error));
+				for (const sidecar of sidecars) this.durableSidecars.add(sidecar.file);
 			}
 		}
 		const markers = commits.length === 1 ? commits[0]!.marker : commits.map((commit) => commit.marker).join("");
@@ -616,6 +636,8 @@ export class JsonlStorage implements Storage {
 	private async replaceSidecar(file: string, content: string, context: Context): Promise<void> {
 		const path = await this.fs.joinPath([this.directory, file], context);
 		if (!path.ok) return;
+		// Its name on disk may be the old one after a power loss until the directory is flushed again.
+		this.durableSidecars.delete(file);
 		if (content === "") {
 			await this.fs.remove(path.value, { force: true }, context);
 			return;
@@ -661,6 +683,17 @@ export class JsonlStorage implements Storage {
 			.filter((info) => info.kind === "file" && isSidecarFileName(info.name))
 			.map((info) => info.name)
 			.sort();
+		if (this.fsync && !this.readOnly) {
+			// `main.jsonl` made now, before the flush below, so its name is on disk before any marker: a reclamation
+			// destroys records on the strength of markers in it.
+			const made = await fs.appendFile(this.mainPath, "", context);
+			if (!made.ok) throw errorFromFile(`creation of ${MAIN_FILE}`, made.error);
+			// A name listed here may be only in memory (a process crash before a commit flushed the directory): one
+			// flush now puts every listed name on disk, after recovery's removals above.
+			const flushed = await fs.flushDir(directory, context);
+			if (!flushed.ok) throw errorFromFile("flush of the storage directory", flushed.error);
+			for (const file of sidecarFiles) this.durableSidecars.add(file);
+		}
 		const parsedFiles = new Map<string, ParsedFile<SidecarRecord>>();
 		const recordByKey = new Map<string, ParsedLine<SidecarRecord>>();
 		for (const file of sidecarFiles) {
@@ -964,4 +997,27 @@ export class JsonlStorage implements Storage {
 		if (this.closed) throw new Error("JsonlStorage is closed");
 		if (this.poisonError !== undefined) throw this.poisonError;
 	}
+}
+
+/** The directories from `path` up that do not exist yet, deepest first. */
+async function missingDirectories(fs: FileSystem, path: string, context: Context): Promise<string[]> {
+	const missing: string[] = [];
+	for (let dir = path; ; ) {
+		const exists = await fs.exists(dir, context);
+		if (!exists.ok) throw errorFromFile("directory check", exists.error);
+		if (exists.value) return missing;
+		missing.push(dir);
+		const parent = await parentOf(fs, dir, context);
+		if (parent === dir) return missing;
+		dir = parent;
+	}
+}
+
+/** The absolute path of `dir`'s parent (`dir` itself at a root). */
+async function parentOf(fs: FileSystem, dir: string, context: Context): Promise<string> {
+	const joined = await fs.joinPath([dir, ".."], context);
+	if (!joined.ok) throw errorFromFile("path join", joined.error);
+	const absolute = await fs.absolutePath(joined.value, context);
+	if (!absolute.ok) throw errorFromFile("path resolution", absolute.error);
+	return absolute.value;
 }

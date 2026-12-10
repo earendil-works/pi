@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Pi.Core's unit tests (MSTest): on Windows (`tools/vm test`); with no Windows dependency, any .NET 10 SDK should run them. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="MSTest" Version="4.5.3" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Pi.Core\Pi.Core.csproj" />
+  </ItemGroup>
+  <!-- The host bridge's shared conformance cases (ERNDL-1474, section 8), from the page side's fixture as it is
+       (tools/vm sync copies it into the VM beside the app's folder: a new file is named there too, as is Pi.csproj's
+       stand-in). -->
+  <ItemGroup>
+    <Content Include="..\..\p4\plugins\host-bridge\spec\fixture\conformance.json" Link="conformance.json"
+             CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Microsoft.VisualStudio.TestTools.UnitTesting" />
+  </ItemGroup>
+</Project>

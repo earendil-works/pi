@@ -22,6 +22,7 @@ import {
 	expectChord,
 	type Followed,
 	holdWith,
+	never,
 	poll,
 	settled,
 	testHost,
@@ -214,11 +215,11 @@ it("a workspace hold keeps the worker busy through a slow watch activation, unti
 	unblock();
 	await whenLive(workspace);
 	workspace.release();
-	await poll(() => references() === 0, 5000, "the released hold is no longer counted");
+	await poll(() => references() === 0, "the released hold is no longer counted");
 });
 
 describe("live assertion helpers", () => {
-	it("settles the latest publication and unsubscribes on success and timeout", async () => {
+	it("settles the latest publication, waits until a value passes, sees a value never pass; each unsubscribes", async () => {
 		let value: number | undefined;
 		const listeners = new Set<(value: number | undefined) => void>();
 		// A native watchable by hand: each watch is one listener until its context aborts.
@@ -260,13 +261,15 @@ describe("live assertion helpers", () => {
 		emit(2);
 		assert.equal(await promise, 2);
 		assert.equal(listeners.size, 0);
-		await assert.rejects(
-			until(readable, (value) => value === 3, 5),
-			/timed out/,
-		);
+		const passing = until(readable, (value) => value === 3);
+		emit(3);
+		assert.equal(await passing, 3);
 		assert.equal(listeners.size, 0);
-		emit(undefined);
-		await assert.rejects(settled(readable, 5, 10), /did not settle/);
+		await never(readable, (value) => value === 4, 5);
+		assert.equal(listeners.size, 0);
+		const happening = never(readable, (value) => value === 5, 60_000);
+		emit(5);
+		await assert.rejects(happening, /happened: 5/);
 		assert.equal(listeners.size, 0);
 	});
 

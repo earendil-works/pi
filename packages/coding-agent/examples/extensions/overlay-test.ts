@@ -9,7 +9,14 @@
  */
 
 import type { ExtensionAPI, ExtensionCommandContext, Theme } from "@earendil-works/pi-coding-agent";
-import { CURSOR_MARKER, type Focusable, matchesKey, renderFakeCursor, visibleWidth } from "@earendil-works/pi-tui";
+import {
+	CURSOR_MARKER,
+	decodePrintableKey,
+	type Focusable,
+	matchesKey,
+	renderFakeCursor,
+	visibleWidth,
+} from "@earendil-works/pi-tui";
 
 export default function (pi: ExtensionAPI) {
 	pi.registerCommand("overlay-test", {
@@ -77,9 +84,14 @@ class OverlayTestComponent implements Focusable {
 				current.cursor = Math.max(0, current.cursor - 1);
 			} else if (matchesKey(data, "right")) {
 				current.cursor = Math.min(current.text.length, current.cursor + 1);
-			} else if (data.length === 1 && data.charCodeAt(0) >= 32) {
-				current.text = current.text.slice(0, current.cursor) + data + current.text.slice(current.cursor);
-				current.cursor++;
+			} else {
+				// decodePrintableKey also covers keys sent as Kitty CSI-u or xterm modifyOtherKeys sequences.
+				const printable =
+					decodePrintableKey(data) ?? (data.length === 1 && data.charCodeAt(0) >= 32 ? data : undefined);
+				if (printable !== undefined) {
+					current.text = current.text.slice(0, current.cursor) + printable + current.text.slice(current.cursor);
+					current.cursor += printable.length;
+				}
 			}
 		}
 	}

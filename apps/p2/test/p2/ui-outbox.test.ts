@@ -88,7 +88,7 @@ describe("offline in the browser", { skip: !browserTests }, () => {
 			assert.equal(inputs(chat.view.value, text), 0);
 
 			await browser.evaluate("window.__offline = false");
-			await until(chat.view, (view) => JSON.stringify(view?.entries ?? []).includes(`Echo: ${text}`), 60_000);
+			await until(chat.view, (view) => JSON.stringify(view?.entries ?? []).includes(`Echo: ${text}`));
 			await browser.wait(`!document.querySelector('.offline') && ${bubbles(text)} === 1`);
 			assert.equal(inputs(chat.view.value, text), 1, "delivered once");
 			assert.equal(await browser.evaluate<number>(bubbles(text)), 1, "shown once");
@@ -110,7 +110,7 @@ describe("offline in the browser", { skip: !browserTests }, () => {
 		const stop = follow(chat.view, () => {});
 		try {
 			await chat.send({ text: "first", requestId: "a1" }, BACKGROUND_CONTEXT);
-			await until(chat.view, (view) => JSON.stringify(view?.entries ?? []).includes("Echo: first"), 30_000);
+			await until(chat.view, (view) => JSON.stringify(view?.entries ?? []).includes("Echo: first"));
 			await browser.open(`http://127.0.0.1:${fixture.server.port}/s/${session.id}`);
 			// Every row the transcript adds, with whether it arrives (animates) and its delay.
 			await browser.evaluate(`(() => {
@@ -137,7 +137,7 @@ describe("offline in the browser", { skip: !browserTests }, () => {
 			await browser.wait(`Boolean(document.querySelector('.offline'))`);
 			for (const text of ["second", "third"]) {
 				await chat.send({ text, requestId: text }, BACKGROUND_CONTEXT);
-				await until(chat.view, (view) => JSON.stringify(view?.entries ?? []).includes(`Echo: ${text}`), 30_000);
+				await until(chat.view, (view) => JSON.stringify(view?.entries ?? []).includes(`Echo: ${text}`));
 			}
 			await browser.evaluate("window.__offline = false");
 			await browser.wait(`document.querySelector('.messages')?.textContent.includes('Echo: third')`);
@@ -202,7 +202,7 @@ describe("offline in the browser", { skip: !browserTests }, () => {
 		const stop = follow(chat.view, () => {});
 		try {
 			await chat.send({ text: "remember me", requestId: "kept" }, BACKGROUND_CONTEXT);
-			await until(chat.view, (view) => JSON.stringify(view?.entries ?? []).includes("Echo: remember me"), 30_000);
+			await until(chat.view, (view) => JSON.stringify(view?.entries ?? []).includes("Echo: remember me"));
 			const page = `http://127.0.0.1:${fixture.server.port}/s/${session.id}`;
 			await browser.open(page);
 			await browser.wait(`document.querySelector('.messages')?.textContent.includes('Echo: remember me')`);
@@ -288,7 +288,7 @@ describe("offline in the browser", { skip: !browserTests }, () => {
 		const chat = await holdWith(owner, Chat, { session: id, conversation: 1 }, ...CHAT_PARTICIPANT);
 		const stop = follow(chat.view, () => {});
 		try {
-			await until(chat.view, (view) => JSON.stringify(view?.entries ?? []).includes(`Echo: ${text}`), 60_000);
+			await until(chat.view, (view) => JSON.stringify(view?.entries ?? []).includes(`Echo: ${text}`));
 			await browser.wait(`document.querySelector('.messages')?.textContent.includes('Echo: ${text}')`);
 			assert.equal(await browser.evaluate<number>(bubbles(text)), 1, "shown once");
 			const shown = await browser.evaluate<number[]>("clearInterval(window.__sampler), window.__shown");

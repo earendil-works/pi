@@ -30,7 +30,7 @@ const lazyEnv = new RemoteExecutionEnv({ connection: lazy.connection, id: "pi-en
 
 The package ships the daemon for every supported remote system in `bin/`. `ssh` runs with `BatchMode`, strict host-key
 checking against the application's own known-hosts file under a fixed alias, no forwarding of any kind, no shared
-connections or configured commands, and without forwarding the local locale. On Windows, detection and deployment go
+connections (but an application's own master, `controlPath`) or configured commands, and without forwarding the local locale. On Windows, detection and deployment go
 through PowerShell, and the daemon starts through the server's default shell (cmd.exe or PowerShell).
 
 `env.listFiles(path, options, context)` lists the tree below a directory in the daemon, as `fd --hidden --exclude .git`
@@ -55,6 +55,19 @@ daemon: raw output, input, resizing and its exit code, for interactive terminals
 machine, for terminals without SSH (`new Connection({ command: [localDaemon()] })`). Terminals are not supported on
 Windows yet.
 
+With `keep: { scope, tag? }`, the program outlives the connection, as under `dtach`: a holder process on the machine
+keeps it and the last 4 MiB of its output. `listTerminals(connection, scope)` lists a scope's kept terminals,
+`attachTerminal(connection, { scope, id, from, onData })` reattaches and replays the output from an offset (`onData`
+gets each chunk's offset), `terminal.detach()` ends an attachment and `closeTerminal` (or `terminal.close()`) kills the
+program. A daemon released before it, or on Windows, reports `not_supported` (`hello.features` lacks `keptPty`).
+
+```ts
+const terminal = await openTerminal(connection, { cwd, cols: 80, rows: 24, keep: { scope: "p4" }, onData });
+// Later, from another connection:
+const [kept] = await listTerminals(connection, "p4");
+const again = await attachTerminal(connection, { scope: "p4", id: kept.id, from: seen, onData });
+```
+
 `openProcess(connection, options)` runs a program with plain pipes, for programs that speak a protocol on stdin and
 stdout, such as an MCP server: `write()` and `closeStdin()` for its input, raw stdout and stderr bytes through
 `onStdout` and `onStderr`, `close()` to kill its process group, and `exited` for its exit code. When the program exits,
@@ -72,12 +85,36 @@ const server = await openProcess(connection, {
 server.write(`${JSON.stringify(initialize)}\n`);
 ```
 
+A `Connection` starts its daemon with a command (`command`, which gets `serve --token <hex>` appended) or opens a byte
+stream to one some other way (`transport`): a function of the token that resolves to `{ write, close }` and reports the
+daemon's bytes, diagnostic text and the stream's end through the events it is given. The stream is what the daemon's
+stdout is: its sync line `PI-ENV <token>\n`, then frames, chunked anyhow; closing it ends everything the daemon started
+for it, as stdin EOF does; a `close` returning a promise tells when the stream is gone. Both get a signal that aborts
+when the connection closes, so a start in flight (a detection, an upload) stops, and `await connection.close()`
+resolves once nothing the connection started is left. Framing, keepalive and lost-connection handling are the same for
+both. p2 uses it for a
+machine running `pi-env agent`, reached through a relayed channel:
+
+```ts
+const connection = new Connection({
+	transport: async (token, events) => {
+		const socket = await openChannel(); // anything carrying bytes both ways
+		socket.send(JSON.stringify({ type: "pi-env", token }));
+		socket.on("message", (bytes) => events.data(bytes));
+		socket.on("close", () => events.end("channel closed"));
+		return { write: (bytes) => socket.send(bytes), close: () => socket.close() };
+	},
+});
+```
+
 Supported remote systems: Linux, macOS, Android (Termux) and Windows, on x86-64 and arm64. On Windows, string commands
 run through Git Bash as `NodeExecutionEnv` runs them there; argv commands run directly.
 
 ## Development
 
-`npm run build:daemon` builds the daemon with Cargo; the tests talk to `daemon/target/debug/pi-env` over a pipe, or to
+`npm run build:daemon` builds the daemon with Cargo. Build it before running apps from a source checkout: `bin/` holds
+the released daemons only in the published package, so `localDaemon()` falls back to the newest build in
+`daemon/target` (p2's `@` file completion needs it). The tests talk to `daemon/target/debug/pi-env` over a pipe, or to
 the binary named by `PI_ENV_DAEMON` (CI tests the release builds this way). They run Durable's env conformance suite
 against `RemoteExecutionEnv` and compare random operation sequences and Durable's tools against `NodeExecutionEnv` on
 the same machine. `test/ssh-external.test.ts` runs the suite over a real SSH server when `PI_ENV_SSH_HOST` is set.

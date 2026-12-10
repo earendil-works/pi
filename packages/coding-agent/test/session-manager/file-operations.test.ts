@@ -7,14 +7,16 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	openSync,
+	readdirSync,
 	readFileSync,
 	rmSync,
 	writeFileSync,
 	writeSync,
 } from "fs";
 import { tmpdir } from "os";
-import { join } from "path";
+import { dirname, join } from "path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { ENV_AGENT_DIR, getSessionsDir } from "../../src/config.ts";
 import { findMostRecentSession, loadEntriesFromFile, SessionManager } from "../../src/core/session-manager.ts";
 import { assistantMsg, readSessionFileRoles, userMsg } from "../utilities.ts";
 
@@ -353,6 +355,81 @@ describe("SessionManager custom flat session directory", () => {
 
 		await expect(listing).rejects.toMatchObject({ name: "AbortError" });
 		await expect(SessionManager.listAll(undefined, controller.signal)).rejects.toMatchObject({ name: "AbortError" });
+	});
+});
+
+describe("SessionManager session directory", () => {
+	let tempDir: string;
+	let projectA: string;
+	let projectB: string;
+	let savedAgentDir: string | undefined;
+
+	beforeEach(() => {
+		tempDir = mkdtempSync(join(tmpdir(), "session-dir-"));
+		savedAgentDir = process.env[ENV_AGENT_DIR];
+		process.env[ENV_AGENT_DIR] = join(tempDir, "agent");
+		projectA = join(tempDir, "a");
+		projectB = join(tempDir, "b");
+		mkdirSync(projectA);
+		mkdirSync(projectB);
+	});
+
+	afterEach(() => {
+		if (savedAgentDir === undefined) delete process.env[ENV_AGENT_DIR];
+		else process.env[ENV_AGENT_DIR] = savedAgentDir;
+		rmSync(tempDir, { recursive: true, force: true });
+	});
+
+	function createSessionFile(cwd: string, sessionDir?: string): string {
+		const session = SessionManager.create(cwd, sessionDir);
+		session.appendMessage(userMsg("hello"));
+		return session.getSessionFile()!;
+	}
+
+	// "Continue in current cwd" at the missing-cwd prompt opens the session with another cwd.
+	it("creates new sessions in the default directory of the cwd a session is opened with", () => {
+		const reopened = SessionManager.open(createSessionFile(projectA), undefined, projectB);
+
+		const defaultDirB = SessionManager.create(projectB).getSessionDir();
+		expect(reopened.getSessionDir()).toBe(defaultDirB);
+		expect(reopened.usesDefaultSessionDir()).toBe(true);
+		expect(reopened.getCustomSessionDir()).toBeUndefined();
+
+		reopened.newSession();
+		reopened.appendMessage(userMsg("new"));
+		expect(dirname(reopened.getSessionFile()!)).toBe(defaultDirB);
+	});
+
+	it("keeps a custom session directory", () => {
+		const customDir = join(tempDir, "custom");
+		const reopened = SessionManager.open(createSessionFile(projectA, customDir), customDir, projectB);
+
+		expect(reopened.getSessionDir()).toBe(customDir);
+		expect(reopened.getCustomSessionDir()).toBe(customDir);
+		expect(reopened.usesDefaultSessionDir()).toBe(false);
+	});
+
+	it("treats the cwd's default directory passed as session directory as default storage", () => {
+		const defaultDirA = SessionManager.create(projectA).getSessionDir();
+		const session = SessionManager.create(projectA, defaultDirA);
+
+		expect(session.getSessionDir()).toBe(defaultDirA);
+		expect(session.usesDefaultSessionDir()).toBe(true);
+	});
+
+	it("creates the session directory only when the first session file is written", () => {
+		const file = createSessionFile(projectA);
+		const header = JSON.parse(readFileSync(file, "utf8").split("\n")[0]);
+		header.cwd = join(tempDir, "missing");
+		writeFileSync(file, `${JSON.stringify(header)}\n`);
+		const foldersBefore = readdirSync(getSessionsDir());
+
+		const opened = SessionManager.open(file);
+		expect(readdirSync(getSessionsDir())).toEqual(foldersBefore);
+
+		opened.newSession();
+		opened.appendMessage(userMsg("new"));
+		expect(existsSync(opened.getSessionFile()!)).toBe(true);
 	});
 });
 

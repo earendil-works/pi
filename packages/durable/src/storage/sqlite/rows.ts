@@ -1,4 +1,4 @@
-// How Durable's records map to SQLite: JSON text, indexed strings, and a document's scope and address columns.
+// How Durable's records map to SQLite: JSON text, and a document's scope and address columns.
 
 import type { DocumentAddress, DocumentCreate, DocumentRecord } from "../../types.ts";
 
@@ -17,9 +17,6 @@ export const parseJson = <T>(value: string): T => JSON.parse(value) as T;
 /** Encodes a value as a stored JSON column. */
 export const encodeJson = (value: unknown): string => JSON.stringify(value) as string;
 
-/** Encodes an indexed string column. Some SQLite bindings replace lone UTF-16 surrogates; JSON keeps it lossless. */
-export const encodeIndexedString = (value: string): string => JSON.stringify(value);
-
 /** A document scope's columns. */
 export const scopeColumns = (scope: DocumentRecord["scope"]): ScopeColumns => {
 	switch (scope.kind) {
@@ -36,10 +33,10 @@ export const scopeColumns = (scope: DocumentRecord["scope"]): ScopeColumns => {
 export const addressParts = (address: DocumentAddress | DocumentCreate | DocumentRecord) => {
 	const scope = scopeColumns(address.scope);
 	return {
-		kind: encodeIndexedString(address.kind),
+		kind: address.kind,
 		...scope,
 		family: address.key === undefined ? 0 : 1,
-		keyValue: encodeIndexedString(address.key ?? ""),
+		keyValue: address.key ?? "",
 	};
 };
 

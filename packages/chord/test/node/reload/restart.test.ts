@@ -14,7 +14,6 @@ import {
 	rolloutFailures,
 	rolloutFates,
 	startReloadApp,
-	TIMEOUTS,
 } from "../fixtures/reload/app.ts";
 import { counterPlugin, LATCH_PLUGIN, type Placement, webPlugin } from "../fixtures/reload/plugins.ts";
 import { Browser, CHROMIUM } from "../web/browser.ts";
@@ -26,7 +25,7 @@ describe.skipIf(CHROMIUM === undefined)("a reload restarting an object with nati
 	beforeAll(async () => {
 		browser = await Browser.start();
 		page = new ReloadPage(browser);
-	}, 120_000);
+	});
 
 	afterAll(async () => {
 		await browser?.close();
@@ -92,17 +91,26 @@ describe.skipIf(CHROMIUM === undefined)("a reload restarting an object with nati
 				await hand.open("running");
 				await app.app.close(context);
 			}
-		}, 120_000);
+		});
 	});
+
+	// The drain bound is longer than a host's default (5 s) and far below `closeTimeout`: the cut waits it out only when
+	// the kit passed it to the server and the workers, which a lower bound on the time shows, whatever the load
+	// (ERNDL-1412: an upper bound, under `closeTimeout`, failed under load at 2,081 and 2,232 ms of 2,000). The waiting
+	// call waits through the drain: `readyTimeout` is the hosts' default, 60 s.
+	const DRAINED = { closeTimeout: 60_000, readyTimeout: 60_000, reloadDrainTimeout: 6000 } as const;
 
 	it.each<Placement>(["worker", "server"])(
 		"cuts a running call off at the reload drain bound on the %s, then runs the waiting call on the new code",
 		async (placement) => {
-			const app = await startReloadApp({
-				latch: LATCH_PLUGIN,
-				counter: counterPlugin({ code: "v1", placement, native: true }),
-				alpha: webPlugin({ name: "alpha", code: "1", counter: { placement, contract: "v1" } }),
-			});
+			const app = await startReloadApp(
+				{
+					latch: LATCH_PLUGIN,
+					counter: counterPlugin({ code: "v1", placement, native: true }),
+					alpha: webPlugin({ name: "alpha", code: "1", counter: { placement, contract: "v1" } }),
+				},
+				{ timeouts: DRAINED },
+			);
 			try {
 				await page.signIn(app, ["alpha"]);
 				await page.waitText("alpha", ".state", "live");
@@ -113,9 +121,8 @@ describe.skipIf(CHROMIUM === undefined)("a reload restarting an object with nati
 				await editAndApply(app, "counter", counterPlugin({ code: "v2", placement, native: true }));
 				const arriving = await page.call("alpha", "code");
 				const cut = await page.result(stuck);
-				// The kit passes `reloadDrainTimeout` to the server and the workers: the cut comes before `closeTimeout`.
-				expect(Date.now() - started).toBeGreaterThanOrEqual(TIMEOUTS.reloadDrainTimeout - 100);
-				expect(Date.now() - started).toBeLessThan(TIMEOUTS.closeTimeout);
+				// The kit passes `reloadDrainTimeout` to the server and the workers: the cut waits out its 6 s, not the default 5.
+				expect(Date.now() - started).toBeGreaterThanOrEqual(DRAINED.reloadDrainTimeout - 100);
 				expect(cut).toMatchObject({ status: "error", code: "released" });
 				expect(await page.result(arriving)).toEqual(ok("v2"));
 				await page.waitText("alpha", ".state", "live");
@@ -123,6 +130,5 @@ describe.skipIf(CHROMIUM === undefined)("a reload restarting an object with nati
 				await app.app.close(context);
 			}
 		},
-		120_000,
 	);
 });

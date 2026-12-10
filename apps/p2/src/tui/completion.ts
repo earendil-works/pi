@@ -1,8 +1,9 @@
 // The chat editor's completion (p2-tui-port.md section 8.4, P7b): pi-tui's CombinedAutocompleteProvider behavior over
-// p2 sources. `/` goes to the command registry's slash completion; `@prefix` asks the session's FileIndex (ranked like
-// pi's `@`); a forced Tab on a path-like token lists that directory (`FileIndex.list`) and filters it locally. Never
-// pi-tui's own provider: it reads the local filesystem and spawns fd. Requests are aborted when superseded (the
-// editor's signal) and debounced by the editor for `@`.
+// p2 sources. `/` goes to the command registry's slash completion; `@prefix` asks the session's FileIndex (the
+// environment's file search); a forced Tab on a path-like token lists that directory (`FileIndex.list`) and filters
+// it locally. Never pi-tui's own provider: it reads the local filesystem and spawns fd. Requests are aborted when
+// superseded (the editor's signal) and debounced by the editor for `@`. The editor cannot be told that more results
+// came, so while the search still walks a request asks again for a short while before it answers.
 import type { AutocompleteItem, AutocompleteProvider, AutocompleteSuggestions } from "@earendil-works/pi-tui";
 import {
 	applyFileCompletion,
@@ -23,12 +24,16 @@ export type FileSource = {
 	complete(args: { query: string; limit?: number }): Promise<{
 		items: { path: string; dir: boolean }[];
 		truncated: boolean;
+		complete: boolean;
 	}>;
 	list(args: { path: string }): Promise<{ entries: { name: string; dir: boolean }[]; truncated: boolean }>;
 };
 
 export const OUT_OF_SCOPE_HINT = "File completion covers the session directory only";
-export const PARTIAL_HINT = "File index is partial (the directory is very large)";
+export const PARTIAL_HINT = "File search is partial (the directory is very large)";
+/** How long an `@` request waits for a walking search, asking again every `WALKING_MS`. */
+const WALKING_WAIT_MS = 600;
+const WALKING_MS = 100;
 
 export class FileCompletionProvider implements AutocompleteProvider {
 	readonly triggerCharacters = ["@"];
@@ -72,9 +77,13 @@ export class FileCompletionProvider implements AutocompleteProvider {
 				return mention.length ? { items: mention, prefix: at } : null;
 			}
 			const files = this.files();
-			const result = files
-				? await files.complete({ query: rawPrefix, limit: 20 }).catch(() => undefined)
-				: undefined;
+			const asked = Date.now();
+			let result = files ? await files.complete({ query: rawPrefix, limit: 20 }).catch(() => undefined) : undefined;
+			while (files && result && !result.complete && Date.now() - asked < WALKING_WAIT_MS) {
+				await new Promise((resolve) => setTimeout(resolve, WALKING_MS));
+				if (options.signal.aborted) return null;
+				result = await files.complete({ query: rawPrefix, limit: 20 }).catch(() => undefined);
+			}
 			if (options.signal.aborted) return null;
 			if (result?.truncated) this.hint(PARTIAL_HINT);
 			const items = [...mention, ...atItems(result?.items ?? [], { isQuotedPrefix })];

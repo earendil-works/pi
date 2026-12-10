@@ -22,7 +22,7 @@ describe.skipIf(CHROMIUM === undefined)("a change of base code", () => {
 	beforeAll(async () => {
 		browser = await Browser.start();
 		page = new ReloadPage(browser);
-	}, 120_000);
+	});
 
 	afterAll(async () => {
 		await browser?.close();
@@ -59,7 +59,7 @@ describe.skipIf(CHROMIUM === undefined)("a change of base code", () => {
 			expect(second.app.web!.base).not.toBe(first.app.web!.base);
 
 			// The page reloads for the new base bundle: what was on screen and in page state is gone.
-			await browser.wait('globalThis.version === "2" && globalThis.page?.connection === "connected"', 60_000);
+			await browser.wait('globalThis.version === "2" && globalThis.page?.connection === "connected"');
 			expect(await browser.evaluate("globalThis.marked ?? false")).toBe(false);
 			await page.waitText("alpha", ".state", "live");
 			expect(await page.value("alpha", ".kept")).toBe("");
@@ -70,7 +70,7 @@ describe.skipIf(CHROMIUM === undefined)("a change of base code", () => {
 			await first.app.close(context);
 			await second?.app.close(context);
 		}
-	}, 120_000);
+	});
 
 	it("names a change of the web entry as base code (`plugins.state.base`); an apply names it, restart needed", async () => {
 		const entry = await versionedMain("1");
@@ -78,7 +78,7 @@ describe.skipIf(CHROMIUM === undefined)("a change of base code", () => {
 		try {
 			const base = app.app.web!.base;
 			await versionedMain("2", join(entry, ".."));
-			await poll(() => app.app.plugins.state.value.base.length > 0, 5000, "base code named");
+			await poll(() => app.app.plugins.state.value.base.length > 0, "base code named");
 			expect(app.app.plugins.state.value.base).toEqual([realpathSync(entry)]);
 			expect((await app.app.applyChanges(context)).restartNeeded).toEqual([realpathSync(entry)]);
 			// Nothing rebuilt: the page keeps its base until the restart.
@@ -86,5 +86,5 @@ describe.skipIf(CHROMIUM === undefined)("a change of base code", () => {
 		} finally {
 			await app.app.close(context);
 		}
-	}, 60_000);
+	});
 });

@@ -222,7 +222,7 @@ test("/keybindings rebinds through savePrefs; launcher-owned keys are listed but
 
 test(
 	"end to end: the launcher shows the diff, writes prefs.json, and the watcher applies the new theme",
-	{ skip: !supported, timeout: 60000 },
+	{ skip: !supported },
 	async (t) => {
 		const fixture = await startFixture();
 		t.after(() => fixture.close());
@@ -259,7 +259,7 @@ test(
 		});
 		t.after(() => client.close());
 		const screen = async () => (await terminal.flushAndGetViewport()).join("\n");
-		await poll(async () => (await screen()).includes("New session"), 15000);
+		await poll(async () => (await screen()).includes("New session"));
 		terminal.sendInput("\x1b[B");
 		terminal.sendInput("\r");
 		await poll(async () => !(await screen()).includes("Connecting conversation") && (await screen()).includes("•"));
@@ -291,7 +291,7 @@ test(
 			}
 		});
 		// The launcher's watcher posts the saved file; the worker repaints in the light theme.
-		await poll(() => writes.join("").includes(muted), 10000, "light theme applied");
+		await poll(() => writes.join("").includes(muted), "light theme applied");
 		await poll(async () => (await screen()).includes("Preferences saved"));
 	},
 );

@@ -7,7 +7,7 @@
 //   node --conditions=source --experimental-strip-types test/examples/34-versions.ts
 import { BACKGROUND_CONTEXT, type Context } from "../../src/context/index.ts";
 import { arr, evolve, hostKind, int, local, method, obj, remote, str, unknown } from "../../src/contracts/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { createHost, defineFacet, type FacetHost } from "../../src/host/index.ts";
 import { defineJob } from "../../src/jobs/index.ts";
 import { memoryLinkPair } from "../../src/link/index.ts";
@@ -32,7 +32,7 @@ const NotesV2 = evolve(NotesV1, (e) =>
 		.method("add", obj({ text: str(), tag: str() }), obj({ count: int() })),
 );
 
-const List = defineState("example.list", {
+const List = defineDocument("example.list", {
 	schema: obj({ notes: arr(obj({ text: str(), tag: str() })) }),
 	version: 1,
 	initial: () => ({ notes: [] }),
@@ -43,7 +43,7 @@ function serveV2(host: FacetHost<Principal>): void {
 	host.serve(
 		NotesV2,
 		(_, _principal, self) => {
-			const list = self.state(List);
+			const list = self.document(List);
 			return {
 				notes: self.derive([list], ([value]) => value.notes),
 				add: async ({ text, tag }, ctx) => {
@@ -66,7 +66,7 @@ function serveV2(host: FacetHost<Principal>): void {
 /** The server's notes plugin at v1. */
 function serveV1(host: FacetHost<Principal>): void {
 	host.serve(NotesV1, (_, _principal, self) => {
-		const list = self.state(List);
+		const list = self.document(List);
 		return {
 			notes: self.derive([list], ([value]) => value.notes.map(({ text }) => text)),
 			add: async ({ text }, ctx) => {

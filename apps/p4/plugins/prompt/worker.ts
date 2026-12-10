@@ -1,0 +1,104 @@
+// The prompt plugin on a session's worker: the harness parts of its two kinds. The AGENTS.md files kind's: the nearest
+// one the agent holds gives the `project_context` heading section and one section per AGENTS.md file, keyed by its path (on another machine, by its name and path),
+// by its switches (`project-context.ts`), as the worker's loads keep them per location (`loads.ts`: watched, read again after a change), following where the
+// conversations work (the open harness's `locations`, across a reload of the harness); the server's machine is read
+// through an environment of its own, this worker running there. The same loads answer `PromptContext`
+// (`prompt-context-object.ts`): the paths of the files a conversation's agent gets now, for the AGENTS.md files'
+// Settings part in a session.
+// The instructions kind's: the instructions things the agent holds (held means Read, for people and agents alike) give
+// one prompt section: a heading line, then each thing's text, tagged with the thing's id and name, in held order
+// (nearest last). The section reads the things' references at each request, so a text changed with Edit, or a thing
+// renamed, reaches the next request without the part being called again; a thing with an empty text is left out, and
+// with none left (none held too) the section is left out, as pi sends nothing without instructions. A thing that goes away (deleted, moved out of reach, the agents taken out by a
+// None row or a hide) keeps its last text here until the harness gives the part again without it (a reference keeps
+// its last state, plugins.md §7).
+
+import { contribute, defineFacet, untilAborted, withTicks } from "@earendil-works/p4/v1";
+import {
+	type HeldThing,
+	HeldThings,
+	NodeExecutionEnv,
+	type OpenHarness,
+	type PromptSection,
+	SessionHarness,
+	thingHarness,
+} from "@earendil-works/p4/v1/worker";
+import { AgentsFilesKind, InstructionsKind } from "./contract.ts";
+import { AgentsLoads } from "./loads.ts";
+import { promptPlugin } from "./plugin.ts";
+import { projectContextSections } from "./project-context.ts";
+import { servePromptContext } from "./prompt-context-object.ts";
+
+export default defineFacet((host, self) => {
+	// The facet's loads (a reload's facet has its own): the part reads them, an object of their own follows the open
+	// harness for them (a registry is read from an object's `self`).
+	// Reads only files by their full paths: its working folder is never used.
+	const loads = new AgentsLoads(new NodeExecutionEnv({ cwd: "/" }));
+	thingHarness(self, AgentsFilesKind, (things) => ({
+		// An `override` kind: the nearest held applies (held nearest last), the ones above it don't; none held, no
+		// section renders.
+		prompt: projectContextSections(things.at(-1), loads, loads.keys),
+		// A section more or less once the files the loads know change.
+		again: (refresh) => loads.onKeys(refresh),
+		// Ready once the places' files are read: the first request has a section for each of its files.
+		ready: (context) => loads.ready(context),
+	}));
+	servePromptContext(host, loads);
+	contribute(host, promptPlugin.id("agents-files"), (part) => {
+		const harnesses = part.registry(SessionHarness);
+		// The machines the agents hold name the files read on them (a machine's thing is held to work on it).
+		loads.attachHolding(part.registry(HeldThings));
+		part.onLive(async (ctx) => {
+			let stop: (() => Promise<unknown>) | undefined;
+			// Each harness the worker opens (a reload's new one): its locations followed, the earlier one's let go.
+			const follow = async (open: OpenHarness | undefined) => {
+				await stop?.();
+				stop = undefined;
+				loads.attach(open);
+				if (open === undefined) return loads.sync({});
+				const watch = await open.locations.watch(ctx);
+				stop = () => watch.stop();
+				loads.sync(watch.value);
+				watch.start(async (call) => {
+					if (call.kind === "value") loads.sync(call.value);
+				});
+			};
+			const opened = await harnesses.watch(ctx);
+			try {
+				opened.start(async () => follow(harnesses.value));
+				await follow(harnesses.value);
+				await untilAborted(ctx);
+			} finally {
+				await opened.stop();
+				await stop?.();
+				await loads.close();
+			}
+		});
+	});
+	thingHarness(self, InstructionsKind, (things) => ({ prompt: instructionsSection(things) }));
+});
+
+/** What the agent reads before the texts. */
+const PREFACE = "Project specific instructions:";
+
+/** The section of `things`: every non-empty text, tagged with its thing's id and name; none, left out. */
+function instructionsSection(things: readonly HeldThing<typeof InstructionsKind>[]): PromptSection {
+	return {
+		key: "workspace_instructions",
+		render: () => {
+			const texts = things.flatMap(({ thing, ref }) => {
+				const text = withTicks(ref, "read")?.text.value;
+				if (text === undefined || text === "") return [];
+				// The text goes in as written: its authors hold Edit (people at Editor, a setup agent at Admin), trusted not to
+				// close the tag in it.
+				return [`<instructions id="${thing}" name="${attribute(ref.name.value)}">\n${text}\n</instructions>`];
+			});
+			return texts.length === 0 ? undefined : [PREFACE, ...texts].join("\n\n");
+		},
+	};
+}
+
+/** `value` as an XML attribute's text: a thing's name is people's, so its quotes and markup are escaped. */
+function attribute(value: string): string {
+	return value.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+}

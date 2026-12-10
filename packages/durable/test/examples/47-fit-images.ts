@@ -11,7 +11,7 @@ import { createModels } from "@earendil-works/pi-ai/models";
 import { fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { obj } from "@earendil-works/pi-schema";
 import { createFitImagesExtension, fitImage } from "../../src/images/fit.ts";
-import { createNodePhotonImages } from "../../src/images/node.ts";
+import { createNodePiImages } from "../../src/images/pi-images/node.ts";
 import { createRegistry, defineExtension, defineTool, Harness, MemoryStorage, UserEntry } from "../../src/index.ts";
 import { imageLimits } from "../../src/tools/index.ts";
 
@@ -66,8 +66,9 @@ faux.setResponses([
 	fauxAssistantMessage([fauxText("Both look grey.")]),
 ]);
 
-// One processor (Photon, in a worker thread) for the extension and the host's own input.
-const images = await createNodePhotonImages();
+// One processor (pi-images, on this thread: its instance goes a second after the last image) for the extension and
+// the host's own input.
+const images = await createNodePiImages({ worker: false });
 const screenshot = defineTool({
 	name: "screenshot",
 	description: "Take a screenshot",

@@ -16,9 +16,15 @@ Requires Node 22.19+ and the monorepo's installed dependencies and model data. F
 ```sh
 npm install --ignore-scripts
 npm run hydrate:model-data
+npm --prefix packages/env run build:daemon
 cd apps/p2
 npm start
 ```
+
+The pi-env daemon (Rust, needs Cargo) does `@` file completion for local sessions and runs remote ones. Releases
+ship it in `packages/env/bin/`; a source checkout has none and uses the newest build in `packages/env/daemon/target`
+(`debug` from `build:daemon`, or `release`). Without one, `@` completes nothing in local sessions. Rebuild it after
+pulling daemon changes; running sessions keep the daemon they started until the server restarts.
 
 Open http://127.0.0.1:8788 and paste the sign-in token the server prints at startup (`p2: sign-in token (…): <token>`).
 `PORT` changes the port; `P2_DATA_DIR` changes the default data directory `~/.pi/p2`.
@@ -224,7 +230,7 @@ agent's texts and its tool calls on one wheel per turn; 2 the texts too, thinkin
 no wheels.
 `telemetry` (boolean, default `false`) records traces and metrics: the server's own, every session worker's and owners'
 pages', in `<P2_DATA_DIR>/telemetry.sqlite` (7 days), read in the Traces pane (Settings, or the command "Show traces")
-and by the agent's `telemetry_*` code-mode tools. It costs CPU and storage on every request, so it is off unless set to
+and by the agent's `telemetry__*` code-mode tools. It costs CPU and storage on every request, so it is off unless set to
 `true`; off, the Traces pane and the tools say "telemetry is off (settings.json telemetry)". Unlike the other keys it is
 read once when the server starts: a change needs a server restart.
 
@@ -368,6 +374,7 @@ npm run check
 npm test
 ```
 
+The file completion tests need the daemon built (`npm --prefix ../../packages/env run build:daemon`).
 Tests use fake providers, temporary data/workspaces and port 0. Browser tests use `CHROMIUM_BIN`; daemon/SSH tests
 skip when their prerequisites are unavailable. On Android (Termux) browser tests are skipped unless `P2_BROWSER_TESTS=1`:
 Chromium's processes plus a test's p2 server and workers exceed Android's limit of 32 child processes, and its phantom

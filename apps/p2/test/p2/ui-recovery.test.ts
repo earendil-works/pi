@@ -24,12 +24,12 @@ const NOTES = [
 	"",
 	"- **Owned by plugins**, stored on the server, keyed by the session: export, import and delete carry them.",
 	"- **Tools** are code-mode only, grouped in the `artifact` namespace.",
-	"- **Views** only show things: `view_open({ kind, item })`.",
+	"- **Views** only show things: `view__open({ kind, item })`.",
 	"",
 	"| Tool | Does |",
 	"| --- | --- |",
-	"| artifact_write | a new artifact or a new version |",
-	"| artifact_open | beside the chat |",
+	"| artifact__write | a new artifact or a new version |",
+	"| artifact__open | beside the chat |",
 	"",
 ].join("\n");
 
@@ -75,10 +75,10 @@ describe("page recovery and old state", { skip: !browserTests }, () => {
 		run(
 			id,
 			`codemode ${[
-				`await tools.artifact_write({ id: "counter", kind: "html", title: "Counter", content: "<button id=add>+1</button>" });`,
-				`await tools.artifact_write({ id: "notes", kind: "md", title: "Artifacts: what changed tonight", content: ${JSON.stringify(NOTES)} });`,
-				`await tools.artifact_open({ id: "counter" });`,
-				`await tools.artifact_open({ id: "notes" });`,
+				`await tools.artifact__write({ id: "counter", kind: "html", title: "Counter", content: "<button id=add>+1</button>" });`,
+				`await tools.artifact__write({ id: "notes", kind: "md", title: "Artifacts: what changed tonight", content: ${JSON.stringify(NOTES)} });`,
+				`await tools.artifact__open({ id: "counter" });`,
+				`await tools.artifact__open({ id: "notes" });`,
 			].join("\n")}`,
 		);
 

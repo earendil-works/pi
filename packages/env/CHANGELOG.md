@@ -2,6 +2,47 @@
 
 ## [Unreleased]
 
+### Added
+
+- `openFileSearch` on `RemoteExecutionEnv` and `LocalExecutionEnv`: a fuzzy search for files and directories below a directory through the daemon (`searchOpen`, `searchQuery`, feature `search`). The daemon walks the tree once in the background into a compact tree (about 40 bytes per entry), cheapest directories first (hidden ones count deeper, deferred ones such as `node_modules` are read only once a query names them), and ranks each query next to the files with nucleo; only the best matches cross the connection, with the characters the query matched (`marks`) for highlighting. A query naming a directory (`src/ma`) is answered below it.
+- Kept terminals (feature `keptPty`, Unix): `openTerminal`'s `keep: { scope, tag? }` runs the program under a holder process that outlives the connection and keeps the last 4 MiB of output; `attachTerminal` reattaches from an output offset, `listTerminals` and `closeTerminal` list and kill a scope's kept terminals, `RemoteTerminal.detach()` ends an attachment. `onData` gets each chunk's output offset. The daemon's `ptyAttach`, `ptyList` and `ptyClose` operations and `pty`'s `keep` (`docs/protocol.md`).
+
+## [1.9.0] - 2026-12-09
+
+### Breaking Changes
+
+- `Transport.close` returns `void | Promise<void>`: a transport whose close returns another value (such as `() => socket.end()`) needs a block body.
+
+### Added
+
+- `SshTarget.identityAgent`: the agent socket keys come from (`IdentityAgent`), such as an application's own `ssh-agent`; with `identityFile` naming the public key, only that agent key is offered.
+- `SshConnectOptions.binary` may be a function of the detected remote system, so an application carrying daemons of its own picks the remote's after detection.
+- `SshTarget.controlPath`: the socket of a master connection the application keeps; the connection runs over it (`ControlMaster=no`) and needs no credentials of its own, such as a password only the application's server holds.
+- `Connection.close()` returns a promise that resolves once a start in flight stopped and every transport the connection opened is gone: a daemon started by `command` has exited, and a transport whose `close` returns a promise has settled it.
+- `command` and `transport` get an `AbortSignal` that aborts when the connection closes; `sshConnection` passes it to detection and deployment, so closing stops their `ssh`. `detectPlatform` and `deployDaemon` take an optional `signal`.
+
+### Changed
+
+- `ssh` runs with every source of host-key trust besides the application's own known-hosts file turned off and no automatic pin updates (`KnownHostsCommand none`, `VerifyHostKeyDNS no`, `UpdateHostKeys no`), whatever the `ssh` configuration says; with `identityAgent`, authentication is public keys only (no GSSAPI, host-based, PKCS#11 or keyboard methods, no keys added to the agent).
+- `pi-env agent` reaches Radius with the hybrid post-quantum key exchange X25519MLKEM768 (rustls with aws-lc-rs), so recorded traffic stays safe if X25519 or P-256 is broken; a gateway without it falls back to a classical key exchange.
+
+### Fixed
+
+- Fixed an `ssh` run for detection or deployment rejecting at its timeout before the killed `ssh` exited; it now settles once `ssh` is gone.
+
+## [1.8.0] - 2026-12-03
+
+### Added
+
+- `RemoteExecutionEnv.flushDir` and the daemon's `fsyncdir` operation (feature `fsyncdir`): a directory's list of names flushed to disk, Durable's new `FileSystem.flushDir`. A daemon released before it reports `not_supported` ([#12683](https://github.com/earendil-works/pi/issues/12683)).
+- `pi-env agent`: the daemon as a Radius relay host. `pi-env install` enrolls the machine with Radius (an enrollment code on stdin, `PI_ENV_CODE` or the device flow) and installs a user service (systemd user unit, LaunchAgent, scheduled task or Termux:Boot); the agent then serves pi-env sessions and HTTP/WebSocket port forwards (private, or public for anyone with the link) to the owner through Radius, with no open port. `enroll`, `status` and `uninstall` manage it (`docs/agent.md`).
+- `Connection`'s `transport` option: a connection over any byte stream to a daemon (`Transport`, `TransportEvents`) instead of a command, such as a Radius client channel to a machine running `pi-env agent`.
+- `runDaemon`: runs a deployed daemon once over SSH with arguments and stdin (for one-shot commands such as `pi-env install`).
+
+### Fixed
+
+- Fixed shell commands on Windows remotes running only partly, with exit code 0, under Git Bash when longer than about 8 KB or made of newline-separated words without spaces; the daemon now passes them in the `PI_BASH_COMMAND` environment variable, as `NodeExecutionEnv` does ([#12704](https://github.com/earendil-works/pi/issues/12704))
+
 ## [1.7.0] - 2026-11-27
 
 ### Fixed

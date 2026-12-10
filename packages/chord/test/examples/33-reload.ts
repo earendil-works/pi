@@ -9,7 +9,7 @@
 //   node --conditions=source --experimental-strip-types test/examples/33-reload.ts
 import { BACKGROUND_CONTEXT, type Context } from "../../src/context/index.ts";
 import { arr, int, local, method, obj, str } from "../../src/contracts/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { createHost, defineFacet, type RefState } from "../../src/host/index.ts";
 import { constant } from "../../src/state/index.ts";
 
@@ -28,7 +28,7 @@ const Search = local("example.search", { version: 1, params: {}, members: { engi
 /** A clock plugin, removed by the third reload. */
 const Clock = local("example.clock", { version: 1, params: {}, members: { zone: str() } });
 
-const List = defineState("example.list", {
+const List = defineDocument("example.list", {
 	schema: obj({ list: arr(str()) }),
 	version: 1,
 	initial: () => ({ list: [] }),
@@ -40,7 +40,7 @@ let slowAdd: PromiseWithResolvers<void> | undefined;
 function notesPlugin(banner: string) {
 	return defineFacet((host) =>
 		host.serve(Notes, (_, self) => {
-			const list = self.state(List);
+			const list = self.document(List);
 			return {
 				list: self.derive([list], ([value]) => value.list),
 				banner: constant(banner),

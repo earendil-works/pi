@@ -3,13 +3,13 @@
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { nul, obj, str, union } from "@earendil-works/pi-schema";
-import { type Ctx, defineFacet, defineState, forbidden, isOwner } from "@p2/app/v1";
+import { type Ctx, defineDocument, defineFacet, forbidden, isOwner } from "@p2/app/v1";
 import { WorkerInitValues } from "@p2/app/v1/server";
 import { Catalog, SessionOperations } from "../sessions/contract.ts";
 import { FAMILIAR_INIT, FAMILIAR_TITLE, Familiar, FamiliarStore } from "./contract.ts";
 
 /** The Familiar's session ID, chosen before its row is made: a crash in between makes the same session on the next try. */
-const Chosen = defineState("p2.familiar", {
+const Chosen = defineDocument("p2.familiar", {
 	schema: obj({ session: union([str(), nul()]) }),
 	version: 1,
 	initial: () => ({ session: null }),
@@ -19,7 +19,7 @@ const Chosen = defineState("p2.familiar", {
 
 export default defineFacet((host) => {
 	host.serve(FamiliarStore, (_params, self) => {
-		const chosen = self.state(Chosen);
+		const chosen = self.document(Chosen);
 		const catalog = self.get(Catalog, {});
 		const operations = self.get(SessionOperations, {});
 

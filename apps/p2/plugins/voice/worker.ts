@@ -10,8 +10,8 @@ import {
 	type Ctx,
 	canSend,
 	contribute,
+	defineDocument,
 	defineFacet,
-	defineState,
 	deriveTyped,
 	forbidden,
 	grantBy,
@@ -98,7 +98,7 @@ export const voiceExtension = defineExtension({
 });
 
 /** A read/write guest's own microphone switch (the owner's is the document's). */
-const GuestSwitch = defineState("p2.voice-mode.guest", {
+const GuestSwitch = defineDocument("p2.voice-mode.guest", {
 	schema: obj({ enabled: bool() }),
 	version: 1,
 	initial: () => ({ enabled: false }),
@@ -142,7 +142,7 @@ export default defineFacet((host) => {
 			if (!owner) {
 				// A read/write guest: its own microphone switch, counted while this object lives.
 				const key = principalKey(principal);
-				const guestSwitch = self.state(GuestSwitch);
+				const guestSwitch = self.document(GuestSwitch);
 				self.open(
 					async () => key,
 					() => setGuestVoice(String(id), key, false),

@@ -15,7 +15,7 @@ const live = (view: ConversationView | null | undefined) => view?.docs["pi.live"
 const queued = (view: ConversationView | null | undefined) =>
 	(view?.docs["pi.inbox"] as { items?: { id: number }[] } | undefined)?.items ?? [];
 
-test("× discards another author's queued input; Move back returns it to its author", { timeout: 60_000 }, async (t) => {
+test("× discards another author's queued input; Move back returns it to its author", async (t) => {
 	const fixture = await startFixture({ allowedHosts: ["share.test"] });
 	t.after(() => fixture.close());
 	const owner = fixture.browser();

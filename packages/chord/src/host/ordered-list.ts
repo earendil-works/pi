@@ -1,9 +1,12 @@
-// Lists over an ordered source (ERNDL-1317, D231, D232; design §11 "Lists over an ordered source"):
-// `self.list(name, ref.rows, { first })`, a reference's ordered member a screen loads more of. Its value is
-// `{ rows, moreAfter }`: the source's rows from the start of its order through the list's end, or all of them while it
-// has none (`ordered-window.ts`); `moreAfter` is exact. A loaded row leaves only when it left the source or moved behind
-// the end; `more` reads the source's current rows at its call. The object keeps the end across its attempts, and a
-// provider's restart opens its successor's source through it. Its lifecycle is every list's (`ListLifecycle`).
+// Lists over an ordered source (ERNDL-1317; design §11 "Lists over an ordered source"): `self.list(name, ref.rows,
+// { first })`, a reference's ordered member a screen loads more of, or `self.list(name, ref.rows)`, read whole
+// (ERNDL-1411: no end, no `more`). Its value is `{ rows, moreAfter }`: the source's rows from the start of its order
+// through the list's end, or all of them while it has none (`ordered-window.ts`); `moreAfter` is exact. A loaded row
+// leaves only when it left the source or moved behind the end; `more` reads the source's current rows at its call. The
+// object keeps a paged list's end across its attempts, and a provider's restart opens its successor's source through
+// it. A source's new input (`self.ordered(over, attach)`, ERNDL-1399) is another read: the window starts again from a
+// first page, the requests asked of the input before dropped, and the list shows its rows until the new input's first
+// value, then switches in one frame. Its lifecycle is every list's (`ListLifecycle`).
 
 import type { Context } from "../context/index.ts";
 import type { Batch, FramedOwner } from "../state/internal.ts";
@@ -11,7 +14,7 @@ import { type ListKeeping, ListLifecycle, type ListValue } from "./list-lifecycl
 import type { OrderedRead } from "./list-requests.ts";
 import type { ReferenceOrdered } from "./ordered-member.ts";
 import type { OrderedSource } from "./ordered-source.ts";
-import { type OrderedChange, OrderedWindow, type OrderedWindowOwner } from "./ordered-window.ts";
+import { type OrderedChange, OrderedWindow, type OrderedWindowOwner, type WindowFailure } from "./ordered-window.ts";
 import type { Reading } from "./query-reader.ts";
 
 /**
@@ -44,17 +47,11 @@ export class OrderedList extends ListLifecycle implements Reading<OrderedSource>
 		this.inGap = false;
 		this.#next?.close();
 		this.#settle();
-		const member = this.#member;
-		const read: OrderedRead = {
-			kind: "ordered",
-			provider: member.provider,
-			member: member.member,
-			order: member.data,
-		};
+		const read = this.#readOf(source);
 		const asked = this.requests.reading(read);
 		const kept = this.keptFor(read);
 		const from = kept?.kind === "ordered" ? ({ kind: "end", end: kept.end } as const) : ({ kind: "first" } as const);
-		const window = new OrderedWindow(source, read, this.first, from, asked, this, context);
+		const window = new OrderedWindow(source, read, this.pages, from, asked, this, context);
 		this.#next = window;
 		const settled = Promise.withResolvers<void>();
 		this.#settled = settled;
@@ -64,11 +61,14 @@ export class OrderedList extends ListLifecycle implements Reading<OrderedSource>
 
 	/**
 	 * One `more`'s request, read from the source's current rows at the call (its place among the commits is its call,
-	 * D77). Asked while no window can read it yet (a window opening, the provider restarting), it is the next window's,
-	 * read when that one has rows. A list that failed rejects: with an end its request stays for the value that heals it,
-	 * without one it asks nothing. A list without an end, or paused, answers at once.
+	 * D77), of the source's input then: one that changed in this turn (a search right before) starts the source again
+	 * first. Asked while no window can read it yet (a window opening or starting again for a new input, the provider
+	 * restarting), it is that window's or the next one's, read when that one has rows. A list that failed rejects: with
+	 * an end its request stays for the value that heals it, without one it asks nothing. A list without an end, or
+	 * paused, answers at once.
 	 */
 	protected async ask(context: Context): Promise<null> {
+		(this.#next ?? this.#current)?.source.reconcile();
 		const next = this.#next;
 		const window = next ?? this.#current;
 		if (this.inGap) {
@@ -81,9 +81,9 @@ export class OrderedList extends ListLifecycle implements Reading<OrderedSource>
 			if (failure !== undefined) throw failure.error;
 			return null;
 		}
-		if (next !== undefined) {
+		if (window.opening) {
 			const shown = this.requests.ask();
-			next.ask();
+			window.ask();
 			await shown;
 			return null;
 		}
@@ -125,16 +125,19 @@ export class OrderedList extends ListLifecycle implements Reading<OrderedSource>
 	}
 
 	/**
-	 * A window's source failed inside a batch: the list fails with its last rows (its source reported the failure once,
-	 * not each list), the waiting calls reject and their requests stay. A pending window's failure fails the list too:
-	 * the previous target's window closes, it may not heal it.
+	 * A window failed inside a batch: the list fails with its last rows, the waiting calls reject and their requests
+	 * stay. Its source's failure the source reported once, not each list; a row of its own that could not be made (a
+	 * `project` that threw) the list reports, once per failure episode, as a SQL list's mapping that throws (on a
+	 * microtask, once the failing call is applied: `OrderedListOwner`). A pending
+	 * window's failure fails the list too: the previous target's window closes, it may not heal it.
 	 */
-	failed(window: OrderedWindow, error: unknown): void {
+	failed(window: OrderedWindow, failure: WindowFailure): void {
 		if (this.detached) return;
 		if (window === this.#next) this.#takeNext(window);
 		else if (window !== this.#current) return;
+		const { error } = failure;
 		if (this.#next === undefined) this.requests.failed(error);
-		this.quiet();
+		if (failure.kind === "source") this.quiet();
 		this.failWith(error);
 	}
 
@@ -151,6 +154,18 @@ export class OrderedList extends ListLifecycle implements Reading<OrderedSource>
 			this.#current = undefined;
 		} else return;
 		if (this.#next === undefined && this.#current === undefined) this.inGap = true;
+	}
+
+	/**
+	 * A window's source has a new input: the window starts again as a first page of the new read, with the requests
+	 * asked of it (none of the input before: they drop, their calls go on) while it is the latest window; a current one
+	 * with another pending keeps nothing (the requests are the pending one's). Its value stays until the new rows.
+	 */
+	restarted(window: OrderedWindow): void {
+		if (this.detached) return;
+		const read = this.#readOf(window.source);
+		if (window === (this.#next ?? this.#current)) window.restart(read, this.requests.reading(read));
+		else if (window === this.#current) window.restart(read, 0);
 	}
 
 	/** Closes its windows; its value stays. */
@@ -175,6 +190,21 @@ export class OrderedList extends ListLifecycle implements Reading<OrderedSource>
 		const settled = this.#settled;
 		this.#settled = undefined;
 		settled?.resolve();
+	}
+
+	/**
+	 * What a window on `source` reads: named now that the member resolved (its reference is bound: its object's label
+	 * is its params' too), with the identity of the input the source's rows are of.
+	 */
+	#readOf(source: OrderedSource): OrderedRead {
+		const member = this.#member;
+		return {
+			kind: "ordered",
+			provider: member.provider,
+			member: member.member,
+			order: member.data,
+			input: source.inputKey,
+		};
 	}
 
 	/** Keeps `window`'s end as what the object restores (most changes keep the end: no new memory then). */

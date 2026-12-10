@@ -118,19 +118,11 @@ export function expected(spec: Case, world: World, consumer: Consumer, memory: M
 		case "broken":
 			return { view: remembered(spec, consumer, memory, binding.kind), memory };
 		case "denied": {
-			// A denial keeps no value, empties `granted`, and its grantable members are gone (slice 14, slice 15 §1.4).
-			const members: Record<string, MemberView> = {};
-			for (const [member] of membersAt(spec, consumer.version)) {
-				const { kind, grantable } = poolOf(spec, member);
-				members[member] = grantable ? ABSENT : kind === "state" ? thrown("forbidden") : PRESENT;
-			}
-			const view: View = {
-				status: "denied",
-				granted: [],
-				members,
-				denial: { reason: binding.reason, message: binding.message },
-			};
-			return { view, memory: { placeholders: false, granted: [], values: undefined } };
+			// A denial keeps the last state: the last binding's grant and values (ERNDL-1536); grantable members by that
+			// grant (none before a first binding: decided, slice 15 §1.4); a member with no value throws the denial.
+			const next: Memory = { ...memory, placeholders: false };
+			const view = remembered(spec, consumer, next, "denied");
+			return { view: { ...view, denial: { reason: binding.reason, message: binding.message } }, memory: next };
 		}
 		case "bound": {
 			const granted = [...binding.granted].sort();

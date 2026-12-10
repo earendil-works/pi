@@ -5,14 +5,14 @@
 //   node --conditions=source --experimental-strip-types test/examples/24-keyed-members.ts
 import { BACKGROUND_CONTEXT } from "../../src/context/index.ts";
 import { keyed, local, method, obj, str } from "../../src/contracts/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { createHost, defineFacet } from "../../src/host/index.ts";
 
 const context = BACKGROUND_CONTEXT;
 
 const Profile = obj({ name: str(), status: str() });
 
-const Profiles = defineState("profiles", {
+const Profiles = defineDocument("profiles", {
 	schema: Profile,
 	version: 1,
 	initial: () => ({ name: "", status: "offline" }),
@@ -31,7 +31,7 @@ const Badge = local("example.badge", { version: 1, params: { user: str() }, memb
 
 const facet = defineFacet((host) => {
 	host.serve(Directory, (_, self) => {
-		const profiles = self.state(Profiles);
+		const profiles = self.document(Profiles);
 		return {
 			// The keyed handle is the member as it is.
 			profiles,

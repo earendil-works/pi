@@ -10,11 +10,11 @@ import type { TestContext } from "node:test";
 import { BACKGROUND_CONTEXT } from "@p2/app/v1";
 import { type WebSocket, WebSocketServer } from "ws";
 import { ForwardsNative } from "../../plugins/ports/contract.ts";
-import { writeRadiusConfig } from "../../plugins/radius/brain.ts";
 import { RadiusConnections } from "../../plugins/radius/contract.ts";
 import { startServer } from "../../src/hosts/server.ts";
 import { defineFacet } from "../../src/runtime/chord.ts";
 import { isOwner } from "../../src/runtime/principals.ts";
+import { writeRadiusConfig } from "../../src/runtime/radius-config.ts";
 import { Routes } from "../../src/runtime/server.ts";
 import { poll } from "./helpers.ts";
 
@@ -28,7 +28,10 @@ type Frame = { id: string; type: number; payload: Buffer };
  * (`/v1/servers/<id>/channels/<connection>`) are accepted unless `rejectChannels`, and `channel(id)` resolves with the
  * relay's end of one. Pi clients (`pi-server.client.v2`) get a `ws` channel without a request, as the owner for
  * `Bearer fixture-token` and as another user otherwise; their upgrade fails with 403 when the brain refuses the channel.
- * Never contacts Radius.
+ * Machines (`addMachine`: a server of kind `env` whose host token is bound to its ID) connect as hosts of their own
+ * server; a client of one reaches that machine (503 while it is not connected), every other client the brain. The
+ * owner's machines are listed at `GET /v1/pi/servers?kind=env` and enrollment codes minted at
+ * `POST /v1/pi/servers/enrollments`, as Radius serves them. Never contacts Radius.
  */
 /**
  * The session-sync routes as Radius serves them (`/v1/servers/<id>/sync/sessions/…`, radius#295), in memory: slots
@@ -95,17 +98,50 @@ export async function fakeRadius(options: { channels?: boolean; rejectChannels?:
 			[version, "pi-server.channel.v1", CLIENT_PROTOCOL].find((protocol) => protocols.has(protocol)) ?? false,
 	});
 	const channels = new Map<string, WebSocket>();
+	/** Machines: their host token, host socket once connected, and how Radius lists them. */
+	const machines = new Map<string, { token: string; name: string; socket?: WebSocket }>();
+	const machineWaiters = new Map<string, (socket: WebSocket) => void>();
+	const enrollments: Array<{ name?: string; server_id?: string }> = [];
+	/** Machines the owner removed: clients of them get 404 `server_not_found`, as from Radius. */
+	const removedMachines = new Set<string>();
+	const removeMachine = (serverId: string) => {
+		removedMachines.add(serverId);
+		machines.get(serverId)?.socket?.close(1008);
+		machines.delete(serverId);
+	};
+	const redeemed = new Set<string>();
+	/** The refresh token of every refresh grant, in order. */
+	const refreshes: string[] = [];
+	/** Client upgrades waiting for their channel: nothing reads them, so a close must end them itself. */
+	const pendingUpgrades = new Set<Duplex>();
 	const channelWaiters = new Map<string, (socket: WebSocket) => void>();
 	const closeWaiters = new Map<string, () => void>();
 	/** A Pi client: a channel the brain opens its own socket for, then piped to the client as Radius does. */
 	const connectClient = async (request: IncomingMessage, socket: Duplex, head: Buffer) => {
 		const id = randomUUID();
 		const principal = request.headers.authorization === "Bearer fixture-token" ? OWNER : { ...OWNER, id: "usr_2" };
+		const server = /^\/v1\/servers\/([^/]+)\/connect/.exec(request.url ?? "")?.[1] ?? "";
+		if (removedMachines.has(server)) {
+			socket.end(
+				'HTTP/1.1 404 Not Found\r\ncontent-type: application/json\r\ncontent-length: 38\r\n\r\n{"error":{"code":"server_not_found"}}\n',
+			);
+			return;
+		}
+		const target = machines.has(server) ? machines.get(server)?.socket : host;
+		if (!target) {
+			socket.end("HTTP/1.1 503 Service Unavailable\r\ncontent-length: 23\r\n\r\nServer host is offline\n");
+			return;
+		}
+		pendingUpgrades.add(socket);
+		socket.once("close", () => pendingUpgrades.delete(socket));
 		const refused = new Promise<undefined>((resolve) => closeWaiters.set(id, () => resolve(undefined)));
-		host?.send(JSON.stringify({ version: 2, type: "connection_open", connection_id: id, kind: "ws", principal }));
+		target.send(JSON.stringify({ version: 2, type: "connection_open", connection_id: id, kind: "ws", principal }));
+		// A host that goes away fails the channels it has not paired yet, as the relay does.
+		const gone = new Promise<undefined>((resolve) => target.once("close", () => resolve(undefined)));
 		const channel = await Promise.race([
 			channels.get(id) ?? new Promise<WebSocket>((resolve) => channelWaiters.set(id, resolve)),
 			refused,
+			gone,
 		]);
 		if (!channel) {
 			socket.end("HTTP/1.1 403 Forbidden\r\ncontent-length: 0\r\n\r\n");
@@ -186,6 +222,110 @@ export async function fakeRadius(options: { channels?: boolean; rejectChannels?:
 			});
 			return;
 		}
+		// The owner removes one of their machines, as the shell's Remove does.
+		const removal = /^\/v1\/pi\/servers\/([^/]+)\/([^/]+)$/.exec(request.url ?? "");
+		if (removal && request.method === "DELETE") {
+			const known = removal[1] === OWNER.organization_id && machines.has(removal[2] ?? "");
+			if (known) removeMachine(removal[2] ?? "");
+			response.writeHead(known ? 204 : 404);
+			response.end();
+			return;
+		}
+		if (request.url === "/v1/pi/servers?kind=env" && request.method === "GET") {
+			response.writeHead(200, { "content-type": "application/json" });
+			response.end(
+				JSON.stringify({
+					servers: [...machines].map(([serverId, machine]) => ({
+						serverId,
+						kind: "env",
+						name: machine.name,
+						organization: { id: OWNER.organization_id, name: "Org", slug: null },
+						status: machine.socket ? "online" : "offline",
+						connectedAt: null,
+						lastSeenAt: new Date(0).toISOString(),
+						activeClients: null,
+					})),
+				}),
+			);
+			return;
+		}
+		// A machine redeems an enrollment code minted here: it becomes the host of the server ID it chose.
+		if (request.url === "/v1/oauth/token" && request.method === "POST") {
+			let body = "";
+			request.on("data", (chunk: Buffer) => {
+				body += chunk.toString("utf8");
+			});
+			request.on("end", () => {
+				const form = new URLSearchParams(body);
+				if (form.get("grant_type") === "refresh_token") {
+					refreshes.push(form.get("refresh_token") ?? "");
+					response.writeHead(200, { "content-type": "application/json" });
+					response.end(
+						JSON.stringify({
+							access_token: `refreshed-${refreshes.length}`,
+							refresh_token: form.get("refresh_token"),
+							token_type: "Bearer",
+							expires_in: 86_400,
+						}),
+					);
+					return;
+				}
+				const code = form.get("code") ?? "";
+				const serverId = form.get("server_id") ?? "";
+				const index = Number(code.replace(/^CODE-/, "")) - 1;
+				if (
+					form.get("grant_type") !== "urn:radius:params:oauth:grant-type:enrollment_code" ||
+					form.get("client_id") !== "pi-env" ||
+					enrollments[index] === undefined ||
+					redeemed.has(code)
+				) {
+					response.writeHead(400, { "content-type": "application/json" });
+					response.end(JSON.stringify({ error: "invalid_grant" }));
+					return;
+				}
+				redeemed.add(code);
+				const token = `machine-${randomUUID()}`;
+				machines.set(serverId, { token, name: form.get("name") ?? enrollments[index]?.name ?? serverId });
+				response.writeHead(200, { "content-type": "application/json" });
+				response.end(
+					JSON.stringify({
+						access_token: token,
+						refresh_token: `refresh-${token}`,
+						token_type: "Bearer",
+						expires_in: 86_400,
+						scope: "host offline_access",
+						server_id: serverId,
+						organization_id: OWNER.organization_id,
+						principal_id: OWNER.id,
+						public_origin: PUBLIC_ORIGIN,
+					}),
+				);
+			});
+			return;
+		}
+		if (request.url === "/v1/pi/servers/enrollments" && request.method === "POST") {
+			let body = "";
+			request.on("data", (chunk: Buffer) => {
+				body += chunk.toString("utf8");
+			});
+			request.on("end", () => {
+				enrollments.push(JSON.parse(body || "{}") as { name?: string });
+				const gateway = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+				response.writeHead(201, { "content-type": "application/json" });
+				response.end(
+					JSON.stringify({
+						code: `CODE-${enrollments.length}`,
+						expires_at: new Date(Date.now() + 3_600_000).toISOString(),
+						gateway,
+						install: {
+							sh: `curl -fsSL ${gateway}/pi-env/install.sh | sh -s -- --gateway ${gateway} --code CODE-${enrollments.length}`,
+							ps1: `& ([scriptblock]::Create((irm ${gateway}/pi-env/install.ps1))) -Gateway ${gateway} -Code CODE-${enrollments.length}`,
+						},
+					}),
+				);
+			});
+			return;
+		}
 		if (request.url !== "/v1/context") {
 			response.writeHead(404);
 			response.end();
@@ -208,9 +348,15 @@ export async function fakeRadius(options: { channels?: boolean; rejectChannels?:
 				void connectClient(request, socket, head);
 				return;
 			}
-			const channelId = /^\/v1\/servers\/[^/]+\/channels\/([^/]+)$/.exec(request.url ?? "")?.[1];
+			const [, serverId = "", channelId] =
+				/^\/v1\/servers\/([^/?]+)\/(?:channels\/([^/]+)$)?/.exec(request.url ?? "") ?? [];
+			const machine = machines.get(serverId);
+			if (machine && request.headers.authorization !== `Bearer ${machine.token}`) {
+				socket.end("HTTP/1.1 401 Unauthorized\r\ncontent-length: 0\r\n\r\n");
+				return;
+			}
 			if (channelId !== undefined) {
-				assert.equal(request.headers.authorization, "Bearer fixture-token");
+				if (!machine) assert.equal(request.headers.authorization, "Bearer fixture-token");
 				if (options.rejectChannels) {
 					socket.end("HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\n\r\n");
 					return;
@@ -222,7 +368,18 @@ export async function fakeRadius(options: { channels?: boolean; rejectChannels?:
 				return;
 			}
 			sockets.handleUpgrade(request, socket, head, (connection) => {
-				host = connection;
+				if (machine) {
+					machine.socket = connection;
+					// A machine's heartbeat is answered, as the relay does.
+					connection.on("message", (data: Buffer, binary) => {
+						if (!binary && (JSON.parse(data.toString("utf8")) as { type?: string }).type === "ping")
+							connection.send(JSON.stringify({ version: 2, type: "pong" }));
+					});
+					machineWaiters.get(serverId)?.(connection);
+					connection.on("close", () => {
+						if (machine.socket === connection) delete machine.socket;
+					});
+				} else host = connection;
 				connection.on("message", (data: Buffer, binary) => {
 					if (!binary) {
 						const control = JSON.parse(data.toString("utf8")) as Record<string, unknown>;
@@ -237,20 +394,24 @@ export async function fakeRadius(options: { channels?: boolean; rejectChannels?:
 						});
 					}
 				});
-				resolve(connection);
+				if (!machine) resolve(connection);
 			});
 		}),
 	);
 	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
 	const address = server.address();
 	assert(address && typeof address !== "string");
-	const sendData = (id: string, payload: Buffer, type = 1) => {
+	const sendData = (id: string, payload: Buffer, type = 1, to = host) => {
 		const frame = Buffer.alloc(18 + payload.length);
 		frame[0] = 2;
 		frame[1] = type;
 		Buffer.from(id.replaceAll("-", ""), "hex").copy(frame, 2);
 		payload.copy(frame, 18);
-		host?.send(frame);
+		to?.send(frame);
+	};
+	const machineSocket = (serverId: string): Promise<WebSocket> => {
+		const connected = machines.get(serverId)?.socket;
+		return connected ? Promise.resolve(connected) : new Promise((resolve) => machineWaiters.set(serverId, resolve));
 	};
 	return {
 		gateway: `http://127.0.0.1:${address.port}`,
@@ -270,6 +431,57 @@ export async function fakeRadius(options: { channels?: boolean; rejectChannels?:
 		frames,
 		sendData,
 		send: (message: object) => host?.send(JSON.stringify(message)),
+		/** Registers a machine (a server of kind `env`): returns the host token bound to its ID. */
+		addMachine: (serverId: string, name: string): string => {
+			const token = `machine-${randomUUID()}`;
+			machines.set(serverId, { token, name });
+			return token;
+		},
+		/** Removes a machine, as the owner's Remove does: its host socket closes and clients of it get 404. */
+		removeMachine,
+		/** The machine's host socket, once it connected. */
+		machine: machineSocket,
+		/** Every enrollment code minted, with the name hint (and machine) it was asked for. */
+		enrollments,
+		refreshes,
+		/**
+		 * One HTTP request from a forward's origin to machine `serverId`'s forward `forward`, as the owner or (`anonymous`)
+		 * nobody: resolves with the machine's response head and body.
+		 */
+		forward: async (
+			serverId: string,
+			forward: string,
+			path: string,
+			options: { anonymous?: boolean; origin?: string } = {},
+		): Promise<{ status: number; headers: [string, string][]; body: Buffer }> => {
+			const to = await machineSocket(serverId);
+			const id = randomUUID();
+			const origin =
+				options.origin ??
+				`https://${options.anonymous ? "pub" : "fwd"}--0123456789abcdef0123456789abcdef--${forward}.rdtun.com`;
+			to.send(
+				JSON.stringify({
+					version: 2,
+					type: "connection_open",
+					connection_id: id,
+					kind: "http",
+					...(options.anonymous ? {} : { principal: OWNER }),
+					public_origin: origin,
+					request: { method: "GET", path, headers: [["origin", origin]] },
+					forward,
+					window: 1024 * 1024,
+				}),
+			);
+			sendData(id, Buffer.alloc(0), 3, to);
+			await poll(() => controls.some((message) => message.type === "response" && message.connection_id === id));
+			const head = controls.find((message) => message.type === "response" && message.connection_id === id)!;
+			await poll(() => frames.some((frame) => frame.id === id && frame.type === 3));
+			return {
+				status: Number(head.status),
+				headers: head.headers as [string, string][],
+				body: Buffer.concat(frames.filter((frame) => frame.id === id).map((frame) => frame.payload)),
+			};
+		},
 		channel: (id: string) => channels.get(id) ?? new Promise<WebSocket>((resolve) => channelWaiters.set(id, resolve)),
 		reading: (on: boolean) => {
 			if (on) host?.resume();
@@ -285,6 +497,9 @@ export async function fakeRadius(options: { channels?: boolean; rejectChannels?:
 		},
 		close: async () => {
 			for (const client of sockets.clients) client.terminate();
+			// Upgrades still waiting for a channel and kept-alive requests would hold the close.
+			for (const socket of pendingUpgrades) socket.destroy();
+			server.closeAllConnections();
 			await new Promise<void>((resolve) => server.close(() => resolve()));
 		},
 	};
@@ -298,10 +513,7 @@ export async function radiusFixture(
 ) {
 	const directory = await mkdtemp(join(tmpdir(), "p2-radius-"));
 	const radius = await fakeRadius(relay);
-	t.after(async () => {
-		await radius.close();
-		await rm(directory, { recursive: true, force: true });
-	});
+	t.after(() => radius.close());
 	await writeRadiusConfig(directory, {
 		gateway: radius.gateway,
 		serverId: randomUUID(),
@@ -343,7 +555,11 @@ export async function radiusFixture(
 		web: options.web ?? false,
 		facets: [{ name: "radius-probe", facet: probe }],
 	});
-	t.after(() => server.close());
+	t.after(async () => {
+		await server.close();
+		// Once the server stopped writing into it.
+		await rm(directory, { recursive: true, force: true });
+	});
 	await radius.hostReady;
 	// The natives the radius and ports plugins contribute once open (their objects live from the load).
 	const natives = await Promise.all([

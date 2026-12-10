@@ -89,11 +89,7 @@ describe("subagent failures (fake provider)", () => {
 		await until(children.children, (value) => childOf(value, "helper") !== undefined);
 		const spawn = { action: "spawn", name: "failing", model: "local/m1", message: "hello failing", tools: ["read"] };
 		await chat.send({ text: `subagent ${JSON.stringify(spawn)}`, requestId: "failing" }, BACKGROUND_CONTEXT);
-		const listed = await until(
-			children.children,
-			(value) => childOf(value, "failing")?.failure !== undefined,
-			30_000,
-		);
+		const listed = await until(children.children, (value) => childOf(value, "failing")?.failure !== undefined);
 		const failure = childOf(listed, "failing")?.failure;
 		assert.equal(failure?.reason, "model_error");
 		assert.match(failure?.detail ?? "", /fixture bad request/);
@@ -106,9 +102,9 @@ describe("subagent failures (fake provider)", () => {
 		const sub = await holdWith(owner, Chat, { session, conversation: helper.conversationId }, ...CHAT_PARTICIPANT);
 		await sub.send({ text: "slow stopped", requestId: "slow" }, BACKGROUND_CONTEXT);
 		// Stopped while the answer streams: its committed partial is kept.
-		await until(sub.view, (view) => live(view)?.generation?.message !== undefined, 30_000);
+		await until(sub.view, (view) => live(view)?.generation?.message !== undefined);
 		await sub.stop(BACKGROUND_CONTEXT);
-		const listed = await until(children.children, (value) => childOf(value, "helper")?.failure !== undefined, 30_000);
+		const listed = await until(children.children, (value) => childOf(value, "helper")?.failure !== undefined);
 		assert.deepEqual(childOf(listed, "helper")?.failure, { reason: "aborted" });
 		const view = await until(sub.view, (value) => !live(value)?.run);
 		const aborted = (view?.entries ?? [])
@@ -122,8 +118,8 @@ describe("subagent failures (fake provider)", () => {
 		const helper = childOf(children.children.value, "helper")!;
 		const sub = await holdWith(owner, Chat, { session, conversation: helper.conversationId }, ...CHAT_PARTICIPANT);
 		await sub.send({ text: "after the stop", requestId: "after" }, BACKGROUND_CONTEXT);
-		await until(sub.view, (view) => texts(view).includes("Echo: after the stop"), 30_000);
-		await until(children.children, (value) => childOf(value, "helper")?.failure === undefined, 30_000);
+		await until(sub.view, (view) => texts(view).includes("Echo: after the stop"));
+		await until(children.children, (value) => childOf(value, "helper")?.failure === undefined);
 		sub.release();
 	});
 
@@ -149,7 +145,6 @@ describe("subagent failures (fake provider)", () => {
 		const listed = await until(
 			children.children,
 			(value) => childOf(value, "failing")?.failure?.reason === "no_model",
-			30_000,
 		);
 		assert.deepEqual(childOf(listed, "failing")?.failure, {
 			reason: "no_model",

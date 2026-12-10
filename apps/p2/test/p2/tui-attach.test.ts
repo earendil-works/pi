@@ -214,7 +214,7 @@ test("Ctrl+V: an image uploads after confirmation; text is pasted as typed; file
 
 test(
 	"real worker: /attach and Ctrl+V upload after y, chips show them, Backspace removes one, the next send carries them",
-	{ skip: !supported, timeout: 60000 },
+	{ skip: !supported },
 	async (t) => {
 		const directory = mkdtempSync(join(tmpdir(), "p2-attach-e2e-"));
 		t.after(() => rmSync(directory, { recursive: true, force: true }));
@@ -250,7 +250,7 @@ test(
 		});
 		t.after(() => client.close());
 		const screen = async () => (await terminal.flushAndGetViewport()).join("\n");
-		await poll(async () => (await screen()).includes("New session"), 15000);
+		await poll(async () => (await screen()).includes("New session"));
 		terminal.sendInput("\x1b[B");
 		terminal.sendInput("\r");
 		await poll(async () => !(await screen()).includes("Connecting conversation") && (await screen()).includes("•"));
@@ -261,10 +261,10 @@ test(
 		await poll(async () => (await screen()).includes("Upload a local file to this session"));
 		assert((await screen()).includes("17 B"));
 		terminal.sendInput("y");
-		await poll(async () => (await screen()).includes("[report.txt 17 B]"), 10000, "chip");
+		await poll(async () => (await screen()).includes("[report.txt 17 B]"), "chip");
 		for (const char of "summarize") terminal.sendInput(char);
 		terminal.sendInput("\r");
-		await poll(async () => (await screen()).includes("Echo: summarize"), 20000);
+		await poll(async () => (await screen()).includes("Echo: summarize"));
 		await poll(async () => !(await screen()).includes("[report.txt 17 B]"));
 		// The message carried the upload (the server's input entry lists it).
 		await poll(async () => (await screen()).includes("report.txt"));
@@ -272,7 +272,7 @@ test(
 		terminal.sendInput("\x16");
 		await poll(async () => (await screen()).includes("Upload the clipboard image to this session"));
 		terminal.sendInput("y");
-		await poll(async () => /\[clipboard-[^\]]+\.png 8 B\]/.test(await screen()), 10000, "image chip");
+		await poll(async () => /\[clipboard-[^\]]+\.png 8 B\]/.test(await screen()), "image chip");
 		// Backspace on the empty editor removes the last attachment.
 		terminal.sendInput("\x7f");
 		await poll(async () => !(await screen()).includes(".png 8 B]"));

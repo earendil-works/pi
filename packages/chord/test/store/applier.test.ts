@@ -107,7 +107,7 @@ describe("applied writes", () => {
 		[
 			"an index over an unknown column",
 			[table, { kind: "index", table: TABLE, name: "by_x", columns: ["x"] }],
-			'"x" is not a non-opt str or int column',
+			'"x" is not a non-opt str, int or bool column',
 		],
 		[
 			"an index twice",

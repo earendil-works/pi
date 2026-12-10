@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
-import { int, str } from "../../src/contracts/index.ts";
+import { bool, int, str } from "../../src/contracts/index.ts";
 import { applyBatch } from "../../src/store/apply-batch.ts";
 import {
 	changeDocument,
@@ -29,8 +29,8 @@ import { archiveStore, exported, memoryStore, rejection, tableIn } from "../supp
 
 const OPEN = { admit: () => true, adopt: () => {} };
 
-/** The column references a table's callbacks get (the changes are untyped below the transaction). */
-type Refs = { readonly [column: string]: ColumnRef<never, never> | undefined };
+/** The column references `Counts`' callbacks get (the changes are untyped below the transaction: typed here). */
+type Refs = { readonly n: ColumnRef<number, "int">; readonly tag: ColumnRef<string, "str"> };
 
 const CountsV1 = defineTable("counts", {
 	version: 1,
@@ -51,10 +51,10 @@ async function everyKind(): Promise<ChordStore> {
 	await store.commit(staged, OPEN, context);
 	const bulk: StagedWrite[] = [];
 	const more = new TableChanges(counts, bulk);
-	more.update({ id: "c1" }, (c: Refs) => ({ n: add(c.n!, 10) }));
+	more.update({ id: "c1" }, (c: Refs) => ({ n: add(c.n, 10) }));
 	more.delete({ id: "c2" });
-	more.updateWhere((c: Refs) => prefix(c.tag!, "ev"), { tag: "EVEN" });
-	more.deleteWhere((c: Refs) => lt(c.n!, 1));
+	more.updateWhere((c: Refs) => prefix(c.tag, "ev"), { tag: "EVEN" });
+	more.deleteWhere((c: Refs) => lt(c.n, 1));
 	await store.commit(bulk, OPEN, context);
 	await prepareTables([{ definition: CountsV2, table: "app.store:counts" }], store, OPEN, "app.store", context);
 	const created: number[] = [];
@@ -155,6 +155,26 @@ describe("replay", () => {
 		await applyBatch(replica, all.slice(3), context);
 		expect(await exported(replica)).toEqual(await exported(source));
 		expect([replica.lastSeq, replica.nextId]).toEqual([source.lastSeq, source.nextId]);
+	});
+
+	it("replays an index over a bool column (as defineTable declares one)", async () => {
+		// The applier checked an index's columns as a key's (ERNDL-1269): a replica refused a bool index's `index` write.
+		const source = await memoryStore({ outbox: true });
+		const Groups = defineTable("groups", {
+			version: 1,
+			columns: { id: str(), manager: str(), outside: bool() },
+			key: ["id"],
+			indexes: { outside_of: ["manager", "outside"] },
+		});
+		const groups = await tableIn(source, Groups);
+		const staged: StagedWrite[] = [];
+		new TableChanges(groups, staged).put({ id: "g", manager: "m", outside: true });
+		await source.commit(staged, OPEN, context);
+		const all = await commits(source);
+		expect(all.flatMap(({ writes }) => writes.map(({ kind }) => kind))).toContain("index");
+		const replica = await memoryStore();
+		await applyBatch(replica, all, context);
+		expect(await exported(replica)).toEqual(await exported(source));
 	});
 
 	it("restores the allocator: a replica mints above every id it holds", async () => {

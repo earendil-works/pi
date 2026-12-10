@@ -25,7 +25,7 @@ describe.skipIf(CHROMIUM === undefined)("a reload of pure code", () => {
 	beforeAll(async () => {
 		browser = await Browser.start();
 		page = new ReloadPage(browser);
-	}, 120_000);
+	});
 
 	afterAll(async () => {
 		await browser?.close();
@@ -100,7 +100,7 @@ describe.skipIf(CHROMIUM === undefined)("a reload of pure code", () => {
 			} finally {
 				await app.app.close(context);
 			}
-		}, 120_000);
+		});
 	});
 
 	// The audit's F1, as decided (decision "Reload restarts every affected object"): the server object restarts; its
@@ -130,5 +130,5 @@ describe.skipIf(CHROMIUM === undefined)("a reload of pure code", () => {
 		} finally {
 			await app.app.close(context);
 		}
-	}, 120_000);
+	});
 });

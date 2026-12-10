@@ -151,7 +151,7 @@ describe("the Familiar once cold", () => {
 		const { id } = await familiar.open(BACKGROUND_CONTEXT);
 		const chat = await holdWith(owner, Chat, { session: id, conversation: 1 }, ...CHAT_PARTICIPANT);
 		await chat.send({ text: "a first question", requestId: "first" }, BACKGROUND_CONTEXT);
-		await until(chat.view, compacted, 60_000);
+		await until(chat.view, compacted);
 		chat.release();
 
 		const other = (await sessions.create({ cwd: fixture.workspace, title: "Other" }, BACKGROUND_CONTEXT)).id;

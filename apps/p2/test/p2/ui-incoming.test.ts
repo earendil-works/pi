@@ -179,7 +179,6 @@ describe("incoming messages", { skip: !browserTests }, () => {
 		await until(
 			a.view,
 			(view) => !live(view)?.run && JSON.stringify(view).includes("Echo: [answered, no reply needed]"),
-			30_000,
 		);
 		await a.send(
 			{
@@ -188,8 +187,8 @@ describe("incoming messages", { skip: !browserTests }, () => {
 			},
 			BACKGROUND_CONTEXT,
 		);
-		await until(b.view, (view) => JSON.stringify(view?.entries ?? []).includes("p2.peer-message"), 30_000);
-		await until(a.view, (view) => !live(view)?.run, 30_000);
+		await until(b.view, (view) => JSON.stringify(view?.entries ?? []).includes("p2.peer-message"));
+		await until(a.view, (view) => !live(view)?.run);
 		a.release();
 		b.release();
 

@@ -1,9 +1,9 @@
 // Lists (slice 14 §4; decision "A list is its query's rows through one end", ERNDL-1177): `self.list(name, sources,
-// { first })`, a named query a screen loads more of. Its value is `{ rows, moreAfter }`: the query's rows from the
-// start of its order through the list's end, or all of them while it has none (`list-window.ts`). A loaded row
-// leaves only when it left the query, moved behind the end, or the arguments changed (a first page); "load more"
-// moves the end `first` rows on. The object keeps the end across its attempts. Its lifecycle is every list's
-// (`list-lifecycle.ts`).
+// { first })`, a named query a screen loads more of, or `self.list(name, sources)`, read whole (ERNDL-1411: no end, no
+// `more`). Its value is `{ rows, moreAfter }`: the query's rows from the start of its order through the list's end,
+// or all of them while it has none (`list-window.ts`). A loaded row leaves only when it left the query, moved behind
+// the end, or the arguments changed (a first page); "load more" moves the end `first` rows on. The object keeps a
+// paged list's end across its attempts. Its lifecycle is every list's (`list-lifecycle.ts`).
 
 import type { Context } from "../context/index.ts";
 import type { Op } from "../delta/index.ts";
@@ -61,7 +61,7 @@ export class List extends ListLifecycle implements Reading<NamedTarget> {
 		};
 		// Which query it reads now: its provider is live (a target was built).
 		const read = readKeyOf(target, this.#handle.identity());
-		const window: ListWindow = new ListWindow(this.#site, target, read, this.first, owner, context);
+		const window: ListWindow = new ListWindow(this.#site, target, read, this.pages, owner, context);
 		this.#next = window;
 		const asked = this.requests.reading(read);
 		const kept = this.keptFor(read);

@@ -8,6 +8,7 @@ import {
 	type ContractShape,
 	contractData,
 	type Kind,
+	type MembersImplementation,
 	type ShapeOf,
 } from "./contract.ts";
 import { checkKeys, entriesOf } from "./declare.ts";
@@ -34,7 +35,7 @@ type VersionMappings<
 	C extends Change,
 	G,
 > = Section<"state", StateMappings<Old, Current, C, G>> &
-	Section<"methods", MethodMappings<Old, Current, C>> &
+	Section<"methods", MethodMappings<Old, Current, C, G>> &
 	Section<"keyed", K extends "local" ? KeyedMappings<Old, Current, C> : Record<never, never>> &
 	Section<"events", EventMappings<Old, Current, C>>;
 
@@ -95,19 +96,20 @@ type GrantedState<S extends MembersShape["state"], G> = {
 	[M in keyof S as M extends G ? M : never]?: Static<StateSchemaOf<S[M]>>;
 };
 
-type MethodMappings<Old extends MembersShape, Current extends MembersShape, C extends Change> = OmitNever<{
+type MethodMappings<Old extends MembersShape, Current extends MembersShape, C extends Change, G> = OmitNever<{
 	[M in keyof Old["methods"]]: M extends keyof Current["methods"]
 		? ChangedMethod<
 				[M, "args"] extends C ? true : never,
 				[M, "result"] extends C ? true : never,
 				Old["methods"][M],
-				Current["methods"][M]
+				Current["methods"][M],
+				Replacement<Old["methods"][M], Current, G>
 			>
-		: Replacement<Old["methods"][M]>;
+		: Replacement<Old["methods"][M], Current, G>;
 }>;
 
-/** Mappings for the changed sides of a method (`A`, `R` are `true` when changed), or a replacement. */
-type ChangedMethod<A, R, Old extends Method, Current extends Method> = [A | R] extends [never]
+/** Mappings for the changed sides of a method (`A`, `R` are `true` when changed), or its replacement `P`. */
+type ChangedMethod<A, R, Old extends Method, Current extends Method, P> = [A | R] extends [never]
 	? never
 	:
 			| ({ readonly call?: never } & ([A] extends [never]
@@ -116,16 +118,41 @@ type ChangedMethod<A, R, Old extends Method, Current extends Method> = [A | R] e
 					([R] extends [never]
 						? { readonly result?: never }
 						: { readonly result: (current: Static<Current["result"]>) => Static<Old["result"]> }))
-			| Replacement<Old>;
+			| P;
 
-/** A removed (or changed) method served by the provider's own function, or refused. */
-type Replacement<Old extends Method> =
+/**
+ * A removed (or changed) method served by the provider's own function, called with the old arguments, the call's
+ * context and the object's current members (`Current`, `G`: `ReplacementMembers`); or refused. Generic in the context
+ * `X`: `current`'s methods take the very context the call got (the factory's methods run with the handler's), so a
+ * replacement passes its own `ctx` on, never another context.
+ */
+type Replacement<Old extends Method, Current extends MembersShape, G> =
 	| {
-			readonly call: (args: Static<Old["args"]>, context: Context) => Promise<Static<Old["result"]>>;
+			readonly call: <X extends Context>(
+				args: Static<Old["args"]>,
+				context: X,
+				current: ReplacementMembers<Current, G, X>,
+			) => Promise<Static<Old["result"]>>;
 			readonly args?: never;
 			readonly result?: never;
 	  }
 	| "refuse";
+
+/**
+ * What a replacement gets as `current`: the object's current methods and state members as its factory returned them
+ * for the caller (`G`: the members a tick gives, there only while granted, so optional), its methods taking the call's
+ * context `X`. A replacement serves the old
+ * method through them (`current.run(args, ctx)`, `current.notes.value`) as the provider's own code: no admission or
+ * argument check of its own.
+ */
+type ReplacementMembers<Current extends MembersShape, G, X extends Context> = {
+	readonly [M in CurrentNames<Current> as M extends G ? never : M]: MembersImplementation<Current, X>[M];
+} & {
+	readonly [M in CurrentNames<Current> as M extends G ? M : never]?: MembersImplementation<Current, X>[M];
+};
+
+/** The names of a version's methods and state members. */
+type CurrentNames<V extends MembersShape> = keyof V["methods"] | keyof V["state"];
 
 /** An accepted older version and its fingerprint. */
 export type AcceptedVersion = { readonly version: number; readonly fingerprint: string };

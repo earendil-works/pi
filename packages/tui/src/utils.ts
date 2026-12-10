@@ -328,11 +328,11 @@ export function visibleWidth(str: string): number {
 		return 0;
 	}
 
-	// Fast path: printable ASCII, tabs, and ANSI escape sequences. Styled lines take this path, so
-	// re-rendering after a theme change does not run grapheme segmentation on every line.
-	const asciiWidth = asciiVisibleWidth(str);
-	if (asciiWidth !== -1) {
-		return asciiWidth;
+	// Fast path: printable ASCII, box drawing, block elements, tabs, and ANSI escape sequences.
+	// Framed and styled lines avoid grapheme segmentation even when the whole-line cache misses.
+	const simpleWidth = simpleVisibleWidth(str);
+	if (simpleWidth !== -1) {
+		return simpleWidth;
 	}
 
 	// Check cache
@@ -367,9 +367,10 @@ export function visibleWidth(str: string): number {
 		clean = stripped + clean.slice(copyFrom);
 	}
 
-	// Calculate width
+	// Standalone units (Latin, arrows, box drawing, CJK, ...) skip Intl.Segmenter, so lines past the
+	// cache size stay cheap; only stretches around marks, joiners and emoji are segmented.
 	let width = 0;
-	for (const { segment } of graphemeSegmenter.segment(clean)) {
+	for (const segment of graphemesOf(clean)) {
 		width += graphemeWidth(segment);
 	}
 
@@ -558,15 +559,15 @@ export function extractAnsiCode(str: string, pos: number): { code: string; lengt
 }
 
 /**
- * Width of a string made of printable ASCII, tabs, and ANSI escape sequences, or -1 if it contains
- * anything else. Matches `visibleWidth` for those strings without allocating.
+ * Width of printable ASCII, box drawing, block elements, tabs, and ANSI escape sequences, or -1
+ * for anything else. Combining marks and joiners fall back to whole-string grapheme segmentation.
  */
-function asciiVisibleWidth(str: string): number {
+function simpleVisibleWidth(str: string): number {
 	let width = 0;
 	let i = 0;
 	while (i < str.length) {
 		const code = str.charCodeAt(i);
-		if (code >= 0x20 && code <= 0x7e) {
+		if ((code >= 0x20 && code <= 0x7e) || (code >= 0x2500 && code <= 0x259f)) {
 			width++;
 			i++;
 		} else if (code === 0x09) {

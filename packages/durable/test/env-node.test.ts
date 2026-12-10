@@ -144,7 +144,7 @@ afterEach(async () => {
 		} catch {}
 	}
 	for (const dir of tempDirs.splice(0)) await removeTempDir(dir);
-}, 15_000);
+});
 
 describe("NodeExecutionEnv filesystem", () => {
 	it("reads, writes, lists, and removes files and directories", async () => {
@@ -359,6 +359,7 @@ describe("NodeExecutionEnv filesystem", () => {
 			env.appendFile("file.txt", " world", context),
 			env.truncateFile("file.txt", 1, context),
 			env.flushFile("file.txt", context),
+			env.flushDir(".", context),
 			env.renameFile("file.txt", "renamed.txt", context),
 			env.fileInfo("file.txt", context),
 			env.listDir(".", context),
@@ -429,6 +430,49 @@ describe("NodeExecutionEnv filesystem", () => {
 		expect(await env.flushFile("dir", BACKGROUND_CONTEXT)).toMatchObject({
 			ok: false,
 			error: { code: "is_directory" },
+		});
+	});
+
+	it("flushes a directory, and refuses a file and a missing path", async () => {
+		const root = createTempDir();
+		const env = new NodeExecutionEnv({ cwd: root });
+		getOrThrow(await env.createDir("dir", undefined, BACKGROUND_CONTEXT));
+		getOrThrow(await env.writeFile("dir/file.txt", "durable", BACKGROUND_CONTEXT));
+		const prototype = await fileHandlePrototype(join(root, "dir", "file.txt"));
+		const originalSync = prototype.sync;
+		const synced: FileHandle[] = [];
+		const kinds: string[] = [];
+		const sync = vi.spyOn(prototype, "sync").mockImplementation(async function (this: FileHandle) {
+			synced.push(this);
+			kinds.push((await this.stat()).isDirectory() ? "directory" : "file");
+			return Reflect.apply(originalSync, this, []);
+		});
+		try {
+			getOrThrow(await env.flushDir("dir", BACKGROUND_CONTEXT));
+			// Synced through the directory's own handle, closed afterwards.
+			expect(kinds).toEqual(["directory"]);
+			expect(synced[0]?.fd).toBe(-1);
+		} finally {
+			sync.mockRestore();
+		}
+		expect(await env.flushDir("dir/file.txt", BACKGROUND_CONTEXT)).toMatchObject({
+			ok: false,
+			error: { code: "not_directory", path: join(root, "dir", "file.txt") },
+		});
+		expect(await env.flushDir("missing", BACKGROUND_CONTEXT)).toMatchObject({
+			ok: false,
+			error: { code: "not_found", path: join(root, "missing") },
+		});
+	});
+
+	it.skipIf(process.platform === "win32")("refuses a FIFO in flushDir at once instead of blocking on it", async () => {
+		const root = createTempDir();
+		const env = new NodeExecutionEnv({ cwd: root });
+		execFileSync("mkfifo", [join(root, "pipe")]);
+		// Opening the path before checking its kind would block on a FIFO.
+		expect(await env.flushDir("pipe", BACKGROUND_CONTEXT)).toMatchObject({
+			ok: false,
+			error: { code: "not_directory" },
 		});
 	});
 
@@ -708,6 +752,38 @@ describe("NodeExecutionEnv shell", () => {
 		}
 	});
 
+	// #12340: Git Bash cuts quoted arguments after about 8 KB and splits unquoted ones at newlines.
+	it.skipIf(process.platform === "win32" && !existsSync(`${process.env.ProgramFiles}\\Git\\bin\\bash.exe`))(
+		"passes Windows bash commands in an environment variable",
+		async () => {
+			const root = createTempDir();
+			let shellPath = `${process.env.ProgramFiles}\\Git\\bin\\bash.exe`;
+			const platformDescriptor = Object.getOwnPropertyDescriptor(process, "platform");
+			if (process.platform !== "win32") {
+				shellPath = join(root, "bash.exe");
+				getOrThrow(
+					await new NodeExecutionEnv({ cwd: root }).writeFile(
+						shellPath,
+						'#!/bin/sh\nprintf \'args:%s\\n\' "$1" >&2\nexec /bin/bash "$@"\n',
+						BACKGROUND_CONTEXT,
+					),
+				);
+				await chmod(shellPath, 0o755);
+				Object.defineProperty(process, "platform", { configurable: true, value: "win32" });
+			}
+			try {
+				const bashEnv = new NodeExecutionEnv({ cwd: root, shellPath });
+				const command = `printf 'START\\n'; # ${"a ".repeat(10_000)}\ntrue\nprintf '%s\\n' "\${PI_BASH_COMMAND-unset}" DONE`;
+				const collected = await collectShellOutput(bashEnv, command, { inheritEnv: false }, BACKGROUND_CONTEXT);
+				const result = getOrThrow(collected.result);
+				expect(collected.output.replace(/^args:.*\n/m, "")).toBe("START\nunset\nDONE\n");
+				expect(result.exitCode).toBe(0);
+			} finally {
+				if (platformDescriptor) Object.defineProperty(process, "platform", platformDescriptor);
+			}
+		},
+	);
+
 	it.skipIf(process.platform !== "win32")(
 		"settles after the shell exits when a detached descendant retains inherited stdio",
 		async () => {
@@ -745,7 +821,7 @@ describe("NodeExecutionEnv shell", () => {
 			await env.cleanup(BACKGROUND_CONTEXT);
 		}
 		await expect(withTimeout(execution, 3000)).resolves.toMatchObject({ ok: true });
-	}, 20_000);
+	});
 
 	it("streams combined stdout and stderr", async () => {
 		const root = createTempDir();

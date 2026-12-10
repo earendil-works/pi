@@ -9,7 +9,7 @@
 //   node --conditions=source --experimental-strip-types test/examples/63-optimistic-answers.ts
 import { BACKGROUND_CONTEXT } from "../../src/context/index.ts";
 import { hostKind, local, map, method, obj, remote, str } from "../../src/contracts/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { createHost, defineFacet, type Host } from "../../src/host/index.ts";
 import { binaryCodec, describeMessage, type Link, memoryLinkPair } from "../../src/link/index.ts";
 import { TuiScope } from "../../src/tui/scope.ts";
@@ -48,17 +48,17 @@ const SessionTitle = remote("example.session-title", {
 	methods: { rename: method(str()) },
 });
 
-const IndexDoc = defineState("index", {
+const IndexDoc = defineDocument("index", {
 	schema: obj({ titles: map(str()) }),
 	version: 1,
 	initial: () => ({ titles: {} }),
 });
 
-const TitleDoc = defineState("title", { schema: obj({ title: str() }), version: 1, initial: () => ({ title: "" }) });
+const TitleDoc = defineDocument("title", { schema: obj({ title: str() }), version: 1, initial: () => ({ title: "" }) });
 
 const serverFacet = defineFacet<P>((host) => {
 	host.serve(SessionIndex, (_, self) => {
-		const doc = self.state(IndexDoc);
+		const doc = self.document(IndexDoc);
 		return {
 			titles: self.derive([doc], ([index]) => index.titles),
 			report: async ({ id, title }, ctx) => {
@@ -77,7 +77,7 @@ const serverFacet = defineFacet<P>((host) => {
 
 const workerFacet = defineFacet<P>((host) => {
 	host.serve(SessionTitle, ({ id }, _principal, self) => {
-		const doc = self.state(TitleDoc);
+		const doc = self.document(TitleDoc);
 		const sessions = self.get(Sessions, {});
 		return {
 			title: self.derive([doc], ([current]) => current.title),

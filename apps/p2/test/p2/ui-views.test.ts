@@ -89,11 +89,11 @@ describe("views in Chromium", { skip: !browserTests }, () => {
 		session = (await sessions.create({ cwd: fixture.workspace, title: "Views" }, BACKGROUND_CONTEXT)).id;
 		chat = await holdWith(owner, Chat, { session, conversation: 1 }, ...CHAT_PARTICIPANT);
 		views = await holdWith(owner, Views, { session }, ...VIEWS_EDITING);
-		await script(`await tools.view_open({ kind: "markdown", title: "Plan", item: "notes.md", id: "plan" });`);
+		await script(`await tools.view__open({ kind: "markdown", title: "Plan", item: "notes.md", id: "plan" });`);
 		await script(
 			[
-				`await tools.artifact_write({ id: "glyph", kind: "html", title: "Glyph editor", content: ${JSON.stringify(EDITOR)} });`,
-				`await tools.view_open({ kind: "html", item: "glyph", title: "Glyph editor", id: "glyph" });`,
+				`await tools.artifact__write({ id: "glyph", kind: "html", title: "Glyph editor", content: ${JSON.stringify(EDITOR)} });`,
+				`await tools.view__open({ kind: "html", item: "glyph", title: "Glyph editor", id: "glyph" });`,
 			].join("\n"),
 		);
 		browser = await Browser.start();
@@ -135,7 +135,6 @@ describe("views in Chromium", { skip: !browserTests }, () => {
 				frame("document.getElementById('title').textContent")
 					.then((title) => title === "Glyph a")
 					.catch(() => false),
-			20_000,
 			"the frame drew its initial state",
 		);
 		assert.equal(await frame("window.lastFrom"), "init");
@@ -153,15 +152,14 @@ describe("views in Chromium", { skip: !browserTests }, () => {
 		// The agent reads the whole state as an object and replaces it: the page draws it.
 		const result = await script(
 			[
-				`const { state } = await tools.artifact_html_state({ id: "glyph" });`,
-				`await tools.artifact_html_set_state({ id: "glyph", state: { ...state, glyph: "b" } });`,
+				`const { state } = await tools.artifact__html_state({ id: "glyph" });`,
+				`await tools.artifact__html_set_state({ id: "glyph", state: { ...state, glyph: "b" } });`,
 				"return state.selected;",
 			].join("\n"),
 		);
 		assert.match(JSON.stringify(result?.content), /1/);
 		await poll(
 			() => frame("document.getElementById('title').textContent").then((title) => title === "Glyph b"),
-			20_000,
 			"the frame drew the agent's state",
 		);
 		assert.equal(await frame("window.lastFrom"), "update");
@@ -208,7 +206,7 @@ describe("views in Chromium", { skip: !browserTests }, () => {
 		for (let step = 1; step <= 12; step++)
 			await mouse("mouseMoved", chatBox.x - 60 + step * 10, chatBox.y + (step % 2 ? 20 : -20));
 		await mouse("mouseReleased", chatBox.x + 60, chatBox.y);
-		const notes = await until(views.annotations, (value) => value.length === 2, 10_000);
+		const notes = await until(views.annotations, (value) => value.length === 2);
 		assert.deepEqual([notes[1]?.kind, notes[1]?.view], ["ink", "transcript"]);
 		await browser.wait(`document.querySelector('[data-view-pane="transcript"] .views-ink polyline')`);
 		await browser.click(".views-annotate-bar > button:last-child");
@@ -242,7 +240,7 @@ describe("views in Chromium", { skip: !browserTests }, () => {
 	it("adopts the agent's arrangement", async () => {
 		// The notes would go with the next message, which the fake provider reads as the tool's call.
 		await views.discard(BACKGROUND_CONTEXT);
-		await script(`await tools.view_arrange({ layout: { column: ["plan", { row: ["transcript", "glyph"] }] } });`);
+		await script(`await tools.view__arrange({ layout: { column: ["plan", { row: ["transcript", "glyph"] }] } });`);
 		await browser.wait(
 			`(() => { const box = (id) => document.querySelector('[data-view-pane="' + id + '"]').getBoundingClientRect(); return box('plan').bottom <= box('transcript').top && box('transcript').right <= box('glyph').left; })()`,
 		);

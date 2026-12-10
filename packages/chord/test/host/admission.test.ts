@@ -8,7 +8,6 @@
 // fingerprint, an unrehearsed factory's error at its activation, a decision change while its old attempt drains or its
 // successor opens a native).
 
-import { performance } from "node:perf_hooks";
 import { InMemoryTelemetryContext, NOOP_TELEMETRY_CONTEXT, NOOP_TELEMETRY_METRICS } from "@earendil-works/pi-telemetry";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -36,12 +35,13 @@ import {
 } from "../../src/contracts/index.ts";
 import { currentVersion, type VersionData } from "../../src/contracts/internal.ts";
 import { broken, ChordError, type MessageData } from "../../src/data/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { type Allowed, Decision } from "../../src/host/admission.ts";
 import { Attempt } from "../../src/host/attempt.ts";
 import { ChordHost } from "../../src/host/host.ts";
 import {
 	type Admit,
+	type AdmitSelf,
 	allow,
 	createHost,
 	defineFacet,
@@ -77,6 +77,7 @@ import {
 	tickLabel,
 	valuesOf,
 } from "../support.ts";
+import { waitFor } from "../wait-for.ts";
 import { Store as FollowedStore, followedWorld, serveFollowed, upstreamFailure } from "./fixtures/followed.ts";
 
 /** Every decision declared while this file runs, weakly. */
@@ -96,7 +97,7 @@ ChordObject.prototype.attempt = function (this: ChordObject) {
 	return attempt.call(this);
 };
 
-const Modes = defineState("modes", {
+const Modes = defineDocument("modes", {
 	schema: obj({ modes: map(str()) }),
 	version: 1,
 	initial: () => ({ modes: {} as Record<string, string> }),
@@ -154,7 +155,7 @@ const DocGives = evolve(Doc, (e) =>
 /** A consumer of a document on the same host: a derive over its text. */
 const Panel = local("test.panel", { version: 1, params: { id: str() }, members: { shout: str() } });
 
-const Text = defineState("text", { schema: obj({ text: str() }), version: 1, initial: () => ({ text: "t" }) });
+const Text = defineDocument("text", { schema: obj({ text: str() }), version: 1, initial: () => ({ text: "t" }) });
 
 const Work = defineJob("test.work", { version: 1, args: obj({}), result: int() });
 
@@ -190,7 +191,7 @@ function accessFacet(code: AccessCode = {}, contract: typeof Access | typeof Acc
 				self: Self<TestPrincipal> & { state: (definition: typeof Modes) => ReturnType<typeof stateOf> },
 			) => {
 				code.selves?.push(self);
-				const state = self.state(Modes);
+				const state = self.document(Modes);
 				if (code.opened !== undefined || code.broken !== undefined) {
 					self.open(
 						async () => {
@@ -217,7 +218,7 @@ function accessFacet(code: AccessCode = {}, contract: typeof Access | typeof Acc
 	});
 }
 
-/** The type of `self.state(Modes)`, for the untyped serve above. */
+/** The type of `self.document(Modes)`, for the untyped serve above. */
 declare function stateOf(): {
 	change(fn: (draft: { modes: Record<string, string> }) => void, ctx: unknown): Promise<void>;
 };
@@ -276,7 +277,7 @@ function docFacet(
 			) => {
 				code.built.push(`${id}:${admitted.mode}`);
 				code.declare?.(self, admitted.mode);
-				const text = self.state(Text);
+				const text = self.document(Text);
 				if (code.opened !== undefined) {
 					self.open(
 						async () => {
@@ -391,7 +392,7 @@ describe("a denial's message (slice 15 §2)", () => {
 		const built: string[] = [];
 		const { h, set } = await served({ built, admit }, { mode: "deny:noShare" });
 		const doc = h.hold(Doc, { id: "a" }, context);
-		await vi.waitFor(() => expect(doc.state.value).toMatchObject({ kind: "failed", cause: { kind: "denied" } }));
+		await waitFor(() => expect(doc.state.value).toMatchObject({ kind: "failed", cause: { kind: "denied" } }));
 		expect(told((doc.state.value as { cause: { error: unknown } }).cause.error)).toEqual({
 			code: "forbidden",
 			message: "no access",
@@ -418,9 +419,12 @@ describe("a denial's message (slice 15 §2)", () => {
 			key: "revoked",
 			params: ["server"],
 		});
-		const refused = (await rejection(doc.text.watch(context).then(() => doc.text.value))) as ChordError;
-		expect(refused.code).toBe("forbidden");
-		expect((refused.details as { message: unknown }).message).toMatchObject({ key: "revoked" });
+		// A watch opened now starts at the last value and gets the denial once, its message with it.
+		const calls = changesOf(await doc.text.watch(context));
+		await delivered();
+		const [refused] = calls as { readonly kind: string; readonly error?: ChordError }[];
+		expect([refused?.kind, refused?.error?.code]).toEqual(["failed", "forbidden"]);
+		expect((refused?.error?.details as { message: unknown }).message).toMatchObject({ key: "revoked" });
 		gate.resolve();
 		await h.close(context);
 	});
@@ -429,10 +433,10 @@ describe("a denial's message (slice 15 §2)", () => {
 		const built: string[] = [];
 		const { h, set } = await served({ built, admit }, { mode: "deny:first" });
 		const doc = h.hold(Doc, { id: "a" }, context);
-		await vi.waitFor(() => expect(messageOf(doc)).toMatchObject({ key: "first" }));
+		await waitFor(() => expect(messageOf(doc)).toMatchObject({ key: "first" }));
 		const started = decisions.length;
 		await set("deny:second");
-		await vi.waitFor(() => expect(messageOf(doc)).toMatchObject({ key: "second" }));
+		await waitFor(() => expect(messageOf(doc)).toMatchObject({ key: "second" }));
 		expect([built, decisions.length - started]).toEqual([[], 0]);
 		await h.close(context);
 	});
@@ -447,16 +451,16 @@ describe("a denial's message (slice 15 §2)", () => {
 			);
 		const { h, set } = await served({ built: [], admit }, { mode: "plain" });
 		const doc = h.hold(Doc, { id: "a" }, context);
-		await vi.waitFor(() => expect(doc.state.value).toMatchObject({ cause: { error: { message: reason } } }));
+		await waitFor(() => expect(doc.state.value).toMatchObject({ cause: { error: { message: reason } } }));
 		await set("message");
-		await vi.waitFor(() => expect(messageOf(doc)).toEqual(message));
+		await waitFor(() => expect(messageOf(doc)).toEqual(message));
 		await h.close(context);
 	});
 
 	it("that is no message as data breaks the attempt, reported once", async () => {
 		const { h, errors } = await served({ built: [], admit }, { mode: "bad" });
 		const doc = h.hold(Doc, { id: "a" }, context);
-		await vi.waitFor(() => expect(doc.state.value).toMatchObject({ kind: "failed", cause: { kind: "broken" } }));
+		await waitFor(() => expect(doc.state.value).toMatchObject({ kind: "failed", cause: { kind: "broken" } }));
 		expect(reports(errors)).toEqual([
 			"activation_failed: test.doc(a): its denial's message is no message as data (MessageSchema): no access",
 		]);
@@ -491,7 +495,11 @@ describe("an equal decision of another object (hot-path pass, 2026-11-26)", () =
 		methods: { add: method(str(), str()) },
 		ticks: { adder: { gives: ["add"] }, export: { label: tickLabel("export") } },
 	});
-	const Picks = defineState("picks", { schema: obj({ pick: str() }), version: 1, initial: () => ({ pick: "first" }) });
+	const Picks = defineDocument("picks", {
+		schema: obj({ pick: str() }),
+		version: 1,
+		initial: () => ({ pick: "first" }),
+	});
 	const Pick = local("eq.pick", { version: 1, params: {}, members: { pick: str(), set: method(str()) } });
 	const message = { namespace: "docs", key: "noShare", params: [1, "a"] };
 	/** Each read makes its decision afresh: equal ones are other objects. */
@@ -517,7 +525,7 @@ describe("an equal decision of another object (hot-path pass, 2026-11-26)", () =
 		});
 		const facet = defineFacet<TestPrincipal>((host) => {
 			host.serve(Pick, (_, self) => {
-				const state = self.state(Picks);
+				const state = self.document(Picks);
 				return {
 					pick: self.derive([state], ([s]) => s.pick),
 					set: async (pick, ctx) => {
@@ -557,10 +565,10 @@ describe("an equal decision of another object (hot-path pass, 2026-11-26)", () =
 		// The factory's value is the first one's: an equal decision is that decision.
 		expect(built[0]).toMatchObject({ level: 1, tags: ["x"], n: 0 });
 		await set("data");
-		await vi.waitFor(() => expect(built).toHaveLength(2));
+		await waitFor(() => expect(built).toHaveLength(2));
 		expect(built[1]).toMatchObject({ level: 2 });
 		await set("fewer");
-		await vi.waitFor(() => expect([...thing.granted]).toEqual(["adder", "add"]));
+		await waitFor(() => expect([...thing.granted]).toEqual(["adder", "add"]));
 		expect(built).toHaveLength(3);
 		await h.close(context);
 	});
@@ -570,7 +578,7 @@ describe("an equal decision of another object (hot-path pass, 2026-11-26)", () =
 		await set("fewer");
 		const thing = await h.get(Picked, {}, context);
 		await set("unknown");
-		await vi.waitFor(() => expect(thing.state.value).toMatchObject({ kind: "failed", cause: { kind: "broken" } }));
+		await waitFor(() => expect(thing.state.value).toMatchObject({ kind: "failed", cause: { kind: "broken" } }));
 		expect(reports(errors)).toEqual([
 			'activation_failed: eq.thing: its admission granted "nope": no tick of its contract',
 		]);
@@ -581,7 +589,7 @@ describe("an equal decision of another object (hot-path pass, 2026-11-26)", () =
 		const { h, set, errors } = await picked();
 		await set("member");
 		const thing = h.hold(Picked, {}, context);
-		await vi.waitFor(() => expect(thing.state.value).toMatchObject({ kind: "failed", cause: { kind: "broken" } }));
+		await waitFor(() => expect(thing.state.value).toMatchObject({ kind: "failed", cause: { kind: "broken" } }));
 		expect(reports(errors)).toEqual([
 			'activation_failed: eq.thing: its admission granted "add": no tick of its contract',
 		]);
@@ -592,12 +600,12 @@ describe("an equal decision of another object (hot-path pass, 2026-11-26)", () =
 		const { h, set } = await picked();
 		await set("denied");
 		const thing = h.hold(Picked, {}, context);
-		await vi.waitFor(() => expect(thing.state.value).toMatchObject({ kind: "failed", cause: { kind: "denied" } }));
+		await waitFor(() => expect(thing.state.value).toMatchObject({ kind: "failed", cause: { kind: "denied" } }));
 		const shown = thing.state.value;
 		await set("deniedAgain");
 		expect(thing.state.value).toBe(shown);
 		await set("otherMessage");
-		await vi.waitFor(() => expect(thing.state.value).not.toBe(shown));
+		await waitFor(() => expect(thing.state.value).not.toBe(shown));
 		expect(thing.state.value).toMatchObject({ cause: { error: { details: { message: { params: [2, "a"] } } } } });
 		await h.close(context);
 	});
@@ -721,7 +729,7 @@ describe("what a decision compares a read with", () => {
 	});
 });
 
-// The third review of the hot-path pass (Astra, 2026-11-26): 30 to 33 names; 31 names compare as fast as 30; a changed
+// The third review of the hot-path pass (Astra, 2026-11-26): 30 to 33 names; 31 names compare as 30 do, without expanding again; a changed
 // read walks the listed names, not every grant of the contract.
 describe("the order of a read", () => {
 	/** A decision over `version`, read with an allow of `value` under `under`. */
@@ -788,7 +796,7 @@ describe("the order of a read", () => {
 		// Measured: 191 B per version on the base, 115,379 B with the index made at the first allow (116,690 B here),
 		// under 1.5 KB now.
 		expect(each).toBeLessThan(8 * 1024);
-	}, 60_000);
+	});
 
 	// Found by the review of the pass (first reviewer, 2026-11-26): a reused scratch list kept the size of the widest
 	// value a decision ever read (2,735 B per decision); a decision keeps only what its last read needs.
@@ -811,7 +819,7 @@ describe("the order of a read", () => {
 		expect(reads[400]!(small).value).toMatchObject({ n: 1 });
 		// Measured: under 1 B on the base, 2,735 B with the scratch list, under 3 B now.
 		expect(each).toBeLessThan(512);
-	}, 60_000);
+	});
 
 	it("equal reads stay one verdict and changes rebuild, from 30 to 33 names", () => {
 		for (const n of [30, 31, 32, 33]) {
@@ -982,38 +990,56 @@ describe("the order of a read", () => {
 		expect([Object.getPrototypeOf(admitted), Object.hasOwn(admitted, "__proto__")]).toEqual([Object.prototype, true]);
 	});
 
-	/** A decision over a contract of `n` ticks granting the first `listed`, read `runs` times: its time. */
-	function flags(n: number, listed: number, change: boolean) {
+	/**
+	 * A contract of `n` ticks whose reads are counted (ERNDL-1412: these cases were timing ratios that failed under
+	 * the gates' load): `touched` counts the ticks read out of the version's lists, `expanded` the closures read.
+	 */
+	function countedFlags(n: number) {
 		const codes = Array.from({ length: n }, (_, index) => `f${String(index).padStart(4, "0")}`);
-		const read = reader(versionOf(codes));
-		const granted = codes.slice(0, listed);
-		const values = [0, 1].map((role) => ({ granted, role: change ? role : 0 }));
-		return (runs: number): number => {
-			let sum = 0;
-			const start = performance.now();
-			for (let run = 0; run < runs; run++) sum += (read(values[run % 2]).value as { role: number }).role;
-			const duration = performance.now() - start;
-			expect(sum).toBe(change ? runs / 2 : 0);
-			return duration;
-		};
+		const version = versionOf(codes);
+		const counts = { touched: 0, expanded: 0 };
+		for (const tick of version.ticks) {
+			const { closure } = tick;
+			Object.defineProperty(tick, "closure", {
+				get: () => {
+					counts.expanded++;
+					return closure;
+				},
+			});
+		}
+		const counted = <T>(list: readonly T[]): readonly T[] =>
+			new Proxy(list, {
+				get: (target, key, receiver) => {
+					if (typeof key === "string" && /^\d+$/.test(key)) counts.touched++;
+					return Reflect.get(target, key, receiver);
+				},
+			});
+		Object.defineProperty(version, "ticks", { value: counted(version.ticks) });
+		Object.defineProperty(version, "tickNames", { value: counted(version.tickNames) });
+		return { codes, counts, read: reader(version) };
 	}
 
-	const median = (list: number[]) => list.sort((a, b) => a - b)[Math.floor(list.length / 2)]!;
-
 	it("a changed role granting the first of 4,096 flags walks the listed names, not every flag", () => {
-		const [small, big] = [flags(1, 1, true), flags(4096, 1, true)];
-		small(2000);
-		big(2000);
-		const ratios = Array.from({ length: 7 }, () => big(6000) / small(6000));
-		expect(median(ratios)).toBeLessThan(4);
+		const { codes, counts, read } = countedFlags(4096);
+		const granted = codes.slice(0, 1);
+		read({ granted, role: 1 });
+		counts.touched = 0;
+		for (let role = 0; role < 100; role++) {
+			expect((read({ granted, role }).value as { role: number }).role).toBe(role);
+		}
+		expect(counts).toEqual({ touched: 0, expanded: 1 });
 	});
 
-	it("31 kept names of 2,048 flags compare as fast as 30", () => {
-		const [thirty, thirtyOne] = [flags(2048, 30, false), flags(2048, 31, false)];
-		thirty(100);
-		thirtyOne(100);
-		const ratios = Array.from({ length: 7 }, () => thirtyOne(400) / thirty(400));
-		expect(median(ratios)).toBeLessThan(3);
+	it("30, 31 and 32 kept names of 2,048 flags compare without expanding again", () => {
+		for (const listed of [30, 31, 32]) {
+			const { codes, counts, read } = countedFlags(2048);
+			const granted = codes.slice(0, listed);
+			const first = read({ granted, role: 0 });
+			const expanded = counts.expanded;
+			counts.touched = 0;
+			for (let run = 0; run < 100; run++) expect(read({ granted: [...granted], role: 0 })).toBe(first);
+			expect([listed, counts.touched, counts.expanded]).toEqual([listed, 0, expanded]);
+		}
 	});
 });
 
@@ -1208,8 +1234,78 @@ describe("the watch table (2.2)", () => {
 	});
 });
 
-describe("what a denial removes", () => {
-	it("references hold no value, a watch gets one failed call and keeps what it delivered, a derive over a member fails until the next allow", async () => {
+describe("an admission over a reference that ends (ERNDL-1536)", () => {
+	it("fails closed: the ended source's last value allows nothing, the attempt is sealed in that flush", async () => {
+		const gate = Promise.withResolvers<void>();
+		const { h } = await served({ built: [], gate: gate.promise }, { mode: "write" });
+		const doc = await h.get(Doc, { id: "a" }, context);
+		const writing = rejection(doc.write!("x", context));
+		for (const object of objects) {
+			const access = object.deref();
+			if (access?.label === "test.access") access.end();
+		}
+		// Sealed at once (the decision's reference ended): its running call is cut, the object admits afresh.
+		expect(told(await writing)).toMatchObject({ code: "unavailable" });
+		expect(doc.state.value.kind).not.toBe("live");
+		gate.resolve();
+		await h.close(context);
+	});
+});
+
+describe("what a denial keeps (ERNDL-1536)", () => {
+	// Astra, round 1: the outer source took the held member's watch start (failed, its last value) for a failed member.
+	it("a second denial keeps a re-exposed value held through a first: reads keep it, its watch gets one failure", async () => {
+		const Gate = local("test.gate", { version: 1, params: { id: int() }, members: { open: bool(), off: method() } });
+		const Leaf = remote("test.leaf", {
+			version: 1,
+			params: {},
+			hostAddress: () => Server(),
+			admission: obj({}),
+			state: { n: int() },
+		});
+		const View = remote("test.view", {
+			version: 1,
+			params: {},
+			hostAddress: () => Server(),
+			admission: obj({}),
+			state: { n: int() },
+		});
+		const h = createHost<TestPrincipal>({ address: Server(), principal: { kind: "owner" }, onError: () => {} });
+		const gated = (id: number, reason: string) => (_params: unknown, _principal: unknown, self: AdmitSelf) =>
+			self.derive([self.get(Gate, { id }).open], ([open]) => (open ? allow({}) : deny(reason)));
+		const facet = defineFacet<TestPrincipal>((host) => {
+			host.serve(Gate, (_, self) => {
+				const open = self.writable(true);
+				return {
+					open: self.derive([open], ([value]) => value),
+					off: async () => {
+						open.set(false);
+						return null;
+					},
+				};
+			});
+			host.serve(Leaf, () => ({ n: constant(7) }), { admit: gated(1, "leaf gone") });
+			host.serve(View, (_, _principal, _admitted, self) => ({ n: self.get(Leaf, {}).n }), {
+				admit: gated(2, "view gone"),
+			});
+		});
+		await h.load([{ name: "@test/app", facet }], context);
+		const view = await h.get(View, {}, context);
+		const calls = changesOf(await view.n.watch(context));
+		await (await h.get(Gate, { id: 1 }, context)).off(context);
+		await delivered();
+		expect(view.n.value).toBe(7);
+		await (await h.get(Gate, { id: 2 }, context)).off(context);
+		await delivered();
+		expect(view.state.value).toMatchObject({ kind: "failed", cause: { kind: "denied" } });
+		// Readable before the second denial, readable after it: a held value, not a failed member.
+		expect(view.n.value).toBe(7);
+		// One failure for the episode: the second denial tells its watch nothing more.
+		expect(valuesOf(calls)).toEqual([{ failed: "leaf gone" }]);
+		await h.close(context);
+	});
+
+	it("references keep their last values and grant, a watch gets one failed call, calls reject, a derive over a member keeps computing on it; an allow binds again", async () => {
 		const { h, set } = await served({ built: [] }, { mode: "write" });
 		const doc = await h.get(Doc, { id: "a" }, context);
 		const panel = await h.get(Panel, { id: "a" }, context);
@@ -1218,25 +1314,19 @@ describe("what a denial removes", () => {
 		const shouts = changesOf(await panel.shout.watch(context));
 		await set("none");
 		await delivered();
-		expect(told(await rejection((async () => doc.text.value)()))).toEqual({
-			code: "forbidden",
-			message: "no access",
-		});
-		expect(role(doc)).toBe(undefined);
+		// Sync reads keep the last state: its value, its last grant and the given member, a function that rejects.
+		expect([doc.text.value, [...doc.granted].sort()]).toEqual(["t", ["write", "writer"]]);
+		expect(told(await rejection(doc.write!("x", context)))).toEqual({ code: "forbidden", message: "no access" });
 		expect(valuesOf(frames)).toEqual([{ failed: "no access" }]);
-		// Data already delivered to application code is not retracted.
 		expect(watch.value).toBe("t");
-		// The dependent stays live (R18); its derive over the member fails as a member.
-		expect(panel.state.value.kind).toBe("live");
-		expect(valuesOf(shouts)).toEqual([{ failed: "no access" }]);
-		expect(told(await rejection((async () => panel.shout.value)()))).toEqual({
-			code: "forbidden",
-			message: "no access",
-		});
+		// The dependent stays live (R18); its derive over the member still reads the last value.
+		expect([panel.state.value.kind, panel.shout.value]).toEqual(["live", "T"]);
+		expect(valuesOf(shouts)).toEqual([]);
 		await set("read");
 		await delivered();
+		// The allow binds again: its watch gets the value whole after the failure, its grant is the new one.
 		expect(valuesOf(frames)).toEqual([{ failed: "no access" }, "t"]);
-		expect(valuesOf(shouts)).toEqual([{ failed: "no access" }, "T"]);
+		expect(role(doc)).toBe("reader");
 		await h.close(context);
 	});
 
@@ -1263,7 +1353,7 @@ describe("what a denial removes", () => {
 });
 
 describe("a failed admitted object", () => {
-	it("that failed live follows a denial: failed { denied }, no value, out of presence, its factory not run again", async () => {
+	it("that failed live follows a denial: failed { denied }, its last value kept, out of presence, its factory not run again", async () => {
 		const built: string[] = [];
 		const selves: Self<TestPrincipal>[] = [];
 		const { h, errors, set } = await served({ built, declare: (self) => void selves.push(self) }, { mode: "read" });
@@ -1281,7 +1371,7 @@ describe("a failed admitted object", () => {
 			cause: { kind: "denied", error: { code: "forbidden", message: "no access" } },
 			retryAt: undefined,
 		});
-		expect(() => doc.text.value).toThrow("no access");
+		expect(doc.text.value).toBe("t");
 		expect([role(doc), present.value]).toEqual([undefined, []]);
 		await delivered();
 		expect([built, decisions.length - made]).toEqual([["a:read"], 0]);
@@ -1728,7 +1818,7 @@ describe("over a link", () => {
 		return { ...linkedHosts, set };
 	}
 
-	it("a denied hold is failed { denied }; a denial of a bound one drops its replicas, an allow binds it again", async () => {
+	it("a denied hold is failed { denied }; a denial of a bound one keeps its replicas and grant as last state, an allow binds it again", async () => {
 		const { server, client, set } = await overLink();
 		const doc = client.hold(Doc, { id: "a" }, context);
 		const states = statesOf(await doc.state.watch(context));
@@ -1747,11 +1837,9 @@ describe("over a link", () => {
 		const frames = changesOf(await doc.text.watch(context));
 		await set("none");
 		await delivered();
-		expect(role(doc)).toBe(undefined);
-		expect(told(await rejection((async () => doc.text.value)()))).toEqual({
-			code: "forbidden",
-			message: "no access",
-		});
+		// Its last state: the replica's value and the last grant (`write` there, a call through it rejects).
+		expect([doc.text.value, doc.granted.has("writer")]).toEqual(["t", true]);
+		expect(told(await rejection(doc.write!("x", context)))).toMatchObject({ code: "forbidden" });
 		expect(valuesOf(frames)).toEqual([{ failed: "no access" }]);
 		await set("read");
 		await delivered();
@@ -1767,9 +1855,9 @@ describe("over a link", () => {
 		const { server, client, set } = await overLink({ built: [], admit: messageAdmit });
 		await set("deny:noShare");
 		const doc = client.hold(Doc, { id: "a" }, context);
-		await vi.waitFor(() => expect(messageOf(doc)).toEqual({ namespace: "docs", key: "noShare", params: ["owner"] }));
+		await waitFor(() => expect(messageOf(doc)).toEqual({ namespace: "docs", key: "noShare", params: ["owner"] }));
 		await set("deny:later");
-		await vi.waitFor(() => expect(messageOf(doc)).toMatchObject({ key: "later" }));
+		await waitFor(() => expect(messageOf(doc)).toMatchObject({ key: "later" }));
 		doc.release();
 		await client.close(context);
 		await server.close(context);
@@ -1899,11 +1987,11 @@ describe("over a link", () => {
 			await set("read");
 			const first = { attempts: attempts.length, decisions: decisions.length };
 			const doc = client.hold(Doc, { id: "a" }, context);
-			await vi.waitFor(() => expect(role(doc)).toBe("reader"));
+			await waitFor(() => expect(role(doc)).toBe("reader"));
 			for (let regrant = 1; regrant <= 20; regrant++) {
 				const mode = regrant % 2 === 1 ? "write" : "read";
 				await set(mode);
-				await vi.waitFor(() => expect(role(doc)).toBe(mode === "write" ? "writer" : "reader"));
+				await waitFor(() => expect(role(doc)).toBe(mode === "write" ? "writer" : "reader"));
 			}
 			await delivered();
 			const made = {
@@ -2133,9 +2221,10 @@ describe("a reload of the admitted type (2.5, test 20)", () => {
 		const present = h.references(Doc);
 		expect(present.value.length).toBe(1);
 		await set("none");
-		// The cut is the denial's flush, not the successor's later admission: no value, no presence, from here on.
+		// The cut is the denial's flush, not the successor's later admission: denied, no presence, from here on (its
+		// last value kept).
 		expect(doc.state.value).toMatchObject({ kind: "failed", cause: { kind: "denied" } });
-		expect(() => doc.text.value).toThrow("no access");
+		expect(doc.text.value).toBe("t");
 		expect(present.value).toEqual([]);
 		expect(told(await writing)).toMatchObject({ code: "forbidden", reason: "revoked" });
 		await delivered();
@@ -2163,7 +2252,7 @@ describe("a reload of the admitted type (2.5, test 20)", () => {
 		expect(doc.text.value).toBe("t");
 		await set("none");
 		expect(doc.state.value).toMatchObject({ kind: "failed", cause: { kind: "denied" } });
-		expect(() => doc.text.value).toThrow("no access");
+		expect(doc.text.value).toBe("t");
 		expect(told(await writing)).toMatchObject({ code: "forbidden", reason: "revoked" });
 		gate.resolve();
 		await h.close(context);
@@ -2526,8 +2615,10 @@ describe("what a decision keeps (hold memory)", () => {
 	});
 
 	// Found by the review of the hot-path pass (astra2, 2026-11-26): a hash of index bits modulo 31 put the 4,096 roles
-	// of a contract with 43 flags, 31 of them granted to all, into one bucket.
-	it("re-acquiring a known set of names costs as much among 4,096 cached roles as among 256 (ratio guard)", async () => {
+	// of a contract with 43 flags, 31 of them granted to all, into one bucket. Counted, not timed (a ratio of timings
+	// failed under the gates' load, ERNDL-1412): a lookup compares the sets of its bucket, each one `deref` of its weak
+	// reference; the host derefs nothing else per hold that grows with the roles.
+	it("re-acquiring a known set of names compares as many sets among 4,096 cached roles as among 256", async () => {
 		const names = Array.from({ length: 43 }, (_, index) => `g${String(index).padStart(2, "0")}`);
 		const Roles = remote("heap.roles", {
 			version: 1,
@@ -2549,7 +2640,9 @@ describe("what a decision keeps (hold memory)", () => {
 		await h.load([{ name: "@test/roles", facet }], context);
 		const kept: ReadonlySet<string>[] = [];
 		let id = 0;
-		const median: number[] = [];
+		const derefs: number[] = [];
+		const deref = WeakRef.prototype.deref;
+		let counted = 0;
 		try {
 			for (const size of [256, 4096]) {
 				for (let mask = kept.length; mask < size; mask++) {
@@ -2558,26 +2651,26 @@ describe("what a decision keeps (hold memory)", () => {
 					held.release();
 				}
 				const hot = size - (1 << Math.floor(Math.log2(size) / 2));
-				const times: number[] = [];
-				for (let round = 0; round < 6; round++) {
-					const start = performance.now();
-					for (let call = 0; call < 200; call++) {
-						const held = await h.get(Roles, { id: id++, mask: hot }, context);
-						expect(held.granted).toBe(kept[hot]);
-						held.release();
-					}
-					times.push(performance.now() - start);
+				counted = 0;
+				WeakRef.prototype.deref = function (this: WeakRef<WeakKey>) {
+					counted++;
+					return deref.call(this);
+				};
+				for (let call = 0; call < 200; call++) {
+					const held = await h.get(Roles, { id: id++, mask: hot }, context);
+					expect(held.granted).toBe(kept[hot]);
+					held.release();
 				}
-				median.push(times.slice(1).sort((a, b) => a - b)[2]!);
+				WeakRef.prototype.deref = deref;
+				derefs.push(counted);
 			}
 		} finally {
+			WeakRef.prototype.deref = deref;
 			await h.close(context);
 		}
-		// Measured 0.8 on the base of the pass, 4.75 with the saturated hash. It failed once at 2.12 under a gate's load
-		// (ERNDL-1304 round 4; three reruns clean): if it fails again, change what it measures (the bucket comparisons,
-		// or the ratio of the minima), not the limit.
-		expect(median[1]! / median[0]!).toBeLessThan(2);
-	}, 60_000);
+		// With the saturated hash a lookup among 4,096 compared thousands of sets.
+		expect(derefs[1]).toBe(derefs[0]);
+	});
 
 	it("an admitted object held over a link, its admission reading one reference: under 14 KiB at both ends", async () => {
 		const { server, client } = await linked(things, { child: { kind: "owner" } });
@@ -2598,7 +2691,7 @@ describe("what a decision keeps (hold memory)", () => {
 		for (const reference of [...warm, ...held]) reference.release();
 		await client.close(context);
 		await server.close(context);
-	}, 60_000);
+	});
 });
 
 describe("a decision over a followed member (ERNDL-1242)", () => {

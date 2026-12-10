@@ -1,3 +1,6 @@
+// The remote of session sync as its clients see it: slots created once, a session's listing, what creating a slot
+// answers, the interfaces of a remote store, and the history a copy applies, read from a listing.
+
 import type { Context } from "../context/index.ts";
 import type { SyncBody } from "./batch.ts";
 
@@ -158,7 +161,7 @@ export function remoteHistory(listing: RemoteListing, from?: Seq): RemoteHistory
 	let at: Seq;
 	const batches: BatchInfo[] = [];
 	if (from === undefined || from === LOG_START) {
-		snapshot = listing.snapshots.length === 0 ? undefined : (Math.max(...listing.snapshots) as Seq);
+		snapshot = listing.snapshots.length === 0 ? undefined : Math.max(...listing.snapshots);
 		at = snapshot ?? LOG_START;
 	} else {
 		at = from;

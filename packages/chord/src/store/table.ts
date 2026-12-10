@@ -15,6 +15,7 @@ import {
 	type HostColumnOf,
 	type IndexColumn,
 	type OrderColumn,
+	type ValueOf,
 } from "./columns.ts";
 import { type ColumnRef, columnRefs } from "./expression.ts";
 import type { HostColumnSchema } from "./host-column.ts";
@@ -34,14 +35,15 @@ export type TableOptions<C extends Columns, K extends readonly OrderColumn<C>[],
 	readonly exposes?: ColumnSet;
 };
 
-/** The key of a row of a table with columns `C` and key `K`: an object with exactly the key columns. */
+/**
+ * The key of a row of a table with columns `C` and key `K`: an object with exactly the key columns, each typed as its
+ * column (a brand kept), so a swapped or plain value where a branded key column belongs is a type error.
+ */
 export type KeyOf<C extends Columns, K extends readonly string[]> = {
 	readonly [P in K[number]]: P extends keyof C
 		? C[P] extends HostColumnSchema<infer H extends KindShape>
 			? Address<H>
-			: C[P] extends { readonly type: "integer" }
-				? number
-				: string
+			: ValueOf<C[P]>
 		: never;
 };
 
@@ -172,7 +174,7 @@ export function orderColumns(
 	names: readonly string[],
 	what: string,
 ): readonly string[] {
-	return checkedColumns(byName, names, what, ORDER_TYPES, "a non-opt str() or int() column");
+	return checkedColumns(byName, names, what, KEY_COLUMN_TYPES, "a non-opt str() or int() column");
 }
 
 /**
@@ -184,12 +186,14 @@ export function indexColumns(
 	names: readonly string[],
 	what: string,
 ): readonly string[] {
-	return checkedColumns(byName, names, what, INDEX_TYPES, "a non-opt str(), int() or bool() column");
+	return checkedColumns(byName, names, what, INDEX_COLUMN_TYPES, "a non-opt str(), int() or bool() column");
 }
 
-const ORDER_TYPES: ReadonlySet<string> = new Set(["str", "int"]);
+/** The column types of a key and an order: stored scalars that order. The applier checks recorded keys by them too. */
+export const KEY_COLUMN_TYPES: ReadonlySet<string> = new Set(["str", "int"]);
 
-const INDEX_TYPES: ReadonlySet<string> = new Set(["str", "int", "bool"]);
+/** The column types of an index: a key's, and `bool`. The applier checks recorded indexes by them too. */
+export const INDEX_COLUMN_TYPES: ReadonlySet<string> = new Set(["str", "int", "bool"]);
 
 /** `names` checked as columns of `byName` of the `types` given (`allowed` names them in errors), none twice. */
 function checkedColumns(

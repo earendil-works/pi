@@ -4,10 +4,13 @@
 // process with the built-in plugins and the plugins under test, its session workers as real processes, clients signed
 // in as any principal the test names (`test-sign-in.ts`: p4's base has no sign-in of its own). `workerScripts`: the
 // worker scripts of a root's plugins as a Pi builds them, what a runner's (or a wrap's) start and reload ship.
+// `openPage` and `Browser`: a page test's server and headless browser (`open-page.ts`, `browser.ts`). `person` and
+// `owner`: the people a test signs in as (`test-people.ts`). `testHarness`: a plugin's harness part run with an agent
+// on a faux model, the session's worker in the test's process linked to a test server (`test-harness.ts`).
 
-import { mkdir, mkdtemp, realpath, rm, stat, symlink } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, realpath, rm, stat, symlink } from "node:fs/promises";
 import { hostname, tmpdir, userInfo } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { basename, join, resolve, sep } from "node:path";
 import {
 	type ChordStore,
 	createHost,
@@ -21,14 +24,20 @@ import type { Context } from "@earendil-works/chord/context";
 import {
 	testPlugin as chordTestPlugin,
 	createPlugins,
+	discoverPlugins,
 	type PluginScript,
 	type PluginsState,
 	type TestedPlugin,
 } from "@earendil-works/chord/plugins";
+import { BuildMemo } from "@earendil-works/chord/surfaces";
 import { Server, Session } from "@earendil-works/p4/v1";
 import type { ApplyResult, ServerRuntime, WorkerState } from "@earendil-works/p4/v1/server";
-import { API, KINDS, type P4Principal, SERVER, workerPrincipal } from "../../app.ts";
-import { INSTALLED, PLUGINS, WORKER } from "../../install.ts";
+import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
+import type { ImageProcessor } from "@earendil-works/pi-durable/tools";
+import { API, callerKey, KINDS, type P4Principal, SERVER, workerPrincipal } from "../../app.ts";
+import { idlePluginsView } from "../../idle-plugins-view.ts";
+import { INSTALLED, PLUGINS, ROOT, WORKER } from "../../install.ts";
+import { PluginFailures } from "../../plugin-failures.ts";
 // The processes' own maps: a worker facet gets a worker's modules (never the server's), as in a real worker.
 import {
 	admitRoute,
@@ -38,12 +47,21 @@ import {
 	type ServerError,
 	serverCoreFacet,
 	startServer,
+	usedRunner,
 } from "../../server.ts";
-import { WORKER_MODULES, workerCoreFacet } from "../../worker.ts";
+import { WORKER_MODULES, workerCoreFacet, workerRuntime } from "../../worker.ts";
+import type { FolderPath, SessionId } from "./ids.ts";
 import { testSignIns } from "./test-sign-in.ts";
 
 export type { TestedPlugin } from "@earendil-works/chord/plugins";
 export type { ServerError } from "../../server.ts";
+export { BROWSER_SKIP, Browser, DESKTOP, PHONE, SHOTS, type Viewport } from "./browser.ts";
+export { callAnswer } from "./faux-model-provider/contract.ts";
+export { type OpenedPage, type OpenPageOptions, openPage, type PagePerson } from "./open-page.ts";
+export { type TestHarness, type TestHarnessOptions, type ToolResultText, testHarness } from "./test-harness.ts";
+export { ids, ROOT_CONVERSATION } from "./test-ids.ts";
+export { TEST_MODEL_PROVIDER, testModelProvider } from "./test-model-provider.ts";
+export { owner, person } from "./test-people.ts";
 
 /**
  * Which facet of a plugin a test loads: its server facet, or its worker facet on session `session`'s worker. Each gets
@@ -56,7 +74,7 @@ export type TestedFacet =
 	| { readonly kind: "server"; readonly stubs?: readonly PluginFacet<P4Principal>[] }
 	| {
 			readonly kind: "worker";
-			readonly session: string;
+			readonly session: SessionId;
 			readonly idleMs?: number;
 			readonly close?: () => void;
 			readonly stubs?: readonly PluginFacet<P4Principal>[];
@@ -78,17 +96,22 @@ export async function testPlugin(
 	facet: TestedFacet,
 	context: Context,
 ): Promise<TestedPlugin<P4Principal>> {
-	// The test's own folder: its directory and its work root inside, so its close removes only what it made.
-	const own = await mkdtemp(join(tmpdir(), "p4-test-plugin-"));
+	// The test's own folder: its data directory and This device's home inside, so its close removes only what it made
+	// and nothing works in the real home. A real path, as `ServerRuntime.dataDir` promises (on macOS the temporary
+	// folder is behind a link).
+	const own = await realpath(await mkdtemp(join(tmpdir(), "p4-test-plugin-")));
 	const dir = join(own, "data");
 	await mkdir(dir, { mode: 0o700 });
+	const home = await homeIn(own);
 	let server: Host<P4Principal> | undefined;
+	// A worker's processor, as a real worker has one (nothing of it loads before its first image); a server has none.
+	const worker = facet.kind === "worker" ? { facet, images: await createNodePiImages({ worker: false }) } : undefined;
 	const host =
 		facet.kind === "server"
 			? { principal: SERVER, address: Server(), modules: SERVER_MODULES }
 			: {
 					principal: workerPrincipal(facet.session),
-					address: Session({ id: facet.session }),
+					address: Session({ session: facet.session }),
 					modules: WORKER_MODULES,
 				};
 	try {
@@ -101,9 +124,10 @@ export async function testPlugin(
 				platform: KINDS[facet.kind].platform,
 				stubs: facet.stubs ?? [],
 				hostStubs: (tested, store) => {
-					if (facet.kind === "server") return serverStubs(tested, store, dir, join(own, "work"), context);
-					if (facet.server !== undefined) server = standInServer(tested, facet.session, facet.server, context);
-					return workerStubs(facet, tested, store, dir);
+					if (worker === undefined) return serverStubs(tested, store, dir, home, context);
+					if (worker.facet.server !== undefined)
+						server = standInServer(tested, worker.facet.session, worker.facet.server, context);
+					return workerStubs(worker.facet, tested, store, dir, worker.images);
 				},
 				...host,
 			},
@@ -129,13 +153,14 @@ export async function testPlugin(
  */
 function standInServer(
 	worker: Host<P4Principal>,
-	session: string,
+	session: SessionId,
 	facets: readonly PluginFacet<P4Principal>[],
 	context: Context,
 ): Host<P4Principal> {
 	const server = createHost<P4Principal>({
 		address: Server(),
 		principal: SERVER,
+		principalKey: callerKey,
 		onError: (error) => console.error("testPlugin: the stand-in server:", error),
 	});
 	const [up, down] = memoryLinkPair();
@@ -149,7 +174,7 @@ function standInServer(
 }
 
 /** The base's facet of the server on the test's host, with a runtime whose server does not listen. */
-function serverStubs(host: Host<P4Principal>, store: ChordStore, dataDir: string, workRoot: string, context: Context) {
+function serverStubs(host: Host<P4Principal>, store: ChordStore, dataDir: string, home: FolderPath, context: Context) {
 	const sessions = host.route(
 		Session,
 		{
@@ -159,9 +184,11 @@ function serverStubs(host: Host<P4Principal>, store: ChordStore, dataDir: string
 		},
 		context,
 	);
+	const failures = new PluginFailures();
+	const used = usedRunner(host, context);
 	const runtime: ServerRuntime = {
 		dataDir,
-		workRoot,
+		home,
 		machine: { user: userInfo().username, hostname: hostname() },
 		host,
 		store,
@@ -171,9 +198,18 @@ function serverStubs(host: Host<P4Principal>, store: ChordStore, dataDir: string
 		workerScripts: async () => [],
 		listening: () => undefined,
 		apply: () => Promise.reject(new Error("testPlugin: the plugin tier applies nothing")),
+		plugins: idlePluginsView(failures),
+		workerReported: (session, report) => failures.worker(session, report),
+		// The plugin tier starts no session worker: none is current.
+		currentWorker: () => undefined,
+		runner: (ctx) => used.now(ctx),
+		supervised: false,
 		stop: () => {},
+		restart: () => {},
+		// The plugin tier opens no link.
+		closeLinks: () => {},
 	};
-	return [{ name: "p4.server", facet: serverCoreFacet(runtime) }];
+	return [{ name: "pi.server", facet: serverCoreFacet(runtime) }];
 }
 
 /** The base's facet of a worker on the test's host, as a real worker loads it. */
@@ -182,16 +218,20 @@ function workerStubs(
 	host: Host<P4Principal>,
 	store: ChordStore,
 	dir: string,
+	images: ImageProcessor,
 ) {
-	const runtime = {
+	const runtime = workerRuntime({
 		session: facet.session,
 		host,
 		store,
 		dir,
 		idleMs: facet.idleMs ?? IDLE_MS,
+		images,
+		// From source and from an install's compiled API alike, pi-codemode finds its own worker file.
+		codemode: { worker: undefined },
 		close: facet.close ?? (() => {}),
-	};
-	return [{ name: "p4.worker", facet: workerCoreFacet(runtime) }];
+	});
+	return [{ name: "pi.worker", facet: workerCoreFacet(runtime) }];
 }
 
 /**
@@ -228,6 +268,11 @@ export type TestServerOptions = {
 	/** A copy of the built-in plugins that the test edits and applies; p4's own by default. */
 	readonly builtIn?: string;
 	/**
+	 * Built-in plugins left out, by name (their directory's): a component test whose plugin brings its own page root
+	 * leaves out the chrome. A name that is no built-in plugin is refused (a typo in a test).
+	 */
+	readonly leaveOut?: readonly string[];
+	/**
 	 * A data directory a stopped test server left, to start on again (the new server owns it: its close removes it);
 	 * by default a new one, in a temporary root of the server's own.
 	 */
@@ -239,6 +284,8 @@ export type TestServerOptions = {
 /** A test's server: p4's real one, on its own data directory. */
 export type TestServer = {
 	readonly dataDir: string;
+	/** This device's home on this server (the server option `home`): a folder in its own temporary root. */
+	readonly home: string;
 	/** Where it listens on `127.0.0.1`. */
 	readonly port: number;
 	/** The server's host: `host.root` runs code as the server; its registries are the base's (`ServerRuntime`, ...). */
@@ -259,8 +306,11 @@ export type TestServer = {
 	 */
 	token(principal: P4Principal): string;
 	/** Each session's worker as the runner the base uses sees it (the one runner with the wraps over it). */
-	workers(context: Context): Promise<Readonly<Record<string, WorkerState>>>;
-	/** Builds the changed plugins and rolls them out, as `p4 apply` does, and names the base files that need a restart. */
+	workers(context: Context): Promise<Readonly<Record<SessionId, WorkerState>>>;
+	/**
+	 * Builds the changed plugins and rolls them out through the base's one apply path, as `p4 apply` does: the rollout,
+	 * the base files that need a restart, whether every base was compared, and the apply's record.
+	 */
 	apply(context: Context): Promise<ApplyResult>;
 	/**
 	 * Stops the server, then starts a new one on the same data directory with the same options: the new one owns the
@@ -279,12 +329,44 @@ export type TestServer = {
 /**
  * Starts p4's real server in this process on a new temporary data directory (or on `options.dataDir`): the built-in
  * plugins, the plugins under test and the data directory's user root, built as a Pi builds them; its session workers
- * forked as real processes. Its sessions work in a work root inside a temporary root of its own (kept across a
- * restart); its close removes that root and the data directory, nothing beside them.
+ * forked as real processes. This device's home is a folder in a temporary root of its own (kept across a restart),
+ * so its sessions never work in the real home; its close removes that root and the data directory, nothing beside
+ * them. In a checkout its page's base is the one the process's build memo kept (`MEMO`).
  */
 export function testServer(options: TestServerOptions, context: Context): Promise<TestServer> {
 	return startTestServer(options, undefined, context);
 }
+
+/** This device's home for a test in its temporary root `root`: `<root>/home`, made if it isn't there (a restart's). */
+async function homeIn(root: string): Promise<FolderPath> {
+	// `root` is a real full path (`realpath` of a temporary folder).
+	const home = join(root, "home") as FolderPath;
+	await mkdir(home, { recursive: true });
+	return home;
+}
+
+/**
+ * The process's build memo (Chord's `BuildMemo`, ERNDL-1586): the page base built by the process's first test server
+ * serves every later one, for the life of the process. Its contract: a test process never edits the checkout (tests
+ * edit copies). A developer's edit made during a run reaches the test processes started after it, and fails the ones
+ * then running whose base read the file (at their exit, by the check below: their results may come from the old base);
+ * rerun them. One per test process (the harness is never reloaded: module-level by design). None in a release: there
+ * the page's sources lie under `node_modules`, which the exit check below does not read.
+ */
+const MEMO = INSTALLED ? undefined : new BuildMemo({ under: [resolve(ROOT, "..", "..")] });
+
+// The contract's tripwire: a kept base's recorded input outside node_modules that changed or is gone at the process's
+// exit fails it, naming the files (a test or a person edited a page source in the checkout). It checks those inputs
+// only: an edit restored before the exit, a new file resolution would prefer, a package.json, tsconfig or link change
+// and an install go unseen; a run relying on the memo leaves the checkout and its dependencies as they were.
+process.once("exit", () => {
+	const changed = MEMO?.changedInputs() ?? [];
+	if (changed.length === 0) return;
+	const files = changed.join(", ");
+	console.error(`p4 tests: the checkout changed during this process; its kept page base may be stale: ${files}`);
+	// The exit code an `exit` listener sets is the one the process ends with.
+	process.exitCode = 1;
+});
 
 /** `testServer` in the temporary root `owned` (a restart's), else a new one. */
 async function startTestServer(
@@ -292,10 +374,14 @@ async function startTestServer(
 	owned: string | undefined,
 	context: Context,
 ): Promise<TestServer> {
-	const root = owned ?? (await mkdtemp(join(tmpdir(), "p4-test-")));
+	// A real path, as the server makes its data directory (on macOS the temporary folder is behind a link).
+	const root = owned ?? (await realpath(await mkdtemp(join(tmpdir(), "p4-test-"))));
 	const dataDir = options.dataDir ?? join(root, "data");
-	const workRoot = join(root, "work");
+	const home = await homeIn(root);
 	const tested = await mkdtemp(join(tmpdir(), "p4-tested-"));
+	const builtIn = options.builtIn ?? PLUGINS;
+	// Without left-out plugins the built-in root is used as it is; with some, a root of links to the others.
+	const kept = options.leaveOut === undefined ? undefined : await mkdtemp(join(tmpdir(), "p4-built-in-"));
 	const userRoot = join(dataDir, "plugins");
 	const idleMs = options.idleMs ?? TEST_IDLE_MS;
 	const errors: ServerError[] = [];
@@ -305,15 +391,16 @@ async function startTestServer(
 			const dir = await pluginDirectory(plugin);
 			await symlink(dir, join(tested, basename(dir)), "dir");
 		}
+		if (kept !== undefined) await linkBuiltIn(builtIn, options.leaveOut ?? [], kept, context);
 		const server = await startServer(
 			{
 				dataDir,
-				workRoot,
+				home,
 				roots: [
-					// A release's own plugins are installed (D210); a copy a test edits, or a checkout's, is source.
+					// A release's own plugins are installed; a copy a test edits, or a checkout's, is source.
 					options.builtIn === undefined && INSTALLED
-						? { path: PLUGINS, required: true, installed: true }
-						: { path: options.builtIn ?? PLUGINS, required: true },
+						? { path: kept ?? PLUGINS, required: true, installed: true }
+						: { path: kept ?? builtIn, required: true },
 					{ path: tested, required: true },
 					{ path: userRoot, required: false },
 				],
@@ -323,8 +410,10 @@ async function startTestServer(
 				version: "test",
 				worker: WORKER,
 				workerIdleMs: idleMs,
-				facets: [{ name: "p4.test-sign-in", facet: signIns.facet }],
+				memo: MEMO,
+				facets: [{ name: "pi.test-sign-in", facet: signIns.facet }],
 				onStop: () => {},
+				supervised: false,
 				onError: (error) => errors.push(error),
 			},
 			context,
@@ -345,7 +434,7 @@ async function startTestServer(
 				closed = true;
 			} finally {
 				signIns.close();
-				await rm(tested, { recursive: true, force: true });
+				await removeRoots(tested, kept);
 			}
 			if (failed.length > 0) throw new AggregateError(failed, "testServer: a client's close failed");
 		};
@@ -356,6 +445,7 @@ async function startTestServer(
 		};
 		return {
 			dataDir,
+			home,
 			port: server.port,
 			host,
 			userRoot,
@@ -389,10 +479,45 @@ async function startTestServer(
 			},
 		};
 	} catch (error) {
-		await rm(tested, { recursive: true, force: true });
+		await removeRoots(tested, kept);
 		if (owned === undefined) await rm(root, { recursive: true, force: true });
 		throw error;
 	}
+}
+
+/**
+ * Links every plugin folder of the built-in root `builtIn` (a relative one from the working directory; one repository)
+ * into `kept` but the plugins named in `leaveOut`, each of which must be one of its plugin folders: a directory at its
+ * top in which discovery finds a plugin, as the server's would. `kept` is a root of repositories, one per link, named
+ * as in the built-in root; the repository's `package.json` stays behind (it lists folders, and a link leaving a
+ * repository is refused; the built-ins have no dependencies to install). Each link names its folder by its absolute
+ * path, so it resolves from `kept` as from the root.
+ */
+async function linkBuiltIn(
+	builtIn: string,
+	leaveOut: readonly string[],
+	kept: string,
+	context: Context,
+): Promise<void> {
+	const root = resolve(builtIn);
+	const { plugins } = await discoverPlugins([root], { kinds: Object.keys(KINDS) }, context);
+	const entries = await readdir(root, { withFileTypes: true });
+	const named = new Set<string>();
+	for (const entry of entries) {
+		if (!entry.isDirectory()) continue;
+		const dir = await realpath(join(root, entry.name));
+		if (plugins.some((plugin) => plugin.dir === dir || plugin.dir.startsWith(`${dir}${sep}`))) named.add(entry.name);
+	}
+	const unknown = leaveOut.filter((name) => !named.has(name));
+	if (unknown.length > 0) throw new Error(`testServer: leaveOut names no built-in plugin: ${unknown.join(", ")}`);
+	const left = new Set(leaveOut);
+	for (const name of named) if (!left.has(name)) await symlink(join(root, name), join(kept, name));
+}
+
+/** Removes the tested plugins' root and the built-in root of links, if one was made. */
+async function removeRoots(tested: string, kept: string | undefined): Promise<void> {
+	await rm(tested, { recursive: true, force: true });
+	if (kept !== undefined) await rm(kept, { recursive: true, force: true });
 }
 
 /**
@@ -419,12 +544,9 @@ async function clientWith(
 	// Node's WebSocket (undici) takes an init object with headers; the DOM type knows only protocols.
 	const init = { headers } as unknown as string[];
 	const socket = new WebSocket(`ws://127.0.0.1:${port}/chord`, init);
-	const client = createHost<P4Principal>({
-		// A first hold may wait for the worker plugins' first build and a fork: 30 s covers four suites at once on a busy
-		// machine (10 s did not, at a load of 40 on 32 threads).
-		readyTimeout: 30_000,
-		onError: (error) => console.error("client:", error),
-	});
+	// A get waits as a page's does (the host's default deadline): a first hold may wait for the worker plugins' first
+	// build and a fork, and no deadline of a test's own races the machine (ERNDL-1412; 10 s, then 30 s, failed under load).
+	const client = createHost<P4Principal>({ onError: (error) => console.error("client:", error) });
 	client.connect(webSocketLink(socket), { principal: { kind: "server" } }, context);
 	await client.load([], context);
 	return client;

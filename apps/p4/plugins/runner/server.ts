@@ -5,9 +5,10 @@
 import { contribute, defineFacet } from "@earendil-works/p4/v1";
 import { ServerRuntime, WorkerRunners } from "@earendil-works/p4/v1/server";
 import { LocalRunner } from "./local-runner.ts";
+import { runnerPlugin } from "./plugin.ts";
 
 export default defineFacet((host) => {
-	contribute(host, "runner.local", (self) => {
+	contribute(host, runnerPlugin.id("local"), (self) => {
 		const runtime = self.registry(ServerRuntime);
 		const runner = new LocalRunner(() => runtime.value);
 		// A native's object withdraws its contributions at its seal and its successor runs after its natives closed

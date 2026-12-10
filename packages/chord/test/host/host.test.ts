@@ -1,7 +1,18 @@
 import { InMemoryTelemetryContext, type SpanAttributes } from "@earendil-works/pi-telemetry";
 import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context, withAbortSignal, withCancel, withTelemetry } from "../../src/context/index.ts";
-import { type Address, evolve, hostKind, int, local, method, obj, remote, str } from "../../src/contracts/index.ts";
+import {
+	type Address,
+	evolve,
+	hostKind,
+	type IntegerSchema,
+	int,
+	local,
+	method,
+	obj,
+	remote,
+	str,
+} from "../../src/contracts/index.ts";
 import { broken } from "../../src/data/index.ts";
 import { type Ctx, createHost, defineFacet, type FacetHost, type HostError, type Self } from "../../src/host/index.ts";
 import type { ChordHost } from "../../src/host/internal.ts";
@@ -555,7 +566,9 @@ describe("close", () => {
 			reason: "closed",
 			message: "the host is closed",
 		});
-		expect(() => info.title.value).toThrow("app.info: ended");
+		// Its references keep their last state (their objects ended with the host).
+		expect([info.title.value, outer.title.value]).toEqual(["info", "info"]);
+		expect(info.state.value).toMatchObject({ kind: "ended", error: { message: "app.info: ended" } });
 	});
 
 	it("ends every object at once: calls fail released before any close ran", async () => {
@@ -1864,7 +1877,7 @@ describe('bind: remote references sharing one wire hold (decision "References sh
 		peer.received.splice(0, peer.received.length, ...peer.received.filter((message) => message.kind !== "hold"));
 		return count;
 	};
-	const keyed = (version: number, members: Record<string, ReturnType<typeof int>>, address: () => Address) =>
+	const keyed = (version: number, members: Record<string, IntegerSchema>, address: () => Address) =>
 		remote("app.keyed", {
 			version,
 			params: { a: str(), b: str() },

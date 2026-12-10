@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context, withCancel } from "../../src/context/index.ts";
 import { int, local, method, obj } from "../../src/contracts/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { resolveWatchable } from "../../src/host/reference.ts";
 import type { JsonValue } from "../../src/json.ts";
 import { constant } from "../../src/state/index.ts";
@@ -15,7 +15,7 @@ import {
 } from "../../src/state/internal.ts";
 import { delivered, expectCollected, framesOf, loaded } from "../support.ts";
 
-const Num = defineState("num", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
+const Num = defineDocument("num", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
 const Counter = local("app.counter", {
 	version: 1,
 	params: {},
@@ -26,7 +26,7 @@ const Counter = local("app.counter", {
 async function counter() {
 	const { host, errors } = await loaded((h) =>
 		h.serve(Counter, (_, self) => {
-			const num = self.state(Num);
+			const num = self.document(Num);
 			return {
 				num,
 				set: async (n, ctx) => {

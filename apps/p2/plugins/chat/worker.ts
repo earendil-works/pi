@@ -29,7 +29,7 @@ import {
 	canView,
 	DEFAULT_OWNER_NAME,
 	defineFacet,
-	defineTypedState,
+	defineTypedDocument,
 	deriveTyped,
 	entryImageRefs,
 	expectGranted,
@@ -89,7 +89,7 @@ function restoredInput(item: InboxItem): { author: Author; text: string } | unde
 const ENTRIES_PAGE_BYTES = 1_000_000;
 
 /** The conversation's active context numbers (in memory), computed from its transcript. */
-const Live = defineTypedState("p2.conversation.stats", {
+const Live = defineTypedDocument("p2.conversation.stats", {
 	schema: obj({ stats: StatsSchema }),
 	version: 1,
 	initial: () => ({ stats: null }),
@@ -186,7 +186,7 @@ export default defineFacet((host) => {
 			const status = self.get(StatusReport, {});
 			const models = () => config.value.get("default")?.models();
 			const worker = workerOf(self);
-			const live = self.state(Live);
+			const live = self.document(Live);
 			/** The view's model from the catalog: name, window and levels, never provider configuration. */
 			const modelMeta = (view: ConversationView | null): ModelMeta | null => {
 				const ref = (view?.docs["pi.agent"] as AgentState | undefined)?.model;

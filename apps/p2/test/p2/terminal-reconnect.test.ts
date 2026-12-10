@@ -19,7 +19,7 @@ try {
 
 test(
 	"a dropped terminal socket is replaced and typing reaches the shell again",
-	{ timeout: 60000, skip: !browserTests ? "no Chromium" : unavailable },
+	{ skip: !browserTests ? "no Chromium" : unavailable },
 	async () => {
 		const shell = process.env.SHELL;
 		process.env.SHELL = "/bin/sh";

@@ -232,6 +232,15 @@ class InstrumentedEnv extends NodeExecutionEnv {
 		return err(new FileError("unknown", "injected post-append failure", path));
 	}
 
+	/** The directories flushed, in order. */
+	readonly flushedDirs: string[] = [];
+
+	override async flushDir(path: string, flushContext: Context): Promise<Result<void, FileError>> {
+		this.operations.push("flushDir");
+		this.flushedDirs.push(path);
+		return super.flushDir(path, flushContext);
+	}
+
 	override async flushFile(path: string, flushContext: Context): Promise<Result<void, FileError>> {
 		this.flushCalls++;
 		this.operations.push(`flush:${basename(path)}`);
@@ -595,6 +604,52 @@ describe("Pico JsonlStorage publication and recovery", () => {
 		});
 	}
 
+	it("puts a new store's directories and main.jsonl on disk at its first writable open with fsync", async () => {
+		const base = await tempDirectory();
+		const directory = join(base, "a", "b", "store");
+		const env = new InstrumentedEnv({ cwd: base });
+		await openStorage(directory, env, { fsync: true });
+		// Without these flushes the directories the open made, and main.jsonl, had their names only in memory; a
+		// reclamation could then destroy records on the strength of markers in a file a power loss removes.
+		expect(env.flushedDirs).toEqual([join(base, "a", "b"), join(base, "a"), base, directory]);
+		expect(env.operations.slice(-2)).toEqual(["append:main.jsonl", "flushDir"]);
+		expect(await readdir(directory)).toContain("main.jsonl");
+		// Again: nothing made, only the storage directory itself flushed.
+		env.flushedDirs.length = 0;
+		await openStorage(directory, env, { fsync: true });
+		expect(env.flushedDirs).toEqual([directory]);
+	});
+
+	it("poisons when the directory flush fails and never writes a marker for the new sidecar", async () => {
+		const directory = await tempDirectory();
+		const failing = new (class extends InstrumentedEnv {
+			failDir = false;
+			override async flushDir(path: string, flushContext: Context): Promise<Result<void, FileError>> {
+				if (this.failDir) return err(new FileError("unknown", "injected directory flush failure", path));
+				return super.flushDir(path, flushContext);
+			}
+		})({ cwd: directory });
+		const storage = await openStorage(directory, failing, { fsync: true });
+		await createRoot(storage);
+		const id = await storage.mintId<DocumentId>();
+		failing.failDir = true;
+		await expect(
+			commitWrites(
+				storage,
+				[
+					{
+						type: "document.create",
+						record: sessionDocument(id, "dir.flush"),
+						content: { kind: "base", version: 1, value: {} },
+					},
+				],
+				context,
+			),
+		).rejects.toThrow("poisoned");
+		const reopened = await openStorage(directory);
+		expect(await reopened.document(id, "current", context)).toBeUndefined();
+	});
+
 	it("orders publication flushes exactly and flushes main only to authorize reclamation", async () => {
 		for (const fsync of [false, true]) {
 			const directory = await tempDirectory();
@@ -620,10 +675,11 @@ describe("Pico JsonlStorage publication and recovery", () => {
 				],
 				context,
 			);
+			// New sidecars: their names flushed with the directory before the marker (#12683).
 			const expected = [
 				`append:doc-${secondId}.jsonl`,
 				`append:doc-${firstId}.jsonl`,
-				...(fsync ? [`flush:doc-${secondId}.jsonl`, `flush:doc-${firstId}.jsonl`] : []),
+				...(fsync ? [`flush:doc-${secondId}.jsonl`, `flush:doc-${firstId}.jsonl`, "flushDir"] : []),
 				"append:main.jsonl",
 			];
 			expect(env.operations).toEqual(expected);
@@ -648,6 +704,32 @@ describe("Pico JsonlStorage publication and recovery", () => {
 				`write:doc-${firstId}.jsonl.reclaim`,
 				...(fsync ? [`flush:doc-${firstId}.jsonl.reclaim`] : []),
 				`rename:doc-${firstId}.jsonl.reclaim->doc-${firstId}.jsonl`,
+			]);
+
+			// The first append after the rename flushes the directory before its marker: the renamed name may not be on
+			// disk yet, and the marker would confirm records only the new file holds (#12683).
+			env.clear();
+			await commitWrites(
+				storage,
+				[{ type: "document.change", id: firstId, content: { kind: "delta", version: 1, ops: [] } }],
+				context,
+			);
+			expect(env.operations).toEqual([
+				`append:doc-${firstId}.jsonl`,
+				...(fsync ? [`flush:doc-${firstId}.jsonl`, "flushDir"] : []),
+				"append:main.jsonl",
+			]);
+			// Then not again.
+			env.clear();
+			await commitWrites(
+				storage,
+				[{ type: "document.change", id: firstId, content: { kind: "delta", version: 1, ops: [] } }],
+				context,
+			);
+			expect(env.operations).toEqual([
+				`append:doc-${firstId}.jsonl`,
+				...(fsync ? [`flush:doc-${firstId}.jsonl`] : []),
+				"append:main.jsonl",
 			]);
 
 			env.clear();
@@ -818,7 +900,8 @@ describe("Pico JsonlStorage publication and recovery", () => {
 			recoveryEnv.fail({ operation: "flush", call: 1, mode });
 			const deferred = await openStorage(directory, recoveryEnv, { fsync: true });
 			expect((await deferred.document(id, "current", context))?.value).toEqual({ count: 2 });
-			expect(recoveryEnv.operations).toEqual(["flush:main.jsonl"]);
+			// The open makes sure of main.jsonl, then flushes the directory once, so the names it listed are on disk (#12683).
+			expect(recoveryEnv.operations).toEqual(["append:main.jsonl", "flushDir", "flush:main.jsonl"]);
 			expect(await readLines(join(directory, `doc-${id}.jsonl`))).toHaveLength(2);
 			await deferred.close(context);
 

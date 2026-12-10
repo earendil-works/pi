@@ -78,7 +78,7 @@ describe("telemetry off (the default)", () => {
 			const page = fixture.browser();
 			const held = page.hold(PageTelemetry, {}, BACKGROUND_CONTEXT);
 			const started = Date.now();
-			await until(held.state, (state) => state.kind !== "loading", 2000);
+			await until(held.state, (state) => state.kind !== "loading");
 			assert.ok(Date.now() - started < 2000);
 			assert.deepEqual(
 				[held.state.value.kind, (held.state.value as { cause?: { error?: { code?: string } } }).cause?.error?.code],
@@ -110,7 +110,7 @@ describe("telemetry off (the default)", () => {
 			["unavailable", TELEMETRY_OFF],
 		);
 		traces.release();
-		const result = await script("return await tools.telemetry_find_traces({ limit: 1 });");
+		const result = await script("return await tools.telemetry__find_traces({ limit: 1 });");
 		assert.match(text(result), /telemetry is off \(settings\.json telemetry\)/);
 	});
 

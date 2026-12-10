@@ -10,7 +10,7 @@ import type { Context } from "../../context/index.ts";
 import { arr, int, obj, opt, type Schema, str, unknown } from "../../contracts/index.ts";
 import type { Principal } from "../../data/index.ts";
 import { invalid } from "../../data/internal.ts";
-import { defineState, type KeyedHandle, type SingletonHandle, type Tx } from "../../documents/index.ts";
+import { defineDocument, type KeyedHandle, type SingletonHandle, type Tx } from "../../documents/index.ts";
 import type { StoreSelf } from "../../host/index.ts";
 import type { JsonValue } from "../../json.ts";
 import {
@@ -171,7 +171,7 @@ const BlobRows = defineTable("blobs", {
 });
 
 /** The summary of each space, by space. */
-const Summaries = defineState("summary", {
+const Summaries = defineDocument("summary", {
 	schema: SummarySchema,
 	version: 1,
 	initial: (): SpaceSummary => ({ files: 0, versions: 0, bytes: 0, newest: [] }),
@@ -181,7 +181,7 @@ const Summaries = defineState("summary", {
 });
 
 /** The bytes of every blob on disk: what the host's total cap counts. */
-const Usage = defineState("usage", {
+const Usage = defineDocument("usage", {
 	schema: obj({ bytes: int() }),
 	version: 1,
 	initial: () => ({ bytes: 0 }),
@@ -217,8 +217,8 @@ export class FilesIndex {
 		this.#folders = self.table(FolderRows);
 		this.#blobs = self.table(BlobRows);
 		this.#marks = self.table(MarkRows);
-		this.summary = self.state(Summaries);
-		this.usage = self.state(Usage);
+		this.summary = self.document(Summaries);
+		this.usage = self.document(Usage);
 		this.#self = self;
 	}
 

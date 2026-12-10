@@ -8,7 +8,7 @@
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
 import { local, map, method, obj, str } from "../../../src/contracts/index.ts";
-import { defineState } from "../../../src/documents/index.ts";
+import { defineDocument } from "../../../src/documents/index.ts";
 import { createHost, defineFacet } from "../../../src/host/index.ts";
 import { createPlugins } from "../../../src/node/plugins/index.ts";
 import { createWorkers } from "../../../src/node/workers/index.ts";
@@ -17,7 +17,7 @@ import { Probe, Reports, Server, Session } from "./contract.ts";
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** The last report of each session, with the incarnation of the worker run that sent it. */
-const Last = defineState("last", {
+const Last = defineDocument("last", {
 	schema: obj({ reports: map(obj({ text: str(), incarnation: str() })) }),
 	version: 1,
 	initial: () => ({ reports: {} }),
@@ -33,7 +33,7 @@ const Journal = local("example.journal", {
 
 const facet = defineFacet<{ kind: string; session?: string }>((host) => {
 	host.serve(Journal, (_params, self) => {
-		const last = self.state(Last);
+		const last = self.document(Last);
 		return {
 			reports: self.derive([last], ([value]) => value.reports),
 			record: async ({ session, text, incarnation }, ctx) => {

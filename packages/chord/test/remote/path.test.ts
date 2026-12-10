@@ -226,4 +226,28 @@ describe("a gated path (slice 14 §2.3)", () => {
 		path.connected(link("2"));
 		expect(log).toEqual(["a@1", "a denied", "a admitted", "a denied", "a admitted", "a dropped", "a@2"]);
 	});
+
+	it("tells that a denial released a holder on the current link until its fence holds it again or the link is lost", () => {
+		const { fences, path, made, link } = gated(new Set(["a", "b"]));
+		const [a, b] = [made("a"), made("b")];
+		path.attach(a);
+		path.attach(b);
+		const [first, second] = [link("1"), link("2")];
+		path.connected(first);
+		path.withhold(a, denied);
+		// Released on the link while denied, and still while its fence waits; never for another link or holder.
+		expect([path.releasedOn(a, first), path.releasedOn(a, second), path.releasedOn(b, first)]).toEqual([
+			true,
+			false,
+			false,
+		]);
+		path.forward(a);
+		expect(path.releasedOn(a, first)).toBe(true);
+		fences[0]!();
+		expect(path.releasedOn(a, first)).toBe(false);
+		path.withhold(a, denied);
+		path.disconnected(first);
+		path.connected(second);
+		expect([path.releasedOn(a, first), path.releasedOn(a, second)]).toEqual([false, false]);
+	});
 });

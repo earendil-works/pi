@@ -4,7 +4,7 @@
 import { readdirSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import {
-	decodeKittyPrintable,
+	decodePrintableKey,
 	fuzzyFilter,
 	isKeyRelease,
 	matchesKey,
@@ -183,7 +183,7 @@ export class TrustedUi {
 		} else {
 			const code = data.charCodeAt(0);
 			const text =
-				decodeKittyPrintable(data) ?? (data.length === 1 && code >= 0x20 && code !== 0x7f ? data : undefined);
+				decodePrintableKey(data) ?? (data.length === 1 && code >= 0x20 && code !== 0x7f ? data : undefined);
 			if (!text) return;
 			current.filter += text;
 			current.selected = 0;

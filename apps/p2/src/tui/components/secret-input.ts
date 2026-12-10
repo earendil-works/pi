@@ -4,7 +4,7 @@
 import {
 	type Component,
 	CURSOR_MARKER,
-	decodeKittyPrintable,
+	decodePrintableKey,
 	type Focusable,
 	truncateToWidth,
 } from "@earendil-works/pi-tui";
@@ -60,7 +60,7 @@ export class SecretInput implements Component, Focusable {
 		else {
 			const printable =
 				// biome-ignore lint/suspicious/noControlCharactersInRegex: plain printable input only.
-				decodeKittyPrintable(data) ?? (data.length && !/[\x00-\x1f\x7f]/.test(data) ? data : undefined);
+				decodePrintableKey(data) ?? (data.length && !/[\x00-\x1f\x7f]/.test(data) ? data : undefined);
 			if (printable) this.add(printable);
 		}
 	}

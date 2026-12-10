@@ -1,0 +1,42 @@
+#!/usr/bin/perl
+# Runs a command in a process group of its own and kills the whole group after a number of seconds (exit 124), so a
+# step that hangs fails, with every process it started that stayed in its group (a daemon that leaves it, as p4's
+# supervisor does, is its own command's to stop). An interrupt or a termination of this script reaches the group too.
+#
+#   scripts/bounded <seconds> <command> [arguments…]
+use strict;
+use warnings;
+use POSIX qw(WNOHANG);
+
+my $seconds = shift;
+die "usage: bounded <seconds> <command> [arguments…]\n" unless defined $seconds && $seconds =~ /^\d+$/ && @ARGV;
+my $pid = fork() // die "bounded: fork: $!\n";
+if ($pid == 0) {
+	setpgrp(0, 0);
+	exec { $ARGV[0] } @ARGV or die "bounded: $ARGV[0]: $!\n";
+}
+# Also here: the group must exist before a signal below names it, whichever process runs first.
+setpgrp($pid, $pid);
+# Interrupted or terminated: the group gets the same signal and 10 s, then whatever is left of it is killed, so nothing
+# of it outlives this script.
+sub cancel {
+	my ($signal) = @_;
+	alarm 0;
+	kill $signal, -$pid;
+	my $until = time + 10;
+	select(undef, undef, undef, 0.1) while waitpid($pid, WNOHANG) == 0 && time < $until;
+	kill 'KILL', -$pid;
+	waitpid($pid, 0);
+}
+$SIG{INT} = sub { cancel('INT'); exit 130 };
+$SIG{TERM} = sub { cancel('TERM'); exit 143 };
+$SIG{ALRM} = sub {
+	print STDERR "bounded: $ARGV[0] ran longer than $seconds s and was killed with its process group\n";
+	kill 'KILL', -$pid;
+	waitpid($pid, 0);
+	exit 124;
+};
+alarm $seconds;
+waitpid($pid, 0);
+alarm 0;
+exit(($? & 127) ? 128 + ($? & 127) : $? >> 8);

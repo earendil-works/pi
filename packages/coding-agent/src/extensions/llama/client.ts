@@ -17,6 +17,9 @@ export interface LlamaModelInfo {
 		output_modalities?: string[];
 	};
 	source?: string;
+	/** Trained context length from the GGUF metadata. The router reports it without loading the model. */
+	context_length?: number;
+	/** Runtime metadata, reported only while the model runs. */
 	meta?: {
 		n_ctx?: number;
 		n_ctx_train?: number;

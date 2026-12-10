@@ -41,6 +41,7 @@ export function lazyOAuth(input: {
 	name: string;
 	isSubscription?: boolean;
 	loginLabel?: string;
+	signedInLabel?: string;
 	/** The loaded flow implements `refreshModelAccess`. */
 	refreshModelAccess?: boolean;
 	load: () => Promise<OAuthAuth>;
@@ -54,6 +55,7 @@ export function lazyOAuth(input: {
 		name: input.name,
 		isSubscription: input.isSubscription,
 		loginLabel: input.loginLabel,
+		signedInLabel: input.signedInLabel,
 		login: async (interaction, options) => (await loaded()).login(interaction, options),
 		refresh: async (credential, signal) => (await loaded()).refresh(credential, signal),
 		...(input.refreshModelAccess && {

@@ -1,0 +1,105 @@
+// The generic Settings view (`settings-view.tsx`) in a browser, on the real store: a workspace's Settings face
+// (`workspace-settings.tsx`, one screen) with its name renamed in place where it gives Rename (and the rename reaching
+// `info`), Archive with Move in the parent (archived, it and what is below it are unreadable until restored: the page's
+// hold denied, let in again at the restore); a thing's own face: one living here with Rename, Opens with and Delete
+// (the confirm ending on the workspace's Settings), one from above with only its Hide switch and where it comes from, a
+// bare row with its reader's actions only; every role at both widths, light and dark. The face's rows and their sheets:
+// `settings-rows.test.ts`; Opens with: `settings-opens-with.test.ts`; Delete, This Pi and what the face holds:
+// `settings-manage.test.ts`; a fixed thing: `settings-fixed.test.ts` (files of their own, each within the mutation
+// check's limit per file). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { BROWSER_SKIP, ids } from "@earendil-works/p4/v1/testing";
+import { onEveryPage, pageWorld } from "./page-world.ts";
+import { FACE, inPi, press, pressable, renameIn } from "./share-page.ts";
+
+describe("the Settings view", { skip: BROWSER_SKIP }, () => {
+	it("a workspace: renamed in place; Archive with the parent's Move, unreadable until restored, below it too", async () => {
+		const w = await pageWorld();
+		try {
+			await inPi(w);
+			await w.probe("settings");
+			await renameIn(w, `${FACE} [data-things-head] [data-things-rename-open]`, "[data-things-rename]", "Team B");
+			await w.page.browser.wait(
+				`document.querySelector("[data-things-head] [data-things-name]")?.textContent === "Team B"`,
+			);
+			// Archived, it is unreadable until restored: the page's hold of it is denied, its face goes; restored (from
+			// the parent's archive), the same hold is let in again.
+			await press(w, `[data-things-archive="archive"]`);
+			await w.page.browser.wait(`document.querySelector(${JSON.stringify(FACE)}) === null`);
+			await w.store((store, ctx) => store.setArchived({ parent: w.pi, workspace: w.team, archived: false }, ctx));
+			await w.shows(`${FACE} [data-things-head]`);
+			// A workspace below: Archive there with Move in Team; Team archived, it is unreadable too.
+			const inner = await w.workspace("Inner", w.team);
+			await w.probe("settings", { w: inner });
+			// Archive comes from the parent's (Team's) Move.
+			await w.shows(`${FACE} [data-things-archive]`);
+			await w.store((store, ctx) => store.setArchived({ parent: w.pi, workspace: w.team, archived: true }, ctx));
+			await w.page.browser.wait(`document.querySelector(${JSON.stringify(FACE)}) === null`);
+			assert.deepEqual(w.page.browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("a thing living here: Rename, Opens with, Delete, the confirm ending on the workspace's Settings", async () => {
+		const w = await pageWorld();
+		try {
+			const plan = await w.thing("Plan");
+			await w.probe("settings-thing", { t: plan });
+			await w.shows(`[data-things-delete]`);
+			await w.shows("[data-things-head] [data-things-rename-open]");
+			await w.shows("[data-things-opens-with]");
+			assert.equal(await pressable(w, "[data-things-opens-with]"), true, "Opens with a pick");
+			await press(w, `[data-things-delete]`);
+			await press(w, "[data-things-confirm-delete] [data-things-confirm-go]");
+			await w.page.browser.wait(`location.pathname === "/w/${w.pi}/${w.team}/settings"`);
+			const gone = await w.store(
+				async (store, ctx) => (await store.things.one.page({ thing: ids.thing(plan) }, 1, ctx)).items.length,
+			);
+			assert.equal(gone, 0, "deleted");
+			assert.deepEqual(w.page.browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("a thing from above has only its Hide switch; a bare row its Delete (no Share for a reader without it)", async () => {
+		const w = await pageWorld();
+		try {
+			// Groceries comes down from Pi, where the person is too: where it comes from is named.
+			await inPi(w);
+			const up = await w.thing("Groceries", { workspace: w.pi });
+			await w.probe("settings-thing", { t: up });
+			await w.shows(`[data-things-hide="${up}"]`);
+			await w.shows("[data-things-from-line]");
+			assert.match(await w.page.browser.text("[data-things-from-line]"), /From Global/);
+			assert.ok(await w.gone("[data-things-rename-open]"));
+			assert.ok(await w.gone("[data-things-delete]"));
+			assert.ok(await w.gone("[data-things-opens-with]"));
+			// Not let in (her own None row on it), but hers to move: its Settings face with Delete alone (an Editor has
+			// no Share: no Share rows).
+			const bare = await w.thing("Tools");
+			await w.role(w.party, "none", { thing: bare });
+			await w.probe("settings-thing", { t: bare });
+			await w.shows("[data-things-delete]");
+			assert.ok(await w.gone("[data-things-share]"));
+			assert.ok(await w.gone("[data-things-rename-open]"));
+			assert.ok(await w.gone("[data-things-opens-with]"));
+		} finally {
+			await w.close();
+		}
+	});
+});
+
+describe("the Settings view on every page", { skip: BROWSER_SKIP }, () => {
+	onEveryPage("settings", async (w, role) => {
+		await w.probe("settings");
+		await w.shows(`${FACE} [data-things-head] [data-things-name]`);
+		// Rename on Team is its own, from Editor up (the owner is Admin at Pi); a guest (a Viewer) sees the name only.
+		if (role !== "guest") await w.shows(`${FACE} [data-things-head] [data-things-rename-open]`);
+		else assert.ok(await w.gone("[data-things-rename-open]"));
+		await w.shows(`${FACE} [data-things-share] [data-things-share-row]`);
+	});
+});

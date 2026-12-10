@@ -2,11 +2,52 @@
 
 ## [Unreleased]
 
+### Added
+
+- Optional `FileSystem.openFileSearch` (`FileSearch`, `FileSearchOptions`, `FileSearchResult`): a fuzzy search below a directory whose walk runs in the background while queries rank what it found so far, for completion
+- A tool may declare its own code-mode namespace (`ToolRegistration.namespace`), over its extension's: one extension can group its tools in several namespaces, such as one per MCP server
+
+## [1.9.0] - 2026-12-09
+
+### Added
+
+- Code mode scripts can call `api(...)`: a namespace's signatures (an index of its tools when large), tools by name in any spelling (`github`, `mcp__github__get_me`, `github.get_me`), or a search (`{ query, namespace? }`), as compact TypeScript. Discovery globals are answered by pi-codemode's `discover()`, and the copy of the coding agent's ranker is gone
+- `discoveryCatalog(agent)` from `@earendil-works/pi-durable/codemode`: what `api()` answers from for an agent, so a subagent tool can start a child with the APIs its task needs (`discover(discoveryCatalog(parent), "api", namespaces)`, example 21)
+
+### Changed
+
+- `pi.` names are reserved for pi core (the Harness's built-ins and the pi app built on Durable) by convention only: an input entry's kind may start with `pi.`, and a hook is refused only the built-in tasks (`pi.generation`, `pi.tool`, `pi.compaction`) instead of every `pi.` task name
+- `docs["pi.live"].generation.retry` and a compaction status's `retry` carry `from`, when the backoff was scheduled, beside `at`, when it is due, so a client that joins during a backoff can show how much of it has passed ([ERNDL-1581](https://linear.app/earendil/issue/ERNDL-1581)). `pi.live` is version 4: a backoff stored by an earlier version gets `from` set to its `at`
+- The `codemode` section starts with what the tools the model is offered resolve to in scripts when that is not their text (`` `tools.bash()` to `{ output, exitCode, ... }` ``), which their declarations do not say; without it, models guessed the shape and spent a script finding out
+- Code mode scripts that write a tool's name in another case or punctuation (`tools.Bash`) call the one tool it names
+- The `codemode` section lists each namespace in one line and names the other tools scripts can call, leaving out the tools the model is offered; `inlineBudget` defaults to 0, so tool declarations come from `api()` instead of the prompt. The `codemode` tool's description is about a third as long and tells the model to look up APIs with `api()` before first use. Description and section are pi-codemode's, shared with the coding agent
+- An untagged prompt section's (`tag: false`) key may be any non-empty text, such as a file's path; only a tagged section's key, which becomes its tag, must match `^[a-z][a-z0-9_-]*$`. An empty key is refused
+- Only the prompt sections and tools that changed are sent, in one `pi.system` entry, as the coding agent does (tools through pi-ai's `getToolStateChanges()`): a changed section keeps its place, while new sections, sections back after a removal and new or changed tools come after the others. Before, when the result would differ from the extensions' order (a section new before a shown one, a tool installed live and then a restart), preparation removed every section or tool and sent the whole prompt or tool set again (thousands of tokens kept in context, and a full prompt cache miss on providers without mid-conversation system messages). The same sections and tools in another order now send nothing. Between compactions the model may see them in the order they appeared; a compaction's baseline lists them in the extensions' order again ([ERNDL-1609](https://linear.app/earendil/issue/ERNDL-1609))
+
 ### Fixed
 
+- Fixed `searchTools(query, { namespace })` in code mode scripts ranking by the namespace's own description and instructions, which every tool in it shares, so a word of the namespace matched all its tools
+
+## [1.8.0] - 2026-12-03
+
+### Breaking Changes
+
+- `FileSystem` has a required `flushDir(path, context)`: it flushes one directory's list of names to disk, so a file created or renamed in it (the rename of a temporary file into place, a new sidecar) survives a power loss or an OS crash; `flushFile` flushes a file's content only. Migration: implement `flushDir` on every `FileSystem`. On POSIX, open the directory read-only with `O_DIRECTORY` and fsync it; on Windows, open it with write access and flush it (CI showed this succeeds; whether a rename then survives a power loss cannot be tested there). Fail a path that is no directory with `not_directory`. A `JsonlStorage` with `fsync: true` over a pi-env `RemoteExecutionEnv` needs a daemon with `flushDir`: with an older one its open fails with `not_supported` ([#12683](https://github.com/earendil-works/pi/issues/12683)).
+- Indexed strings (task kinds, submission request IDs, document kinds and keys) are stored as plain text instead of JSON string literals, so hand-written queries say `kind = 'pi.tool'`. `SqliteStorage` migrates existing rows with schema version 3. `StoreStorage` migrates its `tasks` and `submissions` tables to version 2, and at every open rewrites the document addresses older versions encoded in `chord_documents`, without a commit, so every copy (an import, a restored backup, a synced copy) rewrites its own. A migration refuses a stored value with a lone surrogate or NUL instead of changing it. Where they come in: `defineTask`, `defineDoc` and `defineDocFamily` refuse a kind with a lone surrogate or NUL; a document key's lone surrogates become U+FFFD, as in Chord's store, and an empty key or one with NUL is refused; a request ID that is empty or has a lone surrogate or NUL is refused by `Tx.createSubmission()` and `Tx.submissionByRequest()`. The Session's direct reads (`findDocument`, `scanDocuments`, `scanTasks`, `submissionByRequest`) refuse such values with a `StorageRequestError`, which fails only that read.
+
+### Added
+
+- A second image processor beside Photon, on `@earendil-works/pi-images` (a small WebAssembly library): `createPiImages(module)` from `@earendil-works/pi-durable/images/pi-images`, `createNodePiImages({ worker, idleMs, onDropped })` from `/images/pi-images/node`, `createCloudflarePiImages()` from `/images/pi-images/cloudflare`. It streams PNG rows and decodes JPEG at a reduced size into an area filter, so a 12-megapixel JPEG fits into 2000x2000 in about 0.2 s with an 18 MiB peak (Photon: 1.4 s, 229 MiB). Its memory goes with its instance, which is kept for a burst of images and dropped `idleMs` after the last (in a worker thread, when the thread exits); `onDropped` (on the calling thread) is called once per dropped instance, so a host can collect its memory at once instead of at the engine's next garbage collection, which an idle process may not run for a while. Both processors share one policy (`src/images/encode.ts`) and one Node thread host; Photon's entries are unchanged, and its behaviour changes only as the Fixed entries below say ([ERNDL-1340](https://linear.app/earendil/issue/ERNDL-1340)).
+
+### Fixed
+
+- The Photon image processor returned an image unchanged under its declared type even when its bytes were another format: a BMP declared as `image/webp` went to the model as WebP. An image goes back unchanged only when its bytes are the declared inline type; otherwise it is re-encoded, with `convertedFrom` naming the declared type. An animated PNG declared `image/png`, which went back unchanged before, now reaches the model as a static PNG of its first frame, without a note: its bytes are no type providers take inline. A JPEG-LS file declared `image/jpeg` is never returned as it is either; neither decoder reads it, so it is left out, as it was ([ERNDL-1340](https://linear.app/earendil/issue/ERNDL-1340)).
+- `createNodePhotonImages()` detached a caller's `Buffer` (a view of a pooled `ArrayBuffer`) when it handed the image to its worker thread; the thread now gets a copy of its own. An idle worker's exit no longer forgets the worker that replaced it, a new worker whose first image cannot be sent still exits after its idle time, and images waiting for a worker that cannot start share one processor on the calling thread ([ERNDL-1340](https://linear.app/earendil/issue/ERNDL-1340)).
+- `JsonlStorage` with `fsync: true` puts the names of its files on disk before a marker confirms them. A power loss could keep a marker and lose the name of a new sidecar, and the next open failed as corrupt. A commit that creates a sidecar flushes the directory before its marker. So does the first commit that appends to a sidecar after a reclamation renamed or removed it. A writable open creates `main.jsonl` if missing, flushes the directory once, and flushes the parent of each directory it made ([#12683](https://github.com/earendil-works/pi/issues/12683)).
 - `SqliteStorage`'s scans (conversations, entries, tasks, submissions, documents) bind their limit as Chord's `BOUND_LIMIT`, so SQLite no longer compiles them at every call ([ERNDL-1297](https://linear.app/earendil/issue/ERNDL-1297)).
 - Fixed `Harness.observeConversation()` and `Harness.observeTaskGraph()` keeping each observer's first revision for the observer's life: `observe()` held it in a local, and the closures made there (the guard's error report, and the release's scope chain) kept that scope. The first revision is handed back by the attachment, and the release no longer keeps the attachment's context. A reader that reused a conversation mount while its window was read no longer puts the mount back stale after its last observer let it go ([ERNDL-1289 Each re-admission of a hold retains ~3.7 KiB per holder (leak on regrant and rename)](https://linear.app/earendil/issue/ERNDL-1289))
 - Fixed `codemode` silently returning results based on truncated text from schema-less tools. The model now sees a warning without changing the script's return value ([#12594](https://github.com/earendil-works/pi/issues/12594))
+- Fixed `NodeExecutionEnv` shell commands running only partly, with exit code 0, under Git Bash on Windows when longer than about 8 KB or made of newline-separated words without spaces; commands now reach bash in an environment variable ([#12340](https://github.com/earendil-works/pi/issues/12340))
 
 ## [1.7.0] - 2026-11-27
 

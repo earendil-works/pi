@@ -1,0 +1,91 @@
+/*
+ * The notes plugin's page parts (the notebook view, its Settings part): the add box, the notes' rows with their text,
+ * who wrote them and their controls, a note being edited. Elanor's tokens only; a row's controls stay beside its text
+ * at every width, its text wrapping.
+ */
+
+.part {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-flow-medium);
+	min-inline-size: 0;
+}
+
+/* The add box: the text area across the part, Add below it at the end. */
+.add {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.add > :first-child {
+	align-self: stretch;
+}
+
+.rows {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.row {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--semantic-dimension-space-gap-medium);
+	padding-block: var(--semantic-dimension-space-padding-x-small);
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.body {
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
+.text {
+	margin: 0;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.written {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.controls {
+	display: flex;
+	flex: none;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+/* A note being edited: its text area across the row, Save and Cancel below it at the end. */
+.editing {
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.editing > textarea {
+	flex: 1 0 100%;
+}
+
+.faded {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+}
+
+.error {
+	margin: 0;
+	color: var(--semantic-color-text-negative);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.more {
+	align-self: flex-start;
+}

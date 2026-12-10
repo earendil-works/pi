@@ -8,4 +8,6 @@
 // implement anthropic-messages for kimi-coding and ignore a model's api.
 // 1.5.3: Chat Completions models no longer carry supportsDeveloperRole: false; older
 // clients default it to true and would send the developer role, which most hosts reject.
-export const MINIMUM_PI_VERSION = "1.5.3";
+// 1.7.1: OpenRouter image models use openrouter-chat-images on /api/v1/chat/completions
+// and openrouter-images on /api/v1/images; older clients only implement the old openrouter-images.
+export const MINIMUM_PI_VERSION = "1.7.1";

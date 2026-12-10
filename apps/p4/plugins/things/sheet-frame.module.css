@@ -1,0 +1,36 @@
+/* The sheet frame's two forms (sheet-frame.tsx): a modal from 48rem of the viewport, a full-screen drawer below. In an
+ * app (the host bridge's `--safe-area-inset-top` and `--titlebar-area-*`) the drawer keeps out of the top inset and
+ * the titlebar area, so the window's own buttons never cover its title or its close button (ERNDL-1209). */
+
+.modal {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	inline-size: min(40rem, 100%);
+	max-block-size: 85dvh;
+}
+
+.drawer {
+	/* Anchored at the viewport's bottom (Elanor's drawer): a lower top edge is a smaller height. */
+	--drawer-top: max(
+		var(--safe-area-inset-top, 0px),
+		calc(var(--titlebar-area-y, 0px) + var(--titlebar-area-height, 0px))
+	);
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	inline-size: 100%;
+	block-size: calc(100dvh - var(--drawer-top));
+	border: none;
+	border-radius: 0;
+}
+
+/* The content, scrolling; it reaches into the frame's padding by Elanor's medium padding (and pads itself back), so a
+ * list's highlight may extend there while its text lines up with the title. */
+.body {
+	flex: 1;
+	min-block-size: 0;
+	overflow: auto;
+	margin-inline: calc(-1 * var(--semantic-dimension-space-padding-medium));
+	padding-inline: var(--semantic-dimension-space-padding-medium);
+}

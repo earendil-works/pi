@@ -1,6 +1,8 @@
 //! Windows, following libuv (`src/win/error.c`, `src/win/process.c`, `src/win/fs.c`) and Node's `child_process`.
 
-use super::{OpenMode, ShellConfig, path_exists, synthetic};
+use super::{
+    CommandTransport, OpenMode, SHELL_COMMAND_ENV_VAR, ShellConfig, path_exists, synthetic,
+};
 use crate::errors::Failure;
 use serde_json::{Map, Value};
 use std::collections::hash_map::RandomState;
@@ -175,6 +177,20 @@ pub fn open_reader(path: &str, no_follow: bool) -> Result<File, Failure> {
         );
     }
     File::open(path).map_err(|error| Failure::io(&error, "open", path))
+}
+
+/// A directory opened to flush its names: Windows flushes a handle only with write access, and opens a file that way
+/// too, so the kind is checked first (a read-only file answers `ENOTDIR`, as on POSIX, not `EPERM`) and again on the
+/// opened handle (the path may have changed in between).
+pub fn open_directory(path: &str) -> io::Result<File> {
+    if !std::fs::metadata(path)?.is_dir() {
+        return Err(synthetic("ENOTDIR"));
+    }
+    let directory = open(path, OpenMode::ReadWrite)?;
+    if !directory.metadata()?.is_dir() {
+        return Err(synthetic("ENOTDIR"));
+    }
+    Ok(directory)
 }
 
 /// libuv's `fs__open` for Node's write modes: `CreateFileW` with its access, sharing and disposition, always with
@@ -462,20 +478,45 @@ fn is_legacy_wsl_bash(path: &str) -> bool {
         )
 }
 
+/// Node's `getBashShellConfig` on Windows. Bash builds for Windows (Git Bash, MSYS2, Cygwin) parse their command line
+/// with the Cygwin runtime, which silently cuts quoted arguments after about 8 KB and splits unquoted ones at newlines
+/// (#12704), so `bash -c <command>` can run only part of a command. The command goes in an environment variable
+/// instead, which arrives whole or not at all. Other shells keep argv.
 fn bash_config(program: &str) -> ShellConfig {
-    if is_legacy_wsl_bash(program) {
-        ShellConfig {
-            program: program.into(),
-            args: vec!["-s".into()],
-            command_on_stdin: true,
-        }
+    let (args, transport) = if is_legacy_wsl_bash(program) {
+        (vec!["-s".into()], CommandTransport::Stdin)
+    } else if is_windows_bash(program) {
+        (
+            vec!["-c".into(), env_command_runner()],
+            CommandTransport::Env,
+        )
     } else {
-        ShellConfig {
-            program: program.into(),
-            args: vec!["-c".into()],
-            command_on_stdin: false,
-        }
+        (vec!["-c".into()], CommandTransport::Argv)
+    };
+    ShellConfig {
+        program: program.into(),
+        args,
+        transport,
     }
+}
+
+/// Node's `WINDOWS_ENV_COMMAND_RUNNER`: drops the variable before the command runs, so child processes do not inherit
+/// it, and fails if it is missing. The `unset` shares the command's first line, so `$LINENO` and error line numbers
+/// match `bash -c`; `--` keeps a command that starts with `-` from being read as an option of `eval`.
+fn env_command_runner() -> String {
+    let name = SHELL_COMMAND_ENV_VAR;
+    format!(
+        ": \"${{{name}?pi: the command was not passed in {name}}}\"; eval -- \"unset {name}; ${name}\""
+    )
+}
+
+/// Node's `isWindowsBashPath`: `bash.exe` or `bash`, not under a `WindowsApps` directory, whose launchers start WSL,
+/// which does not receive Windows environment variables.
+fn is_windows_bash(path: &str) -> bool {
+    let normalized = path.replace('/', "\\").to_lowercase();
+    let mut segments: Vec<&str> = normalized.split('\\').collect();
+    let name = segments.pop();
+    matches!(name, Some("bash.exe" | "bash")) && !segments.contains(&"windowsapps")
 }
 
 fn where_bash() -> Option<String> {
@@ -821,7 +862,38 @@ pub fn path_identity(path: &str, metadata: &Metadata, follow: bool) -> (u64, u64
 
 #[cfg(test)]
 mod tests {
-    use super::quote_argument;
+    use super::{CommandTransport, bash_config, quote_argument};
+
+    // #12704: the Cygwin runtime of Windows bash cuts quoted arguments after about 8 KB.
+    #[test]
+    fn passes_commands_to_windows_bash_in_an_environment_variable() {
+        let transport = |path: &str| bash_config(path).transport;
+        for path in [
+            "C:\\Program Files\\Git\\bin\\bash.exe",
+            "C:/msys64/usr/bin/BASH.EXE",
+            "D:\\cygwin64\\bin\\bash",
+        ] {
+            assert!(matches!(transport(path), CommandTransport::Env), "{path}");
+        }
+        for path in [
+            "C:\\Users\\me\\AppData\\Local\\Microsoft\\WindowsApps\\bash.exe",
+            "C:\\Users\\me\\AppData\\Local\\Microsoft\\WindowsApps\\CanonicalGroupLimited.Ubuntu_79rhkp1fndgsc\\bash.exe",
+            "C:\\Program Files\\Git\\usr\\bin\\dash.exe",
+        ] {
+            assert!(matches!(transport(path), CommandTransport::Argv), "{path}");
+        }
+        assert!(matches!(
+            transport("C:\\Windows\\System32\\bash.exe"),
+            CommandTransport::Stdin
+        ));
+        assert_eq!(
+            bash_config("C:\\Program Files\\Git\\bin\\bash.exe").args,
+            [
+                "-c",
+                ": \"${PI_BASH_COMMAND?pi: the command was not passed in PI_BASH_COMMAND}\"; eval -- \"unset PI_BASH_COMMAND; $PI_BASH_COMMAND\""
+            ]
+        );
+    }
 
     #[test]
     fn quotes_arguments_like_libuv() {

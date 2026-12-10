@@ -565,7 +565,7 @@ describe("conversation view window", () => {
 		expect(frames[0]!.value.entries.length).toBeLessThanOrEqual(6);
 		await watch.stop();
 		await harness.close(context);
-	}, 30_000);
+	});
 
 	it("lets a long-lived watch drop the entries that left its window", async () => {
 		// On SQLite, which keeps no entry objects, so only the watch can hold the first one.

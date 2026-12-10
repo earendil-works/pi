@@ -59,7 +59,7 @@ export async function resetSessionState(session: string): Promise<void> {
 				JSON.stringify(panels.filter((entry) => !(Array.isArray(entry) && entry[0] === session))),
 			);
 		sessionStorage.removeItem("p2-navigation");
-		sessionStorage.removeItem("p2-draft");
+		sessionStorage.removeItem("p2-drafts");
 	} catch {}
 	await forgetSession(session).catch(() => {});
 	try {

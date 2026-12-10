@@ -47,14 +47,13 @@ describe("one-shot agents and subagent archiving in the browser", { skip: !brows
 		await until(
 			chat.view,
 			(value) => !live(value)?.run && JSON.stringify(value).includes("Echo: [answered, no reply needed]"),
-			30_000,
 		);
 		await chat.send({ text: `codemode ${SCRIPT}`, requestId: "script" }, BACKGROUND_CONTEXT);
 		const children = await until(list.children, (value) => value?.[session]?.length === 2);
 		helper = children![session]!.find((child) => child.kind !== "agent")!;
 		agent = children![session]!.find((child) => child.kind === "agent")!;
 		assert.equal(agent.name, "Check ok");
-		await until(chat.view, (value) => !live(value)?.run && JSON.stringify(value).includes('\\"ok\\":true'), 30_000);
+		await until(chat.view, (value) => !live(value)?.run && JSON.stringify(value).includes('\\"ok\\":true'));
 		browser = await Browser.start();
 		await browser.signIn(fixture.owner);
 		await browser.metrics(1280, 900);
@@ -162,7 +161,6 @@ describe("one-shot agents and subagent archiving in the browser", { skip: !brows
 		const view = await until(
 			chat.view,
 			(value) => !live(value)?.run && JSON.stringify(value).includes("The agent did not answer"),
-			30_000,
 		);
 		assert.ok(view);
 		chat.release();

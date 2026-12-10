@@ -8,14 +8,14 @@ import { performance } from "node:perf_hooks";
 import { GCProfiler } from "node:v8";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { int, local, method, obj } from "../../src/contracts/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { createHost, defineFacet } from "../../src/host/index.ts";
 
 const BURSTS = 9;
 
 const gc = (globalThis as { gc?: () => void }).gc!;
 
-const Counter = defineState("bench.counter", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
+const Counter = defineDocument("bench.counter", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
 const Store = local("bench.store", {
 	version: 1,
 	params: {},
@@ -30,7 +30,7 @@ await host.load(
 			name: "@bench/calls",
 			facet: defineFacet((h) => {
 				h.serve(Store, (_, self) => {
-					const counter = self.state(Counter);
+					const counter = self.document(Counter);
 					return {
 						doubled: self.derive([counter], ([c]) => c.n * 2),
 						bump: async () => null,

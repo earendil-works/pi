@@ -7,7 +7,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { build } from "esbuild";
-import { bundleOptions, checkExternals, checkLean, checkPlacement, checkVersions } from "../scripts/build-release.ts";
+import {
+	bundleOptions,
+	checkExternals,
+	checkLean,
+	checkPlacement,
+	checkSharedPins,
+	checkVersions,
+} from "../scripts/build-release.ts";
 
 describe("the build's guards", () => {
 	/** An input importing `paths`, all left external. */
@@ -150,6 +157,19 @@ describe("the build's guards", () => {
 		assert.throws(
 			() => checkVersions(manifest, { "@earendil-works/chord": "1.5.3" }),
 			/@earendil-works\/chord is pinned to 1\.5\.2, the workspace has 1\.5\.3$/,
+		);
+	});
+
+	it("refuse a dependency p4 pins to another version than a workspace package it depends on", () => {
+		const manifest = {
+			version: "0.0.1",
+			dependencies: { "@earendil-works/pi-codemode": "1.7.0", "quickjs-wasi": "3.6.2" },
+		};
+		const codemode = { name: "@earendil-works/pi-codemode", dependencies: { "quickjs-wasi": "3.6.2" } };
+		checkSharedPins(manifest, [codemode]);
+		assert.throws(
+			() => checkSharedPins(manifest, [{ ...codemode, dependencies: { "quickjs-wasi": "3.6.3" } }]),
+			/quickjs-wasi is pinned to 3\.6\.2, @earendil-works\/pi-codemode depends on 3\.6\.3$/,
 		);
 	});
 

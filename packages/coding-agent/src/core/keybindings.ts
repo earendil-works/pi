@@ -316,44 +316,61 @@ function orderKeybindingsConfig(config: Record<string, unknown>): Record<string,
 	return ordered;
 }
 
-function loadRawConfig(path: string): Record<string, unknown> | undefined {
-	if (!existsSync(path)) return undefined;
+interface RawConfigLoadResult {
+	config?: Record<string, unknown>;
+	error?: string;
+}
+
+function loadRawConfig(path: string): RawConfigLoadResult {
+	if (!existsSync(path)) return {};
 	try {
 		const parsed = JSON.parse(stripBom(readFileSync(path, "utf-8"))) as unknown;
-		if (typeof parsed !== "object" || parsed === null) return undefined;
-		return parsed as Record<string, unknown>;
-	} catch {
-		return undefined;
+		if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+			return { error: "expected a JSON object" };
+		}
+		return { config: parsed as Record<string, unknown> };
+	} catch (error) {
+		return { error: error instanceof Error ? error.message : String(error) };
 	}
 }
 
 export class KeybindingsManager extends TuiKeybindingsManager {
 	private configPath: string | undefined;
+	private loadError: string | undefined;
 
-	constructor(userBindings: KeybindingsConfig = {}, configPath?: string) {
+	constructor(userBindings: KeybindingsConfig = {}, configPath?: string, loadError?: string) {
 		super(KEYBINDINGS, userBindings);
 		this.configPath = configPath;
+		this.loadError = loadError;
 	}
 
 	static create(agentDir: string = getAgentDir()): KeybindingsManager {
 		const configPath = join(agentDir, "keybindings.json");
-		const userBindings = KeybindingsManager.loadFromFile(configPath);
-		return new KeybindingsManager(userBindings, configPath);
+		const { bindings, error } = KeybindingsManager.loadFromFile(configPath);
+		return new KeybindingsManager(bindings, configPath, error);
 	}
 
 	reload(): void {
 		if (!this.configPath) return;
-		this.setUserBindings(KeybindingsManager.loadFromFile(this.configPath));
+		const { bindings, error } = KeybindingsManager.loadFromFile(this.configPath);
+		this.loadError = error;
+		this.setUserBindings(bindings);
+	}
+
+	/** Warning for a keybindings file that could not be used, or undefined when it loaded or does not exist. */
+	getLoadError(): string | undefined {
+		return this.loadError;
 	}
 
 	getEffectiveConfig(): KeybindingsConfig {
 		return this.getResolvedBindings();
 	}
 
-	private static loadFromFile(path: string): KeybindingsConfig {
-		const rawConfig = loadRawConfig(path);
-		if (!rawConfig) return {};
-		return toKeybindingsConfig(migrateKeybindingsConfig(rawConfig).config);
+	private static loadFromFile(path: string): { bindings: KeybindingsConfig; error?: string } {
+		const { config, error } = loadRawConfig(path);
+		if (error) return { bindings: {}, error: `Invalid keybindings file ${path}: ${error}` };
+		if (!config) return { bindings: {} };
+		return { bindings: toKeybindingsConfig(migrateKeybindingsConfig(config).config) };
 	}
 }
 

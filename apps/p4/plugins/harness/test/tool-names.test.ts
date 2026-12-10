@@ -1,0 +1,27 @@
+// The names the harness installs tools under (`tool-names.ts`): a part's tool behind code mode is named under its kind's
+// agent form, or, in a namespace of its own (an MCP server's, `mcp__<server>`), under that namespace; a direct one
+// keeps its name; every name is one a script calls as it is.
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { toolNameRefusal } from "../tool-names.ts";
+
+/** A namespace of a tool's own. */
+const GITHUB = { name: "mcp__github" };
+
+describe("a tool's name", () => {
+	it("is under its kind's agent form, or under its own namespace, an MCP server's", () => {
+		const under = { kind: "under", name: "acme.tally.tally" } as const;
+		assert.equal(toolNameRefusal({ name: "acme__tally__tally__add" }, under), undefined);
+		assert.match(toolNameRefusal({ name: "mcp__github__list" }, under) ?? "", /agent form/);
+		assert.equal(toolNameRefusal({ name: "mcp__github__list", namespace: GITHUB }, under), undefined);
+		assert.match(toolNameRefusal({ name: "mcp__slack__list", namespace: GITHUB }, under) ?? "", /own namespace/);
+		const notMcp = { name: "acme__tally__tally__add", namespace: { name: "acme__tally__tally" } };
+		assert.match(toolNameRefusal(notMcp, under) ?? "", /no MCP server's/);
+	});
+
+	it("is free for a direct tool, but always one a script can call as it is", () => {
+		assert.equal(toolNameRefusal({ name: "bash" }, { kind: "free" }), undefined);
+		assert.match(toolNameRefusal({ name: "pi__x__y__a-b" }, { kind: "free" }) ?? "", /identifier/);
+	});
+});

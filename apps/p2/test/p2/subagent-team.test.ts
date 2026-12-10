@@ -44,7 +44,7 @@ describe("subagent team messaging (fake provider)", () => {
 			holdWith(owner, Chat, { session: session.id, conversation }, ...CHAT_PARTICIPANT);
 		const root = await chat(1);
 		const keep = follow(root.view, () => {});
-		const idle = () => until(status.statuses, (value) => value?.[session.id]?.tasks === 0, 30_000);
+		const idle = () => until(status.statuses, (value) => value?.[session.id]?.tasks === 0);
 		const spawn = async (name: string, message: string) => {
 			await root.send(
 				{

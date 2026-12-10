@@ -1,99 +1,157 @@
+// `@` file completion through the environment's pi-env daemon (`openFileSearch`): one search per conversation
+// location, whose walk runs in the daemon while queries rank what it found so far; Tab's directory listings through the
+// workspace.
 import type { ConversationId } from "@earendil-works/pi-durable";
-import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
-import { type Ctx, canSend, defineFacet, FileIndex, FileIndexCache, type FileItem, forbidden } from "@p2/app/v1";
+import type { FileSearch } from "@earendil-works/pi-durable/env";
+import {
+	BACKGROUND_CONTEXT,
+	type Context,
+	type Ctx,
+	canSend,
+	defineFacet,
+	FileIndex,
+	FileIndexCache,
+	forbidden,
+} from "@p2/app/v1";
 import { conversationEnvironment, harnessOf, workerOf } from "@p2/app/v1/worker";
 import { WorkspaceBackend, workspacePath } from "../workspace/contract.ts";
-import { listIndex } from "./listing.ts";
-import { rankFiles, withDirectories } from "./rank.ts";
-
-/** A rebuild at most this often while files keep changing: completion may lag a burst of writes by this much. */
-const REBUILD_MS = 1000;
 
 /** Prefixes outside the session directory: completion is cwd-relative (section 8.2). */
 export const outOfScope = (query: string): boolean => /^(?:\/|~|\.\.(?:\/|$))/.test(query);
+
+/**
+ * After files changed, a search is opened again once it is this many times as old as its walk took: a repository
+ * (walked in a fraction of a second) follows changes within about a second, a home folder (walked in many seconds)
+ * is not walked over and over while files in it keep changing.
+ */
+const REOPEN_FACTOR = 5;
+const REOPEN_MIN_MS = 1000;
+
+/**
+ * Directories listed but searched only once the query names them (`@node_modules/`): dependencies, caches, trash and
+ * macOS bundles, which hold most of a home folder's entries and are rarely what a mention means.
+ */
+const DEFER = [
+	"node_modules",
+	".cache",
+	"Caches",
+	".npm",
+	".pnpm-store",
+	".yarn",
+	".cargo",
+	".rustup",
+	".gradle",
+	".m2",
+	".venv",
+	"__pycache__",
+	".Trash",
+	"*.app",
+	"*.bundle",
+	"*.framework",
+	"*.photoslibrary",
+	"*.xcassets",
+];
+
+/** A search of the conversation's location at one version, and what tells when it is due to be opened again. */
+type Open = {
+	readonly version: number;
+	readonly changes: number;
+	readonly opened: number;
+	readonly search: Promise<FileSearch>;
+	/** How long the walk took, once a query found it complete. */
+	walked?: number;
+};
 
 export default defineFacet((host) => {
 	host.serve(
 		FileIndexCache,
 		({ conversation }, self) => {
-			// The workspace's environment, confinement, private-path exclusion and watch (its `changes` counter).
+			// The workspace's environment, confinement and watch (its `changes` counter).
 			const backend = self.get(WorkspaceBackend, { conversation });
 			const harness = harnessOf(self);
 			const worker = workerOf(self);
-			// The environment found unable to list (no daemon `listFiles`): the workspace's index while it is in use. A
-			// move brings other environments, which are tried again.
-			let unsupported: ExecutionEnv | undefined;
-			/**
-			 * The environment's own listing, with the workspace's confinement (workspace/worker.ts: the conversation's
-			 * location, canonical root). `undefined` falls back to the workspace's index, which also reports an
-			 * unavailable working directory.
-			 */
-			const listed = async (ctx: Ctx) => {
-				try {
-					return await worker().liveness.call(async () => {
-						const handle = await harness().durable.conversation(conversation as ConversationId, ctx);
-						if (!handle) return undefined;
-						const { env } = await conversationEnvironment(harness().environments, handle.id, ctx);
-						if (env === unsupported) return undefined;
-						if (env.listFiles === undefined) {
-							unsupported = env;
-							return undefined;
+			const state = self.open(
+				async () => {
+					let open: Open | undefined;
+					/** Closes a search no query uses any more, apart from any query's cancellation. */
+					const close = (stale: Open, context: Context = BACKGROUND_CONTEXT): void => {
+						void stale.search.then(
+							(search) => search.close(context),
+							// A search that failed to open has nothing to close; its query reported the failure.
+							() => undefined,
+						);
+					};
+					/**
+					 * The search of the conversation's location now: a move makes the old one older at once; changed files
+					 * make it due once it is `REOPEN_FACTOR` times as old as its walk took (never while it still walks).
+					 */
+					const current = (context: Ctx): Promise<FileSearch> => {
+						const version = worker().location.version;
+						const changes = backend.changes.value ?? 0;
+						if (open?.version === version) {
+							const due =
+								open.changes !== changes &&
+								open.walked !== undefined &&
+								Date.now() - open.opened >= Math.max(REOPEN_MIN_MS, REOPEN_FACTOR * open.walked);
+							if (!due) return open.search;
 						}
-						const root = await env.canonicalPath(env.cwd, ctx);
-						if (!root.ok) return undefined;
-						const result = await listIndex(env, root.value, ctx);
-						if (result === undefined) unsupported = env;
-						return result;
-					});
-				} catch {
-					// A failed listing (a lost connection, an abort) is retried by the workspace's index, which reports it.
-					return undefined;
-				}
-			};
-			// An index belongs to a location version: after a move neither the cached index nor a build in flight is used.
-			type Index = { version: number; changes: number; items: FileItem[]; truncated: boolean; at: number };
-			let index: Index | undefined;
-			let building: { readonly version: number; readonly index: Promise<Index> } | undefined;
-			/** Keeps `built` unless a move made it older meanwhile (it still answers the request it was built for). */
-			const keep = (built: Index): Index => {
-				if (built.version === worker().location.version) index = built;
-				return built;
-			};
-			const current = (ctx: Ctx): Promise<Index> => {
-				const version = worker().location.version;
-				const changes = backend.changes.value;
-				if (index?.version === version && (index.changes === changes || Date.now() - index.at < REBUILD_MS))
-					return Promise.resolve(index);
-				if (building?.version === version) return building.index;
-				const build = (async (): Promise<Index> => {
-					try {
-						const own = await listed(ctx);
-						if (own) return keep({ version, changes, ...own, at: Date.now() });
-						// Tracked and untracked files without ignored ones (git), else a bounded walk; directories derive from
-						// the file paths (workspace/environment.ts `files`).
-						const result = await backend.query({ kind: "files" }, ctx);
-						if (result.kind !== "files") throw new Error("Unexpected workspace result");
-						return keep({
-							version,
-							changes,
-							items: withDirectories(result.paths),
-							truncated: result.truncated,
-							at: Date.now(),
+						if (open) close(open);
+						const search = start(context);
+						open = { version, changes, opened: Date.now(), search };
+						// A failed open is not kept: the next query tries again.
+						search.catch(() => {
+							if (open?.search === search) open = undefined;
 						});
-					} finally {
-						// A build for this version is the only one: requests for it share it.
-						if (building?.version === version) building = undefined;
-					}
-				})();
-				building = { version, index: build };
-				return build;
-			};
+						return search;
+					};
+					/** Opens a search at the conversation's location (canonical root, as the workspace confines it). */
+					const start = (context: Ctx): Promise<FileSearch> =>
+						worker().liveness.call(async () => {
+							const handle = await harness().durable.conversation(conversation as ConversationId, context);
+							if (!handle) throw new Error("The conversation is gone");
+							const { env } = await conversationEnvironment(harness().environments, handle.id, context);
+							// This device runs `NodeExecutionEnv` when no daemon is found: in a source checkout, build it
+							// (`npm --prefix packages/env run build:daemon`, apps/p2/DEV.md).
+							if (env.openFileSearch === undefined)
+								throw new Error(
+									"File search needs the pi-env daemon; in a source checkout build it with npm run build:daemon",
+								);
+							const root = await env.canonicalPath(env.cwd, context);
+							if (!root.ok) throw root.error;
+							const opened = await env.openFileSearch(root.value, { defer: DEFER }, context);
+							if (!opened.ok) throw opened.error;
+							return opened.value;
+						});
+					return {
+						query: async (text: string, limit: number, context: Ctx) => {
+							const used = current(context);
+							const at = open;
+							const result = await (await used).query(text, { limit }, context);
+							if (!result.ok) {
+								// A lost connection ends the search: the next query opens a new one.
+								if (open === at && at) {
+									close(at);
+									open = undefined;
+								}
+								throw result.error;
+							}
+							if (result.value.complete && at && at.walked === undefined) at.walked = Date.now() - at.opened;
+							return result.value;
+						},
+						close: (context: Context) => {
+							if (open) close(open, context);
+							open = undefined;
+						},
+					};
+				},
+				(value, _reason, context) => value.close(context),
+			);
 			return {
 				changes: backend.changes,
-				complete: async ({ query, limit, kind }, ctx) => {
-					if (outOfScope(query)) return { items: [], truncated: false };
-					const { items, truncated } = await current(ctx);
-					return { items: rankFiles(items, query, { limit: limit ?? 20, kind: kind ?? "any" }), truncated };
+				complete: async ({ query, limit }, ctx) => {
+					if (outOfScope(query)) return { items: [], truncated: false, complete: true };
+					const { matches, truncated, complete } = await state.value.query(query, limit ?? 20, ctx);
+					return { items: matches, truncated, complete };
 				},
 				list: async ({ path }, ctx) => {
 					const relative = path.replace(/\/+$/, "");
@@ -107,7 +165,7 @@ export default defineFacet((host) => {
 				},
 			};
 		},
-		// Typing pauses keep the index; switching back to a conversation soon reuses it.
+		// Typing pauses keep the search; switching back to a conversation soon reuses it.
 		{ linger: 60_000 },
 	);
 

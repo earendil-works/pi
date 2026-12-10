@@ -38,6 +38,19 @@ describe("credential print commands", () => {
 		);
 	});
 
+	test("resolves --model without --provider for a key from an environment variable", async () => {
+		// #12667: only auth.json credentials were considered, so env and models.json keys gave "Model not found".
+		vi.stubEnv("OPENAI_API_KEY", "env-test-key");
+		try {
+			const runtime = await createRuntime(AuthStorage.inMemory({}));
+			await expect(
+				resolveCredentialForPrint(parseArgs(["--model", "openai/gpt-5.5"]), runtime, "api_key"),
+			).resolves.toBe("env-test-key");
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	});
+
 	test("prints bearer tokens resolved from an Authorization header", async () => {
 		const runtime = await createRuntime(
 			AuthStorage.inMemory({

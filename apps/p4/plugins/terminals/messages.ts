@@ -1,0 +1,103 @@
+// The terminals plugin's texts people read: the side pane's (its list or switcher, New and Kill, its empty state, its
+// footer's place and state, the key row, paste), a machine's kept terminals in its Settings, and the
+// server's refusals. Imported by every facet that renders and by the server's refusals.
+
+import { terminalsPlugin } from "./plugin.ts";
+
+/** The terminals plugin's texts, by key. */
+export const messages = terminalsPlugin.messages({
+	en: {
+		title: "Terminals",
+		loading: "Loading…",
+		/** A terminal whose name another one has too: its name, then its number. */
+		numbered: (name: string, number: number) => `${name} · ${number}`,
+		/** A terminal with neither a name nor a title. */
+		untitled: (number: number) => `Terminal ${number}`,
+		/** Marks a terminal the session's agent opened. */
+		byAgent: "Opened by the agent",
+		terminals: "Terminals",
+		/** The switcher's mark: another terminal printed or ended since the person last looked. */
+		unseenOthers: "Another terminal has new output or ended",
+		/** A terminal of the switcher's menu with output the person hasn't seen. */
+		unseen: "new output",
+		/** An ended terminal in the switcher's menu. */
+		exitedShort: (code: number) => `exited ${code}`,
+		endedShort: "ended",
+		newTerminal: "New terminal",
+		/** The splitter between the terminal and the desktop's list of terminals. */
+		resizeList: "Resize the list of terminals",
+		/** New's tooltip: where the terminal opens ("This device · ~/webshop"). */
+		newTerminalAt: (where: string) => `New terminal: ${where}`,
+		newTerminalOn: "New terminal on…",
+		/** The empty pane: where New opens. */
+		opensAt: (where: string) => `Opens on ${where}`,
+		newElsewhere: "On another machine…",
+		/** A place in words: the machine's name, then the folder. */
+		machineFolder: (machine: string, folder: string) => `${machine} · ${folder}`,
+		machineGone: "a machine no longer here",
+		empty: "No terminal is open in this session.",
+		nowhere: "This session works nowhere, so no terminal can open here.",
+		kill: (number: number) => `Kill terminal ${number}`,
+		remove: (number: number) => `Remove terminal ${number}`,
+		/** The question before killing a terminal whose shell runs a job. */
+		killTitle: (number: number) => `Kill terminal ${number}?`,
+		killText: (program: string) => `${program} is running in this terminal. Killing the terminal ends it.`,
+		killUnknown: "A program is running in this terminal. Killing the terminal ends it.",
+		killAct: "Kill",
+		/** The footer's state of an ended terminal. */
+		exited: (code: number) => `Exited with code ${code}`,
+		exitedUnknown: "Exited",
+		startAgain: "Start again here",
+		/** The footer's state of a live terminal. */
+		running: "Running",
+		/** A machine's terminals in its Settings. */
+		noKept: "No terminal of this Pi runs on this machine.",
+		keptInSessions: "Terminals in sessions",
+		keptLost: "Terminals not in a session",
+		keptUnnamed: "A terminal",
+		keptHiddenSession: "a session you can't see",
+		keptArchived: (session: string) => `${session} (archived)`,
+		/** A kept terminal's line: where it opened, then since when it runs or how it ended. */
+		keptWhere: (folder: string, state: string) => `${folder} · ${state}`,
+		keptSince: (time: string) => `since ${time}`,
+		killKeptTitle: "Kill the terminal?",
+		killKeptText: "Its program ends.",
+		killKeptSession: (session: string) => `Its program ends, and it leaves ${session}.`,
+		connecting: "Connecting…",
+		unreachable: "The machine can't be reached now.",
+		/** The hidden field that takes the terminal's keys, named for screen readers. */
+		input: "Terminal input",
+		keys: "Extra keys",
+		ctrl: "Ctrl",
+		alt: "Alt",
+		esc: "Esc",
+		tabKey: "Tab",
+		up: "Up",
+		down: "Down",
+		left: "Left",
+		right: "Right",
+		paste: "Paste",
+		/** Reading the clipboard was refused: how to paste anyway. */
+		pasteTouch: "The clipboard can't be read. Long-press the terminal to paste.",
+		pasteKey: (key: string) => `The clipboard can't be read. Press ${key} in the terminal to paste.`,
+		/** The agents' tool cards' verb, before the call's line (`send 1: C-c`). */
+		cardTerminal: "Terminal",
+		/** A turn's terminal tool calls, counted. */
+		cardTerminals: (count: number) => (count === 1 ? "Used a terminal" : `Used terminals ${count} times`),
+		/** A tool card's link to the terminal its call used, by its window number. */
+		cardOpenTerminal: (window: number) => `Open terminal ${window}`,
+		/** The server's refusals. */
+		restarting: "Terminals are restarting. Try again in a moment.",
+		noKeptTerminals: "This machine can't keep terminals: it needs a newer pi-env daemon.",
+		noTerminal: "This terminal no longer exists.",
+		noSignIn: "Terminals open only in a signed-in browser.",
+		notPresent: "You aren't in this session.",
+		tooManyTerminals: (limit: number) => `The agents have ${limit} terminals running here already: close one first.`,
+		notWorkedOn: "No conversation of this session works on that machine.",
+		windowEnded: "The program in this terminal has ended.",
+		unknownKey: (key: string) => `${key} is no key name.`,
+		badPattern: "The pattern is no regular expression.",
+		noWindow: (name: string) => `There is no terminal ${name} in this session.`,
+		interrupted: "A restart cut this call off: what it did is unknown.",
+	},
+});

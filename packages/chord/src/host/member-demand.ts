@@ -4,12 +4,13 @@
 // has them followed (that version's promise: the member has a value for as long as the holder holds it). Whichever
 // attempt the object runs, an activating successor included, follows a member exactly while its count is above 0, so a
 // restart keeps what its holders follow (and only that) until they moved; and a holder of such an older version is
-// hydrated only once those members have their first outcome.
+// hydrated only once those members have their first outcome, as is a holder whose hold declared followed members when
+// it binds the live instance at its own version and fingerprint (ERNDL-1476, design §7).
 
 import type { Contract } from "../contracts/index.ts";
 import { contractData, currentVersion, type VersionData } from "../contracts/internal.ts";
 import { NO_ITEMS } from "../lists.ts";
-import { type Dependent, type DeriveSource, Source } from "../state/internal.ts";
+import { type DeriveSource, FirstOutcomes, Source } from "../state/internal.ts";
 import type { Holder } from "./object.ts";
 
 /** The object whose demand it counts. */
@@ -37,20 +38,21 @@ export interface DemandInstance {
  * The holders' demand of one object's followed members: made by the first holder that follows one or holds it at a
  * version that has one of them plain; objects without followed members never make one.
  */
-export class MemberDemand implements Dependent {
+export class MemberDemand {
 	readonly #owner: DemandOwner;
 	/** How many holders demand each member, explicitly or implied; a member at 0 is not listed. */
 	readonly #counts = new Map<string, number>();
 	/** The members each holder of an older version demands implicitly, as last counted. */
 	readonly #implied = new Map<Holder, readonly string[]>();
 	/**
-	 * The members a holder waits for the first outcome of (`hydratedFor`): it is their dependent until it comes, which
-	 * follows nothing (their demand is the implied holders' alone, and goes with them).
+	 * The members a holder waits for the first outcome of (`hydratedFor`): their demand is the waiting holders' own, and
+	 * goes with them.
 	 */
-	#waits: Set<Source> | undefined;
+	readonly #firsts: FirstOutcomes;
 
 	constructor(owner: DemandOwner) {
 		this.#owner = owner;
+		this.#firsts = new FirstOutcomes(() => owner.holdersMoved());
 	}
 
 	/** The members demanded now, each once: an attempt follows them at its member check. */
@@ -64,6 +66,8 @@ export class MemberDemand implements Dependent {
 		if (count === 0) this.#counts.delete(member);
 		else this.#counts.set(member, count);
 		if (count === 0 || (count === 1 && followed)) this.#owner.demanding?.demand(member, followed);
+		// Nothing demanded any more: no holder waits for a first outcome (what one waits for it demands).
+		if (this.#counts.size === 0) this.#firsts.end();
 	}
 
 	/** `holder` holds the object now: what it follows and what its version implies are counted. */
@@ -86,41 +90,33 @@ export class MemberDemand implements Dependent {
 	}
 
 	/**
-	 * Whether a holder of `version` finds every member its version has plain on `instance` with a value or a failure:
-	 * a member still without one (its reader runs now for the holder's demand) is waited for, and the holders are told
-	 * when it has one.
+	 * Whether a holder of `version` finds on `instance` a value or a failure for every member its version has plain
+	 * that the instance's has followed, and for every member in `declared` (its hold's follow set, when it binds the live
+	 * instance at its own version: design §7): a member still without one (its reader runs now for the holder's demand)
+	 * is waited for, and the holders are told once one changed.
 	 */
-	hydratedFor(version: number, instance: DemandInstance): boolean {
+	hydratedFor(version: number, instance: DemandInstance, declared: readonly string[]): boolean {
 		let hydrated = true;
 		for (const member of impliedMembers(instance.served.contract, version)) {
-			const source = instance.stateMembers.get(member);
-			if (!(source instanceof Source) || source.start().kind !== "none") continue;
-			hydrated = false;
-			this.#waits ??= new Set();
-			if (this.#waits.has(source)) continue;
-			this.#waits.add(source);
-			source.dependents.add(this);
+			if (!this.#has(instance, member)) hydrated = false;
 		}
+		for (const member of declared) if (!this.#has(instance, member)) hydrated = false;
 		return hydrated;
 	}
 
 	/**
-	 * A member waited for changed (its first outcome, or it ended or paused), inside its batch: the holders check again
-	 * once the batch ended.
+	 * Instance `instance` of the object detached (`Attempt.detach`, every path's one end): its members give no first
+	 * outcome any more, so the waits on them end, silently (the holders asked again of what was shown when it was sealed,
+	 * cut or failed, before this).
 	 */
-	invalidate(): void {
-		this.#endWaits();
-		queueMicrotask(() => this.#owner.holdersMoved());
+	instanceDetached(instance: DemandInstance): void {
+		for (const source of instance.stateMembers.values()) if (source instanceof Source) this.#firsts.drop(source);
 	}
 
-	sourceRetired(): void {}
-
-	/** Stops waiting for every member: one change has the holders check again, and nobody implied waits any more. */
-	#endWaits(): void {
-		const waits = this.#waits;
-		if (waits === undefined) return;
-		this.#waits = undefined;
-		for (const source of waits) source.dependents.delete(this);
+	/** Whether `instance`'s member `member` has an outcome (a constant always has); waited for when it has none. */
+	#has(instance: DemandInstance, member: string): boolean {
+		const source = instance.stateMembers.get(member);
+		return !(source instanceof Source) || this.#firsts.has(source);
 	}
 
 	/** Counts `members` as what `holder` demands implicitly now, instead of what it was counted for before. */
@@ -131,8 +127,6 @@ export class MemberDemand implements Dependent {
 		for (const member of before) this.followed(member, false);
 		if (members === NO_ITEMS) this.#implied.delete(holder);
 		else this.#implied.set(holder, members);
-		// The last holder that waited left (a getter cancelled): nothing waits for a first outcome any more.
-		if (this.#implied.size === 0) this.#endWaits();
 	}
 }
 

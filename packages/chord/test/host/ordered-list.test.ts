@@ -3,7 +3,10 @@
 // provider in memory. Rows arriving in front and between join, behind the end they do not; `more` reads the source's
 // rows at its call; `moreAfter` is exact; a paused list lets its source go; the list's object and the provider restart
 // through the kept end; a failure keeps the last rows and the next value heals; screens of one provider share one
-// source; a list over the object's own source and a re-exposed ordered member are refused.
+// source; a list over the object's own source and a re-exposed ordered member are refused. Over a source of the owner's
+// values (ERNDL-1381), a `project` that throws fails the lists it was making rows for, as a list's mapping. Over a
+// changing input (ERNDL-1399), a new input starts the window again from a first page within the same list. A whole list
+// (ERNDL-1411, no options) shows every row from its first value, with no end and no `more`.
 
 import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
@@ -17,12 +20,25 @@ import {
 	type FollowObserver,
 	type Host,
 	type HostError,
+	type OrderedValueObserver,
 } from "../../src/host/index.ts";
+import { ListRequests, type OrderedRead } from "../../src/host/list-requests.ts";
 import { OrderedList } from "../../src/host/ordered-list.ts";
 import type { ReferenceOrdered } from "../../src/host/ordered-member.ts";
 import { memoryLinkPair } from "../../src/link/index.ts";
+import { constant } from "../../src/state/index.ts";
 import { Batch } from "../../src/state/internal.ts";
-import { delivered, expectCollected, fakeTimers, flushed, following, metered, transported } from "../support.ts";
+import {
+	valuesOf as callValues,
+	changesOf,
+	delivered,
+	expectCollected,
+	fakeTimers,
+	flushed,
+	following,
+	metered,
+	transported,
+} from "../support.ts";
 import {
 	idsOf,
 	orderedWorld,
@@ -32,11 +48,17 @@ import {
 	row,
 	rowsOf,
 	Screen,
+	Searched,
+	SearchScreen,
 	Source,
 	screenPlugin,
+	searchedPlugin,
+	searchedWorld,
+	searchScreenPlugin,
 	slicesOf,
 	sourcePlugin,
 } from "./fixtures/ordered.ts";
+import { projectedWorld } from "./fixtures/records.ts";
 
 /** A world of one group "g" over `rows`, pages of `first`. */
 async function world(rows: string, first: number) {
@@ -544,7 +566,12 @@ describe("failures", () => {
 	it("rejects a more on a list whose path failed (no window to read), as the SQL list does", async () => {
 		const w = await world("abcd", 2);
 		const ref = await w.host.get(Source, { group: "g" }, context);
-		const kept = { name: "rows", first: 2, memory: { memory: { kind: "none" } as const }, serving: () => true };
+		const kept = {
+			name: "rows",
+			pages: { kind: "pages", first: 2 } as const,
+			memory: { memory: { kind: "none" } as const },
+			serving: () => true,
+		};
 		const owner = { label: "app.screen", report: () => {} };
 		const list = new OrderedList(
 			new Batch(() => {}, undefined),
@@ -586,6 +613,379 @@ describe("failures", () => {
 		await held;
 		expect(idsOf(screen.list.value)).toBe("ab");
 		await w.host.close(context);
+	});
+});
+
+/** A runtime that makes a new array of its rows for each attachment (`made`) and keeps every observer (`kept`). */
+class Fresh extends Runtime {
+	readonly made: WeakRef<object>[] = [];
+	readonly kept: FollowObserver<unknown>[] = [];
+
+	override readonly attach = async (observer: FollowObserver<unknown>): Promise<FollowAttachment<Row[]>> => {
+		this.kept.push(observer);
+		const rows = [...this.rows];
+		this.made.push(new WeakRef(rows));
+		return { value: rows, detach: () => {} };
+	};
+}
+
+/** Runtimes by the words searched: "" the start, each other one a runtime of its own. */
+function searches(byWords: Record<string, string>): Map<string, Runtime> {
+	return new Map(Object.entries(byWords).map(([words, rows]) => [words, new Runtime(rowsOf(rows))]));
+}
+
+describe("over a changing input (ERNDL-1399)", () => {
+	fakeTimers();
+
+	it("starts a list that showed every row again at a first page of the new input, the rest reachable", async () => {
+		// Astra's repro: every row loaded, then a search whose rows all sort before the old end.
+		const runtimes = searches({ "": "abcdefgh", same: "abcdef" });
+		const w = await searchedWorld(runtimes, 2);
+		const screen = await w.screen("v");
+		for (let at = 0; at < 4; at++) await screen.more(context);
+		expect([idsOf(screen.list.value), screen.list.value.moreAfter]).toEqual(["abcdefgh", false]);
+		await screen.search("same", context);
+		await vi.advanceTimersByTimeAsync(0);
+		expect([idsOf(screen.list.value), screen.list.value.moreAfter]).toEqual(["ab", true]);
+		await screen.more(context);
+		await screen.more(context);
+		expect([idsOf(screen.list.value), screen.list.value.moreAfter]).toEqual(["abcdef", false]);
+		// Back to the start: a first page of it, not the end it had.
+		await screen.search("", context);
+		await vi.advanceTimersByTimeAsync(0);
+		expect([idsOf(screen.list.value), screen.list.value.moreAfter]).toEqual(["ab", true]);
+		expect(w.errors).toEqual([]);
+		await w.host.close(context);
+	});
+
+	it("shows the rows of the input before until the new input's first value, then switches in one frame", async () => {
+		const runtimes = searches({ "": "abcdef", x: "wxyz" });
+		const w = await searchedWorld(runtimes, 2);
+		const screen = await w.screen("v");
+		await screen.more(context);
+		const frames: unknown[] = [];
+		(await screen.list.watch(context)).start(async (call) => {
+			if (call.kind === "value") frames.push(call.value);
+		});
+		const gate = Promise.withResolvers<void>();
+		runtimes.get("x")!.gate = gate.promise;
+		await screen.search("x", context);
+		await vi.advanceTimersByTimeAsync(0);
+		expect([idsOf(screen.list.value), frames]).toEqual(["abcd", []]);
+		gate.resolve();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(frames).toEqual([{ rows: rowsOf("wx"), moreAfter: true }]);
+		await w.host.close(context);
+	});
+
+	it("reads a more asked while the new input attaches as a page of it", async () => {
+		const runtimes = searches({ "": "abcdef", x: "stuvwxyz" });
+		const w = await searchedWorld(runtimes, 2);
+		const screen = await w.screen("v");
+		const gate = Promise.withResolvers<void>();
+		runtimes.get("x")!.gate = gate.promise;
+		await screen.search("x", context);
+		await vi.advanceTimersByTimeAsync(0);
+		let answered = false;
+		const more = screen.more(context).then(() => {
+			answered = true;
+		});
+		await vi.advanceTimersByTimeAsync(0);
+		expect([answered, idsOf(screen.list.value)]).toEqual([false, "ab"]);
+		gate.resolve();
+		await more;
+		expect([idsOf(screen.list.value), screen.list.value.moreAfter]).toEqual(["stuv", true]);
+		await w.host.close(context);
+	});
+
+	it("drops the requests asked of the input before: their calls go on, the new input shows a first page", async () => {
+		const runtimes = searches({ "": "abcdef", x: "stuvwxyz" });
+		runtimes.get("")!.gate = new Promise(() => {});
+		const w = await searchedWorld(runtimes, 2);
+		const screen = await w.host.get(SearchScreen, { view: "v", group: "g" }, context);
+		const watched = following(screen, "list");
+		await vi.advanceTimersByTimeAsync(0);
+		// The start never attaches: a more asked of it waits.
+		const more = screen.more(context);
+		await screen.search("x", context);
+		await more;
+		await watched;
+		expect(idsOf(screen.list.value)).toBe("st");
+		await w.host.close(context);
+	});
+
+	it("lets go of the input before's attachment before the new one attaches: its calls reach no list", async () => {
+		const runtimes = searches({ "": "abcdef", x: "wxyz" });
+		const w = await searchedWorld(runtimes, 2);
+		const screen = await w.screen("v");
+		const old = runtimes.get("")!;
+		const [observation] = old.attached;
+		await screen.search("x", context);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(w.log).toEqual(["attach ", "detach ", "attach x"]);
+		expect(old.attached).toEqual([]);
+		// The runtime calls the observer it kept: nothing reaches the list.
+		observation!.observer.advance(
+			{ kind: "value", value: rowsOf("A"), ops: [["r", rowsOf("A")]], retired: false },
+			context,
+		);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(idsOf(screen.list.value)).toBe("wx");
+		await w.host.close(context);
+	});
+
+	it("never shows an input overtaken while it attaches; it is detached once it resolves", async () => {
+		const runtimes = searches({ "": "abcdef", x: "wxyz", y: "mnop" });
+		const w = await searchedWorld(runtimes, 2);
+		const screen = await w.screen("v");
+		const gate = Promise.withResolvers<void>();
+		runtimes.get("x")!.gate = gate.promise;
+		const frames: unknown[] = [];
+		(await screen.list.watch(context)).start(async (call) => {
+			if (call.kind === "value") frames.push(idsOf(call.value));
+		});
+		await screen.search("x", context);
+		await vi.advanceTimersByTimeAsync(0);
+		await screen.search("y", context);
+		await vi.advanceTimersByTimeAsync(0);
+		gate.resolve();
+		await vi.advanceTimersByTimeAsync(0);
+		expect([frames, runtimes.get("x")!.attached.length]).toEqual([["mn"], 0]);
+		expect(w.log).toEqual(["attach ", "detach ", "attach x", "attach y", "detach x"]);
+		await w.host.close(context);
+	});
+
+	it("changes nothing for an input set and set back in one turn", async () => {
+		const runtimes = searches({ "": "abcdef", x: "wxyz" });
+		const w = await searchedWorld(runtimes, 2);
+		const screen = await w.screen("v");
+		await screen.more(context);
+		const source = await w.host.get(Searched, { group: "g" }, context);
+		await Promise.all([source.search("x", context), source.search("", context)]);
+		await vi.advanceTimersByTimeAsync(0);
+		expect([w.log, idsOf(screen.list.value)]).toEqual([["attach "], "abcd"]);
+		source.release();
+		await w.host.close(context);
+	});
+
+	it("fails the list with its last rows when the new input's attachment fails; its retry heals at a first page", async () => {
+		const runtimes = searches({ "": "abcdef", x: "wxyz" });
+		runtimes.get("x")!.refuse = "reject";
+		const w = await searchedWorld(runtimes, 2);
+		const screen = await w.screen("v");
+		await screen.more(context);
+		await screen.search("x", context);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(() => screen.list.value).toThrow("the index is down");
+		expect(w.errors.map((error) => error.kind)).toEqual(["follow_failed"]);
+		runtimes.get("x")!.refuse = "no";
+		await vi.advanceTimersByTimeAsync(1_000);
+		expect(idsOf(screen.list.value)).toBe("wx");
+		await w.host.close(context);
+	});
+
+	it("heals a failed list with the new input's first page", async () => {
+		const runtimes = searches({ "": "abcdef", x: "wxyz" });
+		const w = await searchedWorld(runtimes, 2);
+		const screen = await w.screen("v");
+		runtimes.get("")!.fail(new Error("index down"));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(() => screen.list.value).toThrow("index down");
+		await screen.search("x", context);
+		await vi.advanceTimersByTimeAsync(0);
+		expect([idsOf(screen.list.value), screen.list.value.moreAfter]).toEqual(["wx", true]);
+		await screen.more(context);
+		expect(idsOf(screen.list.value)).toBe("wxyz");
+		await w.host.close(context);
+	});
+
+	it("opens the list's object's successor through its kept end of the same input, exactly", async () => {
+		const runtimes = searches({ "": "abcdef", x: "rstuvwxyz" });
+		const w = await searchedWorld(runtimes, 2);
+		const screen = await w.screen("v");
+		await screen.search("x", context);
+		await vi.advanceTimersByTimeAsync(0);
+		await screen.more(context);
+		expect(idsOf(screen.list.value)).toBe("rstu");
+		await w.host.reload([w.plugins.searched, searchScreenPlugin(2)], context);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(idsOf(screen.list.value)).toBe("rstu");
+		await screen.more(context);
+		expect(idsOf(screen.list.value)).toBe("rstuvw");
+		await w.host.close(context);
+	});
+
+	it("opens a first page of the initial input when the provider restarts: the input was its attempt's", async () => {
+		const runtimes = searches({ "": "abcdef", x: "rstuvwxyz" });
+		const w = await searchedWorld(runtimes, 2);
+		const screen = await w.screen("v");
+		await screen.search("x", context);
+		await vi.advanceTimersByTimeAsync(0);
+		await screen.more(context);
+		await w.host.reload([searchedPlugin(runtimes, w.log), w.plugins.screen], context);
+		await vi.advanceTimersByTimeAsync(0);
+		expect([idsOf(screen.list.value), screen.list.value.moreAfter]).toEqual(["ab", true]);
+		await w.host.close(context);
+	});
+
+	it("lets go of the input before's rows once the new input shows (a kept observer holds none)", async () => {
+		const runtimes = searches({ x: "wxyz" });
+		const start = new Fresh(rowsOf("abcd"));
+		runtimes.set("", start);
+		const w = await searchedWorld(runtimes, 2);
+		const screen = await w.screen("v");
+		expect(idsOf(screen.list.value)).toBe("ab");
+		await screen.search("x", context);
+		await vi.advanceTimersByTimeAsync(0);
+		expect([idsOf(screen.list.value), start.kept.length]).toEqual(["wx", 1]);
+		vi.useRealTimers();
+		await expectCollected(start.made[0]!);
+		await w.host.close(context);
+	});
+
+	it("opens a first page of the initial input on the provider's restart, the input unchanged: it was the attempt's", async () => {
+		const runtimes = searches({ "": "abcdef" });
+		const w = await searchedWorld(runtimes, 2);
+		const screen = await w.screen("v");
+		await screen.more(context);
+		expect(idsOf(screen.list.value)).toBe("abcd");
+		await w.host.reload([searchedPlugin(runtimes, w.log), w.plugins.screen], context);
+		await vi.advanceTimersByTimeAsync(0);
+		expect([idsOf(screen.list.value), screen.list.value.moreAfter]).toEqual(["ab", true]);
+		await w.host.close(context);
+	});
+
+	it("reads a more asked right after a search in the same turn from the new input", async () => {
+		const runtimes = searches({ "": "abcdef", x: "stuvwxyz" });
+		const w = await searchedWorld(runtimes, 2);
+		const screen = await w.screen("v");
+		const searched = await w.host.get(Searched, { group: "g" }, context);
+		await Promise.all([searched.search("x", context), screen.more(context)]);
+		await vi.advanceTimersByTimeAsync(0);
+		expect([idsOf(screen.list.value), screen.list.value.moreAfter]).toEqual(["stuv", true]);
+		searched.release();
+		await w.host.close(context);
+	});
+
+	it("keeps nothing of an input a paused list read: the provider's input before is collected", async () => {
+		let old: WeakRef<object> | undefined;
+		const provider = {
+			name: "@test/source",
+			facet: defineFacet((h) =>
+				h.serve(Source, (_params, self) => {
+					const words = self.writable({ query: "", index: new Map<string, string>() });
+					old = new WeakRef(words.value);
+					return {
+						rows: self.ordered(words, async () => ({ value: rowsOf("abc"), detach: () => {} })),
+						touch: async () => {
+							words.set({ query: "x", index: new Map() });
+							return null;
+						},
+					};
+				}),
+			),
+		};
+		const host: Host = createHost({ onError: () => {} });
+		await host.load([provider, screenPlugin(2, { sources: 0, screens: 0 })], context);
+		const screen = await host.get(Screen, { group: "g", view: "v" }, context);
+		const source = await host.get(Source, { group: "g" }, context);
+		const watch = await screen.list.watch(context);
+		watch.start(async () => {});
+		expect(idsOf(screen.list.value)).toBe("ab");
+		await watch.stop();
+		await vi.advanceTimersByTimeAsync(0);
+		await source.touch(context);
+		await vi.advanceTimersByTimeAsync(0);
+		vi.useRealTimers();
+		await expectCollected(old!);
+		expect(screen.state.value.kind).toBe("live");
+		await host.close(context);
+	});
+
+	it("keeps nothing of the read a paused list's requests were asked of", async () => {
+		const requests = new ListRequests();
+		let read: OrderedRead | undefined = {
+			kind: "ordered",
+			provider: "p",
+			member: "rows",
+			order: Rows.data,
+			input: {},
+		};
+		requests.reading(read);
+		const ref = new WeakRef(read);
+		read = undefined;
+		requests.ended();
+		vi.useRealTimers();
+		await expectCollected(ref);
+	});
+
+	it("restarts a source of the owner's values over a changing input at a first page of the new input's projections", async () => {
+		type Record = { readonly id: string; readonly name: string };
+		const records = (names: string): Record[] => [...names].map((name) => ({ id: name, name }));
+		const byInput: { [input: string]: Record[] } = { "": records("abcdef"), x: records("wxyz") };
+		const { telemetry, counts } = await metered();
+		const host: Host = createHost({ telemetry, onError: () => {} });
+		const provider = {
+			name: "@test/searched",
+			facet: defineFacet((h) =>
+				h.serve(Searched, (_params, self) => {
+					const words = self.writable("");
+					// Typed by its values: the attach's observer takes calls of records, `project` makes each one's row.
+					const rows = self.ordered(
+						words,
+						async (input: string, _observer: OrderedValueObserver<Record>) => ({
+							value: byInput[input]!,
+							detach: () => {},
+						}),
+						{ project: (record: Record) => ({ id: record.id, name: record.name, hidden: false }) },
+					);
+					return {
+						rows,
+						search: async (input) => {
+							words.set(input);
+							return null;
+						},
+					};
+				}),
+			),
+		};
+		await host.load([provider, searchScreenPlugin(2)], context);
+		const screen = await following(await host.get(SearchScreen, { view: "v", group: "g" }, context), "list");
+		await screen.more(context);
+		expect([idsOf(screen.list.value), screen.list.value.moreAfter]).toEqual(["abcd", true]);
+		const projected = counts()["chord.ordered.projected"] ?? 0;
+		await screen.search("x", context);
+		await vi.advanceTimersByTimeAsync(0);
+		// A first page of the new input: its two records projected as they enter the window, none of the input before.
+		expect([
+			idsOf(screen.list.value),
+			screen.list.value.moreAfter,
+			(counts()["chord.ordered.projected"] ?? 0) - projected,
+		]).toEqual(["wx", true, 2]);
+		await host.close(context);
+	});
+
+	it("refuses an input that is no writable at activation and in a reload's staging, keeping the old code", async () => {
+		const Bad = local("app.bad", { version: 1, params: {}, members: { rows: Rows } });
+		const empty = async () => ({ value: [], detach: () => {} });
+		const writable = defineFacet((h) =>
+			h.serve(Bad, (_params, self) => ({ rows: self.ordered(self.writable(""), empty) })),
+		);
+		// Plugin code is bundled without type checks: a constant is no writable.
+		const constant = defineFacet((h) =>
+			h.serve(Bad, (_params, self) => ({ rows: self.ordered({ value: "x" } as never, empty) })),
+		);
+		const host: Host = createHost({ onError: () => {} });
+		await host.load([{ name: "@test/bad", facet: constant }], context);
+		await expect(host.get(Bad, {}, context)).rejects.toThrow("self.ordered(over, attach) takes a writable");
+		await host.reload([{ name: "@test/bad", facet: writable }], context);
+		const held = await host.get(Bad, {}, context);
+		const report = await host.reload([{ name: "@test/bad", facet: constant }], context);
+		expect(report.failed.map(({ error }) => (error as Error).message)).toEqual([
+			expect.stringContaining("app.bad: self.ordered(over, attach) takes a writable as its input"),
+		]);
+		expect(held.state.value.kind).toBe("live");
+		await host.close(context);
 	});
 });
 
@@ -921,9 +1321,13 @@ describe("cost: op visits", () => {
 describe("memory", () => {
 	it("lets go of a released screen's window and list; its source lets go of its runtime", async () => {
 		const w = await world("abcd", 2);
-		const screen = await w.screen("v");
-		const list = new WeakRef(screen.list.value as object);
-		screen.release();
+		// The released reference is not kept here: the last value it keeps goes with it.
+		const list = await (async () => {
+			const screen = await w.screen("v");
+			const value = new WeakRef(screen.list.value as object);
+			screen.release();
+			return value;
+		})();
 		await flushed();
 		await flushed();
 		expect(w.runtime.attached).toEqual([]);
@@ -1053,5 +1457,309 @@ describe("memory", () => {
 		expect(first.deref()).not.toBe(made.at(-1)!.deref());
 		await expectCollected(first, rows);
 		await host.close(context);
+	});
+});
+
+describe("a project that throws (ERNDL-1381)", () => {
+	/** The messages of the host errors of `kind`. */
+	const reports = (errors: readonly HostError[], kind: string) =>
+		errors.filter((error) => error.kind === kind).map((error) => (error as { error: Error }).error.message);
+
+	it("fails the list whose window it fills, keeping its last rows, reported once per episode; the next value heals it", async () => {
+		const w = await projectedWorld(2);
+		for (const id of "bdf") w.records.put({ id, name: id });
+		const narrow = await following(await w.host.get(Screen, { view: "narrow", group: "records" }, context), "list");
+		const wide = await w.host.get(Screen, { view: "wide", group: "records" }, context);
+		const calls = changesOf(await wide.list.watch(context));
+		await wide.more(context);
+		await flushed();
+		expect([idsOf(narrow.list.value), idsOf(wide.list.value)]).toEqual(["bd", "bdf"]);
+		// "e", named to sort behind "f", enters only the wide window (the narrow one's splices stop before it): its
+		// projection throws there, twice: one failure episode, one report.
+		w.records.refused.add("e");
+		w.records.put({ id: "e", name: "g" });
+		w.records.put({ id: "e", name: "h" });
+		await flushed();
+		const told = callValues(calls);
+		expect(told.at(-1)).toEqual({ failed: "no row for e" });
+		expect(told.at(-2)).toMatchObject({ rows: [{ id: "b" }, { id: "d" }, { id: "f" }] });
+		expect(idsOf(narrow.list.value)).toBe("bd");
+		expect(reports(w.errors, "query_failed")).toEqual(["no row for e"]);
+		// Fixed, the next value heals it, taken whole.
+		w.records.refused.delete("e");
+		w.records.put({ id: "a", name: "a" });
+		await flushed();
+		expect([idsOf(wide.list.value), idsOf(narrow.list.value)]).toEqual(["abdfe", "abd"]);
+		// Throwing again is a new episode: reported again.
+		w.records.refused.add("c");
+		w.records.put({ id: "c", name: "i" });
+		await flushed();
+		expect(reports(w.errors, "query_failed")).toEqual(["no row for e", "no row for c"]);
+		expect(reports(w.errors, "follow_failed")).toEqual([]);
+		await w.host.close(context);
+	});
+
+	it("rejects a more whose page it fills and leaves the window as it was; the healed value reads its page", async () => {
+		const w = await projectedWorld(2);
+		for (const id of "bdfh") w.records.put({ id, name: id });
+		const screen = await w.host.get(Screen, { view: "v", group: "records" }, context);
+		const calls = changesOf(await screen.list.watch(context));
+		await flushed();
+		expect(idsOf(screen.list.value)).toBe("bd");
+		w.records.refused.add("f");
+		await expect(screen.more(context)).rejects.toThrow(/no row for f/);
+		await flushed();
+		// Its one call: the failure (no rows changed before it).
+		expect(callValues(calls)).toEqual([{ failed: "no row for f" }]);
+		w.records.refused.delete("f");
+		w.records.put({ id: "a", name: "a" });
+		await flushed();
+		// The page asked while it failed is read by the value that heals it.
+		expect(idsOf(screen.list.value)).toBe("abdfh");
+		expect(reports(w.errors, "query_failed")).toEqual(["no row for f"]);
+		await w.host.close(context);
+	});
+
+	it("leaves a source's failure to the source: reported once as its own, its lists quiet", async () => {
+		const w = await projectedWorld(2);
+		for (const id of "bdf") w.records.put({ id, name: id });
+		const one = await following(await w.host.get(Screen, { view: "one", group: "records" }, context), "list");
+		const two = await w.host.get(Screen, { view: "two", group: "records" }, context);
+		const calls = changesOf(await two.list.watch(context));
+		await flushed();
+		w.records.fail(new Error("the view is down"));
+		await flushed();
+		expect(callValues(calls).at(-1)).toEqual({ failed: "the view is down" });
+		expect(() => one.list.value).toThrow(/the view is down/);
+		expect([reports(w.errors, "follow_failed"), reports(w.errors, "query_failed")]).toEqual([
+			["the view is down"],
+			[],
+		]);
+		await w.host.close(context);
+	});
+});
+
+describe("a whole list (ERNDL-1411)", () => {
+	/**
+	 * The screens' plugin reading the whole list (`self.list(name, rows)`, no options); `handles` gets each list
+	 * handle's keys. `Screen`'s `more` answers `null`: a whole list has none.
+	 */
+	function wholePlugin(handles: string[][] = []) {
+		return {
+			name: "@test/screen",
+			facet: defineFacet((h) => {
+				h.serve(Screen, ({ group }, self) => {
+					const list = self.list("rows", self.get(Source, { group }).rows);
+					// @ts-expect-error a whole list has no `more`
+					void list.more;
+					handles.push(Object.keys(list));
+					return { list: list.value, more: async () => null };
+				});
+			}),
+		};
+	}
+
+	/** A host serving group "g" over `rows` and whole screens of it. */
+	async function wholeWorld(rows: Row[], handles?: string[][]) {
+		const runtime = new Runtime(rows);
+		const runtimes = new Map([["g", runtime]]);
+		const errors: HostError[] = [];
+		const counts = { sources: 0, screens: 0 };
+		const host: Host = createHost({ onError: (error) => errors.push(error) });
+		await host.load([sourcePlugin(runtimes, counts), wholePlugin(handles)], context);
+		const screen = async (view: string) => following(await host.get(Screen, { view, group: "g" }, context), "list");
+		return { runtime, runtimes, counts, errors, host, screen };
+	}
+
+	/** `count` rows named r000, r001, …: their order is their names'. */
+	const numbered = (count: number): Row[] =>
+		Array.from({ length: count }, (_, at) => row(`r${String(at).padStart(3, "0")}`));
+
+	it("shows every row from its first value, moreAfter false, and its handle has no more", async () => {
+		const handles: string[][] = [];
+		const rows = numbered(200);
+		const w = await wholeWorld(rows, handles);
+		const screen = await w.screen("v");
+		expect(screen.list.value).toEqual({ rows, moreAfter: false });
+		expect(handles).toEqual([["value"]]);
+		expect(w.errors).toEqual([]);
+		await w.host.close(context);
+	});
+
+	it("takes every row that arrives, in front, between and behind", async () => {
+		const w = await wholeWorld(rowsOf("bdf"));
+		const screen = await w.screen("v");
+		w.runtime.set([...w.runtime.rows, row("a"), row("c"), row("e"), row("z")]);
+		await delivered();
+		expect(screen.list.value).toEqual({ rows: rowsOf("abcdefz"), moreAfter: false });
+		await w.host.close(context);
+	});
+
+	it("sends one frame per change: a row put in, a row's own diff, a row taken out", async () => {
+		const w = await wholeWorld(rowsOf("abcdef"));
+		const screen = await w.screen("v");
+		const frames: unknown[] = [];
+		(await screen.list.watch(context)).start(async (call) => {
+			if (call.kind === "value") frames.push(call.ops);
+		});
+		w.runtime.set([...w.runtime.rows, row("cc")]);
+		await delivered();
+		w.runtime.set(w.runtime.rows.map((each) => (each.id === "b" ? { ...each, name: "bb" } : each)));
+		await delivered();
+		w.runtime.set(w.runtime.rows.filter((each) => each.id !== "e"));
+		await delivered();
+		expect(frames).toEqual([
+			[["p", ["rows"], 3, 0, [row("cc")]]],
+			[["a", ["rows", 1, "name"], "b"]],
+			[["p", ["rows"], 5, 1, []]],
+		]);
+		expect(screen.list.value.rows).toEqual([
+			row("a"),
+			{ ...row("b"), name: "bb" },
+			row("c"),
+			row("cc"),
+			row("d"),
+			row("f"),
+		]);
+		await w.host.close(context);
+	});
+
+	it("attaches its source only while read: unwatched no window, read again every row", async () => {
+		const w = await wholeWorld(rowsOf("abc"));
+		const screen = await w.host.get(Screen, { view: "v", group: "g" }, context);
+		await flushed();
+		expect(w.runtime.attaches).toBe(0);
+		const watch = await screen.list.watch(context);
+		watch.start(async () => {});
+		expect([w.runtime.attaches, idsOf(screen.list.value)]).toEqual([1, "abc"]);
+		await watch.stop();
+		await flushed();
+		await flushed();
+		expect([w.runtime.attached, w.runtime.detaches]).toEqual([[], 1]);
+		w.runtime.set(rowsOf("abcd"));
+		const again = await screen.list.watch(context);
+		again.start(async () => {});
+		expect([w.runtime.attaches, idsOf(again.value as never)]).toEqual([2, "abcd"]);
+		await w.host.close(context);
+	});
+
+	it("shows every row when its object's successor reads it whole after pages: the kept end is ignored", async () => {
+		const w = await world("abcdefgh", 2);
+		const screen = await w.screen("v");
+		await screen.more(context);
+		expect([idsOf(screen.list.value), screen.list.value.moreAfter]).toEqual(["abcd", true]);
+		await w.host.reload([w.plugins.source, wholePlugin()], context);
+		await flushed();
+		expect([idsOf(screen.list.value), screen.list.value.moreAfter]).toEqual(["abcdefgh", false]);
+		w.runtime.set([...w.runtime.rows, row("z")]);
+		await delivered();
+		expect(idsOf(screen.list.value)).toBe("abcdefghz");
+		await w.host.close(context);
+	});
+
+	// Round 1 (Opus S1, Astra): the whole list's object kept "no end", and a paged successor opened through it with
+	// every row.
+	it("keeps no end: its object's successor reading pages opens a first page", async () => {
+		const w = await wholeWorld(rowsOf("abcdefgh"));
+		const screen = await w.screen("v");
+		expect(screen.list.value).toEqual({ rows: rowsOf("abcdefgh"), moreAfter: false });
+		expect(
+			(await w.host.reload([sourcePlugin(w.runtimes, w.counts), screenPlugin(2, w.counts)], context)).failed,
+		).toEqual([]);
+		await flushed();
+		expect(screen.list.value).toEqual({ rows: rowsOf("ab"), moreAfter: true });
+		await screen.more(context);
+		expect(screen.list.value).toEqual({ rows: rowsOf("abcd"), moreAfter: true });
+		await w.host.close(context);
+	});
+
+	it("forgets an end paged code kept before it: pages, whole, then pages again is a first page", async () => {
+		const w = await world("abcdefgh", 2);
+		const screen = await w.screen("v");
+		await screen.more(context);
+		expect(idsOf(screen.list.value)).toBe("abcd");
+		await w.host.reload([w.plugins.source, wholePlugin()], context);
+		await flushed();
+		expect(idsOf(screen.list.value)).toBe("abcdefgh");
+		await w.host.reload([w.plugins.source, screenPlugin(2, w.counts)], context);
+		await flushed();
+		expect(screen.list.value).toEqual({ rows: rowsOf("ab"), moreAfter: true });
+		await w.host.close(context);
+	});
+
+	// Round 2 (Astra must): the end paged code kept was forgotten only once the whole list published a value; one
+	// never followed left it to the next paged successor.
+	it("forgets an end paged code kept from its declaration, also never followed: a paged successor opens a first page", async () => {
+		const Panel = local("app.panel", {
+			version: 1,
+			params: {},
+			members: { overview: listOf(Row), details: listOf(Row), more: method() },
+		});
+		const runtime = new Runtime(rowsOf("abcdefgh"));
+		const source = sourcePlugin(new Map([["g", runtime]]), { sources: 0, screens: 0 });
+		// The same named list, paged in the watched overview, or whole in the details nobody watches.
+		const panels = (whole: boolean) => ({
+			name: "@test/panel",
+			facet: defineFacet((h) =>
+				h.serve(Panel, (_params, self) => {
+					const rows = self.get(Source, { group: "g" }).rows;
+					const none = constant({ rows: [] as Row[], moreAfter: false });
+					if (whole) return { overview: none, details: self.list("rows", rows).value, more: async () => null };
+					const list = self.list("rows", rows, { first: 2 });
+					return { overview: list.value, details: none, more: (ctx) => list.more(ctx) };
+				}),
+			),
+		});
+		const host: Host = createHost({ onError: () => {} });
+		await host.load([source, panels(false)], context);
+		const panel = await following(await host.get(Panel, {}, context), "overview");
+		await panel.more(context);
+		expect(panel.overview.value).toEqual({ rows: rowsOf("abcd"), moreAfter: true });
+		expect((await host.reload([source, panels(true)], context)).failed).toEqual([]);
+		await flushed();
+		expect([panel.state.value.kind, panel.overview.value.rows, runtime.attached]).toEqual(["live", [], []]);
+		expect((await host.reload([source, panels(false)], context)).failed).toEqual([]);
+		await flushed();
+		expect(panel.overview.value).toEqual({ rows: rowsOf("ab"), moreAfter: true });
+		await host.close(context);
+	});
+
+	it("keeps its rows while its source failed; the next value heals it whole", async () => {
+		const w = await wholeWorld(rowsOf("abcd"));
+		const screen = await w.screen("v");
+		const calls: string[] = [];
+		(await screen.list.watch(context)).start(async (call) => {
+			calls.push(call.kind);
+		});
+		w.runtime.fail(new Error("index down"));
+		await delivered();
+		expect([calls, w.errors.map((error) => error.kind)]).toEqual([["failed"], ["follow_failed"]]);
+		w.runtime.set(rowsOf("Xabcdz"));
+		await delivered();
+		expect(screen.list.value).toEqual({ rows: rowsOf("Xabcdz"), moreAfter: false });
+		expect(calls).toEqual(["failed", "value"]);
+		await w.host.close(context);
+	});
+
+	it("shows every row of its provider's successor, switching in one frame", async () => {
+		const w = await wholeWorld(rowsOf("abcd"));
+		const screen = await w.screen("v");
+		const frames: unknown[] = [];
+		(await screen.list.watch(context)).start(async (call) => {
+			if (call.kind === "value") frames.push(call.ops);
+		});
+		const gate = Promise.withResolvers<void>();
+		w.runtime.gate = gate.promise;
+		await w.host.reload([sourcePlugin(w.runtimes, w.counts), wholePlugin()], context);
+		await flushed();
+		expect(idsOf(screen.list.value)).toBe("abcd");
+		w.runtime.rows = rowsOf("Aabcdz");
+		gate.resolve();
+		await flushed();
+		await delivered();
+		expect(screen.list.value).toEqual({ rows: rowsOf("Aabcdz"), moreAfter: false });
+		expect(frames).toHaveLength(1);
+		expect(w.errors).toEqual([]);
+		await w.host.close(context);
 	});
 });

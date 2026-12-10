@@ -1,0 +1,50 @@
+/* The account menu (account-menu.tsx): its desktop trigger is at most a sidebar's width and shrinks within the bar's
+ * actions down to a few letters and its arrow (always clickable), the person's name truncating with an ellipsis (the
+ * text stays whole, its accessible name). `Account`'s button: the person's initial in a circle and their name, a row's
+ * height (32 px, 40 px on a phone), the name truncating. Elanor's tokens only. */
+
+.trigger {
+	min-inline-size: var(--semantic-dimension-size-x-large);
+	max-inline-size: var(--semantic-dimension-size-sidebar);
+}
+
+.name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.person {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: var(--semantic-dimension-space-control-gap-large);
+	min-inline-size: 0;
+	min-block-size: var(--semantic-dimension-size-medium);
+	padding-inline: var(--semantic-dimension-space-padding-x-small);
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+	text-align: start;
+	cursor: pointer;
+}
+
+@media (width < 48rem) {
+	.person {
+		min-block-size: var(--semantic-dimension-size-large);
+	}
+}
+
+.person:hover {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.person:active {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+.person:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+}

@@ -47,7 +47,7 @@ describe("telemetry", () => {
 		).id;
 		const chat = await holdWith(owner, Chat, { session, conversation: 1 }, ...CHAT_PARTICIPANT);
 		await chat.send({ text: "hello", requestId: "hello" }, BACKGROUND_CONTEXT);
-		await until(chat.view, (view) => !live(view)?.run && JSON.stringify(view).includes("Echo: hello"), 30_000);
+		await until(chat.view, (view) => !live(view)?.run && JSON.stringify(view).includes("Echo: hello"));
 		chat.release();
 	});
 	after(() => fixture?.close());
@@ -66,15 +66,11 @@ describe("telemetry", () => {
 	it("stores the session worker's spans, Durable's and pi-ai's among them, stamped with its host", async () => {
 		const worker = Session({ id: session }).key;
 		let spans: StoredSpan[] = [];
-		await poll(
-			async () => {
-				spans = (await stored({ "chord.host": worker })).filter((span) => span.attributes["chord.host"] === worker);
-				const names = new Set(spans.map((span) => span.name));
-				return names.has("pi.durable.submit") && names.has("pi.ai.request") && names.has("chord.method");
-			},
-			20_000,
-			"the worker's spans in the store",
-		);
+		await poll(async () => {
+			spans = (await stored({ "chord.host": worker })).filter((span) => span.attributes["chord.host"] === worker);
+			const names = new Set(spans.map((span) => span.name));
+			return names.has("pi.durable.submit") && names.has("pi.ai.request") && names.has("chord.method");
+		}, "the worker's spans in the store");
 		// The owner's call, relayed by the server, runs on the worker as the owner: p2's attributes, not the principal key.
 		const method = spans.find((span) => span.name === "chord.method" && span.attributes["p2.principal"]);
 		assert.equal(method?.attributes["p2.principal"], "owner:local");
@@ -107,16 +103,12 @@ describe("telemetry", () => {
 			await browser.wait("document.getElementById('root')?.dataset.p2Telemetry === 'on'");
 			await browser.wait("document.querySelector('.composer textarea')");
 			let spans: StoredSpan[] = [];
-			await poll(
-				async () => {
-					spans = (await stored({ "chord.host": "browser" })).filter(
-						(span) => span.attributes["chord.host"] === "browser",
-					);
-					return spans.some((span) => span.name === "chord.hold");
-				},
-				20_000,
-				"the page's spans in the store",
-			);
+			await poll(async () => {
+				spans = (await stored({ "chord.host": "browser" })).filter(
+					(span) => span.attributes["chord.host"] === "browser",
+				);
+				return spans.some((span) => span.name === "chord.hold");
+			}, "the page's spans in the store");
 			assert.equal(spans[0]?.attributes["p2.principal"], "owner:local");
 		} finally {
 			await browser.close();
