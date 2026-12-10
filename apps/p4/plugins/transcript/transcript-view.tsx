@@ -163,7 +163,7 @@ function Loading() {
 	);
 }
 
-/** No run opened, no message unfolded. */
+/** No run opened. */
 const NO_OPEN: ReadonlySet<string> = new Set();
 
 /** No standalone tools. */
@@ -172,8 +172,8 @@ const NO_TOOLS: ReadonlySet<string> = new Set();
 const OPEN = transcriptPlugin.id("open");
 
 /**
- * The page-state key of the runs opened (their first steps' ids, `stepId`) and the messages unfolded (their rows'
- * keys) in `session`'s `conversation`, per viewer and never stored: page state is
+ * The page-state key of the runs opened (their first steps' ids, `stepId`) in `session`'s `conversation`, per viewer
+ * and never stored: page state is
  * shared by every plugin, so the key starts with the plugin's name; a session's id (a UUID) and a conversation's key
  * (decimal) hold no `:`.
  */

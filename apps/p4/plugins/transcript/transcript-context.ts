@@ -1,9 +1,8 @@
 // What a transcript's rows share, given once per transcript (a stable value, so no row re-renders when the transcript
-// does): the conversation's model (its live slices and its feed), where it is, the open runs' and unfolded messages'
-// toggle, the tracker of answers on screen, the host's quote (when it quotes into a composer), its model pick (when it
-// opens its composer's model picker) and the feed's `withdraw` (with Send: the reader's own queued messages are taken
-// back through it); and the hook a row reads one live slice with (it re-renders at the frames that change that slice
-// alone).
+// does): the conversation's model (its live slices and its feed), where it is, the open runs' toggle, the tracker of
+// answers on screen, the host's quote (when it quotes into a composer), its model pick (when it opens its composer's
+// model picker) and the feed's `withdraw` (with Send: the reader's own queued messages are taken back through it); and
+// the hook a row reads one live slice with (it re-renders at the frames that change that slice alone).
 
 import type { Context, ConversationKey, SessionId } from "@earendil-works/p4/v1";
 import { createContext, useContext, useSyncExternalStore } from "react";
@@ -17,7 +16,7 @@ export type TranscriptShared = {
 	readonly model: ConversationModel;
 	readonly session: SessionId;
 	readonly conversation: ConversationKey;
-	/** Opens or closes the run whose first step's id is `run` (`stepId`), or unfolds or folds the message of row key `run`. */
+	/** Opens or closes the run whose first step's id is `run` (`stepId`). */
 	readonly toggle: (key: string, open: boolean) => void;
 	readonly shown: ShownTracker;
 	/** Quotes into the host's composer (`TranscriptProps.onQuote`); none when the host gave none. */

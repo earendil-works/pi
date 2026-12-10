@@ -1,7 +1,7 @@
 // What a subagent's row and header say in its states (target §9 "Subagents"; ERNDL-1428): with every subagent
 // archived the bar stays as "1 archived", its list opening with the Archived fold open, its composer showing its model (no loading skeleton), and its composer says a send restores it (at both widths); its view's Files opens at its folder; one its worker
-// never reported says starting, with no time; the main agent's instructions stay unfolded in its transcript after main
-// moved (at both widths).
+// never reported says starting, with no time; the main agent's instructions stay plain (not agent output) in its transcript after
+// main moved (at both widths).
 
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -104,7 +104,7 @@ describe("a subagent's states on the page", { skip: BROWSER_SKIP }, () => {
 	});
 
 	for (const viewport of [DESKTOP, PHONE] as const satisfies readonly Viewport[])
-		it(`the main agent's instructions stay unfolded once main moved (${viewport.phone ? "phone" : "desktop"})`, async () => {
+		it(`the main agent's instructions stay as written once main moved (${viewport.phone ? "phone" : "desktop"})`, async () => {
 			const w = await codingWorld(viewport, "light", "owner", [ANSWER]);
 			try {
 				const { browser } = w.page;
@@ -123,9 +123,9 @@ describe("a subagent's states on the page", { skip: BROWSER_SKIP }, () => {
 					`document.querySelector("${host.root} [data-transcript]")?.textContent.includes("Review the diff in auth.ts")`,
 				);
 				assert.equal(
-					await browser.evaluate(`document.querySelector("${host.root} [data-transcript-folded]") === null`),
+					await browser.evaluate(`document.querySelector("${host.root} [data-transcript-agent-output]") === null`),
 					true,
-					"written by the main agent of then: unfolded",
+					"written by the main agent of then: as written",
 				);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);

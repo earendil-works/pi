@@ -182,68 +182,16 @@
 	}
 }
 
-/* Another agent's message of the session, folded (user-row.tsx): one line, its chevron turned down while open, its
- * sender and what it is, then its first words muted and cut with an ellipsis. */
-.folded {
-	min-inline-size: 0;
+/*
+ * Another agent's message of the session (user-row.tsx), agent output as Markdown: cut at four lines, not Elanor's
+ * twelve. Elanor's `Message.Text` measures its cut against its first child, a hidden span as tall as the cut, and clips
+ * its text at the same height (both `12lh` in its own rules, which these, unlayered, override); its Show more toggles it
+ * as for any message.
+ */
+.agentText > span[aria-hidden]:first-child {
+	block-size: 4lh;
 }
 
-.foldLine {
-	display: flex;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-x-small);
-	inline-size: 100%;
-	min-inline-size: 0;
-	min-block-size: var(--semantic-dimension-size-medium);
-	margin: 0;
-	border: 0;
-	padding: 0;
-	background: none;
-	color: var(--semantic-color-text-primary);
-	font: var(--semantic-typography-ui-secondary);
-	text-align: start;
-	cursor: pointer;
-}
-
-.foldLine:focus-visible {
-	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
-	outline-offset: var(--semantic-dimension-border-width-focus-ring);
-}
-
-.foldChevron {
-	flex: none;
-	inline-size: var(--semantic-dimension-size-icon-small);
-	block-size: var(--semantic-dimension-size-icon-small);
-	color: var(--semantic-color-icon-secondary);
-}
-
-.foldLine[data-panel-open] .foldChevron {
-	transform: rotate(90deg);
-}
-
-.foldSender {
-	display: inline-flex;
-	flex: none;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-xx-small);
-	font-weight: var(--semantic-font-weight-ui-selected);
-}
-
-.foldSender svg {
-	inline-size: 1em;
-	block-size: 1em;
-}
-
-.foldIntent {
-	flex: none;
-	color: var(--semantic-color-text-secondary);
-}
-
-.foldPreview {
-	flex: 1;
-	min-inline-size: 0;
-	overflow: hidden;
-	color: var(--semantic-color-text-secondary);
-	text-overflow: ellipsis;
-	white-space: nowrap;
+.agentText[data-truncated]:not([data-expanded]) {
+	max-block-size: 4lh;
 }

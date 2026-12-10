@@ -22,7 +22,7 @@ export const RowView = memo(function RowView({ row }: { readonly row: AnyRow }) 
 		case "gap":
 			return <GapRow gap={row.gap} />;
 		case "user":
-			return <UserRow entry={row.entry} open={row.open} rowKey={row.key} />;
+			return <UserRow entry={row.entry} />;
 		case "answer":
 			return <AnswerRow entry={row.entry} final={row.final} />;
 		case "activity":

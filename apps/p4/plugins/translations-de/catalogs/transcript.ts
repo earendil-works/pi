@@ -116,8 +116,6 @@ export const catalog = {
 		messageRole: "Nachricht",
 		someone: "Jemand",
 		anAgent: "Agent",
-		folded: (intent: "answered" | "failed" | "stopped" | "message") =>
-			`· ${{ answered: "geantwortet", failed: "fehlgeschlagen", stopped: "gestoppt", message: "Nachricht" }[intent]}`,
 		subagentFailed: (name: string) => `${name} · fehlgeschlagen`,
 		subagentStopped: (name: string) => `${name} · gestoppt`,
 		showMore: "Mehr anzeigen",

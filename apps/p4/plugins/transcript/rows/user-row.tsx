@@ -5,95 +5,48 @@
 // `Message.Quote` references to what it answers, its mentions as their types' chips, cut from its words at the
 // places the input stored (never found by reading the text: words that read `@Anna` without a mention stay words).
 // Who sent it is the input entry's author (`senders.ts`), never its text. Another agent's message of this session (a
-// subagent's report or message, a sibling's) is folded to one line (Elanor's `Collapsible`: a chevron, who sent it as
-// a sender line names an agent and what it is, its first line muted and cut), unfolded by a press, per viewer and never stored (the row's `open`,
-// the transcript's page state); the main agent's messages to a subagent show unfolded in its transcript, as its
-// instructions.
+// subagent's report or message, a sibling's) is agent output: its words drawn as Markdown, as an answer's, cut at
+// about four lines under Show more (rows.module.css, `.agentText`); the main agent's messages to a subagent show whole
+// in its transcript, as its instructions.
 
-import { Collapsible, IconButton, Menu, Message } from "@earendil-works/elanor-react";
+import { IconButton, Menu, Message } from "@earendil-works/elanor-react";
 import { type EpochMs, epochOf, type InputAuthor, type MentionWhere, type SentMention } from "@earendil-works/p4/v1";
-import {
-	ChevronRightIcon,
-	type EntryRecord,
-	SmartToyIcon,
-	useMessages,
-	useNarrowViewport,
-	usePopup,
-} from "@earendil-works/p4/v1/web";
+import { type EntryRecord, useNarrowViewport, usePopup } from "@earendil-works/p4/v1/web";
 import { Fragment, type ReactNode, use, useMemo } from "react";
+import { blocksOf } from "../blocks.ts";
 import { imagesOf, saidOf, textOf } from "../content.ts";
 import { SenderLine } from "../contract.web.ts";
 import { MentionChipView } from "../mention-chip.tsx";
 import { useMessageLabels } from "../message-labels.ts";
 import { useMessageTime } from "../message-time.ts";
-import { messages } from "../messages.ts";
 import { messageParts, plainText, type QuotedLine } from "../quote-text.ts";
 import { type Sender, SendersContext, senderOf } from "../senders.ts";
-import { TranscriptContext, useTranscript } from "../transcript-context.ts";
+import { Markdown } from "../stand-ins/markdown.tsx";
+import { TranscriptContext } from "../transcript-context.ts";
 import { Images } from "./images.tsx";
 import styles from "./rows.module.css";
 
-/**
- * A user entry's message: an input entry's by its author, a `pi.user` as Durable's own; another agent's of this
- * session folded unless `open` (its row's key `rowKey` toggles it).
- */
-export function UserRow({
-	entry,
-	open,
-	rowKey,
-}: {
-	readonly entry: EntryRecord;
-	readonly open: boolean;
-	readonly rowKey: string;
-}) {
+/** A user entry's message: an input entry's by its author, a `pi.user` as Durable's own. */
+export function UserRow({ entry }: { readonly entry: EntryRecord }) {
 	const senders = use(SendersContext);
-	const { t } = useMessages(messages);
-	const { toggle } = useTranscript();
 	const { author, content, mentions } = saidOf(entry, entry.model?.[0]?.content);
 	const timestamp = (entry.model?.[0] as { timestamp?: number } | undefined)?.timestamp;
 	const sender = senderOf(author, senders);
-	const text = textOf(content);
-	const message = (
+	return (
 		<UserMessage
 			sender={sender}
-			text={text}
+			text={textOf(content)}
 			mentions={mentions}
 			images={<Images images={imagesOf(content)} />}
 			sentAt={timestamp === undefined ? undefined : epochOf(timestamp)}
+			agentOutput={sender.kind === "subagent" && !fromMain(author)}
 		/>
 	);
-	if (sender.kind !== "subagent" || fromMain(author)) return message;
-	return (
-		<Collapsible.Root
-			className={styles.folded}
-			data-transcript-folded={sender.intent}
-			onOpenChange={(opened) => toggle(rowKey, opened)}
-			open={open}
-		>
-			<Collapsible.Trigger className={styles.foldLine} data-transcript-fold="">
-				<ChevronRightIcon className={styles.foldChevron} />
-				{/* Who sent it, as a sender line names an agent (a robot, then its name), in the line's own spans. */}
-				<span className={styles.foldSender} data-transcript-sender="subagent">
-					<SmartToyIcon aria-label={t("anAgent")} />
-					{sender.name}
-				</span>
-				<span className={styles.foldIntent}>{t("folded", sender.intent)}</span>
-				<span className={styles.foldPreview}>{firstLine(text)}</span>
-			</Collapsible.Trigger>
-			<Collapsible.Panel>{open ? message : null}</Collapsible.Panel>
-		</Collapsible.Root>
-	);
-}
-
-/** `text`'s first line: a folded message's preview (the line cuts it further). */
-function firstLine(text: string): string {
-	const end = text.indexOf("\n");
-	return end === -1 ? text : text.slice(0, end);
 }
 
 /**
  * Whether `author` wrote as the main conversation (as it was when the message was written, whichever is main now): its
- * messages to a subagent stay unfolded there.
+ * messages to a subagent are instructions, shown whole there.
  */
 function fromMain(author: InputAuthor | undefined): boolean {
 	return author?.kind === "conversation" && author.main === true;
@@ -111,8 +64,8 @@ export type MessageAction = {
 
 /**
  * A message bubble by `sender`: the reader's at the end side, anyone else's at the start side under its sender line;
- * its pictures, its text, its time (`sentAt`; none for a queued one, which is faded), an optional footer (a queued
- * one's note) and its `actions`: on a desktop quiet icons beside the bubble (Elanor's `Message.Actions`), on a phone a
+ * its pictures, its text (as Markdown, cut at about four lines, when it is another agent's output: `agentOutput`), its
+ * time (`sentAt`; none for a queued one, which is faded), an optional footer (a queued one's note) and its `actions`: on a desktop quiet icons beside the bubble (Elanor's `Message.Actions`), on a phone a
  * menu a tap on the bubble opens, below it (no room beside a bubble there).
  */
 export function UserMessage(props: {
@@ -125,6 +78,7 @@ export function UserMessage(props: {
 	readonly pending?: boolean;
 	readonly footer?: string | undefined;
 	readonly actions?: readonly MessageAction[] | undefined;
+	readonly agentOutput?: boolean;
 }) {
 	const labels = useMessageLabels();
 	const time = useMessageTime();
@@ -136,9 +90,20 @@ export function UserMessage(props: {
 		<>
 			{sender.kind === "reader" ? null : <SenderLine sender={sender} />}
 			{props.images}
-			<Message.Text showLessLabel={labels.showLess} showMoreLabel={labels.showMore}>
-				<SaidText mentions={props.mentions ?? NO_MENTIONS} text={props.text} />
-			</Message.Text>
+			{props.agentOutput === true ? (
+				<Message.Text
+					className={styles.agentText}
+					data-transcript-agent-output=""
+					showLessLabel={labels.showLess}
+					showMoreLabel={labels.showMore}
+				>
+					<AgentText text={props.text} />
+				</Message.Text>
+			) : (
+				<Message.Text showLessLabel={labels.showLess} showMoreLabel={labels.showMore}>
+					<SaidText mentions={props.mentions ?? NO_MENTIONS} text={props.text} />
+				</Message.Text>
+			)}
 			{sent === undefined ? null : (
 				<Message.Info>
 					{/* Room for the "Not sent yet" clock on the reader's own: the time doesn't shift when it goes. */}
@@ -230,6 +195,12 @@ function BubbleMenu(props: { readonly actions: readonly MessageAction[]; readonl
 }
 
 const NO_MENTIONS: readonly SentMention[] = [];
+
+/** Another agent's output as Markdown, an answer's look, lexed once per text. */
+function AgentText({ text }: { readonly text: string }) {
+	const blocks = useMemo(() => blocksOf(text), [text]);
+	return <Markdown blocks={blocks} />;
+}
 
 /**
  * What a message said, as its bubble shows it: its own words as written (line breaks and spaces kept) with its mentions
