@@ -7,7 +7,7 @@
 // default app (`DefaultApp`) held for the page's life, so home reads it without a fetch, and the page's view host bound
 // to what the page shows (`PageHostBinding`); and the cards of the agents' `open`, `rename` and `remove` tools.
 
-import { DefaultApp, defineFacet, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
+import { DefaultApp, defineFacet, type PersonId, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
 // `PageHostBinding` through `/v1/web`, not by path: the page's one view host, which every part's `useViewHost` reaches.
 import {
 	Components,
@@ -150,6 +150,14 @@ function DefaultAppHold() {
 }
 
 /** `Share`: the Settings faces' Share rows, without their heading (the sheet that shows them is titled Share). */
-function ShareSheetRows({ workspace, thing }: { readonly workspace: WorkspaceId; readonly thing?: ThingId }) {
-	return <ShareRows headed={false} thing={thing} workspace={workspace} />;
+function ShareSheetRows({
+	workspace,
+	thing,
+	here,
+}: {
+	readonly workspace: WorkspaceId;
+	readonly thing?: ThingId;
+	readonly here?: ReadonlySet<PersonId>;
+}) {
+	return <ShareRows headed={false} here={here} thing={thing} workspace={workspace} />;
 }

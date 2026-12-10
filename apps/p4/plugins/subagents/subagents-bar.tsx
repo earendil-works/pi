@@ -1,25 +1,24 @@
 // The subagents' bar (`SubagentsBar`, target §9 "Subagents"; ERNDL-1428): one quiet line in the composer's own column,
-// right above the main conversation's composer, while the session has subagents (nothing at all without): a small chip
-// per running subagent (a working mark and its name; a press opens it), as many as fit the line on a desktop, the rest
-// as "+N" that opens the list; on a phone the chips scroll sideways in their line. Then "3 subagents" (or "2 archived"
-// once none is left unarchived, the list opening with its Archived fold open), which opens the list
-// (`agent-list.tsx`): on a desktop a popover above the bar, anchored to that button's end, its height the room above it
-// (it never covers the composer); on a phone a sheet (`useSheet`: Back closes it first). A row opens its transcript
-// (the host's `useOpenConversation`). All of it is A's, read on the server: the bar never wakes the session's worker.
+// right above the main conversation's composer, while the session has subagents not archived (nothing at all
+// otherwise: an archived one is the agents' to restore when a person asks). A pill per subagent, the working ones first
+// and then by last activity, its status mark before its name while it works or failed (an idle one has none); a press
+// opens it. On a desktop as many as fit the line, the rest as "+N", which opens the list (`agent-list.tsx`: Main,
+// every subagent, the archived ones' fold) in a popover above the bar, as high as the room above it (it never covers
+// the composer); on a phone the pills scroll sideways in their line. All of it is A's, read on the server: the bar
+// never wakes the session's worker.
 
 import { Chip, Popover } from "@earendil-works/elanor-react";
 import type { ConversationKey, SessionId } from "@earendil-works/p4/v1";
 import {
+	markOf,
 	SessionMark,
-	SheetFrame,
 	useMessages,
 	useNarrowViewport,
 	useOpenConversation,
 	usePopup,
-	useSheet,
 } from "@earendil-works/p4/v1/web";
-import { type RefObject, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { AgentList, WORKING } from "./agent-list.tsx";
+import { type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { AgentList, runMark } from "./agent-list.tsx";
 import { type Agents, type Subagent, useAgents } from "./agents.ts";
 import { messages } from "./messages.ts";
 import styles from "./subagents.module.css";
@@ -27,160 +26,115 @@ import styles from "./subagents.module.css";
 /** The bar and its list for `session` (see the file's head). */
 export function SubagentsBarView({ session }: { readonly session: SessionId }) {
 	const agents = useAgents(session);
-	if (agents === undefined) return null;
-	// Every subagent is named on A, archived ones too.
-	const archived = agents.named.size - agents.subagents.length;
-	if (agents.subagents.length === 0 && archived === 0) return null;
-	return <Bar agents={agents} archived={archived} session={session} />;
+	if (agents === undefined || agents.subagents.length === 0) return null;
+	return <Bar agents={agents} session={session} />;
 }
 
-/** The bar of a session with subagents: `archived` of them archived. */
-function Bar({
-	session,
-	agents,
-	archived,
-}: {
-	readonly session: SessionId;
-	readonly agents: Agents;
-	readonly archived: number;
-}) {
+/** The bar of a session with subagents not archived. */
+function Bar({ session, agents }: { readonly session: SessionId; readonly agents: Agents }) {
 	const { t } = useMessages(messages);
 	const narrow = useNarrowViewport();
 	const open = useOpenConversation();
 	const popup = usePopup();
-	const sheet = useSheet();
-	// One array while A's lists don't change (`useAgents` keeps its value): the chips are measured again only then.
-	const running = useMemo(() => agents.subagents.filter(({ row }) => row.run.kind === "busy"), [agents.subagents]);
-	const chips = useRef<HTMLDivElement>(null);
-	const fit = useFitting(chips, running, narrow);
-	const onlyArchived = agents.subagents.length === 0;
+	// One array while A's lists don't change (`useAgents` keeps its value): the pills are measured again only then.
+	const ordered = agents.subagents;
+	const pills = useRef<HTMLDivElement>(null);
+	const fit = useFitting(pills, ordered, narrow);
 	// Each opening starts the list afresh: its filter, its fold.
 	const [opening, setOpening] = useState(0);
-	const showList = () => {
-		setOpening((count) => count + 1);
-		if (narrow) sheet.open(SHEET);
-		else popup.onOpenChange(true);
-	};
-	const close = () => {
-		if (sheet.isOpen(SHEET)) sheet.close();
-		popup.onOpenChange(false);
-	};
-	const list = (
-		<AgentList
-			agents={agents}
-			archivedOpen={onlyArchived}
-			key={opening}
-			onOpen={(conversation: ConversationKey) => {
-				close();
-				open?.(conversation);
-			}}
-			session={session}
-		/>
-	);
-	const count = (
-		<button
-			className={styles.count}
-			data-subagents-count={onlyArchived ? undefined : agents.subagents.length}
-			data-subagents-archived-count={onlyArchived ? archived : undefined}
-			onClick={narrow ? showList : undefined}
-			type="button"
-		>
-			{onlyArchived ? t("archivedCount", archived) : t("subagents", agents.subagents.length)}
-		</button>
-	);
-	const hidden = running.length - fit;
+	const hidden = ordered.length - fit;
 	return (
 		<div className={styles.bar} data-subagents-bar="">
-			<div className={styles.chips} data-subagents-chips="" ref={chips}>
-				{running.map(({ name, row }, at) => (
-					<Chip.Root
-						className={styles.chip}
-						data-cut={at < fit ? undefined : ""}
-						data-subagents-chip={name}
-						key={row.conversation}
-						render={
-							<button onClick={() => open?.(row.conversation)} tabIndex={at < fit ? 0 : -1} type="button" />
-						}
-						variant="soft"
+			<div className={styles.chips} data-subagents-chips="" ref={pills}>
+				{ordered.map(({ name, row }, at) => {
+					const mark = runMark(row.run);
+					return (
+						<Chip.Root
+							className={styles.chip}
+							data-cut={at < fit ? undefined : ""}
+							data-subagents-chip={name}
+							data-subagents-chip-state={row.run.kind}
+							key={row.conversation}
+							render={
+								<button onClick={() => open?.(row.conversation)} tabIndex={at < fit ? 0 : -1} type="button" />
+							}
+							variant="soft"
+						>
+							{/* An idle one has no mark: no empty slot before its name. */}
+							{markOf(mark) === "idle" ? null : (
+								<Chip.Icon>
+									<SessionMark row={mark} />
+								</Chip.Icon>
+							)}
+							<Chip.Label>{name}</Chip.Label>
+						</Chip.Root>
+					);
+				})}
+				{hidden > 0 ? (
+					<Popover.Root
+						onOpenChange={(next) => {
+							if (next) setOpening((value) => value + 1);
+							popup.onOpenChange(next);
+						}}
+						open={popup.open}
 					>
-						<Chip.Icon>
-							<SessionMark row={WORKING} />
-						</Chip.Icon>
-						<Chip.Label>{name}</Chip.Label>
-					</Chip.Root>
-				))}
+						<Popover.Trigger
+							render={
+								<button
+									aria-label={t("moreSubagents", hidden)}
+									className={styles.more}
+									data-subagents-hidden={hidden}
+									type="button"
+								/>
+							}
+						>
+							{`+${hidden}`}
+						</Popover.Trigger>
+						<Popover.Portal>
+							{/* Above the bar, never flipped over the composer: its height is the room above (the list scrolls). */}
+							<Popover.Positioner align="start" collisionAvoidance={{ side: "none" }} side="top" sideOffset={4}>
+								<Popover.Popup aria-label={t("listTitle")} className={styles.popup} data-subagents-list="">
+									<AgentList
+										agents={agents}
+										key={opening}
+										onOpen={(conversation: ConversationKey) => {
+											popup.onOpenChange(false);
+											open?.(conversation);
+										}}
+										session={session}
+									/>
+								</Popover.Popup>
+							</Popover.Positioner>
+						</Popover.Portal>
+					</Popover.Root>
+				) : null}
 			</div>
-			{hidden > 0 ? (
-				<button
-					aria-label={t("moreRunning", hidden)}
-					className={styles.more}
-					data-subagents-more-running={hidden}
-					onClick={showList}
-					type="button"
-				>
-					{`+${hidden}`}
-				</button>
-			) : null}
-			{narrow || sheet.isOpen(SHEET) ? (
-				<>
-					{count}
-					{sheet.isOpen(SHEET) ? (
-						<SheetFrame onClose={sheet.close} title={t("listTitle")}>
-							<div className={styles.sheet} data-subagents-list="">
-								{list}
-							</div>
-						</SheetFrame>
-					) : null}
-				</>
-			) : (
-				<Popover.Root
-					onOpenChange={(next) => {
-						if (next) setOpening((value) => value + 1);
-						popup.onOpenChange(next);
-					}}
-					open={popup.open}
-				>
-					<Popover.Trigger render={count} />
-					<Popover.Portal>
-						{/* Above the bar, never flipped over the composer: its height is the room above (the list scrolls). */}
-						<Popover.Positioner align="end" collisionAvoidance={{ side: "none" }} side="top" sideOffset={4}>
-							<Popover.Popup aria-label={t("listTitle")} className={styles.popup} data-subagents-list="">
-								{list}
-							</Popover.Popup>
-						</Popover.Positioner>
-					</Popover.Portal>
-				</Popover.Root>
-			)}
 		</div>
 	);
 }
 
-/** The list's sheet on a phone. */
-const SHEET = "subagents";
-
-/** The room kept for "+N" when the chips don't all fit, in pixels (its width at the bar's type, with its gap). */
+/** The room kept for "+N" when the pills don't all fit, in pixels (its width at the bar's type). */
 const MORE_ROOM = 40;
 
 /**
- * How many of the `running` chips in `chips` fit its line (a desktop's: the rest are cut, "+N" opens the list): all of
- * them when they do, else as many as leave room for "+N". On a phone (`narrow`) all: the line scrolls. Measured after
- * each layout that can change it (the chips, the line's width).
+ * How many of the `shown` pills in `pills` fit its line (a desktop's: the rest are cut, out of the flow, and "+N"
+ * follows the last shown, opening the list): all of them when they do, else as many as leave room for "+N". On a phone
+ * (`narrow`) all: the line scrolls. Measured after each layout that can change it (the pills, the line's width).
  */
-function useFitting(chips: RefObject<HTMLDivElement | null>, running: readonly Subagent[], narrow: boolean): number {
-	const [fit, setFit] = useState(running.length);
+function useFitting(pills: RefObject<HTMLDivElement | null>, shown: readonly Subagent[], narrow: boolean): number {
+	const [fit, setFit] = useState(shown.length);
 	useLayoutEffect(() => {
-		const line = chips.current;
+		const line = pills.current;
 		if (line === null || narrow) {
-			setFit(running.length);
+			setFit(shown.length);
 			return;
 		}
 		const measure = () => {
-			const elements = [...line.children] as HTMLElement[];
+			// The pills: every element but "+N" (cut ones are out of the flow, still measured).
+			const elements = [...line.children].filter((element) => !element.matches("[data-subagents-hidden]"));
 			const gap = Number.parseFloat(getComputedStyle(line).columnGap) || 0;
-			// The line's width without "+N": the bar's room for chips, whether "+N" shows now or not.
-			const more = line.nextElementSibling?.matches("[data-subagents-more-running]") === true;
-			const room = line.clientWidth + (more ? (line.nextElementSibling as HTMLElement).offsetWidth + gap : 0);
-			const widths = elements.map((element) => element.offsetWidth);
+			const room = line.clientWidth;
+			const widths = elements.map((element) => (element as HTMLElement).offsetWidth);
 			const whole = widths.reduce((sum, width) => sum + width, 0) + gap * Math.max(0, widths.length - 1);
 			if (whole <= room) {
 				setFit(widths.length);
@@ -190,7 +144,7 @@ function useFitting(chips: RefObject<HTMLDivElement | null>, running: readonly S
 			let count = 0;
 			for (const width of widths) {
 				const next = used + (count === 0 ? 0 : gap) + width;
-				if (next > room - MORE_ROOM) break;
+				if (next + gap + MORE_ROOM > room) break;
 				used = next;
 				count++;
 			}
@@ -198,8 +152,8 @@ function useFitting(chips: RefObject<HTMLDivElement | null>, running: readonly S
 		};
 		measure();
 		const observer = new ResizeObserver(measure);
-		observer.observe(line.parentElement!);
+		observer.observe(line);
 		return () => observer.disconnect();
-	}, [chips, running, narrow]);
-	return Math.min(fit, running.length);
+	}, [pills, shown, narrow]);
+	return Math.min(fit, shown.length);
 }

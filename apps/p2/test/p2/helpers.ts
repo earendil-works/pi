@@ -727,7 +727,7 @@ export async function webAssets(port: number, headers: Record<string, string> = 
 	const response = await http(port, "/", { headers });
 	assert.equal(response.status, 200, response.body);
 	const base = /data-web-version="([0-9a-f]+)"/.exec(response.body)?.[1];
-	const scripts = [...response.body.matchAll(/<script defer src="([^"]+)"/g)].map(([, src]) => src!);
+	const scripts = [...response.body.matchAll(/<script (?:defer|type="module") src="([^"]+)"/g)].map(([, src]) => src!);
 	const styles = [...response.body.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map(([, href]) => href!);
 	const plugins = scripts.find((src) => src.includes("/plugins."));
 	const script = scripts.find((src) => src.includes("/base."));

@@ -1,11 +1,11 @@
 // Files (target §4, "Calls naming another thing"): a person's view of one machine's files from a workspace, the whole
-// machine but Pi's own data folder. `Files { workspace, machine }` answers the machine's home folder, what a path
+// machine as its connection reaches it. `Files { workspace, machine }` answers the machine's home folder, what a path
 // names, a folder's entries a page at a time (folders first, then by name), the files below a folder best matching a
-// query (`search`: the `file` mention type's source), a folder's entries best matching a name's start (`complete`:
-// the `@` path completion's step), a text file's content, and the addresses of
-// a download and an upload: the download route streams a file's bytes, with ranges; the upload route lands a file
-// whole. For a person with Use on the machine there (the machine rule), live: no Files kind, no ticks of its own. Data
-// only: every facet imports it, and `/v1` promises it.
+// query (`search`: the `file` mention type's source), a folder's entries best matching a name's start (`complete`: the
+// `@` path completion's step), a text file's content, and the addresses of a download, a page and an upload: the
+// download route streams a file's bytes, with ranges; the page route shows an HTML file in a sandboxed frame; the
+// upload route lands a file whole. For a person with Use on the machine there (the machine rule), live: no Files kind,
+// no ticks of its own. Data only: every facet imports it, and `/v1` promises it.
 
 import {
 	arr,
@@ -82,8 +82,9 @@ export const FoundEntry = union([obj({ kind: lit("absent") }), obj({ kind: lit("
 export type FoundEntry = Static<typeof FoundEntry>;
 
 /**
- * What a search found below a folder: the best entries by rank (each path relative to the folder, a link as a file),
- * and whether a bound cut the listing (`partial`: a very large folder).
+ * What a search found below a folder: the best entries first, dotted paths last unless the query is dotted (each path
+ * relative to the folder, a link as a file; `score` higher for a better one), and whether the answer may miss some
+ * (`partial`: a very large folder, cut by a bound or still being walked).
  */
 export const FilesFound = obj({
 	files: arr(obj({ path: str(), kind: oneOf("file", "directory"), score: int({ min: 0 }) })),
@@ -94,8 +95,8 @@ export const FilesFound = obj({
 export type FilesFound = Static<typeof FilesFound>;
 
 /**
- * What a completion found in a folder: its best entries by name (folders first, then by rank; a link as a file), and
- * whether a bound cut the folder's read (`partial`).
+ * What a completion found in a folder: its best entries by name (dotted ones last unless the start typed is dotted,
+ * then folders first, then by rank; a link as a file), and whether a bound cut the folder's read (`partial`).
  */
 export const FilesCompleted = obj({
 	entries: arr(obj({ name: str(), kind: oneOf("file", "directory") })),
@@ -104,6 +105,16 @@ export const FilesCompleted = obj({
 
 /** What a completion found (see `FilesCompleted`). */
 export type FilesCompleted = Static<typeof FilesCompleted>;
+
+/**
+ * How long a download address lasts: `once`, its first request within 60 s (a save, a picture fetched whole); `hour`
+ * and `day`, every request within an hour or a day (an audio or video element's ranged reads, each seek a request of
+ * its own).
+ */
+export const DownloadLasts = oneOf("once", "hour", "day");
+
+/** How long a download address lasts (see `DownloadLasts`). */
+export type DownloadLasts = Static<typeof DownloadLasts>;
 
 /** The most bytes `read` answers as text: past it, a file is downloaded. */
 export const FILES_TEXT_MAX = 1024 * 1024;
@@ -114,11 +125,12 @@ export const FILES_PAGE = 200;
 /**
  * One machine's files as a person reaches them from `workspace`: for a person with Use on `machine` there, live (Use
  * withdrawn ends the hold), else denied with the machine rule's message. Every path is placed first: full, resolved
- * through links, never at or below Pi's data folder. `/v1` re-exports it.
+ * through links. `/v1` re-exports it.
  */
 export const Files = filesPlugin.remote("files", {
-	// 2: `search` (ERNDL-710); 3: `complete`. An older holder gets `contract_mismatch` (a page from before reloads).
-	version: 3,
+	// 2: `search` (ERNDL-710); 3: `complete`; 4: `page`. An older holder gets `contract_mismatch` (a page from before
+	// reloads).
+	version: 4,
 	params: { workspace: WorkspaceId, machine: FilesMachine },
 	hostAddress: () => Server(),
 	// An admitted person's admission carries no data.
@@ -132,8 +144,9 @@ export const Files = filesPlugin.remote("files", {
 		/** Folder `path`'s entries after `after` (else from the start), `FILES_PAGE` at most, folders first, by name. */
 		entries: method(obj({ path: FilePath, after: opt(FilesCursor) }), FilesPage),
 		/**
-		 * The files and folders below folder `folder` best matching `query` (the composer's ranking on their paths
-		 * relative to it), within the search's bounds: the `file` mention type's source.
+		 * The files and folders below folder `folder` best matching `query` on their paths relative to it (the
+		 * machine's daemon search where it has one, else the composer's ranking within the search's bounds): the
+		 * `file` mention type's source.
 		 */
 		search: method(obj({ folder: FilePath, query: str({ max: 200 }) }), FilesFound),
 		/**
@@ -145,9 +158,17 @@ export const Files = filesPlugin.remote("files", {
 		read: method(obj({ path: FilePath }), FileContent),
 		/**
 		 * Where a browser downloads file `path` from: its download address (`downloadPath`), signed in as the calling
-		 * sign-in for one use within 60 s, for that file only (a link carries no bearer token).
+		 * sign-in for that file only (a link carries no bearer token), lasting as `lasts` says (`once` when left out).
 		 */
-		download: method(obj({ path: FilePath }), obj({ url: str() })),
+		download: method(obj({ path: FilePath, lasts: opt(DownloadLasts) }), obj({ url: str() })),
+		/**
+		 * Where a frame of the page shows HTML file `path` as a static page: its page address (`pagePath`), signed in
+		 * as `download`'s is, for every request within an hour (a frame loads it again when the layout moves it). The
+		 * page route answers it inline under a CSP of its own: its styles and `data:` pictures shown, nothing else
+		 * loaded, sandboxed (no scripts, forms, popups; an origin of its own). Refused for a file that isn't HTML
+		 * (`isPage`).
+		 */
+		page: method(obj({ path: FilePath }), obj({ url: str() })),
 		/**
 		 * Where a browser sends a file to land as `name` in folder `folder` (`PUT`, the bytes as the body, at most
 		 * `FILES_UPLOAD_MAX`): its upload address (`uploadPath`), signed in as the calling sign-in for one use within
@@ -162,6 +183,9 @@ export const Files = filesPlugin.remote("files", {
 /** The download route's path: below it, the file's workspace and machine, then its full path's names. */
 export const DOWNLOAD_PATH = filesPlugin.route("download");
 
+/** The page route's path: below it, as below the download's, the page's workspace, machine and path. */
+export const PAGE_PATH = filesPlugin.route("page");
+
 /** The upload route's path (`PUT`): below it, as below the download's, the target's workspace, machine and path. */
 export const UPLOAD_PATH = filesPlugin.route("upload");
 
@@ -170,10 +194,15 @@ export const FILES_UPLOAD_MAX = 2 * 1024 * 1024 * 1024;
 
 /**
  * The download route's address of file `path` (full) of `machine` from `workspace`: the target is in the path, so a
- * single-use sign-in for the address is one for that file only.
+ * sign-in for the address (`Files.download`'s URL) is one for that file only.
  */
 export function downloadPath(workspace: WorkspaceId, machine: MachineId, path: string): string {
 	return transferPath(DOWNLOAD_PATH, workspace, machine, path);
+}
+
+/** The page route's address of HTML file `path` (full) of `machine` from `workspace`, as `downloadPath`'s. */
+export function pagePath(workspace: WorkspaceId, machine: MachineId, path: string): string {
+	return transferPath(PAGE_PATH, workspace, machine, path);
 }
 
 /** The upload route's address of new file `path` (full) of `machine` from `workspace`, as `downloadPath`'s. */

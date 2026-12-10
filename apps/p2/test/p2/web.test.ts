@@ -48,7 +48,7 @@ describe("web host", () => {
 			const page = await get(port, path, owner());
 			assert.equal(page.status, 200);
 			assert(page.body.includes(`data-web-version="${assets.base}"`), page.body);
-			assert(page.body.includes(`<script defer src="${assets.script}"></script>`), page.body);
+			assert(page.body.includes(`<script type="module" src="${assets.script}"></script>`), page.body);
 			assert(page.body.includes(`<script defer src="${assets.plugins}"></script>`), page.body);
 		}
 		for (const file of [assets.script, assets.plugins]) {

@@ -1,7 +1,7 @@
 // The Files pane's folder on a phone: one folder at a time as rows, in the pickers' look (`ChoiceRow`): "Upload here…"
 // first (the device's file picker), the uploads into this folder as cards, then its entries (a folder with its ›, a
-// link, a file), a tap opening each where it leads (the pane's step), More while a page follows; loading, an empty
-// folder and a failure (with Retry) as notes.
+// link, a file), a tap opening each where it leads (`onOpen`: a folder a step, a file in the File pane), More while a
+// page follows; loading, an empty folder and a failure (with Retry) as notes.
 
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
 import {
@@ -16,6 +16,7 @@ import {
 	useMessages,
 } from "@earendil-works/p4/v1/web";
 import { useEffect } from "react";
+import type { FileEntry } from "./contract.ts";
 import styles from "./files.module.css";
 import type { Folders } from "./folders.ts";
 import { messages } from "./messages.ts";
@@ -33,7 +34,7 @@ export function FilesRows({
 	readonly folder: string;
 	readonly folders: Folders;
 	readonly uploads: Uploads;
-	readonly onOpen: (path: string) => void;
+	readonly onOpen: (entry: FileEntry) => void;
 	readonly onUpload: (folder: string) => void;
 }) {
 	const { t } = useMessages(messages);
@@ -91,7 +92,7 @@ export function FilesRows({
 							}
 							key={entry.path}
 							name={entry.name}
-							onChoose={() => onOpen(entry.path)}
+							onChoose={() => onOpen(entry)}
 						/>
 					))}
 					{listing.next === undefined ? null : (

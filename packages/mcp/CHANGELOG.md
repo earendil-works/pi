@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [1.9.1] - 2026-12-10
+
+### Fixed
+
+- `StdioTransport.close()` finishes at its deadline when a process no kill reaches keeps the server's stdout or stderr open, instead of never resolving. Seen with a launcher that exits on stdin close and leaves its server running: on Windows always, on POSIX when the server left the process group ([#12749](https://github.com/earendil-works/pi/issues/12749))
+- On Windows, `StdioTransport` kills the process trees of servers still running when the host exits without closing them, as it already did with process groups on POSIX. Before, exiting ended only the direct child, so a server started through a wrapper (`cmd /c x.bat`, a `.cmd` shim) and what it started kept running ([#12749](https://github.com/earendil-works/pi/issues/12749))
+
 ## [1.9.0] - 2026-12-09
 
 ### Added

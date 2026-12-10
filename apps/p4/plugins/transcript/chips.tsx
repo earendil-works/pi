@@ -1,8 +1,8 @@
 // The chips in the composer's text: a mention (of any mention type: a person, an agent, a thing), sent as a mention
 // part whose words are `@<label>`; a pasted text of more than ten lines, sent as that text; and a long answer quoted
-// whole, sent as its Markdown quote in place. Backspace turns a person's or an agent's mention back into its text (the
-// suggestions open on it) and selects any other chip first (a paste, a quote, or a mention whose pick took a search),
-// as each is costly to lose. The callbacks are module-level: the prompt renders every chip again when one changes
+// whole, sent as its Markdown quote in place. Backspace turns a mention back into its text (the suggestions open on it,
+// and a space typed after the text makes it the chip again) and selects any other chip first (a paste, a quote), as
+// each is costly to lose. The callbacks are module-level: the prompt renders every chip again when one changes
 // identity. Ported from p3's transcript plugin (its composer on Elanor's Composer).
 
 import { Chip, Composer, type ComposerValue } from "@earendil-works/elanor-react";
@@ -118,16 +118,11 @@ export function saidValue(text: string, mentions: readonly SentMention[]): Messa
 	return value;
 }
 
-/** Whether `chip` is a person's or an agent's mention: quick to type again. */
-const typedAgain = (chip: MessageChip): boolean => chip.kind === "mention" && chip.type === PartyMention.name;
-
-/**
- * Backspace on a chip: a person's or an agent's mention turns back into its text; any other chip is selected first.
- */
-export const chipDeletion = (chip: MessageChip) => (typedAgain(chip) ? "revert" : "select");
+/** Backspace on a chip: a mention turns back into its text; a paste or a quote is selected first. */
+export const chipDeletion = (chip: MessageChip) => (chip.kind === "mention" ? "revert" : "select");
 
 /** The arrow keys move past a person's or an agent's mention in one press instead of selecting it. */
-export const chipSelectable = (chip: MessageChip) => !typedAgain(chip);
+export const chipSelectable = (chip: MessageChip) => !(chip.kind === "mention" && chip.type === PartyMention.name);
 
 const SPOKEN_CHARACTERS = 60;
 

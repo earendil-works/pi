@@ -9,8 +9,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the language follower reads the person's saved preference",
 		file: "src/locale-choice.ts",
-		find: "return current.value as string | null;",
-		replace: "return Language.default;",
+		find: "([current]) => readPreferenceValue(Language, current)",
+		replace: "() => Language.default",
 		tests: ["test/locale-choice.test.ts"],
 		fails: "the follower reads the saved preference",
 	},

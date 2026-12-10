@@ -4,7 +4,8 @@ The Windows app of p4: a native window that shows a Pi's page, with the system's
 page and the page told where they are (its safe areas). The plan and the decisions are in ERNDL-1085 ("Windows app:
 skeleton"); it parallels the macOS app (`apps/p4-mac`, ERNDL-1084). C# with WinUI 3 (Windows App SDK 2.7) and
 WebView2, unpackaged and self-contained, Windows 11 on x64 and ARM64, Release builds with Native AOT. Builds for people
-are packed as MSIX from the published app (below, "The package"; ERNDL-1387).
+are packed as MSIX from the published app (below, "The package"; ERNDL-1387), and update themselves through Windows
+(below, "Updates"; ERNDL-1388).
 
 **For now the Pi is a stand-in.** The app shows the host bridge's shared stand-in pages (`stand-in.html` with
 `stand-in.js`, and the page with no sign-in, `stand-in-signed-out.html` with `stand-in-signed-out.js`, from
@@ -62,6 +63,7 @@ tools/vm publish           # Release with Native AOT (needs the MSVC Build Tools
 tools/vm measure win-arm64 # publish, size; time to shown and settled memory, stand-in's page and a blank one
 tools/vm package           # publish x64 and ARM64, a test-signed bundle of both, installed (identity features)
 tools/vm package-test      # package, then the package's tests (they install and remove it)
+tools/vm update-test       # N-1 and N packages with a feed on localhost, then the update tests (they install N-1)
 tools/vm shot              # the VM's screen
 tools/vm eval 'innerWidth' # JavaScript in the page, over WebView2's DevTools
 tools/vm page-shot         # the page's pixels, over WebView2's DevTools
@@ -177,6 +179,20 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the macOS app follo
   `%LocalAppData%\Earendil.PiDev.package-test` while the data test runs; a run killed meanwhile leaves it there, and
   the next run puts it back; a data folder found in its place is kept as `Earendil.PiDev.package-test-<time>` (named
   in the test's output), never deleted.
+- **The updates** (`UpdateTests.cs`, category Update, `tools/vm update-test` on the packages `PI_UPDATE` names, made
+  for the VM's architecture with the feed `https://localhost:8765/Pi.appinstaller`; `FeedServer.cs` serves them over
+  HTTPS with a certificate the VM trusts, ranges as dl.earendil.com answers them, and counts what it sent), on a PC
+  where Pi has no data (the data folder moved aside and put back): N-1, installed as the person installs it and
+  launched from its AUMID, finds N and downloads it, under 3 MB (N's only changed file is `Pi.exe`), its page shown
+  and answering while the download is held open; Restart to Update, clicked with real input, ends on N, started by
+  Windows with `--updated`, its data kept (a line of `crash.log`, a file in its WebView2 profile); a failed Restart to
+  Update (the feed gone) says so and leaves N-1 running with Restart to Update offered again; quitting and launching
+  once no process of the package runs ends on N, and a launch right after quitting usually runs N-1, which offers
+  Restart to Update again; no network, a 404 and a bundle of another signer leave N-1, alone and without Restart to
+  Update; removing the package keeps the data. Mutation-checked: no deferred registration (no Restart to Update), no
+  `RegisterApplicationRestart` (the app is not started again), no check of the bundle's identity (another signer's
+  bundle staged); versions compared as text fail `Pi.Core.Tests`. Not caught end to end: forgetting the last check
+  once an update is staged (a fresh install has none to forget; the unit tests have it).
 - **By hand, at sign-off,** with a GPU: Snap Layouts on hover; F11 in and out; light and dark, the caption glyphs
   included; no flash and no jump while loading; 100, 150 and 200 % scaling and moving between screens; the text size
   changed while the app runs; copy and paste, F5, DevTools (F12) in a Release build; x64 on a PC.
@@ -223,6 +239,48 @@ by Earendil Inc. Development builds stay unpackaged, with the same data folder.
   made at the first run and trusted by that VM only (Trusted People). Its CN is the real one's, because App Installer
   names the publisher by the signer's CN; its O keeps its packages a different identity from the real ones.
 - Sizes (ARM64 VM, 2026-12-08): 25.8 MB ARM64, 25.9 MB x64, 51.7 MB the bundle of both.
+
+## Updates
+
+A packaged build updates itself through Windows (ERNDL-1219, ERNDL-1388): it reads its channel's feed, has Windows
+download the changed blocks in the background, and installs when the person quits or clicks **Restart to Update**. A
+development build (unpackaged) and a package made without a feed never update.
+
+- **The feed** is the address in the `Pi.appinstaller` at the package's root (`AppInstaller/@Uri`; each channel's
+  build carries its own). The app reads the file at that address itself, within 30 s (`Pi.Core/UpdateFeed.cs`, as
+  untrusted input: UTF-8, no DTD, at most 64 KB, App Installer's schema, its `MainBundle` this package's `Name` and
+  `Publisher`, its own `Uri` the channel's, every address HTTPS, its version newer as four numbers, one `MainBundle`
+  and nothing else): Windows' `CheckUpdateAvailabilityAsync` answers only for a package installed from an
+  `.appinstaller`, and people install the bundle.
+- **The bundle's own identity** (`Pi.Core/BundleManifest.cs`; owner, 2026-12-07): before the download, the app reads
+  the bundle's `AppxMetadata/AppxBundleManifest.xml` with three or four byte ranges (the file's last 64 KB, its
+  central directory when they did not hold it, the manifest's entry) and downloads only a bundle that names this
+  package's `Name` and `Publisher` at the feed's version: Windows installs any trusted bundle it is given, one of
+  another signer as a second app beside Pi (measured). Not caught: a host that answers the app's ranges with one
+  bundle and Windows' download with another; and a feed changed after the check, which App Installer reads again at
+  Restart to Update (Windows then still requires the bundle to match that feed's `MainBundle`: measured, 0x8008020C).
+  The app names itself to the host (`User-Agent: Pi/<version>`).
+- **When** (`Pi.Core/UpdateState.cs`): at launch when the last check is 4 h old or more, then every 4 h, one piece of
+  work at a time (a Restart to Update asked during a check or a download waits for its end). The last check's time is
+  `last-update-check` in the data folder, kept when a check ends with nothing to download; while an update is staged
+  there is none, so every launch checks at once.
+- **Download:** `PackageManager.AddPackageByUriAsync(bundle)` with `DeferRegistrationWhenPackagesAreInUse`: Windows
+  fetches the changed 64 KB blocks, checks the signature and stages the package, and registers it at the next launch
+  once no process of the package runs (the app's WebView2 processes carry its identity and end 0.2 to 0.3 s after it,
+  measured; a launch before that runs the old version again, which checks at once and offers Restart to Update
+  again).
+- **Restart to Update**, a button left of the caption buttons while an update is staged (`PiWindow`'s `UpdateBar`;
+  its width is part of the trailing caption buttons' the page is told of, so the page and the covered caption keep
+  clear of it): `RegisterApplicationRestart("--updated")`, then `AddPackageByAppInstallerFileAsync(feed,
+  ForceTargetAppShutdown)`: Windows ends the app, registers the new version and starts it with `--updated` (measured:
+  about 10 s in the VM; the reference's 60 s minimum running time does not apply to an update). App Installer reads
+  the feed again from its own `Uri`, so the file must be served there.
+- **Failures** keep the running version and try again at the next check; a failed Restart to Update keeps Restart to
+  Update offered. A failed Restart to Update says so in a dialog; a failed check or download is not shown in the
+  window (Settings will, ERNDL-1233).
+- References (learn.microsoft.com): `PackageManager.AddPackageByUriAsync(Uri, AddPackageOptions)`,
+  `AddPackageOptions.DeferRegistrationWhenPackagesAreInUse`, `PackageManager.AddPackageByAppInstallerFileAsync`,
+  `AddPackageByAppInstallerOptions`, `RegisterApplicationRestart`, `GetCurrentPackageFullName`.
 
 ## Known limits
 
@@ -312,7 +370,8 @@ by Earendil Inc. Development builds stay unpackaged, with the same data folder.
   later turn (`ScriptEnd.cs`), work nobody awaits (`Unawaited.cs`), the crash log's line (the error's type, HRESULT and
   place, never its message; `CrashLine.cs`), where a link goes (`PageNavigation.cs`), the channel to the Pi
   (`PiChannel.cs`), its origin (`PiOrigin.cs`), its WebView2 profile's name (`PiProfile.cs`), the page's background
-  colour (`PageBackground.cs`).
+  colour (`PageBackground.cs`), and the updater's state machine (`UpdateState.cs`), its feed (`UpdateFeed.cs`), a
+  bundle's own identity (`BundleManifest.cs`) and four-part versions (`PackageVersion.cs`).
 - `Pi/`: the app. `PiWindow.xaml.cs` is the window: its title bar, the measuring, the caption regions, the cover and the
   keyboard while it is up, the theme it follows from the page, full screen; `CursorWatch.cs` where the cursor is.
   `PageHost.cs` is one web view: it tells the model of the page WebView2's events and does what the model asks, and runs
@@ -323,14 +382,16 @@ by Earendil Inc. Development builds stay unpackaged, with the same data folder.
   logged (`App.End`, also for work nobody awaits: `Unawaited` in Pi.Core, and work queued on the dispatcher:
   `Queued.cs`), `PiDataDirectory.cs` a Pi's data directory by its real path (the key of a Pi on this PC's profile, the
   stand-in's for now), `StandInChannel.cs` the stand-in Pi (its pages: the shared stand-ins, the page and the page with
-  no sign-in, linked into `StandIn/` by `Pi.csproj`), `Assets/Pi.ico` the icon. A crash leaves one line in `crash.log`
+  no sign-in, linked into `StandIn/` by `Pi.csproj`), `AppPackage.cs` the package the app runs from (none
+  unpackaged) and the data folder's name it gives, `Updater.cs` the updater's effects with Windows' package manager,
+  `Assets/Pi.ico` the icon. A crash leaves one line in `crash.log`
   in the app's data folder. A message of the page's that does not fit the bridge is reported to the debug output
   (`Trace`: a debugger or DebugView reads it), a fixed line naming its kind, never the page's text.
 - The icon is p4-mac's logo:
   `magick -background none -density 300 ../p4-mac/App/AppIcon.icon/Assets/pi-logo-on-light.svg -resize 232x232
   -gravity center -extent 256x256 -define icon:auto-resize=256,64,48,40,32,24,20,16 Pi/Assets/Pi.ico`.
-- `Pi.UITests/`: the UI tests, their driver (`PiApp.cs`), their DevTools client (`DevTools.cs`) and the stand-in page
-  as they read it (`StandIn.cs`).
+- `Pi.UITests/`: the UI tests, their driver (`PiApp.cs`), their DevTools client (`DevTools.cs`), the stand-in page
+  as they read it (`StandIn.cs`) and the update tests' channel host (`FeedServer.cs`).
 - `tools/`: the dev loop (`vm`), what `setup` installs in Windows (`guest/`), the UI tests' run in the desktop session
   (`ui-test.ps1`) and the install of a test package (`install-package.ps1`), each holding the VM's lock while it runs
   (`lock.ps1`), Windows input by hand (`input.ps1`; the UI tests do the same in C#), the DevTools client (`cdp.mjs`)
@@ -338,16 +399,18 @@ by Earendil Inc. Development builds stay unpackaged, with the same data folder.
   the macOS app's; and `blank.html`, the blank page `measure` puts in place of the stand-in's page in the published
   folder).
 - `Package/`: the MSIX package (above, "The package").
-- The app's data, WebView2's user data folder among it, is under `%LocalAppData%\Earendil.PiDev\`, the development
-  name of every build today (local builds, CI nightly and stable); the later production app takes `Earendil.Pi`
-  (ERNDL-1085, ERNDL-1219). In it each Pi has a WebView2 profile of its own (owner, 2026-11-28),
-  named from SHA-256 of `p4:<key>`, the key a remote Pi's id (ERNDL-1088), a Pi on this PC's data directory's real path
-  in upper case until its id is readable (the stand-in's folder for now), so no Pi receives another's cookies or reads
-  another's kept sign-in (two Pis on one `127.0.0.1` port at different times share an origin); as the macOS app's
-  website data store per Pi. A directory moved, or first seen through a link or a short name before it existed, gets a
-  new profile (the page's local storage starts empty, the old profile stays on disk); so does every Pi once, when the
-  key becomes its id, and the stand-in once, after a build from before the key was upper case or had the prefix `p4`.
-  Two Pis in a case-sensitive directory (as WSL marks them) whose names differ only in case share a profile. A build
-  from before this kept the stand-in's browser data in WebView2's default profile, which stays on disk unused.
+- The app's data, WebView2's user data folder among it, is under `%LocalAppData%\<name>\`, the name the package's
+  (`AppPackage.cs`), `Earendil.PiDev` for every build today (local builds unpackaged, CI nightly and stable); the later
+  production app's package is `Earendil.Pi` (ERNDL-1085, ERNDL-1219). In it each Pi has a WebView2 profile of its own
+  (owner, 2026-11-28), named from SHA-256 of `p4:<key>`, the key a remote Pi's id (ERNDL-1088), a Pi on this PC's data
+  directory's real path in upper case until its id is readable (the stand-in's folder for now, which is in the
+  installed package's versioned folder: each packaged version opens a new profile for it), so no Pi receives another's
+  cookies or reads another's kept sign-in (two Pis on one `127.0.0.1` port at different times share an origin); as the
+  macOS app's website data store per Pi. A directory moved, or first seen through a link or a short name before it
+  existed, gets a new profile (the page's local storage starts empty, the old profile stays on disk); so does every Pi
+  once, when the key becomes its id, and the stand-in once, after a build from before the key was upper case or had
+  the prefix `p4`. Two Pis in a case-sensitive directory (as WSL marks them) whose names differ only in case share a
+  profile. A build from before this kept the stand-in's browser data in WebView2's default profile, which stays on disk
+  unused.
 - Building needs two project settings found in the spike: `EnableMsixTooling` (without it a published app lacks its
   resources and crashes at start) and `WindowsSdkPackageVersion` 10.0.26100.87 (the default gives trimming warnings).

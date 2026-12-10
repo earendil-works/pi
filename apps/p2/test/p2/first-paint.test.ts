@@ -17,10 +17,12 @@ const SHELL = "https://radius.earendil.com";
 
 /** The app page's HTML for a viewer framed by `shellOrigin` (or none). */
 async function appPage(shellOrigin: string | undefined): Promise<string> {
-	const surface = {
-		pageAssets: async () => ({ bootstrap: "", styles: [], plugins: "/p.js", script: "/s.js" }),
+	// What the page's handler reads of the surface, typed as the surface's.
+	const used: Pick<WebSurface<P2Principal>, "pageAssets" | "base"> = {
+		pageAssets: async () => ({ bootstrap: "", styles: [], preload: [], plugins: "/p.js", script: "/s.js" }),
 		base: async () => "base",
-	} as unknown as WebSurface<P2Principal>;
+	};
+	const surface = used as WebSurface<P2Principal>;
 	const web = createWeb({ nonce: NONCE, surface, root: async () => {}, telemetry: false });
 	return new Promise((resolve) => {
 		const response = { writeHead: () => {}, end: (body: string) => resolve(body) } as unknown as ServerResponse;

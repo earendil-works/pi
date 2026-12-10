@@ -1,9 +1,10 @@
 // Where a path is on a machine, as Files acts on it: the machine reached anew for each use (`reached`: a host is valid
-// only until the keeper drops its connection, so none is kept), the path full, resolved through links, never at or
-// below a folder the machine hides (Pi's own data folder) in any of its spellings. A path is checked when it is placed;
-// what reads it right after opens it without following its last component (`noFollow`). A change of an earlier
-// component between the check and the read is a known residual race: whoever can change the machine's files meanwhile
-// has a shell on it already.
+// only until the keeper drops its connection, so none is kept), the path full and resolved through links. Any path the
+// machine lets its connection reach is Files' to use (Pi's own data folder too): the person's Use on the machine is
+// the only rule. A path is resolved when it is placed; what reads it right after opens it without following its last
+// component (`noFollow`), so it reads what was resolved, not what a link put there meanwhile names. A change of an
+// earlier component between the two is a known residual race: whoever can change the machine's files meanwhile has a
+// shell on it already.
 
 import { type Context, invalid, type MachineId, type Reference, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
@@ -38,16 +39,14 @@ export async function reached(
 	return at;
 }
 
-/** Where full path `path` is on `at`, resolved through links; refused when hidden. */
+/** Where full path `path` is on `at`, resolved through links. */
 export async function placed(at: MachineHost, path: string, context: Context): Promise<string> {
-	const real = must(await at.env.canonicalPath(path, context));
-	if (hiddenIn(at, real)) throw hidden(real);
-	return real;
+	return must(await at.env.canonicalPath(path, context));
 }
 
 /**
  * Where a new entry `name` goes in folder `folder` on `at`: the folder placed as `placed` places it, the entry's full
- * path in it (refused when hidden: a name of a hidden folder itself).
+ * path in it.
  */
 export async function placedIn(
 	at: MachineHost,
@@ -56,32 +55,7 @@ export async function placedIn(
 	context: Context,
 ): Promise<{ readonly folder: string; readonly path: string }> {
 	const real = await placed(at, folder, context);
-	const path = joined(real, name);
-	if (hiddenIn(at, path)) throw hidden(path);
-	return { folder: real, path };
-}
-
-/**
- * Whether `path` (resolved) is at or below one of `at`'s hidden folders, in any spelling a resolved path takes: a
- * resolved path keeps macOS's Data-volume spelling of a firmlinked folder, so both sides are compared without it.
- */
-export function hiddenIn(at: MachineHost, path: string): boolean {
-	const asked = oneSpelling(path);
-	return at.hidden.some((hidden) => {
-		const folder = oneSpelling(hidden);
-		return asked === folder || asked.startsWith(`${folder}/`);
-	});
-}
-
-/** macOS's Data volume: a firmlinked folder (`/Users`, `/private`) is also below it (`/System/Volumes/Data/Users`). */
-const DATA_VOLUME = "/System/Volumes/Data";
-
-/**
- * `path` without macOS's Data-volume prefix. On any machine: elsewhere a folder of that name is only compared as if it
- * were its firmlinked twin, which hides more, never less.
- */
-function oneSpelling(path: string): string {
-	return path.startsWith(`${DATA_VOLUME}/`) ? path.slice(DATA_VOLUME.length) : path;
+	return { folder: real, path: joined(real, name) };
 }
 
 /** `name` in `folder`. */
@@ -101,11 +75,6 @@ function unreachable(machine: MachineId, error: unknown) {
 	return invalid("args", `files: machine ${machine} can't be reached${why}`, {
 		message: messages.message("unreachable"),
 	});
-}
-
-/** The refusal of a hidden path. */
-function hidden(path: string) {
-	return invalid("args", `files: ${path} is hidden`, { message: messages.message("hidden") });
 }
 
 /** A machine's file failure as the caller reads it. */

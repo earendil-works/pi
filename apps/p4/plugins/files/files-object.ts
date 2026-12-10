@@ -1,7 +1,10 @@
 // `Files { workspace, machine }` on the server: admitted by the machine rule for a person, live (one derive over what
 // the workspace gives the caller, `givesTo`), and each call reaching the machine anew, then placing its path
-// (`places.ts`); a search lists the folder within bounds (`search.ts`), a completion reads one folder (`complete.ts`). A folder's page reads the folder whole through `openDirReader`, sorts it (folders first, then by
-// name) and answers the page after the cursor: every page reads the folder again, no cache.
+// (`places.ts`); a search asks the machine's daemon search, kept per object (`file-index.ts`; the object lingers a minute
+// so typing pauses and a closed list keep it), else lists the folder within bounds (`search.ts`); a completion reads one
+// folder (`complete.ts`); a download's or a page's address is signed in for its file only. A folder's page reads the
+// folder whole through `openDirReader`, sorts it (folders first, then by name) and answers the page after the cursor:
+// every page reads the folder again, no cache.
 
 import {
 	type Admission,
@@ -34,6 +37,7 @@ import {
 } from "@earendil-works/p4/v1/server";
 import { completeIn } from "./complete.ts";
 import {
+	type DownloadLasts,
 	downloadPath,
 	FILES_PAGE,
 	FILES_TEXT_MAX,
@@ -43,11 +47,17 @@ import {
 	type FilesCursor,
 	type FilesPage,
 	type FoundEntry,
+	pagePath,
 	uploadPath,
 } from "./contract.ts";
+import { FileIndex } from "./file-index.ts";
+import { isPage } from "./file-type.ts";
 import { messages } from "./messages.ts";
-import { hiddenIn, must, placed, placedIn, reached } from "./places.ts";
+import { must, placed, placedIn, reached } from "./places.ts";
 import { searchFiles } from "./search.ts";
+
+/** How long a `Files` object outlives its last holder: its search kept over typing pauses and a closed `@` list. */
+const LINGER_MS = 60_000;
 
 /** Serves `Files` on `host`: for a person with Use on the machine in the workspace. */
 export function serveFiles(host: FacetHost<P4Principal>): void {
@@ -58,6 +68,10 @@ export function serveFiles(host: FacetHost<P4Principal>): void {
 			const keep = self.registry(MachineConnections);
 			const signIns = self.get(SignIns, {});
 			const reach = (ctx: Context) => reached(things, keep.value, workspace, machine, ctx);
+			const index = self.open(
+				async () => new FileIndex(),
+				(opened) => opened.close(),
+			);
 			return {
 				home: async (_args, ctx) => {
 					const at = await reach(ctx);
@@ -75,7 +89,8 @@ export function serveFiles(host: FacetHost<P4Principal>): void {
 				},
 				search: async ({ folder, query }, ctx) => {
 					const at = await reach(ctx);
-					return searchFiles(at, await placed(at, folder, ctx), query, ctx);
+					const where = await placed(at, folder, ctx);
+					return (await index.value.search(at, where, query, ctx)) ?? searchFiles(at, where, query, ctx);
 				},
 				complete: async ({ folder, prefix }, ctx) => {
 					const at = await reach(ctx);
@@ -85,13 +100,22 @@ export function serveFiles(host: FacetHost<P4Principal>): void {
 					const at = await reach(ctx);
 					return content(at, await placed(at, path, ctx), ctx);
 				},
-				download: async ({ path }, ctx) => {
+				download: async ({ path, lasts }, ctx) => {
 					const at = await reach(ctx);
 					const file = must(await at.env.fileInfo(await placed(at, path, ctx), ctx));
 					if (file.kind !== "file") throw notFile(file.path);
 					// The calling sign-in, not the object's principal: one object serves every sign-in of the person.
 					return {
-						url: await signedUrl(signIns, ctx.principal, downloadPath(workspace, machine, file.path), ctx),
+						url: await signedUrl(signIns, ctx.principal, downloadPath(workspace, machine, file.path), ctx, lasts),
+					};
+				},
+				page: async ({ path }, ctx) => {
+					const at = await reach(ctx);
+					const file = must(await at.env.fileInfo(await placed(at, path, ctx), ctx));
+					if (file.kind !== "file") throw notFile(file.path);
+					if (!isPage(file.name)) throw notPage(file.path);
+					return {
+						url: await signedUrl(signIns, ctx.principal, pagePath(workspace, machine, file.path), ctx, "hour"),
 					};
 				},
 				entry: async ({ folder, name }, ctx) => {
@@ -109,7 +133,7 @@ export function serveFiles(host: FacetHost<P4Principal>): void {
 				},
 			};
 		},
-		{ admit: admitUser },
+		{ admit: admitUser, linger: LINGER_MS },
 	);
 }
 
@@ -135,7 +159,7 @@ const ABSENT: FoundEntry = { kind: "absent" };
 /** How many entries one read of a folder asks the machine for. */
 const READ_BATCH = 1000;
 
-/** The page of `folder`'s entries after `after`: the folder read whole, hidden entries left out, sorted. */
+/** The page of `folder`'s entries after `after`: the folder read whole, sorted. */
 async function page(
 	at: MachineHost,
 	folder: string,
@@ -147,7 +171,7 @@ async function page(
 	try {
 		for (;;) {
 			const { entries, done } = must(await reader.next(READ_BATCH, context));
-			for (const entry of entries) if (!hiddenIn(at, entry.path)) listed.push(entry);
+			listed.push(...entries);
 			if (done) break;
 		}
 	} finally {
@@ -199,24 +223,31 @@ async function content(at: MachineHost, path: string, context: Context): Promise
 }
 
 /**
- * Address `path` signed in once as `principal`'s sign-in (refused for a caller signed in otherwise: a link carries no
- * bearer token).
+ * Address `path` signed in as `principal`'s sign-in, lasting as `lasts` says (`once` when left out), refused for a
+ * caller signed in otherwise: a link carries no bearer token.
  */
 async function signedUrl(
 	signIns: Reference<typeof SignIns>,
 	principal: P4Principal | undefined,
 	path: string,
 	ctx: Ctx<P4Principal>,
+	lasts?: DownloadLasts,
 ): Promise<string> {
 	if (principal?.kind !== "person" || principal.signIn === undefined) {
 		throw forbidden("files: a transfer needs a sign-in", { message: messages.message("noSignIn") });
 	}
-	return (await signIns.urlToken({ signIn: principal.signIn, path }, ctx)).url;
+	return (await signIns.urlToken({ signIn: principal.signIn, path, ...(lasts === undefined ? {} : { lasts }) }, ctx))
+		.url;
 }
 
 /** The refusal of a path that is no file. */
 function notFile(path: string) {
 	return invalid("args", `files: ${path} is no file`, { message: messages.message("notFile") });
+}
+
+/** The refusal of a page that isn't HTML. */
+function notPage(path: string) {
+	return invalid("args", `files: ${path} is no page`, { message: messages.message("notPage") });
 }
 
 /** The admission of a person the machine rule lets in: one value, so an unchanged one re-admits nobody. */

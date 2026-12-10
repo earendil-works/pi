@@ -1,14 +1,14 @@
 // The `subagent` tool's card (target §18 "Tool cards"; ERNDL-1428): its words by action (`card-words.ts`), the same for a
 // script's nested calls, "Starting subagent reviewer" while a spawn runs, and its
-// summary ("3 subagent calls"); a call that names a subagent shows its name, which opens its transcript in place of the
-// main conversation's (the host's `useOpenConversation`; plain text where no host opens conversations, or for a name
-// the session's registry doesn't hold).
+// summary ("3 subagent calls"); a call that names a subagent (or main) shows its name, which opens the conversation the
+// call resolved (its result's details keep it, whoever has the name later) in place of the main conversation's (the
+// host's `useOpenConversation`); plain text while the call runs, for a result that keeps none, or where no host opens
+// conversations.
 
+import type { ConversationKey } from "@earendil-works/p4/v1";
 import { type ToolCall, type ToolCard, useMessages, useOpenConversation } from "@earendil-works/p4/v1/web";
-import { useAgents } from "./agents.ts";
 import { wordsOf } from "./card-words.ts";
 import { messages } from "./messages.ts";
-import { MAIN_NAME } from "./names.ts";
 import styles from "./subagents.module.css";
 
 /** The subagent tool's card (see the file's head). */
@@ -30,11 +30,9 @@ export const subagentCard: ToolCard = {
 function SubagentName({ call }: { readonly call: ToolCall }) {
 	const { t } = useMessages(messages);
 	const open = useOpenConversation();
-	const agents = useAgents(call.session);
 	const { name } = wordsOf(call);
 	if (name === undefined) return null;
-	const conversation =
-		name === MAIN_NAME ? agents?.main : [...(agents?.named ?? [])].find(([, row]) => row.name === name)?.[0];
+	const conversation = resolved(call);
 	if (open === undefined || conversation === undefined) return <span className={styles.cardName}>{name}</span>;
 	return (
 		<button
@@ -47,4 +45,11 @@ function SubagentName({ call }: { readonly call: ToolCall }) {
 			{name}
 		</button>
 	);
+}
+
+/** The conversation the call resolved, from its result's details (none while it runs). */
+function resolved(call: ToolCall): ConversationKey | undefined {
+	// Stored with the result: read as unknown.
+	const conversation = (call.details as { readonly conversation?: unknown } | null | undefined)?.conversation;
+	return typeof conversation === "string" ? (conversation as ConversationKey) : undefined;
 }

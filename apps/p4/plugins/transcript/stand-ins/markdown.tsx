@@ -6,8 +6,11 @@
 // `CodeSnippet`, `Table`, `Separator`. Not here (the spec's later parts): maths, diagrams, task lists' checkboxes,
 // highlighting. HTML stays text as written; only web and mail addresses are links (a new tab; one to a page of this
 // Pi's own under the host's link base); a picture is a link named by its description (pictures from other sites are
-// not drawn). Each block is drawn by a component memoized by its source, so a settled block of a streaming answer
-// draws once.
+// not drawn). An answer's mentions (`answer-chips.tsx`: `@` and a known label, a path in a code span, a link's target
+// or in the text) show as the chips of what they name when the transcript gives its `KnownMentions`; a block still
+// being written (`writing`) shows them as written until it settles, so a path half-streamed asks nothing. Each block is
+// drawn by a component memoized by its source, so a settled block of a streaming answer draws once; it follows the
+// known labels only when it may name one by label (`namesByLabel`).
 
 import {
 	Blockquote,
@@ -25,55 +28,87 @@ import {
 } from "@earendil-works/elanor-react";
 import { useLinkHref } from "@earendil-works/p4/v1/web";
 import type { Token, Tokens } from "marked";
-import { Fragment, memo, type ReactNode } from "react";
+import { Fragment, memo, type ReactNode, useSyncExternalStore } from "react";
+import { type AnswerMentions, codeOf, PathChip, wordsOf } from "../answer-chips.tsx";
+import { labelOf, NO_LABELS, namesByLabel, pathOf } from "../answer-mentions.ts";
 import type { Block } from "../blocks.ts";
+import type { KnownMentions } from "../known-mentions.ts";
 import styles from "./stand-ins.module.css";
 
-/** Draws Markdown `blocks` (`blocks.ts`: settled ones keep their objects, and their source keeps them drawn once). */
-export function Markdown({ blocks }: { readonly blocks: readonly Block[] }) {
+/**
+ * Draws Markdown `blocks` (`blocks.ts`: settled ones keep their objects, and their source keeps them drawn once), their
+ * mentions read against `mentions` but in `writing`, the block still being written.
+ */
+export function Markdown(props: {
+	readonly blocks: readonly Block[];
+	readonly mentions?: KnownMentions | undefined;
+	readonly writing?: Block | undefined;
+}) {
 	const href = useLinkHref();
 	return (
 		<Prose className={styles.markdown} data-transcript-markdown="">
-			{blocks.map((block, index) => (
-				// biome-ignore lint/suspicious/noArrayIndexKey: one source's tokens keep their places.
-				<BlockView block={block} href={href} key={index} />
+			{props.blocks.map((block, index) => (
+				<BlockView
+					block={block}
+					href={href}
+					// biome-ignore lint/suspicious/noArrayIndexKey: one source's tokens keep their places.
+					key={index}
+					mentions={block === props.writing ? undefined : props.mentions}
+				/>
 			))}
 		</Prose>
 	);
 }
 
 /**
- * One block, drawn again only when its source or `href` changed (`useLinkHref`'s, the same function while the host's
- * link base is).
+ * One block, drawn again only when its source, `href` (`useLinkHref`'s, the same function while the host's link base
+ * is) or `mentions` changed, or the known labels changed and it may name one by label.
  */
 const BlockView = memo(
-	function BlockView({ block, href }: { readonly block: Block; readonly href: LinkHref }) {
-		return blockOf(block.token, href);
+	function BlockView(props: {
+		readonly block: Block;
+		readonly href: LinkHref;
+		readonly mentions: KnownMentions | undefined;
+	}) {
+		const { block, href, mentions } = props;
+		const labels = useSyncExternalStore(mentions?.subscribe ?? NOT_FOLLOWED, () =>
+			mentions !== undefined && namesByLabel(block.raw) ? mentions.labels() : NO_LABELS,
+		);
+		return blockOf(block.token, {
+			href,
+			mentions: mentions === undefined ? undefined : { where: mentions.where, labels },
+		});
 	},
-	(before, after) => before.block.raw === after.block.raw && before.href === after.href,
+	(before, after) =>
+		before.block.raw === after.block.raw && before.href === after.href && before.mentions === after.mentions,
 );
+
+/** The subscription of a block that reads no mentions: nothing to follow. */
+const NOT_FOLLOWED = () => () => {};
 
 /** `useLinkHref()`'s function: the `href` of a route of the page's own. */
 type LinkHref = (path: string) => string;
 
+/** What a block is drawn with: the links' `href`, and its mentions read, if any. */
+type Drawing = { readonly href: LinkHref; readonly mentions: AnswerMentions | undefined };
+
 /** A block token as Elanor's part, its links to the Pi's own pages through `href`. */
-function blockOf(token: Token, href: LinkHref): ReactNode {
+function blockOf(token: Token, drawing: Drawing): ReactNode {
 	switch (token.type) {
 		case "heading": {
 			const { depth, tokens } = token as Tokens.Heading;
 			const level = Math.min(depth + 1, 6) as 2 | 3 | 4 | 5 | 6;
 			return (
 				<Heading level={level} size={depth === 1 ? 4 : depth === 2 ? 5 : 6}>
-					{inlinesOf(tokens, href)}
+					{inlinesOf(tokens, drawing)}
 				</Heading>
 			);
 		}
 		case "paragraph":
-			return <Text>{inlinesOf((token as Tokens.Paragraph).tokens, href)}</Text>;
-		case "text": {
-			const text = token as Tokens.Text;
-			return text.tokens === undefined ? text.text : inlinesOf(text.tokens, href);
-		}
+			return <Text>{inlinesOf((token as Tokens.Paragraph).tokens, drawing)}</Text>;
+		case "text":
+			// A tight list item's text: inline content, its mentions read as a paragraph's.
+			return inlineOf(token, drawing);
 		case "list": {
 			const list = token as Tokens.List;
 			return (
@@ -82,7 +117,9 @@ function blockOf(token: Token, href: LinkHref): ReactNode {
 				>
 					{list.items.map((item, index) => (
 						// biome-ignore lint/suspicious/noArrayIndexKey: one source's tokens keep their places.
-						<List.Item key={index}>{item.tokens.map((child, at) => keyed(blockOf(child, href), at))}</List.Item>
+						<List.Item key={index}>
+							{item.tokens.map((child, at) => keyed(blockOf(child, drawing), at))}
+						</List.Item>
 					))}
 				</List.Root>
 			);
@@ -90,7 +127,7 @@ function blockOf(token: Token, href: LinkHref): ReactNode {
 		case "blockquote":
 			return (
 				<Blockquote>
-					{(token as Tokens.Blockquote).tokens.map((child, index) => keyed(blockOf(child, href), index))}
+					{(token as Tokens.Blockquote).tokens.map((child, index) => keyed(blockOf(child, drawing), index))}
 				</Blockquote>
 			);
 		case "code":
@@ -100,7 +137,7 @@ function blockOf(token: Token, href: LinkHref): ReactNode {
 				</CodeSnippet>
 			);
 		case "table":
-			return tableOf(token as Tokens.Table, href);
+			return tableOf(token as Tokens.Table, drawing);
 		case "hr":
 			return <Separator />;
 		case "html":
@@ -113,7 +150,7 @@ function blockOf(token: Token, href: LinkHref): ReactNode {
 }
 
 /** A GitHub table as Elanor's `Table`, its columns aligned as written. */
-function tableOf(table: Tokens.Table, href: LinkHref): ReactNode {
+function tableOf(table: Tokens.Table, drawing: Drawing): ReactNode {
 	const align = (index: number) => table.align[index] ?? undefined;
 	return (
 		<Table.Container>
@@ -123,7 +160,7 @@ function tableOf(table: Tokens.Table, href: LinkHref): ReactNode {
 						{table.header.map((cell, index) => (
 							// biome-ignore lint/suspicious/noArrayIndexKey: one source's tokens keep their places.
 							<Table.HeaderCell key={index} style={{ textAlign: align(index) }}>
-								{inlinesOf(cell.tokens, href)}
+								{inlinesOf(cell.tokens, drawing)}
 							</Table.HeaderCell>
 						))}
 					</Table.Row>
@@ -135,7 +172,7 @@ function tableOf(table: Tokens.Table, href: LinkHref): ReactNode {
 							{row.map((cell, index) => (
 								// biome-ignore lint/suspicious/noArrayIndexKey: one source's tokens keep their places.
 								<Table.Cell key={index} style={{ textAlign: align(index) }}>
-									{inlinesOf(cell.tokens, href)}
+									{inlinesOf(cell.tokens, drawing)}
 								</Table.Cell>
 							))}
 						</Table.Row>
@@ -147,38 +184,46 @@ function tableOf(table: Tokens.Table, href: LinkHref): ReactNode {
 }
 
 /** Inline tokens as Elanor's parts. */
-function inlinesOf(tokens: readonly Token[] | undefined, href: LinkHref): ReactNode {
-	return tokens?.map((token, index) => keyed(inlineOf(token, href), index));
+function inlinesOf(tokens: readonly Token[] | undefined, drawing: Drawing): ReactNode {
+	return tokens?.map((token, index) => keyed(inlineOf(token, drawing), index));
 }
 
 /** One inline token. */
-function inlineOf(token: Token, href: LinkHref): ReactNode {
+function inlineOf(token: Token, drawing: Drawing): ReactNode {
+	const { href, mentions } = drawing;
 	switch (token.type) {
 		case "text": {
 			const text = token as Tokens.Text;
-			return text.tokens === undefined ? text.text : inlinesOf(text.tokens, href);
+			if (text.tokens !== undefined) return inlinesOf(text.tokens, drawing);
+			return mentions === undefined ? text.text : wordsOf(text.text, mentions);
 		}
 		case "escape":
 			return (token as Tokens.Escape).text;
 		case "strong":
-			return <Strong>{inlinesOf((token as Tokens.Strong).tokens, href)}</Strong>;
+			return <Strong>{inlinesOf((token as Tokens.Strong).tokens, drawing)}</Strong>;
 		case "em":
-			return <Emphasis>{inlinesOf((token as Tokens.Em).tokens, href)}</Emphasis>;
-		case "codespan":
-			return <InlineCode>{(token as Tokens.Codespan).text}</InlineCode>;
+			return <Emphasis>{inlinesOf((token as Tokens.Em).tokens, drawing)}</Emphasis>;
+		case "codespan": {
+			const { text } = token as Tokens.Codespan;
+			return mentions === undefined ? <InlineCode>{text}</InlineCode> : codeOf(text, mentions);
+		}
 		case "del":
-			return <del>{inlinesOf((token as Tokens.Del).tokens, href)}</del>;
+			return <del>{inlinesOf((token as Tokens.Del).tokens, drawing)}</del>;
 		case "br":
 			return <br />;
 		case "link": {
 			const link = token as Tokens.Link;
-			return WEB.test(link.href) ? (
-				<Link href={linked(link.href, href)} target="_blank" rel="noreferrer noopener">
-					{inlinesOf(link.tokens, href)}
-				</Link>
-			) : (
-				inlinesOf(link.tokens, href)
-			);
+			if (WEB.test(link.href))
+				return (
+					<Link href={linked(link.href, href)} target="_blank" rel="noreferrer noopener">
+						{inlinesOf(link.tokens, drawing)}
+					</Link>
+				);
+			// The link's words, without the mentions read inside them: the link names one thing, its target.
+			const words = inlinesOf(link.tokens, { href, mentions: undefined });
+			const path = mentions === undefined ? undefined : pathOf(link.href);
+			if (mentions === undefined || path === undefined) return words;
+			return <PathChip label={labelOf(link.text, path)} path={path} where={mentions.where} written={words} />;
 		}
 		case "image": {
 			const image = token as Tokens.Image;

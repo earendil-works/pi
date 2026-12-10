@@ -143,6 +143,26 @@ describe("the handshake", () => {
 	});
 
 	describe("the visit", () => {
+		it("reports only the latest preference when answered and greets with it on restore", () => {
+			handshake.setAppearance("light");
+			handshake.setAppearance("dark");
+			assert.deepEqual(after(), [], "nothing sent before the host answers");
+			transport.host(hello(1));
+			handshake.setAppearance("dark");
+			transport.host(hello(2));
+			const dark = { kind: "appearance", version: 1, preference: "dark" };
+			assert.deepEqual(after(), [dark], "one appearance for a changed preference");
+			page.hide();
+			handshake.setAppearance("light");
+			assert.deepEqual(after(), [dark], "nothing sent while hidden");
+			page.restore();
+			transport.host(hello(3));
+			assert.deepEqual(after(), [dark, { ...HELLO, appearance: "light" }]);
+			handshake.stop();
+			handshake.setAppearance("system");
+			assert.deepEqual(after().at(-1), { kind: "bye", version: 1 });
+		});
+
 		it("counts values before its hello for nothing", async () => {
 			await rendered();
 			transport.host(values(5));

@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.9.1] - 2026-12-10
+
+### New Features
+
+- Shipped Radius memberships. Radius extends Pi, starting with Inference. Read more [here](https://earendil.com/posts/radius/).
+
 ### Changed
 
 - The system prompt now names the model it is sent to in a `model` section, which follows model switches. Without it, Qwen4 35B A3B skipped reasoning on about half of its agent turns.
@@ -10,6 +16,10 @@
 ### Fixed
 
 - Fixed the exported session header (`/export`, `/share`, `--export`) to count the same token and cost usage as `/session`: tool results, cache warming, compactions and branch summaries, not only assistant replies ([#12762](https://github.com/earendil-works/pi/issues/12762), [#12763](https://github.com/earendil-works/pi/pull/12763) by [@acmerfight](https://github.com/acmerfight))
+- Fixed slow resizes and redraws of long transcripts, where width measurement of framed lines (box drawing, block elements) and other non-ASCII text such as Latin, arrows and CJK fell back to `Intl.Segmenter` on every line ([#12869](https://github.com/earendil-works/pi/issues/12869), [#12883](https://github.com/earendil-works/pi/pull/12883) by [@muyiyr](https://github.com/muyiyr))
+- Fixed `pi update` on Bun global installs resetting a launcher edited to run pi on Bun (`#!/usr/bin/env bun`) back to Node; the update now keeps the Bun shebang
+- Fixed pi hanging on exit, `/reload`, or disabling an MCP server when a stdio server's launcher exited and left a process holding its output open; closing now gives up after about 2.5 seconds ([#12749](https://github.com/earendil-works/pi/issues/12749))
+- Fixed MCP servers started through a wrapper (`cmd /c x.bat`, `npx`) and what they started being left running on Windows when pi exits without closing them, for example after a crash or a repeated SIGTERM during shutdown ([#12749](https://github.com/earendil-works/pi/issues/12749))
 
 ## [1.9.0] - 2026-12-09
 

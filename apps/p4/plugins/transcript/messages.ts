@@ -130,6 +130,7 @@ export const messages = transcriptPlugin.messages({
 		someone: "Someone",
 		anAgent: "Agent",
 		subagentFailed: (name: string) => `${name} · failed`,
+		openSubagent: (name: string) => `Open ${name}`,
 		subagentStopped: (name: string) => `${name} · stopped`,
 		showMore: "Show more",
 		showLess: "Show less",

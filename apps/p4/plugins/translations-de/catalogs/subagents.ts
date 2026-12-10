@@ -12,9 +12,7 @@ export const catalog = {
 		hiddenLine:
 			"Hier deaktiviert: Agenten hier und darunter starten keine Subagenten (schon gesendete Nachrichten kommen an).",
 		tickUse: "Subagenten starten und ihnen schreiben",
-		moreRunning: (count: number) => (count === 1 ? "1 weiterer läuft" : `${count} weitere laufen`),
-		subagents: (count: number) => (count === 1 ? "1 Subagent" : `${count} Subagenten`),
-		archivedCount: (count: number) => `${count} archiviert`,
+		moreSubagents: (count: number) => (count === 1 ? "1 weiterer Subagent" : `${count} weitere Subagenten`),
 		listTitle: "Subagenten",
 		filter: "Nach Name filtern",
 		main: "Haupt",

@@ -8,6 +8,9 @@
 #
 # The smoke test reads the same settings: with DEVELOPMENT_TEAM set it checks the team's Developer ID signature and
 # needs a clean checkout of the app's commit (scripts/smoke-app.sh), as CI's verify job does.
+#
+# Environment (optional): PI_FEED_URL and PI_SPARKLE_PUBLIC_KEY, the update channel's appcast and EdDSA public key,
+# which scripts/build-app.sh puts into the app (ERNDL-1383). Without them the app has no updater.
 set -euo pipefail
 [ $# = 0 ] || { echo "usage: package-app.sh (the identity: scripts/release-env.sh)" >&2; exit 1; }
 cd "$(dirname "$0")/.."

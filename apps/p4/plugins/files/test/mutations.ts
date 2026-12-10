@@ -1,14 +1,16 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the files plugin's rules: the machine rule's admission,
-// people only, Pi's data folder refused and left out (in any spelling), a download's address signed in as the caller, a
-// start without a location, a folder's order and pages, what reads as text, a download ended when Use goes, a tool
-// card's path placed in the session's location, and the upload's rules (ended when Use goes, its temp file removed,
-// its name checked, a replace asked first), the pickers' (ERNDL-1438), the pane's tree and uploads (ERNDL-1598: a
-// drop on a folder, More, an expand read, Retry, the bytes through `sendFile`), and the `file` mention type's (ERNDL-710:
-// the search's bounds, cancellation and pruned data folder, an expansion's machine rule, links and image bytes, the
-// subject's addressable path, the one location read, the chip's side pane and its absence, one search per settled
-// query; the `@` path completion's: a step's data folder, bound and order, what a path query is, its labels, "Mention
-// this folder" first, a folder picked going on inside it). Its pane and picker cases need
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`. Run by hand (through `heavy.sh test`), not by `npm test`:
+// people only, a download's address signed in as the caller, a start without a location, a folder's order and pages,
+// what reads as text, a download ended when Use goes, a tool card's path placed in the session's location, and the
+// upload's rules (ended when Use goes, its temp file removed, its name checked, a replace asked first), the pickers'
+// (ERNDL-1438), the pane's tree and uploads (ERNDL-1598: a drop on a folder, More, an expand read, Retry, the bytes
+// through `sendFile`), and the `file` mention type's (ERNDL-710: the search's bounds and cancellation, an expansion's
+// machine rule, links and image bytes, the subject's addressable path, the one location read, the chip's side pane and
+// its absence, one search per settled query; the `@` path completion's: a step's bound and order, what a path query is,
+// its labels, "Mention this folder" first, a folder picked going on inside it); the viewers' (ERNDL-1659: a page
+// sandboxed under a CSP of its own without scripts, only HTML shown as a page, a frame that runs nothing, no text tab
+// beside bytes, a preview in place only for a file a viewer lists, the PDF viewer's absence said, a file opened in the
+// File pane). Its pane and picker cases need `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`. Run by hand (through `heavy.sh
+// test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/files/test/mutations.ts [--rule=<rule>...]
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";
@@ -17,7 +19,6 @@ const F = "plugins/files";
 const SERVER = [`${F}/test/server.test.ts`];
 const PANE = [`${F}/test/pane.test.ts`];
 const TREE = [`${F}/test/files-tree.test.ts`];
-const PLACES = [`${F}/test/places.test.ts`];
 const SPOT = [`${F}/test/spot.test.ts`];
 const UPLOAD = [`${F}/test/upload.test.ts`];
 const TRANSFER = [`${F}/test/transfer.test.ts`];
@@ -30,9 +31,82 @@ const OPEN = [`${F}/test/file-open.test.ts`];
 const COMPLETE = [`${F}/test/complete.test.ts`];
 const PATHS = [`${F}/test/path-completion.test.ts`];
 const SOURCE = [`${F}/test/file-source.test.ts`];
+const VIEWERS = [`${F}/test/viewer-pick.test.ts`];
 
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
+	{
+		rule: "ERNDL-1659: a page shows sandboxed",
+		file: `${F}/download.ts`,
+		find: "inline: true,",
+		replace: "",
+		tests: SERVER,
+		fails: "shown inline, which Chord sandboxes",
+	},
+	{
+		rule: "ERNDL-1659: a page's CSP names no script source",
+		file: `${F}/download.ts`,
+		find: `"default-src 'none'; style-src 'unsafe-inline';`,
+		replace: `"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline';`,
+		tests: SERVER,
+		fails: "no script source",
+	},
+	{
+		rule: "ERNDL-1659: the page route shows only HTML",
+		file: `${F}/download.ts`,
+		find: 'if (served === "page" && !isPage(name)) return { kind: "error", status: 404 };',
+		replace: "",
+		tests: SERVER,
+		fails: "the page route shows only HTML",
+	},
+	{
+		rule: "ERNDL-1659: `page` shows only HTML",
+		file: `${F}/files-object.ts`,
+		find: "if (!isPage(file.name)) throw notPage(file.path);",
+		replace: "",
+		tests: SERVER,
+		fails: "`page` shows only HTML",
+	},
+	{
+		rule: "ERNDL-1659: a page's frame runs nothing",
+		file: `${F}/page-viewer.tsx`,
+		find: 'sandbox=""\n\t\t\tsrc={url}',
+		replace: "src={url}",
+		tests: PANE,
+		fails: "the frame runs nothing",
+	},
+	{
+		rule: "ERNDL-1659: a file holding bytes has no text tab",
+		file: `${F}/viewer-pick.ts`,
+		find: 'return listed.some((viewer) => viewer.holds === "bytes") ? listed : [...listed, text];',
+		replace: "return [...listed, text];",
+		tests: VIEWERS,
+		fails: "a picture's text means nothing",
+	},
+	{
+		rule: "ERNDL-1659: a file only the text viewer shows has no preview in place",
+		file: `${F}/file-preview.tsx`,
+		find: "if (listedViewers(name, registered).length === 0) return null;",
+		replace: "",
+		tests: PANE,
+		fails: "the text file is its link only",
+	},
+	{
+		rule: "ERNDL-1659: a browser without a PDF viewer says so",
+		file: `${F}/pdf-viewer.tsx`,
+		find: "const viewable = navigator.pdfViewerEnabled;",
+		replace: "const viewable = true;",
+		tests: PANE,
+		fails: "no frame: it says to download it",
+	},
+	{
+		rule: "ERNDL-1659: a file tapped in the Files pane opens in the File pane",
+		file: `${F}/files-pane.tsx`,
+		find: 'else if (entry.kind === "file") openFile(entry.path);',
+		replace: 'else if (entry.kind === "file") go(entry.path);',
+		tests: PANE,
+		fails: "~side/pi.files.file",
+	},
 	{
 		rule: "Files admits a person only with Use on the machine",
 		file: `${F}/files-object.ts`,
@@ -48,22 +122,6 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: 'if (caller.kind === "agent") return constant(NOT_A_PERSON);',
 		tests: SERVER,
 		fails: "the server is refused",
-	},
-	{
-		rule: "Pi's data folder is refused, also through a link",
-		file: `${F}/places.ts`,
-		find: "if (hiddenIn(at, real)) throw hidden(real);",
-		replace: "",
-		tests: SERVER,
-		fails: "the data folder is refused",
-	},
-	{
-		rule: "Pi's data folder is left out of its parent's listing",
-		file: `${F}/files-object.ts`,
-		find: "if (!hiddenIn(at, entry.path)) listed.push(entry);",
-		replace: "listed.push(entry);",
-		tests: SERVER,
-		fails: "no data folder",
 	},
 	{
 		rule: "a folder's entries come folders first",
@@ -122,14 +180,6 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "a temp file is left after a cut body",
 	},
 	{
-		rule: "an upload's name is never a hidden folder's",
-		file: `${F}/places.ts`,
-		find: "if (hiddenIn(at, path)) throw hidden(path);\n\treturn { folder: real, path };",
-		replace: "return { folder: real, path };",
-		tests: UPLOAD,
-		fails: "the data folder itself is no upload's name",
-	},
-	{
 		rule: "an upload's name holds no `/` and never names `..`",
 		file: `${F}/contract.ts`,
 		find: '"^(?!\\\\.\\\\.?$)',
@@ -160,14 +210,6 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "signedUrl(signIns, _principal, downloadPath(",
 		tests: SERVER,
 		fails: "the address is the second sign-in's",
-	},
-	{
-		rule: "Pi's data folder is hidden in macOS's Data-volume spelling too",
-		file: `${F}/places.ts`,
-		find: "? path.slice(DATA_VOLUME.length) : path;",
-		replace: "? path : path;",
-		tests: PLACES,
-		fails: "the Data-volume spelling is hidden",
 	},
 	{
 		rule: "a start with no location and no This device says so",
@@ -395,22 +437,6 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the cancellation thrown",
 	},
 	{
-		rule: "ERNDL-710: the walk prunes Pi's data folder",
-		file: `${F}/search.ts`,
-		find: "if (SKIPPED.has(name) || hiddenIn(at, joined(folder, path))) continue;",
-		replace: "if (SKIPPED.has(name)) continue;",
-		tests: SEARCH,
-		fails: "the match found past the data folder",
-	},
-	{
-		rule: "ERNDL-710: a folder holding Pi's data folder is walked, not listed by listFiles",
-		file: `${F}/search.ts`,
-		find: "if (at.env.listFiles !== undefined && !holdsHidden) {",
-		replace: "if (at.env.listFiles !== undefined) {",
-		tests: SEARCH,
-		fails: "listFiles not asked",
-	},
-	{
 		rule: "ERNDL-710: a file mention of another machine than the conversation's is unavailable",
 		file: `${F}/file-expansion.ts`,
 		find: "return tools?.location.machine === subject.machine ? tools : undefined;",
@@ -483,14 +509,6 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "one search for the settled query",
 	},
 	{
-		rule: "ERNDL-710: a completion step leaves out Pi's data folder",
-		file: `${F}/complete.ts`,
-		find: "if (hiddenIn(at, path)) continue;",
-		replace: "",
-		tests: COMPLETE,
-		fails: "the data folder left out",
-	},
-	{
 		rule: "ERNDL-710: a completion step counts what it reads towards its bound",
 		file: `${F}/complete.ts`,
 		find: "read += entries.length;",
@@ -531,12 +549,12 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "src/app.ts said relative",
 	},
 	{
-		rule: "ERNDL-710: Mention this folder comes first",
+		rule: "ERNDL-710: Mention this folder comes last, so Enter and Tab go into the first folder",
 		file: `${F}/file-source.ts`,
-		find: "score: THIS_FOLDER,",
-		replace: "score: 0,",
+		find: "score: 0,",
+		replace: "score: 1_000_000,",
 		tests: PATHS,
-		fails: "the folder itself first",
+		fails: "the first folder",
 	},
 	{
 		rule: "ERNDL-710: a folder picked continues the query inside it",
@@ -563,12 +581,12 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "exactly at the bound: whole",
 	},
 	{
-		rule: "ERNDL-710: a link into Pi's data folder isn't offered in its parent's step",
+		rule: "ERNDL-710: a link leading nowhere isn't offered in its parent's step",
 		file: `${F}/complete.ts`,
-		find: "if (!real.ok || hiddenIn(at, real.value)) return undefined;",
-		replace: "if (!real.ok) return undefined;",
+		find: "if (!real.ok) return undefined;",
+		replace: 'if (!real.ok) return "file";',
 		tests: COMPLETE,
-		fails: "no link into the data folder",
+		fails: "no link leading nowhere",
 	},
 	{
 		rule: "ERNDL-710: a link to a folder is offered as a folder",

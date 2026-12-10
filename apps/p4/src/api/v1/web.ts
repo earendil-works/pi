@@ -5,7 +5,8 @@
 // (`link.ts`: `LinkBase`, `useLinkHref`), and the icons p4 offers. The built-in plugins' web contracts (target-api.md
 // §2, §18): the things layer's (`thingPage`, `pluginTitle`, its hooks and props), the environments plugin's machine
 // picker (`useMachines`), the sessions plugin's status mark (`markOf`, `SessionMark`) and the files plugin's `FileLink`,
-// its folder and file pickers and Browse (`FolderPicker`, `FilePicker`, `FolderBrowse`), the subagents plugin's bar and
+// `FilePreview`, its viewers (`FileViewers`, `fileViewer`), its folder and file pickers and Browse (`FolderPicker`,
+// `FilePicker`, `FolderBrowse`), the subagents plugin's bar and
 // breadcrumb (`SubagentsBar`, `SubagentTitle`); later items add theirs.
 // Browser only.
 
@@ -152,16 +153,24 @@ export {
 	type MachineSettingsPartProps,
 	MachineSettingsParts,
 } from "../../../plugins/environments/machine-settings-parts.ts";
-// The files plugin's link to a path, opening in the Files pane (tool cards), and its pickers and Browse (ERNDL-1438);
-// the Files pane's side entry token, which `useSessionSide().open` opens at a spot (a subagent's folder).
+// The files plugin's link to a path, opening in the File pane (tool cards), a file's preview in place, the viewers any
+// plugin adds, and its pickers and Browse (ERNDL-1438).
 export {
 	type BrowseProps,
 	FileLink,
+	FilePane,
 	FilePicker,
-	FilesPane,
+	type FilePlace,
+	FilePreview,
+	type FileViewer,
+	type FileViewerProps,
+	FileViewers,
 	FolderBrowse,
 	FolderPicker,
+	fileViewer,
 	type PickerProps,
+	type ViewedFile,
+	type ViewerStatus,
 } from "../../../plugins/files/contract.web.ts";
 export {
 	activatePane,
@@ -206,6 +215,8 @@ export {
 	MentionTypes,
 	mentionType,
 	type OpenAt,
+	type PathRead,
+	type PathReaderProps,
 	type SourceItem,
 	type SourceProps,
 } from "../../../plugins/mentions/contract.web.ts";
@@ -461,6 +472,7 @@ export {
 	SessionSideProvider,
 	type ShownImage,
 	type SideOpenOptions,
+	type SideOpens,
 	type SidePartProps,
 	type SidePartToken,
 	type SidePlacement,

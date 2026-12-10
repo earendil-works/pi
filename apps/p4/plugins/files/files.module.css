@@ -1,6 +1,7 @@
 /*
  * The files plugin's page parts: the Files pane (its head of crumbs and menu, the tree on a desktop and the rows on a
- * phone, a file's card and text, the upload cards' rows in the tree) and the link a tool card shows. Elanor's tokens
+ * phone, the upload cards' rows in the tree), a file's card with its viewers' media (text, a frame, a player), the
+ * File pane, and the link a tool card shows. Elanor's tokens
  * only; the pane follows its own width (the side pane's body is a query container).
  */
 
@@ -21,7 +22,7 @@
 }
 
 /* The tree takes drops on its free space (its root): it fills what the pane leaves, highlighted while files are over
- * it. Beside a file it keeps to a part of the pane and scrolls. */
+ * it. */
 .tree {
 	display: flex;
 	flex-direction: column;
@@ -30,11 +31,6 @@
 	min-inline-size: 0;
 	padding-block-end: var(--semantic-dimension-space-padding-large);
 	border-radius: var(--semantic-dimension-radius-small);
-}
-
-.short {
-	max-block-size: 40vh;
-	overflow-y: auto;
 }
 
 .tree[data-files-drop-over],
@@ -78,6 +74,25 @@
 	max-inline-size: none;
 }
 
+/* A frame (a page, a PDF) across the card: as tall as the media shows uncut in place, taller in the File pane. */
+.frame {
+	display: block;
+	inline-size: 100%;
+	block-size: var(--semantic-dimension-size-max-height-file-card-media);
+	border: 0;
+}
+
+.tall {
+	block-size: 70vh;
+}
+
+/* A sound's controls across the card; a video as wide as the card, its height the media's. */
+.audio,
+.video {
+	display: block;
+	inline-size: 100%;
+}
+
 /* A file's text as it is: its lines kept, scrolling across when long, in the code typeface. */
 .text {
 	margin: 0;
@@ -99,6 +114,14 @@
 
 .error {
 	color: var(--semantic-color-text-negative);
+}
+
+/* The File pane at a folder: what it is, and the button that opens it in the Files pane. */
+.folderNote {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--semantic-dimension-space-gap-small);
 }
 
 /* A tool card's path. */

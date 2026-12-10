@@ -254,6 +254,7 @@ describe("the bases", () => {
 				"plugins/mentions/things-type.ts",
 				"plugins/providers/contract.worker.ts",
 				"plugins/sessions/place.ts",
+				"plugins/sessions/stop.ts",
 				"plugins/things/agent-make.ts",
 				"plugins/things/collect.ts",
 				"plugins/things/contract.worker.ts",
@@ -280,6 +281,9 @@ describe("the bases", () => {
 			ownFiles(inputs),
 			[
 				...SHARED,
+				// `p4 restore` runs the backup plugin's restore before any server does.
+				"plugins/backup/restore.ts",
+				"plugins/backup/uploader.ts",
 				"plugins/chrome/plugin.ts",
 				"plugins/mcp/contract.server.ts",
 				"plugins/mcp/contract.ts",

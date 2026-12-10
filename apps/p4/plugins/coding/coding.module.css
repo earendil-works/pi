@@ -1,12 +1,13 @@
 /* The coding app's frame and screens (coding-app.tsx, app-frame.tsx, the start, the session frame and its area):
  * the rail beside the main area on a desktop, the main area alone on a phone (the rail behind ☰, or the main area
- * itself at the app's start). The app fills the page's main area below the bar, so a session's transcript scrolls
- * inside it. The rail's and the settings sheet's own looks are rail.module.css and settings.module.css. Elanor's tokens
- * only. */
+ * itself at the app's start). The app fills the page's main area, which the chrome leaves at the window's edges (the
+ * app draws its own bar), so the app insets what it draws: the sidebar, each screen (`.inset`), a session's frame on a
+ * phone; on a desktop a session's header and its area's tabs run to the edges, one tone. A session's transcript
+ * scrolls inside the app. The rail's and the settings sheet's own looks are rail.module.css and settings.module.css.
+ * Elanor's tokens only. */
 
 .app {
 	display: flex;
-	gap: var(--semantic-dimension-space-gap-medium);
 	flex: 1;
 	min-block-size: 0;
 }
@@ -15,8 +16,10 @@
 	display: flex;
 	flex: none;
 	flex-direction: column;
-	inline-size: 18rem;
-	padding-inline-end: var(--semantic-dimension-space-padding-medium);
+	/* The rail's 18rem and the inset from the window's edge. */
+	inline-size: calc(18rem + var(--semantic-dimension-space-padding-x-large));
+	padding-block: var(--semantic-dimension-space-padding-x-large);
+	padding-inline: var(--semantic-dimension-space-padding-x-large) var(--semantic-dimension-space-padding-medium);
 	border-inline-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 }
 
@@ -44,6 +47,15 @@
 	min-inline-size: 0;
 	min-block-size: 0;
 	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+/* A screen of the main area, inset from its edges as the chrome insets a view under its bar. */
+.inset {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	min-block-size: 0;
+	padding: var(--semantic-dimension-space-padding-x-large);
 }
 
 /* The rail's swipe (rail-swipe.ts): a mostly horizontal drag is the drawer's even when it cannot cancel the touch (one
@@ -92,9 +104,40 @@
 	display: flex;
 	flex-direction: column;
 	min-block-size: 0;
-	gap: var(--semantic-dimension-space-gap-small);
 	/* Its header's parts follow its own width (who is here: two initials while it is narrow). */
 	container: coding-session / inline-size;
+}
+
+/* On a desktop the session's header has the tone of its area's bands of tabs right below it (layout's
+ * tab-bar.module.css), from the rail's edge to the window's: one head over the panes. Its row is centred where the
+ * rail's head is (the sidebar's padding, a row's height), and its mark starts where the first tab's icon does (the
+ * band's room for a tab's curve, then the tab's own padding). */
+.frameHead {
+	padding-block-start: var(--semantic-dimension-space-padding-x-large);
+	padding-inline: calc(var(--semantic-dimension-radius-large) + var(--semantic-dimension-space-padding-large))
+		var(--semantic-dimension-space-padding-x-large);
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.frameHead > * {
+	min-block-size: var(--semantic-dimension-size-large);
+}
+
+/* On a phone the frame is inset as every screen is, its header on the page's tone. */
+@media (width < 48rem) {
+	.frame {
+		gap: var(--semantic-dimension-space-gap-small);
+		padding: var(--semantic-dimension-space-padding-x-large);
+	}
+
+	.frameHead {
+		padding: 0;
+		background: none;
+	}
+
+	.frameHead > * {
+		min-block-size: auto;
+	}
 }
 
 .drawer {
@@ -175,6 +218,15 @@
 	min-block-size: 0;
 	block-size: 100%;
 	gap: var(--semantic-dimension-space-gap-small);
+	/* The composer clear of the window's bottom edge on a desktop (a phone's frame is inset). */
+	padding-block-end: var(--semantic-dimension-space-padding-x-large);
+	box-sizing: border-box;
+}
+
+@media (width < 48rem) {
+	.conversation {
+		padding-block-end: 0;
+	}
 }
 
 /* A view of the area (a side entry, a thing) filling its pane, which scrolls it. */

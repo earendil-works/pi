@@ -7,18 +7,9 @@ import { TitlebarControls } from "./controls.ts";
 import { Handshake } from "./handshake.ts";
 import { PageRoute } from "./route.ts";
 import { applySafeAreas } from "./safe-areas.ts";
-import { type Capability, type HostMessage, readHostMessage, type Values } from "./spec/schemas.ts";
+import { type Appearance, type Capability, type HostMessage, readHostMessage, type Values } from "./spec/schemas.ts";
 import { VERSION } from "./spec/wire.ts";
-import { hostTransport, type Transport } from "./transport.ts";
-
-/**
- * Starts the signed-in page's bridge, telling `linkBase` the host's link base at each change (`null`: none);
- * `undefined` without a host. `stop` ends it.
- */
-export function signedInBridge(linkBase: (base: string | null) => void): { stop(): void } | undefined {
-	const transport = hostTransport();
-	return transport === undefined ? undefined : new SignedInBridge(transport, linkBase);
-}
+import type { Transport } from "./transport.ts";
 
 /** The host's `hello`. */
 type HostHello = Extract<HostMessage, { readonly kind: "hello" }>;
@@ -30,7 +21,7 @@ type HostValues = Extract<HostMessage, { readonly kind: "values" }>;
 type HostCapabilityMessage = Extract<HostMessage, { readonly kind: "pointer" | "navigate" }>;
 
 /** The signed-in page's bridge to its host over `transport`. */
-class SignedInBridge {
+export class SignedInBridge {
 	readonly #handshake: Handshake<HostHello, HostValues, HostCapabilityMessage>;
 	readonly #linkBase: (base: string | null) => void;
 	/** The link base told last; `null` while none is given. */
@@ -41,17 +32,27 @@ class SignedInBridge {
 	/** The page's route as the host sees it, while the host speaks `route`. */
 	#route: PageRoute | undefined;
 
-	constructor(transport: Transport, linkBase: (base: string | null) => void) {
+	constructor(transport: Transport, linkBase: (base: string | null) => void, appearance: Appearance) {
 		this.#linkBase = linkBase;
 		this.#controls = new TitlebarControls((ask, control) =>
 			this.#handshake.send({ kind: "pointer", version: VERSION, sequence: this.#handshake.sequence, ask, control }),
 		);
-		this.#handshake = new Handshake<HostHello, HostValues, HostCapabilityMessage>(transport, readHost, {
-			values: (message, origin) => this.#apply(message.values, origin),
-			hello: (message) => this.#hello(message),
-			capability: (message) => this.#capability(message),
-			ended: () => this.#ended(),
-		});
+		this.#handshake = new Handshake<HostHello, HostValues, HostCapabilityMessage>(
+			transport,
+			readHost,
+			{
+				values: (message, origin) => this.#apply(message.values, origin),
+				hello: (message) => this.#hello(message),
+				capability: (message) => this.#capability(message),
+				ended: () => this.#ended(),
+			},
+			appearance,
+		);
+	}
+
+	/** Sends the person's theme preference, not the device's resolved scheme. */
+	setAppearance(preference: Appearance): void {
+		this.#handshake.setAppearance(preference);
 	}
 
 	/** Stops following the host and the page, and tells the host. */

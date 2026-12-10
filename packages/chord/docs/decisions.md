@@ -5068,3 +5068,48 @@ process the base the first of them built.
     which does not follow a base's resolution metadata, and it is the largest change to the most reviewed code);
   - esbuild's incremental contexts (they re-resolve, but a rebuild costs 61-94 % of a cold build);
   - timestamps (the watcher trusts none).
+
+## Lazy page modules (2026-12-10; the owner approved the proposal for the Markdown drawing engines)
+
+The page's base bundle was one IIFE with everything inlined, so a heavy library the base needs only sometimes (KaTeX,
+a diagram renderer, a highlighter: ~590 KB gzipped together) sat in every page load. Now a literal `import("katex")` in
+a page's base code is a chunk of its own, fetched at the first call.
+
+- **How:** esbuild's code splitting. The page's base is built `format: "esm"`, `splitting: true`; each literal
+  `import()` is a chunk under `lazy/` and the modules it shares with the script go into shared chunks both import, so
+  each module runs once (one React). Chunks are content-named, served forever under the surface's prefix (so the page's
+  `script-src` already allows them), and their CSS is folded into the base's stylesheet by esbuild. The page loads the
+  base as `<script type="module">` after the deferred plugins' script (deferred and module scripts run in document
+  order, so the plugins still register before the base runs) and preloads the shared chunks the script imports
+  (`<link rel="modulepreload">`: no request waterfall, and a service worker caching what the page names keeps them).
+  The browser's module map gives one fetch and one instance per chunk.
+- **The script is a module of its own** importing the app's entry (esbuild's `stdin`), resolved as an entry point
+  with its side effects kept: a chunk importing the entry back gets a served chunk of the entry's code (with the entry
+  as esbuild's entry point it imported the unhashed `base.js`, which Chord renames), and an entry in a package with
+  `"sideEffects": false` still runs (a plain import of it would be dropped). Output paths are keyed relative to the
+  build's output root, the outputs' and the metafile's alike, so a base built on Windows serves what it names.
+- **Rules:** a fully dynamic `import(x)` is a build error naming its file and line (esbuild's
+  `unsupported-dynamic-import` made an error), and so is a literal one whose file does not resolve, also when the code
+  catches its failure (`ignored-dynamic-import`): either would load code the build never saw, from no file the surface
+  serves. It holds in everything the base bundles, the packages it imports included (the owner's call, 2026-12-10):
+  before, esbuild left them as runtime imports. No engine in view (KaTeX, Shiki's web bundle, Mermaid) has one; a
+  library that does needs its load made literal, or a decision to refuse only the app's own files. The chunks' inputs
+  are recorded in `BaseInputs` by the same build, so an edit of one answers restart needed like any base code.
+- **Template and conditional targets are esbuild's** (the owner, 2026-12-10, over a parser in Chord to refuse them):
+  `` import(`./langs/${name}.ts`) `` bundles every file the pattern matches and `import(ts ? "./ts.ts" : "./js.ts")`
+  both files, each a chunk and a recorded input; a file added to such a folder later is picked up only by a restart.
+  Refusing them would take a TypeScript- and JSX-aware parse of every input before esbuild rewrites it, a new Chord
+  dependency for an edge of the app's own code.
+- **What engine authors handle:** esbuild hoists a module the script and a chunk share into a shared chunk, which runs
+  before the script's own code, so a module that needs another's side effect (a polyfill) imports it itself; and a
+  chunk whose load failed stays failed in that page until a reload (the module map keeps the failure), so a caller
+  shows the error and offers no retry in place.
+- **Base page code only:** plugins keep their rule (a literal `import()` refused, a computed one a call of the facet's
+  `require`), and a terminal's sandbox base stays one CommonJS script (esbuild inlines its `import()`).
+- **Measured, indicative only** (p4's page with its built-in plugins, headless Chromium, three rounds of 15 loads each,
+  on a loaded machine, not a bench): the time from the base script's arrival to the first render was the same as the
+  IIFE's within the noise (about 130 ms cold, 90 ms warm, both); the page makes the same requests (no chunk without a
+  lazy import).
+- **Rejected:** lazy modules built separately like plugin facets and evaluated with the base's `require` map (keeps the
+  IIFE, but a second module system for the base, and each lazy module's shared imports wired by hand); a route of the
+  app's own serving engine files (its own CSP, caching, restart and release handling).

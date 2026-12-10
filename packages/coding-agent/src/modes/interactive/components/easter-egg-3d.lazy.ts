@@ -21,6 +21,15 @@ export function playPiLogo3d(tui: TUI, column: number, row: number): void {
 	playEasterEgg3d(tui, { kind: "pi-logo", column, row });
 }
 
+/**
+ * Plays the Pi → Radius morph. Its sign-up offer calls `onLogin`; without `onLogin` it makes no offer. Returns false
+ * when it cannot play, also while an overlay is open, so a one-time intro can wait for a later start.
+ */
+export function playRadius3d(tui: TUI, onLogin: (() => void) | undefined): boolean {
+	if (tui.hasOverlay()) return false;
+	return playEasterEgg3d(tui, { kind: "radius", onLogin });
+}
+
 /** Plays the 3D Armin. Returns false when it cannot play, so the caller can fall back to the inline version. */
 export function playArmin3d(tui: TUI): boolean {
 	return playEasterEgg3d(tui, { kind: "armin" });

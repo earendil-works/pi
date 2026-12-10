@@ -39,12 +39,14 @@ import {
 	ROOT_CONVERSATION_ID,
 	SessionHarness,
 	SessionSettings,
+	stopConversation,
 } from "@earendil-works/p4/v1/worker";
 import type { AssistantMessage, FauxResponseFactory } from "@earendil-works/pi-ai";
 import { InboxDoc } from "@earendil-works/pi-durable";
 import { eventually } from "../../../test/until.ts";
 import { AgentStore } from "../../sessions/store.ts";
-import { Anchor, reporter } from "../tasks.ts";
+import { migrateCarrier } from "../legacy.ts";
+import { Anchor, carrier, requestOf } from "../tasks.ts";
 import { subagentTool } from "../tool.ts";
 
 /** The subagents plugin's folder: its worker facet is the session's. */
@@ -128,19 +130,20 @@ async function reportsOf(conversation: ConversationKey) {
 	);
 }
 
-/** Waits until no reporter is live (each message's report sent, or none due). */
-async function reportersDone(): Promise<void> {
+/** Waits until no carrier is live (each message's report sent, or none due). */
+async function carriersDone(): Promise<void> {
 	const harness = await h.harness(context);
 	await eventually(
 		() =>
 			harness.durable.commit(
 				async (tx) =>
-					(await tx.scanTasks({ kind: "pi.subagents.reporter" }, 100)).items.filter(
-						({ state }) => state.status !== "terminal",
-					).length,
+					// The live ones' states: what a wait that never passes says.
+					(await tx.scanTasks({ kind: "pi.subagents.reporter" }, 100)).items
+						.filter(({ state }) => state.status !== "terminal")
+						.map(({ state }) => state),
 				context,
 			),
-		(live) => live === 0,
+		(live) => live.length === 0,
 	);
 }
 
@@ -159,6 +162,13 @@ function hanging(asked?: PromiseWithResolvers<void>) {
 			options?.signal?.addEventListener("abort", () => reject(new Error("stopped")), { once: true }),
 		);
 	};
+}
+
+/** The worker's sources as the subagents' tasks and tool read them (the session's objects never given: unused here). */
+async function sources() {
+	const settings = await h.host.registry(SessionSettings, context);
+	const harness = await h.host.registry(SessionHarness, context);
+	return { settings, harness, given: undefined as never };
 }
 
 /** The session's subagents' rows on A (the registry), by name. */
@@ -231,7 +241,7 @@ describe("spawning", () => {
 });
 
 describe("spawning, cut off or refused", () => {
-	it("a restart after the registration and before the task was submitted: its reporter submits it then", async () => {
+	it("a restart after the registration and before the task was submitted: its carrier submits it then", async () => {
 		const open = await h.harness(context);
 		await open.ready(context);
 		const registered = Promise.withResolvers<void>();
@@ -253,7 +263,7 @@ describe("spawning, cut off or refused", () => {
 		await h.restart(context);
 		await asking;
 		open.ready = ready;
-		await reportersDone();
+		await carriersDone();
 		assert.deepEqual(
 			(await inputsBy(conversationId(survivor), "conversation")).map(({ said }) => said),
 			["Durable work"],
@@ -301,43 +311,28 @@ describe("spawning, cut off or refused", () => {
 });
 
 describe("a one-shot without a schema", () => {
-	it("answers once: no reply tool asked for; spawned by a script that doesn't wait, its answer reaches main as a report; archived", async () => {
+	it("resolves the script's call with its text, reports nothing, is archived and frees its name", async () => {
+		const code =
+			"const a = await tools.subagent({ action: 'spawn', name: 'plain', once: true, task: 'Plain job' }); " +
+			"const b = await tools.subagent({ action: 'spawn', name: 'plain', once: true, task: 'Plain job again' }); " +
+			"return [a, b];";
 		routed([
-			[
-				/start a plain one-shot/,
-				() =>
-					call("codemode", {
-						code: "await tools.subagent({ action: 'spawn', name: 'plain', once: true, task: 'Plain job' }); return 'started';",
-					}),
-			],
+			[/start a plain one-shot/, () => call("codemode", { code })],
+			[/Plain job again/, say("Second answer.")],
 			[/Plain job/, say("Plain answer.")],
-			[/Call the reply tool/, say("There is no reply tool.")],
 		]);
 		await h.ask("start a plain one-shot", context);
-		await reportersDone();
-		const plain = (await registry()).get("plain")!;
-		assert.deepEqual(
-			(await inputsBy(conversationId(plain), "conversation")).map(({ said }) => said),
-			["Plain job"],
-			"asked nothing more",
-		);
-		const reports = await eventually(
-			() => reportsOf(plain),
-			(found) => found.length > 0,
-		);
-		assert.deepEqual(
-			reports.map(({ said }) => said),
-			["Plain answer."],
-			"no script took it: reported like any subagent's",
-		);
+		const result = h.results().findLast(({ tool }) => tool === "codemode")!;
+		assert.match(result.text, /"text":\s*"Plain answer\."[\s\S]*"text":\s*"Second answer\."/, "each call's answer");
+		await carriersDone();
 		const { store, row } = await agentRow();
-		await eventually(
-			async () =>
-				(await store.conversations.archivedOf.page({ agentThing: row.agentThing }, 100, context)).items.map(
-					({ conversation }) => conversation,
-				),
-			(archived) => archived.includes(plain),
-		);
+		const archived = (await store.conversations.archivedOf.page({ agentThing: row.agentThing }, 100, context)).items;
+		const plains = archived.filter(({ name }) => name === "plain").map(({ conversation }) => conversation);
+		assert.equal(plains.length, 2, "both archived: the first freed its name for the second");
+		for (const plain of plains) {
+			assert.deepEqual(await reportsOf(plain), [], "the script took its answer: no report");
+			assert.equal((await inputsBy(conversationId(plain), "conversation")).length, 1, "asked nothing more");
+		}
 	});
 });
 
@@ -345,44 +340,40 @@ describe("a one-shot with a schema", () => {
 	it("answers through reply, asked once more after a run without it; the script gets the result; no report", async () => {
 		const schema = { type: "object", properties: { n: { type: "number" } }, required: ["n"] };
 		const code =
-			`await tools.subagent({ action: "spawn", name: "counter", task: "Count the files", once: true, ` +
-			`schema: ${JSON.stringify(schema)} });\n` +
-			`return await tools.subagent({ action: "answer", name: "counter", wait: true });`;
-		const release = Promise.withResolvers<void>();
+			`return await tools.subagent({ action: "spawn", name: "counter", task: "Count the files", once: true, ` +
+			`schema: ${JSON.stringify(schema)} });`;
 		routed([
 			[/count once/, () => call("codemode", { code })],
-			[
-				/Count the files/,
-				async () => {
-					await release.promise;
-					return say("About three, I think.")();
-				},
-			],
+			[/Count the files/, say("About three, I think.")],
 			[/Call the reply tool/, () => call("reply", { n: 3 })],
 			[/"result"/, say("Three.")],
 		]);
-		const asking = h.ask("count once", context);
-		// The script waits (its reporter knows) before the subagent answers.
-		const open = await h.harness(context);
-		await eventually(
-			() => open.durable.commit((tx) => tx.scanTasks({ kind: "pi.subagents.reporter" }, 100), context),
-			(page) => page.items.some((task) => task.memos?.["pi.signal.pi.subagents.awaited/awaited"] !== undefined),
-		);
-		release.resolve();
-		assert.equal((await asking).status, "done");
+		assert.equal((await h.ask("count once", context)).status, "done");
 		const result = h.results().findLast(({ tool }) => tool === "codemode")!;
 		assert.match(result.text, /"result":\s*\{\s*"n":\s*3\s*\}/, "the reply's value, the script's result");
-		const counter = (await registry()).get("counter")!;
+		await carriersDone();
+		const { store, row } = await agentRow();
+		const counter = (
+			await store.conversations.archivedOf.page({ agentThing: row.agentThing }, 100, context)
+		).items.find(({ name }) => name === "counter")!.conversation;
 		assert.deepEqual(await reportsOf(counter), [], "the script took its answer: no report");
-		const store = await t.host.get(AgentStore, {}, context);
-		const [row] = (await store.agents.ofSession.page({ session: h.session }, 1, context)).items;
-		await eventually(
-			async () =>
-				(await store.conversations.archivedOf.page({ agentThing: row!.agentThing }, 10, context)).items.map(
-					({ conversation }) => conversation,
-				),
-			(archived) => archived.includes(counter),
+	});
+
+	it("a schema needs wait or once, and is for spawn", async () => {
+		const schema = { type: "object", properties: { n: { type: "number" } } };
+		const kept = `return await tools.subagent({ action: "spawn", name: "kept", task: "Job", schema: ${JSON.stringify(schema)} });`;
+		const sent = `return await tools.subagent({ action: "send", to: "kept", message: "More", wait: true, schema: ${JSON.stringify(schema)} });`;
+		routed([
+			[/a kept one with a schema/, () => call("codemode", { code: kept })],
+			[/a send with a schema/, () => call("codemode", { code: sent })],
+		]);
+		await h.ask("a kept one with a schema", context);
+		assert.match(
+			h.results().findLast(({ tool }) => tool === "codemode")!.text,
+			/schema needs wait or once \(from a script\)/,
 		);
+		await h.ask("a send with a schema", context);
+		assert.match(h.results().findLast(({ tool }) => tool === "codemode")!.text, /schema is for spawn/);
 	});
 });
 
@@ -391,9 +382,8 @@ describe("a one-shot's reply beside another call", () => {
 		const schema = { type: "object", properties: { n: { type: "number" } }, required: ["n"] };
 		let more = 0;
 		const code =
-			`await tools.subagent({ action: "spawn", name: "mixed", task: "Give a mixed reply", once: true, ` +
-			`schema: ${JSON.stringify(schema)} });\n` +
-			`return await tools.subagent({ action: "answer", name: "mixed", wait: true });`;
+			`return await tools.subagent({ action: "spawn", name: "mixed", task: "Give a mixed reply", once: true, ` +
+			`schema: ${JSON.stringify(schema)} });`;
 		routed([
 			[/mixed once/, () => call("codemode", { code })],
 			[
@@ -413,8 +403,11 @@ describe("a one-shot's reply beside another call", () => {
 			[/"result"/, say("Nine.")],
 		]);
 		await h.ask("mixed once", context);
-		await reportersDone();
-		const mixed = (await registry()).get("mixed")!;
+		await carriersDone();
+		const { store, row } = await agentRow();
+		const mixed = (
+			await store.conversations.archivedOf.page({ agentThing: row.agentThing }, 100, context)
+		).items.find(({ name }) => name === "mixed")!.conversation;
 		const answers = (await entries(conversationId(mixed))).filter((entry) => entry.model?.[0]?.role === "assistant");
 		assert.equal(answers.length, 1, "one round: the run ended after it");
 		assert.equal(more, 0, "no request after the reply's round");
@@ -442,26 +435,6 @@ describe("reports", () => {
 			"what ended the run, in full",
 		);
 	});
-
-	it("an answer that repeats the message the subagent just sent to main says so", async () => {
-		const news = "The build is green.";
-		routed([
-			[/spawn an echo/, () => call("subagent", { action: "spawn", name: "echo", task: "Tell main the news" })],
-			[/Tell main the news/, () => call("subagent", { action: "send", to: "main", message: news })],
-			[/"sent"/, say(news)],
-		]);
-		await h.ask("spawn an echo", context);
-		const echo = (await eventually(registry, (found) => found.has("echo"))).get("echo")!;
-		const reports = await eventually(
-			() => reportsOf(echo),
-			(found) => found.length > 0,
-		);
-		assert.deepEqual(
-			reports.map(({ said }) => said),
-			["It answered with the message above."],
-			"says the message above, not its text again",
-		);
-	});
 });
 
 describe("reports, what they say", () => {
@@ -472,7 +445,7 @@ describe("reports, what they say", () => {
 			[/Please indent/, say(text)],
 		]);
 		await h.ask("start verbatim", context);
-		await reportersDone();
+		await carriersDone();
 		const verbatim = (await registry()).get("verbatim")!;
 		assert.deepEqual(
 			(await reportsOf(verbatim)).map(({ said }) => said),
@@ -484,14 +457,11 @@ describe("reports, what they say", () => {
 	it("a refused send is no message sent: the answer with its words is reported", async () => {
 		routed([
 			[/start a bad sender/, () => call("subagent", { action: "spawn", name: "badsend", task: "Send badly" })],
-			[
-				/Send badly/,
-				() => call("subagent", { action: "send", to: "main", message: "My actual answer.", steer: 42 }),
-			],
+			[/Send badly/, () => call("subagent", { action: "send", to: "main", message: 42 })],
 			[/.*/, say("My actual answer.")],
 		]);
 		await h.ask("start a bad sender", context);
-		await reportersDone();
+		await carriersDone();
 		const badsend = (await registry()).get("badsend")!;
 		assert.deepEqual(
 			(await reportsOf(badsend)).map(({ said }) => said),
@@ -499,7 +469,7 @@ describe("reports, what they say", () => {
 		);
 	});
 
-	it("a script's sends reach the main agent each, and an answer repeating the last says so", async () => {
+	it("a script's sends reach the main agent each, and its answer is reported as it said it", async () => {
 		const code =
 			"for (const message of ['Part one.', 'Part two.']) await tools.subagent({ action: 'send', to: 'main', message }); " +
 			"return 'sent both';";
@@ -509,7 +479,7 @@ describe("reports, what they say", () => {
 			[/sent both/, say("Part two.")],
 		]);
 		await h.ask("start a messenger", context);
-		await reportersDone();
+		await carriersDone();
 		const messenger = (await registry()).get("messenger")!;
 		assert.deepEqual(
 			(await inputsBy(ROOT_CONVERSATION_ID, "conversation"))
@@ -519,11 +489,11 @@ describe("reports, what they say", () => {
 		);
 		assert.deepEqual(
 			(await reportsOf(messenger)).map(({ said }) => said),
-			["It answered with the message above."],
+			["Part two."],
 		);
 	});
 
-	it("a run that took a steer too is reported once", async () => {
+	it("a message to a busy subagent joins its run at its next step: the run is reported once", async () => {
 		const asked = Promise.withResolvers<void>();
 		const release = Promise.withResolvers<void>();
 		routed([
@@ -536,10 +506,7 @@ describe("reports, what they say", () => {
 					return call("subagent", { action: "list" });
 				},
 			],
-			[
-				/steer it/,
-				() => call("subagent", { action: "send", to: "steered", steer: true, message: "One more point" }),
-			],
+			[/steer it/, () => call("subagent", { action: "send", to: "steered", message: "One more point" })],
 			[/One more point|"agents"/, say("Finished, both points.")],
 		]);
 		await h.ask("start a steered one", context);
@@ -552,7 +519,7 @@ describe("reports, what they say", () => {
 			(inbox) => JSON.stringify(inbox).includes("One more point"),
 		);
 		release.resolve();
-		await reportersDone();
+		await carriersDone();
 		assert.deepEqual(
 			(await reportsOf(steered)).map(({ said }) => said),
 			["Finished, both points."],
@@ -560,146 +527,95 @@ describe("reports, what they say", () => {
 		);
 	});
 
-	it("goes to the main conversation of the settlement: a replay after a move of main reports there once", async () => {
-		const { store, row } = await agentRow();
+	it("reaches a busy main agent at its next step, inside its run", async () => {
 		const open = await h.harness(context);
-		await open.ready(context);
-		const settings = await h.host.registry(SessionSettings, context);
-		const branch = await open.durable.createConversation({ ownership: { kind: "ownerless" } }, context);
-		// The report phase reads no objects.
-		const harness = await h.host.registry(SessionHarness, context);
-		const report = reporter({ settings, harness, given: undefined as never }).definition.phases.report;
-		const task = {
-			input: {
-				to: branch.id,
-				name: "replayed",
-				text: "",
-				author: { kind: "conversation", conversation: conversationKey(ROOT_CONVERSATION_ID), name: "main" },
-				steer: false,
-				first: false,
-			},
-			state: {
-				checkpoint: {
-					phase: "report",
-					outcome: { state: "answered", text: "The final report." },
-					target: { main: conversationKey(ROOT_CONVERSATION_ID), run: "a1" },
-				},
-			},
-		};
-		// The phase's terminal commit fails once (the worker ended after the report's admission), then goes through.
-		const ended = new Error("the worker closed before the terminal commit");
-		let closing = true;
-		const runtime = {
-			taskId: 123456,
-			readSignal: async () => undefined,
-			conversation: (id: ConversationId, ctx: typeof context) => open.durable.conversation(id, ctx),
-			commit: async () => {
-				if (closing) throw ended;
-			},
-		};
-		routed([]);
-		await assert.rejects(report(task as never, runtime as never, context), ended);
-		await store.setMain({ agentThing: row.agentThing, conversation: conversationKey(branch.id) }, context);
-		try {
-			await until(settings, (now) => now?.known === true && now.main === conversationKey(branch.id), context);
-			closing = false;
-			await report(task as never, runtime as never, context);
-			const reports = [
-				...(await inputsBy(ROOT_CONVERSATION_ID, "subagent")),
-				...(await inputsBy(branch.id, "subagent")),
-			].filter(({ said }) => said === "The final report.");
-			assert.equal(reports.length, 1, "one report, to the main conversation it was admitted for");
-			assert.equal((await inputsBy(branch.id, "subagent")).length, 0);
-		} finally {
-			await store.setMain(
-				{ agentThing: row.agentThing, conversation: conversationKey(ROOT_CONVERSATION_ID) },
-				context,
-			);
-		}
-	});
-
-	it("a script waiting for the answer that is stopped before it took it: the answer is reported", async () => {
-		const asked = Promise.withResolvers<void>();
-		const release = Promise.withResolvers<void>();
 		routed([
-			[/start a long one/, () => call("subagent", { action: "spawn", name: "long", task: "Long review" })],
+			[/spawn a quick one/, () => call("subagent", { action: "spawn", name: "quick", task: "Quick job" })],
 			[
-				/Long review/,
+				/"name":"quick"/,
 				async () => {
-					asked.resolve();
-					await release.promise;
-					return say("Review done.")();
+					// Main works on: its next step waits until the report is queued for it.
+					await eventually(
+						() => open.durable.snapshot(InboxDoc, ROOT_CONVERSATION_ID, context),
+						(inbox) => JSON.stringify(inbox).includes("Quick done."),
+					);
+					return call("subagent", { action: "list" });
 				},
 			],
-			[
-				/wait for the review/,
-				() =>
-					call("codemode", {
-						code: "return await tools.subagent({ action: 'answer', name: 'long', wait: true })",
-					}),
-			],
+			[/Quick job/, say("Quick done.")],
+			[/Quick done\./, say("Main saw it mid-run.")],
 		]);
-		await h.ask("start a long one", context);
-		await asked.promise;
-		const open = await h.harness(context);
-		const long = (await registry()).get("long")!;
-		const waiting = h.ask("wait for the review", context);
-		try {
-			await eventually(
-				() => open.durable.commit((tx) => tx.scanTasks({ kind: "pi.subagents.reporter" }, 100), context),
-				(page) => page.items.some((task) => task.memos?.["pi.signal.pi.subagents.awaited/awaited"] !== undefined),
-			);
-			await (await open.durable.root(context)).abort(context);
-			assert.equal((await waiting).status, "unanswered");
-		} finally {
-			release.resolve();
-		}
-		await reportersDone();
-		assert.deepEqual(
-			(await reportsOf(long)).map(({ said }) => said),
-			["Review done."],
-			"reported: the script never took it",
+		await h.ask("spawn a quick one", context);
+		const all = await entries(ROOT_CONVERSATION_ID);
+		const at = all.findIndex(
+			(entry) => inputAuthor(entry)?.kind === "subagent" && JSON.stringify(entry.model).includes("Quick done."),
 		);
+		assert.ok(at > 0, "reported");
+		assert.equal(all[at - 1]!.kind, "pi.tool-result", "taken right after a step of main's run");
+		assert.ok(JSON.stringify(all[at + 1]!.model).includes("Main saw it mid-run."), "answered in the same run");
+		await carriersDone();
 	});
 
-	it("an answer a script waited for and took is not reported", async () => {
+	it("a script's send with wait gets the answer and main hears nothing; a kept subagent stays for more", async () => {
+		routed([
+			[/start a critic/, () => call("subagent", { action: "spawn", name: "critic", task: "Wait for plans" })],
+			[/Wait for plans/, say("Ready.")],
+			[
+				/ask the critic/,
+				() =>
+					call("codemode", {
+						code: "return await tools.subagent({ action: 'send', to: 'critic', message: 'Does this plan hold?', wait: true });",
+					}),
+			],
+			[/Does this plan hold/, say("It holds.")],
+		]);
+		await h.ask("start a critic", context);
+		await carriersDone();
+		const critic = (await registry()).get("critic")!;
+		const before = (await reportsOf(critic)).length;
+		await h.ask("ask the critic", context);
+		const result = h.results().findLast(({ tool }) => tool === "codemode")!;
+		assert.match(result.text, /"text":\s*"It holds\."/, "the script's answer");
+		await carriersDone();
+		assert.equal((await reportsOf(critic)).length, before, "no report of the waited answer");
+		assert.equal((await registry()).get("critic"), critic, "kept, not archived");
+	});
+
+	it("a waited answer a run of other messages ended too reaches main once, by its carrier or not at all", async () => {
 		const asked = Promise.withResolvers<void>();
 		const release = Promise.withResolvers<void>();
 		routed([
+			[/start a shared one/, () => call("subagent", { action: "spawn", name: "shared", task: "Hold on" })],
 			[
-				/review and wait/,
-				() =>
-					call("codemode", {
-						code:
-							"await tools.subagent({ action: 'spawn', name: 'awaited', task: 'Quick review' }); " +
-							"return await tools.subagent({ action: 'answer', name: 'awaited', wait: true });",
-					}),
-			],
-			[
-				/Quick review/,
+				/Hold on/,
 				async () => {
 					asked.resolve();
 					await release.promise;
-					return say("Quick review done.")();
+					return call("subagent", { action: "list" });
 				},
 			],
-			[/"state"/, say("Got it.")],
+			[
+				/wait on it too/,
+				() =>
+					call("codemode", {
+						code: "return await tools.subagent({ action: 'send', to: 'shared', message: 'And this', wait: true });",
+					}),
+			],
+			[/"agents"|And this/, say("Both done.")],
 		]);
-		const asking = h.ask("review and wait", context);
+		await h.ask("start a shared one", context);
 		await asked.promise;
-		// The script waits (its reporter knows) before the subagent answers.
+		const waiting = h.ask("wait on it too", context);
 		const open = await h.harness(context);
+		const shared = (await registry()).get("shared")!;
 		await eventually(
-			() => open.durable.commit((tx) => tx.scanTasks({ kind: "pi.subagents.reporter" }, 100), context),
-			(page) => page.items.some((task) => task.memos?.["pi.signal.pi.subagents.awaited/awaited"] !== undefined),
+			() => open.durable.snapshot(InboxDoc, conversationId(shared), context),
+			(inbox) => JSON.stringify(inbox).includes("And this"),
 		);
 		release.resolve();
-		await asking;
-		await reportersDone();
-		const result = h.results().findLast(({ tool }) => tool === "codemode")!;
-		assert.match(result.text, /Quick review done\./, "the script's answer");
-		const awaited = (await registry()).get("awaited")!;
-		assert.deepEqual(await reportsOf(awaited), [], "the script took it: no report");
+		await waiting;
+		await carriersDone();
+		assert.ok((await reportsOf(shared)).length <= 1, "the run's one answer reported at most once");
 	});
 });
 
@@ -781,13 +697,91 @@ describe("tools allowlists", () => {
 		await h.ask("spawn a bare one", context);
 		assert.deepEqual(answer().tools, ["subagent"], "a name nothing offers gives nothing, no code mode");
 		assert.deepEqual(await toolsOf("bare"), ["subagent"]);
+		const bare = (await registry()).get("bare")!;
+		const { settings } = await sources();
+		assert.deepEqual(
+			settings.value?.known === true ? settings.value.conversations.get(bare)?.tools : "unknown",
+			[],
+			"A stores only the selectors that name something offered: what applies is what the call answered",
+		);
 		await h.ask("narrow the namer", context);
 		assert.deepEqual(answer().tools, ["subagent"], "[]: subagent alone");
 		await h.ask("list them", context);
 		const listed = new Map(answer().agents!.map(({ name, tools }) => [name, tools]));
 		assert.deepEqual(listed.get("namer"), ["subagent"]);
 		assert.deepEqual(listed.get("scripter"), ["codemode", "subagent"]);
-		await reportersDone();
+		await carriersDone();
+	});
+});
+
+describe("archived, as A says", () => {
+	it("list reads A's archive whoever wrote it: a person's from the page and the main agent's stop", async () => {
+		const listed = async () => {
+			await h.ask("list all", context);
+			const answer = JSON.parse(
+				h
+					.results()
+					.findLast(({ tool }) => tool === "subagent")!
+					.text.replace(/^[^{]*/, ""),
+			) as { agents: { name: string; archived: boolean }[] };
+			return new Map(answer.agents.map(({ name, archived }) => [name, archived]));
+		};
+		routed([
+			[/spawn the pair/, () => call("subagent", { action: "spawn", name: "paged", task: "Pair one" })],
+			[/spawn the other/, () => call("subagent", { action: "spawn", name: "tooled", task: "Pair two" })],
+			[/stop the other/, () => call("subagent", { action: "stop", name: "tooled", archive: true })],
+			[/list all/, () => call("subagent", { action: "list", archived: true })],
+			[/^Pair (one|two)$/, say("Ready.")],
+		]);
+		await h.ask("spawn the pair", context);
+		await h.ask("spawn the other", context);
+		const paged = (await eventually(registry, (found) => found.has("paged"))).get("paged")!;
+		await carriersDone();
+		assert.deepEqual(
+			[...(await listed())].filter(([name]) => name === "paged"),
+			[["paged", false]],
+		);
+		// A person's Archive (the page's: A's `archiveAgent`, the store's `archive`).
+		const { store, row } = await agentRow();
+		await store.archive({ agentThing: row.agentThing, conversation: paged, archived: true }, context);
+		await eventually(listed, (agents) => agents.get("paged") === true);
+		await h.ask("stop the other", context);
+		await eventually(listed, (agents) => agents.get("tooled") === true);
+		const archivedOnA = (await store.conversations.archivedOf.page({ agentThing: row.agentThing }, 100, context))
+			.items;
+		assert.ok(
+			["paged", "tooled"].every((name) => archivedOnA.some((conversation) => conversation.name === name)),
+			"A says the same",
+		);
+	});
+});
+
+describe("names", () => {
+	it("are unique among the subagents not archived: an archived one's name is taken again, and it isn't restored over it", async () => {
+		routed([
+			[/spawn a namer/, () => call("subagent", { action: "spawn", name: "twin", task: "First twin" })],
+			[/spawn the twin again/, () => call("subagent", { action: "spawn", name: "twin", task: "Second twin" })],
+			[/(First|Second) twin/, say("Here.")],
+		]);
+		await h.ask("spawn a namer", context);
+		const first = (await eventually(registry, (found) => found.has("twin"))).get("twin")!;
+		await h.ask("spawn the twin again", context);
+		assert.match(h.results().findLast(({ tool }) => tool === "subagent")!.text, /twin exists already/);
+		const { store, row } = await agentRow();
+		await store.archive({ agentThing: row.agentThing, conversation: first, archived: true }, context);
+		await eventually(
+			async () => {
+				await h.ask("spawn the twin again", context);
+				return h.results().findLast(({ tool }) => tool === "subagent")!;
+			},
+			(result) => !result.isError,
+		);
+		await carriersDone();
+		await assert.rejects(
+			store.archive({ agentThing: row.agentThing, conversation: first, archived: false }, context),
+			/a subagent named twin exists already/,
+			"its name is taken",
+		);
 	});
 });
 
@@ -812,7 +806,7 @@ describe("stopping", () => {
 		await asked.promise;
 		const sleeper = (await registry()).get("sleeper")!;
 		await h.ask("stop the sleeper", context);
-		await reportersDone();
+		await carriersDone();
 		assert.deepEqual(await reportsOf(sleeper), [], "no report of the main agent's own stop");
 		assert.ok((await registry()).has("sleeper"), "still a subagent of the session");
 	});
@@ -836,10 +830,7 @@ describe("stopping a run that took a steer", () => {
 					return call("subagent", { action: "list" });
 				},
 			],
-			[
-				/steer the sleeper/,
-				() => call("subagent", { action: "send", to: "steerstop", steer: true, message: "Also this" }),
-			],
+			[/steer the sleeper/, () => call("subagent", { action: "send", to: "steerstop", message: "Also this" })],
 			[/stop the steered one/, () => call("subagent", { action: "stop", name: "steerstop" })],
 			[/Also this|"agents"/, hanging(consumed)],
 		]);
@@ -855,7 +846,7 @@ describe("stopping a run that took a steer", () => {
 		release.resolve();
 		await consumed.promise;
 		await h.ask("stop the steered one", context);
-		await reportersDone();
+		await carriersDone();
 		assert.deepEqual(await reportsOf(steerstop), [], "no report of the main agent's own stop");
 	});
 });
@@ -878,7 +869,7 @@ describe("configuring", () => {
 			[/reset the thinker/, () => call("subagent", { action: "configure", name: "rethink", model: null })],
 		]);
 		await h.ask("spawn a thinker on another model", context);
-		await reportersDone();
+		await carriersDone();
 		const rethink = (await registry()).get("rethink")!;
 		const open = await h.harness(context);
 		const agent = async () =>
@@ -909,7 +900,8 @@ describe("cost", () => {
 		const settings = { known: true, main: ids.conversation("1"), conversations: named };
 		const sources = { settings: { watch: async () => ({ value: settings, stop: async () => {} }) } };
 		const tool = subagentTool({} as never, sources as never, undefined as never);
-		const api = { conversationId: 1, snapshot: async () => ({ run: { inputs: [5] } }) };
+		const running = { doc: async () => ({ run: { inputs: [5] } }) };
+		const api = { conversationId: 1, commit: async (change: (tx: unknown) => unknown) => change(running) };
 		const read = () => tool.execute({ action: "answer", name: "helper299" } as never, api as never, context);
 		await read();
 		assert.ok(visits > 0, "the first lookup indexes the names");
@@ -920,35 +912,69 @@ describe("cost", () => {
 });
 
 describe("a person's Stop", () => {
-	it("is reported to the main agent as stopped", async () => {
+	it("is reported to the main agent once, as stopped, for a run that took two messages", async () => {
+		const first = Promise.withResolvers<void>();
+		const go = Promise.withResolvers<void>();
 		const asked = Promise.withResolvers<void>();
 		routed([
 			[/spawn a napper/, () => call("subagent", { action: "spawn", name: "napper", task: "Nap long" })],
+			[/tell the napper more/, () => call("subagent", { action: "send", to: "napper", message: "Also nap" })],
 			[
 				/Nap long/,
-				(options) => {
-					asked.resolve();
-					return new Promise((_resolve, reject) =>
-						options?.signal?.addEventListener("abort", () => reject(new Error("stopped")), { once: true }),
-					);
+				async () => {
+					first.resolve();
+					await go.promise;
+					return call("subagent", { action: "list" });
 				},
 			],
+			[/Also nap/, hanging(asked)],
 			[/stopped this subagent/, say("Noted.")],
 		]);
 		await h.ask("spawn a napper", context);
-		await asked.promise;
+		await first.promise;
+		await h.ask("tell the napper more", context);
 		const napper = (await registry()).get("napper")!;
-		// A person's Stop: the subagent's conversation aborted from its transcript.
 		const harness = await h.harness(context);
-		await (await harness.durable.conversation(conversationId(napper), context))!.abort(context);
-		const reports = await eventually(
-			() => reportsOf(napper),
-			(found) => found.length > 0,
+		await eventually(
+			() => harness.durable.snapshot(InboxDoc, conversationId(napper), context),
+			(inbox) => JSON.stringify(inbox).includes("Also nap"),
 		);
+		go.resolve();
+		// Both messages are in the run when it hangs.
+		await asked.promise;
+		// A person's Stop: the subagent's conversation stopped from its transcript (counted, then aborted).
+		await stopConversation(harness, napper, context);
+		await carriersDone();
 		assert.deepEqual(
-			reports.map(({ author, said }) => [author.kind === "subagent" ? author.outcome : "", said]),
+			(await reportsOf(napper)).map(({ author, said }) => [author.kind === "subagent" ? author.outcome : "", said]),
 			[["stopped", "The user stopped this subagent."]],
+			"once for the run",
 		);
+	});
+
+	it("a message withdrawn before it ran says nothing", async () => {
+		const asked = Promise.withResolvers<void>();
+		routed([
+			[/spawn a busy one/, () => call("subagent", { action: "spawn", name: "busyone", task: "Busy work" })],
+			[/queue a note/, () => call("subagent", { action: "send", to: "busyone", message: "A queued note" })],
+			[/Busy work/, hanging(asked)],
+		]);
+		await h.ask("spawn a busy one", context);
+		await asked.promise;
+		await h.ask("queue a note", context);
+		const busyone = (await registry()).get("busyone")!;
+		const harness = await h.harness(context);
+		// The note withdrawn while queued (its submission's own abort), then the run stopped by the main agent.
+		const inbox = await eventually(
+			() => harness.durable.snapshot(InboxDoc, conversationId(busyone), context),
+			(found) => JSON.stringify(found).includes("A queued note"),
+		);
+		const item = inbox!.items!.find((each) => JSON.stringify(each).includes("A queued note"))!;
+		await (await harness.durable.submission(item.id, context))!.abort(context);
+		routed([[/stop the busy one/, () => call("subagent", { action: "stop", name: "busyone" })]]);
+		await h.ask("stop the busy one", context);
+		await carriersDone();
+		assert.deepEqual(await reportsOf(busyone), [], "nothing for a message that never ran, nor for main's stop");
 	});
 });
 
@@ -971,7 +997,7 @@ describe("forking", () => {
 		const text = JSON.stringify((await forked.context(context)).messages);
 		assert.ok(text.includes("heron"), "the earlier turn is in its context");
 		assert.ok(!text.includes("fork a checker"), "the spawning turn is not");
-		await reportersDone();
+		await carriersDone();
 	});
 });
 
@@ -992,7 +1018,7 @@ describe("messages between agents", () => {
 			(found) => found.length > 0,
 		);
 		assert.deepEqual(messages[0]!.author, { kind: "conversation", conversation: teller, name: "teller" });
-		await reportersDone();
+		await carriersDone();
 		await h.ask("list them", context);
 		const listed = JSON.parse(
 			h
@@ -1033,7 +1059,7 @@ describe("orphans", () => {
 });
 
 describe("one-shots", () => {
-	it("are a script's: a model's direct spawn with once or a schema is refused, told to spawn a normal subagent", async () => {
+	it("are a script's: a model's direct spawn with once or wait, or a send with wait, is refused", async () => {
 		const schema = { type: "object", properties: { n: { type: "number" } } };
 		routed([
 			[
@@ -1042,119 +1068,79 @@ describe("one-shots", () => {
 			],
 			[
 				/spawn a direct schema/,
-				() => call("subagent", { action: "spawn", name: "shaped", task: "Job", once: true, schema }),
+				() => call("subagent", { action: "spawn", name: "shaped", task: "Job", wait: true, schema }),
 			],
+			[/send a direct wait/, () => call("subagent", { action: "send", to: "anyone", message: "Hi", wait: true })],
 		]);
-		for (const ask of ["spawn a direct one-shot", "spawn a direct schema"]) {
+		for (const ask of ["spawn a direct one-shot", "spawn a direct schema", "send a direct wait"]) {
 			await h.ask(ask, context);
 			const result = h.results().findLast(({ tool }) => tool === "subagent")!;
 			assert.ok(result.isError, `${ask}: refused`);
-			assert.match(result.text, /once is for scripts; spawn a normal subagent/);
+			assert.match(result.text, /wait, once and schema are for scripts; called directly, end your turn/);
 		}
 		const names = await registry();
 		assert.equal(names.has("direct") || names.has("shaped"), false, "none spawned");
 	});
 });
 
-describe("waiting for an answer", () => {
-	it("is a script's: a model's direct answer with wait is refused, told to end its turn", async () => {
-		routed([
-			[/spawn a quick one/, () => call("subagent", { action: "spawn", name: "quick", task: "Quick task" })],
-			[/Quick task/, say("Quick answer.")],
-			[/wait directly/, () => call("subagent", { action: "answer", name: "quick", wait: true })],
-		]);
-		await h.ask("spawn a quick one", context);
-		await h.ask("wait directly", context);
-		const result = h.results().findLast(({ tool }) => tool === "subagent")!;
-		assert.ok(result.isError, "refused");
-		assert.match(result.text, /end your turn: the answer comes to you as a message/);
+describe("a carrier stored by an earlier version", () => {
+	it("migrates by what its checkpoint holds: a plain delivery on today's path, the rest on version 1's own", () => {
+		const author = { kind: "conversation", conversation: "1", name: "main" };
+		const input = { to: 3, name: "old", text: "Old task", author, first: false, steer: true };
+		const kept = { to: 3, name: "old", text: "Old task", author, first: false };
+		const once = { reply: true };
+		const outcome = { state: "answered", text: "Done." };
+		const target = { main: "1", run: "a9" };
+		for (const [from, checkpoint] of [
+			[{ phase: "setup" }, { phase: "setup" }],
+			[{ phase: "deliver" }, { phase: "deliver" }],
+			[
+				{ phase: "settled", attempt: 1, joined: 7 },
+				{ phase: "v1settled", attempt: 1, joined: 7 },
+			],
+			[
+				{ phase: "report", outcome, target },
+				{ phase: "v1report", outcome, target },
+			],
+			[
+				{ phase: "handed", outcome, target, waiter: 12 },
+				{ phase: "v1handed", outcome, target, waiter: 12 },
+			],
+		] as const)
+			assert.deepEqual(migrateCarrier(input, from, 1), { input: kept, checkpoint }, from.phase);
+		for (const [from, checkpoint] of [
+			[{ phase: "deliver" }, { phase: "v1deliver", once }],
+			[
+				{ phase: "settled", attempt: 2 },
+				{ phase: "v1settled", attempt: 2, once },
+			],
+			[{ phase: "ask" }, { phase: "v1ask", once }],
+		] as const)
+			assert.deepEqual(
+				migrateCarrier({ ...input, once }, from, 1),
+				{ input: kept, checkpoint },
+				`one-shot ${from.phase}`,
+			);
+	});
+
+	it("version 2's keep their first request id, admitted once with what the spawn submitted", () => {
+		const input = {
+			to: 3,
+			name: "two",
+			text: "Task",
+			author: { kind: "conversation", conversation: "1", name: "main" },
+			first: true,
+		};
+		assert.deepEqual(migrateCarrier(input, { phase: "settled" }, 2), {
+			input: { ...input, plainRequest: true },
+			checkpoint: { phase: "settled", attempt: 1 },
+		});
+		assert.equal(requestOf(5 as never, { plainRequest: true }, 1), "subagent:5");
+		assert.equal(requestOf(5 as never, {}, 1), "subagent:5:1", "version 1's, and today's");
 	});
 });
 
-describe("review round 1 recheck", () => {
-	it("answer({ wait }) waits for the run it read and tells only that run's reporter", async () => {
-		const open = await h.harness(context);
-		const settings = await h.host.registry(SessionSettings, context);
-		const harness = await h.host.registry(SessionHarness, context);
-		const enteredA = Promise.withResolvers<void>();
-		const enteredB = Promise.withResolvers<void>();
-		const releaseA = Promise.withResolvers<void>();
-		const releaseB = Promise.withResolvers<void>();
-		routed([
-			[
-				/spawn a two-turner/,
-				() => call("subagent", { action: "spawn", name: "twoturn", task: "First blocked task" }),
-			],
-			[
-				/First blocked task/,
-				async () => {
-					enteredA.resolve();
-					await releaseA.promise;
-					return say("Answer A.")();
-				},
-			],
-			[
-				/queue a follow-up/,
-				() => call("subagent", { action: "send", to: "twoturn", message: "Second blocked task" }),
-			],
-			[
-				/Second blocked task/,
-				async () => {
-					enteredB.resolve();
-					await releaseB.promise;
-					return say("Answer B.")();
-				},
-			],
-		]);
-		await h.ask("spawn a two-turner", context);
-		await enteredA.promise;
-		await h.ask("queue a follow-up", context);
-		const twoturn = (await registry()).get("twoturn")!;
-		const id = conversationId(twoturn);
-		await eventually(
-			() => open.durable.snapshot(InboxDoc, id, context),
-			(inbox) => JSON.stringify(inbox).includes("Second blocked task"),
-		);
-		const tool = subagentTool(
-			open.objects!,
-			{ settings, harness, given: undefined as never },
-			reporter({ settings, harness, given: undefined as never }),
-		);
-		const root = await open.durable.root(context);
-		const waiter = (await open.durable.commit((tx) => tx.scanTasks({ status: "terminal" }, 1), context)).items[0]!.id;
-		let first = true;
-		// Run A ends and run B starts before the call reads the run.
-		const commit = async (...args: Parameters<typeof open.durable.commit>) => {
-			if (first) {
-				first = false;
-				releaseA.resolve();
-				await enteredB.promise;
-			}
-			return open.durable.commit(...args);
-		};
-		const api = {
-			conversationId: root.id,
-			// A script's nested call.
-			callId: "call/1",
-			taskId: waiter,
-			commit,
-			snapshot: open.durable.snapshot.bind(open.durable),
-		};
-		const got = tool.execute({ action: "answer", wait: true, name: "twoturn" } as never, api as never, context);
-		await eventually(
-			() => open.durable.commit((tx) => tx.scanTasks({ kind: "pi.subagents.reporter" }, 100), context),
-			(page) => page.items.some((task) => task.memos?.["pi.signal.pi.subagents.awaited/awaited"] !== undefined),
-		);
-		releaseB.resolve();
-		assert.match(JSON.stringify(await got), /Answer B\./, "the run it read");
-		await reportersDone();
-		assert.deepEqual(
-			(await reportsOf(twoturn)).map(({ said }) => said),
-			["Answer A."],
-			"run A reported; run B taken by the call",
-		);
-	});
-
+describe("reports, the edges", () => {
 	it("a spawn by a top-level conversation that is not main is not stamped main", async () => {
 		const open = await h.harness(context);
 		await open.ready(context);
@@ -1163,67 +1149,11 @@ describe("review round 1 recheck", () => {
 			[/spawn from a branch/, () => call("subagent", { action: "spawn", name: "branchkid", task: "Branch work" })],
 		]);
 		await (await branch.submit({ type: "input", content: "spawn from a branch" }, context)).wait(context);
-		await reportersDone();
+		await carriersDone();
 		const branchkid = (await registry()).get("branchkid")!;
 		const [input] = await inputsBy(conversationId(branchkid), "conversation");
 		assert.equal(input!.author.kind === "conversation" && input!.author.conversation, conversationKey(branch.id));
 		assert.notEqual(input!.author.kind === "conversation" && input!.author.main, true, "not main when sent");
-	});
-
-	it("a steer a run took after a script began waiting for it is not reported: the script took the answer", async () => {
-		const asked = Promise.withResolvers<void>();
-		const release = Promise.withResolvers<void>();
-		routed([
-			[/make a producer/, () => call("subagent", { action: "spawn", name: "producer", task: "Blocked producer" })],
-			[
-				/Blocked producer/,
-				async () => {
-					asked.resolve();
-					await release.promise;
-					return call("subagent", { action: "list" });
-				},
-			],
-			[
-				/make a consumer/,
-				() => call("subagent", { action: "spawn", name: "consumer", task: "Take the producer's answer" }),
-			],
-			[
-				/Take the producer's answer/,
-				() =>
-					call("codemode", {
-						code: "return await tools.subagent({ action: 'answer', wait: true, name: 'producer' })",
-					}),
-			],
-			[
-				/push a late point/,
-				() => call("subagent", { action: "send", to: "producer", steer: true, message: "Extra steer" }),
-			],
-			[/Extra steer|"agents"/, say("Finished with the steer.")],
-			[/"state"/, say("Consumer got the answer.")],
-		]);
-		await h.ask("make a producer", context);
-		await asked.promise;
-		await h.ask("make a consumer", context);
-		const open = await h.harness(context);
-		const producer = (await registry()).get("producer")!;
-		await eventually(
-			() => open.durable.commit((tx) => tx.scanTasks({ kind: "pi.subagents.reporter" }, 100), context),
-			(page) => page.items.some((task) => task.memos?.["pi.signal.pi.subagents.awaited/awaited"] !== undefined),
-		);
-		await h.ask("push a late point", context);
-		await eventually(
-			() => open.durable.snapshot(InboxDoc, conversationId(producer), context),
-			(inbox) => JSON.stringify(inbox).includes("Extra steer"),
-		);
-		release.resolve();
-		await reportersDone();
-		const consumer = (await registry()).get("consumer")!;
-		assert.match(
-			JSON.stringify(await entries(conversationId(consumer))),
-			/Finished with the steer\./,
-			"taken by the consumer's script",
-		);
-		assert.deepEqual(await reportsOf(producer), [], "one delivery: taken by the consumer's script");
 	});
 
 	it("a failed run that took a steer reports once per input, each in full", async () => {
@@ -1242,10 +1172,7 @@ describe("review round 1 recheck", () => {
 					return call("subagent", { action: "list" });
 				},
 			],
-			[
-				/queue a point/,
-				() => call("subagent", { action: "send", to: "fail2", steer: true, message: "Other point" }),
-			],
+			[/queue a point/, () => call("subagent", { action: "send", to: "fail2", message: "Other point" })],
 			[/Other point|"agents"/, () => fauxAssistantMessage([], { stopReason: "error", errorMessage: "401 no" })],
 			[/Failed: model_error/, say("Noted.")],
 		]);
@@ -1259,7 +1186,7 @@ describe("review round 1 recheck", () => {
 			(inbox) => JSON.stringify(inbox).includes("Other point"),
 		);
 		release.resolve();
-		await reportersDone();
+		await carriersDone();
 		assert.equal(
 			(await open.durable.snapshot(LiveDoc, conversationId(fail2), context))!.runFailure!.inputs.length,
 			2,
@@ -1268,58 +1195,6 @@ describe("review round 1 recheck", () => {
 			(await reportsOf(fail2)).map(({ author }) => author.kind === "subagent" && author.outcome),
 			["failed", "failed"],
 			"one report per input of the failed run",
-		);
-	});
-
-	it("a follow-up and a steer one failed run took report its failure each, in full", async () => {
-		const asked = Promise.withResolvers<void>();
-		const release = Promise.withResolvers<void>();
-		const fail = (message: string) => () => fauxAssistantMessage([], { stopReason: "error", errorMessage: message });
-		routed([
-			[
-				/start a queued one/,
-				() => call("subagent", { action: "spawn", name: "mixedq", task: "Blocked previous run" }),
-			],
-			[
-				/Blocked previous run/,
-				async () => {
-					asked.resolve();
-					await release.promise;
-					return say("Done with the first.")();
-				},
-			],
-			[/first queue/, () => call("subagent", { action: "send", to: "mixedq", message: "Follow-up Q" })],
-			[/second queue/, () => call("subagent", { action: "send", to: "mixedq", steer: true, message: "Steer S" })],
-			[/Steer S|Follow-up Q/, fail("401 mixed run")],
-		]);
-		await h.ask("start a queued one", context);
-		await asked.promise;
-		await h.ask("first queue", context);
-		await h.ask("second queue", context);
-		const mixedq = (await registry()).get("mixedq")!;
-		const id = conversationId(mixedq);
-		const open = await h.harness(context);
-		await eventually(
-			() => open.durable.snapshot(InboxDoc, id, context),
-			(inbox) => JSON.stringify(inbox).includes("Steer S") && JSON.stringify(inbox).includes("Follow-up Q"),
-		);
-		release.resolve();
-		await reportersDone();
-		assert.equal(
-			(await open.durable.snapshot(LiveDoc, id, context))!.runFailure!.inputs.length,
-			2,
-			"one run took both",
-		);
-		// Placed once the main agent takes them (it may be busy with an earlier report).
-		const failures = async () =>
-			(await reportsOf(mixedq))
-				.filter(({ author }) => author.kind === "subagent" && author.outcome === "failed")
-				.map(({ said }) => said);
-		await eventually(failures, (found) => found.length >= 2);
-		assert.deepEqual(
-			await failures(),
-			["Failed: model_error. 401 mixed run", "Failed: model_error. 401 mixed run"],
-			"one failure report per input, in full",
 		);
 	});
 
@@ -1342,7 +1217,7 @@ describe("review round 1 recheck", () => {
 			],
 			[
 				/queue a late steer/,
-				() => call("subagent", { action: "send", to: "twofail", steer: true, message: "Start a new generation" }),
+				() => call("subagent", { action: "send", to: "twofail", message: "Start a new generation" }),
 			],
 			[/Start a new generation|Resume queued work/, fail("401 trace from the second run")],
 			[/Replace live/, say("The third succeeded.")],
@@ -1364,7 +1239,7 @@ describe("review round 1 recheck", () => {
 		);
 		const child = (await open.durable.conversation(id, context))!;
 		await (await child.submit({ type: "input", content: "Resume queued work" }, context)).wait(context);
-		await reportersDone();
+		await carriersDone();
 		const second = (await open.durable.snapshot(LiveDoc, id, context))!.runFailure!;
 		assert.notEqual(first!.runFailure!.taskId, second.taskId, "two runs");
 		assert.equal(second.detail, "401 trace from the second run");
@@ -1381,6 +1256,56 @@ describe("review round 1 recheck", () => {
 		);
 	});
 
+	it("a recovered one-shot whose model this worker lacks answers why and is archived: its name is free", async () => {
+		const provider = await testModelProvider(
+			t,
+			{ workspace: h.workspace, by: await owner(t, context), name: "absent for a one-shot" },
+			context,
+		);
+		const { store, row } = await agentRow();
+		const open = await h.harness(context);
+		await open.ready(context);
+		const R = carrier(await sources());
+		// A script's one-shot spawn as a restart finds it, before A's row applied: the anchor, its conversation, its carrier.
+		const made = await open.durable.commit(async (tx) => {
+			const anchor = await tx.createTask(Anchor, null, {
+				ownership: { kind: "conversation" },
+				conversationId: ROOT_CONVERSATION_ID,
+				background: true,
+			});
+			const ownership = { ownership: { kind: "task", taskId: anchor } } as const;
+			const child = await tx.createConversation(ownership);
+			const author = {
+				kind: "conversation",
+				conversation: conversationKey(ROOT_CONVERSATION_ID),
+				name: "main",
+				main: true,
+			} as const;
+			const input = { to: child.id, name: "lostonce", text: "Never sent", first: true, author };
+			const task = await tx.createTask(R, { ...input, waits: { reply: false, archive: true } }, ownership);
+			return { child: child.id, task };
+		}, context);
+		await store.addAgent(
+			{
+				agentThing: row.agentThing,
+				agent: {
+					conversation: conversationKey(made.child),
+					name: "lostonce",
+					model: { provider, model: ids.model("faux-1"), thinking: "off" },
+				},
+			},
+			context,
+		);
+		const ended = await open.durable.waitForTask(made.task, context);
+		assert.match(JSON.stringify(ended.state.outcome), /isn't available here; the task was not sent/);
+		const archived = (await store.conversations.archivedOf.page({ agentThing: row.agentThing }, 100, context)).items;
+		assert.ok(
+			archived.some(({ conversation }) => conversation === conversationKey(made.child)),
+			"archived: its name is free",
+		);
+		assert.deepEqual(await reportsOf(conversationKey(made.child)), [], "its script's answer, never reported");
+	});
+
 	it("a recovered spawn whose model this worker lacks sends nothing and reports why", async () => {
 		const provider = await testModelProvider(
 			t,
@@ -1390,10 +1315,8 @@ describe("review round 1 recheck", () => {
 		const { store, row } = await agentRow();
 		const open = await h.harness(context);
 		await open.ready(context);
-		const settings = await h.host.registry(SessionSettings, context);
-		const harness = await h.host.registry(SessionHarness, context);
-		const R = reporter({ settings, harness, given: undefined as never });
-		// The spawn's commit as a restart finds it, before A's row applied: the anchor, its conversation, its reporter.
+		const R = carrier(await sources());
+		// The spawn's commit as a restart finds it, before A's row applied: the anchor, its conversation, its carrier.
 		const id = await open.durable.commit(async (tx) => {
 			const anchor = await tx.createTask(Anchor, null, {
 				ownership: { kind: "conversation" },
@@ -1409,7 +1332,6 @@ describe("review round 1 recheck", () => {
 					name: "recovered",
 					text: "Not for the default provider",
 					first: true,
-					steer: false,
 					author: {
 						kind: "conversation",
 						conversation: conversationKey(ROOT_CONVERSATION_ID),
@@ -1433,7 +1355,7 @@ describe("review round 1 recheck", () => {
 			},
 			context,
 		);
-		await reportersDone();
+		await carriersDone();
 		assert.equal(
 			(await entries(id)).some((entry) => entry.model?.[0]?.role === "assistant"),
 			false,
@@ -1445,115 +1367,367 @@ describe("review round 1 recheck", () => {
 		);
 		assert.match(notSent!.said, /isn't available here; the task was not sent/);
 	});
+});
 
-	it("waits for a person's input to a restored one-shot with a schema through its submission", async () => {
-		const open = await h.harness(context);
-		const { store, row } = await agentRow();
-		const waiting = Promise.withResolvers<void>();
-		const release = Promise.withResolvers<void>();
-		const schema = { type: "object", properties: { n: { type: "number" } }, required: ["n"] };
+describe("carriers", () => {
+	it("a sibling's message is answered back to it: the sibling gets the answer, main gets nothing for it", async () => {
 		routed([
-			[
-				/start a oncer/,
-				() =>
-					call("codemode", {
-						code: `await tools.subagent({ action: "spawn", name: "restored", task: "First task", once: true, schema: ${JSON.stringify(schema)} }); return "started";`,
-					}),
-			],
-			[/First task/, () => call("reply", { n: 2 })],
-			[
-				/Next person input/,
-				async () => {
-					waiting.resolve();
-					await release.promise;
-					return call("reply", { n: 3 });
-				},
-			],
-			[
-				/take the latest/,
-				() =>
-					call("codemode", {
-						code: "return await tools.subagent({ action: 'answer', name: 'restored', wait: true })",
-					}),
-			],
+			[/launch worker A/, () => call("subagent", { action: "spawn", name: "aa", task: "First job" })],
+			[/First job/, say("ready for more")],
+			[/launch worker B/, () => call("subagent", { action: "spawn", name: "bb", task: "Message your sibling" })],
+			[/Message your sibling/, () => call("subagent", { action: "send", to: "aa", message: "Second job" })],
+			[/"sent":true/, say("Sent it.")],
+			[/Second job/, say("second job done")],
+			[/second job done/, say("Thanks aa.")],
 		]);
-		await h.ask("start a oncer", context);
-		await reportersDone();
-		const restored = (await registry()).get("restored")!;
-		await store.archive({ agentThing: row.agentThing, conversation: restored, archived: false }, context);
-		const settings = await h.host.registry(SessionSettings, context);
-		await until(
-			settings,
-			(now) => now?.known === true && now.conversations.get(restored)?.archived !== true,
-			context,
+		await h.ask("launch worker A", context);
+		await carriersDone();
+		await h.ask("launch worker B", context);
+		await carriersDone();
+		const names = await registry();
+		const aa = names.get("aa")!;
+		const bb = conversationId(names.get("bb")!);
+		const back = await eventually(
+			() => inputsBy(bb, "subagent"),
+			(found) => found.length > 0,
 		);
-		await open.ready(context);
-		await open.submit(
-			restored,
-			{ text: "Next person input", author: await owner(t, context), requestId: "person-next" },
-			context,
+		assert.deepEqual(
+			back.map(({ author, said }) => [author.kind === "subagent" && author.name, said]),
+			[["aa", "second job done"]],
+			"bb gets aa's answer, by aa",
 		);
-		await waiting.promise;
-		const read = h.ask("take the latest", context);
-		// The main agent's answer call under way (or already ended, refused).
-		await Promise.race([
-			read,
-			eventually(
-				() => open.durable.snapshot(LiveDoc, ROOT_CONVERSATION_ID, context),
-				(live) => (live?.tools ?? []).some((slot) => slot.name === "codemode" && slot.status === "running"),
-			),
-		]);
-		release.resolve();
-		await read;
-		const result = h.results().findLast(({ tool }) => tool === "codemode")!;
-		assert.equal(result.isError, false, "answered, no error");
-		assert.match(result.text, /"n":\s*3/, "the person's run's reply");
+		assert.deepEqual(
+			(await reportsOf(aa)).map(({ said }) => said),
+			["ready for more"],
+			"main hears only of its own message",
+		);
 	});
 
-	it("a one-shot's archive waits out a holding missing for a moment", async () => {
-		const open = await h.harness(context);
-		const { store, row } = await agentRow();
-		const entered = Promise.withResolvers<void>();
+	it("one run answering main's message and a sibling's reports to each of them", async () => {
+		const asked = Promise.withResolvers<void>();
 		const release = Promise.withResolvers<void>();
-		const checked = Promise.withResolvers<void>();
 		routed([
+			[/launch worker E/, () => call("subagent", { action: "spawn", name: "ee", task: "Hold on" })],
 			[
-				/spawn a gapped one-shot/,
-				() =>
-					call("codemode", {
-						code: "await tools.subagent({ action: 'spawn', name: 'oncegap', task: 'Blocked result', once: true }); return 'started';",
-					}),
-			],
-			[
-				/Blocked result/,
+				/Hold on/,
 				async () => {
-					entered.resolve();
+					asked.resolve();
 					await release.promise;
-					return say("Plain final.")();
+					return call("subagent", { action: "list" });
+				},
+			],
+			[/launch worker F/, () => call("subagent", { action: "spawn", name: "ff", task: "Note ee something" })],
+			[/Note ee something/, () => call("subagent", { action: "send", to: "ee", message: "Sibling note" })],
+			[/"sent":true/, say("Noted ee.")],
+			[/Sibling note|"agents"/, say("both handled")],
+		]);
+		await h.ask("launch worker E", context);
+		await asked.promise;
+		await h.ask("launch worker F", context);
+		const names = await registry();
+		const ee = names.get("ee")!;
+		const ff = conversationId(names.get("ff")!);
+		const open = await h.harness(context);
+		await eventually(
+			() => open.durable.snapshot(InboxDoc, conversationId(ee), context),
+			(inbox) => JSON.stringify(inbox).includes("Sibling note"),
+		);
+		release.resolve();
+		await carriersDone();
+		const answers = (await entries(conversationId(ee))).filter((entry) => entry.model?.[0]?.role === "assistant");
+		assert.equal(answers.length, 2, "one run: its tool round, then its one answer");
+		assert.deepEqual(
+			(await reportsOf(ee)).map(({ said }) => said),
+			["both handled"],
+			"main hears it, for its task",
+		);
+		assert.deepEqual(
+			(await inputsBy(ff, "subagent")).map(({ said }) => said),
+			["both handled"],
+			"the sibling hears it too",
+		);
+	});
+
+	it("an archived sender gets the answer written into its transcript, no run; its next input's context holds it", async () => {
+		const release = Promise.withResolvers<void>();
+		routed([
+			[/launch worker C/, () => call("subagent", { action: "spawn", name: "cc", task: "Wait for work" })],
+			[/Wait for work/, say("waiting")],
+			[/launch worker D/, () => call("subagent", { action: "spawn", name: "dd", task: "Hand cc a job" })],
+			[/Hand cc a job/, () => call("subagent", { action: "send", to: "cc", message: "Slow job" })],
+			[/"sent":true/, say("Handed.")],
+			[
+				/Slow job/,
+				async () => {
+					await release.promise;
+					return say("slow job done")();
+				},
+			],
+			[/Anything new/, say("Yes: cc finished.")],
+		]);
+		await h.ask("launch worker C", context);
+		await carriersDone();
+		await h.ask("launch worker D", context);
+		const names = await registry();
+		const dd = names.get("dd")!;
+		const open = await h.harness(context);
+		const child = (await open.durable.conversation(conversationId(dd), context))!;
+		await child.waitForIdle(context);
+		const { store, row } = await agentRow();
+		await store.archive({ agentThing: row.agentThing, conversation: dd, archived: true }, context);
+		const { settings } = await sources();
+		await until(settings, (now) => now?.known === true && now.conversations.get(dd)?.archived === true, context);
+		release.resolve();
+		await carriersDone();
+		const said = await inputsBy(conversationId(dd), "subagent");
+		assert.deepEqual(
+			said.map(({ said }) => said),
+			["slow job done"],
+			"written into dd's transcript",
+		);
+		assert.equal((await open.durable.snapshot(LiveDoc, conversationId(dd), context))?.run, undefined, "no run");
+		const last = (await entries(conversationId(dd))).at(-1)!;
+		assert.equal(inputAuthor(last)?.kind, "subagent", "nothing after it: dd never answered it");
+		await store.archive({ agentThing: row.agentThing, conversation: dd, archived: false }, context);
+		await (await child.submit({ type: "input", content: "Anything new?" }, context)).wait(context);
+		const messages = JSON.stringify((await child.context(context)).messages);
+		assert.ok(messages.indexOf("slow job done") < messages.indexOf("Anything new?"), "read with its next input");
+		assert.ok(messages.includes("slow job done"));
+	});
+
+	it("a one-shot frees its name even when its caller stops waiting: its carrier archives it", async () => {
+		const asked = Promise.withResolvers<void>();
+		const finish = Promise.withResolvers<void>();
+		const code =
+			"return await tools.subagent({ action: 'spawn', name: 'stoppedonce', once: true, task: 'Private background work' })";
+		routed([
+			[/fan out and stop/, () => call("codemode", { code })],
+			[
+				/Private background work/,
+				async () => {
+					asked.resolve();
+					await finish.promise;
+					return say("job done")();
 				},
 			],
 		]);
-		await h.ask("spawn a gapped one-shot", context);
-		await entered.promise;
-		const oncegap = (await registry()).get("oncegap")!;
-		const original = Object.getOwnPropertyDescriptor(open, "objects")!;
-		Object.defineProperty(open, "objects", {
-			...original,
-			get() {
-				checked.resolve();
-				return undefined;
-			},
-		});
-		release.resolve();
-		await checked.promise;
-		Object.defineProperty(open, "objects", original);
-		// It waits for the holding to be given again (as after a hand-over: the parts run again); here, a new worker's.
-		await h.restart(context);
-		await reportersDone();
+		const running = h.ask("fan out and stop", context);
+		await asked.promise;
+		const open = await h.harness(context);
+		// The main agent stopped: its script's call stops waiting.
+		await (await open.durable.root(context)).abort(context);
+		await running;
+		const key = (await registry()).get("stoppedonce")!;
+		finish.resolve();
+		await carriersDone();
+		assert.ok((await entries(conversationId(key))).some((entry) => JSON.stringify(entry.model).includes("job done")));
+		const { store, row } = await agentRow();
 		const archived = (await store.conversations.archivedOf.page({ agentThing: row.agentThing }, 100, context)).items;
 		assert.ok(
-			archived.some(({ conversation }) => conversation === oncegap),
-			"archived once the holding was back",
+			archived.some(({ conversation }) => conversation === key),
+			"archived: its name is free",
 		);
+		assert.deepEqual(await reportsOf(key), [], "a one-shot's answer is its script's, never reported");
+	});
+
+	it("a direct send with once is refused: once is for spawn", async () => {
+		routed([
+			[
+				/start a kept one for once/,
+				() => call("subagent", { action: "spawn", name: "argskid", task: "Await input" }),
+			],
+			[/send it once/, () => call("subagent", { action: "send", to: "argskid", message: "oops", once: true })],
+		]);
+		await h.ask("start a kept one for once", context);
+		await carriersDone();
+		await h.ask("send it once", context);
+		const result = h.results().findLast(({ tool }) => tool === "subagent")!;
+		assert.ok(result.isError);
+		assert.match(result.text, /once is for spawn/);
+		const argskid = (await registry()).get("argskid")!;
+		assert.deepEqual(
+			(await inputsBy(conversationId(argskid), "conversation")).map(({ said }) => said),
+			["Await input"],
+			"nothing sent",
+		);
+	});
+
+	it("a subagent cannot wait for itself: refused before anything is sent", async () => {
+		const code =
+			"return await tools.subagent({ action: 'send', to: 'selfwait', message: 'Reply to this', wait: true })";
+		routed([
+			[/start a selfwait/, () => call("subagent", { action: "spawn", name: "selfwait", task: "Run self wait" })],
+			[/Run self wait/, () => call("codemode", { code })],
+		]);
+		await h.ask("start a selfwait", context);
+		await carriersDone();
+		const id = conversationId((await registry()).get("selfwait")!);
+		const said = JSON.stringify(await entries(id));
+		assert.match(said, /a subagent cannot wait for itself/);
+		assert.deepEqual(
+			(await inputsBy(id, "conversation")).map(({ said }) => said),
+			["Run self wait"],
+			"nothing sent to itself",
+		);
+	});
+});
+
+describe("stops, reported", () => {
+	it("a person's Stop is reported once, even when an entry arrives between its carriers' reports", async () => {
+		const open = await h.harness(context);
+		await open.ready(context);
+		const child = await open.durable.createConversation({ ownership: { kind: "ownerless" } }, context);
+		const started = Promise.withResolvers<void>();
+		const finish = Promise.withResolvers<void>();
+		const both = Promise.withResolvers<void>();
+		routed([
+			[
+				/pending first/,
+				async () => {
+					started.resolve();
+					await finish.promise;
+					return call("subagent", { action: "list" });
+				},
+			],
+			[/pending second|"agents"/, hanging(both)],
+		]);
+		const first = await child.submit({ type: "input", content: "pending first" }, context);
+		await started.promise;
+		const second = await child.submit({ type: "input", content: "pending second", whenBusy: "steer" }, context);
+		finish.resolve();
+		await both.promise;
+		await stopConversation(open, conversationKey(child.id), context);
+		const settled = [await first.wait(context), await second.wait(context)];
+		assert.equal(
+			(await open.durable.snapshot(LiveDoc, child.id, context))!.runFailure!.inputs.length,
+			2,
+			"one run, two inputs",
+		);
+		// Each input's carrier wakes on its settlement, in this order, an unrelated entry written between them.
+		const phase = carrier(await sources()).definition.phases.settled;
+		const wake = (value: (typeof settled)[number]) =>
+			phase(
+				{
+					input: { to: child.id, name: "cut-stop" },
+					state: { checkpoint: { phase: "settled", attempt: 1 } },
+				} as never,
+				{
+					readSignal: async (_signal: unknown, key: string) =>
+						key === "settled-1" ? { kind: "value", value } : undefined,
+					conversation: (id: ConversationId, ctx: typeof context) => open.durable.conversation(id, ctx),
+					commit: (change: never, ctx: typeof context) => open.durable.commit(change, ctx),
+					now: () => Date.now(),
+				} as never,
+				context,
+			);
+		await wake(settled[0]!);
+		await (
+			await child.submit({ type: "write", entry: { kind: "test.annotation", data: { note: "between" } } }, context)
+		).wait(context);
+		await wake(settled[1]!);
+		await (await open.durable.root(context)).waitForIdle(context);
+		assert.deepEqual(
+			(await reportsOf(conversationKey(child.id))).map(({ said }) => said),
+			["The user stopped this subagent."],
+		);
+	});
+
+	it("the main agent's stop quiets only its abort: an answer that won the race is reported", async () => {
+		const asked = Promise.withResolvers<void>();
+		const finish = Promise.withResolvers<void>();
+		routed([
+			[/start stoprace/, () => call("subagent", { action: "spawn", name: "stoprace", task: "Almost done" })],
+			[
+				/Almost done/,
+				async () => {
+					asked.resolve();
+					await finish.promise;
+					return say("Completed normally")();
+				},
+			],
+		]);
+		await h.ask("start stoprace", context);
+		await asked.promise;
+		const open = await h.harness(context);
+		const id = conversationId((await registry()).get("stoprace")!);
+		const child = (await open.durable.conversation(id, context))!;
+		// The main agent's stop, its carriers quieted, and the answer lands before its abort.
+		const api = {
+			conversationId: ROOT_CONVERSATION_ID,
+			commit: (change: never, ctx: typeof context) => open.durable.commit(change, ctx),
+			conversation: async () => ({
+				abort: async () => {
+					finish.resolve();
+					await child.waitForIdle(context);
+					await child.abort(context);
+				},
+			}),
+		};
+		const tool = subagentTool(open.objects!, await sources(), carrier(await sources()));
+		await tool.execute({ action: "stop", name: "stoprace" }, api as never, context);
+		await carriersDone();
+		assert.deepEqual(
+			(await reportsOf(conversationKey(id))).map(({ said }) => said),
+			["Completed normally"],
+		);
+	});
+});
+
+describe("answer and list, read whole", () => {
+	it("answer says working while a run's tool step is under way, never its text as an answer", async () => {
+		const step = Promise.withResolvers<void>();
+		routed([
+			[/make racer/, () => call("subagent", { action: "spawn", name: "answerrace", task: "Warm up" })],
+			[/Warm up/, say("first final")],
+			[
+				/round two/,
+				() =>
+					fauxAssistantMessage([fauxText("middle, not final"), fauxToolCall("subagent", { action: "list" })], {
+						stopReason: "toolUse",
+					}),
+			],
+			[/"agents"/, hanging(step)],
+		]);
+		await h.ask("make racer", context);
+		await carriersDone();
+		const open = await h.harness(context);
+		const id = conversationId((await registry()).get("answerrace")!);
+		const child = (await open.durable.conversation(id, context))!;
+		await child.submit({ type: "input", content: "round two" }, context);
+		await step.promise;
+		const api = {
+			conversationId: ROOT_CONVERSATION_ID,
+			commit: (change: never, ctx: typeof context) => open.durable.commit(change, ctx),
+		};
+		const tool = subagentTool(open.objects!, await sources(), carrier(await sources()));
+		try {
+			const got = JSON.stringify(
+				await tool.execute({ action: "answer", name: "answerrace" }, api as never, context),
+			);
+			assert.match(got, /"state":"working"/);
+			assert.doesNotMatch(got, /middle, not final/);
+		} finally {
+			await child.abort(context);
+		}
+	});
+
+	it("a subagent without an allowlist lists its tools as null: everything the main agent has", async () => {
+		routed([
+			[
+				/start toolreader/,
+				() => call("subagent", { action: "spawn", name: "toolreader", task: "List our actual tools" }),
+			],
+			[/List our actual tools/, () => call("subagent", { action: "list" })],
+		]);
+		await h.ask("start toolreader", context);
+		await carriersDone();
+		const id = conversationId((await registry()).get("toolreader")!);
+		const result = (await entries(id))
+			.flatMap((entry) => entry.model ?? [])
+			.find((message) => message.role === "toolResult" && message.toolName === "subagent");
+		assert.ok(result?.role === "toolResult");
+		const text = result.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("");
+		const listed = JSON.parse(text.slice(text.indexOf("{"))) as { agents: { name: string; tools: unknown }[] };
+		assert.equal(listed.agents.find(({ name }) => name === "toolreader")!.tools, null);
 	});
 });

@@ -273,8 +273,10 @@ A section is Durable's `{ key, render(input, ctx) }` (or `section(key, render)`)
 `undefined` omits it. Durable sends only what changed since the last request, so the text must change only when its
 content does. The harness's own `senders` section follows code mode's: it tells the model that every user message
 starts with a sender block. The mentions plugin's `mentions` section (an always-installed extension, `HarnessPlugins`)
-tells it how to read the `<mention>` blocks after an input's said text. A key matches `^[a-z][a-z0-9_-]*$`, unique in the part; `instructions` is
-reserved. The machine part's section reads the request's environment:
+tells it how to read the `<mention>` blocks after an input's said text, and how to name a file, a person or a thing in
+its answers so the transcript draws its chip (target-api §18, "An answer's mentions"). A key is unique in the part and
+`instructions` is reserved; a tagged section's key matches `^[a-z][a-z0-9_-]*$` (it is the tag), an untagged one's (`tag: false`) is any
+non-empty text (the AGENTS.md files' sections are keyed by the file's path). The machine part's section reads the request's environment:
 
 ```ts
 // environments/worker.ts
@@ -360,13 +362,14 @@ there is refused ("one lives there already").
 
 A subagent's tools allowlist (`SessionSettings.conversations[key].tools`, the main agent's choice on A) becomes the
 conversation's Durable tools filter (`tool-allowlist.ts`), made from the tools installed now and again when they change
-(code mode with its section only when the allowlist names `codemode` or a code-mode namespace);
+(code mode with its section only when the allowlist names `codemode` or a code-mode namespace; a namespace's tools
+only by its name, whole: an exact name selects only a tool the model calls, never a namespace's member);
 a one-shot subagent's reply schema (`reply`) becomes a direct `reply` tool in an extension only its conversation selects
 (`reply.ts`: the harness's base selection leaves every reply extension out), installed once and uninstalled when the
 subagent is archived; its `afterTools` hook ends the run after a round in which a `reply` call passed (the always-installed
 `pi.harness.replies` extension's task). A subagent's model cleared (`model: null`) takes its owner conversation's agent's
 model again. Settings that ended before any were known (`known: false`) want nothing anywhere. The subagents plugin (`plugins/subagents/`)
-owns the rest: the `subagent` tool, its anchor and reporter tasks, the archive follower ([target-api.md](target-api.md)
+owns the rest: the `subagent` tool, its anchor and carrier tasks, the archive follower ([target-api.md](target-api.md)
 §9, "Subagents").
 
 ## Rules

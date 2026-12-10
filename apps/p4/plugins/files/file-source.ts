@@ -1,10 +1,13 @@
 // The `file` mention type's search on the page (ERNDL-710), apart from its components so it can be tested alone: a
 // plain query searches below the working folder (`Files.search`); a path-shaped one completes one folder at a time
-// (`Files.complete`): "Mention this folder" first, then the folder's entries, a folder going on inside it
-// (`continueWith`) unless its name holds what ends the `@` trigger's match (a space, `,;:!?"`), which the person can't
-// go on typing in: that folder is mentioned as it is. The machine's home folder is asked for only by a query that
+// (`Files.complete`): the folder's entries, then "Mention this folder" last. A folder's label ends in a slash (the chip
+// spec), so its text (`@src/`) is what the person types to name it; a folder picked, from either, goes on inside it
+// (`continueWith`), unless its name holds what ends the `@` trigger's match (a space, `,;:!?"`), which the person can't
+// go on typing in: that folder is mentioned as it is. The folder a step is in is mentioned by its row, or by a space
+// typed after its text (the composer turns a text naming an item into its chip: a step's items are named by the text
+// typed, `typed`, also where they are said otherwise). The machine's home folder is asked for only by a query that
 // needs it (a path), within that search's own lifetime, and kept only once found: a failed lookup is asked again by the
-// next search. A folder the machine says isn't there, isn't one or is hidden is nothing found; any other failure (the
+// next search. A folder the machine says isn't there or isn't one is nothing found; any other failure (the
 // machine unreachable, Use gone) fails the search, so the list says why.
 
 import type { Context, MachineId, Reference } from "@earendil-works/p4/v1";
@@ -47,27 +50,39 @@ export function fileSearch(
 			return completed(files, machine, query, working, await home.get(context), mentionFolder, context);
 		const under = working ?? (await home.get(context));
 		const found = await files.search({ folder: under, query }, context);
-		return found.files.map(({ path, kind, score }) => ({
-			key: path,
-			subject: { machine, path: filePath(under, path) },
-			label: path,
-			Icon: kind === "directory" ? FolderIcon : DescriptionIcon,
-			score,
-		}));
+		return found.files.map(({ path, kind }, index) => {
+			const folder = kind === "directory";
+			return {
+				key: path,
+				subject: { machine, path: filePath(under, path) },
+				label: folder ? folderLabel(path) : path,
+				Icon: folder ? FolderIcon : DescriptionIcon,
+				// The server's order (dotted paths last, then by rank) kept: a group orders by score.
+				score: found.files.length - index,
+				...(folder && !ENDS_MATCH.test(path) ? { continueWith: folderLabel(path) } : {}),
+			};
+		});
 	};
 }
 
 /** What ends the `@` trigger's match in the composer: a folder named with one can't be gone into by typing on. */
 const ENDS_MATCH = /[\s,;:!?"]/;
 
+/** `typed`, the text naming an entry as the person types it, where it is not its `label` (`SourceItem.typed`). */
+function typedAs(typed: string, label: string): { readonly typed?: string } {
+	return typed === label ? {} : { typed };
+}
+
+/** A folder's label: its path's, ending in a slash (the root's is one already). */
+function folderLabel(label: string): string {
+	return label.endsWith("/") ? label : `${label}/`;
+}
+
 /** The files plugin's messages' namespace: its refusals carry one of them. */
 const FILES_MESSAGES = messages.message("notFound").namespace;
 
-/** The refusals that mean "nothing to complete here": none there, not a folder, hidden. */
-const EMPTIES: ReadonlySet<string> = new Set(["notFound", "notFolder", "hidden"]);
-
-/** The score of "Mention this folder": above every entry of the step, so it comes first. */
-const THIS_FOLDER = 1_000;
+/** The refusals that mean "nothing to complete here": none there, not a folder. */
+const EMPTIES: ReadonlySet<string> = new Set(["notFound", "notFolder"]);
 
 /** One step of the path completion of `query` (see the file's head). */
 async function completed(
@@ -88,28 +103,33 @@ async function completed(
 		if (message?.namespace === FILES_MESSAGES && EMPTIES.has(message.key)) return [];
 		throw error;
 	}
-	const items: SourceItem<FileSubject>[] = [
-		{
-			key: "",
-			subject: { machine, path: step.folder },
-			label: pathLabel(step.folder, working, homeFolder),
-			hint: mentionFolder,
-			Icon: FolderIcon,
-			score: THIS_FOLDER,
-		},
-	];
-	for (const [index, { name, kind }] of found.entries.entries()) {
+	const items: SourceItem<FileSubject>[] = found.entries.map(({ name, kind }, index) => {
 		const path = filePath(step.folder, name);
-		const goesOn = kind === "directory" && !ENDS_MATCH.test(name);
-		items.push({
+		const folder = kind === "directory";
+		const said = pathLabel(path, working, homeFolder);
+		const label = folder ? folderLabel(said) : said;
+		return {
 			key: name,
 			subject: { machine, path },
-			label: pathLabel(path, working, homeFolder),
-			Icon: kind === "directory" ? FolderIcon : DescriptionIcon,
-			// The server's order (folders first, then by rank) kept: a group orders by score.
-			score: THIS_FOLDER - 1 - index,
-			...(goesOn ? { continueWith: `${step.typed}${name}/` } : {}),
-		});
-	}
+			label,
+			...typedAs(`${step.typed}${name}${folder ? "/" : ""}`, label),
+			Icon: folder ? FolderIcon : DescriptionIcon,
+			// The server's order (dotted names last, then folders first, then by rank) kept, above "Mention this folder":
+			// a group orders by score.
+			score: found.entries.length - index,
+			...(folder && !ENDS_MATCH.test(name) ? { continueWith: `${step.typed}${name}/` } : {}),
+		};
+	});
+	// Last, so Enter and Tab go into the first entry; the up arrow wraps to it.
+	const label = folderLabel(pathLabel(step.folder, working, homeFolder));
+	items.push({
+		key: "",
+		subject: { machine, path: step.folder },
+		label,
+		...typedAs(step.typed, label),
+		hint: mentionFolder,
+		Icon: FolderIcon,
+		score: 0,
+	});
 	return items;
 }

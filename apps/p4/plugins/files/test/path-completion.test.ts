@@ -1,19 +1,19 @@
-// The `@` path completion of the `file` mention type (`file-mention-web.tsx`, `file-open.ts`, `Files.complete`;
+// The `@` path completion of the `file` mention type (`file-mention-web.tsx`, `file-source.ts`, `Files.complete`;
 // ERNDL-710's follow-up), in the coding app's session frame on a session working in `base/work`, a folder of the
 // case's own, phone and desktop: `@../` lists the folder above the working one, a folder picked goes on inside it (the
 // query its path, no chip yet) and a file picked is mentioned and sent; `@/` from the root, with a nested descent to a
 // file inside the working folder (said relative); `@~/` from the home folder (said `~/…`; a home of the case's own,
-// never the real one); "Mention this folder", the first item, mentions the folder listed, first also over another
-// source's match (`@./pi`: the agent `pi` isn't offered for a path); a folder named with a space is mentioned, not gone
-// into; a step shows 12 of a folder's entries on a desktop, 6 on a phone. Pi's data folder is neither listed in its
-// parent nor reachable by typing its path; a burst of typing within one step reads the folder once, for the name it
-// settles on.
+// never the real one); a folder's label ends in a slash; Tab, as Enter, goes into the first folder; "Mention this
+// folder" comes last, the up arrow wrapping to it, and mentions the folder listed; a space typed after a step's text
+// makes the folder it names a chip, which Backspace turns back into its text; no agent offered for a path (`@./pi`); a
+// folder named with a space is mentioned, not gone into; a step shows 12 of a folder's entries on a desktop, 6 on a
+// phone; a burst of typing within one step reads the folder once, for the name it settles on.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
@@ -117,6 +117,22 @@ async function pathWorld(viewport: Viewport): Promise<PathWorld> {
 /** How `path` is said in the world (`pathLabel` with its working and home folders). */
 const said = (w: PathWorld, path: string) => pathLabel(path, w.work, w.home);
 
+/** How folder `path` is said in the world: ending in a slash. */
+const folder = (w: PathWorld, path: string) => `${said(w, path)}/`;
+
+/** Presses `key` (`Tab`, `ArrowUp`, `Backspace`) in the field. */
+async function press(w: PathWorld, key: "Tab" | "ArrowUp" | "Backspace"): Promise<void> {
+	const code = { Tab: 9, ArrowUp: 38, Backspace: 8 }[key];
+	for (const type of ["rawKeyDown", "keyUp"])
+		await w.page.browser.call("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode: code });
+}
+
+/** Whether the list answers the current query with a step's entries. */
+const STEP_ANSWERED = `document.querySelector('[data-suggestions]:not([data-stale]) [data-suggestion-group="pi.files.file"] [data-suggestion]') !== null`;
+
+/** Whether the field holds no mention chip. */
+const NO_CHIP = `document.querySelector('[data-message] [data-mention-type]') === null`;
+
 /** The suggestion `label` shown, answering the current query. */
 const shown = (label: string) =>
 	`document.querySelector(${JSON.stringify(`[data-suggestions]:not([data-stale]) [data-suggestion=${JSON.stringify(label)}]`)}) !== null`;
@@ -188,14 +204,47 @@ const LOOKS: readonly { readonly name: string; readonly viewport: Viewport }[] =
 const MESSAGE = "[data-coding-session] [data-message]";
 
 describe("the @ path completion", { skip: BROWSER_SKIP }, () => {
-	it("Mention this folder, the first item, mentions the folder listed", async () => {
+	it("goes into the first folder on Tab, as on Enter", async () => {
 		await inWorld(DESKTOP, async (w) => {
 			const { browser } = w.page;
 			await typeIn(w, "@../");
-			await browser.wait(shown(said(w, w.base)));
-			assert.equal(await browser.evaluate<string>(HIGHLIGHTED), said(w, w.base), "the folder itself first");
+			await browser.wait(shown(folder(w, w.base)));
+			assert.equal(await browser.evaluate<string>(HIGHLIGHTED), folder(w, join(w.base, "many")), "the first folder");
+			await press(w, "Tab");
+			await reads(w, "@../many/");
+			assert.equal(await browser.evaluate<boolean>(NO_CHIP), true, "no chip for a folder gone into");
+		});
+	});
+
+	it("puts Mention this folder last, the up arrow wrapping to it, and mentions the folder listed", async () => {
+		await inWorld(DESKTOP, async (w) => {
+			const { browser } = w.page;
+			await typeIn(w, "@../");
+			await browser.wait(shown(folder(w, w.base)));
+			await press(w, "ArrowUp");
+			await browser.wait(`(${HIGHLIGHTED}) === ${JSON.stringify(folder(w, w.base))}`);
 			await browser.enter();
 			await chipped(w);
+		});
+	});
+
+	it("makes the folder a step names a chip at a space typed after it, and Backspace its text again", async () => {
+		await inWorld(DESKTOP, async (w) => {
+			const { browser } = w.page;
+			await typeIn(w, "@../other/");
+			await browser.wait(shown(folder(w, join(w.base, "other"))));
+			await browser.call("Input.insertText", { text: " " });
+			await chipped(w);
+			assert.equal(
+				await browser.evaluate<string>(`document.querySelector('[data-message] [data-mention-type]').textContent`),
+				`@${folder(w, join(w.base, "other"))}`,
+				"the folder's chip",
+			);
+			// The caret after the space typed: the first Backspace takes the space, the second the chip.
+			await press(w, "Backspace");
+			await press(w, "Backspace");
+			await browser.wait(NO_CHIP);
+			await reads(w, `@${folder(w, join(w.base, "other"))}`);
 		});
 	});
 
@@ -204,14 +253,10 @@ describe("the @ path completion", { skip: BROWSER_SKIP }, () => {
 			await inWorld(look.viewport, async (w) => {
 				const { browser } = w.page;
 				await typeIn(w, "see @../");
-				await browser.wait(shown(said(w, w.base)));
-				await choose(w, said(w, join(w.base, "other")));
+				await browser.wait(shown(folder(w, w.base)));
+				await choose(w, folder(w, join(w.base, "other")));
 				await reads(w, "@../other/");
-				assert.equal(
-					await browser.evaluate<boolean>(`document.querySelector('[data-message] [data-mention-type]') === null`),
-					true,
-					"no chip for a folder gone into",
-				);
+				assert.equal(await browser.evaluate<boolean>(NO_CHIP), true, "no chip for a folder gone into");
 				await choose(w, said(w, join(w.base, "other", "notes.md")));
 				await chipped(w);
 				await browser.click("[data-composer-send]");
@@ -225,11 +270,12 @@ describe("the @ path completion", { skip: BROWSER_SKIP }, () => {
 			await inWorld(look.viewport, async (w) => {
 				const { browser } = w.page;
 				await typeIn(w, "@/");
-				await browser.wait(shown("/"));
+				// The root's entries (its own row comes last, past the step's cut).
+				await browser.wait(STEP_ANSWERED);
 				await browser.call("Input.insertText", { text: `${w.base.slice(1)}/` });
-				await choose(w, said(w, w.work));
+				await choose(w, folder(w, w.work));
 				await reads(w, `@${w.base}/work/`);
-				await choose(w, "src");
+				await choose(w, "src/");
 				await reads(w, `@${w.base}/work/src/`);
 				await choose(w, "src/app.ts");
 				await chipped(w);
@@ -256,9 +302,9 @@ describe("the @ path completion", { skip: BROWSER_SKIP }, () => {
 			await inWorld(look.viewport, async (w) => {
 				const { browser } = w.page;
 				await typeIn(w, "@~/");
-				await browser.wait(shown("~"));
+				await browser.wait(shown("~/"));
 				await browser.call("Input.insertText", { text: "do" });
-				await choose(w, "~/docs");
+				await choose(w, "~/docs/");
 				await reads(w, "@~/docs/");
 				await choose(w, "~/docs/a.txt");
 				await chipped(w);
@@ -271,21 +317,21 @@ describe("the @ path completion", { skip: BROWSER_SKIP }, () => {
 	it("mentions a folder named with a space instead of going into it", async () => {
 		await inWorld(DESKTOP, async (w) => {
 			await typeIn(w, "@./My");
-			await choose(w, "My Notes");
+			await choose(w, "My Notes/");
 			await chipped(w);
 		});
 	});
 
 	// Astra, ERNDL-710 path completion review: at `@./pi` the agent's group came first, so Enter picked the agent.
-	it("puts Mention this folder first over another source's match: the agent isn't offered for a path", async () => {
+	it("offers no agent for a path", async () => {
 		await inWorld(DESKTOP, async (w) => {
 			const { browser } = w.page;
 			await typeIn(w, "@./pi");
-			await browser.wait(shown(said(w, w.work)));
+			await browser.wait(shown(folder(w, w.work)));
 			assert.equal(
 				await browser.evaluate<string>(HIGHLIGHTED),
-				said(w, w.work),
-				"Mention this folder highlighted first",
+				folder(w, w.work),
+				"the folder's row, the only item",
 			);
 			assert.equal(
 				await browser.evaluate<boolean>(`document.querySelector('[data-suggestion="pi"]') === null`),
@@ -295,37 +341,11 @@ describe("the @ path completion", { skip: BROWSER_SKIP }, () => {
 		});
 	});
 
-	it("never lists Pi's data folder, nor reaches it by its typed path", async () => {
-		await inWorld(DESKTOP, async (w) => {
-			const { browser } = w.page;
-			const data = await realpath(w.page.server.dataDir);
-			const parent = dirname(data);
-			await typeIn(w, `@${parent}/${basename(data).slice(0, 2)}`);
-			await browser.wait(shown(said(w, parent)));
-			assert.equal(
-				await browser.evaluate<boolean>(
-					`document.querySelector(${JSON.stringify(`[data-suggestion=${JSON.stringify(said(w, data))}]`)}) === null`,
-				),
-				true,
-				"the data folder not listed in its parent",
-			);
-			await browser.call("Input.insertText", { text: `${basename(data).slice(2)}/` });
-			await browser.wait(
-				`document.querySelector("[data-suggestions]:not([data-stale])")?.textContent.includes("Nothing found") === true`,
-			);
-			assert.equal(
-				await browser.evaluate<boolean>(`document.querySelector("[data-suggestions] [data-suggestion]") === null`),
-				true,
-				"nothing reached by typing its path",
-			);
-		});
-	});
-
 	it("reads a step's folder once for a burst of typing, for the name it settles on", async () => {
 		await inWorld(DESKTOP, async (w) => {
 			const { browser } = w.page;
 			await typeIn(w, `@${w.work}/`);
-			await browser.wait(shown("src"));
+			await browser.wait(shown("src/"));
 			// Every frame naming a completion's start beginning with `z`: one per folder read.
 			await browser.evaluate(`(() => {
 				window.steps = 0;
@@ -336,9 +356,14 @@ describe("the @ path completion", { skip: BROWSER_SKIP }, () => {
 					return send.call(this, data);
 				};
 			})()`);
-			for (const letter of ["z", "q", "a"]) await browser.call("Input.insertText", { text: letter });
+			// The burst in one task: the pause is short (10 ms), so only letters typed within it are one query.
+			await browser.evaluate(`(() => {
+				for (const letter of ["z", "q", "a"]) document.execCommand("insertText", false, letter);
+			})()`);
 			// Answered for "zqa": the folder itself, `src` no more.
-			await browser.wait(`${shown(said(w, w.work))} && document.querySelector('[data-suggestion="src"]') === null`);
+			await browser.wait(
+				`${shown(folder(w, w.work))} && document.querySelector('[data-suggestion="src/"]') === null`,
+			);
 			assert.equal(await browser.evaluate<number>("window.steps"), 1, "one read for the settled name");
 		});
 	});

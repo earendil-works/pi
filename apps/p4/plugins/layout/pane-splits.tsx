@@ -1,12 +1,12 @@
-// The pane layout from 48rem (`PaneLayout`): the tree's splits side by side or stacked, each divider (a hairline
-// with a wider strip that takes the pointer) dragged or stepped (arrow keys) to resize; each group its band of tabs
+// The pane layout from 48rem (`PaneLayout`): the tree's splits side by side or stacked, each divider (a hairline with a
+// wider strip that takes the pointer) dragged or stepped (arrow keys) to resize; each group its band of tabs
 // (`tab-bar.tsx`), its active pane's header and its body. A tab is dragged within its band to reorder, onto another
 // group's band to move there, onto a group's body near an edge to split that group on that side, onto its middle to
 // move into it; the drop's place is previewed and a ghost (the pane's icon and title) follows the pointer, Escape
-// cancels. A group of one pane shows its one tab, dragged as any tab is; a pane alone in the layout that can't close
-// has no band (there is nowhere to drag it, nothing to close). Which group holds the focused pane shows only on its
-// band (its tab in use at full strength), so a lone group has no mark of its own. Drops land only on this layout's own
-// groups (`dropAt` with this layout's root), so a drag never crosses into a nested layout; a drag from outside
+// cancels. Every group has its band, a group of one pane its one tab (dragged as any tab is), also a pane alone in the
+// layout that can't close, so the layout always names what it shows. Which group holds the focused pane shows only on
+// its band (its tab in use at full strength), so a lone group has no mark of its own. Drops land only on this layout's
+// own groups (`dropAt` with this layout's root), so a drag never crosses into a nested layout; a drag from outside
 // (`startPaneDrag`) is previewed and taken where the host accepts outside drops. Each group's active pane is rendered
 // at one place for the layout's life (a portal into its own element, which the group's body holds), so a pane whose
 // group moves in the tree (the other side of its split closed, a split around it) keeps its mounted view and state;
@@ -272,10 +272,7 @@ function Divider(props: {
 	);
 }
 
-/**
- * A group: its band of tabs (none for a pane alone in the layout that can't close), its active pane's header and body,
- * and the drop's preview while something is dragged over.
- */
+/** A group: its band of tabs, its active pane's header and body, the drop's preview while something is dragged over. */
 function GroupView(props: { readonly group: PaneGroup; readonly shared: Shared }) {
 	const { group, shared } = props;
 	const target = shared.target?.paneGroup === group.paneGroup ? shared.target : undefined;
@@ -300,17 +297,15 @@ function GroupView(props: { readonly group: PaneGroup; readonly shared: Shared }
 	}, [activePane, bodyOf]);
 	return (
 		<section className={styles.group} data-focused={focused ? "" : undefined} data-pane-group={group.paneGroup}>
-			{!banded(group, active, shared.props.tree) ? null : (
-				<TabBar
-					focused={focused}
-					group={group}
-					insertAt={target?.kind === "tabs" ? target.index : undefined}
-					onClose={(panes) => shared.latest.current.onClose(panes)}
-					onDrag={shared.startDrag}
-					onShow={show}
-					panes={shared.panes}
-				/>
-			)}
+			<TabBar
+				focused={focused}
+				group={group}
+				insertAt={target?.kind === "tabs" ? target.index : undefined}
+				onClose={(panes) => shared.latest.current.onClose(panes)}
+				onDrag={shared.startDrag}
+				onShow={show}
+				panes={shared.panes}
+			/>
 			{active?.header === undefined ? null : (
 				<div className={styles.header} data-pane-header={active.pane}>
 					{active.header}
@@ -321,13 +316,4 @@ function GroupView(props: { readonly group: PaneGroup; readonly shared: Shared }
 			</div>
 		</section>
 	);
-}
-
-/**
- * Whether `group` (its active pane `active`) shows its band: with two tabs or more, and with one shown pane but for a
- * pane alone in the layout (`tree`) that can't close (nowhere to drag it, nothing to close).
- */
-function banded(group: PaneGroup, active: Pane | undefined, tree: PaneNode): boolean {
-	if (group.tabs.length > 1) return true;
-	return active !== undefined && (tree.kind !== "group" || active.closable);
 }

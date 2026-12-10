@@ -432,7 +432,7 @@ export function ChoiceRow({ Icon, name, end, onChoose, href, current, depth, dis
 }
 
 /** The one search field above a list (see the file's head); `onChange` gets each keystroke's text. */
-export function SearchField({ placeholder, value, onChange, data }: SearchFieldProps) {
+export function SearchField({ placeholder, value, onChange, autoFocus = true, data }: SearchFieldProps) {
 	const narrow = useNarrowViewport();
 	return (
 		// Room for the field's focus ring: a sheet's scrolling body would cut it at the top.
@@ -440,7 +440,7 @@ export function SearchField({ placeholder, value, onChange, data }: SearchFieldP
 			<Input
 				aria-label={placeholder}
 				// A list's search, asked for by opening it; not on a phone, whose keyboard would cover the list.
-				autoFocus={!narrow}
+				autoFocus={autoFocus && !narrow}
 				maxLength={QUERY_MAX}
 				onValueChange={(next: string) => onChange(next)}
 				placeholder={placeholder}

@@ -36,6 +36,7 @@ async function readingBuild(...files: string[]): Promise<BaseBundle> {
 		hash: createHash("sha256").update(script).digest("hex"),
 		script,
 		style: undefined,
+		preload: [],
 		files: new Map(),
 		inputs,
 	};

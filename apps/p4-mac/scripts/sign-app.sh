@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Signs Pi.app with its payload from the innermost code outwards (ERNDL-1375), then writes the payload's manifest and
 # signs the app, which seals it. The artifact is checked first, against this checkout alone (CI's sign job trusts its
-# checkout, never the build job's artifact, ERNDL-1089), before anything in it changes: no link and nothing but files
-# and folders in the bundle, so no write lands outside it; the app's bundle id is Config/App.xcconfig's; Node is the
+# checkout, never the build job's artifact, ERNDL-1089), before anything in it changes: nothing but files and folders
+# in the bundle, and as links exactly Sparkle's of scripts/bundle-links.txt, each to its target, so no write lands
+# outside it; Sparkle.framework exactly as scripts/sparkle-files.txt pins it (ERNDL-1383), so no code the build supplied
+# gets signed; with an identity, the update policy (below); the app's bundle id is Config/App.xcconfig's; Node is the
 # pinned official binary (scripts/node.env), since it is the file that gets the JIT entitlements; pi-env's daemons are
 # those of the pinned pi-env release (scripts/pi-env-daemons.txt). Then:
 #
@@ -15,8 +17,9 @@
 #   2. runtime/MANIFEST: every payload file's sha256 and size, after its signature. Its own sha256 names the copy the
 #      app makes out of its bundle (Runtime.swift), which checks every file's size against it; the smoke test checks
 #      the hashes too;
-#   3. the app, with App/Pi.entitlements (the camera and the microphone under the hardened runtime, ERNDL-1326);
-#   4. codesign --verify --deep --strict.
+#   3. Sparkle, inside out, by its real paths (scripts/sparkle-code.txt), with no entitlements;
+#   4. the app, with App/Pi.entitlements (the camera and the microphone under the hardened runtime, ERNDL-1326);
+#   5. codesign --verify --deep --strict.
 #
 #   ./scripts/sign-app.sh <Pi.app>
 #
@@ -29,6 +32,11 @@
 # Exit 0 once signed and verified, the last line "signed <app> (<identity's name>)", or "(-)" ad hoc; otherwise
 # non-zero, most failures with "sign-app: …" or "release-env: …" on stderr (a tool's own status where it fails by
 # itself).
+#
+# A release (an identity) needs the update channel in the environment, PI_FEED_URL and PI_SPARKLE_PUBLIC_KEY, as the
+# build had it (scripts/build-app.sh): the app's Info.plist must carry exactly that feed (https, with a host) and key
+# (an EdDSA public key, 32 bytes in base64), as strings, and Sparkle's other keys exactly as App/Info.plist sets them,
+# types included, no other.
 #
 # Nothing in the bundle runs here: CI's sign job runs it on the build job's artifact (ERNDL-1089). Everything a
 # signature needs is checked before the first one; a run that fails later (codesign, the timestamp service) leaves the
@@ -49,8 +57,45 @@ resolved="$(release_identity)" || exit 1
 identity="${resolved%% *}"
 runtime="$app/Contents/Resources/runtime"
 
-odd="$(find "$app" \( -type l -o \( ! -type f ! -type d \) \) -print -quit)"
-[ -z "$odd" ] || fail "the bundle holds a link or a special file: $odd"
+odd="$(find "$app" ! -type l ! -type f ! -type d -print -quit)"
+[ -z "$odd" ] || fail "the bundle holds a special file: $odd"
+links="$(cd "$app" && find . -type l | sed 's|^\./||' | LC_ALL=C sort)"
+[ "$links" = "$(grep -v '^#' scripts/bundle-links.txt | cut -f1 | LC_ALL=C sort)" ] ||
+	fail "the bundle's links are not scripts/bundle-links.txt's: $links"
+grep -v '^#' scripts/bundle-links.txt | while IFS=$'\t' read -r path target; do
+	[ "$(readlink "$app/$path")" = "$target" ] || fail "$path does not point to $target"
+done
+# Every account on the Mac must be able to enter these to load Sparkle; the framework's own folders are pinned below.
+for folder in "$app" "$app/Contents" "$app/Contents/Frameworks"; do
+	mode="$(stat -f %Lp "$folder")"
+	[ $((8#$mode & 8#055)) = $((8#055)) ] || fail "$folder is $mode: another account cannot enter it"
+done
+[ "$(./scripts/pinned-files.sh "$app/Contents/Frameworks" Sparkle.framework)" = \
+	"$(grep -v '^#' scripts/sparkle-files.txt)" ] || fail "Sparkle.framework is not what scripts/sparkle-files.txt pins"
+if [ "$identity" != "-" ]; then
+	info="$app/Contents/Info.plist"
+	feed="${PI_FEED_URL:-}"
+	key="${PI_SPARKLE_PUBLIC_KEY:-}"
+	[[ "$feed" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?(/|$) ]] || fail "PI_FEED_URL is no https URL with a host: '$feed'"
+	[[ "$key" =~ ^[A-Za-z0-9+/]{43}=$ ]] || fail "PI_SPARKLE_PUBLIC_KEY is no 32-byte key in base64: '$key'"
+	# Each value with its type, as Sparkle reads it: printed alone, a key as data would read as its base64.
+	# A string's exact bytes: `$(…)` would drop a trailing newline.
+	is_string() {
+		[ "$(plutil -type "$1" "$info" 2>/dev/null)" = string ] &&
+			plutil -extract "$1" raw -n -o - "$info" | cmp -s - <(printf %s "$2")
+	}
+	value() { plutil -extract "$1" xml1 -o - "$2" 2>/dev/null; }
+	# Top-level keys only: they sit one tab deep in the XML form.
+	sparkle_keys() { plutil -convert xml1 -o - "$1" | sed -n $'s|^\t<key>\\(SU[^<]*\\)</key>$|\\1|p' | LC_ALL=C sort; }
+	is_string SUFeedURL "$feed" || fail "the app's feed is not PI_FEED_URL, as a string"
+	is_string SUPublicEDKey "$key" || fail "the app's key is not PI_SPARKLE_PUBLIC_KEY, as a string"
+	[ "$(sparkle_keys "$info")" = "$(sparkle_keys App/Info.plist)" ] ||
+		fail "the app's Sparkle keys are not App/Info.plist's"
+	for name in $(sparkle_keys App/Info.plist); do
+		case "$name" in SUFeedURL | SUPublicEDKey) continue ;; esac
+		[ "$(value "$name" "$info")" = "$(value "$name" App/Info.plist)" ] || fail "the app's $name is not App/Info.plist's"
+	done
+fi
 [ -d "$runtime" ] || fail "$runtime is missing (scripts/build-app.sh puts it there)"
 bundle_id="$(sed -n 's/^PRODUCT_BUNDLE_IDENTIFIER = //p' Config/App.xcconfig)"
 found_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")"
@@ -86,6 +131,9 @@ done <"$work/code"
 paste -d' ' "$work/hashes" "$work/sizes" >"$runtime/MANIFEST"
 chmod 644 "$runtime/MANIFEST"
 
+grep -v '^#' scripts/sparkle-code.txt | while read -r part; do
+	"${sign[@]}" "$app/Contents/Frameworks/Sparkle.framework/$part"
+done
 "${sign[@]}" --entitlements App/Pi.entitlements "$app"
 scripts/bounded 600 codesign --verify --deep --strict "$app"
 echo "signed $app (${resolved#* })"

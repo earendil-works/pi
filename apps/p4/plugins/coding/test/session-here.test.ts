@@ -2,10 +2,12 @@
 // desktop's (1300 px): the owner's page on Deploy fix shows nothing while alone; Leo and Kim, each with a tab of their
 // own (a host linked to the page's server, holding the session's `SessionPresence` as a page does), show as two
 // initials on a desktop, a people icon and "2" on a phone, named "Kim and Leo are here"; its press opens the Share
-// sheet with Here now on top (the owner first, "you") above the session's Share rows; Leo's tab closing (its link
-// dropped) takes him out, and Kim losing her role takes her out and hides it. With 1, 3 and 300 others (each with a tab
-// of theirs): a desktop's initials at most three and "+N" (two and "+N" in a narrow frame, at 900 px), a phone's count,
-// the label naming two and "N more". Shots of each, looked at.
+// sheet, one list with the people here first and marked (the owner first, "(you)"), Ann, not here, after them (then the
+// session's own agents); Leo's tab closing (its link dropped) takes him out, and Kim losing her role takes her out and
+// hides it. Share for 30 people: the actions on top, a filter by name, the people here first then by role and name, the
+// list's own scroll. With 1, 3 and 300 others (each with a tab of theirs): a desktop's initials at most three and "+N"
+// (two and "+N" in a narrow frame, at 900 px), a phone's count, the label naming two and "N more". Shots of each,
+// looked at.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -15,7 +17,6 @@ import {
 	createHost,
 	memoryLinkPair,
 	type P4Principal,
-	type PersonId,
 	type SessionId,
 	SessionPresence,
 	until,
@@ -30,12 +31,16 @@ const LOOKS: readonly { readonly name: string; readonly viewport: Viewport; read
 	{ name: "1300", viewport: DESKTOP, phone: false },
 ];
 
-/** A person named `name` with a role (Participant) in Deploy fix; their principal. */
-async function guest(w: CodingWorld, name: string): Promise<Extract<P4Principal, { kind: "person" }>> {
+/** A person named `name` with a role (`role`, Participant unless given) in Deploy fix; their principal. */
+async function guest(
+	w: CodingWorld,
+	name: string,
+	role: "viewer" | "participant" | "editor" | "admin" = "participant",
+): Promise<Extract<P4Principal, { kind: "person" }>> {
 	const person = await w.store(async (store, ctx) => {
 		const made = await store.createPerson({ name, madeBy: BY }, ctx);
 		await store.setRole(
-			{ workspace: w.deployFix, party: { kind: "person", person: made }, role: "participant", source: BY, by: BY },
+			{ workspace: w.deployFix, party: { kind: "person", person: made }, role, source: BY, by: BY },
 			ctx,
 		);
 		return made;
@@ -117,18 +122,42 @@ for (const { name, viewport, phone } of LOOKS) {
 				assert.equal(await initials(w), phone ? 0 : 2);
 				if (phone) assert.equal(await countText(w), "2");
 				await browser.screenshot(join(SHOTS, `here-header-${name}.png`));
+				// Ann has an Editor role but isn't here: after the people here, though her role is higher than theirs.
+				const ann = await guest(w, "Ann", "editor");
 				await browser.click("[data-coding-here]");
-				await browser.wait(`document.querySelectorAll("[data-coding-here-person]").length === 3`);
-				const rows = await browser.evaluate<string[]>(
-					`[...document.querySelectorAll("[data-coding-here-person]")].map((row) => row.dataset.codingHerePerson)`,
+				// One list, no "Here now" of its own: the three here first (the reader, the owner, "(you)"; then Kim and Leo
+				// by name), each with the here mark, then Ann.
+				await browser.wait(`document.querySelectorAll("[data-things-share-here]").length === 3`);
+				await browser.wait(`document.querySelector('[data-things-share-row="person/${ann.person}"]') !== null`);
+				const rows = await browser.evaluate<{ key: string; here: boolean; name: string; mark: string | null }[]>(
+					`[...document.querySelectorAll("[data-things-share-row]")].map((row) => ({ key: row.dataset.thingsShareRow,
+						here: row.dataset.thingsShareHere !== undefined, name: row.textContent,
+						mark: row.querySelector('[role="img"]')?.getAttribute("aria-label") ?? null }))`,
 				);
-				assert.deepEqual(rows, [w.page.as.person, kim.person, leo.person] satisfies PersonId[]);
-				// The session's Share rows below Here now: its people (Leo, Kim and the owner among them).
-				await browser.wait(`document.querySelector("[data-things-share-row]") !== null`);
-				await browser.settled("[data-coding-here-now]");
+				// The session's own agents (Editor, named after the session) come after Ann, by name.
+				assert.deepEqual(
+					rows.slice(0, 4).map((row) => [row.key, row.here]),
+					[
+						[`person/${w.page.as.person}`, true],
+						[`person/${kim.person}`, true],
+						[`person/${leo.person}`, true],
+						[`person/${ann.person}`, false],
+					],
+				);
+				assert.ok(rows[0]!.name.includes("(you)"), `the reader's row: ${rows[0]!.name}`);
+				assert.deepEqual(
+					rows.map((row) => row.mark),
+					["Here now", "Here now", "Here now", null, null],
+				);
+				assert.equal(
+					await browser.evaluate<boolean>(`document.querySelector("[data-coding-here-now]") === null`),
+					true,
+					"no Here now list of its own",
+				);
+				await browser.settled("[data-things-share]");
 				await browser.screenshot(join(SHOTS, `here-sheet-${name}.png`));
 				await browser.click("[data-sheet-close]");
-				await browser.wait(`document.querySelector("[data-coding-here-now]") === null`);
+				await browser.wait(`document.querySelector("[data-things-share]") === null`);
 				// Leo's tab closes: his link drops.
 				await leos.close(context);
 				await browser.wait(`document.querySelector("[data-coding-here]")?.dataset.codingHere === "1"`);
@@ -137,6 +166,84 @@ for (const { name, viewport, phone } of LOOKS) {
 					store.unsetRole({ workspace: w.deployFix, party: { kind: "person", person: kim.person } }, ctx),
 				);
 				await browser.wait(`document.querySelector("[data-coding-here]") === null`);
+				assert.deepEqual(browser.errors, []);
+			} finally {
+				await Promise.all(tabs.map((each) => each.close(context)));
+				await w.close();
+			}
+		});
+
+		// Mario: dozens of people in the Share sheet. The actions on top, a filter above the list, the people here first
+		// then by role and name, the list scrolling in its own box.
+		it("Share for 30 people: actions on top, a filter, here first then by role and name, its own scroll", async () => {
+			const w = await codingWorld(viewport);
+			const tabs: ReturnType<typeof createHost<P4Principal>>[] = [];
+			try {
+				const { browser } = w.page;
+				const roles = ["viewer", "participant", "editor", "admin"] as const;
+				const people = await Promise.all(
+					Array.from({ length: 30 }, (_, i) => guest(w, `Guest ${String(i + 1).padStart(2, "0")}`, roles[i % 4]!)),
+				);
+				// Two of them here: Guest 01 (a Viewer) and Guest 30 (a Participant).
+				for (const here of [people[0]!, people[29]!]) tabs.push(await tab(w, here, w.deployFix));
+				await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
+				await browser.wait(`document.querySelector("[data-coding-here]")?.dataset.codingHere === "2"`);
+				await browser.click("[data-coding-here]");
+				await browser.wait(`document.querySelectorAll("[data-things-share-row]").length >= 31`);
+				await browser.wait(`document.querySelectorAll("[data-things-share-here]").length === 3`);
+				const rows = await browser.evaluate<{ here: boolean; name: string; role: string }[]>(
+					`[...document.querySelectorAll("[data-things-share-row]")].map((row) => ({
+						here: row.dataset.thingsShareHere !== undefined,
+						name: row.firstElementChild?.nextElementSibling?.textContent ?? row.textContent,
+						role: row.lastElementChild.textContent }))`,
+				);
+				// The reader (the owner), then Guest 01 and Guest 30 by role (Participant before Viewer), all here.
+				assert.deepEqual(
+					rows.slice(0, 3).map((row) => [row.here, row.role.split(" ")[0]]),
+					[
+						[true, "Owner"],
+						[true, "Participant"],
+						[true, "Viewer"],
+					],
+				);
+				assert.deepEqual(
+					rows.slice(1, 3).map((row) => row.name),
+					["Guest 30", "Guest 01"],
+				);
+				// The rest: by role, then by name.
+				const rank = ["Owner", "Admin", "Editor", "Participant", "Viewer"];
+				const rest = rows.slice(3);
+				assert.ok(
+					rest.every((row) => !row.here),
+					"nobody else marked",
+				);
+				for (let i = 1; i < rest.length; i++) {
+					const [a, b] = [rest[i - 1]!, rest[i]!];
+					const order = rank.indexOf(a.role.split(" ")[0]!) - rank.indexOf(b.role.split(" ")[0]!);
+					assert.ok(
+						order < 0 || (order === 0 && a.name.localeCompare(b.name) <= 0),
+						`${a.name} (${a.role}) before ${b.name} (${b.role})`,
+					);
+				}
+				// The actions and the filter above the list; the list scrolls in its own box.
+				const boxes = await browser.evaluate<{ add: number; search: number; list: number; scrolls: boolean }>(
+					`(() => { const list = document.querySelector("[data-things-share-list]"); return {
+						add: document.querySelector("[data-things-add-people]").getBoundingClientRect().bottom,
+						search: document.querySelector("[data-things-share-search]").getBoundingClientRect().bottom,
+						list: list.getBoundingClientRect().top, scrolls: list.scrollHeight > list.clientHeight }; })()`,
+				);
+				assert.ok(boxes.add <= boxes.search && boxes.search <= boxes.list, JSON.stringify(boxes));
+				assert.equal(boxes.scrolls, true, "the list scrolls in its own box");
+				await browser.settled("[data-things-share-list]");
+				await browser.screenshot(join(SHOTS, `here-share-30-${name}.png`));
+				// The filter by name.
+				await browser.click("[data-things-share-search]");
+				await browser.call("Input.insertText", { text: "guest 17" });
+				await browser.wait(`document.querySelectorAll("[data-things-share-row]").length === 1`);
+				assert.match(
+					await browser.evaluate<string>(`document.querySelector("[data-things-share-row]").textContent`),
+					/Guest 17/,
+				);
 				assert.deepEqual(browser.errors, []);
 			} finally {
 				await Promise.all(tabs.map((each) => each.close(context)));

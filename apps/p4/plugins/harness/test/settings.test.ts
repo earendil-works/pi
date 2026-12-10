@@ -673,6 +673,9 @@ const settled = () => new Promise((resolve) => setImmediate(resolve));
 const tool = (name: string) =>
 	defineTool({ name, description: name, parameters: obj({}), execute: async () => ({ output: [] }) });
 
+/** A code-mode namespace's tool of `name`, as the harness installs it: scripts call it, the model doesn't. */
+const member = (name: string) => ({ ...tool(name), callers: ["tools" as const] });
+
 describe("a subagent's tools allowlist (`tool-allowlist.ts`)", () => {
 	/** The installed tools: a direct tool, a namespace's two, the subagent tool, code mode's own. */
 	const install = (t: Awaited<ReturnType<typeof opened>>) => {
@@ -681,7 +684,7 @@ describe("a subagent's tools allowlist (`tool-allowlist.ts`)", () => {
 			defineExtension({
 				name: "test.notes",
 				namespace: { name: "pi__notes__notes", description: "Notebooks." },
-				tools: [tool("pi__notes__notes__read"), tool("pi__notes__notes__add")],
+				tools: [member("pi__notes__notes__read"), member("pi__notes__notes__add")],
 			}),
 		);
 		t.registry.install(defineExtension({ name: "test.subagents", tools: [tool("subagent")] }));
@@ -721,6 +724,9 @@ describe("a subagent's tools allowlist (`tool-allowlist.ts`)", () => {
 		await t.settings.follow(context);
 		assert.deepEqual(await t.enabled(sub), ["subagent"], "none but subagent: no code mode");
 		assert.ok(!(await sections()).includes("codemode"), "no code mode section");
+		t.state.settings = own(["pi__notes__notes__read"]);
+		await t.settings.follow(context);
+		assert.deepEqual(await t.enabled(sub), ["subagent"], "whole namespaces only: a member's own name grants nothing");
 		t.state.settings = own(null);
 		await t.settings.follow(context);
 		assert.deepEqual(
@@ -746,7 +752,11 @@ describe("a subagent's tools allowlist (`tool-allowlist.ts`)", () => {
 			defineExtension({
 				name: "test.notes",
 				namespace: { name: "pi__notes__notes", description: "Notebooks." },
-				tools: [tool("pi__notes__notes__read"), tool("pi__notes__notes__add"), tool("pi__notes__notes__order")],
+				tools: [
+					member("pi__notes__notes__read"),
+					member("pi__notes__notes__add"),
+					member("pi__notes__notes__order"),
+				],
 			}),
 		);
 		assert.ok(t.settings.allowlists(), "a change of the installed tools makes a follow while there is an allowlist");

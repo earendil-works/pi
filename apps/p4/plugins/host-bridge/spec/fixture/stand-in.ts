@@ -2,7 +2,8 @@
 // laid out by the values as p4's is, with a top bar marked for dragging and a control at its start, the values shown in
 // `[data-stand-in-values]`, and a link `[data-stand-in-link]` to another route (`/stand-in/next`).
 
-import { signedInBridge } from "../../signed-in.ts";
+import { SignedInBridge } from "../../signed-in.ts";
+import { hostTransport } from "../../transport.ts";
 
 /** The CSS properties the bridge sets, by the names the values have in `[data-stand-in-values]`. */
 const PROPERTIES = {
@@ -20,7 +21,13 @@ const PROPERTIES = {
 const NEXT = "/stand-in/next";
 
 const link = render();
-signedInBridge((base) => link.setAttribute("href", base === null ? NEXT : `${base}${NEXT}`));
+const transport = hostTransport();
+if (transport !== undefined)
+	new SignedInBridge(
+		transport,
+		(base) => link.setAttribute("href", base === null ? NEXT : `${base}${NEXT}`),
+		"system",
+	);
 
 /** The stand-in's content, and its values kept current as the bridge changes them; its link. */
 function render(): HTMLAnchorElement {

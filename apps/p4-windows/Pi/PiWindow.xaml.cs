@@ -22,6 +22,7 @@ using Microsoft.UI;
 using Microsoft.UI.Input;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.Web.WebView2.Core;
@@ -63,6 +64,12 @@ public sealed partial class PiWindow : Window
 	/// Whether the page shown is owed the keyboard, held meanwhile by <c>KeyboardHold</c>, until it is inert no more.
 	/// </summary>
 	bool keyboardOwed;
+	/// <summary>The app's updater; none unpackaged (a development build) or for a package without a feed.</summary>
+	readonly Updater? updater;
+	/// <summary>Whether an update is ready: Restart to Update shows (UpdateBar), but never in full screen.</summary>
+	bool updateReady;
+	/// <summary>The failed Restart to Update said last, so each is said once.</summary>
+	UpdateFailure? restartFailureSaid;
 
 	/// <summary>A window, centred on its screen, that starts showing the Pi once it is laid out.</summary>
 	public PiWindow()
@@ -94,7 +101,9 @@ public sealed partial class PiWindow : Window
 		Root.ActualThemeChanged += OnThemeChanged;
 		AppWindow.Changed += OnAppWindowChanged;
 		settings.TextScaleFactorChanged += OnTextScaleChanged;
+		UpdateBar.SizeChanged += OnSizeChanged;
 		Closed += OnClosed;
+		updater = Updater.Start(DispatcherQueue, ShowUpdate);
 	}
 
 	/// <summary>Laid out: the window follows its XAML root and starts showing the Pi, once.</summary>
@@ -134,6 +143,8 @@ public sealed partial class PiWindow : Window
 		Root.ActualThemeChanged -= OnThemeChanged;
 		AppWindow.Changed -= OnAppWindowChanged;
 		settings.TextScaleFactorChanged -= OnTextScaleChanged;
+		UpdateBar.SizeChanged -= OnSizeChanged;
+		updater?.Stop();
 		page?.Close();
 	}
 
@@ -159,8 +170,7 @@ public sealed partial class PiWindow : Window
 	/// </summary>
 	static Task<CoreWebView2Environment> CreateEnvironment()
 	{
-		var folder = Path.Combine(
-			Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), App.DataName, "WebView2");
+		var folder = Path.Combine(AppPackage.DataFolder, "WebView2");
 		return CoreWebView2Environment
 			.CreateWithOptionsAsync(null, folder, new CoreWebView2EnvironmentOptions())
 			.AsTask();
@@ -215,14 +225,54 @@ public sealed partial class PiWindow : Window
 		// The XAML root is there from the first layout on, before Loaded.
 		if (closed || Root.XamlRoot is not { } xamlRoot || Root.ActualWidth == 0) return;
 		var titleBar = AppWindow.TitleBar;
+		bool fullScreen = AppWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen;
+		double scale = xamlRoot.RasterizationScale;
+		// Restart to Update sits in the bar's row beside the caption buttons, and the page keeps clear of both: its
+		// width is part of the trailing caption buttons' the page is told of, as Windows' own buttons are (in physical
+		// pixels, as the bar's), so the titlebar area and the covered caption end before it.
+		bool update = updateReady && !fullScreen;
+		UpdateBar.Visibility = update ? Visibility.Visible : Visibility.Collapsed;
+		UpdateBar.Margin = new Thickness(0, 0, titleBar.RightInset / scale, 0);
+		UpdateBar.Height = titleBar.Height / scale;
+		// Not while Windows reports no caption buttons (minimized, for a moment while restored: TitlebarLayout keeps the
+		// last areas then), so that measure still reads as one without them.
+		bool buttons = titleBar.LeftInset > 0 || titleBar.RightInset > 0;
+		double button = update && buttons ? Math.Ceiling(UpdateBar.ActualWidth * scale) : 0;
 		layout.Measure(new WindowMeasure(
 			Root.ActualWidth,
 			settings.TextScaleFactor,
-			xamlRoot.RasterizationScale,
-			AppWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen
-				? null
-				: new CaptionBar(titleBar.Height, titleBar.LeftInset, titleBar.RightInset)));
+			scale,
+			fullScreen ? null : new CaptionBar(titleBar.Height, titleBar.LeftInset, titleBar.RightInset + button)));
 	}
+
+	/// <summary>
+	/// Shows the updater's <paramref name="state"/>: Restart to Update while an update is ready (once laid out, its
+	/// width reaches the page through Measure); a Restart to Update that failed is said once, as the person asked for
+	/// it. A failed check or download is not said here: it waits for the next check, and Settings shows it
+	/// (ERNDL-1233).
+	/// </summary>
+	void ShowUpdate(UpdateMachine state)
+	{
+		if (closed) return;
+		updateReady = state.OffersRestart;
+		Measure();
+		if (state.Failure is UpdateFailure.Restart failure && !ReferenceEquals(failure, restartFailureSaid))
+		{
+			restartFailureSaid = failure;
+			var dialog = new ContentDialog
+			{
+				Title = "Pi couldn't install the update",
+				Content = "Pi stays on this version for now. You can try again with Restart to Update.",
+				CloseButtonText = "OK",
+				XamlRoot = Root.XamlRoot,
+			};
+			AutomationProperties.SetAutomationId(dialog, "update-failed");
+			Unawaited.Run(dialog.ShowAsync().AsTask(), App.End);
+		}
+	}
+
+	/// <summary>The person clicked Restart to Update.</summary>
+	void OnRestartToUpdate(object sender, RoutedEventArgs args) => updater?.Restart();
 
 	/// <summary>Gives Windows the window's caption, <paramref name="rects"/> in physical pixels.</summary>
 	void MarkCaption(PhysicalRect[] rects)

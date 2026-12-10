@@ -14,7 +14,8 @@
 #      linker's signature alone; when the app has a team, it and every such file have the hardened runtime; given a
 #      team (a release), that is the app's team and every signature is its Developer ID Application certificate's with
 #      a secure timestamp (notarization's requirements, ERNDL-1326); the entitlements are exactly App/Pi.entitlements
-#      for the app, node.entitlements for Node and none for the rest, so no get-task-allow anywhere;
+#      for the app, node.entitlements for Node and none for the rest, so no get-task-allow anywhere; Sparkle's code
+#      (ERNDL-1383) is signed as the payload's is, every architecture, with no entitlements;
 #   1. the payload is copied out of the bundle by the app's own code (Runtime.swift's `copyRuntime`, compiled here), and
 #      the copy is checked against every hash of its manifest;
 #   2. the copy's Node starts the copy's p4 in the background on a throwaway data directory, twice (cold and warm):
@@ -81,7 +82,9 @@ local_curl() { "${bare[@]}" curl -q --noproxy '*' --max-time 30 -sS "$@"; }
 # 0. The signatures: the app's seal over every resource, its bundle id and, given one, its team; then each file of the
 # payload's code (exactly those of scripts/payload-code.txt, every one there) valid, with the identifier sign-app.sh
 # gives it, the app's Team ID, the hardened runtime when the app has a team, never the linker's signature alone; with a
-# team, the Developer ID certificate and a secure timestamp on each; every entitlement as listed.
+# team, the Developer ID certificate and a secure timestamp on each; every entitlement as listed. Sparkle's code is
+# checked the same way, every architecture, before the payload's (scripts/sparkle-signatures.sh: its own identifiers,
+# and no entitlements).
 codesign --verify --deep --strict "$app"
 signature() { codesign -dv "$1" 2>&1; }
 field() { sed -n "s/^$1=//p"; }
@@ -121,6 +124,8 @@ if [ -n "$expected_team" ]; then
 	release_signature "$app"
 fi
 entitled "$app" App/Pi.entitlements
+sparkle_signed="$(./scripts/sparkle-signatures.sh "$app")"
+echo "smoke: $sparkle_signed"
 ./scripts/payload-code.sh "$runtime" >"$work/code"
 while IFS=$'\t' read -r file suffix; do
 	codesign --verify --strict "$runtime/$file" || fail "$file has no valid signature"

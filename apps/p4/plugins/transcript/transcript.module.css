@@ -25,3 +25,27 @@
 .denied {
 	color: var(--semantic-color-text-secondary);
 }
+
+/* A subagent's sender line where the host opens conversations (message-sender.tsx): the line's own look, a button. */
+.senderOpen {
+	display: inline-flex;
+	align-items: center;
+	gap: inherit;
+	margin: 0;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	padding: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+
+.senderOpen:hover {
+	text-decoration: underline;
+}
+
+.senderOpen:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	outline-offset: var(--semantic-dimension-border-width-focus-ring);
+}

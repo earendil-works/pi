@@ -1,4 +1,4 @@
-// Where a file mention goes (`file-open.ts`, `file-mention.ts`'s subject, ERNDL-710): a checked subject opens the Files
+// Where a file mention goes (`file-open.ts`, `file-mention.ts`'s subject, ERNDL-710): a checked subject opens the File
 // pane at its own spot, the piece its machine then its path's names; a subject whose path has `.`, `..` or empty names,
 // or whose machine isn't one plain segment of the address, is refused (stored, it shows as its words and opens nothing),
 // so no address normalization moves a click to another machine's pane or another folder; a search's entry becomes a
@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { checkValue, type MachineId } from "@earendil-works/p4/v1";
 import type { SessionSide } from "@earendil-works/p4/v1/web";
-import { FilesPane } from "../contract.web.ts";
+import { FilePane } from "../contract.web.ts";
 import { FileSubject } from "../file-mention.ts";
 import { fileOpenAt, filePath, isPathQuery, pathLabel, pathStep } from "../file-open.ts";
 import { filesRoute } from "../spot.ts";
@@ -20,12 +20,12 @@ const M1 = "machine-1" as MachineId;
 // Opus and Astra, ERNDL-710 review: a stored `..` or a machine id with a `/` went into the pane's address, whose
 // normalization could move the click to another machine.
 describe("a file mention's spot", () => {
-	it("opens the Files pane at its own machine and path", () => {
+	it("opens the File pane at its own machine and path", () => {
 		const at = fileOpenAt({ machine: M1, path: "/home/anna/deploy.md" });
 		assert.equal(at.kind, "side");
 		const opened: unknown[][] = [];
 		if (at.kind === "side") at.show({ open: (...args: unknown[]) => opened.push(args) } as SessionSide);
-		assert.deepEqual(opened, [[FilesPane, { machine: M1, path: "/home/anna/deploy.md" }]]);
+		assert.deepEqual(opened, [[FilePane, { machine: M1, path: "/home/anna/deploy.md" }]]);
 		assert.deepEqual(filesRoute.format({ machine: M1, path: "/home/anna/deploy.md" }), [
 			M1,
 			"home",

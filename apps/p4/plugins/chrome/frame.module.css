@@ -24,7 +24,9 @@
  * An app drawing its own bar (`appView`'s `bar: "own"`, the coding app) gets no bar from the chrome, only an empty
  * strip as tall as the titlebar area, from the window's top to the area's end: without it the window's controls would
  * cover the app's own top row (its rail head's π), and nothing would mark where the window drags, so it marks itself as
- * the bar does. In a browser it is 0 px tall. */
+ * the bar does. In a browser it is 0 px tall. Its main area has no padding: the padding insets a view as the chrome's
+ * bar is, and with no bar of the chrome's the app insets what it draws itself (the coding app's session runs its header
+ * and tabs to the window's edges). */
 
 /* The window's height: the root's (`#root`, 100 %) where `dvh` is unknown (Chrome before 108; p4 runs from 102); as a
  * length for the main area's padding (below), `vh` there. */
@@ -107,7 +109,7 @@
  * window (a large text size) it would make the main area taller than that space and scroll the document, or leave the
  * view no room; the view keeps at least half. The bar counted at its tallest least height (the phone's touch target,
  * x-large), so the padding never comes out too large. */
-.frame[data-area="main"] > .main {
+.frame[data-area="main"]:not([data-bar="own"]) > .main {
 	padding-block: max(
 		0px,
 		min(

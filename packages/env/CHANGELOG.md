@@ -8,14 +8,19 @@
 
 ### Added
 
-- `openFileSearch` on `RemoteExecutionEnv` and `LocalExecutionEnv`: a fuzzy search for files and directories below a directory through the daemon (`searchOpen`, `searchQuery`, feature `search`). The daemon walks the tree once in the background into a compact tree (about 40 bytes per entry), cheapest directories first (hidden ones count deeper, deferred ones such as `node_modules` are read only once a query names them), and ranks each query next to the files with nucleo; only the best matches cross the connection, with the characters the query matched (`marks`) for highlighting. A query naming a directory (`src/ma`) is answered below it.
-- Kept terminals (feature `keptPty`, Unix): `openTerminal`'s `keep: { scope, tag? }` runs the program under a holder process that outlives the connection and keeps the last 4 MiB of output; `attachTerminal` reattaches from an output offset, `listTerminals` and `closeTerminal` list and kill a scope's kept terminals, `RemoteTerminal.detach()` ends an attachment. `onData` gets each chunk's output offset. The daemon's `ptyAttach`, `ptyList` and `ptyClose` operations and `pty`'s `keep` (`docs/protocol.md`).
 - `pi-env paths [--state DIR] [--json]` prints the agent's data and state directories and the Tools folder.
 - `piFoldersOn(platform, env, home)`, `envPathsOn(platform, env, home)` and `remoteToolsDir(remote)`: the family folders of Pi's tools per kind (config, data, state, cache) and pi-env's folders on any platform, and the Tools folder of a detected remote system. `RemotePlatform.dataHome` is the remote's `XDG_DATA_HOME` (Linux, Android) or `LOCALAPPDATA` (Windows) when it is an absolute path (on Windows, one cmd.exe can take literally).
 
 ### Fixed
 
 - `detectPlatform` refuses a remote home that is not an absolute path, and starting a daemon on Windows through cmd.exe refuses a path with characters cmd.exe interprets.
+
+## [1.9.1] - 2026-12-10
+
+### Added
+
+- `openFileSearch` on `RemoteExecutionEnv` and `LocalExecutionEnv`: a fuzzy search for files and directories below a directory through the daemon (`searchOpen`, `searchQuery`, feature `search`). The daemon walks the tree once in the background into a compact tree (about 40 bytes per entry), cheapest directories first (hidden ones count deeper, deferred ones such as `node_modules` are read only once a query names them), and ranks each query next to the files with nucleo; only the best matches cross the connection, with the characters the query matched (`marks`) for highlighting. A query naming a directory (`src/ma`) is answered below it.
+- Kept terminals (feature `keptPty`, Unix): `openTerminal`'s `keep: { scope, tag? }` runs the program under a holder process that outlives the connection and keeps the last 4 MiB of output; `attachTerminal` reattaches from an output offset, `listTerminals` and `closeTerminal` list and kill a scope's kept terminals, `RemoteTerminal.detach()` ends an attachment. `onData` gets each chunk's output offset. The daemon's `ptyAttach`, `ptyList` and `ptyClose` operations and `pty`'s `keep` (`docs/protocol.md`).
 
 ## [1.9.0] - 2026-12-09
 

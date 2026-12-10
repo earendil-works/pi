@@ -2,7 +2,8 @@
 // PiKit package (PiKit/). Windows showing the page of a p4 running on this Mac (ERNDL-1084): File > New Pi Window opens
 // another (owner, 2026-12-02: Pi is a multi-window app), the windows of one Pi sharing its one sign-in (owner,
 // 2026-12-04). Until a window can be given another Pi (the Pi switcher, ERNDL-1207), each shows the default Pi, or the
-// one `PiDataDirectory` names; at launch the app starts that Pi when none answers (ERNDL-1198, PiAppDelegate.swift).
+// one `PiDataDirectory` names; at launch the app starts that Pi when none answers (ERNDL-1198, PiAppDelegate.swift), and
+// updates itself through Sparkle when its build has a feed (PiKit's Updater.swift, ERNDL-1383).
 import AppKit
 import PiKit
 import SwiftUI
@@ -28,6 +29,9 @@ struct PiApp: App {
 		}
 		.defaultSize(width: 1100, height: 720)
 		.windowToolbarStyle(.unified)
-		.commands { DebugCommands() }
+		.commands {
+			UpdateCommands(updater: delegate.updater)
+			DebugCommands()
+		}
 	}
 }

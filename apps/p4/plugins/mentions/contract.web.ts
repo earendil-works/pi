@@ -1,7 +1,8 @@
 // The mentions plugin's contract for web facets (target §18, §19; `/v1/web` re-exports it): how the page finds, shows
 // and opens a mention type. A type's page side (`mentionType`) gives its group's heading and icon, a `Source` (a
 // component the composer's `@` and cmd+K render while a query is typed, which reports what it found per query, never
-// returns it), the chip a sent or composed mention of it shows, and where a click on that chip goes. `MentionTypes`
+// returns it), the chip a sent or composed mention of it shows, where a click on that chip goes, and how a path an
+// answer wrote is read as a mention of it (`PathReader`). `MentionTypes`
 // holds them by type name, each with its group: people and agents, things here (every kind opted in with
 // `thingMention`, one group), or a group of its own. A mention as the composer holds it (`MentionChip`, in drafts).
 // Types, schemas and registrations only: the base bundle carries this file. `collect` is the things layer's
@@ -40,7 +41,28 @@ export type MentionTypePage<R extends JsonValue> = {
 	readonly open?: (subject: R, where: MentionWhere) => OpenAt | undefined;
 	/** What a screen reader says a chip of `subject` is ("person"); none: the title. */
 	readonly describe?: (subject: R) => MessageData;
+	/**
+	 * How the paths the agent writes in answers (a code span, a link's target, a `file://` address) are read as mentions
+	 * of it: rendered once per shown conversation, it reports a `read` (again whenever what it reads with changes;
+	 * `undefined` while it can't read). None: the type takes no path. The first type in plugin order with one reads
+	 * every path.
+	 */
+	readonly PathReader?: ComponentType<PathReaderProps<R>>;
 };
+
+/** What a type's `PathReader` is rendered with: where the conversation shows, and where it reports its `read`. */
+export type PathReaderProps<R extends JsonValue> = {
+	readonly where: MentionWhere;
+	/** Takes the reader's `read`, or `undefined` while it can't read; keeps its identity per reader. */
+	readonly report: (read: PathRead<R> | undefined) => void;
+};
+
+/**
+ * What path `path` names (as an answer wrote it, without a `file://` scheme or a line after it, `:12`, `#L12`: full,
+ * from the home folder `~/…`, or relative to where the conversation works): a subject, or `undefined` when it names
+ * nothing the reader may open (the words stay as written); it rejects when it can't be asked now (asked again later).
+ */
+export type PathRead<R extends JsonValue> = (path: string) => Promise<R | undefined>;
 
 /** What a source is rendered with: the query, where it looks, for whom, and where it reports. */
 export type SourceProps<R extends JsonValue> = {
@@ -83,6 +105,11 @@ export type SourceItem<R extends JsonValue> = {
 	 * stays open on it, as a shell completes a folder's path and goes on inside it (a folder descended into).
 	 */
 	readonly continueWith?: string;
+	/**
+	 * The text after the trigger that names it, where that is not its label (a path typed `../notes/`, said by its full
+	 * path): a space typed after that text, or after its label, makes it its chip.
+	 */
+	readonly typed?: string;
 };
 
 /**

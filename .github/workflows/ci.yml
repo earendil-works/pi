@@ -61,18 +61,17 @@ jobs:
       - name: Check released changelog sections
         run: npm run check:released-changelogs
 
-  # Tests are split across parallel jobs so the slowest suites do not run back to back.
+  # Tests are split across parallel jobs so the slowest suites do not run back to back. macOS runs the same suites
+  # through test.sh, as a local run there does (isolated home, a deep TMPDIR): file watching (FSEvents), socket path
+  # limits and timing differ from Linux and broke tests that CI on Linux never saw.
   test:
-    name: test (${{ matrix.name }})
-    runs-on: ubuntu-latest
+    name: test (${{ matrix.name }}${{ matrix.os == 'macos-latest' && ', macos' || '' }})
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: coding-agent
-          - name: durable
-          - name: chord
-          - name: other
+        os: [ubuntu-latest, macos-latest]
+        name: [coding-agent, durable, chord, other]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -85,11 +84,15 @@ jobs:
 
       # fd and ripgrep are used by coding-agent tools tests and tui autocomplete tests.
       - name: Install system dependencies
-        if: matrix.name != 'durable' && matrix.name != 'chord'
+        if: runner.os == 'Linux' && matrix.name != 'durable' && matrix.name != 'chord'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends fd-find ripgrep
           sudo ln -s $(which fdfind) /usr/local/bin/fd
+
+      - name: Install system dependencies (macOS)
+        if: runner.os == 'macOS' && matrix.name != 'durable' && matrix.name != 'chord'
+        run: brew install fd ripgrep
 
       - name: Install dependencies
         run: npm ci --ignore-scripts
@@ -102,21 +105,12 @@ jobs:
         run: npm run build:daemon --workspace packages/env
 
       - name: Test
-        env:
-          SUITE: ${{ matrix.name }}
-        run: |
-          if [ "$SUITE" != other ]; then
-            npm run test --workspace "packages/$SUITE"
-            exit 0
-          fi
-          # Every other workspace, so new packages are tested without editing this workflow.
-          args=()
-          for dir in packages/*/; do
-            case "$dir" in packages/coding-agent/ | packages/durable/ | packages/chord/) continue ;; esac
-            args+=(--workspace "${dir%/}")
-          done
-          npm run test:scripts
-          npm run test --if-present "${args[@]}"
+        if: runner.os == 'Linux'
+        run: scripts/test-suite.sh "${{ matrix.name }}"
+
+      - name: Test (macOS, through test.sh)
+        if: runner.os == 'macOS'
+        run: ./test.sh scripts/test-suite.sh "${{ matrix.name }}"
 
   mcp-conformance:
     runs-on: ubuntu-latest

@@ -2,13 +2,16 @@
  * A mention's chip: a sent chip that opens what it names is a button with no look of its own (the chip inside draws
  * it); tooltips keep their line breaks. A button is laid out as an inline block, as wide as its content: the chip's own
  * bound in percent (Elanor's `Mention` takes at most 75% of its container) would cut it to 75% of itself, `@…`. So the
- * button takes the bound, against the message, and the chip fills it. The generic chip's `@` is there for copying and
- * screen readers, not to see. Elanor's tokens only.
+ * button takes the bound, against the message, and the chip fills it. The button is inline content: Prose's flow
+ * spacing (a margin above every element after another in a list item, inline elements but buttons spared) would push a
+ * second chip of a tight list's item below the line. The generic chip's `@` is there for copying and screen readers,
+ * not to see. Elanor's tokens only.
  */
 
 .open {
 	display: inline-block;
 	max-inline-size: 75%;
+	margin-block: 0;
 	padding: 0;
 	border: 0;
 	background: none;

@@ -15,11 +15,8 @@ fail() { echo "payload-code: $*" >&2; exit 1; }
 # payload has either. Checked here, before sign-app.sh signs anything.
 odd="$(find . \( -name $'*\n*' -o -name '*\\*' \) -print -quit)"
 [ -z "$odd" ] || fail "a payload path holds a newline or a backslash: $odd"
-# The Mach-O files by content (`file`'s MIME type), thin or universal, whatever their mode. `file -0` ends a file's own
-# name with a NUL, so no name is read by its characters (a tab, or one that looks like the `<path> (for architecture
-# <arch>):` lines a universal file adds, which carry no NUL and are skipped).
-found="$(find . -type f -print0 | xargs -0 file -N -0 --mime-type |
-	perl -ne 'print "$1\n" if m{^\./([^\0]*)\0: .*x-mach-binary}' | LC_ALL=C sort)"
+# The Mach-O files by content (scripts/mach-o-files.sh).
+found="$("$(dirname "$list")/mach-o-files.sh" .)"
 
 listed=""
 while IFS=$'\t' read -r path suffix architecture; do

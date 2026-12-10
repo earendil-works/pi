@@ -205,11 +205,13 @@ export type MessageSender =
 	| {
 			readonly kind: "subagent";
 			readonly name: string;
+			/** Its conversation: what a press on the sender line opens, where the host opens conversations. */
+			readonly conversation: ConversationKey;
 			/**
-			 * What its message is: its report (its answer, its failure, a person's Stop), or a message an agent of this
-			 * session sent while it works (the main agent's to a subagent, a subagent's to the main agent or a sibling).
+			 * A report's outcome (its answer, its failure, a person's Stop); absent for a message an agent of this session
+			 * sent while it works (the main agent's to a subagent, a subagent's to the main agent or a sibling).
 			 */
-			readonly intent: "answered" | "failed" | "stopped" | "message";
+			readonly outcome?: "answered" | "failed" | "stopped";
 	  }
 	| { readonly kind: "agent"; readonly title: string | undefined };
 
@@ -435,17 +437,27 @@ export type SessionPart =
 			readonly pieceOf: (value: unknown) => readonly string[];
 			/** Where the entry opens the first time (see `SidePlacement`). */
 			readonly placement: SidePlacement;
+			/** How the person opens it: a header `toggle`, or only through what opens it (`useSessionSide().open`). */
+			readonly opens: SideOpens;
 	  };
 
 /**
- * Where a side entry opens when it isn't open yet: `beside` the transcript (with the views opened before it), or
- * `below` it (a split under the transcript, a terminal's place). Where the person moves it afterwards is kept.
+ * How a side entry opens: by its `toggle` in the session's header (the Files pane, the terminals), or only by `open`
+ * (`useSessionSide().open`: an open file, which the Files pane or a link opens; a toggle would open it at nothing).
  */
-export type SidePlacement = "beside" | "below";
+export type SideOpens = "toggle" | "open";
 
 /**
- * A side entry as a plugin gives it: its token, its name and icon, its component over the token's value, and where
- * it opens (left out: `beside`).
+ * Where a side entry opens when it isn't open yet: `beside` the transcript (with the views opened before it), `below`
+ * it (a split under the transcript, a terminal's place), or `apart` (a split under the views opened before it, halving
+ * their pane, an open file's place: the Files pane that opened it stays in sight above it). Where the person moves it
+ * afterwards is kept.
+ */
+export type SidePlacement = "beside" | "below" | "apart";
+
+/**
+ * A side entry as a plugin gives it: its token, its name and icon, its component over the token's value, where it
+ * opens (left out: `beside`) and how (left out: `toggle`).
  */
 type SideEntry<V> = {
 	readonly token: SidePartToken<V>;
@@ -453,6 +465,7 @@ type SideEntry<V> = {
 	readonly Icon: ComponentType;
 	readonly component: ComponentType<SidePartProps<V>>;
 	readonly placement?: SidePlacement;
+	readonly opens?: SideOpens;
 };
 
 /**
@@ -475,6 +488,7 @@ export function sidePart<V>(entry: SideEntry<V> & { readonly route?: RouteShape<
 		// A value `open` passes is typed by this entry's own token: the same `V` as `shape`'s.
 		pieceOf: (value) => (shape === undefined ? [] : shape.format(value as V)),
 		placement: entry.placement ?? "beside",
+		opens: entry.opens ?? "toggle",
 	};
 }
 

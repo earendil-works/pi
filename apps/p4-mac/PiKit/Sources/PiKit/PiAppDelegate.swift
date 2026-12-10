@@ -1,6 +1,8 @@
-// The app's delegate: it holds the move to Applications (AppMove.swift) and the start of the Pi the app shows
-// (LocalPi.swift) for the app's life, and runs them once the app finished launching (ERNDL-1198: at launch, Q5), where
-// the move's alert can show: first the move, then, unless the app moved and quits, the start.
+// The app's delegate: it holds the move to Applications (AppMove.swift), the start of the Pi the app shows
+// (LocalPi.swift) and the app's updater (Updater.swift, ERNDL-1383) for the app's life, and runs them once the app
+// finished launching (ERNDL-1198: at launch, Q5), where the move's alert can show: first the move, then, unless the app
+// moved and quits, the updater's start (not from a read-only volume, where Sparkle cannot replace the app, yet a failed
+// check counts as its last; Opus, review round 15) and the Pi's.
 import AppKit
 
 @MainActor
@@ -9,9 +11,15 @@ public final class PiAppDelegate: NSObject, NSApplicationDelegate {
 	public let localPi = LocalPi.forApp()
 	/// The move to Applications, which the windows' covers say.
 	public let appMove = AppMove()
+	/// The app's updater; none in a build with no feed (Debug, a local package).
+	public let updater = Updater(bundle: .main)
 
 	public func applicationDidFinishLaunching(_ notification: Notification) {
 		let bundle = Bundle.main.bundleURL
-		appMove.atLaunch(bundle, readOnly: AppLocation.isReadOnly(bundle)) { [localPi] in localPi.startAsked() }
+		let readOnly = AppLocation.isReadOnly(bundle)
+		appMove.atLaunch(bundle, readOnly: readOnly) { [localPi, updater] in
+			if !readOnly { updater?.start() }
+			localPi.startAsked()
+		}
 	}
 }

@@ -8,7 +8,7 @@ import {
 	type InputAuthor,
 	type SessionId,
 } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
 import type { CodingWorld } from "../../coding/test/world.ts";
 import { AgentStore } from "../../sessions/store.ts";
@@ -16,9 +16,6 @@ import { pathTo } from "../../things/test/test-app-page.ts";
 
 /** The test plugin that writes answers and inputs into a session's conversations. */
 export const ANSWER = "test/plugins/transcript-answer";
-
-/** The session's main conversation: Durable's root (a case that moves it does so in its own world). */
-export const MAIN = ids.conversation("1");
 
 /**
  * Makes subagent `name` of `session`: a conversation on its worker, named on A (working in `folder` on the session's
@@ -38,7 +35,7 @@ export async function subagent(
 		const location =
 			folder === undefined ? {} : { location: { machine: row!.location!.machine, folder: ids.folder(folder) } };
 		await store.addAgent({ agentThing: row!.agentThing, agent: { conversation, name, ...location } }, ctx);
-		const main: InputAuthor = { kind: "conversation", conversation: MAIN, name: "main", main: true };
+		const main: InputAuthor = { kind: "conversation", conversation: ROOT_CONVERSATION, name: "main", main: true };
 		await writer.input({ text: "Review the diff in auth.ts", author: main, conversation }, ctx);
 		await writer.answer({ text: "Found 3 issues in auth.ts.", conversation }, ctx);
 		const report: InputAuthor = { kind: "subagent", conversation, name, outcome: "answered" };

@@ -707,7 +707,9 @@ self.contribute(SessionParts, [
 ```
 
 - `header` items show before the gear, every plugin's, in plugin order. Each `side` entry gets a toggle in the header
-  and opens as a view of the session's area: beside the transcript, as a tab, or wherever the person drags it.
+  and opens as a view of the session's area: beside the transcript, as a tab, or wherever the person drags it. An
+  entry that only opens at something (the File pane, at a file) takes `opens: "open"`: no toggle; `placement`
+  `"below"` opens it the first time under the transcript, `"apart"` in a pane of its own under the views before it.
 - The token's part is `<plugin>.<short>`: the address carries the focused entry's, `~side/<part>/<piece…>`.
 - A side entry's piece is its own: declare its `RouteShape` of the token's type (as a view's), read `route.value`,
   move with `route.go` (opening a file: a Back step on a desktop) or `route.replace` (another folder). On a phone one
@@ -721,6 +723,32 @@ self.contribute(SessionParts, [
 
 See: target [§18](target-api.md#18-reusing-built-ins) (`SessionParts`), [§20](target-api.md#20-writing-an-app-the-coding-app)
 ("The session frame", "The session's area").
+
+### I want files of a type shown my way
+
+A file shows in a card (the File pane, a tool card's preview) by every viewer listing its extension. Add yours from
+your web facet with `fileViewer` (`/v1/web`); your component draws inside the card's media and reports how it stands:
+
+```tsx
+// md/web.tsx
+fileViewer(self, {
+	viewer: mdPlugin.id("rendered"), title: messages.message("rendered"), extensions: ["md", "markdown"],
+	holds: "text", // the text viewer stays a tab after yours; "bytes" leaves it out
+	Viewer: ({ file, place, onStatus }) => { /* file.text(ctx), file.url("once", ctx); onStatus({ kind: "shown" }) */ },
+});
+```
+
+- The viewers listing an extension are the card's tabs, in plugin order; the first shows at the start.
+- `onStatus`: nothing reported is loading (the card's placeholder); `{ kind: "shown" }` shows your media;
+  `{ kind: "failed", text }` says `text` in its place. Your component stays mounted through all three.
+- Read through `file`: `text(ctx)` (the text up to `Files.read`'s limit), `url(lasts, ctx)` (a download address:
+  `"once"` for a fetch, `"day"` for a player's ranged reads), `page(ctx)` (an HTML file as a sandboxed page). The page's
+  CSP is the page's: a blob URL shows in an `img`, a frame or a player; anything else a plugin's own `Http` `csp`.
+- `place` is `"pane"` (the File pane: the whole file) or `"inline"` (cut to the card's height).
+- `FilePreview { session, path }` shows a file in place by its viewers (nothing for a file only the text viewer
+  shows); `FileLink` opens it in the File pane.
+
+See: target [§18](target-api.md#18-reusing-built-ins) (`FileViewers`, `FilePreview`).
 
 ### I want another transcript or composer for every session
 

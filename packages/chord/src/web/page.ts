@@ -56,8 +56,9 @@ export type PageOptions<P extends Principal> = {
 	readonly themes?: boolean;
 	/**
 	 * Whether the page follows the server's scripts (new plugin scripts applied in place, another base reloading the
-	 * page): yes by default; `false` for a static page built offline (one script: `pageBootstrap`, the combined
-	 * plugins, the base bundle) and served elsewhere, whose server publishes scripts it cannot load.
+	 * page): yes by default; `false` for a static page built offline (one module script: `pageBootstrap`, the
+	 * combined plugins, the base bundle; its chunks beside it) and served elsewhere, whose server publishes scripts it
+	 * cannot load.
 	 */
 	readonly follow?: boolean;
 };

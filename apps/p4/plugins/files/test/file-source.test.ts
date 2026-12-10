@@ -7,14 +7,22 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type FolderPath, invalid, type MachineId } from "@earendil-works/p4/v1";
+import { byRank } from "@earendil-works/p4/v1/web";
 import type { FilesCompleted, FilesFound } from "../contract.ts";
 import { fileSearch, homeLookup } from "../file-source.ts";
 import { messages } from "../messages.ts";
 
 const MACHINE = "machine-1" as MachineId;
 
-/** A stand-in `Files`: home answered by `home`, a search finding `src/app.ts`, a step answered by `complete`. */
-function files(options: { readonly home: () => Promise<string>; readonly complete?: () => Promise<FilesCompleted> }) {
+/**
+ * A stand-in `Files`: home answered by `home`, a search answered by `search` (none: finding `src/app.ts`), a step
+ * answered by `complete`.
+ */
+function files(options: {
+	readonly home: () => Promise<string>;
+	readonly search?: () => Promise<FilesFound>;
+	readonly complete?: () => Promise<FilesCompleted>;
+}) {
 	const asked: string[] = [];
 	return {
 		asked,
@@ -25,7 +33,12 @@ function files(options: { readonly home: () => Promise<string>; readonly complet
 			},
 			search: async (): Promise<FilesFound> => {
 				asked.push("search");
-				return { files: [{ path: "src/app.ts", kind: "file", score: 80 }], partial: false };
+				return (
+					(await options.search?.()) ?? {
+						files: [{ path: "src/app.ts", kind: "file", score: 80 }],
+						partial: false,
+					}
+				);
 			},
 			complete: async (): Promise<FilesCompleted> => {
 				asked.push("complete");
@@ -54,10 +67,37 @@ describe("the home folder", () => {
 		assert.deepEqual(stand.asked, ["search"], "no home asked for a plain search");
 		await assert.rejects(search("~/", context), /the machine is away/);
 		fails = false;
-		assert.equal((await search("~/", context))[0]?.label, "~", "asked again, found");
+		assert.equal((await search("~/", context)).at(-1)?.label, "~/", "asked again, found");
 		assert.deepEqual(
 			stand.asked.filter((each) => each === "home"),
 			["home", "home"],
+		);
+	});
+});
+
+describe("a search's items", () => {
+	it("keep the server's order, a dotted path after a better ranked one too", async () => {
+		const stand = files({
+			home: async () => "/Users/anna",
+			search: async () => ({
+				files: [
+					{ path: "src/environment.ts", kind: "file", score: 50 },
+					{ path: ".env", kind: "file", score: 100 },
+				],
+				partial: false,
+			}),
+		});
+		const items = await fileSearch(
+			stand.files,
+			MACHINE,
+			"/work",
+			homeLookup(stand.files),
+			"Mention this folder",
+		)("env", context);
+		assert.deepEqual(
+			[...items].sort(byRank).map(({ label }) => label),
+			["src/environment.ts", ".env"],
+			"a group's order by score is the server's",
 		);
 	});
 });

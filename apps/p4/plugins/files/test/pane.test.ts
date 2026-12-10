@@ -1,13 +1,19 @@
-// The Files pane in the coding app's session frame (`files-pane.tsx`, `file-view.tsx`, `spot.ts`, `start.ts`,
-// `file-link.tsx`; the world `files-world.ts`): its header toggle opens it at the session's location; on a desktop a
-// folder expands in place in the tree (no step); a file opens (a push) and shows its text under the tree, the tree's
-// current row; the crumbs go up a step; the piece is `<machine>/<path…>`, so a reload lands on the file and Back
-// returns; a refused path says so; without a location it starts at This device's home, or says no machine is there; a
-// read tool card's path opens the file beside the conversation; on a phone the same in the side sheet. Uploads: a file
-// picked or dropped on the tree's free space lands in its folder, a name already there (a dangling link too) asked
-// first; Cancel during the name's check or the upload's address lands nothing. The tree's More, a drop on a folder's
-// row and Retry are `files-tree.test.ts`'s; "Upload here…" on a phone `files-rows.test.ts`'s. Screenshots go to
-// `SHOTS`. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// The Files pane and the File pane in the coding app's session frame (`files-pane.tsx`, `file-pane.tsx`,
+// `file-view.tsx`, the viewers, `spot.ts`, `start.ts`, `file-link.tsx`, `file-preview.tsx`; the world
+// `files-world.ts`): the Files pane's header toggle opens it at the session's location (the File pane has none); on a
+// desktop a folder expands in place in the tree (no step); a file opens in the File pane (a push), a pane of its own
+// under the Files pane, the file the tree's current row; the next file opens where the first one is; a spot naming a
+// file shows its folder; a picture shows as its image, drawn under the page's CSP; a sound plays in its element under
+// the CSP, and one its element can't play says so; a PDF shows in the browser's viewer under the CSP, and says it can't
+// where the browser has none; an HTML file shows as its page, its styles drawn and its script not run, its source a
+// tab; a folder in the File pane opens in the Files pane; the crumbs go up a step; the pieces are `<machine>/<path…>`,
+// so a reload lands on the file and Back returns; a refused path says so; without a location it starts at This device's
+// home, or says no machine is there; a read tool card's path opens the file beside the conversation, and a picture it
+// read shows in place (a text file doesn't); on a phone the file is a view of its own. Uploads: a file picked or
+// dropped on the tree's free space lands in its folder, a name already there (a dangling link too) asked first; Cancel
+// during the name's check or the upload's address lands nothing. The tree's More, a drop on a folder's row and Retry
+// are `files-tree.test.ts`'s; "Upload here…" on a phone `files-rows.test.ts`'s. Screenshots go to `SHOTS`. Skipped
+// without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { lstat, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
@@ -19,14 +25,94 @@ import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS } from "@earendil-works/p4/v1/testi
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
 import { address, moved, settledArea } from "../../coding/test/area-world.ts";
 import { at, historyMoves } from "../../things/test/test-app-page.ts";
-import { drop, filesWorld, holdCall, lists, noErrors, PANE, pick, piece, showing, text } from "./files-world.ts";
+import {
+	drop,
+	FILE,
+	type FilesWorld,
+	filesWorld,
+	holdCall,
+	lists,
+	noErrors,
+	PANE,
+	pick,
+	piece,
+	showing,
+	text,
+} from "./files-world.ts";
+
+/** A GIF of one white pixel: the smallest picture every browser decodes. */
+const ONE_PIXEL_GIF = Uint8Array.from([
+	0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x01, 0x00, 0x01, 0x00, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0xff, 0xff,
+	0x21, 0xf9, 0x04, 0x01, 0x00, 0x00, 0x00, 0x00, 0x2c, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x02,
+	0x02, 0x44, 0x01, 0x00, 0x3b,
+]);
+
+/** A WAV of `seconds` of silence: 8 kHz, mono, 8-bit, the smallest sound every browser plays. */
+function silence(seconds: number): Buffer {
+	const samples = 8000 * seconds;
+	const head = Buffer.alloc(44);
+	head.write("RIFF", 0);
+	head.writeUInt32LE(36 + samples, 4);
+	head.write("WAVEfmt ", 8);
+	head.writeUInt32LE(16, 16);
+	head.writeUInt16LE(1, 20);
+	head.writeUInt16LE(1, 22);
+	head.writeUInt32LE(8000, 24);
+	head.writeUInt32LE(8000, 28);
+	head.writeUInt16LE(1, 32);
+	head.writeUInt16LE(8, 34);
+	head.write("data", 36);
+	head.writeUInt32LE(samples, 40);
+	return Buffer.concat([head, Buffer.alloc(samples, 0x80)]);
+}
+
+/** A PDF of one empty page: the smallest every PDF viewer opens. */
+const ONE_PAGE_PDF = [
+	"%PDF-1.1",
+	"1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj",
+	"2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj",
+	"3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj",
+	"trailer<</Root 1 0 R>>",
+	"%%EOF",
+].join("\n");
+
+/** A page with a style of its own and a script, which its frame must not run. */
+const PAGE = `<!doctype html><title>page</title><style>body { background: rgb(250, 240, 200) }</style><p>Hello</p><script>document.title = "ran"</script>`;
+
+/**
+ * The address of the frame of page `name` as the browser loaded it: a frame of the page's (its frame tree), or one in
+ * a process of its own (a target: Chrome isolates sandboxed frames), whose document the page's DevTools can't read.
+ */
+async function framedPage(w: FilesWorld, name: string): Promise<string | undefined> {
+	const shows = (url: string) => URL.canParse(url) && new URL(url).pathname.endsWith(`/${name}`);
+	const { frameTree } = (await w.page.browser.call("Page.getFrameTree")) as { readonly frameTree: FrameTree };
+	const child = (frameTree.childFrames ?? []).find((each) => shows(each.frame.url));
+	if (child !== undefined) return child.frame.url;
+	const { targetInfos } = (await w.page.browser.call("Target.getTargets")) as {
+		readonly targetInfos: readonly { readonly type: string; readonly url: string }[];
+	};
+	return targetInfos.find((target) => target.type === "iframe" && shows(target.url))?.url;
+}
+
+/** DevTools' frame tree, as far as `framedPage` reads it. */
+type FrameTree = {
+	readonly frame: { readonly url: string };
+	readonly childFrames?: readonly FrameTree[];
+};
 
 describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
-	it("opens at the session's location, expands a folder in place, shows a file, and reload and Back land", async () => {
+	it("opens at the session's location, expands a folder in place, opens a file in the File pane, and reload and Back land", async () => {
 		const w = await filesWorld(DESKTOP);
 		try {
 			const { page } = w;
 			await page.open(address(w.path));
+			assert.equal(
+				await page.browser.evaluate<boolean>(
+					`document.querySelector("[data-coding-side-toggle='${FILE}']") === null`,
+				),
+				true,
+				"the File pane has no toggle",
+			);
 			let seen = (await historyMoves(page)).length;
 			await page.browser.click(`[data-coding-side-toggle='${PANE}']`);
 			await at(page, address(w.path, ["~side", PANE]));
@@ -38,7 +124,7 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 			seen = await moved(page, seen, [], "a folder expands in place");
 			await page.browser.screenshot(join(SHOTS, "files-pane-tree-desktop.png"));
 			await page.browser.click(`[data-files-entry="app.ts"]`);
-			await at(page, address(w.path, piece(w, join(w.dir, "src", "app.ts"))));
+			await at(page, address(w.path, piece(w, join(w.dir, "src", "app.ts"), FILE)));
 			await text(w, "export const app = 1;");
 			seen = await moved(page, seen, ["pushState"], "a file is a step");
 			// The card's text fades in once read.
@@ -51,9 +137,31 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 				),
 				"the open file is the tree's current row",
 			);
+			assert.equal(
+				await page.browser.evaluate<number>(`document.querySelectorAll("[data-pane-group]").length`),
+				3,
+				"the file in a pane of its own, under the Files pane",
+			);
+			assert.ok(
+				await page.browser.evaluate<boolean>(
+					`document.querySelector("[data-files-path]").checkVisibility() && document.querySelector("[data-files-file]").closest("[data-pane-group]") !== document.querySelector("[data-files-path]").closest("[data-pane-group]")`,
+				),
+				"the tree stays in sight",
+			);
 			await page.browser.settled("[data-files-file]");
 			await page.browser.screenshot(join(SHOTS, "files-pane-file-desktop.png"));
-			await page.open(address(w.path, piece(w, join(w.dir, "src", "app.ts"))));
+			await page.browser.click(`[data-files-entry="a.txt"]`);
+			await at(page, address(w.path, piece(w, join(w.dir, "a.txt"), FILE)));
+			await text(w, "first line");
+			assert.equal(
+				await page.browser.evaluate<number>(`document.querySelectorAll("[data-pane-group]").length`),
+				3,
+				"the next file where the first one was",
+			);
+			await page.browser.reload();
+			await text(w, "first line");
+			await page.browser.back();
+			await at(page, address(w.path, piece(w, join(w.dir, "src", "app.ts"), FILE)));
 			await text(w, "export const app = 1;");
 			await page.open(address(w.path, piece(w, join(w.dir, "src"))));
 			await showing(w, join(w.dir, "src"));
@@ -70,13 +178,153 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
+	it("shows a spot naming a file as its folder, the file the tree's current row", async () => {
+		const w = await filesWorld(DESKTOP);
+		try {
+			const { page } = w;
+			await page.open(address(w.path, piece(w, join(w.dir, "src", "app.ts"))));
+			await showing(w, join(w.dir, "src", "app.ts"));
+			await page.browser.wait(
+				`document.querySelector('[data-files-entry="app.ts"]')?.getAttribute("aria-current") === "page"`,
+			);
+			assert.equal(
+				await page.browser.evaluate<boolean>(`document.querySelector("[data-files-file]") === null`),
+				true,
+				"no file under the tree",
+			);
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("shows a picture as its image, drawn under the page's CSP", async () => {
+		const w = await filesWorld(DESKTOP);
+		try {
+			const { page } = w;
+			await writeFile(join(w.dir, "pixel.gif"), ONE_PIXEL_GIF);
+			await page.open(address(w.path, piece(w, join(w.dir, "pixel.gif"), FILE)));
+			// Decoded, not only placed: a blob URL the CSP blocks leaves the image at width 0.
+			await page.browser.wait(
+				`(() => { const image = document.querySelector("[data-files-image]"); return image?.complete === true && image.naturalWidth === 1; })()`,
+			);
+			assert.equal(
+				await page.browser.evaluate<string>(`document.querySelector("[data-files-image]").alt`),
+				"pixel.gif",
+				"the image is named by the file",
+			);
+			assert.equal(
+				await page.browser.evaluate<boolean>(
+					`document.querySelector("[data-files-text]") === null && document.querySelector("[data-files-viewer]") === null`,
+				),
+				true,
+				"a picture shows no text, and no tabs",
+			);
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("plays a sound in its element under the page's CSP, and says so of one it can't play", async () => {
+		const w = await filesWorld(DESKTOP);
+		try {
+			const { page } = w;
+			await writeFile(join(w.dir, "quiet.wav"), silence(2));
+			await writeFile(join(w.dir, "broken.mp3"), "not a sound");
+			await page.open(address(w.path, piece(w, join(w.dir, "quiet.wav"), FILE)));
+			// Its length read from the file: the CSP let the element load it, the route typed it.
+			await page.browser.wait(
+				`(() => { const sound = document.querySelector("[data-files-audio]"); return sound !== null && sound.readyState >= 1 && Math.round(sound.duration) === 2; })()`,
+			);
+			assert.equal(
+				await page.browser.evaluate<string>(
+					`document.querySelector("[data-files-audio]").getAttribute("aria-label")`,
+				),
+				"quiet.wav",
+				"the player is named by the file",
+			);
+			await page.open(address(w.path, piece(w, join(w.dir, "broken.mp3"), FILE)));
+			await page.browser.wait(
+				`document.querySelector("[data-files-file]")?.textContent.includes("This file can't be played here.") === true`,
+			);
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("shows a PDF in the browser's own viewer under the page's CSP", async () => {
+		const w = await filesWorld(DESKTOP);
+		try {
+			const { page } = w;
+			await writeFile(join(w.dir, "doc.pdf"), ONE_PAGE_PDF);
+			await page.open(address(w.path, piece(w, join(w.dir, "doc.pdf"), FILE)));
+			// A frame the CSP blocks holds an error page of another origin: no document of the page's to read.
+			await page.browser.wait(
+				`document.querySelector("[data-files-pdf]")?.contentDocument?.contentType === "application/pdf"`,
+			);
+			await page.browser.wait(
+				`document.querySelector("[data-files-pdf]").checkVisibility({ visibilityProperty: true, opacityProperty: true })`,
+			);
+			await page.browser.settled("[data-files-file]");
+			await page.browser.screenshot(join(SHOTS, "files-pdf-desktop.png"));
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("shows an HTML file as its static page, sandboxed, and its source as text", async () => {
+		const w = await filesWorld(DESKTOP);
+		try {
+			const { page } = w;
+			await writeFile(join(w.dir, "page.html"), PAGE);
+			await page.open(address(w.path, piece(w, join(w.dir, "page.html"), FILE)));
+			await page.browser.wait(
+				`document.querySelector("[data-files-page]")?.checkVisibility({ visibilityProperty: true, opacityProperty: true }) === true`,
+			);
+			assert.equal(
+				await page.browser.evaluate<string>(`document.querySelector("[data-files-page]").getAttribute("sandbox")`),
+				"",
+				"the frame runs nothing",
+			);
+			// What it draws under its own CSP is the page route's (`server.test.ts`): its styles, never its scripts.
+			assert.match(
+				(await framedPage(w, "page.html")) ?? "",
+				/\/x\/pi\.files\/page\//,
+				"the page route, not blocked",
+			);
+			await page.browser.settled("[data-files-file]");
+			await page.browser.screenshot(join(SHOTS, "files-page-desktop.png"));
+			await page.browser.click(`[data-files-viewer="pi.files.text"]`);
+			await text(w, "<p>Hello</p>");
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("opens a folder's spot in the Files pane from the File pane", async () => {
+		const w = await filesWorld(DESKTOP);
+		try {
+			const { page } = w;
+			await page.open(address(w.path, piece(w, join(w.dir, "src"), FILE)));
+			await page.browser.click("[data-files-show-folder]");
+			await at(page, address(w.path, piece(w, join(w.dir, "src"))));
+			await showing(w, join(w.dir, "src"));
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
 	it("says why a path is refused", async () => {
 		const w = await filesWorld(DESKTOP);
 		try {
-			const data = await realpath(w.page.server.dataDir);
-			await w.page.open(address(w.path, piece(w, data)));
+			await w.page.open(address(w.path, piece(w, join(w.dir, "missing"))));
 			await w.page.browser.wait(
-				`document.querySelector("[data-files-failed]")?.textContent === "This folder is Pi's own."`,
+				`document.querySelector("[data-files-failed]")?.textContent === "This file or folder is not here."`,
 			);
 			assert.deepEqual(w.page.browser.errors, []);
 		} finally {
@@ -96,8 +344,36 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 			await page.open(address(w.path));
 			await page.browser.click("[data-transcript-activity]");
 			await page.browser.click(`[data-files-link=${JSON.stringify(join(w.dir, "a.txt"))}]`);
-			await at(page, address(w.path, piece(w, join(w.dir, "a.txt"))));
+			await at(page, address(w.path, piece(w, join(w.dir, "a.txt"), FILE)));
 			await text(w, "first line");
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("shows a tool card's picture in place, and no text file", async () => {
+		const w = await filesWorld(DESKTOP);
+		try {
+			const { page } = w;
+			await writeFile(join(w.dir, "pixel.gif"), ONE_PIXEL_GIF);
+			await page.server.host.root(async (ctx) => {
+				const answer = await ctx.get(TranscriptAnswer, { session: w.session });
+				await answer.call({ tool: "read", what: "a", path: "a.txt", result: "first line" }, ctx);
+				await answer.call({ tool: "read", what: "b", path: "pixel.gif", result: "" }, ctx);
+			}, context);
+			await page.open(address(w.path));
+			await page.browser.click("[data-transcript-activity]");
+			await page.browser.wait(
+				`(() => { const image = document.querySelector('[data-files-place="inline"] [data-files-image]'); return image?.complete === true && image.naturalWidth === 1; })()`,
+			);
+			assert.equal(
+				await page.browser.evaluate<number>(`document.querySelectorAll('[data-files-place="inline"]').length`),
+				1,
+				"the text file is its link only",
+			);
+			await page.browser.settled('[data-files-place="inline"]');
+			await page.browser.screenshot(join(SHOTS, "files-tool-card-picture.png"));
 			noErrors(w);
 		} finally {
 			await w.close();
@@ -232,7 +508,7 @@ describe("uploads in the Files pane", { skip: BROWSER_SKIP }, () => {
 });
 
 describe("the Files pane on a phone", { skip: BROWSER_SKIP }, () => {
-	it("opens in the side sheet at the session's location and shows a file", async () => {
+	it("opens at the session's location, and a file as a view of its own, Back landing on the conversation", async () => {
 		const w = await filesWorld(PHONE);
 		try {
 			const { page } = w;
@@ -241,7 +517,7 @@ describe("the Files pane on a phone", { skip: BROWSER_SKIP }, () => {
 			await showing(w, w.dir);
 			await settledArea(page);
 			await page.browser.click(`[data-files-entry="a.txt"]`);
-			await at(page, address(w.path, piece(w, join(w.dir, "a.txt"))));
+			await at(page, address(w.path, piece(w, join(w.dir, "a.txt"), FILE)));
 			await text(w, "first line");
 			// The card's text fades in once read.
 			await page.browser.wait(
@@ -249,6 +525,38 @@ describe("the Files pane on a phone", { skip: BROWSER_SKIP }, () => {
 			);
 			await page.browser.settled("[data-files-file]");
 			await page.browser.screenshot(join(SHOTS, "files-pane-file-phone.png"));
+			// From one view to another is a replace on a phone: Back lands on the conversation.
+			await page.browser.back();
+			await at(page, address(w.path));
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("says a PDF can't be shown where the browser has no viewer for it", async () => {
+		const w = await filesWorld(PHONE);
+		try {
+			const { page } = w;
+			await writeFile(join(w.dir, "doc.pdf"), ONE_PAGE_PDF);
+			// Chrome on Android: no viewer for PDFs in a page.
+			await page.browser.call("Page.addScriptToEvaluateOnNewDocument", {
+				source: `Object.defineProperty(Navigator.prototype, "pdfViewerEnabled", { get: () => false });`,
+			});
+			await page.open(address(w.path, piece(w, join(w.dir, "doc.pdf"), FILE)));
+			// Either way the card settles: on what it says, or on the frame a browser with a viewer gets.
+			await page.browser.wait(
+				`document.querySelector("[data-files-pdf]") !== null || document.querySelector("[data-files-file]")?.textContent.includes("can't show PDFs") === true`,
+			);
+			assert.equal(
+				await page.browser.evaluate<boolean>(
+					`document.querySelector("[data-files-pdf]") === null && document.querySelector("[data-files-file]").textContent.includes("This browser can't show PDFs here.")`,
+				),
+				true,
+				"no frame: it says to download it",
+			);
+			await page.browser.settled("[data-files-file]");
+			await page.browser.screenshot(join(SHOTS, "files-pdf-phone.png"));
 			noErrors(w);
 		} finally {
 			await w.close();

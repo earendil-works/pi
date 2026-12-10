@@ -27,6 +27,7 @@ import { messages as harness } from "../../harness/messages.ts";
 import { messages as home } from "../../home/messages.ts";
 import { messages as layout } from "../../layout/messages.ts";
 import { messages as loginImport } from "../../login-import/messages.ts";
+import { messages as mcp } from "../../mcp/messages.ts";
 import { messages as mentions } from "../../mentions/messages.ts";
 import { messages as notes } from "../../notes/messages.ts";
 import { messages as preferences } from "../../preferences/messages.ts";
@@ -38,6 +39,7 @@ import { messages as sessions } from "../../sessions/messages.ts";
 import { messages as signIn } from "../../sign-in/messages.ts";
 import { messages as ssh } from "../../ssh/messages.ts";
 import { messages as subagents } from "../../subagents/messages.ts";
+import { messages as terminals } from "../../terminals/messages.ts";
 import { messages as things } from "../../things/messages.ts";
 import { page as thingsPage } from "../../things/page-messages.ts";
 import { messages as tools } from "../../tools/messages.ts";
@@ -56,6 +58,7 @@ const sources: Record<string, Messages<string, Catalog>> = {
 	"home/messages.ts": home,
 	"layout/messages.ts": layout,
 	"login-import/messages.ts": loginImport,
+	"mcp/messages.ts": mcp,
 	"mentions/messages.ts": mentions,
 	"notes/messages.ts": notes,
 	"preferences/messages.ts": preferences,
@@ -67,6 +70,7 @@ const sources: Record<string, Messages<string, Catalog>> = {
 	"sign-in/messages.ts": signIn,
 	"ssh/messages.ts": ssh,
 	"subagents/messages.ts": subagents,
+	"terminals/messages.ts": terminals,
 	"things/messages.ts": things,
 	"tools/messages.ts": tools,
 	"transcript/messages.ts": transcript,

@@ -4,12 +4,14 @@
 // finished answer the answer's own foot: Copy answer, Quote (when the host quotes into its composer: `onQuote`) at the
 // start, its time at the end; a press on them leaves the focus where it is. A note between steps has no footer. The
 // streaming answer is the same row, keyed as its committed entry will be, its text from the live slice (nothing before
-// its first words): only it re-renders per frame, and its Markdown lexes only its open block.
+// its first words): only it re-renders per frame, and its Markdown lexes only its open blocks. Its mentions (paths,
+// known labels) show as chips (`KnownMentionsContext`), but in the open block, which shows them as written.
 
 import { CopyButton, IconButton } from "@earendil-works/elanor-react";
 import { type EpochMs, epochOf } from "@earendil-works/p4/v1";
 import { type AssistantMessage, type EntryRecord, ReplyIcon, useMessages } from "@earendil-works/p4/v1/web";
-import { useEffect, useMemo, useRef } from "react";
+import { use, useEffect, useMemo, useRef } from "react";
+import { KnownMentionsContext } from "../answer-chips.tsx";
 import { type Block, blocksOf, StreamingBlocks } from "../blocks.ts";
 import { answerOf } from "../content.ts";
 import { useMessageTime } from "../message-time.ts";
@@ -48,9 +50,11 @@ export function StreamingRow() {
 	if (partial === undefined) return null;
 	const { text } = answerOf(partial as unknown as AssistantMessage);
 	if (text === "") return null;
+	const shown = blocks.current.update(text);
 	return (
 		<Answer
-			blocks={blocks.current.update(text)}
+			blocks={shown}
+			writing={shown.at(-1)}
 			text={text}
 			answeredAt={answerTime(partial.timestamp)}
 			final={false}
@@ -78,6 +82,8 @@ function answerTime(timestamp: number): EpochMs {
 function Answer(props: {
 	readonly tracker?: ShownTracker;
 	readonly blocks: readonly Block[];
+	/** The block still being written (a streaming answer's last): its mentions show as written until it settles. */
+	readonly writing?: Block | undefined;
 	readonly text: string;
 	readonly answeredAt: EpochMs;
 	readonly final: boolean;
@@ -86,6 +92,7 @@ function Answer(props: {
 }) {
 	const { t } = useMessages(messages);
 	const { tracker, answeredAt } = props;
+	const mentions = use(KnownMentionsContext);
 	const root = useRef<HTMLElement>(null);
 	useEffect(
 		() => (root.current === null ? undefined : tracker?.watch(root.current, answeredAt)),
@@ -97,7 +104,7 @@ function Answer(props: {
 	const time = props.final && Number.isFinite(answeredAt) ? format(answeredAt) : undefined;
 	return (
 		<article ref={root} className={styles.answer} data-transcript-answer={props.final ? "final" : "note"}>
-			<Markdown blocks={props.blocks} />
+			<Markdown blocks={props.blocks} mentions={mentions} writing={props.writing} />
 			{props.final ? (
 				<div className={styles.answerFoot}>
 					<div className={styles.answerActions}>

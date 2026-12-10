@@ -15,6 +15,11 @@ kind's page side), §18 (components and hooks), §21 (views, apps, the address, 
 - Imports and host packages: [plugins.md](plugins.md) §1. Icons come from `/v1/web`. A context or token several
   plugins share comes through `/v1/web`; one imported by path is another copy that nothing provides.
 - Texts come from `messages.ts` (`useMessages(messages).t`).
+- A heavy library in base page code (`src/web/page.tsx` and what it imports: a formula renderer, a highlighter) loads
+  with a literal `import("katex")`: Chord builds it as a chunk of its own, fetched at the first call, sharing the page's
+  modules (one React). A fully dynamic `import(x)` fails the build, naming its file, also in a package the base
+  imports; a failed load stays failed until a reload, so show its error ([Chord's surfaces README](../../../packages/chord/src/node/surfaces/README.md)).
+  Plugins have no `import()`: they get such code from the base, through a host package or a registry.
 
 A kind's view gets `ThingViewProps<K>` (`{ workspace, thing, ref, route }`); `thingPage` draws loading and denied:
 
@@ -187,8 +192,9 @@ the function itself, which stays the same while the link base does, so they draw
   Never measure a container for it: a narrow desktop pane shows the desktop form, and a look that follows the pane
   uses `@container` (each pane's body is a query container).
 - **The main area scrolls, never the document** (`plugins/chrome/frame.module.css`): a view sits in a scroller from the
-  bar's end to the window's, so its sticky elements stick at the main area's top inset (one padding below the bar) and
-  what it positions absolutely scrolls with it. The view's root is a flex item of the main area, a column of the
+  bar's end to the window's (padded as the bar is, but for an app drawing its own bar, [apps.md](apps.md)), so its
+  sticky elements stick at the main area's top inset (one padding below the bar) and what it positions absolutely
+  scrolls with it. The view's root is a flex item of the main area, a column of the
   window's height below the bar: `flex: 1; min-block-size: 0` fills it (`plugins/coding/coding.module.css`'s `.app`);
   never compute a height from the window's (`100dvh` less a bar's guess misses an app's titlebar area). Read a
   scroller's own position, never `scrollY` or the window's `scroll` event. The chrome keeps the main area's position per
@@ -239,7 +245,8 @@ fonts its page links outside the bundle. What it keeps, by request:
 | everything else: `/_p4/…`, a plugin's `/x/…`, `/_chord/web/base`, non-GET, other origins | the network, untouched |
 
 No data is kept: offline, the page starts from the worker, its holds wait, and the chrome's connection says offline.
-A plugin's web script and assets are kept as the page loads them (content-named). A changed worker reaches the
+A plugin's web script and assets, and a lazy chunk of the base, are kept as the page loads them (content-named): a
+chunk the page never loaded online is not there offline. A changed worker reaches the
 browser with the next page (`/sw.js` is `no-cache`); a new base reaches it as always (the page's check of the base
 hash reloads it). Behind a proxy that asks for credentials, let the installable files through: Chrome fetches the
 manifest without them, and iOS fetches the touch icon on its own.

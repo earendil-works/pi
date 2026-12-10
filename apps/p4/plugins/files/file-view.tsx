@@ -1,22 +1,52 @@
-// A file in the Files pane, as a file card (`FileCard`, Max's spec): its name, its size and Download in the header;
-// below it the text read-only in the code typeface (the card's media: the fade and Show more past its height), or,
-// for a file past what `read` answers as text, only the header and a line saying so. Download asks `Files.download`
-// for its single-use address and lets the browser save it.
+// A file as a file card (`FileCard`, Max's spec): its name, its size, its viewers' tabs (when it has several) and
+// Download in the header; below it the file itself in the card's media, drawn by the viewer chosen (`FileViewers`,
+// `viewer-pick.ts`: the first at the start), whose status the card shows: its placeholder while loading, the
+// viewer's text in place of the media when it fails. In the File pane (`pane`) the media starts whole; in place
+// (`inline`) it is cut to the card's height with Show more. Download asks `Files.download` for its single-use address
+// and lets the browser save it.
 
-import { FileCard, IconButton, Text } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, type Context, type Reference, withAbortSignal } from "@earendil-works/p4/v1";
-import { DescriptionIcon, DownloadIcon, useAction, useErrorText, useMessages } from "@earendil-works/p4/v1/web";
-import { useEffect, useState } from "react";
-import type { FileContent, FileEntry, Files } from "./contract.ts";
+import { FileCard, IconButton, SegmentedControl, Text } from "@earendil-works/elanor-react";
+import type { Context, Reference } from "@earendil-works/p4/v1";
+import {
+	DescriptionIcon,
+	DownloadIcon,
+	useAction,
+	useMessages,
+	useMessageText,
+	useRegistry,
+} from "@earendil-works/p4/v1/web";
+import { useCallback, useMemo, useState } from "react";
+import type { FileEntry, Files } from "./contract.ts";
+import { type FilePlace, FileViewers, type ViewedFile, type ViewerStatus } from "./contract.web.ts";
 import styles from "./files.module.css";
 import { messages } from "./messages.ts";
 import { formatSize } from "./size.ts";
+import { TEXT_VIEWER } from "./text-viewer.tsx";
+import { viewersOf } from "./viewer-pick.ts";
 
-/** File `entry` (resolved), read through `files` (see the file's head). */
-export function FileView({ files, entry }: { readonly files: Reference<typeof Files>; readonly entry: FileEntry }) {
+/** File `entry` (resolved), read through `files`, shown at `place` (see the file's head). */
+export function FileView({
+	files,
+	entry,
+	place,
+}: {
+	readonly files: Reference<typeof Files>;
+	readonly entry: FileEntry;
+	readonly place: FilePlace;
+}) {
 	const { t } = useMessages(messages);
-	const errorText = useErrorText();
-	const content = useContent(files, entry.path);
+	const text = useMessageText();
+	const registered = useRegistry(FileViewers);
+	const viewers = useMemo(() => viewersOf(entry.name, registered, TEXT_VIEWER), [entry.name, registered]);
+	const [chosen, setChosen] = useState<string>();
+	// `viewersOf` never answers none: the viewers listing the name, else the text viewer.
+	const viewer = viewers.find((each) => each.viewer === chosen) ?? viewers[0]!;
+	const file = useMemo(() => viewedFile(files, entry), [files, entry]);
+	// The status of what is shown now: one reported for another viewer or file is no longer this one's.
+	const shown = `${viewer.viewer}\n${entry.path}`;
+	const [reported, setReported] = useState<{ readonly shown: string; readonly status: ViewerStatus }>();
+	const status = reported?.shown === shown ? reported.status : LOADING;
+	const onStatus = useCallback((next: ViewerStatus) => setReported({ shown, status: next }), [shown]);
 	const action = useAction();
 	const download = () =>
 		action.run(async (ctx: Context) => {
@@ -24,12 +54,13 @@ export function FileView({ files, entry }: { readonly files: Reference<typeof Fi
 			// An attachment: the browser saves it and stays on the page.
 			window.location.assign(url);
 		});
-	const text = content.kind === "done" && content.value.kind === "text" ? content.value.text : undefined;
+	const { Viewer } = viewer;
 	return (
-		<div className={styles.file} data-files-file={entry.path}>
+		<div className={styles.file} data-files-file={entry.path} data-files-place={place}>
 			<FileCard.Root
 				className={styles.card}
-				status={content.kind === "loading" ? "loading" : content.kind === "failed" ? "error" : "loaded"}
+				defaultExpanded={place === "pane"}
+				status={status.kind === "shown" ? "loaded" : status.kind === "failed" ? "error" : "loading"}
 			>
 				<FileCard.Icon>
 					<DescriptionIcon />
@@ -37,6 +68,23 @@ export function FileView({ files, entry }: { readonly files: Reference<typeof Fi
 				<FileCard.Title>{entry.name}</FileCard.Title>
 				<FileCard.Description>{formatSize(entry.size)}</FileCard.Description>
 				<FileCard.Actions>
+					{viewers.length < 2 ? null : (
+						<SegmentedControl.Root
+							aria-label={t("viewers")}
+							density="compact"
+							onValueChange={(picked) => {
+								const [next] = picked;
+								if (next !== undefined) setChosen(next);
+							}}
+							value={[viewer.viewer]}
+						>
+							{viewers.map((each) => (
+								<SegmentedControl.Item data-files-viewer={each.viewer} key={each.viewer} value={each.viewer}>
+									{text(each.title)}
+								</SegmentedControl.Item>
+							))}
+						</SegmentedControl.Root>
+					)}
 					<IconButton
 						aria-label={t("downloadFile", entry.name)}
 						data-files-download=""
@@ -46,25 +94,15 @@ export function FileView({ files, entry }: { readonly files: Reference<typeof Fi
 						<DownloadIcon />
 					</IconButton>
 				</FileCard.Actions>
-				{text !== undefined || content.kind !== "done" ? (
-					<FileCard.Media
-						errorLabel={content.kind === "failed" ? errorText(content.error) : undefined}
-						showLessLabel={t("showLess")}
-						showMoreLabel={t("showMore")}
-					>
-						{text === undefined ? null : (
-							<pre className={styles.text} data-files-text="">
-								{text}
-							</pre>
-						)}
-					</FileCard.Media>
-				) : null}
+				<FileCard.Media
+					data-files-shown={viewer.viewer}
+					errorLabel={status.kind === "failed" ? status.text : undefined}
+					showLessLabel={t("showLess")}
+					showMoreLabel={t("showMore")}
+				>
+					<Viewer file={file} key={shown} onStatus={onStatus} place={place} />
+				</FileCard.Media>
 			</FileCard.Root>
-			{content.kind === "done" && content.value.kind === "download" ? (
-				<Text className={styles.faded} data-files-too-large="">
-					{t("tooLarge")}
-				</Text>
-			) : null}
 			{action.error === undefined ? null : (
 				<Text className={styles.error} role="alert">
 					{action.error}
@@ -74,24 +112,20 @@ export function FileView({ files, entry }: { readonly files: Reference<typeof Fi
 	);
 }
 
-/** A file's content as the view waits for it. */
-type Content =
-	| { readonly kind: "loading" }
-	| { readonly kind: "done"; readonly value: FileContent }
-	| { readonly kind: "failed"; readonly error: unknown };
+const LOADING: ViewerStatus = { kind: "loading" };
 
-/** File `path`'s content through `files`, read once per path (an answer for another path dropped). */
-function useContent(files: Reference<typeof Files>, path: string): Content {
-	const [content, setContent] = useState<{ readonly path: string; readonly content: Content }>();
-	useEffect(() => {
-		const aborted = new AbortController();
-		files.read({ path }, withAbortSignal(aborted.signal, BACKGROUND_CONTEXT)).then(
-			(value) => aborted.signal.aborted || setContent({ path, content: { kind: "done", value } }),
-			(error: unknown) => aborted.signal.aborted || setContent({ path, content: { kind: "failed", error } }),
-		);
-		return () => aborted.abort();
-	}, [files, path]);
-	return content?.path === path ? content.content : LOADING;
+/** File `entry` as its viewers read it, through `files`. */
+function viewedFile(files: Reference<typeof Files>, entry: FileEntry): ViewedFile {
+	const { name, path, size } = entry;
+	return {
+		name,
+		path,
+		size,
+		text: async (ctx) => {
+			const content = await files.read({ path }, ctx);
+			return content.kind === "text" ? content.text : undefined;
+		},
+		url: async (lasts, ctx) => (await files.download({ path, lasts }, ctx)).url,
+		page: async (ctx) => (await files.page({ path }, ctx)).url,
+	};
 }
-
-const LOADING = { kind: "loading" } as const;

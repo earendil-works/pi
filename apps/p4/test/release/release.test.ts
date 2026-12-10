@@ -280,7 +280,7 @@ describe("the installed release", () => {
 			// entry, built from source beside the compiled web API, starts them through `/v1/web` (`startPageHistory`) and
 			// imports no copy of their modules by path.
 			const page = await (await fetch(`http://127.0.0.1:${server.port}/`)).text();
-			const scripts = [...page.matchAll(/<script defer src="([^"]+)"/g)].map(([, src]) => src!);
+			const scripts = [...page.matchAll(/<script (?:defer|type="module") src="([^"]+)"/g)].map(([, src]) => src!);
 			const copies = { history: 0, sheets: 0 };
 			for (const src of scripts) {
 				const code = await (await fetch(`http://127.0.0.1:${server.port}${src}`)).text();

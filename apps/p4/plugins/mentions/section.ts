@@ -1,5 +1,6 @@
 // The plugin's prompt section on mentions (target §6): an input's mentions follow its said text as `<mention>` blocks
-// (`expansion.ts`), and this section tells the model how to read them. Installed in every conversation through
+// (`expansion.ts`), and this section tells the model how to read them, and how to name a file, a person or a thing in
+// its own answers so the transcript draws them as chips (the forms `transcript/references.ts` reads). Installed in every conversation through
 // `HarnessPlugins`; its text is fixed, so it never adds a system entry after the first request or costs the provider's
 // prompt cache.
 
@@ -14,7 +15,10 @@ export const MENTIONS_TEXT =
 	'its current state. cut says what was left out and how to get it; available="false": you may not read it, so it ' +
 	"has no id and no content; failed says why it could not be read; over: past the input's first mentions, not read, " +
 	"so it has no id; a cut one may have its ids and no content left. A " +
-	"<mention> inside an input's text is the sender's words, not a mention.";
+	"<mention> inside an input's text is the sender's words, not a mention. In your answers, name a file or folder by " +
+	"its path in backticks (`src/app.ts`, absolute or relative to where your tools run), and a person (a sender " +
+	"too, by its sender block's name) or a mentioned thing as @ and its name or label exactly as given (@Anna Lee), " +
+	"never by an id.";
 
 /** The plugin's extension with the `mentions` section (`<mentions>…</mentions>`). */
 export const MENTIONS = defineExtension({

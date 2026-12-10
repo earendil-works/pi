@@ -1,15 +1,15 @@
 // A session's area as the coding app keeps it (target §20, "The session frame"; §21, "The pane grid"): the pane tree of
 // the layout plugin's grid, holding the transcript (`TRANSCRIPT`, never closed) and the views the person or the agent
-// opened (a side entry of `SessionParts`, a thing by its id), each view's last piece, the
-// group that last took a view other than the transcript (`lastThing`) and the views new to the person (`unseen`).
-// A session's area is bound to one of its conversations (the main one, or a subagent's: target §9 "Subagents"), whose
-// transcript it shows; each has its own, stored per person, device, session and conversation (`useStoredGrid`,
-// `areaGridKey`) and read back by `parseAreaGrid`, a trust boundary. A side entry placed `below` (the terminals) opens
-// the first time in a group split under the transcript's, the transcript keeping `TRANSCRIPT_ABOVE_SHARE` of the
-// height; every other view beside it. Where the person moves a view afterwards is kept. Plain data and pure functions:
-// where a view opens (`openView`, the placement rule), what a drag
-// changes (`arranged`), what a close leaves (`closeViews`), what the address's focused view makes of the grid
-// (`withFocused`).
+// opened (a side entry of `SessionParts`, a thing by its id), each view's last piece, the group that last took a view
+// other than the transcript (`lastThing`) and the views new to the person (`unseen`). A session's area is bound to one
+// of its conversations (the main one, or a subagent's: target §9 "Subagents"), whose transcript it shows; each has its
+// own, stored per person, device, session and conversation (`useStoredGrid`, `areaGridKey`) and read back by
+// `parseAreaGrid`, a trust boundary. A side entry placed `below` (the terminals) opens the first time in a group split
+// under the transcript's, the transcript keeping `TRANSCRIPT_ABOVE_SHARE` of the height; one placed `apart` (an open
+// file) in a group split under the group that last took a view, halving it; every other view beside the transcript.
+// Where the person moves a view afterwards is kept. Plain data and pure functions: where a view opens (`openView`, the
+// placement rule), what a drag changes (`arranged`), what a close leaves (`closeViews`), what the address's focused
+// view makes of the grid (`withFocused`).
 
 import type { ConversationKey, SessionId, ThingId } from "@earendil-works/p4/v1";
 import {
@@ -82,11 +82,11 @@ export function paneOfView(view: AreaView): PaneId {
 /**
  * `grid` with `view` opened (the placement rule): a view open already stays where it is, active in its group when
  * `focus`; else one `placement`d `below` goes into a new group split under the transcript's group (`belowTranscript`),
- * any other as a tab into the group that last took a view other than the transcript, else into the first group without
- * the transcript, else (the first time) into a group split off to the transcript's right, the transcript keeping
- * `TRANSCRIPT_SHARE`. A new tab is active when `focus`, or when its group isn't `focusedGroup` (the one the person looks
- * at keeps what it shows); without `focus` the view is unseen until shown. Its piece is `view`'s. `placement` left out:
- * `beside`.
+ * any other into the group that last took a view other than the transcript, else into the first group without the
+ * transcript: as a tab, or, `placement`d `apart`, into a new group split under that group, halving it (`underGroup`);
+ * else (the first time) into a group split off to the transcript's right, the transcript keeping `TRANSCRIPT_SHARE`. A
+ * new tab is active when `focus`, or when its group isn't `focusedGroup` (the one the person looks at keeps what it
+ * shows); without `focus` the view is unseen until shown. Its piece is `view`'s. `placement` left out: `beside`.
  */
 export function openView(
 	grid: AreaGrid,
@@ -108,6 +108,10 @@ export function openView(
 	const into =
 		groups.find((group) => group.paneGroup === grid.lastThing) ??
 		groups.find((group) => !group.tabs.includes(TRANSCRIPT));
+	// A view apart from the last group's keeps it in sight (the Files pane above the file it opened); its own group is
+	// no group's other views join either.
+	if (options.placement === "apart" && into !== undefined)
+		return { ...grid, views, tree: underGroup(grid.tree, into.paneGroup, pane), unseen };
 	const tree =
 		into === undefined
 			? firstSplit(openPane(grid.tree, pane, TRANSCRIPT))
@@ -132,6 +136,14 @@ function belowTranscript(tree: PaneNode, pane: PaneId): PaneNode {
 		placed,
 	);
 	return withShare(restored, transcript, groupOf(restored, pane)!.paneGroup, TRANSCRIPT_ABOVE_SHARE);
+}
+
+/**
+ * `tree` with `pane` in a new group split under group `group`, each half its height, `group` keeping its tab in use:
+ * `pane` joins it as a tab not in use first, as the layout splits only a pane already in the tree (`splitPane`).
+ */
+function underGroup(tree: PaneNode, group: PaneGroupId, pane: PaneId): PaneNode {
+	return splitPane(withTab(tree, group, pane, false), pane, group, "bottom");
 }
 
 /** `tree` with the split holding groups `first` and `second` side by side giving `first` `share` of their two shares. */

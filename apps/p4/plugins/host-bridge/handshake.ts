@@ -3,7 +3,7 @@
 // does with the host's messages through `HandshakeHooks`.
 
 import { afterFrames, whenShown } from "./frames.ts";
-import type { PageMessage } from "./spec/schemas.ts";
+import type { Appearance, PageMessage } from "./spec/schemas.ts";
 import { VERSION } from "./spec/wire.ts";
 import type { Reader, Transport } from "./transport.ts";
 
@@ -50,6 +50,8 @@ export class Handshake<H extends NumberedHello, V extends NumberedValues, C exte
 	readonly #hooks: HandshakeHooks<H, V, C>;
 	readonly #stopListening: () => void;
 	#visit: Visit = { kind: "waiting" };
+	#appearance: Appearance;
+	#toldAppearance: Appearance;
 	/** The highest number the host gave; 0 before any (the host's numbers start at 1). It survives the visits. */
 	#sequence = 0;
 	/** Whether the document's first content was ever on screen. */
@@ -66,7 +68,14 @@ export class Handshake<H extends NumberedHello, V extends NumberedValues, C exte
 		this.#greet();
 	};
 
-	constructor(transport: Transport, read: Reader<H | V | C>, hooks: HandshakeHooks<H, V, C>) {
+	constructor(
+		transport: Transport,
+		read: Reader<H | V | C>,
+		hooks: HandshakeHooks<H, V, C>,
+		appearance: Appearance = "system",
+	) {
+		this.#appearance = appearance;
+		this.#toldAppearance = appearance;
 		this.#transport = transport;
 		this.#hooks = hooks;
 		this.#stopListening = transport.listen(read, (message, origin) => this.#received(message, origin));
@@ -82,6 +91,12 @@ export class Handshake<H extends NumberedHello, V extends NumberedValues, C exte
 	/** The highest number the host gave, which `ready` and a capability's answers say. */
 	get sequence(): number {
 		return this.#sequence;
+	}
+
+	/** Remembers the raw preference and reports changes only in an answered visit. */
+	setAppearance(preference: Appearance): void {
+		this.#appearance = preference;
+		if (this.#visit.kind !== "waiting") this.#tellAppearance();
 	}
 
 	/** Sends `message` to the host. */
@@ -100,8 +115,14 @@ export class Handshake<H extends NumberedHello, V extends NumberedValues, C exte
 	}
 
 	#greet(): void {
-		// p4 has no theme preference yet: the page follows the system's scheme, and never sends `appearance`.
-		this.send({ kind: "hello", version: VERSION, appearance: "system" });
+		this.#toldAppearance = this.#appearance;
+		this.send({ kind: "hello", version: VERSION, appearance: this.#appearance });
+	}
+
+	#tellAppearance(): void {
+		if (this.#appearance === this.#toldAppearance) return;
+		this.#toldAppearance = this.#appearance;
+		this.send({ kind: "appearance", version: VERSION, preference: this.#appearance });
 	}
 
 	#endVisit(): void {
@@ -116,6 +137,7 @@ export class Handshake<H extends NumberedHello, V extends NumberedValues, C exte
 				this.#take(message, origin);
 				this.#settle();
 				this.#hooks.hello(message);
+				this.#tellAppearance();
 				return;
 			case "values":
 				// Values before the visit's `hello` are not this visit's: that `hello` brings them.

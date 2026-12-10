@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [1.9.1] - 2026-12-10
+
+### Breaking Changes
+
+- A page's base bundle is an ES module: `pageScripts` writes `<script type="module" src="…/base.<hash>.js">` (after the deferred plugins' script, which still runs first) and `PageAssets` has `preload`, the shared chunks the script imports, written as `<link rel="modulepreload">`. An app writing its own tags loads `script` as a module and preloads `preload`; a static page built offline loads its one script as a module. A fully dynamic `import(x)` anywhere a page's base bundles, in a package it imports too, and a literal `import()` of a file that does not resolve (also one whose failure the code catches) are now build errors naming their file and line (both built before, left as runtime imports).
+
+### Added
+
+- Lazy page modules: a literal `import("…")` in a page's base code is a chunk of its own under `/_chord/web/lazy/`, named by its content and served forever, fetched at the first call and sharing the script's modules (one React), allowed by the page's CSP; its CSS is in the base's stylesheet, and its inputs are in `BaseInputs`, so an edit answers restart needed. A template or conditional target is bundled as every file it matches, each an input (a file added later needs a restart). A module that needs another's side effect imports it itself: esbuild runs shared modules before the script's own code. A failed chunk load stays failed in that page until a reload. The script is a module of its own importing the app's entry, which runs also under `"sideEffects": false`; a chunk importing the entry back imports a chunk of its code. Plugins still have no `import()`, and a terminal's base inlines it (`BaseBundle.preload`, the route `GET /_chord/web/lazy/:file`).
+
 ## [1.9.0] - 2026-12-09
 
 ### Breaking Changes

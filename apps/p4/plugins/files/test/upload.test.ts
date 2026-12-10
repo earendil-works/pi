@@ -2,8 +2,8 @@
 // process's `P4_LOCAL_PI_ENV` picks (the gates run this file in both). Pins: a file lands whole, once, replacing one of
 // that name, by the single-use address `upload` answers (for that target only); a body cut short lands nothing and
 // leaves no temp file; Use withdrawn mid-upload ends it (403), landing nothing and leaving no temp file; the route
-// refuses without Use; Pi's data folder refused, also through a link, and as a name in its parent; a name holding `/`
-// or naming `..` refused.
+// refuses without Use; Pi's data folder taken like any other, also through a link; a name holding `/` or naming `..`
+// refused.
 
 import assert from "node:assert/strict";
 import { mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
@@ -271,22 +271,12 @@ describe("landing", () => {
 });
 
 describe("where an upload goes", () => {
-	it("is never Pi's data folder, also through a link", async () => {
+	it("may be Pi's data folder, also through a link", async () => {
 		const data = await realpath(server.dataDir);
 		await symlink(data, join(dir, "data"));
-		const ann = await someone();
-		const client = await server.client(ann, context);
-		const files = await client.get(Files, { workspace: pi, machine: device }, context);
-		await refused(files.upload({ folder: data, name: "x" }, context), "invalid", "hidden");
-		const parent = data.slice(0, data.lastIndexOf("/"));
-		await assert.rejects(
-			files.upload({ folder: parent, name: data.slice(data.lastIndexOf("/") + 1) }, context),
-			"the data folder itself is no upload's name",
-		);
-		await refused(files.upload({ folder: join(dir, "data"), name: "x" }, context), "invalid", "hidden");
-		const auth = { authorization: `Bearer ${server.token(ann)}` };
-		assert.equal(await put(route(join(dir, "data"), "x"), "x", auth), 404, "the route refuses the data folder");
-		assert.deepEqual((await readdir(data)).includes("x"), false);
+		const url = await uploadUrl(await someone(), join(dir, "data"), "files-upload.txt");
+		assert.equal(await put(url, "landed"), 200);
+		assert.equal(await readFile(join(data, "files-upload.txt"), "utf8"), "landed");
 	});
 
 	it("is a name in the folder: no `/` or `\\`, never `..`", async () => {

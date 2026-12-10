@@ -792,6 +792,24 @@ describe('restart needed (decision "A base change answers restart needed")', () 
 		}
 	});
 
+	it("answers a file only a lazy chunk of the page's base read: restart needed", async () => {
+		const dir = realpathSync(await tempDir());
+		await writeFile(join(dir, "main.ts"), 'globalThis.load = () => import("./lazy.ts");\n');
+		await writeFile(join(dir, "lazy.ts"), "export const v = 1;\n");
+		const { app } = await testApp({
+			kinds: { server: { platform: "node" }, web: { platform: "browser" } },
+			web: { entry: join(dir, "main.ts"), page: () => "<p/>", public: true },
+		});
+		try {
+			await app.baseWatched;
+			await writeFile(join(dir, "lazy.ts"), "export const v = 2;\n");
+			await waitFor(() => expect(app.plugins.state.value.base).toEqual([join(dir, "lazy.ts")]));
+			expect((await app.applyChanges(context)).restartNeeded).toEqual([join(dir, "lazy.ts")]);
+		} finally {
+			await app.close(context);
+		}
+	});
+
 	it("answers a base file saved with no event-loop turn before the apply (Astra, round 2, must 1)", async () => {
 		const dir = realpathSync(await tempDir());
 		const file = join(dir, "server.ts");

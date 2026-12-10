@@ -110,7 +110,7 @@ export function checkMachine(machine: ThingId, caller: Caller, answer: MachineAn
 }
 
 /**
- * A machine's host: its files and commands, and the folders it never shows (Pi's own data). Valid until the keeper
+ * A machine's host: its files and commands, and Pi's own data folder (`hidden`). Valid until the keeper
  * drops its connection (a closed pi-env connection never works again): reach the machine again for each use, never
  * keep a host.
  */
@@ -121,7 +121,10 @@ export type MachineHost = {
 	 * connector knows it (This device's: the server option `home`). A new session works there unless it names another.
 	 */
 	readonly home: FolderPath;
-	/** Full paths, resolved: a path at or below one of them is the machine's own, never another plugin's to use. */
+	/**
+	 * Full paths, resolved: Pi's own data folder, where no plugin may put its own data (the backup's folder target).
+	 * Files browses it like any other folder.
+	 */
 	readonly hidden: readonly string[];
 	/** The machine's operating system, as its commands and paths need it: its kind's connector knows it. */
 	readonly platform: MachinePlatform;

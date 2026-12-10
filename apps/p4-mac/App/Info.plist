@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The keys of the app's Info.plist the build cannot generate, merged with the generated ones (Config/App.xcconfig):
+     Sparkle's (ERNDL-1383). The feed and the key come from App.xcconfig's PI_FEED_URL and PI_SPARKLE_PUBLIC_KEY, empty
+     unless the build is given them (scripts/build-app.sh); with no feed the app has no updater (Updater.swift). -->
+<plist version="1.0">
+<dict>
+	<!-- The channel's appcast and its EdDSA public key: the channel is fixed per build (ERNDL-1218). -->
+	<key>SUFeedURL</key>
+	<string>$(PI_FEED_URL)</string>
+	<key>SUPublicEDKey</key>
+	<string>$(PI_SPARKLE_PUBLIC_KEY)</string>
+	<!-- Checks every 4 hours, and at launch when the last check is older (ERNDL-1197); downloads in the background and
+	     installs on Quit or Restart to Update. -->
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUScheduledCheckInterval</key>
+	<integer>14400</integer>
+	<key>SUAutomaticallyUpdate</key>
+	<true/>
+	<!-- The update's signature is checked before anything in it is unpacked, and the appcast must be signed too. -->
+	<key>SUVerifyUpdateBeforeExtraction</key>
+	<true/>
+	<key>SURequireSignedFeed</key>
+	<true/>
+</dict>
+</plist>

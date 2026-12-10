@@ -1,0 +1,200 @@
+// What an answer mentions (`answer-mentions.ts`): the mentions known by label (the session's people, then the inputs'
+// mentions, the newest of a label winning; labels longest first), followed only by a block that may name one (an `@`
+// or a code span); `@label` in text only at a word's start and end; paths in text (full, `~/`, `file://`) with a
+// sentence's closing marks left out; a code span as a known label (with or without `@`) or a path, labelled as written
+// but a `file://` address as its path; `pathOf`'s path shapes, the `file://` scheme and a line after a path left out,
+// code and addresses refused; the inputs' mentions read from the items, the same objects compared by identity.
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { INPUT_ENTRY, type MentionTypeName, PartyMention, type SentMention } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
+import type { TranscriptItem } from "@earendil-works/p4/v1/web";
+import {
+	codeMention,
+	type Known,
+	type KnownLabels,
+	knownLabels,
+	mentionsOf,
+	namesByLabel,
+	pathOf,
+	runsOf,
+	sameMentions,
+} from "../answer-mentions.ts";
+
+/** The file mention type's name, as the files plugin declares it. */
+const FILE = "pi.files.file" as MentionTypeName;
+
+/** A file mention an input carries, labelled `label`. */
+function fileMention(label: string, path: string, at = 0): SentMention {
+	return {
+		type: FILE,
+		subject: { machine: "this-device", path },
+		label,
+		at,
+		end: at + label.length + 1,
+		blocks: 1,
+		outcome: "expanded",
+	};
+}
+
+const ANNA = { person: ids.person("anna"), name: "Anna" };
+const ANNA_LEE = { person: ids.person("anna-lee"), name: "Anna Lee" };
+
+/** Labels of Anna and Anna Lee, and a file mention `deploy.md`. */
+function labels(): KnownLabels {
+	return knownLabels([ANNA, ANNA_LEE], [fileMention("deploy.md", "/w/deploy.md")]);
+}
+
+describe("the mentions known by label", () => {
+	it("are the session's people and the inputs' mentions, the newest of a label winning", () => {
+		const older = fileMention("Anna", "/w/anna.txt");
+		const newer = fileMention("Anna", "/w/anna-2.txt");
+		const known = knownLabels([ANNA], [older, newer]);
+		assert.deepEqual(known.byLabel.get("Anna")?.subject, newer.subject);
+		const people = knownLabels([ANNA], []);
+		assert.deepEqual(people.byLabel.get("Anna"), {
+			type: PartyMention.name,
+			subject: { kind: "person", person: ANNA.person },
+			label: "Anna",
+		});
+	});
+
+	it("may be named only by a block with an @ or a code span", () => {
+		assert.ok(namesByLabel("Ask @Anna."));
+		assert.ok(namesByLabel("See `deploy.md`."));
+		assert.ok(!namesByLabel("See /tmp/x.txt and [notes](notes.md)."));
+	});
+
+	it("list their labels longest first", () => {
+		assert.deepEqual(labels().labels, ["deploy.md", "Anna Lee", "Anna"]);
+	});
+
+	it("come from the items' inputs, each the stored object, compared by identity", () => {
+		const mention = fileMention("deploy.md", "/w/deploy.md");
+		const items = [
+			{ kind: "entry", entry: { kind: INPUT_ENTRY, data: { author: { kind: "pi" }, mentions: [mention] } } },
+			{ kind: "entry", entry: { kind: "pi.assistant" } },
+		] as unknown as TranscriptItem[];
+		const found = mentionsOf(items);
+		assert.equal(found[0], mention);
+		assert.equal(found.length, 1);
+		assert.ok(sameMentions(found, mentionsOf(items)));
+		assert.ok(!sameMentions(found, [fileMention("deploy.md", "/w/deploy.md")]));
+	});
+});
+
+describe("mentions in text", () => {
+	/** `text`'s runs as `kind:text` strings. */
+	const runs = (text: string): string[] => runsOf(text, labels()).map((run) => `${run.kind}:${run.text}`);
+
+	it("take a known label after @, the longest first, ending at a word's end", () => {
+		assert.deepEqual(runs("Ask @Anna Lee and @Anna, not @Annabel."), [
+			"words:Ask ",
+			"mention:@Anna Lee",
+			"words: and ",
+			"mention:@Anna",
+			"words:, not @Annabel.",
+		]);
+	});
+
+	it("take no @ inside a word, and no label unknown", () => {
+		assert.deepEqual(runs("mail anna@Anna or @Leo"), ["words:mail anna@Anna or @Leo"]);
+	});
+
+	it("take a known file's label after @", () => {
+		assert.deepEqual(runs("@deploy.md is out of date"), ["mention:@deploy.md", "words: is out of date"]);
+	});
+
+	it("take full, ~/ and file:// paths at a word's start, without a sentence's closing marks", () => {
+		const found = runsOf("See /Users/a/x.txt, ~/notes/b.md and file:///tmp/c%20d.txt.", labels());
+		assert.deepEqual(
+			found.map((run) => (run.kind === "path" ? `${run.text} ${run.path} ${run.label}` : run.text)),
+			[
+				"See ",
+				"/Users/a/x.txt /Users/a/x.txt /Users/a/x.txt",
+				", ",
+				"~/notes/b.md ~/notes/b.md ~/notes/b.md",
+				" and ",
+				"file:///tmp/c%20d.txt /tmp/c d.txt /tmp/c d.txt",
+				".",
+			],
+		);
+	});
+
+	it("take no slash inside a word, nor one alone", () => {
+		assert.deepEqual(runs("and/or 3/4 a / b"), ["words:and/or 3/4 a / b"]);
+	});
+});
+
+describe("mentions in a code span", () => {
+	it("are a known label, with or without its @", () => {
+		const known = labels().byLabel.get("deploy.md") as Known;
+		assert.deepEqual(codeMention("@deploy.md", labels()), { kind: "mention", known });
+		assert.deepEqual(codeMention("deploy.md", labels()), { kind: "mention", known });
+	});
+
+	it("are a path, else nothing", () => {
+		assert.deepEqual(codeMention("src/app.ts:12", labels()), {
+			kind: "path",
+			path: "src/app.ts",
+			label: "src/app.ts:12",
+		});
+		assert.deepEqual(codeMention("file:///tmp/x.txt", labels()), {
+			kind: "path",
+			path: "/tmp/x.txt",
+			label: "/tmp/x.txt",
+		});
+		assert.equal(codeMention("const a = 1", labels()), undefined);
+	});
+});
+
+describe("a path's shape", () => {
+	it("is full, from home, relative with a slash, or a file's name alone", () => {
+		for (const [written, path] of [
+			["/Users/a/x.txt", "/Users/a/x.txt"],
+			["~", "~"],
+			["~/x.txt", "~/x.txt"],
+			["./x.txt", "./x.txt"],
+			["../x", "../x"],
+			["src/app.ts", "src/app.ts"],
+			["package.json", "package.json"],
+			[".gitignore", ".gitignore"],
+			[".env.local", ".env.local"],
+		])
+			assert.equal(pathOf(written), path, written);
+	});
+
+	it("leaves out a file:// scheme and a line after the path", () => {
+		for (const [written, path] of [
+			["file:///Users/a/x%20y.txt", "/Users/a/x y.txt"],
+			["file://localhost/tmp/x", "/tmp/x"],
+			["src/app.ts:12", "src/app.ts"],
+			["src/app.ts:12:3", "src/app.ts"],
+			["src/app.ts:12-20", "src/app.ts"],
+			["src/app.ts#L12", "src/app.ts"],
+			["src/app.ts#L12-L20", "src/app.ts"],
+		])
+			assert.equal(pathOf(written), path, written);
+	});
+
+	it("refuses code, addresses, versions and words", () => {
+		for (const written of [
+			"",
+			"/",
+			"//host/share",
+			"https://example.com/a",
+			"file://other-host/x",
+			"mailto:a@b.c",
+			"foo(bar)",
+			"a b/c",
+			"npm run check",
+			"*.ts",
+			"1.2.3",
+			"README",
+			"$HOME/x",
+			"~anna/x",
+		])
+			assert.equal(pathOf(written), undefined, written);
+	});
+});

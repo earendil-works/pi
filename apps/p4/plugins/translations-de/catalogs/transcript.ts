@@ -117,6 +117,7 @@ export const catalog = {
 		someone: "Jemand",
 		anAgent: "Agent",
 		subagentFailed: (name: string) => `${name} · fehlgeschlagen`,
+		openSubagent: (name: string) => `${name} öffnen`,
 		subagentStopped: (name: string) => `${name} · gestoppt`,
 		showMore: "Mehr anzeigen",
 		showLess: "Weniger anzeigen",
@@ -124,6 +125,9 @@ export const catalog = {
 		morePictures: (count: number) => `+${formatNumber(count)}`,
 		queuedSteer: "Wartend (Steuerung)",
 		queuedFollowUp: "Wartend (Folgenachricht)",
+		editQueued: "Bearbeiten",
+		cancelQueued: "Abbrechen",
+		queuedGone: "Diese Nachricht wartete nicht mehr.",
 		contextSize: (size: number | null) => `/${size === null ? "–" : formatNumber(size, TOKENS)}`,
 		contextFigureName: (used: number, size: number | null) =>
 			size === null

@@ -267,12 +267,12 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 				[
 					`location.pathname.endsWith("${w}/settings")`,
 					present('[data-things-settings="workspace"] [data-things-here]'),
-					present(`[data-things-share="${w}"] :is([data-things-share-row], [data-things-share-all])`),
+					present(`[data-things-share="${w}"] [data-things-share-row]`),
 				].join(" && ");
 			const notebook = `document.body.textContent.includes("No notes yet")`;
 			const face = [
 				present('[data-things-settings="thing"]'),
-				present("[data-things-share] :is([data-things-share-row], [data-things-share-all])"),
+				present("[data-things-share] [data-things-share-row]"),
 			].join(" && ");
 			const team = pathTo([tree.pi, tree.team]);
 			await page.open("/");
@@ -333,7 +333,7 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 				[
 					`location.pathname.endsWith("${w}/settings")`,
 					present('[data-things-settings="workspace"] [data-things-here]'),
-					present(`[data-things-share="${w}"] :is([data-things-share-row], [data-things-share-all])`),
+					present(`[data-things-share="${w}"] [data-things-share-row]`),
 				].join(" && ");
 			const notebook = `document.body.textContent.includes("No notes yet")`;
 			await page.open("/");
@@ -377,7 +377,7 @@ describe("request waves of a place's Settings face in the coding app", { skip: B
 					`(() => { const at = window.__frames.length; ${click("[data-coding-settings-gear]")}; return at; })()`,
 				);
 				await b.wait(
-					`${present('[data-things-settings="workspace"] [data-things-here]')} && ${present(`[data-things-share="${tree.team}"] :is([data-things-share-row], [data-things-share-all])`)}`,
+					`${present('[data-things-settings="workspace"] [data-things-here]')} && ${present(`[data-things-share="${tree.team}"] [data-things-share-row]`)}`,
 				);
 				await b.wait(QUIET);
 				const held = heldPerWave(await b.evaluate(`window.__frames.slice(${mark})`));

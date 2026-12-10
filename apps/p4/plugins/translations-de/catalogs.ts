@@ -10,6 +10,7 @@ import { catalog as harness } from "./catalogs/harness.ts";
 import { catalog as home } from "./catalogs/home.ts";
 import { catalog as layout } from "./catalogs/layout.ts";
 import { catalog as loginImport } from "./catalogs/login-import.ts";
+import { catalog as mcp } from "./catalogs/mcp.ts";
 import { catalog as mentions } from "./catalogs/mentions.ts";
 import { catalog as notes } from "./catalogs/notes.ts";
 import { catalog as preferences } from "./catalogs/preferences.ts";
@@ -21,6 +22,7 @@ import { catalog as sessions } from "./catalogs/sessions.ts";
 import { catalog as signIn } from "./catalogs/sign-in.ts";
 import { catalog as ssh } from "./catalogs/ssh.ts";
 import { catalog as subagents } from "./catalogs/subagents.ts";
+import { catalog as terminals } from "./catalogs/terminals.ts";
 import { catalog as things } from "./catalogs/things.ts";
 import { catalog as thingsPage } from "./catalogs/things-page.ts";
 import { catalog as tools } from "./catalogs/tools.ts";
@@ -37,6 +39,7 @@ export const catalogs = [
 	home,
 	layout,
 	loginImport,
+	mcp,
 	mentions,
 	notes,
 	preferences,
@@ -48,6 +51,7 @@ export const catalogs = [
 	signIn,
 	ssh,
 	subagents,
+	terminals,
 	things,
 	thingsPage,
 	tools,

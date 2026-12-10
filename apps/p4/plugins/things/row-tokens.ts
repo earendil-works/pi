@@ -212,6 +212,8 @@ export type SearchFieldProps = {
 	readonly placeholder: string;
 	readonly value: string;
 	readonly onChange: (value: string) => void;
+	/** `false`: never focused on open (a filter inside a section opened for something else, Share's). */
+	readonly autoFocus?: boolean;
 	readonly data?: RowData;
 };
 

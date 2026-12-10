@@ -1,8 +1,9 @@
-// One step of the `@` path completion (`complete.ts`, `Files.complete`, ERNDL-710) over a real environment on a folder of
-// the case's own: a folder's entries whose names best match the start typed (all for none), folders first, at most
-// `COMPLETE_MAX`; Pi's data folder left out, also a link into it; a link to a folder offered as a folder; the folder
-// read once within `COMPLETE_ENTRIES` entries, a cut one answered `partial`, one of exactly that many not; entries the
-// machine skips itself (FIFOs) bounded by the deadline, a read that never ends cut there.
+// One step of the `@` path completion (`complete.ts`, `Files.complete`, ERNDL-710) over a real environment on a folder
+// of the case's own: a folder's entries whose names best match the start typed (all for none), dotted names last unless
+// the start typed is dotted, then folders first, at most `COMPLETE_MAX`; a link to a folder offered as a folder, one
+// leading nowhere left out; the folder read once within `COMPLETE_ENTRIES` entries, a cut one answered `partial`, one
+// of exactly that many not; entries the machine skips itself (FIFOs) bounded by the deadline, a read that never ends
+// cut there.
 
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
@@ -24,10 +25,10 @@ afterEach(async () => {
 	await rm(dir, { recursive: true, force: true });
 });
 
-/** A machine host over `env`, hiding `hidden`. */
-const host = (env: ExecutionEnv, hidden: readonly string[] = []): MachineHost => ({
+/** A machine host over `env`. */
+const host = (env: ExecutionEnv): MachineHost => ({
 	env,
-	hidden,
+	hidden: [],
 	platform: "posix",
 	home: dir as FolderPath,
 });
@@ -56,22 +57,6 @@ describe("a completion step", () => {
 		);
 		await Promise.all(Array.from({ length: COMPLETE_MAX + 5 }, (_, n) => writeFile(join(dir, `x${n}`), "")));
 		assert.equal((await completeIn(host(env), dir, "x", context)).entries.length, COMPLETE_MAX);
-	});
-
-	it("leaves out Pi's data folder", async () => {
-		await mkdir(join(dir, "data"));
-		await mkdir(join(dir, "database"));
-		const found = await completeIn(
-			host(new NodeExecutionEnv({ cwd: dir }), [join(dir, "data")]),
-			dir,
-			"data",
-			context,
-		);
-		assert.deepEqual(
-			found.entries.map(({ name }) => name),
-			["database"],
-			"the data folder left out",
-		);
 	});
 
 	it(
@@ -115,17 +100,37 @@ describe("a completion step", () => {
 	});
 });
 
+describe("dotted names in a step", () => {
+	it("come after the rest, dotted folders too, unless the start typed is dotted", async () => {
+		await mkdir(join(dir, ".github"));
+		await mkdir(join(dir, "src"));
+		await writeFile(join(dir, ".env"), "");
+		await writeFile(join(dir, "README.md"), "");
+		const at = host(new NodeExecutionEnv({ cwd: dir }));
+		assert.deepEqual(
+			(await completeIn(at, dir, "", context)).entries.map(({ name }) => name),
+			["src", "README.md", ".github", ".env"],
+			"dotted last, each part folders first",
+		);
+		await writeFile(join(dir, "a.env"), "");
+		assert.deepEqual(
+			(await completeIn(at, dir, ".e", context)).entries.map(({ name }) => name),
+			[".env", "a.env"],
+			"a dotted start: by rank alone",
+		);
+	});
+});
+
 // Opus and Astra, ERNDL-710 path completion review: links were offered as files, unresolved.
 describe("a link in a step", () => {
-	it("into Pi's data folder is not offered; to a folder is offered as a folder", async () => {
-		await mkdir(join(dir, "data", "inner"), { recursive: true });
+	it("to a folder is offered as a folder; one leading nowhere is not offered", async () => {
 		await mkdir(join(dir, "real-folder"));
-		await symlink(join(dir, "data", "inner"), join(dir, "into-data"));
 		await symlink(join(dir, "real-folder"), join(dir, "linked-folder"));
+		await symlink(join(dir, "missing"), join(dir, "dangling"));
 		await writeFile(join(dir, "file.txt"), "");
 		await symlink(join(dir, "file.txt"), join(dir, "linked-file"));
-		const found = await completeIn(host(new NodeExecutionEnv({ cwd: dir }), [join(dir, "data")]), dir, "", context);
-		assert.ok(!found.entries.some(({ name }) => name === "into-data"), "no link into the data folder");
+		const found = await completeIn(host(new NodeExecutionEnv({ cwd: dir })), dir, "", context);
+		assert.ok(!found.entries.some(({ name }) => name === "dangling"), "no link leading nowhere");
 		assert.deepEqual(
 			found.entries.find(({ name }) => name === "linked-folder"),
 			{ name: "linked-folder", kind: "directory" },

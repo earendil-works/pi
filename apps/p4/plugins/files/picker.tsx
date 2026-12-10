@@ -1,6 +1,6 @@
 // The folder and file pickers and Browse (ERNDL-1438; the tokens `FolderPicker`, `FilePicker`, `FolderBrowse` in
 // `contract.web.ts`): one machine browsed through Files' server object (`Files { workspace, machine }`: the machine
-// rule, hidden folders refused), at the caller's folder resolved through `info` (a link, a trailing `/`, `..`), else at
+// rule), at the caller's folder resolved through `info` (a link, a trailing `/`, `..`), else at
 // the machine's home, so every folder shown is resolved. A folder's entries come a page at a time (folders first, then
 // by name); the folder picker shows only folders and reads no page past them (a link sorts with the files, so a linked
 // folder is not offered: a folder reached only through a link is picked by browsing to where the link leads). Moving

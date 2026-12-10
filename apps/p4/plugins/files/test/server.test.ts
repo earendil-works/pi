@@ -1,11 +1,14 @@
 // Files on the server (`files-object.ts`, `download.ts`, `places.ts`), on p4's real server with This device in the mode
 // the process's `P4_LOCAL_PI_ENV` picks (the gates run this file in both). Pins: the machine rule on every member and
 // on the route (a person with Use is let in; Use withheld refuses with the rule's message; Use withdrawn while held
-// ends the hold and a running download); never anyone but a person; Pi's data folder refused, also through a link, and
-// left out of its parent's listing and search, in any spelling (macOS's Data volume); a search's files relative to its
-// folder (ERNDL-710); a folder's entries folders first, then by
-// name, a page at a time; a file read as text up to the limit, else only its size; the home folder; the route's ranges,
-// its single-use URL (signed in as the calling sign-in, for its file only), its 400 and 404.
+// ends the hold and a running download); never anyone but a person; Pi's data folder listed, read, searched, completed
+// and downloaded like any other, also through a link; a search's files relative to its folder (ERNDL-710); a folder's
+// entries folders first, then by name, a page at a time; a file read as text up to the limit, else only its size; the
+// home folder; the route's ranges, its single-use URL (signed in as the calling sign-in, for its file only), one asked
+// to last an hour serving every request (a player's ranged reads), media typed by its name and everything else as
+// bytes, its 400 and 404; the page route: an HTML file inline under a CSP of its own (sandboxed, its styles only,
+// framed by the page's origin), signed in by the address `page` answers for every request within the hour, `page`
+// refused for a file that isn't HTML and the route's 404 for one.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
@@ -34,7 +37,7 @@ import { within } from "../../../test/until.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 import { NO_PARENT } from "../../things/tables.ts";
 import { BY, type Person, refused } from "../../things/test/kind-server.ts";
-import { downloadPath, FILES_PAGE, FILES_TEXT_MAX } from "../contract.ts";
+import { downloadPath, FILES_PAGE, FILES_TEXT_MAX, pagePath } from "../contract.ts";
 
 let server: TestServer;
 /** Pi's workspace. */
@@ -206,50 +209,28 @@ describe("the machine rule", () => {
 	});
 });
 
+// Mario: Files goes anywhere the person's Use on the machine reaches, Pi's own data folder too.
 describe("Pi's data folder", () => {
-	it("is refused on every member", async () => {
-		const { files } = await filesOf(await someone());
+	it("is listed, read, searched and completed like any folder, also through a link", async () => {
 		const data = await realpath(server.dataDir);
-		await assert.rejects(
-			files.entries({ path: data }, context),
-			refusal("invalid", "hidden"),
-			"the data folder is refused",
-		);
-		await refused(files.info({ path: join(data, "plugins") }, context), "invalid", "hidden");
-		await refused(files.read({ path: join(data, "plugins") }, context), "invalid", "hidden");
-		await refused(files.download({ path: data }, context), "invalid", "hidden");
-		await refused(files.search({ folder: data, query: "plugins" }, context), "invalid", "hidden");
-		await refused(files.complete({ folder: data, prefix: "" }, context), "invalid", "hidden");
-	});
-
-	it("is refused through a link", async () => {
-		await symlink(await realpath(server.dataDir), join(dir, "data"));
+		await writeFile(join(data, "files-note.txt"), "inside");
+		await symlink(data, join(dir, "data"));
 		const { files } = await filesOf(await someone());
-		await assert.rejects(
-			files.entries({ path: join(dir, "data") }, context),
-			refusal("invalid", "hidden"),
-			"the data folder is refused through a link",
-		);
-		await refused(files.info({ path: join(dir, "data") }, context), "invalid", "hidden");
-		// ERNDL-710: typing the link's path in a completion reaches nothing either.
-		await refused(files.complete({ folder: join(dir, "data"), prefix: "" }, context), "invalid", "hidden");
-		const response = await get(route(join(dir, "data")), {
-			authorization: `Bearer ${server.token(await someone("Ben"))}`,
+		assert.ok(names((await files.entries({ path: data }, context)).entries).includes("files-note.txt"));
+		assert.ok(names((await files.entries({ path: join(dir, "data") }, context)).entries).includes("files-note.txt"));
+		assert.equal((await files.info({ path: join(dir, "data") }, context)).path, data, "the link resolved");
+		assert.deepEqual(await files.read({ path: join(data, "files-note.txt") }, context), {
+			kind: "text",
+			text: "inside",
+			size: 6,
 		});
-		assert.equal(response.status, 404);
+		const found = await files.search({ folder: data, query: "files-note" }, context);
+		assert.ok(found.files.some(({ path }) => path === "files-note.txt"));
+		const completed = await files.complete({ folder: data, prefix: "files-n" }, context);
+		assert.deepEqual(completed.entries, [{ name: "files-note.txt", kind: "file" }]);
 	});
 
-	it("is refused through macOS's Data-volume spelling", { skip: process.platform !== "darwin" }, async () => {
-		const { files } = await filesOf(await someone());
-		const alias = `/System/Volumes/Data${await realpath(server.dataDir)}`;
-		await assert.rejects(
-			files.entries({ path: alias }, context),
-			refusal("invalid", "hidden"),
-			"the data folder is refused in its other spelling",
-		);
-	});
-
-	it("is left out of its parent's listing", async () => {
+	it("is in its parent's listing", async () => {
 		const data = await realpath(server.dataDir);
 		const parent = data.slice(0, data.lastIndexOf("/"));
 		const { files } = await filesOf(await someone());
@@ -260,25 +241,17 @@ describe("Pi's data folder", () => {
 			listed.push(...page.entries.map((entry) => entry.path));
 			after = page.next;
 		} while (after !== undefined);
-		assert.ok(!listed.includes(data), "no data folder");
+		assert.ok(listed.includes(data));
 	});
 
-	it("is left out of its parent's completion", async () => {
+	it("downloads its files through the route", async () => {
 		const data = await realpath(server.dataDir);
-		const parent = data.slice(0, data.lastIndexOf("/"));
-		const name = data.slice(data.lastIndexOf("/") + 1);
-		const { files } = await filesOf(await someone());
-		const found = await files.complete({ folder: parent, prefix: name }, context);
-		assert.ok(!found.entries.some((entry) => entry.name === name), "no data folder");
-	});
-
-	it("is left out of its parent's search", async () => {
-		const data = await realpath(server.dataDir);
-		const parent = data.slice(0, data.lastIndexOf("/"));
-		const name = data.slice(data.lastIndexOf("/") + 1);
-		const { files } = await filesOf(await someone());
-		const found = await files.search({ folder: parent, query: name }, context);
-		assert.ok(!found.files.some(({ path }) => path === name || path.startsWith(`${name}/`)), "no data folder");
+		await writeFile(join(data, "files-note.txt"), "inside");
+		const response = await get(route(join(data, "files-note.txt")), {
+			authorization: `Bearer ${server.token(await someone())}`,
+		});
+		assert.equal(response.status, 200);
+		assert.equal(await response.text(), "inside");
 	});
 });
 
@@ -396,6 +369,17 @@ describe("the download route", () => {
 		assert.equal(past.status, 416);
 	});
 
+	it("types media by its name, every other file as bytes, each an attachment", async () => {
+		await writeFile(join(dir, "beep.wav"), "RIFF");
+		await writeFile(join(dir, "a.txt"), "hello");
+		const auth = { authorization: `Bearer ${server.token(await someone())}` };
+		const sound = await get(route(join(dir, "beep.wav")), auth);
+		assert.equal(sound.headers.get("content-type"), "audio/wav");
+		assert.match(sound.headers.get("content-disposition") ?? "", /^attachment;/, "a navigation saves it");
+		const text = await get(route(join(dir, "a.txt")), auth);
+		assert.equal(text.headers.get("content-type"), "application/octet-stream");
+	});
+
 	it("is signed in once by the address `download` answers", async () => {
 		await writeFile(join(dir, "a.txt"), "hello");
 		const ann = await signedIn(await someone());
@@ -404,6 +388,18 @@ describe("the download route", () => {
 		assert.equal(first.status, 200);
 		assert.equal(await first.text(), "hello");
 		assert.equal((await get(url)).status, 401, "used up");
+	});
+
+	it("is signed in for every request by an address asked to last an hour", async () => {
+		await writeFile(join(dir, "a.txt"), "0123456789");
+		const ann = await signedIn(await someone());
+		const { url } = await as(ann, (files, ctx) => files.download({ path: join(dir, "a.txt"), lasts: "hour" }, ctx));
+		const first = await get(url, { range: "bytes=0-3" });
+		assert.equal(first.status, 206);
+		assert.equal(await first.text(), "0123");
+		const seek = await get(url, { range: "bytes=6-" });
+		assert.equal(seek.status, 206, "a seek is signed in by the same address");
+		assert.equal(await seek.text(), "6789");
 	});
 
 	it("signs the address in as the calling sign-in, not the one the object was made for", async () => {
@@ -435,5 +431,44 @@ describe("the download route", () => {
 		const auth = { authorization: `Bearer ${server.token(await someone())}` };
 		assert.equal((await get(`/x/pi.files/download/${pi}/${"m".repeat(201)}/a.txt`, auth)).status, 400);
 		assert.equal((await get(route(join(dir, "missing")), auth)).status, 404);
+	});
+});
+
+describe("the page route", () => {
+	it("shows an HTML file inline, sandboxed under a CSP of its own, framed only by the page's origin", async () => {
+		await writeFile(join(dir, "page.html"), "<p>hi</p>");
+		const ann = await signedIn(await someone());
+		const { url } = await as(ann, (files, ctx) => files.page({ path: join(dir, "page.html") }, ctx));
+		assert.match(url, /^\/x\/pi\.files\/page\//);
+		const shown = await get(url);
+		assert.equal(shown.status, 200);
+		assert.equal(await shown.text(), "<p>hi</p>");
+		assert.equal(shown.headers.get("content-type"), "text/html");
+		assert.match(shown.headers.get("content-disposition") ?? "", /^inline;/, "shown inline, which Chord sandboxes");
+		const csp = shown.headers.get("content-security-policy") ?? "";
+		assert.match(csp, /(^|; )default-src 'none'(;|$)/);
+		assert.match(csp, /(^|; )style-src 'unsafe-inline'(;|$)/);
+		assert.match(csp, /(^|; )frame-ancestors 'self'(;|$)/);
+		assert.match(csp, /; sandbox$/, "no scripts, forms or popups; an origin of its own");
+		assert.doesNotMatch(csp, /script-src/, "no script source");
+		assert.equal(shown.headers.get("x-frame-options"), "SAMEORIGIN");
+		assert.equal(shown.headers.get("x-content-type-options"), "nosniff");
+		assert.equal((await get(url)).status, 200, "a frame loads it again when it moves");
+	});
+
+	it("is refused for a file that isn't HTML, by `page` and by the route", async () => {
+		await writeFile(join(dir, "a.txt"), "hello");
+		const ann = await signedIn(await someone());
+		await assert.rejects(
+			as(ann, (files, ctx) => files.page({ path: join(dir, "a.txt") }, ctx)),
+			(error) => isChordError(error) && error.code === "invalid",
+			"`page` shows only HTML",
+		);
+		const auth = { authorization: `Bearer ${server.token(await someone())}` };
+		assert.equal(
+			(await get(pagePath(pi, device, join(dir, "a.txt")), auth)).status,
+			404,
+			"the page route shows only HTML",
+		);
 	});
 });

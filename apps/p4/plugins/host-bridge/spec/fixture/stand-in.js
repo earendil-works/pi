@@ -2489,6 +2489,8 @@
 		#hooks;
 		#stopListening;
 		#visit = { kind: "waiting" };
+		#appearance;
+		#toldAppearance;
 		/** The highest number the host gave; 0 before any (the host's numbers start at 1). It survives the visits. */
 		#sequence = 0;
 		/** Whether the document's first content was ever on screen. */
@@ -2504,10 +2506,12 @@
 			this.#transport.arrive();
 			this.#greet();
 		};
-		constructor(transport, read2, hooks) {
-			this.#transport = transport;
+		constructor(transport2, read2, hooks, appearance = "system") {
+			this.#appearance = appearance;
+			this.#toldAppearance = appearance;
+			this.#transport = transport2;
 			this.#hooks = hooks;
-			this.#stopListening = transport.listen(read2, (message, origin) => this.#received(message, origin));
+			this.#stopListening = transport2.listen(read2, (message, origin) => this.#received(message, origin));
 			addEventListener("pagehide", this.#hidden);
 			addEventListener("pageshow", this.#restored);
 			this.#greet();
@@ -2519,6 +2523,11 @@
 		/** The highest number the host gave, which `ready` and a capability's answers say. */
 		get sequence() {
 			return this.#sequence;
+		}
+		/** Remembers the raw preference and reports changes only in an answered visit. */
+		setAppearance(preference) {
+			this.#appearance = preference;
+			if (this.#visit.kind !== "waiting") this.#tellAppearance();
 		}
 		/** Sends `message` to the host. */
 		send(message) {
@@ -2534,7 +2543,13 @@
 			this.#endVisit();
 		}
 		#greet() {
-			this.send({ kind: "hello", version: VERSION, appearance: "system" });
+			this.#toldAppearance = this.#appearance;
+			this.send({ kind: "hello", version: VERSION, appearance: this.#appearance });
+		}
+		#tellAppearance() {
+			if (this.#appearance === this.#toldAppearance) return;
+			this.#toldAppearance = this.#appearance;
+			this.send({ kind: "appearance", version: VERSION, preference: this.#appearance });
 		}
 		#endVisit() {
 			this.#visit = { kind: "waiting" };
@@ -2547,6 +2562,7 @@
 					this.#take(message, origin);
 					this.#settle();
 					this.#hooks.hello(message);
+					this.#tellAppearance();
 					return;
 				case "values":
 					if (this.#visit.kind === "waiting" || !this.#take(message, origin)) return;
@@ -2753,6 +2769,109 @@
 		for (const [name, value] of PROPERTIES) style.setProperty(name, `${value(values)}px`);
 	}
 
+	// plugins/host-bridge/signed-in.ts
+	var SignedInBridge = class {
+		#handshake;
+		#linkBase;
+		/** The link base told last; `null` while none is given. */
+		#base = null;
+		/** The capabilities the host named in this visit's latest `hello`. */
+		#capabilities = /* @__PURE__ */ new Set();
+		#controls;
+		/** The page's route as the host sees it, while the host speaks `route`. */
+		#route;
+		constructor(transport2, linkBase, appearance) {
+			this.#linkBase = linkBase;
+			this.#controls = new TitlebarControls((ask, control) =>
+				this.#handshake.send({
+					kind: "pointer",
+					version: VERSION,
+					sequence: this.#handshake.sequence,
+					ask,
+					control,
+				}),
+			);
+			this.#handshake = new Handshake(
+				transport2,
+				readHost,
+				{
+					values: (message, origin) => this.#apply(message.values, origin),
+					hello: (message) => this.#hello(message),
+					capability: (message) => this.#capability(message),
+					ended: () => this.#ended(),
+				},
+				appearance,
+			);
+		}
+		/** Sends the person's theme preference, not the device's resolved scheme. */
+		setAppearance(preference) {
+			this.#handshake.setAppearance(preference);
+		}
+		/** Stops following the host and the page, and tells the host. */
+		stop() {
+			this.#handshake.stop();
+		}
+		/** The host's `hello`: its capabilities from now on, also when its values were stale. */
+		#hello(message) {
+			this.#capabilities = new Set(message.capabilities);
+			if (!this.#speaks("pointer")) this.#controls.stop();
+			if (!this.#speaks("route")) {
+				this.#route?.stop();
+				this.#route = void 0;
+			} else if (this.#route === void 0) {
+				this.#route = new PageRoute((key, title, entry) =>
+					this.#handshake.send({ kind: "route", version: VERSION, key, title, entry }),
+				);
+			} else {
+				this.#route.again();
+			}
+		}
+		#capability(message) {
+			switch (message.kind) {
+				case "pointer":
+					if (this.#speaks("pointer")) this.#controls.pointer(message.ask, message.at);
+					return;
+				case "navigate":
+					if (this.#route === void 0 || this.#route.go(message.key, message.entry)) return;
+					reportError("host-bridge: the host named no route of the page's", message.key, BACKGROUND_CONTEXT);
+			}
+		}
+		/** The visit ended: the host forgets its route and the pointer's answers; the values and the link base stay. */
+		#ended() {
+			this.#capabilities = /* @__PURE__ */ new Set();
+			this.#route?.stop();
+			this.#route = void 0;
+			this.#controls.stop();
+		}
+		#speaks(capability) {
+			return this.#capabilities.has(capability);
+		}
+		/** Applies `values`, the link base among them as the host on `origin` gave it. */
+		#apply(values, origin) {
+			applySafeAreas(values);
+			const base = values.linkBase === void 0 || origin === void 0 ? null : checkedBase(values.linkBase, origin);
+			if (base === this.#base) return;
+			this.#base = base;
+			this.#linkBase(base);
+		}
+	};
+	function readHost(value) {
+		const reading = readHostMessage(value);
+		if (reading.kind === "report")
+			reportError("host-bridge: a malformed message from the host", reading.why, BACKGROUND_CONTEXT);
+		return reading.kind === "take" ? reading.message : void 0;
+	}
+	function checkedBase(base, origin) {
+		let url;
+		try {
+			url = new URL(base);
+		} catch {
+			return null;
+		}
+		if (url.origin !== origin || /[?#]/u.test(base) || !/^https?:$/u.test(url.protocol)) return null;
+		return url.href.replace(/\/$/u, "");
+	}
+
 	// plugins/host-bridge/transport.ts
 	function hostTransport() {
 		const channel = appChannel();
@@ -2850,104 +2969,6 @@
 		return data;
 	}
 
-	// plugins/host-bridge/signed-in.ts
-	function signedInBridge(linkBase) {
-		const transport = hostTransport();
-		return transport === void 0 ? void 0 : new SignedInBridge(transport, linkBase);
-	}
-	var SignedInBridge = class {
-		#handshake;
-		#linkBase;
-		/** The link base told last; `null` while none is given. */
-		#base = null;
-		/** The capabilities the host named in this visit's latest `hello`. */
-		#capabilities = /* @__PURE__ */ new Set();
-		#controls;
-		/** The page's route as the host sees it, while the host speaks `route`. */
-		#route;
-		constructor(transport, linkBase) {
-			this.#linkBase = linkBase;
-			this.#controls = new TitlebarControls((ask, control) =>
-				this.#handshake.send({
-					kind: "pointer",
-					version: VERSION,
-					sequence: this.#handshake.sequence,
-					ask,
-					control,
-				}),
-			);
-			this.#handshake = new Handshake(transport, readHost, {
-				values: (message, origin) => this.#apply(message.values, origin),
-				hello: (message) => this.#hello(message),
-				capability: (message) => this.#capability(message),
-				ended: () => this.#ended(),
-			});
-		}
-		/** Stops following the host and the page, and tells the host. */
-		stop() {
-			this.#handshake.stop();
-		}
-		/** The host's `hello`: its capabilities from now on, also when its values were stale. */
-		#hello(message) {
-			this.#capabilities = new Set(message.capabilities);
-			if (!this.#speaks("pointer")) this.#controls.stop();
-			if (!this.#speaks("route")) {
-				this.#route?.stop();
-				this.#route = void 0;
-			} else if (this.#route === void 0) {
-				this.#route = new PageRoute((key, title, entry) =>
-					this.#handshake.send({ kind: "route", version: VERSION, key, title, entry }),
-				);
-			} else {
-				this.#route.again();
-			}
-		}
-		#capability(message) {
-			switch (message.kind) {
-				case "pointer":
-					if (this.#speaks("pointer")) this.#controls.pointer(message.ask, message.at);
-					return;
-				case "navigate":
-					if (this.#route === void 0 || this.#route.go(message.key, message.entry)) return;
-					reportError("host-bridge: the host named no route of the page's", message.key, BACKGROUND_CONTEXT);
-			}
-		}
-		/** The visit ended: the host forgets its route and the pointer's answers; the values and the link base stay. */
-		#ended() {
-			this.#capabilities = /* @__PURE__ */ new Set();
-			this.#route?.stop();
-			this.#route = void 0;
-			this.#controls.stop();
-		}
-		#speaks(capability) {
-			return this.#capabilities.has(capability);
-		}
-		/** Applies `values`, the link base among them as the host on `origin` gave it. */
-		#apply(values, origin) {
-			applySafeAreas(values);
-			const base = values.linkBase === void 0 || origin === void 0 ? null : checkedBase(values.linkBase, origin);
-			if (base === this.#base) return;
-			this.#base = base;
-			this.#linkBase(base);
-		}
-	};
-	function readHost(value) {
-		const reading = readHostMessage(value);
-		if (reading.kind === "report")
-			reportError("host-bridge: a malformed message from the host", reading.why, BACKGROUND_CONTEXT);
-		return reading.kind === "take" ? reading.message : void 0;
-	}
-	function checkedBase(base, origin) {
-		let url;
-		try {
-			url = new URL(base);
-		} catch {
-			return null;
-		}
-		if (url.origin !== origin || /[?#]/u.test(base) || !/^https?:$/u.test(url.protocol)) return null;
-		return url.href.replace(/\/$/u, "");
-	}
-
 	// plugins/host-bridge/spec/fixture/stand-in.ts
 	var PROPERTIES2 = {
 		insetTop: "--safe-area-inset-top",
@@ -2961,7 +2982,13 @@
 	};
 	var NEXT = "/stand-in/next";
 	var link = render();
-	signedInBridge((base) => link.setAttribute("href", base === null ? NEXT : `${base}${NEXT}`));
+	var transport = hostTransport();
+	if (transport !== void 0)
+		new SignedInBridge(
+			transport,
+			(base) => link.setAttribute("href", base === null ? NEXT : `${base}${NEXT}`),
+			"system",
+		);
 	function render() {
 		const root = document.getElementById("root");
 		root.innerHTML = `

@@ -1,17 +1,17 @@
-// Where a file mention goes on the page (ERNDL-710): the Files pane in the session's area at the subject's own spot
+// Where a file mention goes on the page (ERNDL-710): the File pane in the session's area at the subject's own spot
 // (`OpenAt`'s `side`: the pane's token with the subject's machine and path, whose piece `<machine>/<names…>` a checked
-// subject gives as it is); the full path of
+// subject gives as it is; a folder's offers the Files pane there); the full path of
 // a search's entry, built so its subject checks; and the `@` path completion's reading of a query (whether it names a
 // path, the folder of its step) and how a path is said (relative in the working folder, `~/…` in home, else full).
 // Page only (the base bundle's `/v1/web` types).
 
 import type { OpenAt } from "@earendil-works/p4/v1/web";
-import { FilesPane } from "./contract.web.ts";
+import { FilePane } from "./contract.web.ts";
 import type { FileSubject } from "./file-mention.ts";
 
-/** Where a click on a mention of `subject` goes: the Files pane in the session's area, at it. */
+/** Where a click on a mention of `subject` goes: the File pane in the session's area, at it. */
 export function fileOpenAt({ machine, path }: FileSubject): OpenAt {
-	return { kind: "side", show: (side) => side.open(FilesPane, { machine, path }) };
+	return { kind: "side", show: (side) => side.open(FilePane, { machine, path }) };
 }
 
 /** Path `relative` (a listing's: `/`-separated) in folder `folder`, as a full path: its `.` and `..` resolved. */
