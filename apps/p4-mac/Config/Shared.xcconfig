@@ -14,6 +14,8 @@ CODE_SIGN_STYLE = Manual
 CODE_SIGN_IDENTITY = -
 DEVELOPMENT_TEAM =
 
+// What Xcode's own builds carry; scripts/build-app.sh gives the app the commit's (scripts/build-version.sh), which
+// Sparkle orders builds by.
 MARKETING_VERSION = 0.1
 CURRENT_PROJECT_VERSION = 1
 GENERATE_INFOPLIST_FILE = YES
