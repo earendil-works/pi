@@ -110,7 +110,12 @@ export default defineFacet((host) => {
 							const handle = await harness().durable.conversation(conversation as ConversationId, context);
 							if (!handle) throw new Error("The conversation is gone");
 							const { env } = await conversationEnvironment(harness().environments, handle.id, context);
-							if (env.openFileSearch === undefined) throw new Error("File search needs pi-env on this machine");
+							// This device runs `NodeExecutionEnv` when no daemon is found: in a source checkout, build it
+							// (`npm --prefix packages/env run build:daemon`, apps/p2/DEV.md).
+							if (env.openFileSearch === undefined)
+								throw new Error(
+									"File search needs the pi-env daemon; in a source checkout build it with npm run build:daemon",
+								);
 							const root = await env.canonicalPath(env.cwd, context);
 							if (!root.ok) throw root.error;
 							const opened = await env.openFileSearch(root.value, { defer: DEFER }, context);

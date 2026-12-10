@@ -3,6 +3,14 @@
 See [p2 notes](docs/p2-notes.md) for architecture, reloads and testing; [README](README.md#tui-isolation) defines
 the TUI threat model. Production/data directories must not be used for tests. Commit nothing without approval.
 
+## pi-env daemon
+
+Local sessions run `@` file completion (and remote sessions everything) through pi-env's Rust daemon. A source
+checkout ships no binary: build it with `npm --prefix packages/env run build:daemon` from the repository root (or a
+release build with Cargo in `packages/env/daemon`); `localDaemon()` (`packages/env/src/ssh.ts`) takes the newest of
+`daemon/target/{release,debug}/pi-env`. Rebuild after pulling changes to `packages/env/daemon`, then restart the
+server: a running session keeps the daemon it started.
+
 ## Server and TUI
 
 The server supports Node 22.19+. The launcher requires Node >=26.5.1; slayer has Node 26.11.1 at

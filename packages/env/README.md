@@ -99,7 +99,9 @@ run through Git Bash as `NodeExecutionEnv` runs them there; argv commands run di
 
 ## Development
 
-`npm run build:daemon` builds the daemon with Cargo; the tests talk to `daemon/target/debug/pi-env` over a pipe, or to
+`npm run build:daemon` builds the daemon with Cargo. Build it before running apps from a source checkout: `bin/` holds
+the released daemons only in the published package, so `localDaemon()` falls back to the newest build in
+`daemon/target` (p2's `@` file completion needs it). The tests talk to `daemon/target/debug/pi-env` over a pipe, or to
 the binary named by `PI_ENV_DAEMON` (CI tests the release builds this way). They run Durable's env conformance suite
 against `RemoteExecutionEnv` and compare random operation sequences and Durable's tools against `NodeExecutionEnv` on
 the same machine. `test/ssh-external.test.ts` runs the suite over a real SSH server when `PI_ENV_SSH_HOST` is set.

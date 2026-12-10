@@ -521,9 +521,9 @@ export function workerCore(
 }
 
 /**
- * This machine: `LocalExecutionEnv` where pi-env ships a daemon for it (or a source checkout built one), so `@`
- * completion searches through it (`openFileSearch`), else `NodeExecutionEnv`. The daemon starts at the first search;
- * `close` stops it.
+ * This machine: `LocalExecutionEnv` where pi-env ships a daemon for it (or a source checkout built one, `npm --prefix
+ * packages/env run build:daemon`, apps/p2/DEV.md), so `@` completion searches through it (`openFileSearch`), else
+ * `NodeExecutionEnv`, which has no file search. The daemon starts at the first search; `close` stops it.
  */
 function localMachine(): Machine {
 	let daemon: string | undefined;
