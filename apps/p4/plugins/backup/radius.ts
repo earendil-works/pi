@@ -3,9 +3,8 @@
 // slots of one (organization, user) in one Durable Object and their bodies in R2, both named from those two ids alone,
 // so a new Pi signed in as the same person finds them (`radius-remote.ts`). The settings record the organization: the
 // same person in another organization is another account, so a choice opens only while the access is to that
-// organization. Slots name this Pi's backup device, which is also its server id at Radius. Radius cannot delete a
-// session's slots yet: a session deleted here is marked deleted in its description (`DELETED`), which a restore skips;
-// its bytes stay at Radius until Radius can delete them.
+// organization. Slots name this Pi's backup device, which is also its server id at Radius. A session deleted here is
+// deleted at Radius: its slots, their bodies in R2 and its description.
 
 import {
 	type Context,
@@ -24,7 +23,7 @@ import { BackupDevice } from "./device.ts";
 import { messages } from "./messages.ts";
 import { backupPlugin } from "./plugin.ts";
 import { RadiusSyncRemote } from "./radius-remote.ts";
-import { BackupTargets, type BackupTargetType, DELETED, type Opened } from "./targets.ts";
+import { BackupTargets, type BackupTargetType, type Opened } from "./targets.ts";
 
 /** Contributes the Radius target type on `host`, through the owner's Radius access, its slots named with this Pi. */
 export function serveRadiusTarget(host: FacetHost<P4Principal>): void {
@@ -91,6 +90,6 @@ async function openRadius(
 		if (now === undefined || now.organization !== organization) throw new Error("radius: signed out of Radius");
 		return { gateway: now.gateway, serverId, token: await now.token(ctx) };
 	});
-	const deleteSession = (session: SessionId, ctx: Context) => remote.putMeta(session, DELETED, ctx);
+	const deleteSession = (session: SessionId, ctx: Context) => remote.deleteSession(session, ctx);
 	return { kind: "open", target: { remote, device: serverId, deleteSession, close: async () => {} } };
 }

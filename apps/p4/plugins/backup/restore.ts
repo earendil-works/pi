@@ -31,7 +31,6 @@ import {
 } from "@earendil-works/p4/v1/server";
 import type { BackupTargetId } from "./contract.ts";
 import { backupPlugin } from "./plugin.ts";
-import { DELETED } from "./targets.ts";
 import { bookmarksOf } from "./uploader.ts";
 
 /**
@@ -124,8 +123,7 @@ async function storesAt(remote: SessionSyncStore, context: Context): Promise<Sto
 	let cursor: string | undefined;
 	for (;;) {
 		const changes = await remote.sessions(cursor, context);
-		// A session its target could not delete is marked deleted in its description: gone, as if deleted.
-		for (const { id, head, meta } of changes.sessions) if (meta?.deleted !== DELETED.deleted) stores.set(id, head);
+		for (const { id, head } of changes.sessions) stores.set(id, head);
 		if (!changes.more) return stores;
 		cursor = changes.cursor;
 	}

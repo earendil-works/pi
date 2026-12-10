@@ -2,7 +2,8 @@
 // taken only as the request reads it), a slot's upload names the server and the archive in its path and carries the
 // bearer and the protocol header; Radius's conflicts map to Chord's results (a taken slot, another head, an integrity
 // conflict as another head) and an unknown one is an error; reads and description writes carry the protocol too; a
-// missing session lists empty and a missing description is none; a malformed answer fails.
+// missing session lists empty and a missing description is none; a session is deleted with DELETE; a malformed answer
+// fails.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -142,6 +143,17 @@ describe("reading", () => {
 			cursor: "9",
 			more: false,
 		});
+	});
+
+	it("deletes a session with DELETE on its path, and fails when Radius refuses", async () => {
+		const requests: Request[] = [];
+		await remote(new Response(null, { status: 204 }), requests).deleteSession(SESSION, context);
+		assert.equal(requests[0]?.method, "DELETE");
+		assert.equal(requests[0]?.url, `https://radius.example/v1/servers/${SERVER}/sync/sessions/${SESSION}`);
+		await assert.rejects(
+			remote(conflict("protocol_too_old", { minProtocol: 9 })).deleteSession(SESSION, context),
+			/Radius sync could not delete a session: 409/,
+		);
 	});
 
 	it("fails on a malformed answer", async () => {

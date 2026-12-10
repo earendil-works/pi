@@ -117,6 +117,12 @@ export class RadiusSyncRemote implements SessionSyncStore {
 		if (!response.ok) throw await failure(response, "write a session description");
 	}
 
+	/** Deletes a session: its slots, their bodies and its description; done for a session Radius does not have. */
+	async deleteSession(sessionId: string, context: Context): Promise<void> {
+		const response = await this.#request(`/${encodeURIComponent(sessionId)}`, context, { method: "DELETE" });
+		if (!response.ok) throw await failure(response, "delete a session");
+	}
+
 	/** A session's description; `undefined` when it has none. */
 	async getMeta(sessionId: string, context: Context): Promise<JsonObject | undefined> {
 		const response = await this.#request(`/${encodeURIComponent(sessionId)}/meta`, context);
