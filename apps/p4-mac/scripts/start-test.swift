@@ -7,15 +7,17 @@
 //     copy (the server and its supervisor run the copy's Node) and shows the page (its log line "window: shown");
 //     quitting it leaves the Pi running (Q5b); launched again it uses that Pi: its log says `attached`, never
 //     `starting`, and the server is the same. Prints the start's steps' times. Each launch is written into the state
-//     folder (`launches`) before Launch Services is asked for it, and its pid once it answers; the runtime's copy too,
-//     if the run made it (`made-copy`). A launch that cannot be written is not asked for.
+//     folder (`launches`) before Launch Services is asked for it, then its pid once it answers, or `failed` when it
+//     answers with an error; the runtime's copy too, if the run made it (`made-copy`). A launch that cannot be written
+//     is not asked for.
 //
 //   start-test clean <Pi.app> <data directory> <state folder>
 //     Run on every way out by start-test.sh, also after an interrupt or a kill of `run`: quits this run's instances,
 //     the processes that run the app's executable with this run's data directory (made for the run: no other instance
-//     has it), and for a launch still under way (written, no pid) waits up to 30 s for its instance; then stops the Pi
-//     on the data directory and, only once it is stopped, removes the runtime's copy `run` made. Exits 1 when the Pi
-//     did not stop (the copy is kept then: the Pi may run from it).
+//     has it), and for a launch still under way (written, neither a pid nor `failed`) waits up to 30 s for its
+//     instance; then stops the Pi on the data directory and, only once it is stopped, removes the runtime's copy `run`
+//     made. Exits 1, keeping the copy and the state, when a launch is still unanswered after the wait (it may yet start
+//     the app) or the Pi did not stop (it may run from the copy).
 import AppKit
 import CryptoKit
 import Foundation
@@ -107,7 +109,9 @@ struct Test {
 		else { throw Failure(description: "the second launch did not use the running Pi as it is") }
 		guard try running(node, p4) == server else { throw Failure(description: "the second launch started another Pi") }
 		try quit(second)
-		print("start-test: the second launch used the running Pi, the page shown \(String(format: "%.1f", secondTook)) s after it")
+		print(
+			"start-test: the second launch used the running Pi, the page shown \(String(format: "%.1f", secondTook)) s"
+				+ " after it")
 	}
 
 	/// Quits what `run` left, stops the Pi, and removes the copy `run` made once the Pi is stopped: see the header.
@@ -115,18 +119,32 @@ struct Test {
 		let lines = ((try? String(contentsOf: launchesFile, encoding: .utf8)) ?? "").split(separator: "\n")
 		let answered = Set(lines.compactMap { $0.hasPrefix("pid ") ? pid_t($0.dropFirst(4)) : nil })
 		// A launch with no pid was under way when the run ended: its instance comes a moment later, or never (Launch
-		// Services failed), and is waited for 30 s at most.
-		var pending = lines.filter { $0 == "launch" }.count - answered.count
+		// Services failed, written `failed`), and is waited for 30 s at most.
+		var pending = lines.filter { $0 == "launch" }.count - answered.count - lines.filter { $0 == "failed" }.count
 		let until = Date().addingTimeInterval(30)
 		var quitted: Set<pid_t> = []
+		var waiting = false
 		repeat {
 			for pid in instances() where !quitted.contains(pid) {
 				try quit(pid)
 				quitted.insert(pid)
 				if !answered.contains(pid) { pending -= 1 }
 			}
-			if pending > 0 { Thread.sleep(forTimeInterval: 0.2) }
+			if pending > 0 {
+				if !waiting {
+					print("start-test: waiting for \(pending) launch(es) under way")
+					fflush(stdout)
+				}
+				waiting = true
+				Thread.sleep(forTimeInterval: 0.2)
+			}
 		} while pending > 0 && Date() < until
+		// No answer is no cancellation: such a launch may still start the app, and the Pi from the runtime (Astra, review
+		// round 3). The Pi and its runtime are kept, and the run's state.
+		guard pending <= 0 else {
+			throw Failure(
+				description: "\(pending) launch(es) on \(data) never answered; kept the Pi's runtime and \(state.path(percentEncoded: false))")
+		}
 		let madeCopy = (try? String(contentsOf: madeCopyFile, encoding: .utf8)).map { URL(filePath: $0, directoryHint: .isDirectory) }
 		let copy = try madeCopy ?? copy()
 		let node = copy.appending(path: "node/bin/node").path(percentEncoded: false)
@@ -171,7 +189,14 @@ struct Test {
 		NSWorkspace.shared.openApplication(at: app, configuration: configuration) { running, error in
 			opened.answer(running.map { .success($0.processIdentifier) } ?? .failure(error ?? Failure(description: "no instance")))
 		}
-		let pid = try opened.result(within: 30)
+		let pid: pid_t
+		do {
+			pid = try opened.result(within: 30)
+		} catch let failure as LaunchFailed {
+			// Launch Services said no: nothing will come of this launch.
+			try record("failed")
+			throw failure
+		}
 		// Not recorded, it is still this run's: `clean` finds it by its data directory.
 		try record("pid \(pid)")
 		return pid
@@ -207,12 +232,22 @@ final class Opened: @unchecked Sendable {
 		done.signal()
 	}
 
+	/// The pid; `LaunchFailed` when Launch Services answered with an error, `Failure` when it did not answer in time.
 	func result(within seconds: Double) throws -> pid_t {
 		guard done.wait(timeout: .now() + seconds) == .success, let answered else {
 			throw Failure(description: "the app did not open within \(Int(seconds)) s")
 		}
-		return try answered.get()
+		do {
+			return try answered.get()
+		} catch {
+			throw LaunchFailed(description: "the app did not open: \(error)")
+		}
 	}
+}
+
+/// Launch Services answered a launch with an error.
+struct LaunchFailed: Error, CustomStringConvertible {
+	let description: String
 }
 
 /// The arguments `pid` runs with, its executable's path first (`KERN_PROCARGS2`); nil for a process this user may not

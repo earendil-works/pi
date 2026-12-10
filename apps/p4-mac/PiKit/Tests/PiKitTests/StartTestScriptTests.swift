@@ -1,9 +1,10 @@
 // The end-to-end start test's cleanup (scripts/start-test.swift's `clean`, which start-test.sh runs on every way out,
 // also after an interrupt or a kill of the run: Astra, review round 1), with stand-ins: no screen, no Launch Services,
 // nothing of the developer's runtime. It quits this run's instances (those with its data directory), no other instance
-// of the app, and waits for an instance whose launch was under way; it removes the runtime's copy the run made only
-// once the Pi on the data directory stopped, and keeps it, failing, when the Pi did not stop; a copy the run did not
-// make stays. A run asks for no launch it could not write down first.
+// of the app, and waits for an instance whose launch was under way, not for one Launch Services refused; a launch
+// still unanswered after the wait fails it and keeps the copy (it may yet start the app); it removes the runtime's
+// copy the run made only once the Pi on the data directory stopped, and keeps it, failing, when the Pi did not stop; a
+// copy the run did not make stays. A run that cannot keep its record of the launches launches nothing.
 import CryptoKit
 import Darwin
 import Foundation
@@ -58,7 +59,8 @@ import Testing
 
 		init(stopAnswer: String = "stopped", stopStatus: Int32 = 0, madeCopy: Bool = true) throws {
 			let executable = app.appending(path: "Contents/MacOS/Pi")
-			try FileManager.default.createDirectory(at: executable.deletingLastPathComponent(), withIntermediateDirectories: true)
+			try FileManager.default.createDirectory(
+				at: executable.deletingLastPathComponent(), withIntermediateDirectories: true)
 			// A program of its own: a copy of a system one is killed at its start (its signature is a platform one's).
 			try StartTestScriptTests.sleeper(at: executable)
 			// The app's payload's manifest names a copy no one has: the computed copy is never this test's.
@@ -79,7 +81,9 @@ import Testing
 		@discardableResult func start(on directory: URL? = nil) throws -> Process {
 			let instance = Process()
 			instance.executableURL = app.appending(path: "Contents/MacOS/Pi")
-			instance.arguments = ["-PiDataDirectory", (directory ?? data).path(percentEncoded: false), "-ApplePersistenceIgnoreState", "YES"]
+			instance.arguments = [
+				"-PiDataDirectory", (directory ?? data).path(percentEncoded: false), "-ApplePersistenceIgnoreState", "YES",
+			]
 			try instance.run()
 			instances.append(instance)
 			return instance
@@ -90,9 +94,10 @@ import Testing
 			try Data(lines.map { "\($0)\n" }.joined().utf8).write(to: state.appending(path: "launches"))
 		}
 
-		/// Starts `clean`.
-		func clean() throws -> Process {
+		/// Starts `clean`, its standard output to `output` if given.
+		func clean(output: Pipe? = nil) throws -> Process {
 			let clean = Process()
+			if let output { clean.standardOutput = output }
 			clean.executableURL = try StartTestScriptTests.compiled.get()
 			clean.arguments = [
 				"clean", app.path(percentEncoded: false), data.path(percentEncoded: false), state.path(percentEncoded: false),
@@ -143,9 +148,11 @@ import Testing
 		let fixture = try Fixture()
 		defer { fixture.done() }
 		try fixture.record("launch")
-		let clean = try fixture.clean()
-		// The instance comes once the cleanup began, as Launch Services' would.
-		Thread.sleep(forTimeInterval: 1)
+		let output = Pipe()
+		let clean = try fixture.clean(output: output)
+		// The instance comes once the cleanup waits for it, as Launch Services' would.
+		let said = output.fileHandleForReading.availableData
+		#expect(String(decoding: said, as: UTF8.self).contains("waiting for 1 launch(es) under way"))
 		let late = try fixture.start()
 		clean.waitUntilExit()
 		#expect(clean.terminationStatus == 0)
@@ -153,8 +160,28 @@ import Testing
 		#expect(late.terminationReason == .uncaughtSignal, "quit by the cleanup")
 	}
 
-	@Test func aRunAsksForNoLaunchItCouldNotWriteDown() throws {
-		// Astra, review round 2: a launch whose record failed was left running.
+	@Test func aLaunchStillUnansweredAfterTheWaitFailsTheCleanupAndKeepsTheCopy() throws {
+		// Astra, review round 3: the wait's end counted as a clean end, and the copy went while a launch could still start
+		// the app.
+		let fixture = try Fixture(stopAnswer: "not running")
+		defer { fixture.done() }
+		try fixture.record("launch")
+		#expect(try !fixture.cleaned())
+		#expect(fixture.copyThere)
+	}
+
+	@Test func aLaunchLaunchServicesRefusedIsNotWaitedFor() throws {
+		let fixture = try Fixture()
+		defer { fixture.done() }
+		try fixture.record("launch", "failed")
+		let started = Date()
+		#expect(try fixture.cleaned())
+		#expect(Date().timeIntervalSince(started) < 20, "no wait for an instance that never comes")
+		#expect(!fixture.copyThere)
+	}
+
+	@Test func aRunThatCannotKeepItsRecordLaunchesNothing() throws {
+		// Astra, review round 2: a launch whose record failed was left running. The record comes first.
 		let fixture = try Fixture()
 		defer { fixture.done() }
 		// The state is a file: nothing can be written into it.
@@ -166,11 +193,13 @@ import Testing
 			"run", fixture.app.path(percentEncoded: false), fixture.data.path(percentEncoded: false),
 			state.path(percentEncoded: false),
 		]
-		run.standardError = FileHandle.nullDevice
+		let errors = Pipe()
+		run.standardError = errors
 		try run.run()
 		run.waitUntilExit()
 		#expect(run.terminationStatus == 1)
-		#expect(!FileManager.default.fileExists(atPath: fixture.data.path(percentEncoded: false)))
+		let said = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+		#expect(said.contains("no record of the launches"), "it failed before any launch: \(said)")
 	}
 
 	@Test func aPiThatDidNotStopKeepsTheCopyAndFailsTheCleanup() throws {

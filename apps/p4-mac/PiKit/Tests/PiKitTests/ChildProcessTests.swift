@@ -89,8 +89,10 @@ import Testing
 		#expect(FileManager.default.fileExists(atPath: done), "the member finished its handler")
 	}
 
-	@Test func aCallerThatGivesUpEndsTheGroupWithItsGraceAndWaitsForIt() async throws {
-		// Astra, review round 2: the grace's waits spun once the caller was cancelled.
+	@Test func aCallerThatGivesUpEndsTheGroupWithItsGraceAndWaitsForItWithoutSpinning() async throws {
+		// Astra, review round 2: the grace's waits spun once the caller was cancelled. Measured in a process of its own
+		// (ChildProcess.swift compiled with a small program that runs, cancels and says its CPU time): this process's
+		// other tests would count too.
 		let folder = FileManager.default.temporaryDirectory.appending(path: "child-\(UUID().uuidString)")
 		try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 		defer { try? FileManager.default.removeItem(at: folder) }
@@ -101,22 +103,39 @@ import Testing
 				open my $r, ">", "\(ready)"; close $r; while (1) { sleep 1 }' &
 			wait
 			"""
-		let shell = self.shell
-		let running = Task { try await ChildProcess.run(shell, ["-c", script], deadline: .seconds(60)) }
-		try await until("the member set its handler") { FileManager.default.fileExists(atPath: ready) }
-		var before = rusage()
-		getrusage(RUSAGE_SELF, &before)
-		running.cancel()
-		let outcome = try await running.value
-		var after = rusage()
-		getrusage(RUSAGE_SELF, &after)
-		#expect(outcome.end == .timedOut)
+		let main = folder.appending(path: "main.swift")
+		try Data(#"""
+			import Foundation
+			let ready = CommandLine.arguments[1], script = CommandLine.arguments[2]
+			let running = Task.detached {
+				try await ChildProcess.run(URL(filePath: "/bin/sh"), ["-c", script], deadline: .seconds(60))
+			}
+			while !FileManager.default.fileExists(atPath: ready) { try await Task.sleep(for: .milliseconds(10)) }
+			var before = rusage()
+			getrusage(RUSAGE_SELF, &before)
+			running.cancel()
+			let outcome = try await running.value
+			var after = rusage()
+			getrusage(RUSAGE_SELF, &after)
+			let cpu = Double(after.ru_utime.tv_sec - before.ru_utime.tv_sec + after.ru_stime.tv_sec - before.ru_stime.tv_sec)
+				+ Double(after.ru_utime.tv_usec - before.ru_utime.tv_usec + after.ru_stime.tv_usec - before.ru_stime.tv_usec) / 1e6
+			print(outcome.end == .timedOut ? "timedOut" : "\(outcome.end)", cpu)
+			"""#.utf8).write(to: main)
+		let program = folder.appending(path: "program")
+		let source = URL(filePath: #filePath).deletingLastPathComponent()
+			.appending(path: "../../Sources/PiKit/ChildProcess.swift").standardized
+		let swiftc = try await ChildProcess.run(
+			URL(filePath: "/usr/bin/xcrun"),
+			["swiftc", main.path(percentEncoded: false), source.path(percentEncoded: false), "-o", program.path(percentEncoded: false)],
+			deadline: .seconds(300))
+		try #require(swiftc.end == .exited(0), "compiled: \(swiftc.lastErrorLine ?? "")")
+		let run = try await ChildProcess.run(program, [ready, script], keepOutput: true, deadline: .seconds(60))
+		let said = String(decoding: run.output, as: UTF8.self).split(separator: " ")
+		#expect(said.first == "timedOut")
 		#expect(FileManager.default.fileExists(atPath: done), "the member finished its handler")
-		// A spin through the grace costs its whole 1.5 s in CPU; a wait, almost nothing (the rest of the suite's work
-		// meanwhile included).
-		let cpu = Double(after.ru_utime.tv_sec - before.ru_utime.tv_sec + after.ru_stime.tv_sec - before.ru_stime.tv_sec)
-			+ Double(after.ru_utime.tv_usec - before.ru_utime.tv_usec + after.ru_stime.tv_usec - before.ru_stime.tv_usec) / 1e6
-		#expect(cpu < 0.75, "no spin while the group has its grace: \(cpu) s of CPU")
+		// A spin through the grace costs its whole 1.5 s in CPU; a wait, almost nothing.
+		let cpu = said.count == 2 ? Double(said[1].trimmingCharacters(in: .whitespacesAndNewlines)) : nil
+		#expect((cpu ?? 9) < 0.5, "no spin while the group has its grace: \(cpu.map { "\($0)" } ?? "no answer") s of CPU")
 	}
 
 	@Test func itRunsWithTheSignalsAFreshProcessHas() async throws {

@@ -33,7 +33,7 @@ enum ChildEnd: Equatable, Sendable {
 	case exited(Int32)
 	/// A signal ended it.
 	case signalled(Int32)
-	/// It ran past its deadline and was ended.
+	/// It ran past its deadline, or its caller gave up on it, and it was ended.
 	case timedOut
 }
 
