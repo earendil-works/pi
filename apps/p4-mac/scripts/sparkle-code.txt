@@ -1,0 +1,12 @@
+# Sparkle's code (ERNDL-1383), read by scripts/sign-app.sh: each part in Contents/Frameworks/Sparkle.framework, by its
+# real path (never through the framework's links), in the order sign-app.sh signs them, inside out: the XPC services
+# (kept as shipped and turned off, owner, 2026-12-08), Autoupdate, Updater.app, then the framework. None gets
+# entitlements: Autoupdate ships with only its application identifier, which is dropped, as Sparkle's own signing
+# instructions do (scripts/sparkle-files.txt pins what each ships with). scripts/smoke-app.sh checks every Mach-O file
+# of the framework, found by content (scripts/sparkle-signatures.sh), so a part left out here fails it in a release: it
+# keeps Sparkle's own signature, not the team's.
+Versions/B/XPCServices/Installer.xpc
+Versions/B/XPCServices/Downloader.xpc
+Versions/B/Autoupdate
+Versions/B/Updater.app
+Versions/B

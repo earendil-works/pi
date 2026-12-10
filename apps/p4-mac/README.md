@@ -118,7 +118,9 @@ Developer ID Application certificate and a clean checkout of the app's commit: a
 identity, for a local trial of the hardened runtime) signs, but fails the smoke test. Only these scripts sign a
 release; Xcode's own builds stay ad hoc without the hardened runtime (ERNDL-1326, decision 1). The app's entitlements
 (`App/Pi.entitlements`) are the camera and the microphone, which the hardened runtime refuses without them; Node's
-(`scripts/node.entitlements`) are V8's JIT. Notarizing and stapling are CI's (ERNDL-1089).
+(`scripts/node.entitlements`) are V8's JIT. Notarizing and stapling are CI's (ERNDL-1089). A release also needs the
+update channel in the environment, `PI_FEED_URL` and `PI_SPARKLE_PUBLIC_KEY`, for the build, which puts them into the
+app, and for the signature, which checks them ("Updates").
 
 The app carries its own Node and this commit's p4 (ERNDL-1375) in `Contents/Resources/runtime/`. `package-app.sh` runs
 four scripts, one per step of CI's jobs (ERNDL-1089), then `scripts/start-test.sh` ("Starting the Pi", below):
@@ -126,18 +128,25 @@ four scripts, one per step of CI's jobs (ERNDL-1089), then `scripts/start-test.s
 - `scripts/payload.sh` builds the payload: Node v26.13.1, the official build checked against its pinned sha256
   (`scripts/node.env`); the `node_modules` of `npm run release:p4:local`'s isolated install, built by that Node (p4, its
   dependencies, esbuild, pi-env with every system's daemon); and `build.json`, which build this is.
-- `scripts/build-app.sh` makes the Release app without signing it and puts the payload in.
-- `scripts/sign-app.sh <app>` first checks the artifact against the checkout (no links, the bundle id of
-  `Config/App.xcconfig`, the pinned Node and pi-env daemons), then signs the payload's code by name
+- `scripts/build-app.sh` makes the Release app without signing it and puts the payload in. `PI_FEED_URL` and
+  `PI_SPARKLE_PUBLIC_KEY` in the environment, the update channel's appcast and EdDSA public key, go into its
+  `Info.plist`: both, or neither for an app with no updater; one alone fails the build.
+- `scripts/sign-app.sh <app>` first checks the artifact against the checkout: no special file; no links but Sparkle
+  framework's, each to its target (`scripts/bundle-links.txt`); the folders down to Sparkle.framework open to every
+  account; Sparkle.framework's files, modes and links exactly as `scripts/sparkle-files.txt` pins them
+  (`scripts/pinned-files.sh`); for a release, the update policy (the feed and key given, as strings, https with a host
+  and a 32-byte key, Sparkle's other keys exactly as `App/Info.plist` sets them, types included, no other); the bundle
+  id of `Config/App.xcconfig`; the pinned Node and pi-env daemons. Then it signs the payload's code by name
   (`scripts/payload-code.txt`: Node with `node.entitlements`, esbuild and pi-env's two darwin daemons without) and
   refuses any other Mach-O file (`scripts/payload-code.sh`). It then writes the payload's `MANIFEST` (each file's sha256
-  and size) and signs the app with `App/Pi.entitlements`.
-- `scripts/smoke-app.sh <app>` checks each signature and its entitlements (with `DEVELOPMENT_TEAM`, CI's, that the app
-  and its code are that team's Developer ID with the hardened runtime and a secure timestamp), copies the payload with
-  the app's own code (`scripts/copy-runtime.swift`), checks every hash, starts that p4 in a bare environment and signs
-  in with its owner link, has a session's worker fit an image and run a code-mode script, and runs p4's release test
-  against it with that Node. It runs the checkout's probe and release test, so the checkout must be the app's commit
-  (checked).
+  and size), signs Sparkle inside out by its real paths (`scripts/sparkle-code.txt`), and signs the app with
+  `App/Pi.entitlements`.
+- `scripts/smoke-app.sh <app>` checks each signature and its entitlements, the payload's code and every architecture of
+  Sparkle's (`scripts/sparkle-signatures.sh`; with `DEVELOPMENT_TEAM`, CI's, that the app and its code are that team's
+  Developer ID with the hardened runtime and a secure timestamp), copies the payload with the app's own code
+  (`scripts/copy-runtime.swift`), checks every hash, starts that p4 in a bare environment and signs in with its owner
+  link, has a session's worker fit an image and run a code-mode script, and runs p4's release test against it with that
+  Node. It runs the checkout's probe and release test, so the checkout must be the app's commit (checked).
 
 The Pi never runs from the bundle: `copyRuntime` (`Runtime.swift`) clones the payload into a folder named by its
 manifest's sha256 and checks it there. So the payload's Mach-O files stay in `Contents/Resources/runtime/`, against
@@ -194,9 +203,9 @@ with the pinned pi-env release's daemons, `build-app.sh`) and that app signed ad
 keys (the certificate and the notary key), signs it (`sign-app.sh`), notarizes and staples it (`notarize.sh`), and packs
 it into a DMG that is signed (`dmg.sh`), notarized and stapled in turn. It runs nothing of the app. A last job without
 keys checks both as Gatekeeper sees them (`verify-release.sh`) and runs the smoke test with the expected team. The app
-moves between the jobs as `scripts/app-zip.sh`'s zip, checked by its sha256 and entry by entry before it is unpacked;
-the signing keychain is `scripts/keychain.sh`'s. The signed run's `Pi.dmg` and `Pi.zip` (the stapled app) are the run's
-artifacts.
+moves between the jobs as `scripts/app-zip.sh`'s zip, checked by its sha256 and its names (all inside `Pi.app/`) before
+it is unpacked into a fresh folder; the signing keychain is `scripts/keychain.sh`'s. The signed run's `Pi.dmg` and
+`Pi.zip` (the stapled app) are the run's artifacts.
 
 ## Updates
 
@@ -222,7 +231,8 @@ where Sparkle cannot replace the app, yet a failed check counts as its last).
 - **Settings:** Sparkle's keys in `App/Info.plist`. The feed and the key come from the build (`PI_FEED_URL` and
   `PI_SPARKLE_PUBLIC_KEY`, Xcode build settings), so a Debug build, or a package built without them, has no updater and
   no such menu items; a feed that is no http(s) URL with a host, or a key Sparkle refuses, leaves the updater
-  `unavailable`. The feed is always the build's, never one in the user defaults.
+  `unavailable`. The feed is always the build's, never one in the user defaults. A release is signed only with the
+  channel's feed and key, and these keys as they are (`scripts/sign-app.sh`).
 - **A deliberate exception:** `SUSignedFeedFailureExpirationInterval` is left at Sparkle's default, 20 days (owner,
   2026-12-08). A channel that loses its key can still update after 20 days of failed feed signatures, through a
   Developer ID-signed DMG carrying a new key. Someone controlling the feed's host that long can show unsigned feed
