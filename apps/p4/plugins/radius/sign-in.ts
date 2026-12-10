@@ -32,8 +32,8 @@ import {
 	type Writable,
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
-import { OneThing, SecretRecords, ServerRuntime } from "@earendil-works/p4/v1/server";
-import { Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
+import { OneThing, ServerRuntime, ThingRecords } from "@earendil-works/p4/v1/server";
+import { SECRETS_OWNER, Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
 import { AccountState, type Problem, RadiusAccount } from "./contract.ts";
 import { messages } from "./messages.ts";
 import {
@@ -144,7 +144,7 @@ export function serveSignIn(host: FacetHost<P4Principal>): void {
 			async () => {},
 			() => flow.end(),
 		);
-		const records = self.get(SecretRecords, {});
+		const records = self.get(ThingRecords, {});
 		// A sign-in interrupted between its vault write and its keep leaves a secret nobody names: removed once live.
 		self.onLive((context) => flow.sweep(records, context));
 		return {
@@ -281,12 +281,12 @@ class SignInFlow {
 	}
 
 	/** Removes every secret of the Radius thing but the kept one's (see `serveSignIn`). */
-	sweep(records: Reference<typeof SecretRecords>, context: Context): Promise<void> {
+	sweep(records: Reference<typeof ThingRecords>, context: Context): Promise<void> {
 		return this.#inLine(async () => {
 			const thing = await this.#accountThing(context);
 			let after: string | undefined;
 			do {
-				const page = await records.secrets.ofThing.page({ thing }, 50, context, { after });
+				const page = await records.records.ofThing.page({ owner: SECRETS_OWNER, thing }, 50, context, { after });
 				for (const { token } of page.items) {
 					if (token !== this.#parts.account.value.kept?.token) await this.#removeSecret(token, context);
 				}

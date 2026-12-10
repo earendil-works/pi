@@ -47,3 +47,9 @@ export async function withSecret<T>(
 		value.fill(0);
 	}
 }
+
+/**
+ * The owner of the secrets plugin's records on the things store (`ThingRecords`): each secret's token, bound to the
+ * thing whose life it follows. Other plugins list a thing's secrets with it.
+ */
+export const SECRETS_OWNER = secretsPlugin.name;

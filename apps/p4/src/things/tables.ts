@@ -1,5 +1,5 @@
 // The things store's own tables (data model F: on disk only what people set): things, the workspace tree (each
-// workspace's own line: no workspace is a thing), each thing's place, Things-owned secrets, role rows (target §11),
+// workspace's own line: no workspace is a thing), each thing's place, the records plugins bind to things, role rows (target §11),
 // switches and the install's default home view, with the indexes their named queries and writes search; the people
 // tables are `people.ts`'s. Version 1; the roles build changed them in place and starts from fresh data (target §23).
 // What a write tells besides the rows it changed (`Changes`).
@@ -23,6 +23,7 @@ import {
 	obj,
 	PartyKey,
 	PersonId,
+	type PluginName,
 	SourceKey,
 	type Static,
 	str,
@@ -218,6 +219,21 @@ export const Secrets = evolveTable(SecretsV1, (t) =>
 );
 
 /**
+ * Records a plugin binds to a thing (`ThingRecords`): its token (unique across owners), the thing, whether its write
+ * was committed, and the plugin owning it (`owner`), whose cleanup step runs when the thing is retired
+ * (`ThingCleanups`). Version 3 of `Secrets` adds the owner: every row before it is the secrets plugin's. Its stored
+ * name still reads "secrets", for old stores; the name is settled at the clean first release (ERNDL-1192: stores reset
+ * to version 1).
+ */
+export const ThingRecords = evolveTable(Secrets, (t) =>
+	t
+		.add("owner", str<PluginName>({ default: "pi.secrets" as PluginName }))
+		.dropIndex("by_commit_thing")
+		.index("by_owner_commit_thing", ["owner", "committed", "thing"])
+		.index("by_thing_owner", ["thing", "owner"]),
+);
+
+/**
  * Version 1's secret writes not yet committed to `secrets`: still declared so a store of version 1 keeps them until
  * they move into `Secrets` as `committed: false`; nothing writes it any more.
  */
@@ -395,7 +411,7 @@ export type Tables = PeopleTables & {
 	readonly things: TableOf<typeof Things>;
 	readonly workspaces: TableOf<typeof Workspaces>;
 	readonly places: TableOf<typeof Places>;
-	readonly secrets: TableOf<typeof Secrets>;
+	readonly records: TableOf<typeof ThingRecords>;
 	readonly roles: TableOf<typeof Roles>;
 	readonly switches: TableOf<typeof Switches>;
 	readonly marks: TableOf<typeof Marks>;

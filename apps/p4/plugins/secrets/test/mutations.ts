@@ -30,7 +30,7 @@ await mutate([
 	},
 	{
 		rule: "pending associations are not bound",
-		file: "src/things/secret-records.ts",
+		file: "src/things/thing-records.ts",
 		find: "return row?.thing === thing && row.committed;",
 		replace: "return row?.thing === thing;",
 		tests: ["test/things/secret-records.test.ts"],
@@ -38,7 +38,7 @@ await mutate([
 	},
 	{
 		rule: "pending cleanup preserves committed associations",
-		file: "src/things/secret-records.ts",
+		file: "src/things/thing-records.ts",
 		find: "if (pending?.thing === write.thing && !pending.committed)",
 		replace: "if (pending?.thing === write.thing)",
 		tests: ["test/things/secret-records.test.ts"],
@@ -46,7 +46,7 @@ await mutate([
 	},
 	{
 		rule: "removal preserves pending reservations",
-		file: "src/things/secret-records.ts",
+		file: "src/things/thing-records.ts",
 		find: "if (row?.thing === thing && row.committed) tx.delete",
 		replace: "if (row?.thing === thing) tx.delete",
 		tests: ["test/things/secret-records.test.ts"],
@@ -54,7 +54,7 @@ await mutate([
 	},
 	{
 		rule: "recovery selects only pending associations",
-		file: "src/things/secret-records.ts",
+		file: "src/things/thing-records.ts",
 		find: ".where((row) => eq(row.committed, false))",
 		replace: "",
 		tests: ["test/things/secret-records.test.ts"],

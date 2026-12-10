@@ -13,8 +13,8 @@ import {
 	type ThingId,
 	unknown,
 } from "@earendil-works/p4/v1";
-import { OneThing, SecretRecords, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
-import { Secrets } from "./contract.server.ts";
+import { OneThing, ServerRuntime, ThingRecords, Things } from "@earendil-works/p4/v1/server";
+import { SECRETS_OWNER, Secrets } from "./contract.server.ts";
 import { FileVaultKind } from "./contract.ts";
 import { EncryptedValueStore } from "./encrypted-value-store.ts";
 import { secretsPlugin } from "./plugin.ts";
@@ -22,7 +22,7 @@ import { decrypt, encryptForVault, provisionVault, withVaultKey } from "./secret
 import { secretError, type VaultBackendLookup, vaultBackendLookup } from "./vault-backends.ts";
 import { keyFor, VaultSelection } from "./vault-selection.ts";
 
-type Records = Reference<typeof SecretRecords>;
+type Records = Reference<typeof ThingRecords>;
 type Values = Reference<typeof EncryptedValueStore>;
 
 /** Server-private control for migration to a newly made vault Thing. */
@@ -52,7 +52,7 @@ export function serveVaultMigration(host: FacetHost<P4Principal>): void {
 		VaultMigration,
 		(_params, self) => {
 			const values = self.get(EncryptedValueStore, {});
-			const records = self.get(SecretRecords, {});
+			const records = self.get(ThingRecords, {});
 			const things = self.get(Things, {});
 			const runtime = self.registry(ServerRuntime);
 			const backends = vaultBackendLookup(self);
@@ -132,7 +132,7 @@ export function serveVaultMigration(host: FacetHost<P4Principal>): void {
 							ctx.abortSignal === undefined ? {} : { signal: ctx.abortSignal },
 							async () => {
 								// Wait behind any admitted Things promotion whose reply was lost.
-								await records.pending({}, ctx);
+								await records.pending({ owner: SECRETS_OWNER }, ctx);
 								await requireTarget(migration.target.vault, ctx);
 								return values.advance({ kind: "switch" }, ctx);
 							},
@@ -173,7 +173,7 @@ async function moveCiphertext(
 		const page = await values.rows.all.page({}, MOVE_PAGE, context, after === undefined ? {} : { after });
 		for (const row of page.items) {
 			const binding = { token: row.token, thing: row.thing };
-			if (!(await things.isBound(binding, context))) {
+			if (!(await things.isBound({ owner: SECRETS_OWNER, ...binding }, context))) {
 				// Destination puts may still be in flight. Source puts cannot publish after cutover.
 				if (row.vault !== active.vault) await values.discard({ ...binding, vault: row.vault }, context);
 				continue;

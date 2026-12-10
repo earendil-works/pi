@@ -90,7 +90,6 @@ import {
 } from "../../plugins/harness/agent-tools.ts";
 import { harnessPlugin } from "../../plugins/harness/plugin.ts";
 import { ThingsStore } from "../../src/things/contract.server.ts";
-import { thingsPlugin } from "../../src/things/plugin.ts";
 import { Place } from "../plugins/places/contract.ts";
 import { workerBase } from "./worker-base.ts";
 

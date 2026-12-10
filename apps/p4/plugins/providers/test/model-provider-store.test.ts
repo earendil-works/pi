@@ -17,13 +17,13 @@ import {
 	withCancel,
 } from "@earendil-works/p4/v1";
 import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
-import { OneThing, openNodeSqliteDatabase, SecretRecords } from "@earendil-works/p4/v1/server";
-import { MAX_SECRET_VALUE_BYTES, Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
+import { OneThing, openNodeSqliteDatabase, ThingRecords } from "@earendil-works/p4/v1/server";
+import { MAX_SECRET_VALUE_BYTES, SECRETS_OWNER, Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { fauxProvider } from "@earendil-works/p4/v1/worker";
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
 import { ThingsStore } from "../../../src/things/contract.server.ts";
-import { SecretRecordWrites } from "../../../src/things/secret-records.ts";
+import { RecordWrites } from "../../../src/things/thing-records.ts";
 import { eventually } from "../../../test/until.ts";
 import { FileVaults, fileVaultKeyPath } from "../../secrets/file-vault.ts";
 import { ModelProviderStore } from "../contract.server.ts";
@@ -707,11 +707,11 @@ describe("a new credential", () => {
 		const queued = Promise.withResolvers<void>();
 		const release = Promise.withResolvers<void>();
 		let armed = false;
-		const promote = SecretRecordWrites.prototype.commit;
+		const promote = RecordWrites.prototype.commit;
 		const promoteGate = t.mock.method(
-			SecretRecordWrites.prototype,
+			RecordWrites.prototype,
 			"commit",
-			async function (this: SecretRecordWrites, ...args: Parameters<typeof promote>) {
+			async function (this: RecordWrites, ...args: Parameters<typeof promote>) {
 				const result = await promote.apply(this, args);
 				if (result.kind === "committed") {
 					armed = true;
@@ -782,7 +782,7 @@ describe("a new credential", () => {
 								span.name === "chord.method" &&
 								!span.settled &&
 								span.attributes.type === ThingsStore.name &&
-								span.attributes.member === "pendingSecret",
+								span.attributes.member === "pendingRecord",
 						),
 				Boolean,
 			);
@@ -794,7 +794,7 @@ describe("a new credential", () => {
 			release.resolve();
 			await reloading;
 			const next = await getting;
-			await (await s.host.get(SecretRecords, {}, context)).pending({}, context);
+			await (await s.host.get(ThingRecords, {}, context)).pending({ owner: SECRETS_OWNER }, context);
 			await competing;
 			assert.equal((await next.authorize({ provider: thing }, context)).auth.apiKey, "faux-winner");
 			assert.deepEqual(credentialCounts(thing), ONE_CREDENTIAL, "activation missed a queued credential promotion");

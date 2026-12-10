@@ -31,10 +31,10 @@ import { serveMyMarks } from "./my-marks.ts";
 import { serveOne } from "./one.ts";
 import { serveOwnerAccess } from "./owner-access.ts";
 import { servePerson } from "./person-object.ts";
-import { serveSecretRecords } from "./secret-records.ts";
 import { serveSelectionList } from "./selection-list.ts";
 import { serveStore } from "./store.ts";
 import { serveInterfaceReports } from "./thing-interface.ts";
+import { serveThingRecords } from "./thing-records.ts";
 import { ThingReferencesRegistry } from "./thing-references.ts";
 import { workspaceServer } from "./thing-server.ts";
 import { serveThingsObjects } from "./things-object.ts";
@@ -63,7 +63,9 @@ export default defineFacet((host) => {
 	// The things store's object contributes the index admissions read, the one contribution (server code is trusted).
 	host.serve(AccessHandles, { compose: ([first]) => first?.value });
 	host.serve(SignOuts, { compose: ([first]) => first?.value });
-	host.serve(ThingCleanups, { compose: (table) => table.map(({ value }) => value) });
+	host.serve(ThingCleanups, {
+		compose: (table, { report }) => keyedEntries(table, (cleanup) => ({ [cleanup.owner]: cleanup }), report),
+	});
 	host.serve(ThingReferencesRegistry, { compose: (table) => table.map(({ value }) => value) });
 	// Every kind's and workspace kind's data for workers and pages, following the registries.
 	host.serve(ThingKindsView, (_params, _principal, self) => ({
@@ -86,7 +88,7 @@ export default defineFacet((host) => {
 	// The things plugin's own workspace kind, the root.
 	workspaceServer(host, Pi, {});
 	serveStore(host);
-	serveSecretRecords(host);
+	serveThingRecords(host);
 	serveInterfaceReports(host);
 	serveGives(host);
 	serveLists(host);

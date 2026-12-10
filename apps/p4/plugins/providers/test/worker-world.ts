@@ -1,6 +1,6 @@
 // A session's worker linked to the providers plugin's tests' server (`server-world.ts`), as the server's route links
 // a real worker: a host at session `session`'s address with the worker's principal, on a SQLite store of its own,
-// loaded as a worker loads its plugins (a stand-in of the base's worker facet, the things plugin's, the harness's,
+// loaded as a worker loads its plugins (a stand-in of the base's worker facet, the harness's,
 // the providers plugin's and the test model provider's worker facets) and a fixture that stands in for the sessions
 // plugin (the holding, with the session's real objects held as the worker, and the session's settings, set by the
 // test). Its holds go to the server over an in-memory link as the session's worker, so the harness runs the
@@ -39,7 +39,6 @@ import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/
 import fauxWorker from "../../../src/api/v1/faux-model-provider/worker.ts";
 import { workerRuntime } from "../../../src/worker.ts";
 import { HARNESS, type Held, pairOf } from "../../harness/test/world.ts";
-import thingsWorker from "../../harness/thing-parts.ts";
 import providersWorker from "../worker.ts";
 
 /** A session's worker linked to a test server, and what the test sets. */
@@ -99,7 +98,6 @@ export async function workerWorld(
 	);
 	let facets: readonly PluginFacet<P4Principal>[] = [
 		{ name: "pi.worker", facet: base },
-		{ name: "pi.things", facet: thingsWorker },
 		HARNESS,
 		{ name: "pi.providers", facet: providersWorker },
 		{ name: "pi.test-model-provider", facet: fauxWorker },

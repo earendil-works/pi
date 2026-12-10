@@ -25,9 +25,9 @@ import {
 } from "@earendil-works/p4/v1";
 import { type Attempt, type AttemptId, CredentialSignIn } from "@earendil-works/p4/v1/providers";
 import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
-import { OneThing, SecretRecords, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { OneThing, ServerRuntime, ThingRecords } from "@earendil-works/p4/v1/server";
 import { CredentialSignIns } from "@earendil-works/p4/v1/server/providers";
-import { Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
+import { SECRETS_OWNER, Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
 import { type KindServer, kindServer, type Person } from "../../../test/things/kind-server.ts";
 import { eventually, within } from "../../../test/until.ts";
 import environmentsServer from "../../environments/server.ts";
@@ -191,9 +191,11 @@ async function inSecrets(server: McpServerId, token: string): Promise<boolean> {
 
 /** The Secrets tokens bound to `server`. */
 async function bound(server: McpServerId): Promise<string[]> {
-	const records = await k.host.get(SecretRecords, {}, context);
+	const records = await k.host.get(ThingRecords, {}, context);
 	try {
-		return (await records.secrets.ofThing.page({ thing: server }, 50, context)).items.map(({ token }) => token);
+		return (await records.records.ofThing.page({ owner: SECRETS_OWNER, thing: server }, 50, context)).items.map(
+			({ token }) => token,
+		);
 	} finally {
 		records.release();
 	}

@@ -31,7 +31,6 @@ import { HarnessPlugins } from "@earendil-works/p4/v1/worker/harness";
 import { harnessPlugin } from "../../plugins/harness/plugin.ts";
 import { REMOVE_TOOL } from "../../plugins/harness/remove-card.ts";
 import { ThingsStore } from "../../src/things/contract.server.ts";
-import { thingsPlugin } from "../../src/things/plugin.ts";
 import { Place } from "../plugins/places/contract.ts";
 
 /** The notes plugin's folder: its worker facet is the session's (the agents make notebooks). */

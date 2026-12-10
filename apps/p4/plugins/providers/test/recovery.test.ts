@@ -7,7 +7,8 @@ import { DatabaseSync } from "node:sqlite";
 import { it } from "node:test";
 import { BACKGROUND_CONTEXT as context, until, type WorkspaceId } from "@earendil-works/p4/v1";
 import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
-import { OneThing, SecretRecords } from "@earendil-works/p4/v1/server";
+import { OneThing, ThingRecords } from "@earendil-works/p4/v1/server";
+import { SECRETS_OWNER } from "@earendil-works/p4/v1/server/secrets";
 import { ids, owner, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { eventually, within } from "../../../test/until.ts";
@@ -31,8 +32,8 @@ it("opens the Provider store and retires an unreadable credential after restart"
 		const path = join(server.dataDir, "server", "store.sqlite");
 		const before = storedProvider({ path }, thing);
 		assert.ok(typeof before?.token === "string");
-		const thingSecrets = await server.host.get(SecretRecords, {}, context);
-		const binding = (await thingSecrets.secrets.ofThing.page({ thing }, 1, context)).items[0];
+		const thingSecrets = await server.host.get(ThingRecords, {}, context);
+		const binding = (await thingSecrets.records.ofThing.page({ owner: SECRETS_OWNER, thing }, 1, context)).items[0];
 		assert.ok(binding);
 		const key = fileVaultKeyPath(server.dataDir, vaultId);
 		await rename(key, `${key}.unavailable`);
@@ -66,11 +67,12 @@ it("opens the Provider store and retires an unreadable credential after restart"
 		);
 		assert.ok(ciphertext.get(thing));
 		await (await server.host.get(ThingsStore, {}, context)).remove({ workspace, thing }, context);
-		const bindings = await server.host.get(SecretRecords, {}, context);
+		const bindings = await server.host.get(ThingRecords, {}, context);
 		await eventually(
 			async () => ({
 				provider: storedProvider({ path }, thing) !== undefined,
-				bound: (await bindings.secrets.ofThing.page({ thing }, 1, context)).items.length !== 0,
+				bound:
+					(await bindings.records.ofThing.page({ owner: SECRETS_OWNER, thing }, 1, context)).items.length !== 0,
 				encrypted: ciphertext.get(thing) !== undefined,
 			}),
 			({ provider, bound, encrypted }) => !provider && !bound && !encrypted,

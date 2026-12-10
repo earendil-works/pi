@@ -1,24 +1,28 @@
-// A removed thing's or workspace's retirement (target §4, §22): a persisted `pi.things.retire` job
-// started in the commit that removed it (`retireIn`), one run per thing (its key). Its run waits until a plugin
-// registers the kind (`untilRegistered`), then runs its `deleted` hook and the plugins' cleanups of a deleted thing
-// (`ThingCleanups`: the secrets plugin retires the secrets it controls) in the same retrying attempt; the kind is kept
-// even after an uninstall. A failure retries the whole retirement with backoff, and a run cut off by crashes waits for
-// new code before it runs again (`jobs.ts`). A crash or reload resumes the run (`rerun`: every step is safe to
-// repeat). A new thing's `making` runs before the commit that makes it
-// (`make.ts`); what it prepared for an id that does not stand is cleared by the same retirement. Deletion R's run again
-// after calls under way is ERNDL-1251's.
+// A removed thing's or workspace's retirement (target §4, §22): a persisted `pi.things.retire` job started in the
+// commit that removed it (`retireIn`), one run per thing (its key). Its run waits until a plugin registers the kind
+// (`untilRegistered`), then runs its `deleted` hook and the plugins' cleanups of a deleted thing (`ThingCleanups`: each
+// owner of a record bound to the thing, waited for until its plugin contributes its step; the secrets plugin retires
+// the secrets) in the same retrying attempt; the kind is kept even after an uninstall. A failure retries the whole
+// retirement with backoff, and a run cut off by crashes waits for new code before it runs again (`jobs.ts`). A crash or
+// reload resumes the run (`rerun`: every step is safe to repeat). A new thing's `making` runs before the commit that
+// makes it (`make.ts`); what it prepared for an id that does not stand is cleared by the same retirement. Deletion R's
+// run again after calls under way is ERNDL-1251's.
 
 import {
 	type Ctx,
 	type JobHandle,
 	KindName,
+	type NativeWatchable,
 	obj,
 	type P4Principal,
+	type PluginName,
 	type Static,
 	type StoreSelf,
+	type TableItem,
 	type ThingId,
 	ThingOrWorkspaceId,
 	type Tx,
+	until,
 } from "@earendil-works/p4/v1";
 import type { ThingCleanup } from "./contract.server.ts";
 import type { ServerHooks } from "./hooks.ts";
@@ -69,8 +73,10 @@ export type LifecycleStore = {
 	readonly hooks: HooksRegistry;
 	/** What clears `row` as registered now (see `DeleteOf`). */
 	deleteOf(row: RetireArgs): DeleteOf;
-	/** The plugins' cleanups of a deleted thing (`ThingCleanups`), as contributed now. */
-	cleanups(): readonly ThingCleanup[];
+	/** The owners' steps for a deleted thing's records (`ThingCleanups`), by owner. */
+	readonly cleanups: NativeWatchable<ReadonlyMap<string, TableItem<ThingCleanup>>>;
+	/** The plugins owning a record of `thing`, committed or not. */
+	recordOwners(thing: ThingId, context: Ctx<P4Principal>): Promise<readonly PluginName[]>;
 	/** The incarnation of this process (the store's own context's, `incarnationOf`). */
 	incarnation(): string;
 };
@@ -101,11 +107,16 @@ export function serveLifecycle(self: StoreSelf<P4Principal>, store: LifecycleSto
 						},
 						once,
 					);
-					// As a thing's id: a workspace kind has no `deleted` hook and a workspace no secrets, so for one these
+					// As a thing's id: a workspace kind has no `deleted` hook and a workspace no records, so for one these
 					// find nothing.
 					const thing = row.thing as ThingId;
 					if (now.kind === "hook") await now.deleted(thing, once);
-					for (const cleanup of store.cleanups()) await cleanup(thing, once);
+					// Each owner's step, waited for until its plugin contributes it: the records are cleared even when
+					// their owner loads after the thing went.
+					for (const owner of await store.recordOwners(thing, once)) {
+						const cleanups = await until(store.cleanups, (table) => table.has(owner), once);
+						await cleanups.get(owner)!.value.retire(thing, once);
+					}
 				},
 				ctx,
 			);

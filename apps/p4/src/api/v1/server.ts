@@ -158,7 +158,6 @@ export {
 	People,
 	Redeemed,
 	RefusalReason,
-	SecretRecords,
 	type SignOut,
 	SignOuts,
 	Spent,
@@ -166,6 +165,8 @@ export {
 	ThingCleanups,
 	ThingInterfaces,
 	ThingKinds,
+	ThingRecordRow,
+	ThingRecords,
 	Things,
 	WorkspaceKindOf,
 } from "../../things/contract.server.ts";

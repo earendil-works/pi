@@ -5,11 +5,11 @@
 // `access-rules.ts`), and the World follows every commit before the write answers, so a caller's next admission sees
 // it. The World sees the kinds as the snapshot the store installs at each registry change; a check reads the registries
 // now. Each kind's summary in use is judged synchronously (`summaries.ts`). Effects come after the commit: the
-// `deleted` hooks and secret retirement for what it removed (`lifecycle.ts`), the sign-ins of the persons it removed
-// (`sign-outs.ts`), a kind's seeded thing made again (`one.ts`). Pi and the machine owner's person are made at the first
-// start. The writes themselves are the tree's (`tree.ts`), the role rows' (`role-rows.ts`), the people's (`people.ts`),
-// the cleanup's (`cleanup.ts`), secret records' (`secret-records.ts`) and the make path's (`make.ts`); the tables are
-// `tables.ts`'s.
+// `deleted` hooks and the records' owners' steps for what it removed (`lifecycle.ts`), the sign-ins of the persons it
+// removed (`sign-outs.ts`), a kind's seeded thing made again (`one.ts`). Pi and the machine owner's person are made at
+// the first start. The writes themselves are the tree's (`tree.ts`), the role rows' (`role-rows.ts`), the people's
+// (`people.ts`), the cleanup's (`cleanup.ts`), the records plugins bind to things (`thing-records.ts`) and the make
+// path's (`make.ts`); the tables are `tables.ts`'s.
 
 import {
 	and,
@@ -25,6 +25,7 @@ import {
 	type P4Principal,
 	type PartyKey,
 	type PersonId,
+	type PluginName,
 	query,
 	type SourceKey,
 	type Static,
@@ -102,7 +103,6 @@ import { readAll } from "./read-all.ts";
 import { serveRemoval } from "./removal.ts";
 import { openRefusal, RoleWrites, type RowAt, roleRowRefusal } from "./role-rows.ts";
 import { RowFacts } from "./row-facts.ts";
-import { movePendingSecrets, refusedSecretWrite, SecretRecordWrites } from "./secret-records.ts";
 import { serveSignOuts } from "./sign-outs.ts";
 import { Summaries } from "./summaries.ts";
 import type { SummaryDeclaration } from "./summary.ts";
@@ -120,13 +120,14 @@ import {
 	type Retired,
 	type Retiring,
 	Roles,
-	Secrets,
 	Switches,
 	type Tables,
 	ThingColumns,
+	ThingRecords,
 	Things,
 	Workspaces,
 } from "./tables.ts";
+import { movePendingSecrets, RecordWrites, refusedRecordWrite } from "./thing-records.ts";
 import { subtreeOf, ThingReferencesRegistry } from "./thing-references.ts";
 import {
 	liveRefusal,
@@ -166,7 +167,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			things: self.table(Things),
 			workspaces: self.table(Workspaces),
 			places: self.table(Places),
-			secrets: self.table(Secrets),
+			records: self.table(ThingRecords),
 			roles: self.table(Roles),
 			switches: self.table(Switches),
 			marks: self.table(Marks),
@@ -216,7 +217,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		};
 		const workspaceKind = (kind: KindName) => workspaceKinds.value.get(kind)?.value;
 		const cleanup = new Cleanup(t);
-		const secretRecords = new SecretRecordWrites(t, (thing) => pendingRun.makingThingKind(thing));
+		const records = new RecordWrites(t, (thing) => pendingRun.makingThingKind(thing));
 		const roles = new RoleWrites(t);
 		const treeKinds: TreeKinds = { kind: kindOf, workspaceKind };
 		const tree = new TreeWrites(t, caches, treeKinds, roles, cleanup);
@@ -420,7 +421,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const lifecycle = serveLifecycle(self, {
 			hooks,
 			deleteOf: (row) => deleteOf(hooks.value, row),
-			cleanups: () => cleanups.value,
+			cleanups,
+			recordOwners: (thing, ctx) => self.tx((tx) => records.owners(tx, thing), ctx),
 			incarnation,
 		});
 		const pendingRun = new PendingMakesRun(self, {
@@ -458,8 +460,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			// Live first: what arrives while the store goes live (a reload, a job's wake) finds it live, never a gap.
 			live = ctx;
 			world?.views.redeclaredFor(notifySummaries(ctx));
-			// A version 1 store's uncommitted secret writes, into `secrets` as uncommitted ones (tables.ts).
-			await self.tx((tx) => movePendingSecrets(t.secrets, pendingSecretsV1, tx), ctx);
+			// A version 1 store's uncommitted secret writes, into the records as uncommitted ones (tables.ts).
+			await self.tx((tx) => movePendingSecrets(t.records, pendingSecretsV1, tx), ctx);
 			await seeding.all(ctx);
 		});
 		// The kinds and the interfaces' owners now, installed as the World's snapshot; answers whether they changed
@@ -809,13 +811,13 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					structure: (asks) => marks.refusal(asks.reads, { person, ...args }, declared),
 				});
 			},
-			checkSecretOwner: ({ thing }, ctx) => self.tx((tx) => secretRecords.checkOwner(tx, thing), ctx),
-			reserveSecret: (args, ctx) => self.tx((tx) => secretRecords.reserve(tx, args), ctx).catch(refusedSecretWrite),
-			commitSecret: (args, ctx) => self.tx((tx) => secretRecords.commit(tx, args), ctx).catch(refusedSecretWrite),
-			pendingSecret: (_args, ctx) => self.tx((tx) => secretRecords.pending(tx), ctx),
-			cancelPendingSecret: (args, ctx) => self.tx((tx) => secretRecords.cancelPending(tx, args), ctx),
-			secretIsBound: (args, ctx) => self.tx((tx) => secretRecords.isBound(tx, args), ctx),
-			removeSecret: ({ token, thing }, ctx) => self.tx((tx) => secretRecords.remove(tx, token, thing), ctx),
+			checkRecordOwner: ({ thing }, ctx) => self.tx((tx) => records.checkOwner(tx, thing), ctx),
+			reserveRecord: (args, ctx) => self.tx((tx) => records.reserve(tx, args), ctx).catch(refusedRecordWrite),
+			commitRecord: (args, ctx) => self.tx((tx) => records.commit(tx, args), ctx).catch(refusedRecordWrite),
+			pendingRecord: ({ owner }, ctx) => self.tx((tx) => records.pending(tx, owner), ctx),
+			cancelPendingRecord: (args, ctx) => self.tx((tx) => records.cancelPending(tx, args), ctx),
+			recordIsBound: (args, ctx) => self.tx((tx) => records.isBound(tx, args), ctx),
+			removeRecord: (args, ctx) => self.tx((tx) => records.remove(tx, args), ctx),
 		};
 	});
 }
@@ -1031,15 +1033,18 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 						.join(ThingColumns, (p) => ({ thing: p.thing })),
 			},
 		),
-		secrets: self.queries(
-			t.secrets,
-			{ map: ({ token, thing }) => ({ token, thing }), reads: ["token", "thing"] },
+		records: self.queries(
+			t.records,
+			{ map: ({ owner, token, thing }) => ({ owner, token, thing }), reads: ["owner", "token", "thing"] },
 			{
-				one: ({ token, thing }: { token: string; thing: ThingId }) =>
-					query(Secrets).where((row) => and(eq(row.token, token), eq(row.thing, thing), eq(row.committed, true))),
-				ofThing: ({ thing }: { thing: ThingId }) =>
-					query(Secrets)
-						.where((row) => and(eq(row.committed, true), eq(row.thing, thing)))
+				one: ({ owner, token, thing }: { owner: PluginName; token: string; thing: ThingId }) =>
+					query(ThingRecords).where((row) =>
+						and(eq(row.token, token), eq(row.owner, owner), eq(row.thing, thing), eq(row.committed, true)),
+					),
+				// Index `by_owner_commit_thing`: an owner's committed records of a thing, by token.
+				ofThing: ({ owner, thing }: { owner: PluginName; thing: ThingId }) =>
+					query(ThingRecords)
+						.where((row) => and(eq(row.owner, owner), eq(row.committed, true), eq(row.thing, thing)))
 						.orderBy((row) => row.token, "asc"),
 			},
 		),

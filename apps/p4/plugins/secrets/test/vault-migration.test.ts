@@ -16,11 +16,12 @@ import {
 	withCancel,
 } from "@earendil-works/p4/v1";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
-import { OneThing, SecretRecords } from "@earendil-works/p4/v1/server";
+import { OneThing, ThingRecords } from "@earendil-works/p4/v1/server";
 import { ModelProviderStore } from "@earendil-works/p4/v1/server/providers";
+import { SECRETS_OWNER } from "@earendil-works/p4/v1/server/secrets";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { fauxProvider } from "@earendil-works/p4/v1/worker";
-import { SecretRecordWrites } from "../../../src/things/secret-records.ts";
+import { RecordWrites } from "../../../src/things/thing-records.ts";
 import { eventually } from "../../../test/until.ts";
 import { own } from "../../providers/test/own-ids.ts";
 import { type ProvidersServer, providersServer, storedProvider } from "../../providers/test/server-world.ts";
@@ -36,7 +37,7 @@ const VALUE = Uint8Array.of(1, 3, 5);
 
 async function storesOf(server: ProvidersServer) {
 	const secrets = await server.host.get(Secrets, {}, context);
-	const things = await server.host.get(SecretRecords, {}, context);
+	const things = await server.host.get(ThingRecords, {}, context);
 	const values = await server.host.get(EncryptedValueStore, {}, context);
 	const migration = await server.host.get(VaultMigration, {}, context);
 	const vault = (await server.host.get(OneThing, { kind: FileVaultKind.name }, context)).thing.value;
@@ -82,8 +83,9 @@ async function readSaved({ secrets }: Stores, thing: ThingId, token: string) {
 }
 
 async function rowOf({ things, values }: Stores, thing: ThingId, token: string) {
-	const [binding] = (await things.secrets.one.page({ thing, token }, 1, context)).items;
-	assert.ok(binding);
+	const [record] = (await things.records.one.page({ owner: SECRETS_OWNER, thing, token }, 1, context)).items;
+	assert.ok(record);
+	const binding = { thing, token };
 	const row = await values.read(binding, context);
 	assert.ok(row);
 	return { binding, row };
@@ -370,8 +372,9 @@ describe("the private file migration", () => {
 				server.w.rows("secrets").some((row) => row.thing === thing && row.committed === 1),
 			);
 			await assert.rejects(stores.secrets.put({ thing, value: VALUE }, interrupted), /interrupted after commit/);
-			const [binding] = (await stores.things.secrets.ofThing.page({ thing }, 1, context)).items;
-			assert.ok(binding);
+			const [record] = (await stores.things.records.ofThing.page({ owner: SECRETS_OWNER, thing }, 1, context)).items;
+			assert.ok(record);
+			const binding = { thing, token: record.token };
 			assert.ok(await stores.values.read(binding, context), "lost response discarded a committed put");
 			await server.w.crash(context);
 			server = await server.restart();
@@ -541,11 +544,11 @@ describe("the private file migration", () => {
 			await prepareVault(server, stores.migration);
 			const entered = Promise.withResolvers<void>();
 			const deliver = Promise.withResolvers<void>();
-			const commit = SecretRecordWrites.prototype.commit;
+			const commit = RecordWrites.prototype.commit;
 			const gate = t.mock.method(
-				SecretRecordWrites.prototype,
+				RecordWrites.prototype,
 				"commit",
-				async function (this: SecretRecordWrites, ...args: Parameters<typeof commit>) {
+				async function (this: RecordWrites, ...args: Parameters<typeof commit>) {
 					gate.mock.restore();
 					entered.resolve();
 					await deliver.promise;

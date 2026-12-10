@@ -28,10 +28,11 @@ import {
 	OneThing,
 	RadiusAccess,
 	type RadiusAccessValue,
-	SecretRecords,
 	ServerCommands,
+	ThingRecords,
 	Things,
 } from "@earendil-works/p4/v1/server";
+import { SECRETS_OWNER } from "@earendil-works/p4/v1/server/secrets";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { owner as machineOwner, person, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 import { kindE2E } from "../../../test/things/kind-e2e.ts";
@@ -263,7 +264,7 @@ describe("the Pi's Radius sign-in", () => {
 		});
 		const left = await t.host.root(async (ctx) => {
 			const thing = await oneOf(RadiusAccount.name, ctx);
-			return (await ctx.get(SecretRecords, {})).secrets.ofThing.page({ thing }, 10, ctx);
+			return (await ctx.get(ThingRecords, {})).records.ofThing.page({ owner: SECRETS_OWNER, thing }, 10, ctx);
 		}, context);
 		assert.deepEqual(left.items, [], "the vault keeps no credential once signed out");
 	});

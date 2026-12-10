@@ -25,7 +25,7 @@ import {
 	thingTools,
 	workspaceTools,
 } from "@earendil-works/p4/v1/worker/harness";
-import thingsWorker from "../../plugins/harness/thing-parts.ts";
+import harnessParts from "../../plugins/harness/thing-parts.ts";
 import { Board, TestArea } from "./kinds.ts";
 import { workerBase } from "./worker-base.ts";
 
@@ -42,7 +42,7 @@ afterEach(async () => {
 async function workerHost(more: readonly PluginFacet<P4Principal>[]): Promise<Host<P4Principal>> {
 	host = createHost<P4Principal>({ readyTimeout: 2000, onError: (error) => errors.push(error) });
 	const loaded = await host.load(
-		[...workerBase(() => host!), { name: "pi.things", facet: thingsWorker }, ...more],
+		[...workerBase(() => host!), { name: "test.harness-parts", facet: harnessParts }, ...more],
 		context,
 	);
 	assert.deepEqual(loaded.failed, []);

@@ -55,7 +55,7 @@ import {
 } from "@earendil-works/p4/v1/worker/harness";
 import { BY, type KindServer, kindServer, workerObjects } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
-import thingsWorker from "../../harness/thing-parts.ts";
+import { serveThingParts } from "../../harness/thing-parts.ts";
 import { MachineV1, ThisDevice } from "../contract.ts";
 import { MachineEnvs, MachineProcesses, type MachineProcessOptions } from "../contract.worker.ts";
 import environmentsServer from "../server.ts";
@@ -66,7 +66,6 @@ import { BOX_ENVS, BOXES, type BoxEnv, boxEnvs, TestBox } from "./test-machine.t
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 /** The things plugin's worker facet: it serves the harness parts' registries, which the worker facet contributes to. */
-const THINGS: PluginFacet<P4Principal> = { name: "pi.things", facet: thingsWorker };
 
 /** The session. */
 const S1 = ids.session("s1");
@@ -108,14 +107,14 @@ async function oneThing(except = ""): Promise<ThingId> {
 }
 
 /**
- * The environments plugin's worker facet on s1's worker, with `stubs` beside the things plugin's and the harness
- * plugin's `SessionHarness` (`harness`: none open by default, as before it opens).
+ * The environments plugin's worker facet on s1's worker, with `stubs` beside the harness plugin's registries and its
+ * `SessionHarness` (`harness`: none open by default, as before it opens).
  */
 async function worker(
 	stubs: readonly PluginFacet<P4Principal>[] = [],
 	harness: PluginFacet<P4Principal> = harnessAt(undefined),
 ): Promise<TestedPlugin<P4Principal>> {
-	const built = await testPlugin(ROOT, { kind: "worker", session: S1, stubs: [THINGS, harness, ...stubs] }, context);
+	const built = await testPlugin(ROOT, { kind: "worker", session: S1, stubs: [harness, ...stubs] }, context);
 	workers.push(built);
 	return built;
 }
@@ -181,13 +180,14 @@ function rendered(
 }
 
 /**
- * The harness plugin's `SessionHarness`: with `location`, an open harness whose every conversation works there; none
+ * The harness plugin's kinds' parts' registries and its `SessionHarness`: with `location`, an open harness whose every conversation works there; none
  * open without.
  */
 function harnessAt(location: HarnessLocation | undefined): PluginFacet<P4Principal> {
 	return {
 		name: "pi.harness",
 		facet: defineFacet((host, self) => {
+			serveThingParts(host);
 			host.serve(SessionHarness, { compose: (table) => table[0]?.value });
 			// Only `location` is read: where a conversation works.
 			if (location !== undefined)

@@ -1,12 +1,12 @@
 // The things plugin's contracts for server facets: the store (`ThingsStore`: every table's rows as named queries, and
 // every write; trusted server code private to the things plugin, it checks no caller), the promised server objects
 // (`Things`: making and answers for server code of any plugin; `People`: persons' names, a facade over the store,
-// ERNDL-1290; `OneThing`: a kind's seeded thing), `Gives` (what a workspace gives one caller, what every thing's admission
-// derives from), the registry the store hands its World to admissions through (`AccessHandles`, decision 84),
+// ERNDL-1290; `OneThing`: a kind's seeded thing), `Gives` (what a workspace gives one caller, what every thing's
+// admission derives from), the registry the store hands its World to admissions through (`AccessHandles`, decision 84),
 // the kinds' and workspace kinds' data and their hooks (`ThingKinds`, `WorkspaceKinds`, `KindHooks`), the interfaces'
-// owner registrations (`ThingInterfaces`), Things-owned secret records (`SecretRecords`), the sign-ins of removed
-// persons (`SignOuts`), whether a caller is an owner (`OwnerAccess`, behind `admitOwner`), and for kinds whose calls
-// or streams name another thing what a workspace gives a caller (`givesTo`) and a stream's hold on it (`abortWhen`,
+// owner registrations (`ThingInterfaces`), the records plugins bind to things (`ThingRecords`), the sign-ins of removed
+// persons (`SignOuts`), whether a caller is an owner (`OwnerAccess`, behind `admitOwner`), and for kinds whose calls or
+// streams name another thing what a workspace gives a caller (`givesTo`) and a stream's hold on it (`abortWhen`,
 // `abortWhenLost`).
 
 import {
@@ -38,6 +38,7 @@ import {
 	PartyKey,
 	PersonId,
 	PI_WORKSPACE,
+	PluginName,
 	queries,
 	type RefState,
 	type Self,
@@ -250,25 +251,29 @@ export const MadePending = obj({ thing: ThingOrWorkspaceId, attempts: int(), err
 /** The install's default app, its one row (`DefaultApp`). */
 export const HomeRow = obj({ app: str<ViewId>() });
 
-/** A secret associated with the ordinary Thing controlling its lifecycle. */
-export const ThingSecretRow = obj({ token: str(), thing: ThingId });
+/**
+ * A record a plugin binds to a thing (`ThingRecords`): the plugin owning it, its token (unique across owners) and the
+ * ordinary thing whose life it follows.
+ */
+export const ThingRecordRow = obj({ owner: PluginName, token: str(), thing: ThingId });
 
-const SECRET_OWNER_ARGS = obj({ thing: ThingId });
+/** A record bound to a thing (see `ThingRecordRow`). */
+export type ThingRecordRow = Static<typeof ThingRecordRow>;
 
-/** Secret write reserved, the token already exists, or its owning Thing changed. */
-export const SecretReserveResult = union([
+/** A record's write reserved, its token taken already, or its thing changed (gone, or its make settled otherwise). */
+export const RecordReserveResult = union([
 	obj({ kind: lit("reserved") }),
 	obj({ kind: lit("collision") }),
 	obj({ kind: lit("changed") }),
 ]);
 
-/** Secret committed, or its reservation or owning Thing changed. */
-export const SecretCommitResult = union([obj({ kind: lit("committed") }), obj({ kind: lit("changed") })]);
+/** A record committed, or its reservation or its thing changed. */
+export const RecordCommitResult = union([obj({ kind: lit("committed") }), obj({ kind: lit("changed") })]);
 
-/** Named reads exposed through the private store and the Secrets integration facade. */
-const SECRET_QUERIES = {
-	one: obj({ token: str(), thing: ThingId }),
-	ofThing: obj({ thing: ThingId }),
+/** The committed records: one of an owner on a thing, and an owner's on a thing, by token. */
+const RECORD_QUERIES = {
+	one: obj({ owner: PluginName, token: str(), thing: ThingId }),
+	ofThing: obj({ owner: PluginName, thing: ThingId }),
 };
 
 /** Whether one workspace is archived now (`Things.archivedOf`'s answer, per workspace). */
@@ -302,8 +307,9 @@ export type WorldFacts = Static<typeof WorldFacts>;
 
 /** The things plugin's store: every table's rows as named queries (each a key or index search), and every write. */
 export const ThingsStore = thingsPlugin.local("store", {
-	// 6: `makeWorkspace` takes no starter things. 7: a group member row says whether `removeMember` takes it.
-	version: 7,
+	// 6: `makeWorkspace` takes no starter things. 7: a group member row says whether `removeMember` takes it. 8: the
+	// records plugins bind to things (`records`, `*Record`), each with its owner, for the secrets' own.
+	version: 8,
 	params: {},
 	members: {
 		things: queries(ThingRow, {
@@ -318,7 +324,7 @@ export const ThingsStore = thingsPlugin.local("store", {
 			ofKind: obj({ kind: KindName }),
 		}),
 		places: queries(PlaceRow, { one: obj({ thing: ThingId }), here: obj({ workspace: WorkspaceId }) }),
-		secrets: queries(ThingSecretRow, SECRET_QUERIES),
+		records: queries(ThingRecordRow, RECORD_QUERIES),
 		roles: queries(RoleRow, { at: obj({ at: ThingOrWorkspaceId }), ofParty: obj({ partyKey: PartyKey }) }),
 		switches: queries(SwitchRow, { here: obj({ workspace: WorkspaceId }) }),
 		// `all`: every person in key order (the owner's picker).
@@ -600,43 +606,49 @@ export const ThingsStore = thingsPlugin.local("store", {
 		setMark: method(
 			obj({ person: PersonId, workspace: WorkspaceId, row: ThingOrWorkspaceId, mark: str(), value: unknown() }),
 		),
-		/** Refuses unless `thing` is a live ordinary Thing or its ordinary make is still pending. */
-		checkSecretOwner: method(SECRET_OWNER_ARGS),
-		/** Persists pending metadata before encryption, only for an eligible owner. */
-		reserveSecret: method(ThingSecretRow, SecretReserveResult),
-		/** Atomically promotes an exact reservation to its final secret record while the owner remains eligible. */
-		commitSecret: method(ThingSecretRow, SecretCommitResult),
-		/** Reads one pending secret for startup recovery. */
-		pendingSecret: method(obj({}), union([ThingSecretRow, nul()])),
+		/** Refuses unless `thing` is a live ordinary thing or its make is still pending. */
+		checkRecordOwner: method(obj({ thing: ThingId })),
+		/** Reserves a record before its owner writes what it stands for, only on an eligible thing. */
+		reserveRecord: method(ThingRecordRow, RecordReserveResult),
+		/** Atomically promotes an exact reservation to its record while its thing stays eligible. */
+		commitRecord: method(ThingRecordRow, RecordCommitResult),
+		/** Reads one of `owner`'s reservations not committed, for its recovery at start. */
+		pendingRecord: method(obj({ owner: PluginName }), union([ThingRecordRow, nul()])),
 		/** Releases one exact reservation. */
-		cancelPendingSecret: method(ThingSecretRow),
-		/** Reads whether the exact secret is bound on the Things transaction line, behind any write already in flight. */
-		secretIsBound: method(ThingSecretRow, bool()),
-		/** Removes one Thing's secret after its encrypted value is gone. Safe to repeat and Thing-scoped. */
-		removeSecret: method(obj({ token: str(), thing: ThingId })),
+		cancelPendingRecord: method(ThingRecordRow),
+		/** Whether the exact record is committed, read on the store's transaction line behind any write in flight. */
+		recordIsBound: method(ThingRecordRow, bool()),
+		/** Removes one committed record (its owner's, of its thing). Safe to repeat. */
+		removeRecord: method(ThingRecordRow),
 	},
 });
 
-/** The lifecycle records Things owns. Secret values never pass through this server-only facade. */
-export const SecretRecords = thingsPlugin.local("secret-records", {
+/**
+ * Records a plugin binds to a thing, on the things store's transaction line (atomic with the thing's make), for server
+ * code: what the plugin keeps elsewhere is its own (the secrets plugin's encrypted values); the things layer keeps
+ * which thing each belongs to and, when the thing is retired, runs its owner's step (`ThingCleanups`). Every argument
+ * names its owner; a plugin reads and writes its own records only by convention (server code is trusted).
+ */
+export const ThingRecords = thingsPlugin.local("thing-records", {
 	version: 1,
 	params: {},
 	members: {
-		secrets: queries(ThingSecretRow, SECRET_QUERIES),
-		/** Refuses unless `thing` can own a new secret. */
-		checkOwner: method(SECRET_OWNER_ARGS),
-		/** Persists pending metadata before encryption. */
-		reserve: method(ThingSecretRow, SecretReserveResult),
-		/** Promotes an exact pending write to its final record. */
-		commit: method(ThingSecretRow, SecretCommitResult),
-		/** Reads one pending write for startup recovery. */
-		pending: method(obj({}), union([ThingSecretRow, nul()])),
+		/** The committed records: `one` (an owner's by token on a thing), `ofThing` (an owner's on a thing, by token). */
+		records: queries(ThingRecordRow, RECORD_QUERIES),
+		/** Refuses unless `thing` can take a new record: a live ordinary thing, or one whose make is pending. */
+		checkOwner: method(obj({ thing: ThingId })),
+		/** Reserves a record before its owner writes what it stands for. */
+		reserve: method(ThingRecordRow, RecordReserveResult),
+		/** Promotes an exact reservation to its record. */
+		commit: method(ThingRecordRow, RecordCommitResult),
+		/** One of `owner`'s reservations not committed, for its recovery at start. */
+		pending: method(obj({ owner: PluginName }), union([ThingRecordRow, nul()])),
 		/** Releases one exact reservation. */
-		cancelPending: method(ThingSecretRow),
-		/** Checks whether this exact secret is bound after an ambiguous commit delivery. */
-		isBound: method(ThingSecretRow, bool()),
-		/** Removes one Thing's secret after its encrypted value is gone. */
-		remove: method(obj({ token: str(), thing: ThingId })),
+		cancelPending: method(ThingRecordRow),
+		/** Whether this exact record is committed, after an ambiguous commit delivery. */
+		isBound: method(ThingRecordRow, bool()),
+		/** Removes one committed record. */
+		remove: method(ThingRecordRow),
 	},
 });
 
@@ -1051,18 +1063,24 @@ export type SignOut = (persons: readonly PersonId[], context: Context) => Promis
 export const SignOuts = thingsPlugin.registry<SignOut, SignOut | undefined>("sign-outs", { version: 1 });
 
 /**
- * What a plugin keeps for a thing and clears once the thing is deleted (the secrets plugin retires the secrets the
- * thing controls): run as the server by the store's retirement of the thing (`pi.things.retire`), after its kind's
- * `deleted` hook, and run again, with the hook, until every cleanup of that run succeeds. So each is safe to repeat,
- * and one with nothing kept for `thing` returns at once. A cleanup contributed later doesn't run for things retired
- * before it.
+ * The step of the plugin owning records bound to a thing (`ThingRecords`) once the thing is deleted: it clears what it
+ * keeps for those records (the secrets plugin retires the encrypted values) and removes them. The things store's
+ * retirement of the thing (`pi.things.retire`) runs it, as the server, for each owner holding a record of the thing,
+ * after the kind's `deleted` hook, and waits for an owner's entry until its plugin contributes it: a thing's records
+ * are cleared even when their owner loads after the thing went. Kept apart from `PersonsRemoved`: it is keyed by the
+ * owners of stored records and runs inside the thing's own retirement. Safe to repeat (a failure runs the retirement
+ * again). Contributor: a plugin binding records to things (the secrets plugin); consumer: the things store.
  */
-export type ThingCleanup = (thing: ThingId, context: Ctx<P4Principal>) => Promise<void>;
+export type ThingCleanup = {
+	readonly owner: PluginName;
+	retire(thing: ThingId, context: Ctx<P4Principal>): Promise<void>;
+};
 
-/** Every plugin's `ThingCleanup`, in plugin order. */
-export const ThingCleanups = thingsPlugin.registry<ThingCleanup, readonly ThingCleanup[]>("thing-cleanups", {
-	version: 1,
-});
+/** Every owner's `ThingCleanup`, by owner (the first by plugin name; a second for one owner is reported). */
+export const ThingCleanups = thingsPlugin.registry<ThingCleanup, ReadonlyMap<string, TableItem<ThingCleanup>>>(
+	"thing-cleanups",
+	{ version: 1 },
+);
 
 /**
  * Whether caller `caller` (a caller key) has the owner flag now: a person whose row has it (several persons may), read
