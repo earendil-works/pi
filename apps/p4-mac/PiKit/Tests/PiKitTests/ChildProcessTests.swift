@@ -89,6 +89,36 @@ import Testing
 		#expect(FileManager.default.fileExists(atPath: done), "the member finished its handler")
 	}
 
+	@Test func aCallerThatGivesUpEndsTheGroupWithItsGraceAndWaitsForIt() async throws {
+		// Astra, review round 2: the grace's waits spun once the caller was cancelled.
+		let folder = FileManager.default.temporaryDirectory.appending(path: "child-\(UUID().uuidString)")
+		try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+		defer { try? FileManager.default.removeItem(at: folder) }
+		let done = folder.appending(path: "done").path(percentEncoded: false)
+		let ready = folder.appending(path: "ready").path(percentEncoded: false)
+		let script = """
+			/usr/bin/perl -e '$SIG{TERM} = sub { select undef, undef, undef, 1.5; open my $f, ">", "\(done)"; close $f; exit 0 };
+				open my $r, ">", "\(ready)"; close $r; while (1) { sleep 1 }' &
+			wait
+			"""
+		let shell = self.shell
+		let running = Task { try await ChildProcess.run(shell, ["-c", script], deadline: .seconds(60)) }
+		try await until("the member set its handler") { FileManager.default.fileExists(atPath: ready) }
+		var before = rusage()
+		getrusage(RUSAGE_SELF, &before)
+		running.cancel()
+		let outcome = try await running.value
+		var after = rusage()
+		getrusage(RUSAGE_SELF, &after)
+		#expect(outcome.end == .timedOut)
+		#expect(FileManager.default.fileExists(atPath: done), "the member finished its handler")
+		// A spin through the grace costs its whole 1.5 s in CPU; a wait, almost nothing (the rest of the suite's work
+		// meanwhile included).
+		let cpu = Double(after.ru_utime.tv_sec - before.ru_utime.tv_sec + after.ru_stime.tv_sec - before.ru_stime.tv_sec)
+			+ Double(after.ru_utime.tv_usec - before.ru_utime.tv_usec + after.ru_stime.tv_usec - before.ru_stime.tv_usec) / 1e6
+		#expect(cpu < 0.75, "no spin while the group has its grace: \(cpu) s of CPU")
+	}
+
 	@Test func itRunsWithTheSignalsAFreshProcessHas() async throws {
 		// The test process, as the app, ignores SIGPIPE; a program must not inherit that.
 		let ignored = signal(SIGPIPE, SIG_IGN)

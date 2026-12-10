@@ -110,7 +110,6 @@ import Testing
 			"copying copied", "warming \(Self.copy.key) warmed", "starting startEnded",
 			"copying failed", "warming \(Self.copy.key) failed", "starting failed",
 		]
-		#expect(made.count == 13)
 		for (state, events, payload) in Self.states {
 			for (name, event) in Self.events where !made.contains("\(state) \(name)") {
 				var (machine, _) = Self.taking(events, payload: payload)

@@ -1,11 +1,13 @@
 // A program the app runs to its end within a deadline: the start's steps (the copy's Node, `p4 start`), the login
 // shell that gives the Pi's environment, and the move's `ditto`. It runs in a process group of its own, so a deadline
 // ends what it started too (a login profile's command the shell waits for), but nothing that left the group (p4's
-// supervisor, which leads a session of its own). Past the deadline the group gets SIGTERM, and what is left of it
-// SIGKILL 2 s later.
-// Its output is read as it comes (a pipe never fills), at most `ChildProcess.outputLimit` per stream; what is read once
-// the program exited is kept, and a descendant that still holds the program's output (a daemon a shell's profile
-// starts) delays the result by a short grace at most.
+// supervisor, which leads a session of its own). Past the deadline, or when its caller gives up, the group gets
+// SIGTERM, and what is left of it SIGKILL 2 s later. Its output is read as it comes (a pipe never fills), at most
+// `ChildProcess.outputLimit` per stream; what is read once the program exited is kept, and a descendant that still
+// holds the program's output (a daemon a shell's profile starts) delays the result by a short grace at most.
+//
+// Also a program the app starts to outlive it (the move's relaunch: `spawn(… leading: .session)`), which it neither
+// waits for nor bounds.
 import Darwin
 import Foundation
 
@@ -81,18 +83,26 @@ enum ChildProcess {
 		if let ended = await exited.value(within: deadline) {
 			end = ended
 		} else {
-			// The group by its leader's pid: no other group can have that id while one of its members lives.
-			kill(-pid, SIGTERM)
-			// The 2 s are the group's, not the leader's: a leader that exits at once leaves its members their SIGTERM's
-			// handlers (Astra, review round 1, recheck).
-			let grace = ContinuousClock.now + .seconds(2)
-			while kill(-pid, 0) == 0, ContinuousClock.now < grace { try? await Task.sleep(for: .milliseconds(20)) }
-			kill(-pid, SIGKILL)
-			_ = await exited.value(within: nil)
+			// Past the deadline, or given up (the caller's task cancelled): ended in a task of its own, which no
+			// cancellation cuts short (Astra, review round 2: the grace's waits spun once the caller was cancelled).
+			await Task.detached { await endGroup(pid, exited) }.value
 			end = .timedOut
 		}
 		return ChildOutcome(
 			end: end, output: await output?.taken(within: grace) ?? Data(), errors: await errors.taken(within: grace))
+	}
+
+	/// Ends the process group `pid` leads: SIGTERM, then 2 s for what is left of it, then SIGKILL; returns once the
+	/// leader is reaped.
+	private static func endGroup(_ pid: pid_t, _ exited: Latch<ChildEnd>) async {
+		// The group by its leader's pid: no other group can have that id while one of its members lives.
+		kill(-pid, SIGTERM)
+		// The 2 s are the group's, not the leader's: a leader that exits at once leaves its members their SIGTERM's
+		// handlers (Astra, review round 1, recheck).
+		let grace = ContinuousClock.now + .seconds(2)
+		while kill(-pid, 0) == 0, ContinuousClock.now < grace { try? await Task.sleep(for: .milliseconds(20)) }
+		kill(-pid, SIGKILL)
+		_ = await exited.value(within: nil)
 	}
 
 	/// What a spawned program leads: a process group of its own (a step the app waits for and may end whole), or a
@@ -118,7 +128,7 @@ enum ChildProcess {
 		}
 		posix_spawnattr_setflags(
 			&attributes, Int16(lead | POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK))
-		posix_spawnattr_setpgroup(&attributes, 0)
+		if case .group = leading { posix_spawnattr_setpgroup(&attributes, 0) }
 		// The app ignores SIGPIPE, which a child would inherit: every signal as it is by default, none blocked.
 		var all = sigset_t()
 		sigfillset(&all)

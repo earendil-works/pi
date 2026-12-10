@@ -175,7 +175,7 @@ private struct LocalPiLine: View {
 		case .node: String(localized: "Pi's Node couldn't run.", bundle: .module)
 		case .timedOut: String(localized: "Pi took too long to start.", bundle: .module)
 		case .p4(let line?, _): line
-		case .p4(nil, _): String(localized: "Pi ended as it started, without saying why.", bundle: .module)
+		case .p4(nil, _): String(localized: "Pi stopped while starting, without saying why.", bundle: .module)
 		}
 	}
 
