@@ -19,8 +19,13 @@ import { promisify } from "node:util";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { encodeSnapshot } from "@earendil-works/chord/sync";
 import { processLock } from "@earendil-works/chord/workers/child";
-import { FileSystemSyncRemote, NodeExecutionEnv } from "@earendil-works/p4/v1/server";
+import { BackupKind, ThisDevice, withTicks } from "@earendil-works/p4/v1";
+import { FileSystemSyncRemote, NodeExecutionEnv, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
+import { testServer } from "@earendil-works/p4/v1/testing";
+import { BackupDevice } from "../plugins/backup/device.ts";
+import { oneOf } from "../plugins/backup/test/backup-world.ts";
 import { storeWithWriter } from "../plugins/backup/test/store-with-writer.ts";
+import { ThingsStore } from "../plugins/things/contract.server.ts";
 import { RESTART_EXIT } from "../src/files.ts";
 import { COMMAND, SUPERVISOR } from "../src/install.ts";
 import { exchange, serverSocket, supervisorSocket, takeSocket } from "../src/local-socket.ts";
@@ -231,7 +236,7 @@ describe("the p4 command", { concurrency: true }, () => {
 		assert.equal((await p4("status", "--wait", "1")).code, 2);
 	});
 
-	it("restores a new Pi from a backup folder, names the Pis there when it can't tell which, refuses a Pi in use", async (t) => {
+	it("restores names the Pis in a folder when it can't tell which, and refuses a Pi that holds anything", async (t) => {
 		const { p4, home } = await homeOf(t);
 		const folder = join(home, "backups");
 		await mkdir(folder);
@@ -239,31 +244,72 @@ describe("the p4 command", { concurrency: true }, () => {
 		try {
 			const remote = new FileSystemSyncRemote(new NodeExecutionEnv({ cwd: folder }), folder);
 			await writer.add(1);
-			// Two Pis' server stores and a session of the first's, each with a published history.
-			for (const name of ["server-aaa", "server-bbb", "session-1"]) {
-				const device = name === "server-bbb" ? "bbb" : "aaa";
+			// Two Pis' server stores, each with a published history (stand-ins: a restore takes any store).
+			for (const device of ["aaa", "bbb"]) {
 				const body = encodeSnapshot(writer.store.export(context));
-				await remote.putBatch(name, 0, writer.store.lastSeq, device, body, context, { archive: true });
+				await remote.putBatch(`server-${device}`, 0, writer.store.lastSeq, device, body, context, {
+					archive: true,
+				});
 			}
 		} finally {
 			await writer.close();
 		}
-		const which = await p4("restore", "--from", folder, "--pi", "moved");
+		const which = await p4("restore", "--from", folder, "--pi", "two");
 		assert.equal(which.code, 1, which.out);
 		assert.match(which.out, /several Pis' backups here/);
 		assert.match(which.out, /aaa/);
 		assert.match(which.out, /bbb/);
-		const done = await p4("restore", "--from", folder, "--device", "aaa", "--pi", "moved");
-		assert.equal(done.code, 0, done.out);
-		assert.match(done.out, /restored the Pi aaa into .*moved: 1 sessions/);
-		assert.match(done.out, /start it with: p4 --pi moved/);
-		await access(join(home, ".pi", "p4", "moved", "workers", "session-1", "store.sqlite"));
 		// A Pi that holds anything is never written over.
-		const again = await p4("restore", "--from", folder, "--device", "aaa", "--pi", "moved");
-		assert.equal(again.code, 1);
-		assert.match(again.out, /is not empty/);
-		assert.equal((await p4("restore", "--pi", "moved")).code, 2, "restore needs --from");
+		await mkdir(join(home, ".pi", "p4", "two"), { recursive: true });
+		await writeFile(join(home, ".pi", "p4", "two", "anything"), "");
+		const used = await p4("restore", "--from", folder, "--device", "aaa", "--pi", "two");
+		assert.equal(used.code, 1);
+		assert.match(used.out, /is not empty/);
+		assert.equal((await p4("restore", "--pi", "two")).code, 2, "restore needs --from");
 		assert.equal((await p4("status", "--from", folder)).code, 2, "--from is restore's only");
+	});
+
+	it("restores a Pi a folder backed up and starts it: its port and its owner's sign-in link", async (t) => {
+		const { p4, home } = await homeOf(t);
+		const folder = join(home, "backups");
+		await mkdir(folder);
+		// A real Pi backs up to the folder (its server store: the index), then goes.
+		const old = await testServer({ plugins: [] }, context);
+		let device: string;
+		try {
+			device = (await old.host.get(BackupDevice, {}, context)).device.value;
+			const pi = await (await old.host.get(Things, {}, context)).pi({}, context);
+			const machine = await oneOf(old, ThisDevice.name);
+			const { person, name } = await (await old.host.get(ThingsStore, {}, context)).machineOwner({}, context);
+			const client = await old.client({ kind: "person", person, name }, context);
+			let target: string;
+			try {
+				const thing = await oneOf(old, BackupKind.name);
+				const manage = withTicks(
+					await client.get(BackupKind.contract, { workspace: pi, thing }, context),
+					"manage",
+				);
+				assert.ok(manage !== undefined, "the owner manages the backup");
+				await manage.setTarget({ type: "folder", settings: { machine, path: folder } }, context);
+				await manage.setEnabled(true, context);
+				target = manage.target.value!.target;
+			} finally {
+				await client.close(context);
+			}
+			const store = (await old.host.registry(ServerRuntime, context)).value.store;
+			const bookmark = join(old.dataDir, "backup", target, `server-${device}.json`);
+			await eventually(
+				async () => JSON.parse(await readFile(bookmark, "utf8").catch(() => "{}")).syncedHead,
+				(head) => head === store.lastSeq,
+			);
+		} finally {
+			await old.close(context);
+		}
+		const restored = await p4("restore", "--from", folder, "--pi", "two", "--port", "0");
+		assert.equal(restored.code, 0, restored.out);
+		assert.match(restored.out, new RegExp(`restored the Pi ${device} into .*two`));
+		assert.match(restored.out, /port \d+\. Open http:\/\/127\.0\.0\.1:\d+\/_p4\/sign-in\/owner\/#\S+$/m);
+		assert.match((await p4("status", "--pi", "two")).out, /running/);
 	});
 
 	it("refuses a second server on a data directory that has one", async (t) => {

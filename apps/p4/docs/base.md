@@ -54,7 +54,8 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
   still running.
 - **`p4 restore --from <folder> [--device <id>]`** runs in the command, before the Pi's first start: the backup
   plugin's `restorePi` (`plugins/backup/restore.ts`) writes the Pi into its data directory, refused when that holds
-  anything; with several Pis' backups in the folder and no `--device`, it names them. It is the one place the base
+  anything; with several Pis' backups in the folder and no `--device`, it names them. Then it starts the Pi as plain
+  `p4` does: its port and an owner sign-in link, minted from the restored store, so its owner signs straight in. It is the one place the base
   calls a plugin's module: a restore runs where no server does (a server never restores its own open stores). It reads
   folders on this computer only: a machine's connection is the running Pi's (its machine plugins, their credentials),
   and the old Pi's machines are inside the backup. A folder on another machine is copied here first, or restored from
