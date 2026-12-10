@@ -210,6 +210,13 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: SESSION,
 	},
 	{
+		rule: "the model check refuses a model the new session's agents aren't offered there",
+		file: `${S}/choice-checks.ts`,
+		find: "if (await listOffers(await ctx.get(NewSessionModels, { workspace }), model, ctx)) return;",
+		replace: "return;",
+		tests: SESSION,
+	},
+	{
 		rule: "a preset is taken only on a machine the maker may use",
 		file: `${S}/start-location.ts`,
 		find: "if (answer !== undefined && machineAvailable(caller, answer))\n\t\t\treturn at(preset,",

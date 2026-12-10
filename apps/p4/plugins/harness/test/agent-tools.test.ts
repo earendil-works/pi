@@ -75,6 +75,9 @@ import {
 	withChordHost,
 } from "@earendil-works/p4/v1/worker";
 import { HarnessPlugins } from "@earendil-works/p4/v1/worker/harness";
+import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { Place } from "../../../test/plugins/places/contract.ts";
+import { workerBase } from "../../../test/things/worker-base.ts";
 import {
 	byPath,
 	makeableHere,
@@ -87,20 +90,17 @@ import {
 	toolsIn,
 	whereText,
 	withInert,
-} from "../../plugins/harness/agent-tools.ts";
-import { harnessPlugin } from "../../plugins/harness/plugin.ts";
-import { ThingsStore } from "../../src/things/contract.server.ts";
-import { Place } from "../plugins/places/contract.ts";
-import { workerBase } from "./worker-base.ts";
+} from "../agent-tools.ts";
+import { harnessPlugin } from "../plugin.ts";
 
 /** The notes plugin: an acting kind with tools, its make offered in the session. */
-const NOTES = fileURLToPath(new URL("../../plugins/notes/", import.meta.url));
+const NOTES = fileURLToPath(new URL("../../notes/", import.meta.url));
 
 /** The providers plugin: the model providers' tools, in their interface's namespace, as in production. */
-const PROVIDERS = fileURLToPath(new URL("../../plugins/providers/", import.meta.url));
+const PROVIDERS = fileURLToPath(new URL("../../providers/", import.meta.url));
 
 /** The tools plugin: the coding tools' own tools, as in production. */
-const TOOLS = fileURLToPath(new URL("../../plugins/tools/", import.meta.url));
+const TOOLS = fileURLToPath(new URL("../../tools/", import.meta.url));
 
 const id = (text: string) => text as WorkspaceId;
 const thing = (text: string) => text as ThingId;

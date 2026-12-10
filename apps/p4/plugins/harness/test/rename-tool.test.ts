@@ -28,10 +28,10 @@ import {
 	testServer,
 } from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
-import { nameSession } from "../../plugins/sessions/first-message-name.ts";
-import { AgentStore } from "../../plugins/sessions/store.ts";
-import { ThingsStore } from "../../src/things/contract.server.ts";
-import { Place } from "../plugins/places/contract.ts";
+import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { Place } from "../../../test/plugins/places/contract.ts";
+import { nameSession } from "../../sessions/first-message-name.ts";
+import { AgentStore } from "../../sessions/store.ts";
 
 let t: TestServer;
 let h: TestHarness;

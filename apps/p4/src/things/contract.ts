@@ -85,6 +85,8 @@ export function pluginOfName(name: KindName): PluginName {
  * a plugin. Automated sources only: what a person or an agent does by hand is no source's (`manual`).
  */
 const THING_SOURCE = obj({ kind: lit("thing"), thing: ThingId });
+// A sign-in provider's arm is the sign-in plugin's word in a generic source: it becomes a plugin's named source at the
+// clean first-release reset (ERNDL-1192), when stores restart and stored `provider/<name>` keys need no migration.
 const PROVIDER_SOURCE = obj({ kind: lit("provider"), name: str() });
 const PLUGIN_SOURCE = obj({ kind: lit("plugin"), plugin: PluginName });
 export const CleanupSource = union([THING_SOURCE, PROVIDER_SOURCE, PLUGIN_SOURCE]);

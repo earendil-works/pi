@@ -1,5 +1,5 @@
 // A kind's harness part (`thing-harness.ts`, target §6, §19) on a worker host with the things plugin's worker facet: a
-// facet's several `thingHarness` calls go into one contribution to `pi.things.harness-parts`, one part
+// facet's several `thingHarness` calls go into one contribution to `pi.harness.parts`, one part
 // per kind; a second plugin's part for a taken kind is reported and the first by plugin name keeps it; a kind
 // implementing an interface takes a part as any kind, its held things typed by its merged contract; a kind registers
 // without a part too (its data and version chain); interface-wide parts of several plugins are all applied, one per
@@ -23,10 +23,10 @@ import {
 	ThingHarnessParts,
 	thingHarness,
 } from "@earendil-works/p4/v1/worker/harness";
-import harnessParts from "../../plugins/harness/thing-parts.ts";
-import { Device, Remote } from "./devices.ts";
-import { Board, Defaults } from "./kinds.ts";
-import { workerBase } from "./worker-base.ts";
+import { Device, Remote } from "../../../test/things/devices.ts";
+import { Board, Defaults } from "../../../test/things/kinds.ts";
+import { workerBase } from "../../../test/things/worker-base.ts";
+import harnessParts from "../thing-parts.ts";
 
 /** The session's objects for the parts here, which read none: the harness gives the real ones (`runtime.test.ts`). */
 const NO_OBJECTS = {} as SessionObjects;

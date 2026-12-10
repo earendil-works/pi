@@ -126,7 +126,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "activation removes unselected credentials",
 		file: `${P}/model-provider-store.ts`,
-		find: "if (binding.token !== token) await secrets.remove(binding, ctx);",
+		find: "if (held !== token) await secrets.remove({ thing: provider, token: held }, ctx);",
 		replace: "",
 		tests: [`${P}/test/model-provider-store.test.ts`],
 		fails: "activation retained an unused credential",
@@ -134,7 +134,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "activation waits for queued credential promotions",
 		file: `${P}/model-provider-store.ts`,
-		find: "await things.pending({}, ctx);",
+		find: "await things.pending({ owner: SECRETS_OWNER }, ctx);",
 		replace: "",
 		tests: [`${P}/test/model-provider-store.test.ts`],
 		fails: "activation missed a queued credential promotion",
@@ -296,13 +296,6 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "if (error instanceof PluginError && error.code === NOT_OFFERED) {",
 		replace: "if (true) {",
 		tests: [`${P}/test/models-in-use.test.ts`],
-	},
-	{
-		rule: "a model requirement refuses a model no longer offered",
-		file: "src/things/requires.ts",
-		find: "if (!(await offered(workspace, model, context))) {",
-		replace: "if (false) {",
-		tests: ["test/things/requires.test.ts"],
 	},
 	{
 		rule: "a model requirement asks for the model, not only its provider",

@@ -254,7 +254,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "useMachines answers the machines by name (in a browser)",
 		file: `${E}/contract.web.ts`,
-		find: "[...machines].sort(compareNames)",
+		find: "byName(machines)",
 		replace: "machines",
 		tests: [`${E}/test/web.test.ts`],
 	},

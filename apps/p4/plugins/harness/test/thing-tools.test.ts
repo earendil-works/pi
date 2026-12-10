@@ -1,5 +1,5 @@
 // An acting kind's tools (`thing-tools.ts`, target §6, §19) on a worker host with the things plugin's worker facet:
-// `thingTools` and `workspaceTools` both go into `pi.things.kind-tools`, keyed by the kind's name, every call of a
+// `thingTools` and `workspaceTools` both go into `pi.harness.kind-tools`, keyed by the kind's name, every call of a
 // setup in one contribution; a second declaration for one kind (another plugin's, or the same setup's) is reported and
 // the first by plugin name keeps it. Types: a `defineTool` declaration without `direct`, typed by its parameters and
 // with its output schema, is a `KindTool` with no cast; a direct one, or one without a schema, is not.
@@ -25,9 +25,9 @@ import {
 	thingTools,
 	workspaceTools,
 } from "@earendil-works/p4/v1/worker/harness";
-import harnessParts from "../../plugins/harness/thing-parts.ts";
-import { Board, TestArea } from "./kinds.ts";
-import { workerBase } from "./worker-base.ts";
+import { Board, TestArea } from "../../../test/things/kinds.ts";
+import { workerBase } from "../../../test/things/worker-base.ts";
+import harnessParts from "../thing-parts.ts";
 
 let host: Host<P4Principal> | undefined;
 let errors: HostError[] = [];
