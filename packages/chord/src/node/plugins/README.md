@@ -71,7 +71,9 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   resolves the Node way and must be in the `dependencies` of that file's nearest `package.json` inside its repository,
   its files lying, by their real paths, in a `node_modules` at or above that `package.json` up to its install top (a
   `file:` link out, a package's relative import or link leaving them, a stray copy above the install top: refused), each
-  checked against that file's own `package.json`, never another file's; a package's own imports, once the build ends,
+  checked against that file's own `package.json`, never another file's (another path of a host package's package than
+  the kind lists, `react-dom/client` beside `react-dom`, is refused wherever it is imported: bundled, it would be a
+  second copy; the error names the paths the app shares); a package's own imports, once the build ends,
   against every `package.json` that admitted it (one copy serves them all); the result's `tops` name every install top a
   package was admitted from. A relative path leaving the root and a package outside those `dependencies` are build
   errors naming the file; a facet file linked elsewhere must be its plugin's. With `api` (slice 12 §1): an API import at

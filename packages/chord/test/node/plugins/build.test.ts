@@ -546,6 +546,33 @@ describe("building a facet: the app's API (slice 12 §1)", () => {
 	});
 });
 
+describe("building a facet: paths of host packages (ERNDL-1704)", () => {
+	it("refuses a path of a host package's package the kind doesn't share, from the plugin and from its packages", async () => {
+		const root = await tempRoot();
+		const dir = await writePlugin(
+			root,
+			"second",
+			{
+				"web.tsx": [
+					'import { createPortal } from "react-dom";',
+					'import { createRoot } from "react-dom/client";',
+					'import { menu } from "lib";',
+					"export default { setup: () => [createPortal, createRoot, menu] };",
+				].join("\n"),
+			},
+			{ dependencies: { "react-dom": "1.0.0", lib: "1.0.0" } },
+		);
+		await writePackage(dir, "react-dom", { "index.js": "exports.createPortal = 1;", "client.js": "exports.createRoot = 1;" });
+		await writePackage(dir, "lib", { "index.js": 'exports.menu = require("react-dom/client");' });
+		const { plugin } = await discovered(root, "second");
+		const options: BuildOptions = { hostPackages: ["react-dom", "react/jsx-runtime"], platform: "browser" };
+		expect(errors(await buildFacet(plugin, "web", options, context))).toEqual([
+			'node_modules/lib/index.js:1:24: "react-dom/client": not a host package; the app shares react-dom (another path can be shared on request)',
+			'web.tsx:2:28: "react-dom/client": not a host package; the app shares react-dom (another path can be shared on request)',
+		]);
+	});
+});
+
 describe("building a facet: files the app's API publishes (ERNDL-1704)", () => {
 	/**
 	 * An API package `@acme/app` in a directory of its own: its modules (`v3`, `v3/worker`, `v3/web`) and, through two

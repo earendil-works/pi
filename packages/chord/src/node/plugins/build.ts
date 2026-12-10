@@ -4,7 +4,8 @@
 // from") and npm packages are inlined: a bare import from a file resolves the Node way and is checked against the
 // dependencies of that file's nearest `package.json` inside its repository, its files inside a `node_modules` at or
 // above it up to its install top. Host packages, this component, the plugin's `chord.external` packages and Node
-// builtins stay external, answered at evaluation by the `require` the script takes. The app's API is imported only at
+// builtins stay external, answered at evaluation by the `require` the script takes; another path of a host package's
+// package (`react-dom/client` beside `react-dom`) is refused, never bundled as a second copy. The app's API is imported only at
 // a listed version the kind provides, one version per facet, never Chord directly; an API subpath that is none of the
 // API's own modules (a plugin's contract the app publishes) is a file of the API package, inlined as a copy and recorded
 // as one. The result is plain data, the same value a worker or a page evaluates where it runs; a failed build is a
@@ -319,6 +320,8 @@ class ImportRules {
 	readonly #entry: string;
 	readonly #options: BuildOptions;
 	readonly #hostPackages: ReadonlySet<string>;
+	/** The packages the host packages are paths of, each with the paths the kind shares (`react-dom`: `react-dom`). */
+	readonly #hostPaths = new Map<string, string[]>();
 	readonly #inputs = new Map<string, string>();
 	readonly #copied = new Set<string>();
 	/** The scoped stylesheet of every CSS module read, by its file. */
@@ -347,6 +350,10 @@ class ImportRules {
 		this.#entry = entry;
 		this.#options = options;
 		this.#hostPackages = new Set(options.hostPackages);
+		for (const specifier of options.hostPackages) {
+			const name = packageName(specifier);
+			this.#hostPaths.set(name, [...(this.#hostPaths.get(name) ?? []), specifier]);
+		}
 		this.#linked = [
 			...new Set(
 				(options.plugins ?? [])
@@ -567,6 +574,15 @@ class ImportRules {
 		const api = this.#apiImport(specifier, importer);
 		if (api !== undefined) return api;
 		if (this.#hostPackages.has(specifier)) return { kind: "external" };
+		const shared = this.#hostPaths.get(packageName(specifier));
+		if (shared !== undefined) {
+			// Bundled, another path of a host package would be a second copy beside the host's (its own React
+			// contexts, module state): refused, whoever lists the package as a dependency.
+			return {
+				kind: "error",
+				text: `"${specifier}": not a host package; the app shares ${shared.join(", ")} (another path can be shared on request)`,
+			};
+		}
 		if (this.#own.layout === "file") {
 			const directory = `${this.#own.name}/`;
 			return {

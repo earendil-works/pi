@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Breaking Changes
+
+- A build refuses another path of a host package's package than the kind lists (`react-dom/client` where `react-dom` is a host package, `@base-ui/react/menu` beside `@base-ui/react/accordion`), from the plugin's files and from its packages alike: bundled, it was a second copy beside the host's, with its own React contexts and module state. The error names the paths the app shares; the app adds another to a kind's host packages ([ERNDL-1704 Plugins' public API: list everything p4 exports in /v1*, trim what shouldn't be public](https://linear.app/earendil/issue/ERNDL-1704)).
+
 ### Added
 
 - Files an app's API publishes (`AppApi.files`: the API package's directory, its own modules, the build's conditions): an import of a subpath of a listed API version that is none of its modules (`@acme/app/v3/notes`, `@acme/app/v3/web/notes`) resolves from the API package through its `package.json` `exports` and is inlined as a copy, recorded in `copied` and `inputs` like a file of the plugin's root, so an edit of it rebuilds every importer, a plugin of another root too. The version rules hold for it (one version per facet); a module of the API another kind hosts is still refused ([ERNDL-1704 Plugins' public API: list everything p4 exports in /v1*, trim what shouldn't be public](https://linear.app/earendil/issue/ERNDL-1704)).
