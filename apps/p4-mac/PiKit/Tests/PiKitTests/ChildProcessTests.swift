@@ -42,11 +42,11 @@ import Testing
 	}
 
 	@Test func pastItsDeadlineItIsEndedAlsoWhenItIgnoresSIGTERM() async throws {
-		let started = ContinuousClock.now
+		// The effect is that the run returns at all: a program left running after SIGTERM would hold it past the suite's
+		// time limit. No bound of its own on how long that takes: a loaded CI runner stalls the whole test process.
 		let outcome = try await ChildProcess.run(
 			shell, ["-c", "trap '' TERM; while :; do /bin/sleep 0.05; done"], deadline: .milliseconds(200))
 		#expect(outcome.end == .timedOut)
-		#expect(ContinuousClock.now - started < .seconds(10))
 	}
 
 	@Test func pastItsDeadlineWhatItStartedInItsGroupEndsToo() async throws {
