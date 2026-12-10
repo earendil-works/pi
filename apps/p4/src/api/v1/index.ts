@@ -656,6 +656,8 @@ export {
 	RunningHost,
 	ServerBase,
 } from "./plugin-state.ts";
+// What went wrong, as plugins show it to the person.
+export { Problem } from "./problem.ts";
 export { type WithTicks, withTicks } from "./with-ticks.ts";
 
 /** Defines a facet of p4: its factories get p4's principals. */

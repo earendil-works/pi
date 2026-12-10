@@ -30,6 +30,7 @@ import {
 	opt,
 	type P4Principal,
 	PersonId,
+	Problem,
 	type Reference,
 	reportError,
 	str,
@@ -48,7 +49,6 @@ import {
 import { Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
 import { Agent, agentPaths } from "./agent.ts";
 import {
-	Problem,
 	SecretHandle,
 	SignInChoice,
 	SshAddress,

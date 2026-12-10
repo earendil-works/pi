@@ -39,14 +39,7 @@ import {
 import { memo, type ReactNode, type Ref, useImperativeHandle, useMemo, useState } from "react";
 import type { ProviderRows } from "./contract.ts";
 import { ModelProviderV1 } from "./contract.ts";
-import {
-	type ModelPickerHandle,
-	type ModelPickerProps,
-	type ModelPickerVariant,
-	modelOffer,
-	type OfferedModel,
-	offeredModel,
-} from "./contract.web.ts";
+import type { ModelPickerHandle, ModelPickerProps, ModelPickerVariant } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import {
 	groupedModels,
@@ -57,6 +50,7 @@ import {
 	recentProviders,
 	usedProvider,
 } from "./model-list.ts";
+import { modelOffer, type OfferedModel, offeredModel } from "./model-offer.ts";
 import styles from "./model-picker.module.css";
 import { useReturnFocus } from "./return-focus.ts";
 import { searchWords } from "./search.ts";

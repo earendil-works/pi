@@ -22,6 +22,7 @@ import {
 	nul,
 	obj,
 	opt,
+	Problem,
 	type Static,
 	str,
 	union,
@@ -55,15 +56,6 @@ export const McpTransport = union([
 
 /** How Pi's server reaches an MCP server (see `McpTransport`). */
 export type McpTransport = Static<typeof McpTransport>;
-
-/**
- * What went wrong with a connection: in plain words (`message`), and the error's own words with what the program wrote
- * to its error output, for the person to expand or copy (`details`, `""`: none).
- */
-export const Problem = obj({ message: MessageSchema, details: str() });
-
-/** What went wrong with a connection (see `Problem`). */
-export type Problem = Static<typeof Problem>;
 
 /**
  * The connection's status: connecting (with the last problem while it tries again, `null` at first), connected, held

@@ -29,7 +29,7 @@ import {
 	WorkspaceId,
 	whileFollowed,
 } from "@earendil-works/p4/v1";
-import type { MachineId } from "@earendil-works/p4/v1/environments";
+import { MachineId } from "@earendil-works/p4/v1/environments";
 import { ConversationKey, Location } from "@earendil-works/p4/v1/harness";
 import { terminalsPlugin } from "./plugin.ts";
 
@@ -41,9 +41,6 @@ export type TerminalId = Brand<string, "pi.terminals.terminal">;
 
 /** A terminal's id, checked at the wire. */
 export const TerminalId = str<TerminalId>({ min: 1, max: 64, pattern: "^[A-Za-z0-9_-]+$" });
-
-/** A machine's id as the plugin's arguments and params take it, checked at the wire. */
-export const TerminalsMachineId = str<MachineId>({ min: 1, max: 200 });
 
 /** A terminal's size in cells: its fields, which the attach socket's `resize` checks too. */
 export const TERMINAL_SIZE = { cols: int({ min: 1, max: 1000 }), rows: int({ min: 1, max: 1000 }) };
@@ -103,7 +100,7 @@ export type TerminalScreen = Static<typeof TerminalScreen>;
  * Where a person opens a terminal elsewhere than a conversation works: a machine, and a folder on it (the machine's
  * home folder when left out).
  */
-export const TerminalPlace = obj({ machine: TerminalsMachineId, folder: opt(FolderPath) });
+export const TerminalPlace = obj({ machine: MachineId, folder: opt(FolderPath) });
 
 /** Where a person opens a terminal (see `TerminalPlace`). */
 export type TerminalPlace = Static<typeof TerminalPlace>;
@@ -302,9 +299,6 @@ export const TerminalTools = terminalsPlugin.remote("terminal-tools", {
 	},
 });
 
-/** A machine's id as `MachineTerminals`' params take it. */
-export const TerminalsMachine = TerminalsMachineId;
-
 /** A kept terminal's id on its machine (pi-env's): what `MachineTerminals.kill` names. */
 export const KeptId = str({ min: 1, max: 200 });
 
@@ -347,7 +341,7 @@ export type MachineTerminalRow = Static<typeof MachineTerminalRow>;
  */
 export const MachineTerminals = terminalsPlugin.remote("machine-terminals", {
 	version: 1,
-	params: { workspace: WorkspaceId, machine: TerminalsMachine },
+	params: { workspace: WorkspaceId, machine: MachineId },
 	hostAddress: () => Server(),
 	// An admitted person's admission carries no data.
 	admission: obj({}),

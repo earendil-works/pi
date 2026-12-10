@@ -110,6 +110,7 @@ describe("the entry points", () => {
 			"PluginName",
 			"PluginPath",
 			"PluginRow",
+			"Problem",
 			"ProblemRow",
 			"QUERY_MAX",
 			"RUNGS",

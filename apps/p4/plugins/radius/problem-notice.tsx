@@ -2,8 +2,8 @@
 // button, never the main message.
 
 import { CodeSnippet, Collapsible, CopyButton, Notice, Stack } from "@earendil-works/elanor-react";
+import type { Problem } from "@earendil-works/p4/v1";
 import { useMessages, useMessageText } from "@earendil-works/p4/v1/web";
-import type { Problem } from "./contract.ts";
 import { messages } from "./messages.ts";
 
 /** The notice for `problem`. */

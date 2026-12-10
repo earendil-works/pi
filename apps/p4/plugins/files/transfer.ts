@@ -13,10 +13,10 @@ import {
 	WorkspaceId,
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
-import type { MachineId } from "@earendil-works/p4/v1/environments";
+import { MachineId } from "@earendil-works/p4/v1/environments";
 import { abortWhenLost, type HttpResponse, type Things } from "@earendil-works/p4/v1/server";
 import type { MachineHost, MachineKeep } from "@earendil-works/p4/v1/server/environments";
-import { FilePath, Files, FilesMachine } from "./contract.ts";
+import { FilePath, Files } from "./contract.ts";
 import { reached } from "./places.ts";
 
 /** A transfer under way: the machine and its context (cut by a loss of the hold), its target, and its end. */
@@ -50,7 +50,7 @@ export async function startTransfer(
 ): Promise<Started> {
 	const { workspace: asked, machine: named, "*": names } = params;
 	const path = `/${names ?? ""}`;
-	if (!valid(WorkspaceId, asked) || !valid(FilesMachine, named) || !valid(FilePath, path)) return refused(400);
+	if (!valid(WorkspaceId, asked) || !valid(MachineId, named) || !valid(FilePath, path)) return refused(400);
 	// Each checked against its brand's schema just above.
 	const workspace = asked as WorkspaceId;
 	const machine = named as MachineId;
@@ -86,7 +86,7 @@ export async function startTransfer(
 }
 
 /** Whether `value` is there and passes `schema`. */
-function valid(schema: typeof FilePath | typeof WorkspaceId | typeof FilesMachine, value: string | undefined): boolean {
+function valid(schema: typeof FilePath | typeof WorkspaceId | typeof MachineId, value: string | undefined): boolean {
 	return value !== undefined && checkValue(schema, value) === undefined;
 }
 

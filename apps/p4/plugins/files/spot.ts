@@ -3,9 +3,8 @@
 // start (the session's location, else This device's home), never written into the address.
 
 import { checkValue } from "@earendil-works/p4/v1";
-import type { MachineId } from "@earendil-works/p4/v1/environments";
+import { MachineId } from "@earendil-works/p4/v1/environments";
 import type { RouteShape } from "@earendil-works/p4/v1/web";
-import { FilesMachine } from "./contract.ts";
 
 /** A machine and a full path on it: where the pane shows. */
 export type FilesSpot = { readonly machine: MachineId; readonly path: string };
@@ -16,7 +15,7 @@ export const filesRoute: RouteShape<FilesSpot | undefined> = {
 		const [machine, ...names] = segments;
 		if (machine === undefined) return { value: undefined, inner: [] };
 		// A segment of the address: checked against the brand's schema before it is taken as one.
-		if (checkValue(FilesMachine, machine) !== undefined) return undefined;
+		if (checkValue(MachineId, machine) !== undefined) return undefined;
 		if (names.some((name) => name === "" || name === "." || name === "..")) return undefined;
 		return { value: { machine: machine as MachineId, path: `/${names.join("/")}` }, inner: [] };
 	},

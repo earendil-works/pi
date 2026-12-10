@@ -23,7 +23,6 @@ export {
 	groupOf,
 	groupsOf,
 	keepPanes,
-	movePane,
 	openPane,
 	type PaneEdge,
 	type PaneGroup,
@@ -34,7 +33,6 @@ export {
 	panesOf,
 	paneTree,
 	parsePaneTree,
-	sameTree,
 	splitPane,
 } from "./tree.ts";
 

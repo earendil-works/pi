@@ -3,8 +3,7 @@
 // which `problemOf` reads back; any other failure says what was tried failed, with its words in the details. And what
 // the server's log gets of Radius's words about a machine: the bearer redacted.
 
-import { type MessageData, PluginError } from "@earendil-works/p4/v1";
-import type { Problem } from "./contract.ts";
+import { type MessageData, PluginError, type Problem } from "@earendil-works/p4/v1";
 import { radiusPlugin } from "./plugin.ts";
 
 /** The code of the plugin's errors. */

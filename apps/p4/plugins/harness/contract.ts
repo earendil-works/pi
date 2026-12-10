@@ -155,7 +155,7 @@ export const SentMention = obj({ ...PLACED_FIELDS, blocks: int({ min: 0 }), outc
 export type SentMention = Static<typeof SentMention>;
 
 /** An input entry's data. Later fields come beside `author`, optional, so entries written before them stay valid. */
-export type InputData = { readonly author: InputAuthor; readonly mentions?: readonly SentMention[] };
+type InputData = { readonly author: InputAuthor; readonly mentions?: readonly SentMention[] };
 
 /**
  * A mention with its expansion (what `Expansion` answers, the harness places): what the input stores of it (its block

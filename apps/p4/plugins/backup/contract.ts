@@ -244,14 +244,18 @@ export function copyName(name: string, copy: CopyId | undefined): string {
 	return copy === undefined ? name : `${name}.${copy}`;
 }
 
-/**
- * Why an upload did not begin, as a `PluginError`'s code (its details hold `{ message }`, what the owner reads): no
- * target chosen; the target not reachable now (retried by itself); the target unusable until the owner changes it.
- */
+// Why an upload did not begin, as a `PluginError`'s code (its details hold `{ message }`, what the owner reads).
+
+/** No target chosen. */
 export const NO_TARGET = backupPlugin.id("no-target");
+
 /** A deleted session's worker asked to upload (`begin`): its backup is deleted, and nothing may bring it back. */
 export const SESSION_GONE = backupPlugin.id("session-gone");
+
+/** The target is not reachable now (retried by itself). */
 export const UNREACHABLE = backupPlugin.id("unreachable");
+
+/** The target is unusable until the owner changes it. */
 export const INVALID_TARGET = backupPlugin.id("invalid-target");
 
 /**

@@ -9,7 +9,7 @@
 // A reader without Edit sees the status, the problem and the tools. One column, desktop and phone alike.
 
 import { Button, CodeSnippet, Collapsible, CopyButton, Stack, Text } from "@earendil-works/elanor-react";
-import { type Context, type WithTicks, withTicks } from "@earendil-works/p4/v1";
+import { type Context, type Problem, type WithTicks, withTicks } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	ErrorLine,
@@ -34,7 +34,6 @@ import {
 	type McpServerKind,
 	type McpTool,
 	type McpTransport,
-	type Problem,
 	sameTransport,
 	statusProblem,
 } from "./contract.ts";

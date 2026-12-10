@@ -4,8 +4,7 @@
 // message: an unknown failure says it couldn't connect, its words in the details. Used by Settings' last problem and
 // by Test connection's failed steps.
 
-import { isChordError, type MessageData } from "@earendil-works/p4/v1";
-import type { Problem } from "./contract.ts";
+import { isChordError, type MessageData, type Problem } from "@earendil-works/p4/v1";
 import { MasterBackgrounded } from "./master.ts";
 import { messages } from "./messages.ts";
 

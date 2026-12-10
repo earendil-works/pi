@@ -37,8 +37,6 @@ import { harnessPlugin } from "./plugin.ts";
 import type { HeldThing, SessionObjects } from "./things-worker.ts";
 
 export { againWhen } from "./again-when.ts";
-export { kindWord } from "./agent-make.ts";
-export { unlessNotGiven } from "./get-thing.ts";
 // The things a session's agent gets: parts, kind tools and the session's objects (`thing-harness.ts`, `thing-tools.ts`,
 // `things-worker.ts`).
 export {

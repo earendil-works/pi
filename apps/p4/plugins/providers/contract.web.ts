@@ -22,6 +22,7 @@ import {
 	SessionModels,
 } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { modelOffer } from "./model-offer.ts";
 
 /** The plugin's names on the page: its component tokens. */
 const providersWeb = plugin("pi.providers");
@@ -107,28 +108,6 @@ export type SignInForThing = {
  * again (the credential stays on the server).
  */
 export const SignInForm = providersWeb.component<SignInFormProps>("sign-in-form");
-
-/** The model a choice names among the rows, with its provider's name. */
-export type OfferedModel = { readonly providerName: string; readonly model: ModelInfo };
-
-/** The model `choice` names among `models`, with its provider's name; `undefined`: not offered there. */
-export function offeredModel(models: readonly ProviderRows[], choice: ModelChoice): OfferedModel | undefined {
-	const row = models.find(({ provider }) => provider === choice.provider);
-	const model = row?.models.find((info) => info.model === choice.model);
-	return row === undefined || model === undefined ? undefined : { providerName: row.providerName, model };
-}
-
-/**
- * Whether the choice is offered: `"offered"` (the choice is offered, or nothing is chosen and some model is there to
- * choose), `"gone"` (the choice is no longer offered), `"none"` (nothing chosen, and no model offered at all).
- */
-export type ModelOffer = "offered" | "gone" | "none";
-
-/** Whether `choice` is offered among `models` (see `ModelOffer`). */
-export function modelOffer(models: readonly ProviderRows[], choice: ModelChoice | null): ModelOffer {
-	if (choice === null) return models.some((row) => row.models.length !== 0) ? "offered" : "none";
-	return offeredModel(models, choice) === undefined ? "gone" : "offered";
-}
 
 /**
  * What a host says above its field when `choice` can't answer among `models` (Max's Composer spec: a notice about a

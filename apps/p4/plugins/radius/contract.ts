@@ -15,12 +15,12 @@ import {
 	editor,
 	type IdOf,
 	lit,
-	MessageSchema,
 	method,
 	nul,
 	obj,
 	oneOf,
 	opt,
+	Problem,
 	Server,
 	type Static,
 	str,
@@ -34,15 +34,6 @@ import { radiusPlugin } from "./plugin.ts";
 
 // The plugin's message catalog, for translations (`translations-de`).
 export { messages } from "./messages.ts";
-
-/**
- * What went wrong signing in, refreshing, or with a request to Radius or a connection through it: in plain words with
- * what to do (`message`), and what Radius or pi-env said for the person to expand or copy (`details`, `""`: none).
- */
-export const Problem = obj({ message: MessageSchema, details: str() });
-
-/** What went wrong (see `Problem`). */
-export type Problem = Static<typeof Problem>;
 
 /** The account as Radius names it: the gateway, its organization and the person signed in (names, ids without). */
 const Account = { gateway: str(), organization: str(), user: str() };

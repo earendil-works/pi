@@ -22,6 +22,7 @@ import {
 	obj,
 	oneOf,
 	opt,
+	Problem,
 	Server,
 	type Static,
 	str,
@@ -107,15 +108,6 @@ export const SignInChoice = union([
 
 /** How the host is signed in to, as chosen (see `SignInChoice`). */
 export type SignInChoice = Static<typeof SignInChoice>;
-
-/**
- * What went wrong with a connection: in plain words with what to do (`message`), and ssh's own words for the person to
- * expand or copy (`details`, `""`: none).
- */
-export const Problem = obj({ message: MessageSchema, details: str() });
-
-/** What went wrong with a connection (see `Problem`). */
-export type Problem = Static<typeof Problem>;
 
 /** A public key's type and fingerprint (`SHA256:...`). */
 export const KeyFacts = obj({ type: str(), fingerprint: str() });

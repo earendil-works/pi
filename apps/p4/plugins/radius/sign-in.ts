@@ -22,6 +22,7 @@ import {
 	obj,
 	type P4Principal,
 	PluginError,
+	type Problem,
 	type Reference,
 	reportError,
 	type Static,
@@ -34,7 +35,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { OneThing, ServerRuntime, ThingRecords } from "@earendil-works/p4/v1/server";
 import { SECRETS_OWNER, Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
-import { AccountState, type Problem, RadiusAccount } from "./contract.ts";
+import { AccountState, RadiusAccount } from "./contract.ts";
 import { messages } from "./messages.ts";
 import {
 	type Credential,

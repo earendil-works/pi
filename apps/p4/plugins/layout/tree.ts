@@ -162,27 +162,6 @@ export function keepPanes(tree: PaneNode, keep: (pane: PaneId) => boolean): Pane
 	return tidy(pruned) ?? null;
 }
 
-/** Whether `a` and `b` are the same tree, compared field by field (a view sets a new tree only when it changed). */
-export function sameTree(a: PaneNode, b: PaneNode): boolean {
-	if (a === b) return true;
-	if (a.kind === "group" || b.kind === "group") {
-		return (
-			a.kind === "group" &&
-			b.kind === "group" &&
-			a.paneGroup === b.paneGroup &&
-			a.active === b.active &&
-			a.tabs.length === b.tabs.length &&
-			a.tabs.every((tab, index) => tab === b.tabs[index])
-		);
-	}
-	return (
-		a.direction === b.direction &&
-		a.children.length === b.children.length &&
-		a.sizes.every((size, index) => size === b.sizes[index]) &&
-		a.children.every((child, index) => sameTree(child, b.children[index]!))
-	);
-}
-
 /**
  * `value` as a pane tree, or `undefined` when it is not one (a trust boundary: JSON from the browser's storage, which
  * another version of the view or a person may have written): every group with an id, tabs of strings, an active tab

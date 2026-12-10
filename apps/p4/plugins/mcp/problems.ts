@@ -3,7 +3,7 @@
 // connection, no answer in time), and the error's own words with the end of what the program wrote to its error output
 // as the details the person may expand or copy. An unknown failure says Pi couldn't connect, its words in the details.
 
-import type { MessageData } from "@earendil-works/p4/v1";
+import type { MessageData, Problem } from "@earendil-works/p4/v1";
 import {
 	McpConnectionClosedError,
 	McpError,
@@ -12,7 +12,7 @@ import {
 	McpSessionExpiredError,
 	McpTimeoutError,
 } from "@earendil-works/p4/v1/server";
-import type { McpTransport, Problem } from "./contract.ts";
+import type { McpTransport } from "./contract.ts";
 import { messages } from "./messages.ts";
 
 /**
