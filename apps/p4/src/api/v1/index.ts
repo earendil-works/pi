@@ -693,6 +693,19 @@ export {
 	type ThingRemoteContract,
 	type ThingRemoteInput,
 } from "./plugin.ts";
+// The base's plugin state as data: its apply records, failures, discovery rows and marks (target §21).
+export {
+	AppliedHost,
+	ApplyRecord,
+	BaseComparison,
+	FailedPlugin,
+	HostFailures,
+	PluginMarks,
+	PluginRow,
+	ProblemRow,
+	RunningHost,
+	ServerBase,
+} from "./plugin-state.ts";
 export { type WithTicks, withTicks } from "./with-ticks.ts";
 
 /** Defines a facet of p4: its factories get p4's principals. */
@@ -814,22 +827,7 @@ export { BackupKind } from "../../../plugins/backup/contract.ts";
 // The coding app's token (from a module of its own: the coding plugin's contract reads the built-in kinds as it loads).
 export { CodingApp, ProjectView } from "../../../plugins/coding/plugin.ts";
 // The control plugin's contract: the owner's live view of plugins and Apply (target §21).
-export {
-	AppliedHost,
-	ApplyRecord,
-	BaseComparison,
-	ControlPlugins,
-	FailedPlugin,
-	failingPlugins,
-	HostFailures,
-	PluginMarks,
-	PluginRow,
-	type PluginState,
-	ProblemRow,
-	pluginState,
-	RunningHost,
-	ServerBase,
-} from "../../../plugins/control/contract.ts";
+export { ControlPlugins, failingPlugins, type PluginState, pluginState } from "../../../plugins/control/contract.ts";
 export {
 	type MachineId,
 	MachineRow,
@@ -865,7 +863,6 @@ export {
 // The built-in providers' pi-ai ids and names, in `BUILT_IN_MODEL_PROVIDERS`' order, and the one maker of their
 // `ProviderTypeId` (the login import maps a found key's provider to its kind).
 export { BUILT_IN_PROVIDERS, providerTypeOf } from "../../../plugins/providers/kinds.ts";
-
 export { FileVaultKind, VaultV1 } from "../../../plugins/secrets/contract.ts";
 // The sessions plugin's shared names (target §9, §20): the agent thing, the session workspace kind, its summary and its
 // readers' read mark, the session defaults, a conversation's run, where a session starts, the nullable choices, who has
