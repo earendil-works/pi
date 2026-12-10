@@ -301,7 +301,7 @@ describe("spawning, cut off or refused", () => {
 });
 
 describe("a one-shot without a schema", () => {
-	it("answers once: no reply tool asked for, archived", async () => {
+	it("answers once: no reply tool asked for; spawned by the model itself, its answer reaches main as a report; archived", async () => {
 		routed([
 			[
 				/start a plain one-shot/,
@@ -318,7 +318,23 @@ describe("a one-shot without a schema", () => {
 			["Plain job"],
 			"asked nothing more",
 		);
-		assert.deepEqual(await reportsOf(plain), [], "a one-shot is never reported");
+		const reports = await eventually(
+			() => reportsOf(plain),
+			(found) => found.length > 0,
+		);
+		assert.deepEqual(
+			reports.map(({ said }) => said),
+			["Plain answer."],
+			"no script took it: reported like any subagent's",
+		);
+		const { store, row } = await agentRow();
+		await eventually(
+			async () =>
+				(await store.conversations.archivedOf.page({ agentThing: row.agentThing }, 100, context)).items.map(
+					({ conversation }) => conversation,
+				),
+			(archived) => archived.includes(plain),
+		);
 	});
 });
 
@@ -329,17 +345,32 @@ describe("a one-shot with a schema", () => {
 			`await tools.subagent({ action: "spawn", name: "counter", task: "Count the files", once: true, ` +
 			`schema: ${JSON.stringify(schema)} });\n` +
 			`return await tools.subagent({ action: "answer", name: "counter", wait: true });`;
+		const release = Promise.withResolvers<void>();
 		routed([
 			[/count once/, () => call("codemode", { code })],
-			[/Count the files/, say("About three, I think.")],
+			[
+				/Count the files/,
+				async () => {
+					await release.promise;
+					return say("About three, I think.")();
+				},
+			],
 			[/Call the reply tool/, () => call("reply", { n: 3 })],
 			[/"result"/, say("Three.")],
 		]);
-		assert.equal((await h.ask("count once", context)).status, "done");
+		const asking = h.ask("count once", context);
+		// The script waits (its reporter knows) before the subagent answers.
+		const open = await h.harness(context);
+		await eventually(
+			() => open.durable.commit((tx) => tx.scanTasks({ kind: "pi.subagents.reporter" }, 100), context),
+			(page) => page.items.some((task) => task.memos?.["pi.signal.pi.subagents.awaited/awaited"] !== undefined),
+		);
+		release.resolve();
+		assert.equal((await asking).status, "done");
 		const result = h.results().findLast(({ tool }) => tool === "codemode")!;
 		assert.match(result.text, /"result":\s*\{\s*"n":\s*3\s*\}/, "the reply's value, the script's result");
 		const counter = (await registry()).get("counter")!;
-		assert.deepEqual(await reportsOf(counter), [], "a one-shot is never reported");
+		assert.deepEqual(await reportsOf(counter), [], "the script took its answer: no report");
 		const store = await t.host.get(AgentStore, {}, context);
 		const [row] = (await store.agents.ofSession.page({ session: h.session }, 1, context)).items;
 		await eventually(

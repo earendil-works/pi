@@ -103,7 +103,7 @@ const DESCRIPTION =
 	"sending, end your turn: answers arrive as messages and start your next turn. Never poll; `answer` with `wait` is " +
 	"for scripts (a direct call with wait is refused). Actions: spawn {name, task, context: fresh|fork (fork: it starts from your context before this turn), " +
 	"model, location {folder, machine: an id or a name, left out: yours}, tools (an allowlist of direct tools and code-mode namespaces from `list`; [] " +
-	"none), once (a one-shot: archived once answered, no report; with schema, a JSON Schema of an object, it answers " +
+	"none), once (a one-shot: archived once answered; with schema, a JSON Schema of an object, it answers " +
 	"through its `reply` tool and `answer` gives `result`)}; send {to: a subagent's name or main, message, steer}; " +
 	"answer {name, wait}: its latest answer {state: working|idle|failed|stopped, text, result}; configure {name, model, " +
 	"location, tools} (null: inherit again); stop {name, archive}; list {archived}: the subagents, and for the main " +
@@ -436,7 +436,7 @@ async function answer(call: Call): Promise<Answer> {
 		const running = (await tx.doc(LiveDoc, conversation)).run?.inputs[0];
 		if (running === undefined) return undefined;
 		const reporter = (await tx.submission(running))?.notify?.taskId as TaskId<Outcome> | undefined;
-		if (reporter !== undefined && !reply) await tx.signal(reporter, Awaited, AWAITED, { waiter: api.taskId });
+		if (reporter !== undefined) await tx.signal(reporter, Awaited, AWAITED, { waiter: api.taskId });
 		return { running, reporter };
 	}, context);
 	// Ended before this call read it: its answer was reported, and this call reads it as history.
