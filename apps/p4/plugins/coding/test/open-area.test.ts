@@ -108,7 +108,11 @@ for (const { name, viewport, phone } of LOOKS) {
 				// A second script whose calls the page sees only in its result.
 				const more = await Promise.all(["Four", "Five"].map((title) => makeNotes(w, title)));
 				await shown(w, "s2", [], "start");
-				await browser.wait(`document.querySelector("[data-row-key='act:s2']") !== null`);
+				// Its run's line, as a reader finds it: the second, on the script.
+				await browser.wait(
+					`(() => { const lines = document.querySelectorAll("[data-transcript-activity]");
+						return lines.length === 2 && lines[1].querySelector("[data-current]").textContent.includes("script"); })()`,
+				);
 				await shown(w, "s2", more, "settle");
 				await browser.wait(tabsOf(phone, more));
 				assert.equal((await historyMoves(w.page)).length, moves, "no focus taken: no history call");

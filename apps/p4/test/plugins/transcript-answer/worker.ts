@@ -33,14 +33,17 @@ export default defineFacet((host) => {
 			const harness = self.registry(SessionHarness);
 			const open = async (ctx: Context) => (await until(harness, (value) => value !== undefined, ctx))!;
 			return {
-				answer: async ({ text, at }, ctx) => {
+				answer: async ({ text, thinking, at }, ctx) => {
 					await (await open(ctx)).durable.commit(
 						(tx) =>
 							tx.appendEntry(AssistantEntry, MAIN, {
 								model: [
 									{
 										role: "assistant",
-										content: [{ type: "text", text }],
+										content: [
+											...(thinking === undefined ? [] : [{ type: "thinking" as const, thinking }]),
+											...(text === "" ? [] : [{ type: "text" as const, text }]),
+										],
 										api: "faux",
 										provider: "faux",
 										model: "m1",

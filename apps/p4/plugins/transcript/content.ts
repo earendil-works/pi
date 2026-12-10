@@ -1,6 +1,7 @@
 // A message's content as rows draw it: its text (a string, or its text parts joined), its images (references), an
 // input's author, its mentions and what its sender said (without the sender block and the mentions' expansions), an
-// answer's text and thinking, and what the list's estimate reads of a row (its text's length, its images' sizes).
+// answer's text and thinking, an entry's time, and what the list's estimate reads of a row (its text's length, its
+// images' sizes).
 
 import type { ImageReference, SentMention } from "@earendil-works/p4/v1";
 import { type InputAuthor, inputAuthor, inputMentions, saidParts } from "@earendil-works/p4/v1";
@@ -52,6 +53,14 @@ const NO_IMAGES: readonly ImageReference[] = [];
 /** The content of `entry`'s first model message (a user message's, a result's). */
 export function contentOf(entry: EntryRecord): Content | undefined {
 	return (entry.model?.[0] as { content?: Content } | undefined)?.content;
+}
+
+/**
+ * An entry's model message's time (pi-ai's `timestamp`: an answer's start, a result's end); 0 without one (a stored
+ * entry may lack it: a trust boundary).
+ */
+export function entryTime(entry: EntryRecord): number {
+	return (entry.model?.[0] as { timestamp?: number } | undefined)?.timestamp ?? 0;
 }
 
 /** An answer's text and thinking (text parts and thinking parts, each joined by blank lines). */

@@ -1,7 +1,8 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the transcript's rules (ERNDL-1267): the rows' identity
 // cache, the live slices notified per key once per frame, the open block's lex, the DOM bound, anchoring by hand, the
 // kept heights' bound, a row measured as it is drawn, a row leaving the DOM unobserved, following only the reader's
-// input, the end holding only measured room, and rows memoized; who sent a message (ERNDL-1485); the session view's
+// input, the end holding only measured room, and rows memoized; a run's line per step, never per token, a compaction's
+// one marker, an answer of only thinking shown; who sent a message (ERNDL-1485); the session view's
 // composer only with Send; a side entry's route of one type from the entry to its host, parsed by its own shape.
 // `AgentConversation`'s rules (images as references, who sends) are the sessions plugin's.
 // Run by hand (through `heavy.sh test`; the page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm
@@ -594,6 +595,31 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "return <span><Known {...props} entry={entry} subject={props.subject as JsonValue} /></span>;",
 		tests: [`${T}/test/mention-chip.test.ts`],
 		fails: "shows whole in the composer",
+	},
+	{
+		rule: "a run's line renders when a step comes, never per token",
+		file: `${T}/rows/activity-row.tsx`,
+		find: "const streaming = useStreamingSteps(model.live, going, props.after, committedAt);",
+		replace:
+			'const streaming = useStreamingSteps(model.live, going, props.after, committedAt);\n\tuseLiveSlice("answer");',
+		tests: PAGE,
+		fails: "the line rendered for a token",
+	},
+	{
+		rule: "a compaction is one marker from its start to its end",
+		file: `${T}/rows.ts`,
+		find: 'const key = afterKey("cmp", rows.at(-1)!.key);',
+		replace: 'const key = "m:" + String(entry.id);',
+		tests: PAGE,
+		fails: "the same element",
+	},
+	{
+		rule: "an answer of only thinking is reported shown by its run's line",
+		file: `${T}/rows/activity-row.tsx`,
+		find: "shown.watch(root.current, answeredAt)",
+		replace: "undefined",
+		tests: [`${T}/test/session-view.test.ts`],
+		fails: "the read mark at 1000000",
 	},
 ];
 

@@ -2,8 +2,9 @@
 // (`pending`, `running`, `sleeping` and `waiting` as `parked`, `done`) with its running output and `details()`, then
 // from its result entry (its text, `details`, images, diagnostics; code mode's nested calls from its `details.calls`);
 // how it ended from the result's last diagnostic (`interrupted`: a restart cut it, counted as an error; `aborted` and
-// `abandoned`: cancelled). And the activity row's words: each tool's card's summary for its calls, in the order the
-// tools were first called, the generic words for a tool without a card.
+// `abandoned`: cancelled). And a call's words (`callLabel`: the card's `running` words while it runs, else its
+// `describe` words), which a card row and a run's line show alike; and a run's summary: each tool's card's summary for
+// its calls, in the order the tools were first called, the generic words for a tool without a card.
 
 import type { ImageReference, JsonObject, JsonValue, MessageData, SessionId, TableItem } from "@earendil-works/p4/v1";
 import type { EntryRecord } from "@earendil-works/p4/v1/web";
@@ -13,6 +14,7 @@ import type {
 	Label,
 	NestedCall,
 	ToolCall,
+	ToolCard,
 	ToolCardEntry,
 	ToolDiagnostic,
 } from "./contract.web.ts";
@@ -42,6 +44,15 @@ export const CODEMODE_TOOL = "codemode";
 /** A card's line for `call`: its label's verb and object (`text` writes the verb), else the generic words. */
 export function cardWords(label: Label | undefined, call: CardCall, text: (message: MessageData) => string): string {
 	return label === undefined ? genericWords(call) : [text(label.verb), label.object].filter(Boolean).join(" ");
+}
+
+/**
+ * A call's label (its card's): the `running` words while it runs or waits to (else the `describe` words), the
+ * `describe` words after; none without a card, or a card without words (the generic words then).
+ */
+export function callLabel(card: ToolCard | undefined, call: CardCall): Label | undefined {
+	const running = call.status === "running" || call.status === "pending";
+	return (running ? card?.running?.(call) : undefined) ?? card?.describe?.(call).label;
 }
 
 /** A short string argument the generic card names a call by: at most this long. */
@@ -126,7 +137,7 @@ export function toolCallOf(
 	};
 }
 
-/** The activity row's words for `calls`: each tool's summary (`cards`', else the generic words), joined. */
+/** A run's summary of `calls`: each tool's summary (`cards`', else the generic words), joined. */
 export function activityWords(
 	calls: readonly CallRef[],
 	cards: ReadonlyMap<string, TableItem<ToolCardEntry>> | undefined,

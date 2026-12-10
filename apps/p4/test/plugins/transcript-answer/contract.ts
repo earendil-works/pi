@@ -27,8 +27,11 @@ export const TranscriptAnswer = transcriptAnswerPlugin.remote("writer", {
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
 	methods: {
-		/** Appends a finished answer of `text` to the main conversation, written at `at` (now without). */
-		answer: method(obj({ text: str(), at: opt(int({ min: 0 })) })),
+		/**
+		 * Appends a finished answer of `text` (none when empty) to the main conversation, its `thinking` before it,
+		 * written at `at` (now without).
+		 */
+		answer: method(obj({ text: str(), thinking: opt(str()), at: opt(int({ min: 0 })) })),
 		/**
 		 * Appends a run's step to the main conversation: a message saying `text` with a call of tool `tool`, in a commit
 		 * of its own, as a run commits it before the tool runs (no result follows).

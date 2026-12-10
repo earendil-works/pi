@@ -1,6 +1,6 @@
 // The live tail's rows besides the streaming answer: a queued input (a pending message, its note below) and a run that
-// ended without an answer (a notice with its reason, and Pick a model where it ended for want of one), the thinking of a step in an opened activity, and an answer that
-// failed.
+// ended without an answer (a notice with its reason, and Pick a model where it ended for want of one), an answer's
+// thinking in an opened run, and an answer that failed.
 
 import { Notice, Text } from "@earendil-works/elanor-react";
 import { inputAuthor } from "@earendil-works/p4/v1";
@@ -99,7 +99,7 @@ function FailureNotice({
 	);
 }
 
-/** The thinking of a step that wrote no text. */
+/** An answer's thinking, as a step of an opened run. */
 export function ThoughtRow({ entry }: { readonly entry: EntryRecord }) {
 	const { thinking } = answerOf(entry.model![0] as AssistantMessage);
 	return <Text className={styles.thinking}>{thinking}</Text>;

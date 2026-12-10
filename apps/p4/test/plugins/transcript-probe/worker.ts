@@ -80,14 +80,19 @@ export default defineFacet((host, self) => {
 			return provider;
 		}),
 	}));
+	// One clock for every probe object of the worker (each test's writer call holds one anew): two messages never share
+	// a time, as two responses never do (the transcript tells a streaming answer from its committed entry by its time).
+	let clock = Date.now();
+	const now = () => {
+		clock = Math.max(clock + 1, Date.now());
+		return clock;
+	};
 	host.serve(
 		TranscriptProbe,
 		(_params, _principal, _admitted, self) => {
 			const harness = self.registry(SessionHarness);
 			const open = async (ctx: Parameters<typeof until>[2]): Promise<OpenHarness> =>
 				(await until(harness, (value) => value !== undefined, ctx))!;
-			let clock = Date.now();
-			const now = () => ++clock;
 			return {
 				seed: async ({ count, images = 0, callsPerTurn = 2, from }, ctx) => {
 					const durable = (await open(ctx)).durable;
@@ -216,6 +221,32 @@ export default defineFacet((host, self) => {
 				queue: async ({ text, from }, ctx) => {
 					const root = await (await open(ctx)).durable.root(ctx);
 					await root.submit({ ...inputDraft(from, text, []), whenBusy: "followUp" }, ctx);
+					return null;
+				},
+				compaction: async ({ step }, ctx) => {
+					await (await open(ctx)).durable.commit(async (tx) => {
+						const live = await tx.doc(LiveDoc, MAIN);
+						if (step === "start") {
+							live.compactions = [{ taskId: 7 as never, trigger: "threshold", blocking: true, attempt: 1 }];
+							return;
+						}
+						delete live.compactions;
+						await tx.appendEntry(MAIN, {
+							kind: "pi.compaction",
+							data: { reason: "threshold" },
+							model: [{ role: "user", content: [{ type: "text", text: "The summary." }], timestamp: now() }],
+						});
+					}, ctx);
+					return null;
+				},
+				stopped: async ({ text }, ctx) => {
+					await (await open(ctx)).durable.commit(
+						(tx) =>
+							tx.appendEntry(AssistantEntry, MAIN, {
+								model: [{ ...answer(text, now()), stopReason: "aborted" as const }],
+							}),
+						ctx,
+					);
 					return null;
 				},
 				failed: async ({ error }, ctx) => {

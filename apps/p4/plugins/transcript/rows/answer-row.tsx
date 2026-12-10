@@ -1,12 +1,12 @@
 // The agent's answer (Max's Answer spec; Ramiz's 4d05188c9 in p3): Markdown (the stand-in, by block, in `Prose`) in an
-// article of its own, never a `Message` (Max's Message spec: "For the agent's answer: use Markdown instead"; a
-// Message is what was said to the model), its thinking folded under "Thought", and below a finished answer the
-// answer's own foot: Copy answer, Quote (when the host quotes into its composer: `onQuote`) at the start, its time at
-// the end; a press on them leaves the focus where it is. A note between steps has no footer. The streaming answer is
-// the same row, keyed as its committed entry will be, its text from the live slice: only it re-renders per frame, and
-// its Markdown lexes only its open block.
+// article of its own, never a `Message` (Max's Message spec: "For the agent's answer: use Markdown instead"; a Message
+// is what was said to the model), its text only (its thinking is its run's line, `activity-row.tsx`), and below a
+// finished answer the answer's own foot: Copy answer, Quote (when the host quotes into its composer: `onQuote`) at the
+// start, its time at the end; a press on them leaves the focus where it is. A note between steps has no footer. The
+// streaming answer is the same row, keyed as its committed entry will be, its text from the live slice (nothing before
+// its first words): only it re-renders per frame, and its Markdown lexes only its open block.
 
-import { Collapsible, CopyButton, IconButton } from "@earendil-works/elanor-react";
+import { CopyButton, IconButton } from "@earendil-works/elanor-react";
 import { type EpochMs, epochOf } from "@earendil-works/p4/v1";
 import { type AssistantMessage, type EntryRecord, ReplyIcon, useMessages } from "@earendil-works/p4/v1/web";
 import { useEffect, useMemo, useRef } from "react";
@@ -23,7 +23,7 @@ import styles from "./rows.module.css";
 /** A committed answer: `final` when its turn is over (its footer). */
 export function AnswerRow({ entry, final }: { readonly entry: EntryRecord; readonly final: boolean }) {
 	const message = entry.model![0] as AssistantMessage;
-	const { text, thinking } = useMemo(() => answerOf(message), [message]);
+	const { text } = useMemo(() => answerOf(message), [message]);
 	const blocks = useMemo(() => blocksOf(text), [text]);
 	// Only a committed answer reports itself shown: a partial one shares its time, and would mark it read unwritten.
 	const { shown, quote } = useTranscript();
@@ -33,7 +33,6 @@ export function AnswerRow({ entry, final }: { readonly entry: EntryRecord; reado
 			tracker={shown}
 			blocks={blocks}
 			text={text}
-			thinking={thinking}
 			answeredAt={answerTime(message.timestamp)}
 			final={final}
 			onQuote={quote === undefined ? undefined : () => quote({ kind: "answer", key, markdown: text })}
@@ -47,12 +46,12 @@ export function StreamingRow() {
 	const blocks = useRef<StreamingBlocks | undefined>(undefined);
 	blocks.current ??= new StreamingBlocks();
 	if (partial === undefined) return null;
-	const { text, thinking } = answerOf(partial as unknown as AssistantMessage);
+	const { text } = answerOf(partial as unknown as AssistantMessage);
+	if (text === "") return null;
 	return (
 		<Answer
 			blocks={blocks.current.update(text)}
 			text={text}
-			thinking={thinking}
 			answeredAt={answerTime(partial.timestamp)}
 			final={false}
 		/>
@@ -80,7 +79,6 @@ function Answer(props: {
 	readonly tracker?: ShownTracker;
 	readonly blocks: readonly Block[];
 	readonly text: string;
-	readonly thinking: string;
 	readonly answeredAt: EpochMs;
 	readonly final: boolean;
 	/** Quotes the answer into the host's composer (a finished answer's footer action). */
@@ -99,15 +97,7 @@ function Answer(props: {
 	const time = props.final && Number.isFinite(answeredAt) ? format(answeredAt) : undefined;
 	return (
 		<article ref={root} className={styles.answer} data-transcript-answer={props.final ? "final" : "note"}>
-			{props.thinking === "" ? null : (
-				<Collapsible.Root>
-					<Collapsible.Trigger className={styles.thinkingTrigger}>{t("thought")}</Collapsible.Trigger>
-					<Collapsible.Panel>
-						<p className={styles.thinking}>{props.thinking}</p>
-					</Collapsible.Panel>
-				</Collapsible.Root>
-			)}
-			{props.text === "" ? null : <Markdown blocks={props.blocks} />}
+			<Markdown blocks={props.blocks} />
 			{props.final ? (
 				<div className={styles.answerFoot}>
 					<div className={styles.answerActions}>

@@ -40,6 +40,12 @@ export const messages = transcriptPlugin.messages({
 		pickModel: "Pick a model",
 		used: (count: number) => (count === 1 ? "Used a tool" : `Used ${count} tools`),
 		failures: (count: number) => (count === 1 ? "1 failed" : `${count} failed`),
+		/** A run's line: before its first step, a thought being written, the count of its steps, its time. */
+		working: "Working…",
+		thinking: "Thinking…",
+		steps: (count: number) => (count === 1 ? "1 step" : `${count} steps`),
+		elapsed: (seconds: number) =>
+			seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, "0")}s`,
 		/** A summary's parts joined: "Ran 4 commands, edited 2 files". */
 		joined: (parts: readonly string[]) => parts.join(", "),
 		running: (tool: string) => `Running ${tool}`,

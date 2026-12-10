@@ -222,13 +222,14 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				const id = await w.writer(deploy, (probe) =>
 					probe.slot({ tool: "bash", what: "sleep 1", status: "running", output: "x" }, context),
 				);
+				// The run's line goes on while the call runs (its newest item the call's), quiet once it settled.
+				const line = `[...document.querySelectorAll("[data-transcript-activity]")].at(-1)`;
 				await w.page.browser.wait(
-					`document.querySelector('[data-row-key="act:${id}"] [data-transcript-activity][data-running]') !== null`,
+					`${line}?.dataset.active !== undefined && ${line}.querySelector("[data-current]").textContent.includes("sleep 1")`,
 				);
+				assert.ok(id.startsWith("call-"));
 				await w.writer(deploy, (probe) => probe.settle({ toolCall: id, result: "done" }, context));
-				await w.page.browser.wait(
-					`document.querySelector('[data-row-key="act:${id}"] [data-transcript-activity][data-running]') === null`,
-				);
+				await w.page.browser.wait(`${line}.dataset.active === undefined`);
 			});
 
 			// Opus, round 1 (should 3): "Start of conversation" showed before the view arrived, and for good for a key of
@@ -762,6 +763,141 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				assert.ok(renders[streamed]! <= drawn + 2, `${renders[streamed]} renders in ${drawn} frames`);
 			});
 
+			// The rows' cost rule for a run's line (sessions.md "Latency and cost"): it renders when a step comes, never
+			// for a token; a streamed thought renders only its Detail below the line.
+			it("a run's line: a new step renders only the line, a streamed thought only its Detail", async () => {
+				const run = await w.session("Run");
+				await w.show(run);
+				await w.writer(run, async (probe) => {
+					await probe.say({ from: w.reader, text: "look around" }, context);
+					await probe.call({ tool: "bash", what: "pwd", result: "/home" }, context);
+					await probe.busy({ on: true }, context);
+				});
+				const line = `document.querySelector("[data-transcript-activity]")`;
+				await w.page.browser.wait(`${line}?.dataset.active !== undefined`);
+				await frames(w.page.browser, 4);
+				const key = await read<string>(w, `${line}.closest("[data-row-key]").dataset.rowKey`);
+				const before = new Set((await scrolled(w.page.browser)).rows.map((row) => row.key));
+				await read(w, "(window.rowUpdates = {}, window.lineUpdates = {}, window.thoughtUpdates = {})");
+				await w.writer(run, (probe) => probe.call({ tool: "bash", what: "ls", result: "a" }, context));
+				await w.page.browser.wait(`${line}.querySelector("[data-current]").textContent.includes("bash ls")`);
+				await frames(w.page.browser, 4);
+				const stepped = Object.keys(await read<Record<string, number>>(w, "window.rowUpdates"));
+				assert.deepEqual(
+					stepped.filter((each) => before.has(each)),
+					[key],
+					`a new step: rows drawn before rendered again: ${JSON.stringify(stepped)}`,
+				);
+				// A thought begins (a step: the line renders), then streams on.
+				const at = ids.epochMs(Date.now() + 1_000_000);
+				const words = `Where am I? ${"The folder, then its files. ".repeat(30)}Enough thinking.`;
+				await w.writer(run, (probe) =>
+					probe.stream({ text: "", thinking: "Where am I? ", deltas: 1, commit: false, startedAt: at }, context),
+				);
+				await w.page.browser.wait(
+					`document.querySelector("[data-transcript-thought]")?.textContent.includes("Where am I?") === true`,
+				);
+				await frames(w.page.browser, 4);
+				await read(w, "(window.rowUpdates = {}, window.lineUpdates = {}, window.thoughtUpdates = {})");
+				await w.writer(run, (probe) =>
+					probe.stream({ text: "", thinking: words, deltas: 40, commit: false, startedAt: at }, context),
+				);
+				await w.page.browser.wait(
+					`document.querySelector("[data-transcript-thought]").textContent.includes("Enough thinking.")`,
+				);
+				await frames(w.page.browser, 4);
+				await w.page.browser.screenshot(`${SHOTS}/transcript-thinking-${look.name}-${look.scheme}.png`);
+				const { thought, lines, renders, updates } = await read<{
+					thought: Record<string, number>;
+					lines: Record<string, number>;
+					renders: Record<string, number>;
+					updates: Record<string, number>;
+				}>(
+					w,
+					"({ thought: window.thoughtUpdates, lines: window.lineUpdates, renders: window.rowRenders, updates: window.rowUpdates })",
+				);
+				assert.ok((thought[key] ?? 0) > 1, `the Detail rendered per token: ${JSON.stringify(thought)}`);
+				assert.equal(lines[key], undefined, `the line rendered for a token: ${JSON.stringify(lines)}`);
+				// No row drawn before rendered again, and no new row mounted (an answer's before its first words).
+				const others = [
+					...Object.keys(updates).filter((each) => each !== key && before.has(each)),
+					...Object.keys(renders).filter((each) => !before.has(each)),
+				];
+				assert.deepEqual(others, [], `other rows rendered or mounted: ${JSON.stringify(renders)}`);
+				// The answer's words end the run before they are committed: the line turns quiet, to its summary.
+				await w.writer(run, (probe) =>
+					probe.stream({ text: "Done.", thinking: words, deltas: 2, commit: false, startedAt: at }, context),
+				);
+				await w.page.browser.wait(
+					`${line}.dataset.active === undefined && document.querySelector("[data-transcript-thought]") === null`,
+				);
+				// Its two calls and the thought, streaming still.
+				assert.equal(
+					await w.page.browser.text("[data-transcript-activity] [data-current]"),
+					"Used 2 tools, 3 steps",
+				);
+				await w.writer(run, (probe) => probe.busy({ on: false }, context));
+			});
+
+			// An open run's step rows follow its line: the line is still the run's while the agent works, and nothing is
+			// keyed after its steps.
+			it("an open run's line goes on while the agent works: one element, its steps streaming into it", async () => {
+				const opened = await w.session("Opened");
+				await w.show(opened);
+				await w.writer(opened, async (probe) => {
+					await probe.say({ from: w.reader, text: "look around" }, context);
+					await probe.call({ tool: "bash", what: "pwd", result: "/home" }, context);
+				});
+				await w.page.browser.click(`[data-transcript-activity][aria-expanded="false"]`);
+				await w.shows(`[data-transcript-call="bash"]`);
+				const line = `document.querySelector("[data-transcript-activity]")`;
+				await read(w, `(window.openLine = ${line}, true)`);
+				await w.writer(opened, (probe) => probe.busy({ on: true }, context));
+				await w.page.browser.wait(`${line}.dataset.active !== undefined`);
+				await w.writer(opened, (probe) => probe.call({ tool: "bash", what: "ls", result: "a" }, context));
+				await w.page.browser.wait(`${line}.querySelector("[data-current]").textContent.includes("bash ls")`);
+				await w.writer(opened, (probe) =>
+					probe.stream({ text: "", thinking: "Where now?", deltas: 1, commit: false }, context),
+				);
+				await w.page.browser.wait(
+					`document.querySelector("[data-transcript-thought]")?.textContent.includes("Where now?") === true`,
+				);
+				assert.equal(await read(w, `window.openLine === ${line}`), true, "the same element");
+				assert.equal(await read(w, `document.querySelectorAll("[data-transcript-activity]").length`), 1);
+				assert.equal(await read(w, `${line}.getAttribute("aria-expanded")`), "true");
+				assert.equal(
+					await read(w, `document.body.textContent.includes("Working")`),
+					false,
+					"no second line for the run",
+				);
+				await w.writer(opened, (probe) => probe.busy({ on: false }, context));
+			});
+
+			// Elanor's Marker: one element from "Compacting context…" to "Context compacted" (or its end isn't announced).
+			it("a compaction is one marker, breathing while it runs; a stop is a marker at the start", async () => {
+				const marked = await w.session("Marked");
+				await w.show(marked);
+				await w.writer(marked, async (probe) => {
+					await probe.say({ from: w.reader, text: "tidy up" }, context);
+					await probe.compaction({ step: "start" }, context);
+				});
+				const marker = `document.querySelector("[data-transcript-marker=compacted]")`;
+				await w.page.browser.wait(
+					`${marker}?.dataset.active !== undefined && ${marker}.textContent.includes("Compacting context")`,
+				);
+				assert.equal(await read(w, `${marker}.dataset.placement`), "center");
+				await read(w, `(window.compacting = ${marker}, true)`);
+				await w.writer(marked, (probe) => probe.compaction({ step: "end" }, context));
+				await w.page.browser.wait(`${marker}.textContent.includes("Context compacted")`);
+				await w.page.browser.wait(`${marker}.dataset.active === undefined`);
+				assert.equal(await read(w, `window.compacting === ${marker}`), true, "the same element");
+				await w.writer(marked, (probe) => probe.stopped({ text: "Half an answer" }, context));
+				const stopped = `document.querySelector("[data-transcript-marker=stopped]")`;
+				await w.page.browser.wait(`${stopped}?.textContent.includes("Stopped") === true`);
+				assert.equal(await read(w, `${stopped}.dataset.placement`), "start");
+				await w.page.browser.screenshot(`${SHOTS}/transcript-markers-${look.name}-${look.scheme}.png`);
+			});
+
 			it("follows the end; scrolled away it stays; Jump to latest brings it back; the end holds its room", async () => {
 				await w.show(deploy);
 				await w.writer(deploy, (probe) => probe.stream({ text: LONG, deltas: 20 }, context));
@@ -809,7 +945,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await w.page.browser.wait(`document.body.textContent.includes("Paragraph 23")`);
 				for (const what of ["pwd", "ls"])
 					await w.writer(steps, (probe) => probe.call({ tool: "bash", what, result: "/home" }, context));
-				// The next step thinks (folded under "Thought") before it writes anything.
+				// The next step thinks (below the run's line) before it writes anything.
 				await w.writer(steps, (probe) =>
 					probe.stream(
 						{
@@ -822,7 +958,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					),
 				);
 				await w.page.browser.wait(
-					`[...document.querySelectorAll("[data-transcript-answer=note]")].some((e) => e.textContent.includes("Thought"))`,
+					`document.querySelector("[data-transcript-thought]")?.textContent.includes("Where am I?") === true`,
 				);
 				await frames(w.page.browser, 3);
 				const state = await scrolled(w.page.browser);
@@ -1141,7 +1277,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				const orphan = await w.session("Orphan");
 				await w.writer(orphan, (probe) => probe.orphan({ tool: "probe_tool", result: "lone" }, context));
 				await w.show(orphan);
-				assert.equal(await w.page.browser.text("[data-transcript-activity]"), "Used a tool");
+				assert.match(await w.page.browser.text("[data-transcript-activity] [data-current]"), /^Used a tool/);
 				await w.page.browser.click("[data-transcript-activity]");
 				await w.shows('[data-transcript-call="probe_tool"]');
 				assert.match(await w.page.browser.text('[data-transcript-call="probe_tool"]'), /lone/);

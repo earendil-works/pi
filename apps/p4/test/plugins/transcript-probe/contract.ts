@@ -1,6 +1,7 @@
 // The transcript's page tests' probe: a session worker's object that writes a conversation as Durable would (a fixture
-// of entries, a streaming answer through `pi.live`, a run going on, a queued input, inputs by their senders), so a page
-// test drives the real feed, rows and list without a model; and an entry kind of its own, drawn by its renderer.
+// of entries, a streaming answer through `pi.live`, a run going on, a queued input, inputs by their senders, a
+// compaction, a stop), so a page test drives the real feed, rows and list without a model; and an entry kind of its
+// own, drawn by its renderer.
 
 import {
 	arr,
@@ -82,6 +83,13 @@ export const TranscriptProbe = transcriptProbePlugin.remote("writer", {
 		 * message, or `queued` as a follow-up input placed as that kind.
 		 */
 		foreign: method(obj({ text: str(), queued: bool() })),
+		/**
+		 * Starts a compaction (its status in `pi.live.compactions`), or ends it: its entry appended and its status gone
+		 * in one commit, as a compaction its generation owns ends.
+		 */
+		compaction: method(obj({ step: oneOf("start", "end") })),
+		/** Appends an answer stopped while it was written: `text` so far, its stop reason `aborted`. */
+		stopped: method(obj({ text: str() })),
 		/** Appends an answer that failed (its stop reason `error`) with `error` as its message. */
 		failed: method(obj({ error: str() })),
 		/** Appends a probe note (the probe's own entry kind) and an entry of a kind nothing draws. */

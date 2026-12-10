@@ -2415,7 +2415,8 @@ See: target [§2, §5](target-api.md#5-a-things-page-side-thingpage); [`plugins.
 
 A tool call shows in the transcript as a card; without one of its own it gets the generic card (the tool's name and its
 first short string argument; its arguments and output when opened). A plugin gives its tools cards from its page facet
-with `toolCard`, one per tool name; the card's words come from `describe`, the activity row's from `summary`.
+with `toolCard`, one per tool name; the card's words come from `describe` (and `running` while the call runs), the
+run's line takes the same words for the call's step (its `kind` picks the icon) and `summary` for the run's summary.
 
 ```tsx
 // rc-tally/web.tsx

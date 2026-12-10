@@ -179,7 +179,8 @@ describe("the session's own view", { skip: BROWSER_SKIP }, () => {
 // another device read, and the mark stays (`mark-read.test.ts` pins the refusal taken as done). Returning to a session
 // the page still holds, the view starts over for it: its newest answer shown is written (the transcript's reports are
 // that session's), and a refusal answering the session left is not shown on the one returned to (Astra, recheck of
-// dd8ebf53b). Each case has a timeout: a case that times out prints the waits it began.
+// dd8ebf53b); an answer of only thinking (a run's line, no answer row) marks it read too. Each case has a timeout: a
+// case that times out prints the waits it began.
 
 /** The page as Anna, a member of Pi, with sessions of `names` in Pi (in order), and her read marks. */
 async function annaWithSessions(...names: readonly string[]) {
@@ -222,10 +223,14 @@ async function annaWithSessions(...names: readonly string[]) {
 		asAnna,
 		/** The view of `session`, by its full path. */
 		view: (session: SessionId) => pathTo([pi, session], "?view=pi.transcript.session"),
-		/** Appends a finished answer of `text` at `at` to `session`'s main conversation. */
-		answer: (session: SessionId, text: string, at: number) =>
+		/** Appends a finished answer of `text` (its `thinking` before it) at `at` to `session`'s main conversation. */
+		answer: (session: SessionId, text: string, at: number, thinking?: string) =>
 			page.server.host.root(
-				async (ctx) => (await ctx.get(TranscriptAnswer, { session })).answer({ text, at }, ctx),
+				async (ctx) =>
+					(await ctx.get(TranscriptAnswer, { session })).answer(
+						{ text, at, ...(thinking === undefined ? {} : { thinking }) },
+						ctx,
+					),
 				context,
 			),
 		/** Waits until Anna's read mark on `session`, as her row in Pi's children carries it, is `value`. */
@@ -310,6 +315,27 @@ describe("the session's own view marks it read", { skip: BROWSER_SKIP }, () => {
 			}
 		},
 	);
+
+	// An answer of only thinking is its run's line, no answer row: the line reports it shown, as the read mark counts it
+	// an answer (the summary's `answeredAt`), or the session would stay unread.
+	it("an answer of only thinking marks the session read", { timeout: 60_000 }, async () => {
+		const w = await annaWithSessions("Thinker");
+		const [session] = w.sessions as [SessionId];
+		try {
+			await w.page.open(w.view(session));
+			await w.page.browser.wait(`document.querySelector("[data-transcript-session] [data-composer]") !== null`);
+			await w.answer(session, "", 1_000_000, "Nothing to add.");
+			await w.page.browser.wait(`document.querySelector("[data-transcript-activity]") !== null`);
+			assert.equal(
+				await w.page.browser.evaluate(`document.querySelector("[data-transcript-answer]") === null`),
+				true,
+				"no answer row",
+			);
+			await w.markBecomes(session, 1_000_000);
+		} finally {
+			await w.page.close(context);
+		}
+	});
 
 	// Astra, recheck of dd8ebf53b: B's newer answer, reported while away, kept A's newer answer from being reported.
 	it("returning to a session the page holds marks its newest answer shown read", { timeout: 60_000 }, async () => {
