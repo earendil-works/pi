@@ -101,7 +101,7 @@ const DESCRIPTION =
 	"Subagents: other agents of this session working beside you, each in a conversation of its own. Don't spawn " +
 	"subagents unless the person asks or the work clearly splits; give parallel ones disjoint files. After spawning or " +
 	"sending, end your turn: answers arrive as messages and start your next turn. Never poll; `answer` with `wait` is " +
-	"for scripts. Actions: spawn {name, task, context: fresh|fork (fork: it starts from your context before this turn), " +
+	"for scripts (a direct call with wait is refused). Actions: spawn {name, task, context: fresh|fork (fork: it starts from your context before this turn), " +
 	"model, location {folder, machine: an id or a name, left out: yours}, tools (an allowlist of direct tools and code-mode namespaces from `list`; [] " +
 	"none), once (a one-shot: archived once answered, no report; with schema, a JSON Schema of an object, it answers " +
 	"through its `reply` tool and `answer` gives `result`)}; send {to: a subagent's name or main, message, steer}; " +
@@ -417,6 +417,13 @@ async function answer(call: Call): Promise<Answer> {
 	const settings = await settingsOf(call, context);
 	const key = agentNamed(settings, args.name);
 	const conversation = conversationId(key);
+	// A model waits by ending its turn (the answer comes to it as a message); a script's nested call waits here. A nested
+	// call's id is `<callId>/<key>` (Durable spec §7.3, nested calls), a model's has no `/`.
+	if (args.wait === true && !api.callId.includes("/"))
+		throw invalid(
+			"args",
+			"subagents: answer with wait is for scripts; end your turn: the answer comes to you as a message",
+		);
 	if (args.wait !== true) {
 		const running = (await api.snapshot(LiveDoc, conversation, context))?.run?.inputs[0];
 		return running === undefined ? api.commit((tx) => lastAnswer(tx, conversation), context) : { state: "working" };

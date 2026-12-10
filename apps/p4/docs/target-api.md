@@ -2467,7 +2467,7 @@ tool), each action checking who calls it:
 ```ts
 subagent({ action: "spawn", name, task, context: "fresh" | "fork", model, location: { machine, folder }, tools, once, schema })
 subagent({ action: "send", to: "reviewer" | "main", message, steer })   // main → subagent (restores an archived one)
-subagent({ action: "answer", name, wait })   // { state: working | idle | failed | stopped, text?, result? }
+subagent({ action: "answer", name, wait })   // { state: working | idle | failed | stopped, text?, result? }; wait: a script's only
 subagent({ action: "configure", name, model, location, tools })          // main only; null: inherited again
 subagent({ action: "stop", name, archive })                               // main only; no report of its own stop
 subagent({ action: "list", archived })       // { agents, tools }: tools the main agent may give, one line each
@@ -2497,6 +2497,9 @@ subagent({ action: "list", archived })       // { agents, tools }: tools the mai
   completing (the reporter waits on that call's task), and a run that had ended before the call read it was reported
   already (the call reads it as history); a spawn's task not sent (its model not on this worker after a restart)
   says so instead.
+- **Waiting and answering:** `answer({ wait })` is a code-mode script's (a nested call); the model's own call with
+  `wait` is refused ("end your turn: the answer comes to you as a message"). A subagent's final answer is its report:
+  the fixed `senders` section tells it so, and that `send` is for questions and notes while it works, never the result.
 - **Messages between agents** are inputs with the author `{ kind: "conversation", conversation, name, main? }`
   (`main: true` when the sender was the main conversation as it wrote: what the page folds by, whatever is main later):
   a message is a message (its text says whether it asks). A subagent's message to an archived sibling is refused; only the main

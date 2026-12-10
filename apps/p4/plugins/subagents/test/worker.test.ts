@@ -928,6 +928,21 @@ describe("orphans", () => {
 	});
 });
 
+describe("waiting for an answer", () => {
+	it("is a script's: a model's direct answer with wait is refused, told to end its turn", async () => {
+		routed([
+			[/spawn a quick one/, () => call("subagent", { action: "spawn", name: "quick", task: "Quick task" })],
+			[/Quick task/, say("Quick answer.")],
+			[/wait directly/, () => call("subagent", { action: "answer", name: "quick", wait: true })],
+		]);
+		await h.ask("spawn a quick one", context);
+		await h.ask("wait directly", context);
+		const result = h.results().findLast(({ tool }) => tool === "subagent")!;
+		assert.ok(result.isError, "refused");
+		assert.match(result.text, /end your turn: the answer comes to you as a message/);
+	});
+});
+
 describe("review round 1 recheck", () => {
 	it("answer({ wait }) waits for the run it read and tells only that run's reporter", async () => {
 		const open = await h.harness(context);
@@ -991,6 +1006,8 @@ describe("review round 1 recheck", () => {
 		};
 		const api = {
 			conversationId: root.id,
+			// A script's nested call.
+			callId: "call/1",
 			taskId: waiter,
 			commit,
 			snapshot: open.durable.snapshot.bind(open.durable),
@@ -1321,7 +1338,13 @@ describe("review round 1 recheck", () => {
 					return call("reply", { n: 3 });
 				},
 			],
-			[/take the latest/, () => call("subagent", { action: "answer", name: "restored", wait: true })],
+			[
+				/take the latest/,
+				() =>
+					call("codemode", {
+						code: "return await tools.subagent({ action: 'answer', name: 'restored', wait: true })",
+					}),
+			],
 		]);
 		await h.ask("start a oncer", context);
 		await reportersDone();
@@ -1346,12 +1369,12 @@ describe("review round 1 recheck", () => {
 			read,
 			eventually(
 				() => open.durable.snapshot(LiveDoc, ROOT_CONVERSATION_ID, context),
-				(live) => (live?.tools ?? []).some((slot) => slot.name === "subagent" && slot.status === "running"),
+				(live) => (live?.tools ?? []).some((slot) => slot.name === "codemode" && slot.status === "running"),
 			),
 		]);
 		release.resolve();
 		await read;
-		const result = h.results().findLast(({ tool }) => tool === "subagent")!;
+		const result = h.results().findLast(({ tool }) => tool === "codemode")!;
 		assert.equal(result.isError, false, "answered, no error");
 		assert.match(result.text, /"n":\s*3/, "the person's run's reply");
 	});
