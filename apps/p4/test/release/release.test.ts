@@ -24,7 +24,6 @@ import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import type { ApplyAnswer } from "@earendil-works/p4/v1/server";
-import { piDirsOn } from "../../src/files.ts";
 import { askServer } from "../../src/local-socket.ts";
 import { ASKED, PAYLOAD_MADE } from "../plugins/probe/contract.ts";
 import {
@@ -33,6 +32,7 @@ import {
 	homeEnv,
 	launch,
 	PROBE,
+	piDirsIn,
 	removeShortLink,
 	temporaryHome,
 	withoutXdg,
@@ -109,7 +109,7 @@ describe("the installed release", () => {
 	it("starts in the background, says it runs with an owner link, and stops, also with socket paths too long", async (t) => {
 		// In the system's temporary folder: on macOS its sockets' paths are too long, and are bound through a short link.
 		const home = await realpath(await mkdtemp(join(tmpdir(), "p4-release-home-")));
-		const dataDir = piDirsOn(process.platform, {}, home, "default").data;
+		const dataDir = piDirsIn(home).data;
 		t.after(async () => {
 			await rm(home, { recursive: true, force: true });
 			await removeShortLink(dataDir);
@@ -145,7 +145,7 @@ describe("the installed release", () => {
 		const home = join(root, "home-pi-env");
 		await mkdir(home);
 		// Its sockets' paths may be too long on macOS: the short link they were bound through goes with the case.
-		t.after(() => removeShortLink(piDirsOn(process.platform, {}, home, "default").data));
+		t.after(() => removeShortLink(piDirsIn(home).data));
 		const p4 = (...args: string[]) =>
 			run(process.execPath, [...P4, ...args], { env: withoutXdg({ ...env, HOME: home, P4_LOCAL_PI_ENV: "1" }) });
 		assert.match((await p4("--port", "0")).stdout, /^p4 on /m);

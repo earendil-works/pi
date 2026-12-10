@@ -168,7 +168,6 @@ mod tests {
         let cases = fixture["cases"].as_array().unwrap();
         assert!(!cases.is_empty());
         for case in cases {
-            let name = case["name"].as_str().unwrap();
             let platform = match case["platform"].as_str().unwrap() {
                 "darwin" => Platform::MacOs,
                 "win32" => Platform::Windows,
@@ -176,29 +175,45 @@ mod tests {
             };
             let env = case["env"].as_object().unwrap();
             let var = |key: &str| env.get(key).and_then(Value::as_str).map(str::to_string);
-            let dirs = dirs(platform, case["home"].as_str().unwrap(), &var);
             let expect = &case["expect"];
-            assert_eq!(dirs.data, expect["env"]["data"], "{name}: data");
-            assert_eq!(dirs.state, expect["env"]["state"], "{name}: state");
-            assert_eq!(dirs.tools, expect["tools"], "{name}: tools");
+            let text = |value: &Value| value.as_str().unwrap().to_string();
+            let expected = Dirs {
+                data: text(&expect["env"]["data"]),
+                state: text(&expect["env"]["state"]),
+                tools: text(&expect["tools"]),
+            };
+            let home = case["home"].as_str().unwrap();
+            assert_eq!(
+                dirs(platform, home, &var),
+                expected,
+                "{}",
+                text(&case["name"])
+            );
         }
     }
 
     #[test]
     fn ignores_trailing_separators() {
-        let var = |key: &str| (key == "LOCALAPPDATA").then(|| "D:\\Local\\".to_string());
-        assert_eq!(
-            dirs(Platform::Windows, "C:\\Users\\ada", &var).data,
-            "D:\\Local\\Pi\\Env"
-        );
-        let var = |key: &str| (key == "XDG_DATA_HOME").then(|| "/srv/share/".to_string());
-        assert_eq!(
-            dirs(Platform::Posix, "/home/ada/", &var).state,
-            "/home/ada/.local/state/pi/env"
-        );
-        assert_eq!(
-            dirs(Platform::Posix, "/home/ada/", &var).data,
-            "/srv/share/pi/env"
-        );
+        let windows = |key: &str| (key == "LOCALAPPDATA").then(|| "D:\\Local\\".to_string());
+        let linux = |key: &str| (key == "XDG_DATA_HOME").then(|| "/srv/share/".to_string());
+        for (name, folder, expected) in [
+            (
+                "Windows: LOCALAPPDATA",
+                dirs(Platform::Windows, "C:\\Users\\ada", &windows).data,
+                "D:\\Local\\Pi\\Env",
+            ),
+            (
+                "Linux: XDG_DATA_HOME",
+                dirs(Platform::Posix, "/home/ada/", &linux).data,
+                "/srv/share/pi/env",
+            ),
+            (
+                "Linux: the home",
+                dirs(Platform::Posix, "/home/ada/", &linux).state,
+                "/home/ada/.local/state/pi/env",
+            ),
+        ] {
+            assert_eq!(folder, expected, "{name}");
+        }
     }
 }

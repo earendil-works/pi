@@ -129,32 +129,29 @@ private let starting = #"{"kind":"starting","pid":4242,"workers":[]}"#
 	}
 
 	/// A Pi's data directory in `~/Library/Application Support/Pi/Pis` can give its socket a path longer than
-	/// `sockaddr_un` holds (103 bytes and its NUL): the channel connects to the path itself, as long as a socket address
-	/// holds it. The test's Pi binds through a short link to its directory, as p4 does (`packages/env/docs/paths.md`).
-	@Test func aSocketPathLongerThanSockaddrUnHoldsIsReachedUpToTheLongestAnAddressHolds() async throws {
+	/// `sockaddr_un` holds (103 bytes and its NUL): the channel connects to the path itself up to 252 bytes, the longest
+	/// a socket address holds, and refuses a longer one without asking. The test's Pi binds through a short link to its
+	/// directory, as p4 does (`packages/env/docs/paths.md`).
+	@Test(arguments: [
+		(104, nil), (252, nil), (253, "the socket path is 253 bytes, longer than the 252 a socket address holds"),
+	] as [(Int, String?)])
+	func aLongSocketPathIsReachedUpToTheLongestAnAddressHolds(bytes: Int, refusal: String?) async throws {
 		let parent = try temporaryDirectory()
 		defer { try? FileManager.default.removeItem(at: parent) }
-		/// A private directory in `parent` whose `server.sock` is a path of `length` bytes.
-		func directory(socketPathBytes length: Int) throws -> URL {
-			let name = String(repeating: "p", count: length - parent.path(percentEncoded: false).utf8.count - "/server.sock".utf8.count)
-			let directory = parent.appending(path: name, directoryHint: .isDirectory)
-			guard mkdir(directory.path(percentEncoded: false), 0o700) == 0 else { throw POSIXError(.EEXIST) }
-			#expect(directory.appending(path: "server.sock").path(percentEncoded: false).utf8.count == length)
-			return directory
-		}
-		for length in [104, CommandChannel.longestSocketPath] {
-			let real = try directory(socketPathBytes: length)
-			let link = parent.appending(path: "\(length)", directoryHint: .isDirectory)
-			try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
-			let held = try HeldSocket(status: running, command: running, in: real, boundThrough: link)
-			defer { held.close() }
-			#expect(try await CommandChannel(dataDirectory: real).origin() == pi, "\(length) bytes")
+		let name = String(repeating: "p", count: bytes - parent.path(percentEncoded: false).utf8.count - "/server.sock".utf8.count)
+		let real = parent.appending(path: name, directoryHint: .isDirectory)
+		#expect(real.appending(path: "server.sock").path(percentEncoded: false).utf8.count == bytes)
+		let link = parent.appending(path: "link", directoryHint: .isDirectory)
+		guard mkdir(real.path(percentEncoded: false), 0o700) == 0 else { throw POSIXError(.EEXIST) }
+		try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
+		let held = try HeldSocket(status: running, command: running, in: real, boundThrough: link)
+		defer { held.close() }
+		if let refusal {
+			await #expect(throws: CommandChannelError.unexpected(refusal)) { try await CommandChannel(dataDirectory: real).origin() }
+			#expect(held.requests.isEmpty)
+		} else {
+			#expect(try await CommandChannel(dataDirectory: real).origin() == pi)
 			#expect(held.requests == [#"{"kind":"status"}"#])
-		}
-		let tooLong = try directory(socketPathBytes: CommandChannel.longestSocketPath + 1)
-		let refusal = "the socket path is 253 bytes, longer than the 252 a socket address holds"
-		await #expect(throws: CommandChannelError.unexpected(refusal)) {
-			try await CommandChannel(dataDirectory: tooLong).origin()
 		}
 	}
 }

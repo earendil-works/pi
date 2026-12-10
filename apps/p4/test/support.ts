@@ -31,7 +31,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { callerKey } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { inOneDirectory, XDG_VARIABLES } from "../src/files.ts";
+import { DEFAULT_PI, inOneDirectory, type PiDirs, piDirsOn, pisDirsOn, XDG_VARIABLES } from "../src/files.ts";
 import { PLUGINS, WORKER } from "../src/install.ts";
 import { MAX_SOCKET_PATH_BYTES, shortLink, supervisorSocket } from "../src/local-socket.ts";
 import { SERVER_MODULE, type ServerEnd, type ServerError, startServer } from "../src/server.ts";
@@ -54,6 +54,16 @@ export async function temporaryHome(prefix: string): Promise<string> {
 export async function removeShortLink(dataDir: string): Promise<void> {
 	if (Buffer.byteLength(supervisorSocket(dataDir)) > MAX_SOCKET_PATH_BYTES)
 		await rm(await shortLink(dataDir), { force: true });
+}
+
+/** The directories of the Pi `name` (the default one unless given) of a temporary home `home` on this platform. */
+export function piDirsIn(home: string, name = DEFAULT_PI): PiDirs {
+	return piDirsOn(process.platform, {}, home, name);
+}
+
+/** The folders the Pis of a temporary home `home` keep their files in on this platform. */
+export function pisDirsIn(home: string): PiDirs {
+	return pisDirsOn(process.platform, {}, home);
 }
 
 /** Writes `text` to `path`, its folders made first. */

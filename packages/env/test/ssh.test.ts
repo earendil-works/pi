@@ -422,97 +422,70 @@ describe("closing an SSH connection while it starts", () => {
 
 // The probe's answer is a trust boundary: a fake `ssh` answers as a remote system would.
 describe.skipIf(process.platform === "win32")("detecting a remote system", () => {
-	/** A target whose `ssh` answers the POSIX probe with `posix`, else (Windows) the PowerShell probe with `windows`. */
-	function fakeRemote(answers: { posix?: string[]; windows?: string[] }): { target: SshTarget; cleanup(): void } {
+	type Answer = { posix?: readonly string[]; windows?: readonly string[] };
+
+	/** Run `body` with a target whose `ssh` answers the POSIX probe, else (Windows) the PowerShell probe, with `answer`. */
+	async function withRemote(answer: Answer, body: (target: SshTarget) => Promise<void>): Promise<void> {
 		const dir = mkdtempSync(join(tmpdir(), "pi-env-ssh-probe-"));
-		const answer = (lines: string[] | undefined) =>
-			lines === undefined ? "exit 1" : `printf '%s\\n' ${lines.map((line) => `'${line}'`).join(" ")}`;
+		const lines = (probe: readonly string[] | undefined) =>
+			probe === undefined ? "exit 1" : `printf '%s\\n' ${probe.map((line) => `'${line}'`).join(" ")}`;
 		const ssh = join(dir, "ssh");
-		writeFileSync(
-			ssh,
-			[
-				"#!/bin/sh",
-				"for last; do :; done",
-				'case "$last" in',
-				'"echo %OS%") echo Windows_NT ;;',
-				`powershell*) ${answer(answers.windows)} ;;`,
-				`"sh -c "*) ${answer(answers.posix)} ;;`,
-				"*) exit 1 ;;",
-				"esac",
-				"",
-			].join("\n"),
-			{ mode: 0o755 },
-		);
-		return {
-			target: { host: "probe.invalid", knownHostsFile: join(dir, "known_hosts"), hostKeyAlias: "pi-env-probe", ssh },
-			cleanup: () => rmSync(dir, { recursive: true, force: true }),
-		};
+		const script = [
+			"#!/bin/sh",
+			"for last; do :; done",
+			'case "$last" in',
+			'"echo %OS%") echo Windows_NT ;;',
+			`powershell*) ${lines(answer.windows)} ;;`,
+			`"sh -c "*) ${lines(answer.posix)} ;;`,
+			"*) exit 1 ;;",
+			"esac",
+		];
+		writeFileSync(ssh, `${script.join("\n")}\n`, { mode: 0o755 });
+		try {
+			await body({ host: "probe.invalid", knownHostsFile: join(dir, "known_hosts"), hostKeyAlias: "probe", ssh });
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
 	}
 
-	const windows = (home: string, localAppData: string) => [
-		"PI-ENV-PROBE",
-		"Windows",
-		"X64",
-		"-",
-		home,
-		"-",
-		"-",
-		localAppData,
-	];
-
-	it("takes the remote's LOCALAPPDATA and XDG_DATA_HOME only as absolute paths a shell takes literally", async () => {
-		const cases: { answers: { posix?: string[]; windows?: string[] }; dataHome: string | undefined }[] = [
-			{ answers: { windows: windows("C:\\Users\\ada", "D:\\Local") }, dataHome: "D:\\Local" },
-			{ answers: { windows: windows("C:\\Users\\ada", "D:\\a&b") }, dataHome: undefined },
-			{ answers: { windows: windows("C:\\Users\\ada", "D:\\100%") }, dataHome: undefined },
-			{ answers: { windows: windows("C:\\Users\\ada", "Local") }, dataHome: undefined },
-			{
-				answers: { posix: ["PI-ENV-PROBE", "Linux", "x86_64", "GNU/Linux", "/home/ada", "-", "-", "/srv/share"] },
-				dataHome: "/srv/share",
-			},
-			{
-				answers: { posix: ["PI-ENV-PROBE", "Linux", "x86_64", "GNU/Linux", "/home/ada", "-", "-", "share"] },
-				dataHome: undefined,
-			},
-		];
-		for (const { answers, dataHome } of cases) {
-			const remote = fakeRemote(answers);
-			try {
-				expect((await detectPlatform(remote.target)).dataHome).toBe(dataHome);
-			} finally {
-				remote.cleanup();
-			}
-		}
+	const linux = (home: string, dataHome: string): Answer => ({
+		posix: ["PI-ENV-PROBE", "Linux", "x86_64", "GNU/Linux", home, "-", "-", dataHome],
+	});
+	const windows = (home: string, localAppData: string): Answer => ({
+		windows: ["PI-ENV-PROBE", "Windows", "X64", "-", home, "-", "-", localAppData],
 	});
 
-	it("refuses a home that is not an absolute path", async () => {
-		for (const answers of [
-			{ posix: ["PI-ENV-PROBE", "Linux", "x86_64", "GNU/Linux", "", "-", "-", "-"] },
-			{ posix: ["PI-ENV-PROBE", "Darwin", "arm64", "-", "home", "-", "-", "-"] },
-			{ windows: windows("Users\\ada", "-") },
-		]) {
-			const remote = fakeRemote(answers);
-			try {
-				await expect(detectPlatform(remote.target)).rejects.toThrow(/no usable home directory/);
-			} finally {
-				remote.cleanup();
-			}
-		}
-	});
+	for (const [name, answer, dataHome] of [
+		["Windows: an absolute LOCALAPPDATA", windows("C:\\Users\\ada", "D:\\Local"), "D:\\Local"],
+		["Windows: a LOCALAPPDATA with &, which cmd.exe interprets", windows("C:\\Users\\ada", "D:\\a&b"), undefined],
+		["Windows: a LOCALAPPDATA with %, which cmd.exe expands", windows("C:\\Users\\ada", "D:\\100%"), undefined],
+		["Windows: a relative LOCALAPPDATA", windows("C:\\Users\\ada", "Local"), undefined],
+		["Linux: an absolute XDG_DATA_HOME", linux("/home/ada", "/srv/share"), "/srv/share"],
+		["Linux: a relative XDG_DATA_HOME", linux("/home/ada", "share"), undefined],
+	] as const)
+		it(`takes the data folder: ${name}`, () =>
+			withRemote(answer, async (target) => {
+				expect((await detectPlatform(target)).dataHome).toBe(dataHome);
+			}));
 
-	it("refuses to start a daemon at a path cmd.exe would interpret", async () => {
-		const remote = fakeRemote({ windows: windows("C:\\Users\\a&b", "-") });
-		try {
-			const detected = await detectPlatform(remote.target);
-			expect(detected).toMatchObject({ platform: "windows", shell: "cmd" });
-			const file = `${remoteToolsDir(detected)}\\pi-env-0.exe`;
-			await expect(runDaemon(remote.target, detected, file, ["status"])).rejects.toThrow(
+	for (const [name, answer] of [
+		["Linux: an empty home", linux("", "-")],
+		["macOS: a relative home", { posix: ["PI-ENV-PROBE", "Darwin", "arm64", "-", "home", "-", "-", "-"] }],
+		["Windows: a relative home", windows("Users\\ada", "-")],
+	] as const)
+		it(`refuses the home: ${name}`, () =>
+			withRemote(answer, async (target) => {
+				await expect(detectPlatform(target)).rejects.toThrow(/no usable home directory/);
+			}));
+
+	it("refuses to start a daemon at a path cmd.exe would interpret", () =>
+		withRemote(windows("C:\\Users\\a&b", "-"), async (target) => {
+			const remote = await detectPlatform(target);
+			expect(remote).toMatchObject({ platform: "windows", shell: "cmd" });
+			await expect(runDaemon(target, remote, `${remoteToolsDir(remote)}\\pi-env-0.exe`, ["status"])).rejects.toThrow(
 				/cmd.exe cannot start pi-env/,
 			);
-		} finally {
-			remote.cleanup();
-		}
-	});
+		}));
 });
 
 describe("sshArguments", () => {

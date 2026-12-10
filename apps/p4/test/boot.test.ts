@@ -22,10 +22,9 @@ import {
 import { ids } from "@earendil-works/p4/v1/testing";
 import { Me } from "../plugins/things/me.ts";
 import { LINK_PROTOCOL, TOKEN_PROTOCOL } from "../src/app.ts";
-import { piDirsOn } from "../src/files.ts";
 import { COMMAND } from "../src/install.ts";
 import { exchange, serverSocket } from "../src/local-socket.ts";
-import { envWithHome, temporaryHome } from "./support.ts";
+import { envWithHome, piDirsIn, temporaryHome } from "./support.ts";
 
 const run = promisify(execFile);
 
@@ -37,7 +36,7 @@ it("signs the owner in through the owner link of a fresh Pi, who reads and write
 	const env = envWithHome(home);
 	const p4 = async (...args: string[]) =>
 		(await run(process.execPath, [...COMMAND, ...args], { env, timeout: 60_000 })).stdout;
-	const { data: dataDir, config: configDir } = piDirsOn(process.platform, {}, home, "default");
+	const { data: dataDir, config: configDir } = piDirsIn(home);
 	t.after(async () => {
 		await p4("stop", "--wait", "5").catch(() => undefined);
 		await rm(home, { recursive: true, force: true });

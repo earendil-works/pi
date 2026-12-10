@@ -1008,7 +1008,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "config: await openCodeDir(dirs.config),",
 		replace: "config: dirs.config,",
 		tests: ["test/files.test.ts"],
-		fails: "the config directory is checked as the data directory is",
+		fails: "the config directory in a parent other users may change is refused",
 	},
 	{
 		rule: "ERNDL-1538: a config directory or plugin root others may write to is refused",

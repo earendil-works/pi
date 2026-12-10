@@ -1,5 +1,5 @@
 // The `p4` command as a user runs it: launched from source as processes of its own, on a temporary home with no `XDG_*`
-// variables (a Pi's files live where this system puts each kind, `piDirsOn`; the default one is `default`; a `--dir`
+// variables (a Pi's files live where this system puts each kind, `piDirsIn`; the default one is `default`; a `--dir`
 // Pi keeps all of it in its directory; `p4 paths` says where), each
 // case with its own Pi. The command asks the server and its supervisor over their sockets in the data directory; the
 // cases include what a crash leaves behind, a server or a session worker that does not stop (each holder killed right
@@ -18,10 +18,10 @@ import { describe, it, type TestContext } from "node:test";
 import { promisify } from "node:util";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { processLock } from "@earendil-works/chord/workers/child";
-import { piDirsOn, pisDirsOn, RESTART_EXIT } from "../src/files.ts";
+import { RESTART_EXIT, serverLog } from "../src/files.ts";
 import { COMMAND, SUPERVISOR } from "../src/install.ts";
 import { ASK_MS, askServer, exchange, serverSocket, supervisorSocket, takeSocket } from "../src/local-socket.ts";
-import { alive, envWithHome, launchPi, PROBE, startOf, temporaryHome } from "./support.ts";
+import { alive, envWithHome, launchPi, PROBE, piDirsIn, pisDirsIn, startOf, temporaryHome } from "./support.ts";
 import { eventually } from "./until.ts";
 
 const run = promisify(execFile);
@@ -76,14 +76,26 @@ async function homeOf(t: TestContext) {
 		}
 		return found;
 	};
-	const { data: dataDir, config: configDir, state } = piDirsOn(process.platform, {}, home, "default");
-	const log = join(state, "logs", "server.log");
+	const { data: dataDir, config: configDir, state } = piDirsIn(home);
+	const log = serverLog(state);
 	/** Puts the probe into the default Pi's user root, before its first start: its commands start a worker, commit. */
 	const withProbe = async () => {
 		await mkdir(configDir, { recursive: true, mode: 0o700 });
 		await cp(PROBE, join(configDir, "plugins", "probe"), { recursive: true });
 	};
 	return { home, p4, pids, withProbe, env, dataDir, configDir, log };
+}
+
+/** Waits until the file `path` is there: the server keeps its config a moment after it answers that it runs. */
+async function keptFile(path: string): Promise<void> {
+	await eventually(
+		() =>
+			access(path).then(
+				() => true,
+				() => false,
+			),
+		(there) => there,
+	);
 }
 
 /** A foreground `p4 server` on the default Pi of `home`, killed after the case `t` (continued first if stopped). */
@@ -208,7 +220,7 @@ describe("the p4 command", { concurrency: true }, () => {
 		// The server keeps its port a moment after it answers that it runs.
 		const kept = await eventually(
 			async () =>
-				JSON.parse(await readFile(join(piDirsOn(process.platform, {}, home, "two").config, "pi.json"), "utf8")) as {
+				JSON.parse(await readFile(join(piDirsIn(home, "two").config, "pi.json"), "utf8")) as {
 					port?: number;
 				},
 			({ port }) => port !== undefined,
@@ -232,17 +244,9 @@ describe("the p4 command", { concurrency: true }, () => {
 			assert.equal(started.code, 0, started.out);
 			assert.match((await p4("status", "--dir", dir)).out, /^running$/m);
 			assert.match(await readFile(join(dir, "logs", "server.log"), "utf8"), /supervisor: the server starts/);
-			// The server keeps its config a moment after it answers that it runs.
-			await eventually(
-				() =>
-					access(join(dir, "pi.json")).then(
-						() => true,
-						() => false,
-					),
-				(there) => there,
-			);
+			await keptFile(join(dir, "pi.json"));
 			await access(join(dir, "server", "store.sqlite"));
-			await assert.rejects(access(pisDirsOn(process.platform, {}, home).data));
+			await assert.rejects(access(pisDirsIn(home).data));
 			assert.equal((await p4("stop", "--dir", dir)).out.trim(), "stopped");
 		} finally {
 			await p4("stop", "--dir", dir, "--wait", "1");
@@ -254,8 +258,8 @@ describe("the p4 command", { concurrency: true }, () => {
 		const [first, second] = [join(home, "first"), join(home, "second")];
 		for (const dir of [first, second]) await mkdir(dir, { mode: 0o700 });
 		// The data directories' base (`~/.local/share`, `~/Library/Application Support`), a link.
-		const base = dirname(dirname(pisDirsOn(process.platform, {}, home).data));
-		const inBase = relative(base, piDirsOn(process.platform, {}, home, "default").data);
+		const base = dirname(dirname(pisDirsIn(home).data));
+		const inBase = relative(base, piDirsIn(home).data);
 		await mkdir(dirname(base), { recursive: true });
 		await symlink(first, base);
 		const [dataDir, elsewhere] = [join(first, inBase), join(second, inBase)];
@@ -288,16 +292,8 @@ describe("the p4 command", { concurrency: true }, () => {
 		const { p4, configDir } = await homeOf(t);
 		const started = await p4("--port", "0");
 		assert.equal(started.code, 0, started.out);
-		// The server keeps its config a moment after it answers that it runs.
 		const config = join(configDir, "pi.json");
-		await eventually(
-			() =>
-				access(config).then(
-					() => true,
-					() => false,
-				),
-			(there) => there,
-		);
+		await keptFile(config);
 		await rm(config);
 		assert.match((await p4("list")).out, /^default\s+running\s+\d+/m, "a running Pi is listed without its config");
 		await p4("stop");
@@ -315,8 +311,8 @@ describe("the p4 command", { concurrency: true }, () => {
 
 	it("says where a Pi keeps its files, as lines and as JSON, and makes none of them", async (t) => {
 		const { home, p4 } = await homeOf(t);
-		const work = piDirsOn(process.platform, {}, home, "work");
-		const all = { ...work, log: join(work.state, "logs", "server.log") };
+		const work = piDirsIn(home, "work");
+		const all = { ...work, log: serverLog(work.state) };
 		const json = await p4("paths", "--pi", "work", "--json");
 		assert.equal(json.code, 0, json.out);
 		assert.deepEqual(JSON.parse(json.out), all);

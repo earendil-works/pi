@@ -334,31 +334,32 @@ describe("a data directory's socket paths", () => {
 		assert.equal(await readlink(link), long);
 	});
 
-	it(
-		"refuse a link folder in a folder others may change",
-		{ skip: process.platform === "darwin" && "macOS's link folder is in the per-user temporary folder" },
-		async () => {
-			const long = await tooLong(40);
-			opened.splice(0);
-			await chmod(process.env.XDG_RUNTIME_DIR!, 0o755);
-			await assert.rejects(
-				exchange(join(long, "server.sock"), {}),
-				/runtime is not private to this user \(mode 755\)/,
-			);
+	for (const { what, spoil, error } of [
+		{
+			what: "in a folder others may change",
+			spoil: (runtime: string) => chmod(runtime, 0o755),
+			error: /runtime is not private to this user \(mode 755\)/,
 		},
-	);
-
-	it(
-		"refuse a link folder that is no directory",
-		{ skip: process.platform === "darwin" && "the case would change the user's own link folder" },
-		async () => {
-			const long = await tooLong(40);
-			await rm(join(process.env.XDG_RUNTIME_DIR!, "pi"), { recursive: true, force: true });
-			await writeFile(join(process.env.XDG_RUNTIME_DIR!, "pi"), "");
-			opened.splice(0);
-			await assert.rejects(exchange(join(long, "server.sock"), {}), /is not a directory of this user's/);
+		{
+			what: "that is no directory",
+			spoil: async (runtime: string) => {
+				await rm(join(runtime, "pi"), { recursive: true });
+				await writeFile(join(runtime, "pi"), "");
+			},
+			error: /is not a directory of this user's/,
 		},
-	);
+	]) {
+		it(
+			`refuse a link folder ${what}`,
+			{ skip: process.platform === "darwin" && "the case would change the user's own link folder" },
+			async () => {
+				const long = await tooLong(40);
+				opened.splice(0);
+				await spoil(process.env.XDG_RUNTIME_DIR!);
+				await assert.rejects(exchange(join(long, "server.sock"), {}), error);
+			},
+		);
+	}
 });
 
 /** Leaves a socket file at `path` that nobody listens on, as a holder killed without its exit hooks does. */

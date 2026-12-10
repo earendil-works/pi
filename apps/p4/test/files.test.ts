@@ -47,8 +47,8 @@ import {
 	writePrivate,
 	XDG_VARIABLES,
 } from "../src/files.ts";
-import { MAX_SOCKET_PATH_BYTES, shortLink } from "../src/local-socket.ts";
-import { temporaryHome, withoutXdg, written } from "./support.ts";
+import { MAX_SOCKET_PATH_BYTES } from "../src/local-socket.ts";
+import { piDirsIn, pisDirsIn, temporaryHome, withoutXdg, written } from "./support.ts";
 
 let home: string;
 
@@ -65,17 +65,6 @@ after(async () => {
 /** The permission bits of `path`. */
 async function modeOf(path: string): Promise<number> {
 	return (await stat(path)).mode & 0o777;
-}
-
-/** Runs `fn` with no XDG_RUNTIME_DIR, so no short link can be made off macOS; puts it back after. */
-async function withoutRuntimeDir(fn: () => Promise<void>): Promise<void> {
-	const runtime = process.env.XDG_RUNTIME_DIR;
-	delete process.env.XDG_RUNTIME_DIR;
-	try {
-		await fn();
-	} finally {
-		if (runtime !== undefined) process.env.XDG_RUNTIME_DIR = runtime;
-	}
 }
 
 /** The XDG variables each set to a folder of their own under `root`. */
@@ -101,21 +90,85 @@ const PLATFORM_PATHS = JSON.parse(
 	),
 ) as { readonly cases: readonly PathsCase[] };
 
-describe("a Pi's directories", () => {
-	it("are where the shared layout puts them on each platform", () => {
-		for (const { name, platform, env, home, pi, expect } of PLATFORM_PATHS.cases) {
+describe("a Pi's directories in the shared layout", () => {
+	for (const { name, platform, env, home, pi, expect } of PLATFORM_PATHS.cases) {
+		it(name, () => {
 			assert.deepEqual(piDirsOn(platform, env, home, pi), expect.pi, name);
 			assert.equal(pisDirsOn(platform, env, home).data, expect.pis, name);
-		}
-	});
+		});
+	}
+});
 
+/**
+ * What an open of a Pi's directories refuses, each set up on the Pi `name`'s directories `dirs`: the error it names,
+ * and what must be left as it was.
+ */
+const REFUSED: readonly {
+	readonly what: string;
+	readonly skip?: string | false;
+	setUp(dirs: PiDirs): Promise<void>;
+	readonly error: RegExp;
+	left?(dirs: PiDirs): Promise<void>;
+}[] = [
+	{
+		what: "a config others may write to",
+		setUp: async (dirs) => {
+			await mkdir(dirs.config, { recursive: true });
+			await chmod(dirs.config, 0o777);
+		},
+		error: /others may write to .* \(mode 777\), which holds code p4 runs/,
+		left: async (dirs) => assert.equal(await modeOf(dirs.config), 0o777, "the refused config is left as it was"),
+	},
+	{
+		what: "a plugin root others may write to",
+		setUp: async (dirs) => {
+			await mkdir(join(dirs.config, "plugins"), { recursive: true });
+			await chmod(join(dirs.config, "plugins"), 0o777);
+		},
+		error: /others may write to .*plugins \(mode 777\)/,
+	},
+	// Astra, review of the platform paths: a plugin root linked to another user's folder passed.
+	{
+		what: "a plugin root of another user's",
+		skip: process.getuid?.() === 0 && "root owns the folder",
+		setUp: async (dirs) => {
+			await mkdir(dirs.config, { recursive: true });
+			await symlink("/usr", join(dirs.config, "plugins"));
+		},
+		error: /\/usr belongs to another user/,
+	},
+	// Astra, review of the platform paths: a cache that was a link to another folder of the owner's, which others may
+	// write to, had that folder emptied.
+	{
+		what: "a linked cache",
+		setUp: async (dirs) => {
+			const sibling = join(dirname(dirs.cache), "sibling");
+			await written(join(sibling, "mine"), "mine");
+			await chmod(sibling, 0o770);
+			await symlink(sibling, dirs.cache);
+		},
+		error: /is a link to .*sibling, which others may write to/,
+		left: async (dirs) =>
+			assert.equal(
+				await readFile(join(dirname(dirs.cache), "sibling", "mine"), "utf8"),
+				"mine",
+				"a linked cache's target is left as it was",
+			),
+	},
+	...(["config", "state", "cache"] as const).map((kind) => ({
+		what: `the ${kind} directory in a parent other users may change`,
+		setUp: async (dirs: PiDirs) => {
+			await mkdir(dirname(dirs[kind]), { recursive: true });
+			await chmod(dirname(dirs[kind]), 0o777);
+		},
+		error: /which other users may change/,
+	})),
+];
+
+describe("a Pi's directories", () => {
 	it("are the default Pi's and a named one's under this process's home", () => {
-		const of = (name: string) => piDirsOn(process.platform, {}, home, name);
-		assert.deepEqual(dirsOf({}), of("default"));
-		assert.deepEqual(dirsOf({ pi: "work" }), of("work"));
-		if (process.platform === "darwin") {
-			assert.equal(dirsOf({}).data, join(home, "Library", "Application Support", "Pi", "Pis", "default"));
-		}
+		assert.deepEqual(dirsOf({}), piDirsIn(home));
+		assert.deepEqual(dirsOf({ pi: "work" }), piDirsIn(home, "work"));
 	});
 
 	it("are one directory with --dir: its config, data and log there, its cache in cache/", () => {
@@ -145,26 +198,6 @@ describe("a Pi's directories", () => {
 		for (const dir of Object.values(opened)) assert.equal(await modeOf(dir), 0o700, dir);
 	});
 
-	it("refuse a config directory or a plugin root others may write to, naming it", async () => {
-		const loose = dirsOf({ pi: "code" });
-		await mkdir(loose.config, { recursive: true });
-		await chmod(loose.config, 0o777);
-		await assert.rejects(
-			openPiDirs(loose),
-			new RegExp(`others may write to ${loose.config} \\(mode 777\\), which holds code p4 runs`),
-			"a config others may write to is refused",
-		);
-		assert.equal(await modeOf(loose.config), 0o777, "the refused config is left as it was");
-		await chmod(loose.config, 0o700);
-		await mkdir(join(loose.config, "plugins"), { mode: 0o777 });
-		await chmod(join(loose.config, "plugins"), 0o777);
-		await assert.rejects(
-			openPiDirs(loose),
-			/others may write to .*plugins \(mode 777\)/,
-			"a plugin root others may write to is refused",
-		);
-	});
-
 	it("make a cache others may write to again, empty", async () => {
 		const dirs = dirsOf({ pi: "cached" });
 		await written(join(dirs.cache, "node", "planted"), "planted");
@@ -174,60 +207,21 @@ describe("a Pi's directories", () => {
 		assert.equal(await modeOf(opened.cache), 0o700);
 	});
 
-	// Astra, review of the platform paths: a cache that was a link to another folder of the owner's, which others may
-	// write to, had that folder emptied.
-	it("refuse to empty a cache that is a link, leaving what it leads to", async () => {
-		const dirs = dirsOf({ pi: "linked-cache" });
-		const sibling = join(home, "sibling");
-		await written(join(sibling, "mine"), "mine");
-		await chmod(sibling, 0o770);
-		await mkdir(dirname(dirs.cache), { recursive: true });
-		await symlink(sibling, dirs.cache);
-		await assert.rejects(
-			openPiDirs(dirs),
-			/is a link to .*sibling, which others may write to/,
-			"a linked cache is refused",
-		);
-		assert.equal(await readFile(join(sibling, "mine"), "utf8"), "mine", "a linked cache's target is left as it was");
-	});
-
-	// Astra, review of the platform paths: a plugin root linked to another user's folder passed.
-	it(
-		"refuse a plugin root that leads to another user's folder",
-		{ skip: process.getuid?.() === 0 && "root owns the folder" },
-		async () => {
-			const dirs = dirsOf({ pi: "linked-plugins" });
-			await mkdir(dirs.config, { recursive: true, mode: 0o700 });
-			await symlink("/usr", join(dirs.config, "plugins"));
-			await assert.rejects(
-				openPiDirs(dirs),
-				/\/usr belongs to another user/,
-				"a plugin root of another user's is refused",
-			);
-		},
-	);
-
-	it("are each refused in a parent other users may change", async () => {
-		const parent = join(home, "shared-kinds");
-		await mkdir(parent);
-		await chmod(parent, 0o777);
-		const dirs = dirsOf({ pi: "checked" });
-		for (const kind of ["config", "state", "cache"] as const) {
-			await assert.rejects(
-				openPiDirs({ ...dirs, [kind]: join(parent, kind) }),
-				/which other users may change/,
-				`the ${kind} directory is checked as the data directory is`,
-			);
-		}
-	});
+	for (const [i, { what, skip, setUp, error, left }] of REFUSED.entries()) {
+		it(`refuse ${what}`, { skip }, async (t) => {
+			// A home of the case's own: a refused kind's parent made loose must not reach another case.
+			const own = await temporaryHome(`p4-refused-${i}-`);
+			t.after(() => rm(own, { recursive: true, force: true }));
+			const dirs = piDirsIn(own, "refused");
+			await setUp(dirs);
+			await assert.rejects(openPiDirs(dirs), error, `${what} is refused`);
+			await left?.(dirs);
+		});
+	}
 
 	it("check only the data directory's path for its sockets", async () => {
 		const long = join(home, "l".repeat(MAX_SOCKET_PATH_BYTES));
-		const dirs = dirsOf({ pi: "long" });
-		await openPiDirs({ ...dirs, config: long, state: long, cache: long });
-		// macOS binds any data directory's sockets through a short link.
-		if (process.platform === "darwin") return;
-		await withoutRuntimeDir(() => assert.rejects(openPiDirs({ ...dirs, data: long }), /this system allows/));
+		await openPiDirs({ ...dirsOf({ pi: "long" }), config: long, state: long, cache: long });
 	});
 });
 
@@ -240,7 +234,7 @@ describe("a Pi", () => {
 	});
 
 	it("are listed by name: the directories of the Pis' data folder that can name one, with their directories", async () => {
-		const root = pisDirsOn(process.platform, {}, home).data;
+		const root = pisDirsIn(home).data;
 		// The file vault's key folders live beside the data directories, named after them: never a Pi.
 		for (const name of ["work", "b", "Not A Name", ".b.secrets-key-0"]) {
 			await mkdir(join(root, name), { recursive: true });
@@ -272,7 +266,7 @@ describe("a Pi", () => {
 		process.env.HOME = linked;
 		try {
 			const dirs = await openPiDirs(dirsOf({}));
-			assert.equal(dirs.data, piDirsOn(process.platform, {}, home, "default").data);
+			assert.equal(dirs.data, piDirsIn(home).data);
 			assert.deepEqual(await keptPort(dirs), { port: DEFAULT_PORT, kept: false });
 		} finally {
 			process.env.HOME = home;
@@ -326,37 +320,25 @@ describe("a data directory", () => {
 		if (process.getuid?.() !== 0) await assert.rejects(openDataDir("/usr"), /belongs to another user/);
 	});
 
-	// Sol, Astra, Opus and Fable, review round 2.
+	// Sol, Astra, Opus and Fable, review round 2. Bound through a short link where there is a folder for one
+	// (`test/local-socket.test.ts`).
 	it(
 		"refuses a path too long for its sockets where no short link can be made, naming the limit",
 		{ skip: process.platform === "darwin" && "macOS binds any data directory's sockets through a short link" },
-		async () => {
+		async (t) => {
+			const runtime = process.env.XDG_RUNTIME_DIR;
+			delete process.env.XDG_RUNTIME_DIR;
+			t.after(() => {
+				if (runtime !== undefined) process.env.XDG_RUNTIME_DIR = runtime;
+			});
 			// `/supervisor.sock`, the longest socket, is 16 bytes: this directory's is one byte too long.
 			const deep = join(home, "d".repeat(MAX_SOCKET_PATH_BYTES - home.length - 16));
-			await withoutRuntimeDir(() =>
-				assert.rejects(
-					openDataDir(deep),
-					new RegExp(`longer than the ${MAX_SOCKET_PATH_BYTES} this system allows`),
-				),
+			await assert.rejects(
+				openDataDir(deep),
+				new RegExp(`longer than the ${MAX_SOCKET_PATH_BYTES} this system allows`),
 			);
 		},
 	);
-
-	it("opens a path too long for its sockets where a short link can be made", async () => {
-		const deep = join(home, "d".repeat(MAX_SOCKET_PATH_BYTES - home.length - 16));
-		const runtime = process.env.XDG_RUNTIME_DIR;
-		if (process.platform !== "darwin") process.env.XDG_RUNTIME_DIR = await mkdtemp(join(tmpdir(), "p4-runtime-"));
-		try {
-			assert.equal(await openDataDir(deep), deep);
-		} finally {
-			await rm(await shortLink(deep), { force: true });
-			if (process.platform !== "darwin") {
-				await rm(process.env.XDG_RUNTIME_DIR!, { recursive: true, force: true });
-				if (runtime === undefined) delete process.env.XDG_RUNTIME_DIR;
-				else process.env.XDG_RUNTIME_DIR = runtime;
-			}
-		}
-	});
 
 	// Opus, review round 3 (N5): a `--dir` in a directory others may write to could be renamed away after the checks
 	// and replaced by one of another user's, where the sockets would then be made.
