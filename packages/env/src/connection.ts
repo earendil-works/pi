@@ -101,7 +101,7 @@ export type ConnectionOptions = (
 	| {
 			/**
 			 * Command that starts the daemon, before its `serve --token <hex>` arguments, e.g. `["ssh", "-T", "--", "host",
-			 * "~/.pi/mobile/tools/pi-env"]`. A function computes it at each start (detecting and deploying first, for
+			 * "~/.local/share/pi/tools/pi-env"]`. A function computes it at each start (detecting and deploying first, for
 			 * example); its failure fails that start, and the next request tries again. Its `signal` aborts when the
 			 * connection closes: what it runs then stops, and it settles once that is gone.
 			 */

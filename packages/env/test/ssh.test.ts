@@ -18,6 +18,7 @@ import { getOrThrow } from "@earendil-works/pi-durable/env";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Connection } from "../src/connection.ts";
 import { LocalExecutionEnv } from "../src/list-files.ts";
+import { remoteToolsDir } from "../src/paths.ts";
 import { RemoteExecutionEnv } from "../src/remote-env.ts";
 import {
 	acceptHostKey,
@@ -78,6 +79,13 @@ async function waitForPort(port: number): Promise<void> {
 describe.skipIf(sshd === undefined)("SSH bootstrap", () => {
 	const root = mkdtempSync(join(tmpdir(), "pi-env-ssh-"));
 	const home = join(root, "home");
+	// The remote's data folder by its variable: Linux follows it; macOS reads none, and its Tools folder's path has a
+	// space (Application Support), which every remote command must quote.
+	const dataHome = join(root, "share");
+	const tools =
+		process.platform === "darwin"
+			? join(home, "Library", "Application Support", "Pi", "Tools")
+			: join(dataHome, "pi", "tools");
 	let server: ChildProcess | undefined;
 	let target: SshTarget;
 
@@ -98,7 +106,7 @@ describe.skipIf(sshd === undefined)("SSH bootstrap", () => {
 				"PasswordAuthentication no",
 				"KbdInteractiveAuthentication no",
 				"StrictModes no",
-				`SetEnv HOME=${home}`,
+				`SetEnv HOME=${home} XDG_DATA_HOME=${dataHome}`,
 				"",
 			].join("\n"),
 		);
@@ -131,17 +139,21 @@ describe.skipIf(sshd === undefined)("SSH bootstrap", () => {
 		expect(scanned.fingerprints.join("\n")).toContain(expected);
 		await acceptHostKey(target, scanned.lines);
 
-		mkdirSync(join(home, ".pi/mobile/tools"), { recursive: true });
-		writeFileSync(join(home, ".pi/mobile/tools/pi-env-0123456789abcdef0123456789abcdef"), "old");
+		mkdirSync(tools, { recursive: true });
+		writeFileSync(join(tools, "pi-env-0123456789abcdef0123456789abcdef"), "old");
+		// The old layout's Tools folder is left as it is.
+		const oldTools = join(home, ".pi/mobile/tools");
+		mkdirSync(oldTools, { recursive: true });
+		writeFileSync(join(oldTools, "pi-env-0123456789abcdef0123456789abcdef"), "old");
 		const { connection, remote } = await connectSsh({ ...target, binary: daemon });
 		try {
 			expect(remote.home).toBe(home);
-			const deployed = readFileSync(join(home, ".pi/mobile/tools", deployedName));
+			expect(remote.dataHome).toBe(process.platform === "darwin" ? undefined : dataHome);
+			const deployed = readFileSync(join(tools, deployedName));
 			expect(deployed.equals(readFileSync(daemon))).toBe(true);
 			// Daemons of other contents are removed.
-			expect(readdirSync(join(home, ".pi/mobile/tools")).filter((name) => name.startsWith("pi-env-"))).toEqual([
-				deployedName,
-			]);
+			expect(readdirSync(tools).filter((name) => name.startsWith("pi-env-"))).toEqual([deployedName]);
+			expect(readdirSync(oldTools)).toEqual(["pi-env-0123456789abcdef0123456789abcdef"]);
 			const env = new RemoteExecutionEnv({ connection, id: "pi-env:test", cwd: home });
 			getOrThrow(await env.writeFile("over-ssh.txt", "hello", context));
 			expect(getOrThrow(await env.readTextFile("over-ssh.txt", context))).toBe("hello");
@@ -166,7 +178,7 @@ describe.skipIf(sshd === undefined)("SSH bootstrap", () => {
 	}, 60_000);
 
 	it("reuses a verified daemon and replaces a tampered one", async () => {
-		const file = join(home, ".pi/mobile/tools", deployedName);
+		const file = join(tools, deployedName);
 		const before = statSync(file).mtimeMs;
 		(await connectSsh({ ...target, binary: daemon })).connection.close();
 		expect(statSync(file).mtimeMs).toBe(before);
@@ -183,7 +195,7 @@ describe.skipIf(sshd === undefined)("SSH bootstrap", () => {
 
 	it("verifies the daemon again before starting it after a lost connection", async () => {
 		const { connection } = await connectSsh({ ...target, binary: daemon });
-		const file = join(home, ".pi/mobile/tools", deployedName);
+		const file = join(tools, deployedName);
 		try {
 			const { pid } = await connection.info();
 			process.kill(pid, "SIGKILL");
@@ -404,6 +416,101 @@ describe("closing an SSH connection while it starts", () => {
 			expect((await starting) as Error).toMatchObject({ message: "Connection closed" });
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+});
+
+// The probe's answer is a trust boundary: a fake `ssh` answers as a remote system would.
+describe.skipIf(process.platform === "win32")("detecting a remote system", () => {
+	/** A target whose `ssh` answers the POSIX probe with `posix`, else (Windows) the PowerShell probe with `windows`. */
+	function fakeRemote(answers: { posix?: string[]; windows?: string[] }): { target: SshTarget; cleanup(): void } {
+		const dir = mkdtempSync(join(tmpdir(), "pi-env-ssh-probe-"));
+		const answer = (lines: string[] | undefined) =>
+			lines === undefined ? "exit 1" : `printf '%s\\n' ${lines.map((line) => `'${line}'`).join(" ")}`;
+		const ssh = join(dir, "ssh");
+		writeFileSync(
+			ssh,
+			[
+				"#!/bin/sh",
+				"for last; do :; done",
+				'case "$last" in',
+				'"echo %OS%") echo Windows_NT ;;',
+				`powershell*) ${answer(answers.windows)} ;;`,
+				`"sh -c "*) ${answer(answers.posix)} ;;`,
+				"*) exit 1 ;;",
+				"esac",
+				"",
+			].join("\n"),
+			{ mode: 0o755 },
+		);
+		return {
+			target: { host: "probe.invalid", knownHostsFile: join(dir, "known_hosts"), hostKeyAlias: "pi-env-probe", ssh },
+			cleanup: () => rmSync(dir, { recursive: true, force: true }),
+		};
+	}
+
+	const windows = (home: string, localAppData: string) => [
+		"PI-ENV-PROBE",
+		"Windows",
+		"X64",
+		"-",
+		home,
+		"-",
+		"-",
+		localAppData,
+	];
+
+	it("takes the remote's LOCALAPPDATA and XDG_DATA_HOME only as absolute paths a shell takes literally", async () => {
+		const cases: { answers: { posix?: string[]; windows?: string[] }; dataHome: string | undefined }[] = [
+			{ answers: { windows: windows("C:\\Users\\ada", "D:\\Local") }, dataHome: "D:\\Local" },
+			{ answers: { windows: windows("C:\\Users\\ada", "D:\\a&b") }, dataHome: undefined },
+			{ answers: { windows: windows("C:\\Users\\ada", "D:\\100%") }, dataHome: undefined },
+			{ answers: { windows: windows("C:\\Users\\ada", "Local") }, dataHome: undefined },
+			{
+				answers: { posix: ["PI-ENV-PROBE", "Linux", "x86_64", "GNU/Linux", "/home/ada", "-", "-", "/srv/share"] },
+				dataHome: "/srv/share",
+			},
+			{
+				answers: { posix: ["PI-ENV-PROBE", "Linux", "x86_64", "GNU/Linux", "/home/ada", "-", "-", "share"] },
+				dataHome: undefined,
+			},
+		];
+		for (const { answers, dataHome } of cases) {
+			const remote = fakeRemote(answers);
+			try {
+				expect((await detectPlatform(remote.target)).dataHome).toBe(dataHome);
+			} finally {
+				remote.cleanup();
+			}
+		}
+	});
+
+	it("refuses a home that is not an absolute path", async () => {
+		for (const answers of [
+			{ posix: ["PI-ENV-PROBE", "Linux", "x86_64", "GNU/Linux", "", "-", "-", "-"] },
+			{ posix: ["PI-ENV-PROBE", "Darwin", "arm64", "-", "home", "-", "-", "-"] },
+			{ windows: windows("Users\\ada", "-") },
+		]) {
+			const remote = fakeRemote(answers);
+			try {
+				await expect(detectPlatform(remote.target)).rejects.toThrow(/no usable home directory/);
+			} finally {
+				remote.cleanup();
+			}
+		}
+	});
+
+	it("refuses to start a daemon at a path cmd.exe would interpret", async () => {
+		const remote = fakeRemote({ windows: windows("C:\\Users\\a&b", "-") });
+		try {
+			const detected = await detectPlatform(remote.target);
+			expect(detected).toMatchObject({ platform: "windows", shell: "cmd" });
+			const file = `${remoteToolsDir(detected)}\\pi-env-0.exe`;
+			await expect(runDaemon(remote.target, detected, file, ["status"])).rejects.toThrow(
+				/cmd.exe cannot start pi-env/,
+			);
+		} finally {
+			remote.cleanup();
 		}
 	});
 });

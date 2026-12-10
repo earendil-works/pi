@@ -3,8 +3,9 @@
 //! instructions to start the agent another way. Windows and Termux are not validated yet (docs/agent.md).
 
 use super::state::{ServiceRecord, State};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 /// The service `install` set up, and what the owner should know about it.
 pub struct Installed {
@@ -25,27 +26,41 @@ const SCHTASKS: &str = "schtasks";
 #[cfg(target_os = "android")]
 const TERMUX: &str = "termux";
 
-/// Install and start the service running `<state>/bin/pi-env agent --state <state>`, replacing one of the same name.
+/// Install and start the service running `<data>/bin/pi-env agent` (with `--state DIR` when one was given), replacing
+/// one of the same name.
 /// `name` is its label, unit, task or script name (default `dev.pi.env` for launchd, else `pi-env`).
 pub fn install(state: &State, name: Option<&str>) -> Result<Installed, String> {
     platform::install(state, name)
 }
 
-/// Stop the service, so its binary can be replaced; it is started again by `install`.
-pub fn stop(state: &State, record: &ServiceRecord) {
-    match record.kind.as_str() {
-        NONE => stop_process(state),
-        _ => platform::stop(state, record),
+/// Stop the service, so its binary can be replaced; it is started again by `install`. `none` has no service to stop
+/// (`stop_agent` stops its process). Fails when the service still reports running.
+pub fn stop(state: &State, record: &ServiceRecord) -> Result<(), String> {
+    if record.kind == NONE {
+        return Ok(());
     }
+    platform::stop(state, record)?;
+    // Service managers may take a moment to report the stop.
+    let deadline = Instant::now() + STOP_TIMEOUT;
+    while platform::status(state, record) == "running" {
+        if Instant::now() >= deadline {
+            return Err(format!(
+                "the service {} did not stop: stop it, then run this command again",
+                record.name
+            ));
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    Ok(())
 }
+
+/// How long a stopping agent or service may take.
+const STOP_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Stop and remove the service.
 pub fn uninstall(state: &State, record: &ServiceRecord) -> Result<(), String> {
     match record.kind.as_str() {
-        NONE => {
-            stop_process(state);
-            Ok(())
-        }
+        NONE => stop_process(state),
         _ => platform::uninstall(state, record),
     }
 }
@@ -53,107 +68,174 @@ pub fn uninstall(state: &State, record: &ServiceRecord) -> Result<(), String> {
 /// `running`, `stopped`, `not_installed` or `unknown`.
 pub fn status(state: &State, record: &ServiceRecord) -> &'static str {
     match record.kind.as_str() {
-        NONE => {
-            if agent_pid(state).is_some_and(alive) {
-                "running"
-            } else {
-                "stopped"
-            }
-        }
+        NONE => process_status(state),
         _ => platform::status(state, record),
     }
 }
 
-/// The pid of an agent running with this state, as it reported in `status.json`.
-pub fn running_agent(state: &State) -> Option<u32> {
-    let status = state.status()?;
-    if status["relay"] == "stopped" {
-        return None;
+/// `running`, `stopped` or `unknown`, by the agent process `status.json` names.
+fn process_status(state: &State) -> &'static str {
+    match agent_process(state) {
+        AgentProcess::Running(_) => "running",
+        AgentProcess::Unknown(_) => "unknown",
+        AgentProcess::None => "stopped",
     }
-    agent_pid(state).filter(|pid| *pid != std::process::id() && alive(*pid))
 }
 
-/// Stop the service (if `record` names one) and any agent still running with this state, and wait up to 5 seconds
-/// for it to exit; returns the pid of the agent that ran.
-pub fn stop_agent(state: &State, record: Option<&ServiceRecord>) -> Option<u32> {
-    let running = running_agent(state);
+/// The agent process a state's `status.json` names, as far as the system lets it be told.
+pub enum AgentProcess {
+    /// None runs: no pid, one that reported its stop, or one that is gone or now belongs to another program.
+    None,
+    /// The agent runs as this pid: the process runs the executable the agent reported (an agent too old to report one:
+    /// the state's installed binary).
+    Running(u32),
+    /// A process runs as this pid whose program cannot be told apart from the agent's: its executable cannot be read,
+    /// or an agent too old to report its executable may have been started from another `pi-env` binary.
+    Unknown(u32),
+}
+
+/// The agent process running with this state. A pid of `status.json` is trusted only when the process at it runs the
+/// agent's executable: after the agent exited the pid may belong to any program.
+pub fn agent_process(state: &State) -> AgentProcess {
+    let Some(status) = state.status() else {
+        return AgentProcess::None;
+    };
+    let Some(pid) = status["pid"].as_u64().map(|pid| pid as u32) else {
+        return AgentProcess::None;
+    };
+    if status["relay"] == "stopped" || pid == std::process::id() || !crate::sys::process_alive(pid)
+    {
+        return AgentProcess::None;
+    }
+    let reported = status["executable"].as_str().map(PathBuf::from);
+    match crate::sys::process_executable(pid) {
+        None => AgentProcess::Unknown(pid),
+        Some(actual) if same_file(&actual, reported.as_deref().unwrap_or(&state.binary())) => {
+            AgentProcess::Running(pid)
+        }
+        Some(actual)
+            if reported.is_none()
+                && actual
+                    .file_name()
+                    .is_some_and(|name| name.to_string_lossy().starts_with("pi-env")) =>
+        {
+            AgentProcess::Unknown(pid)
+        }
+        Some(_) => AgentProcess::None,
+    }
+}
+
+/// Whether two paths name one file; paths that cannot be resolved compare as they are.
+fn same_file(a: &Path, b: &Path) -> bool {
+    match (a.canonicalize(), b.canonicalize()) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a == b,
+    }
+}
+
+/// Stop the service (if `record` names one) and the agent process running with this state, and wait up to 5 seconds
+/// for it to exit; returns the pid of the agent that ran. Fails, leaving the agent as it is, when the process
+/// `status.json` names cannot be told apart from the agent, and when the service or the agent did not stop.
+pub fn stop_agent(state: &State, record: Option<&ServiceRecord>) -> Result<Option<u32>, String> {
+    let running = match agent_process(state) {
+        AgentProcess::Unknown(pid) => return Err(unknown_process(state, pid)),
+        AgentProcess::Running(pid) => Some(pid),
+        AgentProcess::None => None,
+    };
     if let Some(record) = record {
-        stop(state, record);
+        stop(state, record)?;
     }
-    if running.is_some_and(alive) {
-        stop_process(state);
+    stop_process(state)?;
+    Ok(running)
+}
+
+/// Stop the agent process running with this state (SIGTERM; Windows: end it) and wait up to 5 seconds for it to exit.
+fn stop_process(state: &State) -> Result<(), String> {
+    let pid = match agent_process(state) {
+        AgentProcess::None => return Ok(()),
+        AgentProcess::Unknown(pid) => return Err(unknown_process(state, pid)),
+        AgentProcess::Running(pid) => pid,
+    };
+    crate::sys::terminate(pid);
+    let deadline = Instant::now() + STOP_TIMEOUT;
+    while crate::sys::process_alive(pid) {
+        if Instant::now() >= deadline {
+            return Err(format!(
+                "the agent (pid {pid}) did not stop: stop it, then run this command again"
+            ));
+        }
+        std::thread::sleep(Duration::from_millis(50));
     }
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    while running.is_some_and(alive) && std::time::Instant::now() < deadline {
-        std::thread::sleep(std::time::Duration::from_millis(50));
-    }
-    running
+    Ok(())
+}
+
+fn unknown_process(state: &State, pid: u32) -> String {
+    format!(
+        "process {pid}, which {} names, may be an agent of this state, and its program cannot be told: \
+         stop it, or remove that file if it is no agent, then run this command again",
+        state.state_path("status.json").display()
+    )
 }
 
 /// Instructions for `install --no-service`.
 pub fn skipped_notes(state: &State) -> Vec<String> {
-    let command = agent_command(state);
-    if cfg!(windows) {
-        return vec![format!(
-            "The service was skipped (--no-service). Start the agent with: {command}"
-        )];
-    }
     vec![format!(
-        "The service was skipped (--no-service). Start the agent with: nohup {command} >/dev/null 2>&1 &"
+        "The service was skipped (--no-service). Start the agent with: {}",
+        start_command(state)
     )]
 }
 
-fn agent_command(state: &State) -> String {
-    format!(
-        "{} agent --state {}",
-        quote(&state.binary().to_string_lossy()),
-        quote(&state.dir.to_string_lossy())
-    )
+/// The command that starts the agent in the background from a shell, outliving it (POSIX: `nohup`).
+pub fn start_command(state: &State) -> String {
+    let command = agent_command(state);
+    if cfg!(windows) {
+        return command;
+    }
+    format!("nohup {command} >/dev/null 2>&1 &")
 }
 
-fn quote(text: &str) -> String {
-    if cfg!(windows) {
-        return format!("\"{text}\"");
+/// The command line that starts the agent as the service would, for a shell: through `env` with the variables a
+/// service is given (`variables`).
+fn agent_command(state: &State) -> String {
+    let mut words: Vec<String> = variables(state)
+        .iter()
+        .map(|(name, value)| quote(&format!("{name}={value}")))
+        .collect();
+    if !words.is_empty() {
+        words.insert(0, "env".into());
     }
-    if text
-        .bytes()
-        .all(|byte| byte.is_ascii_alphanumeric() || b"/._-+:@".contains(&byte))
+    words.push(quote(&state.binary().to_string_lossy()));
+    words.extend(state.agent_args().iter().map(|arg| quote(arg)));
+    words.join(" ")
+}
+
+/// The variables that placed the agent's directories (`paths::this_machine_variables`), which a service starts
+/// without; none with `--state DIR`.
+fn variables(state: &State) -> Vec<(&'static str, String)> {
+    match state.given {
+        Some(_) => Vec::new(),
+        None => crate::paths::this_machine_variables(),
+    }
+}
+
+/// A word for the shell: as it is when plain, else quoted (single quotes on POSIX, double quotes on Windows).
+fn quote(text: &str) -> String {
+    let plain = if cfg!(windows) {
+        "\\/._-+:@"
+    } else {
+        "/._-+:@="
+    };
+    if !text.is_empty()
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || plain.as_bytes().contains(&byte))
     {
         return text.to_string();
     }
-    format!("'{}'", text.replace('\'', "'\\''"))
-}
-
-/// The pid the running agent reported in `status.json`.
-fn agent_pid(state: &State) -> Option<u32> {
-    state
-        .status()
-        .and_then(|status| status["pid"].as_u64())
-        .map(|pid| pid as u32)
-}
-
-#[cfg(unix)]
-fn alive(pid: u32) -> bool {
-    // SAFETY: signal 0 only checks that the process exists.
-    unsafe { libc::kill(pid as i32, 0) == 0 }
-}
-
-#[cfg(windows)]
-fn alive(_pid: u32) -> bool {
-    false
-}
-
-/// Stop an agent started without a service manager, by the pid it reported.
-fn stop_process(state: &State) {
-    #[cfg(unix)]
-    if let Some(pid) = agent_pid(state).filter(|pid| alive(*pid) && *pid != std::process::id()) {
-        // SAFETY: plain signal delivery to the agent's own process.
-        unsafe {
-            libc::kill(pid as i32, libc::SIGTERM);
-        }
+    if cfg!(windows) {
+        return format!("\"{text}\"");
     }
-    #[cfg(windows)]
-    let _ = state;
+    format!("'{}'", text.replace('\'', "'\\''"))
 }
 
 /// Run a command; its stdout, or an error with its stderr. (Termux needs no service manager.)
@@ -187,23 +269,15 @@ mod platform {
     //! GUI session, as over SSH).
 
     use super::*;
-    use std::path::PathBuf;
-    use std::time::Duration;
 
     const DEFAULT_LABEL: &str = "dev.pi.env";
 
     pub fn install(state: &State, name: Option<&str>) -> Result<Installed, String> {
         let label = name.unwrap_or(DEFAULT_LABEL).to_string();
         let plist = plist_path(&label);
-        let arguments = [
-            state.binary().to_string_lossy().into_owned(),
-            "agent".into(),
-            "--state".into(),
-            state.dir.to_string_lossy().into_owned(),
-        ];
-        let arguments: String = arguments
-            .iter()
-            .map(|argument| format!("\t\t<string>{}</string>\n", escape(argument)))
+        let arguments: String = std::iter::once(state.binary().to_string_lossy().into_owned())
+            .chain(state.agent_args())
+            .map(|argument| format!("\t\t<string>{}</string>\n", escape(&argument)))
             .collect();
         let text = format!(
             "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
@@ -231,8 +305,9 @@ mod platform {
         })
     }
 
-    pub fn stop(_state: &State, record: &ServiceRecord) {
+    pub fn stop(_state: &State, record: &ServiceRecord) -> Result<(), String> {
         bootout(&record.name);
+        Ok(())
     }
 
     pub fn uninstall(_state: &State, record: &ServiceRecord) -> Result<(), String> {
@@ -305,7 +380,6 @@ mod platform {
     //! A systemd user unit; without systemd, kind `none` and instructions.
 
     use super::*;
-    use std::path::PathBuf;
 
     const DEFAULT_NAME: &str = "pi-env";
 
@@ -334,12 +408,24 @@ mod platform {
                 linger: None,
             });
         }
+        let command: Vec<String> = std::iter::once(state.binary().to_string_lossy().into_owned())
+            .chain(state.agent_args())
+            .map(|word| systemd_quote(&word))
+            .collect();
+        let environment: String = variables(state)
+            .iter()
+            .map(|(name, value)| {
+                format!(
+                    "Environment={}\n",
+                    systemd_quote(&format!("{name}={value}"))
+                )
+            })
+            .collect();
         let text = format!(
             "[Unit]\nDescription=pi-env agent (Radius)\nAfter=network-online.target\nWants=network-online.target\n\n\
-             [Service]\nExecStart={} agent --state {}\nRestart=always\nRestartSec=2\n\n\
+             [Service]\n{environment}ExecStart={}\nRestart=always\nRestartSec=2\n\n\
              [Install]\nWantedBy=default.target\n",
-            systemd_quote(&state.binary().to_string_lossy()),
-            systemd_quote(&state.dir.to_string_lossy())
+            command.join(" ")
         );
         write(&unit_path(&name), text.as_bytes())?;
         let unit = format!("{name}.service");
@@ -365,11 +451,12 @@ mod platform {
         })
     }
 
-    pub fn stop(_state: &State, record: &ServiceRecord) {
+    pub fn stop(_state: &State, record: &ServiceRecord) -> Result<(), String> {
         let _ = run(
             "systemctl",
             &["--user", "stop", &format!("{}.service", record.name)],
         );
+        Ok(())
     }
 
     pub fn uninstall(_state: &State, record: &ServiceRecord) -> Result<(), String> {
@@ -419,7 +506,6 @@ mod platform {
 
     use super::*;
     use std::os::unix::process::CommandExt;
-    use std::path::PathBuf;
 
     const DEFAULT_NAME: &str = "pi-env";
 
@@ -438,11 +524,10 @@ mod platform {
             use std::os::unix::fs::PermissionsExt;
             let _ = std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755));
         }
-        stop_process(state);
+        stop_process(state)?;
         let mut command = Command::new(state.binary());
         command
-            .args(["agent", "--state"])
-            .arg(&state.dir)
+            .args(state.agent_args())
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
@@ -468,12 +553,13 @@ mod platform {
         })
     }
 
-    pub fn stop(state: &State, _record: &ServiceRecord) {
-        stop_process(state);
+    /// The agent has no manager to stop it: its process is stopped.
+    pub fn stop(state: &State, _record: &ServiceRecord) -> Result<(), String> {
+        stop_process(state)
     }
 
     pub fn uninstall(state: &State, record: &ServiceRecord) -> Result<(), String> {
-        stop_process(state);
+        stop_process(state)?;
         match std::fs::remove_file(script_path(&record.name)) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.to_string()),
             _ => Ok(()),
@@ -481,12 +567,9 @@ mod platform {
     }
 
     pub fn status(state: &State, record: &ServiceRecord) -> &'static str {
-        if agent_pid(state).is_some_and(alive) {
-            "running"
-        } else if script_path(&record.name).exists() {
-            "stopped"
-        } else {
-            "not_installed"
+        match process_status(state) {
+            "stopped" if !script_path(&record.name).exists() => "not_installed",
+            status => status,
         }
     }
 
@@ -507,6 +590,7 @@ mod platform {
 
     pub fn install(state: &State, name: Option<&str>) -> Result<Installed, String> {
         let name = name.unwrap_or(DEFAULT_NAME).to_string();
+        let arguments: Vec<String> = state.agent_args().iter().map(|arg| quote(arg)).collect();
         let user = format!(
             "{}\\{}",
             std::env::var("USERDOMAIN").unwrap_or_default(),
@@ -525,10 +609,10 @@ mod platform {
              <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>\
              <RestartOnFailure><Interval>PT1M</Interval><Count>999</Count></RestartOnFailure>\
              <StartWhenAvailable>true</StartWhenAvailable><Hidden>true</Hidden></Settings>\r\n\
-             <Actions Context=\"Author\"><Exec><Command>{}</Command><Arguments>agent --state \"{}\"</Arguments>\
+             <Actions Context=\"Author\"><Exec><Command>{}</Command><Arguments>{}</Arguments>\
              </Exec></Actions>\r\n</Task>\r\n",
             escape(&state.binary().to_string_lossy()),
-            escape(&state.dir.to_string_lossy()),
+            escape(&arguments.join(" ")),
             user = escape(&user),
         );
         // schtasks reads task XML as UTF-16 with a byte order mark.
@@ -536,7 +620,7 @@ mod platform {
         for unit in xml.encode_utf16() {
             bytes.extend_from_slice(&unit.to_le_bytes());
         }
-        let file = state.path("task.xml");
+        let file = state.data_path("task.xml");
         write(&file, &bytes)?;
         let file = file.to_string_lossy();
         let _ = run("schtasks", &["/End", "/TN", &name]);
@@ -552,13 +636,14 @@ mod platform {
         })
     }
 
-    pub fn stop(_state: &State, record: &ServiceRecord) {
+    pub fn stop(_state: &State, record: &ServiceRecord) -> Result<(), String> {
         let _ = run("schtasks", &["/End", "/TN", &record.name]);
+        Ok(())
     }
 
     pub fn uninstall(state: &State, record: &ServiceRecord) -> Result<(), String> {
         let _ = run("schtasks", &["/End", "/TN", &record.name]);
-        let _ = std::fs::remove_file(state.path("task.xml"));
+        let _ = std::fs::remove_file(state.data_path("task.xml"));
         run("schtasks", &["/Delete", "/TN", &record.name, "/F"]).map(|_| ())
     }
 
@@ -575,5 +660,49 @@ mod platform {
             .replace('<', "&lt;")
             .replace('>', "&gt;")
             .replace('"', "&quot;")
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn signals_only_a_process_that_runs_the_executable_the_agent_reported() {
+        let dir = std::env::temp_dir().join(format!("pi-env-service-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let state = State::in_one(dir.clone());
+        state.create().unwrap();
+        // `sleep` stands in for a process that got the pid of an agent that exited.
+        let mut child = Command::new("sleep").arg("30").spawn().unwrap();
+        let pid = child.id();
+        let report = |executable: Option<&str>| {
+            let mut status = json!({ "relay": "connected", "pid": pid });
+            if let Some(executable) = executable {
+                status["executable"] = json!(executable);
+            }
+            state.write_status(&status).unwrap();
+        };
+
+        report(Some("/nonexistent/pi-env"));
+        assert!(matches!(agent_process(&state), AgentProcess::None));
+        // An agent too old to report its executable ran the state's binary, which `sleep` is not.
+        report(None);
+        assert!(matches!(agent_process(&state), AgentProcess::None));
+        assert_eq!(stop_agent(&state, None).unwrap(), None);
+        assert!(
+            child.try_wait().unwrap().is_none(),
+            "the other program runs on"
+        );
+
+        let executable = crate::sys::process_executable(pid).unwrap();
+        report(Some(executable.to_str().unwrap()));
+        assert!(matches!(agent_process(&state), AgentProcess::Running(found) if found == pid));
+        // Reaped as it exits, as the agent's own parent would: an unreaped process still counts as alive.
+        let waiter = std::thread::spawn(move || child.wait());
+        assert_eq!(stop_agent(&state, None).unwrap(), Some(pid));
+        assert!(!waiter.join().unwrap().unwrap().success());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

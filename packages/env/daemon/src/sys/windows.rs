@@ -37,7 +37,11 @@ use windows_sys::Win32::System::JobObjects::{
     JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
     JobObjectExtendedLimitInformation, SetInformationJobObject, TerminateJobObject,
 };
-use windows_sys::Win32::System::Threading::{CREATE_NO_WINDOW, CreateEventW, WaitForSingleObject};
+use windows_sys::Win32::System::Threading::{
+    CREATE_NO_WINDOW, CreateEventW, OpenProcess, PROCESS_ACCESS_RIGHTS, PROCESS_NAME_WIN32,
+    PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
+    QueryFullProcessImageNameW, TerminateProcess, WaitForSingleObject,
+};
 use windows_sys::core::BOOL;
 
 /// libuv's `uv_translate_sys_error` for the errors file and process operations produce.
@@ -858,6 +862,53 @@ pub fn path_identity(path: &str, metadata: &Metadata, follow: bool) -> (u64, u64
         u64::from(information.dwVolumeSerialNumber),
         (u64::from(information.nFileIndexHigh) << 32) | u64::from(information.nFileIndexLow),
     )
+}
+
+/// Whether process `pid` exists and has not exited.
+pub fn process_alive(pid: u32) -> bool {
+    open_process(pid, PROCESS_SYNCHRONIZE).is_some_and(|process| {
+        // SAFETY: a valid process handle; a zero timeout only polls.
+        unsafe { WaitForSingleObject(process.as_raw_handle() as HANDLE, 0) == WAIT_TIMEOUT }
+    })
+}
+
+/// The executable process `pid` runs, as the system reports it; `None` when it cannot be read.
+pub fn process_executable(pid: u32) -> Option<std::path::PathBuf> {
+    use std::os::windows::ffi::OsStringExt;
+    let process = open_process(pid, PROCESS_QUERY_LIMITED_INFORMATION)?;
+    let mut buffer = vec![0u16; 32 * 1024];
+    let mut length = buffer.len() as u32;
+    // SAFETY: a valid process handle; the call writes at most `length` units and updates it.
+    let ok = unsafe {
+        QueryFullProcessImageNameW(
+            process.as_raw_handle() as HANDLE,
+            PROCESS_NAME_WIN32,
+            buffer.as_mut_ptr(),
+            &mut length,
+        )
+    };
+    if ok == FALSE {
+        return None;
+    }
+    Some(std::ffi::OsString::from_wide(&buffer[..length as usize]).into())
+}
+
+/// End process `pid` (Windows has no request to stop that a console program receives from another session).
+pub fn terminate(pid: u32) {
+    if let Some(process) = open_process(pid, PROCESS_TERMINATE) {
+        // SAFETY: a valid process handle opened for termination.
+        unsafe {
+            TerminateProcess(process.as_raw_handle() as HANDLE, 1);
+        }
+    }
+}
+
+fn open_process(pid: u32, access: PROCESS_ACCESS_RIGHTS) -> Option<OwnedHandle> {
+    // SAFETY: OpenProcess returns a new handle or null; the handle is owned from here on.
+    unsafe {
+        let process = OpenProcess(access, FALSE, pid);
+        (!process.is_null()).then(|| OwnedHandle::from_raw_handle(process as _))
+    }
 }
 
 #[cfg(test)]

@@ -2,10 +2,21 @@
 
 ## [Unreleased]
 
+### Breaking Changes
+
+- pi-env keeps its files where each platform expects them (`docs/paths.md`): the deployed daemon goes to the remote's Tools folder (`~/Library/Application Support/Pi/Tools` on macOS, `$XDG_DATA_HOME/pi/tools` on Linux and Android, `%LOCALAPPDATA%\Pi\Tools` on Windows) instead of `~/.pi/mobile/tools`, which is left as it is. `pi-env agent` keeps its enrollment, credentials, forwards and installed binary in its data directory (`~/Library/Application Support/Pi/Env`, `$XDG_DATA_HOME/pi/env`, `%LOCALAPPDATA%\Pi\Env`) and `agent.log` and `status.json` in its state directory (`~/Library/Logs/Pi/Env`, `$XDG_STATE_HOME/pi/env`, `%LOCALAPPDATA%\Pi\Logs\Env`) instead of `~/.pi/env`; `--state DIR` still keeps everything in one directory. The first `install`, `enroll`, `agent`, `status` or `uninstall` without `--state` that finds an enrollment only in `~/.pi/env` stops the old agent, moves its files, installs itself as the agent's binary and installs its service again from the new places; a move cut short is finished by the next command, and a failed move leaves `status` working, with `moveError` (`docs/agent.md`). `status` reports `dataDir` beside `stateDir`. On Linux and Android the service is given the `XDG_DATA_HOME` and `XDG_STATE_HOME` the installer used.
+
 ### Added
 
 - `openFileSearch` on `RemoteExecutionEnv` and `LocalExecutionEnv`: a fuzzy search for files and directories below a directory through the daemon (`searchOpen`, `searchQuery`, feature `search`). The daemon walks the tree once in the background into a compact tree (about 40 bytes per entry), cheapest directories first (hidden ones count deeper, deferred ones such as `node_modules` are read only once a query names them), and ranks each query next to the files with nucleo; only the best matches cross the connection, with the characters the query matched (`marks`) for highlighting. A query naming a directory (`src/ma`) is answered below it.
 - Kept terminals (feature `keptPty`, Unix): `openTerminal`'s `keep: { scope, tag? }` runs the program under a holder process that outlives the connection and keeps the last 4 MiB of output; `attachTerminal` reattaches from an output offset, `listTerminals` and `closeTerminal` list and kill a scope's kept terminals, `RemoteTerminal.detach()` ends an attachment. `onData` gets each chunk's output offset. The daemon's `ptyAttach`, `ptyList` and `ptyClose` operations and `pty`'s `keep` (`docs/protocol.md`).
+- `pi-env paths [--state DIR] [--json]` prints the agent's data and state directories and the Tools folder.
+- `piFoldersOn(platform, env, home)`, `envPathsOn(platform, env, home)` and `remoteToolsDir(remote)`: the family folders of Pi's tools per kind (config, data, state, cache) and pi-env's folders on any platform, and the Tools folder of a detected remote system. `RemotePlatform.dataHome` is the remote's `XDG_DATA_HOME` (Linux, Android) or `LOCALAPPDATA` (Windows) when it is an absolute path (on Windows, one cmd.exe can take literally).
+
+### Fixed
+
+- `pi-env install`, `enroll` and `uninstall` signal an agent of the state only while the pid `status.json` names runs the agent's executable (the agent now reports it), and fail instead of signalling an unknown process; on Windows they now end a running agent at all. After a clean stop, a reused pid could be signalled before.
+- `detectPlatform` refuses a remote home that is not an absolute path, and starting a daemon on Windows through cmd.exe refuses a path with characters cmd.exe interprets.
 
 ## [1.9.0] - 2026-12-09
 

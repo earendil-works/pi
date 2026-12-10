@@ -11,6 +11,7 @@ export {
 	type TransportEvents,
 } from "./connection.ts";
 export { LocalExecutionEnv, type LocalExecutionEnvOptions } from "./list-files.ts";
+export { type EnvPaths, envPathsOn, type PiFolders, piFoldersOn, remoteToolsDir } from "./paths.ts";
 export { openProcess, type ProcessOptions, RemoteProcess } from "./process.ts";
 export { RemoteExecutionEnv, type RemoteExecutionEnvOptions } from "./remote-env.ts";
 export {

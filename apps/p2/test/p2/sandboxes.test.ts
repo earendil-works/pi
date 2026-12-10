@@ -5,12 +5,13 @@
 // pi-env's package.
 
 import assert from "node:assert/strict";
-import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
 import {
 	copyFileSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
 	readFileSync,
 	rmSync,
 	statSync,
@@ -98,6 +99,27 @@ test("sandbox configuration: validated alone and against its host", async () => 
 	assert.throws(() => validateEnv({ ...box, allowHosts: ["a b"] }), /allowed host/);
 	assert.throws(() => validateEnv({ ...box, host: "Not An Env" }), /host environment/);
 	assert.throws(() => validateEnv({ ...box, image: "-rf" }), /image/);
+	// Writable folders must not hold or be inside the host's programs and credentials (~/.pi, pi-env's folders).
+	for (const host of [
+		"~",
+		"/",
+		"~/.pi",
+		"~/.pi/p2",
+		"~/Library",
+		"~/Library/Application Support/Pi/Env",
+		"~/Library/Application Support/Pi/Tools/",
+		"~/.local/share/pi",
+		"~/.local/share/pi/tools",
+		"~/.local/state/pi/env",
+	]) {
+		assert.throws(
+			() => validateEnv({ ...box, mounts: [{ host, guest: "/w" }] }),
+			/must not contain or be inside/,
+			host,
+		);
+		validateEnv({ ...box, mounts: [{ host, guest: "/w", readonly: true }] });
+	}
+	validateEnv({ ...box, mounts: [{ host: "~/.local/share/pi/other", guest: "/w" }] });
 	// SSH fields are not part of a sandbox: its connection goes through its host.
 	assert.throws(() => validateEnv({ ...box, user: "root" }), /configuration/);
 	assert.throws(() => parseEnvs(JSON.stringify({ box1: box })), /not an SSH environment/);
@@ -183,6 +205,37 @@ test("sandbox secrets: stored 0600, listed without values, sent only to allowed 
 		assert.deepEqual(await listSecrets(directory, "box1"), []);
 	} finally {
 		rmSync(directory, { recursive: true, force: true });
+	}
+});
+
+test("the launcher refuses writable folders over the host's p2 launcher and pi-env's folders", () => {
+	// The launcher resolves them on the host, by its home and its XDG variables; a temporary home stands in for it.
+	// (Each run loads Gondolin, a few seconds: one folder of each kind.)
+	const home = mkdtempSync(join(tmpdir(), "p2-sandbox-home-"));
+	try {
+		const env = {
+			...process.env,
+			HOME: home,
+			XDG_DATA_HOME: join(home, "data"),
+			XDG_STATE_HOME: join(home, "state"),
+		};
+		const folders =
+			process.platform === "darwin"
+				? ["~/Library/Application Support/Pi", "~/Library/Logs/Pi/Env/logs"]
+				: [join(home, "data", "pi"), join(home, "state", "pi", "env")];
+		for (const host of folders) {
+			const config = Buffer.from(JSON.stringify({ mounts: [{ host, guest: "/w" }] })).toString("base64");
+			const run = spawnSync(
+				process.execPath,
+				[new URL("p2-sandbox.mjs", sandboxDir).pathname, "serve", "refusal", config],
+				{ env, encoding: "utf8" },
+			);
+			assert.notEqual(run.status, 0, host);
+			assert.match(run.stderr, /A writable folder must not contain or be inside/, host);
+		}
+		assert.deepEqual(readdirSync(home), [], "nothing is made for a refused folder");
+	} finally {
+		rmSync(home, { recursive: true, force: true });
 	}
 });
 
