@@ -1,6 +1,6 @@
 # Things, workspaces and access: decisions
 
-The decisions behind the target API ([`target-api.md`](target-api.md)), items 1 to 238, newest last, with who decided
+The decisions behind the target API ([`target-api.md`](target-api.md)), items 1 to 246, newest last, with who decided
 and why. Later items win over earlier ones; `target-api.md` states the result and wins where an old item differs. Items
 marked RECOMMENDED or "main session, reversible" were decided without Mario and stand unless he overturns them. Items
 228 and 229 (roles, making) list the items they supersede in their own text; of those, only the newest two (225, 227)
@@ -2998,3 +2998,51 @@ builds it.
      for every tool, a valid call ends the run, and `answer` gives the value as `result`. A run that ends without it is
      asked once more ("Call the reply tool with your result; your answer must be its arguments."); a second run
      without it answers its last text and no result.
+
+## The AGENTS.md files a session reads, shown in its Settings (ERNDL-1629)
+
+244. DECIDED (David, ERNDL-1629): **seen from a session, the AGENTS.md files' Settings part shows the files the
+     session's main conversation's agent gets now in one row under the switches, read only, from a worker object.**
+     One `TextRow` (`whole`) lists them, one path a line, in prompt order, each path whole and wrapped, the home of the
+     machine it was read on shown as `~`. One line under the switches instead for "Reading…", a failed read, "No
+     AGENTS.md files apply here." when none is held or none is found; Not available when the object can't be held. At
+     Global or a project the part shows only the note and the switches. Why one row: the paths say where each file
+     comes from, so a list per switch added rows without telling more.
+     - **Only under the thing in effect:** the read names the AGENTS.md files thing it comes from (the agents' nearest
+       held one); seen under another (a nearer one overrides it), the part says in one line that a nearer setting
+       applies instead of showing files that are not this thing's.
+     - **Where it comes from:** `PromptContext` (`pi.prompt.context`, plugin-internal), served on the session's worker
+       and admitted with `admitBySessionAccess` (anyone who may read the session). Its `agentsFiles` are what the
+       worker's loads read for the conversation's location, by the switches of the nearest AGENTS.md files thing the
+       agents hold: the same read a request takes. It reads again on every watcher report, a switch turned, a change
+       of what the agents hold or of where the conversation works: no timers. One local object per conversation
+       follows them, however many people hold the context.
+     - **Why a worker object, not a report to the server:** nothing is stored, and a holder always sees the worker's
+       current read, which is what the agent gets; a report would be a copy that goes stale and needs a table.
+     - **The cost:** holding it wakes the session's worker, as the transcript does. Subagents' files later.
+
+245. DECIDED (David, ERNDL-1629), pending Mario's yes for the Durable part: **an AGENTS.md file's prompt section is
+     keyed by the file's full path, prefixed with its machine's name on another machine than the server's.** The part
+     gives a heading section (`project_context`, "Project-specific instructions and guidelines:", or the one line "No
+     AGENTS.md files apply here.") and one untagged section per file the worker's loads know at any place. A file read
+     on This device (the server's machine) is keyed by its plain path; one read on another machine by `<machine
+     name>:<path>` (`gpu:/Users/david/.pi/p4/AGENTS.md`), the name people gave the machine, as the agents hold it (a
+     rename changes the keys: accepted). A request renders the sections of its conversation's files and leaves the
+     others out. Why path keys: with numbered keys a file inserted in a middle folder shifted every later file into
+     another section, re-sending them all; keyed by path, an edit or a new file sends only that file's section, and
+     the model's update line names the file. Why the machine: two machines may have a file at one path (the same home
+     path on both), which then needs two sections. What replaced the count: the loads keep the set of keys
+     (`AgentsLoads.keys`, merged in prompt order) and tell its changes (`onKeys`), so the part is given again with a
+     section more or less; a file gone from every place drops its section. Durable takes any non-empty key for an
+     untagged section (the tag-name pattern only for tagged ones), which is the part needing Mario's yes.
+
+246. DECIDED (David, ERNDL-1629): **no "none" lines in the prompt; a load reads again as soon as a watcher reports.**
+     With no AGENTS.md file for a conversation the heading section `project_context` is left out, and with no
+     instructions text left `workspace_instructions` is too: nothing is sent, as pi does. The one-line "none" texts
+     kept those sections present because a section that came back out of order made Durable re-send the whole prompt;
+     since Durable appends a section that comes back, that reason is gone. The page keeps its own line ("No AGENTS.md
+     files apply here." in the Settings list). A load reads again in the background at each watcher report (every
+     switch on, one read at a time, one more when a report came during it), not at the next request: a request's
+     sections are fixed before they render, so a file created between two requests found only at the second's render
+     reached the model a request late.
+

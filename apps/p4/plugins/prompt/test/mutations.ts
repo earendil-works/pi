@@ -1,7 +1,9 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the prompt plugin's rules: the instructions kind's
 // declaration, its server (the store, the first text, the value gone with the thing), its harness part's prompt
 // section, and its Settings form; the AGENTS.md files kind's declaration, its server (Pi's one thing, the switches),
-// its make form, and its harness part's section (which files, by which switch, in which order, read how).
+// its make form, and its harness part's section (which files, by which switch, in which order, read how); the prompt
+// context's files (read again on a change and a switch turned, their follow ended with its last holder, a joined read
+// outliving the caller that started it) and their list in a session's Settings.
 // Run by hand (through `heavy.sh test`; the page rule with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/prompt/test/mutations.ts [--rule=<rule>...]
 
@@ -292,13 +294,60 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "a relative working folder is resolved once",
 	},
 	{
-		rule: "the AGENTS.md files reach the request in their own prompt section",
+		rule: "the AGENTS.md files reach the request after their heading section",
+		file: `${P}/project-context.ts`,
+		find: 'const HEADING_KEY = "project_context";',
+		replace: 'const HEADING_KEY = "workspace_instructions";',
+		tests: E2E,
+	},
+	{
+		rule: "each file's section shows its own file",
+		file: `${P}/project-context.ts`,
+		find: ".find((file) => file.key === key)?.tagged",
+		replace: ".at(0)?.tagged",
+		tests: FILES,
+		fails: "the folders' files come from the top down",
+	},
+	{
+		rule: "a file on another machine is keyed by that machine and its path",
 		file: `${P}/project-context.ts`,
 		// biome-ignore lint/suspicious/noTemplateCurlyInString: the source text searched for, a template literal there.
-		find: "key: `project_context_${index}`,",
-		// biome-ignore lint/suspicious/noTemplateCurlyInString: the source text put in its place, a template literal there.
-		replace: "key: `workspace_instructions_${index}`,",
+		find: "key: file.fs.id === server.id ? file.path : `${machine ?? file.fs.id}:${file.path}`,",
+		replace: "key: file.path,",
+		tests: [`${P}/test/loads.test.ts`],
+		fails: "the server's file by its path, the machine's by its name and path",
+	},
+	{
+		rule: "another machine's files are keyed by its name as the agents hold it",
+		file: `${P}/loads.ts`,
+		find: "projectContextFiles(switches, this.#server, env, this.#own, this.#machine())",
+		replace: "projectContextFiles(switches, this.#server, env, this.#own)",
+		tests: [`${P}/test/loads.test.ts`],
+		fails: "the server's file by its path, the machine's by its name and path",
+	},
+	{
+		rule: "the part is given again when the files the loads know change",
+		file: `${P}/worker.ts`,
+		find: "again: (refresh) => loads.onKeys(refresh),",
+		replace: "",
 		tests: E2E,
+		fails: "one section per file, in order",
+	},
+	{
+		rule: "a file found in a middle folder gets its section between its folders'",
+		file: `${P}/loads.ts`,
+		find: "if (found === -1) keys.splice(at++, 0, key);",
+		replace: "if (found === -1) keys.push(key);",
+		tests: [`${P}/test/loads.test.ts`],
+		fails: "the new key between its folders'",
+	},
+	{
+		rule: "a file removed from every location loses its section",
+		file: `${P}/loads.ts`,
+		find: "return sameSwitches(switches, ALL_ON) ? read : merged([known, read]);",
+		replace: "return merged([known, read]);",
+		tests: [`${P}/test/loads.test.ts`],
+		fails: "the file's section gone once no location has it",
 	},
 	{
 		rule: "a folder's AGENTS.override.md comes in place of its AGENTS.md",
@@ -383,10 +432,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a request with nothing changed sends no section again",
 		file: `${P}/project-context.ts`,
-		// biome-ignore lint/suspicious/noTemplateCurlyInString: the source text searched for, a template literal there.
-		find: "return file === undefined ? NONE : `${HEADING}\\n\\n${file}`;",
-		// biome-ignore lint/suspicious/noTemplateCurlyInString: the source text put in its place, a template literal there.
-		replace: "return file === undefined ? NONE : `${HEADING}\\n\\n${file}${Math.random()}`;",
+		find: "render: async (input, context) => (await files(input, context)).find((file) => file.key === key)?.tagged,",
+		replace:
+			"render: async (input, context) => (await files(input, context)).find((file) => file.key === key)?.tagged?.concat(String(Math.random())),",
 		tests: E2E,
 		fails: "no new system message while the files stay as they are",
 	},
@@ -432,20 +480,68 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "no watcher left",
 	},
 	{
-		rule: "ERNDL-1417: the AGENTS.md sections stay where no file applies",
+		rule: "nothing about AGENTS.md is sent where no file applies",
 		file: "plugins/prompt/project-context.ts",
-		find: "if (index === 0) return file === undefined ? NONE :",
-		replace: "if (index === 0) return file === undefined ? undefined :",
+		find: "length === 0 ? undefined : HEADING",
+		replace: 'length === 0 ? "No AGENTS.md files." : HEADING',
 		tests: ["plugins/prompt/test/e2e.test.ts"],
-		fails: "no section removed",
+		fails: "the heading removed where no file applies",
 	},
 	{
-		rule: "ERNDL-1417: the instructions section stays with none",
+		rule: "no instructions section where no text is left",
 		file: "plugins/prompt/worker.ts",
-		find: "texts.length === 0 ? NO_INSTRUCTIONS :",
-		replace: "texts.length === 0 ? undefined :",
+		find: "texts.length === 0 ? undefined :",
+		replace: 'texts.length === 0 ? "No instructions." :',
 		tests: ["plugins/prompt/test/worker.test.ts"],
-		fails: "No project specific instructions here.",
+		fails: "no section without a text",
+	},
+	{
+		rule: "a load reads again at once after a watcher's report",
+		file: "plugins/prompt/loads.ts",
+		find: "\t\tthis.#reported();\n\t\tthis.#refresh();\n",
+		replace: "\t\tthis.#reported();\n",
+		tests: ["plugins/prompt/test/loads.test.ts"],
+		fails: "the new key announced without a request",
+	},
+	{
+		rule: "the prompt context reads again when a watcher reports a change",
+		file: "plugins/prompt/prompt-context-object.ts",
+		find: "const stopReports = from.loads.onChange(poke);",
+		replace: "const stopReports = () => {};",
+		tests: ["plugins/prompt/test/prompt-context.test.ts"],
+		fails: "the new file",
+	},
+	{
+		rule: "the prompt context reads again when a switch is turned",
+		file: "plugins/prompt/prompt-context-object.ts",
+		find: "read === undefined ? [] : [read.serverGlobal, read.machineGlobal, read.workingFolder],",
+		replace: "[],",
+		tests: ["plugins/prompt/test/prompt-context.test.ts"],
+		fails: "the working folder's file gone",
+	},
+	{
+		rule: "the AGENTS.md files show their paths only in a session",
+		file: "plugins/prompt/agents-files-form.tsx",
+		find: "located.path.at(-1)?.kind === SessionWorkspace.name",
+		replace: "true",
+		tests: ["plugins/prompt/test/agents-files-session.test.ts"],
+		fails: "no list of files at a project",
+	},
+	{
+		rule: "a read another caller joined runs on when the caller that started it leaves",
+		file: "plugins/prompt/loads.ts",
+		find: "projectContextFiles(switches, this.#server, env, this.#own)",
+		replace: "projectContextFiles(switches, this.#server, env, context)",
+		tests: ["plugins/prompt/test/loads.test.ts"],
+		fails: "the first request stopped",
+	},
+	{
+		rule: "the prompt context's follow ends with its last holder",
+		file: "plugins/prompt/prompt-context-object.ts",
+		find: "\t\tstopReports();\n",
+		replace: "",
+		tests: ["plugins/prompt/test/prompt-context.test.ts"],
+		fails: "eventually: 1 did not pass",
 	},
 ];
 

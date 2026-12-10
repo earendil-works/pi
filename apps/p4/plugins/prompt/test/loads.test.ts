@@ -1,11 +1,18 @@
-// The worker's AGENTS.md loads per location (`loads.ts`), over This device's real environments in a temporary
-// folder (a home of its own there), with a stand-in for the open harness (where each conversation works, and the
-// environment at a location): a second request reads no file; an edit is read at the first request after the watcher
-// reported it; a CLAUDE.md created in a folder above after the first read is read at the next request; a move warms
-// the new folder (read before any request) and stops the old one's watcher; a subagent's own folder adds a load and its leaving removes it; where the environment can't watch, every request reads; closing stops
-// every watcher and keeps no load; the server's global file is watched once for every load, an edit of it read by each
-// at its next request; a request with no environment (Work withdrawn) gets only the server's file, the
-// folder's watcher stopping, and its next request with one watches and reads again.
+// The worker's AGENTS.md loads per location (`loads.ts`), over This device's real environments in a temporary folder (a
+// home of its own there), with a stand-in for the open harness (where each conversation works, and the environment at a
+// location): a second request reads no file; an edit is read at the first request after the watcher reported it; a
+// CLAUDE.md created in a folder above after the first read is read at the next request; a move warms the new folder
+// (read before any request) and stops the old one's watcher; a subagent's own folder adds a load and its leaving
+// removes it; where the environment can't watch, every request reads; closing stops every watcher and keeps no load;
+// the server's global file is watched once for every load, an edit of it read by each at its next request; a request
+// with no environment (Work withdrawn) gets only the server's file, the folder's watcher stopping, and its next request
+// with one watches and reads again; a read another caller joined finishes for it when the caller that started it
+// leaves; a read under way answers when its load closes; a request after the loads closed reads once and watches
+// nothing. The AGENTS.md sections over the loads (`projectContextSections`, keyed by the files' paths): a file created
+// in a middle folder adds its section, announced before any request (the load reads again on the watcher's report),
+// between its folders', and leaves the others as they were; two conversations in
+// different folders each get only their own files; a file removed from every location drops its section; a file on
+// another machine is keyed by the machine's name, as the agents hold it, and its path.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -13,6 +20,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
+	awaitWithContext,
 	type Context,
 	type ConversationKey,
 	BACKGROUND_CONTEXT as context,
@@ -20,12 +28,14 @@ import {
 	conversationKey,
 	type Location,
 	MachineV1,
+	withCancel,
 } from "@earendil-works/p4/v1";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
-import { type ExecutionEnv, NodeExecutionEnv, type OpenHarness } from "@earendil-works/p4/v1/worker";
-import { eventually } from "../../../test/until.ts";
-import type { AgentsFilesSwitches } from "../contract.ts";
+import { type ExecutionEnv, type HeldThing, NodeExecutionEnv, type OpenHarness } from "@earendil-works/p4/v1/worker";
+import { eventually, within } from "../../../test/until.ts";
+import type { AgentsFilesKind, AgentsFilesSwitches } from "../contract.ts";
 import { AgentsLoads } from "../loads.ts";
+import { projectContextSections } from "../project-context.ts";
 
 const ON: AgentsFilesSwitches = { serverGlobal: true, machineGlobal: true, workingFolder: true };
 const MACHINE = ids.thing("this-device", MachineV1);
@@ -44,7 +54,11 @@ let cannotWatch: boolean;
 let locations: Record<ConversationKey, Location>;
 /** Whether the machine gives no environment now (Work withdrawn), though the conversations still work there. */
 let withdrawn: boolean;
+/** Whether the machine is another one than the server's (its environments then have an id of their own). */
+let remote: boolean;
 let loads: AgentsLoads;
+/** When set, a read of a location's file waits: `hit` once one waits, until `release`. */
+let gate: { readonly hit: PromiseWithResolvers<void>; readonly release: PromiseWithResolvers<void> } | undefined;
 
 beforeEach(async () => {
 	folder = await realpath(await mkdtemp(join(tmpdir(), "p4-agents-loads-")));
@@ -56,6 +70,8 @@ beforeEach(async () => {
 	cannotWatch = false;
 	locations = {};
 	withdrawn = false;
+	remote = false;
+	gate = undefined;
 	loads = new AgentsLoads(counted(new NodeExecutionEnv({ cwd: "/" }), "server"));
 	loads.attach({ location: async (key: ConversationKey) => locations[key], env: envAt } as unknown as OpenHarness);
 });
@@ -72,8 +88,13 @@ function counted(env: ExecutionEnv, name: string): ExecutionEnv {
 	const readTextFile = env.readTextFile.bind(env);
 	const watch = env.watch.bind(env);
 	return Object.assign(env, {
-		readTextFile: (path: string, ctx: Context) => {
+		readTextFile: async (path: string, ctx: Context) => {
 			reads.set(name, (reads.get(name) ?? 0) + 1);
+			const held = gate;
+			if (held !== undefined && name !== "server") {
+				held.hit.resolve();
+				await held.release.promise;
+			}
 			return readTextFile(path, ctx);
 		},
 		watch: async (...args: Parameters<ExecutionEnv["watch"]>) => {
@@ -97,7 +118,9 @@ function counted(env: ExecutionEnv, name: string): ExecutionEnv {
 
 /** The environment the machine gives at `location` now: a new one each time, as a request gets; none once withdrawn. */
 async function envAt(location: Location): Promise<ExecutionEnv | undefined> {
-	return withdrawn ? undefined : counted(new NodeExecutionEnv({ cwd: location.folder }), location.folder);
+	if (withdrawn) return undefined;
+	const env = counted(new NodeExecutionEnv({ cwd: location.folder }), location.folder);
+	return remote ? Object.assign(env, { id: "gpu-env" }) : env;
 }
 
 /** A working folder `name` below the test's folder with its AGENTS.md saying `text`; its location. */
@@ -111,7 +134,7 @@ async function workIn(name: string, text: string): Promise<Location> {
 async function request(conversation = MAIN): Promise<string> {
 	const at = locations[conversationKey(conversation)];
 	const env = at === undefined ? undefined : await envAt(at);
-	return (await loads.files(conversation, env, ON, context)).join("\n\n");
+	return (await loads.files(conversation, env, ON, context)).map(({ tagged }) => tagged).join("\n\n");
 }
 
 /** The reads of the folder `location` names. */
@@ -252,5 +275,182 @@ describe("the AGENTS.md loads", () => {
 		const before = readsOf(work);
 		assert.match(await request(), /Use npm\./);
 		assert.equal(readsOf(work), before, "no file read on the second request");
+	});
+
+	it("finish a read another request joined when the request that started it leaves", async () => {
+		const work = await workIn("work", "Use npm.");
+		locations = { [ROOT_CONVERSATION]: work };
+		loads.sync(locations);
+		await loads.ready(context);
+		// Other switches than the warming read's: the first request reads now, the second joins its read.
+		const switches = { ...ON, machineGlobal: false };
+		gate = { hit: Promise.withResolvers(), release: Promise.withResolvers() };
+		const leaving = withCancel(context);
+		const started = loads.files(MAIN, await envAt(work), switches, leaving.context);
+		await gate.hit.promise;
+		const joined = loads.files(MAIN, await envAt(work), switches, context);
+		leaving.cancel(new Error("the first request stopped"));
+		await assert.rejects(started);
+		gate.release.resolve();
+		const files = await joined;
+		assert.match(files.map(({ tagged }) => tagged).join("\n"), /Use npm\./, "the joined read finished");
+	});
+
+	it("answer a read under way when its location's load closes", async () => {
+		const work = await workIn("work", "Use npm.");
+		const moved = await workIn("moved", "Use yarn.");
+		locations = { [ROOT_CONVERSATION]: work };
+		loads.sync(locations);
+		await loads.ready(context);
+		gate = { hit: Promise.withResolvers(), release: Promise.withResolvers() };
+		// Other switches than the warming read's: this request reads now, and waits in its read.
+		const started = loads.files(MAIN, await envAt(work), { ...ON, machineGlobal: false }, context);
+		await gate.hit.promise;
+		// The conversation moves: the old folder's load closes while its read is under way.
+		locations = { [ROOT_CONVERSATION]: moved };
+		loads.sync(locations);
+		gate.release.resolve();
+		const files = await started;
+		assert.match(files.map(({ tagged }) => tagged).join("\n"), /Use npm\./, "the read answered");
+	});
+
+	it("read once and watch nothing for a request after they closed", async () => {
+		const work = await workIn("work", "Use npm.");
+		locations = { [ROOT_CONVERSATION]: work };
+		await loads.close();
+		assert.match(await request(), /Use npm\./);
+		assert.equal(watching.get(work.folder) ?? 0, 0, "no watcher started");
+	});
+});
+
+/**
+ * The AGENTS.md files thing the agents hold, every switch on: a stand-in (the sections read only its grant and its
+ * switches' values), as a real reference needs a server.
+ */
+const NEAREST = {
+	ref: {
+		granted: new Set(["read"]),
+		serverGlobal: { value: true },
+		machineGlobal: { value: true },
+		workingFolder: { value: true },
+	},
+} as unknown as HeldThing<typeof AgentsFilesKind>;
+
+/** The sections the part gives now, rendered for a request of `conversation`: each shown one's text by its key. */
+async function sectionsFor(conversation = MAIN): Promise<ReadonlyMap<string, string>> {
+	const at = locations[conversationKey(conversation)];
+	const input = { conversationId: conversation, env: at === undefined ? undefined : await envAt(at) } as never;
+	const shown = new Map<string, string>();
+	for (const section of projectContextSections(NEAREST, loads, loads.keys)) {
+		const text = await section.render(input, context);
+		if (text !== undefined) shown.set(section.key, text);
+	}
+	return shown;
+}
+
+/** The file `path` (below the test's folder) as its section shows it, keyed by its full path. */
+function fileSection(path: string, text: string): [string, string] {
+	const full = join(folder, path);
+	return [full, `<project_instructions path="${full}">\n${text}\n</project_instructions>`];
+}
+
+/** The keys the loads know of files in the test's folder (the walk up to `/` may find others above it). */
+const ownKeys = () => loads.keys.filter((key) => key.includes(folder));
+
+/** Resolves once the loads' keys pass `done`: at once, or when `onKeys` announces them, waiting under `ctx`. */
+async function keysWhen(done: (keys: readonly string[]) => boolean, ctx: Context): Promise<void> {
+	const passed = Promise.withResolvers<void>();
+	const stop = loads.onKeys(() => {
+		if (done(loads.keys)) passed.resolve();
+	});
+	try {
+		if (!done(loads.keys)) await awaitWithContext(passed.promise, ctx);
+	} finally {
+		stop();
+	}
+}
+
+describe("the AGENTS.md sections over the loads", () => {
+	it("add a section for a file created in a middle folder before the next request, between its folders', leaving the others as they were", async () => {
+		await workIn("work", "Use npm.");
+		const deep = await workIn("work/app/web", "Use pnpm.");
+		locations = { [ROOT_CONVERSATION]: deep };
+		loads.sync(locations);
+		await loads.ready(context);
+		const before = await sectionsFor();
+		const [top, bottom] = [
+			fileSection("work/AGENTS.md", "Use npm."),
+			fileSection("work/app/web/AGENTS.md", "Use pnpm."),
+		];
+		assert.deepEqual(ownKeys(), [top[0], bottom[0]]);
+		let told = 0;
+		loads.onKeys(() => told++);
+		const middle = fileSection("work/app/AGENTS.md", "Use yarn.");
+		await writeFile(middle[0], "Use yarn.");
+		// No request in between: the load reads again on the watcher's report, so the key is there before the next one.
+		await keysWhen((keys) => keys.includes(middle[0]), within("the new key announced without a request", context));
+		const after = await sectionsFor();
+		assert.deepEqual(ownKeys(), [top[0], middle[0], bottom[0]], "the new key between its folders'");
+		assert.equal(told, 1, "the change told once");
+		assert.equal(after.get(middle[0]), middle[1]);
+		for (const [key, text] of before) assert.equal(after.get(key), text, `${key} as it was`);
+	});
+
+	it("give two conversations in different folders each only their own files", async () => {
+		const main = await workIn("work/main", "Main rules.");
+		const own = await workIn("work/sub", "Sub rules.");
+		locations = { [ROOT_CONVERSATION]: main, [SUB]: own };
+		loads.sync(locations);
+		await loads.ready(context);
+		const [mains, subs] = [
+			fileSection("work/main/AGENTS.md", "Main rules."),
+			fileSection("work/sub/AGENTS.md", "Sub rules."),
+		];
+		assert.deepEqual(new Set(ownKeys()), new Set([mains[0], subs[0]]), "a section for each conversation's file");
+		const forMain = await sectionsFor();
+		const forSub = await sectionsFor(conversationId(SUB));
+		assert.deepEqual([forMain.get(mains[0]), forMain.has(subs[0])], [mains[1], false], "the main conversation's own");
+		assert.deepEqual([forSub.get(subs[0]), forSub.has(mains[0])], [subs[1], false], "the subagent's own");
+	});
+
+	it("drop the section of a file once it is removed from every location", async () => {
+		await workIn("work", "Shared rules.");
+		const main = await workIn("work/main", "Main rules.");
+		const own = await workIn("work/sub", "Sub rules.");
+		locations = { [ROOT_CONVERSATION]: main, [SUB]: own };
+		loads.sync(locations);
+		await loads.ready(context);
+		const shared = join(folder, "work/AGENTS.md");
+		assert.ok(ownKeys().includes(shared));
+		await rm(shared);
+		await eventually(sectionsFor, (shown) => !shown.has(shared));
+		await eventually(
+			() => sectionsFor(conversationId(SUB)),
+			(shown) => !shown.has(shared),
+		);
+		assert.ok(!ownKeys().includes(shared), "the file's section gone once no location has it");
+		assert.ok(
+			(await sectionsFor()).has(join(folder, "work/main/AGENTS.md")),
+			"the main conversation's own file stays",
+		);
+	});
+
+	it("key a file on another machine by the machine's name and its path", async () => {
+		remote = true;
+		await mkdir(join(folder, "home", ".pi", "p4"), { recursive: true });
+		await writeFile(join(folder, "home", ".pi", "p4", "AGENTS.md"), "Global rules.");
+		const work = await workIn("work", "Use npm.");
+		// The agents hold the machine they work on, named by people "gpu"; its home has the server's path.
+		const machine = { thing: MACHINE, implements: MachineV1.name, ref: { name: { value: "gpu" } } };
+		loads.attachHolding({ value: { things: new Map([[MachineV1.name, [machine]]]) } } as never);
+		locations = { [ROOT_CONVERSATION]: work };
+		loads.sync(locations);
+		await loads.ready(context);
+		const global = join(folder, "home", ".pi", "p4", "AGENTS.md");
+		assert.deepEqual(
+			ownKeys(),
+			[global, `gpu:${global}`, `gpu:${join(work.folder, "AGENTS.md")}`],
+			"the server's file by its path, the machine's by its name and path",
+		);
 	});
 });

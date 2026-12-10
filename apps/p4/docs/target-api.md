@@ -3991,7 +3991,7 @@ by `PluginPath`, the folder path).
 | `SheetFrame { title, onClose, children }` | the frame of every sheet and dialog: Elanor's modal from 48rem of the viewport, a full-screen drawer below (a sheet covers the page, so the viewport decides, not the container); each dismissal (Escape, the close button, the backdrop, a swipe) calls `onClose`, the owner's `sheet.close()`, and the owner renders it while its sheet is open |
 | `ConfirmSheet { title, text, act, danger?, onConfirm, onClose, children?, data? }` | the one confirm, a question before an act: its title, what happens in words (no counts), optional rows (a `CheckRow`), Cancel at the start and the act at the end (the danger colour unless `danger: false`), a refusal above them as the server words it; a small sheet under a drag handle on a phone, a small modal on a wide viewport; it opens as it mounts and is its own history entry (Back closes it), closes once `onConfirm` is done, then calls `onClose`: the owner renders it while it asks |
 | `RowSheet { Icon, title, line, onClose, children, note?, onRename?, rename?, data? }` | a row's sheet, one rule for every row (section 20): tapping a row opens it, every action for the row in one place (`ActionRow`s, given `{ close, rename }`), its removal last in the danger colour, `note` the muted line saying what the removal does; with `onRename` the head's name becomes a field in place when the rows call `rename()` (Enter or leaving it saves, Escape cancels, a refusal under it); `rename: "only"` (a desktop menu's Rename) opens with the name a focused field and closes once it is saved or cancelled. A bottom sheet sized to its content on a phone, a small modal on a wide viewport, its own history entry |
-| `RowList`, `RowHeading`, `RowNote`, `SwitchRow`, `CheckRow`, `ValueRow`, `PickRow`, `InputRow`, `TextRow`, `ActionRow`, `ChoiceList`, `ChoiceRow` | the settings rows, on one grid (the icon column, the label at the start, the end; 48 px tall on a phone, a separator under each): a list and its heading, a muted line (with `end`, an inherited part's Override here or Hide), a switch (`description` a muted line under the label; read only without `onChange`), a checkbox, a label and its value (`onChoose`: the whole row a button with ›; `control`: a control of the caller's at the end), a pick among values (a menu on a wide viewport, a small sheet of choices on a phone; `onPick` applies one at once), a text field in place (`secret`, `onSubmit` on Enter), up to two lines of text opening its editor, an action (`danger`, `plain`), and a choice among others (`href` a link, `current`, `depth`, a muted `end`). A thing's Settings face and every kind's Settings part draw only these; no Save buttons: a row applies on change |
+| `RowList`, `RowHeading`, `RowNote`, `SwitchRow`, `CheckRow`, `ValueRow`, `PickRow`, `InputRow`, `TextRow`, `ActionRow`, `ChoiceList`, `ChoiceRow` | the settings rows, on one grid (the icon column, the label at the start, the end; 48 px tall on a phone, a separator under each): a list and its heading, a muted line (with `end`, an inherited part's Override here or Hide), a switch (`description` a muted line under the label; read only without `onChange`), a checkbox, a label and its value (`onChoose`: the whole row a button with ›; `control`: a control of the caller's at the end), a pick among values (a menu on a wide viewport, a small sheet of choices on a phone; `onPick` applies one at once), a text field in place (`secret`, `onSubmit` on Enter), up to two lines of text opening its editor (`whole`: all of it, as a path that must not be cut; a long word breaks anywhere), an action (`danger`, `plain`), and a choice among others (`href` a link, `current`, `depth`, a muted `end`). A thing's Settings face and every kind's Settings part draw only these; no Save buttons: a row applies on change |
 | `SearchField { placeholder, value, onChange, data? }` | the one search above a list (the add sheet's, a picker's, a long list's): full width, its placeholder its name, bounded by `QUERY_MAX`, focused on open where a keyboard is (not on a phone, whose keyboard would cover the list) |
 | `PickerShell { trigger, title, align?, data?, children }` | the one frame of a picker a trigger opens (Where, the folder picker, where a session runs): a popover from the trigger on a wide viewport, a sheet titled `title` on a phone (its own history entry), the same choices (`children(close)`) in both; each opening starts afresh |
 | `ThingTitle { workspace, thing }`, `WorkspaceTitle { workspace }` | a thing's or a place's name in a host's header that titles its Settings face (`titled: "host"`): plain text in the header's type; pressed, where the reader may rename, a text field in place (Enter or leaving it saves, Escape cancels, a refusal under it), as the face's own title; at most `NAME_MAX` (200) characters, the wire's bound |
@@ -4059,15 +4059,18 @@ Instructions' `text` is given by their one Read tick (`for: "all"`), so people p
 part (its only page part: no views) and an agent holding Read gets it in its prompt. The prompt plugin's worker gives
 one section, key `workspace_instructions` (Durable reserves `instructions`): the line "Project specific instructions:",
 then each non-empty text as `<instructions id="<thing id>" name="<name, escaped>">…</instructions>`, nearest last; with
-no text left (none held too) the one line "No project specific instructions here.": the section stays, as one coming
-back out of order makes Durable re-send the whole prompt. A thing that goes away keeps its last text there until the
+no text left (none held too) the section is left out, as pi sends nothing without instructions. A thing that goes away keeps its last text there until the
 harness gives the part again without it. AGENTS.md files' switches are given by their Read tick too: people see them in
 the kind's Settings part (a short note and the switches, each turn saved at once with Edit; no views), and the nearest
-one an agent holds gives one section per file (`project_context_<n>`, `tag: false`, in file order; as many as the most
-files the worker has seen in one place, so an edit re-sends one file's section), its files kept per location by the
+one an agent holds gives a heading section (`project_context`) and one section per file, keyed by the file's full path
+(`tag: false`; a file read on another machine than the server's keyed `<machine name>:<path>`, the name the agents'
+held machine has, as two machines may have a file at one path; a rename changes the keys), so
+an edit or a new file sends only that file's section, its files kept per location by the
 worker (the prompt plugin's loads, `loads.ts`: one load per place a conversation works at now, `OpenHarness.locations`,
 opened as a place appears (a move warms it) and closed as it goes; each watches the candidate files before it reads,
-reads once, and again at the first request after its watcher reported a change or the switches changed; where the
+reads once, again at once in the background after its watcher reported a change (every switch on; one read at a time,
+one more when a report came during it), so a file created or removed changes the sections before the next request,
+and at a request whose switches differ from the last read's; where the
 environment can't watch, at every request; a request with no environment at its place (Work withdrawn, the machine gone)
 gets only the server's file, the load letting the place's watchers and read go until a request has one again), in this
 order, by its switches: `serverGlobal`, the file of the server's machine's `~/.pi/p4` (the worker reads it directly);
@@ -4077,9 +4080,25 @@ down to the working folder, each folder's file. A folder's file is the first tha
 `AGENTS.override.md`, `AGENTS.md`, `AGENTS.MD`, `CLAUDE.md`, `CLAUDE.MD` (a `CLAUDE.md` where no `AGENTS.md` is). The
 text is pi's own: the line "Project-specific instructions and guidelines:", then each file as `<project_instructions
 path="…">…</project_instructions>`, globals first, nearest last, no size limit; a folder reached twice is read once. The
-first section carries the heading line before its file; a place with fewer files renders the first as the one line "No
-AGENTS.md files apply here." and the rest empty, so the sections stay (a move to a folder without AGENTS.md and back
-patches them); the part is ready once the places' files are counted, so a session's first request has every section.
+heading section holds the heading line; with no file for the conversation it is left out too, so nothing about
+AGENTS.md is sent, as pi does. The part has a section for every file the loads know at any place (`AgentsLoads.keys`, merged in prompt order: a
+read with every switch on, as the warming read is, gives a place's files anew, one with fewer adds what it found), and
+is given again when that set changes; a conversation's request renders the sections of its own files and leaves the
+others out. The part is ready once the places' files are read, so a session's first request has a section for each of
+its files.
+Seen from a session, the AGENTS.md files' Settings part also shows, in one row under the switches (`TextRow` with
+`whole`), the files it gives that session's main conversation's agent now, one path a line, in prompt order, each path
+whole, the home of the machine it was read on shown as `~`. One line under the switches instead for "Reading…" before
+the first read, "The AGENTS.md files could not be read.", "No AGENTS.md files apply here." (none held or none found), "A
+nearer AGENTS.md files setting applies in this session." (the agents' nearest held one is another thing); Not available when the hold
+fails. At Global or a project, only the note and the switches. It holds the prompt plugin's worker object
+`PromptContext { session, conversation }` (`pi.prompt.context`, not in `/v1`), served on the session's worker and
+admitted with `admitBySessionAccess` (its Read named like the agent thing's): its `agentsFiles` (`reading`, `failed`,
+or `read` with the AGENTS.md files thing they come from and the files' paths as shown, in prompt order) are what the worker's loads read for the conversation's
+location by the nearest held AGENTS.md files' switches (the prompt keeps the full paths), read again on every watcher
+report, switch turned, change of what the agents hold or of where the conversation works, by one local object per
+conversation however many people hold it. Nothing is stored; holding it wakes the session's worker, as the
+transcript does (things-decisions 244).
 Skills' `skills`, `folder` are given by each of their three ticks, so people present see them through Read and agents
 through Use. A skill's text is the method `readSkill`, which only Use gives; it isn't named `read`, so that name means
 only the people tick in `withTicks`. Coding tools, subagents and AGENTS.md files `override`; instructions and skills add
