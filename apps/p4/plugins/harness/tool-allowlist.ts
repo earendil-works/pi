@@ -1,6 +1,6 @@
 // A conversation's tools allowlist in Durable (target §9, "Subagents"): the main agent gives a subagent direct tools by
-// name (`read`, `bash`), code mode by its tool's name (`codemode`) and code-mode namespaces by name
-// (`pi__notes__notes`); the harness makes that Durable's tools filter of the conversation (an array: exactly these
+// name (`read`, `bash`), code mode by its tool's name (`codemode`) and code-mode namespaces by name, whole
+// (`pi__notes__notes`; a member's own name grants nothing); the harness makes that Durable's tools filter of the conversation (an array: exactly these
 // tools), from the tools installed now, so a namespace's tools installed later reach it at the next follow. `subagent`
 // is never counted: every subagent keeps it, so it can always message the main agent and its siblings, nor a one-shot
 // subagent's `reply`. Code mode (its tool and its section) only when named, or when a namespace it serves is named
@@ -40,7 +40,8 @@ export function allowedTools(
 		const given =
 			tool.name === SUBAGENT_TOOL ||
 			tool.name === REPLY_TOOL ||
-			names.has(tool.name) ||
+			// An exact name grants only a tool the model calls (a namespace's member is granted by its namespace alone).
+			(names.has(tool.name) && direct(tool)) ||
 			(namespace !== undefined && names.has(namespace)) ||
 			(withCodemode && (extension.name === codemode.name || tool.name === CODEMODE_TOOL_NAME));
 		if (!given) continue;
@@ -48,6 +49,11 @@ export function allowedTools(
 		kept.push(tool);
 	}
 	return { tools: kept, codemode: withCodemode };
+}
+
+/** Whether the model calls `tool` itself (Durable's `callers` left out or naming it), not scripts alone. */
+function direct(tool: NonNullable<Extension["tools"]>[number]): boolean {
+	return tool.callers === undefined || tool.callers.includes("model");
 }
 
 /** No allowlist: Durable's filter cleared, code mode selected. */

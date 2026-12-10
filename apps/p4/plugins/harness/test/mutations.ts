@@ -27,6 +27,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the allowlist's tools, a namespace's whole, code mode with them and subagent",
 	},
 	{
+		rule: "subagents: namespaces are granted whole: a member's own name grants nothing",
+		file: `${H}/tool-allowlist.ts`,
+		find: "(names.has(tool.name) && direct(tool))",
+		replace: "names.has(tool.name)",
+		tests: SETTINGS,
+		fails: "whole namespaces only",
+	},
+	{
 		rule: "subagents: code mode only when an allowlist names it or a namespace",
 		file: `${H}/tool-allowlist.ts`,
 		find: "names.has(CODEMODE_TOOL_NAME) || [...namespaces.values()]",
