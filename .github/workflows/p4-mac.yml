@@ -12,7 +12,7 @@
 #
 # Each job runs on a fresh runner and gets only the secrets of the environment it names:
 #   pick      the commit every other job checks out
-#   test      PiKit's tests
+#   test      PiKit's tests (scripts/test-pikit.sh) and the release scripts' (scripts/test-scripts.sh)
 #   build     payload.sh with the released pi-env's daemons, build-app.sh: the unsigned app. No key.
 #   smoke     the unsigned path only: the app signed ad hoc, smoke-app.sh without a team, dmg.sh's size limit. No key.
 #   release   the release environment (the certificate and the notary key): sign-app.sh, the app notarized and
@@ -76,6 +76,12 @@ env:
   # CODE_SIGN_IDENTITY, Xcode's names, which the scripts read (ERNDL-1326).
   RELEASE_TEAM: ZRL6J4P42H
   RELEASE_IDENTITY: Developer ID Application
+  # The update channel a signed build checks (ERNDL-1383): its appcast and the public half of its Sparkle key, which
+  # the app trusts. The nightly reuses p2-mac's key pair for now (owner, 2026-12-09); new keys rotate in with one build
+  # that carries the new public key while still signed with the old one. The steps that need them set them as
+  # PI_FEED_URL and PI_SPARKLE_PUBLIC_KEY, which build-app.sh writes into the app and sign-app.sh checks.
+  RELEASE_FEED_URL: https://dl.earendil.com/pi-mac-dev/nightly/appcast.xml
+  RELEASE_SPARKLE_PUBLIC_KEY: VMcqfx9djaeJP4JHdhzAgHXtP0pvvbVKfVmkaItWXpU=
 
 defaults:
   run:
@@ -135,9 +141,12 @@ jobs:
           ref: ${{ needs.pick.outputs.sha }}
           persist-credentials: false
 
+      # `swift test` alone can exit 0 with tests left unrun; the script fails unless Swift Testing reported a passed run.
       - name: PiKit's tests
-        working-directory: apps/p4-mac/PiKit
-        run: swift test
+        run: ./scripts/test-pikit.sh
+
+      - name: The release scripts' tests
+        run: ./scripts/test-scripts.sh
 
   build:
     needs: pick
@@ -189,7 +198,11 @@ jobs:
       - name: Build the payload
         run: ./scripts/payload.sh
 
+      # The update channel only for the signed path: a pull request's build has no updater.
       - name: Build the app, unsigned
+        env:
+          PI_FEED_URL: ${{ needs.pick.outputs.signed == 'true' && env.RELEASE_FEED_URL || '' }}
+          PI_SPARKLE_PUBLIC_KEY: ${{ needs.pick.outputs.signed == 'true' && env.RELEASE_SPARKLE_PUBLIC_KEY || '' }}
         run: ./scripts/build-app.sh
 
       - name: Pack the app
@@ -316,6 +329,8 @@ jobs:
         env:
           DEVELOPMENT_TEAM: ${{ env.RELEASE_TEAM }}
           CODE_SIGN_IDENTITY: ${{ env.RELEASE_IDENTITY }}
+          PI_FEED_URL: ${{ env.RELEASE_FEED_URL }}
+          PI_SPARKLE_PUBLIC_KEY: ${{ env.RELEASE_SPARKLE_PUBLIC_KEY }}
         run: |
           ./scripts/sign-app.sh "$RUNNER_TEMP/app/Pi.app"
           ./scripts/app-zip.sh pack "$RUNNER_TEMP/app/Pi.app" "$RUNNER_TEMP/Pi-signed.zip"

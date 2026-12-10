@@ -199,16 +199,17 @@ in full screen) shows no page: WebKit draws nothing there, so the run waits unti
 
 `.github/workflows/p4-mac.yml` (ERNDL-1089) runs these scripts in jobs of their own. Its automatic runs (pull requests,
 pushes, the nightly) are paused until the Mac app's CI is fully working and robust; a dispatch still runs it. Pull
-requests and pushes to main that touch the app, p4 or the packages get PiKit's tests, the unsigned build (`payload.sh`
-with the pinned pi-env release's daemons, `build-app.sh`) and that app signed ad hoc, smoke-tested and packed
-(`dmg.sh`), without any key. Every night, and when started by hand on main, the newest commit on main whose CI passed
-(or the one the dispatch's `sha` names, if its CI passed) is built the same way, then its release job, the only one with
-keys (the certificate and the notary key), signs it (`sign-app.sh`), notarizes and staples it (`notarize.sh`), and packs
-it into a DMG that is signed (`dmg.sh`), notarized and stapled in turn. It runs nothing of the app. A last job without
-keys checks both as Gatekeeper sees them (`verify-release.sh`) and runs the smoke test with the expected team. The app
-moves between the jobs as `scripts/app-zip.sh`'s zip, checked by its sha256 and its names (all inside `Pi.app/`) before
-it is unpacked into a fresh folder; the signing keychain is `scripts/keychain.sh`'s. The signed run's `Pi.dmg` and
-`Pi.zip` (the stapled app) are the run's artifacts.
+requests and pushes to main that touch the app, p4 or the packages get PiKit's tests and the release scripts' tests, the
+unsigned build (`payload.sh` with the pinned pi-env release's daemons, `build-app.sh`) and that app signed ad hoc,
+smoke-tested and packed (`dmg.sh`), without any key. Every night, and when started by hand on main, the newest commit on
+main whose CI passed (or the one the dispatch's `sha` names, if its CI passed) is built the same way, with the nightly's
+update channel (`PI_FEED_URL`, `PI_SPARKLE_PUBLIC_KEY`), then its release job, the only one with keys (the certificate
+and the notary key), signs it (`sign-app.sh`), notarizes and staples it (`notarize.sh`), and packs it into a DMG that is
+signed (`dmg.sh`), notarized and stapled in turn. It runs nothing of the app. A last job without keys checks both as
+Gatekeeper sees them (`verify-release.sh`) and runs the smoke test with the expected team. The app moves between the
+jobs as `scripts/app-zip.sh`'s zip, checked by its sha256 and its names (all inside `Pi.app/`) before it is unpacked
+into a fresh folder; the signing keychain is `scripts/keychain.sh`'s. The signed run's `Pi.dmg` and `Pi.zip` (the
+stapled app) are the run's artifacts.
 
 ## Updates
 
