@@ -83,7 +83,7 @@ publish() {
 # A channel with the builds of minutes 0 to $1 - 1: the first published by appcast.sh, the others by one run of
 # generate_appcast over all of them (as appcast.sh would after each, in one run instead of one each).
 channel_with() {
-	local minute archives="$scratch/out-0/archives"
+	local minute said archives="$scratch/out-0/archives"
 	stand_in_channel
 	build 0
 	expect_success appcast 0 >/dev/null
@@ -94,8 +94,9 @@ channel_with() {
 		mv "$scratch/Pi-$(version "$minute").dmg" "$archives/"
 	done
 	mkdir -p "$scratch/home"
-	printf '%s' "$secret" | CFFIXED_USER_HOME="$scratch/home" "$tools/generate_appcast" --ed-key-file - \
-		--download-url-prefix "${feed%/*}/files/" --maximum-versions 7 "$archives" >/dev/null
+	said="$(printf '%s' "$secret" | CFFIXED_USER_HOME="$scratch/home" "$tools/generate_appcast" --ed-key-file - \
+		--download-url-prefix "${feed%/*}/files/" --maximum-versions 7 "$archives" 2>&1)" ||
+		fail "generate_appcast failed: $said"
 	cp "$archives"/*.dmg "$archives"/*.delta "$channel/files/"
 	cp "$archives/appcast.xml" "$channel/"
 	current="$(version $(($1 - 1)))"
