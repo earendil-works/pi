@@ -110,6 +110,8 @@ export {
 // React DOM's portal, for a component that renders into an element elsewhere on the page (the top bar's slot): the
 // page's one React DOM, which a web facet also imports as the host package `react-dom`.
 export { createPortal } from "react-dom";
+// The backup's restore card, for a first-use screen (the home app shows it first).
+export { RestoreBackup } from "../../../plugins/backup/contract.web.ts";
 export {
 	Account,
 	AppSwitcher,

@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, realpath, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -117,12 +117,18 @@ describe("whether a Pi is new", () => {
 const isNew = (world: BackupWorld) => asOwner(world, (backup, ctx) => backup.isNew({}, ctx));
 
 describe("the backups in a folder", () => {
-	it("are listed by device", async () => {
+	it("are listed by device, with no name where their store gave none", async () => {
 		await withBackup(async (world) => {
 			await backedUp(world, "a");
 			await backedUp(world, "b");
 			const found = await asOwner(world, (backup, ctx) => backup.backupsIn(folderChoice(world), ctx));
-			assert.deepEqual([...found].sort(), ["a", "b"]);
+			assert.deepEqual(
+				[...found].sort((x, y) => x.device.localeCompare(y.device)),
+				[
+					{ device: "a", name: null },
+					{ device: "b", name: null },
+				],
+			);
 		});
 	});
 });
@@ -238,7 +244,11 @@ describe("a new Pi restored and restarted", () => {
 			const target = await folderOn(fresh, folder);
 			await heldByOwner(fresh, async (backup) => {
 				assert.equal(await backup.isNew({}, context), true, "a fresh Pi is new");
-				assert.deepEqual(await backup.backupsIn(target, context), [device], "the folder holds the old Pi's backup");
+				assert.deepEqual(
+					await backup.backupsIn(target, context),
+					[{ device, name: hostname().replace(/\.local$/, "") }],
+					"the folder holds the old Pi's backup, named by the machine it ran on",
+				);
 				await backup.restore({ target, device }, context);
 			});
 			fresh = await fresh.restart(context);

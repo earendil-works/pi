@@ -608,6 +608,7 @@ describe("the entry points", () => {
 				"RailRowView",
 				"RailView",
 				"Recommended",
+				"RestoreBackup",
 				"RowHeading",
 				"RowList",
 				"RowNote",

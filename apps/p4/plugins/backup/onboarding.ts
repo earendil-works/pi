@@ -23,7 +23,7 @@ import {
 	type TableItem,
 } from "@earendil-works/p4/v1";
 import { completeStaged, NodeExecutionEnv, ServerRuntime, stagedDir, Things } from "@earendil-works/p4/v1/server";
-import { TargetChoice } from "./contract.ts";
+import { PiBackup, TargetChoice } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { backupPlugin } from "./plugin.ts";
 import { backupsAt, RestoreRefused, restorePi } from "./restore.ts";
@@ -38,7 +38,7 @@ export const Onboarding = backupPlugin.local("onboarding", {
 		/** Whether this Pi is new: no session anywhere (see `used`). */
 		isNew: method(obj({}), bool()),
 		/** The Pis' backups in the target `choice`, by device. */
-		backupsIn: method(TargetChoice, arr(str())),
+		backupsIn: method(TargetChoice, arr(PiBackup)),
 		/** Restores device `device`'s Pi from the target `target` into this new Pi, then restarts (see the file's head). */
 		restore: method(obj({ target: TargetChoice, device: str() })),
 	},

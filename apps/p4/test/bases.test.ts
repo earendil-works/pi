@@ -167,6 +167,7 @@ describe("the bases", () => {
 				"plugins/sessions/time-ago.ts",
 				"plugins/subagents/contract.web.ts",
 				"plugins/login-import/contract.web.ts",
+				"plugins/backup/contract.web.ts",
 				"plugins/things/app-order.ts",
 				"plugins/things/apps.ts",
 				"plugins/things/binding.ts",

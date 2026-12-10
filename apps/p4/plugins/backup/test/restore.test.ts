@@ -5,7 +5,8 @@
 //   the two sessions (the deleted one stays gone, the other Pi's is not taken), each with its sync state where its
 //   uploads look, so a new commit goes up in the same history (no copy);
 // - which backup: a folder with two Pis' backups is refused without a device named, naming both, and with a device it
-//   does not hold; `backupsAt` lists both; a server store with nothing published (a first backup cut off) is none;
+//   does not hold; `backupsAt` lists both, by the name their store's description gives (a name of another shape is
+//   none); a server store with nothing published (a first backup cut off) is none;
 // - what a restore takes: a session by the slot at its history's head, whatever the listing's order; a failing pull
 //   hands out no more sessions and joins the started ones before the restore rejects;
 // - a data directory that holds anything is refused: a restore writes a new Pi only.
@@ -197,7 +198,16 @@ describe("which backup", () => {
 					archive: true,
 				});
 			}
-			assert.deepEqual((await backupsAt(remote, context)).sort(), ["a", "b"]);
+			// A Pi's server store names its machine in its description; a name of another shape is none.
+			await remote.putMeta("server-a", { name: "Laptop" }, context);
+			await remote.putMeta("server-b", { name: 7 }, context);
+			assert.deepEqual(
+				(await backupsAt(remote, context)).sort((x, y) => x.device.localeCompare(y.device)),
+				[
+					{ device: "a", name: "Laptop" },
+					{ device: "b", name: null },
+				],
+			);
 			const target = join(dir, "restored");
 			await mkdir(target);
 			const refused = async (device?: string) => {

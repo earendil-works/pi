@@ -29,20 +29,29 @@ import {
 	type SessionSyncStore,
 	type SyncFileSystem,
 } from "@earendil-works/p4/v1/server";
-import type { BackupTargetId } from "./contract.ts";
+import type { BackupTargetId, PiBackup } from "./contract.ts";
 import { backupPlugin } from "./plugin.ts";
 import { bookmarksOf } from "./uploader.ts";
 
 /**
- * The Pis' backups at `remote`, by device: what a restore offers to choose from (the onboarding's "which backup?", or
- * `--device`).
+ * The Pis' backups at `remote`, each its device and the name its server store's description gives (the machine it ran
+ * on: `server-backup.ts`), `null` without one: what a restore offers to choose from (the onboarding's "which backup?",
+ * or `--device`).
  */
-export async function backupsAt(remote: SessionSyncStore, context: Context): Promise<string[]> {
-	return devicesIn(await storesAt(remote, context));
+export async function backupsAt(remote: SessionSyncStore, context: Context): Promise<PiBackup[]> {
+	const stores = await storesAt(remote, context);
+	return devicesIn(stores).map((device) => {
+		// The target's data (a trust boundary): a name only when the description holds one.
+		const name = stores.get(`${SERVER}${device}`)?.meta?.name;
+		return { device, name: typeof name === "string" ? name : null };
+	});
 }
 
-/** The stores at a target, each name with the head of its history (`LOG_START`: nothing published). */
-type Stores = ReadonlyMap<string, number>;
+/** The stores at a target, each name with the head of its history (`LOG_START`: nothing published) and description. */
+type Stores = ReadonlyMap<string, { readonly head: number; readonly meta: Description }>;
+
+/** A store's description, as the target's listing gives it. */
+type Description = Awaited<ReturnType<SessionSyncStore["sessions"]>>["sessions"][number]["meta"];
 
 /** What a restore restored: the device whose backup it was, and the sessions (in id order). */
 export type Restored = { readonly device: string; readonly sessions: readonly string[] };
@@ -119,11 +128,11 @@ const SERVER = "server-";
 
 /** Every store at the target, by name, with the head of its history as the listing told it last. */
 async function storesAt(remote: SessionSyncStore, context: Context): Promise<Stores> {
-	const stores = new Map<string, number>();
+	const stores = new Map<string, { readonly head: number; readonly meta: Description }>();
 	let cursor: string | undefined;
 	for (;;) {
 		const changes = await remote.sessions(cursor, context);
-		for (const { id, head } of changes.sessions) stores.set(id, head);
+		for (const { id, head, meta } of changes.sessions) stores.set(id, { head, meta });
 		if (!changes.more) return stores;
 		cursor = changes.cursor;
 	}
@@ -149,7 +158,7 @@ function chosen(stores: Stores, device: string | undefined): string {
  */
 function devicesIn(stores: Stores): string[] {
 	return [...stores]
-		.filter(([name, head]) => name.startsWith(SERVER) && head !== LOG_START)
+		.filter(([name, { head }]) => name.startsWith(SERVER) && head !== LOG_START)
 		.map(([name]) => name.slice(SERVER.length));
 }
 
@@ -159,7 +168,7 @@ function devicesIn(stores: Stores): string[] {
  */
 function candidates(stores: Stores): string[] {
 	return [...stores]
-		.filter(([name, head]) => !name.startsWith(SERVER) && !name.includes(".") && head !== LOG_START)
+		.filter(([name, { head }]) => !name.startsWith(SERVER) && !name.includes(".") && head !== LOG_START)
 		.map(([name]) => name);
 }
 

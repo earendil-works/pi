@@ -120,6 +120,12 @@ export const TargetChoice = obj({ type: str({ min: 1, max: 100 }), settings: unk
 /** Where backups go, as the owner chose it. */
 export type TargetChoice = Static<typeof TargetChoice>;
 
+/** A Pi's backup at a target: its device, and the name of the machine it ran on (`null` when it gave none). */
+export const PiBackup = obj({ device: str(), name: union([str(), nul()]) });
+
+/** A Pi's backup at a target. */
+export type PiBackup = Static<typeof PiBackup>;
+
 /**
  * The chosen target with its id: made when the owner chooses a target, kept while they edit its settings (the same
  * target type), new for another target type. A session's upload bookmark is kept per target id, so an edited target
@@ -158,7 +164,7 @@ export const BackupKind = backupPlugin.thing("backup", {
 		/** Whether this Pi is new: no session anywhere. Only a new Pi is restored. */
 		isNew: method(obj({}), bool()),
 		/** The Pis' backups in the target `choice` (a folder the owner names), by device: what a restore offers. */
-		backupsIn: method(TargetChoice, arr(str())),
+		backupsIn: method(TargetChoice, arr(PiBackup)),
 		/**
 		 * Makes this new Pi device `device`'s Pi from its backup in the target `target`: refused when this Pi is not new,
 		 * when a restore is under way, or when the target holds no backup of that device or does not open. Answered once

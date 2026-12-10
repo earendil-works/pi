@@ -1,5 +1,5 @@
 // The home app (target §21, "Home"): a global app, the install's default, drawing home as a launcher. Above the tiles,
-// while it applies, the first-login ask at Pi (the sessions plugin's `FirstLogin`), the owner's login import (the login import plugin's
+// while it applies, the owner's restore of a new Pi (the backup plugin's `RestoreBackup`), the first-login ask at Pi (the sessions plugin's `FirstLogin`), the owner's login import (the login import plugin's
 // `ImportLogins`), then the About Radius card; then every app the reader can
 // reach as tiles: the chrome's `AppTiles`, the app switcher's own entries, so new apps show up by themselves and the
 // set and order are the switcher's. Its piece is none (`appView` without `route`); it reads no path or focus: at home
@@ -13,6 +13,7 @@ import {
 	AppTiles,
 	FirstLogin,
 	ImportLogins,
+	RestoreBackup,
 	useComponent,
 	useMessages,
 	usePageView,
@@ -29,9 +30,11 @@ export function HomeAppView(_props: AppProps) {
 	const page = usePageView();
 	const Tiles = useComponent(AppTiles);
 	const Import = useComponent(ImportLogins);
+	const Restore = useComponent(RestoreBackup);
 	return (
 		<Container className={styles.home} data-home-app="">
 			<Stack align="stretch" direction="column" gap="large">
+				{Restore === undefined ? null : <Restore />}
 				<PiFirstLogin />
 				{Import === undefined ? null : <Import />}
 				<Stack align="stretch" direction="column" gap="small">

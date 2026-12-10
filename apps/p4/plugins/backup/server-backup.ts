@@ -14,12 +14,15 @@
 // uploader keeps retrying.
 //
 // What goes up is the whole store, one outbox holding every session's rows (their names, places, access, the notes in
-// them). Secrets go up sealed only: a credential is kept out of the store's plain data (target §15).
+// them). Secrets go up sealed only: a credential is kept out of the store's plain data (target §15). Its description at
+// the target names the machine it runs on, once per run, so a restore lists the backup by it.
 
+import { hostname } from "node:os";
 import {
 	type Context,
 	contribute,
 	type FacetHost,
+	type JsonObject,
 	method,
 	nul,
 	type P4Principal,
@@ -83,7 +86,9 @@ export function serveServerBackup(host: FacetHost<P4Principal>): void {
 					store,
 					name,
 					device: device.device.value,
-					remote: new TargetRemote((ctx) => openOwnersTarget(backup.target.value, targets.value, ctx)),
+					remote: new TargetRemote((ctx) => openOwnersTarget(backup.target.value, targets.value, ctx), name, {
+						name: MACHINE,
+					}),
 					bookmarks,
 					files,
 					report,
@@ -127,12 +132,25 @@ export function serveServerBackup(host: FacetHost<P4Principal>): void {
 	});
 }
 
-/** The server store's slots, straight to the owner's target: opened at each slot, as the relay opens it. */
+/** The machine this server runs on, as its backup names it to a restore: its host name, without `.local`. */
+const MACHINE = hostname().replace(/\.local$/, "");
+
+/**
+ * The server store's slots, straight to the owner's target: opened at each slot, as the relay opens it. After its
+ * first slot that went up (or was there already) in this run, it writes the store's description (`description`: the
+ * machine's name), what a restore lists the backup by; a failed write is tried again after the next slot, never
+ * failing the upload.
+ */
 class TargetRemote implements SessionSyncUploader {
 	readonly #open: (context: Context) => ReturnType<typeof openOwnersTarget>;
+	readonly #name: string;
+	readonly #description: JsonObject;
+	#described = false;
 
-	constructor(open: (context: Context) => ReturnType<typeof openOwnersTarget>) {
+	constructor(open: (context: Context) => ReturnType<typeof openOwnersTarget>, name: string, description: JsonObject) {
 		this.#open = open;
+		this.#name = name;
+		this.#description = description;
 	}
 
 	async putBatch(
@@ -146,7 +164,17 @@ class TargetRemote implements SessionSyncUploader {
 	): Promise<PutBatchResult> {
 		const target = await this.#open(context);
 		try {
-			return await target.remote.putBatch(sessionId, after, to, target.device, body, context, options);
+			const result = await target.remote.putBatch(sessionId, after, to, target.device, body, context, options);
+			// Only the store's own name: a copy (`<name>.<id>`) is described by the uploader as a copy.
+			if (!this.#described && sessionId === this.#name && (result.type === "created" || result.type === "exists")) {
+				await target.remote.putMeta(sessionId, this.#description, context).then(
+					() => {
+						this.#described = true;
+					},
+					() => {},
+				);
+			}
+			return result;
 		} finally {
 			await target.close(context);
 		}
