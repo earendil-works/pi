@@ -25,6 +25,8 @@ const MAX_CELLS: u64 = 4096;
 /// What `ptyWrite`, `ptyResize` and `ptyForeground` reach: the terminal of one running `pty` request, or an attachment
 /// to a kept terminal (`pty` with `keep`, `ptyAttach`), whose holder does the work.
 pub enum Terminal {
+    // Windows runs no `pty` (it answers ENOTSUP), so nothing makes one there.
+    #[cfg_attr(not(unix), allow(dead_code))]
     Own(Own),
     #[cfg(unix)]
     Kept(crate::kept::Attachment),
