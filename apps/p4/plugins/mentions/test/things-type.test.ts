@@ -18,7 +18,6 @@ import {
 	INPUT_ENTRY,
 	type InputAuthor,
 	inputMentions,
-	MAIN_CONVERSATION,
 	Mentions,
 	type MentionTypeName,
 	type P4Principal,
@@ -31,6 +30,7 @@ import { makeThing, Things } from "@earendil-works/p4/v1/server";
 import {
 	ids,
 	owner,
+	ROOT_CONVERSATION,
 	TEST_MODEL_PROVIDER,
 	type TestHarness,
 	type TestServer,
@@ -85,7 +85,7 @@ async function sendMention(
 				text: things.map(() => said).join(" "),
 				requestId: crypto.randomUUID(),
 				author,
-				mentions: (deadline, c) => expansion.expand({ conversation: MAIN_CONVERSATION, mentions, deadline }, c),
+				mentions: (deadline, c) => expansion.expand({ conversation: ROOT_CONVERSATION, mentions, deadline }, c),
 			},
 			ctx,
 		);
@@ -124,7 +124,7 @@ async function check(
 ): Promise<readonly string[]> {
 	return await h.host.root(
 		async (ctx) =>
-			withTicks(await ctx.get(Mentions, { session: h.session, conversation: MAIN_CONVERSATION }), "send")!.check(
+			withTicks(await ctx.get(Mentions, { session: h.session, conversation: ROOT_CONVERSATION }), "send")!.check(
 				{
 					mentions: things.map((thing) => ({
 						type: Kind.name as MentionTypeName,

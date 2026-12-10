@@ -17,7 +17,6 @@ import {
 	conversationKey,
 	defineFacet,
 	type Link,
-	MAIN_CONVERSATION,
 	MachineV1,
 	ModelProviderV1,
 	memoryLinkPair,
@@ -29,10 +28,9 @@ import {
 	type SessionId,
 	until,
 	untilAborted,
-	type Writable,
 } from "@earendil-works/p4/v1";
 import { OneThing, Things } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
 import {
 	defineExtension,
 	defineTask,
@@ -69,11 +67,15 @@ import {
 import runnerWorker from "../../runner/worker.ts";
 import { DEVICES, Device, Local } from "../../things/test/devices.ts";
 import { OwnAgent, type Report, SessionStart, type SessionSummary } from "../contract.ts";
-import { NO_SUBAGENTS, Subagents, type SubagentsMap } from "../contract.worker.ts";
 import { serveReporter } from "../reporter.ts";
 import { markOf } from "../status.ts";
 import sessionsWorker from "../worker.ts";
 import { SESSIONS, type SessionsServer, sessionsServer, WITH_MACHINES } from "./sessions.ts";
+
+/** `value` once known (the settings of a session whose work may have ended before any were). */
+function known(value: SessionSettings | undefined | null) {
+	return value?.known === true ? value : undefined;
+}
 
 let s: SessionsServer;
 let w: HarnessWorld | undefined;
@@ -94,9 +96,6 @@ afterEach(async () => {
 
 /** What the interface-wide part was last called with, by thing. */
 const called = { devices: [] as string[] };
-
-/** The subagents the test names in `Subagents`. */
-let named: Writable<SubagentsMap> | undefined;
 
 /** A sleep an hour ahead (stored work with a deadline). */
 const Sleeper = defineTask<null, { phase: "sleep" } | { phase: "end" }, null>({
@@ -195,10 +194,6 @@ const parts = defineFacet((_host, self) => {
 	self.contribute(HarnessPlugins, [
 		defineExtension({ name: "test.sleeps", tasks: [Sleeper, FixedSleeper, Counted, Holder] }),
 	]);
-	contribute(_host, "test.subagents", (object) => {
-		named = object.writable<SubagentsMap>(new Map());
-		object.contribute(Subagents, named);
-	});
 });
 
 /**
@@ -236,13 +231,13 @@ describe("the settings", () => {
 		const worker = await workerOf(session);
 		const settings = await worker.host.registry(SessionSettings, context);
 		const first = await until(settings, (value) => value !== undefined, within("the settings", context));
-		assert.deepEqual([first?.ended, first?.model], [false, null]);
+		assert.deepEqual([first?.ended, known(first)?.model], [false, null]);
 		const model = { provider: ids.thing("p1", ModelProviderV1), model: ids.model("m1"), thinking: "low" } as const;
 		await s.store.setModel({ agentThing: agent, model }, context);
-		await until(settings, (value) => value?.model?.model === "m1", within("the model", context));
+		await until(settings, (value) => known(value)?.model?.model === "m1", within("the model", context));
 		await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: true }, context);
 		const ended = await until(settings, (value) => value?.ended === true, within("the end", context));
-		assert.equal(ended?.model?.model, "m1", "the choices last followed are kept");
+		assert.equal(known(ended)?.model?.model, "m1", "the choices last followed are kept");
 		await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: false }, context);
 		await until(settings, (value) => value?.ended === false, within("the restore", context));
 	});
@@ -254,20 +249,27 @@ describe("the settings", () => {
 		const settings = await worker.host.registry(SessionSettings, context);
 		await until(settings, (value) => value !== undefined, within("the settings", context));
 		const location = { machine: ids.thing("box", MachineV1), folder: ids.folder("/w") };
-		await s.store.moveLocation({ agentThing: agent, conversation: MAIN_CONVERSATION, location }, context);
+		await s.store.moveLocation({ agentThing: agent, conversation: ROOT_CONVERSATION, location }, context);
 		const moved = await until(
 			settings,
-			(value) => value?.conversations.get(MAIN_CONVERSATION)?.location !== undefined,
+			(value) => known(value)?.conversations.get(ROOT_CONVERSATION)?.location !== undefined,
 			within("the choice", context),
 		);
-		assert.deepEqual(moved?.conversations.get(MAIN_CONVERSATION), { conversation: MAIN_CONVERSATION, location });
+		assert.deepEqual(known(moved)?.conversations.get(ROOT_CONVERSATION), {
+			conversation: ROOT_CONVERSATION,
+			location,
+		});
 		const model = { provider: ids.thing("p1", ModelProviderV1), model: ids.model("m1"), thinking: "low" } as const;
 		await s.store.setModel({ agentThing: agent, model }, context);
-		const defaults = await until(settings, (value) => value?.model?.model === "m1", within("the model", context));
+		const defaults = await until(
+			settings,
+			(value) => known(value)?.model?.model === "m1",
+			within("the model", context),
+		);
 		// The harness applies no conversation's entry again for a change of the defaults alone.
-		assert.equal(defaults?.conversations, moved?.conversations);
-		await s.store.moveLocation({ agentThing: agent, conversation: MAIN_CONVERSATION, location: null }, context);
-		await until(settings, (value) => value?.conversations.size === 0, within("the move dropped", context));
+		assert.equal(known(defaults)?.conversations, known(moved)?.conversations);
+		await s.store.moveLocation({ agentThing: agent, conversation: ROOT_CONVERSATION, location: null }, context);
+		await until(settings, (value) => known(value)?.conversations.size === 0, within("the move dropped", context));
 	});
 });
 
@@ -372,12 +374,12 @@ describe("an archive freezes the session's work", () => {
 				await worker.reload(SESSIONS, context);
 				await until(settings, (value) => value?.ended === true, within("ended after the reload", context));
 				const location = { machine: ids.thing("box", MachineV1), folder: ids.folder("/w") };
-				await s.store.moveLocation({ agentThing: agent, conversation: MAIN_CONVERSATION, location }, context);
+				await s.store.moveLocation({ agentThing: agent, conversation: ROOT_CONVERSATION, location }, context);
 				await archive(false);
 				await until(
 					settings,
 					(value) =>
-						value?.ended === false && value.conversations.get(MAIN_CONVERSATION)?.location?.folder === "/w",
+						value?.ended === false && value.conversations.get(ROOT_CONVERSATION)?.location?.folder === "/w",
 					within("the latest choices", context),
 				);
 				assert.ok(worker.closes() >= 1, "the first end closed Durable and stopped the worker");
@@ -423,7 +425,7 @@ describe("an archive freezes the session's work", () => {
 					return (await tx.createConversation({ ownership: { kind: "task", taskId: owner } })).id;
 				}, context);
 				const key = conversationKey(child);
-				named!.set(new Map([[key, { name: "helper" }]]));
+				await s.store.addAgent({ agentThing: agent, agent: { conversation: key, name: "helper" } }, context);
 				await holding.entered.promise;
 				await eventually(
 					async () => (await s.store.conversations.ofAgentThing.page({ agentThing: agent }, 5, context)).items,
@@ -444,7 +446,7 @@ describe("an archive freezes the session's work", () => {
 					);
 					await until(
 						settings,
-						(value) => value?.location?.folder === "/restored",
+						(value) => known(value)?.location?.folder === "/restored",
 						within("the restored settings", context),
 					);
 				}
@@ -1024,10 +1026,10 @@ describe("the settings while their members open", () => {
 				await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: false }, context);
 				await until(settings, (value) => value?.ended === false, within("the restore", context));
 				const location = { machine: ids.thing("box", MachineV1), folder: ids.folder("/w") };
-				await s.store.moveLocation({ agentThing: agent, conversation: MAIN_CONVERSATION, location }, context);
+				await s.store.moveLocation({ agentThing: agent, conversation: ROOT_CONVERSATION, location }, context);
 				await until(
 					settings,
-					(value) => value?.conversations.get(MAIN_CONVERSATION)?.location?.folder === "/w",
+					(value) => known(value)?.conversations.get(ROOT_CONVERSATION)?.location?.folder === "/w",
 					within("a choice after the restore", context),
 				);
 				// The denial while the members opened is no failure of the follower.
@@ -1117,7 +1119,7 @@ describe("the reporter", () => {
 		const conversations = (await s.store.conversations.ofAgentThing.page({ agentThing: agent }, 10, context)).items;
 		assert.deepEqual(
 			conversations.map(({ conversation, run }) => [conversation, run.kind]),
-			[[MAIN_CONVERSATION, "failed"]],
+			[[ROOT_CONVERSATION, "failed"]],
 		);
 	});
 
@@ -1226,12 +1228,8 @@ describe("the reporter's answers", () => {
 				return { output: [{ type: "text", text: "slept" }] };
 			},
 		});
-		// The reporter alone of the sessions plugin (with its subagents' registry, none named), beside the world's
-		// stand-in settings and holding (the faux model).
-		const reporter = defineFacet((host) => {
-			host.serve(Subagents, { compose: () => NO_SUBAGENTS });
-			serveReporter(host);
-		});
+		// The reporter alone of the sessions plugin, beside the world's stand-in settings and holding (the faux model).
+		const reporter = defineFacet((host) => serveReporter(host));
 		w = await harnessWorld(context, {
 			session,
 			server: s.n.host,
@@ -1291,15 +1289,15 @@ describe("the reporter's locations", () => {
 		const harness = await worker.harness(context);
 		const reported = async () =>
 			(await s.store.conversations.ofAgentThing.page({ agentThing: agent }, 2, context)).items[0];
-		await eventually(reported, (row) => row?.conversation === MAIN_CONVERSATION);
+		await eventually(reported, (row) => row?.conversation === ROOT_CONVERSATION);
 		const { location } = (await s.store.agents.one.page({ agentThing: agent }, 1, context)).items[0]!;
 		const to = { machine: location!.machine, folder: ids.folder("/work") };
 		const ann = await s.n.person("Ann");
 		await s.n.holding(ann, session, agent, (ref, ctx) =>
-			ref.moveLocation!({ conversation: MAIN_CONVERSATION, location: to }, ctx),
+			ref.moveLocation!({ conversation: ROOT_CONVERSATION, location: to }, ctx),
 		);
 		await eventually(
-			() => harness.location(MAIN_CONVERSATION, context),
+			() => harness.location(ROOT_CONVERSATION, context),
 			(at) => at?.folder === "/work",
 		);
 		await eventually(reported, (row) => row?.location?.folder === "/work");
@@ -1307,7 +1305,7 @@ describe("the reporter's locations", () => {
 });
 
 describe("the reporter's conversations", () => {
-	it("reports a subagent the subagents plugin names, and its end once it leaves the map", async () => {
+	it("reports a subagent A registers (its name on A's row), from the settings the worker follows", async () => {
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
 		const worker = await workerOf(session);
@@ -1324,10 +1322,29 @@ describe("the reporter's conversations", () => {
 			(await s.store.conversations.ofAgentThing.page({ agentThing: agent }, 10, context)).items.map(
 				({ conversation }) => conversation,
 			);
-		named!.set(new Map([[key, { name: "helper" }]]));
-		await eventually(keys, (found) => found.includes(key) && found.includes(MAIN_CONVERSATION));
-		named!.set(new Map());
-		await eventually(keys, (found) => !found.includes(key));
+		await s.store.addAgent({ agentThing: agent, agent: { conversation: key, name: "helper" } }, context);
+		await eventually(keys, (found) => found.includes(key) && found.includes(ROOT_CONVERSATION));
+	});
+});
+
+describe("the reporter's main conversation", () => {
+	it("reports the main conversation A names, follows a moved one and no longer the root", async () => {
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		const worker = await workerOf(session);
+		const harness = await worker.harness(context);
+		const row = async () => (await s.store.agents.one.page({ agentThing: agent }, 1, context)).items[0];
+		const keys = async () =>
+			(await s.store.conversations.ofAgentThing.page({ agentThing: agent }, 10, context)).items.map(
+				({ conversation, name }) => `${conversation} ${name}`,
+			);
+		await eventually(keys, (found) => found.join() === `${ROOT_CONVERSATION} main`);
+		// A branch of the session's tree made main on A, as a switch will: the worker follows A's settings.
+		const branch = await harness.durable.createConversation({ ownership: { kind: "ownerless" } }, context);
+		const moved = conversationKey(branch.id);
+		await s.store.setMain({ agentThing: agent, conversation: moved }, context);
+		assert.equal((await row())?.main, moved);
+		await eventually(keys, (found) => found.join() === `${moved} main`);
 	});
 });
 
@@ -1407,7 +1424,11 @@ describe("reloads while in use", () => {
 		const settings = await worker.host.registry(SessionSettings, context);
 		const model = { provider: ids.thing("p1", ModelProviderV1), model: ids.model("m9"), thinking: "low" } as const;
 		await s.store.setModel({ agentThing: agent, model }, context);
-		await until(settings, (value) => value?.model?.model === "m9", within("the model after the reload", context));
+		await until(
+			settings,
+			(value) => known(value)?.model?.model === "m9",
+			within("the model after the reload", context),
+		);
 		const harness = await worker.harness(context);
 		const id = await harness.submit(undefined, { text: "hi", requestId: "r-reload", author: SENDER }, context);
 		await (await harness.durable.submission(id, context))!.wait(context);
@@ -1471,7 +1492,11 @@ describe("reloads while in use", () => {
 		await s.n.world.reload(SESSIONS, context);
 		const model = { provider: ids.thing("p1", ModelProviderV1), model: ids.model("m8"), thinking: "low" } as const;
 		await s.store.setModel({ agentThing: agent, model }, context);
-		await until(settings, (value) => value?.model?.model === "m8", within("the model after the reload", context));
+		await until(
+			settings,
+			(value) => known(value)?.model?.model === "m8",
+			within("the model after the reload", context),
+		);
 	});
 });
 

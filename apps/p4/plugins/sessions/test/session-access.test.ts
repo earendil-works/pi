@@ -81,14 +81,14 @@ describe("the answer", () => {
 		const party = { kind: "person", person: ann.person } as const;
 		await asking({ kind: "server" }, session, callerKey(ann), async (answer, ctx) => {
 			// An Editor from above: every tick of hers.
-			assert.deepEqual(answer.value, { agentThing: agent, ticks: ["configure", "read", "send", "stop"] });
+			assert.deepEqual(answer.value, { agentThing: agent, ticks: ["archive", "configure", "read", "send", "stop"] });
 			await s.n.role(session, agent, party, "viewer");
 			await until(answer, (value) => value?.ticks.join() === "read", within("a Viewer", ctx));
 			await s.n.role(session, agent, party, "none");
 			await until(answer, (value) => value === null, within("her None row", ctx));
-			// A Participant: Read comes with Send and Stop.
+			// A Participant: Read comes with Send, Stop and Archive.
 			await s.n.role(session, agent, party, "participant");
-			await until(answer, (value) => value?.ticks.join() === "read,send,stop", within("a Participant", ctx));
+			await until(answer, (value) => value?.ticks.join() === "archive,read,send,stop", within("a Participant", ctx));
 		});
 	});
 
@@ -154,17 +154,22 @@ describe("ERNDL-1503's own case: a group's Editor row on a project", () => {
 		await asking({ kind: "server" }, session, callerKey(kim), async (answer) =>
 			assert.deepEqual(
 				answer.value,
-				{ agentThing: agent, ticks: ["configure", "read", "send", "stop"] },
+				{ agentThing: agent, ticks: ["archive", "configure", "read", "send", "stop"] },
 				"Kim's ticks on S's agent through G's Editor row on P",
 			),
 		);
 		assert.deepEqual(await s.n.granted(kim, session, agent), [
+			"addAgent",
+			"archive",
+			"archiveAgent",
 			"configure",
 			"moveLocation",
 			"read",
 			"send",
 			"setCompaction",
+			"setMain",
 			"setModel",
+			"setTools",
 			"stop",
 		]);
 		// Makes, moves, removes and renames in S (and hides there); Share stays with Admins.
@@ -204,7 +209,7 @@ describe("ERNDL-1503's own case: a group's Editor row on a project", () => {
 		// An Admin row from above passes Private: everything, Share too.
 		await s.n.role(p, p, g, "admin");
 		await asking({ kind: "server" }, session, callerKey(kim), async (answer) =>
-			assert.deepEqual(answer.value, { agentThing: agent, ticks: ["configure", "read", "send", "stop"] }),
+			assert.deepEqual(answer.value, { agentThing: agent, ticks: ["archive", "configure", "read", "send", "stop"] }),
 		);
 		await onWorkspace(kim, session, async (ref) => assert.ok(workspaceMethods(ref).includes("setRole")));
 	});

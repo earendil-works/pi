@@ -5,7 +5,8 @@
 // stored choice names (a location's machine, a model's provider) are columns of their own too, indexed with the
 // session, so a move's report counts the choices naming a thing without reading every row (`references.ts`). Those
 // three name the agent thing `agentThing` and its times `<event>At`, and store a busy run's start as `startedAt`;
-// `Agents` version 2 adds the session's stand-in name (`standIn`), which its first message replaces. And each person's
+// `Agents` version 2 adds the session's stand-in name (`standIn`), which its first message replaces, version 3 the
+// session's main conversation (`main`, `setMain`'s). And each person's
 // recent folders, per machine (`Recent`, the picker's Recent), keyed by person, machine and folder. SQL only, nothing
 // cached.
 
@@ -19,7 +20,9 @@ import {
 	json,
 	lit,
 	type MachineId,
+	nul,
 	obj,
+	opt,
 	PersonId,
 	type ProviderId,
 	type RowOf,
@@ -27,9 +30,18 @@ import {
 	SessionId,
 	type Static,
 	str,
+	ToolsAllowlist,
 	union,
 } from "@earendil-works/p4/v1";
-import { AgentThingId, CompactionOrNull, LocationOrNull, ModelChoiceOrNull, RunState } from "./contract.ts";
+import type { EntryId } from "@earendil-works/pi-durable";
+import {
+	AgentThingId,
+	CompactionOrNull,
+	LocationOrNull,
+	ModelChoiceOrNull,
+	ReplySchema,
+	RunState,
+} from "./contract.ts";
 import { sessionsPlugin } from "./plugin.ts";
 
 /** A thing a choice names, as its column stores it: a machine's or a provider's id, `""` for none. */
@@ -87,7 +99,19 @@ export const AgentsV1 = sessionsPlugin.table("agents", {
  * maker chose none, until the session's first message names it; `""`: none, so the rows version 1 stored, whose names
  * nobody marked a stand-in, are never renamed).
  */
-export const Agents = evolveTable(AgentsV1, (t) => t.add("standIn", str({ default: "" })));
+export const AgentsV2 = evolveTable(AgentsV1, (t) => t.add("standIn", str({ default: "" })));
+
+/**
+ * Durable's root conversation's key (its id is always 1): a new session's main conversation, and that of every session
+ * stored before `Agents` version 3 (main was always the root then).
+ */
+export const ROOT_MAIN = "1" as ConversationKey;
+
+/**
+ * Every agent thing (see `AgentsV1`), version 3: with the session's main conversation (`main`: `ROOT_MAIN` at the
+ * make, then what `setMain` writes; the rows version 2 stored keep the root, their only main).
+ */
+export const Agents = evolveTable(AgentsV2, (t) => t.add("main", str<ConversationKey>({ default: ROOT_MAIN })));
 
 /** An agent thing's row as stored (see `Agents`). */
 export type AgentLine = RowOf<ColumnsOf<typeof Agents>>;
@@ -106,7 +130,7 @@ export type Choice<T> = { readonly kind: "unset" } | { readonly kind: "set"; rea
  * settings again, and a clear reaches a worker at its first follow too), and the things a set model and location name
  * (`machine`, `provider`: `NO_MACHINE`, `NO_PROVIDER` for none; indexes `by_machine`, `by_provider`, as on `Agents`).
  */
-export const Settings = sessionsPlugin.table("settings", {
+export const SettingsV1 = sessionsPlugin.table("settings", {
 	version: 1,
 	columns: {
 		agentThing: AgentThingId,
@@ -125,6 +149,22 @@ export const Settings = sessionsPlugin.table("settings", {
 	},
 });
 
+/**
+ * One row per conversation with a choice of its own (see `SettingsV1`), version 2: with a subagent's tools allowlist
+ * (`tools`, absent: never set; set to an allowlist, or to `null`: everything again), and a subagent's name (`name`, `""`: none, not a subagent; index `by_name`, one
+ * subagent per name) with the main conversation's entry a fork read up to (`forkedAt`) and a one-shot subagent's reply
+ * schema (`reply`): the session's registry of
+ * subagents, which the worker follows as it follows the other choices.
+ */
+export const Settings = evolveTable(SettingsV1, (t) =>
+	t
+		.add("tools", opt(json(choice(union([ToolsAllowlist, nul()])), { version: 1 })))
+		.add("name", str({ default: "" }))
+		.add("forkedAt", opt(int<EntryId>()))
+		.add("reply", opt(json(ReplySchema, { version: 1 })))
+		.index("by_name", ["agentThing", "name", "conversation"]),
+);
+
 /** A conversation's choices as stored (see `Settings`). */
 export type SettingLine = RowOf<ColumnsOf<typeof Settings>>;
 
@@ -132,7 +172,7 @@ export type SettingLine = RowOf<ColumnsOf<typeof Settings>>;
  * One row per conversation the worker reported (the main one included): its name, model, location, run and newest
  * entry's time, as the last report naming it said. Index `by_activity`: an agent thing's conversations newest first.
  */
-export const Conversations = sessionsPlugin.table("conversations", {
+export const ConversationsV1 = sessionsPlugin.table("conversations", {
 	version: 1,
 	columns: {
 		agentThing: AgentThingId,
@@ -146,6 +186,20 @@ export const Conversations = sessionsPlugin.table("conversations", {
 	key: ["agentThing", "conversation"],
 	indexes: { by_activity: ["agentThing", "lastActivityAt", "conversation"] },
 });
+
+/**
+ * One row per conversation of the session (see `ConversationsV1`), version 2: made with the session (the main one), at
+ * `setMain` and at a subagent's registration, its observed columns then updated by the worker's reports; whether it is
+ * an archived subagent (`archived`, 1 while archived: `archiveAgent` the one writer, the one place it is kept), indexed
+ * with the newest first, so the agent thing's `conversations` and `archivedConversations` each read their own range
+ * (`by_archived`) and the worker follows the archived ones (`OwnAgent.archived`).
+ */
+export const Conversations = evolveTable(ConversationsV1, (t) =>
+	t
+		.add("archived", int({ default: 0 }))
+		.dropIndex("by_activity")
+		.index("by_archived", ["agentThing", "archived", "lastActivityAt", "conversation"]),
+);
 
 /**
  * A person's recent folders (the picker's Recent): one row per person, machine and folder a session they made or moved

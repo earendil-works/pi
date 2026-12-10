@@ -14,6 +14,7 @@ import {
 	type Context,
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
+	conversationKey,
 	type Model,
 	type P4Principal,
 	PluginError,
@@ -28,6 +29,7 @@ import {
 	fauxAssistantMessage,
 	fauxProvider,
 	type InterfaceHeld,
+	ROOT_CONVERSATION_ID,
 	type SessionObjects,
 	type SessionSettings,
 	withChordHost,
@@ -106,7 +108,9 @@ const choosing = (provider: ProviderId, model: ModelId): SessionSettings => ({
 	model: { provider, model, thinking: "off" },
 	location: null,
 	conversations: new Map(),
+	known: true,
 	ended: false,
+	main: ids.conversation("1"),
 });
 
 /** Request code that answers "hi" and records what each request got: its model's provider and its API key. */
@@ -360,7 +364,9 @@ function transitions(define: (model: string) => Promise<unknown>, rows: readonly
 			model: { provider: P, model: own.model("m"), thinking: "off" },
 			location: null,
 			conversations: new Map(),
+			known: true,
 			ended: false,
+			main: conversationKey(ROOT_CONVERSATION_ID),
 		}),
 		() => undefined,
 	);

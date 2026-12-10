@@ -38,7 +38,7 @@ import { transcriptPlugin } from "./plugin.ts";
 import { ScriptDetail } from "./script-detail.tsx";
 import { SessionComposerView } from "./session-composer.tsx";
 import { composedSessionParts } from "./session-parts.ts";
-import { SessionScreen } from "./session-view.tsx";
+import { SessionScreen, sessionRoute } from "./session-view.tsx";
 import { type TranscriptParts, TranscriptView } from "./transcript-view.tsx";
 
 export default defineFacet((host, self) => {
@@ -64,6 +64,7 @@ export default defineFacet((host, self) => {
 		view: SessionView,
 		title: messages.message("sessionView"),
 		View: SessionScreen,
+		route: sessionRoute,
 		kinds: [SessionWorkspace],
 	});
 	self.contribute(Translations, messages.translations);

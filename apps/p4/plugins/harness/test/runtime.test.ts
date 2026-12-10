@@ -21,7 +21,6 @@ import {
 	type ExpandedMention,
 	INPUT_ENTRY,
 	isChordError,
-	MAIN_CONVERSATION,
 	MachineV1,
 	type MentionTypeName,
 	ModelProviderV1,
@@ -36,7 +35,7 @@ import {
 	type Writable,
 	withCancel,
 } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
 import {
 	AgentDoc,
 	againWhen,
@@ -61,6 +60,7 @@ import {
 	hold,
 	hook,
 	interfaceSlot,
+	type KnownSettings,
 	LiveDoc,
 	type OpenHarness,
 	ROOT_CONVERSATION_ID,
@@ -106,7 +106,7 @@ afterEach(async () => {
 });
 
 /** One conversation's own choices in the session's settings. */
-type Own = NonNullable<ReturnType<SessionSettings["conversations"]["get"]>>;
+type Own = NonNullable<ReturnType<KnownSettings["conversations"]["get"]>>;
 
 /** A caller's own value in its context (a GC case's marker). */
 const CALLER = createContextKey<object>("test caller");
@@ -213,7 +213,7 @@ describe("a worker's first input", () => {
 			await settledFor(0);
 			world.settle({
 				...SETTINGS,
-				conversations: new Map([[MAIN_CONVERSATION, { model: { ...CHOICE, model: ids.model("m2") } }]]),
+				conversations: new Map([[ROOT_CONVERSATION, { model: { ...CHOICE, model: ids.model("m2") } }]]),
 			});
 			assert.equal(await settled(harness, await submitting), "done");
 			assert.deepEqual(seen, ["m2"]);
@@ -376,7 +376,7 @@ describe("a worker's first input", () => {
 		const held = holdingOf({ [ModelProviderKind.name]: [PROVIDER] });
 		const first = await harnessWorld(context, {
 			holding: held,
-			settings: { ...SETTINGS, conversations: new Map([[MAIN_CONVERSATION, { model: CHOICE, compaction }]]) },
+			settings: { ...SETTINGS, conversations: new Map([[ROOT_CONVERSATION, { model: CHOICE, compaction }]]) },
 		});
 		world = first;
 		const root = (await (await first.harness(context)).durable.conversation(ROOT_CONVERSATION_ID, context))!;
@@ -391,7 +391,7 @@ describe("a worker's first input", () => {
 			settings: {
 				...SETTINGS,
 				conversations: new Map([
-					[MAIN_CONVERSATION, { model: { ...CHOICE, model: ids.model("m2") }, compaction: null }],
+					[ROOT_CONVERSATION, { model: { ...CHOICE, model: ids.model("m2") }, compaction: null }],
 				]),
 			},
 		});
@@ -492,11 +492,19 @@ describe("the always-installed extensions", () => {
 			() => extensions(harness),
 			(installed) => installed.some(({ name }) => name === "test.later"),
 		);
-		// Installed at open after code mode and the senders section (and the things plugin's own) and before image
-		// fitting; one added later appends, image fitting moving back behind it.
+		// Installed at open after code mode and the senders section (and the things plugin's own) and before the
+		// one-shot replies' task and image fitting; one added later appends, those two moving back behind it.
 		assert.deepEqual(
 			(await extensions(harness)).map(({ name }) => name),
-			["codemode", "pi.harness.inputs", "pi.things.agent", "test.first", "test.later", "fit-images"],
+			[
+				"codemode",
+				"pi.harness.inputs",
+				"pi.things.agent",
+				"test.first",
+				"test.later",
+				"pi.harness.replies",
+				"fit-images",
+			],
 		);
 		given!.set([]);
 		await eventually(
@@ -898,9 +906,9 @@ describe("the session's work ended", () => {
 		const harness = await world.harness(context);
 		const looked = Promise.withResolvers<void>();
 		const unblock = Promise.withResolvers<void>();
-		const root = harness.durable.root.bind(harness.durable);
-		t.mock.method(harness.durable, "root", async (...args: Parameters<typeof root>) => {
-			const target = await root(...args);
+		const lookup = harness.durable.conversation.bind(harness.durable);
+		t.mock.method(harness.durable, "conversation", async (...args: Parameters<typeof lookup>) => {
+			const target = await lookup(...args);
 			looked.resolve();
 			await unblock.promise;
 			return target;
@@ -931,9 +939,9 @@ describe("the session's work ended", () => {
 		const harness = await world.harness(context);
 		const looked = Promise.withResolvers<void>();
 		const unblock = Promise.withResolvers<void>();
-		const root = harness.durable.root.bind(harness.durable);
-		t.mock.method(harness.durable, "root", async (...args: Parameters<typeof root>) => {
-			const target = await root(...args);
+		const lookup = harness.durable.conversation.bind(harness.durable);
+		t.mock.method(harness.durable, "conversation", async (...args: Parameters<typeof lookup>) => {
+			const target = await lookup(...args);
 			looked.resolve();
 			await unblock.promise;
 			return target;
@@ -2500,7 +2508,7 @@ describe("the models", () => {
 			world.settle({
 				...SETTINGS,
 				conversations: new Map([
-					[MAIN_CONVERSATION, { model: { ...CHOICE, provider: LATE, model: ids.model("m9") } }],
+					[ROOT_CONVERSATION, { model: { ...CHOICE, provider: LATE, model: ids.model("m9") } }],
 				]),
 			});
 			await settledFor(20);
@@ -2567,7 +2575,7 @@ describe("the models", () => {
 				world.settle({
 					...SETTINGS,
 					conversations: new Map([
-						[MAIN_CONVERSATION, { model: b }],
+						[ROOT_CONVERSATION, { model: b }],
 						[conversationKey(other.id), { compaction }],
 					]),
 				});
@@ -2687,7 +2695,7 @@ describe("the models", () => {
 				...SETTINGS,
 				conversations: new Map([
 					...entries,
-					[MAIN_CONVERSATION, { model: { ...CHOICE, provider: LATE, model: ids.model("b") } }],
+					[ROOT_CONVERSATION, { model: { ...CHOICE, provider: LATE, model: ids.model("b") } }],
 				]),
 			});
 			await staging.promise;
@@ -2734,7 +2742,7 @@ describe("the models", () => {
 				),
 				{ model: m2 },
 			]);
-		entries.push([MAIN_CONVERSATION, { model: m2 }]);
+		entries.push([ROOT_CONVERSATION, { model: m2 }]);
 		// Observed only: the pass's commit is neither delayed nor reordered.
 		const committing = Promise.withResolvers<void>();
 		const commit = harness.durable.commit.bind(harness.durable);
@@ -2840,7 +2848,7 @@ describe("the models", () => {
 		await entered.promise;
 		world.settle({
 			...SETTINGS,
-			conversations: new Map([[MAIN_CONVERSATION, { model: { ...CHOICE, model: ids.model("m2") } }]]),
+			conversations: new Map([[ROOT_CONVERSATION, { model: { ...CHOICE, model: ids.model("m2") } }]]),
 		});
 		await eventually(
 			() => root.agent(context),
@@ -2977,7 +2985,7 @@ describe("a run's location (ERNDL-1417)", () => {
 			parameters: obj({}),
 			execute: async (_args, api) => {
 				seen.push(api.env?.cwd);
-				said.push((await world!.harness(context)).locations.value[MAIN_CONVERSATION]?.folder);
+				said.push((await world!.harness(context)).locations.value[ROOT_CONVERSATION]?.folder);
 				// The first call moves the session: its run's later calls stay.
 				if (seen.length === 1) world!.settle({ ...SETTINGS, location: MOVED });
 				return { output: [{ type: "text", text: "ok" }] };
@@ -3007,7 +3015,7 @@ describe("a run's location (ERNDL-1417)", () => {
 		assert.deepEqual(seen, ["/start", "/start"], "the run under way keeps its folder after the move");
 		assert.deepEqual(said, ["/start", "/start"], "`locations` names the run's pinned folder while it runs");
 		// The run ended: its pin went, so the conversation works where it is wanted.
-		await until(harness.locations, (now) => now[MAIN_CONVERSATION]?.folder === "/moved", within("unpinned", context));
+		await until(harness.locations, (now) => now[ROOT_CONVERSATION]?.folder === "/moved", within("unpinned", context));
 		const second = await harness.submit(undefined, { text: "two", requestId: "run-2", author: SENDER }, context);
 		assert.equal(await settled(harness, second), "done");
 		assert.deepEqual(seen, ["/start", "/start", "/moved"], "the next run starts in the new folder");
@@ -3156,7 +3164,7 @@ describe("the pair across a hand-over (Unit A review r1547a)", () => {
 		assert.equal(told, 0);
 	});
 
-	it("starts no request while the things plugin's reload has the pair loading: a submit waits for it (roles-1503 S2)", async () => {
+	it("answers a submit sent while the things plugin's reload has the pair loading, on the give it keeps (roles-1503 S2)", async () => {
 		const Leased = testNames.thing("leased", { version: 1, ticks: {}, input: obj({}) });
 		world = await harnessWorld(context, {
 			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Leased.name]: [] }),
@@ -3175,12 +3183,14 @@ describe("the pair across a hand-over (Unit A review r1547a)", () => {
 		});
 		const reloading = world.sessions!.n.world.reload("pi.things", context);
 		await until(world.pair!.here.state, (state) => state.kind !== "live", within("the pair loading", context));
-		// The parts are withdrawn while the pair is loading; a submit now waits until they are given again (the settings'
-		// model waits for its provider, a part's).
+		// A pair only loading keeps its give for a bounded time (pair.ts): a submit now runs on the model and tools it
+		// kept, and the run answers.
 		FAUX.setResponses([fauxAssistantMessage([fauxText("ok")])]);
 		const id = await harness.submit(undefined, { text: "hi", requestId: "r-things-reload", author: SENDER }, context);
-		assert.equal(world.pair!.here.state.value.kind, "live", "the submit went on once the pair was live again");
-		assert.ok((await extensions(harness)).some(({ name }) => name === Leased.name));
+		assert.ok(
+			(await extensions(harness)).some(({ name }) => name === Leased.name),
+			"the give kept while loading",
+		);
 		await reloading;
 		assert.equal(await settled(harness, id), "done");
 		await watch.stop();
@@ -3351,5 +3361,26 @@ describe("a pair only loading keeps its give, for a bounded time", () => {
 			(count) => count >= 2,
 		);
 		assert.deepEqual({ calls, during, after: await has() }, { calls: ["live", "live"], during: true, after: true });
+	});
+});
+
+describe("the main conversation (the settings' `main`)", () => {
+	it("is the one the settings name: a send without a conversation and the session's location follow it", async () => {
+		const location = { machine: ids.thing("this-device", MachineV1), folder: ids.folder("/work") };
+		const settings = { ...SETTINGS, location };
+		world = await harnessWorld(context, { settings, holding: holdingOf({}) });
+		const harness = await world.harness(context);
+		// A branch of the session's tree made main, as a switch will: A's `main` reaches the worker in its settings.
+		const branch = await harness.durable.createConversation({ ownership: { kind: "ownerless" } }, context);
+		const moved = conversationKey(branch.id);
+		world.settle({ ...settings, main: moved });
+		await until(
+			harness.locations,
+			(at) => at[moved] !== undefined && at[ROOT_CONVERSATION] === undefined,
+			within("the session's location on the moved main", context),
+		);
+		const id = await harness.submit(undefined, { text: "to main", requestId: "r-main", author: SENDER }, context);
+		const record = await harness.durable.commit((tx) => tx.submission(id), context);
+		assert.equal(record?.conversationId, branch.id, "a send without a conversation goes to main");
 	});
 });

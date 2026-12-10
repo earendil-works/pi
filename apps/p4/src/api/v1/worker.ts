@@ -51,6 +51,7 @@ export {
 } from "@earendil-works/pi-ai";
 export { CodemodeSandbox, type CodemodeSandboxBase, toCodemodeIdentifier } from "@earendil-works/pi-codemode";
 export {
+	type AfterToolsDecision,
 	type Agent,
 	type AgentChange,
 	AgentDoc,
@@ -73,6 +74,7 @@ export {
 	GenerationTask,
 	Harness,
 	hook,
+	hookTask,
 	LiveDoc,
 	type LiveState,
 	type PromptSection,
@@ -81,6 +83,7 @@ export {
 	type SettledSubmissionRecord,
 	type Submission,
 	type SubmissionId,
+	SubmissionSettled,
 	section,
 	type TaskGraph,
 	type TaskId,
@@ -139,11 +142,13 @@ export {
 	HarnessSettings,
 	HeldThings,
 	type Holding,
+	type KnownSettings,
 	type OpenHarness,
 	type RunSettings,
 	SessionHarness,
 	SessionSettings,
 	shownText,
+	topLevel,
 } from "../../../plugins/harness/contract.worker.ts";
 // The mentions plugin's worker side (target §6): mention types' worker registry and its registration, what an
 // expansion takes and answers, the expansion of a send's mentions, and thing kinds opting in.
@@ -162,6 +167,7 @@ export {
 export { type ThingMentionWorker, thingMention } from "../../../plugins/mentions/things-type.ts";
 // The providers plugin's request code by kind: a model provider kind's requests on the worker (target §7, §19).
 export { ModelProviderCode, type ModelProviderRequests } from "../../../plugins/providers/contract.worker.ts";
+export { PlaceInput, placeOf } from "../../../plugins/sessions/place.ts";
 export {
 	answered,
 	type CodeModeTool,

@@ -17,7 +17,6 @@ import {
 	AgentConversation,
 	type AgentThingId,
 	BACKGROUND_CONTEXT as context,
-	MAIN_CONVERSATION,
 	type ModelChoice,
 	ModelProviderV1,
 	type P4Principal,
@@ -35,6 +34,7 @@ import {
 	DESKTOP,
 	ids,
 	PHONE,
+	ROOT_CONVERSATION,
 	TEST_MODEL_PROVIDER,
 	testModelProvider,
 	type Viewport,
@@ -135,7 +135,7 @@ async function shiftEnter(world: PageWorld): Promise<void> {
 /** Whether session `session`'s main conversation has a run going on (`pi.live.run`), read as the server. */
 function runGoesOn(world: PageWorld, session: SessionId): Promise<boolean> {
 	return world.page.server.host.root(async (ctx) => {
-		const feed = withTicks(await ctx.get(AgentConversation, { session, conversation: MAIN_CONVERSATION }), "read")!;
+		const feed = withTicks(await ctx.get(AgentConversation, { session, conversation: ROOT_CONVERSATION }), "read")!;
 		const view = (await until(feed.view, (value) => value !== null, ctx)) as ConversationView;
 		return (view.docs["pi.live"] as { run?: unknown } | undefined)?.run !== undefined;
 	}, context);
@@ -146,7 +146,7 @@ async function mainModel(world: PageWorld, agentThing: AgentThingId): Promise<un
 	return world.page.server.host.root(async (ctx) => {
 		const store = await ctx.get(AgentStore, {});
 		const { items } = await store.settings.ofAgentThing.page({ agentThing }, 100, ctx);
-		return items.find((row) => row.conversation === MAIN_CONVERSATION)?.model;
+		return items.find((row) => row.conversation === ROOT_CONVERSATION)?.model;
 	}, context);
 }
 
@@ -459,7 +459,7 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 					w.world.page.server.host.root(
 						async (ctx) =>
 							(await ctx.get(AgentStore, {})).setModel(
-								{ agentThing: w.agent, conversation: MAIN_CONVERSATION, model },
+								{ agentThing: w.agent, conversation: ROOT_CONVERSATION, model },
 								ctx,
 							),
 						context,

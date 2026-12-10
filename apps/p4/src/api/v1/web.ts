@@ -5,7 +5,8 @@
 // (`link.ts`: `LinkBase`, `useLinkHref`), and the icons p4 offers. The built-in plugins' web contracts (target-api.md
 // §2, §18): the things layer's (`thingPage`, `pluginTitle`, its hooks and props), the environments plugin's machine
 // picker (`useMachines`), the sessions plugin's status mark (`markOf`, `SessionMark`) and the files plugin's `FileLink`,
-// its folder and file pickers and Browse (`FolderPicker`, `FilePicker`, `FolderBrowse`); later items add theirs.
+// its folder and file pickers and Browse (`FolderPicker`, `FilePicker`, `FolderBrowse`), the subagents plugin's bar and
+// header (`SubagentsBar`, `SubagentHeader`); later items add theirs.
 // Browser only.
 
 /// <reference path="./css.d.ts" />
@@ -142,11 +143,13 @@ export type {
 	RowMenu,
 } from "../../../plugins/coding/rail-model.ts";
 export { useMachines } from "../../../plugins/environments/contract.web.ts";
-// The files plugin's link to a path, opening in the Files pane (tool cards), and its pickers and Browse (ERNDL-1438).
+// The files plugin's link to a path, opening in the Files pane (tool cards), and its pickers and Browse (ERNDL-1438);
+// the Files pane's side entry token, which `useSessionSide().open` opens at a spot (a subagent's folder).
 export {
 	type BrowseProps,
 	FileLink,
 	FilePicker,
+	FilesPane,
 	FolderBrowse,
 	FolderPicker,
 	type PickerProps,
@@ -226,9 +229,14 @@ export {
 	SessionMark,
 	type SessionMarkProps,
 	StartLocationPicker,
+	TimeAgo,
+	useConversationLocation,
+	useMainConversation,
 	useNearestDefaults,
+	useSessionAgent,
 } from "../../../plugins/sessions/contract.web.ts";
 export { markOf, type RowStatus, type SessionStatus } from "../../../plugins/sessions/status.ts";
+export { SubagentHeader, SubagentsBar } from "../../../plugins/subagents/contract.web.ts";
 export {
 	type Action,
 	ActionRow,
@@ -429,6 +437,8 @@ export {
 	type Label,
 	type MessageSender,
 	type NestedCall,
+	type OpenConversation,
+	OpenConversationProvider,
 	type Quote,
 	SenderLine,
 	type SenderLineProps,
@@ -455,6 +465,7 @@ export {
 	Transcript,
 	type TranscriptProps,
 	toolCard,
+	useOpenConversation,
 	useSessionSide,
 } from "../../../plugins/transcript/contract.web.ts";
 export { followLinks } from "./follow-links.ts";

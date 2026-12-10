@@ -3,9 +3,10 @@
 // follower makes the one match the other with `configure`, which Durable applies from the next request, also in a run
 // under way. A new top-level conversation is made with the session's model as it is then (Durable's
 // `conversationCreated`, every creation path); a task-owned one keeps the copy of its owner's agent Durable made, a
-// fork its parent's. Each follow reconciles against what Durable holds, not against an earlier row: in one commit it
+// fork its parent's. The session's model and location are the main conversation's (the settings' `main`: the agent
+// thing names it), read where they are used. Each follow reconciles against what Durable holds, not against an earlier row: in one commit it
 // reads each conversation's agent, works out what the current row and models want (an offered own model, an own
-// compaction or its explicit clear; a root without a model, the session's) and configures that, Durable recording
+// compaction or its explicit clear; a main conversation without a model, the session's) and configures that, Durable recording
 // nothing for a value it holds already. A model is written only once the composed models have it: Durable doesn't wait
 // for a model it doesn't know, it ends the run `no_model` (its inputs `unanswered`); until then the conversation keeps
 // the model it has, and the next follow on new models looks again; only the model a new conversation (not the root)
@@ -36,19 +37,31 @@ import {
 	type ConversationRecord,
 	configure,
 	type EntryId,
+	type Extension,
 	type Harness,
+	type KnownSettings,
 	LiveDoc,
 	type Models,
 	ROOT_CONVERSATION_ID,
 	type SessionSettings,
 	type Tx,
 } from "@earendil-works/p4/v1/worker";
+import type { Registry, RegistrySnapshot } from "@earendil-works/pi-durable";
+import { isReplyExtension, replyExtension } from "./reply.ts";
+import { allowedTools } from "./tool-allowlist.ts";
 import { Completion } from "./waits.ts";
 
-/** What the settings need of the harness: the current settings, the models (what they offer), Durable once open. */
+/**
+ * What the settings need of the harness: the current settings, the models (what they offer), the tools installed now
+ * (a subagent's allowlist is made of them) with code mode's extension, Durable once open.
+ */
 export type SettingsSources = {
-	readonly settings: () => SessionSettings | undefined | null;
+	readonly settings: () => KnownSettings | undefined | null;
 	readonly models: () => Models;
+	readonly installed: () => RegistrySnapshot;
+	readonly codemode: () => Extension;
+	/** Durable's registry, where the one-shot subagents' reply extensions are installed (`reply.ts`). */
+	readonly registry: Registry;
 	readonly durable: () => Harness;
 	/** Each change of the runs' pinned locations, by conversation (`null`: a run working nowhere). */
 	readonly pinsChanged: (pins: Pins) => void;
@@ -64,10 +77,14 @@ export type Locations = Readonly<Record<ConversationKey, Location>>;
 type Pin = { readonly run: EntryId; readonly location: Location | undefined; detach?: () => void };
 
 /** One conversation's own choices, as the settings give them. */
-type Own = NonNullable<ReturnType<SessionSettings["conversations"]["get"]>>;
+type Own = NonNullable<ReturnType<KnownSettings["conversations"]["get"]>>;
 
-/** The settings and the models one follow reconciles from. */
-type Pair = { readonly settings: SessionSettings | null; readonly models: Models };
+/** The settings, the models and the installed tools one follow reconciles from. */
+type Pair = {
+	readonly settings: KnownSettings | null;
+	readonly models: Models;
+	readonly installed: RegistrySnapshot;
+};
 
 /**
  * Thrown at the end of a follow's commit whose settings or models are no longer the latest, so Durable discards the
@@ -76,7 +93,7 @@ type Pair = { readonly settings: SessionSettings | null; readonly models: Models
 const SUPERSEDED = new Error("superseded: the settings or the models changed during the follow");
 
 /** No conversation entries (no settings, or none given). */
-const NO_ENTRIES: SessionSettings["conversations"] = new Map();
+const NO_ENTRIES: KnownSettings["conversations"] = new Map();
 
 /** The session's settings as its conversations use them. */
 export class ConversationSettings {
@@ -96,6 +113,14 @@ export class ConversationSettings {
 	#done: Pair | undefined;
 	/** Completes when the follow under way or next ends (a new one per follow). */
 	#round = new Completion();
+	/** The reply extensions installed, by conversation. */
+	readonly #replies = new Map<ConversationKey, Extension>();
+	/** Whether the follower installs or uninstalls reply extensions now (registry changes of its own: `installing`). */
+	#installing = false;
+	/** The conversations' entries the reply extensions were last installed from. */
+	#repliesFrom: KnownSettings["conversations"] | undefined;
+	/** The base selection last made, and the registry state it was made from. */
+	#selected: { readonly installed: RegistrySnapshot; readonly extensions: readonly Extension[] } | undefined;
 
 	/** The settings of `sources`. */
 	constructor(sources: SettingsSources) {
@@ -109,19 +134,22 @@ export class ConversationSettings {
 	 */
 	created = async (tx: Tx, record: ConversationRecord): Promise<void> => {
 		if (record.owner !== undefined || record.parent !== undefined) return;
-		const model = this.#sources.settings()?.model;
-		if (model === undefined || model === null) return;
+		const settings = this.#sources.settings();
+		const model = settings?.model;
+		if (settings === undefined || settings === null || model === undefined || model === null) return;
 		// A creation that rolls back leaves a choice for no conversation, dropped by the follow that finds its model. The
-		// root waits for nothing of its own: while it has no model, each follow gives it the session's model as it is then.
+		// main conversation waits for nothing of its own: while it has no model, each follow gives it the session's model
+		// as it is then.
 		if (this.#offered(model, this.#sources.models())) await configure(tx, record.id, changeOf(model));
-		else if (record.id !== ROOT_CONVERSATION_ID) this.#waiting.set(record.id, model);
+		else if (record.id !== conversationId(settings.main)) this.#waiting.set(record.id, model);
 	};
 
 	/**
 	 * Makes Durable's agents match the current settings and models (the harness calls it on each change of either, one
 	 * call at a time), in one commit: each entry's own model if the models have it and its compaction (an object set,
 	 * an explicit `null` cleared, an absent one left: a fork's or a subagent's may be inherited; a model none or absent
-	 * leaves the agent's); the session's model into a root that has neither its own nor any; each waiting model a new
+	 * leaves the agent's); the session's model into the main conversation (the settings') when it has neither its own
+	 * nor any; each waiting model a new
 	 * conversation was made with, once offered, into one that still has none (`#reconcile`). The commit ends by checking
 	 * that the settings and models are still the ones the call started from; else Durable discards what it staged and
 	 * the call ends unfinished (the change makes the next call). The entries are skipped when they and the models are
@@ -130,13 +158,16 @@ export class ConversationSettings {
 	async follow(context: Context): Promise<void> {
 		const settings = this.#sources.settings();
 		if (settings === undefined) return;
-		const from: Pair = { settings, models: this.#sources.models() };
+		// The reply extensions the settings ask for are installed first, so the commit can select them.
+		this.#installReplies(settings);
+		const from: Pair = { settings, models: this.#sources.models(), installed: this.#sources.installed() };
 		const conversations = settings?.conversations ?? NO_ENTRIES;
 		const done = this.#done;
 		const entries =
 			done !== undefined &&
 			conversations === (done.settings?.conversations ?? NO_ENTRIES) &&
-			from.models === done.models
+			from.models === done.models &&
+			(from.installed === done.installed || !this.allowlists())
 				? NO_ENTRIES
 				: conversations;
 		const waiting = [...this.#waiting];
@@ -159,31 +190,37 @@ export class ConversationSettings {
 
 	/**
 	 * A follow's commit in `tx`: reads what each conversation wants of `from` (its `entries`, the root, the `waiting`
-	 * models new conversations were made with) and what its agent holds, stages the changes, then throws `SUPERSEDED`
+	 * models new conversations were made with, the main conversation) and what its agent holds, stages the changes,
+	 * then throws `SUPERSEDED`
 	 * if `from` is no longer the latest.
 	 */
 	async #reconcile(
 		tx: Tx,
 		from: Pair,
-		entries: SessionSettings["conversations"],
+		entries: KnownSettings["conversations"],
 		waiting: readonly (readonly [ConversationId, ModelChoice])[],
 	): Promise<void> {
 		const conversations = from.settings?.conversations ?? NO_ENTRIES;
 		const changes: (readonly [ConversationId, AgentChange])[] = [];
 		for (const [key, own] of entries) {
 			const id = conversationId(key);
-			const change = this.#wanted(own, from.models);
+			// A subagent's model cleared (`null`): it inherits its owner's again, as at its spawn.
+			const inherited = own.model === null ? await ownerModel(tx, id) : undefined;
+			const change = this.#wanted(key, own, from, inherited);
 			// A conversation gone (a creation rolled back) takes nothing.
 			if (change !== undefined && (await tx.conversation(id)) !== undefined) changes.push([id, change]);
 		}
 		const model = from.settings?.model ?? undefined;
+		// The session's model goes into the main conversation: only with settings (`model` is theirs).
+		const main = from.settings === null ? undefined : conversationId(from.settings.main);
 		if (
+			main !== undefined &&
 			model !== undefined &&
-			ownChoice(conversations, ROOT_CONVERSATION_ID) === undefined &&
+			ownChoice(conversations, main) === undefined &&
 			this.#offered(model, from.models) &&
-			(await withoutModel(tx, ROOT_CONVERSATION_ID))
+			(await withoutModel(tx, main))
 		)
-			changes.push([ROOT_CONVERSATION_ID, changeOf(model)]);
+			changes.push([main, changeOf(model)]);
 		for (const [id, choice] of waiting)
 			if (
 				ownChoice(conversations, id) === undefined &&
@@ -286,14 +323,15 @@ export class ConversationSettings {
 	};
 
 	/**
-	 * Where `conversation` wants to work: its own location, else its owner conversation's, else the session's;
-	 * `undefined`: nowhere.
+	 * Where `conversation` wants to work: its own location, else its owner conversation's, else the session's (a
+	 * top-level conversation's: the main one's, and a tree's other branches'); `undefined`: nowhere.
 	 */
 	location = async (conversation: ConversationId, context: Context): Promise<Location | undefined> => {
 		const settings = this.#sources.settings();
 		const own = settings?.conversations.get(conversationKey(conversation));
 		if (own?.location !== undefined) return own.location ?? undefined;
-		// The owner read from the conversation's record each time (nothing kept per conversation); the root has none.
+		// The owner read from the conversation's record each time (nothing kept per conversation); Durable's root never has
+		// one (whether or not it is main).
 		const owner =
 			conversation === ROOT_CONVERSATION_ID
 				? undefined
@@ -304,17 +342,90 @@ export class ConversationSettings {
 	};
 
 	/**
-	 * What a conversation's own choices `own` want of its agent with `models`: its model if they have it (with its
-	 * thinking level), its compaction if given (`null`: cleared, back to the run settings); `undefined`: nothing.
+	 * What conversation `key`'s own choices `own` want of its agent with `from`'s models and installed tools: its model
+	 * if they have it (with its thinking level; cleared, its owner's agent's model, `inherited`), its compaction if given (`null`: cleared, back to the run settings), its
+	 * tools allowlist as Durable's filter if given (`allowedTools`; `null`: cleared), and its extension selection when it
+	 * has an allowlist or a reply: its reply extension added, code mode's left out for an empty allowlist; `undefined`:
+	 * nothing.
 	 */
-	#wanted(own: Own, models: Models): AgentChange | undefined {
+	#wanted(key: ConversationKey, own: Own, from: Pair, inherited: AgentChange | undefined): AgentChange | undefined {
 		const model = own.model ?? undefined;
-		const offered = model !== undefined && this.#offered(model, models);
-		if (!offered && own.compaction === undefined) return undefined;
+		const offered = model !== undefined && this.#offered(model, from.models);
+		const codemode = this.#sources.codemode();
+		const allowed = own.tools === undefined ? undefined : allowedTools(own.tools, from.installed, codemode);
+		const reply = this.#replies.get(key);
+		if (
+			!offered &&
+			inherited === undefined &&
+			own.compaction === undefined &&
+			allowed === undefined &&
+			reply === undefined
+		)
+			return undefined;
+		const remove = allowed?.codemode === false ? [codemode] : undefined;
+		const add = reply === undefined ? undefined : [reply];
 		return {
-			...(offered ? changeOf(model) : {}),
+			...(offered ? changeOf(model) : inherited),
 			...(own.compaction === undefined ? {} : { compaction: own.compaction }),
+			...(allowed === undefined ? {} : { tools: allowed.tools }),
+			...(allowed === undefined && reply === undefined
+				? {}
+				: { extensions: add === undefined && remove === undefined ? null : { add, remove } }),
 		};
+	}
+
+	/**
+	 * Installs a reply extension for each one-shot subagent (its settings carry a reply schema, `reply.ts`) once, and
+	 * uninstalls it once the subagent is archived or gone (a one-shot's schema never changes after its spawn).
+	 */
+	#installReplies(settings: KnownSettings | null): void {
+		const wanted = settings?.conversations ?? NO_ENTRIES;
+		// The same entries were installed from already: nothing to walk.
+		if (wanted === this.#repliesFrom) return;
+		this.#repliesFrom = wanted;
+		this.#installing = true;
+		try {
+			for (const [key, extension] of this.#replies) {
+				if (replies(wanted.get(key))) continue;
+				this.#sources.registry.uninstall(extension);
+				this.#replies.delete(key);
+			}
+			for (const [key, own] of wanted) {
+				if (own.reply === undefined || !replies(own) || this.#replies.has(key)) continue;
+				const extension = replyExtension(key, own.reply);
+				this.#sources.registry.install(extension);
+				this.#replies.set(key, extension);
+			}
+		} finally {
+			this.#installing = false;
+		}
+	}
+
+	/** Whether the registry changes now because the follower installs reply extensions (the follow under way takes them). */
+	installing(): boolean {
+		return this.#installing;
+	}
+
+	/**
+	 * The extensions every conversation selects by default (Durable's base selection): every installed one but the
+	 * conversations' own reply extensions, which only their conversation adds. The same array while `installed` is.
+	 */
+	selection(installed: RegistrySnapshot): readonly Extension[] {
+		if (this.#selected?.installed !== installed) {
+			const extensions = installed.installed().filter(({ name }) => !isReplyExtension(name));
+			this.#selected = { installed, extensions };
+		}
+		return this.#selected.extensions;
+	}
+
+	/**
+	 * Whether a conversation has a tools allowlist of its own: then a change of the installed tools makes a follow (its
+	 * filter is made of them), else it changes nothing here.
+	 */
+	allowlists(): boolean {
+		for (const own of this.#sources.settings()?.conversations.values() ?? [])
+			if (own.tools !== undefined) return true;
+		return false;
 	}
 
 	/** Whether the last finished follow committed with the current settings and models. */
@@ -337,6 +448,25 @@ function changeOf(choice: ModelChoice): AgentChange {
 	return { model: { provider: choice.provider, modelId: choice.model }, thinkingLevel: choice.thinking };
 }
 
+/** Whether a conversation with choices `own` answers through a reply tool: a one-shot subagent with a schema, not archived. */
+function replies(own: Own | undefined): boolean {
+	return own?.reply !== undefined && own.archived !== true;
+}
+
+/**
+ * The model and thinking level of the agent of `conversation`'s owner conversation (a subagent's: the one that spawned
+ * it), read in `tx`; `undefined` for a top-level conversation, or an owner with no model.
+ */
+async function ownerModel(tx: Tx, conversation: ConversationId): Promise<AgentChange | undefined> {
+	const owner = (await tx.conversation(conversation))?.owner?.conversationId;
+	if (owner === undefined) return undefined;
+	const { model, thinkingLevel } = await tx.doc(AgentDoc, owner);
+	// Copied out of the document's draft.
+	return model === undefined
+		? undefined
+		: { model: { provider: model.provider, modelId: model.modelId }, thinkingLevel: thinkingLevel ?? null };
+}
+
 /** Whether `conversation` exists and its agent has no model (read in `tx`: its record, then its agent's document). */
 async function withoutModel(tx: Tx, conversation: ConversationId): Promise<boolean> {
 	if ((await tx.conversation(conversation)) === undefined) return false;
@@ -345,22 +475,27 @@ async function withoutModel(tx: Tx, conversation: ConversationId): Promise<boole
 
 /** `conversation`'s own model choice in `conversations`; `undefined`: none (no entry, or no model in it). */
 function ownChoice(
-	conversations: SessionSettings["conversations"],
+	conversations: KnownSettings["conversations"],
 	conversation: ConversationId,
 ): ModelChoice | undefined {
 	return conversations.get(conversationKey(conversation))?.model ?? undefined;
 }
 
 /**
- * Where each conversation works now (the harness's `locations`): the root and each conversation with a location of its
- * own as `settings` want it, a running one as `pins` pinned it; a conversation working nowhere is left out.
+ * Where each conversation works now (the harness's `locations`): the main conversation and each conversation
+ * with a location of its own as `settings` want it, a running one as `pins` pinned it; a conversation working nowhere
+ * is left out.
  */
 export function locationsOf(settings: SessionSettings | undefined | null, pins: Pins): Locations {
 	const wanted: Record<ConversationKey, Location | null> = {};
-	const own = settings?.conversations ?? NO_ENTRIES;
-	const root = conversationKey(ROOT_CONVERSATION_ID);
-	const rootOwn = own.get(root)?.location;
-	wanted[root] = rootOwn === undefined ? (settings?.location ?? null) : rootOwn;
+	// No settings (not known yet, or no session here, or an end before any were known): nothing is wanted anywhere; a
+	// run's pin still says where it works.
+	const known = settings === undefined || settings === null || !settings.known ? undefined : settings;
+	if (known !== undefined) {
+		const mainOwn = known.conversations.get(known.main)?.location;
+		wanted[known.main] = mainOwn === undefined ? known.location : mainOwn;
+	}
+	const own = known?.conversations ?? NO_ENTRIES;
 	for (const [key, choices] of own) if (choices.location !== undefined) wanted[key] = choices.location;
 	Object.assign(wanted, pins);
 	const located: Record<ConversationKey, Location> = {};

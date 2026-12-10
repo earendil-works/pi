@@ -18,7 +18,11 @@ export function MessageSenderLine(props: SenderLineProps) {
 			return (
 				<Message.Sender data-transcript-sender={sender.kind}>
 					<SmartToyIcon aria-label={t("anAgent")} />
-					{sender.intent === "failed" ? t("subagentFailed", sender.name) : sender.name}
+					{sender.intent === "failed"
+						? t("subagentFailed", sender.name)
+						: sender.intent === "stopped"
+							? t("subagentStopped", sender.name)
+							: sender.name}
 				</Message.Sender>
 			);
 		case "agent":

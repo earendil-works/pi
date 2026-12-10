@@ -12,7 +12,13 @@ server and worker side.
 | page | `web.tsx`, `session-mark.tsx`, `status.ts` (`markOf`); the folder picker `location-picker.tsx` (`LocationPicker`, the start screen's pill `StartLocationPicker`), its choices `location-sheet.tsx` (Browse… the files plugin's `FolderPicker`), its words `location-words.tsx`; `session-location.tsx` (`SessionLocation`); `defaults-form.tsx` (the session defaults' rows) | `Transcript`, `SessionComposer`, `Composer`, `SenderLine`, `toolCard`, `entryRenderer`, `composerPart` (`ComposerParts`); the view `pi.transcript.session` |
 
 The shared names come through `/v1`: `SessionWorkspace`, `AgentKind`, `ReadAt`, `SessionSummary`, `AgentConversation`,
-`MAIN_CONVERSATION`, `conversationKey`; server code gets `SessionStart` from `/v1/server`.
+`conversationKey`, `useMainConversation` and `useSessionAgent` (`/v1/web`); server code gets `SessionStart` from
+`/v1/server`.
+
+**The main conversation** is a choice on the agent thing (target §9, "Who is main"): A's `main`, written by the
+server (`setMain`), followed by the worker in `SessionSettings.main`, read by pages with `useMainConversation(session)`
+(`undefined` until A answers: draw the loading rows, never another conversation). Never compare a key with the root's
+to ask "is it main"; a "main only" check is the calling conversation's record (`topLevel`, `/v1/worker`).
 
 ### The session workspace
 
@@ -84,6 +90,22 @@ own, as a person's pick does (a subagent sets only its own, and nothing else of 
 and a machine by id or name, applying from the next run), each field through the method that owns it (`setModel`,
 `moveLocation`, `setName`, `setOpensWith`, `setPrivate`) with every tick checked first. A model choice is one value: of
 two changes at once the last wins; `model` takes what a model mention (`pi.providers.model`) carries.
+
+### Subagents on A
+
+A subagent is a row of A's: its choices row (`pi.sessions.settings`: `name`, unique per session, `forkedAt`, `reply`,
+`tools`, beside model and location: the session's registry, which the worker follows in `SessionSettings` and the
+reporter follows) written by `addAgent` (agents only) at the spawn, and its conversations row (`archived`, written by
+`archiveAgent` alone, which A's `conversations` and `archivedConversations` split by and the worker follows through
+`OwnAgent.archived`). A report updates a listed conversation's observed columns, never `archived`, and never removes the
+main conversation's row or a registered subagent's (a whole report built before a registration or a move of main
+included); the reporter sends nothing before the worker's settings are known. `setMain` refuses a subagent. The tool and its
+tasks are the subagents plugin's (target §9, "Subagents"), and so is their page: the bar and list (`SubagentsBar`) and a
+subagent's header (`SubagentHeader`), which a host of the session's conversations places (the session's own view, the
+coding app's frame), read from A as the page holds it (`useSessionAgent`; the archived fold watches
+`archivedConversations` only while open). The host shows a subagent's transcript in place of the main one
+(`~c/<conversation>`) and gives what it shows its opener (`OpenConversationProvider`, `useOpenConversation`);
+`SessionLocation` takes the subagent's `conversation`.
 
 ### Reaching the worker
 
@@ -174,7 +196,9 @@ press and a release once there.
   in its footer (the ghost look; plain text without Configure), and `check` over the mentions plugin's `Mentions` (held
   beside the feed: the same worker, never a start of its own). Renders nothing without Send. A pick and a send go out
   at once, unordered: a send right after a pick may go to the previous model. No model to answer (none offered here,
-  or the choice no longer offered: `useModelNotice`) is said above the field. At the footer's end the conversation's
+  or the choice no longer offered: `useModelNotice`) is said above the field; so is an archived subagent's "Sending
+  restores this subagent" to a reader with Archive (whose send calls `archiveAgent` first; without Archive, no
+  composer there). At the footer's end the conversation's
   figures (`ConversationFigures`, `figures.tsx`), always there: how full the context is (Elanor's `Meter` and
   "9.3K/128K" against the chosen model's `contextWindow`; a narrow composer leaves "/128K" out), the newest request's
   cache hit rate ("CH 99%") and what the conversation cost in whole dollars ("$0", "<$1", "$12"); empty before the
@@ -211,7 +235,8 @@ the coding app's session frame shows it; the session's own view shows none of it
 **Sending an input** is a person's, over their own hold of the feed (a page's `useHeld`, a test's person client):
 
 ```ts
-const feed = withTicks(await ctx.get(AgentConversation, { session, conversation: MAIN_CONVERSATION }), "send");
+// the main conversation: A's `main` (a page: `useMainConversation(session)`)
+const feed = withTicks(await ctx.get(AgentConversation, { session, conversation: agent.main.value }), "send");
 await feed!.submit({ parts: [text], requestId: crypto.randomUUID() }, ctx); // ctx: the person's
 ```
 
@@ -376,8 +401,6 @@ Paths under `apps/p4/plugins/`.
 ## Planned (target-api §9, §20)
 
 - The agent thing gets the session's id ([ERNDL-1484 A session's agent thing has the session's id](https://linear.app/earendil/issue/ERNDL-1484)).
-- Archiving subagents: the `archive` tick, `archiveAgent`, `archivedConversations`
-  ([ERNDL-1266 Subagents](https://linear.app/earendil/issue/ERNDL-1266)).
 - A new session's first answer unread for its maker ([ERNDL-1441 A new session's first answer unread for its maker](https://linear.app/earendil/issue/ERNDL-1441)).
 - A waker on the server: [harness.md](harness.md).
 

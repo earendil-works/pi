@@ -68,14 +68,19 @@ export type TranscriptParts = {
 /** The transcript of a session's conversation (see the file's head). */
 export function TranscriptView(props: TranscriptProps & { readonly parts: TranscriptParts }) {
 	const { t } = useMessages(messages);
-	const ref = useHeld(AgentConversation, { session: props.session, conversation: props.conversation });
+	const { conversation } = props;
+	const ref = useHeld(
+		AgentConversation,
+		conversation === undefined ? undefined : { session: props.session, conversation },
+	);
 	const live = useLive(ref);
 	const state = useRefState(ref);
 	const reader = withTicks(live, "read");
-	if (reader !== undefined) {
+	// No conversation yet holds nothing: no reader, the loading rows.
+	if (reader !== undefined && conversation !== undefined) {
 		// Read gives `view`, `entries` and `image`: the parts of the feed the model uses.
 		const model = props.parts.models.of(reader as unknown as FeedRef);
-		return <Held {...props} model={model} />;
+		return <Held {...props} conversation={conversation} model={model} />;
 	}
 	if (state?.kind === "failed" || (live !== undefined && reader === undefined)) {
 		return (
@@ -87,8 +92,15 @@ export function TranscriptView(props: TranscriptProps & { readonly parts: Transc
 	return <Loading />;
 }
 
+/** What a held conversation's parts take: a known conversation, the transcript's parts and its model. */
+type HeldProps = TranscriptProps & {
+	readonly conversation: ConversationKey;
+	readonly parts: TranscriptParts;
+	readonly model: ConversationModel;
+};
+
 /** A held conversation: a skeleton until its first view arrives, its rows then; a key of no conversation says so. */
-function Held(props: TranscriptProps & { readonly parts: TranscriptParts; readonly model: ConversationModel }) {
+function Held(props: HeldProps) {
 	const { t } = useMessages(messages);
 	const state = useSyncExternalStore(props.model.subscribe, () => props.model.state());
 	switch (state) {
@@ -144,7 +156,7 @@ function Loading() {
 	);
 }
 
-/** No run opened. */
+/** No run opened, no message unfolded. */
 const NO_OPEN: ReadonlySet<string> = new Set();
 
 /** No standalone tools. */
@@ -153,7 +165,8 @@ const NO_TOOLS: ReadonlySet<string> = new Set();
 const OPEN = transcriptPlugin.id("open");
 
 /**
- * The page-state key of the runs opened in `session`'s `conversation` (their first steps' ids, `stepId`): page state is
+ * The page-state key of the runs opened (their first steps' ids, `stepId`) and the messages unfolded (their rows'
+ * keys) in `session`'s `conversation`, per viewer and never stored: page state is
  * shared by every plugin, so the key starts with the plugin's name; a session's id (a UUID) and a conversation's key
  * (decimal) hold no `:`.
  */
@@ -162,7 +175,7 @@ function openKey(session: SessionId, conversation: ConversationKey): string {
 }
 
 /** A held conversation's rows in the list. */
-function Conversation(props: TranscriptProps & { readonly parts: TranscriptParts; readonly model: ConversationModel }) {
+function Conversation(props: HeldProps) {
 	const { t } = useMessages(messages);
 	const { model, parts, session, conversation } = props;
 	const items = useSyncExternalStore(model.subscribe, () => model.items());

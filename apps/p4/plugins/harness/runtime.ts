@@ -20,6 +20,7 @@ import {
 	awaitWithContext,
 	BACKGROUND_CONTEXT,
 	type Context,
+	type ConversationKey,
 	conversationId,
 	type ExpandedMention,
 	epochNow,
@@ -41,6 +42,7 @@ import {
 	createFitImagesExtension,
 	createRegistry,
 	type Deadline,
+	type Extension,
 	fitImages,
 	Harness,
 	HarnessPlugins,
@@ -69,6 +71,7 @@ import { follow } from "./follow.ts";
 import { messages } from "./messages.ts";
 import { AppliedHolding, LOADING_MS } from "./pair.ts";
 import { harnessPlugin } from "./plugin.ts";
+import { REPLIES } from "./reply.ts";
 import { SENDERS } from "./senders.ts";
 import { ConversationSettings, locationsOf, type Pins } from "./settings.ts";
 import { Wakeups } from "./wakeups.ts";
@@ -182,6 +185,7 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 						run,
 						plugins,
 						composed: changed,
+						installed: changed,
 						woken: wakeups.woken,
 						paired: () => apply(),
 						owners: (value) => owners.set(value),
@@ -303,6 +307,19 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 	self.on(ended, ({ value: now }) => {
 		if (now) runtime.value.end();
 	});
+	/**
+	 * The main conversation the settings name, once they are known; refused where there are none (no session here, so
+	 * no main conversation to send to).
+	 */
+	const mainNow = async (context: Context): Promise<ConversationKey> => {
+		const known = await until(settings, (value) => value !== undefined, context);
+		if (known === null || known === undefined)
+			throw invalid("args", "harness: no session's settings here: a send needs its conversation");
+		// Ended before any settings were known: no main conversation, and the work is over.
+		if (!known.known)
+			throw forbidden("harness: this session's work ended", { message: messages.message("workEnded") });
+		return known.main;
+	};
 	/** Refuses a send once the session's work ended. */
 	const refuseEnded = (): void => {
 		if (over()) throw forbidden("harness: this session's work ended", { message: messages.message("workEnded") });
@@ -330,11 +347,9 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 			const expanded = mentions === undefined ? NO_MENTIONS : await mentions(deadline, context);
 			refuseEnded();
 			const { durable, parts } = opened.value;
-			const target =
-				conversation === undefined
-					? await durable.root(context)
-					: await durable.conversation(conversationId(conversation), context);
-			if (target === undefined) throw invalid("args", `harness: no conversation ${conversation}`);
+			const key = conversation ?? (await mainNow(context));
+			const target = await durable.conversation(conversationId(key), context);
+			if (target === undefined) throw invalid("args", `harness: no conversation ${key}`);
 			const placed = await fittedImages(expanded, target, parts, runtime.value.images, context);
 			// Again at the write: the work may have ended (its Durable closing) while the conversation was looked up; a
 			// send submitted before the end is frozen with the rest of the work.
@@ -387,6 +402,8 @@ type Sources = {
 	readonly plugins: RegistryValue<Plugins>;
 	/** Told each new `Models` the parts compose. */
 	readonly composed: () => void;
+	/** Told each change of the installed tools while a subagent has an allowlist (its Durable filter is made of them). */
+	readonly installed: () => void;
 	/** Durable's `onWake`. */
 	readonly woken: (wake: Wake) => void;
 	/** Told each state change of the holding's pair (`PairWatch`). */
@@ -413,9 +430,14 @@ async function open(runtime: WorkerRuntime, sources: Sources, opening: Context):
 	// settings for the models or the harness, only once the root is made below.
 	let parts!: AgentParts;
 	let durable!: Harness;
+	let codemode!: Extension;
 	const settings = new ConversationSettings({
-		settings: () => sources.settings.value,
+		// Ended before any settings were known: nothing is wanted anywhere, as with no session here.
+		settings: () => (sources.settings.value?.known === false ? null : sources.settings.value),
 		models: () => parts.models,
+		installed: () => registry.snapshot(),
+		codemode: () => codemode,
+		registry,
 		durable: () => durable,
 		// Its pins go with Durable's close (the runs' observers end): nothing is published once this open is closing.
 		pinsChanged: (pins) => {
@@ -435,7 +457,8 @@ async function open(runtime: WorkerRuntime, sources: Sources, opening: Context):
 			{
 				models: () => parts.models,
 				registry,
-				settings: () => sources.run.value,
+				// The base selection is the harness's: every installed extension but the conversations' own replies.
+				settings: () => ({ ...sources.run.value, extensions: settings.selection(registry.snapshot()) }),
 				// A run works where it started (`runLocation`): a move applies from the conversation's next run.
 				env: async ({ conversationId, read }, ctx) => {
 					const at = await settings.runLocation(conversationId, read, ctx);
@@ -447,7 +470,14 @@ async function open(runtime: WorkerRuntime, sources: Sources, opening: Context):
 			},
 			context,
 		);
-		const codemode = sessionCodemode(() => workerSandbox(runtime.codemode));
+		codemode = sessionCodemode(() => workerSandbox(runtime.codemode));
+		// A subagent's tools allowlist is made of the tools installed now: a change of them is followed while there is one,
+		// but not the follower's own reply installs (the follow under way takes them). Counted after the install returns:
+		// a listener runs inside `install`, which may be inside a follow.
+		const unsubscribe = registry.subscribe(() => {
+			if (settings.allowlists() && !settings.installing()) queueMicrotask(sources.installed);
+		});
+		context.abortSignal!.addEventListener("abort", unsubscribe, { once: true });
 		close = async () => {
 			await durable.close(BACKGROUND_CONTEXT);
 			cancel();
@@ -455,7 +485,7 @@ async function open(runtime: WorkerRuntime, sources: Sources, opening: Context):
 		// Held with the harness's context, released at its close: an interface's namespace takes its owner's description.
 		follow(hold(ThingKindsView, {}, context).interfaces, sources.owners, context);
 		// Code mode first, so its section leads the prompt; the senders section right after it, before every part's.
-		const own = { before: [codemode, SENDERS], after: [createFitImagesExtension(runtime.images)] };
+		const own = { before: [codemode, SENDERS], after: [REPLIES, createFitImagesExtension(runtime.images)] };
 		parts = new AgentParts(
 			{
 				registry,
@@ -469,7 +499,7 @@ async function open(runtime: WorkerRuntime, sources: Sources, opening: Context):
 			context,
 		);
 		const applied = new AppliedHolding(sources.paired, context, LOADING_MS);
-		// The root conversation exists from the first open on: the transcript and the reporter follow it.
+		// The root conversation exists from the first open on: the transcript and the reporter follow it while it is main.
 		await durable.root(context);
 		return { durable, parts, applied, settings, cancel };
 	} catch (error) {

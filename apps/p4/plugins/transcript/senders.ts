@@ -70,10 +70,15 @@ export function senderOf(author: InputAuthor | undefined, senders: Senders): Sen
 			return { kind: "agent", title: author.name };
 		case "subagent":
 			return { kind: "subagent", name: author.name, intent: author.outcome };
+		case "conversation":
+			return { kind: "subagent", name: author.name, intent: "message" };
 	}
 }
 
-/** Whether two inputs are one sender's: a person by id, an agent by its session, a subagent by its conversation. */
+/**
+ * Whether two inputs are one sender's: a person by id, an agent by its session, a subagent's report or an agent of the
+ * session's message by its conversation.
+ */
 export function sameAuthor(one: InputAuthor | undefined, other: InputAuthor | undefined): boolean {
 	switch (one?.kind) {
 		case undefined:
@@ -83,6 +88,7 @@ export function sameAuthor(one: InputAuthor | undefined, other: InputAuthor | un
 		case "agent":
 			return other?.kind === "agent" && other.session === one.session;
 		case "subagent":
-			return other?.kind === "subagent" && other.conversation === one.conversation;
+		case "conversation":
+			return other?.kind === one.kind && other.conversation === one.conversation;
 	}
 }

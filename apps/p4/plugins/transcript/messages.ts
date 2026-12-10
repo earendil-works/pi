@@ -87,6 +87,9 @@ export const messages = transcriptPlugin.messages({
 		output: "Output",
 		message: "Message",
 		placeholder: "Message the agent…",
+		placeholderTo: (name: string) => `Message ${name}…`,
+		// Above an archived subagent's composer: a send brings it back.
+		restoresSubagent: "Sending restores this subagent",
 		send: "Send",
 		stop: "Stop",
 		close: "Close",
@@ -126,7 +129,11 @@ export const messages = transcriptPlugin.messages({
 		messageRole: "message",
 		someone: "Someone",
 		anAgent: "Agent",
+		/** What a folded message of another agent of the session is, after its sender. */
+		folded: (intent: "answered" | "failed" | "stopped" | "message") =>
+			`· ${{ answered: "answered", failed: "failed", stopped: "stopped", message: "message" }[intent]}`,
 		subagentFailed: (name: string) => `${name} · failed`,
+		subagentStopped: (name: string) => `${name} · stopped`,
 		showMore: "Show more",
 		showLess: "Show less",
 		imageOf: (index: number, count: number) => `Image ${index} of ${count}`,

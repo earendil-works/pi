@@ -15,7 +15,6 @@ import {
 	BACKGROUND_CONTEXT as context,
 	type EpochMs,
 	type ExpandedMention,
-	MAIN_CONVERSATION,
 	type MentionTypeName,
 	NotesKind,
 	type Party,
@@ -28,6 +27,7 @@ import {
 import { makeThing, makeWorkspace, Things } from "@earendil-works/p4/v1/server";
 import {
 	owner as machineOwner,
+	ROOT_CONVERSATION,
 	TEST_MODEL_PROVIDER,
 	type TestHarness,
 	type TestServer,
@@ -207,7 +207,7 @@ describe("a mentioned notebook", () => {
 			async (ctx) =>
 				(await ctx.get(Expansion, {})).expand(
 					{
-						conversation: MAIN_CONVERSATION,
+						conversation: ROOT_CONVERSATION,
 						mentions: [
 							{
 								// A thing kind's mention type is named as the kind (`thingMention`).

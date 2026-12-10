@@ -165,8 +165,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "no composer of any kind for a reader who may not write",
 		file: `${C}/session-frame.tsx`,
-		find: "{writes ? <SessionComposer",
-		replace: "{true ? <SessionComposer",
+		find: "{writes && shown !== undefined ? (",
+		replace: "{true && shown !== undefined ? (",
 		tests: FRAME,
 	},
 	{
@@ -179,7 +179,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the frame writes the read mark from what the transcript showed",
 		file: `${C}/session-frame.tsx`,
-		find: "onShown={onShown}",
+		find: "onShown={subagent ? undefined : onShown}",
 		replace: "onShown={undefined}",
 		tests: FRAME,
 	},
@@ -534,7 +534,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "4b Rename by the row's own tick",
 		file: `${C}/rail-model.ts`,
-		find: "if (own.may.rename)",
+		find: "if (own.may.rename && row.workspaceKind !== Pi.name)",
 		replace: "if (true)",
 		tests: MODEL,
 	},
@@ -679,6 +679,21 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "const view = face === undefined;",
 		tests: [`${C}/test/open-area.test.ts`],
 		fails: "~thing/",
+	},
+	{
+		rule: "a session's area: the transcript shows the subagent's conversation the address names (ERNDL-1631)",
+		file: `${C}/area-grid.ts`,
+		find: "return { ...grid, tree: activatePane(grid.tree, TRANSCRIPT), conversation: focus.conversation };",
+		replace: "return { ...grid, tree: activatePane(grid.tree, TRANSCRIPT), conversation: null };",
+		tests: AREA_GRID,
+		fails: "the subagent's",
+	},
+	{
+		rule: "the coding app's piece names a subagent's conversation (ERNDL-1631)",
+		file: `${C}/app-route.ts`,
+		find: 'return { value: { kind: "conversation", conversation: part as ConversationKey }, inner: [] };',
+		replace: "return undefined;",
+		tests: [`${C}/test/app-route.test.ts`],
 	},
 ];
 

@@ -13,12 +13,11 @@ import {
 	BACKGROUND_CONTEXT as context,
 	INPUT_ENTRY,
 	inputMentions,
-	MAIN_CONVERSATION,
 	MachineV1,
 	type MentionTypeName,
 	ThisDevice,
 } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
 import {
 	type EntryRecord,
 	Expansion,
@@ -98,7 +97,7 @@ async function send(w: HarnessWorld, path: string, requestId: string): Promise<E
 				text: "@deploy.md",
 				requestId,
 				author: SENDER,
-				mentions: (deadline, c) => expansion.expand({ conversation: MAIN_CONVERSATION, mentions, deadline }, c),
+				mentions: (deadline, c) => expansion.expand({ conversation: ROOT_CONVERSATION, mentions, deadline }, c),
 			},
 			ctx,
 		);

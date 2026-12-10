@@ -20,6 +20,7 @@ import { catalog as secrets } from "./catalogs/secrets.ts";
 import { catalog as sessions } from "./catalogs/sessions.ts";
 import { catalog as signIn } from "./catalogs/sign-in.ts";
 import { catalog as ssh } from "./catalogs/ssh.ts";
+import { catalog as subagents } from "./catalogs/subagents.ts";
 import { catalog as things } from "./catalogs/things.ts";
 import { catalog as thingsPage } from "./catalogs/things-page.ts";
 import { catalog as tools } from "./catalogs/tools.ts";
@@ -46,6 +47,7 @@ export const catalogs = [
 	sessions,
 	signIn,
 	ssh,
+	subagents,
 	things,
 	thingsPage,
 	tools,

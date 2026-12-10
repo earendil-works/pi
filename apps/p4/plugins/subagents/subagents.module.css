@@ -1,0 +1,247 @@
+/* The subagents on the page (subagents-bar.tsx, subagent-header.tsx, card.tsx): the bar above the main conversation's
+ * composer, one line in the secondary type (the running ones cut with an ellipsis, the count always whole); the list in
+ * its popover or sheet, a row per conversation (the open button over the mark, the name, the model and folder, the
+ * state and the last activity; ⋯ after it), the archived fold; a subagent's header (‹, the session › the subagent,
+ * Files, ⋯; the location line under it); a card's subagent name. Rows are at least the phone's touch height. Elanor's
+ * tokens only. */
+
+.bar {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	inline-size: 100%;
+	min-block-size: var(--semantic-dimension-size-large);
+	margin: 0;
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	padding: 0 var(--semantic-dimension-space-padding-small);
+	background: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	text-align: start;
+	cursor: pointer;
+}
+
+.bar:hover {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.bar:focus-visible,
+.open:focus-visible,
+.fold:focus-visible,
+.cardName:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	outline-offset: var(--semantic-dimension-border-width-focus-ring);
+}
+
+.running {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+	color: var(--semantic-color-text-primary);
+}
+
+.cut {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.count {
+	flex: none;
+	margin-inline-start: auto;
+}
+
+.opens {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-icon-small);
+	block-size: var(--semantic-dimension-size-icon-small);
+	transform: rotate(-90deg);
+}
+
+.list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: min(28rem, 100%);
+}
+
+.rows {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.row {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.open {
+	display: grid;
+	flex: 1;
+	grid-template-columns: auto minmax(4rem, auto) minmax(0, 1fr) auto auto;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+	min-block-size: var(--semantic-dimension-size-large);
+	margin: 0;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	padding: 0 var(--semantic-dimension-space-padding-x-small);
+	background: none;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	text-align: start;
+	cursor: pointer;
+}
+
+.open:hover {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.name {
+	display: flex;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	overflow: hidden;
+	font-weight: var(--semantic-font-weight-ui-selected);
+	white-space: nowrap;
+}
+
+.forked {
+	color: var(--semantic-color-text-secondary);
+}
+
+.meta,
+.state,
+.ago {
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.state {
+	max-inline-size: 12rem;
+}
+
+.fold {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-block-size: var(--semantic-dimension-size-large);
+	margin: 0;
+	border: 0;
+	padding: 0 var(--semantic-dimension-space-padding-x-small);
+	background: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	cursor: pointer;
+}
+
+.chevron {
+	inline-size: var(--semantic-dimension-size-icon-small);
+	block-size: var(--semantic-dimension-size-icon-small);
+}
+
+.fold[data-panel-open] .chevron {
+	transform: rotate(90deg);
+}
+
+.restore {
+	flex: none;
+	min-block-size: var(--semantic-dimension-size-large);
+	border: 0;
+	padding: 0 var(--semantic-dimension-space-padding-small);
+	background: none;
+	color: var(--semantic-color-text-link);
+	font: var(--semantic-typography-ui-secondary);
+	cursor: pointer;
+}
+
+.empty {
+	margin: 0;
+	padding: var(--semantic-dimension-space-padding-x-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.header {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	min-inline-size: 0;
+	padding-block-end: var(--semantic-dimension-space-padding-x-small);
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.titleRow {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
+.title {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	min-inline-size: 0;
+	font: var(--semantic-typography-ui-primary);
+	white-space: nowrap;
+}
+
+.sessionName {
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	text-overflow: ellipsis;
+}
+
+.separator {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-icon-small);
+	block-size: var(--semantic-dimension-size-icon-small);
+	color: var(--semantic-color-icon-secondary);
+}
+
+.agentName {
+	overflow: hidden;
+	color: var(--semantic-color-text-primary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+	text-overflow: ellipsis;
+}
+
+.cardName {
+	border: 0;
+	padding: 0;
+	background: none;
+	color: var(--semantic-color-text-link);
+	font: inherit;
+	cursor: pointer;
+}
+
+span.cardName {
+	color: inherit;
+	cursor: auto;
+}
+
+@media (width < 48rem) {
+	.open {
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		min-block-size: var(--semantic-dimension-size-x-large);
+	}
+
+	.open .meta,
+	.open .ago {
+		display: none;
+	}
+
+	.fold,
+	.restore {
+		min-block-size: var(--semantic-dimension-size-x-large);
+	}
+}

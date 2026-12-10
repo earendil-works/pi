@@ -59,7 +59,8 @@ const transcriptWeb = plugin("pi.transcript");
  */
 export type TranscriptProps = {
 	readonly session: SessionId;
-	readonly conversation: ConversationKey;
+	/** The conversation shown; `undefined` while it is not known yet (a session's main one before A answers): loading. */
+	readonly conversation: ConversationKey | undefined;
 	readonly onShown?: (answeredAt: EpochMs) => void;
 	readonly onQuote?: (quote: Quote) => void;
 	readonly onPickModel?: () => void;
@@ -115,6 +116,8 @@ export type ComposerProps = {
 	 * app's own composer picks.
 	 */
 	readonly slots?: readonly ComposerPart["slot"][] | undefined;
+	/** The empty field's words: by default "Message the agent…" (a subagent's composer names it). */
+	readonly placeholder?: string | undefined;
 	/**
 	 * Sends the message: its words and mentions in order (a long paste and a quoted answer as their text). The field
 	 * empties at once; a rejected send comes back before what was written since (several in the order they were sent),
@@ -202,8 +205,11 @@ export type MessageSender =
 	| {
 			readonly kind: "subagent";
 			readonly name: string;
-			/** Its report, or the report of its failure. */
-			readonly intent: "answered" | "failed";
+			/**
+			 * What its message is: its report (its answer, its failure, a person's Stop), or a message an agent of this
+			 * session sent while it works (the main agent's to a subagent, a subagent's to the main agent or a sibling).
+			 */
+			readonly intent: "answered" | "failed" | "stopped" | "message";
 	  }
 	| { readonly kind: "agent"; readonly title: string | undefined };
 
@@ -480,6 +486,27 @@ export const SessionSideProvider = SessionSideContext.Provider;
  */
 export function useSessionSide(): SessionSide | undefined {
 	return useContext(SessionSideContext);
+}
+
+/**
+ * Shows one of the session's conversations in place of the one shown, as the host that draws them does (the session's
+ * own view, the coding app's frame): a subagent's transcript is a step of the history, the main conversation a step
+ * back to it (in place when the entry below it isn't the main conversation's).
+ */
+export type OpenConversation = (conversation: ConversationKey) => void;
+
+/** The host's conversation opener around a component; none outside one. */
+const OpenConversationContext = createContext<OpenConversation | undefined>(undefined);
+
+/** Provides the host's conversation opener to what it shows (the transcript's rows and cards, the bar above it). */
+export const OpenConversationProvider = OpenConversationContext.Provider;
+
+/**
+ * The conversation opener of the host around the caller (a subagent's tool card, the subagents' bar and list):
+ * `undefined` outside a host that shows the session's conversations, so the caller offers no opening.
+ */
+export function useOpenConversation(): OpenConversation | undefined {
+	return useContext(OpenConversationContext);
 }
 
 /** What a composer part may insert at the caret: words, and mentions as chips. */

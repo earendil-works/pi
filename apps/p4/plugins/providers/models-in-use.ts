@@ -450,9 +450,9 @@ function sameRows(a: readonly ModelInfo[], b: readonly ModelInfo[]): boolean {
 	);
 }
 
-/** The model choices `settings` name now: the session's model and each conversation's own. */
+/** The model choices `settings` name now: the session's model and each conversation's own (none before they are known). */
 function choicesOf(settings: SessionSettings | undefined | null): { provider: ProviderId; model: ModelId }[] {
-	if (settings === undefined || settings === null) return [];
+	if (settings === undefined || settings === null || !settings.known) return [];
 	const choices: { provider: ProviderId; model: ModelId }[] = [];
 	if (settings.model !== null) choices.push(settings.model);
 	for (const own of settings.conversations.values())

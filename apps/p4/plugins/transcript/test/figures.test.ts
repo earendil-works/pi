@@ -10,7 +10,6 @@ import { fileURLToPath } from "node:url";
 import {
 	type AgentThingId,
 	BACKGROUND_CONTEXT as context,
-	MAIN_CONVERSATION,
 	type P4Principal,
 	type SessionId,
 	SessionWorkspace,
@@ -23,6 +22,7 @@ import {
 	DESKTOP,
 	ids,
 	PHONE,
+	ROOT_CONVERSATION,
 	TEST_MODEL_PROVIDER,
 	testModelProvider,
 	type Viewport,
@@ -105,7 +105,7 @@ async function figuresWorld(look: (typeof LOOKS)[number]) {
 			(await ctx.get(AgentStore, {})).setModel(
 				{
 					agentThing: agent,
-					conversation: MAIN_CONVERSATION,
+					conversation: ROOT_CONVERSATION,
 					model: { provider, model: ids.model("faux-1"), thinking: "medium" },
 				},
 				ctx,

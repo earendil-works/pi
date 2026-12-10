@@ -13,6 +13,7 @@ import {
 	type Context,
 	constant,
 	contribute,
+	conversationKey,
 	defineFacet,
 	idOf,
 	type ModelId,
@@ -138,7 +139,9 @@ export default defineFacet((host, facet) => {
 		);
 		self.contribute(HeldThings, holding);
 		self.contribute(SessionSettings, {
+			known: true,
 			ended: false,
+			main: conversationKey(ROOT_CONVERSATION_ID),
 			model: { provider: PROVIDER, model: MODEL, thinking: "off" },
 			location: null,
 			conversations: new Map(),

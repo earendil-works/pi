@@ -3,13 +3,16 @@
 // open already stays; without the focus a new tab is active only in a group not focused, and unseen), what a drag
 // changes (a view moved into another group makes it the last; the transcript moving doesn't), what a close leaves (the
 // transcript whole once the last view goes, the focus to the neighbour), the address's focused view (opened, active,
-// seen; the same area when nothing changes), and the stored area read back (a trust boundary).
+// seen; the same area when nothing changes; a subagent's conversation in the transcript, kept beside another view),
+// and the stored area read back (a trust boundary).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import type { ConversationKey } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { groupOf, groupsOf, type PaneGroupId, type PaneId, splitPane } from "@earendil-works/p4/v1/web";
 import {
+	type AreaFocus,
 	type AreaGrid,
 	type AreaView,
 	arranged,
@@ -33,6 +36,17 @@ function groupOfView(grid: AreaGrid, view: AreaView): PaneGroupId | undefined {
 }
 
 const FOCUSED = { focus: true, focusedGroup: undefined } as const;
+
+/** The address focusing `area`. */
+function view(area: AreaView): AreaFocus {
+	return { kind: "view", view: area };
+}
+
+/** The address focusing the transcript on the main conversation. */
+const MAIN: AreaFocus = { kind: "transcript", conversation: null };
+
+/** A subagent's conversation. */
+const SEVEN: ConversationKey = ids.conversation("7");
 
 describe("the placement rule", () => {
 	it("splits the first view off to the transcript's right, the transcript keeping 60 %", () => {
@@ -124,12 +138,23 @@ describe("closing views", () => {
 describe("the address's focused view", () => {
 	it("opens a view the area lacks, active and seen; the same area once it is in", () => {
 		const unseen = openView(FRESH_AREA, thing("plan"), { focus: false, focusedGroup: undefined });
-		const focused = withFocused(unseen, thing("plan"));
+		const focused = withFocused(unseen, view(thing("plan")));
 		assert.deepEqual(focused.unseen, [], "shown");
-		assert.equal(withFocused(focused, thing("plan")), focused, "nothing to write");
-		const linked = withFocused(FRESH_AREA, thing("notes"));
+		assert.equal(withFocused(focused, view(thing("plan"))), focused, "nothing to write");
+		const linked = withFocused(FRESH_AREA, view(thing("notes")));
 		assert.equal(groupOf(linked.tree, paneOfView(thing("notes")))?.active, paneOfView(thing("notes")));
-		assert.equal(withFocused(FRESH_AREA, undefined), FRESH_AREA, "the transcript");
+		assert.equal(withFocused(FRESH_AREA, MAIN), FRESH_AREA, "the transcript");
+	});
+
+	it("shows a subagent's conversation in the transcript, kept while another view has the focus (ERNDL-1631)", () => {
+		const reviewer = withFocused(FRESH_AREA, { kind: "transcript", conversation: SEVEN });
+		assert.equal(reviewer.conversation, SEVEN, "the subagent's");
+		const beside = withFocused(reviewer, view(thing("plan")));
+		assert.equal(beside.conversation, SEVEN, "kept beside another view");
+		assert.equal(withFocused(beside, { kind: "transcript", conversation: SEVEN }).conversation, SEVEN);
+		const back = withFocused(beside, MAIN);
+		assert.equal(back.conversation, null, "the main one again");
+		assert.equal(groupOf(back.tree, TRANSCRIPT)?.active, TRANSCRIPT);
 	});
 });
 
@@ -153,6 +178,10 @@ describe("the stored area read back", () => {
 			undefined,
 		);
 		assert.equal(parseAreaGrid({ ...stored, lastThing: "g7" })?.lastThing, null, "a last group the tree lacks");
+		assert.equal(parseAreaGrid({ ...stored, conversation: "7" })?.conversation, "7", "a subagent's conversation");
+		assert.equal(parseAreaGrid({ ...stored, conversation: "x7" })?.conversation, null, "not a conversation's key");
+		const { conversation: _none, ...older } = stored;
+		assert.equal(parseAreaGrid(older)?.conversation, null, "an area stored before it had one: the main one");
 		assert.equal(parseAreaGrid("nonsense"), undefined);
 	});
 });

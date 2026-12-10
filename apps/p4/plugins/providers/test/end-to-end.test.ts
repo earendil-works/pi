@@ -11,7 +11,6 @@ import {
 	type Context,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	MAIN_CONVERSATION,
 	type ModelId,
 	type ProviderId,
 	until,
@@ -19,14 +18,14 @@ import {
 	withCancel,
 } from "@earendil-works/p4/v1";
 import { ModelDefinitions } from "@earendil-works/p4/v1/server";
-import { testModelProvider } from "@earendil-works/p4/v1/testing";
+import { ids, ROOT_CONVERSATION, testModelProvider } from "@earendil-works/p4/v1/testing";
 import {
 	type HeldThing,
 	interfaceSlot,
+	type KnownSettings,
 	ModelProviderCode,
 	type OpenHarness,
 	ROOT_CONVERSATION_ID,
-	type SessionSettings,
 	thingHarness,
 } from "@earendil-works/p4/v1/worker";
 import { FAUX_MODELS, FauxModelProvider } from "../../../src/api/v1/faux-model-provider/contract.ts";
@@ -83,11 +82,13 @@ const listed = (things: readonly HeldThing[]) =>
 	]);
 
 /** Settings choosing `model` of `provider`. */
-const choosing = (provider: ProviderId, model: ModelId): SessionSettings => ({
+const choosing = (provider: ProviderId, model: ModelId): KnownSettings => ({
 	model: { provider, model, thinking: "off" },
 	location: null,
 	conversations: new Map(),
+	known: true,
 	ended: false,
+	main: ids.conversation("1"),
 });
 
 /** Submits `text` to the main conversation and waits for it to settle: its status. */
@@ -128,7 +129,7 @@ describe("the providers on the real harness", () => {
 		worker.settle({
 			...choosing(one, own.model("faux-1")),
 			conversations: new Map([
-				[MAIN_CONVERSATION, { model: { provider: two, model: own.model("faux-thinking"), thinking: "low" } }],
+				[ROOT_CONVERSATION, { model: { provider: two, model: own.model("faux-thinking"), thinking: "low" } }],
 			]),
 		});
 		assert.equal(await submitted(harness, "second", "r2"), "done");
@@ -177,7 +178,7 @@ describe("the providers on the real harness", () => {
 			worker.settle({
 				...choosing(thing, own.model("faux-1")),
 				conversations: new Map([
-					[MAIN_CONVERSATION, { model: { provider: thing, model: own.model("faux-thinking"), thinking: "low" } }],
+					[ROOT_CONVERSATION, { model: { provider: thing, model: own.model("faux-thinking"), thinking: "low" } }],
 				]),
 			});
 			await began.promise;
@@ -287,7 +288,7 @@ describe("the providers on the real harness", () => {
 			worker.settle({
 				...choosing(thing, own.model("faux-1")),
 				conversations: new Map([
-					[MAIN_CONVERSATION, { model: { provider: thing, model: own.model("faux-thinking"), thinking: "low" } }],
+					[ROOT_CONVERSATION, { model: { provider: thing, model: own.model("faux-thinking"), thinking: "low" } }],
 				]),
 			});
 			await began.promise;

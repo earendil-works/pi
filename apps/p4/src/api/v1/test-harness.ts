@@ -30,6 +30,7 @@ import type { Context } from "@earendil-works/chord/context";
 import { createPluginRuntime, type PluginRuntime, type PluginScript } from "@earendil-works/chord/plugins/runtime";
 import {
 	BACKGROUND_CONTEXT,
+	conversationKey,
 	type ProviderId,
 	type RegistryValue,
 	Session,
@@ -46,9 +47,11 @@ import {
 	type HeldThing,
 	HeldThings,
 	type Holding,
+	type KnownSettings,
 	type Message,
 	type OpenHarness,
 	type Provider,
+	ROOT_CONVERSATION_ID,
 	SessionHarness,
 	SessionSettings,
 	type SettledSubmissionRecord,
@@ -59,6 +62,8 @@ import { ProviderDoc } from "@earendil-works/pi-durable";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import harnessWorker from "../../../plugins/harness/worker.ts";
 import { serveHolding } from "../../../plugins/sessions/holding.ts";
+import { serveSettings } from "../../../plugins/sessions/settings.ts";
+import { AgentStore } from "../../../plugins/sessions/store.ts";
 import { sessionTools } from "../../../plugins/sessions/tools.ts";
 import thingsWorker from "../../../plugins/things/worker.ts";
 import { callerKey, type P4Principal, SERVER, workerPrincipal } from "../../app.ts";
@@ -78,6 +83,12 @@ export type TestHarnessOptions = {
 	 * directory), each a plugin's folder or a repository (every plugin of it), among the test server's `plugins`.
 	 */
 	readonly plugins: readonly string[];
+	/**
+	 * Where the worker's settings come from: the fixture (the default: the faux model, no location, no conversation's
+	 * own choices), or the session's agent thing (`"agent thing"`: its main conversation and each conversation's own
+	 * choices, as the sessions plugin follows them; its model set to the faux model at the setup).
+	 */
+	readonly settings?: "fixture" | "agent thing";
 };
 
 /** One tool result as the model got it: the tool's name, whether it is an error, its text. */
@@ -116,12 +127,12 @@ export type TestHarness = {
 	 */
 	ask(text: string, context: Context): Promise<SettledSubmissionRecord>;
 	/**
-	 * The tool results of the main conversation's latest request as the model received it (after the plugins'
-	 * `beforeRequest` hooks), in order; none before the first request.
+	 * The tool results of the latest request of Durable's root conversation (the main one unless a test moves A's
+	 * `main`) as the model received it (after the plugins' `beforeRequest` hooks), in order; none before the first.
 	 */
 	results(): readonly ToolResultText[];
 	/**
-	 * The prompt sections of the main conversation's latest request as the model received it (its system messages
+	 * The prompt sections of the root conversation's latest request as the model received it (its system messages
 	 * replayed), by key: a part's own and the harness's (`codemode`, `senders`), each as sent (a tagged one inside
 	 * `<key>…</key>`); none before the first request.
 	 */
@@ -165,14 +176,24 @@ export async function testHarness(
 	const provider = await testModelProvider(server, { workspace: place.workspace, by }, context);
 	const model = recordingModel(provider);
 	const settings: SessionSettings = {
+		known: true,
 		ended: false,
+		main: conversationKey(ROOT_CONVERSATION_ID),
 		model: { provider, model: FAUX_MODELS[0]!.id, thinking: "off" },
 		location: null,
 		conversations: new Map(),
 	};
 	const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-test-harness-")));
 	const errors: HostError[] = [];
-	const at = { server: server.host, session: place.session, dir, errors, fixture: fixtureFacet(model, settings) };
+	const followed = options.settings === "agent thing";
+	if (followed) await agentModel(server, place.session, settings.model!, context);
+	const at = {
+		server: server.host,
+		session: place.session,
+		dir,
+		errors,
+		fixture: fixtureFacet(model, followed ? "followed" : settings),
+	};
 	// The directory is the setup's until it succeeds: a failure (a cancellation too) leaves nothing behind.
 	let started: Worker | undefined;
 	try {
@@ -338,7 +359,10 @@ function recordingModel(thing: ProviderId): RecordingModel {
 	return model;
 }
 
-/** The provider session id of `worker`'s main conversation (its requests carry it; it stays across restarts). */
+/**
+ * The provider session id of `worker`'s root conversation (its requests carry it; it stays across restarts): the
+ * recorded requests are the root's (the main one unless a test moves A's `main`).
+ */
 async function mainSession(worker: Worker, context: Context): Promise<string> {
 	const root = await (await openOf(worker, context)).durable.root(context);
 	return root.commit(async (tx) => (await tx.doc(ProviderDoc, root.id)).sessionId, context);
@@ -384,17 +408,30 @@ function heldOf(holding: Holding | undefined | null, thing: ThingId): HeldThing 
 	return other;
 }
 
+/** Chooses `model` for session `session` on its agent thing, as the server's store writes a choice. */
+async function agentModel(
+	server: Pick<TestServer, "host">,
+	session: SessionId,
+	model: NonNullable<KnownSettings["model"]>,
+	context: Context,
+): Promise<void> {
+	const store = await server.host.get(AgentStore, {}, context);
+	const [row] = (await store.agents.ofSession.page({ session }, 1, context)).items;
+	await store.setModel({ agentThing: row!.agentThing, model }, context);
+}
+
 /**
  * The fixture on the worker: the sessions plugin's holding (the agent's things, held as the worker), the session's
- * settings, and the test model provider's part giving the faux provider while its thing is held.
+ * settings (the fixture's, or followed from the agent thing as the sessions plugin follows them), and the test model provider's part giving the faux provider while its thing is held.
  */
-function fixtureFacet(model: RecordingModel, settings: SessionSettings): Facet<P4Principal> {
+function fixtureFacet(model: RecordingModel, settings: SessionSettings | "followed"): Facet<P4Principal> {
 	const providers = [model.provider];
 	return defineFacet<P4Principal>((host, self) => {
 		serveHolding(host);
 		// The sessions plugin's kinds' tools, as its worker facet gives them (the fixture stands in for that facet).
-		sessionTools(self);
-		self.contribute(SessionSettings, settings);
+		sessionTools(host);
+		if (settings === "followed") serveSettings(host);
+		else self.contribute(SessionSettings, settings);
 		thingHarness(self, FauxModelProvider, (things) =>
 			things.some(({ thing }) => thing === model.thing) ? { providers } : {},
 		);

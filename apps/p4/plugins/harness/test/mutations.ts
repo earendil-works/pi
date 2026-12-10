@@ -19,6 +19,46 @@ const SENDERS = [`${H}/test/senders.test.ts`];
 /** The mutations, one per rule of the design. */
 const MUTATIONS: readonly Mutation[] = [
 	{
+		rule: "subagents: every subagent keeps the subagent tool, whatever its allowlist",
+		file: `${H}/tool-allowlist.ts`,
+		find: "tool.name === SUBAGENT_TOOL ||",
+		replace: "",
+		tests: SETTINGS,
+		fails: "the allowlist's tools, a namespace's whole, code mode with them and subagent",
+	},
+	{
+		rule: "subagents: an empty allowlist unselects code mode, its section with it",
+		file: `${H}/settings.ts`,
+		find: "const remove = allowed?.codemode === false ? [codemode] : undefined;",
+		replace: "const remove = undefined;",
+		tests: SETTINGS,
+		fails: "no code mode section either",
+	},
+	{
+		rule: "subagents: a change of the installed tools reaches an allowlist at the next follow",
+		file: `${H}/settings.ts`,
+		find: "(from.installed === done.installed || !this.allowlists())",
+		replace: "true",
+		tests: SETTINGS,
+		fails: "a tool installed later in its namespace",
+	},
+	{
+		rule: "who is main: a send without a conversation goes to the main conversation the settings name",
+		file: `${H}/runtime.ts`,
+		find: "const key = conversation ?? (await mainNow(context));",
+		replace: 'const key = conversation ?? ("1" as ConversationKey);',
+		tests: RUNTIME,
+		fails: "a send without a conversation goes to main",
+	},
+	{
+		rule: "who is main: the session's location is the main conversation's",
+		file: `${H}/settings.ts`,
+		find: "wanted[known.main] = mainOwn === undefined ? known.location : mainOwn;",
+		replace: "wanted[conversationKey(ROOT_CONVERSATION_ID)] = mainOwn === undefined ? known.location : mainOwn;",
+		tests: SETTINGS,
+		fails: "the session's location goes to the main conversation the settings name",
+	},
+	{
 		rule: "a conversation key is the harness's own brand",
 		file: `${H}/contract.ts`,
 		find: 'export type ConversationKey = Brand<string, "pi.harness.conversation">;',
@@ -620,14 +660,14 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "§6: an own model is written",
 		file: `${H}/settings.ts`,
-		find: "...(offered ? changeOf(model) : {}),",
-		replace: "",
+		find: "...(offered ? changeOf(model) : inherited),",
+		replace: "...inherited,",
 		tests: SETTINGS,
 	},
 	{
 		rule: "§6: a model is written only once the composed models have it",
 		file: `${H}/settings.ts`,
-		find: "const offered = model !== undefined && this.#offered(model, models);",
+		find: "const offered = model !== undefined && this.#offered(model, from.models);",
 		replace: "const offered = model !== undefined;",
 		tests: [...SETTINGS, ...RUNTIME],
 	},
@@ -662,21 +702,21 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "§6: new models walk the entries again",
 		file: `${H}/settings.ts`,
-		find: "from.models === done.models\n",
-		replace: "true\n",
+		find: "from.models === done.models &&\n",
+		replace: "true &&\n",
 		tests: [...SETTINGS, ...RUNTIME],
 	},
 	{
 		rule: "§6: a root without a model takes the session's model",
 		file: `${H}/settings.ts`,
-		find: "changes.push([ROOT_CONVERSATION_ID, changeOf(model)]);",
+		find: "changes.push([main, changeOf(model)]);",
 		replace: "void model;",
 		tests: [...SETTINGS, ...RUNTIME],
 	},
 	{
 		rule: "§6: a root that has a model keeps it",
 		file: `${H}/settings.ts`,
-		find: "(await withoutModel(tx, ROOT_CONVERSATION_ID))",
+		find: "(await withoutModel(tx, main))",
 		replace: "true",
 		tests: [...SETTINGS, ...RUNTIME],
 	},
@@ -741,7 +781,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "§6: the root takes no model it was made with, only the session's as it is",
 		file: `${H}/settings.ts`,
-		find: "else if (record.id !== ROOT_CONVERSATION_ID) this.#waiting.set(record.id, model);",
+		find: "else if (record.id !== conversationId(settings.main)) this.#waiting.set(record.id, model);",
 		replace: "else this.#waiting.set(record.id, model);",
 		tests: RUNTIME,
 	},
@@ -776,9 +816,9 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "code mode: a main tool refuses a call in a subagent's conversation",
-		file: `${H}/installed-tool.ts`,
-		find: "if (record?.owner !== undefined) {",
-		replace: "if (false) {",
+		file: `${H}/contract.worker.ts`,
+		find: "return record?.owner === undefined;",
+		replace: "return true;",
 		tests: INSTALLED,
 	},
 	{
@@ -798,8 +838,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "code mode: installed first, before the always-installed extensions",
 		file: `${H}/runtime.ts`,
-		find: "const own = { before: [codemode, SENDERS], after: [createFitImagesExtension(runtime.images)] };",
-		replace: "const own = { before: [SENDERS], after: [createFitImagesExtension(runtime.images), codemode] };",
+		find: "const own = { before: [codemode, SENDERS], after: [REPLIES, createFitImagesExtension(runtime.images)] };",
+		replace:
+			"const own = { before: [SENDERS], after: [REPLIES, createFitImagesExtension(runtime.images), codemode] };",
 		tests: RUNTIME,
 	},
 	{
@@ -965,7 +1006,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1547: a part's tool behind code mode outside its kind's agent form is left out",
 		file: `${H}/tool-names.ts`,
-		find: 'if (naming.kind === "free" || toolOfAgent(tool)?.name === naming.name) return undefined;',
+		find: "if (toolOfAgent(name)?.name === naming.name) return undefined;",
 		replace: "return undefined;",
 		tests: PARTS,
 		fails: "test__other__list",
@@ -973,7 +1014,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1547: a tool name a script can't call as it is (not a fixed point of code mode's identifier) is left out",
 		file: `${H}/tool-names.ts`,
-		find: "if (toCodemodeIdentifier(tool) !== tool) return",
+		find: "if (toCodemodeIdentifier(name) !== name) return",
 		replace: "if (false) return",
 		tests: PARTS,
 		fails: "p-x",

@@ -207,4 +207,9 @@ describe("the senders section", () => {
 		assert.doesNotMatch(SENDERS_TEXT, /Every user message/, "the section claims no block for Durable's own context");
 		assert.match(SENDERS_TEXT, /Internal context, such as a summary or a handoff, may have no sender/);
 	});
+
+	it("names the in-session sends (kind conversation) and says a reported subagent stays idle until sent more", () => {
+		assert.match(SENDERS_TEXT, /conversation, a message from another agent of this session/);
+		assert.match(SENDERS_TEXT, /A subagent that reported stays idle until it is sent another message/);
+	});
 });

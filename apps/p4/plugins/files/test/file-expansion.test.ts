@@ -12,14 +12,8 @@ import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import {
-	BACKGROUND_CONTEXT,
-	type Ctx,
-	MAIN_CONVERSATION,
-	type MachineId,
-	type P4Principal,
-} from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { BACKGROUND_CONTEXT, type Ctx, type MachineId, type P4Principal } from "@earendil-works/p4/v1";
+import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
 import type { Budget, ExpandAt, Expanded, OpenHarness, SessionObjects } from "@earendil-works/p4/v1/worker";
 import { NodeExecutionEnv } from "@earendil-works/p4/v1/worker";
 import { expandAt } from "../../mentions/expansion.ts";
@@ -55,7 +49,7 @@ function at(tools = true): ExpandAt {
 	return {
 		// The file type reads nothing of the session's objects.
 		objects: undefined as unknown as ExpandAt["objects"],
-		conversation: MAIN_CONVERSATION,
+		conversation: ROOT_CONVERSATION,
 		tools: async () =>
 			tools
 				? { location: { machine: MACHINE, folder: ids.folder(dir) }, env: new NodeExecutionEnv({ cwd: dir }) }
@@ -200,7 +194,7 @@ describe("a conversation that moved", () => {
 			},
 			env: async () => new NodeExecutionEnv({ cwd: dir }),
 		} as unknown as OpenHarness;
-		const moved = expandAt(open, undefined as unknown as SessionObjects, MAIN_CONVERSATION);
+		const moved = expandAt(open, undefined as unknown as SessionObjects, ROOT_CONVERSATION);
 		const subject = { machine: MACHINE, path: join(dir, "a.txt") };
 		assert.deepEqual(await FILE_EXPANDER.expand(subject, moved, BUDGET, ctx), { kind: "unavailable" });
 	});

@@ -12,23 +12,23 @@ import { afterEach, describe, it, mock } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	conversationKey,
-	MAIN_CONVERSATION,
 	MachineV1,
 	type ModelChoice,
 	ModelProviderV1,
 } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
 import {
 	AgentDoc,
 	type ConversationId,
 	createModels,
 	createRegistry,
 	fauxProvider,
+	type KnownSettings,
 	type Models,
 	ROOT_CONVERSATION_ID,
-	type SessionSettings,
 } from "@earendil-works/p4/v1/worker";
-import { defineTask, Harness, MemoryStorage } from "@earendil-works/pi-durable";
+import { defineExtension, defineTask, defineTool, Harness, MemoryStorage } from "@earendil-works/pi-durable";
+import { obj } from "@earendil-works/pi-schema";
 import { ConversationSettings, locationsOf } from "../settings.ts";
 
 /** The test's model-provider thing `provider-1` gives a provider under its id, with models `m1` and `m2`. */
@@ -56,18 +56,25 @@ afterEach(async () => {
 	durable = undefined;
 });
 
+/** A stand-in for the harness's code-mode extension (its name is what an allowlist's change unselects). */
+const CODEMODE = defineExtension({ name: "test.codemode" });
+
 /** Settings the test changes, the models (empty until `compose`), and a Durable harness on them. */
-async function opened(initial: SessionSettings | undefined | null) {
+async function opened(initial: KnownSettings | undefined | null) {
 	const state = { settings: initial, models: createModels() as Models };
+	const registry = createRegistry();
 	const settings = new ConversationSettings({
 		settings: () => state.settings,
 		models: () => state.models,
+		installed: () => registry.snapshot(),
+		codemode: () => CODEMODE,
+		registry,
 		durable: () => durable!,
 		pinsChanged: () => {},
 	});
 	durable = await Harness.open(
 		new MemoryStorage(),
-		{ models: () => state.models, registry: createRegistry(), conversationCreated: settings.created },
+		{ models: () => state.models, registry, conversationCreated: settings.created },
 		context,
 	);
 	/** Composes the model provider's provider. */
@@ -80,15 +87,20 @@ async function opened(initial: SessionSettings | undefined | null) {
 		const found = await (await durable!.conversation(id, context))!.agent(context);
 		return { model: found.model, thinking: found.thinkingLevel, compaction: found.compaction };
 	};
-	return { state, settings, compose, agent, durable };
+	/** The names of the tools conversation `id` may call now (Durable's enabled tools, after its filter). */
+	const enabled = async (id: ConversationId) =>
+		(await (await durable!.conversation(id, context))!.agent(context)).callable.map(({ name }) => name).sort();
+	return { state, settings, compose, agent, enabled, registry, durable };
 }
 
 /** Settings naming `model` for new top-level conversations, `conversations` of their own. */
 const settingsOf = (
 	model: ModelChoice | null,
-	conversations: SessionSettings["conversations"] = new Map(),
-): SessionSettings => ({
+	conversations: KnownSettings["conversations"] = new Map(),
+): KnownSettings => ({
+	known: true,
 	ended: false,
+	main: ids.conversation("1"),
 	model,
 	location: MACHINE,
 	conversations,
@@ -237,13 +249,13 @@ describe("a conversation's own choice", () => {
 		const t = await opened(settingsOf(null));
 		const root = await t.durable.root(context);
 		const compaction = { reserveTokens: 1000, keepRecentTokens: 2000 };
-		t.state.settings = settingsOf(null, new Map([[MAIN_CONVERSATION, { compaction }]]));
+		t.state.settings = settingsOf(null, new Map([[ROOT_CONVERSATION, { compaction }]]));
 		await t.settings.follow(context);
 		assert.deepEqual((await t.agent(root.id)).compaction, compaction);
-		t.state.settings = settingsOf(null, new Map([[MAIN_CONVERSATION, { location: null }]]));
+		t.state.settings = settingsOf(null, new Map([[ROOT_CONVERSATION, { location: null }]]));
 		await t.settings.follow(context);
 		assert.deepEqual((await t.agent(root.id)).compaction, compaction);
-		t.state.settings = settingsOf(null, new Map([[MAIN_CONVERSATION, { location: null, compaction: null }]]));
+		t.state.settings = settingsOf(null, new Map([[ROOT_CONVERSATION, { location: null, compaction: null }]]));
 		await t.settings.follow(context);
 		assert.equal((await t.agent(root.id)).compaction, undefined);
 	});
@@ -254,7 +266,7 @@ describe("a conversation's own choice", () => {
 		await root.configure({ model: { provider: "provider-1", modelId: "m1" } }, context);
 		t.state.settings = settingsOf(
 			null,
-			new Map([[MAIN_CONVERSATION, { model: { ...CHOICE, model: ids.model("m2") } }]]),
+			new Map([[ROOT_CONVERSATION, { model: { ...CHOICE, model: ids.model("m2") } }]]),
 		);
 		await t.settings.follow(context);
 		assert.equal((await t.agent(root.id)).model?.modelId, "m1");
@@ -300,7 +312,7 @@ describe("a conversation's own choice", () => {
 		t.state.settings = settingsOf(
 			null,
 			new Map([
-				[MAIN_CONVERSATION, { compaction: null }],
+				[ROOT_CONVERSATION, { compaction: null }],
 				[conversationKey(child), { location: MACHINE }],
 			]),
 		);
@@ -322,7 +334,7 @@ describe("a conversation's own choice", () => {
 			t.state.settings = settingsOf(
 				null,
 				new Map([
-					[MAIN_CONVERSATION, { model: { ...CHOICE, model: ids.model("m2") } }],
+					[ROOT_CONVERSATION, { model: { ...CHOICE, model: ids.model("m2") } }],
 					[conversationKey(other.id), { compaction }],
 				]),
 			);
@@ -390,7 +402,7 @@ describe("a conversation's own choice", () => {
 		it(`reconciles from what Durable holds: a superseded pass writes nothing, a row reverting to ${reverted === null ? "null" : "an earlier compaction"} wins`, async () => {
 			// Astra's must 2 (review round 7): a pass stopped part-way left a written compaction the next pass, diffing
 			// against the row it remembered, never undid.
-			const t = await opened(settingsOf(null, new Map([[MAIN_CONVERSATION, { compaction: reverted }]])));
+			const t = await opened(settingsOf(null, new Map([[ROOT_CONVERSATION, { compaction: reverted }]])));
 			const root = await t.durable.root(context);
 			await t.settings.follow(context);
 			const other = await t.durable.createConversation({ ownership: { kind: "ownerless" } }, context);
@@ -399,7 +411,7 @@ describe("a conversation's own choice", () => {
 			t.state.settings = settingsOf(
 				null,
 				new Map([
-					[MAIN_CONVERSATION, { compaction: at(600) }],
+					[ROOT_CONVERSATION, { compaction: at(600) }],
 					[conversationKey(other.id), { compaction: at(600) }],
 				]),
 			);
@@ -421,7 +433,7 @@ describe("a conversation's own choice", () => {
 				const back = settingsOf(
 					null,
 					new Map([
-						[MAIN_CONVERSATION, { compaction: reverted === null ? null : { ...reverted } }],
+						[ROOT_CONVERSATION, { compaction: reverted === null ? null : { ...reverted } }],
 						[conversationKey(other.id), { compaction: at(700) }],
 					]),
 				);
@@ -437,7 +449,7 @@ describe("a conversation's own choice", () => {
 				await t.settings.follow(context);
 				assert.deepEqual((await t.agent(other.id)).compaction, at(700));
 				// A pass that committed (600 everywhere), then the row back: the agent's 600 is what the next pass sees.
-				t.state.settings = settingsOf(null, new Map([[MAIN_CONVERSATION, { compaction: at(600) }]]));
+				t.state.settings = settingsOf(null, new Map([[ROOT_CONVERSATION, { compaction: at(600) }]]));
 				await t.settings.follow(context);
 				assert.deepEqual((await t.agent(root.id)).compaction, at(600));
 				t.state.settings = back;
@@ -457,7 +469,7 @@ describe("a conversation's own choice", () => {
 		await t.settings.follow(context);
 		t.state.settings = settingsOf(
 			null,
-			new Map([[MAIN_CONVERSATION, { model: { ...CHOICE, model: ids.model("m2") } }]]),
+			new Map([[ROOT_CONVERSATION, { model: { ...CHOICE, model: ids.model("m2") } }]]),
 		);
 		const entered = Promise.withResolvers<void>();
 		const release = Promise.withResolvers<void>();
@@ -489,7 +501,7 @@ describe("a conversation's own choice", () => {
 		// Durable records nothing for an equal value assigned (`configure`): a pass writes only what differs.
 		const compaction = { reserveTokens: 512, keepRecentTokens: 1000 };
 		const entry = () => ({ model: { ...CHOICE, model: ids.model("m2") }, compaction: { ...compaction } });
-		const t = await opened(settingsOf(CHOICE, new Map([[MAIN_CONVERSATION, entry()]])));
+		const t = await opened(settingsOf(CHOICE, new Map([[ROOT_CONVERSATION, entry()]])));
 		t.compose();
 		const root = await t.durable.root(context);
 		await t.settings.follow(context);
@@ -506,10 +518,10 @@ describe("a conversation's own choice", () => {
 			context,
 		);
 		// A new row with new objects of the same choices: the entry is walked, nothing changes.
-		t.state.settings = settingsOf(CHOICE, new Map([[MAIN_CONVERSATION, entry()]]));
+		t.state.settings = settingsOf(CHOICE, new Map([[ROOT_CONVERSATION, entry()]]));
 		await t.settings.follow(context);
 		assert.equal(changes, 0);
-		t.state.settings = settingsOf(CHOICE, new Map([[MAIN_CONVERSATION, { ...entry(), compaction: null }]]));
+		t.state.settings = settingsOf(CHOICE, new Map([[ROOT_CONVERSATION, { ...entry(), compaction: null }]]));
 		await t.settings.follow(context);
 		assert.equal(changes, 1);
 	});
@@ -583,11 +595,25 @@ describe("a conversation's own choice", () => {
 		const conversations = new Counted(
 			Array.from({ length: 512 }, (_, i) => [ids.conversation(String(i + 2)), { location: null }]),
 		);
-		const t = await opened({ ended: false, model: null, location: null, conversations });
+		const t = await opened({
+			known: true,
+			ended: false,
+			main: ids.conversation("1"),
+			model: null,
+			location: null,
+			conversations,
+		});
 		await t.durable.root(context);
 		await t.settings.follow(context);
 		reads = 0;
-		t.state.settings = { ended: false, model: null, location: MACHINE, conversations };
+		t.state.settings = {
+			known: true,
+			ended: false,
+			main: ids.conversation("1"),
+			model: null,
+			location: MACHINE,
+			conversations,
+		};
 		await t.settings.follow(context);
 		assert.equal(reads, 0);
 	});
@@ -600,7 +626,7 @@ describe("a conversation's location", () => {
 		const child = await subagentOf(t.durable);
 		assert.deepEqual(await t.settings.location(child, context), MACHINE);
 		const own = { machine: ids.thing("this-device", MachineV1), folder: ids.folder("/own") };
-		t.state.settings = settingsOf(null, new Map([[MAIN_CONVERSATION, { location: own }]]));
+		t.state.settings = settingsOf(null, new Map([[ROOT_CONVERSATION, { location: own }]]));
 		assert.deepEqual(await t.settings.location(child, context), own);
 		t.state.settings = settingsOf(null, new Map([[conversationKey(child), { location: null }]]));
 		assert.equal(await t.settings.location(child, context), undefined);
@@ -614,20 +640,110 @@ describe("where each conversation works (`locationsOf`, ERNDL-1417)", () => {
 	const OWN = { machine: ids.thing("this-device", MachineV1), folder: ids.folder("/own") };
 	const SUB = conversationKey(7 as ConversationId);
 
-	it("is the root's and each own location as the settings want them; a run's pin wins; nowhere is left out", () => {
-		assert.deepEqual(locationsOf(settingsOf(null), {}), { [MAIN_CONVERSATION]: MACHINE });
+	it("is the main conversation's and each own location as the settings want them; a run's pin wins; nowhere is left out", () => {
+		assert.deepEqual(locationsOf(settingsOf(null), {}), { [ROOT_CONVERSATION]: MACHINE });
 		const own = settingsOf(null, new Map([[SUB, { location: OWN }]]));
-		assert.deepEqual(locationsOf(own, {}), { [MAIN_CONVERSATION]: MACHINE, [SUB]: OWN });
+		assert.deepEqual(locationsOf(own, {}), { [ROOT_CONVERSATION]: MACHINE, [SUB]: OWN });
 		assert.deepEqual(
-			locationsOf(own, { [MAIN_CONVERSATION]: MOVED }),
-			{ [MAIN_CONVERSATION]: MOVED, [SUB]: OWN },
+			locationsOf(own, { [ROOT_CONVERSATION]: MOVED }),
+			{ [ROOT_CONVERSATION]: MOVED, [SUB]: OWN },
 			"a running run's pinned location, not the desired one",
 		);
-		const nowhere = settingsOf(null, new Map([[MAIN_CONVERSATION, { location: null }]]));
+		const nowhere = settingsOf(null, new Map([[ROOT_CONVERSATION, { location: null }]]));
 		assert.deepEqual(locationsOf(nowhere, {}), {}, "a conversation working nowhere has no location");
 		assert.deepEqual(locationsOf(null, {}), {});
+	});
+
+	it("is the main conversation's the settings name: the session's location goes to it, the root keeps its own", () => {
+		const forked = conversationKey(9 as ConversationId);
+		assert.deepEqual(
+			locationsOf({ ...settingsOf(null), main: forked }, {}),
+			{ [forked]: MACHINE },
+			"the session's location goes to the main conversation the settings name",
+		);
+		const rootOwn = { ...settingsOf(null, new Map([[ROOT_CONVERSATION, { location: OWN }]])), main: forked };
+		assert.deepEqual(locationsOf(rootOwn, {}), { [forked]: MACHINE, [ROOT_CONVERSATION]: OWN });
 	});
 });
 
 /** Lets pending microtasks and one macrotask turn run. */
 const settled = () => new Promise((resolve) => setImmediate(resolve));
+
+/** A tool of `name` that answers nothing (the allowlist only names tools). */
+const tool = (name: string) =>
+	defineTool({ name, description: name, parameters: obj({}), execute: async () => ({ output: [] }) });
+
+describe("a subagent's tools allowlist (`tool-allowlist.ts`)", () => {
+	/** The installed tools: a direct tool, a namespace's two, the subagent tool, code mode's own. */
+	const install = (t: Awaited<ReturnType<typeof opened>>) => {
+		t.registry.install(defineExtension({ name: "test.direct", tools: [tool("read"), tool("bash")] }));
+		t.registry.install(
+			defineExtension({
+				name: "test.notes",
+				namespace: { name: "pi__notes__notes", description: "Notebooks." },
+				tools: [tool("pi__notes__notes__read"), tool("pi__notes__notes__add")],
+			}),
+		);
+		t.registry.install(defineExtension({ name: "test.subagents", tools: [tool("subagent")] }));
+		t.registry.install(
+			defineExtension({
+				...CODEMODE,
+				tools: [tool("codemode")],
+				sections: [{ key: "codemode", render: () => "c" }],
+			}),
+		);
+	};
+
+	it("enables what it names, a namespace's tools, code mode with them and subagent always; null everything again", async () => {
+		const t = await opened(settingsOf(null));
+		install(t);
+		await t.durable.root(context);
+		const sub = await subagentOf(t.durable);
+		const own = (tools: string[] | null) => settingsOf(null, new Map([[conversationKey(sub), { tools }]]));
+		t.state.settings = own(["read", "pi__notes__notes"]);
+		await t.settings.follow(context);
+		assert.deepEqual(
+			await t.enabled(sub),
+			["codemode", "pi__notes__notes__add", "pi__notes__notes__read", "read", "subagent"],
+			"the allowlist's tools, a namespace's whole, code mode with them and subagent",
+		);
+		t.state.settings = own([]);
+		await t.settings.follow(context);
+		assert.deepEqual(await t.enabled(sub), ["subagent"], "none but subagent: no code mode");
+		const sections = (await (await t.durable.conversation(sub, context))!.agent(context)).sections.map(
+			({ key }) => key,
+		);
+		assert.ok(!sections.includes("codemode"), "no code mode section either");
+		t.state.settings = own(null);
+		await t.settings.follow(context);
+		assert.deepEqual(
+			await t.enabled(sub),
+			["bash", "codemode", "pi__notes__notes__add", "pi__notes__notes__read", "read", "subagent"],
+			"cleared: everything the main agent has",
+		);
+		assert.deepEqual(
+			await t.enabled(ROOT_CONVERSATION_ID),
+			["bash", "codemode", "pi__notes__notes__add", "pi__notes__notes__read", "read", "subagent"],
+			"the main conversation untouched",
+		);
+	});
+
+	it("takes a namespace's tools installed later at the next follow", async () => {
+		const t = await opened(settingsOf(null));
+		install(t);
+		await t.durable.root(context);
+		const sub = await subagentOf(t.durable);
+		t.state.settings = settingsOf(null, new Map([[conversationKey(sub), { tools: ["pi__notes__notes"] }]]));
+		await t.settings.follow(context);
+		t.registry.install(
+			defineExtension({
+				name: "test.notes",
+				namespace: { name: "pi__notes__notes", description: "Notebooks." },
+				tools: [tool("pi__notes__notes__read"), tool("pi__notes__notes__add"), tool("pi__notes__notes__order")],
+			}),
+		);
+		assert.ok(t.settings.allowlists(), "a change of the installed tools makes a follow while there is an allowlist");
+		await t.settings.follow(context);
+		assert.ok((await t.enabled(sub)).includes("pi__notes__notes__order"), "a tool installed later in its namespace");
+	});
+});

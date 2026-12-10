@@ -10,7 +10,6 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
-	MAIN_CONVERSATION,
 	MachineV1,
 	ModelProviderV1,
 	type P4Principal,
@@ -20,7 +19,7 @@ import {
 	until,
 } from "@earendil-works/p4/v1";
 import { Things } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
 import { collected, within } from "../../../test/until.ts";
 import { RowFacts } from "../../things/row-facts.ts";
 import { OwnAgent, type Report } from "../contract.ts";
@@ -93,19 +92,19 @@ describe("the settings", () => {
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
 		await holding({ kind: "worker", session }, session, async (own, ctx) => {
-			assert.deepEqual(own.settings.value, { model: null, location: null });
+			assert.deepEqual(own.settings.value, { main: ROOT_CONVERSATION, model: null, location: null });
 			await until(own.choices, (list) => list !== undefined && list.rows.length === 0, within("no choices", ctx));
 			const model = { provider: ids.thing("p1", ModelProviderV1), model: ids.model("m1"), thinking: "low" } as const;
 			await s.store.setModel({ agentThing: agent, model }, context);
 			await until(own.settings, (value) => value?.model?.model === "m1", within("the default model", ctx));
 			// The main conversation moved: its own choice; the move dropped: no choice of its own left.
 			const location = { machine: ids.thing("box", MachineV1), folder: ids.folder("/w") };
-			await s.store.moveLocation({ agentThing: agent, conversation: MAIN_CONVERSATION, location }, context);
+			await s.store.moveLocation({ agentThing: agent, conversation: ROOT_CONVERSATION, location }, context);
 			const choices = await until(own.choices, (list) => list?.rows.length === 1, within("the choice", ctx));
-			assert.deepEqual(choices, { rows: [{ conversation: MAIN_CONVERSATION, location }], moreAfter: false });
-			await s.store.moveLocation({ agentThing: agent, conversation: MAIN_CONVERSATION, location: null }, context);
+			assert.deepEqual(choices, { rows: [{ conversation: ROOT_CONVERSATION, location }], moreAfter: false });
+			await s.store.moveLocation({ agentThing: agent, conversation: ROOT_CONVERSATION, location: null }, context);
 			await until(own.choices, (list) => list?.rows.length === 0, within("the move dropped", ctx));
-			assert.deepEqual(own.settings.value, { model, location: null });
+			assert.deepEqual(own.settings.value, { main: ROOT_CONVERSATION, model, location: null });
 		});
 	});
 });

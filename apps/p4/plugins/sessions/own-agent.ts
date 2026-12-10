@@ -40,9 +40,10 @@ export function serveOwnAgent(host: FacetHost<P4Principal>): void {
 			return {
 				settings: self.derive([row], ([{ rows }]): FollowedSettings | null => {
 					const [own] = rows;
-					return own === undefined ? null : { model: own.model, location: own.location };
+					return own === undefined ? null : { main: own.main, model: own.model, location: own.location };
 				}),
 				choices: self.list("choices", [[store.settings.ofAgentThing, agentThing]]).value,
+				archived: self.list("archived", [[store.conversations.archivedOf, agentThing]]).value,
 				naming: self.derive([row], ([{ rows }]) => (rows[0]?.standIn ?? "") !== ""),
 				report: async (report, ctx) => {
 					const answer = await store.report({ session, incarnation: ctx.incarnation, report }, ctx);

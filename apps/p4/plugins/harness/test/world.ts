@@ -49,6 +49,7 @@ import {
 	type HeldThing,
 	HeldThings,
 	type Holding,
+	type KnownSettings,
 	type OpenHarness,
 	SessionHarness,
 	type SessionObjects,
@@ -163,7 +164,14 @@ export const holdingOf = (things: Record<string, readonly HeldThing[]>): Held =>
 });
 
 /** Settings choosing `CHOICE` for new top-level conversations, working nowhere. */
-export const SETTINGS: SessionSettings = { ended: false, model: CHOICE, location: null, conversations: new Map() };
+export const SETTINGS: KnownSettings = {
+	known: true,
+	ended: false,
+	main: ids.conversation("1"),
+	model: CHOICE,
+	location: null,
+	conversations: new Map(),
+};
 
 /** Starts the harness on test worker `s1` with the fixture. */
 export async function harnessWorld(context: Context, options: WorldOptions = {}): Promise<HarnessWorld> {

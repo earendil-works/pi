@@ -4,37 +4,92 @@
 // pictures above its text (which folds under Show more when long, keeping its line breaks), its quotes as
 // `Message.Quote` references to what it answers, its mentions as their types' chips, cut from its words at the
 // places the input stored (never found by reading the text: words that read `@Anna` without a mention stay words).
-// Who sent it is the input entry's author (`senders.ts`), never its text.
+// Who sent it is the input entry's author (`senders.ts`), never its text. Another agent's message of this session (a
+// subagent's report or message, a sibling's) is folded to one line (Elanor's `Collapsible`: a chevron, who sent it as
+// a sender line names an agent and what it is, its first line muted and cut), unfolded by a press, per viewer and never stored (the row's `open`,
+// the transcript's page state); the main agent's messages to a subagent show unfolded in its transcript, as its
+// instructions.
 
-import { Message } from "@earendil-works/elanor-react";
-import { type EpochMs, epochOf, type MentionWhere, type SentMention } from "@earendil-works/p4/v1";
-import type { EntryRecord } from "@earendil-works/p4/v1/web";
+import { Collapsible, Message } from "@earendil-works/elanor-react";
+import { type EpochMs, epochOf, type InputAuthor, type MentionWhere, type SentMention } from "@earendil-works/p4/v1";
+import { ChevronRightIcon, type EntryRecord, SmartToyIcon, useMessages } from "@earendil-works/p4/v1/web";
 import { Fragment, type ReactNode, use, useMemo } from "react";
 import { imagesOf, saidOf, textOf } from "../content.ts";
 import { SenderLine } from "../contract.web.ts";
 import { MentionChipView } from "../mention-chip.tsx";
 import { useMessageLabels } from "../message-labels.ts";
 import { useMessageTime } from "../message-time.ts";
+import { messages } from "../messages.ts";
 import { messageParts, plainText, type QuotedLine } from "../quote-text.ts";
 import { type Sender, SendersContext, senderOf } from "../senders.ts";
-import { TranscriptContext } from "../transcript-context.ts";
+import { TranscriptContext, useTranscript } from "../transcript-context.ts";
 import { Images } from "./images.tsx";
 import styles from "./rows.module.css";
 
-/** A user entry's message: an input entry's by its author, a `pi.user` as Durable's own. */
-export function UserRow({ entry }: { readonly entry: EntryRecord }) {
+/**
+ * A user entry's message: an input entry's by its author, a `pi.user` as Durable's own; another agent's of this
+ * session folded unless `open` (its row's key `rowKey` toggles it).
+ */
+export function UserRow({
+	entry,
+	open,
+	rowKey,
+}: {
+	readonly entry: EntryRecord;
+	readonly open: boolean;
+	readonly rowKey: string;
+}) {
 	const senders = use(SendersContext);
+	const { t } = useMessages(messages);
+	const { toggle } = useTranscript();
 	const { author, content, mentions } = saidOf(entry, entry.model?.[0]?.content);
 	const timestamp = (entry.model?.[0] as { timestamp?: number } | undefined)?.timestamp;
-	return (
+	const sender = senderOf(author, senders);
+	const text = textOf(content);
+	const message = (
 		<UserMessage
-			sender={senderOf(author, senders)}
-			text={textOf(content)}
+			sender={sender}
+			text={text}
 			mentions={mentions}
 			images={<Images images={imagesOf(content)} />}
 			sentAt={timestamp === undefined ? undefined : epochOf(timestamp)}
 		/>
 	);
+	if (sender.kind !== "subagent" || fromMain(author)) return message;
+	return (
+		<Collapsible.Root
+			className={styles.folded}
+			data-transcript-folded={sender.intent}
+			onOpenChange={(opened) => toggle(rowKey, opened)}
+			open={open}
+		>
+			<Collapsible.Trigger className={styles.foldLine} data-transcript-fold="">
+				<ChevronRightIcon className={styles.foldChevron} />
+				{/* Who sent it, as a sender line names an agent (a robot, then its name), in the line's own spans. */}
+				<span className={styles.foldSender} data-transcript-sender="subagent">
+					<SmartToyIcon aria-label={t("anAgent")} />
+					{sender.name}
+				</span>
+				<span className={styles.foldIntent}>{t("folded", sender.intent)}</span>
+				<span className={styles.foldPreview}>{firstLine(text)}</span>
+			</Collapsible.Trigger>
+			<Collapsible.Panel>{open ? message : null}</Collapsible.Panel>
+		</Collapsible.Root>
+	);
+}
+
+/** `text`'s first line: a folded message's preview (the line cuts it further). */
+function firstLine(text: string): string {
+	const end = text.indexOf("\n");
+	return end === -1 ? text : text.slice(0, end);
+}
+
+/**
+ * Whether `author` wrote as the main conversation (as it was when the message was written, whichever is main now): its
+ * messages to a subagent stay unfolded there.
+ */
+function fromMain(author: InputAuthor | undefined): boolean {
+	return author?.kind === "conversation" && author.main === true;
 }
 
 /**

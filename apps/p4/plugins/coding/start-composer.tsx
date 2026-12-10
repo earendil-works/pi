@@ -21,7 +21,6 @@ import {
 	awaitWithContext,
 	type Context,
 	type Location,
-	MAIN_CONVERSATION,
 	type ModelChoice,
 	type ProviderRows,
 	type SendPart,
@@ -39,6 +38,7 @@ import {
 	StartLocationPicker,
 	useHeld,
 	useLive,
+	useMainConversation,
 	useMessages,
 	useNearestDefaults,
 	useNewSessionModels,
@@ -186,7 +186,11 @@ function firstOffered(rows: readonly ProviderRows[] | undefined): ModelChoice | 
  */
 function FirstSend({ first, onEnd }: { readonly first: FirstMessage; readonly onEnd: () => void }) {
 	const host = useViewHost();
-	const live = useLive(useHeld(AgentConversation, { session: first.session, conversation: MAIN_CONVERSATION }));
+	// The new session's main conversation, once A answers it.
+	const main = useMainConversation(first.session);
+	const live = useLive(
+		useHeld(AgentConversation, main === undefined ? undefined : { session: first.session, conversation: main }),
+	);
 	const sender = withTicks(live, "send");
 	const sent = useRef(false);
 	useEffect(() => {

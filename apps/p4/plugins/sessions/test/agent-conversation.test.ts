@@ -19,7 +19,6 @@ import {
 	defineFacet,
 	INPUT_ENTRY,
 	isChordError,
-	MAIN_CONVERSATION,
 	method,
 	obj,
 	type P4Principal,
@@ -34,7 +33,7 @@ import {
 	type WithTicks,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
 import {
 	AssistantEntry,
 	type ConversationView,
@@ -94,7 +93,7 @@ type Reader = WithTicks<typeof AgentConversation, ["read", "send"]>;
 function feeding<T>(
 	principal: P4Principal,
 	fn: (feed: Reader, ctx: Ctx<P4Principal>) => Promise<T>,
-	conversation = MAIN_CONVERSATION,
+	conversation = ROOT_CONVERSATION,
 ): Promise<T> {
 	return w.host.root(
 		async (ctx) => {
@@ -115,7 +114,7 @@ async function grantedTo(principal: P4Principal): Promise<string[] | undefined> 
 			.root(
 				async (ctx) => [
 					...(
-						await ctx.get(AgentConversation, { session, conversation: MAIN_CONVERSATION }, { readyTimeout: 2000 })
+						await ctx.get(AgentConversation, { session, conversation: ROOT_CONVERSATION }, { readyTimeout: 2000 })
 					).granted,
 				],
 				context,
@@ -434,7 +433,7 @@ describe("an older holder", () => {
 		});
 		await assert.rejects(
 			w.host.root(
-				(ctx) => ctx.get(old, { session, conversation: MAIN_CONVERSATION }, { readyTimeout: 2000 }),
+				(ctx) => ctx.get(old, { session, conversation: ROOT_CONVERSATION }, { readyTimeout: 2000 }),
 				context,
 				{ principal: ann },
 			),

@@ -274,7 +274,9 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					await probe.say({ text: "continue" }, context);
 				});
 				await w.show(senders);
-				await w.page.browser.wait(`document.querySelectorAll("[data-transcript-user]").length === 7`);
+				// The subagent's two reports fold to one line each (ERNDL-1631); the others are messages.
+				await w.page.browser.wait(`document.querySelectorAll("[data-transcript-user]").length === 5`);
+				await w.page.browser.wait(`document.querySelectorAll("[data-transcript-folded]").length === 2`);
 				await w.page.browser.wait(
 					`[...document.querySelectorAll("[data-transcript-sender]")].some((e) => e.textContent === "Leo")`,
 				);
@@ -296,8 +298,6 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 						{ align: "end", label: "You", sender: null, said: "mine" },
 						{ align: "start", label: null, sender: "Leo", said: "from Leo" },
 						{ align: "start", label: null, sender: "Mara", said: "from Mara" },
-						{ align: "start", label: null, sender: "reviewer", said: "looks fine" },
-						{ align: "start", label: null, sender: "reviewer · failed", said: "no model" },
 						{ align: "start", label: null, sender: "Deploy fix", said: "from a coordinator" },
 						{ align: "start", label: null, sender: "Agent", said: "continue" },
 					],
@@ -315,6 +315,19 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					).length`,
 				);
 				assert.equal(robots, 4, "a robot before each agent's name");
+				assert.deepEqual(
+					await read<string[]>(
+						w,
+						`[...document.querySelectorAll("[data-transcript-folded]")].map((e) => e.dataset.transcriptFolded + ": " + e.querySelector("[data-transcript-fold]").textContent)`,
+					),
+					["answered: reviewer· answeredlooks fine", "failed: reviewer· failedno model"],
+					"a report's one line: its sender, what it is, its words",
+				);
+				// Unfolded, a report is a message under its sender line.
+				await w.page.browser.click(`[data-transcript-folded="failed"] [data-transcript-fold]`);
+				await w.page.browser.wait(
+					`document.querySelector('[data-transcript-folded="failed"] [data-transcript-user] [data-transcript-sender]')?.textContent === "reviewer · failed"`,
+				);
 				await w.page.browser.screenshot(`${SHOTS}/transcript-senders-${look.name}-${look.scheme}.png`);
 			});
 

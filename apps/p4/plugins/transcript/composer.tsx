@@ -131,7 +131,7 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 		store.dismiss();
 		focusText();
 	}, [store, focusText]);
-	const { footer, where, notice, state } = props;
+	const { footer, where, notice, state, placeholder } = props;
 	const slots = props.slots ?? (where.session === undefined ? NO_SESSION_SLOTS : ALL_SLOTS);
 	const controls = slots.includes("controls");
 	const footers = slots.includes("footer");
@@ -146,14 +146,14 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	const field = useMemo(
 		() => (
 			<Composer.InputGroup data-composer-field="">
-				<Composer.Prompt aria-label={t("message")} data-message="" placeholder={t("placeholder")} />
+				<Composer.Prompt aria-label={t("message")} data-message="" placeholder={placeholder ?? t("placeholder")} />
 				<Composer.Controls className={styles.controls}>
 					{controls ? <ComposerButtons slot="controls" where={where} /> : null}
 					<SendOrStop stop={stoppable ? stop : undefined} />
 				</Composer.Controls>
 			</Composer.InputGroup>
 		),
-		[t, stoppable, stop, where, controls],
+		[t, stoppable, stop, where, controls, placeholder],
 	);
 	const suggestions = useMemo(() => (suggesting ? <MessageSuggestions where={where} /> : null), [where, suggesting]);
 	const marks = useMemo(() => mentionMarks(() => latest.current.props.check), []);

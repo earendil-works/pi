@@ -1,16 +1,17 @@
 // The settings follower on a session's worker (target §9, "Models and locations: one writer"; §19): `OwnAgent`'s
-// settings and choices as the harness takes them (`SessionSettings`, this facet's one contribution): the defaults for
-// new top-level conversations (`settings`) and each conversation's own choices by key (`choices`, a whole list: a set
+// settings and choices as the harness takes them (`SessionSettings`, this facet's one contribution): the main
+// conversation and the defaults for new top-level conversations (`settings`) and each conversation's own choices by key (`choices`, a whole list: a set
 // compaction gives the field, its `null` included, so a clear applies at a worker's first follow too; one never set
 // leaves it out, so an inherited compaction stays). The choices' map is made again only when the list changes, so a
 // change of the defaults alone keeps it and the harness applies no conversation's entry again. `ended` once `OwnAgent`
 // is denied: the session is no workspace of the World (archived or removed), so its work ends, keeping the choices last
-// followed, and the follower ends the worker (`WorkerRuntime.end`) at once, as the first to see it. This worker then
+// followed (ended before any were known: `known: false`, no main and no choices), and the follower ends the worker (`WorkerRuntime.end`) at once, as the first to see it. This worker then
 // only stops; once the session is admitted again (restored), its next worker follows the choices and does the work.
 // `undefined` until the agent thing's row is there and both are known.
 
 import {
 	type Context,
+	type ConversationKey,
 	contribute,
 	type FacetHost,
 	type P4Principal,
@@ -21,11 +22,11 @@ import {
 	withCancel,
 } from "@earendil-works/p4/v1";
 import { SessionSettings, type SessionSettings as Settings, WorkerRuntime } from "@earendil-works/p4/v1/worker";
-import { type ConversationSetting, type FollowedSettings, OwnAgent } from "./contract.ts";
+import { type ConversationInfo, type ConversationSetting, type FollowedSettings, OwnAgent } from "./contract.ts";
 import { sessionsPlugin } from "./plugin.ts";
 
-/** No choices (the work ended before any were known). */
-const NOTHING_CHOSEN: Settings = { ended: false, model: null, location: null, conversations: new Map() };
+/** The settings once known. */
+type Known = Extract<Settings, { known: true }>;
 
 /** Serves the settings follower on `host`. */
 export function serveSettings(host: FacetHost<P4Principal>): void {
@@ -34,24 +35,34 @@ export function serveSettings(host: FacetHost<P4Principal>): void {
 		const published = self.writable<Settings | undefined>(undefined);
 		self.contribute(SessionSettings, published);
 		/** The settings last followed while admitted (what an ended session keeps). */
-		let followed: Settings | undefined;
+		let followed: Known | undefined;
 		/** The server's defaults and choices they were made from: unchanged ones make no new settings. */
 		let from: FollowedSettings | null | undefined;
 		let chosen: readonly ConversationSetting[] | undefined;
-		/** The choices by conversation, made again only from new `chosen` rows. */
-		let conversations: Settings["conversations"] = new Map();
-		/** Publishes the live members (both followed: the choices are a list, with no value until followed). */
+		let archived: readonly ConversationInfo[] | undefined;
+		/** The choices by conversation, made again only from new `chosen` or `archived` rows. */
+		let conversations: Known["conversations"] = new Map();
+		/** Publishes the live members (all followed: the choices and the archived are lists, with no value until then). */
 		const publishLive = (own: Reference<typeof OwnAgent>) => {
 			const value = own.settings.value;
 			const rows = own.choices.value.rows;
-			if (value !== from || rows !== chosen) {
-				if (rows !== chosen) conversations = new Map(rows.map((entry) => [entry.conversation, entry]));
+			const fold = own.archived.value.rows;
+			if (value !== from || rows !== chosen || fold !== archived) {
+				if (rows !== chosen || fold !== archived) conversations = choicesOf(rows, fold);
 				from = value;
 				chosen = rows;
+				archived = fold;
 				followed =
 					value === null
 						? undefined
-						: { ended: false, model: value.model, location: value.location, conversations };
+						: {
+								known: true,
+								ended: false,
+								main: value.main,
+								model: value.model,
+								location: value.location,
+								conversations,
+							};
 			}
 			published.set(followed);
 		};
@@ -67,7 +78,7 @@ export function serveSettings(host: FacetHost<P4Principal>): void {
 				if (state.kind === "live") return;
 				leave?.(LEFT);
 				if (state.kind === "failed" && state.cause.kind === "denied") {
-					published.set({ ...(followed ?? NOTHING_CHOSEN), ended: true });
+					published.set(followed === undefined ? { known: false, ended: true } : { ...followed, ended: true });
 					// The end is the worker's, at once and for good: a restore before the harness saw it erases nothing.
 					runtime.value.end();
 				}
@@ -94,6 +105,22 @@ export function serveSettings(host: FacetHost<P4Principal>): void {
 	});
 }
 
+/**
+ * Each conversation's own choices by key (`rows`), the archived subagents (`archived`, A's conversations' rows) marked
+ * so, also one with no choice of its own.
+ */
+function choicesOf(
+	rows: readonly ConversationSetting[],
+	archived: readonly ConversationInfo[],
+): Known["conversations"] {
+	const choices = new Map<ConversationKey, Choices>(rows.map((entry) => [entry.conversation, entry]));
+	for (const { conversation } of archived) choices.set(conversation, { ...choices.get(conversation), archived: true });
+	return choices;
+}
+
+/** One conversation's own choices, as the settings give them. */
+type Choices = NonNullable<ReturnType<Known["conversations"]["get"]>>;
+
 /** Why a live spell's follow ended: the reference left `live` (denied, ended), or the follower stopped. */
 const LEFT = new Error("sessions: OwnAgent is no longer live");
 
@@ -113,9 +140,11 @@ async function followMembers(
 		opened.push(settings);
 		const choices = await own.choices.watch(context);
 		opened.push(choices);
+		const archived = await own.archived.watch(context);
+		opened.push(archived);
 		publish(own);
 		// A denied reference's member gets one failed call: the state's observer handles that.
-		for (const member of [settings, choices]) {
+		for (const member of [settings, choices, archived]) {
 			member.start(async () => {
 				if (own.state.value.kind === "live") publish(own);
 			});

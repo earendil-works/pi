@@ -6,12 +6,18 @@
 // the mark's component once (`useComponent(SessionMark)`) and draws it per row, so its rows share one read of the
 // components' registry.
 
-import type { Location, MessageData, SessionId, WorkspaceId } from "@earendil-works/p4/v1";
+import type { ConversationKey, Location, MessageData, SessionId, WorkspaceId } from "@earendil-works/p4/v1";
 import { plugin } from "@earendil-works/p4/v1/web";
 import type { RowStatus } from "./status.ts";
 
+/** Where a session's conversation works, on the page (`conversation-location.ts`). */
+export { useConversationLocation } from "./conversation-location.ts";
 /** The nearest session defaults at or above a workspace on the page (`nearest-defaults.ts`). */
 export { useNearestDefaults } from "./nearest-defaults.ts";
+/** A session's agent thing and its main conversation on the page (`session-agent.ts`). */
+export { useMainConversation, useSessionAgent } from "./session-agent.ts";
+/** How long ago something happened, as session lists show it (`time-ago.ts`). */
+export { TimeAgo } from "./time-ago.ts";
 
 /** The plugin's names on the page: its component tokens. */
 const sessionsWeb = plugin("pi.sessions");
@@ -70,8 +76,12 @@ export const StartLocationPicker = sessionsWeb.component<{
 
 /**
  * Where session `session` runs, the line under its title in a session's header: its main conversation's machine and
- * folder in the folder picker's words ("slayer · ~/code/webshop"; on This device the folder alone), muted, a press
- * opening them whole in the picker's look (a popover on a desktop, a sheet on a phone), read only; nothing while it
- * loads or when it works nowhere.
+ * folder (with `conversation`, that subagent's: its own, else the main conversation's) in the folder picker's words
+ * ("slayer · ~/code/webshop"; on This device the folder alone), muted; with Configure the folder picker that moves it,
+ * else a press opening them whole in the picker's look (a popover on a desktop, a sheet on a phone), read only;
+ * nothing while it loads or when it works nowhere.
  */
-export const SessionLocation = sessionsWeb.component<{ readonly session: SessionId }>("session-location");
+export const SessionLocation = sessionsWeb.component<{
+	readonly session: SessionId;
+	readonly conversation?: ConversationKey | undefined;
+}>("session-location");

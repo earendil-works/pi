@@ -69,7 +69,8 @@ export type Row =
 	/** The top edge: earlier entries to load (`more`), or the conversation's start. */
 	| { readonly kind: "edge"; readonly key: "edge"; readonly more: boolean }
 	| { readonly kind: "gap"; readonly key: string; readonly gap: Gap }
-	| { readonly kind: "user"; readonly key: string; readonly entry: EntryRecord }
+	/** A message to the agent; `open` when its reader unfolded it (a folded one: another agent's of this session). */
+	| { readonly kind: "user"; readonly key: string; readonly entry: EntryRecord; readonly open: boolean }
 	/** An answer's text (its thinking is its run's); `final` when its turn is over (no calls follow), with its foot. */
 	| { readonly kind: "answer"; readonly key: string; readonly entry: EntryRecord; readonly final: boolean }
 	/**
@@ -179,7 +180,8 @@ function stepOfRun(row: Row): boolean {
 }
 
 /**
- * The committed rows of `items`, opened runs' steps in place (`open`: their first steps' ids, `stepId`), each row from
+ * The committed rows of `items`, opened runs' steps in place (`open`: their first steps' ids, `stepId`) and unfolded
+ * messages marked (`open`: their rows' keys), each row from
  * `cache` (see the file's head). One pass over the items for the results and the calls made, one for the rows. A result
  * whose call lies outside the loaded items (above the window) is a call of its own with what the result says (the
  * generic card's name and output), until a page brings the call: then the call has it. `standalone` names the tools
@@ -243,7 +245,8 @@ export function committedRows(
 				activity.flush();
 				turns.input(entry);
 				const key = `e:${entry.id}`;
-				rows.push(cache.row(key, [entry], () => ({ kind: "user", key, entry })));
+				const opened = open.has(key);
+				rows.push(cache.row(key, [entry, opened], () => ({ kind: "user", key, entry, open: opened })));
 				break;
 			}
 			case KNOWN.compaction: {

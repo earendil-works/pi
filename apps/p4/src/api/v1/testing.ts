@@ -59,7 +59,7 @@ export { BROWSER_SKIP, Browser, DESKTOP, PHONE, SHOTS, type Viewport } from "./b
 export { callAnswer } from "./faux-model-provider/contract.ts";
 export { type OpenedPage, type OpenPageOptions, openPage, type PagePerson } from "./open-page.ts";
 export { type TestHarness, type TestHarnessOptions, type ToolResultText, testHarness } from "./test-harness.ts";
-export { ids } from "./test-ids.ts";
+export { ids, ROOT_CONVERSATION } from "./test-ids.ts";
 export { TEST_MODEL_PROVIDER, testModelProvider } from "./test-model-provider.ts";
 export { owner, person } from "./test-people.ts";
 

@@ -20,6 +20,7 @@ import {
 	type Context,
 	constant,
 	contribute,
+	conversationKey,
 	defineFacet,
 	idOf,
 	type ModelId,
@@ -39,6 +40,7 @@ import {
 	type Holding,
 	lazyStream,
 	type Provider,
+	ROOT_CONVERSATION_ID,
 	SessionHarness,
 	SessionSettings,
 	thingHarness,
@@ -172,7 +174,9 @@ export default defineFacet((host, facet) => {
 		);
 		self.contribute(HeldThings, holding);
 		self.contribute(SessionSettings, {
+			known: true,
 			ended: false,
+			main: conversationKey(ROOT_CONVERSATION_ID),
 			model: { provider: PROVIDER, model: model.id as ModelId, thinking: "off" },
 			location: null,
 			conversations: new Map(),

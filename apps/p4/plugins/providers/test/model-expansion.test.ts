@@ -11,7 +11,6 @@ import { after, before, describe, it, mock } from "node:test";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
-	MAIN_CONVERSATION,
 	type ModelId,
 	type P4Principal,
 	PluginError,
@@ -23,6 +22,7 @@ import {
 import {
 	ids,
 	owner as machineOwner,
+	ROOT_CONVERSATION,
 	TEST_MODEL_PROVIDER,
 	type TestHarness,
 	type TestServer,
@@ -68,7 +68,7 @@ after(async () => {
 /** Where a mention is read: only the session's workspace of its objects is read (the session). */
 const at = (): ExpandAt => ({
 	objects: { here: { info: { value: { workspace: h.workspace } } } } as unknown as SessionObjects,
-	conversation: MAIN_CONVERSATION,
+	conversation: ROOT_CONVERSATION,
 	tools: async () => undefined,
 });
 
@@ -181,7 +181,7 @@ function stubScope(options: {
 
 const STUB_AT: ExpandAt = {
 	objects: { here: { info: { value: { workspace: ids.workspace("s1") } } } } as unknown as SessionObjects,
-	conversation: MAIN_CONVERSATION,
+	conversation: ROOT_CONVERSATION,
 	tools: async () => undefined,
 };
 

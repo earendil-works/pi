@@ -296,7 +296,7 @@ describe("making a session", () => {
 		assert.ok((await s.n.granted(ann, secret!, agent)).includes("stop"), "its maker: Admin");
 		assert.deepEqual(
 			await ticksOn(secret!, agent, { kind: "worker", session: secret! }),
-			["configure", "read"],
+			["archive", "configure", "read"],
 			"its own agents in it: Configure",
 		);
 		await assert.rejects(s.n.granted(bob, secret!, agent), "Bob, an Editor from above: nothing");
@@ -440,7 +440,7 @@ describe("a session's own agents and a setup agent (ERNDL-1503)", () => {
 		// Configure on their own agent thing.
 		assert.deepEqual(
 			await ticksOn(session, await s.agentOf(session), agents),
-			["configure", "read"],
+			["archive", "configure", "read"],
 			"own agents configure their agent thing",
 		);
 		await onWorkspace(

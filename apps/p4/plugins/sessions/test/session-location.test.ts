@@ -15,7 +15,6 @@ import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
-	MAIN_CONVERSATION,
 	MachineV1,
 	SessionWorkspace,
 	sessionOf,
@@ -33,6 +32,7 @@ import {
 	owner,
 	PHONE,
 	person,
+	ROOT_CONVERSATION,
 	SHOTS,
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
@@ -98,7 +98,7 @@ async function stored(server: OpenedPage["server"], session: WorkspaceId) {
 	return {
 		agentThing: row!.agentThing,
 		location: row!.location?.folder,
-		main: own.find(({ conversation }) => conversation === MAIN_CONVERSATION)?.location?.folder,
+		main: own.find(({ conversation }) => conversation === ROOT_CONVERSATION)?.location?.folder,
 	};
 }
 
@@ -168,7 +168,7 @@ describe("where a session runs", { skip: BROWSER_SKIP }, () => {
 			const { agentThing } = await stored(page.server, session);
 			const agents = await page.server.host.get(AgentStore, {}, context);
 			const elsewhere = { machine, folder: ids.folder(join(page.server.home, "elsewhere")) };
-			await agents.moveLocation({ agentThing, conversation: MAIN_CONVERSATION, location: elsewhere }, context);
+			await agents.moveLocation({ agentThing, conversation: ROOT_CONVERSATION, location: elsewhere }, context);
 			await reads(page, PICKER, "~/elsewhere");
 		});
 	});

@@ -9,7 +9,9 @@
 // use it: an edit of any of them then answers "restart needed", as every base file's does. ERNDL-1391 moves
 // `checkValue` into `/v1` (`check-value.ts`), so every base reads it. ERNDL-1276 adds the sessions plugin's page
 // contract (`SessionMark`'s token) and a session row's status (`markOf`, `status.ts`) to `/v1/web`, so the page's base
-// reads them. The server's language follower also reads the internal preference contract and Chrome's language
+// reads them. ERNDL-1631 adds the subagent tools kind to `/v1` (`SubagentToolsKind`, every base), the session's agent
+// thing hook (`useSessionAgent`, `session-agent.ts`) and the subagents' tokens to `/v1/web`, and the place resolver
+// (`place.ts`) to `/v1/worker`. The server's language follower also reads the internal preference contract and Chrome's language
 // declaration, so that the kit's LocaleChoice and /me use the same stored value. What else the bases read
 // (Chord's, Durable's, pi-ai's sources) is outside p4 and not listed.
 
@@ -77,6 +79,9 @@ const PROMISED = [
 	"plugins/sessions/plugin.ts",
 	"plugins/sign-in/contract.ts",
 	"plugins/sign-in/plugin.ts",
+	"plugins/subagents/contract.ts",
+	"plugins/subagents/messages.ts",
+	"plugins/subagents/plugin.ts",
 	"plugins/things/contract.ts",
 	"plugins/things/declaration.ts",
 	"plugins/things/group.ts",
@@ -155,8 +160,12 @@ describe("the bases", () => {
 				"plugins/preferences/plugin.ts",
 				"plugins/providers/contract.web.ts",
 				"plugins/sessions/contract.web.ts",
+				"plugins/sessions/conversation-location.ts",
 				"plugins/sessions/nearest-defaults.ts",
+				"plugins/sessions/session-agent.ts",
 				"plugins/sessions/status.ts",
+				"plugins/sessions/time-ago.ts",
+				"plugins/subagents/contract.web.ts",
 				"plugins/login-import/contract.web.ts",
 				"plugins/things/app-order.ts",
 				"plugins/things/apps.ts",
@@ -242,6 +251,7 @@ describe("the bases", () => {
 				"plugins/mentions/thing-subject.ts",
 				"plugins/mentions/things-type.ts",
 				"plugins/providers/contract.worker.ts",
+				"plugins/sessions/place.ts",
 				"plugins/things/agent-make.ts",
 				"plugins/things/collect.ts",
 				"plugins/things/contract.worker.ts",
@@ -269,6 +279,10 @@ describe("the bases", () => {
 			[
 				...SHARED,
 				"plugins/chrome/plugin.ts",
+				"plugins/mcp/contract.server.ts",
+				"plugins/mcp/contract.ts",
+				"plugins/mcp/messages.ts",
+				"plugins/mcp/plugin.ts",
 				"plugins/chrome/language-preference.ts",
 				"plugins/environments/contract.server.ts",
 				"plugins/preferences/contract.ts",

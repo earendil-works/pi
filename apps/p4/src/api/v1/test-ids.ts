@@ -49,7 +49,7 @@ export const ids = {
 	folder: (path: string) => path as FolderPath,
 	/** A view's or an app's id, its text kept in the type (as `plugin(...).view` keeps it). */
 	view: <const S extends string>(id: S) => id as Brand<S, "view">,
-	/** A conversation's key (Durable's conversation id as decimal text, `"1"` the main one). */
+	/** A conversation's key (Durable's conversation id as decimal text; `"1"` its root, `ROOT_CONVERSATION`). */
 	conversation: (key: string) => key as ConversationKey,
 	/** A transcript entry's id (Durable's `EntryId`). */
 	entry: (id: number) => id as EntryId,
@@ -62,3 +62,6 @@ export const ids = {
 	/** A sign-in's id (another authenticator's, a fixture's). */
 	signIn: (id: string) => id as SignInId,
 } as const;
+
+/** Durable's root conversation's key: a test session's main conversation, until a test names another main. */
+export const ROOT_CONVERSATION = ids.conversation("1");

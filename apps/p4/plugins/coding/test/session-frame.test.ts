@@ -10,8 +10,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	MyMarks,
+	type P4Principal,
 	ReadAt,
 	type SessionId,
 	type SessionSummary,
@@ -23,6 +25,8 @@ import { setRowFacts, Things } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
 import { eventually, within } from "../../../test/until.ts";
+import { AgentStore } from "../../sessions/store.ts";
+import { attributeValues, recordAttribute } from "../../things/test/page-world.ts";
 import { frames } from "../../transcript/test/page-tools.ts";
 import { type CodingWorld, codingWorld } from "./world.ts";
 
@@ -198,6 +202,37 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 			await browser.click(`[data-coding-row='${w.deployFix}']`);
 			await browser.wait(`document.body.textContent.includes("A newer answer.")`);
 			await readMarkIs(w, 2_000_000);
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("draws the main conversation A names, a moved one with never a frame of the root's (desktop)", async () => {
+		const w = await codingWorld(DESKTOP, "light", "owner", [ANSWER]);
+		try {
+			const writer = (ctx: Ctx<P4Principal>) => ctx.get(TranscriptAnswer, { session: w.deployFix });
+			const branch = await w.page.server.host.root(async (ctx) => {
+				const answer = await writer(ctx);
+				await answer.answer({ text: "On the root." }, ctx);
+				const made = await answer.branch({}, ctx);
+				await answer.answer({ text: "On the moved main.", conversation: made }, ctx);
+				return made;
+			}, context);
+			// The branch made main on A, as a switch of the session's tree will.
+			const store = await w.page.server.host.get(AgentStore, {}, context);
+			const [row] = (await store.agents.ofSession.page({ session: w.deployFix }, 1, context)).items;
+			await store.setMain({ agentThing: row!.agentThing, conversation: branch }, context);
+			await recordAttribute(w.page, "data-transcript");
+			const { browser } = w.page;
+			await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
+			await browser.wait(`document.body.textContent.includes("On the moved main.")`);
+			assert.deepEqual(
+				await attributeValues(w.page, "data-transcript"),
+				[branch],
+				"the moved main drawn, never the root's transcript",
+			);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {

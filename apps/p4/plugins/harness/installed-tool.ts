@@ -8,6 +8,7 @@
 
 import { forbidden } from "@earendil-works/p4/v1";
 import type { Extension } from "@earendil-works/p4/v1/worker";
+import { topLevel } from "./contract.worker.ts";
 
 /** A tool as Durable's registry takes it. */
 type Installed = NonNullable<Extension["tools"]>[number];
@@ -29,10 +30,7 @@ function mainOnly(tool: Given): Installed {
 	return {
 		...tool,
 		execute: async (args, api, context) => {
-			// Only the conversation's record says whether a task owns it: a session has several top-level conversations,
-			// so its id (`MAIN_CONVERSATION` among them) can't tell. The commit writes nothing and never reaches storage.
-			const record = await api.commit((tx) => tx.conversation(api.conversationId), context);
-			if (record?.owner !== undefined) {
+			if (!(await topLevel(api, context))) {
 				throw forbidden(`harness: ${tool.name} is for the session's top-level conversations, not a subagent's`);
 			}
 			return tool.execute(args, api, context);

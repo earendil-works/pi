@@ -1,0 +1,123 @@
+// What a subagent's row and header say in its states (target §9 "Subagents"; ERNDL-1428): an archived one leaves the
+// bar, and its composer says a send restores it (at both widths); its Files stays, its folder known; one its worker
+// never reported says starting, with no time; the main agent's instructions stay unfolded in its transcript after main
+// moved (at both widths).
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { BROWSER_SKIP, DESKTOP, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
+import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
+import { codingWorld } from "../../coding/test/world.ts";
+import { AgentStore } from "../../sessions/store.ts";
+import { ANSWER, archive, HOSTS, shown, subagent } from "./page-world.ts";
+
+describe("a subagent's states on the page", { skip: BROWSER_SKIP }, () => {
+	for (const viewport of [DESKTOP, PHONE] as const satisfies readonly Viewport[])
+		it(`an archived subagent leaves the bar; its composer says a send restores it (${viewport.phone ? "phone" : "desktop"})`, async () => {
+			const w = await codingWorld(viewport, "light", "owner", [ANSWER]);
+			try {
+				const { browser } = w.page;
+				const root = HOSTS[0]!.root;
+				await w.page.open(HOSTS[0]!.address(w, ""));
+				await browser.wait(`document.querySelector("${root} [data-composer]") !== null`);
+				const reviewer = await subagent(w, w.deployFix, "reviewer");
+				await browser.wait(shown(`${root} [data-subagents-bar]`));
+				await archive(w, w.deployFix, reviewer);
+				await browser.wait(`document.querySelector("${root} [data-subagents-bar]") === null`);
+				await w.page.open(HOSTS[0]!.address(w, `/-/~c/${reviewer}`));
+				await browser.wait(shown(`${root} [data-subagent-header="${reviewer}"]`));
+				await browser.wait(
+					`document.querySelector("${root} [data-composer-state]")?.textContent.includes("Sending restores this subagent")`,
+				);
+				assert.deepEqual(browser.errors, []);
+				assert.deepEqual(w.page.server.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+	it("a subagent its worker never reported says starting, with no time (desktop)", async () => {
+		const w = await codingWorld(DESKTOP, "light", "owner", [ANSWER]);
+		try {
+			const { browser } = w.page;
+			const host = HOSTS[1]!;
+			await w.page.open(host.address(w, ""));
+			await browser.wait(`document.querySelector("${host.root} [data-composer]") !== null`);
+			await w.page.server.host.root(async (ctx) => {
+				const conversation = await (await ctx.get(TranscriptAnswer, { session: w.deployFix })).branch({}, ctx);
+				const store = await ctx.get(AgentStore, {});
+				const [row] = (await store.agents.ofSession.page({ session: w.deployFix }, 1, ctx)).items;
+				await store.addAgent({ agentThing: row!.agentThing, agent: { conversation, name: "fresh" } }, ctx);
+			}, context);
+			await browser.wait(shown(`${host.root} [data-subagents-bar]`));
+			await browser.click(`${host.root} [data-subagents-bar]`);
+			await browser.wait(shown(`[data-subagents-list] [data-subagents-row="fresh"]`));
+			const words = await browser.evaluate(
+				`document.querySelector('[data-subagents-list] [data-subagents-row="fresh"]').textContent`,
+			);
+			assert.match(String(words), /starting/, "starting, before its worker reported it");
+			assert.doesNotMatch(String(words), /answered|\d+d/, "no answer, no time");
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("an archived subagent's Files stays: its folder is known (desktop)", async () => {
+		const w = await codingWorld(DESKTOP, "light", "owner", [ANSWER]);
+		try {
+			const { browser } = w.page;
+			const host = HOSTS[1]!;
+			await w.page.open(host.address(w, ""));
+			await browser.wait(`document.querySelector("${host.root} [data-composer]") !== null`);
+			const reviewer = await subagent(w, w.deployFix, "filed");
+			await w.page.open(host.address(w, `/-/~c/${reviewer}`));
+			await browser.wait(shown(`${host.root} [data-subagent-files]`));
+			await archive(w, w.deployFix, reviewer);
+			await browser.wait(
+				`document.querySelector("${host.root} [data-composer-state]")?.textContent.includes("Sending restores")`,
+			);
+			assert.equal(
+				await browser.evaluate(`document.querySelector("${host.root} [data-subagent-files]") !== null`),
+				true,
+				"its Files, archived: its folder known",
+			);
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	for (const viewport of [DESKTOP, PHONE] as const satisfies readonly Viewport[])
+		it(`the main agent's instructions stay unfolded once main moved (${viewport.phone ? "phone" : "desktop"})`, async () => {
+			const w = await codingWorld(viewport, "light", "owner", [ANSWER]);
+			try {
+				const { browser } = w.page;
+				const host = HOSTS[1]!;
+				await w.page.open(host.address(w, ""));
+				await browser.wait(`document.querySelector("${host.root} [data-composer]") !== null`);
+				const reviewer = await subagent(w, w.deployFix, "reviewer");
+				await w.page.server.host.root(async (ctx) => {
+					const branch = await (await ctx.get(TranscriptAnswer, { session: w.deployFix })).branch({}, ctx);
+					const store = await ctx.get(AgentStore, {});
+					const [row] = (await store.agents.ofSession.page({ session: w.deployFix }, 1, ctx)).items;
+					await store.setMain({ agentThing: row!.agentThing, conversation: branch }, ctx);
+				}, context);
+				await w.page.open(host.address(w, `/-/~c/${reviewer}`));
+				await browser.wait(
+					`document.querySelector("${host.root} [data-transcript]")?.textContent.includes("Review the diff in auth.ts")`,
+				);
+				assert.equal(
+					await browser.evaluate(`document.querySelector("${host.root} [data-transcript-folded]") === null`),
+					true,
+					"written by the main agent of then: unfolded",
+				);
+				assert.deepEqual(browser.errors, []);
+				assert.deepEqual(w.page.server.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+});

@@ -1738,7 +1738,7 @@ export async function startSession(
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { describe, it } from "node:test";
-import { AgentConversation, MAIN_CONVERSATION, until, Workspace, withTicks } from "@earendil-works/p4/v1";
+import { AgentConversation, AgentKind, idOf, ThingsList, until, Workspace, withTicks } from "@earendil-works/p4/v1";
 import type { ConversationView, EntryRecord } from "@earendil-works/p4/v1/web";
 import { within } from "../../../../test/until.ts";
 
@@ -1750,7 +1750,13 @@ describe("a session", () => {
       await share.setRole({ party: { kind: "person", person: ann.person }, role: "participant" }, ctx);
     });
     const answer = await as(ann, async (ctx) => {
-      const feed = await ctx.get(AgentConversation, { session, conversation: MAIN_CONVERSATION });
+      // The session's main conversation is its agent thing's `main` (A: the one thing of its kind living in it; once A
+      // has the session's id, ERNDL-1484, held by that id directly).
+      const things = await ctx.get(ThingsList, { workspace: session, kind: AgentKind.name, from: "" });
+      const [row] = (await until(things.list, (list) => list.rows.length > 0, within("A's row", ctx))).rows;
+      const agent = await ctx.get(AgentKind.contract, { workspace: session, thing: idOf(AgentKind, row!)! });
+      const main = (await until(agent.main, (key) => key !== null, within("A's main", ctx)))!;
+      const feed = await ctx.get(AgentConversation, { session, conversation: main });
       // A random id per input: a retry with the same id is taken once.
       await withTicks(feed, "send")!.submit({ parts: ["Hi!"], requestId: randomUUID() }, ctx);
       const read = withTicks(feed, "read")!;
@@ -1807,7 +1813,8 @@ function textOf(entry: EntryRecord | undefined): string | undefined {
 ```
 
 - Wait on `view`, which follows each commit; `entries` pages back from it.
-- `MAIN_CONVERSATION` is the main conversation; subagents' keys are in the agent thing's `conversations`.
+- The main conversation is the agent thing's `main` (`useMainConversation(session)` on a page); subagents' keys are in
+  the agent thing's `conversations`.
 - On the page, `<Transcript>` and `SessionComposer` (`/v1/web`) draw and write it; don't build a transcript of your own.
 - The feed sends Durable's shapes as `unknown()`: type them with `ConversationView` and `EntryRecord` from
   `/v1/web` (an `import type` in a server test loads nothing).

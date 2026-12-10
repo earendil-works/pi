@@ -131,6 +131,8 @@ function restartTool(session: SessionId) {
 			"(`p4 start`): refused otherwise, with why. Needs Work on This device.",
 		parameters: obj({}),
 		structuredOutputSchema: obj({ restarted: lit(true) }),
+		// The main agent's (the session's top-level conversations'): a subagent restarts no server.
+		scope: "main",
 		replay: "safe",
 		execute: async (_args, api, context) => {
 			const restarted = await chord(async (ctx) => {

@@ -7,23 +7,32 @@
 // (`useSessionSide`). The area is stored per person, device and session (`useStoredGrid`); a session met archived or
 // gone for the reader drops its stored area. A reader who may write (Send) gets the composer, quotes an answer into it
 // (`onQuote` to the composer's handle) and opens its model picker from a run that ended for want of a model
-// (`onPickModel`); one who may not gets none of them, whichever composer `Components` has. Archived or gone for the
-// reader, it is "Not available" in place, the address kept.
+// (`onPickModel`); one who may not gets none of them, whichever composer `Components` has. The transcript pane shows the
+// main conversation, or a subagent's in its place (`~c/<conversation>`, target §9 "Subagents"): its header
+// (`SubagentHeader`) above it; the subagents' bar (`SubagentsBar`) sits above the main conversation's composer; the
+// frame's conversation opener (`OpenConversationProvider`) shows either through the area's moves. Only the main
+// conversation's answers mark the session read. Archived or gone for the reader, it is "Not available" in place, the
+// address kept.
 
 import { Skeleton } from "@earendil-works/elanor-react";
-import { AgentConversation, MAIN_CONVERSATION, type SessionId, type Workspace, withTicks } from "@earendil-works/p4/v1";
+import { AgentConversation, type SessionId, type Workspace, withTicks } from "@earendil-works/p4/v1";
 import {
 	NotAvailable,
+	type OpenConversation,
+	OpenConversationProvider,
 	type Quote,
 	SessionComposer,
 	type SessionComposerHandle,
 	SessionParts,
 	SessionSideProvider,
 	type StoredGrid,
+	SubagentHeader,
+	SubagentsBar,
 	type ThingHold,
 	Transcript,
 	useHeld,
 	useLive,
+	useMainConversation,
 	useRegistry,
 	useStoredGrid,
 	useWorkspace,
@@ -83,9 +92,20 @@ function FrameBody({
 	const thingsButton = things.length === 0 ? undefined : <SessionThings rows={things} session={session} />;
 	const onShown = useMarkRead(session);
 	const composer = useRef<SessionComposerHandle>(null);
+	// The session's main conversation (A's `main`; the transcript loads until A answers it): a switch of the session's
+	// tree moves it, and the frame draws the new one.
+	const main = useMainConversation(session);
+	// The conversation the transcript shows: a subagent's the area names, else the main one.
+	const shown = moves.grid.conversation ?? main;
+	const subagent = shown !== undefined && shown !== main;
 	// The same reference the transcript and the composer hold (`useHeld`): Send gives the composer, so the Quote.
-	const feed = useLive(useHeld(AgentConversation, { session, conversation: MAIN_CONVERSATION }));
+	const feed = useLive(useHeld(AgentConversation, shown === undefined ? undefined : { session, conversation: shown }));
 	const writes = withTicks(feed, "send") !== undefined;
+	const { act } = moves;
+	const open = useCallback<OpenConversation>(
+		(conversation) => act.conversation(conversation === main ? null : conversation),
+		[act, main],
+	);
 	// One function while the reader writes: the transcript renders again only for what it shows, not for the area.
 	const quote = useCallback((quoted: Quote) => composer.current?.quote(quoted), []);
 	const pickModel = useCallback(() => composer.current?.pickModel(), []);
@@ -93,38 +113,46 @@ function FrameBody({
 	const conversation = useMemo(
 		() => (
 			<div className={styles.conversation}>
+				{subagent ? <SubagentHeader conversation={shown} session={session} /> : null}
 				<Transcript
-					conversation={MAIN_CONVERSATION}
+					conversation={shown}
 					onPickModel={writes ? pickModel : undefined}
 					onQuote={writes ? quote : undefined}
-					onShown={onShown}
+					// The session's read mark follows its main conversation's answers, never a subagent's.
+					onShown={subagent ? undefined : onShown}
 					session={session}
 				/>
-				{writes ? <SessionComposer conversation={MAIN_CONVERSATION} ref={composer} session={session} /> : null}
+				{main !== undefined && !subagent ? <SubagentsBar session={session} /> : null}
+				{/* Keyed by its conversation: what one composer showed (a pick, a refusal) never shows in another's. */}
+				{writes && shown !== undefined ? (
+					<SessionComposer conversation={shown} key={shown} ref={composer} session={session} />
+				) : null}
 			</div>
 		),
-		[writes, pickModel, quote, onShown, session],
+		[main, shown, subagent, writes, pickModel, quote, onShown, session],
 	);
 	return (
-		<SessionSideProvider value={moves.side}>
-			<div className={styles.frame} data-coding-session={session}>
-				<SessionHeader
-					items={parts.header}
-					onToggle={moves.act.toggle}
-					open={moves.openParts}
-					session={session}
-					side={parts.side}
-					things={moves.narrow ? undefined : thingsButton}
-					workspace={held}
-				/>
-				<SessionArea
-					conversation={conversation}
-					entries={parts.side}
-					moves={moves}
-					session={session}
-					stripEnd={thingsButton}
-				/>
-			</div>
-		</SessionSideProvider>
+		<OpenConversationProvider value={open}>
+			<SessionSideProvider value={moves.side}>
+				<div className={styles.frame} data-coding-session={session}>
+					<SessionHeader
+						items={parts.header}
+						onToggle={moves.act.toggle}
+						open={moves.openParts}
+						session={session}
+						side={parts.side}
+						things={moves.narrow ? undefined : thingsButton}
+						workspace={held}
+					/>
+					<SessionArea
+						conversation={conversation}
+						entries={parts.side}
+						moves={moves}
+						session={session}
+						stripEnd={thingsButton}
+					/>
+				</div>
+			</SessionSideProvider>
+		</OpenConversationProvider>
 	);
 }

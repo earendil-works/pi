@@ -1,22 +1,21 @@
 // Where a session runs (`SessionLocation`, `/v1/web`; the line by a session's title in the coding app's header): its
 // main conversation's chosen location (its own, else the session's: what a move set, by anyone, the agent's own tool
-// included), live, read from the session's agent thing through the hold its composer has too (one reference per page,
+// included), or with `conversation` a subagent's (its own, else the main conversation's, which it follows), live, read from the session's agent thing through the hold its composer has too (one reference per page,
 // `useHeld`, the same follow list). Its words are the folder picker's (`location-words.tsx`): the folder as `~` or
 // `~/…` below the machine's home once that home is known (`Files`' `home`, `useHome`; a full path until then, or for
 // a reader the machine rule keeps out), and before it the machine's name ("slayer · ~/code/webshop"), on This device the
 // folder alone; one line, truncating. With Configure on the agent thing it is the folder picker (`look: "line"`): a
 // pick moves the session's default and its main conversation (`moveLocation`, the server's checks; a person's recent
-// folder), from the next run, so while a run under way still works elsewhere (the main conversation busy, its
+// folder), a subagent's conversation alone, from the next run, so while a run under way still works elsewhere (the main conversation busy, its
 // reported location another), a muted "from the next run" follows it; a refused move says why under it. Without
 // Configure a press opens it whole, read only, in the one picker frame (`PickerShell`: its title, a popover on a
 // desktop, a sheet on a phone that Back closes first): the machine and the folder as settings rows, the full path
 // under them. Nothing while it loads, for a session working nowhere, or a reader not let in on its agent thing.
 
 import {
-	AgentKind,
+	type ConversationKey,
 	type FolderPath,
 	type Location,
-	MAIN_CONVERSATION,
 	type SessionId,
 	ThisDevice,
 	withTicks,
@@ -30,35 +29,42 @@ import {
 	RowList,
 	RowNote,
 	useAction,
-	useHeld,
-	useLive,
 	useMachines,
 	useMessages,
 	useThings,
-	useWatch,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { LocationPicker } from "./contract.web.ts";
+import { useConversationLocation } from "./conversation-location.ts";
 import { HOME, shortened, useHome } from "./location-words.tsx";
 import { messages } from "./messages.ts";
 import { moveWork } from "./move-work.ts";
+import { useSessionAgent } from "./session-agent.ts";
 import styles from "./session-location.module.css";
 
-/** Where `session` runs (see the file's head). */
-export function SessionLocationView({ session }: { readonly session: SessionId }) {
+/** Where `session`'s main conversation runs, or its `conversation`'s (see the file's head). */
+export function SessionLocationView({
+	session,
+	conversation,
+}: {
+	readonly session: SessionId;
+	readonly conversation?: ConversationKey | undefined;
+}) {
 	const { t } = useMessages(messages);
-	const where = useSessionLocation(session);
+	const where = useConversationLocation(session, conversation);
+	const configure = withTicks(useSessionAgent(session), "configure");
 	const machines = useMachines(session);
 	const devices = useThings(session, { kind: ThisDevice });
 	const home = useHome(session, where?.chosen?.machine);
 	const action = useAction();
 	if (where === undefined || where.chosen === null || machines === undefined || devices.kind !== "ready") return null;
-	const { chosen, configure, running } = where;
+	const { chosen, running, key } = where;
 	if (configure !== undefined) {
 		const move = (location: Location) =>
 			action.run(async (ctx) => {
-				// As the move dialog's folder option: the session's default (new conversations) and its main conversation.
-				await moveWork(configure, MAIN_CONVERSATION, location, ctx);
+				// As the move dialog's folder option: the main conversation's moves the session's default (new
+				// conversations) with it; a subagent's moves alone.
+				await moveWork(configure, key, location, ctx);
 			});
 		// A run under way keeps where it started: the chosen place applies from the next.
 		const later = running !== undefined && !sameLocation(running, chosen);
@@ -80,36 +86,6 @@ export function SessionLocationView({ session }: { readonly session: SessionId }
 	// This device is where p4 runs: its folder alone says where.
 	const here = devices.rows.some((row) => row.thing === chosen.machine);
 	return <Line folder={chosen.folder} here={here} home={home} machine={machine} />;
-}
-
-/**
- * Where the session's main conversation works (`undefined` while loading): `chosen`, its chosen location (its own,
- * else the session's; `null`: nowhere), `running`, where its run under way works (the worker's report, while it is
- * busy; `undefined` otherwise), and `configure`, the agent thing narrowed to Configure (`undefined`: no Configure). The
- * session's own agent thing is its kind's last row living right here (rows come nearest last); its hold names the
- * choices and the conversations, as the composer's does.
- */
-function useSessionLocation(session: SessionId) {
-	const listed = useThings(session, { kind: AgentKind });
-	const nearest = listed.kind === "ready" ? listed.rows.at(-1) : undefined;
-	const agent = useLive(
-		useHeld(AgentKind.contract, nearest?.from === null ? { workspace: session, thing: nearest.thing } : undefined, {
-			follow: ["settings", "conversations"],
-		}),
-	);
-	const read = withTicks(agent, "read");
-	const settings = useWatch(read?.settings);
-	const conversations = useWatch(read?.conversations);
-	const own = useWatch(read?.location);
-	if (read === undefined || settings === undefined || conversations === undefined || own === undefined)
-		return undefined;
-	const main = conversations.rows.find((row) => row.conversation === MAIN_CONVERSATION);
-	const chosen = settings.rows.find((row) => row.conversation === MAIN_CONVERSATION)?.location ?? own;
-	return {
-		chosen,
-		running: main?.run.kind === "busy" ? (main.location ?? undefined) : undefined,
-		configure: withTicks(agent, "configure"),
-	};
 }
 
 /** Whether two locations are the same folder on the same machine. */

@@ -27,7 +27,6 @@ import {
 	type Host,
 	int,
 	json,
-	MAIN_CONVERSATION,
 	MachineV1,
 	ModelChoice,
 	ModelProviderV1,
@@ -46,7 +45,7 @@ import {
 	ViewId,
 } from "@earendil-works/p4/v1";
 import { callerKey, openNodeSqliteDatabase, ServerRuntime, WorkerRunners } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { THINGS } from "../../things/test/world.ts";
 import { type ConversationInfo, type Report, type RunState, RunState as RunStateSchema } from "../contract.ts";
@@ -54,6 +53,7 @@ import { DefaultsStore } from "../defaults.ts";
 import { sessionsPlugin } from "../plugin.ts";
 import sessionsFacet from "../server.ts";
 import { AgentStore, fence } from "../store.ts";
+import { AgentsV2, ConversationsV1, SettingsV1 } from "../tables.ts";
 import { SESSIONS, type SessionsServer, sessionsServer } from "./sessions.ts";
 
 let s: SessionsServer;
@@ -76,7 +76,7 @@ const S2 = ids.session("s2");
 /** A conversation as a report names it. */
 const conversation = (key: ConversationKey, run: RunState = IDLE, lastActivity = 1): ConversationInfo => ({
 	conversation: key,
-	name: key === MAIN_CONVERSATION ? "main" : `sub ${key}`,
+	name: key === ROOT_CONVERSATION ? "main" : `sub ${key}`,
 	model: null,
 	location: null,
 	run,
@@ -89,7 +89,7 @@ const whole = (seq: number, more: Partial<Extract<Report, { kind: "whole" }>> = 
 	seq,
 	run: IDLE,
 	busy: 0,
-	conversations: [conversation(MAIN_CONVERSATION)],
+	conversations: [conversation(ROOT_CONVERSATION)],
 	lastMessageAt: ids.epochMs(0),
 	answeredAt: ids.epochMs(0),
 	wakeAt: null,
@@ -121,6 +121,18 @@ async function conversations(agent: AgentThingId) {
 }
 
 describe("A's row", () => {
+	it("names Durable's root main at the make; setMain moves it, a report never", async () => {
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		assert.equal((await row(agent))?.main, ROOT_CONVERSATION, "a new session's main conversation: the root");
+		const moved = ids.conversation("7");
+		await s.store.setMain({ agentThing: agent, conversation: moved }, context);
+		assert.equal((await row(agent))?.main, moved, "the main conversation setMain names");
+		s.current.set(session, "w1");
+		await report(session, "w1", whole(1));
+		assert.equal((await row(agent))?.main, moved, "a report keeps it");
+	});
+
 	it("is written by A's making with the session's resolved start values: nowhere is none", async () => {
 		const session = await s.session("Robot", { location: null, model: null });
 		const agent = await s.agentOf(session);
@@ -229,7 +241,7 @@ describe("a person's recent folders", () => {
 		await s.store.moveLocation({ agentThing: A1, location: at("moved"), person: ANN }, context);
 		mock.timers.tick(1);
 		await s.store.moveLocation(
-			{ agentThing: A1, conversation: MAIN_CONVERSATION, location: at("conv"), person: ANN },
+			{ agentThing: A1, conversation: ROOT_CONVERSATION, location: at("conv"), person: ANN },
 			context,
 		);
 		await s.store.moveLocation({ agentThing: A1, location: at("agent's") }, context);
@@ -420,11 +432,16 @@ describe("applying a report", () => {
 		assert.deepEqual((await s.store.settings.ofAgentThing.page({ agentThing: agent }, 10, context)).items, []);
 	});
 
-	it("changes: upserts the named conversations, removes the ended ones with their choices", async () => {
+	it("changes: updates the listed conversations, removes the ended ones with their choices", async () => {
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
 		s.current.set(session, "w1");
-		await report(session, "w1", whole(1));
+		// A conversation the worker reports and no registry row names (a branch of the session's tree): a report ends it.
+		await report(
+			session,
+			"w1",
+			whole(1, { conversations: [conversation(ROOT_CONVERSATION), conversation(ids.conversation("9"))] }),
+		);
 		await report(session, "w1", changes(2, { conversations: [conversation(ids.conversation("9"), BUSY, 5)] }));
 		await s.store.setCompaction(
 			{ agentThing: agent, conversation: ids.conversation("9"), compaction: null },
@@ -476,15 +493,15 @@ describe("choices", () => {
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
 		await s.store.setCompaction(
-			{ agentThing: agent, conversation: MAIN_CONVERSATION, compaction: { reserveTokens: 100 } },
+			{ agentThing: agent, conversation: ROOT_CONVERSATION, compaction: { reserveTokens: 100 } },
 			context,
 		);
 		assert.deepEqual((await s.store.settings.ofAgentThing.page({ agentThing: agent }, 10, context)).items, [
-			{ conversation: MAIN_CONVERSATION, compaction: { reserveTokens: 100 } },
+			{ conversation: ROOT_CONVERSATION, compaction: { reserveTokens: 100 } },
 		]);
-		await s.store.setCompaction({ agentThing: agent, conversation: MAIN_CONVERSATION, compaction: null }, context);
+		await s.store.setCompaction({ agentThing: agent, conversation: ROOT_CONVERSATION, compaction: null }, context);
 		assert.deepEqual((await s.store.settings.ofAgentThing.page({ agentThing: agent }, 10, context)).items, [
-			{ conversation: MAIN_CONVERSATION, compaction: null },
+			{ conversation: ROOT_CONVERSATION, compaction: null },
 		]);
 	});
 
@@ -495,18 +512,142 @@ describe("choices", () => {
 			s.store.setModel({ agentThing: agent, conversation: ids.conversation("5"), model: null }, context),
 			/no conversation 5/,
 		);
-		await s.store.setModel({ agentThing: agent, conversation: MAIN_CONVERSATION, model: null }, context);
+		await s.store.setModel({ agentThing: agent, conversation: ROOT_CONVERSATION, model: null }, context);
+	});
+
+	it("take the main conversation A's row names, before any report names it; the root once main moved is refused", async () => {
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		s.current.set(session, "w1");
+		const moved = ids.conversation("7");
+		await report(session, "w1", whole(1, { conversations: [] }));
+		await s.store.setMain({ agentThing: agent, conversation: moved }, context);
+		await s.store.setModel({ agentThing: agent, conversation: moved, model: null }, context);
+		await assert.rejects(
+			s.store.setModel({ agentThing: agent, conversation: ROOT_CONVERSATION, model: null }, context),
+			/no conversation 1/,
+			"the root is a conversation like any other once main moved off it",
+		);
 	});
 
 	it("drop a conversation's move with null: it follows its owner again", async () => {
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
 		const at = { machine: ids.thing("m1", MachineV1), folder: ids.folder("/w") };
-		await s.store.moveLocation({ agentThing: agent, conversation: MAIN_CONVERSATION, location: at }, context);
+		await s.store.moveLocation({ agentThing: agent, conversation: ROOT_CONVERSATION, location: at }, context);
 		assert.deepEqual((await s.store.settings.ofAgentThing.page({ agentThing: agent }, 10, context)).items, [
-			{ conversation: MAIN_CONVERSATION, location: at },
+			{ conversation: ROOT_CONVERSATION, location: at },
 		]);
-		await s.store.moveLocation({ agentThing: agent, conversation: MAIN_CONVERSATION, location: null }, context);
+		await s.store.moveLocation({ agentThing: agent, conversation: ROOT_CONVERSATION, location: null }, context);
+		assert.deepEqual((await s.store.settings.ofAgentThing.page({ agentThing: agent }, 10, context)).items, []);
+	});
+});
+
+describe("a subagent's tools and archive", () => {
+	it("register a subagent with its first choices in one write: its name unique, known before any report", async () => {
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		const sub = ids.conversation("7");
+		await s.store.addAgent(
+			{ agentThing: agent, agent: { conversation: sub, name: "reviewer", tools: ["read"] } },
+			context,
+		);
+		const rows = async () => (await s.store.settings.ofAgentThing.page({ agentThing: agent }, 10, context)).items;
+		assert.deepEqual(await rows(), [{ conversation: sub, name: "reviewer", tools: ["read"] }], "the registry's row");
+		await s.store.setModel({ agentThing: agent, conversation: sub, model: null }, context);
+		await assert.rejects(
+			s.store.addAgent(
+				{ agentThing: agent, agent: { conversation: ids.conversation("8"), name: "reviewer" } },
+				context,
+			),
+			/a subagent named reviewer exists already/,
+		);
+		await s.store.setTools({ agentThing: agent, conversation: sub, tools: null }, context);
+		assert.deepEqual(
+			await rows(),
+			[{ conversation: sub, name: "reviewer", model: null, tools: null }],
+			"a subagent's row stays with its name",
+		);
+	});
+
+	it("are never removed by a report, nor is the main conversation: a whole one sent before them, a change ending them", async () => {
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		s.current.set(session, "w1");
+		// Built before the registration and the move of main reached the worker: it names the root alone.
+		const stale = whole(1);
+		const sub = ids.conversation("7");
+		const branch = ids.conversation("9");
+		await s.store.addAgent({ agentThing: agent, agent: { conversation: sub, name: "reviewer", tools: [] } }, context);
+		await s.store.setMain({ agentThing: agent, conversation: branch }, context);
+		assert.equal(await report(session, "w1", stale), "applied");
+		const rows = async () => (await s.store.settings.ofAgentThing.page({ agentThing: agent }, 10, context)).items;
+		assert.deepEqual(
+			await rows(),
+			[{ conversation: sub, name: "reviewer", tools: [] }],
+			"the registry and its allowlist",
+		);
+		assert.deepEqual((await conversations(agent)).toSorted(), [ROOT_CONVERSATION, sub, branch].toSorted());
+		await report(session, "w1", changes(2, { ended: [sub, branch, ROOT_CONVERSATION] }));
+		assert.deepEqual((await conversations(agent)).toSorted(), [sub, branch].toSorted(), "only the old root ends");
+		assert.deepEqual(await rows(), [{ conversation: sub, name: "reviewer", tools: [] }]);
+	});
+
+	it("are never main: setMain refuses a registered subagent", async () => {
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		const sub = ids.conversation("7");
+		await s.store.addAgent({ agentThing: agent, agent: { conversation: sub, name: "reviewer" } }, context);
+		await assert.rejects(
+			s.store.setMain({ agentThing: agent, conversation: sub }, context),
+			/is a subagent: it can't be main/,
+			"a subagent is never main",
+		);
+		assert.equal((await row(agent))?.main, ROOT_CONVERSATION);
+	});
+
+	it("keep a tools allowlist as a choice; null is a choice too (everything again)", async () => {
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		s.current.set(session, "w1");
+		const sub = ids.conversation("7");
+		await report(session, "w1", whole(1, { conversations: [conversation(ROOT_CONVERSATION), conversation(sub)] }));
+		await s.store.setTools({ agentThing: agent, conversation: sub, tools: ["read", "pi__notes__notes"] }, context);
+		const rows = async () => (await s.store.settings.ofAgentThing.page({ agentThing: agent }, 10, context)).items;
+		assert.deepEqual(await rows(), [{ conversation: sub, tools: ["read", "pi__notes__notes"] }]);
+		await s.store.setTools({ agentThing: agent, conversation: sub, tools: null }, context);
+		assert.deepEqual(await rows(), [{ conversation: sub, tools: null }]);
+	});
+
+	it("archive a reported subagent, never the main conversation nor an unknown one", async () => {
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		s.current.set(session, "w1");
+		const sub = ids.conversation("7");
+		await report(session, "w1", whole(1, { conversations: [conversation(ROOT_CONVERSATION), conversation(sub)] }));
+		await assert.rejects(
+			s.store.archive({ agentThing: agent, conversation: ROOT_CONVERSATION, archived: true }, context),
+			/main conversation can't be archived/,
+		);
+		await assert.rejects(
+			s.store.archive({ agentThing: agent, conversation: ids.conversation("9"), archived: true }, context),
+			/no conversation 9/,
+		);
+		await s.store.archive({ agentThing: agent, conversation: sub, archived: true }, context);
+		const archived = async () =>
+			(await s.store.conversations.archivedOf.page({ agentThing: agent }, 10, context)).items.map(
+				(c) => c.conversation,
+			);
+		assert.deepEqual(await archived(), [sub]);
+		assert.deepEqual(await conversations(agent), [ROOT_CONVERSATION]);
+		await report(
+			session,
+			"w1",
+			whole(2, { conversations: [conversation(ROOT_CONVERSATION), conversation(sub, IDLE, 7)] }),
+		);
+		assert.deepEqual(await archived(), [sub], "a whole report keeps it archived");
+		await report(session, "w1", whole(3, { conversations: [conversation(ROOT_CONVERSATION)] }));
+		assert.deepEqual(await archived(), [], "an ended one leaves the fold, its choice with it");
 		assert.deepEqual((await s.store.settings.ofAgentThing.page({ agentThing: agent }, 10, context)).items, []);
 	});
 });
@@ -551,17 +692,17 @@ describe("the things a choice names", () => {
 			"A's defaults name the machine and the provider they were set to",
 		);
 		// A conversation's own choices: a compaction set later keeps the names its location and model stored.
-		await s.store.moveLocation({ agentThing: A1, conversation: MAIN_CONVERSATION, location: at("m1") }, context);
-		await s.store.setModel({ agentThing: A1, conversation: MAIN_CONVERSATION, model: model("p1") }, context);
-		await s.store.setCompaction({ agentThing: A1, conversation: MAIN_CONVERSATION, compaction: null }, context);
+		await s.store.moveLocation({ agentThing: A1, conversation: ROOT_CONVERSATION, location: at("m1") }, context);
+		await s.store.setModel({ agentThing: A1, conversation: ROOT_CONVERSATION, model: model("p1") }, context);
+		await s.store.setCompaction({ agentThing: A1, conversation: ROOT_CONVERSATION, compaction: null }, context);
 		assert.deepEqual(
 			await naming(["m1", "p1"]),
 			["c s1 location m1", "c s1 model p1"],
 			"a conversation's own choices name their machine and provider",
 		);
 		// A dropped move and a cleared model name nothing.
-		await s.store.moveLocation({ agentThing: A1, conversation: MAIN_CONVERSATION, location: null }, context);
-		await s.store.setModel({ agentThing: A1, conversation: MAIN_CONVERSATION, model: null }, context);
+		await s.store.moveLocation({ agentThing: A1, conversation: ROOT_CONVERSATION, location: null }, context);
+		await s.store.setModel({ agentThing: A1, conversation: ROOT_CONVERSATION, model: null }, context);
 		await s.store.setModel({ agentThing: A1, model: null }, context);
 		assert.deepEqual(await naming(["m1", "p1", "p2"]), []);
 		assert.deepEqual(await naming(["m2"]), ["a s1 location m2"]);
@@ -571,7 +712,7 @@ describe("the things a choice names", () => {
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
 		s.current.set(session, "w1");
-		const conversations = [conversation(MAIN_CONVERSATION), conversation(ids.conversation("2"))];
+		const conversations = [conversation(ROOT_CONVERSATION), conversation(ids.conversation("2"))];
 		assert.equal(await report(session, "w1", whole(1, { conversations })), "applied");
 		await s.store.moveLocation(
 			{ agentThing: agent, conversation: ids.conversation("2"), location: at("m1") },
@@ -594,7 +735,7 @@ describe("the things a choice names", () => {
 			{ agentThing: A2, session: S2, model: model("p1"), location: at("m2"), standIn: "" },
 			context,
 		);
-		await s.store.moveLocation({ agentThing: A1, conversation: MAIN_CONVERSATION, location: at("m1") }, context);
+		await s.store.moveLocation({ agentThing: A1, conversation: ROOT_CONVERSATION, location: at("m1") }, context);
 		const workspaces = [S1, S2, ids.workspace("elsewhere")];
 		const rows = await s.store.agentChoices.ofWorkspaces.page({ workspaces }, 10, context);
 		assert.deepEqual(
@@ -692,9 +833,32 @@ describe("a store written before home was the default", () => {
 		});
 		host.serve(OldAgents, (_params, self) => {
 			const rows = self.table(AgentsV1);
+			const choices = self.table(SettingsV1);
+			const reported = self.table(ConversationsV1);
 			return {
 				put: ({ agentThing, session, folder }, ctx) =>
 					self.tx(async (tx) => {
+						// A subagent's choice and its reported row, as version 1 of each table stored them.
+						const sub = ids.conversation("7");
+						tx.put(choices, {
+							agentThing: ids.thing(agentThing, AgentKind),
+							conversation: sub,
+							session: ids.session(session),
+							model: { kind: "unset" },
+							location: { kind: "unset" },
+							compaction: { kind: "set", value: null },
+							machine: ids.thing("", MachineV1),
+							provider: ids.thing("", ModelProviderV1),
+						});
+						tx.put(reported, {
+							agentThing: ids.thing(agentThing, AgentKind),
+							conversation: sub,
+							name: "helper",
+							model: null,
+							location: null,
+							run: { kind: "idle" },
+							lastActivityAt: ids.epochMs(3),
+						});
 						tx.put(rows, {
 							agentThing,
 							session,
@@ -738,6 +902,74 @@ describe("a store written before home was the default", () => {
 			const agents = await host.get(AgentStore, {}, context);
 			const row = (await agents.agents.one.page({ agentThing: ids.thing("a-old", AgentKind) }, 1, context)).items[0];
 			assert.deepEqual(row?.location, { machine: "m1", folder }, "an old session keeps its own folder");
+			assert.equal(row?.main, ROOT_CONVERSATION, "an old session's main conversation is its root");
+			const agentThing = ids.thing("a-old", AgentKind);
+			assert.deepEqual(
+				(await agents.settings.ofAgentThing.page({ agentThing }, 10, context)).items,
+				[{ conversation: ids.conversation("7"), compaction: null }],
+				"an old choice has no tools of its own and is not archived",
+			);
+			assert.deepEqual(
+				(await agents.conversations.ofAgentThing.page({ agentThing }, 10, context)).items.map((c) => c.name),
+				["helper"],
+				"an old conversation is listed, not archived",
+			);
+		});
+	});
+});
+
+describe("a store written at agents version 2 (with stand-in names, before the main conversation)", () => {
+	/** The old writer, at the store's own object name, so the table is the same one. */
+	const OldAgents = sessionsPlugin.local("store", {
+		version: 4,
+		params: {},
+		members: { put: method(obj({ agentThing: str(), session: str() })) },
+	});
+	const old = defineFacet((host) => {
+		host.serve(OldAgents, (_params, self) => {
+			const rows = self.table(AgentsV2);
+			return {
+				put: ({ agentThing, session }, ctx) =>
+					self.tx(async (tx) => {
+						tx.put(rows, {
+							agentThing: ids.thing(agentThing, AgentKind),
+							session: ids.session(session),
+							createdAt: ids.epochMs(1),
+							model: null,
+							location: null,
+							machine: ids.thing("", MachineV1),
+							provider: ids.thing("", ModelProviderV1),
+							incarnation: "",
+							seq: 0,
+							run: { kind: "idle" },
+							busy: 0,
+							pending: 0,
+							lastMessageAt: ids.epochMs(0),
+							answeredAt: ids.epochMs(0),
+							wakeAt: ids.epochMs(0),
+							standIn: "Session",
+						});
+						return null;
+					}, ctx),
+			};
+		});
+	});
+
+	it("opens with today's code: each row's main conversation is its root, its stand-in kept", async (t) => {
+		const dir = await mkdtemp(join(tmpdir(), "p4-sessions-v2-"));
+		t.after(() => rm(dir, { recursive: true, force: true }));
+		const path = join(dir, "store.sqlite");
+		await on(path, [{ name: SESSIONS, facet: old }], async (host) => {
+			await (await host.get(OldAgents, {}, context)).put({ agentThing: "a-v2", session: "s-v2" }, context);
+		});
+		await on(path, [THINGS, RUNTIME_BASE, { name: SESSIONS, facet: sessionsFacet }], async (host) => {
+			const agents = await host.get(AgentStore, {}, context);
+			const row = (await agents.agents.one.page({ agentThing: ids.thing("a-v2", AgentKind) }, 1, context)).items[0];
+			assert.deepEqual(
+				[row?.main, row?.standIn],
+				[ROOT_CONVERSATION, "Session"],
+				"a version 2 row's main conversation is its root",
+			);
 		});
 	});
 });

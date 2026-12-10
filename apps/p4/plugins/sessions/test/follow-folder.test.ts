@@ -9,7 +9,6 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
-	MAIN_CONVERSATION,
 	type MachineId,
 	MachineV1,
 	type SessionId,
@@ -19,7 +18,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { OneThing } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, ids } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
 import { EditBox } from "../../../test/plugins/box-machine/contract.ts";
 import { eventually, within } from "../../../test/until.ts";
 import { BY } from "../../things/test/kind-server.ts";
@@ -49,7 +48,7 @@ async function locations(w: PageWorld, session: SessionId) {
 	const store = await w.page.server.host.get(AgentStore, {}, context);
 	const row = (await store.agents.ofSession.page({ session }, 1, context)).items[0]!;
 	const main = (await store.settings.ofAgentThing.page({ agentThing: row.agentThing }, 10, context)).items.find(
-		({ conversation }) => conversation === MAIN_CONVERSATION,
+		({ conversation }) => conversation === ROOT_CONVERSATION,
 	);
 	return { agentThing: row.agentThing, location: row.location, main: main?.location };
 }
@@ -195,7 +194,7 @@ describe("the folder option, the main conversation", { skip: BROWSER_SKIP }, () 
 			const store = await w.page.server.host.get(AgentStore, {}, context);
 			await store.moveLocation({ agentThing, location: { machine, folder: ids.folder("/srv/b") } }, context);
 			await store.moveLocation(
-				{ agentThing, conversation: MAIN_CONVERSATION, location: { machine, folder: ids.folder("/old") } },
+				{ agentThing, conversation: ROOT_CONVERSATION, location: { machine, folder: ids.folder("/old") } },
 				context,
 			);
 			await w.probe("dialog", { w: a, ws: session, kind: SessionWorkspace.name, to: b });

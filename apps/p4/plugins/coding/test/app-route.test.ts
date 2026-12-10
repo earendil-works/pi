@@ -1,8 +1,9 @@
 // The coding app's piece (`app-route.ts`): none is its main area (every segment the hosted view's piece), `~settings`
 // the focus's Settings face (anything after it is malformed: the page's start replaces it), `~side/<part>` a session's
 // area's focused side entry with the entry's own piece after it, `~thing/<thing>` its focused thing with that view's
-// piece after it (`~side` or `~thing` without a name is malformed), and each value formats back to the segments it
-// parses from.
+// piece after it (`~side` or `~thing` without a name is malformed), `~c/<conversation>` a subagent's conversation in
+// the transcript (a key that isn't a conversation's, or more after it, malformed), and each value formats back to the
+// segments it parses from.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -47,5 +48,15 @@ describe("the coding app's route", () => {
 		assert.equal(codingRoute.parse(["~thing"]), undefined);
 		assert.equal(codingRoute.parse(["~thing", ""]), undefined);
 		assert.deepEqual(codingRoute.format({ kind: "thing", thing: ids.thing("t1") }), ["~thing", "t1"]);
+	});
+
+	it("parses a subagent's conversation by its key alone; formats it back (ERNDL-1631)", () => {
+		assert.deepEqual(codingRoute.parse(["~c", "7"]), {
+			value: { kind: "conversation", conversation: "7" },
+			inner: [],
+		});
+		for (const segments of [["~c"], ["~c", "07"], ["~c", "x"], ["~c", "7", "more"]])
+			assert.equal(codingRoute.parse(segments), undefined, segments.join("/"));
+		assert.deepEqual(codingRoute.format({ kind: "conversation", conversation: ids.conversation("7") }), ["~c", "7"]);
 	});
 });

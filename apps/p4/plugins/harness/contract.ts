@@ -15,6 +15,7 @@ import {
 	type ModelId,
 	obj,
 	oneOf,
+	opt,
 	PersonId,
 	type ProviderId,
 	SessionId,
@@ -46,8 +47,15 @@ export function conversationId(key: ConversationKey): ConversationId {
 	return Number(key) as ConversationId;
 }
 
-/** The session's main conversation: Durable's root (`ROOT_CONVERSATION_ID`, always 1). */
-export const MAIN_CONVERSATION = conversationKey(1 as ConversationId);
+/**
+ * A conversation's tools allowlist (a subagent's, set by the main agent only): direct tool names (`read`, `bash`) and
+ * code-mode namespaces (`pi__notes__notes`); `[]`: no tools but `subagent`, which every subagent keeps. `null` on a
+ * setting: none of its own, everything the main agent has.
+ */
+export const ToolsAllowlist = arr(str({ min: 1, max: 200 }));
+
+/** A conversation's tools allowlist (see `ToolsAllowlist`). */
+export type ToolsAllowlist = Static<typeof ToolsAllowlist>;
 
 /**
  * Where a conversation works: a machine (its thing's id) and a full folder path on it (POSIX: starting with `/`), so
@@ -85,14 +93,23 @@ export const INPUT_ENTRY = harnessPlugin.id("input");
 
 /**
  * Who sent an input, by what renders at once and the id for later lookups: a person (their id, and their name when
- * they sent it); another session's agent (its session, and the session's name then); a subagent's report to the
- * conversation that wrote to it (its conversation, its name when it reported, and whether the message to it was
- * answered or failed). Written by trusted code from who called, never from what a page says.
+ * they sent it); another session's agent (its session, and the session's name then); a subagent's report to the main
+ * conversation (its conversation, its name when it reported, and how the run it reports ended: answered, failed, or
+ * stopped by a person); an agent of this session writing to another (its conversation and its name: the main agent's
+ * message to a subagent, `main` set as it was the main conversation when it wrote; a subagent's to the main agent or a
+ * sibling). Written by trusted code from who called, never
+ * from what a page says. Stored in entries (never migrated): a kind or an outcome may only be added.
  */
 export const InputAuthor = union([
 	obj({ kind: lit("person"), person: PersonId, name: str() }),
 	obj({ kind: lit("agent"), session: SessionId, name: str() }),
-	obj({ kind: lit("subagent"), conversation: ConversationKey, name: str(), outcome: oneOf("answered", "failed") }),
+	obj({
+		kind: lit("subagent"),
+		conversation: ConversationKey,
+		name: str(),
+		outcome: oneOf("answered", "failed", "stopped"),
+	}),
+	obj({ kind: lit("conversation"), conversation: ConversationKey, name: str(), main: opt(lit(true)) }),
 ]);
 
 /** Who sent an input (see `InputAuthor`). */
@@ -205,6 +222,12 @@ export function senderText(author: InputAuthor): string {
 				["conversation", author.conversation],
 				["name", author.name],
 				["outcome", author.outcome],
+			]);
+		case "conversation":
+			return block([
+				["kind", "conversation"],
+				["conversation", author.conversation],
+				["name", author.name],
 			]);
 	}
 }

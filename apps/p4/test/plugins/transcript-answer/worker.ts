@@ -1,9 +1,12 @@
 // The answer writer's worker facet: `TranscriptAnswer`, appending a finished answer, a run's step, a finished tool
-// call, or a script calling `open` step by step, through the session's open harness as Durable would.
+// call, an input by an author, or a script calling `open` step by step, through the session's open harness as Durable
+// would.
 
 import {
 	AssistantEntry,
 	type Context,
+	conversationId,
+	conversationKey,
 	defineFacet,
 	INPUT_ENTRY,
 	senderText,
@@ -13,8 +16,11 @@ import {
 import { LiveDoc, ROOT_CONVERSATION_ID, SessionHarness } from "@earendil-works/p4/v1/worker";
 import { ADMIT, TranscriptAnswer } from "./contract.ts";
 
-/** The main conversation. */
-const MAIN = ROOT_CONVERSATION_ID;
+/** Durable's root conversation: where an answer (unless told another), a step, a call and a script are written. */
+const ROOT = ROOT_CONVERSATION_ID;
+
+/** A conversation no task owns: a branch of the session's tree. */
+const OWNERLESS = { ownership: { kind: "ownerless" } } as const;
 
 /** No usage: a test's answer costs nothing. */
 const NO_USAGE = {
@@ -33,10 +39,10 @@ export default defineFacet((host) => {
 			const harness = self.registry(SessionHarness);
 			const open = async (ctx: Context) => (await until(harness, (value) => value !== undefined, ctx))!;
 			return {
-				answer: async ({ text, thinking, at }, ctx) => {
+				answer: async ({ text, thinking, at, conversation }, ctx) => {
 					await (await open(ctx)).durable.commit(
 						(tx) =>
-							tx.appendEntry(AssistantEntry, MAIN, {
+							tx.appendEntry(AssistantEntry, conversation === undefined ? ROOT : conversationId(conversation), {
 								model: [
 									{
 										role: "assistant",
@@ -57,10 +63,33 @@ export default defineFacet((host) => {
 					);
 					return null;
 				},
+				input: async ({ text, author, conversation }, ctx) => {
+					await (await open(ctx)).durable.commit(
+						(tx) =>
+							tx.appendEntry(conversation === undefined ? ROOT : conversationId(conversation), {
+								kind: INPUT_ENTRY,
+								data: { author },
+								model: [
+									{
+										role: "user",
+										content: [
+											{ type: "text", text: senderText(author) },
+											{ type: "text", text },
+										],
+										timestamp: Date.now(),
+									},
+								],
+							}),
+						ctx,
+					);
+					return null;
+				},
+				branch: async (_args, ctx) =>
+					conversationKey((await (await open(ctx)).durable.createConversation(OWNERLESS, ctx)).id),
 				step: async ({ text, tool }, ctx) => {
 					await (await open(ctx)).durable.commit(
 						(tx) =>
-							tx.appendEntry(AssistantEntry, MAIN, {
+							tx.appendEntry(AssistantEntry, ROOT, {
 								model: [
 									{
 										role: "assistant",
@@ -84,7 +113,7 @@ export default defineFacet((host) => {
 				call: async ({ tool, what, result, path }, ctx) => {
 					const id = `call-${Date.now()}`;
 					await (await open(ctx)).durable.commit(async (tx) => {
-						await tx.appendEntry(AssistantEntry, MAIN, {
+						await tx.appendEntry(AssistantEntry, ROOT, {
 							model: [
 								{
 									role: "assistant",
@@ -105,7 +134,7 @@ export default defineFacet((host) => {
 								},
 							],
 						});
-						await tx.appendEntry(ToolResultEntry, MAIN, {
+						await tx.appendEntry(ToolResultEntry, ROOT, {
 							model: [
 								{
 									role: "toolResult",
@@ -142,11 +171,11 @@ export default defineFacet((host) => {
 							...(done ? { details: details(thing), summary: { isError: false, durationMs: 3 } } : {}),
 						}));
 					await durable.commit(async (tx) => {
-						const live = await tx.doc(LiveDoc, MAIN);
+						const live = await tx.doc(LiveDoc, ROOT);
 						switch (step) {
 							case "start":
 							case "quick": {
-								await tx.appendEntry(MAIN, {
+								await tx.appendEntry(ROOT, {
 									kind: INPUT_ENTRY,
 									data: { author: to },
 									model: [
@@ -160,7 +189,7 @@ export default defineFacet((host) => {
 										},
 									],
 								});
-								await tx.appendEntry(AssistantEntry, MAIN, {
+								await tx.appendEntry(AssistantEntry, ROOT, {
 									model: [
 										{
 											role: "assistant",
@@ -187,7 +216,7 @@ export default defineFacet((host) => {
 								return;
 							}
 							case "settle": {
-								await tx.appendEntry(ToolResultEntry, MAIN, {
+								await tx.appendEntry(ToolResultEntry, ROOT, {
 									model: [
 										{
 											role: "toolResult",

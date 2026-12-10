@@ -5,7 +5,18 @@
 // (`setFields`), so a script's edits at once all hold. Nothing is held for them. The session kind's own tools
 // (`pi__sessions__session`: make, read, edit; where the agents work is `edit`'s `location`) are `session-tools.ts`'s.
 
-import { agentTool, type FacetSelf, obj, opt, str, Workspace, WorkspaceId, withTicks } from "@earendil-works/p4/v1";
+import {
+	agentTool,
+	contribute,
+	type FacetHost,
+	obj,
+	opt,
+	type P4Principal,
+	str,
+	Workspace,
+	WorkspaceId,
+	withTicks,
+} from "@earendil-works/p4/v1";
 import {
 	answered,
 	chord,
@@ -15,6 +26,7 @@ import {
 	MAKER_NOTE,
 	makeAsAgents,
 	type SessionObjects,
+	SessionSettings,
 	thingTools,
 	WORKSPACE_FROM,
 	workspaceTools,
@@ -27,18 +39,24 @@ import {
 	SessionDefaultsKind,
 	SessionWorkspace,
 } from "./contract.ts";
-import { SESSION_TOOLS } from "./session-tools.ts";
+import { sessionsPlugin } from "./plugin.ts";
+import { sessionToolsOf } from "./session-tools.ts";
 
 /** Where a Defaults' id comes from, as the tools' descriptions say it. */
 const DEFAULTS_FROM = `\`defaults\` from ${agentTool(Workspace.name, "things")} or a make's answer`;
 
-/** Gives the session's agents the sessions plugin's tools (`self`: the plugin's worker facet's). */
-export function sessionTools(self: FacetSelf): void {
-	thingTools(self, SessionDefaultsKind, {
-		description: "Session defaults: what a new session made at or below their place starts with.",
-		tools: ({ here }) => [makeDefaults(here), readDefaults(), editDefaults()],
+/**
+ * Gives the session's agents the sessions plugin's tools, from an object of their own on `host` (the session's tools
+ * read the worker's settings: a registry is read from an object).
+ */
+export function sessionTools(host: FacetHost<P4Principal>): void {
+	contribute(host, sessionsPlugin.id("tools"), (self) => {
+		thingTools(self, SessionDefaultsKind, {
+			description: "Session defaults: what a new session made at or below their place starts with.",
+			tools: ({ here }) => [makeDefaults(here), readDefaults(), editDefaults()],
+		});
+		workspaceTools(self, SessionWorkspace, sessionToolsOf(self.registry(SessionSettings)));
 	});
-	workspaceTools(self, SessionWorkspace, SESSION_TOOLS);
 }
 
 /** `make`: an Override here of the session defaults at a place, from the ones in effect there. */

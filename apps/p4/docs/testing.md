@@ -83,7 +83,7 @@ removals).
 | `runTool`, `toolNames`, `refused(promise, code?, key?)` | `kind-server.ts` | a part's tools; a refusal's code and message key |
 | `recorded`, `first`, `pages`, `assertPlans` | `plugins/things/test/plans.ts` | query plans |
 | `testModelProvider`, `TEST_MODEL_PROVIDER`, `callAnswer` | `/v1/testing` | a faux model provider, its script's answers texts or tool calls ([recipes.md](recipes.md)) |
-| `testHarness(server, { plugins }, ctx)`: `held`, `respond`, `harness`, `ask`, `results`, `sections`, `reload`, `restart`, `close` | `/v1/testing` | a part with an agent on a faux model (below, "The part with an agent"; `test/test-harness.test.ts`) |
+| `testHarness(server, { plugins, settings? }, ctx)`: `held`, `respond`, `harness`, `ask`, `results`, `sections`, `reload`, `restart`, `close` | `/v1/testing` | a part with an agent on a faux model (below, "The part with an agent"; `test/test-harness.test.ts`) |
 | `storeWrites`, `onEveryPage`, frame recorder | `plugins/things/test/page-world.ts` | real data for page tests; the role-by-look matrix; what the page sends |
 | `paging(who, fn, { viewport, chrome, plugins })`, `recordHistory`, `historyMoves`, `at(page, path)` | `plugins/things/test/test-app-page.ts` | a page on the test app's tree (`chrome: true`: the real chrome); history calls; wait for an address |
 
@@ -192,7 +192,10 @@ afterEach(() => n.close());
   worker facet. `close` is for good: a restart after it is refused, and it waits for a restart under way. A failed or
   cancelled `testHarness` leaves no worker and no directory. Teardown closes the harness, then the server in a `finally`
   (`docs/recipes/rc-tally/test/harness.test.ts`, `test/test-harness.test.ts`). The settings are a fixture with no
-  location: a part needing an environment (`env`) isn't covered.
+  location: a part needing an environment (`env`) isn't covered. With `{ settings: "agent thing" }` the worker follows
+  the session's agent thing instead, as the sessions plugin delivers it (its model set to the faux model at the setup):
+  A's main conversation and each conversation's own choices (model, tools, a subagent's name and archive), for a part
+  that writes A and reads its own writes back on the worker (`plugins/subagents/test/worker.test.ts`).
 - **A kind's agent tools (acting):** through `testHarness` and a script, as the model calls them: the tool's answer as
   the script returns it, a refusal as its error's line (`plugins/notes/test/worker.test.ts`,
   `plugins/sessions/test/tools.test.ts`). Run calls a script makes at once (`Promise.all`) when a tool changes part of a

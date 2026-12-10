@@ -18,17 +18,16 @@ import {
 	inputDraft,
 	inputMentions,
 	Location,
-	MAIN_CONVERSATION,
 	saidParts,
 	senderText,
 } from "@earendil-works/p4/v1";
 import { checkValue } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
 import { type ConversationId, ROOT_CONVERSATION_ID } from "@earendil-works/p4/v1/worker";
 
 describe("conversation keys", () => {
 	it("spell Durable's id as decimal text, the main conversation as the root's", () => {
-		assert.equal(MAIN_CONVERSATION, conversationKey(ROOT_CONVERSATION_ID));
+		assert.equal(ROOT_CONVERSATION, conversationKey(ROOT_CONVERSATION_ID));
 		assert.equal(conversationKey(42 as ConversationId), "42");
 		assert.equal(checkValue(ConversationKey, "42"), undefined);
 		assert.notEqual(checkValue(ConversationKey, "042"), undefined);
@@ -55,7 +54,7 @@ describe("locations", () => {
 });
 
 describe("an input's author", () => {
-	it("is a person, another session's agent or a subagent's report, each with its name; nothing else", () => {
+	it("is a person, another session's agent, a subagent's report or an agent of the session, each named; nothing else", () => {
 		assert.equal(checkValue(InputAuthor, { kind: "person", person: "p1", name: "Anna" }), undefined);
 		assert.equal(checkValue(InputAuthor, { kind: "agent", session: "s2", name: "Deploy fix" }), undefined);
 		const report = { kind: "subagent", conversation: "3", name: "reviewer", outcome: "failed" };
@@ -63,6 +62,10 @@ describe("an input's author", () => {
 		assert.notEqual(checkValue(InputAuthor, { kind: "server" }), undefined);
 		assert.notEqual(checkValue(InputAuthor, { kind: "person", person: "p1" }), undefined);
 		assert.notEqual(checkValue(InputAuthor, { ...report, outcome: "asked" }), undefined);
+		assert.equal(checkValue(InputAuthor, { ...report, outcome: "stopped" }), undefined, "a person's Stop");
+		const message = { kind: "conversation", conversation: "1", name: "main" };
+		assert.equal(checkValue(InputAuthor, message), undefined, "the main agent's message to a subagent");
+		assert.notEqual(checkValue(InputAuthor, { ...message, intent: "question" }), undefined, "no intent: a message");
 	});
 });
 
@@ -154,6 +157,10 @@ describe("the sender block", () => {
 		assert.equal(
 			senderText({ kind: "subagent", conversation: ids.conversation("3"), name: "reviewer", outcome: "answered" }),
 			'<sender kind="subagent" conversation="3" name="reviewer" outcome="answered"/>',
+		);
+		assert.equal(
+			senderText({ name: "reviewer", conversation: ids.conversation("7"), kind: "conversation" } as InputAuthor),
+			'<sender kind="conversation" conversation="7" name="reviewer"/>',
 		);
 	});
 

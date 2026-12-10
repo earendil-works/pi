@@ -37,6 +37,7 @@ import { messages as secrets } from "../../secrets/messages.ts";
 import { messages as sessions } from "../../sessions/messages.ts";
 import { messages as signIn } from "../../sign-in/messages.ts";
 import { messages as ssh } from "../../ssh/messages.ts";
+import { messages as subagents } from "../../subagents/messages.ts";
 import { messages as things } from "../../things/messages.ts";
 import { page as thingsPage } from "../../things/page-messages.ts";
 import { messages as tools } from "../../tools/messages.ts";
@@ -65,6 +66,7 @@ const sources: Record<string, Messages<string, Catalog>> = {
 	"sessions/messages.ts": sessions,
 	"sign-in/messages.ts": signIn,
 	"ssh/messages.ts": ssh,
+	"subagents/messages.ts": subagents,
 	"things/messages.ts": things,
 	"tools/messages.ts": tools,
 	"transcript/messages.ts": transcript,

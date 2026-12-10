@@ -384,7 +384,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the session's view writes its newest answer shown",
 		file: `${T}/session-view.tsx`,
-		find: "onShown={onShown}",
+		find: "onShown={subagent ? undefined : onShown}",
 		replace: "onShown={undefined}",
 		tests: [`${T}/test/session-view.test.ts`],
 		fails: "the read mark at 1000000",
@@ -496,8 +496,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the session's own view mounts a composer only for a reader who may write",
 		file: `${T}/session-view.tsx`,
-		find: "{writes ? <SessionComposer",
-		replace: "{true ? <SessionComposer",
+		find: "{writes && shown !== undefined ? (",
+		replace: "{true && shown !== undefined ? (",
 		tests: [`${T}/test/session-view.test.ts`],
 		fails: `document.querySelector("[data-test-composer]") === null`,
 	},

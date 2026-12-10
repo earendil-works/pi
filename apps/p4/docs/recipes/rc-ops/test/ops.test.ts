@@ -10,17 +10,19 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	AgentConversation,
+	AgentKind,
 	BackupKind,
 	type CallerKey,
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	FileVaultKind,
-	MAIN_CONVERSATION,
+	idOf,
 	type NotebookId,
 	NotesKind,
 	type P4Principal,
 	type SessionId,
 	type ThingOrWorkspaceId,
+	ThingsList,
 	ThisDevice,
 	until,
 	Workspace,
@@ -199,7 +201,12 @@ describe("a session", () => {
 			await share.setRole({ party: { kind: "person", person: ann.person }, role: "participant" }, ctx);
 		});
 		const answer = await as(ann, async (ctx) => {
-			const feed = await ctx.get(AgentConversation, { session, conversation: MAIN_CONVERSATION });
+			// The session's main conversation is its agent thing's `main` (A: the one thing of its kind living in it).
+			const things = await ctx.get(ThingsList, { workspace: session, kind: AgentKind.name, from: "" });
+			const [row] = (await until(things.list, (list) => list.rows.length > 0, within("A's row", ctx))).rows;
+			const agent = await ctx.get(AgentKind.contract, { workspace: session, thing: idOf(AgentKind, row!)! });
+			const main = (await until(agent.main, (key) => key !== null, within("A's main", ctx)))!;
+			const feed = await ctx.get(AgentConversation, { session, conversation: main });
 			// A random id per input: a retry with the same id is taken once.
 			await withTicks(feed, "send")!.submit({ parts: ["Hi!"], requestId: randomUUID() }, ctx);
 			const read = withTicks(feed, "read")!;

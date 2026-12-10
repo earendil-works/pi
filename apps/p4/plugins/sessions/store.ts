@@ -12,6 +12,7 @@
 import {
 	and,
 	arr,
+	bool,
 	ConversationKey,
 	type Ctx,
 	EpochMs,
@@ -23,10 +24,10 @@ import {
 	int,
 	invalid,
 	Location,
-	MAIN_CONVERSATION,
 	type MachineId,
 	method,
 	NO_TIME,
+	nul,
 	obj,
 	opt,
 	type P4Principal,
@@ -38,11 +39,14 @@ import {
 	type Static,
 	str,
 	ThingId,
+	ToolsAllowlist,
 	type Tx,
+	union,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { ServerRuntime } from "@earendil-works/p4/v1/server";
 import {
+	AddAgent,
 	AgentThingId,
 	CompactionOrNull,
 	ConversationInfo,
@@ -66,6 +70,7 @@ import {
 	providerOf,
 	RECENT_FOLDERS,
 	Recent,
+	ROOT_MAIN,
 	type SettingLine,
 	Settings,
 } from "./tables.ts";
@@ -88,6 +93,7 @@ export const AgentRow = obj({
 	answeredAt: EpochMs,
 	wakeAt: EpochMs,
 	standIn: str(),
+	main: ConversationKey,
 });
 
 /** An agent thing's row (see `AgentRow`). */
@@ -110,8 +116,9 @@ export type ChoiceRow = Static<typeof ChoiceRow>;
 /** The agent thing's store: its rows as named queries (each a key or index search), and every write. */
 export const AgentStore = sessionsPlugin.local("store", {
 	// 3: `insert` takes the resolved location and its maker; `moveLocation` its mover; `recent`. 4: the row's `standIn`,
-	// `insert`'s, and `named`.
-	version: 4,
+	// `insert`'s, and `named`. 5: the row's `main`; `setTools`, `archive`; the archived conversations; the choices'
+	// `tools`, `name`, `forkedAt` and `reply`; `setMain`, `addAgent`.
+	version: 5,
 	params: {},
 	members: {
 		/**
@@ -127,8 +134,11 @@ export const AgentStore = sessionsPlugin.local("store", {
 		}),
 		/** An agent thing's conversations with a choice of their own. */
 		settings: queries(ConversationSetting, { ofAgentThing: obj({ agentThing: AgentThingId }) }),
-		/** An agent thing's reported conversations, newest first. */
-		conversations: queries(ConversationInfo, { ofAgentThing: obj({ agentThing: AgentThingId }) }),
+		/** An agent thing's reported conversations, newest first: those not archived, and the archived subagents. */
+		conversations: queries(ConversationInfo, {
+			ofAgentThing: obj({ agentThing: AgentThingId }),
+			archivedOf: obj({ agentThing: AgentThingId }),
+		}),
 		/** A person's recent folders on a machine, newest first (index `by_used`). */
 		recent: queries(FolderPath, { ofMachine: obj({ person: PersonId, machine: str<MachineId>() }) }),
 		/**
@@ -170,6 +180,22 @@ export const AgentStore = sessionsPlugin.local("store", {
 				person: opt(PersonId),
 			}),
 		),
+		/** Sets the session's main conversation (a switch of the session's tree). */
+		setMain: method(obj({ agentThing: AgentThingId, conversation: ConversationKey })),
+		/**
+		 * Registers a subagent spawned on the worker: its row of choices with its name (refused when the name is taken in
+		 * the session, or the conversation is registered already) and the first choices it was given.
+		 */
+		addAgent: method(obj({ agentThing: AgentThingId, agent: AddAgent })),
+		/** Sets a subagent's tools allowlist (`null`: everything again). */
+		setTools: method(
+			obj({ agentThing: AgentThingId, conversation: ConversationKey, tools: union([ToolsAllowlist, nul()]) }),
+		),
+		/**
+		 * Archives a conversation of the session that is not the main one (`archived`), or restores it: its row's
+		 * `archived`, the one place it is kept (A's lists split by it, the worker follows it).
+		 */
+		archive: method(obj({ agentThing: AgentThingId, conversation: ConversationKey, archived: bool() })),
 		/** Clears the session's stand-in name: its first message named it, or found it renamed (`first-message-name.ts`). */
 		named: method(obj({ agentThing: AgentThingId })),
 		/** Sets a conversation's own compaction (`null`: cleared). */
@@ -260,12 +286,9 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					}),
 				},
 				{
-					// Index `by_activity`, newest first.
-					ofAgentThing: ({ agentThing }: { agentThing: AgentThingId }) =>
-						query(Conversations)
-							.where((row) => eq(row.agentThing, agentThing))
-							.orderBy((row) => row.lastActivityAt, "desc")
-							.orderBy((row) => row.conversation, "desc"),
+					// Index `by_archived`, newest first.
+					ofAgentThing: ({ agentThing }: { agentThing: AgentThingId }) => reported(agentThing, 0),
+					archivedOf: ({ agentThing }: { agentThing: AgentThingId }) => reported(agentThing, 1),
 				},
 			),
 			recent: self.queries(
@@ -294,6 +317,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 						answeredAt: NO_TIME,
 						wakeAt: NO_TIME,
 						standIn,
+						// A new session's main conversation is Durable's root, until `setMain` names another.
+						main: ROOT_MAIN,
 					});
 					return null;
 				}, ctx),
@@ -340,6 +365,73 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 							await choose(tx, row, conversation, {
 								location: location === null ? UNSET : { kind: "set", value: location },
 							});
+					},
+					ctx,
+				),
+			setMain: ({ agentThing, conversation }, ctx) =>
+				onRow(
+					agentThing,
+					async (tx) => {
+						// Main is a top-level conversation: a subagent (task-owned, reporting to main) never is.
+						if ((await tx.get(settings, { agentThing, conversation }))?.name)
+							throw invalid("args", `sessions: conversation ${conversation} is a subagent: it can't be main`, {
+								message: messages.message("subagentNotMain"),
+							});
+						// Its row from now on, as a report then updates it (the first time it is named main).
+						if ((await tx.get(conversations, { agentThing, conversation })) === undefined)
+							tx.put(conversations, unreported(agentThing, conversation, "main"));
+						tx.update(agents, { agentThing }, { main: conversation });
+					},
+					ctx,
+				),
+			addAgent: ({ agentThing, agent }, ctx) =>
+				onRow(
+					agentThing,
+					async (tx, row) => {
+						const { conversation, name, forkedAt, model, location, tools, reply } = agent;
+						const [taken] = (await tx.page(settings, named(agentThing, name), 1)).items;
+						if (taken !== undefined)
+							throw invalid("args", `sessions: a subagent named ${name} exists already`, {
+								message: messages.message("agentNameTaken", name),
+							});
+						if ((await tx.get(settings, { agentThing, conversation }))?.name)
+							throw invalid("args", `sessions: conversation ${conversation} is a subagent already`);
+						tx.put(settings, {
+							agentThing,
+							conversation,
+							session: row.session,
+							model: model === undefined ? UNSET : { kind: "set", value: model },
+							location: location === undefined ? UNSET : { kind: "set", value: location },
+							compaction: UNSET,
+							tools: tools === undefined ? UNSET : { kind: "set", value: tools },
+							name,
+							...(forkedAt === undefined ? {} : { forkedAt }),
+							...(reply === undefined ? {} : { reply }),
+							machine: location === undefined ? NO_MACHINE : machineOf(location),
+							provider: model === undefined ? NO_PROVIDER : providerOf(model),
+						});
+						// Listed from its registration on; the worker's reports update it.
+						tx.put(conversations, unreported(agentThing, conversation, name));
+					},
+					ctx,
+				),
+			setTools: ({ agentThing, conversation, tools }, ctx) =>
+				onRow(
+					agentThing,
+					(tx, row) => choose(tx, row, conversation, { tools: { kind: "set", value: tools } }),
+					ctx,
+				),
+			archive: ({ agentThing, conversation, archived }, ctx) =>
+				onRow(
+					agentThing,
+					async (tx, row) => {
+						if (conversation === row.main)
+							throw invalid("args", `sessions: ${agentThing}'s main conversation can't be archived`, {
+								message: messages.message("mainNotArchived"),
+							});
+						if ((await tx.get(conversations, { agentThing, conversation })) === undefined)
+							throw noConversation(agentThing, conversation);
+						tx.update(conversations, { agentThing, conversation }, { archived: archived ? 1 : 0 });
 					},
 					ctx,
 				),
@@ -425,55 +517,84 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		};
 
 		/**
-		 * Writes conversation `conversation`'s choices `chosen` (the others kept; none left: no row): `MAIN_CONVERSATION`,
-		 * or one the worker reported; any other is refused.
+		 * Writes conversation `conversation`'s choices `chosen` (the others kept; none left: no row): the main conversation
+		 * (the row's `main`: known before any report), or one the worker reported; any other is refused.
 		 */
 		async function choose(
 			tx: Tx,
-			{ agentThing, session }: AgentLine,
+			{ agentThing, session, main }: AgentLine,
 			conversation: ConversationKey,
 			chosen: Partial<StoredChoices>,
 		): Promise<void> {
+			const before = await tx.get(settings, { agentThing, conversation });
+			// A subagent is known from its registration, before the worker reports it.
 			if (
-				conversation !== MAIN_CONVERSATION &&
+				conversation !== main &&
+				!before?.name &&
 				(await tx.get(conversations, { agentThing, conversation })) === undefined
 			) {
-				throw invalid("args", `sessions: ${agentThing} has no conversation ${conversation}`, {
-					message: messages.message("noConversation"),
-				});
+				throw noConversation(agentThing, conversation);
 			}
-			const before = await tx.get(settings, { agentThing, conversation });
 			const model = chosen.model ?? before?.model ?? UNSET;
 			const location = chosen.location ?? before?.location ?? UNSET;
 			const compaction = chosen.compaction ?? before?.compaction ?? UNSET;
+			const tools = chosen.tools ?? before?.tools ?? UNSET;
 			// A conversation with no choice of its own left (a dropped move) has no row.
-			if (model.kind === "unset" && location.kind === "unset" && compaction.kind === "unset") {
+			if (
+				model.kind === "unset" &&
+				location.kind === "unset" &&
+				compaction.kind === "unset" &&
+				tools.kind === "unset" &&
+				!before?.name
+			) {
 				tx.delete(settings, { agentThing, conversation });
 			} else {
 				const machine = location.kind === "set" ? machineOf(location.value) : NO_MACHINE;
 				const provider = model.kind === "set" ? providerOf(model.value) : NO_PROVIDER;
-				tx.put(settings, { agentThing, conversation, session, model, location, compaction, machine, provider });
+				tx.put(settings, {
+					agentThing,
+					conversation,
+					session,
+					model,
+					location,
+					compaction,
+					tools,
+					name: before?.name ?? "",
+					...(before?.forkedAt === undefined ? {} : { forkedAt: before.forkedAt }),
+					...(before?.reply === undefined ? {} : { reply: before.reply }),
+					machine,
+					provider,
+				});
 			}
 		}
 
 		/**
 		 * Applies `report` (the fence let it through) over `row`: a whole one replaces the observed state, its unnamed
-		 * conversations removed with their choices; changes set what they carry, upsert the conversations they name and
-		 * remove the ended ones with their choices. The newest message's and answer's times only move forward. Writes the
+		 * conversations removed with their choices (never the main one or a registered subagent: `ended`); changes set
+		 * what they carry, upsert the conversations they name and remove the ended ones with their choices. The newest message's and answer's times only move forward. Writes the
 		 * fence and the observed columns only, never a choice.
 		 */
 		async function apply(tx: Tx, row: AgentLine, incarnation: string, report: Report): Promise<void> {
 			const { agentThing } = row;
+			// The rows there are: a whole report reads them all (it removes those it doesn't name); a change names only
+			// conversations listed already (the main one, a registered subagent: their rows come first).
+			const listed = new Set<ConversationKey>();
 			if (report.kind === "whole") {
 				const kept = new Set(report.conversations.map(({ conversation }) => conversation));
 				for await (const old of tx.rows(
 					conversations,
 					query(Conversations).where((r) => eq(r.agentThing, agentThing)),
 				)) {
-					if (!kept.has(old.conversation)) ended(tx, agentThing, old.conversation);
+					if (kept.has(old.conversation)) listed.add(old.conversation);
+					else await ended(tx, row, old.conversation);
 				}
-			} else for (const conversation of report.ended ?? []) ended(tx, agentThing, conversation);
-			for (const reported of report.conversations ?? []) tx.put(conversations, { agentThing, ...reported });
+			} else for (const conversation of report.ended ?? []) await ended(tx, row, conversation);
+			// What the worker observed; whether a conversation is archived is `archive`'s alone, never written here.
+			for (const { conversation, ...observed } of report.conversations ?? []) {
+				if (report.kind === "whole" && !listed.has(conversation))
+					tx.put(conversations, { agentThing, conversation, ...observed, archived: 0 });
+				else tx.update(conversations, { agentThing, conversation }, observed);
+			}
 			const busy = report.busy ?? row.busy;
 			const wakeAt = report.wakeAt === undefined ? row.wakeAt : (report.wakeAt ?? NO_TIME);
 			tx.update(
@@ -511,8 +632,13 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			tx.put(recent, { person, machine, folder, usedAt: at });
 		}
 
-		/** Removes an ended conversation's row and its choices (decision 127). */
-		function ended(tx: Tx, agentThing: AgentThingId, conversation: ConversationKey): void {
+		/**
+		 * Removes a conversation a report no longer names, with its choices (decision 127), unless the server holds it: the
+		 * main conversation (A's `main`) and a registered subagent (its choices row has a `name`) are A's, not the
+		 * worker's to end, so a report sent before it saw them (one under way at `addAgent` or `setMain`) keeps them.
+		 */
+		async function ended(tx: Tx, { agentThing, main }: AgentLine, conversation: ConversationKey): Promise<void> {
+			if (conversation === main || (await tx.get(settings, { agentThing, conversation }))?.name) return;
 			tx.delete(conversations, { agentThing, conversation });
 			tx.delete(settings, { agentThing, conversation });
 		}
@@ -528,6 +654,40 @@ function recentOf(person: PersonId, machine: MachineId) {
 		.where((row) => and(eq(row.person, person), eq(row.machine, machine)))
 		.orderBy((row) => row.usedAt, "desc")
 		.orderBy((row) => row.folder, "desc");
+}
+
+/** Agent thing `agentThing`'s reported conversations archived (1) or not (0), newest first: index `by_archived`. */
+function reported(agentThing: AgentThingId, archived: number) {
+	return query(Conversations)
+		.where((row) => and(eq(row.agentThing, agentThing), eq(row.archived, archived)))
+		.orderBy((row) => row.lastActivityAt, "desc")
+		.orderBy((row) => row.conversation, "desc");
+}
+
+/** Conversation `conversation`'s row before the worker reports it (named `name`): idle, nothing seen. */
+function unreported(agentThing: AgentThingId, conversation: ConversationKey, name: string) {
+	return {
+		agentThing,
+		conversation,
+		name,
+		model: null,
+		location: null,
+		run: { kind: "idle" } as const,
+		lastActivityAt: NO_TIME,
+		archived: 0,
+	};
+}
+
+/** Agent thing `agentThing`'s subagent named `name`: index `by_name`. */
+function named(agentThing: AgentThingId, name: string) {
+	return query(Settings).where((row) => and(eq(row.agentThing, agentThing), eq(row.name, name)));
+}
+
+/** The refusal of a conversation that is not one of agent thing `agentThing`'s. */
+function noConversation(agentThing: AgentThingId, conversation: ConversationKey) {
+	return invalid("args", `sessions: ${agentThing} has no conversation ${conversation}`, {
+		message: messages.message("noConversation"),
+	});
 }
 
 /** Session `session`'s agent thing's row: index `by_session`. */
@@ -553,6 +713,7 @@ type StoredChoices = {
 	readonly model: Choice<Static<typeof ModelChoiceOrNull>>;
 	readonly location: Choice<Static<typeof LocationOrNull>>;
 	readonly compaction: Choice<Static<typeof CompactionOrNull>>;
+	readonly tools: Choice<ToolsAllowlist | null>;
 };
 
 /** The answers that carry nothing but their kind. */
@@ -599,11 +760,24 @@ function agentRowOf({ pending: _pending, machine: _machine, provider: _provider,
 }
 
 /** A conversation's choices as the queries answer them: each never set left out. */
-function settingRowOf({ conversation, model, location, compaction }: SettingLine): ConversationSetting {
+function settingRowOf({
+	conversation,
+	model,
+	location,
+	compaction,
+	tools,
+	name,
+	forkedAt,
+	reply,
+}: SettingLine): ConversationSetting {
 	return {
 		conversation,
+		...(name === "" ? {} : { name }),
+		...(forkedAt === undefined ? {} : { forkedAt }),
+		...(reply === undefined ? {} : { reply }),
 		...(model.kind === "set" ? { model: model.value } : {}),
 		...(location.kind === "set" ? { location: location.value } : {}),
 		...(compaction.kind === "set" ? { compaction: compaction.value } : {}),
+		...(tools?.kind === "set" ? { tools: tools.value } : {}),
 	};
 }
