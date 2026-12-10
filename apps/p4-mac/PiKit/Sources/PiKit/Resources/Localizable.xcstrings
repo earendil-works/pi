@@ -17,6 +17,22 @@
       "comment": "Debug › Full-Screen Bar: macOS's own opaque bar; the page lays out its top bar below it",
       "extractionState": "manual"
     },
+    "Check for Updates…": {
+      "comment": "App menu, after About Pi: checks for a new version of the app now, in the updater's window",
+      "extractionState": "manual"
+    },
+    "Restart to Update": {
+      "comment": "App menu, and a button of the alert that an update is ready: installs the downloaded update and opens the app again",
+      "extractionState": "manual"
+    },
+    "An update is ready. Restart Pi to update?": {
+      "comment": "The alert after a downloaded update has waited a week; its buttons are Restart to Update and Later",
+      "extractionState": "manual"
+    },
+    "Later": {
+      "comment": "A button of the alert that an update is ready: asks again a week later",
+      "extractionState": "manual"
+    },
     "OK": {
       "comment": "A button of the page's alert, confirm and prompt dialogs",
       "extractionState": "manual"

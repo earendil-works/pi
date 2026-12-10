@@ -27,7 +27,7 @@ window says to start one with `p4`. The packaged app starts its own ("Starting t
 ```sh
 scripts/ui-tests                                         # UI tests and the package's tests (or ⌘U in Xcode)
 scripts/ui-tests -only-testing:PiUITests/PiUITests/<test>
-(cd PiKit && swift test)                                 # the package's tests alone, no Xcode project (windows open briefly, no pointer)
+scripts/test-pikit.sh                                    # the package's tests alone, no Xcode project (windows open briefly, no pointer)
 ```
 
 `scripts/ui-tests` runs `xcodebuild test -scheme Pi -derivedDataPath build/dd` with the arguments given, so that a run
@@ -49,6 +49,10 @@ runner is sandboxed and cannot start one. The tests take the screen while they r
 automation mode: once, `sudo automationmodetool enable-automationmode-without-authentication`. They choose the
 full-screen bar's mode in the Debug menu, which keeps it as the dev app's user default. The page's side of the bridge is
 tested in p4's browser tests (`apps/p4/plugins/host-bridge/test/`).
+
+`scripts/test-pikit.sh` runs `swift test` (arguments passed on, `--filter` for one suite) and fails unless Swift
+Testing reported a run that passed: `swift test` alone can exit 0 with tests left unrun, when a test leaves the test
+process's main run loop stopped.
 
 The UI tests also need an awake session (WebKit draws nothing while the Mac is locked) and no other window taking focus;
 they need no Screen Recording. Which process macOS asks Accessibility for is not yet known.
@@ -194,6 +198,38 @@ moves between the jobs as `scripts/app-zip.sh`'s zip, checked by its sha256 and 
 the signing keychain is `scripts/keychain.sh`'s. The signed run's `Pi.dmg` and `Pi.zip` (the stapled app) are the run's
 artifacts.
 
+## Updates
+
+A packaged build with a feed updates itself through Sparkle 2.10.1 (ERNDL-1383; the macOS part of the Updater is
+ERNDL-1218). It checks the channel's signed appcast (`https://dl.earendil.com/pi-mac-dev/<channel>/appcast.xml`,
+ERNDL-1608) every 4 hours and at launch when the last check is older, and downloads in the background. The updater
+starts once the app stays where it is: after the move to Applications was offered (not from the read-only disk image,
+where Sparkle cannot replace the app, yet a failed check counts as its last).
+
+- **Check for Updates…** follows **About Pi** in the app menu. While a downloaded update waits, **Restart to Update**
+  there installs it and opens Pi again (until the menu bar item offers it, ERNDL-1220); Sparkle checks no more until
+  then.
+- **Quit** installs a waiting update too, but does not open Pi again: the Pi server moves to the new version at the
+  app's next launch (ERNDL-1218).
+- **The reminder:** an update that has waited a week (Sparkle's impatient interval, counted from the moment it became
+  ready) brings an alert, "An update is ready. Restart Pi to update?", with **Restart to Update** (Return) and
+  **Later** (Escape), only while Pi is the active app, never over another app's windows and with no Dock bounce; again
+  a week after each answer, counted from the moment it was given (owner, 2026-12-08). The alert blocks nothing: it is
+  a window of its own over Pi's windows, no modal session, hidden while another app is active, and it goes away, or is
+  never shown, if its update does. Another update replaces the waiting one, its question too, and gets its own week.
+  The week counts while the app runs: Sparkle's installer installs the update whenever the app ends, so no update waits
+  across a launch.
+- **Settings:** Sparkle's keys in `App/Info.plist`. The feed and the key come from the build (`PI_FEED_URL` and
+  `PI_SPARKLE_PUBLIC_KEY`, Xcode build settings), so a Debug build, or a package built without them, has no updater and
+  no such menu items; a feed that is no http(s) URL with a host, or a key Sparkle refuses, leaves the updater
+  `unavailable`. The feed is always the build's, never one in the user defaults.
+- **A deliberate exception:** `SUSignedFeedFailureExpirationInterval` is left at Sparkle's default, 20 days (owner,
+  2026-12-08). A channel that loses its key can still update after 20 days of failed feed signatures, through a
+  Developer ID-signed DMG carrying a new key. Someone controlling the feed's host that long can show unsigned feed
+  metadata, but cannot install anything that fails the archive's own signature checks. A test pins the key unset, so
+  setting it is a decision.
+- Sparkle's XPC services ship signed and turned off: the app is not sandboxed.
+
 ## Known limits
 
 - The cover stays until the page says `ready` to the latest `hello` the app sent it (ERNDL-1474, the host bridge's
@@ -230,9 +266,9 @@ artifacts.
   dragging (`TitlebarDrag.swift`, on `EventMonitor.swift`; the pointer as the page hears of it in `PagePointer.swift`),
   the full-screen bar's two modes and the Debug menu (`FullScreenBar.swift`, `FullScreenClickForwarder.swift`), links
   (`PageNavigation.swift`), dialogs (`PageDialogs.swift`), the keyboard held from a covered page (`PageKeyboard.swift`),
-  the copy of the payload the Pi runs from (`Runtime.swift`), and the start of the Pi (`LocalPiState.swift`,
+  the copy of the payload the Pi runs from (`Runtime.swift`), the start of the Pi (`LocalPiState.swift`,
   `LocalPi.swift`, `LoginEnvironment.swift`, `AppMove.swift`, `AppLocation.swift`, `ChildProcess.swift`,
-  `PiAppDelegate.swift`).
+  `PiAppDelegate.swift`), and the app's updates (`Updater.swift`, on Sparkle; its reminder in `UpdateReminder.swift`).
 - `Pi.xcodeproj`: a thin project with the app target (`App/`: the entry point, the icon and the asset catalog) and the
   UI tests (`UITests/`). Swift Package Manager alone builds no app bundle and runs no UI tests. Its build settings are
   all in `Config/*.xcconfig`, its folders are synchronized with the disk, so adding a file never changes the project
