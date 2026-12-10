@@ -2,17 +2,17 @@
 // environments in a temporary folder (a home of its own there) and real programs (the fake MCP server, started on Node
 // as the environments plugin starts them without a daemon, `node-process.ts`), with a stand-in for the open harness
 // (where each conversation works, and the environment at a location, none once Work is withdrawn). Each start of the
-// fake server leaves a file named by its process id, so a case counts the programs alive. Lifecycle: the machine
-// file's server starts at a location and answers a call, in the location's folder or its `cwd`, with the file's
-// variables and the machine's inherited one; an edit of its entry restarts it (one program alive after), an edit of
-// another entry leaves it running; the file removed, or its entry disabled, stops it; the project's file runs only with
-// its switch on, and can turn a machine's server off; the location left stops its servers, a location again starts
-// them anew, never twice at once; a program that ends is started again after a pause, its failure shown meanwhile; a
-// program that fails at its start shows its error output and is tried again; the machine's programs lost (their end
-// rejects, as a lost daemon connection does) start again; Work withdrawn stops every server and refuses nothing it
-// started (none left), Work back starts them; no MCP files thing held stops them; a program that ignores its input's
-// end and SIGTERM is killed at the stop; the close leaves no program, no watcher and no listener. What a place shows:
-// an entry the file refused, with its reason; a file that isn't JSON.
+// fake server leaves a file named by its process id, so a case counts the programs alive. Lifecycle: the machine file's
+// server starts at a location and answers a call, in the location's folder or its `cwd`, with the file's variables and
+// the machine's inherited one; an edit of its entry restarts it (one program alive after), an edit of another entry
+// leaves it running; the file removed, or its entry disabled, stops it; the project's file runs only with its switch
+// on, and can turn a machine's server off; the location left stops its servers, a location again starts them anew,
+// never twice at once; a program that ends is started again after a pause, its failure shown meanwhile; a program that
+// fails at its start shows its error output, a call to it refused with that output, and is tried again; the machine's
+// programs lost (their end rejects, as a lost daemon connection does) start again; Work withdrawn stops every server,
+// Work back starts them; no MCP files thing held stops them; a program that ignores its input's end and SIGTERM is
+// killed at the stop; the close leaves no program, no watcher and no listener. What a place shows: an entry the file
+// refused, with its reason; a file that isn't JSON.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from "node:fs/promises";
@@ -348,6 +348,7 @@ describe("a place's servers", () => {
 		);
 		assert.equal(run?.status.kind, "failed");
 		assert.match(run?.status.kind === "failed" ? run.status.problem.details : "", /fake: no configuration/);
+		await assert.rejects(run!.call("echo", {}, context), /not connected: [\s\S]*fake: no configuration/);
 		await eventually(started, (all) => all.length >= 2);
 		await running(0);
 	});

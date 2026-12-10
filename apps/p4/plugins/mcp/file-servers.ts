@@ -13,8 +13,8 @@
 // `MAX_FILE_BYTES`; a missing one gives no servers. Where an environment can't watch (or its watcher failed), the
 // files are read again only at the next change told from outside (no timers): a failed watcher is replaced then. Each
 // place keeps what the person sees (`PlaceState`): the files read with the entries they left out, or why nothing runs.
-// Work several callers share (a reconcile, a server's attempts) runs under the servers' own context, ended at their
-// close; a caller only waits on it with its own.
+// A place's work (a reconcile, its servers' attempts) runs under a context of its own, ended first at its close, so a
+// close never waits on a machine that doesn't answer; a caller (a ready wait, a call) only waits on it with its own.
 
 import {
 	awaitWithContext,
@@ -68,8 +68,15 @@ export type PlaceState =
 	| { readonly kind: "noMachine" }
 	| { readonly kind: "read"; readonly files: readonly FileRead[] };
 
-/** A server running at a location, as the tools and the status read it. */
+/** A server running at a location, as the tools read it. */
 export type PlacedRun = { readonly location: Location; readonly run: FileServerRun };
+
+/** A place as the status reads it: its location, what it shows and its servers. */
+export type PlaceView = {
+	readonly location: Location;
+	readonly state: PlaceState;
+	readonly runs: readonly FileServerRun[];
+};
 
 /** A starter refusing every start. */
 const REFUSING: MachineProcessStarter = {
@@ -169,11 +176,7 @@ export class FileServers {
 	}
 
 	/** Each place's location, state and servers now. */
-	places(): readonly {
-		readonly location: Location;
-		readonly state: PlaceState;
-		readonly runs: readonly FileServerRun[];
-	}[] {
+	places(): readonly PlaceView[] {
 		return [...this.#places.values()].map((place) => ({
 			location: place.location,
 			state: place.state,
@@ -291,11 +294,14 @@ class Place {
 	#closed = false;
 	/** Settles once the first reconcile ended (or the place closed). */
 	readonly #reconciled = Promise.withResolvers<void>();
+	/** What the place's work runs under (its reads, its servers' attempts): ended first at its close. */
+	readonly #scope: ReturnType<typeof withCancel>;
 
 	constructor(location: Location, after: Promise<void> | undefined, parts: PlaceParts) {
 		this.location = location;
 		this.#after = after;
 		this.#parts = parts;
+		this.#scope = withCancel(parts.own);
 	}
 
 	/** The servers running here, by name. */
@@ -323,6 +329,8 @@ class Place {
 	/** Stops every server (their programs gone) and the watcher; nothing reconciles after it. */
 	async close(): Promise<void> {
 		this.#closed = true;
+		// First: a reconcile waiting on its machine (one that doesn't answer) ends, so the close never waits on it.
+		this.#scope.cancel(new Error("mcp: the place closed"));
 		await this.#reconciling;
 		await this.#idle(this.#state);
 		this.#reconciled.resolve();
@@ -359,7 +367,8 @@ class Place {
 	/** Brings the servers here in line with the switches, the environment and the files now. */
 	async #reconcile(): Promise<void> {
 		await this.#after;
-		const { servers, own } = this.#parts;
+		const { servers } = this.#parts;
+		const own = this.#scope.context;
 		const switches = servers.switches;
 		if (switches === undefined) return this.#idle(OFF);
 		const env = await servers.harness?.env(this.location, own);
@@ -410,7 +419,7 @@ class Place {
 		if (old !== undefined && old.env.id === env.id && !(old.failed && this.#rewatch)) return old;
 		this.#rewatch = false;
 		await this.#unbind();
-		const { own } = this.#parts;
+		const own = this.#scope.context;
 		const machine = await env.absolutePath(MACHINE_FILE, own);
 		const project = await env.joinPath([this.location.folder, ".pi", "mcp.json"], own);
 		const binding: Binding = {

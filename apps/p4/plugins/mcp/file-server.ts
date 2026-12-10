@@ -74,6 +74,8 @@ export class FileServerRun {
 	readonly #firstSettled = Promise.withResolvers<void>();
 	/** The loop while it runs: its end, and how to end it. */
 	#running: { readonly cancel: (reason: unknown) => void; readonly done: Promise<void> } | undefined;
+	/** Set by `stop`: a call waiting out a connect is refused. */
+	#stopped = false;
 
 	constructor(server: FileServer, location: Location, sources: FileServerSources, events: FileServerEvents) {
 		this.server = server;
@@ -102,7 +104,9 @@ export class FileServerRun {
 	async stop(): Promise<void> {
 		const running = this.#running;
 		if (running === undefined) return;
+		this.#stopped = true;
 		running.cancel(new Error("mcp: the file server stopped"));
+		for (const waiter of [...this.#waiters]) waiter();
 		await running.done;
 		this.#firstSettled.resolve();
 		if (this.#listing !== undefined) {
@@ -116,14 +120,20 @@ export class FileServerRun {
 		return awaitWithContext(this.#firstSettled.promise, context);
 	}
 
-	/** Calls `tool` with `args` (waiting out a connect under way); refused while not connected. */
+	/**
+	 * Calls `tool` with `args` (waiting out a connect under way); refused while not connected (failed, or stopped), with
+	 * the problem's details for the agents.
+	 */
 	async call(tool: string, args: Record<string, unknown>, context: Context): Promise<unknown> {
-		while (this.#status.kind === "connecting") await this.#nextStatus(context);
+		while (!this.#stopped && this.#status.kind === "connecting") await this.#nextStatus(context);
 		const client = this.#live;
 		if (client === undefined) {
-			throw invalid("args", `mcp: the MCP server "${this.server.name}" is not connected`, {
-				message: messages.message("notConnected"),
-			});
+			const details = this.#stopped ? "" : (statusProblem(this.#status)?.details ?? "");
+			throw invalid(
+				"args",
+				`mcp: the MCP server "${this.server.name}" is not connected${details === "" ? "" : `: ${details}`}`,
+				{ message: messages.message("notConnected") },
+			);
 		}
 		const signal = context.abortSignal;
 		try {
