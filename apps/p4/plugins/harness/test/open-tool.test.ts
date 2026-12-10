@@ -14,7 +14,6 @@ import {
 	sessionOf,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { INPUT_ENTRY } from "@earendil-works/p4/v1/harness";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { makeThing, makeWorkspace, Things } from "@earendil-works/p4/v1/server";
 import {
@@ -26,9 +25,10 @@ import {
 	testServer,
 } from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall, withChordHost } from "@earendil-works/p4/v1/worker";
-import { HarnessPlugins } from "@earendil-works/p4/v1/worker/harness";
 import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { Place } from "../../../test/plugins/places/contract.ts";
+import { INPUT_ENTRY } from "../contract.ts";
+import { HarnessPlugins } from "../contract.worker.ts";
 import { OPEN_TOOL } from "../open-shown.ts";
 import { harnessPlugin } from "../plugin.ts";
 

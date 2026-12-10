@@ -9,10 +9,10 @@ import {
 	type CodingRailRow,
 	type CodingRailSection,
 	type RailAction,
+	type RailModel,
 	type RailRow,
 	RailRowView,
 } from "@earendil-works/p4/v1/web/coding";
-import type { RailModel } from "../../../plugins/coding/rail-model.ts";
 import { BoardView, Team } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { teamPlugin } from "./plugin.ts";

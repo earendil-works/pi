@@ -13,6 +13,8 @@ import type { ComponentType } from "react";
 import { codingPlugin } from "./plugin.ts";
 import type { RailModel } from "./rail-model.ts";
 
+export type { RailModel } from "./rail-model.ts";
+
 /**
  * What a rail row is: a workspace (a level row or a session), or, in the things view, a thing listed at a level
  * (`workspace`: that level; `from`: where it comes from, `null` living there; `letIn: false` a row the reader only

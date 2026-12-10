@@ -45,8 +45,8 @@ Schemas (`obj`, `str`, `opt`, ...), `agentTool`, `Workspace`, `WorkspaceId`, `wi
 ```ts
 // notes/worker.ts
 import { agentTool, defineFacet, obj, opt, str, Workspace, WorkspaceId } from "@earendil-works/p4/v1";
-import { answered, chord, defineTool, getThingWith, MAKER_NOTE, makeAsAgents, type SessionObjects, thingTools } from
-	"@earendil-works/p4/v1/worker";
+import { chord, defineTool } from "@earendil-works/p4/v1/worker";
+import { answered, getThingWith, MAKER_NOTE, makeAsAgents, type SessionObjects, thingTools } from "@earendil-works/p4/v1/worker/harness";
 import { NotebookId, NoteId, NotesKind, NotesPage, NoteText } from "./contract.ts";
 
 /** Where a notebook's id comes from, as the tools' descriptions say it. */

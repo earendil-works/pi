@@ -17,16 +17,12 @@ import {
 	type PluginFacet,
 } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
-import {
-	InterfaceHarnessParts,
-	type SessionObjects,
-	ThingHarnessParts,
-	thingHarness,
-} from "@earendil-works/p4/v1/worker/harness";
 import { Device, Remote } from "../../../test/things/devices.ts";
 import { Board, Defaults } from "../../../test/things/kinds.ts";
 import { workerBase } from "../../../test/things/worker-base.ts";
+import { InterfaceHarnessParts, ThingHarnessParts, thingHarness } from "../thing-harness.ts";
 import harnessParts from "../thing-parts.ts";
+import type { SessionObjects } from "../things-worker.ts";
 
 /** The session's objects for the parts here, which read none: the harness gives the real ones (`runtime.test.ts`). */
 const NO_OBJECTS = {} as SessionObjects;

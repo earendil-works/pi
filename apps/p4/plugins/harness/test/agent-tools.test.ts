@@ -74,7 +74,6 @@ import {
 	fauxToolCall,
 	withChordHost,
 } from "@earendil-works/p4/v1/worker";
-import { HarnessPlugins } from "@earendil-works/p4/v1/worker/harness";
 import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { Place } from "../../../test/plugins/places/contract.ts";
 import { workerBase } from "../../../test/things/worker-base.ts";
@@ -91,6 +90,7 @@ import {
 	whereText,
 	withInert,
 } from "../agent-tools.ts";
+import { HarnessPlugins } from "../contract.worker.ts";
 import { harnessPlugin } from "../plugin.ts";
 
 /** The notes plugin: an acting kind with tools, its make offered in the session. */

@@ -493,7 +493,7 @@ import { messages } from "./messages.ts";
 ```
 ```ts
 // rc-gauge/worker.ts
-import { thingHarness } from "@earendil-works/p4/v1/worker";
+import { thingHarness } from "@earendil-works/p4/v1/worker/harness";
 import { ManualMeter } from "./contract.ts";
 
   thingHarness(self, ManualMeter);
@@ -924,7 +924,8 @@ server](#i-want-to-test-against-a-real-server-with-a-model); commands: [`testing
 
 ```ts
 // rc-ops/setup.ts
-import { type Context, type NotebookId, NotesKind, type PersonId, type Reference, type WorkspaceId } from "@earendil-works/p4/v1";
+import { type Context, type PersonId, type Reference, type WorkspaceId } from "@earendil-works/p4/v1";
+import { type NotebookId, NotesKind } from "@earendil-works/p4/v1/notes";
 import { makeThing, makeWorkspace, type Things } from "@earendil-works/p4/v1/server";
 import { Team } from "../rc-team/contract.ts";
 
@@ -994,7 +995,8 @@ same checks as the add dialog. Offer it only while the workspace's `makes` offer
 
 ```tsx
 // rc-team/new-notebook.tsx
-import { mayMake, NotesKind, type WorkspaceId } from "@earendil-works/p4/v1";
+import { mayMake, type WorkspaceId } from "@earendil-works/p4/v1";
+import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
 
 export function NewNotebook({ workspace }: { readonly workspace: WorkspaceId }) {
@@ -1242,7 +1244,8 @@ commit) and `removeThing` (removing is deleting: its kind's `deleted` runs).
 ```ts
 // rc-ops/test/ops.test.ts
 import { it } from "node:test";
-import { NotesKind, Workspace, withTicks } from "@earendil-works/p4/v1";
+import { Workspace, withTicks } from "@earendil-works/p4/v1";
+import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { callerKey } from "@earendil-works/p4/v1/server";
 
   it("moves a thing below in one commit, and deletes it", async () => {
@@ -1444,9 +1447,9 @@ asking the same list shares one.
 ```tsx
 // rc-team/team-board.tsx
 import { Button, IconButton, Stack, Text } from "@earendil-works/elanor-react";
-import { NotesKind, NotesView, type ThingId, type ThingListRow } from "@earendil-works/p4/v1";
+import { type ThingId, type ThingListRow } from "@earendil-works/p4/v1";
+import { NotesKind, NotesView } from "@earendil-works/p4/v1/notes";
 import {
-  compareNames,
   SettingsIcon,
   useMessages,
   useNarrowViewport,
@@ -1454,6 +1457,7 @@ import {
   useViewHost,
   type WorkspaceViewProps,
 } from "@earendil-works/p4/v1/web";
+import { compareNames } from "@earendil-works/p4/v1";
 import { memo, useMemo } from "react";
 import { InviteButton } from "./invite-button.tsx";
 import { messages } from "./messages.ts";
@@ -1522,7 +1526,6 @@ one below that a restore brings back: `useArchived(workspace)`.
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
 import {
   type AppProps,
-  compareNames,
   Share,
   useMessages,
   useViewHost,
@@ -1530,6 +1533,7 @@ import {
   useWorkspace,
   type WorkspaceViewProps,
 } from "@earendil-works/p4/v1/web";
+import { compareNames } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
 
 export function Overview({ workspace }: WorkspaceViewProps<undefined>) {
@@ -1661,7 +1665,7 @@ row. `markOf` and `SessionMark` (`/v1/web`) do it for sessions, here over a Sele
 
 ```ts
 // rc-team/contract.ts
-import { SessionWorkspace } from "@earendil-works/p4/v1";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { teamPlugin } from "./plugin.ts";
 
 /** The sessions right in a workspace, each row with its marks (unread among them), newest first. */
@@ -1675,7 +1679,6 @@ export const TeamSessions = teamPlugin.selection("sessions", {
 // rc-team/sessions.tsx
 import { Button, Stack } from "@earendil-works/elanor-react";
 import {
-  SessionMark,
   useAction,
   useComponent,
   useMessages,
@@ -1683,6 +1686,7 @@ import {
   useViewHost,
   type WorkspaceViewProps,
 } from "@earendil-works/p4/v1/web";
+import { SessionMark } from "@earendil-works/p4/v1/web/sessions";
 import type { WorkspaceId } from "@earendil-works/p4/v1";
 import { useMemo } from "react";
 import { TeamSessions } from "./contract.ts";
@@ -1735,14 +1739,14 @@ starts the worker.
 // rc-ops/setup.ts
 import {
   type Context,
-  type ModelChoice,
   type PersonId,
   type Reference,
   type SessionId,
-  SessionWorkspace,
   sessionOf,
   type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { type ModelChoice } from "@earendil-works/p4/v1/harness";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { makeWorkspace, type Things } from "@earendil-works/p4/v1/server";
 
 /** Makes session `name` in `workspace` for person `owner`, its agents on `model`; its id. */
@@ -1766,7 +1770,8 @@ export async function startSession(
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { describe, it } from "node:test";
-import { AgentConversation, AgentKind, idOf, ThingsList, until, Workspace, withTicks } from "@earendil-works/p4/v1";
+import { idOf, ThingsList, until, Workspace, withTicks } from "@earendil-works/p4/v1";
+import { AgentConversation, AgentKind } from "@earendil-works/p4/v1/sessions";
 import type { ConversationView, EntryRecord } from "@earendil-works/p4/v1/web";
 import { within } from "../../../../test/until.ts";
 
@@ -1864,8 +1869,10 @@ after; `replace` and `remove` change it. The secret goes with its thing.
 // rc-ops/test/ops.test.ts
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { FileVaultKind, until } from "@earendil-works/p4/v1";
-import { OneThing, Secrets, withSecret } from "@earendil-works/p4/v1/server";
+import { until } from "@earendil-works/p4/v1";
+import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
+import { OneThing } from "@earendil-works/p4/v1/server";
+import { Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
 import { within } from "../../../../test/until.ts";
 
 describe("a secret", () => {
@@ -1924,7 +1931,9 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { BackupKind, ThisDevice, until, withTicks } from "@earendil-works/p4/v1";
+import { until, withTicks } from "@earendil-works/p4/v1";
+import { BackupKind } from "@earendil-works/p4/v1/backup";
+import { ThisDevice } from "@earendil-works/p4/v1/environments";
 import { OneThing, Things } from "@earendil-works/p4/v1/server";
 import { within } from "../../../../test/until.ts";
 
@@ -1981,9 +1990,21 @@ named by its verb and installed under the kind's agent form (`acme__tally__tally
 // rc-tally/worker.ts
 import { agentTool, bool, defineFacet, int, obj, opt, str, Workspace, WorkspaceId } from "@earendil-works/p4/v1";
 import {
-  answered, chord, defineSignal, defineTool, getThingWith, hook, MAKER_NOTE, makeAsAgents, type SessionObjects,
-  ToolTask, thingTools, WORKSPACE_FROM,
+  chord,
+  defineSignal,
+  defineTool,
+  hook,
+  ToolTask,
 } from "@earendil-works/p4/v1/worker";
+import {
+  answered,
+  getThingWith,
+  MAKER_NOTE,
+  makeAsAgents,
+  type SessionObjects,
+  thingTools,
+  WORKSPACE_FROM,
+} from "@earendil-works/p4/v1/worker/harness";
 import { ADD_TOOL, TallyId, TallyKind } from "./contract.ts";
 import { tallyPlugin } from "./plugin.ts";
 
@@ -2120,7 +2141,8 @@ export const ADD_TOOL = agentTool(TallyKind.name, "add");
 ```ts
 // rc-tally/worker.ts
 import { bool, defineFacet, obj } from "@earendil-works/p4/v1";
-import { defineSignal, hook, thingTools, ToolTask } from "@earendil-works/p4/v1/worker";
+import { defineSignal, hook, ToolTask } from "@earendil-works/p4/v1/worker";
+import { thingTools } from "@earendil-works/p4/v1/worker/harness";
 import { ADD_TOOL, TallyKind } from "./contract.ts";
 import { tallyPlugin } from "./plugin.ts";
 
@@ -2455,7 +2477,7 @@ run's line takes the same words for the call's step (its `kind` picks the icon) 
 
 ```tsx
 // rc-tally/web.tsx
-import { toolCard } from "@earendil-works/p4/v1/web";
+import { toolCard } from "@earendil-works/p4/v1/web/transcript";
 import { ADD_TOOL } from "./contract.ts"; // the add tool's installed name, as nested script calls carry it
 import { messages } from "./messages.ts";
 
@@ -2501,7 +2523,7 @@ export const TallyNote = tallyPlugin.entry<{ from: string; text: string }>("note
 ```
 ```tsx
 // rc-tally/web.tsx
-import { entryRenderer } from "@earendil-works/p4/v1/web";
+import { entryRenderer } from "@earendil-works/p4/v1/web/transcript";
 import { TallyNote } from "./contract.ts";
 
   entryRenderer(self, TallyNote, ({ entry }) => <p>{`${entry.data.from}: ${entry.data.text}`}</p>);
@@ -2523,7 +2545,8 @@ model gets the thing's id and kind only).
 
 ```tsx
 // rc-tally/web.tsx
-import { BuildIcon, thingMention } from "@earendil-works/p4/v1/web";
+import { BuildIcon } from "@earendil-works/p4/v1/web";
+import { thingMention } from "@earendil-works/p4/v1/web/mentions";
 import { TallyKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 
@@ -2533,7 +2556,7 @@ import { messages } from "./messages.ts";
 ```ts
 // rc-tally/worker.ts
 import { withTicks } from "@earendil-works/p4/v1";
-import { thingMention } from "@earendil-works/p4/v1/worker";
+import { thingMention } from "@earendil-works/p4/v1/worker/mentions";
 import { TallyKind } from "./contract.ts";
 
   // A tally mentioned in an input: what the model reads of it, within the mention's budget (a line here).
@@ -2580,7 +2603,8 @@ composer that takes the slot, in plugin order; it gets where the composer writes
 ```tsx
 // rc-tally/web.tsx
 import { IconButton } from "@earendil-works/elanor-react";
-import { type ComposerButtonProps, composerPart, HowToVoteIcon, useMessages } from "@earendil-works/p4/v1/web";
+import { HowToVoteIcon, useMessages } from "@earendil-works/p4/v1/web";
+import { type ComposerButtonProps, composerPart } from "@earendil-works/p4/v1/web/transcript";
 import { messages } from "./messages.ts";
 import { tallyPlugin } from "./plugin.ts";
 

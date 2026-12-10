@@ -18,6 +18,7 @@ import {
 	defineFacet,
 	foldName,
 	isChordError,
+	marked,
 	type OrderedValueCall,
 	type P4Principal,
 	type Party,
@@ -30,6 +31,7 @@ import {
 	type SelectionRow,
 	type Source,
 	type ThingOrWorkspaceId,
+	touchedWithin,
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
@@ -37,7 +39,6 @@ import { serveMarks, serveSelections } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { asWorkspace } from "../../src/things/contract.ts";
-import { marked, touchedWithin } from "../../src/things/selection-spec.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import type { World as Engine } from "../../src/things/world.ts";
 import type { Ref } from "../../src/things/world-view.ts";

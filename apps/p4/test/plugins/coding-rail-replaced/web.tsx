@@ -4,8 +4,7 @@
 
 import { defineFacet } from "@earendil-works/p4/v1";
 import { Components, componentOf } from "@earendil-works/p4/v1/web";
-import { RailView } from "@earendil-works/p4/v1/web/coding";
-import type { RailModel } from "../../../plugins/coding/rail-model.ts";
+import { type RailModel, RailView } from "@earendil-works/p4/v1/web/coding";
 
 export default defineFacet((_host, self) => {
 	self.contribute(Components, [componentOf(RailView, MyRail, { replaces: true })]);

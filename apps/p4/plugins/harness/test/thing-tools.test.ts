@@ -17,17 +17,11 @@ import {
 	type PluginFacet,
 	str,
 } from "@earendil-works/p4/v1";
-import {
-	defineTool,
-	type KindTool,
-	KindTools,
-	type SessionObjects,
-	thingTools,
-	workspaceTools,
-} from "@earendil-works/p4/v1/worker/harness";
 import { Board, TestArea } from "../../../test/things/kinds.ts";
 import { workerBase } from "../../../test/things/worker-base.ts";
 import harnessParts from "../thing-parts.ts";
+import { type KindTool, KindTools, thingTools, workspaceTools } from "../thing-tools.ts";
+import { defineTool, type SessionObjects } from "../things-worker.ts";
 
 let host: Host<P4Principal> | undefined;
 let errors: HostError[] = [];

@@ -32,11 +32,11 @@ import {
 } from "@earendil-works/p4/v1";
 import { thingServer } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { getThing, getThingWith } from "@earendil-works/p4/v1/worker/harness";
 import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { NO_PARENT } from "../../../src/things/tables.ts";
 import { BOARD_PATH, Board, boardFacet, Login, TestArea } from "../../../test/things/kinds.ts";
 import { type World, world } from "../../../test/things/world.ts";
+import { getThing, getThingWith } from "../get-thing.ts";
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 

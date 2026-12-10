@@ -52,6 +52,7 @@ describe("the entry points", () => {
 		// Chord's names target §2 promises by name (re-exported, not p4's own): times in the reader's language.
 		assert.equal(typeof v1.formatTime, "function");
 		assert.deepEqual(own(v1, chord, schema), [
+			"ATTENTION",
 			"AllPeople",
 			"AppliedHost",
 			"ApplyRecord",
@@ -155,6 +156,9 @@ describe("the entry points", () => {
 			"advertisedKinds",
 			"agentKind",
 			"agentTool",
+			"allOf",
+			"anyOf",
+			"attention",
 			"awaitWithContext",
 			"callerKeyOf",
 			"checkValue",
@@ -175,6 +179,7 @@ describe("the entry points", () => {
 			"forgetSignIn",
 			"idOf",
 			"kindOfAgent",
+			"marked",
 			"matches",
 			"matchesWords",
 			"mayMake",
@@ -187,6 +192,8 @@ describe("the entry points", () => {
 			"sessionOf",
 			"thingsMessages",
 			"toolOfAgent",
+			"touchedWithin",
+			"unread",
 			"until",
 			"viewer",
 			"withAbortSignal",

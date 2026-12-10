@@ -25,7 +25,6 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { inEffectAt, MAKER_NOTE, makeAsAgents, makeWorkspaceAsAgents } from "@earendil-works/p4/v1/worker/harness";
 import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { NO_PARENT } from "../../../src/things/tables.ts";
 import {
@@ -40,6 +39,7 @@ import {
 } from "../../../test/things/kinds.ts";
 import { type World, world } from "../../../test/things/world.ts";
 import { eventually } from "../../../test/until.ts";
+import { inEffectAt, MAKER_NOTE, makeAsAgents, makeWorkspaceAsAgents } from "../agent-make.ts";
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 

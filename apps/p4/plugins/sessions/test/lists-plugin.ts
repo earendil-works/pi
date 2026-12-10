@@ -4,15 +4,18 @@
 // any sidebar writes with the things layer's helpers, `ReadAt` and `SessionSummary`.
 
 import {
+	anyOf,
+	attention,
 	bool,
 	defineFacet,
+	marked,
 	type P4Principal,
 	type PluginFacet,
 	plugin,
 	type SelectionSpec,
+	unread,
 } from "@earendil-works/p4/v1";
 import { serveMarks, serveSelections } from "@earendil-works/p4/v1/server";
-import { anyOf, attention, marked, unread } from "../../../src/things/selection-spec.ts";
 import { ReadAt, SessionSummary, SessionWorkspace } from "../contract.ts";
 
 const testNames = plugin("test");

@@ -518,6 +518,7 @@ export { collect, collectedByKey, collectedByPlugin } from "../../things/collect
 // import only this module, the things plugin's tests import it first (testing.md). The built-in kinds come last
 // (below).
 export {
+	ATTENTION,
 	type Attention,
 	Caller,
 	callerKeyOf,
@@ -593,13 +594,20 @@ export {
 	reaches,
 	viewer,
 } from "../../things/rungs.ts";
+// A plugin's Selections (target §14): their spec and the helpers a spec's conditions are written with.
 export {
+	allOf,
+	anyOf,
+	attention,
 	type ConditionField,
+	marked,
 	type Selection,
 	type SelectionDefinition,
 	type SelectionKinds,
 	SelectionRow,
 	SelectionSpec,
+	touchedWithin,
+	unread,
 } from "../../things/selection-spec.ts";
 export {
 	type DefinedSummary,

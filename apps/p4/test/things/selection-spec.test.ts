@@ -7,9 +7,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+	allOf,
+	anyOf,
+	attention,
 	bool,
 	defineSummary,
 	int,
+	marked,
 	obj,
 	opt,
 	type ParamsOf,
@@ -18,8 +22,9 @@ import {
 	type SelectionList,
 	type SelectionSpec,
 	str,
+	touchedWithin,
+	unread,
 } from "@earendil-works/p4/v1";
-import { allOf, anyOf, attention, marked, touchedWithin, unread } from "../../src/things/selection-spec.ts";
 import { Device } from "./devices.ts";
 import { TestSession } from "./kinds.ts";
 
