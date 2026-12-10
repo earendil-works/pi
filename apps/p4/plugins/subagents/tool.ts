@@ -104,8 +104,9 @@ const Args = obj({
 		described(
 			union([ToolsAllowlist, nul()]),
 			"spawn, configure: an allowlist from list's tools: direct tools, codemode, and whole code-mode namespaces (a " +
-				"namespace gives all its tools, writing ones too, and brings codemode; single tools inside a namespace can't " +
-				"be named). Left out or null: all of yours; []: only subagent: it can talk, not act",
+				"namespace gives all its tools, writing ones too; without the namespace it can't read them either; it also brings " +
+				"codemode; single tools inside a namespace can't be named). Left out or null: all of yours; []: only " +
+				"subagent: it can talk, not act, not even read a file",
 		),
 	),
 	wait: opt(
