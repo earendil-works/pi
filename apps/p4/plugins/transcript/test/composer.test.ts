@@ -240,6 +240,14 @@ async function takeBack(world: PageWorld, phone: boolean, text: string, action: 
 	}
 }
 
+/**
+ * A page expression: how far the transcript's last drawn row ends above the end of the list's view (its scroller's
+ * bottom edge), in px.
+ */
+const LAST_ROW_GAP = `(() => { const scroller = document.querySelector("[data-transcript-scroller]");
+	const rows = scroller.querySelectorAll("[data-row-key]");
+	return scroller.getBoundingClientRect().bottom - rows[rows.length - 1].getBoundingClientRect().bottom; })()`;
+
 /** The composer's text. */
 const field = (world: PageWorld) => world.page.browser.text("[data-message]");
 
@@ -502,6 +510,54 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 					`[...document.querySelectorAll("[data-transcript-user]")].map((row) => row.querySelector("p")?.textContent ?? "")`,
 				);
 				assert.deepEqual(said, ["run until released", "keep me", "Leo's"], "the taken back ones never ran");
+			});
+
+			// Mario (p4.mariozechner.at): taking back queued messages while the agent worked left their room as an empty
+			// gap above the composer until the run ended.
+			it("taking back queued messages while the agent works leaves no gap below the transcript's last row", async () => {
+				const running = await runningSession(w.world, "Gap");
+				const b = w.world.page.browser;
+				// A transcript taller than the view, so its end sits right above the composer.
+				await w.world.page.server.host.root(
+					async (ctx) => (await ctx.get(TranscriptProbe, { session: running })).seed({ count: 30 }, ctx),
+					context,
+				);
+				await w.world.page.open(`/probe?session=${running}`);
+				await w.world.shows("[data-composer] [data-message]");
+				await b.type("[data-message]", "run until stopped");
+				await b.click("[data-composer-send]");
+				await w.world.shows("[data-composer-stop]");
+				await frames(b, 6);
+				const before = await b.evaluate<number>(LAST_ROW_GAP);
+				for (const text of ["first follow-up", "second follow-up"]) {
+					await b.type("[data-message]", text);
+					await b.click("[data-composer-send]");
+					await b.wait(`${queuedRow(text)} !== undefined`);
+				}
+				await frames(b, 6);
+				await takeBack(w.world, look.viewport.phone === true, "first follow-up", "cancel");
+				await b.wait(`${queuedRow("first follow-up")} === undefined`);
+				await takeBack(w.world, look.viewport.phone === true, "second follow-up", "edit");
+				await b.wait(`document.querySelector("[data-transcript-user][data-pending]") === null`);
+				await b.wait(`document.querySelector("[data-message]").innerText.includes("second follow-up")`);
+				await frames(b, 6);
+				const after = await b.evaluate<number>(LAST_ROW_GAP);
+				const spacer = await b.evaluate<number>(
+					`document.querySelector('[data-transcript-spacer="bottom"]').offsetHeight`,
+				);
+				assert.ok(spacer <= 1, `no room held below the rows: the bottom spacer is ${spacer} px`);
+				assert.ok(
+					Math.abs(after - before) <= 1,
+					`the last row ends where it did before the queue: ${after} px above the list's end, was ${before} px`,
+				);
+				// Stop the run (the field holds the edited message: the run's Stop is the feed's).
+				await w.world.page.server.host.root(async (ctx) => {
+					const feed = withTicks(
+						await ctx.get(AgentConversation, { session: running, conversation: ROOT_CONVERSATION }),
+						"stop",
+					)!;
+					await feed.abort(ctx);
+				}, context);
 			});
 
 			it("the picker sets the main conversation's model for a holder of Configure; a refused pick says why", async () => {

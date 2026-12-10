@@ -1,5 +1,5 @@
 // The list's layout (`list/layout.ts`): offsets from heights, the rows overlapping a band by binary search, a height
-// changed in place moving only the offsets after it.
+// changed in place moving only the offsets after it, the height of the rows only removed.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -25,5 +25,13 @@ describe("the layout", () => {
 		assert.equal(layout.setHeight(0, 25), false);
 		assert.deepEqual([layout.offset(1), layout.offset(2), layout.total], [25, 35, 45]);
 		assert.deepEqual(new Layout([], () => 1).range(0, 100), [0, 0]);
+	});
+
+	it("measures the rows only removed, by key; rows replaced by others are not removed", () => {
+		const before = new Layout(["a", "q:1", "q:2", "working"], (key) => (key.startsWith("q:") ? 60 : 10));
+		before.setHeight(3, 40);
+		assert.equal(before.heightRemoved(new Layout(["a", "working"], () => 5)), 120, "the queued rows' heights");
+		assert.equal(before.heightRemoved(new Layout(["a", "q:2", "working", "b"], () => 5)), 0, "one replaced");
+		assert.equal(before.heightRemoved(before), 0);
 	});
 });

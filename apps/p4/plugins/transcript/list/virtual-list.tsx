@@ -2,17 +2,17 @@
 // between two spacers; the rest are heights in the `Layout`, measured once drawn (kept per conversation) or estimated.
 // A row is measured in the commit that draws it, before the rows are placed again: drawn above the viewport, its
 // height's difference from its estimate moves the scroll position (the browser's anchor), and a place read against the
-// estimate would draw another range without it, whose change moves the position back, and so on within the commit.
-// One `ResizeObserver` measures the drawn rows' changes after that. Scroll positions count from the top, so content
+// estimate would draw another range without it, whose change moves the position back, and so on within the commit. One
+// `ResizeObserver` measures the drawn rows' changes after that. Scroll positions count from the top, so content
 // arriving below the reader needs no correction. At the end the list follows the end as rows grow; scrolling away stops
 // following (the `away` state), and the to-end button over the list's lower edge glides it back (`glide.ts`), staying
-// for a press's time after it arrived (Max's Transcript spec, "Going back to the end"). While the agent writes, the
-// end holds its measured room (a row
-// replaced by a shorter one leaves room the next content fills; an estimate never holds room). Content changing above
-// the reader keeps the first visible row in place: the browser's `overflow-anchor` where it has it (the spacers are
-// never anchors), else by hand (Safari): held as a transform of the rows while a finger is down or a fling runs,
-// written to `scrollTop` at rest. A range change that would drop exactly the rows the last one added keeps them (no
-// oscillation at an edge). A hidden list (a phone pane not shown) measures nothing.
+// for a press's time after it arrived (Max's Transcript spec, "Going back to the end"). While the agent writes, the end
+// holds its measured room (a row replaced by a shorter one leaves room the next content fills; an estimate never holds
+// room; rows removed with none arriving, queued messages taken back, give their room back). Content changing above the
+// reader keeps the first visible row in place: the browser's `overflow-anchor` where it has it (the spacers are never
+// anchors), else by hand (Safari): held as a transform of the rows while a finger is down or a fling runs, written to
+// `scrollTop` at rest. A range change that would drop exactly the rows the last one added keeps them (no oscillation at
+// an edge). A hidden list (a phone pane not shown) measures nothing.
 
 import { IconButton } from "@earendil-works/elanor-react";
 import { ArrowDownwardIcon } from "@earendil-works/p4/v1/web";
@@ -377,11 +377,14 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 	const total = layout.total;
 	if (!props.holding) s.held = 0;
 	// Rows came or went (a commit, an earlier page): the range keeps its rows, by key, so the rows drawn stay the same
-	// and the browser's anchor (one of them) stays in the DOM.
+	// and the browser's anchor (one of them) stays in the DOM. Rows removed with none arriving give back the room they
+	// held (queued messages taken back, a run's steps closed): the held room is for rows replaced by shorter ones, never
+	// for rows that are gone.
 	if (s.layout !== layout) {
 		if (s.layout !== undefined) {
 			s.range = remap(s.range, s.layout, layout);
 			s.previous = remap(s.previous, s.layout, layout);
+			if (s.held > 0) s.held = Math.max(s.held - s.layout.heightRemoved(layout), 0);
 		}
 		s.layout = layout;
 	}

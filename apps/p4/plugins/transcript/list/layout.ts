@@ -78,6 +78,21 @@ export class Layout {
 		return [this.rowAt(top), Math.min(this.rowAt(bottom) + 1, this.keys.length)];
 	}
 
+	/**
+	 * The height of this layout's rows that `other` only lost (by key): 0 when a row also arrived in `other`, as rows
+	 * then were replaced, not removed.
+	 */
+	heightRemoved(other: Layout): number {
+		let height = 0;
+		let left = 0;
+		for (let i = 0; i < this.keys.length; i++) {
+			if (other.indexOf(this.keys[i]!) !== undefined) continue;
+			height += this.#heights[i]!;
+			left++;
+		}
+		return other.length === this.keys.length - left ? height : 0;
+	}
+
 	#refresh(): void {
 		if (this.#stale > this.keys.length) return;
 		for (let i = this.#stale; i <= this.keys.length; i++)
