@@ -51,13 +51,10 @@ export const FILTER_FROM = 8;
 export function AgentList({
 	session,
 	agents,
-	archivedOpen: openAtFirst,
 	onOpen,
 }: {
 	readonly session: SessionId;
 	readonly agents: Agents;
-	/** Whether the Archived fold starts open (every subagent archived). */
-	readonly archivedOpen: boolean;
 	readonly onOpen: (conversation: ConversationKey) => void;
 }) {
 	const { t } = useMessages(messages);
@@ -65,7 +62,7 @@ export function AgentList({
 	const action = useAction();
 	const acts = useActs(agents, action.run, onOpen);
 	const [query, setQuery] = useState("");
-	const [archivedOpen, setArchivedOpen] = useState(openAtFirst);
+	const [archivedOpen, setArchivedOpen] = useState(false);
 	const ordered = useMemo(() => [...agents.subagents].sort(byWork), [agents.subagents]);
 	const shown = query === "" ? ordered : ordered.filter(({ name }) => matchesWords(name, query));
 	return (
@@ -109,7 +106,7 @@ export function AgentList({
 }
 
 /** Running first, then the newest activity first. */
-function byWork(a: Subagent, b: Subagent): number {
+export function byWork(a: Subagent, b: Subagent): number {
 	const busy = Number(b.row.run.kind === "busy") - Number(a.row.run.kind === "busy");
 	return busy !== 0 ? busy : b.row.lastActivityAt - a.row.lastActivityAt;
 }
@@ -291,7 +288,7 @@ const ArchivedRow = memo(function ArchivedRow({
 const IDLE: RowStatus = { attention: "none", summary: null, marks: {} };
 
 /** A conversation's run as a status mark: working, failed with its reason, else nothing. */
-function runMark(run: ConversationRow["run"]): RowStatus {
+export function runMark(run: ConversationRow["run"]): RowStatus {
 	if (run.kind === "busy") return WORKING;
 	if (run.kind === "failed") return { attention: "failed", summary: { reason: run.reason }, marks: {} };
 	return IDLE;

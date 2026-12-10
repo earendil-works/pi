@@ -814,6 +814,48 @@ describe("tools allowlists", () => {
 	});
 });
 
+describe("archived, as A says", () => {
+	it("list reads A's archive whoever wrote it: a person's from the page and the main agent's stop", async () => {
+		const listed = async () => {
+			await h.ask("list all", context);
+			const answer = JSON.parse(
+				h
+					.results()
+					.findLast(({ tool }) => tool === "subagent")!
+					.text.replace(/^[^{]*/, ""),
+			) as { agents: { name: string; archived: boolean }[] };
+			return new Map(answer.agents.map(({ name, archived }) => [name, archived]));
+		};
+		routed([
+			[/spawn the pair/, () => call("subagent", { action: "spawn", name: "paged", task: "Pair one" })],
+			[/spawn the other/, () => call("subagent", { action: "spawn", name: "tooled", task: "Pair two" })],
+			[/stop the other/, () => call("subagent", { action: "stop", name: "tooled", archive: true })],
+			[/list all/, () => call("subagent", { action: "list", archived: true })],
+			[/^Pair (one|two)$/, say("Ready.")],
+		]);
+		await h.ask("spawn the pair", context);
+		await h.ask("spawn the other", context);
+		const paged = (await eventually(registry, (found) => found.has("paged"))).get("paged")!;
+		await reportersDone();
+		assert.deepEqual(
+			[...(await listed())].filter(([name]) => name === "paged"),
+			[["paged", false]],
+		);
+		// A person's Archive (the page's: A's `archiveAgent`, the store's `archive`).
+		const { store, row } = await agentRow();
+		await store.archive({ agentThing: row.agentThing, conversation: paged, archived: true }, context);
+		await eventually(listed, (agents) => agents.get("paged") === true);
+		await h.ask("stop the other", context);
+		await eventually(listed, (agents) => agents.get("tooled") === true);
+		const archivedOnA = (await store.conversations.archivedOf.page({ agentThing: row.agentThing }, 100, context))
+			.items;
+		assert.ok(
+			["paged", "tooled"].every((name) => archivedOnA.some((conversation) => conversation.name === name)),
+			"A says the same",
+		);
+	});
+});
+
 describe("stopping", () => {
 	it("the main agent's stop reports nothing; the subagent stays listed", async () => {
 		const asked = Promise.withResolvers<void>();

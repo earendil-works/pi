@@ -117,6 +117,7 @@ export const catalog = {
 		someone: "Jemand",
 		anAgent: "Agent",
 		subagentFailed: (name: string) => `${name} · fehlgeschlagen`,
+		openSubagent: (name: string) => `${name} öffnen`,
 		subagentStopped: (name: string) => `${name} · gestoppt`,
 		showMore: "Mehr anzeigen",
 		showLess: "Weniger anzeigen",

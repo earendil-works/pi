@@ -10,10 +10,11 @@ import { plugin } from "@earendil-works/p4/v1/web";
 const subagentsWeb = plugin("pi.subagents");
 
 /**
- * The bar above the main conversation's composer while the session has subagents not archived: the running ones by
- * name and how many there are; a press opens their list (a popover on a desktop, a sheet on a phone: Main, each
- * subagent's state, model, folder, fork and last activity, Stop and Archive, the archived ones behind a fold). A row
- * opens its transcript through the host's `useOpenConversation`. Nothing while there are none.
+ * The bar above the main conversation's composer while the session has subagents not archived: a pill per subagent
+ * (working first, its status mark and name; a press opens it), "+N" for those that don't fit, and a button opening their
+ * list (a popover on a desktop, a sheet on a phone: Main, each subagent's state, model, fork and last activity, Archive,
+ * the archived ones behind a fold). A row opens its transcript through the host's `useOpenConversation`. Nothing
+ * while there are none.
  */
 export const SubagentsBar = subagentsWeb.component<{ readonly session: SessionId }>("bar");
 

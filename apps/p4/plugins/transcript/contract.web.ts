@@ -205,6 +205,8 @@ export type MessageSender =
 	| {
 			readonly kind: "subagent";
 			readonly name: string;
+			/** Its conversation: what a press on the sender line opens, where the host opens conversations. */
+			readonly conversation: ConversationKey;
 			/**
 			 * What its message is: its report (its answer, its failure, a person's Stop), or a message an agent of this
 			 * session sent while it works (the main agent's to a subagent, a subagent's to the main agent or a sibling).

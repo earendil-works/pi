@@ -139,8 +139,8 @@ function Senders() {
 	const senders = [
 		{ kind: "person", name: "Leo" },
 		{ kind: "person", name: undefined },
-		{ kind: "subagent", name: "reviewer", intent: "answered" },
-		{ kind: "subagent", name: "scout", intent: "failed" },
+		{ kind: "subagent", name: "reviewer", conversation: "3" as ConversationKey, intent: "answered" },
+		{ kind: "subagent", name: "scout", conversation: "4" as ConversationKey, intent: "failed" },
 		{ kind: "agent", title: "Deploy fix" },
 		{ kind: "agent", title: undefined },
 	] as const;

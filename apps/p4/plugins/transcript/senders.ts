@@ -69,9 +69,9 @@ export function senderOf(author: InputAuthor | undefined, senders: Senders): Sen
 		case "agent":
 			return { kind: "agent", title: author.name };
 		case "subagent":
-			return { kind: "subagent", name: author.name, intent: author.outcome };
+			return { kind: "subagent", name: author.name, conversation: author.conversation, intent: author.outcome };
 		case "conversation":
-			return { kind: "subagent", name: author.name, intent: "message" };
+			return { kind: "subagent", name: author.name, conversation: author.conversation, intent: "message" };
 	}
 }
 
