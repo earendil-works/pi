@@ -410,8 +410,12 @@ describe("the p4 command", { concurrency: true }, () => {
 		} finally {
 			await writer.close();
 		}
-		// No input to answer with: it names both and ends.
-		const which = await p4("restore", "--from", folder, "--pi", "two", "--port", "0");
+		// No input to answer with (its stdin ends at once): it names both and ends.
+		const which = await withInput(
+			["restore", "--from", folder, "--pi", "two", "--port", "0"],
+			{ ...process.env, HOME: home },
+			"",
+		);
 		assert.equal(which.code, 1, which.out);
 		assert.match(which.out, /Restore which:/);
 		assert.match(which.out, /aaa/);
