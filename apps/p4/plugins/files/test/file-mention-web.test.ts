@@ -2,7 +2,7 @@
 // session working in a folder of the case's own, phone and desktop: `@` lists the folder's files by their paths
 // relative to it; a pick is sent as a chip, which in the transcript opens the Files pane beside the conversation at the
 // file (`OpenAt`'s `side`), and in the session's own view (no side pane) shows as a chip that is no button; a burst of
-// typing runs one search for the query it settles on, not one per keystroke.
+// typing within the pause runs one search for the query it settles on, not one per keystroke.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -120,7 +120,7 @@ const LOOKS: readonly { readonly name: string; readonly viewport: Viewport }[] =
 ];
 
 describe("a file mention", { skip: BROWSER_SKIP }, () => {
-	it("runs one search per settled query, not one per keystroke", async () => {
+	it("runs one search for a burst typed within the pause, not one per keystroke", async () => {
 		const w = await mentionWorld(DESKTOP);
 		try {
 			const { browser } = w.page;
@@ -140,7 +140,10 @@ describe("a file mention", { skip: BROWSER_SKIP }, () => {
 				`document.querySelector("[data-suggestions]:not([data-stale]) [data-suggestion]") !== null`,
 			);
 			await browser.evaluate("window.searches = 0");
-			for (const letter of ["z", "q", "a", "b", "c"]) await browser.call("Input.insertText", { text: letter });
+			// The burst in one task: the pause is short (10 ms), so only letters typed within it are one query.
+			await browser.evaluate(`(() => {
+				for (const letter of ["z", "q", "a", "b", "c"]) document.execCommand("insertText", false, letter);
+			})()`);
 			await browser.wait(
 				`document.querySelector('[data-suggestions]:not([data-stale]) [data-suggestion="zqabc.txt"]') !== null`,
 			);

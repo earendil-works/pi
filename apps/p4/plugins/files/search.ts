@@ -6,8 +6,8 @@
 // one; else, or where its daemon is older than `listFiles`, a walk over `openDirReader` here, breadth first, skipping
 // `.git` and `node_modules`. One deadline for the whole listing, its entries counted as read (skipped ones too); a cut by
 // either bound says so (`partial`); the caller's cancellation stops it. Pi's own data folder is pruned as the folder is
-// listed, never filtered afterwards, so it can't use up the bounds. No cache: each settled query lists again (the
-// composer's source searches after a pause in typing, one listing per settled query).
+// listed, never filtered afterwards, so it can't use up the bounds. No cache: each query lists again; this is the
+// fallback where the machine's daemon has no search (`file-index.ts`) or the folder holds Pi's data folder.
 
 import { awaitWithContext, BACKGROUND_CONTEXT, type Context, rankLabel, withCancel } from "@earendil-works/p4/v1";
 import type { MachineHost } from "@earendil-works/p4/v1/server";

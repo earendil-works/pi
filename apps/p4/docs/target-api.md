@@ -1255,17 +1255,22 @@ places the expansions after the said text; pages draw chips from the data, never
   (`withTicks`): no id, no content reach the model.
 - **Files** (the files plugin's `file` type, `pi.files.file`, ERNDL-710): a file or a folder by its machine and full
   path. Its source lists below where the session works (its location, else This device's home) through `Files.search({
-  folder, query })` on the server: the machine's `listFiles` (pi-env's daemon: hidden files listed, what git ignores
+  folder, query })` on the server: the machine's daemon search (`openFileSearch`: pi-env's daemon walks the folder once
+  into memory, what git ignores and `node_modules` left out, and ranks each query there) where it has one and the
+  folder holds no hidden folder, one walk kept per `Files` object (which lingers a minute) and walked again in the
+  background once stale; else a listing per query: the machine's `listFiles` (hidden files listed, what git ignores
   skipped, `node_modules` left out) where it has one and the folder holds no hidden folder (it can leave out names, not
   paths), else a breadth-first walk over `openDirReader` that prunes Pi's data folder (never opened); one cancellable
   deadline of 2 s for the whole listing and 20,000 entries counted as read (skipped ones too), a cut by either
-  `partial`; the caller's cancellation stops it; ranked with `rankLabel` on the path relative to the folder, the best
-  20; one listing per settled query (`useMentionSearch`'s pause), no cache. A path-shaped query (it starts with `/`,
-  `~/` or `../`, or holds a `/`) completes one folder at a time instead, as a shell does: the folder up to its last `/`
-  (from the root, the machine's home folder, or the working folder), read once on the server (`Files.complete({ folder,
-  prefix })`: at most 5,000 entries and a 2 s deadline, which also bounds entries the machine skips itself; Pi's data
-  folder left out, also a link into it, a hidden folder or a link to it refused by path; the best links resolved, one to
-  a folder offered as a folder), its entries matching the name begun (`rankLabel`), folders first, the best 20, after
+  `partial`; the caller's cancellation stops it; ranked with `rankLabel` on the path relative to the folder. Either
+  way the best 20, dotted paths (a dotfile, anything in a dot folder) after the rest unless the query is dotted; the
+  page keeps the server's order. A path-shaped query (it starts with `/`, `~/` or `../`, or holds a `/`) completes one
+  folder at a time instead, as a shell does: the folder up to its last `/` (from the root, the machine's home folder,
+  or the working folder), read once on the server (`Files.complete({ folder, prefix })`: at most 5,000 entries and a
+  2 s deadline, which also bounds entries the machine skips itself; Pi's data folder left out, also a link into it, a
+  hidden folder or a link to it refused by path; the best links resolved, one to a folder offered as a folder), its
+  entries matching the name begun (`rankLabel`), dotted names last unless the name begun is dotted, then folders
+  first, the best 20, after
   "Mention this folder" (the folder listed, first: other sources find nothing for a query holding a `/`); a step's group
   shows 12 (6 on a phone). A folder picked goes on inside it (`SourceItem.continueWith`: the query becomes its path and
   a `/`, no chip yet) unless its name holds what ends the `@` match (a space, `,;:!?"`): then it is mentioned. A file
@@ -4262,7 +4267,7 @@ A mention type's page side (`mentionType(self, Type, page)`, `MentionTypes`, the
 - **A source is a component that reports per query,** never returns: one over a whole list (people, things here) holds
   it once (`useHeld`) and filters at each keystroke, no request, and reports nothing while the page's list loads (a
   moment), so its group takes its fixed place; one over a server search uses
-  `useMentionSearch(props, search)`: `done: false` at once, the search after a 150 ms pause, its context cancelled when
+  `useMentionSearch(props, search)`: `done: false` at once, the search after a 10 ms pause, its context cancelled when
   the query changes, the list closes or the source unmounts; a source reports at most 20.
 - **The list** shows, for the current query, each source's items reported for it, never another query's: a report for
   another query (a late answer) or from a source no longer rendered (one a reload replaced) is dropped; it answers

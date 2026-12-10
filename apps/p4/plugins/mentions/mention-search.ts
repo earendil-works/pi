@@ -17,7 +17,7 @@ import { useEffect } from "react";
 import type { SourceItem, SourceProps } from "./contract.web.ts";
 
 /** How long typing pauses before a search runs. */
-const PAUSE_MS = 150;
+const PAUSE_MS = 10;
 
 /** What `useMentionSearch` may be told: which queries' answers are one step of a path (`Found.step`). */
 export type MentionSearchOptions = { readonly step?: (query: string) => boolean };
