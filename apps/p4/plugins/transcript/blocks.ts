@@ -3,9 +3,10 @@
 // are settled: lexed once, kept, and drawn once (the block's component is memoized by its text); only the open blocks
 // at the end are lexed again as text arrives. A committed answer's blocks are lexed once, when its row mounts.
 //
-// A settled block is never lexed again while the answer streams, so what depends on text after it shows only once the
-// answer is committed and its row lexes the whole text: a reference link (`[foo]`) whose definition (`[foo]: url`) comes
-// later, and an unclosed `<a>` that keeps addresses in later blocks from becoming links. Both are rare in answers.
+// A settled block is never lexed again while the answer streams, so what depends on text after it shows only once
+// the answer is committed and its row lexes the whole text: a reference link (`[foo]`) whose definition
+// (`[foo]: url`) comes later, and an unclosed `<a>` that keeps addresses in later blocks from becoming links. Both are
+// rare in answers.
 
 import { lexer, type Token } from "marked";
 
