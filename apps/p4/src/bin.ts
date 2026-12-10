@@ -1,16 +1,20 @@
 // The `p4` command (its usage below). It asks the server and its supervisor over their sockets in the data directory
 // (`local-socket.ts`): one that answers runs, and says what it is; one that holds its socket but does not answer is
-// hung, never taken for gone.
+// hung, never taken for gone. `restore` runs here, before a server ever starts on the data directory: the backup
+// plugin's restore (`plugins/backup/restore.ts`) writes a new Pi from a backup folder, as a new Pi's first start
+// does from its page.
 
 // First: a Node too old for p4 ends here, before any other module runs.
 import "./minimum-node.ts";
 import { type ChildProcess, spawn } from "node:child_process";
-import { join } from "node:path";
+import { stat } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { reportError } from "@earendil-works/p4/v1";
-import type { ApplyAnswer } from "@earendil-works/p4/v1/server";
+import { type ApplyAnswer, FileSystemSyncRemote, NodeExecutionEnv } from "@earendil-works/p4/v1/server";
+import { backupsAt, RestoreRefused, restorePi } from "../plugins/backup/restore.ts";
 import {
 	DEFAULT_PI,
 	DEFAULT_PORT,
@@ -39,7 +43,7 @@ import {
 } from "./local-socket.ts";
 import { type RunningServer, type ServerEnd, startServer } from "./server.ts";
 
-const USAGE = `Usage: p4 [command] [--pi <name> | --dir <path>] [--port <n>] [--wait <s>]
+const USAGE = `Usage: p4 [command] [--pi <name> | --dir <path>] [--port <n>] [--wait <s>] [--from <folder>] [--device <id>]
 
 A Pi is its data directory: ~/.pi/p4/<name> (--pi; without it the Pi named "default") or any directory (--dir).
 
@@ -52,6 +56,9 @@ Commands:
   restart    Stop, then start in the background
   apply      Build the plugins changed since the server started or last applied, and roll them out to it and its workers
   list       The Pis on this machine and their state
+  restore    Make a new Pi from a backup folder on this computer (--from), before its first start; with several Pis'
+             backups there, name one (--device). A folder on another machine: copy it here first (rsync, scp, a
+             mounted share), or restore from the new Pi's page at its first start, which also restores from Radius
 
 Options:
   --pi <name>   The Pi of that name (lower case letters, digits, - and _); "default" is the default Pi
@@ -59,6 +66,8 @@ Options:
   --port <n>    The port for this start, on 127.0.0.1 (0: a free one). Without it a Pi listens on its own port:
                 ${DEFAULT_PORT} for the default Pi, else a free one taken at its first start and kept
   --wait <s>    For stop and restart: how long the server gets to stop before it is killed (at least 1; default 10)
+  --from <path> For restore: the backup folder
+  --device <id> For restore: whose backup, when the folder holds several Pis'
   --version     Print p4's version
   --help        Print this help`;
 
@@ -77,7 +86,14 @@ const APPLY_MS = 5 * 60_000;
 const NONE = { kind: "none" } as const;
 
 /** The command line's flags. */
-type Flags = { readonly pi?: string; readonly dir?: string; readonly port?: string; readonly wait?: string };
+type Flags = {
+	readonly pi?: string;
+	readonly dir?: string;
+	readonly port?: string;
+	readonly wait?: string;
+	readonly from?: string;
+	readonly device?: string;
+};
 
 const { values, positionals } = commandLine();
 if (values.help === true) console.log(USAGE);
@@ -93,6 +109,8 @@ function commandLine() {
 				dir: { type: "string" },
 				port: { type: "string" },
 				wait: { type: "string" },
+				from: { type: "string" },
+				device: { type: "string" },
 				version: { type: "boolean" },
 				help: { type: "boolean" },
 			},
@@ -119,6 +137,8 @@ async function run([command = "start", ...rest]: readonly string[], flags: Flags
 	// At least 1 s: a shorter wait would give a healthy server's first answer no time, and kill it unasked.
 	if (flags.wait !== undefined && !(stops && /^\d{1,4}(\.\d+)?$/.test(flags.wait) && Number(flags.wait) >= 1)) usage();
 	if (command === "list" && (flags.pi !== undefined || flags.dir !== undefined)) usage();
+	const restores = command === "restore";
+	if (restores !== (flags.from !== undefined) || (flags.device !== undefined && !restores)) usage();
 	const dataDir = dataDirOf(flags);
 	const port = flags.port === undefined ? undefined : Number(flags.port);
 	const waitMs = flags.wait === undefined ? STOP_MS : Number(flags.wait) * 1000;
@@ -132,6 +152,7 @@ async function run([command = "start", ...rest]: readonly string[], flags: Flags
 		else if (command === "status") await status(dataDir);
 		else if (command === "apply") await apply(dataDir);
 		else if (command === "list") await list();
+		else if (command === "restore") await restore(dataDir, flags.from!, flags.device, flags);
 		else usage();
 	} catch (error) {
 		console.error(error instanceof Error ? error.message : String(error));
@@ -367,6 +388,34 @@ async function apply(path: string): Promise<void> {
 	for (const line of applied.lines) console.log(line);
 	if (applied.stopped !== null) throw new Error(`p4: the apply stopped at its ${applied.stopped.step} step`);
 	console.log("applied");
+}
+
+/**
+ * Makes the Pi of data directory `dataDir` from the backup folder `from` (`device`'s backup, needed when it holds
+ * several Pis'), before the Pi's first start: refused (by `restorePi`) when the data directory holds anything. Names
+ * the Pis' backups there when it can't tell which, and how to start the Pi once restored.
+ */
+async function restore(dataDir: string, from: string, device: string | undefined, flags: Flags): Promise<void> {
+	const folder = resolve(from);
+	const found = await stat(folder).catch(() => undefined);
+	if (found?.isDirectory() !== true) throw new Error(`p4: ${folder} is no backup folder`);
+	const remote = new FileSystemSyncRemote(new NodeExecutionEnv({ cwd: folder }), folder);
+	try {
+		const done = await restorePi(dataDir, remote, new NodeExecutionEnv({ cwd: dirname(dataDir) }), context, device);
+		console.log(`p4: restored the Pi ${done.device} into ${dataDir}: ${done.sessions.length} sessions`);
+		console.log(`start it with: p4${startFlags(flags)}`);
+	} catch (error) {
+		if (!(error instanceof RestoreRefused) || error.devices.length === 0) throw error;
+		console.error(error.message);
+		for (const { device: one, name } of await backupsAt(remote, context)) console.error(`  ${one}  ${name ?? ""}`);
+		process.exit(1);
+	}
+}
+
+/** The flags naming the Pi `flags` names, as a command line takes them (none for the default Pi). */
+function startFlags(flags: Flags): string {
+	if (flags.dir !== undefined) return ` --dir ${resolve(flags.dir)}`;
+	return flags.pi === undefined ? "" : ` --pi ${flags.pi}`;
 }
 
 /** Lists the Pis of `~/.pi/p4/` that started once, each with its state, port and data directory. */

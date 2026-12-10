@@ -19,7 +19,7 @@ Beside them: the **supervisor** (restarts a crashed background server, 1 s doubl
 
 | `src/` | What |
 | --- | --- |
-| `bin.ts`, `supervisor.ts` | the command (`start`, `server`, `status`, `stop`, `restart`, `apply`, `list`) |
+| `bin.ts`, `supervisor.ts` | the command (`start`, `server`, `status`, `stop`, `restart`, `apply`, `list`, `restore`) |
 | `local-socket.ts` | `server.sock`, `supervisor.sock`: each a lock and the command's channel |
 | `files.ts` | the data directory (`~/.pi/p4/<name>` or `--dir`), private modes, `openPrivateStore`, `writePrivate`, the staged data a start takes (`takeStaged`) |
 | `server.ts`, `worker.ts` | the bootstraps: socket or session lock, store, host, plugins, the route, `ServerRuntime`, `WorkerRuntime` |
@@ -52,6 +52,14 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
   both win.
 - **`p4 stop`** asks `stop`; past `--wait` (10 s, `STOP_MS` in `src/bin.ts`) it kills the server, supervisor and workers
   still running.
+- **`p4 restore --from <folder> [--device <id>]`** runs in the command, before the Pi's first start: the backup
+  plugin's `restorePi` (`plugins/backup/restore.ts`) writes the Pi into its data directory, refused when that holds
+  anything; with several Pis' backups in the folder and no `--device`, it names them. It is the one place the base
+  calls a plugin's module: a restore runs where no server does (a server never restores its own open stores). It reads
+  folders on this computer only: a machine's connection is the running Pi's (its machine plugins, their credentials),
+  and the old Pi's machines are inside the backup. A folder on another machine is copied here first, or restored from
+  the new Pi's page at first start (the backup plugin's `RestoreBackup`: any machine connected to the new Pi, or
+  Radius).
 - **Failures:** one nobody awaits goes to `reportError` (stderr; `logs/server.log` for a background server).
   `storage_failed` closes the server, which exits non-zero; the supervisor starts it again.
 - **A restart server code asks for** (`ServerRuntime.restart()`): the server closes and exits `RESTART_EXIT` (75); the

@@ -17,7 +17,10 @@ import { DatabaseSync } from "node:sqlite";
 import { describe, it, type TestContext } from "node:test";
 import { promisify } from "node:util";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
+import { encodeSnapshot } from "@earendil-works/chord/sync";
 import { processLock } from "@earendil-works/chord/workers/child";
+import { FileSystemSyncRemote, NodeExecutionEnv } from "@earendil-works/p4/v1/server";
+import { storeWithWriter } from "../plugins/backup/test/store-with-writer.ts";
 import { RESTART_EXIT } from "../src/files.ts";
 import { COMMAND, SUPERVISOR } from "../src/install.ts";
 import { exchange, serverSocket, supervisorSocket, takeSocket } from "../src/local-socket.ts";
@@ -226,6 +229,41 @@ describe("the p4 command", { concurrency: true }, () => {
 		assert.equal((await p4("--pi", "Not A Name")).code, 2);
 		assert.equal((await p4("status", "--port", "1")).code, 2);
 		assert.equal((await p4("status", "--wait", "1")).code, 2);
+	});
+
+	it("restores a new Pi from a backup folder, names the Pis there when it can't tell which, refuses a Pi in use", async (t) => {
+		const { p4, home } = await homeOf(t);
+		const folder = join(home, "backups");
+		await mkdir(folder);
+		const writer = await storeWithWriter();
+		try {
+			const remote = new FileSystemSyncRemote(new NodeExecutionEnv({ cwd: folder }), folder);
+			await writer.add(1);
+			// Two Pis' server stores and a session of the first's, each with a published history.
+			for (const name of ["server-aaa", "server-bbb", "session-1"]) {
+				const device = name === "server-bbb" ? "bbb" : "aaa";
+				const body = encodeSnapshot(writer.store.export(context));
+				await remote.putBatch(name, 0, writer.store.lastSeq, device, body, context, { archive: true });
+			}
+		} finally {
+			await writer.close();
+		}
+		const which = await p4("restore", "--from", folder, "--pi", "moved");
+		assert.equal(which.code, 1, which.out);
+		assert.match(which.out, /several Pis' backups here/);
+		assert.match(which.out, /aaa/);
+		assert.match(which.out, /bbb/);
+		const done = await p4("restore", "--from", folder, "--device", "aaa", "--pi", "moved");
+		assert.equal(done.code, 0, done.out);
+		assert.match(done.out, /restored the Pi aaa into .*moved: 1 sessions/);
+		assert.match(done.out, /start it with: p4 --pi moved/);
+		await access(join(home, ".pi", "p4", "moved", "workers", "session-1", "store.sqlite"));
+		// A Pi that holds anything is never written over.
+		const again = await p4("restore", "--from", folder, "--device", "aaa", "--pi", "moved");
+		assert.equal(again.code, 1);
+		assert.match(again.out, /is not empty/);
+		assert.equal((await p4("restore", "--pi", "moved")).code, 2, "restore needs --from");
+		assert.equal((await p4("status", "--from", folder)).code, 2, "--from is restore's only");
 	});
 
 	it("refuses a second server on a data directory that has one", async (t) => {
