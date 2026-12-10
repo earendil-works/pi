@@ -40,7 +40,7 @@ import {
 	type WorkerInit,
 	workerCore,
 } from "../../src/runtime/worker.ts";
-import { NO_IMAGES, poll, until } from "./helpers.ts";
+import { NO_IMAGES, poll, searched, until } from "./helpers.ts";
 
 const MODEL = { provider: "faux", modelId: "faux-1" };
 const CHECKOUT = fileURLToPath(new URL("../../", import.meta.url));
@@ -310,7 +310,7 @@ test("the session moves to another machine; a subagent with its own location sta
 		assert.deepEqual(await names(1), ["remote.txt"]);
 		const index = await ctx.get(FileIndexCache, { conversation: mine });
 		assert.deepEqual(
-			(await index.complete({ query: "", limit: 10 }, ctx)).items.map((item) => item.path),
+			(await searched(index, { query: "", limit: 10 }, ctx)).items.map((item) => item.path),
 			["own.txt"],
 		);
 		index.release();

@@ -25,6 +25,8 @@ import { useObject, useStatus } from "../runtime/web.tsx";
 import type { DraftInput } from "./composer-state.tsx";
 
 const DEBOUNCE_MS = 80;
+/** While the search still walks, the open popover asks again this often (it finds more each time). */
+const WALKING_MS = 250;
 /** The FileIndex reference (it leases the workspace watch) outlives a blur this long. */
 const RELEASE_MS = 30_000;
 
@@ -103,16 +105,26 @@ export function useFileCompletion(
 					.then((result) => {
 						if (id !== request.current) return;
 						const items = [...mention, ...atItems(result.items, { isQuotedPrefix })];
-						setPopover(
-							items.length || result.truncated
+						const hint = !result.complete
+							? "Searching…"
+							: result.truncated
+								? "Partial search: the directory is very large"
+								: undefined;
+						// Asked again for the same token (the walk went on): the selection stays where it was.
+						setPopover((previous) =>
+							items.length || hint
 								? {
 										items,
 										prefix: at,
-										selected: 0,
-										...(result.truncated ? { hint: "Partial index: the directory is very large" } : {}),
+										selected:
+											previous?.prefix === at
+												? Math.max(0, Math.min(previous.selected, items.length - 1))
+												: 0,
+										...(hint ? { hint } : {}),
 									}
 								: undefined,
 						);
+						if (!result.complete) timer.current = setTimeout(() => query(false), WALKING_MS);
 					})
 					.catch(() => id === request.current && setPopover(undefined));
 			}, DEBOUNCE_MS);

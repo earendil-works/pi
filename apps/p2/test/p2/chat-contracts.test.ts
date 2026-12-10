@@ -8,7 +8,6 @@ import { test } from "node:test";
 import type { ConversationView, LiveState } from "@earendil-works/pi-durable";
 import { BACKGROUND_CONTEXT, follow, whenLive } from "@p2/app/v1";
 import { CHAT_PARTICIPANT, Chat } from "../../plugins/chat/contract.ts";
-import { rankFiles, withDirectories } from "../../plugins/file-index/rank.ts";
 import { Models } from "../../plugins/models/contract.ts";
 import { resolveModelScope } from "../../plugins/models/scope.ts";
 import { SESSIONS_OWNER, Sessions } from "../../plugins/sessions/contract.ts";
@@ -17,7 +16,7 @@ import type { Host } from "../../src/runtime/chord.ts";
 import { FileIndex } from "../../src/runtime/file-index.ts";
 import { buildTranscript } from "../../src/web/transcript.ts";
 import { wholeView } from "../fixtures/whole-view.ts";
-import { expectChord, holdWith, http, startFixture, until } from "./helpers.ts";
+import { expectChord, holdWith, http, searched, startFixture, until } from "./helpers.ts";
 
 type Fixture = Awaited<ReturnType<typeof startFixture>>;
 const live = (view: ConversationView | null | undefined) => view?.docs["pi.live"] as LiveState | undefined;
@@ -172,27 +171,7 @@ test("enabledModels: patterns resolve to the scope; the owner saves them to sett
 	assert(!("enabledModels" in JSON.parse(readFileSync(join(fixture.dataDir, "settings.json"), "utf8"))));
 });
 
-test("FileIndex ranks files and directories in the session directory, follows changes, refuses viewers", async (t) => {
-	// Pure ranking: pi's name scores, directories first on ties, then depth, length and name; fuzzy matches last.
-	const items = withDirectories(["src/app.ts", "src/web/app.tsx", "docs/apple.md", "README.md", "src/main.ts"]);
-	assert.deepEqual(
-		items.filter((item) => item.dir).map((item) => item.path),
-		["src", "src/web", "docs"],
-	);
-	assert.deepEqual(
-		rankFiles(items, "app").map((item) => item.path),
-		["src/app.ts", "docs/apple.md", "src/web/app.tsx"],
-	);
-	assert.deepEqual(
-		rankFiles(items, "web").map((item) => item.path),
-		["src/web", "src/web/app.tsx"],
-	);
-	assert.deepEqual(
-		rankFiles(items, "mn", { kind: "file" }).map((item) => item.path),
-		["src/main.ts"],
-	);
-	assert.deepEqual(rankFiles(items, "", { kind: "dir", limit: 1 }), [{ path: "src", dir: true }]);
-
+test("FileIndex searches the session directory through pi-env, follows changes, refuses viewers", async (t) => {
 	const { fixture, owner, session } = await sessionFixture(t);
 	mkdirSync(join(fixture.workspace, "src/web"), { recursive: true });
 	writeFileSync(join(fixture.workspace, "src/app.ts"), "");
@@ -201,17 +180,19 @@ test("FileIndex ranks files and directories in the session directory, follows ch
 	const index = owner.hold(FileIndex, { session, conversation: 1 }, BACKGROUND_CONTEXT);
 	await whenLive(index);
 	t.after(follow(index.changes, () => {}));
-	assert.deepEqual(await index.complete({ query: "view" }, BACKGROUND_CONTEXT), {
+	assert.deepEqual(await searched(index, { query: "view" }, BACKGROUND_CONTEXT), {
 		items: [{ path: "src/web/view.tsx", dir: false }],
 		truncated: false,
+		complete: true,
 	});
+	// A directory before the last `/` scopes the query; an empty rest lists the directory, directories first.
 	assert.deepEqual(
-		(await index.complete({ query: "", kind: "dir" }, BACKGROUND_CONTEXT)).items.map((item) => item.path),
-		["src", "src/web"],
+		(await searched(index, { query: "src/" }, BACKGROUND_CONTEXT)).items.map((item) => item.path),
+		["src/web", "src/app.ts"],
 	);
 	// Hidden files are included; out-of-scope prefixes complete nothing (cwd-relative only).
 	assert.deepEqual(
-		(await index.complete({ query: ".env" }, BACKGROUND_CONTEXT)).items.map((item) => item.path),
+		(await searched(index, { query: ".env" }, BACKGROUND_CONTEXT)).items.map((item) => item.path),
 		[".env.example"],
 	);
 	for (const query of ["/etc", "~/x", "../x", ".."])
@@ -224,13 +205,13 @@ test("FileIndex ranks files and directories in the session directory, follows ch
 		truncated: false,
 	});
 	await assert.rejects(index.list({ path: "../" }, BACKGROUND_CONTEXT), /Invalid path/);
-	// A new file advances `changes`; the next query sees it.
+	// A new file advances `changes`; a later query (the search opened again) finds it.
 	const before = index.changes.value ?? 0;
 	writeFileSync(join(fixture.workspace, "src/added.ts"), "");
 	await until(index.changes, (value) => (value ?? 0) > before);
 	await new Promise((resolve) => setTimeout(resolve, 1100));
 	assert.deepEqual(
-		(await index.complete({ query: "added" }, BACKGROUND_CONTEXT)).items.map((item) => item.path),
+		(await searched(index, { query: "added" }, BACKGROUND_CONTEXT)).items.map((item) => item.path),
 		["src/added.ts"],
 	);
 	// View-only guests get no file names.

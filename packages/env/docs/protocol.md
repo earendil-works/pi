@@ -81,7 +81,7 @@ request. `version` is the npm package version the daemon shipped with; `os` and 
 values (`linux`, `android`, `macos`, `windows`; `x86_64`, `aarch64`), which the client's `nodePlatform` maps to Node's
 names; `tmpdir` follows the remote Node's `os.tmpdir()` rules; `cwd` and `driveCwds` (Windows' `=C:` variables) are
 what Node's `path.resolve` falls back to for drive-relative paths. `features` lists operations added to protocol 1
-after its first release (`listFiles`, `process`, `fsyncdir`); older daemons omit the field and refuse those operations as unknown, so clients
+after its first release (`listFiles`, `process`, `fsyncdir`, `search`); older daemons omit the field and refuse those operations as unknown, so clients
 check it first. Sessions of `pi-env agent` also list `forwards`; `serve` never does.
 
 File operations take `{ path }` (and the listed fields) and return `{}` unless noted:
@@ -119,6 +119,26 @@ its parents, `.git/info/exclude` and the global excludes file ignore, using the 
 listing stops with `truncated: true` at the first entry beyond `maxEntries` (default 50 000), beyond `maxBytes` of
 payload (default 4 MiB, at most the frame limit less 64 KiB), or after `timeoutMs` (default 10 000). A missing `path`
 fails with `ENOENT`, a file with `ENOTDIR`.
+
+`searchOpen { path, gitignore?, exclude?, defer?, maxEntries? }` starts a fuzzy search below the directory `path`
+(feature `search`) and returns `{ handle }` at once; `close { handle }` ends it. The search walks `path` in the
+background into memory, never following symbolic links (they count as files), with `.git`, the names in `exclude` and
+(`gitignore`, default true) what git ignores left out as for `listFiles`; hidden entries are included. Directories
+named in `defer` (a `*.ext` entry matches a suffix), and on macOS those with the hidden flag, are listed but read only
+once a query names them. The walk reads cheapest directories first: by depth, a directory named with a leading `.`
+counting three levels deeper. It ends at `maxEntries` entries (default 500 000) with `truncated`.
+
+`searchQuery { handle, query, limit? }` returns `{ matches: [{ path, dir }], scanned, complete, truncated }`: the best
+`limit` (default 20, at most 200) of the entries found so far, best first, `path` relative to the searched directory
+with `/` separators; `scanned` entries found so far, `complete` while nothing is left to read. The part of a query
+before its last `/` is resolved segment by segment against found directories (each exactly, else in any case); the
+rest of the query is matched below the deepest one found, whose part of the tree the walk reads first (a deferred one
+it reads now); an empty rest lists the directory's own entries, directories first, hidden names last.
+Matching is nucleo's (fzf's syntax: words separated by spaces, `'exact`, `^prefix`, `suffix$`, `!not`), on paths;
+for one plain word without `/`, entries named as the word (also before an extension) come first, the shallowest folder
+of the word's name among them, then files whose name matches well. An entry whose parent's path holds every word
+ranks by its own name only. Ties go to the cheaper entry, then the path. A handle that is no search fails with
+`EBADF`.
 
 `info` is `{ name, kind, size, mtimeSec, mtimeNsec, dev, ino }` with `kind` one of `file`, `directory`, `symlink`, `other`.
 `readdir` entries are `{ name, raw?, info }` or `{ name, raw?, error }` when the entry's `lstat` failed. Names are

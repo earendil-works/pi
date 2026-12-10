@@ -8,6 +8,7 @@ publish = false
 [dependencies]
 encoding_rs = "=0.8.42"
 ignore = "=0.4.33"
+nucleo-matcher = "=0.3.1"
 httparse = "=1.10.1"
 notify = "=8.2.0"
 aws-lc-rs = { version = "=1.19.0", default-features = false, features = ["aws-lc-sys", "prebuilt-nasm"] }

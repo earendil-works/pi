@@ -13,6 +13,7 @@ mod output;
 mod process;
 mod pty;
 mod scan;
+mod search;
 mod sys;
 mod watch;
 mod window;
@@ -34,7 +35,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const PROTOCOL: u64 = 1;
 /// Operations added after protocol 1's first release; clients check `hello.features` before using them.
-const FEATURES: &[&str] = &["listFiles", "process", "fsyncdir"];
+const FEATURES: &[&str] = &["listFiles", "process", "fsyncdir", "search"];
 /// The npm package version this daemon ships with (build.rs).
 const VERSION: &str = env!("PI_ENV_VERSION");
 const PING_INTERVAL: Duration = Duration::from_secs(5);
@@ -70,6 +71,7 @@ struct DirHandle {
 enum Handle {
     File(Arc<FileHandle>),
     Dir(Arc<Mutex<DirHandle>>),
+    Search(Arc<search::Search>),
 }
 
 type Job = Box<dyn FnOnce() + Send>;
@@ -114,7 +116,7 @@ impl Server {
     fn file(&self, json: &Value) -> Result<Arc<FileHandle>, Failure> {
         match self.handles.lock().unwrap().get(&number(json, "handle")?) {
             Some(Handle::File(file)) => Ok(file.clone()),
-            Some(Handle::Dir(_)) => Err(Failure::new("EBADF", "not a file handle")),
+            Some(_) => Err(Failure::new("EBADF", "not a file handle")),
             None => Err(Failure::new("EBADF", "unknown handle")),
         }
     }
@@ -254,6 +256,20 @@ impl Server {
             }
             "readdir" => plain(self.read_dir(json)),
             "listFiles" => list::run(json, &|| control.aborted.load(Ordering::SeqCst)),
+            "searchOpen" => {
+                let search = search::open(json)?;
+                plain(Ok(
+                    json!({ "handle": self.insert(Handle::Search(Arc::new(search)))? }),
+                ))
+            }
+            "searchQuery" => {
+                // Cloned out of the map, so a slow query holds up no other request on handles.
+                let search = match self.handles.lock().unwrap().get(&number(json, "handle")?) {
+                    Some(Handle::Search(search)) => search.clone(),
+                    _ => return Err(Failure::new("EBADF", "not a search handle")),
+                };
+                plain(search.query(json))
+            }
             "close" => {
                 self.handles
                     .lock()

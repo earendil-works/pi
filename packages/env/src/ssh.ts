@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -423,13 +423,23 @@ export function packagedDaemon(remote: Pick<RemotePlatform, "platform" | "arch">
 	return join(packageRoot, "bin", name, remote.platform === "windows" ? "pi-env.exe" : "pi-env");
 }
 
-/** The daemon this package ships for the machine it runs on, e.g. for terminals of local sessions. */
+/**
+ * The daemon this package ships for the machine it runs on, e.g. for terminals of local sessions. A source checkout
+ * ships none (`bin/` comes from CI): there the daemon cargo built last in `daemon/` (`npm run build:daemon`, or a release build).
+ */
 export function localDaemon(): string {
 	const platform = process.platform === "win32" ? "windows" : process.platform;
 	if (platform !== "linux" && platform !== "android" && platform !== "darwin" && platform !== "windows") {
 		throw new Error(`No pi-env daemon for ${process.platform}`);
 	}
-	return packagedDaemon({ platform, arch: normalizeArch(process.arch) });
+	const packaged = packagedDaemon({ platform, arch: normalizeArch(process.arch) });
+	if (existsSync(packaged)) return packaged;
+	const binary = platform === "windows" ? "pi-env.exe" : "pi-env";
+	const built = ["release", "debug"]
+		.map((profile) => join(packageRoot, "daemon", "target", profile, binary))
+		.filter((path) => existsSync(path))
+		.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs);
+	return built[0] ?? packaged;
 }
 
 function quotePosix(text: string): string {

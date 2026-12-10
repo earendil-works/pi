@@ -153,8 +153,8 @@ From `AGENTS.md` and this project's history:
 
 ## Open work
 
-1. **The phone's daemon binary:** p2's file index uses the pi-env daemon's `listFiles` when the packaged daemon has
-   it, else the old git/walk index. slayer has a fresh build in `packages/env/bin/pi-env-linux-x64` (static musl;
+1. **The phone's daemon binary:** p2's `@` completion needs the pi-env daemon's file search (`searchOpen`); a source
+   checkout without `packages/env/bin` uses the daemon cargo built in `packages/env/daemon` (`npm run build:daemon`). slayer has a fresh build in `packages/env/bin/pi-env-linux-x64` (static musl;
    built with `CC_x86_64_unknown_linux_musl=musl-gcc RUSTFLAGS="-C linker=rust-lld -C link-self-contained=yes" cargo
    build --release --locked --target x86_64-unknown-linux-musl` in `packages/env/daemon`; AWS-LC's C needs musl's
    compiler, `musl-tools`). On the phone: `cargo build --release --locked` there and copy

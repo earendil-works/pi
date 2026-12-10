@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- `openFileSearch` on `RemoteExecutionEnv` and `LocalExecutionEnv`: a fuzzy search for files and directories below a directory through the daemon (`searchOpen`, `searchQuery`, feature `search`). The daemon walks the tree once in the background into a compact tree (about 40 bytes per entry), cheapest directories first (hidden ones count deeper, deferred ones such as `node_modules` are read only once a query names them), and ranks each query next to the files with nucleo; only the best matches cross the connection. A query naming a directory (`src/ma`) is answered below it.
+
 ## [1.9.0] - 2026-12-09
 
 ### Breaking Changes
