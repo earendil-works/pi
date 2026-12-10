@@ -1,20 +1,24 @@
 #!/usr/bin/env bash
-# Downloads the contents report (scripts/contents.ts) of the newest signed nightly before this run (ERNDL-1089): the
-# `Pi-contents` artifact, which only verify uploads, of the newest run of p4-mac.yml on main that succeeded, was started
-# by the schedule or a dispatch (the signed path), started before this run (so never this run, and a re-run of an old
-# run gets an older baseline, never a newer build), and whose artifact has not expired. Prints that run's id; prints
-# nothing when there is none (the first report, or none kept in 90 days).
+# Downloads a contents report (scripts/contents.sh) of the newest signed nightly before this run (ERNDL-1089): the
+# artifact <name> of the newest run of p4-mac.yml on main that succeeded, was started by the schedule or a dispatch (the
+# signed path), started before this run (so never this run, and a re-run of an old run gets an older baseline, never a
+# newer build), and whose artifact has not expired. Prints that run's id; prints nothing when there is none (the first
+# report, or none kept in 90 days). A report is compared with one of its own kind: the build job's (`Pi-contents-build`,
+# the unsigned app) with the build job's, verify's (`Pi-contents`, the signed app) with verify's; signing alone adds the
+# app's code seal and the payload's MANIFEST.
 #
 # Each event is asked for on its own, every page read, with the API's own filters (branch, status, event, created), so
 # busy days of other runs never push a nightly out of reach; each run's event, branch, conclusion and start are checked
 # again here. A failed query fails the script.
 #
-#   GH_TOKEN=<token with actions: read> ./scripts/previous-contents.sh <folder>   (the folder must not exist)
+#   GH_TOKEN=<token with actions: read> ./scripts/previous-contents.sh <name> <folder>   (the folder must not exist)
 #
 # GITHUB_REPOSITORY names the repository (default earendil-works/pi), GITHUB_RUN_ID this run (without it, the bound is
 # now).
 set -euo pipefail
-folder="${1:?usage: previous-contents.sh <folder>}"
+[ $# = 2 ] || { echo "usage: previous-contents.sh <artifact name> <folder>" >&2; exit 2; }
+name="$1"
+folder="$2"
 [ ! -e "$folder" ] || { echo "previous-contents: $folder exists" >&2; exit 1; }
 repository="${GITHUB_REPOSITORY:-earendil-works/pi}"
 if [ -n "${GITHUB_RUN_ID:-}" ]; then
@@ -42,10 +46,10 @@ runs="$(printf '%s\n%s\n' "$schedule" "$dispatch" | LC_ALL=C sort -r)"
 while read -r _ run; do
 	[ -n "$run" ] || continue
 	[[ "$run" =~ ^[0-9]+$ ]] || { echo "previous-contents: not a run id: $run" >&2; exit 1; }
-	found="$(gh api "repos/$repository/actions/runs/$run/artifacts?name=Pi-contents" \
-		--jq '[.artifacts[] | select(.name == "Pi-contents" and (.expired | not))] | length')"
+	found="$(gh api "repos/$repository/actions/runs/$run/artifacts?name=$name" \
+		--jq "[.artifacts[] | select(.name == \"$name\" and (.expired | not))] | length")"
 	[ "$found" != 0 ] || continue
-	gh run download "$run" --repo "$repository" --name Pi-contents --dir "$folder" >&2
+	gh run download "$run" --repo "$repository" --name "$name" --dir "$folder" >&2
 	echo "$run"
 	exit 0
 done <<<"$runs"

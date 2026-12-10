@@ -220,8 +220,9 @@ published.
 
 The signing checks say the app is ours, intact and accepted by Gatekeeper, not what it holds. The contents report
 says that, file by file, and what changed since the last nightly (`scripts/contents.sh`, ERNDL-1089). The build job
-writes it for the unsigned app before uploading anything (`Pi-contents-build`); verify writes it for the signed app
-(`Pi-contents`, kept 90 days: the baseline the next build and nightly diff against). Both show it in the job's summary.
+writes it for the unsigned app before uploading anything (`Pi-contents-build`), verify for the signed app
+(`Pi-contents`); both keep it 90 days and show it in the job's summary. Each is compared with the newest signed
+nightly's report of its own kind: signing alone adds the app's code seal and the payload's MANIFEST.
 
 - `files.tsv`: every file and link with its kind, component, package, size, mode and sha256; `packages.tsv`: every
   package of the payload's `node_modules` with its version and whether the lock holds it; `native.tsv`: every native
@@ -233,20 +234,20 @@ writes it for the unsigned app before uploading anything (`Pi-contents-build`); 
   commit.
 - **A notice:** third-party packages at versions the checkout's `package-lock.json` does not hold.
   `release:p4:local` installs p4's tarball without a lock, so npm resolves them on the day of the build.
-- **The diff** (`diff.md`) against the newest signed nightly's report (`scripts/previous-contents.sh`): components,
-  packages, native code with new code or only a new signature, files added and removed by package. It warns, never
-  fails, on what a person should look at, native code first: the team changing; native code or wasm added, removed,
-  signed otherwise, or changed in a third-party package at the same version; packages added, removed, at another
-  major version or newly off the lock; a component changed by more than 1 MB and 10 % or by more than 500 files; the
-  file count by more than 5 %.
+- **The diff** (`diff.md`, its baseline found by `scripts/previous-contents.sh`): components, packages, native code
+  with new code or only a new signature, files added and removed by package. It warns, never fails, on what a person
+  should look at, native code first: the team changing; native code or wasm added, removed, signed otherwise, or
+  changed in a third-party package at the same version; packages added, removed, at another major version or newly
+  off the lock; a component changed by more than 1 MB and 10 % or by more than 500 files; the file count by more than
+  5 %.
 
 There is no secret scan of the app (owner, 2026-12-10): what it holds comes from the repository, which GitHub's secret
 scanning covers, and from npm, which is public; the build job has no secret.
 
 To compare two releases by hand: `gh run download <run> -n Pi-contents -D <folder>` for each, then
 `node scripts/contents.ts diff <older> <newer>`; to report on a local build: `scripts/contents.sh build/Pi.app
-<folder>` (the diff needs `gh`'s sign-in). Both need Node 26 (CI's, from `scripts/node.env`), and so do the scripts'
-tests (`scripts/test-scripts.sh`).
+<folder> Pi-contents-build` (the diff needs `gh`'s sign-in). Both need Node 26 (CI's, from `scripts/node.env`), and
+so do the scripts' tests (`scripts/test-scripts.sh`).
 
 ## Updates
 

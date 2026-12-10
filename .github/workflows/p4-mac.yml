@@ -285,24 +285,24 @@ jobs:
           PI_SPARKLE_PUBLIC_KEY: ${{ needs.pick.outputs.signed == 'true' && env.RELEASE_SPARKLE_PUBLIC_KEY || '' }}
         run: ./scripts/build-app.sh
 
-      # The unsigned app's contents and their diff against the newest signed nightly, before anything of it is
-      # uploaded: native code no list pins or a component over its budget stops the run here, before any job signs,
-      # notarizes or uploads it. This is the unsigned path's report; verify reports the signed app, the baseline.
+      # The unsigned app's contents and their diff against the newest signed nightly's build report, before anything
+      # of it is uploaded: native code no list pins or a component over its budget stops the run here, before any job
+      # signs, notarizes or uploads it.
       - name: Report the contents
         id: contents
         env:
           GH_TOKEN: ${{ github.token }}
-        run: ./scripts/contents.sh build/Pi.app "$RUNNER_TEMP/contents"
+        run: ./scripts/contents.sh build/Pi.app "$RUNNER_TEMP/contents" Pi-contents-build
 
-      # Also when the report failed, so it can be read; not `Pi-contents`, which only verify's reports are (a baseline,
-      # scripts/previous-contents.sh). It holds no app.
+      # Also when the report failed, so it can be read. It holds no app. A signed nightly's is the next build's
+      # baseline (scripts/previous-contents.sh), kept 90 days; the others 30.
       - name: Upload the contents report
         if: ${{ !cancelled() && steps.contents.outcome != 'skipped' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Pi-contents-build
           path: ${{ runner.temp }}/contents
-          retention-days: 30
+          retention-days: ${{ needs.pick.outputs.signed == 'true' && 90 || 30 }}
           if-no-files-found: warn
 
       - name: Pack the app
@@ -587,7 +587,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          ./scripts/contents.sh "$RUNNER_TEMP/app/Pi.app" "$RUNNER_TEMP/contents" \
+          ./scripts/contents.sh "$RUNNER_TEMP/app/Pi.app" "$RUNNER_TEMP/contents" Pi-contents \
             "$RUNNER_TEMP/in/Pi.dmg" "$RUNNER_TEMP/in/Pi.zip"
 
       - name: Upload the contents report
