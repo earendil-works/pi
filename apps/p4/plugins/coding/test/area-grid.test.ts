@@ -1,7 +1,7 @@
 // A session's area as the coding app keeps it (`area-grid.ts`): the placement rule (the first view split off to the
 // transcript's right at 60/40, later ones as tabs in the group that last took a view, else beside the transcript; a
 // side entry placed below in a group split under the transcript's at 65/35, never a tab of the last group, every
-// group's tab in use kept, and staying where the person moves it; one placed apart in a group split off to the last
+// group's tab in use kept, and staying where the person moves it; one placed apart in a group split under the last
 // group's right, that group's tab in use kept, beside the transcript the first time; a view open already stays; without
 // the focus a new tab is active only in a group not focused, and unseen), what a drag changes (a view moved into
 // another group makes it the last; the transcript moving doesn't), what a close leaves (the transcript whole once the
@@ -173,14 +173,19 @@ describe("a side entry placed below the transcript", () => {
 const APART = { ...FOCUSED, placement: "apart" } as const;
 
 describe("a side entry placed apart", () => {
-	it("opens in a group split off to the last group's right, which keeps its tab in use", () => {
+	it("opens in a group split under the last group, halving it, which keeps its tab in use", () => {
 		const one = openView(FRESH_AREA, part("files"), FOCUSED);
 		const grid = openView(one, part("file"), APART);
 		assert.deepEqual(
 			groupsOf(grid.tree).map((group) => group.tabs),
 			[[TRANSCRIPT], [paneOfView(part("files"))], [paneOfView(part("file"))]],
-			"a pane of its own beside the last group",
+			"a pane of its own under the last group",
 		);
+		if (grid.tree.kind !== "split") return assert.fail("a split");
+		assert.deepEqual(grid.tree.sizes, [0.6, 0.4], "the transcript keeps its share");
+		const column = grid.tree.children[1]!;
+		assert.equal(column.kind === "split" && column.direction, "column", "the last group's column halved");
+		assert.deepEqual(column.kind === "split" && column.sizes, [0.5, 0.5]);
 		assert.equal(groupOf(grid.tree, paneOfView(part("files")))?.active, paneOfView(part("files")));
 		assert.equal(grid.lastThing, one.lastThing, "no group the next view beside joins");
 		const next = openView(grid, thing("plan"), FOCUSED);

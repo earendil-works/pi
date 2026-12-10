@@ -709,7 +709,7 @@ self.contribute(SessionParts, [
 - `header` items show before the gear, every plugin's, in plugin order. Each `side` entry gets a toggle in the header
   and opens as a view of the session's area: beside the transcript, as a tab, or wherever the person drags it. An
   entry that only opens at something (the File pane, at a file) takes `opens: "open"`: no toggle; `placement`
-  `"below"` opens it the first time under the transcript, `"apart"` in a pane of its own beside the views before it.
+  `"below"` opens it the first time under the transcript, `"apart"` in a pane of its own under the views before it.
 - The token's part is `<plugin>.<short>`: the address carries the focused entry's, `~side/<part>/<piece…>`.
 - A side entry's piece is its own: declare its `RouteShape` of the token's type (as a view's), read `route.value`,
   move with `route.go` (opening a file: a Back step on a desktop) or `route.replace` (another folder). On a phone one

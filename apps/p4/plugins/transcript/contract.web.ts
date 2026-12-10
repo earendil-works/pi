@@ -449,8 +449,9 @@ export type SideOpens = "toggle" | "open";
 
 /**
  * Where a side entry opens when it isn't open yet: `beside` the transcript (with the views opened before it), `below`
- * it (a split under the transcript, a terminal's place), or `apart` (a split to the right of the views opened before
- * it, an open file's place: the Files pane that opened it stays in sight). Where the person moves it afterwards is kept.
+ * it (a split under the transcript, a terminal's place), or `apart` (a split under the views opened before it, halving
+ * their pane, an open file's place: the Files pane that opened it stays in sight above it). Where the person moves it
+ * afterwards is kept.
  */
 export type SidePlacement = "beside" | "below" | "apart";
 

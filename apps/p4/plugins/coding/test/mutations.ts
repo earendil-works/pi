@@ -278,12 +278,12 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "each part once",
 	},
 	{
-		rule: "ERNDL-1659: a view placed apart opens in a pane of its own beside the last group",
+		rule: "ERNDL-1659: a view placed apart opens in a pane of its own under the last group",
 		file: `${C}/area-grid.ts`,
-		find: 'return splitPane(withTab(tree, group, pane, false), pane, group, "right");',
+		find: 'return splitPane(withTab(tree, group, pane, false), pane, group, "bottom");',
 		replace: "return withTab(tree, group, pane, true);",
 		tests: AREA_GRID,
-		fails: "a pane of its own beside the last group",
+		fails: "a pane of its own under the last group",
 	},
 	{
 		rule: "ERNDL-1659: a side entry only `open` opens gets no toggle",

@@ -2,7 +2,7 @@
 // `file-view.tsx`, the viewers, `spot.ts`, `start.ts`, `file-link.tsx`, `file-preview.tsx`; the world
 // `files-world.ts`): the Files pane's header toggle opens it at the session's location (the File pane has none); on a
 // desktop a folder expands in place in the tree (no step); a file opens in the File pane (a push), a pane of its own
-// beside the Files pane, the file the tree's current row; the next file opens where the first one is; a spot naming a
+// under the Files pane, the file the tree's current row; the next file opens where the first one is; a spot naming a
 // file shows its folder; a picture shows as its image, drawn under the page's CSP; a sound plays in its element under
 // the CSP, and one its element can't play says so; a PDF shows in the browser's viewer under the CSP, and says it can't
 // where the browser has none; an HTML file shows as its page, its styles drawn and its script not run, its source a
@@ -140,7 +140,7 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 			assert.equal(
 				await page.browser.evaluate<number>(`document.querySelectorAll("[data-pane-group]").length`),
 				3,
-				"the file in a pane of its own, beside the Files pane",
+				"the file in a pane of its own, under the Files pane",
 			);
 			assert.ok(
 				await page.browser.evaluate<boolean>(
