@@ -24,6 +24,7 @@ import { lstat, rename } from "node:fs/promises";
 import { connect, createServer, type Server, type Socket } from "node:net";
 import { dirname, join } from "node:path";
 import { type Context, withAbortSignal } from "@earendil-works/chord/context";
+import type { JsonValue } from "@earendil-works/chord/json";
 import { processLock } from "@earendil-works/chord/workers/child";
 import type { EpochMs } from "./api/v1/ids.ts";
 
@@ -37,7 +38,9 @@ export type Answer = (request: unknown) => Promise<unknown>;
 export type Taken = { readonly kind: "taken"; readonly socket: HeldSocket } | { readonly kind: "held" };
 
 /** What the command asks the server: what it is, or to run one of the plugins' commands (`stop`, `apply`, ...). */
-export type ServerRequest = { readonly kind: "status" } | { readonly kind: "command"; readonly name: string };
+export type ServerRequest =
+	| { readonly kind: "status" }
+	| { readonly kind: "command"; readonly name: string; readonly args?: JsonValue };
 
 /**
  * What the server answers its `status`: still starting (no port yet), or running. `workers`: the pids of its session

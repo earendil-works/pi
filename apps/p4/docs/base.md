@@ -46,7 +46,8 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
   user's, a parent others may change, and a path too long for its sockets.
 - **`server.sock` is taken first:** it is the lock (a second server on the directory fails) and the channel, one JSON
   request and answer. `{ kind: "status" }` answers `ServerStatus` (pid, workers' pids, port, version, `startedAt`);
-  `{ kind: "command", name }` runs that entry of `ServerCommands`. The trust boundary is the OS user: no token
+  `{ kind: "command", name, args? }` runs that entry of `ServerCommands`, `args` the command line's (JSON, which the
+  command checks). The trust boundary is the OS user: no token
   travels. POSIX only.
 - **Taking a socket** renames it into place under Chord's `processLock` guard: two starters after a crash cannot
   both win.
@@ -55,7 +56,15 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
 - **`p4 restore --from <folder> [--device <id>]`** runs in the command, before the Pi's first start: the backup
   plugin's `restorePi` (`plugins/backup/restore.ts`) writes the Pi into its data directory, refused when that holds
   anything; with several Pis' backups in the folder and no `--device`, it names them. Then it starts the Pi as plain
-  `p4` does: its port and an owner sign-in link, minted from the restored store, so its owner signs straight in. It is the one place the base
+  `p4` does: its port and an owner sign-in link, minted from the restored store, so its owner signs straight in.
+  **`p4 restore` without `--from`** (or `--radius`) restores through the new Pi instead, as its page does: it starts
+  the Pi, asks where the backup is (a folder on this computer; the owner's Radius account: the Radius plugin's
+  `radius-status` and `radius-login`, the device code printed; or a folder on a machine: the owner's machines read by
+  `backup-machines` as the owner's picker lists them, a Radius sign-in offered first so the owner's Radius machines
+  come, and "connect another…" printing the owner link for the page's make form, an SSH host's test and install being
+  the SSH plugin's), lists the Pis there and asks whose (`--device`), then the backup plugin's `backup-list` and
+  `backup-restore` (`plugins/backup/commands.ts`) restore it; the server restarts into it and the restored owner's
+  link is printed. It is the one place the base
   calls a plugin's module: a restore runs where no server does (a server never restores its own open stores). It reads
   folders on this computer only: a machine's connection is the running Pi's (its machine plugins, their credentials),
   and the old Pi's machines are inside the backup. A folder on another machine is copied here first, or restored from

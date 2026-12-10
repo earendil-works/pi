@@ -44,6 +44,7 @@ import {
 	type HttpResponse,
 	type ListenAddress,
 } from "@earendil-works/chord/http";
+import type { JsonValue } from "@earendil-works/chord/json";
 import { createPlugins, type PluginsError, type PluginsState, type RolloutStep } from "@earendil-works/chord/plugins";
 import { type BuildMemo, type PageAssets, pageScripts, WEB_PREFIX, webSurface } from "@earendil-works/chord/surfaces";
 import * as v1 from "@earendil-works/p4/v1";
@@ -591,9 +592,10 @@ type Answering = {
 /** The server's answer to the command's `request` (`local-socket.ts`). */
 async function answer(request: unknown, answering: Answering, context: Context): Promise<ServerAnswer> {
 	// A trust boundary: a request on the socket (only the owner's processes reach it; its shape is still checked).
-	const { kind, name } = (typeof request === "object" && request !== null ? request : {}) as {
+	const { kind, name, args } = (typeof request === "object" && request !== null ? request : {}) as {
 		readonly kind?: unknown;
 		readonly name?: unknown;
+		readonly args?: JsonValue;
 	};
 	// Asked at each status: `p4 stop` kills the workers by the pids it gets right before.
 	const status = async (): Promise<ServerStatus> => {
@@ -608,7 +610,8 @@ async function answer(request: unknown, answering: Answering, context: Context):
 	if (answering.host === undefined) return status();
 	const command = (await answering.host.registry(ServerCommands, context)).value.get(name);
 	if (command === undefined) return { kind: "unknown", name };
-	return { kind: "answer", value: await command.run(context) };
+	// Its arguments are the command line's, as JSON: each command checks its own.
+	return { kind: "answer", value: await command.run(context, args) };
 }
 
 /** The API's modules the server evaluates its plugins' server facets with: this process's instances, by specifier. */

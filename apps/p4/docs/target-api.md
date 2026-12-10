@@ -171,7 +171,7 @@ sign-in's open links, section 10; `currentWorker(session)`, the incarnation of a
 recorded it, for the sessions plugin's report fence; `runner(ctx)`, the runner the route uses, the wraps composed over
 it, for a removal and the sweep; `restart()`, a stop its supervisor answers by starting the server again at once, a
 foreground server only stopping), `stagedDir` and `completeStaged` (data staged to replace the Pi's, taken at the next
-start before anything opens: the backup's restore), `ServerCommands` with the type `ServerCommand`, `RadiusAccess` with
+start before anything opens: the backup's restore), `ServerCommands` with the type `ServerCommand` (a command `p4` runs on the server over its socket: `run(context, args?)`, `args` the command line's as JSON, checked by the command), `RadiusAccess` with
 the type `RadiusAccessValue` (the owner's Radius sign-in as server code uses it: gateway, organization and a fresh
 bearer, `undefined` while signed out, contributed as a watchable so sign-in and sign-out change it live; the Radius
 plugin's, ERNDL-721, read by its machines and its model provider), the control plugin's `ApplyAnswer` (the record and

@@ -149,6 +149,54 @@ async function stoppedAfterCrash(t: TestContext, seen: RegExp): Promise<void> {
 	}
 }
 
+/** A real Pi backed up to `folder` (its server store: the index), then gone; its backup device. */
+async function backedUpTo(folder: string): Promise<string> {
+	await mkdir(folder, { recursive: true });
+	const old = await testServer({ plugins: [] }, context);
+	try {
+		const device = (await old.host.get(BackupDevice, {}, context)).device.value;
+		const pi = await (await old.host.get(Things, {}, context)).pi({}, context);
+		const machine = await oneOf(old, ThisDevice.name);
+		const { person, name } = await (await old.host.get(ThingsStore, {}, context)).machineOwner({}, context);
+		const client = await old.client({ kind: "person", person, name }, context);
+		let target: string;
+		try {
+			const thing = await oneOf(old, BackupKind.name);
+			const manage = withTicks(await client.get(BackupKind.contract, { workspace: pi, thing }, context), "manage");
+			assert.ok(manage !== undefined, "the owner manages the backup");
+			await manage.setTarget({ type: "folder", settings: { machine, path: folder } }, context);
+			await manage.setEnabled(true, context);
+			target = manage.target.value!.target;
+		} finally {
+			await client.close(context);
+		}
+		const store = (await old.host.registry(ServerRuntime, context)).value.store;
+		const bookmark = join(old.dataDir, "backup", target, `server-${device}.json`);
+		await eventually(
+			async () => JSON.parse(await readFile(bookmark, "utf8").catch(() => "{}")).syncedHead,
+			(head) => head === store.lastSeq,
+		);
+		return device;
+	} finally {
+		await old.close(context);
+	}
+}
+
+/** `p4 ...args` with `env`, `input` written to its stdin: what it printed and its exit code. */
+async function withInput(args: readonly string[], env: NodeJS.ProcessEnv, input: string): Promise<Ran> {
+	const child = spawn(process.execPath, [...COMMAND, ...args], { env, stdio: ["pipe", "pipe", "pipe"] });
+	let out = "";
+	child.stdout.on("data", (chunk: Buffer) => {
+		out += chunk.toString();
+	});
+	child.stderr.on("data", (chunk: Buffer) => {
+		out += chunk.toString();
+	});
+	child.stdin.end(input);
+	const code = await new Promise<number>((done) => child.once("exit", (exit) => done(exit ?? 1)));
+	return { code, out };
+}
+
 describe("the supervisor", () => {
 	it("starts a server that asked to restart again at once, as no crash", async (t) => {
 		const { home } = await homeOf(t);
@@ -265,51 +313,51 @@ describe("the p4 command", { concurrency: true }, () => {
 		const used = await p4("restore", "--from", folder, "--device", "aaa", "--pi", "two");
 		assert.equal(used.code, 1);
 		assert.match(used.out, /is not empty/);
-		assert.equal((await p4("restore", "--pi", "two")).code, 2, "restore needs --from");
+		assert.equal((await p4("restore", "--from", folder, "--radius")).code, 2, "a folder or Radius, not both");
 		assert.equal((await p4("status", "--from", folder)).code, 2, "--from is restore's only");
+		assert.equal((await p4("status", "--radius")).code, 2, "--radius is restore's only");
 	});
 
 	it("restores a Pi a folder backed up and starts it: its port and its owner's sign-in link", async (t) => {
 		const { p4, home } = await homeOf(t);
 		const folder = join(home, "backups");
-		await mkdir(folder);
-		// A real Pi backs up to the folder (its server store: the index), then goes.
-		const old = await testServer({ plugins: [] }, context);
-		let device: string;
-		try {
-			device = (await old.host.get(BackupDevice, {}, context)).device.value;
-			const pi = await (await old.host.get(Things, {}, context)).pi({}, context);
-			const machine = await oneOf(old, ThisDevice.name);
-			const { person, name } = await (await old.host.get(ThingsStore, {}, context)).machineOwner({}, context);
-			const client = await old.client({ kind: "person", person, name }, context);
-			let target: string;
-			try {
-				const thing = await oneOf(old, BackupKind.name);
-				const manage = withTicks(
-					await client.get(BackupKind.contract, { workspace: pi, thing }, context),
-					"manage",
-				);
-				assert.ok(manage !== undefined, "the owner manages the backup");
-				await manage.setTarget({ type: "folder", settings: { machine, path: folder } }, context);
-				await manage.setEnabled(true, context);
-				target = manage.target.value!.target;
-			} finally {
-				await client.close(context);
-			}
-			const store = (await old.host.registry(ServerRuntime, context)).value.store;
-			const bookmark = join(old.dataDir, "backup", target, `server-${device}.json`);
-			await eventually(
-				async () => JSON.parse(await readFile(bookmark, "utf8").catch(() => "{}")).syncedHead,
-				(head) => head === store.lastSeq,
-			);
-		} finally {
-			await old.close(context);
-		}
+		const device = await backedUpTo(folder);
 		const restored = await p4("restore", "--from", folder, "--pi", "two", "--port", "0");
 		assert.equal(restored.code, 0, restored.out);
 		assert.match(restored.out, new RegExp(`restored the Pi ${device} into .*two`));
 		assert.match(restored.out, /port \d+\. Open http:\/\/127\.0\.0\.1:\d+\/_p4\/sign-in\/owner\/#\S+$/m);
 		assert.match((await p4("status", "--pi", "two")).out, /running/);
+	});
+
+	it("restores through the new Pi: asks where, restarts as the restored one, its owner's link", async (t) => {
+		const { home, env } = await homeOf(t);
+		const folder = join(home, "backups");
+		await backedUpTo(folder);
+		// The answers: a folder, then its path; one Pi's backup there, so no question whose.
+		const ran = await withInput(["restore", "--pi", "two", "--port", "0"], env, `1\n${folder}\n`);
+		assert.equal(ran.code, 0, ran.out);
+		assert.match(ran.out, /a new Pi on port \d+/);
+		assert.match(ran.out, /restoring… the Pi restarts as the restored one/);
+		assert.match(ran.out, /port \d+\. Open http:\/\/127\.0\.0\.1:\d+\/_p4\/sign-in\/owner\/#\S+$/m);
+		const status = await withInput(["status", "--pi", "two"], env, "");
+		assert.match(status.out, /running/);
+	});
+
+	it("restores from a folder on a machine: the owner's machines, connect another… prints the page's link", async (t) => {
+		const { home, env } = await homeOf(t);
+		const folder = join(home, "backups");
+		await backedUpTo(folder);
+		// The answers: a folder on a machine; no Radius sign-in; connect another…, Enter (none connected); then the first
+		// (a fresh Pi's only one: This device); its path.
+		const input = `3\nn\n2\n\n1\n${folder}\n`;
+		const ran = await withInput(["restore", "--pi", "two", "--port", "0"], env, input);
+		assert.equal(ran.code, 0, ran.out);
+		assert.match(ran.out, /Which machine:\n {2}1\) \S.*\n {2}2\) connect another…/);
+		assert.match(
+			ran.out,
+			/Connect it in the new Pi: open http:\/\/127\.0\.0\.1:\d+\/_p4\/sign-in\/owner\/#\S+, then/,
+		);
+		assert.match(ran.out, /port \d+\. Open http:\/\/127\.0\.0\.1:\d+\/_p4\/sign-in\/owner\/#\S+$/m);
 	});
 
 	it("refuses a second server on a data directory that has one", async (t) => {
