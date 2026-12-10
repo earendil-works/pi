@@ -72,6 +72,7 @@
 	},
 	"version": "0.0.3",
 	"overrides": {
-		"protobufjs": "7.6.6"
+		"protobufjs": "7.6.6",
+		"ws": "8.23.1"
 	}
 }

@@ -43,7 +43,7 @@
 		"react": "19.3.0",
 		"react-dom": "19.3.0",
 		"undici": "8.12.4",
-		"ws": "8.21.0",
+		"ws": "8.23.1",
 		"yaml": "2.9.1"
 	},
 	"devDependencies": {

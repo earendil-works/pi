@@ -82,7 +82,7 @@
 		"quickjs-wasi": "3.6.2",
 		"react": "19.3.0",
 		"react-dom": "19.3.0",
-		"ws": "8.21.0"
+		"ws": "8.23.1"
 	},
 	"devDependencies": {
 		"@earendil-works/pi-telemetry": "1.9.0"
