@@ -101,8 +101,5 @@ export const messages = codingPlugin.messages({
 		hereNamed: (names: string, count: number) => (count === 1 ? `${names} is here` : `${names} are here`),
 		hereMore: (count: number) => `${count} more`,
 		hereShare: "Share",
-		hereMoreRows: "More",
-		hereNow: "Here now",
-		hereYou: "you",
 	},
 });

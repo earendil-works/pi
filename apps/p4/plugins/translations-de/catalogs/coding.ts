@@ -95,8 +95,5 @@ export const catalog = {
 		hereNamed: (names: string, count: number) => (count === 1 ? `${names} ist hier` : `${names} sind hier`),
 		hereMore: (count: number) => `${count} weitere`,
 		hereShare: "Teilen",
-		hereMoreRows: "Mehr",
-		hereNow: "Jetzt hier",
-		hereYou: "du",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

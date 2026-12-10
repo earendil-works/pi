@@ -2788,7 +2788,7 @@ const others = (useWatch(presence?.count) ?? 0) - 1;
   three faces of others besides the reader, who may be one of them; the page leaves the reader out); `first` stays
   the same array while the first ones are the same, so a join further down sends its holders only the count.
   `SessionHere` lists everyone by name, a page at a time (`more`), live, over an ordered member of the session's
-  people: held only while someone looks at the list (the Share sheet's Here now).
+  people: held only while someone looks at it (the Share sheet's people here now, marked in its one list).
 - **Who may hold them:** anyone let in on the session's agent thing (`SessionAccess`'s answer, live), so a revoked
   invite or a removal (Remove from here) denies the person's holds and takes them out for everyone; the server too,
   never a session's worker. Holding the presence is the only way to be here: the list can't name someone who isn't.
@@ -4550,15 +4550,15 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   a container query on the frame, under 40rem); on a phone one compact element, a people icon and the count of others.
   Named "Anna, Leo, and 1 more are here" (label and tooltip: two names at most, then how many more); nothing while the
   reader is the only one here, however many tabs they have. Either form's press opens the Share sheet (a sheet on both
-  widths, `useSheet`): **Here now** on top (everyone here by name from `SessionHere`, held while it shows, 50 at a time
-  with More; the reader first, "you"), then the session's `Share` rows (people and roles with Remove from here, Add
-  people, Invite link, the open links with Revoke). **Things · N** (ERNDL-1314) counts the things living in the session
-  but its fixed parts, of any kind (its own agent thing among them; none: no button), and lists them as the session's
-  Settings face's Here does (`HereRows`: by kind or interface group, a group with more than one a row with their count
-  and its sheet), a popover on a desktop and a sheet on a phone; a row's tap opens the thing in the session's area
-  (`useSessionSide().open(thing)`, focused), its ⋯ the row's one sheet (`HereRows`' `tap: "open"`): the rows open
-  through a `ViewHostProvider` of its own. Settings' Here stays the place to manage them. What the frame adds comes from
-  `SessionParts` (section 18), any plugin's:
+  widths, `useSheet`): the session's `Share` given who is here (`here`, from `SessionHere`, held while it shows and read
+  a page at a time to its end), one list: the people here first, marked "here now", the reader's row "(you)", then
+  everyone else by role and name; the actions (Add people, Invite link, Private) above it. **Things · N** (ERNDL-1314)
+  counts the things living in the session but its fixed parts, of any kind (its own agent thing among them; none: no
+  button), and lists them as the session's Settings face's Here does (`HereRows`: by kind or interface group, a group
+  with more than one a row with their count and its sheet), a popover on a desktop and a sheet on a phone; a row's tap
+  opens the thing in the session's area (`useSessionSide().open(thing)`, focused), its ⋯ the row's one sheet
+  (`HereRows`' `tap: "open"`): the rows open through a `ViewHostProvider` of its own. Settings' Here stays the place to
+  manage them. What the frame adds comes from `SessionParts` (section 18), any plugin's:
 
   ```ts
   // files/contract.web.ts: the side entry's token, its piece holding a spot

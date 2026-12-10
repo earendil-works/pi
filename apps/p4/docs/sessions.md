@@ -279,7 +279,8 @@ session: holding it is being here. It answers `{ count, first }`, the people hol
 and the first `FIRST_HERE` (4) by name, so a join sends its holders a number, and a face only when the first ones
 change. Nothing is stored or timed: a closed tab, a dropped link or a lost `SessionAccess` takes the person out.
 Everyone by name is **`SessionHere { session }`**, a paged live list held only while someone looks at it (the coding
-app's Here now). Both come through `/v1`; the coding app draws them in `plugins/coding/session-here.tsx`.
+app's Share sheet, which reads it to its end and gives `Share` who is here: their rows first and marked). Both come
+through `/v1`; the coding app draws them in `plugins/coding/session-here.tsx`.
 
 ### Read marks
 
