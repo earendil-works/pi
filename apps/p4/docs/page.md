@@ -177,7 +177,8 @@ the function itself, which stays the same while the link base does, so they draw
   [Diagram](https://radius.earendil.com/artifact/01m8rjp4b7eqrrnm1sn17gk1na),
   [Text reveal](https://radius.earendil.com/artifact/01m8rftzv7f6y8d4qr0y7sg74s),
   [Ticker](https://radius.earendil.com/artifact/01m8rx7vrqfsrsr1tawmy7khx1),
-  [Marker](https://radius.earendil.com/artifact/01m8s6qjdhfmcrpvreeg5vrz51), and for views and panes,
+  [Marker](https://radius.earendil.com/artifact/01m8s6qjdhfmcrpvreeg5vrz51),
+  [Transcript](https://radius.earendil.com/artifact/01m987bf1afxj88zqbbexn6k25), and for views and panes,
   [Views and the pane grid](https://radius.earendil.com/artifact/01m8mankstfk3txxsta8x0175c).
 
 ## Phone and desktop

@@ -160,6 +160,14 @@ only for what its element saw happen: a conversation opened again mounts every l
 Marker announce themselves (a run's line as it starts and ends, a compaction as it starts and ends), so the transcript
 is a named region, never a live region (`role="log"` would have them read twice).
 
+**The list** (`list/virtual-list.tsx`, Max's [Transcript](https://radius.earendil.com/artifact/01m987bf1afxj88zqbbexn6k25)
+spec): a fade at its top (rows scrolling up fade out under it; the column starts its height lower), and over its lower
+edge the to-end button, an Elanor `IconButton` (secondary, "Scroll to the end"), always mounted so it fades and scales
+in and out (`[data-transcript-to-end][data-shown]` while it shows, out of the tab order while hidden). It shows while
+the reader scrolled away from the end; a press glides to the end (`list/glide.ts`: from at most one height before it,
+in `movement.scroll`'s time, at once under reduced motion), keeps the focus where it was, and the button stays for a
+press and a release once there.
+
 **Components** (`/v1/web` tokens, swappable one by one):
 - `Transcript { session, conversation, onShown?, onQuote? }`: the rows only. No Read: it says so.
 - `SessionComposer { session, conversation, ref? }`: the field wired to `submit` and `abort`, `ModelPicker` over A

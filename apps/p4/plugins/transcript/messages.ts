@@ -49,7 +49,7 @@ export const messages = transcriptPlugin.messages({
 		loadingEarlier: "Loading earlier messages…",
 		start: "Start of conversation",
 		gap: "Load more",
-		jump: "Jump to latest",
+		toEnd: "Scroll to the end",
 		copyAnswer: "Copy answer",
 		copied: "Copied",
 		thought: "Thought",

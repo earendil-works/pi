@@ -43,7 +43,7 @@ export const catalog = {
 		loadingEarlier: "Frühere Nachrichten werden geladen…",
 		start: "Beginn der Unterhaltung",
 		gap: "Mehr laden",
-		jump: "Zu den neuesten Nachrichten springen",
+		toEnd: "Zum Ende scrollen",
 		copyAnswer: "Antwort kopieren",
 		copied: "Kopiert",
 		thought: "Nachgedacht",

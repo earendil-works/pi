@@ -169,13 +169,27 @@ export async function loadAll(browser: Browser): Promise<void> {
 	}
 }
 
+/** Whether the to-end button shows (the transcript is `away` from the end, or the button stays after a press). */
+export const TO_END_SHOWN = `document.querySelector("[data-transcript-to-end][data-shown]") !== null`;
+
+/** The to-end button, to click while it shows. */
+export const TO_END = "[data-transcript-to-end][data-shown] button";
+
 /**
- * A wheel turn up over the transcript, as a reader's: the list stops following the end ("Jump to latest") and rests.
+ * A wheel turn up over the transcript, as a reader's: the list stops following the end (the to-end button shows) and
+ * rests.
  */
 export async function leaveTheEnd(browser: Browser): Promise<void> {
 	await wheel(browser, -300);
-	await browser.wait(`document.querySelector("[data-transcript-jump]") !== null`);
+	await browser.wait(TO_END_SHOWN);
 	await rest(browser);
+}
+
+/** Presses the to-end button and waits until its glide reached the end and the button faded out. */
+export async function backToTheEnd(browser: Browser): Promise<void> {
+	await browser.click(TO_END);
+	await browser.wait(`(() => { const s = document.querySelector("[data-transcript-scroller]");
+		return s.scrollHeight - s.clientHeight - s.scrollTop <= 4 && !(${TO_END_SHOWN}); })()`);
 }
 
 /** Whether the scroller's position stayed the same over three frames. */

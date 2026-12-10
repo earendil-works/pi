@@ -258,7 +258,7 @@ function Conversation(props: TranscriptProps & { readonly parts: TranscriptParts
 							renderRow={renderRow}
 							holding={busy}
 							onEarlier={onEarlier}
-							jumpLabel={t("jump")}
+							toEndLabel={t("toEnd")}
 							scrollerRef={(element) => {
 								shown.root(element);
 								if (element !== null) estimator.resize(element.clientWidth);

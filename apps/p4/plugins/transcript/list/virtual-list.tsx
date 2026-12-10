@@ -5,16 +5,19 @@
 // estimate would draw another range without it, whose change moves the position back, and so on within the commit.
 // One `ResizeObserver` measures the drawn rows' changes after that. Scroll positions count from the top, so content
 // arriving below the reader needs no correction. At the end the list follows the end as rows grow; scrolling away stops
-// following, and "Jump to latest" brings it back. While the agent writes, the end holds its measured room (a row
+// following (the `away` state), and the to-end button over the list's lower edge glides it back (`glide.ts`), staying
+// for a press's time after it arrived (Max's Transcript spec, "Going back to the end"). While the agent writes, the
+// end holds its measured room (a row
 // replaced by a shorter one leaves room the next content fills; an estimate never holds room). Content changing above
 // the reader keeps the first visible row in place: the browser's `overflow-anchor` where it has it (the spacers are
 // never anchors), else by hand (Safari): held as a transform of the rows while a finger is down or a fling runs,
 // written to `scrollTop` at rest. A range change that would drop exactly the rows the last one added keeps them (no
 // oscillation at an edge). A hidden list (a phone pane not shown) measures nothing.
 
-import { Button } from "@earendil-works/elanor-react";
+import { IconButton } from "@earendil-works/elanor-react";
 import { ArrowDownwardIcon } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type Glide, glideToEnd, tokenMs } from "./glide.ts";
 import { Layout } from "./layout.ts";
 import styles from "./virtual-list.module.css";
 
@@ -40,8 +43,8 @@ export type VirtualListProps<R extends { readonly key: string }> = {
 	readonly holding: boolean;
 	/** Earlier entries are wanted: the reader is near the loaded start, or there is less than a viewport above. */
 	readonly onEarlier: () => void;
-	/** The "Jump to latest" button's label. */
-	readonly jumpLabel: string;
+	/** The to-end button's name ("Scroll to the end"). */
+	readonly toEndLabel: string;
 	/** The element the list scrolls (for observers that need it as their root). */
 	readonly scrollerRef?: (element: HTMLDivElement | null) => void;
 };
@@ -54,10 +57,17 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 	const { rows, heights, estimate } = props;
 	const scroller = useRef<HTMLDivElement | null>(null);
 	const content = useRef<HTMLDivElement | null>(null);
+	const toEnd = useRef<HTMLButtonElement | null>(null);
 	const [, redraw] = useState(0);
-	const [following, setFollowing] = useState(true);
+	// `away`: the reader scrolled away from the end; `staying`: the to-end button stays after its glide arrived.
+	const [away, setAway] = useState(false);
+	const [staying, setStaying] = useState(false);
+	const shown = away || staying;
 	const state = useRef({
 		following: true,
+		/** The to-end button's glide under way: the end isn't pinned meanwhile. */
+		glide: undefined as Glide | undefined,
+		stay: 0 as ReturnType<typeof setTimeout> | 0,
 		range: [0, 0] as readonly [number, number],
 		previous: [0, 0] as readonly [number, number],
 		/** The layout `range` and `previous` index. */
@@ -65,6 +75,7 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 		anchor: undefined as Anchor | undefined,
 		held: 0,
 		pending: 0,
+		origin: 0,
 		touching: false,
 		/** The reader moves the list (a wheel, a finger, a key, the scroll bar) until the scroll comes to rest. */
 		user: false,
@@ -96,8 +107,9 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 		if (element === null || s.hidden) return;
 		const current = layoutRef.current;
 		const view = element.clientHeight;
-		// Where the reader is in the content: the scroll position and what a finger's held correction moved.
-		const top = element.scrollTop + s.pending;
+		// Where the reader is in the rows: the scroll position and what a finger's held correction moved, less the
+		// column's room above its first row.
+		const top = element.scrollTop + s.pending - s.origin;
 		const wanted = current.range(top - OVERSCAN * view, top + view + OVERSCAN * view);
 		// Back to the range before the last change: keep the last one (the rows it added stay), but only while it still
 		// draws every row in the viewport (a jump elsewhere always draws what it shows).
@@ -147,16 +159,19 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 		const s = state.current;
 		const element = scroller.current;
 		if (element === null) return;
+		// The column's room above its first row (the fade's height): where the rows' offsets start in the scroller.
+		if (content.current !== null) s.origin = Number.parseFloat(getComputedStyle(content.current).paddingBlockStart);
 		let changed = false;
 		if (element.clientHeight > 0) {
 			for (const row of s.entered) if (take(row, row.getBoundingClientRect().height)) changed = true;
 		}
 		s.entered.clear();
 		if (changed) redraw((n) => n + 1);
-		if (s.following) pin();
+		if (s.following && s.glide === undefined) pin();
 		else if (byHand && s.anchor !== undefined) {
 			const index = layout.indexOf(s.anchor.key);
-			if (index !== undefined) keep(layout.offset(index) - (element.scrollTop + s.pending) - s.anchor.top);
+			if (index !== undefined)
+				keep(layout.offset(index) - (element.scrollTop + s.pending - s.origin) - s.anchor.top);
 		}
 		place();
 	});
@@ -209,7 +224,7 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 				// rows again, and follow the end if the reader was there. The end is pinned here, before this frame paints:
 				// the redraw renders in a later task, and its layout effect's pin would come a frame late (Opus, round 2).
 				if (row === element) {
-					if (s.following) pin();
+					if (s.following && s.glide === undefined) pin();
 					changed = true;
 					continue;
 				}
@@ -223,6 +238,13 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 		return observing;
 	}, [pin, take]);
 	useEffect(() => () => observer?.disconnect(), [observer]);
+	useEffect(
+		() => () => {
+			state.current.glide?.stop();
+			clearTimeout(state.current.stay);
+		},
+		[],
+	);
 
 	// A row entering the DOM is measured by the commit's layout effect, then observed; one leaving it is no longer
 	// observed (an observed element that left reports a size of 0).
@@ -246,8 +268,11 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 			latest.current.scrollerRef?.(element);
 			observer?.observe(element);
 			const s = state.current;
+			// The reader's own move stops a glide where it is.
 			const reading = () => {
 				s.user = true;
+				s.glide?.stop();
+				s.glide = undefined;
 			};
 			const listeners: [string, () => void][] = [
 				["wheel", reading],
@@ -257,7 +282,7 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 					"touchstart",
 					() => {
 						s.touching = true;
-						s.user = true;
+						reading();
 					},
 				],
 				[
@@ -291,21 +316,61 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 		const s = state.current;
 		if (element === null) return;
 		const atEnd = element.scrollHeight - element.clientHeight - element.scrollTop <= AT_END;
-		// Only the reader's own moves say where they want to be: ours, and the browser's anchoring as rows grow, don't.
-		if (s.user && Math.abs(element.scrollTop - s.programmatic) > 1 && s.following !== atEnd) {
+		// Only the reader's own moves say where they want to be: ours (a glide's too), and the browser's anchoring as rows
+		// grow, don't.
+		if (
+			s.user &&
+			s.glide === undefined &&
+			Math.abs(element.scrollTop - s.programmatic) > 1 &&
+			s.following !== atEnd
+		) {
 			s.following = atEnd;
-			setFollowing(atEnd);
+			setAway(!atEnd);
+			if (!atEnd) {
+				clearTimeout(s.stay);
+				setStaying(false);
+			}
 		}
 		s.programmatic = -1;
 		cancelAnimationFrame(s.frame);
 		s.frame = requestAnimationFrame(place);
 	};
 
-	const jump = () => {
-		state.current.following = true;
-		setFollowing(true);
-		pin();
+	// A press glides to the end and follows it again; the button stays for a press and a release once there. A hidden
+	// button (fading out) takes no press. The press keeps the focus where it was (`onPointerDown`), so a phone's
+	// keyboard stays open.
+	const goToEnd = () => {
+		const element = scroller.current;
+		const s = state.current;
+		if (element === null || !away) return;
+		s.following = true;
+		s.user = false;
+		setAway(false);
+		setStaying(true);
+		clearTimeout(s.stay);
+		s.glide?.stop();
+		s.glide = glideToEnd(
+			element,
+			(top) => {
+				s.programmatic = top;
+				element.scrollTop = top;
+			},
+			() => {
+				s.glide = undefined;
+				pin();
+				const stay =
+					tokenMs(element, "--semantic-transition-movement-press-duration") +
+					tokenMs(element, "--semantic-transition-movement-release-duration");
+				s.stay = setTimeout(() => setStaying(false), stay);
+			},
+		);
 	};
+
+	// A to-end button fading out with the focus hands it to the list, so the focus isn't lost to the page.
+	useEffect(() => {
+		if (!shown && toEnd.current !== null && toEnd.current === document.activeElement)
+			scroller.current?.focus({ preventScroll: true });
+	}, [shown]);
 
 	// The room the end held (raised by the measurements) is released when the run ends.
 	const s = state.current;
@@ -323,10 +388,12 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 	const [first, end] = clampRange(s.range, layout.length);
 	return (
 		<div className={styles.list}>
+			{/* Focusable by script, so the to-end button can hand it the focus and the keys then scroll it. */}
 			<div
 				className={styles.scroller}
 				data-transcript-scroller=""
 				ref={attach}
+				tabIndex={-1}
 				onScroll={onScroll}
 				style={byHand ? { overflowAnchor: "none" } : undefined}
 			>
@@ -344,17 +411,23 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 					/>
 				</div>
 			</div>
-			{following ? null : (
-				<Button
-					className={styles.jump}
-					data-transcript-jump=""
-					hierarchy="secondary"
-					iconStart={<ArrowDownwardIcon />}
-					onClick={jump}
-				>
-					{props.jumpLabel}
-				</Button>
-			)}
+			<div className={styles.fade} aria-hidden="true" />
+			<div className={styles.actions}>
+				{/* Always there, so it fades and scales in and out; out of the tab order while hidden. */}
+				<span className={styles.toEnd} data-transcript-to-end="" data-shown={shown ? "" : undefined}>
+					<IconButton
+						ref={toEnd}
+						aria-label={props.toEndLabel}
+						density="default"
+						hierarchy="secondary"
+						tabIndex={shown ? 0 : -1}
+						onClick={goToEnd}
+						onPointerDown={(event) => event.preventDefault()}
+					>
+						<ArrowDownwardIcon />
+					</IconButton>
+				</span>
+			</div>
 		</div>
 	);
 }

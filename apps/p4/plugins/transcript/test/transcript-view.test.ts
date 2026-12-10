@@ -27,6 +27,7 @@ import {
 	releaseFrames,
 } from "../../things/test/page-world.ts";
 import {
+	backToTheEnd,
 	beforeLoad,
 	COUNT_MEASURES,
 	COUNT_RENDERS,
@@ -37,6 +38,8 @@ import {
 	rest,
 	type Scrolled,
 	scrolled,
+	TO_END,
+	TO_END_SHOWN,
 	VISIBILITY,
 	wheel,
 } from "./page-tools.ts";
@@ -898,15 +901,27 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await w.page.browser.screenshot(`${SHOTS}/transcript-markers-${look.name}-${look.scheme}.png`);
 			});
 
-			it("follows the end; scrolled away it stays; Jump to latest brings it back; the end holds its room", async () => {
+			it("follows the end; scrolled away it stays; the to-end button glides it back; the end holds its room", async () => {
 				await w.show(deploy);
 				await w.writer(deploy, (probe) => probe.stream({ text: LONG, deltas: 20 }, context));
 				await w.page.browser.wait(`document.body.textContent.includes("Paragraph 23")`);
 				await frames(w.page.browser);
 				assert.equal((await scrolled(w.page.browser)).atEnd, true, "followed the streamed answer");
 				await wheel(w.page.browser, -600);
-				await w.shows("[data-transcript-jump]");
+				await w.page.browser.wait(TO_END_SHOWN);
+				assert.deepEqual(
+					await read(
+						w,
+						`(() => { const b = document.querySelector(${JSON.stringify(TO_END)}); return [b.getAttribute("aria-label"), b.tabIndex]; })()`,
+					),
+					["Scroll to the end", 0],
+					"named, and in the tab order while away",
+				);
 				const away = await rested(w);
+				await w.page.browser.wait(
+					`getComputedStyle(document.querySelector("[data-transcript-to-end]")).opacity === "1"`,
+				);
+				await w.page.browser.screenshot(`${SHOTS}/transcript-to-end-${look.name}-${look.scheme}.png`);
 				const reading = away.rows.find((row) => row.top + row.height > 0)!;
 				await w.writer(deploy, (probe) => probe.say({ from: w.reader, text: "one more" }, context));
 				await w.page.browser.wait(`document.body.textContent.includes("one more")`);
@@ -916,9 +931,19 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					still !== undefined && Math.abs(still.top - reading.top) <= 1,
 					"nothing moved while scrolled away",
 				);
-				await w.page.browser.click("[data-transcript-jump]");
-				await frames(w.page.browser);
+				// The press leaves the focus where it was (the composer keeps it, and with it a phone's keyboard).
+				await read(
+					w,
+					`(window.field = document.querySelector("[data-composer] textarea, [data-composer] [contenteditable]"), window.field.focus(), true)`,
+				);
+				await backToTheEnd(w.page.browser);
 				assert.equal((await scrolled(w.page.browser)).atEnd, true);
+				assert.equal(await read(w, `document.activeElement === window.field`), true, "the focus stayed");
+				assert.equal(
+					await read(w, `document.querySelector("[data-transcript-to-end] button").tabIndex`),
+					-1,
+					"out of the tab order once hidden",
+				);
 				// While the agent writes, a row replaced by a shorter one leaves its room: the end doesn't move.
 				await w.writer(deploy, (probe) =>
 					probe.stream({ text: `${LONG}\n\nHeld long.`, deltas: 4, commit: false }, context),
@@ -934,7 +959,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await w.writer(deploy, (probe) => probe.busy({ on: false }, context));
 			});
 
-			it("a step's thinking streaming after tool calls: the list is as tall as its rows, and no Jump to latest at the end", async () => {
+			it("a step's thinking streaming after tool calls: the list is as tall as its rows, and no to-end button at the end", async () => {
 				const steps = await w.session("Steps");
 				await w.show(steps);
 				await w.writer(steps, (probe) =>
@@ -972,11 +997,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					`no room held below the rows: scrollHeight ${state.height}, rows ${rows}, spacers ${spacers.top} and ${spacers.bottom}`,
 				);
 				assert.equal(state.atEnd, true, "following the end");
-				assert.equal(
-					await read(w, `document.querySelector("[data-transcript-jump]") === null`),
-					true,
-					"no Jump to latest",
-				);
+				assert.equal(await read(w, `!(${TO_END_SHOWN})`), true, "no to-end button");
 				await w.writer(steps, (probe) => probe.busy({ on: false }, context));
 			});
 
@@ -1333,7 +1354,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await wheel(w.page.browser, -3000);
 				await w.page.browser.wait(
 					`(() => { const s = document.querySelector("[data-transcript-scroller]");
-						return document.querySelector("[data-transcript-jump]") !== null
+						return ${TO_END_SHOWN}
 							&& s.scrollHeight - s.scrollTop - s.clientHeight > s.clientHeight; })()`,
 				);
 				const height = await read<number>(w, `document.querySelector("[data-transcript-scroller]").scrollHeight`);
@@ -1347,7 +1368,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				);
 				await read(w, observed("A newer answer.", false));
 				assert.deepEqual(await reported(), first, "nothing new while scrolled up");
-				await w.page.browser.click("[data-transcript-jump]");
+				await w.page.browser.click(TO_END);
 				await w.page.browser.wait(`window.transcriptShown.length === ${first.length + 1}`);
 				await read(w, `window.setVisibility("hidden")`);
 				await w.writer(shown, (probe) => probe.stream({ text: "The newest answer.", deltas: 2 }, context));
