@@ -129,6 +129,25 @@ describe("SettingsManager", () => {
 		});
 	});
 
+	describe("radiusIntroShown", () => {
+		it("is recorded in global settings and resets when the key is removed", async () => {
+			const settingsPath = join(agentDir, "settings.json");
+			writeFileSync(settingsPath, JSON.stringify({ theme: "dark" }));
+			const manager = SettingsManager.create(projectDir, agentDir);
+			expect(manager.getRadiusIntroShown()).toBe(false);
+
+			manager.setRadiusIntroShown();
+			await manager.flush();
+
+			expect(manager.getRadiusIntroShown()).toBe(true);
+			expect(JSON.parse(readFileSync(settingsPath, "utf-8"))).toEqual({ theme: "dark", radiusIntroShown: true });
+			expect(SettingsManager.create(projectDir, agentDir).getRadiusIntroShown()).toBe(true);
+
+			writeFileSync(settingsPath, JSON.stringify({ theme: "dark" }));
+			expect(SettingsManager.create(projectDir, agentDir).getRadiusIntroShown()).toBe(false);
+		});
+	});
+
 	describe("packages migration", () => {
 		it("should keep local-only extensions in extensions array", () => {
 			const settingsPath = join(agentDir, "settings.json");

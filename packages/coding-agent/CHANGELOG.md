@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Added a one-time Radius intro on the first fullscreen start: the pi logo morphs into the Radius logo and Radius's features show one at a time. Enter or a click starts `/login radius`; users already signed in to Radius get no sign-up offer. It plays once and records `radiusIntroShown` in `~/.pi/agent/settings.json`; remove that key to see it again.
+
 ### Changed
 
 - The system prompt now names the model it is sent to in a `model` section, which follows model switches. Without it, Qwen4 35B A3B skipped reasoning on about half of its agent turns.
