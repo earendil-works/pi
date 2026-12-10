@@ -721,6 +721,76 @@ describe("tools", () => {
 	});
 });
 
+describe("tools allowlists", () => {
+	/** The newest `subagent` call's answer, parsed. */
+	const answer = () =>
+		JSON.parse(
+			h
+				.results()
+				.findLast(({ tool }) => tool === "subagent")!
+				.text.replace(/^[^{]*/, ""),
+		) as { tools?: string[]; agents?: { name: string; tools: string[] }[] };
+	/** The tools a subagent's conversation offers its model, sorted. */
+	const toolsOf = async (name: string) => {
+		const key = (await eventually(registry, (found) => found.has(name))).get(name)!;
+		const harness = await h.harness(context);
+		const agent = await (await harness.durable.conversation(conversationId(key), context))!.agent(context);
+		return agent.tools.map(({ name: tool }) => tool).sort();
+	};
+
+	it("code mode only when named or brought by a namespace; each answer says exactly what the subagent got", async () => {
+		const offered = await (async () => {
+			routed([[/what can I give/, () => call("subagent", { action: "list" })]]);
+			await h.ask("what can I give", context);
+			return (
+				JSON.parse(
+					h
+						.results()
+						.findLast(({ tool }) => tool === "subagent")!
+						.text.replace(/^[^{]*/, ""),
+				) as { tools: { name: string }[] }
+			).tools.map(({ name }) => name);
+		})();
+		// `list` gives the direct tools (this test's main agent has none but `subagent`, which it never gives; direct
+		// tools alone are the harness's settings test's), then codemode, then the namespaces.
+		assert.equal(offered[0], "codemode", `codemode, then namespaces: ${JSON.stringify(offered)}`);
+		const namespace = offered[1]!;
+		routed([
+			[
+				/spawn a scripter/,
+				() => call("subagent", { action: "spawn", name: "scripter", task: "Script", tools: ["codemode"] }),
+			],
+			[
+				/spawn a namer/,
+				() => call("subagent", { action: "spawn", name: "namer", task: "Name", tools: [namespace] }),
+			],
+			[
+				/spawn a bare one/,
+				() => call("subagent", { action: "spawn", name: "bare", task: "Bare", tools: ["nothing"] }),
+			],
+			[/narrow the namer/, () => call("subagent", { action: "configure", name: "namer", tools: [] })],
+			[/list them/, () => call("subagent", { action: "list" })],
+			[/^(Script|Name|Bare)$/, say("Done.")],
+		]);
+		await h.ask("spawn a scripter", context);
+		assert.deepEqual(answer().tools, ["codemode", "subagent"], "code mode named");
+		assert.deepEqual(await toolsOf("scripter"), ["codemode", "subagent"]);
+		await h.ask("spawn a namer", context);
+		assert.deepEqual(answer().tools, ["codemode", namespace, "subagent"], "a namespace brings code mode");
+		assert.ok((await toolsOf("namer")).includes("codemode"));
+		await h.ask("spawn a bare one", context);
+		assert.deepEqual(answer().tools, ["subagent"], "a name nothing offers gives nothing, no code mode");
+		assert.deepEqual(await toolsOf("bare"), ["subagent"]);
+		await h.ask("narrow the namer", context);
+		assert.deepEqual(answer().tools, ["subagent"], "[]: subagent alone");
+		await h.ask("list them", context);
+		const listed = new Map(answer().agents!.map(({ name, tools }) => [name, tools]));
+		assert.deepEqual(listed.get("namer"), ["subagent"]);
+		assert.deepEqual(listed.get("scripter"), ["codemode", "subagent"]);
+		await reportersDone();
+	});
+});
+
 describe("stopping", () => {
 	it("the main agent's stop reports nothing; the subagent stays listed", async () => {
 		const asked = Promise.withResolvers<void>();

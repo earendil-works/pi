@@ -14,9 +14,7 @@ import {
 	type SettledSubmissionRecord,
 	type Tx,
 } from "@earendil-works/p4/v1/worker";
-
-/** The harness's one-shot reply tool (harness/reply.ts): its result's `details` carry `{ reply }`. */
-const REPLY_TOOL = "reply";
+import { REPLY_TOOL } from "./names.ts";
 
 /** How a message to a subagent ended: answered (its text, and a reply when it gave one), failed, or stopped. */
 export type Outcome =

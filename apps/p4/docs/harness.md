@@ -359,7 +359,8 @@ there is refused ("one lives there already").
 ### Subagents' tools and one-shot replies
 
 A subagent's tools allowlist (`SessionSettings.conversations[key].tools`, the main agent's choice on A) becomes the
-conversation's Durable tools filter (`tool-allowlist.ts`), made from the tools installed now and again when they change;
+conversation's Durable tools filter (`tool-allowlist.ts`), made from the tools installed now and again when they change
+(code mode with its section only when the allowlist names `codemode` or a code-mode namespace);
 a one-shot subagent's reply schema (`reply`) becomes a direct `reply` tool in an extension only its conversation selects
 (`reply.ts`: the harness's base selection leaves every reply extension out), installed once and uninstalled when the
 subagent is archived; its `afterTools` hook ends the run after a round in which a `reply` call passed (the always-installed

@@ -2504,9 +2504,13 @@ subagent({ action: "list", archived })       // { agents, tools }: tools the mai
   a message is a message (its text says whether it asks). A subagent's message to an archived sibling is refused; only the main
   agent's send restores one (and a person's, below). `main` names the main agent in a send: no subagent takes it.
 - **Tools:** a subagent's allowlist (`setTools`, the main agent's only: people are refused) is its Durable tools filter,
-  made by the harness from the tools installed now: a namespace's tools, code mode with any tool given, `subagent`
-  (and a one-shot's `reply`) always; `[]` leaves those alone, without code mode. A subagent changes its own model,
-  thinking and location (`pi__sessions__session__edit`), never its tools.
+  made by the harness from the tools installed now: the direct tools it names, a named namespace's tools, code mode
+  (its tool and section) only when it names `codemode` or a namespace (`["read"]`: read and subagent;
+  `["read", "codemode"]`: those and code mode; `["read", "pi__notes__notes"]`: read, subagent, code mode and the
+  namespace), `subagent` (and a one-shot's `reply`) always; `[]` leaves `subagent` alone; none: everything the main
+  agent has. `spawn`, `configure` and `list` answer exactly what each subagent got (`tools: ["read", "subagent"]`),
+  and `list` offers `codemode` among the tools to give. A subagent changes its own model, thinking and location
+  (`pi__sessions__session__edit`), never its tools.
 - **One-shot:** `once` and `schema` are a script's (fan-out, structured results), like `answer({ wait })`: a model's
   direct spawn with either is refused ("once is for scripts; spawn a normal subagent"), as a direct spawn makes a kept
   subagent. `once` archives the subagent once it answered; its answer reaches the main agent as a report like any

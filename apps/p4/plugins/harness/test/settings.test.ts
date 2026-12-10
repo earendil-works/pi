@@ -694,7 +694,7 @@ describe("a subagent's tools allowlist (`tool-allowlist.ts`)", () => {
 		);
 	};
 
-	it("enables what it names, a namespace's tools, code mode with them and subagent always; null everything again", async () => {
+	it("enables what it names, a namespace's tools, code mode when named or with a namespace, subagent always; null everything again", async () => {
 		const t = await opened(settingsOf(null));
 		install(t);
 		await t.durable.root(context);
@@ -707,13 +707,20 @@ describe("a subagent's tools allowlist (`tool-allowlist.ts`)", () => {
 			["codemode", "pi__notes__notes__add", "pi__notes__notes__read", "read", "subagent"],
 			"the allowlist's tools, a namespace's whole, code mode with them and subagent",
 		);
+		const sections = async () =>
+			(await (await t.durable.conversation(sub, context))!.agent(context)).sections.map(({ key }) => key);
+		t.state.settings = own(["read", "codemode"]);
+		await t.settings.follow(context);
+		assert.deepEqual(await t.enabled(sub), ["codemode", "read", "subagent"], "code mode named: with its tool");
+		assert.ok((await sections()).includes("codemode"), "and its section");
+		t.state.settings = own(["read"]);
+		await t.settings.follow(context);
+		assert.deepEqual(await t.enabled(sub), ["read", "subagent"], "direct tools alone: no code mode");
+		assert.ok(!(await sections()).includes("codemode"), "no code mode section either");
 		t.state.settings = own([]);
 		await t.settings.follow(context);
 		assert.deepEqual(await t.enabled(sub), ["subagent"], "none but subagent: no code mode");
-		const sections = (await (await t.durable.conversation(sub, context))!.agent(context)).sections.map(
-			({ key }) => key,
-		);
-		assert.ok(!sections.includes("codemode"), "no code mode section either");
+		assert.ok(!(await sections()).includes("codemode"), "no code mode section");
 		t.state.settings = own(null);
 		await t.settings.follow(context);
 		assert.deepEqual(

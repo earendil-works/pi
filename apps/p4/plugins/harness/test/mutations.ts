@@ -27,6 +27,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the allowlist's tools, a namespace's whole, code mode with them and subagent",
 	},
 	{
+		rule: "subagents: code mode only when an allowlist names it or a namespace",
+		file: `${H}/tool-allowlist.ts`,
+		find: "names.has(CODEMODE_TOOL_NAME) || [...namespaces.values()]",
+		replace: "true || [...namespaces.values()]",
+		tests: SETTINGS,
+		fails: "direct tools alone: no code mode",
+	},
+	{
 		rule: "subagents: an empty allowlist unselects code mode, its section with it",
 		file: `${H}/settings.ts`,
 		find: "const remove = allowed?.codemode === false ? [codemode] : undefined;",

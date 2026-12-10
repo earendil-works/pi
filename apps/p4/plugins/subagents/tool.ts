@@ -58,7 +58,7 @@ import {
 	type Tx,
 	topLevel,
 } from "@earendil-works/p4/v1/worker";
-import { MAIN_NAME, SUBAGENT_TOOL } from "./names.ts";
+import { MAIN_NAME, REPLY_TOOL, SUBAGENT_TOOL } from "./names.ts";
 import { answeredAt, ended, type Outcome, outcomeOf } from "./outcome.ts";
 import {
 	Anchor,
@@ -104,8 +104,9 @@ const DESCRIPTION =
 	"for scripts (a direct call with wait is refused). A direct spawn makes a kept subagent you can message again; " +
 	"`once` and `schema` are for scripts (fan-out, structured results; a direct call with them is refused). Actions: " +
 	"spawn {name, task, context: fresh|fork (fork: it starts from your context before this turn), " +
-	"model, location {folder, machine: an id or a name, left out: yours}, tools (an allowlist of direct tools and code-mode namespaces from `list`; [] " +
-	"none), once (scripts: a one-shot, archived once answered; with schema, a JSON Schema of an object, it answers " +
+	"model, location {folder, machine: an id or a name, left out: yours}, tools (an allowlist from `list`'s tools: " +
+	"direct tools, codemode, code-mode namespaces (a namespace brings codemode); left out: all of yours; subagent is " +
+	"always kept, so [] is subagent alone; the answer says exactly what it got), once (scripts: a one-shot, archived once answered; with schema, a JSON Schema of an object, it answers " +
 	"through its `reply` tool and `answer` gives `result`)}; send {to: a subagent's name or main, message, steer}; " +
 	"answer {name, wait}: its latest answer {state: working|idle|failed|stopped, text, result}; configure {name, model, " +
 	"location, tools} (null: inherit again); stop {name, archive}; list {archived}: the subagents, and for the main " +
@@ -303,6 +304,7 @@ async function spawn(call: Call) {
 	return {
 		name,
 		conversation: key,
+		tools: granted(tools ?? null, await offered(api, context), schema !== undefined),
 		...(uncached ? { note: "Context not cached: a fork on another model or with fewer tools pays it in full." } : {}),
 	};
 }
@@ -504,10 +506,11 @@ const PAGE = 20;
 
 /** Changes a subagent's model, location or tools (each `null`: its own dropped, inherited again). */
 async function configureAgent(call: Call) {
-	const { args, context } = call;
+	const { args, api, context } = call;
 	await mainOnly(call, "configure");
 	const settings = await settingsOf(call, context);
 	const conversation = agentNamed(settings, args.name);
+	const reply = settings.conversations.get(conversation)?.reply !== undefined;
 	if (args.model !== undefined && args.model !== null) available(call.api, args.model);
 	const configure = agentWith(call, "configure");
 	await chord(async (ctx) => {
@@ -521,7 +524,11 @@ async function configureAgent(call: Call) {
 		}
 		if (args.tools !== undefined) await configure.setTools({ conversation, tools: args.tools }, ctx);
 	}, context);
-	return { configured: true, note: "A model or location applies from its next run." };
+	return {
+		configured: true,
+		...(args.tools === undefined ? {} : { tools: granted(args.tools, await offered(api, context), reply) }),
+		note: "A model or location applies from its next run.",
+	};
 }
 
 /** Stops a subagent's work (no report: the main agent knows), and archives it when asked. */
@@ -552,6 +559,9 @@ async function list(call: Call): Promise<JsonValue> {
 	const { args, api, objects, context } = call;
 	const settings = await settingsOf(call, context);
 	const read = objects.agent;
+	// What each subagent got is told from the main agent's tools; a subagent asking sees the allowlists as given.
+	const main = await topLevel(api, context);
+	const tools = main ? await offered(api, context) : undefined;
 	const rows = [
 		...(await until(read.conversations, () => true, context)).rows,
 		...(args.archived === true ? (await until(read.archivedConversations, () => true, context)).rows : []),
@@ -566,21 +576,36 @@ async function list(call: Call): Promise<JsonValue> {
 				state: row.run.kind === "busy" ? "working" : row.run.kind,
 				model: row.model,
 				location: row.location,
-				tools: own.tools ?? null,
+				tools:
+					tools === undefined
+						? [...(own.tools ?? []), SUBAGENT_TOOL]
+						: granted(own.tools ?? null, tools, own.reply !== undefined),
 				archived: own.archived === true,
 			},
 		];
 	});
-	if (!(await topLevel(api, context))) return { agents } satisfies JsonValue;
-	return { agents, tools: await givable(api, context) } satisfies JsonValue;
+	if (tools === undefined) return { agents } satisfies JsonValue;
+	return { agents, tools: [...tools.direct, ...tools.codemode, ...tools.namespaces] } satisfies JsonValue;
 }
 
-/** The tools the main agent may give: its direct tools and its code-mode namespaces, one line each. */
-async function givable(api: ToolExecutionApi, context: Context) {
+/** A tool the main agent may give, as `list` shows it: its name and its description's first sentence. */
+type Offered = { readonly name: string; readonly about: string };
+
+/**
+ * The tools the main agent may give (`subagent` it never gives: every subagent keeps it): its direct tools, code mode
+ * (`codemode`, its own tool, when it has it) and its code-mode namespaces, one line each.
+ */
+async function offered(
+	api: ToolExecutionApi,
+	context: Context,
+): Promise<{ readonly direct: Offered[]; readonly codemode: Offered[]; readonly namespaces: Offered[] }> {
 	const agent = await api.agent(context);
-	const direct = agent.tools
-		.filter(({ name }) => name !== SUBAGENT_TOOL && name !== CODEMODE_TOOL_NAME)
-		.map(({ name, description }) => ({ name, about: firstSentence(description) }));
+	const direct: Offered[] = [];
+	const codemode: Offered[] = [];
+	for (const { name, description } of agent.tools) {
+		if (name === SUBAGENT_TOOL) continue;
+		(name === CODEMODE_TOOL_NAME ? codemode : direct).push({ name, about: firstSentence(description) });
+	}
 	const namespaces = new Map<string, string>();
 	const of = namespacesOf(agent.extensions);
 	for (const { name } of agent.callable) {
@@ -588,7 +613,33 @@ async function givable(api: ToolExecutionApi, context: Context) {
 		if (namespace !== undefined && !namespaces.has(namespace.name))
 			namespaces.set(namespace.name, firstSentence(namespace.description));
 	}
-	return [...direct, ...[...namespaces].map(([name, about]) => ({ name, about }))];
+	return { direct, codemode, namespaces: [...namespaces].map(([name, about]) => ({ name, about })) };
+}
+
+/**
+ * What a subagent with allowlist `allowed` gets of the `tools` the main agent offers, by name, as the harness makes its
+ * filter (`plugins/harness/tool-allowlist.ts`): `null` everything; else the names it gives that are offered, code mode
+ * when it names it or a namespace, and `subagent` always (with a one-shot's `reply`).
+ */
+function granted(
+	allowed: readonly string[] | null,
+	tools: Awaited<ReturnType<typeof offered>>,
+	reply: boolean,
+): string[] {
+	const given = (names: readonly Offered[]) =>
+		allowed === null
+			? names.map(({ name }) => name)
+			: names.flatMap(({ name }) => (allowed.includes(name) ? [name] : []));
+	const namespaces = given(tools.namespaces);
+	const codemode =
+		tools.codemode.length > 0 && (allowed === null || allowed.includes(CODEMODE_TOOL_NAME) || namespaces.length > 0);
+	return [
+		...given(tools.direct),
+		...(codemode ? [CODEMODE_TOOL_NAME] : []),
+		...namespaces,
+		SUBAGENT_TOOL,
+		...(reply ? [REPLY_TOOL] : []),
+	];
 }
 
 /** A description's first sentence: what a list line shows. */
