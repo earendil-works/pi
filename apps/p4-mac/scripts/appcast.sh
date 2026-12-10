@@ -102,6 +102,9 @@ attach() {
 	mounts+=("$mounted")
 }
 
+# Unmounts the DMG mounted at $1.
+detach() { hdiutil detach -quiet "$1" || hdiutil detach -quiet -force "$1"; }
+
 # Fails unless file $1 has length $2 and Sparkle's EdDSA signature $3 under the key.
 check_signed() {
 	[ "$(stat -f %z "$1")" = "$2" ] || fail "$(basename "$1") is $(stat -f %z "$1") bytes, its feed says $2"
@@ -139,6 +142,9 @@ app_feed="$(/usr/libexec/PlistBuddy -c 'Print :SUFeedURL' "$info" 2>/dev/null ||
 [ "$app_feed" = "$feed" ] || fail "the app follows ${app_feed:-no feed}, not $feed"
 macos="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$info")" || fail "the app names no minimum macOS"
 name="Pi-$version.dmg"
+# Not mounted while generate_appcast runs: it mounts its copy of the DMG, which macOS may hand the same mount to, and
+# unmounts that when done (seen on CI's runner). Mounted again for the deltas' checks.
+detach "$mounted"
 
 # 2. The channel's feed, in the state it should be; every line of it checked, then the newest builds downloaded.
 status="$(curl -sS --retry 3 --max-time 120 --max-filesize "$feed_bytes" -H 'Cache-Control: no-cache' \
@@ -205,6 +211,8 @@ echo "$name" >"$out/upload"
 	echo "| -- | -- |"
 	echo "| $name | $(stat -f %z "$archives/$name") |"
 } >"$out/summary.md"
+attach "$dmg"
+new_app="$mounted/Pi.app"
 modes "$new_app" "$work/new-modes"
 while IFS=$'\t' read -r _ _ url length signature from; do
 	file="Pi$version-$from.delta"
