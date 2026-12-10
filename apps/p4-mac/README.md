@@ -218,28 +218,34 @@ published.
 
 ### The contents report
 
-The signing checks say the app is ours, intact and accepted by Gatekeeper, not what it holds. So verify (and smoke on
-the unsigned path) also writes a contents report of the app (`scripts/contents.sh`, ERNDL-1089), uploaded as
-`Pi-contents` and shown in the job's summary:
+The signing checks say the app is ours, intact and accepted by Gatekeeper, not what it holds. So the build job checks
+the unsigned app's contents before uploading it (`scripts/contents.ts`, ERNDL-1089), and verify (and smoke on the
+unsigned path) writes the whole report with its diff (`scripts/contents.sh`), uploaded as `Pi-contents`
+(`Pi-contents-unsigned` from smoke) and shown in the job's summary:
 
 - `files.tsv`: every file and link with its kind, component, package, size, mode and sha256; `packages.tsv`: every
-  package of the payload's `node_modules` with its version; `native.tsv`: every native file and architecture with the
-  sha256 of its code outside the signature and the signature itself; `report.json` and `summary.md`.
+  package of the payload's `node_modules` with its version and whether the lock holds it; `native.tsv`: every native
+  file and architecture with the sha256 of its code outside the signature and the signature itself, entitlements with
+  their values; `report.json` and `summary.md`.
 - **Rules that fail the job:** native code (Mach-O, ELF, PE, found by content) that no list pins (the app's executable,
-  `payload-code.txt`, `pi-env-daemons.txt`, `sparkle-files.txt`); a file named like a key or a credential, or holding
-  text shaped like a private key or a token (only the file is named, never the match); a component over its budget in
-  `scripts/payload-budget.txt`. A change that means the growth raises the budget in the same commit.
-- **A warning:** third-party packages at versions the checkout's `package-lock.json` does not hold. `release:p4:local`
-  installs p4's tarball without a lock, so npm resolves them on the day of the build.
+  `payload-code.txt`, `pi-env-daemons.txt`, `sparkle-files.txt`) or that cannot be parsed; a file named like a
+  credential store, or any file holding text shaped like a private key or a token (only the file is named, never the
+  match); a component over its budget in `scripts/payload-budget.txt`, which names every component. A change that
+  means the growth raises the budget in the same commit. A secret found means the key is rotated, not just removed:
+  the build's artifacts may have held it.
+- **A notice:** third-party packages at versions the checkout's `package-lock.json` does not hold.
+  `release:p4:local` installs p4's tarball without a lock, so npm resolves them on the day of the build.
 - **The diff** (`diff.md`) against the report of the newest signed nightly before it (`scripts/previous-contents.sh`;
   reports are kept 90 days): components, packages added, removed or at another version, native code with new code or
-  only a new signature, files added and removed by package. It warns, never fails, on what a person should look at: a
-  component changed by more than 1 MB and 10 % or by more than 500 files, the file count by more than 5 %, a package
-  added or removed or at another major version, native code or wasm added or removed, a signature of another identity.
+  only a new signature, files added and removed by package. It warns, never fails, on what a person should look at,
+  native code first: the team changing; native code or wasm added or removed, with another signature, or changed in a
+  third-party package at the same version; packages added, removed, at another major version or newly off the lock; a
+  component changed by more than 1 MB and 10 % or by more than 500 files; the file count by more than 5 %.
 
-To compare two releases by hand: `gh run download <run> -n Pi-contents`, then
+To compare two releases by hand: `gh run download <run> -n Pi-contents -D <folder>` for each, then
 `node scripts/contents.ts diff <older> <newer>`; to report on a local build: `scripts/contents.sh build/Pi.app
-<folder>` (it needs `gh`'s sign-in for the diff).
+<folder>` (the diff needs `gh`'s sign-in). Both need Node 26 (CI's, from `scripts/node.env`), and so do the scripts'
+tests (`scripts/test-scripts.sh`).
 
 ## Updates
 

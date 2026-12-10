@@ -1,13 +1,15 @@
 # The budgets of Pi.app's components (ERNDL-1089), read by scripts/contents.ts: `<component> <megabytes> <files>`, each
-# component at most so many megabytes (10^6 bytes, its files' sizes added, uncompressed) in so many files and links. A
-# release over one fails CI's contents report (verify; smoke on the unsigned path). A change that means the growth
-# raises the budget in the same commit, so the growth is reviewed with it. Set about 15 % above the nightly of a07f283bf
-# (2026-12-10) with Sparkle 2.10.1 (2.75 MB in 59 entries) added; the boiled icons of c63b40f4a (+18.5 MB, +8,243 files
-# in earendil) would have failed it.
+# component at most so many megabytes (10^6 bytes, its files' sizes added, uncompressed) in so many files and links.
+# Every component and the total need a line. A build over one fails CI's contents check (build, smoke, verify). A
+# change that means the growth raises the budget in the same commit, so the growth is reviewed with it. Set about 15 %
+# above the nightly of a07f283bf (2026-12-10) with Sparkle 2.10.1 (2.75 MB in 59 entries) added; the boiled icons of
+# 6290424eb (+18.5 MB, +8,243 files in earendil, shipped in the nightly of c63b40f4a) would have failed it.
 #
-#   app          Contents/ outside the payload and Sparkle: the app's executable, its resources, its code seal
+#   app          Contents/ outside the payload and Sparkle: the app's executable, its resources, and its code seal
+#                (_CodeSignature/CodeResources, 10.4 of its 13.5 MB), which lists every file of the bundle and so grows
+#                with the payload's file count, as the payload's MANIFEST does
 #   sparkle      Contents/Frameworks/Sparkle.framework
-#   runtime      the payload's MANIFEST and build.json (MANIFEST grows with the payload's file count)
+#   runtime      the payload's MANIFEST and build.json
 #   node         runtime/node: Node's binary and its license
 #   daemons      pi-env's daemons for every system (runtime/p4/node_modules/@earendil-works/pi-env/bin)
 #   p4           @earendil-works/p4
