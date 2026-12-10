@@ -1,14 +1,11 @@
-// p4's API v1 for web facets (`@earendil-works/p4/v1/web`): Chord's React bindings, the page's one slot (`PageRoot`,
-// the chrome plugin's), the connection state, the components plugins offer each other as typed tokens
-// (`plugin(...).component`, `Components`, `useComponent`), the page's address (`route.ts`: `Target`, `Route`,
-// `useRoute`, `targetPath`, `navigate`, `redirect`, a view's piece `ViewRoute`, `RouteShape`, `OnPiece`), the link base
-// (`link.ts`: `LinkBase`, `useLinkHref`), and the icons p4 offers. The built-in plugins' web contracts (target-api.md
-// §2, §18): the things layer's (`thingPage`, `pluginTitle`, its hooks and props), the environments plugin's machine
-// picker (`useMachines`), the sessions plugin's status mark (`markOf`, `SessionMark`) and the files plugin's `FileLink`,
-// `FilePreview`, its viewers (`FileViewers`, `fileViewer`), its folder and file pickers and Browse (`FolderPicker`,
-// `FilePicker`, `FolderBrowse`), the subagents plugin's bar and
-// breadcrumb (`SubagentsBar`, `SubagentTitle`); later items add theirs.
-// Browser only.
+// p4's API v1 for web facets (`@earendil-works/p4/v1/web`): the base's names for the page and the packages it pins, one
+// instance per page. Chord's React bindings, the page's one slot (`PageRoot`, the chrome plugin fills it), the
+// connection state, the components plugins offer each other as typed tokens (`plugin(...).component`, `Components`,
+// `useComponent`), named contexts (`namedContext`: one context per name whichever copy of a contract asks), the page's
+// address (`route.ts`: `Target`, `Route`, `useRoute`, `targetPath`, `navigate`, `redirect`, `ViewRoute`, `RouteShape`,
+// `OnPiece`), the link base (`link.ts`), sheets, popups and the viewport, the icons p4 offers, and the things layer's
+// page side (target §18-§21: `thingPage`, `appView`, the view host, the row components and hooks the things pages and
+// apps use). Built-in plugins' web contracts are `@earendil-works/p4/v1/web/<plugin>`. Browser only.
 
 /// <reference path="./css.d.ts" />
 

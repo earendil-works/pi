@@ -1,16 +1,14 @@
-// p4's API, version 1, for every host kind (`@earendil-works/p4/v1`): Chord's plugin surface re-exported once, less its
-// definers of names, `plugin()` (the one way a plugin makes a name: target §2, "Names"), pi-ai's types of providers,
-// `defineFacet` typed with p4's principals, p4's host kinds, and the helpers for plugins: `withTicks`
-// (`with-ticks.ts`), `checkValue` (`check-value.ts`: a value from outside checked against a schema), `described`
-// (`described.ts`: a field's description a model reads), `contribute`, `until` and `reportError`. Plugins import this
-// module, never Chord: their builds leave it out and each process passes its own instance in. Browser-safe: no Node
-// module. The built-in plugins' promised declarations (target-api.md §2): the things layer's shared names and kinds
-// (`Workspace`, the shared types), every built-in kind and interface (`NotesKind`, the environments plugin's
-// `MachineV1`, `ThisDevice` and its picker `Machines`, the secrets plugin's `VaultV1` and `FileVaultKind`, the backup
-// plugin's `BackupKind`, the tools plugin's `CodingToolsKind`, the prompt plugin's `InstructionsKind`), the control
-// plugin's `ControlPlugins` and the files plugin's `Files`; later items add theirs. Their files are base files. Those
-// files import this module in turn: what they use of it at their top level is Chord's (a re-export, evaluated first) or
-// `plugin()` (declarations only at its module's top level), never another name this module defines itself.
+// p4's API, version 1, for every host kind (`@earendil-works/p4/v1`): the base's own names and the package roots it
+// pins, one instance per process (a plugin's build leaves this module out and each process passes its own in). Chord's
+// root less its definers of names, `plugin()` (the one way a plugin makes a name: target §2, "Names"), pi-schema's root
+// whole, pi-ai's types of providers, `defineFacet` typed with p4's principals, p4's host kinds and ids, the helpers for
+// plugins (`withTicks`, `checkValue`, `described`, `contribute`, `until`, `reportError`), the page's sign-in constants
+// and the base's own addresses (`SIGN_OUT_PATH`, `INVITE_PATH`), and the things layer's shared names (target §3-§11:
+// kinds, interfaces, workspaces, roles and ticks, marks, selections, the lists and objects it serves). A built-in
+// plugin's API is its contract files, `@earendil-works/p4/v1/<plugin>` and `/v1/<facet>/<plugin>` (`package.json`'s
+// patterns), never this module. Browser-safe: no Node module. The things layer's modules import this one in turn: what
+// they use of it at their top level is Chord's (a re-export, evaluated first) or `plugin()`, never another name this
+// module defines itself.
 
 import type { TableDefinition } from "@earendil-works/chord";
 import {

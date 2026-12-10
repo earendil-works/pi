@@ -1,16 +1,11 @@
-// p4's API v1 for worker facets (`@earendil-works/p4/v1/worker`): the worker's process values (`WorkerRuntime`) and
-// what keeps it alive (`WorkerBusy`), both served by the base, and the parts of Durable and pi-ai worker plugins build
-// on (one instance per worker, the versions p4 ships: a plugin inlines neither). The built-in plugins' worker contracts
-// (target-api.md §2): the things layer's (`thingHarness`, `thingTools`, `HeldThing`, `SessionObjects`, `HarnessPart`,
-// ...) and the harness's (`HarnessPlugins`, `HarnessSettings`, `againWhen`, `chord`, `hold`, ...) and the environments
-// plugin's machine kinds' environments and programs (`MachineEnvs`, `MachineProcesses`), with pi-env's client
-// (`Connection`, `LocalExecutionEnv`, `RemoteExecutionEnv`, `openProcess`) and the daemons the base finds
-// (`piEnvDaemons`) to make them; later items add theirs. Durable's
-// harness, its store storage and registry, pi-ai's `createModels` and the image fitting are here for the harness
-// plugin, which must share the worker's one Durable; its task tokens (`ToolTask`, ...) for an always-installed
-// extension's hooks; its agent document (`AgentDoc`) for reading a conversation's agent in a commit; code mode
-// (Durable's extension and pi-codemode's worker sandbox) for the harness, which installs it (its scripts' threads start
-// from `WorkerRuntime.codemode`). `defineTool` is the things layer's: Durable's, typed `CodeModeTool` or `DirectTool`.
+// p4's API v1 for worker facets (`@earendil-works/p4/v1/worker`): the base's names for a session's worker and the
+// packages it pins, one instance per worker (a plugin inlines none of them). The worker's process values
+// (`WorkerRuntime`) and what keeps it alive (`WorkerBusy`), both served by the base; Durable's and pi-ai's roots whole
+// with Durable's store storage, environments, image fitting and code mode (pi-codemode's worker sandbox), for the
+// harness plugin, which must share the worker's one Durable; pi-env's client and the daemons the base finds
+// (`piEnvDaemons`), pi-mcp's tool helpers; Chord's sync layer for uploads from a store's outbox; `chord` and `hold` (a
+// tool's Chord scope). Built-in plugins' worker contracts (the harness's `thingHarness`, `SessionObjects`,
+// `HarnessPlugins`, ...) are `@earendil-works/p4/v1/worker/<plugin>`.
 
 import { type ChordStore, defineRegistry, type Host } from "@earendil-works/chord";
 import type { Context } from "@earendil-works/chord/context";

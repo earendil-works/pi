@@ -23,4 +23,3 @@ export function namedContext<T>(name: string, fallback: T): Context<T> {
 	// One declaration per name, of one type, in a plugin's contract: what every copy of it asks for.
 	return found as Context<T>;
 }
-

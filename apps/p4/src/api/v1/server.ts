@@ -1,15 +1,12 @@
-// p4's API v1 for server facets (`@earendil-works/p4/v1/server`): Chord's HTTP surface, the registries the base
-// serves, what a runner needs (the worker's control messages, Chord's process locks), the contract the route to session
-// workers holds (`SessionAccess`), the token helpers sign-ins use, and `/v1`'s `checkValue` again and `isJsonValue`
-// (a plugin's own trust boundary).
-// The built-in plugins' server contracts (target-api.md §2): the things layer's (`thingServer`, `workspaceServer` and
-// their hooks' types, the things a workspace kind is made with and its requirements among them, `Things`, `People`,
-// `SecretRecords`, `OneThing`, `makeThing`, `callerOf`, `callerOfPrincipal`, `givesTo`,
-// `abortWhenLost`, the owner check `OwnerAccess` and `admitOwner`), the environments plugin's machine rule
-// (`machineTick`, `machineAvailable`, `machineDenial`, `checkMachine`), its machine kinds' connectors (`MachineHosts`)
-// and the keeper of their connections (`MachineConnections`, `reachMachine`, `machineGone`, `reconnectMachine`,
-// `machineStatus`) with a machine's home folder (`machineHome`) and its kept terminals (`keptTerminals`), and the
-// sessions plugin's `SessionStart`; later items add theirs.
+// p4's API v1 for server facets (`@earendil-works/p4/v1/server`): the base's names for server code and the packages it
+// pins, one instance per server. Chord's HTTP surface, sync layer, process locks and SQLite opener; Durable's and
+// pi-ai's roots whole, pi-env's and pi-mcp's clients; the registries the base serves (`Http`, `ServerRuntime`,
+// `ServerCommands`, ...), what a runner needs (the worker's control messages), the contract the route to session
+// workers holds (`SessionAccess`), the base's plugin state (applies, plugin rows, failures; read only), the token
+// helpers sign-ins use, `isJsonValue`; and the things layer's server side (target §3-§15: `thingServer`,
+// `workspaceServer` and their hooks, `Things`, `People`, `OneThing`, `ThingRecords` and `ThingCleanups`,
+// `PersonsRemoved`, `makeThing`, `callerOf`, `givesTo`, `abortWhenLost`, the owner check `OwnerAccess` and
+// `admitOwner`). Built-in plugins' server contracts are `@earendil-works/p4/v1/server/<plugin>`.
 
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import {
