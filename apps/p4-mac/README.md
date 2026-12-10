@@ -149,8 +149,9 @@ the Windows app, and a start is the Pi's, which all its windows share.
 
 - **Where the app runs** is the app's own step at launch, before the start (`AppMove.swift`, `AppLocation.swift`). From
   a read-only volume (its mounted disk image, or a path macOS translocated it to) it first offers to move itself to
-  Applications (`/Applications`, else `~/Applications`) and relaunch from there (owner, 2026-12-05): copying the
-  runtime out of the DMG takes 97 s, moving the app 25 to 27 s and its copy then about 1 s. The move copies the app
+  Applications (`/Applications`, else `~/Applications`) and relaunch from there (owner, 2026-12-05): from the DMG the
+  runtime is copied across volumes, file by file with every hash checked, where from Applications it is one APFS clone
+  (the figures: `AppLocation.swift`). The move copies the app
   with `ditto`, takes the quarantine off every file (else macOS translocates it again), renames it into place (an older
   app there goes to the Trash, unless it runs, asked again once the copy is ready), starts it once this one quit and
   ejects the disk image. Not Now, or a move that failed, goes on with the start from where the app is.
@@ -172,16 +173,11 @@ the Windows app, and a start is the Pi's, which all its windows share.
   more).
 
 `scripts/start-test.sh <Pi.app>` checks it end to end on the packaged app (`package-app.sh` runs it; it takes the
-screen, as the UI tests do): launched through Launch Services, as a person launches it, on a new data directory, the app copies its runtime, starts p4 from it and shows
-the page; the Pi outlives its quit; the next launch uses it (its log says it attached). It prints the steps' times. On
-every way out its `clean` quits what it launched, stops the Pi and removes the runtime's copy it made once the Pi
-stopped (`StartTestScriptTests`). Measured on an M2 under load (2026-12-09), on builds before the review's changes: copy
-1.0 to 1.4 s, Node's first run 1.7 to 2.1 s, `p4 start` 1.3 to 1.5 s, the page from its load to `ready` 1.1 to 1.2 s;
-from launch to the page 7.2 to 7.8 s in a build that read the login shell after the copy (`p4 start` 2.4 to 2.9 s
-then), over the plan's target of 6 s (ERNDL-1198, "Numbers"); not measured on screen since. A launch with the Pi running
-shows the page in 0.8 s.
-Runs whose window was off screen (another app in full screen) waited for `ready` until it came on screen: WebKit
-draws nothing there.
+screen, as the UI tests do): launched through Launch Services, as a person launches it, on a new data directory, the
+app copies its runtime, starts p4 from it and shows the page; the Pi outlives its quit; the next launch uses it (its log
+says it attached). It prints how long each step took. On every way out its `clean` quits what it launched, stops the Pi
+and removes the runtime's copy it made once the Pi stopped (`StartTestScriptTests`). A window off screen (another app
+in full screen) shows no page: WebKit draws nothing there, so the run waits until it comes on screen.
 
 ## CI
 
