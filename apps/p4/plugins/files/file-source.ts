@@ -7,7 +7,7 @@
 // typed after its text (the composer turns a text naming an item into its chip: a step's items are named by the text
 // typed, `typed`, also where they are said otherwise). The machine's home folder is asked for only by a query that
 // needs it (a path), within that search's own lifetime, and kept only once found: a failed lookup is asked again by the
-// next search. A folder the machine says isn't there, isn't one or is hidden is nothing found; any other failure (the
+// next search. A folder the machine says isn't there or isn't one is nothing found; any other failure (the
 // machine unreachable, Use gone) fails the search, so the list says why.
 
 import type { Context, MachineId, Reference } from "@earendil-works/p4/v1";
@@ -81,8 +81,8 @@ function folderLabel(label: string): string {
 /** The files plugin's messages' namespace: its refusals carry one of them. */
 const FILES_MESSAGES = messages.message("notFound").namespace;
 
-/** The refusals that mean "nothing to complete here": none there, not a folder, hidden. */
-const EMPTIES: ReadonlySet<string> = new Set(["notFound", "notFolder", "hidden"]);
+/** The refusals that mean "nothing to complete here": none there, not a folder. */
+const EMPTIES: ReadonlySet<string> = new Set(["notFound", "notFolder"]);
 
 /** One step of the path completion of `query` (see the file's head). */
 async function completed(

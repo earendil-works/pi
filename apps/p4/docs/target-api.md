@@ -1256,19 +1256,18 @@ places the expansions after the said text; pages draw chips from the data, never
 - **Files** (the files plugin's `file` type, `pi.files.file`, ERNDL-710): a file or a folder by its machine and full
   path. Its source lists below where the session works (its location, else This device's home) through `Files.search({
   folder, query })` on the server: the machine's daemon search (`openFileSearch`: pi-env's daemon walks the folder once
-  into memory, what git ignores and `node_modules` left out, and ranks each query there) where it has one and the
-  folder holds no hidden folder, one walk kept per `Files` object (which lingers a minute) and walked again in the
-  background once stale; else a listing per query: the machine's `listFiles` (hidden files listed, what git ignores
-  skipped, `node_modules` left out) where it has one and the folder holds no hidden folder (it can leave out names, not
-  paths), else a breadth-first walk over `openDirReader` that prunes Pi's data folder (never opened); one cancellable
+  into memory, what git ignores and `node_modules` left out, and ranks each query there) where it has one, one walk
+  kept per `Files` object (which lingers a minute) and walked again in the background once stale; else a listing per
+  query: the machine's `listFiles` (hidden files listed, what git ignores skipped, `node_modules` left out) where it
+  has one, else a breadth-first walk over `openDirReader`; one cancellable
   deadline of 2 s for the whole listing and 20,000 entries counted as read (skipped ones too), a cut by either
   `partial`; the caller's cancellation stops it; ranked with `rankLabel` on the path relative to the folder. Either
   way the best 20, dotted paths (a dotfile, anything in a dot folder) after the rest unless the query is dotted; the
   page keeps the server's order. A path-shaped query (it starts with `/`, `~/` or `../`, or holds a `/`) completes one
   folder at a time instead, as a shell does: the folder up to its last `/` (from the root, the machine's home folder,
   or the working folder), read once on the server (`Files.complete({ folder, prefix })`: at most 5,000 entries and a
-  2 s deadline, which also bounds entries the machine skips itself; Pi's data folder left out, also a link into it, a
-  hidden folder or a link to it refused by path; the best links resolved, one to a folder offered as a folder), its
+  2 s deadline, which also bounds entries the machine skips itself; the best links resolved, one to a folder offered
+  as a folder, one leading nowhere left out), its
   entries matching the name begun (`rankLabel`), dotted names last unless the name begun is dotted, then folders
   first, the best 20, then "Mention this folder" (the folder listed, last, so Enter and Tab go into the first entry;
   the up arrow wraps to it; other sources find nothing for a query holding a `/`); a step's group shows 12 (6 on a
@@ -1519,7 +1518,8 @@ contract, checked in the types and again at runtime, in the declaration and in e
   keeper's side is the registry `MachineConnections` (`MachineKeep`), and `reachMachine(things, keep, workspace,
   machine, ctx)` finds a machine's native `MachineHost` through it (`env`, its files and commands; `home`, the folder
   `~` names there, a full path: the home of the account its connection runs as, This device's the server option
-  `home`; `hidden`, the folders it never shows; `platform`, `MachinePlatform`: `posix` or `windows`, as its connector
+  `home`; `hidden`, Pi's own data folder, which the backup's folder target refuses (Files goes anywhere the
+  machine rule lets the person reach, that folder too); `platform`, `MachinePlatform`: `posix` or `windows`, as its connector
   knows it) by the kind of the server's answer there (the backup's folder target, Files and Terminals use it; a host's
   `terminals`, `KeptTerminals`, are the machine's kept terminals, absent where it has no pi-env daemon). Server code that has only a `ctx` (a workspace kind's `making`) reads a
   machine's home with `machineHome(workspace, machine, ctx)` (the keeper's object `MachineKeeper` answers it through
@@ -1594,7 +1594,8 @@ Windows only with the daemon), for a
   machine offline or removed). An agent's Work is checked at each channel and followed: its loss closes the agent's
   channels; a delete closes the machine's, a sign-out every one.
 - **A machine's folders on the page** are the files plugin's: `Files { workspace, machine }` (held by a person with
-  Use on the machine there) lists them, and the folder and file pickers (section 18) browse through it. Its `home()`
+  Use on the machine there) lists them, and the folder and file pickers (section 18) browse through it: any folder
+  its connection reaches, Pi's own data folder too. Its `home()`
   answers the host's `home`, so `~` names one folder for Files, the pickers and a new session's start (This device's
   is the server option `home`).
 - **Lists:** `thingsSourceOf(self, { workspace, callerKey, kind: MachineV1 })` (ERNDL-1427, planned) lists the things of

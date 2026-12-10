@@ -1,13 +1,11 @@
 // A search for files by name below a folder (`search.ts`, `Files.search`, ERNDL-710) over a real environment on a
 // folder of the case's own (Durable's `NodeExecutionEnv`, which has no `listFiles`: the walk), and over one with
 // `listFiles` (a stand-in recording what it is asked): the best entries by `rankLabel` on their paths relative to the
-// folder, at most `SEARCH_MAX`, files and folders, dotted paths after the rest unless the query is dotted; Pi's data
-// folder pruned as the folder is listed (never opened, so a large one ahead of a match uses up nothing; a folder
-// holding it is walked, as `listFiles` can't leave out a path); `listFiles` asked within the bounds (entries, time,
-// `node_modules` left out) where the machine has it, and the walk where its daemon is older; the walk's cost within the
-// same bounds: no more entries read than the bound, skipped ones counted, and stopped at its one deadline, also by a
-// batch that never comes, the answer saying it was cut; the caller's cancellation stops it, also when a folder fails to
-// open.
+// folder, at most `SEARCH_MAX`, files and folders, dotted paths after the rest unless the query is dotted; `listFiles`
+// asked within the bounds (entries, time, `node_modules` left out) where the machine has it, and the walk where its
+// daemon is older; the walk's cost within the same bounds: no more entries read than the bound, skipped ones counted,
+// and stopped at its one deadline, also by a batch that never comes, the answer saying it was cut; the caller's
+// cancellation stops it, also when a folder fails to open.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -28,10 +26,10 @@ afterEach(async () => {
 	await rm(dir, { recursive: true, force: true });
 });
 
-/** A machine host over `env`, hiding `hidden`. */
-const host = (env: ExecutionEnv, hidden: readonly string[] = []): MachineHost => ({
+/** A machine host over `env`. */
+const host = (env: ExecutionEnv): MachineHost => ({
 	env,
-	hidden,
+	hidden: [],
 	platform: "posix",
 	home: dir as FolderPath,
 });
@@ -60,21 +58,6 @@ describe("a search", () => {
 			SEARCH_MAX,
 		);
 	});
-
-	it("leaves out Pi's data folder", async () => {
-		await files(["data/secret.txt", "work/secret.txt"]);
-		const found = await searchFiles(
-			host(new NodeExecutionEnv({ cwd: dir }), [join(dir, "data")]),
-			dir,
-			"secret",
-			context,
-		);
-		assert.deepEqual(
-			found.files.map(({ path }) => path),
-			["work/secret.txt"],
-			"the data folder left out",
-		);
-	});
 });
 
 describe("dotted paths", () => {
@@ -97,53 +80,6 @@ describe("dotted paths", () => {
 			(await searchFiles(at, dir, ".env", context)).files.map(({ path }) => path)[0],
 			".env",
 			"a dotted query: by rank alone",
-		);
-	});
-});
-
-// Opus and Astra, ERNDL-710 review: the data folder was filtered after the listing, so it could use up the bounds.
-describe("Pi's data folder", () => {
-	it(
-		"is pruned as the folder is walked: a large one ahead of a match uses up nothing",
-		{ timeout: 120_000 },
-		async () => {
-			await mkdir(join(dir, "aaa-data"));
-			await Promise.all(
-				Array.from({ length: SEARCH_BOUNDS.entries + 50 }, (_, n) => writeFile(join(dir, "aaa-data", `f${n}`), "")),
-			);
-			await files(["zzz/match.txt"]);
-			const opened: string[] = [];
-			const env = Object.assign(Object.create(new NodeExecutionEnv({ cwd: dir })) as ExecutionEnv, {
-				openDirReader: (path: string, ctx: typeof context) => {
-					opened.push(path);
-					return new NodeExecutionEnv({ cwd: dir }).openDirReader(path, ctx);
-				},
-			});
-			const found = await searchFiles(host(env, [join(dir, "aaa-data")]), dir, "match", context);
-			assert.deepEqual(
-				found.files.map(({ path }) => path),
-				["zzz/match.txt"],
-				"the match found past the data folder",
-			);
-			assert.equal(found.partial, false);
-			assert.ok(!opened.includes(join(dir, "aaa-data")), "the data folder never opened");
-		},
-	);
-
-	it("held below the folder, makes the search walk instead of listFiles, which can't leave a path out", async () => {
-		await files(["data/secret.txt", "work/secret.txt"]);
-		let listings = 0;
-		const env = Object.assign(Object.create(new NodeExecutionEnv({ cwd: dir })) as ExecutionEnv, {
-			listFiles: async () => {
-				listings += 1;
-				return { ok: true as const, value: { entries: [], truncated: false } };
-			},
-		});
-		const found = await searchFiles(host(env, [join(dir, "data")]), dir, "secret", context);
-		assert.equal(listings, 0, "listFiles not asked");
-		assert.deepEqual(
-			found.files.map(({ path }) => path),
-			["work/secret.txt"],
 		);
 	});
 });

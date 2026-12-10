@@ -30,7 +30,6 @@ export const catalog = {
 		uploadFailed: "Upload fehlgeschlagen.",
 		tooLarge: "Diese Datei kann hier nicht angezeigt werden.",
 		open: "In Dateien öffnen",
-		hidden: "Dieser Ordner gehört Pi selbst.",
 		notFound: "Diese Datei oder dieser Ordner ist hier nicht vorhanden.",
 		notFolder: "Dies ist kein Ordner.",
 		notFile: "Dies ist keine Datei.",

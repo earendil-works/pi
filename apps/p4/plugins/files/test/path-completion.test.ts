@@ -7,14 +7,13 @@
 // folder" comes last, the up arrow wrapping to it, and mentions the folder listed; a space typed after a step's text
 // makes the folder it names a chip, which Backspace turns back into its text; no agent offered for a path (`@./pi`); a
 // folder named with a space is mentioned, not gone into; a step shows 12 of a folder's entries on a desktop, 6 on a
-// phone. Pi's data folder is neither listed in its parent nor reachable by typing its path; a burst of typing within
-// one step reads the folder once, for the name it settles on.
+// phone; a burst of typing within one step reads the folder once, for the name it settles on.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
@@ -338,32 +337,6 @@ describe("the @ path completion", { skip: BROWSER_SKIP }, () => {
 				await browser.evaluate<boolean>(`document.querySelector('[data-suggestion="pi"]') === null`),
 				true,
 				"no agent for a path",
-			);
-		});
-	});
-
-	it("never lists Pi's data folder, nor reaches it by its typed path", async () => {
-		await inWorld(DESKTOP, async (w) => {
-			const { browser } = w.page;
-			const data = await realpath(w.page.server.dataDir);
-			const parent = dirname(data);
-			await typeIn(w, `@${parent}/${basename(data).slice(0, 2)}`);
-			await browser.wait(shown(folder(w, parent)));
-			assert.equal(
-				await browser.evaluate<boolean>(
-					`document.querySelector(${JSON.stringify(`[data-suggestion=${JSON.stringify(folder(w, data))}]`)}) === null`,
-				),
-				true,
-				"the data folder not listed in its parent",
-			);
-			await browser.call("Input.insertText", { text: `${basename(data).slice(2)}/` });
-			await browser.wait(
-				`document.querySelector("[data-suggestions]:not([data-stale])")?.textContent.includes("Nothing found") === true`,
-			);
-			assert.equal(
-				await browser.evaluate<boolean>(`document.querySelector("[data-suggestions] [data-suggestion]") === null`),
-				true,
-				"nothing reached by typing its path",
 			);
 		});
 	});

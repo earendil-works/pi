@@ -49,7 +49,7 @@ import {
 } from "./contract.ts";
 import { FileIndex } from "./file-index.ts";
 import { messages } from "./messages.ts";
-import { hiddenIn, must, placed, placedIn, reached } from "./places.ts";
+import { must, placed, placedIn, reached } from "./places.ts";
 import { searchFiles } from "./search.ts";
 
 /** How long a `Files` object outlives its last holder: its search kept over typing pauses and a closed `@` list. */
@@ -146,7 +146,7 @@ const ABSENT: FoundEntry = { kind: "absent" };
 /** How many entries one read of a folder asks the machine for. */
 const READ_BATCH = 1000;
 
-/** The page of `folder`'s entries after `after`: the folder read whole, hidden entries left out, sorted. */
+/** The page of `folder`'s entries after `after`: the folder read whole, sorted. */
 async function page(
 	at: MachineHost,
 	folder: string,
@@ -158,7 +158,7 @@ async function page(
 	try {
 		for (;;) {
 			const { entries, done } = must(await reader.next(READ_BATCH, context));
-			for (const entry of entries) if (!hiddenIn(at, entry.path)) listed.push(entry);
+			listed.push(...entries);
 			if (done) break;
 		}
 	} finally {

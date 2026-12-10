@@ -2,7 +2,7 @@
 // case's own: the daemon's matches answered, dotted paths last unless the query is dotted; one walk kept for every
 // search of the same folder over the same connection, another folder starting a new one and ending the old; a stale
 // walk refreshed in the background, a new file showing once the next walk is complete; `undefined` (the listing
-// answers) where the machine has no daemon search or the folder holds Pi's data folder; `close` ending the walk.
+// answers) where the machine has no daemon search; `close` ending the walk.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -42,10 +42,10 @@ afterEach(async () => {
 	await rm(dir, { recursive: true, force: true });
 });
 
-/** A machine host over `env`, hiding `hidden`. */
-const host = (env: ExecutionEnv, hidden: readonly string[] = []): MachineHost => ({
+/** A machine host over `env`. */
+const host = (env: ExecutionEnv): MachineHost => ({
 	env,
-	hidden,
+	hidden: [],
 	platform: "posix",
 	home: dir as FolderPath,
 });
@@ -149,11 +149,8 @@ describe("a search through the daemon", () => {
 });
 
 describe("the listing answers instead", () => {
-	it("where the machine has no daemon search, or the folder holds Pi's data folder", async () => {
-		await files(["data/x.ts", "a.ts"]);
+	it("where the machine has no daemon search", async () => {
+		await files(["a.ts"]);
 		assert.equal(await index.search(host(new NodeExecutionEnv({ cwd: dir })), dir, "a", context), undefined);
-		const seen = counted();
-		assert.equal(await index.search(host(seen.env, [join(dir, "data")]), dir, "a", context), undefined);
-		assert.deepEqual(seen.opened, [], "no walk opened");
 	});
 });

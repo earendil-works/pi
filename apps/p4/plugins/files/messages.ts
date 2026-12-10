@@ -32,7 +32,6 @@ export const messages = filesPlugin.messages({
 		uploadFailed: "The upload failed.",
 		tooLarge: "This file can't be shown here.",
 		open: "Open in Files",
-		hidden: "This folder is Pi's own.",
 		notFound: "This file or folder is not here.",
 		notFolder: "This is not a folder.",
 		notFile: "This is not a file.",

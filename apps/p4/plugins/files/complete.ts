@@ -1,10 +1,10 @@
 // One step of the `@` path completion (`Files.complete`, ERNDL-710): a folder's entries best matching the start of a
 // name, as a shell completes one folder at a time. The folder is read once (`openDirReader`) within two bounds: at most
 // `COMPLETE_ENTRIES` entries returned, and one cancellable deadline (`COMPLETE_MS`), which also ends a read of entries
-// the machine skips itself (a FIFO, a socket: the reader returns none of them, so only time bounds them). Pi's own data
-// folder is left out; its names ranked on the composer's one scale (`rankLabel` of the prefix against each name; an
-// empty prefix keeps every name). A link is resolved before it is offered, the best ones only (`LINKS_MAX`): one into
-// Pi's data folder is left out, one to a folder is a folder (it can be gone into), any other a file. Dotted names
+// the machine skips itself (a FIFO, a socket: the reader returns none of them, so only time bounds them). Its names are
+// ranked on the composer's one scale (`rankLabel` of the prefix against each name; an empty prefix keeps every name). A
+// link is resolved before it is offered, the best ones only (`LINKS_MAX`): one leading nowhere is left out, one to a
+// folder is a folder (it can be gone into), any other a file. Dotted names
 // (`dotted`) last unless the start typed is dotted itself, then folders first, the best `COMPLETE_MAX` answered. Never a
 // walk: the person goes deeper by picking a folder, one step each.
 
@@ -12,7 +12,7 @@ import { awaitWithContext, BACKGROUND_CONTEXT, type Context, rankLabel, withCanc
 import type { MachineHost } from "@earendil-works/p4/v1/server";
 import type { FilesCompleted } from "./contract.ts";
 import { dotted } from "./dotted.ts";
-import { hiddenIn, must } from "./places.ts";
+import { must } from "./places.ts";
 
 /** How many of a folder's entries one step reads at most. */
 export const COMPLETE_ENTRIES = 5_000;
@@ -106,7 +106,6 @@ async function rankedIn(
 			if (read >= COMPLETE_ENTRIES) return { ranked, partial: entries.length > 0 || !done };
 			read += entries.length;
 			for (const { name, path, kind } of entries) {
-				if (hiddenIn(at, path)) continue;
 				const score = prefix === "" ? 1 : rankLabel(prefix, name);
 				if (score > 0) ranked.push({ name, path, kind, score, last: last && dotted(name) });
 			}
@@ -120,8 +119,8 @@ async function rankedIn(
 
 /**
  * The best `COMPLETE_MAX` of `ranked` (best first) as offered, dotted ones last, then folders first: a link resolved
- * (at most `LINKS_MAX` of them; one past that is left out, never offered unresolved) and left out when it leads into
- * Pi's data folder or nowhere, a folder when it leads to one.
+ * (at most `LINKS_MAX` of them; one past that is left out, never offered unresolved) and left out when it leads
+ * nowhere, a folder when it leads to one.
  */
 async function offered(
 	at: MachineHost,
@@ -156,10 +155,10 @@ async function offered(
 	return chosen.map(({ name, kind }) => ({ name, kind }));
 }
 
-/** What link `path` leads to: a folder, a file, or `undefined` (into Pi's data folder, or nowhere). */
+/** What link `path` leads to: a folder, a file, or `undefined` (nowhere). */
 async function linkKind(at: MachineHost, path: string, context: Context): Promise<"file" | "directory" | undefined> {
 	const real = await at.env.canonicalPath(path, context);
-	if (!real.ok || hiddenIn(at, real.value)) return undefined;
+	if (!real.ok) return undefined;
 	const info = await at.env.fileInfo(real.value, context);
 	if (!info.ok) return undefined;
 	return info.value.kind === "directory" ? "directory" : "file";

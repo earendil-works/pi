@@ -73,10 +73,9 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 	it("says why a path is refused", async () => {
 		const w = await filesWorld(DESKTOP);
 		try {
-			const data = await realpath(w.page.server.dataDir);
-			await w.page.open(address(w.path, piece(w, data)));
+			await w.page.open(address(w.path, piece(w, join(w.dir, "missing"))));
 			await w.page.browser.wait(
-				`document.querySelector("[data-files-failed]")?.textContent === "This folder is Pi's own."`,
+				`document.querySelector("[data-files-failed]")?.textContent === "This file or folder is not here."`,
 			);
 			assert.deepEqual(w.page.browser.errors, []);
 		} finally {

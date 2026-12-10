@@ -240,7 +240,7 @@ and where backups go (settings rows). It reads the machines through `useMachines
 greying an offline one), the home through a held `Files { workspace, machine }` (its `home()`, asked once per reference
 and shared by every caller on the page), Recent through `RecentFolders { machine }` (held only while the choices show).
 Browse… is the files plugin's `FolderPicker` drawn inline (`frame: "inline"`), its engine Files' (paging, links,
-hidden folders, the machine rule, stale answers dropped); without the files plugin there is no Browse…. Browsing is
+the machine rule, stale answers dropped); without the files plugin there is no Browse…. Browsing is
 state of the choices, not of the history: the page's Back closes the sheet. `SessionLocation` reads the session's
 location as the composer's hold of A gives it and draws it in the same words.
 

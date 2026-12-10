@@ -1,7 +1,6 @@
 // The `@` search on a machine whose pi-env daemon searches (`openFileSearch`): the daemon walks the folder once into its
 // memory and ranks each query there (fzf-like), so a query costs a round trip, not a listing of the whole folder
-// (`search.ts`, which stays for machines without it and for a folder holding Pi's data folder, which only a walk
-// prunes). One `FileIndex` per `Files` object, kept while it lives (its `linger` keeps it over typing pauses and a
+// (`search.ts`, which stays for machines without it). One `FileIndex` per `Files` object, kept while it lives (its `linger` keeps it over typing pauses and a
 // closed list): one walk, of the folder last searched over the connection last reached; another folder or connection
 // starts a new one. A walk goes stale, as nothing tells it of changed files: a query once it is `REFRESH_FACTOR` times
 // as old as it took (at least `REFRESH_MIN_MS`) starts the next walk, and queries answer from the current one until the
@@ -14,7 +13,7 @@ import { awaitWithContext, BACKGROUND_CONTEXT, type Context } from "@earendil-wo
 import type { ExecutionEnv, FileError, MachineHost, Result } from "@earendil-works/p4/v1/server";
 import type { FilesFound } from "./contract.ts";
 import { dotted } from "./dotted.ts";
-import { holdsHidden, must } from "./places.ts";
+import { must } from "./places.ts";
 import { SEARCH_MAX } from "./search.ts";
 
 /** The searches of one `Files` object (see the file's head). */
@@ -24,10 +23,10 @@ export class FileIndex {
 
 	/**
 	 * The best `SEARCH_MAX` entries below `folder` (placed) on `at` for `query`, through the daemon's search; `undefined`
-	 * where it has none, or `folder` holds Pi's data folder: `searchFiles` answers then.
+	 * where it has none: `searchFiles` answers then.
 	 */
 	async search(at: MachineHost, folder: string, query: string, context: Context): Promise<FilesFound | undefined> {
-		if (at.env.openFileSearch === undefined || holdsHidden(at, folder)) return undefined;
+		if (at.env.openFileSearch === undefined) return undefined;
 		let walk = this.#current;
 		if (walk === undefined || walk.env !== at.env || walk.folder !== folder) {
 			this.close();

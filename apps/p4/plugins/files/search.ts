@@ -5,15 +5,14 @@
 // `listFiles` (pi-env's daemon: hidden files listed, what git ignores skipped, `node_modules` left out) where it has
 // one; else, or where its daemon is older than `listFiles`, a walk over `openDirReader` here, breadth first, skipping
 // `.git` and `node_modules`. One deadline for the whole listing, its entries counted as read (skipped ones too); a cut by
-// either bound says so (`partial`); the caller's cancellation stops it. Pi's own data folder is pruned as the folder is
-// listed, never filtered afterwards, so it can't use up the bounds. No cache: each query lists again; this is the
-// fallback where the machine's daemon has no search (`file-index.ts`) or the folder holds Pi's data folder.
+// either bound says so (`partial`); the caller's cancellation stops it. No cache: each query lists again; this is the
+// fallback where the machine's daemon has no search (`file-index.ts`).
 
 import { awaitWithContext, BACKGROUND_CONTEXT, type Context, rankLabel, withCancel } from "@earendil-works/p4/v1";
 import type { MachineHost } from "@earendil-works/p4/v1/server";
 import type { FilesFound } from "./contract.ts";
 import { dotted } from "./dotted.ts";
-import { hiddenIn, holdsHidden, joined, must } from "./places.ts";
+import { joined, must } from "./places.ts";
 
 /** How far one search lists: at most this many entries, for at most this long. */
 export const SEARCH_BOUNDS = { entries: 20_000, ms: 2_000 } as const;
@@ -69,15 +68,14 @@ const PAST_BOUNDS = new Error("files: the search's time bound passed");
 
 /**
  * `folder` listed within `SEARCH_BOUNDS`, one deadline for the whole listing: through the machine's `listFiles`, else
- * walked here. Pi's data folder at or below `folder` is never listed: `listFiles` can leave out names but not a path,
- * so a folder holding it is walked, which prunes it. The caller's cancellation throws; the deadline cuts (`truncated`).
+ * walked here. The caller's cancellation throws; the deadline cuts (`truncated`).
  */
 async function listed(at: MachineHost, folder: string, context: Context): Promise<Listing> {
 	const until = Date.now() + SEARCH_BOUNDS.ms;
 	const { context: bound, cancel } = withCancel(context);
 	const timer = setTimeout(() => cancel(PAST_BOUNDS), SEARCH_BOUNDS.ms);
 	try {
-		if (at.env.listFiles !== undefined && !holdsHidden(at, folder)) {
+		if (at.env.listFiles !== undefined) {
 			const options = { exclude: ["node_modules"], maxEntries: SEARCH_BOUNDS.entries, timeoutMs: SEARCH_BOUNDS.ms };
 			const result = await bounded(at.env.listFiles(folder, options, bound), bound, context);
 			if (result === undefined) return CUT;
@@ -115,8 +113,8 @@ const READ_BATCH = 1000;
 
 /**
  * `folder` walked breadth first over `openDirReader` until `bound` ends or `until` passes (the deadline: `truncated`) or
- * `SEARCH_BOUNDS.entries` entries were read, every entry counted, also those skipped (`.git`, `node_modules`) and Pi's
- * data folder, which is pruned: never opened. An unreadable folder is passed over; the caller's cancellation throws.
+ * `SEARCH_BOUNDS.entries` entries were read, every entry counted, also those skipped (`.git`, `node_modules`: never
+ * opened). An unreadable folder is passed over; the caller's cancellation throws.
  */
 async function walked(
 	at: MachineHost,
@@ -158,7 +156,7 @@ async function walked(
 				read += batch.value.entries.length;
 				for (const { name, kind } of batch.value.entries) {
 					const path = next === "" ? name : `${next}/${name}`;
-					if (SKIPPED.has(name) || hiddenIn(at, joined(folder, path))) continue;
+					if (SKIPPED.has(name)) continue;
 					entries.push({ path, kind });
 					if (kind === "directory") folders.push(path);
 				}

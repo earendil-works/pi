@@ -1,5 +1,5 @@
 // Files (target §4, "Calls naming another thing"): a person's view of one machine's files from a workspace, the whole
-// machine but Pi's own data folder. `Files { workspace, machine }` answers the machine's home folder, what a path
+// machine as its connection reaches it. `Files { workspace, machine }` answers the machine's home folder, what a path
 // names, a folder's entries a page at a time (folders first, then by name), the files below a folder best matching a
 // query (`search`: the `file` mention type's source), a folder's entries best matching a name's start (`complete`:
 // the `@` path completion's step), a text file's content, and the addresses of
@@ -115,7 +115,7 @@ export const FILES_PAGE = 200;
 /**
  * One machine's files as a person reaches them from `workspace`: for a person with Use on `machine` there, live (Use
  * withdrawn ends the hold), else denied with the machine rule's message. Every path is placed first: full, resolved
- * through links, never at or below Pi's data folder. `/v1` re-exports it.
+ * through links. `/v1` re-exports it.
  */
 export const Files = filesPlugin.remote("files", {
 	// 2: `search` (ERNDL-710); 3: `complete`. An older holder gets `contract_mismatch` (a page from before reloads).

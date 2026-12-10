@@ -1,9 +1,8 @@
 // Files on the server (`files-object.ts`, `download.ts`, `places.ts`), on p4's real server with This device in the mode
 // the process's `P4_LOCAL_PI_ENV` picks (the gates run this file in both). Pins: the machine rule on every member and
 // on the route (a person with Use is let in; Use withheld refuses with the rule's message; Use withdrawn while held
-// ends the hold and a running download); never anyone but a person; Pi's data folder refused, also through a link, and
-// left out of its parent's listing and search, in any spelling (macOS's Data volume); a search's files relative to its
-// folder (ERNDL-710); a folder's entries folders first, then by
+// ends the hold and a running download); never anyone but a person; Pi's data folder listed, read, searched, completed
+// and downloaded like any other, also through a link; a search's files relative to its folder (ERNDL-710); a folder's entries folders first, then by
 // name, a page at a time; a file read as text up to the limit, else only its size; the home folder; the route's ranges,
 // its single-use URL (signed in as the calling sign-in, for its file only), its 400 and 404.
 
@@ -206,50 +205,28 @@ describe("the machine rule", () => {
 	});
 });
 
+// Mario: Files goes anywhere the person's Use on the machine reaches, Pi's own data folder too.
 describe("Pi's data folder", () => {
-	it("is refused on every member", async () => {
-		const { files } = await filesOf(await someone());
+	it("is listed, read, searched and completed like any folder, also through a link", async () => {
 		const data = await realpath(server.dataDir);
-		await assert.rejects(
-			files.entries({ path: data }, context),
-			refusal("invalid", "hidden"),
-			"the data folder is refused",
-		);
-		await refused(files.info({ path: join(data, "plugins") }, context), "invalid", "hidden");
-		await refused(files.read({ path: join(data, "plugins") }, context), "invalid", "hidden");
-		await refused(files.download({ path: data }, context), "invalid", "hidden");
-		await refused(files.search({ folder: data, query: "plugins" }, context), "invalid", "hidden");
-		await refused(files.complete({ folder: data, prefix: "" }, context), "invalid", "hidden");
-	});
-
-	it("is refused through a link", async () => {
-		await symlink(await realpath(server.dataDir), join(dir, "data"));
+		await writeFile(join(data, "files-note.txt"), "inside");
+		await symlink(data, join(dir, "data"));
 		const { files } = await filesOf(await someone());
-		await assert.rejects(
-			files.entries({ path: join(dir, "data") }, context),
-			refusal("invalid", "hidden"),
-			"the data folder is refused through a link",
-		);
-		await refused(files.info({ path: join(dir, "data") }, context), "invalid", "hidden");
-		// ERNDL-710: typing the link's path in a completion reaches nothing either.
-		await refused(files.complete({ folder: join(dir, "data"), prefix: "" }, context), "invalid", "hidden");
-		const response = await get(route(join(dir, "data")), {
-			authorization: `Bearer ${server.token(await someone("Ben"))}`,
+		assert.ok(names((await files.entries({ path: data }, context)).entries).includes("files-note.txt"));
+		assert.ok(names((await files.entries({ path: join(dir, "data") }, context)).entries).includes("files-note.txt"));
+		assert.equal((await files.info({ path: join(dir, "data") }, context)).path, data, "the link resolved");
+		assert.deepEqual(await files.read({ path: join(data, "files-note.txt") }, context), {
+			kind: "text",
+			text: "inside",
+			size: 6,
 		});
-		assert.equal(response.status, 404);
+		const found = await files.search({ folder: data, query: "files-note" }, context);
+		assert.ok(found.files.some(({ path }) => path === "files-note.txt"));
+		const completed = await files.complete({ folder: data, prefix: "files-n" }, context);
+		assert.deepEqual(completed.entries, [{ name: "files-note.txt", kind: "file" }]);
 	});
 
-	it("is refused through macOS's Data-volume spelling", { skip: process.platform !== "darwin" }, async () => {
-		const { files } = await filesOf(await someone());
-		const alias = `/System/Volumes/Data${await realpath(server.dataDir)}`;
-		await assert.rejects(
-			files.entries({ path: alias }, context),
-			refusal("invalid", "hidden"),
-			"the data folder is refused in its other spelling",
-		);
-	});
-
-	it("is left out of its parent's listing", async () => {
+	it("is in its parent's listing", async () => {
 		const data = await realpath(server.dataDir);
 		const parent = data.slice(0, data.lastIndexOf("/"));
 		const { files } = await filesOf(await someone());
@@ -260,25 +237,17 @@ describe("Pi's data folder", () => {
 			listed.push(...page.entries.map((entry) => entry.path));
 			after = page.next;
 		} while (after !== undefined);
-		assert.ok(!listed.includes(data), "no data folder");
+		assert.ok(listed.includes(data));
 	});
 
-	it("is left out of its parent's completion", async () => {
+	it("downloads its files through the route", async () => {
 		const data = await realpath(server.dataDir);
-		const parent = data.slice(0, data.lastIndexOf("/"));
-		const name = data.slice(data.lastIndexOf("/") + 1);
-		const { files } = await filesOf(await someone());
-		const found = await files.complete({ folder: parent, prefix: name }, context);
-		assert.ok(!found.entries.some((entry) => entry.name === name), "no data folder");
-	});
-
-	it("is left out of its parent's search", async () => {
-		const data = await realpath(server.dataDir);
-		const parent = data.slice(0, data.lastIndexOf("/"));
-		const name = data.slice(data.lastIndexOf("/") + 1);
-		const { files } = await filesOf(await someone());
-		const found = await files.search({ folder: parent, query: name }, context);
-		assert.ok(!found.files.some(({ path }) => path === name || path.startsWith(`${name}/`)), "no data folder");
+		await writeFile(join(data, "files-note.txt"), "inside");
+		const response = await get(route(join(data, "files-note.txt")), {
+			authorization: `Bearer ${server.token(await someone())}`,
+		});
+		assert.equal(response.status, 200);
+		assert.equal(await response.text(), "inside");
 	});
 });
 
