@@ -218,7 +218,7 @@ its report crossing and run comparisons for a runner (`crossed`, `uncrossed`, `c
 
 **Host packages.** Besides the API's entry points, a facet imports the packages its kind's process hands it (`KINDS` in
 `apps/p4/src/app.ts`), one instance each; its build leaves them out. Server and worker facets get the API alone. A web
-facet also gets React (`react`, `react/jsx-runtime`), React DOM (`react-dom`), Elanor (`@earendil-works/elanor-react`),
+facet also gets React (`react`, `react/jsx-runtime`), React DOM (`react-dom`, `react-dom/client`), Elanor (`@earendil-works/elanor-react`),
 Marked (`marked`, the markdown lexer) and the Base UI parts Elanor is built on, Elanor's own copy:
 `@base-ui/react/accordion`, `button`, `collapsible`, `context-menu`, `popover` and `tooltip`. Base UI's `mergeProps`,
 `useRender`, `CSPProvider` and `DirectionProvider` come from Elanor, which exports them from that copy. A plugin's own
@@ -233,8 +233,9 @@ gets the page's instance at run time (the build leaves the specifier to the page
 its own copy, which may not be what runs. The versions are the `dependencies` of the installed p4's `package.json`
 (`node_modules/@earendil-works/p4/package.json`), which `npm ls --depth=1` lists under `@earendil-works/p4` where p4 is
 installed; a p4 upgrade can move them. Another Base UI part (`@base-ui/react/menu`, the bare `@base-ui/react`) or
-another entry point of React DOM is never a plugin's own dependency either: bundled, it would be a second copy, so the
-page offers it like the six, a base change to ask for. Any other package is the plugin's own dependency, bundled into
+another entry point of React DOM is never a plugin's own dependency either: bundled, it would be a second copy, so a
+build refuses it (`"@base-ui/react/menu": not a host package; the app shares ...`, wherever it is imported, a
+dependency's file too), and the page offers it like the six on request, a base change. Any other package is the plugin's own dependency, bundled into
 its facet.
 
 **Typed ids** ([ERNDL-1537 Chord: typed ids in the schema language](https://linear.app/earendil/issue/ERNDL-1537)).

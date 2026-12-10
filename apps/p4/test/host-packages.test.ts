@@ -1,5 +1,5 @@
 // The page's host packages beyond React and Elanor (`KINDS.web` in `src/app.ts`, handed out by `src/web/page.tsx`):
-// React DOM, Marked and the six Base UI parts Elanor is built on. Base UI resolves from p4 to Elanor's own copy, so
+// React DOM (with its client), Marked and the six Base UI parts Elanor is built on. Base UI resolves from p4 to Elanor's own copy, so
 // the page hands out one instance, the one Elanor's components hold their React contexts in. The packages probe
 // (`test/plugins/packages-probe/`, a web facet with no packages of its own), built as p4 builds a web facet, leaves
 // every package it imports to the page. In a browser it loads only while the page hands each out: it renders each, its
@@ -37,6 +37,7 @@ const IMPORTED = [
 	"@earendil-works/p4/v1/web",
 	"marked",
 	"react-dom",
+	"react-dom/client",
 	"react/jsx-runtime",
 ];
 
@@ -94,6 +95,7 @@ describe("the page's host packages", () => {
 				const mark = (name: string) =>
 					browser.evaluate(`document.querySelector("[data-${name}]").getAttribute("data-${name}")`);
 				assert.equal(await mark("react-dom"), "true", "React DOM is the one /v1/web re-exports");
+				assert.equal(await mark("react-dom-client"), "function", "React DOM's client is the page's");
 				assert.equal(await mark("marked"), "heading", "Marked lexes");
 				assert.equal(await mark("shared-collapsible"), "true", "Base UI's collapsible is Elanor's");
 				// Base UI's trigger and panel inside Elanor's root: they find its context only in one shared copy.

@@ -41,7 +41,7 @@ import * as Marked from "marked";
 import * as React from "react";
 import * as jsx from "react/jsx-runtime";
 import * as ReactDom from "react-dom";
-import { createRoot } from "react-dom/client";
+import * as ReactDomClient from "react-dom/client";
 import {
 	forgetSignIn,
 	HEAD_SIGNED_OUT,
@@ -94,7 +94,7 @@ const pageFacet = defineFacet((host) => {
 });
 
 /** The page's one React root (the entry's page template has the element): the page, or the signed-out view. */
-const root = createRoot(document.getElementById("root")!);
+const root = ReactDomClient.createRoot(document.getElementById("root")!);
 
 /**
  * Renders `page` into the page's root. The page's CSP (`style-src 'self'`) blocks the inline `<style>` Base UI renders
@@ -175,6 +175,7 @@ function start(token: string): void {
 			react: React,
 			"react/jsx-runtime": jsx,
 			"react-dom": ReactDom,
+			"react-dom/client": ReactDomClient,
 			"@earendil-works/elanor-react": Elanor,
 			marked: Marked,
 			"@base-ui/react/accordion": BaseUiAccordion,

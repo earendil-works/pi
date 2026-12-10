@@ -39,6 +39,7 @@ import {
 import { lexer } from "marked";
 import type { ReactElement } from "react";
 import { createPortal } from "react-dom";
+import { createRoot } from "react-dom/client";
 
 export default defineFacet((_host, self) => {
 	self.contribute(PageRoot, PackagesProbe);
@@ -75,6 +76,7 @@ function PackagesProbe() {
 	return (
 		<main data-packages-probe>
 			<p data-react-dom={String(createPortal === webPortal)} />
+			<p data-react-dom-client={typeof createRoot} />
 			<p data-marked={lexer("# Title")[0]?.type} />
 			<p data-shared-collapsible={String(Collapsible.Root === ElanorCollapsible.Root)} />
 			<ElanorCollapsible.Root>
