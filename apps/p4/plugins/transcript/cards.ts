@@ -1,6 +1,7 @@
 // A tool call as its card sees it (target §18, "Tool cards"): the call's fields from Durable's live slot while it runs
 // (`pending`, `running`, `sleeping` and `waiting` as `parked`, `done`) with its running output and `details()`, then
-// from its result entry (its text, `details`, images, diagnostics; code mode's nested calls from its `details.calls`);
+// from its result entry (its text, `details`, images, diagnostics; code mode's nested calls from its `details.calls`,
+// their arguments parsed whole where code mode kept them whole);
 // how it ended from the result's last diagnostic (`interrupted`: a restart cut it, counted as an error; `aborted` and
 // `abandoned`: cancelled). And a call's words (`callLabel`: the card's `running` words while it runs, else its
 // `describe` words), which a card row and a run's line show alike; and a run's summary: each tool's card's summary for
@@ -10,6 +11,7 @@ import type { ImageReference, JsonObject, JsonValue, MessageData, SessionId, Tab
 import type { EntryRecord } from "@earendil-works/p4/v1/web";
 import type {
 	CallStatus,
+	CardArgs,
 	CardCall,
 	Label,
 	NestedCall,
@@ -206,11 +208,14 @@ export function liveNested(slot: LiveNestedSlot, script: Pick<CardCall, "session
 	};
 }
 
-/** A settled script's nested call from its result's list (its arguments cut), in the script's turn. */
+/**
+ * A settled script's nested call from its result's list, in the script's turn: its arguments whole when their compact
+ * JSON was short enough to keep (most calls), else the cut text.
+ */
 function settledNested(listed: ListedCall, parent: string, script: Pick<CardCall, "session" | "turn">): NestedCall {
 	return {
 		name: listed.name,
-		args: { kind: "cut", text: listed.args },
+		args: listedArgs(listed.args),
 		status: listed.status === "ok" ? "done" : listed.status,
 		session: script.session,
 		...(script.turn === undefined ? {} : { turn: script.turn }),
@@ -219,4 +224,19 @@ function settledNested(listed: ListedCall, parent: string, script: Pick<CardCall
 		...(listed.error === undefined ? {} : { error: listed.error }),
 		...(listed.durationMs === undefined ? {} : { durationMs: listed.durationMs }),
 	};
+}
+
+/**
+ * A listed call's arguments: code mode keeps them as compact JSON cut for display, so a short call's parse whole (an
+ * object) and a long one's doesn't (the cut text). Stored text, a trust boundary: parsed, never trusted.
+ */
+function listedArgs(text: string): CardArgs {
+	try {
+		const value: unknown = JSON.parse(text);
+		if (typeof value === "object" && value !== null && !Array.isArray(value))
+			return { kind: "object", value: value as JsonObject };
+	} catch {
+		// Cut: no longer JSON.
+	}
+	return { kind: "cut", text };
 }

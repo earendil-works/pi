@@ -44,6 +44,8 @@ export const messages = subagentsPlugin.messages({
 		asked: "Asked",
 		configured: "Configured",
 		stoppedAgent: "Stopped",
+		archivedAgent: "Archived",
+		called: "Subagent call",
 		listed: "Listed subagents",
 		openAgent: (name: string) => `Open ${name}'s transcript`,
 	},

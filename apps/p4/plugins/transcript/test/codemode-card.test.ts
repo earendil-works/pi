@@ -74,7 +74,8 @@ describe("code mode's card in a transcript", { skip: BROWSER_SKIP }, () => {
 			})()`);
 			assert.equal(shown.calls, "2 calls, 1 failed");
 			assert.ok(shown.code.includes("tools.probe_tool"));
-			assert.deepEqual(shown.nested, ["Probed", "mystery"]);
+			// A short call's arguments, kept whole by code mode, reach its card: "Probed it".
+			assert.deepEqual(shown.nested, ["Probed it", "mystery"]);
 			assert.deepEqual(world.page.browser.errors, []);
 			assert.deepEqual(world.page.server.errors, []);
 		} finally {

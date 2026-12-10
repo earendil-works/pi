@@ -41,6 +41,8 @@ export const catalog = {
 		asked: "Antwort gelesen von",
 		configured: "Eingestellt",
 		stoppedAgent: "Gestoppt",
+		archivedAgent: "Archiviert",
+		called: "Subagenten-Aufruf",
 		listed: "Subagenten aufgelistet",
 		openAgent: (name: string) => `Verlauf von ${name} öffnen`,
 	} satisfies Partial<MessagesOf<typeof messages>>,

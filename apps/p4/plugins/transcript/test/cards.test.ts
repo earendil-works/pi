@@ -90,7 +90,12 @@ describe("a call's fields", () => {
 			width: 2,
 			height: 3,
 		};
-		const listed = { calls: [{ id: 1, name: "read", args: '{"path":"a"}', status: "error", error: "no" }] };
+		const listed = {
+			calls: [
+				{ id: 1, name: "read", args: '{"path":"a"}', status: "error", error: "no" },
+				{ id: 2, name: "write", args: '{"path":"a","text":"a long te…', status: "ok" },
+			],
+		};
 		// A settled script: code mode's result lists its nested calls.
 		const settled = toolCallOf(
 			call(result([{ type: "text", text: "out" }, image], false, [], listed), "codemode"),
@@ -103,7 +108,11 @@ describe("a call's fields", () => {
 		assert.deepEqual(settled.images, [image]);
 		assert.deepEqual(
 			settled.calls?.map(({ toolCall, args, status }) => [toolCall, args, status]),
-			[["c1/c1", { kind: "cut", text: '{"path":"a"}' }, "error"]],
+			[
+				["c1/c1", { kind: "object", value: { path: "a" } }, "error"],
+				["c1/c2", { kind: "cut", text: '{"path":"a","text":"a long te…' }, "done"],
+			],
+			"a short call's arguments whole, a cut one's as text",
 		);
 		assert.deepEqual(settled.args, { kind: "object", value: { command: "ls" } });
 	});
