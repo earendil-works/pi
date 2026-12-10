@@ -7,7 +7,18 @@ import { constants, type Stats } from "node:fs";
 import { chmod, lstat, mkdtemp, open, rename, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import type { Context, ThingId } from "@earendil-works/p4/v1";
-import { SECRET_KEY_BYTES, sanitizeVaultError, secretError } from "./vault-backends.ts";
+import { FileVaultKind } from "./contract.ts";
+import { SECRET_KEY_BYTES, sanitizeVaultError, secretError, type VaultBackend } from "./vault-backends.ts";
+
+/** The built-in file vault's key custody (`VaultBackends`' entry for `FileVaultKind`), its keys beside `dataDir()`. */
+export function fileVaultBackend(dataDir: () => string): VaultBackend {
+	const custodian = new FileVaults(dataDir);
+	return {
+		kind: FileVaultKind.name,
+		provisionKey: (vault) => provisionFileVaultKey(dataDir(), vault),
+		loadKey: (vault, fingerprint, ctx) => custodian.loadKey(vault, fingerprint, ctx),
+	};
+}
 
 /** The built-in file key custodian, which returns fresh key buffers and keeps no in-memory cache. */
 export class FileVaults {

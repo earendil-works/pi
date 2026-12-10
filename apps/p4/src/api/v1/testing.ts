@@ -57,11 +57,16 @@ export type { TestedPlugin } from "@earendil-works/chord/plugins";
 export type { ServerError } from "../../server.ts";
 export { BROWSER_SKIP, Browser, DESKTOP, PHONE, SHOTS, type Viewport } from "./browser.ts";
 export { callAnswer } from "./faux-model-provider/contract.ts";
+// The contract test kits of the interfaces plugins implement: a machine kind's connector, a model provider kind, a
+// vault's key custody.
+export { type MachineUnderTest, machineConnectorCases } from "./machine-kit.ts";
+export { type ModelProviderUnderTest, modelProviderCases } from "./model-provider-kit.ts";
 export { type OpenedPage, type OpenPageOptions, openPage, type PagePerson } from "./open-page.ts";
 export { type TestHarness, type TestHarnessOptions, type ToolResultText, testHarness } from "./test-harness.ts";
 export { ids, ROOT_CONVERSATION } from "./test-ids.ts";
 export { TEST_MODEL_PROVIDER, testModelProvider } from "./test-model-provider.ts";
 export { owner, person } from "./test-people.ts";
+export { type VaultUnderTest, vaultBackendCases } from "./vault-kit.ts";
 
 /**
  * Which facet of a plugin a test loads: its server facet, or its worker facet on session `session`'s worker. Each gets

@@ -22,7 +22,7 @@ import {
 import { SECRETS_OWNER, Secrets } from "./contract.server.ts";
 import { FileVaultKind, VaultV1 } from "./contract.ts";
 import { EncryptedValueStore, serveEncryptedValueStore } from "./encrypted-value-store.ts";
-import { FileVaults, provisionFileVaultKey } from "./file-vault.ts";
+import { fileVaultBackend } from "./file-vault.ts";
 import { secretsPlugin } from "./plugin.ts";
 import { decrypt, encryptForVault, provisionVault, type ValueBinding, withVaultKey } from "./secret-encryption.ts";
 import {
@@ -66,12 +66,10 @@ export default defineFacet((host) => {
 	serveVaultBackends(host);
 	contribute(host, secretsPlugin.id("file-backend"), (self) => {
 		const runtime = self.registry(ServerRuntime);
-		const custodian = new FileVaults(() => runtime.value.dataDir);
-		self.contribute(VaultBackends, {
-			kind: FileVaultKind.name,
-			provisionKey: (vault) => provisionFileVaultKey(runtime.value.dataDir, vault),
-			loadKey: (vault, fingerprint, ctx) => custodian.loadKey(vault, fingerprint, ctx),
-		});
+		self.contribute(
+			VaultBackends,
+			fileVaultBackend(() => runtime.value.dataDir),
+		);
 	});
 	thingInterface(host, VaultV1);
 	thingServer(host, FileVaultKind, {

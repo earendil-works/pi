@@ -1,7 +1,11 @@
-// The server-only API for storing and replacing secret bytes for things by opaque token.
+// The server-only API for storing and replacing secret bytes for things by opaque token (`Secrets`), and what a vault
+// kind's plugin implements: the key custody of a kind implementing `VaultV1` (`VaultBackend`, contributed to
+// `VaultBackends`; its stable errors through `secretError`; `vaultBackendCases` in `/v1/testing` checks one).
 
 import { bytes, type Context, method, obj, type Reference, str, ThingId } from "@earendil-works/p4/v1";
 import { secretsPlugin } from "./plugin.ts";
+
+export { SECRET_KEY_BYTES, secretError, type VaultBackend, VaultBackends } from "./vault-backends.ts";
 
 /** The largest plaintext secret value accepted by the shared API. */
 export const MAX_SECRET_VALUE_BYTES = 64 * 1024;

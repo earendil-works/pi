@@ -509,6 +509,8 @@ describe("the entry points", () => {
 			"TEST_MODEL_PROVIDER",
 			"callAnswer",
 			"ids",
+			"machineConnectorCases",
+			"modelProviderCases",
 			"openPage",
 			"owner",
 			"person",
@@ -516,6 +518,7 @@ describe("the entry points", () => {
 			"testModelProvider",
 			"testPlugin",
 			"testServer",
+			"vaultBackendCases",
 			"workerScripts",
 		]);
 	});
