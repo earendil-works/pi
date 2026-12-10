@@ -10,7 +10,7 @@
 // in its transcript, as its instructions.
 
 import { IconButton, Menu, Message } from "@earendil-works/elanor-react";
-import { type EpochMs, epochOf, type InputAuthor, type MentionWhere, type SentMention } from "@earendil-works/p4/v1";
+import { type EpochMs, epochOf, type MentionWhere, type SentMention } from "@earendil-works/p4/v1";
 import { type EntryRecord, useNarrowViewport, usePopup } from "@earendil-works/p4/v1/web";
 import { Fragment, type ReactNode, use, useMemo } from "react";
 import { blocksOf } from "../blocks.ts";
@@ -39,17 +39,11 @@ export function UserRow({ entry }: { readonly entry: EntryRecord }) {
 			mentions={mentions}
 			images={<Images images={imagesOf(content)} />}
 			sentAt={timestamp === undefined ? undefined : epochOf(timestamp)}
-			agentOutput={sender.kind === "subagent" && !fromMain(author)}
+			// The main agent's messages to a subagent (`main` as it wrote, whichever is main now) are instructions, shown
+			// whole there; another agent's message is output, Markdown under Show more.
+			agentOutput={sender.kind === "subagent" && !(author?.kind === "conversation" && author.main === true)}
 		/>
 	);
-}
-
-/**
- * Whether `author` wrote as the main conversation (as it was when the message was written, whichever is main now): its
- * messages to a subagent are instructions, shown whole there.
- */
-function fromMain(author: InputAuthor | undefined): boolean {
-	return author?.kind === "conversation" && author.main === true;
 }
 
 /** Something the reader may do with a message (a queued one's Edit and Cancel). */

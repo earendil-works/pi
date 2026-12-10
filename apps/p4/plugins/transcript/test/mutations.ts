@@ -62,7 +62,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "without overflow-anchor the list keeps the first visible row by hand",
 		file: `${T}/list/virtual-list.tsx`,
-		find: "if (index !== undefined) keep(layout.offset(index) - (element.scrollTop + s.pending) - s.anchor.top);",
+		find: "if (index !== undefined)\n\t\t\t\tkeep(layout.offset(index) - (element.scrollTop + s.pending - s.origin) - s.anchor.top);",
 		replace: "",
 		tests: PAGE,
 		fails: "the first visible row kept its place (",
@@ -86,8 +86,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "only the reader's own input stops following the end",
 		file: `${T}/list/virtual-list.tsx`,
-		find: "if (s.user && Math.abs(element.scrollTop - s.programmatic) > 1 && s.following !== atEnd) {",
-		replace: "if (Math.abs(element.scrollTop - s.programmatic) > 1 && s.following !== atEnd) {",
+		find: "s.user &&\n\t\t\ts.glide === undefined &&",
+		replace: "s.glide === undefined &&",
 		tests: PAGE,
 	},
 	{
@@ -123,15 +123,15 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a finger's held correction counts in the reader's place",
 		file: `${T}/list/virtual-list.tsx`,
-		find: "const top = element.scrollTop + s.pending;",
-		replace: "const top = element.scrollTop;",
+		find: "const top = element.scrollTop + s.pending - s.origin;",
+		replace: "const top = element.scrollTop - s.origin;",
 		tests: PAGE,
 		fails: "with a finger down",
 	},
 	{
 		rule: "a resized viewport places the rows again and follows the end",
 		file: `${T}/list/virtual-list.tsx`,
-		find: "\t\t\t\t\tif (s.following) pin();\n\t\t\t\t\tchanged = true;\n\t\t\t\t\tcontinue;\n",
+		find: "\t\t\t\t\tif (s.following && s.glide === undefined) pin();\n\t\t\t\t\tchanged = true;\n\t\t\t\t\tcontinue;\n",
 		replace: "\t\t\t\t\tcontinue;\n",
 		tests: PAGE,
 		fails: "shrunk: the end",
@@ -139,7 +139,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "following, a viewport made smaller pins the end before the frame paints",
 		file: `${T}/list/virtual-list.tsx`,
-		find: "\t\t\t\t\tif (s.following) pin();\n\t\t\t\t\tchanged = true;\n",
+		find: "\t\t\t\t\tif (s.following && s.glide === undefined) pin();\n\t\t\t\t\tchanged = true;\n",
 		replace: "\t\t\t\t\tchanged = true;\n",
 		tests: PAGE,
 		fails: "frames short of the end",
@@ -147,7 +147,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "following, each layout pins the end",
 		file: `${T}/list/virtual-list.tsx`,
-		find: "\t\tif (s.following) pin();\n\t\telse if (byHand",
+		find: "\t\tif (s.following && s.glide === undefined) pin();\n\t\telse if (byHand",
 		replace: "\t\tif (false) pin();\n\t\telse if (byHand",
 		tests: PAGE,
 		fails: "frames short of the end",
@@ -599,16 +599,16 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a run's line renders when a step comes, never per token",
 		file: `${T}/rows/activity-row.tsx`,
-		find: "const streaming = useStreamingSteps(model.live, going, props.after, committedAt);",
+		find: 'const streaming = useStreamingSteps(model.live, state !== "settled", props.after, committedAt);',
 		replace:
-			'const streaming = useStreamingSteps(model.live, going, props.after, committedAt);\n\tuseLiveSlice("answer");',
+			'const streaming = useStreamingSteps(model.live, state !== "settled", props.after, committedAt);\n\tuseLiveSlice("answer");',
 		tests: PAGE,
 		fails: "the line rendered for a token",
 	},
 	{
 		rule: "a compaction is one marker from its start to its end",
 		file: `${T}/rows.ts`,
-		find: 'const key = afterKey("cmp", rows.at(-1)!.key);',
+		find: 'const key = afterKey("cmp", rows[lastIndex(rows)]!.key);',
 		replace: 'const key = "m:" + String(entry.id);',
 		tests: PAGE,
 		fails: "the same element",

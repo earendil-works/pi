@@ -47,7 +47,7 @@ describe("a message's sender", () => {
 			kind: "subagent",
 			name: "reviewer",
 			conversation: three,
-			intent: "failed",
+			outcome: "failed",
 		});
 		assert.deepEqual(senderOf(coordinator, SENDERS), { kind: "agent", title: "Deploy fix" });
 		assert.deepEqual(senderOf(undefined, SENDERS), { kind: "agent", title: undefined });
@@ -55,13 +55,12 @@ describe("a message's sender", () => {
 			kind: "subagent",
 			name: "reviewer",
 			conversation: three,
-			intent: "stopped",
+			outcome: "stopped",
 		});
 		assert.deepEqual(senderOf(sibling, SENDERS), {
 			kind: "subagent",
 			name: "tests",
 			conversation: ids.conversation("5"),
-			intent: "message",
 		});
 	});
 });
