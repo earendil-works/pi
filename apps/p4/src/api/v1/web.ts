@@ -204,6 +204,8 @@ export {
 	MentionTypes,
 	mentionType,
 	type OpenAt,
+	type PathRead,
+	type PathReaderProps,
 	type SourceItem,
 	type SourceProps,
 } from "../../../plugins/mentions/contract.web.ts";

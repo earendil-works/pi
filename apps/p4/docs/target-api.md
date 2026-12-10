@@ -1331,7 +1331,9 @@ places the expansions after the said text; pages draw chips from the data, never
   agent may read for a person limits tools and mentions alike.
 - **The block:** `<mention n type …attributes label …>` (attributes in a fixed order, every value escaped), the content,
   `</mention>`; without content one self-closing block; `cut="…"`, `available="false"`, `failed="…"`, `over="…"` say
-  how it went. The mentions plugin's fixed prompt section `mentions` says how to read them. Names in it are in agent
+  how it went. The mentions plugin's fixed prompt section `mentions` says how to read them, and how to name a file, a
+  person or a thing in an answer so the transcript draws its chip (a path in backticks, `@` and a label as given:
+  section 18, "An answer's mentions"). Names in it are in agent
   form, as in every listing the agents read (`agentKind`): `type="pi__notes__notes"`, a thing mention's
   `kind="pi__notes__notes"` (its tools' namespace) and a missing type's reason; the stored `SentMention.type` keeps
   the declared name.
@@ -4265,7 +4267,8 @@ type ArrivedCall = { name: string; session: SessionId; args: JsonObject; details
 ### Mentions on the page
 
 A mention type's page side (`mentionType(self, Type, page)`, `MentionTypes`, the mentions plugin's; section 6,
-"Mentions"): what the composer's `@` and cmd+K (ERNDL-1000) find, how a chip of it looks, where a click goes.
+"Mentions"): what the composer's `@` and cmd+K (ERNDL-1000) find, how a chip of it looks, where a click goes, and
+which path an answer wrote names one of its subjects.
 
 ```ts
 // MentionTypePage<R>
@@ -4274,7 +4277,8 @@ A mention type's page side (`mentionType(self, Type, page)`, `MentionTypes`, the
   Source?: ComponentType<SourceProps<R>>;              // none: never suggested
   Chip?: ComponentType<ChipProps<R>>;                  // none: the generic chip (Icon, label, `describe` in the tooltip)
   open?: (subject: R, where: MentionWhere) => OpenAt | undefined;   // { kind: "target", target, face? } | { kind: "side", part, piece }
-  describe?: (subject: R) => MessageData }             // what a screen reader says it is; none: the title
+  describe?: (subject: R) => MessageData;              // what a screen reader says it is; none: the title
+  PathReader?: ComponentType<PathReaderProps<R>> }     // reads answers' paths; none: the type takes no path
 // SourceProps<R>: { query, where, purpose: "insert" | "open", report(found: { query, items, done }) }
 // SourceItem<R>:  { key, subject, label, hint?, Icon?, score, continueWith?, typed? }   // score on rankLabel's scale;
 //                 continueWith: a pick replaces the query with it, the list kept open, no chip (a folder gone into);
@@ -4283,6 +4287,9 @@ A mention type's page side (`mentionType(self, Type, page)`, `MentionTypes`, the
 //                 phone); error: why a search failed, said instead of "Nothing found" (useMentionSearch's on a refusal)
 // ChipProps<R>:   { subject, label, where, place: "composer" | "transcript", outcome?, WithTooltip }
 //                 WithTooltip: the list's one tooltip, ChipTooltipProps { render, tooltip, children? }
+// PathReaderProps<R>: { where, report(read: PathRead<R> | undefined) }   // rendered once per shown conversation
+// PathRead<R>:    (path) => Promise<R | undefined>    // path as written, without `file://` or a line after it (`:12`,
+//                 `#L12`); undefined: names nothing (stays words); a rejection: asked again later
 ```
 
 - **A source is a component that reports per query,** never returns: one over a whole list (people, things here) holds
@@ -4325,6 +4332,20 @@ A mention type's page side (`mentionType(self, Type, page)`, `MentionTypes`, the
   reference turns back into its text"); a paste or a quote is selected first.
 - **`sentValue(entry)`:** an input entry's said text back as a composer value, each mention a chip again, by the stored
   places: the inverse of a send (for recalling a message, ERNDL-1569).
+- **An answer's mentions** (`transcript/answer-mentions.ts`, `answer-chips.tsx`): an answer stores no mentions, so the
+  transcript reads the forms agents write by themselves, which the `mentions` prompt section asks for, and draws a
+  chip only for what is known to be one, never a guess. `@` and a label, at a word's start and end (`@Anna Lee` before
+  `@Anna`), or a code span holding a label (with or without its `@`): the mention of that label the conversation's
+  inputs carry (the newest), else the session's person of that name (`PartyMention`). A path: a code span (`src/a.ts`,
+  `src/a.ts:12`, `deploy.md`), a link's target (`[notes](docs/notes.md)`, `file:///…`), or a full, `~/` or `file://`
+  path at a word's start in the text; it is read by the first type in plugin order with a `PathReader`, rendered once
+  per shown conversation (what it holds to read is held once, never per path), its `read` asked once per path while
+  it stays the reader, each chip following its own path's answer alone (`transcript/path-mentions.ts`). The files
+  plugin's places a path where the conversation works (relative in its folder, `~/` in the machine's home) and asks
+  `Files.info` as the reader: a path naming nothing, or on a machine the reader may not use, stays as written.
+  Everything else stays as written. The block still being written in a streaming answer shows its mentions as written
+  until it settles; a settled block follows the known labels only when it holds an `@` or a code span, so the people
+  list arriving draws no other block again.
 
 ---
 

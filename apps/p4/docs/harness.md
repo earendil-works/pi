@@ -273,8 +273,9 @@ A section is Durable's `{ key, render(input, ctx) }` (or `section(key, render)`)
 `undefined` omits it. Durable sends only what changed since the last request, so the text must change only when its
 content does. The harness's own `senders` section follows code mode's: it tells the model that every user message
 starts with a sender block. The mentions plugin's `mentions` section (an always-installed extension, `HarnessPlugins`)
-tells it how to read the `<mention>` blocks after an input's said text. A key is unique in the part and `instructions` is
-reserved; a tagged section's key matches `^[a-z][a-z0-9_-]*$` (it is the tag), an untagged one's (`tag: false`) is any
+tells it how to read the `<mention>` blocks after an input's said text, and how to name a file, a person or a thing in
+its answers so the transcript draws its chip (target-api §18, "An answer's mentions"). A key is unique in the part and
+`instructions` is reserved; a tagged section's key matches `^[a-z][a-z0-9_-]*$` (it is the tag), an untagged one's (`tag: false`) is any
 non-empty text (the AGENTS.md files' sections are keyed by the file's path). The machine part's section reads the request's environment:
 
 ```ts

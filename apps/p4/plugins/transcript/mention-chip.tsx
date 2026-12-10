@@ -70,6 +70,11 @@ export function ChipsProvider({ children }: { readonly children: ReactNode }) {
 	);
 }
 
+/** The mention types the chips of this list read (`ChipsProvider`'s one read); none outside one, or while loading. */
+export function useMentionTypes(): ChipsShared["types"] {
+	return use(ChipsContext)?.types;
+}
+
 /** A mention's chip (see the file's head); inside a `ChipsProvider`, else its words. */
 export function MentionChipView(props: MentionChipViewProps) {
 	const entry = use(ChipsContext)?.types?.get(props.type)?.value;

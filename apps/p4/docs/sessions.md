@@ -173,7 +173,8 @@ change, never per token; the streaming answer and queued
 inputs are a live tail. Another plugin draws its own entry kind with `entryRenderer(self, Entry, Render)` and its tool's
 card with `toolCard(self, name, card)`.
 
-**The rows** (`rows.ts`): an answer's text is an `answer` row (Markdown, its foot once final); a run of the agent's work
+**The rows** (`rows.ts`): an answer's text is an `answer` row (Markdown, its foot once final; the files, people and
+things it names drawn as their chips, target-api §18 "An answer's mentions"); a run of the agent's work
 between two texts, its tool calls and every answer's thinking, is one `activity` row, the run's line on Elanor's
 `Ticker` (`rows/activity-row.tsx`, p3's activity wheel): while the agent works each step rolls in as it happens, the
 newest in the present tense from its card (`running`, else `describe`), the newest thought below the line

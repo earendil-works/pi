@@ -3,7 +3,9 @@
 // of it (the transcript Durable gives, the live slices), and builds the committed rows only when the items change (a
 // commit, a page), the live tail only when its rows come or go; while the agent works, the last committed row but an
 // open run's steps, a run's line, goes on as the run's (`goingRow`). It reports the newest answer shown (`onShown`) and
-// writes no read mark; it tells the cards with `arrived` of their calls that end while it is shown (`arrivals.ts`).
+// writes no read mark; it tells the cards with `arrived` of their calls that end while it is shown (`arrivals.ts`). Its
+// answers read their mentions against the conversation's inputs' and the session's people (`KnownMentionsContext`), and
+// their paths through the path reader it renders once (`ConversationPathReader`, `PathMentionsContext`).
 // Without Read it says so; while the feed loads, a skeleton.
 
 import { Message, Prose, SkeletonText, Text } from "@earendil-works/elanor-react";
@@ -28,17 +30,30 @@ import {
 	// would not see.
 	useSessionSide,
 } from "@earendil-works/p4/v1/web";
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import {
+	Fragment,
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+	useSyncExternalStore,
+} from "react";
+import { KnownMentionsContext } from "./answer-chips.tsx";
 import { Arrivals } from "./arrivals.ts";
 import { answerOf, contentOf, imagesOf, saidOf, textOf } from "./content.ts";
 import { type Quote, type ToolCardEntry, ToolCards, type TranscriptProps } from "./contract.web.ts";
 import type { ConversationModel, ConversationModels, FeedRef } from "./conversation-model.ts";
+import { useKnownMentions } from "./known-mentions.ts";
 import type { Estimable, RowEstimator } from "./list/estimate.ts";
 import type { KeptHeights } from "./list/heights.ts";
 import { VirtualList } from "./list/virtual-list.tsx";
 import type { LiveStore } from "./live-store.ts";
 import { ChipsProvider } from "./mention-chip.tsx";
 import { messages } from "./messages.ts";
+import { PathMentions, PathMentionsContext } from "./path-mentions.ts";
+import { ConversationPathReader } from "./path-reader.tsx";
 import { transcriptPlugin } from "./plugin.ts";
 import { RowCache } from "./row-cache.ts";
 import { RowView } from "./rows/row-view.tsx";
@@ -250,6 +265,9 @@ function Conversation(props: HeldProps) {
 		[model, session, conversation, toggle, shown, quote, pickModel, withdraw],
 	);
 	const senders = useSenders(session);
+	const mentions = useKnownMentions(session, conversation, items);
+	// One per shown conversation: `Conversation` is keyed by it.
+	const [paths] = useState(() => new PathMentions());
 	const heights = useMemo(
 		() => parts.heights.of(`${session}/${conversation}`),
 		[parts.heights, session, conversation],
@@ -265,27 +283,36 @@ function Conversation(props: HeldProps) {
 	return (
 		<TranscriptContext value={shared}>
 			<SendersContext value={senders}>
-				<ChipsProvider>
-					{/* A named region (a labelled `section`), never a live region (`role="log"`): Elanor's Ticker and
+				<KnownMentionsContext value={mentions}>
+					<PathMentionsContext value={paths}>
+						<ChipsProvider>
+							<ConversationPathReader paths={paths} where={mentions.where} />
+							{/* A named region (a labelled `section`), never a live region (`role="log"`): Elanor's Ticker and
 					    Marker announce a run's line and a marker themselves, and inside a live region they would be read
 					    twice. */}
-					<section className={styles.transcript} aria-label={t("sessionView")} data-transcript={conversation}>
-						<VirtualList
-							rows={rows}
-							heights={heights}
-							estimate={estimate}
-							measured={measured}
-							renderRow={renderRow}
-							holding={busy}
-							onEarlier={onEarlier}
-							toEndLabel={t("toEnd")}
-							scrollerRef={(element) => {
-								shown.root(element);
-								if (element !== null) estimator.resize(element.clientWidth);
-							}}
-						/>
-					</section>
-				</ChipsProvider>
+							<section
+								className={styles.transcript}
+								aria-label={t("sessionView")}
+								data-transcript={conversation}
+							>
+								<VirtualList
+									rows={rows}
+									heights={heights}
+									estimate={estimate}
+									measured={measured}
+									renderRow={renderRow}
+									holding={busy}
+									onEarlier={onEarlier}
+									toEndLabel={t("toEnd")}
+									scrollerRef={(element) => {
+										shown.root(element);
+										if (element !== null) estimator.resize(element.clientWidth);
+									}}
+								/>
+							</section>
+						</ChipsProvider>
+					</PathMentionsContext>
+				</KnownMentionsContext>
 			</SendersContext>
 		</TranscriptContext>
 	);

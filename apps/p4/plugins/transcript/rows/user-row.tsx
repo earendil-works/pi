@@ -13,6 +13,7 @@ import { IconButton, Menu, Message } from "@earendil-works/elanor-react";
 import { type EpochMs, epochOf, type MentionWhere, type SentMention } from "@earendil-works/p4/v1";
 import { type EntryRecord, useNarrowViewport, usePopup } from "@earendil-works/p4/v1/web";
 import { Fragment, type ReactNode, use, useMemo } from "react";
+import { KnownMentionsContext } from "../answer-chips.tsx";
 import { blocksOf } from "../blocks.ts";
 import { imagesOf, saidOf, textOf } from "../content.ts";
 import { SenderLine } from "../contract.web.ts";
@@ -190,10 +191,10 @@ function BubbleMenu(props: { readonly actions: readonly MessageAction[]; readonl
 
 const NO_MENTIONS: readonly SentMention[] = [];
 
-/** Another agent's output as Markdown, an answer's look, lexed once per text. */
+/** Another agent's output as Markdown, an answer's look and mentions, lexed once per text. */
 function AgentText({ text }: { readonly text: string }) {
 	const blocks = useMemo(() => blocksOf(text), [text]);
-	return <Markdown blocks={blocks} />;
+	return <Markdown blocks={blocks} mentions={use(KnownMentionsContext)} />;
 }
 
 /**
