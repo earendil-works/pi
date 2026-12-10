@@ -26,10 +26,10 @@ describe.skipIf(process.platform === "win32")("issue #11613 bash timeout after t
 	}
 
 	it("reports the shell's exit code when background processes kept writing until the timeout", async () => {
-		const message = await runExpectingTimeout(
-			"(while true; do echo tick; sleep 0.02; done) & sleep 0.2; echo boom >&2; exit 3",
-			1,
-		);
+		// One process writes the ticks: a shell loop starts a `sleep` per tick, which on a loaded macOS runner can
+		// take longer than the tool's 100 ms wait for output after the shell exited, and the tool then returns early.
+		const ticker = `"${process.execPath}" -e "setInterval(() => console.log('tick'), 20)"`;
+		const message = await runExpectingTimeout(`${ticker} & sleep 0.2; echo boom >&2; exit 3`, 1);
 		expect(message).toContain("boom");
 		expect(message).toMatch(
 			/Command timed out after 1 seconds\. The shell exited with code 3 after 0\.\d seconds, but background processes it started kept writing output until the timeout\.$/,
