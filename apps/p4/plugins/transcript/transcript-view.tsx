@@ -9,6 +9,7 @@
 import { Message, Prose, SkeletonText, Text } from "@earendil-works/elanor-react";
 import {
 	AgentConversation,
+	type Context,
 	type ConversationKey,
 	type SessionId,
 	type TableItem,
@@ -76,11 +77,13 @@ export function TranscriptView(props: TranscriptProps & { readonly parts: Transc
 	const live = useLive(ref);
 	const state = useRefState(ref);
 	const reader = withTicks(live, "read");
+	const sender = withTicks(live, "send");
+	const withdraw = useMemo(() => sender && ((item: number, ctx: Context) => sender.withdraw({ item }, ctx)), [sender]);
 	// No conversation yet holds nothing: no reader, the loading rows.
 	if (reader !== undefined && conversation !== undefined) {
 		// Read gives `view`, `entries` and `image`: the parts of the feed the model uses.
 		const model = props.parts.models.of(reader as unknown as FeedRef);
-		return <Held {...props} conversation={conversation} model={model} />;
+		return <Held {...props} conversation={conversation} model={model} withdraw={withdraw} />;
 	}
 	if (state?.kind === "failed" || (live !== undefined && reader === undefined)) {
 		return (
@@ -92,11 +95,15 @@ export function TranscriptView(props: TranscriptProps & { readonly parts: Transc
 	return <Loading />;
 }
 
-/** What a held conversation's parts take: a known conversation, the transcript's parts and its model. */
+/**
+ * What a held conversation's parts take: a known conversation, the transcript's parts, its model and the feed's
+ * `withdraw` (with Send).
+ */
 type HeldProps = TranscriptProps & {
 	readonly conversation: ConversationKey;
 	readonly parts: TranscriptParts;
 	readonly model: ConversationModel;
+	readonly withdraw: TranscriptShared["withdraw"];
 };
 
 /** A held conversation: a skeleton until its first view arrives, its rows then; a key of no conversation says so. */
@@ -177,7 +184,7 @@ function openKey(session: SessionId, conversation: ConversationKey): string {
 /** A held conversation's rows in the list. */
 function Conversation(props: HeldProps) {
 	const { t } = useMessages(messages);
-	const { model, parts, session, conversation } = props;
+	const { model, parts, session, conversation, withdraw } = props;
 	const items = useSyncExternalStore(model.subscribe, () => model.items());
 	const [open, setOpen] = usePageState(openKey(session, conversation), NO_OPEN);
 	const caches = useRef<{ rows: RowCache<Row>; calls: CallCache } | undefined>(undefined);
@@ -239,8 +246,8 @@ function Conversation(props: HeldProps) {
 		[open, setOpen],
 	);
 	const shared = useMemo<TranscriptShared>(
-		() => ({ model, session, conversation, toggle, shown, quote, pickModel }),
-		[model, session, conversation, toggle, shown, quote, pickModel],
+		() => ({ model, session, conversation, toggle, shown, quote, pickModel, withdraw }),
+		[model, session, conversation, toggle, shown, quote, pickModel, withdraw],
 	);
 	const senders = useSenders(session);
 	const heights = useMemo(

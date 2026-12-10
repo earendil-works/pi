@@ -14,6 +14,7 @@ import {
 	obj,
 	PartyMention,
 	type SendPart,
+	type SentMention,
 	type Static,
 	str,
 	union,
@@ -98,6 +99,23 @@ export function partsValue(parts: readonly SendPart[]): Message {
 			? part
 			: { kind: "mention", id: crypto.randomUUID(), label: part.label, type: part.type, subject: part.subject },
 	);
+}
+
+/**
+ * What a sent message said as a composer value again (a queued message taken back to edit): its words, and each mention
+ * whose stored place still holds its words (`@<label>`) as a new chip there; any other stays words.
+ */
+export function saidValue(text: string, mentions: readonly SentMention[]): Message {
+	const value: (string | MessageChip)[] = [];
+	let from = 0;
+	for (const { type, subject, label, at, end } of mentions) {
+		if (at < from || text.slice(at, end) !== `@${label}`) continue;
+		if (at > from) value.push(text.slice(from, at));
+		value.push({ kind: "mention", id: crypto.randomUUID(), label, type, subject });
+		from = end;
+	}
+	if (from < text.length) value.push(text.slice(from));
+	return value;
 }
 
 /** Whether `chip` is a person's or an agent's mention: quick to type again. */

@@ -60,8 +60,11 @@ function png(bytes: number): string {
 }
 
 export default defineFacet((host, self) => {
-	// One faux provider per provider thing: its answer waits until its run is aborted (a test's Stop).
+	// One faux provider per provider thing: its answer waits until its run is aborted (a test's Stop) or the probe's
+	// `letAnswer` lets it ("released"). One with no answer waiting is kept for the next request.
 	const providers = new Map<string, Provider>();
+	const waiting: (() => void)[] = [];
+	let released = 0;
 	thingHarness(self, ProbeProvider, (things) => ({
 		providers: things.map(({ thing }) => {
 			let provider = providers.get(thing);
@@ -69,11 +72,22 @@ export default defineFacet((host, self) => {
 				const faux = fauxProvider({ provider: thing, models: [{ id: "m1" }] });
 				const waitingAnswer = (_context: unknown, options: { signal?: AbortSignal } | undefined) =>
 					new Promise<ReturnType<typeof fauxAssistantMessage>>((resolve) => {
-						options?.signal?.addEventListener("abort", () => resolve(fauxAssistantMessage("stopped")), {
-							once: true,
-						});
+						if (released > 0) {
+							released--;
+							resolve(fauxAssistantMessage("released"));
+							return;
+						}
+						const answer = () => resolve(fauxAssistantMessage("released"));
+						waiting.push(answer);
+						const stop = () => {
+							// A stopped request takes no release.
+							const at = waiting.indexOf(answer);
+							if (at !== -1) waiting.splice(at, 1);
+							resolve(fauxAssistantMessage("stopped"));
+						};
+						options?.signal?.addEventListener("abort", stop, { once: true });
 					});
-				faux.setResponses([waitingAnswer, waitingAnswer, waitingAnswer]);
+				faux.setResponses(Array.from({ length: 8 }, () => waitingAnswer));
 				provider = faux.provider;
 				providers.set(thing, provider);
 			}
@@ -316,6 +330,12 @@ export default defineFacet((host, self) => {
 							data: { diagnostics: [] },
 						});
 					}, ctx);
+					return null;
+				},
+				letAnswer: async () => {
+					const answer = waiting.shift();
+					if (answer === undefined) released++;
+					else answer();
 					return null;
 				},
 				settle: async ({ toolCall, result: output }, ctx) => {

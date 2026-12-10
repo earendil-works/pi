@@ -591,19 +591,29 @@ export const Send = obj({ parts: arr(SendPart, { min: 1, max: 1_000 }), requestI
 /** How long the said text of a message may be, in UTF-16 units (a mention counts as `@<label>`). */
 export const SAID_MAX = 1_000_000;
 
+/** A queued message to take back: its queued item's id in Durable's `pi.inbox` (its submission's). */
+export const Withdraw = obj({ item: int({ min: 1 }) });
+
+/**
+ * What a withdrawal came to: `withdrawn`, out of the queue for good; `gone`, no longer queued (the run took it, or a
+ * Stop withdrew it), so nothing changed.
+ */
+export const Withdrawal = oneOf("withdrawn", "gone");
+
 /**
  * One agent conversation of a session (the main one or a subagent's), on the session's worker, as the people let in on
  * the session's agent thing reach it: Durable's conversation view (`null` until it arrived, and for a key that is no
  * conversation of the session) with images as references, earlier pages and an image's bytes (Read), `submit` (Send:
- * every message, a turn, a steering message, a queued one) and `abort` (Stop). Its ticks are named like the agent
- * thing's, so `admitBySessionAccess` grants each one the caller's answer on A carries (Send and Stop include Read).
+ * every message, a turn, a steering message, a queued one), `withdraw` (Send: a queued message taken back, only by its
+ * sender) and `abort` (Stop). Its ticks are named like the agent thing's, so `admitBySessionAccess` grants each one the
+ * caller's answer on A carries (Send and Stop include Read).
  * Images travel as references (`ImageReference`), never as bytes: a window of screenshots would weigh megabytes. The
  * transcript plugin draws it; `/v1` re-exports it.
  */
 export const AgentConversation = sessionsPlugin.remote("agent-conversation", {
-	// 2: `submit` takes the message's parts (words and mentions), not its text; an older holder waits
+	// 2: `submit` takes the message's parts (words and mentions), not its text. 3: `withdraw`. An older holder waits
 	// `contract_mismatch` (a page from before reloads).
-	version: 2,
+	version: 3,
 	params: { session: SessionId, conversation: ConversationKey },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
@@ -612,11 +622,12 @@ export const AgentConversation = sessionsPlugin.remote("agent-conversation", {
 		entries: method(EntriesQuery, EntriesPage),
 		image: method(ImageRef, bytes()),
 		submit: method(Send),
+		withdraw: method(Withdraw, Withdrawal),
 		abort: method(),
 	},
 	ticks: {
 		read: { gives: ["view", "entries", "image"] },
-		send: { gives: ["submit"] },
+		send: { gives: ["submit", "withdraw"] },
 		stop: { gives: ["abort"] },
 	},
 });

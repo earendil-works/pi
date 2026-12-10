@@ -140,6 +140,10 @@ export const messages = transcriptPlugin.messages({
 		morePictures: (count: number) => `+${formatNumber(count)}`,
 		queuedSteer: "Queued (steer)",
 		queuedFollowUp: "Queued (follow-up)",
+		/** The reader's own queued message: back into the composer, or dropped; and when it was no longer queued. */
+		editQueued: "Edit",
+		cancelQueued: "Cancel",
+		queuedGone: "That message was no longer queued.",
 		/** The figures below the composer: how full the context is, its size after the tokens used ("9.3K/128K"). */
 		contextSize: (size: number | null) => `/${size === null ? "–" : formatNumber(size, TOKENS)}`,
 		/** The context figure's name for assistive technology. */

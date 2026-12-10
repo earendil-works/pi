@@ -19,7 +19,10 @@ import {
 } from "@earendil-works/p4/v1";
 import { transcriptProbePlugin } from "./plugin.ts";
 
-/** A model provider whose one model answers only once its run is aborted (a run a test stops). */
+/**
+ * A model provider whose one model answers only once its run is aborted (a run a test stops) or the probe lets it
+ * (`letAnswer`).
+ */
 export const ProbeProvider = transcriptProbePlugin.thing("provider", {
 	version: 1,
 	ticks: {
@@ -109,6 +112,8 @@ export const TranscriptProbe = transcriptProbePlugin.remote("writer", {
 		script: method(
 			obj({ code: str(), calls: arr(obj({ name: str(), args: str(), status: oneOf("ok", "error", "cancelled") })) }),
 		),
+		/** Lets the probe's model answer its oldest waiting request ("released"), or the next one when none waits. */
+		letAnswer: method(),
 		/** Settles tool call `toolCall` (from `slot`): its result appended, the slot and the run gone. */
 		settle: method(obj({ toolCall: str(), result: str() })),
 	},

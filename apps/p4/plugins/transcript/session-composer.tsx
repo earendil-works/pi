@@ -58,6 +58,7 @@ import {
 	type SessionComposerProps,
 } from "./contract.web.ts";
 import type { ConversationModel, ConversationModels, FeedRef } from "./conversation-model.ts";
+import { conversationDraft } from "./draft.ts";
 import { ConversationFigures } from "./figures.tsx";
 import { messages } from "./messages.ts";
 import { type ModelSetter, useModelChoice } from "./model-choice.ts";
@@ -174,7 +175,7 @@ function Wired(props: SessionComposerProps & { readonly model: ConversationModel
 	if (restore === undefined) return null;
 	return (
 		<Composer
-			draft={`${session}/${conversation}`}
+			draft={conversationDraft(session, conversation)}
 			where={where}
 			send={send}
 			check={check}

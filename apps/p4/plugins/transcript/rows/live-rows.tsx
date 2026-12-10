@@ -1,29 +1,41 @@
-// The live tail's rows besides the streaming answer: a queued input (a pending message, its note below) and a run that
-// ended without an answer (a notice with its reason, and Pick a model where it ended for want of one), an answer's
-// thinking in an opened run, and an answer that failed.
+// The live tail's rows besides the streaming answer: a queued input (a pending message, its note below; the reader's
+// own with Edit and Cancel) and a run that ended without an answer (a notice with its reason, and Pick a model where it
+// ended for want of one), an answer's thinking in an opened run, and an answer that failed.
 
 import { Notice, Text } from "@earendil-works/elanor-react";
-import { inputAuthor } from "@earendil-works/p4/v1";
-import { type AssistantMessage, type EntryRecord, useMessages } from "@earendil-works/p4/v1/web";
-import { use } from "react";
+import { BACKGROUND_CONTEXT, inputAuthor, type PersonId, type SentMention } from "@earendil-works/p4/v1";
+import {
+	type AssistantMessage,
+	CloseIcon,
+	EditIcon,
+	type EntryRecord,
+	useErrorText,
+	useMe,
+	useMessages,
+} from "@earendil-works/p4/v1/web";
+import { type ComponentProps, use, useState } from "react";
+import { saidValue } from "../chips.tsx";
 import { answerOf, imagesOf, saidOf, textOf } from "../content.ts";
+import { conversationDraft, useDraftStore } from "../draft.ts";
 import type { QueuedInput } from "../live-store.ts";
 import { useMessageLabels } from "../message-labels.ts";
 import { messages } from "../messages.ts";
 import { SendersContext, SOMEONE, sameAuthor, senderOf } from "../senders.ts";
-import { useLiveSlice, useTranscript } from "../transcript-context.ts";
+import { type TranscriptShared, useLiveSlice, useTranscript } from "../transcript-context.ts";
 import { Images } from "./images.tsx";
 import styles from "./rows.module.css";
-import { UserMessage } from "./user-row.tsx";
+import { type MessageAction, UserMessage } from "./user-row.tsx";
 
 /**
  * Queued input `item`, while it is queued, by its sender: faded, no time; the last of a run queued the same way by one
- * sender carries the run's note (steer or follow-up; Ramiz's 0aadb2233 and c6fedb0e8, without his Edit beside the
- * reader's own, moved to ERNDL-981).
+ * sender carries the run's note (steer or follow-up; Ramiz's 0aadb2233 and c6fedb0e8). The reader's own, with Send,
+ * has Edit and Cancel (`OwnQueued`).
  */
 export function QueuedRow({ item }: { readonly item: number }) {
 	const labels = useMessageLabels();
 	const senders = use(SendersContext);
+	const { withdraw } = useTranscript();
+	const me = useMe();
 	const inputs = useLiveSlice("queued").filter(
 		(input): input is QueuedInput & { readonly mode: "steer" | "followUp" } => input.mode !== "write",
 	);
@@ -33,19 +45,68 @@ export function QueuedRow({ item }: { readonly item: number }) {
 	const { author, content, mentions } = saidOf(queued.entry, queued.content);
 	const next = inputs[at + 1];
 	const shared = next !== undefined && next.mode === queued.mode && sameAuthor(author, inputAuthor(next.entry));
-	return (
-		<UserMessage
-			// An entry of another plugin's kind (no harness author): "Someone", as once committed; no entry at all is a
-			// plain input, placed as Durable's own `pi.user`.
-			sender={queued.entry !== undefined && author === undefined ? SOMEONE : senderOf(author, senders)}
-			text={textOf(content)}
-			mentions={mentions}
-			images={<Images images={imagesOf(content)} />}
-			pending
-			footer={shared ? undefined : labels.queued(queued.mode)}
-		/>
-	);
+	const message = {
+		// An entry of another plugin's kind (no harness author): "Someone", as once committed; no entry at all is a
+		// plain input, placed as Durable's own `pi.user`.
+		sender: queued.entry !== undefined && author === undefined ? SOMEONE : senderOf(author, senders),
+		text: textOf(content),
+		mentions,
+		images: <Images images={imagesOf(content)} />,
+		pending: true,
+		footer: shared ? undefined : labels.queued(queued.mode),
+	};
+	if (message.sender.kind !== "reader" || withdraw === undefined || me?.kind !== "person")
+		return <UserMessage {...message} />;
+	return <OwnQueued message={message} item={item} person={me.person} withdraw={withdraw} />;
 }
+
+/**
+ * The reader's own queued message `item` with Edit and Cancel, each taking it back through the feed's `withdraw`
+ * (only its sender may): Edit puts its words and mentions back into the composer's draft, before what is written
+ * there, and the focus in the field; Cancel drops it. Taken back, it leaves the queue (the view). One the run took
+ * meanwhile, or a Stop withdrew, is `gone`: nothing changes, and the composer says so above the field, as it says why
+ * a withdrawal failed.
+ */
+function OwnQueued(props: {
+	readonly message: Omit<ComponentProps<typeof UserMessage>, "actions">;
+	readonly item: number;
+	readonly person: PersonId;
+	readonly withdraw: NonNullable<TranscriptShared["withdraw"]>;
+}) {
+	const { t } = useMessages(messages);
+	const errorText = useErrorText();
+	const { session, conversation } = useTranscript();
+	const draft = useDraftStore(props.person, conversationDraft(session, conversation));
+	const [taking, setTaking] = useState(false);
+	const { message, item, withdraw } = props;
+	const takeBack = (action: "edit" | "cancel") => {
+		setTaking(true);
+		withdraw(item, BACKGROUND_CONTEXT).then(
+			(result) => {
+				setTaking(false);
+				if (result === "gone") draft.failed(t("queuedGone"));
+				else if (action === "edit") draft.takenBack(saidValue(message.text, message.mentions ?? NO_MENTIONS));
+			},
+			(error: unknown) => {
+				setTaking(false);
+				draft.failed(errorText(error));
+			},
+		);
+	};
+	const actions: readonly MessageAction[] = [
+		{ key: "edit", label: t("editQueued"), icon: <EditIcon />, disabled: taking, onPress: () => takeBack("edit") },
+		{
+			key: "cancel",
+			label: t("cancelQueued"),
+			icon: <CloseIcon />,
+			disabled: taking,
+			onPress: () => takeBack("cancel"),
+		},
+	];
+	return <UserMessage {...message} actions={actions} />;
+}
+
+const NO_MENTIONS: readonly SentMention[] = [];
 
 /**
  * The newest run that ended without an answer, with its reason; one that ended for want of a model offers Pick a model

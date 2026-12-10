@@ -49,7 +49,7 @@ ticks are the per-session rights over the agents, each at the lowest rung that h
 | Tick | For | At least | Gives |
 | --- | --- | --- | --- |
 | `read` | all | Viewer | see the transcripts (no member) |
-| `send` | people | Participant | every message: a turn, a steer, a queued follow-up; includes Read |
+| `send` | people | Participant | every message: a turn, a steer, a queued follow-up, and taking back one's own queued one; includes Read |
 | `stop` | people | Participant | stop a run; includes Read |
 | `configure` | all | Editor | `setModel`, `moveLocation`, `setCompaction`; includes Read |
 
@@ -126,7 +126,7 @@ the `conversation`) and gives what it shows its opener (`OpenConversationProvide
 // sessions/contract.ts
 ticks: {
 	read: { gives: ["view", "entries", "image"] },
-	send: { gives: ["submit"] },
+	send: { gives: ["submit", "withdraw"] },
 	stop: { gives: ["abort"] },
 },
 // sessions/agent-conversation.ts
@@ -149,9 +149,15 @@ starts a worker.
 **`AgentConversation { session, conversation }`** (`pi.sessions.agent-conversation`) on the worker,
 served by the sessions plugin and drawn by the transcript plugin: `view` (Durable's conversation view, images as
 references, mentions' expansions emptied), `entries(query)` (earlier pages, at most 100), `image(ref)` (bytes),
-`submit({ parts, requestId })` (words and mentions), `abort()`. One local object per conversation follows Durable's
-view once, however many people read it. Version 2: `submit` took the text before, so an older page's holder gets
+`submit({ parts, requestId })` (words and mentions), `withdraw({ item })` (takes back a queued input, by its item id in
+`pi.inbox`, through Durable's abort of a queued submission: `withdrawn`, or `gone` when it is no longer queued, as the
+run took it), `abort()`. One local object per conversation follows Durable's view once, however many people read it.
+Version 3: `submit` took the text before version 2, and `withdraw` came with 3, so an older page's holder gets
 `contract_mismatch` and reloads.
+
+**Only its sender takes a queued input back** (`withdraw` checks the queued item's author against the caller, by
+person: any of their sign-ins), never a holder of Stop: Stop withdraws every queued input at once, a person's own
+message is theirs alone. The session's own worker and the server are refused, as for `submit`.
 
 **Entries** are Durable's: committed entries never change, so the page merges each view into Durable's
 `ConversationTranscript` (`conversation-model.ts`), which only grows and loads earlier pages and gaps through
@@ -192,7 +198,12 @@ in `movement.scroll`'s time, at once under reduced motion), keeps the focus wher
 press and a release once there.
 
 **Components** (`/v1/web` tokens, swappable one by one):
-- `Transcript { session, conversation, onShown?, onQuote? }`: the rows only. No Read: it says so.
+- `Transcript { session, conversation, onShown?, onQuote? }`: the rows only. No Read: it says so. The reader's own
+  queued messages (with Send) have Edit and Cancel (`rows/live-rows.tsx` `OwnQueued`): on a desktop quiet icons beside
+  the bubble (Elanor's `Message.Actions`, Max's Message spec), on a phone a tap on the bubble opens them as a menu
+  below it. Both call `withdraw`; Edit then puts the message's words and mentions back into the composer's draft
+  (`DraftStore.takenBack`: before what is written there, the focus in the field), Cancel drops it. One no longer
+  queued (`gone`) stays as it is, and the composer says so above the field.
 - `SessionComposer { session, conversation, ref? }`: the field wired to `submit` and `abort`, `ModelPicker` over A
   in its footer (the ghost look; plain text without Configure), and `check` over the mentions plugin's `Mentions` (held
   beside the feed: the same worker, never a start of its own). Renders nothing without Send. A pick and a send go out

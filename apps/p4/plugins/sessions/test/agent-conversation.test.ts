@@ -5,7 +5,8 @@
 // observation per conversation however many people read it, and a reload of the harness
 // plugin while it is followed fails nothing; conversations by key (the main one, a later one, a key of none); images as
 // references in the view and in pages, their bytes through `image`; a send recorded with its person as the author
-// (ERNDL-1485), a request id each sender's own, the session's own worker and the server refused.
+// (ERNDL-1485), a request id each sender's own, the session's own worker and the server refused; a queued message
+// taken back by its sender alone (never a Stop holder), the rest of the queue running.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -40,6 +41,7 @@ import {
 	fauxAssistantMessage,
 	type OpenHarness,
 	ROOT_CONVERSATION_ID,
+	type SubmissionId,
 } from "@earendil-works/p4/v1/worker";
 import { within } from "../../../test/until.ts";
 import {
@@ -141,7 +143,7 @@ describe("admission by the agent thing's ticks", () => {
 		const ann = await s.n.person("Ann");
 		const person = { kind: "person", person: ann.person } as const;
 		const reading = ["entries", "image", "read", "view"];
-		const writing = ["abort", "entries", "image", "read", "send", "stop", "submit", "view"];
+		const writing = ["abort", "entries", "image", "read", "send", "stop", "submit", "view", "withdraw"];
 		await s.n.role(session, agent, person, "viewer");
 		assert.deepEqual(await grantedTo(ann), reading);
 		await s.n.role(session, agent, person, "participant");
@@ -407,6 +409,97 @@ describe("who sends", () => {
 	});
 });
 
+describe("taking back a queued message", () => {
+	it("only its sender takes it back, never a Stop holder; the others stay queued and run; a placed one is gone", async () => {
+		const ann = await s.n.person("Ann");
+		const bob = await s.n.person("Bob");
+		const harness = await w.harness(context);
+		const gate = Promise.withResolvers<void>();
+		FAUX.setResponses([
+			async () => {
+				await gate.promise;
+				return fauxAssistantMessage("one");
+			},
+			fauxAssistantMessage("two"),
+		]);
+		await feeding(ann, async (feed, ctx) => {
+			await feed.submit({ parts: ["first"], requestId: "r1" }, ctx);
+			await feed.submit({ parts: ["second"], requestId: "r2" }, ctx);
+			await feed.submit({ parts: ["third"], requestId: "r3" }, ctx);
+			const view = (await until(
+				feed.view,
+				(value) => queuedIds(value as ConversationView | null).length === 2,
+				within("two queued", ctx),
+			)) as ConversationView;
+			const [second, third] = queuedIds(view);
+			const first = view.entries.find(({ kind }) => kind === INPUT_ENTRY)!;
+			// Bob holds Send and Stop, and still may not take back Ann's message.
+			await feeding(bob, async (bobs, bobCtx) => {
+				assert.ok(withTicks(bobs, "stop") !== undefined, "Bob holds Stop");
+				await assert.rejects(
+					bobs.withdraw({ item: third! }, bobCtx),
+					(error) => isChordError(error, "forbidden"),
+					"another person's queued message refused",
+				);
+			});
+			assert.equal(await feed.withdraw({ item: second! }, ctx), "withdrawn");
+			await until(
+				feed.view,
+				(value) => queuedIds(value as ConversationView | null).join() === String(third),
+				within("the second out of the queue", ctx),
+			);
+			assert.equal(await feed.withdraw({ item: second! }, ctx), "gone", "taken back once");
+			const record = await (await harness.durable.submission(second!, ctx))!.status(ctx);
+			assert.equal(record.status, "unanswered");
+			// The first, placed: its submission is no queued item any more.
+			const placed = await harness.durable.inspect(ctx);
+			const firstId = placed.submissions.find((each) => each.status === "placed" && each.entry === first.id)?.id;
+			assert.ok(firstId !== undefined, "the first is placed");
+			assert.equal(await feed.withdraw({ item: firstId }, ctx), "gone");
+			gate.resolve();
+			await harness.durable.waitForIdle(ctx);
+			const root = await harness.durable.root(ctx);
+			const said = (await root.entries({ order: "ascending" }, 50, undefined, ctx)).items
+				.filter(({ kind }) => kind === INPUT_ENTRY)
+				.map((entry) => (entry.model?.[0]?.content as { text: string }[])[1]!.text);
+			assert.deepEqual(said, ["first", "third"], "the third ran, the second never");
+		});
+	});
+
+	it("the session's own worker and the server are refused: taking back is a person's", async () => {
+		const ann = await s.n.person("Ann");
+		const gate = Promise.withResolvers<void>();
+		FAUX.setResponses([
+			async () => {
+				await gate.promise;
+				return fauxAssistantMessage("one");
+			},
+			fauxAssistantMessage("two"),
+		]);
+		await feeding(ann, async (feed, ctx) => {
+			await feed.submit({ parts: ["first"], requestId: "r1" }, ctx);
+			await feed.submit({ parts: ["second"], requestId: "r2" }, ctx);
+			const [item] = queuedIds(
+				(await until(
+					feed.view,
+					(value) => queuedIds(value as ConversationView | null).length === 1,
+					within("one queued", ctx),
+				)) as ConversationView,
+			);
+			for (const principal of [{ kind: "worker", session }, { kind: "server" }] as const) {
+				await feeding(principal, (other, otherCtx) =>
+					assert.rejects(
+						other.withdraw({ item: item! }, otherCtx),
+						(error) => isChordError(error, "forbidden"),
+						`a ${principal.kind} refused`,
+					),
+				);
+			}
+			gate.resolve();
+		});
+	});
+});
+
 // Astra, ERNDL-1496 review round 1 (must 1): `submit` took `{ text }` before it took `{ parts }`; a page from before
 // must not reach the new worker with the old shape.
 describe("an older holder", () => {
@@ -447,6 +540,11 @@ function queued(view: ConversationView | null): { readonly content?: unknown }[]
 	return ((view?.docs["pi.inbox"] as { items?: { content?: unknown }[] } | undefined)?.items ?? []) as {
 		readonly content?: unknown;
 	}[];
+}
+
+/** The ids of the queued items of `view`'s `pi.inbox` document, in order. */
+function queuedIds(view: ConversationView | null): SubmissionId[] {
+	return ((view?.docs["pi.inbox"] as { items?: { id: SubmissionId }[] } | undefined)?.items ?? []).map(({ id }) => id);
 }
 
 /** How many answers `view` holds. */

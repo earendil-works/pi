@@ -4,7 +4,9 @@
 // harnesses the worker opens (Chord's `self.follow(over, attach)`: a reload of the harness plugin replaces the harness
 // and the view continues), and maps it once to images as references (`image-references.ts`). Every holder reads (each
 // of the agent thing's ticks gives Read), so every holder shares that one follow. A send is a person's, recorded as the
-// input's author from the call's caller (target §6, "Who sent an input"). The transcript plugin draws it on the page.
+// input's author from the call's caller (target §6, "Who sent an input"); a queued one is taken back only by its sender
+// (`withdraw`, Durable's abort of a queued submission), never by a Stop holder: a Stop withdraws everyone's at once,
+// this one message alone is its sender's. The transcript plugin draws it on the page.
 import {
 	type Context,
 	ConversationKey,
@@ -12,6 +14,7 @@ import {
 	type FacetHost,
 	forbidden,
 	type InputAuthor,
+	inputAuthor,
 	invalid,
 	MENTIONS_MAX,
 	type MentionPart,
@@ -28,6 +31,7 @@ import {
 	type OpenHarness,
 	SessionHarness,
 } from "@earendil-works/p4/v1/worker";
+import type { InboxItem, InboxState } from "@earendil-works/pi-durable";
 import { AgentConversation, type EntriesQuery, type ImageRef, SAID_MAX, type SendPart } from "./contract.ts";
 import { entryContent, imageBytes, shownEntry, viewMapper } from "./image-references.ts";
 import { messages } from "./messages.ts";
@@ -90,7 +94,8 @@ export function serveAgentConversation(host: FacetHost<P4Principal>): void {
 						return imageBytes(entryContent(entry, ref), ref.part);
 					}
 					const raw = await until(followed.raw, () => true, ctx);
-					return imageBytes(queuedContent(raw, ref.item), ref.part);
+					const queued = queuedItem(raw, ref.item);
+					return imageBytes(queued?.mode === "write" ? undefined : queued?.content, ref.part);
 				},
 				// A request id is its sender's own: two people who pick the same id both send, one person's retry once.
 				submit: async ({ parts, requestId }, ctx) => {
@@ -115,6 +120,21 @@ export function serveAgentConversation(host: FacetHost<P4Principal>): void {
 						ctx,
 					);
 					return null;
+				},
+				// Only its sender: the queued input's author is the caller (by person, so any of their sign-ins). Read from
+				// the followed view, which the page offered it from: an input placed or withdrawn since is no longer in it
+				// (`gone`), and one placed between that read and the abort is Durable's `already_placed`.
+				withdraw: async ({ item }, ctx) => {
+					const caller = authorOf(ctx.principal);
+					const raw = await until(followed.raw, () => true, ctx);
+					const queued = queuedItem(raw, item);
+					if (queued === undefined) return "gone";
+					const author = queued.mode === "write" ? undefined : inputAuthor(queued.entry);
+					if (author?.kind !== "person" || author.person !== caller.person)
+						throw forbidden("sessions: only its sender takes back a queued message");
+					const { harness: found } = await open(ctx);
+					const result = await found.durable.abortSubmission(queued.id, ctx, id);
+					return result === "aborted" ? "withdrawn" : "gone";
 				},
 				abort: async (ctx) => {
 					await (await open(ctx)).conversation.abort(ctx);
@@ -185,10 +205,9 @@ async function entriesOf(conversation: Conversation, query: EntriesQuery, contex
 	return { items: order === "descending" ? items.reverse() : items, more: page.next !== undefined };
 }
 
-/** The content of queued input `item` in Durable's view `view` (its `pi.inbox` document). */
-function queuedContent(view: unknown, item: number) {
-	const inbox = (view as ConversationView | null)?.docs["pi.inbox"] as
-		| { readonly items: readonly { readonly id: number; readonly content?: string | readonly { type: string }[] }[] }
-		| undefined;
-	return inbox?.items.find((queued) => queued.id === item)?.content;
+/** Queued item `item` of Durable's view `view` (its `pi.inbox` document), if it is queued there. */
+function queuedItem(view: unknown, item: number): InboxItem | undefined {
+	// Cast: `view` is Durable's view, `unknown` on the local contract; its `pi.inbox` is Durable's inbox document.
+	const inbox = (view as ConversationView | null)?.docs["pi.inbox"] as InboxState | undefined;
+	return inbox?.items.find((queued) => queued.id === item);
 }
