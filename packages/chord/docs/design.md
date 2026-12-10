@@ -3907,14 +3907,18 @@ Order: the server, then every running worker by the same rules, then the clients
 
 Decisions "Contracts come from where the plugin's code came from", "Plugins import only the app's versioned API",
 "The plugin model, points 3, 4, 5 and 8, imports and builds", "Single-file plugins", "Testing a plugin alone". The
-rule underneath: a plugin carries what it was written against, never the running app's newest file.
+rule underneath: a plugin carries what it was written against, never the running app's newest file; the files the
+app's API publishes are the API's, so a plugin copies the running app's, as it uses the running API.
 
 - **What a plugin may import:** its own files; the app's versioned API (`@acme/app/v3`, never Chord directly: Chord is
   not a host package plugins may name; the API re-exports the Chord surface the app supports); the npm `dependencies` of
   the importing file's nearest `package.json` inside its repository (bundled at the installed version); any other file
   of its root by relative path (another plugin's contract, a repository's `shared/`, another repository's of the same
   root, also one linked into the root from elsewhere, whose files count as the root's: a copy; a link on the way
-  pointing elsewhere rebuilds the importer); another repository's files through npm (`@bob/notes`, `@bob/notes/web`,
+  pointing elsewhere rebuilds the importer); a file the app's API publishes (`@acme/app/v3/notes`: a subpath of a
+  listed version that is none of the API's own modules, given `AppApi.files`), resolved from the API package through
+  its `exports` and copied like a file of the root, so every plugin of every root copies the running app's file and an
+  edit of it rebuilds them all; another repository's files through npm (`@bob/notes`, `@bob/notes/web`,
   pinned by an npm version or a git ref `github:bob/notes#<commit>`; a plugin inside a multi-plugin repository through a
   dependency on the whole repository, by path into it or its `exports`). A repository lists its plugin folders in
   `chord.plugins` (as pi's manifest). One facet imports one API version only. Everything a plugin imports is its own

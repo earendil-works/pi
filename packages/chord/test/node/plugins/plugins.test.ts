@@ -2061,6 +2061,70 @@ describe("the app's API, required roots and installs (slice 12 §1, §5)", () =>
 		});
 		plugins.close();
 	});
+
+	it("rebuilds a plugin of another root that copied a file the API publishes, at one apply after its edit (ERNDL-1704)", async () => {
+		// The app's package: its plugins' root and, through an `exports` pattern, their contracts as `@acme/app/v3/<p>`.
+		const app = await realpath(await tempRoot());
+		const contract = (votes: number) =>
+			[
+				'import { constant, defineFacet, int, local } from "@acme/app/v3";',
+				`export const VOTES = ${votes};`,
+				'export const Tally = local("polls.tally", { version: 1, params: {}, members: { votes: int() } });',
+			].join("\n");
+		await writeFiles(app, {
+			"package.json": JSON.stringify({
+				name: "@acme/app",
+				exports: { "./v3/*": { source: "./plugins/*/contract.ts", default: "./dist/plugins/*/contract.js" } },
+			}),
+			"plugins/package.json": JSON.stringify({ chord: { plugins: ["*"] } }),
+			"plugins/polls/contract.ts": contract(1),
+			"plugins/polls/worker.ts": [
+				'import { constant, defineFacet } from "@acme/app/v3";',
+				'import { Tally, VOTES } from "./contract.ts";',
+				"export default defineFacet((host) => host.serve(Tally, () => ({ votes: constant(VOTES) })));",
+			].join("\n"),
+		});
+		const user = await tempRoot();
+		await writePlugin(user, "shower", {
+			"worker.ts": [
+				'import { defineFacet, local, str } from "@acme/app/v3";',
+				'import { Tally, VOTES } from "@acme/app/v3/polls";',
+				'const Shown = local("c.shown", { version: 1, params: {}, members: { label: str() } });',
+				"export default defineFacet((host) => host.serve(Shown, (_, self) => ({",
+				'  label: self.derive([self.get(Tally, {}).votes], ([votes]) => VOTES + " " + votes),',
+				"})));",
+			].join("\n"),
+		});
+		const Shown = local("c.shown", { version: 1, params: {}, members: { label: str() } });
+		const modules = { "@acme/app/v3": HOST_PACKAGES["@earendil-works/chord"]! };
+		await settleFileEvents();
+		const plugins = createPlugins(
+			{
+				roots: [join(app, "plugins"), user],
+				api: {
+					name: "@acme/app",
+					versions: ["v3"],
+					files: { dir: app, modules: ["worker"], conditions: ["source"] },
+				},
+				kinds: kindsOf(modules),
+				onError: () => {},
+			},
+			context,
+		);
+		await settleFileEvents();
+		const host = createHost({ onError: () => {} });
+		await plugins.load(host, { kind: "worker", core: [], modules }, context);
+		const shown = await host.get(Shown, {}, context);
+		expect(shown.label.value).toBe("1 1");
+		await writeFile(join(app, "plugins", "polls", "contract.ts"), contract(2));
+		// Both readers of the edited file: its own plugin and the other root's copy.
+		await waitFor(() => expect(plugins.state.value.dirty).toEqual(["polls", "shower"]));
+		const rolled = await plugins.apply([plugins.step("worker", host)], context);
+		expect(reportOf(rolled.steps[0]!.hosts).plugins.changed).toEqual(["polls", "shower"]);
+		await waitFor(() => expect(shown.label.value).toBe("2 2"));
+		await host.close(context);
+		plugins.close();
+	});
 });
 
 describe("plugins whose files move, and removed plugins (slice 12 fix round 2, Sol)", () => {

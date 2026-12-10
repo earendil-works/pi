@@ -5,8 +5,10 @@
 // dependencies of that file's nearest `package.json` inside its repository, its files inside a `node_modules` at or
 // above it up to its install top. Host packages, this component, the plugin's `chord.external` packages and Node
 // builtins stay external, answered at evaluation by the `require` the script takes. The app's API is imported only at
-// a listed version the kind provides, one version per facet, never Chord directly. The result is plain data, the same
-// value a worker or a page evaluates where it runs; a failed build is a result, never a throw.
+// a listed version the kind provides, one version per facet, never Chord directly; an API subpath that is none of the
+// API's own modules (a plugin's contract the app publishes) is a file of the API package, inlined as a copy and recorded
+// as one. The result is plain data, the same value a worker or a page evaluates where it runs; a failed build is a
+// result, never a throw.
 
 import { createHash } from "node:crypto";
 import { lstat, readFile, realpath } from "node:fs/promises";
@@ -23,8 +25,27 @@ import { inlineSourceMap } from "./stack.ts";
 /**
  * The app's API (slice 12 §1): the package plugins import it as and the versions it provides, newest first
  * (`{ name: "@acme/app", versions: ["v3", "v2"] }`). Its modules are host packages (`@acme/app/v3`, `@acme/app/v3/web`).
+ * With `files`, its other subpaths are files it publishes (`@acme/app/v3/notes`, a built-in plugin's contract): copies.
  */
-export type AppApi = { readonly name: string; readonly versions: readonly string[] };
+export type AppApi = { readonly name: string; readonly versions: readonly string[]; readonly files?: ApiFiles };
+
+/**
+ * Where the files an app's API publishes come from: an import of a subpath of a listed version that is none of its
+ * `modules` (`@acme/app/v3/notes`, `@acme/app/v3/web/notes`) resolves from the API package's directory through its
+ * `package.json` `exports`, under `conditions`, and is inlined as a copy: recorded in `copied` and `inputs`, so an edit
+ * of it rebuilds every importer, whichever root the importer lies in. The copy's own API imports follow the same rules.
+ */
+export type ApiFiles = {
+	/** The API package's real directory (a checkout's, or the installed package's). */
+	readonly dir: string;
+	/**
+	 * The API's own modules below a version (`server`, `worker`, `web`, `testing`): never copied; one the kind's host
+	 * packages lack is refused, as without `files`.
+	 */
+	readonly modules: readonly string[];
+	/** The `exports` conditions the build resolves with (`source`: the files as written, not a compiled copy). */
+	readonly conditions?: readonly string[];
+};
 
 /** What `buildFacet` takes besides the plugin and the kind. */
 export type BuildOptions = {
@@ -146,6 +167,7 @@ export async function buildFacet(
 			// A computed `import(x)` (a literal one is refused below) goes through the facet's `require`, which names the
 			// facet when it does not answer; `vm.Script` has no loader for a real one.
 			supported: { "dynamic-import": false },
+			...(options.api?.files?.conditions === undefined ? {} : { conditions: [...options.api.files.conditions] }),
 			logLevel: "silent",
 			plugins: [rules.plugin],
 		});
@@ -223,9 +245,13 @@ type Place =
 	| { readonly kind: "package" }
 	| { readonly kind: "outside" };
 
-/** What an import resolves to before the rules check the file: external, refused, a package, or a source file. */
+/**
+ * What an import resolves to before the rules check the file: external, refused, a package, a source file, or a file
+ * the app's API publishes (resolved from the API package's directory).
+ */
 type Resolution =
 	| { readonly kind: "external" }
+	| { readonly kind: "api-file" }
 	| { readonly kind: "package"; readonly within: Admitted }
 	| { readonly kind: "dependency"; readonly of: string }
 	| { readonly kind: "path"; readonly path: string; readonly asset: boolean }
@@ -346,7 +372,9 @@ class ImportRules {
 					const found = await builder.resolve(resolved.kind === "path" ? resolved.path : args.path, {
 						kind: args.kind,
 						importer: args.importer,
-						resolveDir: args.resolveDir,
+						// A published file resolves through the API package's own `exports`, never the importer's
+						// node_modules: every plugin copies the running app's file.
+						resolveDir: resolved.kind === "api-file" ? options.api!.files!.dir : args.resolveDir,
 						pluginData: RESOLVING,
 					});
 					if (found.errors.length > 0) return { errors: found.errors };
@@ -375,6 +403,7 @@ class ImportRules {
 					}
 					const checked = this.#checkFile(found.path, args.path);
 					if (checked !== undefined) return { errors: [{ text: checked }] };
+					if (resolved.kind === "api-file") return { path: found.path };
 					await this.#noteLinks(args.resolveDir, resolved.path, found.path);
 					return { path: found.path, pluginData: resolved.asset ? ASSET : undefined };
 				});
@@ -573,8 +602,8 @@ class ImportRules {
 
 	/**
 	 * An import of the app's API or of Chord when the app has an API (slice 12 §1): a listed version the kind provides
-	 * is external (its version recorded); an unlisted version, a module the kind lacks and Chord itself are refused.
-	 * `undefined` for any other specifier.
+	 * is external (its version recorded); a file the API publishes (`ApiFiles`) is a copy (its version recorded too); an
+	 * unlisted version, a module the kind lacks and Chord itself are refused. `undefined` for any other specifier.
 	 */
 	#apiImport(specifier: string, importer: string): Resolution | undefined {
 		const api = this.#options.api;
@@ -595,11 +624,19 @@ class ImportRules {
 		if (!api.versions.includes(version)) {
 			return { kind: "error", text: `"${specifier}": ${api.name}/${version} is not available: ${provided}` };
 		}
-		if (!this.#hostPackages.has(specifier)) {
+		const hosted = this.#hostPackages.has(specifier);
+		const published = !hosted && api.files !== undefined && !this.#apiModule(specifier, version, api.files);
+		if (!hosted && !published) {
 			return { kind: "error", text: `"${specifier}": not available to ${this.#kind} facets` };
 		}
 		if (!this.#versions.has(version)) this.#versions.set(version, importer);
-		return { kind: "external" };
+		return published ? { kind: "api-file" } : { kind: "external" };
+	}
+
+	/** Whether `specifier` (of API version `version`) names one of the API's own modules: the version's, or `files.modules`'. */
+	#apiModule(specifier: string, version: string, files: ApiFiles): boolean {
+		const rest = specifier.slice(this.#options.api!.name.length + 1 + version.length + 1);
+		return rest === "" || files.modules.includes(rest);
 	}
 
 	/** `file` as an error names it: relative to the plugin's directory. */
@@ -630,11 +667,20 @@ class ImportRules {
 	/** Where `path` (a real path) lies (see `Place`). */
 	#place(path: string): Place {
 		if (this.#admitted.has(path)) return { kind: "package" };
-		const within = inside(this.#own.dir, path) ? this.#own.dir : this.#regionOf(path);
+		const within = inside(this.#own.dir, path) ? this.#own.dir : (this.#regionOf(path) ?? this.#publishedIn(path));
 		// A file under a `node_modules` no check admitted is no source file of the plugin or its root.
 		if (within === undefined || relative(within, path).split(sep).includes("node_modules"))
 			return { kind: "outside" };
 		return within === this.#own.dir ? { kind: "own" } : { kind: "copied" };
+	}
+
+	/**
+	 * The API package's directory when `path` lies in it (a file the API publishes, or one such a file imports by
+	 * relative path: a copy, wherever the package lies, a checkout or an install).
+	 */
+	#publishedIn(path: string): string | undefined {
+		const dir = this.#options.api?.files?.dir;
+		return dir !== undefined && inside(dir, path) ? dir : undefined;
 	}
 
 	/** The part of the plugin's root `path` lies in: the root's real path, or a repository linked into it. */
