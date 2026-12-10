@@ -562,7 +562,10 @@ describe("building a facet: paths of host packages (ERNDL-1704)", () => {
 			},
 			{ dependencies: { "react-dom": "1.0.0", lib: "1.0.0" } },
 		);
-		await writePackage(dir, "react-dom", { "index.js": "exports.createPortal = 1;", "client.js": "exports.createRoot = 1;" });
+		await writePackage(dir, "react-dom", {
+			"index.js": "exports.createPortal = 1;",
+			"client.js": "exports.createRoot = 1;",
+		});
 		await writePackage(dir, "lib", { "index.js": 'exports.menu = require("react-dom/client");' });
 		const { plugin } = await discovered(root, "second");
 		const options: BuildOptions = { hostPackages: ["react-dom", "react/jsx-runtime"], platform: "browser" };
