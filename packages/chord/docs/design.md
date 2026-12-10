@@ -4521,13 +4521,13 @@ Decision "Slice 11's points", "Slice 11, P3" to "P9", and "Tutorial gaps" (1) (p
   client kind built on the server from the app's entry (content-hashed; packages resolved with the server process's
   conditions unless the app gives its own, so a page runs the Chord source the server runs; the fonts, images and
   WebAssembly its stylesheets name are files under `assets/`, named by their content; a page's is an ES module, each
-  literal `import("…")` in it a lazy chunk under `lazy/` named by its content, fetched once at its first call and sharing
-  the script's modules through shared chunks the page preloads, its inputs recorded with the rest (an edit is base
-  code: restart needed), a fully dynamic `import(x)` or one of a file that does not resolve a build error naming its
-  file, in a package the base imports too, a template or conditional target every file it matches (decision "Lazy page
-  modules"); built in the base child, which a surface's `close()` or its context's abort kills, or taken from a harness's build memo: decision "A build memo for
-  test harnesses", a base kept for a test process's life by its request, under the harness's contract that the
-  checkout does not change meanwhile); at page load the kind's
+  literal `import("…")` in it a lazy chunk under `lazy/` named by its content, fetched once at its first call and
+  sharing the script's modules through shared chunks the page preloads, its inputs recorded with the rest (an edit is
+  base code: restart needed), a fully dynamic `import(x)` or one of a file that does not resolve a build error naming
+  its file, in a package the base imports too, a template or conditional target every file it matches (decision "Lazy
+  page modules"); built in the base child, which a surface's `close()` or its context's abort kills, or taken from a
+  harness's build memo: decision "A build memo for test harnesses", a base kept for a test process's life by its
+  request, under the harness's contract that the checkout does not change meanwhile); at page load the kind's
   current plugin set as one combined file named by its hash, later changed plugins one script each, each a script that
   registers itself (no eval); new scripts apply in place (`host.reload` in the page), their stylesheets (named by their
   content) loaded before and each plugin left with the stylesheet of the code it runs; pages learn of them through an

@@ -16,12 +16,28 @@ web.close(); tui.close();             // at the server's close, before HTTP drai
 - **Base bundles** (`bundle.ts`, `surface-build.ts`): built once by `build` (the kit: right after the server listens,
   every start from the files as they are then; never again until a restart: a change of a file it read is named in
   the plugins component's `base` once the app recorded `inputs`, decision "A base change answers restart needed") by
-  esbuild from the entry (its imports inlined once: the app's API for
-  the kind, Chord, React), named by the hash of all its outputs. A page's: an ES module `base.<hash>.js` (a module of
-  its own importing the entry, so a chunk importing the entry back imports a chunk of it, and the entry's code runs
-  also under `"sideEffects": false`), its CSS `base.<hash>.css`, assets under `assets/`, and its chunks under `lazy/`
-  (decision "Lazy page modules"). Output paths are keyed relative to the build's output root (`base.js`, `lazy/…`),
-  so native Windows paths serve the same.
+  esbuild from the entry (its imports inlined once: the app's API for the kind, Chord, React), named by the hash of
+  all its outputs. A page's: an ES module `base.<hash>.js` (a module of its own importing the entry, so a chunk
+  importing the entry back imports a chunk of it, and the entry's code runs also under `"sideEffects": false`), its
+  CSS `base.<hash>.css`, assets under `assets/`, and its chunks under `lazy/` (decision "Lazy page modules", below).
+  A terminal's: one CommonJS script the sandbox evaluates from memory with its own `require` (the allowed builtins
+  only). Output paths are keyed relative to the build's output root (`base.js`, `lazy/…`), so native Windows paths
+  serve the same. Every route of the surface (its files, its `base` hash, the page, a launcher's start) waits for the
+  build and starts it when nothing did; a base that does not build makes them answer 503 (the surface's `build`
+  resolves `failed` with esbuild's error, the app reports it) and fails the surface's rollout step; the server runs on.
+  The build runs in the base child (`base-process.ts`, `base-child.ts`: one child process per build or scan, which
+  answers over IPC and exits, taking esbuild's memory with it; "no answer" is decided once its IPC channel closed), in
+  the context the surface was made with: its abort or the surface's `close()` kills the child. A surface given a
+  `memo` (`BuildMemo`, `build-memo.ts`: a test harness's, decision "A build memo for test harnesses") takes the base
+  bundle another surface of the process built for the same request (entry, platform, prefix, conditions, tsconfig)
+  and forks no child. The memo keeps it for the process's life, checking nothing: the harness's contract is that the
+  memo's directories do not change meanwhile, and `changedInputs()` names the kept inputs that did, for the harness to
+  fail loudly at its exit. The surface resolves its conditions once, for the key and the build alike; its wait for
+  another surface's build ends at its own close. Packages resolve with `conditions` (the surface's option), by default
+  the server process's (`processConditions(process.execArgv, NODE_OPTIONS)`: the `--conditions`/`-C` flags of both,
+  `NODE_OPTIONS` split as Node splits it, quoted values included); a page's build adds `module`, which esbuild's
+  defaults have and custom conditions drop. `inputs` is every file the build read with the hash of its bytes as its
+  loader handed them to esbuild (`BaseInputs`): the kit's `base` mark compares with them.
   - **Lazy chunks:** each literal `import("…")` in the page's base code is a chunk named by its content, fetched at
     the first call (the browser's module map keeps it: one fetch, one instance); the modules it shares with the script
     (React) are in shared chunks both import, which the page preloads (`BaseBundle.preload`,
@@ -39,25 +55,7 @@ web.close(); tui.close();             // at the server's close, before HTTP drai
   - **A failed load stays failed:** a chunk whose fetch failed (offline, a 503) rejects every later `import()` of it in
     that page until a reload (the browser keeps the failure in its module map). An engine shows the error and offers
     no retry in place.
-  - Plugins keep no `import()`; a terminal's base inlines it. A terminal's: one CommonJS script the sandbox evaluates
-    from memory with its own
-  `require` (the allowed builtins only). Every route of the surface (its files, its `base` hash, the page, a launcher's
-  start) waits for the build and starts it when nothing did; a base that does not build makes them answer 503 (the
-  surface's `build` resolves `failed` with esbuild's error, the app reports it) and fails the surface's rollout step;
-  the server runs on. The build runs in the base child (`base-process.ts`, `base-child.ts`: one child process per
-  build or scan, which answers over IPC and exits, taking esbuild's memory with it; "no answer" is decided once its
-  IPC channel closed), in the context the surface was made with: its abort or the surface's `close()` kills the child.
-  A surface given a `memo` (`BuildMemo`, `build-memo.ts`: a test harness's, decision "A build memo for test
-  harnesses") takes the base bundle another surface of the process built for the same request (entry, platform,
-  prefix, conditions, tsconfig) and forks no child. The memo keeps it for the process's life, checking nothing: the
-  harness's contract is that the memo's directories do not change meanwhile, and `changedInputs()` names the kept
-  inputs that did, for the harness to fail loudly at its exit. The surface resolves its conditions once, for the key
-  and the build alike; its wait for another surface's build ends at its own close.
-  Packages resolve with `conditions` (the
-  surface's option), by default the server process's (`processConditions(process.execArgv, NODE_OPTIONS)`: the
-  `--conditions`/`-C` flags of both, `NODE_OPTIONS` split as Node splits it, quoted values included); a page's build
-  adds `module`, which esbuild's defaults have and custom conditions drop. `inputs` is every file the build read with
-  the hash of its bytes as its loader handed them to esbuild (`BaseInputs`): the kit's `base` mark compares with them.
+  - **Plugins and terminals:** plugins keep no `import()`; a terminal's base inlines it.
 - **Published scripts** (`published.ts`, `current.ts`): the kind's current set (`plugins.scripts(kind)` at the build,
   `plugins.current(kind)` at each rollout step) as registered scripts `<prefix>plugin/<name, / as ~>.<digest>.js`, their
   CSS beside them as `<name>.<digest>.<hash of the CSS>.css` (a change of only the CSS keeps the script's digest; each

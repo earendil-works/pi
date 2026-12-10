@@ -1,9 +1,10 @@
 // Builds p2's web UI for Radius Cloud Brain into `<out>/<sha>/`: one script, one stylesheet, their assets, the base
-// bundle's lazy chunks under `lazy/`, and a manifest.json naming them. Radius serves the `pi-ui` bucket under `/pi/ui/` and puts the Chord URL in the page's
-// `#root` `data-pi-bootstrap`. The page is static (`startPage({ follow: false })`, src/hosts/web/main.tsx): built here
-// with Chord's builders as a p2 page is, its script being Chord's page bootstrap, the plugins' web scripts (registered
-// as the web surface registers them) and the base bundle, in that order, and its stylesheet the base's and the
-// plugins' in order. Assets are named by their content under `/pi/ui/<sha>/assets/`.
+// bundle's lazy chunks under `lazy/`, and a manifest.json naming them. Radius serves the `pi-ui` bucket under
+// `/pi/ui/` and puts the Chord URL in the page's `#root` `data-pi-bootstrap`. The page is static
+// (`startPage({ follow: false })`, src/hosts/web/main.tsx): built here with Chord's builders as a p2 page is, its
+// script being Chord's page bootstrap, the plugins' web scripts (registered as the web surface registers them) and the
+// base bundle, in that order, and its stylesheet the base's and the plugins' in order. Assets are named by their
+// content under `/pi/ui/<sha>/assets/`.
 //
 //   node --import ./src/source.ts scripts/cloud-bundle.ts <full commit sha> <out dir>
 

@@ -8,11 +8,7 @@
 
 ### Added
 
-- Lazy page modules: a literal `import("…")` in a page's base code is a chunk of its own under `/_chord/web/lazy/`, named by its content and served forever, fetched at the first call and sharing the script's modules (one React), allowed by the page's CSP; its CSS is in the base's stylesheet, and its inputs are in `BaseInputs`, so an edit answers restart needed. A template or conditional target is bundled as every file it matches, each an input (a file added later needs a restart). A module that needs another's side effect imports it itself: esbuild runs shared modules before the script's own code. A failed chunk load stays failed in that page until a reload. Plugins still have no `import()`, and a terminal's base inlines it (`BaseBundle.preload`, the route `GET /_chord/web/lazy/:file`).
-
-### Fixed
-
-- A base bundle's script is a module of its own importing the app's entry: a lazy chunk importing the entry back imports a served chunk, and an entry in a package with `"sideEffects": false` still runs. Output paths are keyed relative to the build's output root, so a base built on Windows serves the script, stylesheet and chunks it names.
+- Lazy page modules: a literal `import("…")` in a page's base code is a chunk of its own under `/_chord/web/lazy/`, named by its content and served forever, fetched at the first call and sharing the script's modules (one React), allowed by the page's CSP; its CSS is in the base's stylesheet, and its inputs are in `BaseInputs`, so an edit answers restart needed. A template or conditional target is bundled as every file it matches, each an input (a file added later needs a restart). A module that needs another's side effect imports it itself: esbuild runs shared modules before the script's own code. A failed chunk load stays failed in that page until a reload. The script is a module of its own importing the app's entry, which runs also under `"sideEffects": false`; a chunk importing the entry back imports a chunk of its code. Plugins still have no `import()`, and a terminal's base inlines it (`BaseBundle.preload`, the route `GET /_chord/web/lazy/:file`).
 
 ## [1.9.0] - 2026-12-09
 

@@ -8,6 +8,7 @@
 // server runs: with its conditions (`--conditions`), and through a tsconfig's `paths` for a server that resolves
 // through them; every file it read is recorded with its bytes' hash (`BaseInputs`). The build runs in the base child
 // (`base-process.ts`).
+
 import { createHash } from "node:crypto";
 import { dirname, extname, parse, relative, resolve, sep } from "node:path";
 import type { BuildResult, Plugin } from "esbuild";
@@ -67,6 +68,9 @@ export async function buildBase(
 	throw failureOf(answer);
 }
 
+/** The specifier the script imports the app's entry by (`baseEntry`). */
+const BASE_ENTRY = "chord:base-entry";
+
 /** Builds the base bundle `request` asks for in this process: the child's work (`base-child.ts`). */
 export async function buildHere(request: Extract<BaseRequest, { readonly kind: "build" }>): Promise<BaseBundle> {
 	const { platform, prefix, resolution } = request;
@@ -76,8 +80,8 @@ export async function buildHere(request: Extract<BaseRequest, { readonly kind: "
 	// Outputs are never written: an absolute root of the entry's own drive, which keys them (`outputKeys`).
 	const outdir = parse(entry).root;
 	const result = await esbuildBuild({
-		// The script is a module of its own importing the entry (`BASE_ENTRY`).
-		stdin: { contents: `import ${JSON.stringify(entry)};`, resolveDir: dirname(entry), loader: "js" },
+		// The script is a module of its own importing the entry (`baseEntry`).
+		stdin: { contents: `import "${BASE_ENTRY}";`, resolveDir: dirname(entry), loader: "js" },
 		outdir,
 		entryNames: "base",
 		assetNames: "assets/[name]-[hash]",
@@ -101,7 +105,7 @@ export async function buildHere(request: Extract<BaseRequest, { readonly kind: "
 		// Fonts and images a stylesheet's `url()` (or a script) names: files under `assets/`, named by their content.
 		loader: Object.fromEntries(ASSET_EXTENSIONS.map((extension) => [`.${extension}`, "file" as const])),
 		// Every file read, a lazy chunk's too: an edit of any outdates the bundle.
-		plugins: [BASE_ENTRY, recordedSources(inputs)],
+		plugins: [baseEntry(entry), recordedSources(inputs)],
 		logLevel: "silent",
 	});
 	return { ...servedOutputs(outputKeys(result, outdir), prefix), inputs };
@@ -115,8 +119,9 @@ const LAZY = "lazy/";
  * chunk shares with the script (or another chunk) in shared chunks under `LAZY` that both import, so each module runs
  * once (one React). A fully dynamic `import(x)` is refused in everything the base bundles, the packages it imports
  * included, and so is a literal one whose file does not resolve: the error names its file and line. Either would load
- * code the build never saw, from no file the surface serves. esbuild bundles a template (`import(\`./langs/${name}.ts\`)`)
- * or a conditional (`import(ts ? "./ts.ts" : "./js.ts")`) as every file it can match, each recorded as an input.
+ * code the build never saw, from no file the surface serves. esbuild bundles a template
+ * (`import(\`./langs/${name}.ts\`)`) or a conditional (`import(ts ? "./ts.ts" : "./js.ts")`) as every file it can
+ * match, each recorded as an input.
  */
 const PAGE_FORMAT = {
 	format: "esm",
@@ -126,24 +131,24 @@ const PAGE_FORMAT = {
 } as const;
 
 /**
- * Resolves the script's import of the app's entry as esbuild resolves an entry point (a directory to its index), its
- * side effects kept as an entry point's are, also in a package whose `package.json` says `"sideEffects": false`. The
- * script is a module of its own so that nothing imports it: a chunk importing the entry back gets a chunk of the
+ * Resolves the script's import of `entry` (`BASE_ENTRY`) as esbuild resolves an entry point (a directory to its index),
+ * its side effects kept as an entry point's are, also in a package whose `package.json` says `"sideEffects": false`.
+ * The script is a module of its own so that nothing imports it: a chunk importing the entry back gets a chunk of the
  * entry's code, while the script keeps the name Chord gives it.
  */
-const BASE_ENTRY: Plugin = {
-	name: "chord-base-entry",
-	setup(builder) {
-		builder.onResolve({ filter: /.*/ }, async ({ path, importer, kind, resolveDir }) => {
-			if (importer !== "<stdin>") return undefined;
-			// Asked without an importer: this callback leaves it to the others.
-			const { errors, path: resolved, namespace } = await builder.resolve(path, { kind, resolveDir });
-			return errors.length > 0 ? { errors } : { path: resolved, namespace, sideEffects: true };
-		});
-	},
-};
+function baseEntry(entry: string): Plugin {
+	return {
+		name: "chord-base-entry",
+		setup(builder) {
+			builder.onResolve({ filter: /^chord:base-entry$/ }, async ({ kind, resolveDir }) => {
+				const { errors, path, namespace } = await builder.resolve(entry, { kind, resolveDir });
+				return errors.length > 0 ? { errors } : { path, namespace, sideEffects: true };
+			});
+		},
+	};
+}
 
-/** A build's outputs and static imports keyed by their path under `outdir`, with `/`: `base.js`, `lazy/…`, `assets/…`. */
+/** A build's outputs and static imports keyed by their path under `outdir` (`base.js`, `lazy/…`, `assets/…`). */
 type Outputs = {
 	readonly files: readonly { readonly key: string; readonly contents: Uint8Array }[];
 	readonly imports: ReadonlyMap<string, readonly string[]>;
