@@ -182,7 +182,15 @@ export class StdioTransport extends TransportEvents implements McpTransport {
 			});
 			const grace = Math.min(STDIN_CLOSE_GRACE_MS, closeTimeoutMs);
 			timers.push(setTimeout(() => killProcessTree(child, "SIGTERM"), grace));
-			timers.push(setTimeout(() => killProcessTree(child, "SIGKILL"), grace + closeTimeoutMs));
+			timers.push(
+				setTimeout(() => {
+					killProcessTree(child, "SIGKILL");
+					// A process no kill reaches (another process group; on Windows, the child of a server that
+					// already exited) can hold the pipes open forever, and "close" waits for them.
+					child.stdout?.destroy();
+					child.stderr?.destroy();
+				}, grace + closeTimeoutMs),
+			);
 			child.stdin?.end();
 		});
 	}
