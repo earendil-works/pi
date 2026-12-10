@@ -2,10 +2,12 @@
 // the page has) sending through the feed's `submit` with a request id per send, and stopping through `abort` while the
 // agent works for a holder with Stop; in its footer, `ModelPicker` over the session's agent thing (the conversation's
 // choice, set with `setModel` by a holder of Configure, plain text for anyone else; a pick shows at once, a refused one
-// comes back with a notice above the field; a pick or a close puts the focus back in the text, not on a touch screen).
-// No model to answer (none offered here, or the choice no longer offered) is said above the field, a state notice.
-// A pick and a send go out at once, unordered against each other: the session's settings reach the worker eventually,
-// so a send right after a pick may still go to the previous model. Nothing for a reader without Send (no disabled
+// comes back with a notice above the field; a pick or a close puts the focus back in the text, not on a touch screen),
+// and at its end the conversation's figures (`ConversationFigures`: context, cache hit rate, cost), the context's size
+// against the chosen model's window as the providers list it. No model to answer (none offered here, or the choice no
+// longer offered) is said above the field, a state notice. A pick and a send go out at once, unordered against each
+// other: the session's settings reach the worker eventually, so a send right after a pick may still go to the previous
+// model. Nothing for a reader without Send (no disabled
 // composer). It holds the same feed as the transcript (`useHeld`) and keeps the conversation's model following while
 // it shows. It gives the field `check` over the conversation's `Mentions` on the same worker, held only while the feed
 // is held with Send (so asking never starts a worker the feed hadn't).
@@ -53,6 +55,7 @@ import {
 	type SessionComposerProps,
 } from "./contract.web.ts";
 import type { ConversationModel, ConversationModels, FeedRef } from "./conversation-model.ts";
+import { ConversationFigures } from "./figures.tsx";
 import { type ModelSetter, useModelChoice } from "./model-choice.ts";
 import { useTouch } from "./touch.ts";
 
@@ -124,17 +127,21 @@ function Wired(props: SessionComposerProps & { readonly model: ConversationModel
 		}),
 		[],
 	);
+	const size = contextWindow(shownModels, choice.chosen);
 	const footer = useMemo(
 		() => (
-			<FooterPicker
-				models={shownModels}
-				onChange={setter === undefined ? undefined : choice.choose}
-				picker={picker}
-				session={session}
-				value={choice.chosen ?? null}
-			/>
+			<>
+				<FooterPicker
+					models={shownModels}
+					onChange={setter === undefined ? undefined : choice.choose}
+					picker={picker}
+					session={session}
+					value={choice.chosen ?? null}
+				/>
+				<ConversationFigures model={model} size={size} />
+			</>
 		),
-		[shownModels, setter, choice.chosen, choice.choose, session],
+		[shownModels, setter, choice.chosen, choice.choose, session, model, size],
 	);
 	const send = useCallback(
 		(parts: readonly SendPart[], ctx: Context) =>
@@ -205,6 +212,20 @@ function savedChoice(
 	if (own !== undefined) return own;
 	if (conversation === MAIN_CONVERSATION) return sessionModel;
 	return conversations?.find((row) => row.conversation === conversation)?.model;
+}
+
+/**
+ * The context window of the model `choice` names among `models`: `undefined` while either loads, `null` without a
+ * model or for one no longer offered.
+ */
+function contextWindow(
+	models: readonly ProviderRows[] | undefined,
+	choice: ModelChoice | null | undefined,
+): number | null | undefined {
+	if (models === undefined || choice === undefined) return undefined;
+	if (choice === null) return null;
+	const row = models.find(({ provider }) => provider === choice.provider);
+	return row?.models.find((info) => info.model === choice.model)?.contextWindow ?? null;
 }
 
 /** A feed granted Read and Send. */

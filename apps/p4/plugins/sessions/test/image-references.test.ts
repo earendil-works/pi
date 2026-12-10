@@ -2,7 +2,8 @@
 // object); one with images gets references with their sizes, made once per entry (the next view keeps the object);
 // context edits are left out; a view keeps its documents' object unless a queued input has an image; an image's bytes
 // come back from its part, and a part that is no image is refused; an input's mentions' expansions go out emptied in
-// their places (committed and queued), the said text and a user image keeping theirs.
+// their places (committed and queued), each saying what it held (a text's characters, an image) for the page's context
+// estimate, the said text and a user image keeping theirs.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -151,13 +152,18 @@ describe("mentions' expansions", () => {
 		data,
 		model: [{ role: "user", content, timestamp: 4 }],
 	};
-	const EMPTY = { type: "text", text: "" };
+	/** The expansion's blocks as sent: empty text, each saying what it held (a text's characters, an image), no text. */
+	const EMPTIED = [
+		{ type: "text", text: "", emptied: { type: "text", chars: content[3]!.text!.length } },
+		{ type: "text", text: "", emptied: { type: "image" } },
+		{ type: "text", text: "", emptied: { type: "text", chars: "</mention>".length } },
+	];
 
 	it("empties a committed input's expansion blocks in their places; the said text and the user image keep theirs", () => {
 		const shown = shownEntry(input as unknown as EntryRecord) as unknown as typeof input;
 		const parts = shown.model[0]!.content as readonly object[];
 		assert.equal(parts.length, content.length, "every block keeps its place");
-		assert.deepEqual(parts.slice(3), [EMPTY, EMPTY, EMPTY], "the expansion's blocks, image included, emptied");
+		assert.deepEqual(parts.slice(3), EMPTIED, "the expansion's blocks, image included, emptied, their sizes kept");
 		assert.deepEqual((parts[2] as ImageReference).ref, { kind: "entry", entry: ids.entry(4), message: 0, part: 2 });
 		assert.deepEqual(saidParts(parts, input).slice(0, 1), [{ type: "text", text: "@Plan and this" }]);
 	});
@@ -169,9 +175,9 @@ describe("mentions' expansions", () => {
 			entries: { model: { content: object[] }[] }[];
 			docs: { "pi.inbox": { items: { content: object[] }[] } };
 		};
-		assert.deepEqual(shown.entries[0]!.model[0]!.content.slice(3), [EMPTY, EMPTY, EMPTY]);
+		assert.deepEqual(shown.entries[0]!.model[0]!.content.slice(3), EMPTIED);
 		const items = shown.docs["pi.inbox"].items;
-		assert.deepEqual(items[0]!.content.slice(3), [EMPTY, EMPTY, EMPTY]);
+		assert.deepEqual(items[0]!.content.slice(3), EMPTIED);
 		assert.deepEqual((items[0]!.content[2] as ImageReference).ref, { kind: "queued", item: 9, part: 2 });
 	});
 });

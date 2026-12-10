@@ -1,6 +1,6 @@
 // The transcript plugin's texts people see (decision 65): the session's own view, the list's edges and button, the
-// rows' words (markers, notices, the activity's summary and the generic card), the composer's texts, and when a message
-// was written, in the reader's language.
+// rows' words (markers, notices, the activity's summary and the generic card), the composer's texts and its figures
+// (context, cache hit rate, cost: `figures.tsx`), and when a message was written, in the reader's language.
 
 import { formatNumber, formatTime } from "@earendil-works/p4/v1";
 import { transcriptPlugin } from "./plugin.ts";
@@ -11,6 +11,29 @@ const CLOCK: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", 
 const WEEKDAY: Intl.DateTimeFormatOptions = { weekday: "long" };
 const DAY: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" };
 const DAY_IN_YEAR: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" };
+// The figures' numbers: tokens short (980, 9.3K, 128K, 1.1M), whole dollars ($12, $1.2K), an exact amount ($12.40,
+// $0.031), a share (99%).
+const TOKENS: Intl.NumberFormatOptions = {
+	notation: "compact",
+	maximumFractionDigits: 1,
+	maximumSignificantDigits: 3,
+	roundingPriority: "lessPrecision",
+};
+const DOLLARS: Intl.NumberFormatOptions = { style: "currency", currency: "USD", maximumFractionDigits: 0 };
+const KILODOLLARS: Intl.NumberFormatOptions = {
+	style: "currency",
+	currency: "USD",
+	notation: "compact",
+	maximumFractionDigits: 1,
+};
+const CENTS: Intl.NumberFormatOptions = { style: "currency", currency: "USD" };
+const FRACTION: Intl.NumberFormatOptions = { style: "currency", currency: "USD", maximumSignificantDigits: 2 };
+const PERCENT: Intl.NumberFormatOptions = { style: "percent" };
+
+/** An amount as exact as it is worth reading: "$12.40", "$0.031", "$0.00". */
+function exactDollars(amount: number): string {
+	return formatNumber(amount, amount === 0 || amount >= 1 ? CENTS : FRACTION);
+}
 
 /** The transcript plugin's texts, by key. */
 export const messages = transcriptPlugin.messages({
@@ -110,5 +133,45 @@ export const messages = transcriptPlugin.messages({
 		morePictures: (count: number) => `+${formatNumber(count)}`,
 		queuedSteer: "Queued (steer)",
 		queuedFollowUp: "Queued (follow-up)",
+		/** The figures below the composer: how full the context is, its size after the tokens used ("9.3K/128K"). */
+		contextSize: (size: number | null) => `/${size === null ? "–" : formatNumber(size, TOKENS)}`,
+		/** The context figure's name for assistive technology. */
+		contextFigureName: (used: number, size: number | null) =>
+			size === null
+				? `Context: ${formatNumber(used)} tokens`
+				: `Context: ${formatNumber(used)} of ${formatNumber(size)} tokens used`,
+		contextName: "Context",
+		contextShare: (share: number) => `${formatNumber(share, PERCENT)} used`,
+		contextUsed: "Used",
+		contextFree: "Free",
+		contextOf: (size: number) => `of ${formatNumber(size, TOKENS)}`,
+		tokenCount: (count: number) => formatNumber(count, TOKENS),
+		/** The newest request's cache hit rate ("CH 99%"; no request yet: "CH –"). */
+		cacheFigure: (rate: number | null) => `CH ${rate === null ? "–" : formatNumber(rate, PERCENT)}`,
+		cacheFigureName: (rate: number | null) =>
+			rate === null ? "Cache hit rate: no request yet" : `Cache hit rate: ${formatNumber(rate, PERCENT)}`,
+		cacheName: "Cache hit rate",
+		cacheTitle: "Cache hit rate, last request",
+		cacheRead: "From the cache",
+		cacheWritten: "Written to it",
+		cacheMissed: "Not cached",
+		cacheConversation: "This conversation",
+		share: (share: number) => formatNumber(share, PERCENT),
+		/** What the conversation cost, whole dollars: "$0", "<$1", "$12", "$1.2K". */
+		costFigure: (amount: number) =>
+			amount > 0 && amount < 1
+				? `<${formatNumber(1, DOLLARS)}`
+				: formatNumber(amount, amount < 1000 ? DOLLARS : KILODOLLARS),
+		costFigureName: (amount: number) => `Cost of this conversation: ${exactDollars(amount)}`,
+		costName: "Cost",
+		costTitle: "Cost, this conversation",
+		costInput: "Input",
+		costOutput: "Output",
+		costCacheRead: "Cache reads",
+		costCacheWrite: "Cache writes",
+		costLast: "Last answer",
+		/** An amount as exact as it is worth reading (`exactDollars`). */
+		money: (amount: number) => exactDollars(amount),
+		noFigure: "–",
 	},
 });

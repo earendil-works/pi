@@ -1,7 +1,9 @@
 // The page's model of a held conversation (`conversation-model.ts`): it follows the feed's view while something
 // subscribes (and stops after the last), merges every value into Durable's transcript (a value adding no entry keeps
 // the items array: nothing is rebuilt per token), loads earlier pages through the feed's `entries` one at a time until
-// the conversation's start, and hands the live documents to its live store; one model per feed, kept weakly.
+// the conversation's start, and hands the live documents to its live store; it keeps the conversation's spend ledger
+// (`pi.usage`) and tells its subscribers once it changed, never for a value that kept it (a token); one model per feed,
+// kept weakly.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -89,6 +91,25 @@ describe("the conversation's model", () => {
 		assert.deepEqual(heard.at(-1), "start");
 		stop();
 		assert.equal(state.stops, 1, "the last subscriber gone, the view is no longer followed");
+	});
+
+	it("keeps the ledger: a value with a new one is heard, a value that keeps it (a token) is not", async () => {
+		const { ref, state, push } = feed(2);
+		const ledger = { models: {}, tools: {} };
+		state.value = view(1, 2, { "pi.usage": ledger });
+		const model = new ConversationModel(ref, now);
+		let heard = 0;
+		const stop = model.subscribe(() => heard++);
+		await new Promise((resolve) => setImmediate(resolve));
+		assert.equal(model.ledger(), ledger);
+		heard = 0;
+		push(view(1, 2, { "pi.usage": ledger, "pi.live": { generation: { attempt: 1, message: { content: [] } } } }));
+		assert.equal(heard, 0, "the same ledger, no entry: nothing heard");
+		const spent = { models: { "faux/a": {} }, tools: {} };
+		push(view(1, 2, { "pi.usage": spent }));
+		assert.equal(heard, 1, "a new ledger is heard once");
+		assert.equal(model.ledger(), spent);
+		stop();
 	});
 
 	it("is one per feed, let go of with its feed", async () => {

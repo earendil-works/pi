@@ -7,6 +7,27 @@ const CLOCK: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", 
 const WEEKDAY: Intl.DateTimeFormatOptions = { weekday: "long" };
 const DAY: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" };
 const DAY_IN_YEAR: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" };
+const TOKENS: Intl.NumberFormatOptions = {
+	notation: "compact",
+	maximumFractionDigits: 1,
+	maximumSignificantDigits: 3,
+	roundingPriority: "lessPrecision",
+};
+const DOLLARS: Intl.NumberFormatOptions = { style: "currency", currency: "USD", maximumFractionDigits: 0 };
+const KILODOLLARS: Intl.NumberFormatOptions = {
+	style: "currency",
+	currency: "USD",
+	notation: "compact",
+	maximumFractionDigits: 1,
+};
+const CENTS: Intl.NumberFormatOptions = { style: "currency", currency: "USD" };
+const FRACTION: Intl.NumberFormatOptions = { style: "currency", currency: "USD", maximumSignificantDigits: 2 };
+const PERCENT: Intl.NumberFormatOptions = { style: "percent" };
+
+/** An amount as exact as it is worth reading: "$12.40", "$0.031", "$0.00". */
+function exactDollars(amount: number): string {
+	return formatNumber(amount, amount === 0 || amount >= 1 ? CENTS : FRACTION);
+}
 
 export const catalog = {
 	namespace: "pi.transcript",
@@ -100,5 +121,42 @@ export const catalog = {
 		morePictures: (count: number) => `+${formatNumber(count)}`,
 		queuedSteer: "Wartend (Steuerung)",
 		queuedFollowUp: "Wartend (Folgenachricht)",
+		contextSize: (size: number | null) => `/${size === null ? "–" : formatNumber(size, TOKENS)}`,
+		contextFigureName: (used: number, size: number | null) =>
+			size === null
+				? `Kontext: ${formatNumber(used)} Tokens`
+				: `Kontext: ${formatNumber(used)} von ${formatNumber(size)} Tokens belegt`,
+		contextName: "Kontext",
+		contextShare: (share: number) => `${formatNumber(share, PERCENT)} belegt`,
+		contextUsed: "Belegt",
+		contextFree: "Frei",
+		contextOf: (size: number) => `von ${formatNumber(size, TOKENS)}`,
+		tokenCount: (count: number) => formatNumber(count, TOKENS),
+		cacheFigure: (rate: number | null) => `CH ${rate === null ? "–" : formatNumber(rate, PERCENT)}`,
+		cacheFigureName: (rate: number | null) =>
+			rate === null
+				? "Cache-Trefferquote: noch keine Anfrage"
+				: `Cache-Trefferquote: ${formatNumber(rate, PERCENT)}`,
+		cacheName: "Cache-Trefferquote",
+		cacheTitle: "Cache-Trefferquote, letzte Anfrage",
+		cacheRead: "Aus dem Cache",
+		cacheWritten: "In den Cache geschrieben",
+		cacheMissed: "Nicht im Cache",
+		cacheConversation: "Diese Unterhaltung",
+		share: (share: number) => formatNumber(share, PERCENT),
+		costFigure: (amount: number) =>
+			amount > 0 && amount < 1
+				? `<${formatNumber(1, DOLLARS)}`
+				: formatNumber(amount, amount < 1000 ? DOLLARS : KILODOLLARS),
+		costFigureName: (amount: number) => `Kosten dieser Unterhaltung: ${exactDollars(amount)}`,
+		costName: "Kosten",
+		costTitle: "Kosten, diese Unterhaltung",
+		costInput: "Eingabe",
+		costOutput: "Ausgabe",
+		costCacheRead: "Cache-Lesen",
+		costCacheWrite: "Cache-Schreiben",
+		costLast: "Letzte Antwort",
+		money: (amount: number) => exactDollars(amount),
+		noFigure: "–",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

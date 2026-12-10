@@ -166,7 +166,19 @@ is a named region, never a live region (`role="log"` would have them read twice)
   in its footer (the ghost look; plain text without Configure), and `check` over the mentions plugin's `Mentions` (held
   beside the feed: the same worker, never a start of its own). Renders nothing without Send. A pick and a send go out
   at once, unordered: a send right after a pick may go to the previous model. No model to answer (none offered here,
-  or the choice no longer offered: `useModelNotice`) is said above the field.
+  or the choice no longer offered: `useModelNotice`) is said above the field. At the footer's end the conversation's
+  figures (`ConversationFigures`, `figures.tsx`), always there: how full the context is (Elanor's `Meter` and
+  "9.3K/128K" against the chosen model's `contextWindow`; a narrow composer leaves "/128K" out), the newest request's
+  cache hit rate ("CH 99%") and what the conversation cost in whole dollars ("$0", "<$1", "$12"); empty before the
+  first answer ("0/128K", "CH –", "$0"), a skeleton while one loads. Each opens an Elanor `Popover` with the figure in
+  detail (a bar of its parts, a row per part). They are derived on the page from committed state only
+  (`conversation-figures.ts`), so they render once per commit, never per token: the context's size as Durable's
+  `estimateContext` measures it (the newest answer's `usage` after the newest compaction, plus pi-ai's estimate of
+  what came after it, counted on the page, a mention's emptied expansion as the size it held), the cache split and the
+  last answer's cost from the newest answer's `usage` (also across a compaction), the conversation's spend from its
+  ledger `docs["pi.usage"]` (Durable's `UsageState`; this conversation's own, not its subagents'). The context's split
+  into system prompt and tools (p3 has it) needs estimates only the worker can make (the prompt sections and tool
+  definitions a request sends): not shown.
 - `Composer`: the field alone, its parts from `ComposerParts` (buttons beside Send and below, completions at their
   triggers; target §18). Its `draft` key (`<session>/<conversation>`) keeps the draft per person and device across page
   loads; a stored draft the chips' schema refuses (an older shape) is dropped. `state` (`{ text, live }`) is a warning
@@ -211,7 +223,9 @@ the mentions plugin's `Expansion`: `AgentConversation.submit` hands `SessionHarn
 are mentions), which the harness calls after its one `ready` with the send's deadline. They are placed after the said
 text; the input stores each one's place in the said text, block count
 and outcome. The feed empties the expansion blocks in place (a window of inputs carries none of a file's text; every
-block keeps its index), and the user row draws a chip per stored mention from its place, never from the words.
+block keeps its index), each saying what it held, never the text (`emptied`: a text's characters, or an image), so the
+composer's context figure counts what the model was sent; the user row draws a chip per stored mention from its place,
+never from the words.
 
 ### Who is here
 
@@ -338,6 +352,8 @@ Paths under `apps/p4/plugins/`.
 - The page model and rows: `transcript/conversation-model.ts` (`ConversationModel`), `transcript/live-store.ts`
   (`LiveStore`), `transcript/rows.ts` (`committedRows`, `Activity`, `tailRows`), `transcript/row-cache.ts`
   (`RowCache`); a run's line, `transcript/rows/activity-row.tsx`.
+- Figures from committed state: `transcript/conversation-figures.ts` (`conversationFigures`), drawn by
+  `transcript/figures.tsx` (`ConversationFigures`).
 - Extension points: `transcript/contract.web.ts` (`entryRenderer`, `toolCard`, `SessionParts`, `composerPart`); the
   smallest card: `transcript/codemode-card.ts`.
 - Read marks: `transcript/shown.ts` (`ShownTracker`), `transcript/session-view.tsx` (`useMarkRead`),

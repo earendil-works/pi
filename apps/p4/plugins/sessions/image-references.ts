@@ -7,7 +7,8 @@
 // waiting for a boundary, never drawn) goes out as its id and mode only. An input's mentions' expansions (a file's
 // text, a checklist's items: up to 200 KB per input) are the model's, never drawn either: each of their blocks goes out
 // as an empty text block, so a window of inputs carries none of them, and every block keeps its place (`saidParts`
-// reads by position, user images keep their index).
+// reads by position, user images keep their index). An emptied block says what it held, never its text (`Emptied`: a
+// text's characters, or an image), so the page's context estimate counts what the model was sent.
 
 import { inputMentions, invalid, type JsonValue, mapShared } from "@earendil-works/p4/v1";
 import type { ConversationView, EntryRecord } from "@earendil-works/p4/v1/worker";
@@ -110,8 +111,24 @@ function expansions(entry: { readonly kind: string; readonly data?: unknown } | 
 	return blocks;
 }
 
-/** A mention's expansion block as the feed sends it: empty text in its place. */
-const EMPTIED = { type: "text", text: "" } as const;
+/**
+ * A mention's expansion block as the feed sends it: empty text in its place, with what it held for the page's context
+ * estimate (the transcript's `conversation-figures.ts` reads `emptied`): a text's characters, or an image.
+ */
+type Emptied = {
+	readonly type: "text";
+	readonly text: "";
+	readonly emptied: { readonly type: "text"; readonly chars: number } | { readonly type: "image" };
+};
+
+/** `part`, an expansion block, emptied (see `Emptied`). */
+function emptied(part: { readonly type: string }): Emptied {
+	const held =
+		part.type === "image"
+			? ({ type: "image" } as const)
+			: ({ type: "text", chars: (part as { readonly text?: string }).text?.length ?? 0 } as const);
+	return { type: "text", text: "", emptied: held };
+}
 
 /** `model` (an input's: its user message first) with the last `blocks` blocks of its message emptied. */
 function withoutExpansions(model: EntryRecord["model"], blocks: number): EntryRecord["model"] {
@@ -124,9 +141,12 @@ function withoutExpansions(model: EntryRecord["model"], blocks: number): EntryRe
 }
 
 /** `parts` with its last `blocks` parts emptied. */
-function emptiedParts<P>(parts: readonly P[], blocks: number): readonly (P | typeof EMPTIED)[] {
+function emptiedParts<P extends { readonly type: string }>(
+	parts: readonly P[],
+	blocks: number,
+): readonly (P | Emptied)[] {
 	const from = parts.length - blocks;
-	return parts.map((part, index) => (index < from ? part : EMPTIED));
+	return parts.map((part, index) => (index < from ? part : emptied(part)));
 }
 
 /** The bytes of the image `ref` names in `entry` (or in the queued input `queued`), refused when there is none. */
