@@ -91,13 +91,13 @@ export const ThingRow = obj({
 	name: described(str(), "The thing's name."),
 	kind: described(
 		str(),
-		"The thing's kind, as code-mode names write it (`pi__notes__notes`): what the `kind` filter takes.",
+		"The thing's kind, as code-mode names write it (its name with `__` for each dot): what the `kind` filter takes.",
 	),
 	toolsIn: opt(
 		described(
 			str(),
 			"The code-mode namespace of the tools you can call for this thing's kind, or for the interface it " +
-				'implements (every model provider shares `pi__providers__model_provider`): `api("<namespace>")` lists ' +
+				'implements (every kind implementing one interface shares the interface\'s): `api("<namespace>")` lists ' +
 				"them, and their parameters say which take this thing's id. Absent: you can call no tool of its kind " +
 				"or interface here.",
 		),
@@ -123,7 +123,7 @@ export const ThingRow = obj({
 	inEffect: opt(
 		described(
 			bool(),
-			"Only for a kind where the nearest one applies (session defaults, coding tools): whether this one is the " +
+			"Only for a kind where only the nearest one applies: whether this one is the " +
 				"one that applies there. Of such rows not hidden, the last is in effect; none is where every one is hidden.",
 		),
 	),
@@ -157,8 +157,8 @@ export const PlaceRow = union([
 		name: described(str(), "The place's name."),
 		kind: described(
 			str(),
-			"Its workspace kind, as code-mode names write it (`pi__sessions__session`, `pi__coding__project`): what " +
-				"the `kind` filter takes, for a kind installed now.",
+			"Its workspace kind, as code-mode names write it (its name with `__` for each dot): what the `kind` filter " +
+				"takes, for a kind installed now.",
 		),
 		role: described(Rung, "Your effective role at this workspace."),
 		path: PlacePath,
@@ -231,8 +231,8 @@ function things(session: WorkspaceId) {
 			kind: opt(
 				described(
 					str(),
-					"Only things of this kind (a row's `kind`), or of every kind implementing this interface " +
-						"(`pi__environments__machine`: every machine).",
+					"Only things of this kind (a row's `kind`), or of every kind implementing this interface (its name as " +
+						"code-mode names write it).",
 				),
 			),
 		}),

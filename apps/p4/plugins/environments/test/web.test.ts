@@ -74,7 +74,7 @@ describe("the environments plugin's page side", { skip: BROWSER_SKIP }, () => {
 			assert.deepEqual(JSON.parse(String(rows)), [
 				{ machine: device, name: "This device", usable: true, agentsWork: true, status: "ready" },
 			]);
-			// By name (`compareNames`: folded, the id breaking ties), whatever the ids' order: four boxes around This device.
+			// By name (folded, the id breaking ties), whatever the ids' order: four boxes around This device.
 			for (const name of ["zulu box", "Alpha box", "Ärger box", "mango box"])
 				await w.thing(name, { kind: ProbeBox.name, workspace: w.pi });
 			// Each made in its own commit: the list once it holds all four.

@@ -47,13 +47,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { MachineV1 } from "@earendil-works/p4/v1/environments";
 import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
-import {
-	Gives,
-	ServerRuntime,
-	type SubtreeSessions,
-	serveSelections,
-	WorkerRunners,
-} from "@earendil-works/p4/v1/server";
+import { Gives, ServerRuntime, type Subtree, serveSelections, WorkerRunners } from "@earendil-works/p4/v1/server";
 import { AgentKind } from "@earendil-works/p4/v1/sessions";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { sessionChoices } from "../plugins/sessions/references.ts";
@@ -331,7 +325,7 @@ for (let i = 0; i < ROUNDS; i++) {
 	lost = found.things.length;
 	const under = subtreeOf(theWorld.c, project);
 	// The same subtree weighed as larger than every choice naming the things: the read by the thing is taken.
-	const weighed: SubtreeSessions = { ...under, workspaces: new Set([...under.workspaces, ...padding]) };
+	const weighed: Subtree = { ...under, workspaces: new Set([...under.workspaces, ...padding]) };
 	for (const [samples, subtree] of [
 		[viaThing, weighed],
 		[viaSessions, under],

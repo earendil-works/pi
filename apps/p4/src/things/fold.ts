@@ -28,7 +28,7 @@ export function matches(name: string, words: readonly string[]): boolean {
 /**
  * A row a page sorts by name: its name, and its own id or key under the name of what it is, which breaks ties
  * (required: a row with none would tie with every row of its name). A list's row has its own field; a kind's title
- * row its `kind`, a machine's its `machine`.
+ * row its `kind`.
  */
 export type Named = { readonly name: string } & (
 	| { readonly thing: ThingId }
@@ -36,7 +36,6 @@ export type Named = { readonly name: string } & (
 	| { readonly partyKey: PartyKey }
 	| { readonly person: PersonId }
 	| { readonly group: GroupId }
-	| { readonly machine: ThingId }
 	| { readonly kind: KindName }
 );
 
@@ -47,7 +46,6 @@ type KeyFields = {
 	readonly partyKey?: string;
 	readonly person?: string;
 	readonly group?: string;
-	readonly machine?: string;
 	readonly kind?: string;
 };
 
@@ -79,7 +77,7 @@ export function compareNames(a: Named, b: Named): number {
 /** `row`'s own id or key (see `Named`): its own id before its kind (a thing row carries both). */
 function keyOf(row: Named): string {
 	const keys: KeyFields = row;
-	return keys.thing ?? keys.workspace ?? keys.partyKey ?? keys.person ?? keys.group ?? keys.machine ?? keys.kind ?? "";
+	return keys.thing ?? keys.workspace ?? keys.partyKey ?? keys.person ?? keys.group ?? keys.kind ?? "";
 }
 
 /** Whether `name` matches `query` as the server's search does: each folded word of the query starts a word of it. */

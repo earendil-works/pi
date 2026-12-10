@@ -1,8 +1,8 @@
 // What moving a workspace answers and what its pre-move report says (target §8, "Moving a workspace"): the shapes the
 // server and the page share. The report is read before a person confirms a move, under the move's own check, so it
-// says nothing the move wouldn't: the things its sessions' agents stop getting from above (named where the caller is
+// says nothing the move wouldn't: the things its places' agents stop getting from above (named where the caller is
 // let in on them, else counted), the people who lose it (named where the caller sees people, else counted), the
-// group uses the move removes, and the stored choices naming a lost thing in its live sessions (archived ones left out
+// group uses the move removes, and the stored choices naming a lost thing in its live places (archived ones left out
 // and said so).
 
 import { arr, bool, int, KindName, MessageSchema, obj, type Static, str, ThingId } from "@earendil-works/p4/v1";
@@ -43,7 +43,7 @@ export const MoveReport = obj({
 	unseenParties: int(),
 	groupUses: MovedUses,
 	choices: arr(ChoiceCount),
-	/** Whether archived sessions below are left out of `choices` (they are unreadable until restored). */
+	/** Whether archived places below are left out of `choices` (they are unreadable until restored). */
 	archivedLeftOut: bool(),
 });
 

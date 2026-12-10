@@ -22,7 +22,7 @@ import { thingsPlugin } from "./plugin.ts";
  * The live workspaces at and below a moved one and the things living in them: one snapshot, taken at the report's
  * turn and handed to every contribution as plain data.
  */
-export type SubtreeSessions = {
+export type Subtree = {
 	/** The workspaces (their count is what a contribution weighs its read by the thing against). */
 	readonly workspaces: ReadonlySet<WorkspaceId>;
 	/** The things living in them, each once. */
@@ -35,11 +35,7 @@ export type SubtreeSessions = {
 export type ThingReferences = {
 	readonly name: string;
 	/** The counts of the stored choices naming each of `things` in the workspaces `under` holds (none: left out). */
-	references(
-		things: readonly ThingId[],
-		under: SubtreeSessions,
-		ctx: Ctx<P4Principal>,
-	): Promise<readonly ChoiceCount[]>;
+	references(things: readonly ThingId[], under: Subtree, ctx: Ctx<P4Principal>): Promise<readonly ChoiceCount[]>;
 };
 
 /** Every plugin's `ThingReferences`, in plugin order (`serveThingReferences`). */
@@ -60,7 +56,7 @@ export function serveThingReferences(host: FacetHost<P4Principal>, references: T
  * at once (the report's turn): one snapshot for every contribution, so nothing they read changes while they read (an
  * ancestor's move meanwhile included). Empty when the workspace isn't live.
  */
-export function subtreeOf(c: Pick<Caches, "workspaces" | "places">, workspace: WorkspaceId): SubtreeSessions {
+export function subtreeOf(c: Pick<Caches, "workspaces" | "places">, workspace: WorkspaceId): Subtree {
 	const workspaces = new Set<WorkspaceId>();
 	const things = new Set<ThingId>();
 	const thingsOfKind = new Map<KindName, ThingId[]>();

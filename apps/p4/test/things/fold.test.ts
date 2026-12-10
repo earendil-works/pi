@@ -65,14 +65,6 @@ describe("the page's name rule", () => {
 			titles.sort(compareNames).map(({ kind }) => kind),
 			["a.kind", "z.kind"],
 		);
-		const machines = [
-			{ machine: ids.thing("m2"), name: "Box" },
-			{ machine: ids.thing("m1"), name: "box" },
-		];
-		assert.deepEqual(
-			machines.sort(compareNames).map(({ machine }) => machine),
-			["m1", "m2"],
-		);
 		// @ts-expect-error a row with no key of its own would tie with every row of its name
 		compareNames({ name: "a" }, { name: "b" });
 	});

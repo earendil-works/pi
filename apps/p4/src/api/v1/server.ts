@@ -185,7 +185,7 @@ export { serveSelections } from "../../things/selection-list.ts";
 export { type InterfaceHolder, thingAs } from "../../things/thing-as.ts";
 export { thingInterface } from "../../things/thing-interface.ts";
 export {
-	type SubtreeSessions,
+	type Subtree,
 	serveThingReferences,
 	type ThingReferences,
 } from "../../things/thing-references.ts";

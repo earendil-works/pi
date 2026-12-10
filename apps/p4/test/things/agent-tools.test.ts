@@ -55,10 +55,9 @@ import {
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { Project } from "@earendil-works/p4/v1/coding";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { makeThing, makeWorkspace, Things } from "@earendil-works/p4/v1/server";
-import { FIRST_DEFAULTS, SessionDefaultsKind, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import { FIRST_DEFAULTS, SessionDefaultsKind } from "@earendil-works/p4/v1/sessions";
 import {
 	owner as machineOwner,
 	TEST_MODEL_PROVIDER,
@@ -83,6 +82,7 @@ import {
 	PlaceRow,
 	type RowFacts,
 	serveAgentTools,
+	ThingRow,
 	toolNamespaces,
 	toolsIn,
 	whereText,
@@ -326,15 +326,10 @@ describe("the inert places on the agents' paths", () => {
 	});
 });
 
-describe("a place's row", () => {
-	it("gives as the kind filter's examples only built-in workspace kinds people make", () => {
-		const [present] = (PlaceRow as unknown as { anyOf: { properties: { kind: { description: string } } }[] }).anyOf;
-		const named = [...present!.properties.kind.description.matchAll(/`(pi__[a-z_]+)`/g)].map(([, name]) => name!);
-		assert.deepEqual(
-			named.map((name) => kindOfAgent(name)),
-			[SessionWorkspace.name, Project.name],
-			"the examples are kinds a Pi has",
-		);
+describe("the rows' descriptions", () => {
+	it("name no plugin's kinds, interfaces or tools: the model reads them whatever is installed", () => {
+		const described = JSON.stringify([PlaceRow, ThingRow]);
+		assert.deepEqual(described.match(/pi__[a-z_]+/g) ?? [], []);
 	});
 });
 

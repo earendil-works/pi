@@ -1,4 +1,4 @@
-// Every built-in plugin catalog is covered; report all missing keys together rather than stopping at the first.
+// Every built-in plugin catalog and the base's are covered; report all missing keys together rather than stopping at the first.
 
 import assert from "node:assert/strict";
 import { globSync } from "node:fs";
@@ -47,7 +47,8 @@ import { messages as layout } from "@earendil-works/p4/v1/web/layout";
 import { catalogs } from "../catalogs.ts";
 import german from "../web.ts";
 
-const sources: Record<string, Messages<string, Catalog>> = {
+/** The built-in plugins' catalogs, by file under `plugins/`. */
+const pluginSources: Record<string, Messages<string, Catalog>> = {
 	"backup/messages.ts": backup,
 	"chrome/messages.ts": chrome,
 	"coding/messages.ts": coding,
@@ -71,15 +72,17 @@ const sources: Record<string, Messages<string, Catalog>> = {
 	"ssh/messages.ts": ssh,
 	"subagents/messages.ts": subagents,
 	"terminals/messages.ts": terminals,
-	"things/messages.ts": things,
 	"tools/messages.ts": tools,
 	"transcript/messages.ts": transcript,
 	"things/page-messages.ts": thingsPage,
 };
 
+/** Every catalog the German one covers: the plugins' and the base's own (the things layer's). */
+const sources: Record<string, Messages<string, Catalog>> = { ...pluginSources, "src/things/messages.ts": things };
+
 it("lists every untranslated German key of the built-in plugins", () => {
 	const files = globSync("*/*messages.ts", { cwd: fileURLToPath(new URL("../..", import.meta.url)) });
-	assert.deepEqual(Object.keys(sources).sort(), files.sort(), "include new catalog declarations in the check");
+	assert.deepEqual(Object.keys(pluginSources).sort(), files.sort(), "include new catalog declarations in the check");
 	const byNamespace = new Map<string, Translation>(catalogs.map((catalog) => [catalog.namespace, catalog]));
 	assert.equal(byNamespace.size, catalogs.length, "one German catalog per namespace");
 	const missing: string[] = [];

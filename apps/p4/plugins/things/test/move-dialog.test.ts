@@ -114,7 +114,7 @@ describe("MoveDialog", { skip: BROWSER_SKIP }, () => {
 				"Stops coming here: Notes of A",
 				"No longer here: Bob",
 				"Probe choice: 2 here use Notes of A",
-				"Archived sessions below aren't counted.",
+				"Archived places below aren't counted.",
 			]) {
 				assert.ok(text.includes(line), `the report draws "${line}": ${text}`);
 			}

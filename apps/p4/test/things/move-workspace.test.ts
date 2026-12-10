@@ -29,13 +29,7 @@ import {
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import {
-	Gives,
-	NEW_AGENTS,
-	type SubtreeSessions,
-	serveThingReferences,
-	workspaceServer,
-} from "@earendil-works/p4/v1/server";
+import { Gives, NEW_AGENTS, type Subtree, serveThingReferences, workspaceServer } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
@@ -54,7 +48,7 @@ let pi: WorkspaceId;
 /**
  * What the test contribution was asked last, and the choices it keeps: a session's (or a thing's) id → the thing named.
  */
-const ASKED: { things: readonly ThingId[]; under: SubtreeSessions | undefined } = { things: [], under: undefined };
+const ASKED: { things: readonly ThingId[]; under: Subtree | undefined } = { things: [], under: undefined };
 const CHOICES = new Map<ThingOrWorkspaceId, ThingId>();
 /** Whether the test contribution's read fails; a gate its read waits at, telling when it started. */
 let failContribution = false;

@@ -15,7 +15,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { type MachineId, MachineV1 } from "@earendil-works/p4/v1/environments";
 import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
-import type { SubtreeSessions } from "@earendil-works/p4/v1/server";
+import type { Subtree } from "@earendil-works/p4/v1/server";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
 import { BY } from "../../../test/things/kind-server.ts";
 import { TestArea } from "../../../test/things/kinds.ts";
@@ -99,7 +99,7 @@ describe("a move's report", () => {
 
 describe("the two reads", () => {
 	/** The subtree holding `workspaces` and the defaults things `defaults`. */
-	const subtree = (workspaces: readonly string[], defaults: readonly ThingId[]): SubtreeSessions => ({
+	const subtree = (workspaces: readonly string[], defaults: readonly ThingId[]): Subtree => ({
 		workspaces: new Set(workspaces.map((workspace) => ids.workspace(workspace))),
 		things: new Set(defaults),
 		thingsOfKind: new Map([[SessionDefaultsKind.name, defaults]]),

@@ -136,7 +136,7 @@ export const page = thingsPlugin.messages(
 			byRemoved: "someone removed",
 			bySystemOwner: "the system, as the owner",
 			bySystemMaker: "the system, as its maker",
-			bySystemOwnAgents: "the system, as this session's own agents",
+			bySystemOwnAgents: "the system, as this place's own agents",
 			byPlugin: (name: string) => `the plugin ${name}`,
 			privateLabel: "Private",
 			privateHint: "Inherited roles stop here; inherited Admins still come in.",
@@ -184,7 +184,7 @@ export const page = thingsPlugin.messages(
 			deleteTitle: (name: string) => `Delete “${name}”?`,
 			deleteOpen: "Delete…",
 			deletePlaceText:
-				"It goes with everything in it: the places and sessions below, and every thing living there, including ones you can't see. This can't be undone.",
+				"It goes with everything in it: the places below, and every thing living there, including ones you can't see. This can't be undone.",
 			deleteNote: "Delete removes it for everyone, everywhere.",
 			hideNote: (place: string) => `Disable here turns it off at this place and below; it stays in ${place}.`,
 			hiddenOverride: "Disabled here: none of these apply here and below.",
@@ -320,7 +320,7 @@ export const page = thingsPlugin.messages(
 					: `${count} uses of groups that can't be used there are removed`,
 			moveChoices: (count: number, what: string, thing: string) => `${what}: ${count} here use ${thing}`,
 			moveUnseenThing: "a thing you can't see",
-			moveArchivedLeftOut: "Archived sessions below aren't counted.",
+			moveArchivedLeftOut: "Archived places below aren't counted.",
 			movedTo: (name: string, to: string) => `${name} moved to ${to}`,
 			moveUndo: "Undo",
 			// A row's ⋯ where its tap opens the thing (`HereRows`' `tap: "open"`).

@@ -120,7 +120,7 @@ export const catalog = {
 		byRemoved: "eine entfernte Person",
 		bySystemOwner: "das System als Eigentümer",
 		bySystemMaker: "das System als Ersteller",
-		bySystemOwnAgents: "das System als eigene Agenten dieser Sitzung",
+		bySystemOwnAgents: "das System als eigene Agenten dieses Orts",
 		byPlugin: (name: string) => `das Plugin ${name}`,
 		privateLabel: "Privat",
 		privateHint: "Geerbte Rollen enden hier; geerbte Admins behalten Zugriff.",
@@ -167,7 +167,7 @@ export const catalog = {
 		deleteTitle: (name: string) => `„${name}“ löschen?`,
 		deleteOpen: "Löschen…",
 		deletePlaceText:
-			"Alles darin wird mitgelöscht: die untergeordneten Orte und Sitzungen und alle dort liegenden Dinge, auch diejenigen, die du nicht sehen kannst. Das lässt sich nicht rückgängig machen.",
+			"Alles darin wird mitgelöscht: die untergeordneten Orte und alle dort liegenden Dinge, auch diejenigen, die du nicht sehen kannst. Das lässt sich nicht rückgängig machen.",
 		deleteNote: "Löschen entfernt es für alle, überall.",
 		hideNote: (place: string) =>
 			`Hier deaktivieren schaltet es an diesem Ort und darunter ab; es bleibt in ${place}.`,
@@ -298,7 +298,7 @@ export const catalog = {
 				: `${count} Verwendungen dort nicht nutzbarer Gruppen werden entfernt`,
 		moveChoices: (count: number, what: string, thing: string) => `${what}: ${count} verwenden hier ${thing}`,
 		moveUnseenThing: "ein Ding, das du nicht sehen kannst",
-		moveArchivedLeftOut: "Archivierte Sitzungen darunter werden nicht mitgezählt.",
+		moveArchivedLeftOut: "Archivierte Orte darunter werden nicht mitgezählt.",
 		movedTo: (name: string, to: string) => `${name} nach ${to} verschoben`,
 		moveUndo: "Rückgängig",
 		rowActions: (name: string) => `Aktionen für ${name}`,
