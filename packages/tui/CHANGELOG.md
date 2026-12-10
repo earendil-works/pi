@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- Fixed streaming Markdown re-lexing the whole message on every frame: `Markdown.render()` now incrementally lexes only the appended tail, cutting streaming-frame cost ~3.5× on a 25 KiB replay ([#6665](https://github.com/earendil-works/pi/issues/6665))
 - Fixed slow `visibleWidth` on framed lines (box drawing, block elements) and other non-ASCII text such as Latin, arrows and CJK, which ran `Intl.Segmenter` on every line once the width cache overflowed and stalled resizes of long transcripts ([#12869](https://github.com/earendil-works/pi/issues/12869), [#12883](https://github.com/earendil-works/pi/pull/12883) by [@muyiyr](https://github.com/muyiyr))
 
 ## [1.9.0] - 2026-12-09

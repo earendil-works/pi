@@ -311,6 +311,45 @@ interface RenderedBlock {
 	highlightedCode: Map<string, string[]>;
 }
 
+/**
+ * Raw lexer output kept for incremental reuse: the tokens plus each token's end offset in the
+ * source. The tokens are the lexer's own output, before the renderer's post-processing, so the
+ * end offsets stay aligned with the source even when post-processing drops a token.
+ */
+interface LexedSource {
+	source: string;
+	tokens: TokensList;
+	/** End offset of each token in `source`, in token order. */
+	ends: number[];
+}
+
+/** End offset of each top-level token in the lexed source, in token order. */
+function tokenEnds(tokens: TokensList): number[] {
+	const ends: number[] = [];
+	let end = 0;
+	for (const token of tokens) {
+		end += token.raw.length;
+		ends.push(end);
+	}
+	return ends;
+}
+
+/**
+ * Apply the renderer's token post-processing to a copy of a lexed token list. The copy keeps the
+ * recorded lex's top-level list and end offsets aligned: trimming only rewrites the last token's
+ * text and comment removal splices the copy, while the recorded tokens keep their raw strings.
+ * Post-processing still mutates token objects shared with the recorded lex, but only in ways
+ * that cannot affect a reused prefix: trimming touches only the last top-level token (which
+ * incremental lex always re-lexes) and comment removal is idempotent on already-cleaned tokens.
+ */
+function postProcessTokens(tokens: TokensList): TokensList {
+	const view = [...tokens] as TokensList;
+	view.links = tokens.links;
+	trimPartialClosingFences(view);
+	removeHtmlCommentBlocks(view);
+	return view;
+}
+
 export class Markdown implements Component {
 	private text: string;
 	private paddingX: number; // Left/right padding
@@ -328,6 +367,10 @@ export class Markdown implements Component {
 	// about ten times the size of its source, and every message of a long transcript keeps a Markdown component. The
 	// tokens survive a burst of re-renders, such as a theme preview, and are collected afterwards.
 	private cachedTokens?: WeakRef<{ source: string; tokens: TokensList }>;
+	// Raw lexer output for the last lex, held weakly like the tokens, so the next render can reuse its stable prefix
+	// when the source only grew (see tryIncrementalLex). The tokens are shared with the rendered token list; only
+	// this record's top-level list and end offsets are kept unmodified by post-processing.
+	private lexCache?: WeakRef<LexedSource>;
 	// The last render's top-level blocks. While a message streams only its last block changes, so a render styles and
 	// wraps only that block. Each render keeps only the blocks it used, which drops a streamed block's earlier versions.
 	// Held weakly like the tokens: the blocks repeat the source in their keys and the code in their highlighting, and
@@ -370,6 +413,75 @@ export class Markdown implements Component {
 		this.cachedLines = undefined;
 	}
 
+	/** Lex `source` to the post-processed tokens render uses, reusing the previous lex when it grew. */
+	private lex(source: string): TokensList {
+		// marked normalizes carriage returns before lexing, so token offsets are in the normalized
+		// coordinates; normalize here so the incremental split stays aligned with the source.
+		const normalized = source.replace(/\r\n?/g, "\n");
+		return this.tryIncrementalLex(normalized) ?? this.lexFully(normalized);
+	}
+
+	/** Full lex of `source`, recording the token end offsets for later incremental reuse. */
+	private lexFully(source: string): TokensList {
+		const tokens = markdownParser.lexer(source);
+		this.lexCache = new WeakRef({ source, tokens, ends: tokenEnds(tokens) });
+		return postProcessTokens(tokens);
+	}
+
+	/**
+	 * Lex `source` by reusing the previous lex when `source` only appends to it, else undefined.
+	 *
+	 * Problem: streaming re-lexes the whole answer every frame, so lexing is O(answer) per frame
+	 * and the whole stream is O(n^2). marked's block lexer is stateless across top-level tokens
+	 * except for link reference definitions, and every token's raw concatenates to the source, so
+	 * a token boundary in the previous lex is also a boundary in the new source — as long as the
+	 * boundary is pinned down by real content. The split is therefore placed before the last
+	 * token that holds non-whitespace: anything after it is whitespace the token before it could
+	 * still reclaim (a list, an unclosed comment, an indented code block), so it is re-lexed
+	 * with the new tail. When either side defines a link reference, the tail can change how
+	 * earlier reference links resolve, so that falls back to a full lex too.
+	 */
+	private tryIncrementalLex(source: string): TokensList | undefined {
+		const previous = this.lexCache?.deref();
+		if (!previous || previous.source.length >= source.length || !source.startsWith(previous.source)) {
+			return undefined;
+		}
+		if (Object.keys(previous.tokens.links).length > 0) {
+			return undefined;
+		}
+		const { tokens, ends } = previous;
+		// Split before the last token that holds non-whitespace: only it can still be open.
+		// A token's end is content-determined once real content follows it, but trailing
+		// whitespace-only tokens (blank lines, trailing spaces) do not pin the token before
+		// them down: a list swallows following indented lines and new items across blank lines
+		// ("- parent\n  -" lexes as one list, not a list plus a space plus a list), an unclosed
+		// HTML comment extends across blank lines when text arrives after them, and an indented
+		// code block likewise swallows following indented lines across blank lines. Re-lexing
+		// from the last non-whitespace token keeps all of those in the tail.
+		let splitIndex = tokens.length - 1;
+		while (splitIndex >= 0 && /^\s*$/.test(tokens[splitIndex]!.raw)) {
+			splitIndex--;
+		}
+		if (splitIndex <= 0) {
+			// Nothing stable to reuse: either a single token (one long paragraph, or one growing
+			// list, which marked lexes as a single token), or only whitespace so far.
+			return undefined;
+		}
+		const split = ends[splitIndex - 1]!;
+		const tailTokens = markdownParser.lexer(source.slice(split));
+		if (Object.keys(tailTokens.links).length > 0) {
+			return undefined;
+		}
+		const merged = [...tokens.slice(0, splitIndex), ...tailTokens] as TokensList;
+		merged.links = {};
+		this.lexCache = new WeakRef({
+			source,
+			tokens: merged,
+			ends: [...ends.slice(0, splitIndex), ...tokenEnds(tailTokens).map((end) => end + split)],
+		});
+		return postProcessTokens(merged);
+	}
+
 	render(width: number): readonly string[] {
 		// Check cache
 		if (this.cachedLines && this.cachedText === this.text && this.cachedWidth === width) {
@@ -398,9 +510,7 @@ export class Markdown implements Component {
 		const cached = this.cachedTokens?.deref();
 		let tokens = cached?.source === normalizedText ? cached.tokens : undefined;
 		if (!tokens) {
-			tokens = markdownParser.lexer(normalizedText);
-			trimPartialClosingFences(tokens);
-			removeHtmlCommentBlocks(tokens);
+			tokens = this.lex(normalizedText);
 			this.cachedTokens = new WeakRef({ source: normalizedText, tokens });
 		}
 
