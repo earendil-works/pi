@@ -7,16 +7,15 @@
 // there until the next move; one owner binds it, so another reader of the page, mounted or gone, changes nothing. In an
 // app (ERNDL-1209) the bar, the desktop's and the phone's, keeps to the titlebar area: at its top, its height but at
 // least a touch target's, its content inside it and centred in it, marked for dragging; a whole-page view's area starts
-// at the area's top; in a browser the bar is full width at its own height. An app drawing its own bar that hides the
-// chrome shows none of the chrome's parts it placed. The main area's scrolling (ERNDL-1186): `frame-scroll*.test.ts`.
-// Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// at the area's top; in a browser the bar is full width at its own height. The main area's scrolling (ERNDL-1186):
+// `frame-scroll*.test.ts`. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, openPage, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
-import { TestKioskApp, TestOwnKioskApp } from "../../../test/plugins/test-app/contract.ts";
+import { TestKioskApp } from "../../../test/plugins/test-app/contract.ts";
 import { WITHOUT_APPS } from "../../../test/support.ts";
 import { eventually } from "../../../test/until.ts";
 import {
@@ -117,7 +116,7 @@ describe("the frame", { skip: BROWSER_SKIP }, () => {
 					const whole = await page.browser.evaluate<{ inline: string; block: string }>(padding);
 					assert.deepEqual([whole.inline, whole.block], ["0px", "0px"]);
 					// No bar of the chrome's to inset it as: the app insets what it draws.
-					await page.open("/?app=p4-test-app.own-bar");
+					await page.open("/?app=p4-test-app.own");
 					await page.browser.wait(`document.querySelector("[data-own-bar] [data-switcher]") !== null`);
 					const own = await page.browser.evaluate<{ inline: string; end: string; block: string }>(padding);
 					assert.deepEqual([own.inline, own.end, own.block], ["0px", "0px", "0px"], "an app's own bar");
@@ -127,7 +126,7 @@ describe("the frame", { skip: BROWSER_SKIP }, () => {
 		});
 	}
 
-	// An app deciding on the chrome (`chrome: "app"`, the game lab's: hidden for a child, shown for a parent).
+	// An app deciding on the chrome (`frame: "app"`, the game lab's: hidden for a child, shown for a parent).
 	for (const [width, viewport] of [
 		["desktop", DESKTOP],
 		["phone", PHONE],
@@ -181,39 +180,6 @@ describe("the frame", { skip: BROWSER_SKIP }, () => {
 					// A page no app with the option draws keeps the chrome as always.
 					await page.open(`/w/${pi}/${A}?view=p4-test-app.wide`);
 					await browser.wait(`document.querySelector("[data-wide]") !== null && (${chrome})`);
-				},
-				{ viewport },
-			);
-		});
-	}
-});
-
-describe("the frame around an app drawing its own bar", { skip: BROWSER_SKIP }, () => {
-	// An app drawing its own bar that also decides on the chrome: hidden, the chrome's parts it places show nothing.
-	for (const viewport of [DESKTOP, PHONE]) {
-		it(`draws nothing of the chrome where the app placed it while the app hides the chrome (${viewport.phone ? "phone" : "desktop"})`, async () => {
-			await chromePage(
-				"anna",
-				async (page) => {
-					const { browser } = page;
-					const drawn = (piece: string) =>
-						browser.wait(
-							`document.querySelector("[data-app='${TestOwnKioskApp}']")?.dataset.tab === ${JSON.stringify(piece)}`,
-						);
-					const placed = `document.querySelector("[data-own-bar] :is([data-app-switcher], [data-account-menu], [data-chrome-menu], [data-connection], [data-plugins-chip])") !== null`;
-					await page.open(`/-/shown?app=${TestOwnKioskApp}`);
-					await drawn("shown");
-					await browser.wait(`document.querySelector("[data-own-bar] [data-switcher]") !== null`);
-					await browser.evaluate(`navigation.navigate("/-/hidden?app=${TestOwnKioskApp}")`);
-					await drawn("hidden");
-					await browser.wait(`!(${placed})`);
-					assert.equal(
-						await browser.evaluate(
-							`document.querySelector("[data-top-bar], [data-titlebar-strip], [data-corner-button]") === null`,
-						),
-						true,
-						"no chrome while the app hides it",
-					);
 				},
 				{ viewport },
 			);

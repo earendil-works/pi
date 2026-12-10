@@ -1,5 +1,5 @@
 // Apps (target §20, §21): an app draws the whole main area under the chrome for a path and a focus, its own way.
-// `appView(self, { app, title, Icon, View, route?, settings?, listed? })` registers one; every app is global: it draws
+// `appView(self, { app, title, Icon, View, route?, settings?, listed?, frame? })` registers one; every app is global: it draws
 // wherever the address names it (`?app=`) or a place on the path opens with it (its Opens with, holding below), and at
 // home as the install's default or the first app (`app-order.ts`); the page
 // host hands it `AppProps` (`page-view.tsx`). An app shows what it handles and says so for anything else
@@ -17,7 +17,7 @@ import type {
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { AppChoice, RouteShape, Target, ViewRoute } from "@earendil-works/p4/v1/web";
-import { type ComponentType, createContext, useContext, useLayoutEffect } from "react";
+import type { ComponentType } from "react";
 import { collect, collectedByKey } from "./collect.ts";
 import { thingsPlugin } from "./plugin.ts";
 
@@ -58,23 +58,13 @@ export type AppView<R = undefined> = {
 	readonly settings?: R;
 	readonly listed?: boolean;
 	/**
-	 * `"own"`: the app draws its one bar itself at both widths, placing the chrome's `AppSwitcher` and `ChromeMenu` in
-	 * it (the coding app: its rail's head on a desktop, its main area's header and its drawer on a phone), and the chrome
-	 * draws none over it (in a host's window only an empty strip as tall as the titlebar area); while the app's view has
-	 * failed, the chrome draws its own bar in its place. Without it the chrome's bar runs above the app.
+	 * How the page's frame (the top bar with the app switcher and the account, on a phone its bar) goes with the app:
+	 * `"own"`, the app draws the page's top bar and the account itself at both widths, and the frame draws none over it
+	 * (while the app's view has failed, the frame draws its own in its place); `"app"`, the app decides whether the frame
+	 * shows, with `useChrome(visible)` (`/v1/web/chrome`) while it renders, and until its first call the frame stays hidden
+	 * (a reader the app keeps in never sees it flash). Without it the frame shows above the app as always.
 	 */
-	readonly bar?: "own";
-	/**
-	 * `"own"`: the app places the chrome's `Account` itself (the coding app at its rail's foot), and while it draws the
-	 * page neither the chrome's bar nor `ChromeMenu` draws the account.
-	 */
-	readonly account?: "own";
-	/**
-	 * `"app"`: the app decides whether the chrome (the bar with its switcher and account, the phone's bar, the corner
-	 * button) shows, with `useChrome(visible)` while it renders; until its first call the chrome stays hidden, so a
-	 * reader the app keeps in (a child in a game lab) never sees it flash. Without it the chrome shows as always.
-	 */
-	readonly chrome?: "app";
+	readonly frame?: "own" | "app";
 };
 
 /** An app as the page keeps it: its piece's type erased. */
@@ -87,9 +77,7 @@ export type RegisteredApp = {
 	/** Its piece showing the focus's Settings face (`AppView.settings` formatted), if it has one. */
 	readonly settings: readonly string[] | undefined;
 	readonly listed: boolean;
-	readonly bar: "own" | undefined;
-	readonly account: "own" | undefined;
-	readonly chrome: "app" | undefined;
+	readonly frame: "own" | "app" | undefined;
 };
 
 /**
@@ -117,30 +105,9 @@ export function appView<R = undefined>(self: FacetSelf, app: AppView<R>): void {
 			route: app.route as RouteShape<unknown> | undefined,
 			settings: app.settings === undefined ? undefined : app.route?.format(app.settings),
 			listed: app.listed ?? true,
-			bar: app.bar,
-			account: app.account,
-			chrome: app.chrome,
+			frame: app.frame,
 		},
 	]);
-}
-
-/**
- * The frame's setter of what an app with `chrome: "app"` said (`useChrome`): shown, hidden, or `undefined` once the app
- * that said it went; none outside the chrome's frame. Base-internal: the chrome's frame provides it.
- */
-export const ChromeChoice = createContext<((visible: boolean | undefined) => void) | undefined>(undefined);
-
-/**
- * Says whether the chrome shows around the app drawing the page, while the calling component is mounted (an app
- * registered with `chrome: "app"`; anywhere else it changes nothing). Called again with another value, the chrome
- * follows at once; unmounted, the frame forgets it (hidden again until the next app with the option says otherwise).
- */
-export function useChrome(visible: boolean): void {
-	const choose = useContext(ChromeChoice);
-	useLayoutEffect(() => {
-		choose?.(visible);
-	}, [choose, visible]);
-	useLayoutEffect(() => () => choose?.(undefined), [choose]);
 }
 
 /** Serves `Apps` on the page (the things plugin's web facet). */

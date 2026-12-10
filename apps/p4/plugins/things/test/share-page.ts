@@ -103,9 +103,7 @@ export async function openInvite(w: PageWorld): Promise<void> {
 /** Makes the link as the sheet stands and answers its secret (the URL's fragment). */
 export async function makeLink(w: PageWorld): Promise<string> {
 	await press(w, "[data-things-invite-go]");
-	await w.page.browser.wait(
-		`document.querySelector("[data-things-invite-url]")?.value.includes("/_p4/invite/#")`,
-	);
+	await w.page.browser.wait(`document.querySelector("[data-things-invite-url]")?.value.includes("/_p4/invite/#")`);
 	const url = await w.page.browser.evaluate<string>(`document.querySelector("[data-things-invite-url]").value`);
 	return url.slice(url.indexOf("#") + 1);
 }

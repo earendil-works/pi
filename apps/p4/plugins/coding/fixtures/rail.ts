@@ -58,9 +58,7 @@ const registeredApp = (app: ViewId): RegisteredApp => ({
 	route: undefined,
 	settings: undefined,
 	listed: true,
-	bar: undefined,
-	account: undefined,
-	chrome: undefined,
+	frame: undefined,
 });
 
 const CODING_APP = registeredApp(APPS.coding);

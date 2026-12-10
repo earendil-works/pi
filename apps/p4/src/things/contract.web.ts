@@ -43,10 +43,8 @@ export {
 	Apps,
 	type AppView,
 	appView,
-	ChromeChoice,
 	type RegisteredApp,
 	type RegisteredApps,
-	useChrome,
 } from "./apps.ts";
 export { useDialog } from "./dialog.ts";
 export { compareNames, matchesWords } from "./fold.ts";

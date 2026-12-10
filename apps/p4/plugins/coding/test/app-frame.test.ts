@@ -1,7 +1,7 @@
 // The app's frame (`app-frame.tsx`, Astra's round-1 cases): the phone's drawer opens at the left edge; widening the
 // viewport with it open closes it through its sheet, so no invisible sheet keeps a history entry; a swipe opening it
 // takes the focus from the composer behind (a phone's caret handle would float over the drawer). The app's own bar
-// (`bar: "own"`): no chrome bar over the app at either width; on a desktop the rail's head holds the switcher and the
+// (`frame: "own"`): no chrome bar over the app at either width; on a desktop the rail's head holds the switcher and the
 // chrome's statuses (the owner's Plugins chip while something changed, the connection only while not connected), on a
 // phone the drawer's top the switcher and the main area's header the statuses; another app and `/me` keep the chrome's
 // bar; in an app's window the frame leaves an empty strip as tall as the titlebar area, marked to drag, above the rail.
