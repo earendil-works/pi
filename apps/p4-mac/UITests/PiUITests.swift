@@ -61,6 +61,12 @@ final class PiUITests: XCTestCase {
 		return menu
 	}
 
+	/// p4's page in `window`, uncovered: the web view is out of the accessibility tree while covered, and its label is
+	/// the document's title, which p4's page always has (`<title>Pi</title>`, apps/p4/src/server.ts).
+	private func p4Page(in window: XCUIElement) -> XCUIElement {
+		window.webViews["Pi"]
+	}
+
 	/// Clicks at `y` points below the window's top edge, at the horizontal centre of `element`.
 	private func click(_ element: XCUIElement, atWindowY y: CGFloat) {
 		let origin = window.coordinate(withNormalizedOffset: .zero)
@@ -77,7 +83,7 @@ final class PiUITests: XCTestCase {
 
 	func testThePageLoadsThroughTheSocketAndReplacesTheCoverOnceReady() throws {
 		pageShown()
-		XCTAssertTrue(page.staticTexts["Pi"].waitForExistence(timeout: 10), "the page's top bar")
+		XCTAssertTrue(p4Page(in: window).waitForExistence(timeout: 10), "p4's page")
 		addScreenshot("loaded")
 	}
 
@@ -164,7 +170,7 @@ final class PiUITests: XCTestCase {
 		for index in 0..<2 {
 			let window = app.windows.element(boundBy: index)
 			XCTAssertTrue(window.groups["loading"].waitForNonExistence(timeout: 60), "window \(index) never showed the page")
-			XCTAssertTrue(window.webViews.firstMatch.staticTexts["Pi"].waitForExistence(timeout: 10), "window \(index)'s top bar")
+			XCTAssertTrue(p4Page(in: window).waitForExistence(timeout: 10), "window \(index) shows p4's page")
 		}
 	}
 
