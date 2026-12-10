@@ -3500,15 +3500,23 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a URL token works only for its path",
 		file: "plugins/sign-in/sign-ins.ts",
-		find: "if (found === undefined || found.path !== request.path) return undefined;",
-		replace: "if (found === undefined) return undefined;",
+		find: "if (once.path !== request.path) return undefined;",
+		replace: "",
 		tests: ["plugins/sign-in/test/sign-ins.test.ts"],
+	},
+	{
+		rule: "a URL token lasting an hour or a day works only for its path",
+		file: "plugins/sign-in/sign-ins.ts",
+		find: "return lasting === undefined || lasting.path !== request.path ? undefined : lasting.signIn;",
+		replace: "return lasting === undefined ? undefined : lasting.signIn;",
+		tests: ["plugins/sign-in/test/sign-ins.test.ts"],
+		fails: "another path's",
 	},
 	{
 		rule: "a URL token works once",
 		file: "plugins/sign-in/sign-ins.ts",
-		find: "	tokens.delete(hash);\n	return found.signIn;",
-		replace: "	return found.signIn;",
+		find: "		tokens.once.delete(hash);\n",
+		replace: "",
 		tests: ["plugins/sign-in/test/sign-ins.test.ts"],
 	},
 	{

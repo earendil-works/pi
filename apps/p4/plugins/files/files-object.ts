@@ -36,6 +36,7 @@ import {
 } from "@earendil-works/p4/v1/server";
 import { completeIn } from "./complete.ts";
 import {
+	type DownloadLasts,
 	downloadPath,
 	FILES_PAGE,
 	FILES_TEXT_MAX,
@@ -96,13 +97,13 @@ export function serveFiles(host: FacetHost<P4Principal>): void {
 					const at = await reach(ctx);
 					return content(at, await placed(at, path, ctx), ctx);
 				},
-				download: async ({ path }, ctx) => {
+				download: async ({ path, lasts }, ctx) => {
 					const at = await reach(ctx);
 					const file = must(await at.env.fileInfo(await placed(at, path, ctx), ctx));
 					if (file.kind !== "file") throw notFile(file.path);
 					// The calling sign-in, not the object's principal: one object serves every sign-in of the person.
 					return {
-						url: await signedUrl(signIns, ctx.principal, downloadPath(workspace, machine, file.path), ctx),
+						url: await signedUrl(signIns, ctx.principal, downloadPath(workspace, machine, file.path), ctx, lasts),
 					};
 				},
 				entry: async ({ folder, name }, ctx) => {
@@ -210,19 +211,21 @@ async function content(at: MachineHost, path: string, context: Context): Promise
 }
 
 /**
- * Address `path` signed in once as `principal`'s sign-in (refused for a caller signed in otherwise: a link carries no
- * bearer token).
+ * Address `path` signed in as `principal`'s sign-in, lasting as `lasts` says (`once` when left out), refused for a
+ * caller signed in otherwise: a link carries no bearer token.
  */
 async function signedUrl(
 	signIns: Reference<typeof SignIns>,
 	principal: P4Principal | undefined,
 	path: string,
 	ctx: Ctx<P4Principal>,
+	lasts?: DownloadLasts,
 ): Promise<string> {
 	if (principal?.kind !== "person" || principal.signIn === undefined) {
 		throw forbidden("files: a transfer needs a sign-in", { message: messages.message("noSignIn") });
 	}
-	return (await signIns.urlToken({ signIn: principal.signIn, path }, ctx)).url;
+	return (await signIns.urlToken({ signIn: principal.signIn, path, ...(lasts === undefined ? {} : { lasts }) }, ctx))
+		.url;
 }
 
 /** The refusal of a path that is no file. */

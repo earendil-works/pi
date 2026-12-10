@@ -3,7 +3,8 @@
 // of its sign-in's row, in the transaction that writes what the check makes due (its last use once a minute, or its
 // end); nothing of the table is kept in memory. A request carries
 // its token as a bearer token (HTTP), as its link's second subprotocol (`pi.token.<token>`: the server answers the
-// first, so the token is never echoed), or as a single-use URL token (a navigation that carries no header). A link
+// first, so the token is never echoed), or as a URL token (a navigation that carries no header: single-use within
+// 60 s, or any request within an hour or a day for a media element's ranged reads). A link
 // is recorded under its sign-in by the base before any hook; this plugin's hook only checks that the
 // sign-in still exists, and a revoke deletes the row, then closes the sign-in's links (`ServerRuntime.closeLinks`).
 // Tokens are random, kept only as SHA-256 hashes, compared in constant time.
@@ -40,7 +41,7 @@ import {
 	ServerRuntime,
 } from "@earendil-works/p4/v1/server";
 import { SignOuts } from "../things/contract.server.ts";
-import { SignIns } from "./contract.server.ts";
+import { SignIns, type UrlTokenLasts } from "./contract.server.ts";
 import { signInOf } from "./contract.ts";
 import { signInPlugin } from "./plugin.ts";
 
@@ -50,8 +51,15 @@ const SIGN_IN_IDLE_MS = 400 * 24 * 60 * 60_000;
 /** How often a sign-in's `lastUsedAt` is written at most: once a minute. */
 const TOUCH_MS = 60_000;
 
-/** How long a URL token is valid: 60 s (a link is followed at once: a decided bound). */
-export const URL_TOKEN_MS = 60_000;
+/**
+ * How long a URL token is valid, by how it lasts: `once`, 60 s (a link is followed at once); `hour` and `day`, an hour
+ * and a day (a media element reads a file in ranged requests as it plays and seeks). Decided bounds.
+ */
+export const URL_TOKEN_MS: Readonly<Record<UrlTokenLasts, number>> = {
+	once: 60_000,
+	hour: 60 * 60_000,
+	day: 24 * 60 * 60_000,
+};
 
 /** The query parameter a URL token rides in. */
 export const URL_TOKEN_PARAM = "p4-token";
@@ -83,16 +91,20 @@ export const SignInsTable = signInPlugin.table("sign-ins", {
 	},
 });
 
-/** A single-use URL token not yet used: its sign-in, path and end. */
+/** A URL token not yet expired (a single-use one not yet used): its sign-in, path and end. */
 type UrlToken = { readonly signIn: SignInId; readonly path: string; readonly expiresAt: EpochMs };
+
+/** The URL tokens not yet expired by how they last, each by its hash, in the order issued. */
+type UrlTokens = Readonly<Record<UrlTokenLasts, Map<string, UrlToken>>>;
 
 /** Serves `SignIns` on `host`, its authenticator, its link check and its sign-outs (`SignOuts`). */
 export function serveSignIns(host: FacetHost<P4Principal>): void {
 	host.serve(SignIns, (_params, self) => {
 		const table = self.table(SignInsTable);
 		const runtime = self.registry(ServerRuntime);
-		// The URL tokens issued in the last 60 s, by their hash.
-		const urlTokens = new Map<string, UrlToken>();
+		// The URL tokens not yet expired, by their hash, one map per lifetime: each map in the order issued is in the order
+		// they expire, which `sweep` relies on.
+		const urlTokens: UrlTokens = { once: new Map(), hour: new Map(), day: new Map() };
 		// The sign-in unused longest (index `by_last_used`), live: the next one due to end.
 		const earliest = self.query(
 			table,
@@ -181,8 +193,8 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 			return closeLinks(signIns);
 		};
 		// The requests this attempt signed in with a URL token, with their sign-in (weakly: each lives as long as its
-		// request): a URL token is used up at its authentication, so the link check can't read its sign-in off it
-		// again.
+		// request): a single-use URL token is used up at its authentication, so the link check can't read its sign-in off
+		// it again.
 		const byUrlToken = new WeakMap<HttpRequest, SignInId>();
 		self.contribute(Authenticators, async (request, context) => {
 			const url = urlTokenOf(request, urlTokens);
@@ -277,11 +289,12 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 				return ended;
 			},
 			revokeOf: async ({ persons }, ctx) => revokeOf(persons, ctx),
-			urlToken: async ({ signIn, path }) => {
+			urlToken: async ({ signIn, path, lasts = "once" }) => {
 				const now = epochNow();
-				sweep(urlTokens, now);
+				const tokens = urlTokens[lasts];
+				sweep(tokens, now);
 				const token = newToken();
-				urlTokens.set(hashToken(token), { signIn, path, expiresAt: epochPlus(now, URL_TOKEN_MS) });
+				tokens.set(hashToken(token), { signIn, path, expiresAt: epochPlus(now, URL_TOKEN_MS[lasts]) });
 				return { url: `${path}?${URL_TOKEN_PARAM}=${token}` };
 			},
 		};
@@ -354,24 +367,28 @@ function requestToken(request: HttpRequest): string | undefined {
 }
 
 /**
- * The sign-in a URL token in `request` names, used up now (only for the path it was issued for, before it expired);
- * `undefined` without one. Expired ones are dropped at each issue and use.
+ * The sign-in a URL token in `request` names (only for the path it was issued for, before it expired), a single-use one
+ * used up now; `undefined` without one. Expired ones are dropped at each issue and use.
  */
-function urlTokenOf(request: HttpRequest, tokens: Map<string, UrlToken>): SignInId | undefined {
+function urlTokenOf(request: HttpRequest, tokens: UrlTokens): SignInId | undefined {
 	const token = request.query.get(URL_TOKEN_PARAM);
 	if (token === null) return undefined;
 	const now = epochNow();
-	sweep(tokens, now);
+	for (const kept of Object.values(tokens)) sweep(kept, now);
 	const hash = hashToken(token);
-	const found = tokens.get(hash);
-	if (found === undefined || found.path !== request.path) return undefined;
-	tokens.delete(hash);
-	return found.signIn;
+	const once = tokens.once.get(hash);
+	if (once !== undefined) {
+		if (once.path !== request.path) return undefined;
+		tokens.once.delete(hash);
+		return once.signIn;
+	}
+	const lasting = tokens.hour.get(hash) ?? tokens.day.get(hash);
+	return lasting === undefined || lasting.path !== request.path ? undefined : lasting.signIn;
 }
 
-/** Drops the URL tokens expired by `now`: memory holds only the last 60 s. */
+/** Drops the URL tokens of one lifetime expired by `now`: memory holds only those still valid. */
 function sweep(tokens: Map<string, UrlToken>, now: EpochMs): void {
-	// Kept in the order issued, each valid the same 60 s: the expired ones come first.
+	// Kept in the order issued, each valid as long as the others: the expired ones come first.
 	for (const [hash, { expiresAt }] of tokens) {
 		if (expiresAt > now) return;
 		tokens.delete(hash);

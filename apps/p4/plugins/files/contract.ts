@@ -106,6 +106,16 @@ export const FilesCompleted = obj({
 /** What a completion found (see `FilesCompleted`). */
 export type FilesCompleted = Static<typeof FilesCompleted>;
 
+/**
+ * How long a download address lasts: `once`, its first request within 60 s (a save, a picture fetched whole); `hour`
+ * and `day`, every request within an hour or a day (an audio or video element's ranged reads, each seek a request of
+ * its own).
+ */
+export const DownloadLasts = oneOf("once", "hour", "day");
+
+/** How long a download address lasts (see `DownloadLasts`). */
+export type DownloadLasts = Static<typeof DownloadLasts>;
+
 /** The most bytes `read` answers as text: past it, a file is downloaded. */
 export const FILES_TEXT_MAX = 1024 * 1024;
 
@@ -147,9 +157,9 @@ export const Files = filesPlugin.remote("files", {
 		read: method(obj({ path: FilePath }), FileContent),
 		/**
 		 * Where a browser downloads file `path` from: its download address (`downloadPath`), signed in as the calling
-		 * sign-in for one use within 60 s, for that file only (a link carries no bearer token).
+		 * sign-in for that file only (a link carries no bearer token), lasting as `lasts` says (`once` when left out).
 		 */
-		download: method(obj({ path: FilePath }), obj({ url: str() })),
+		download: method(obj({ path: FilePath, lasts: opt(DownloadLasts) }), obj({ url: str() })),
 		/**
 		 * Where a browser sends a file to land as `name` in folder `folder` (`PUT`, the bytes as the body, at most
 		 * `FILES_UPLOAD_MAX`): its upload address (`uploadPath`), signed in as the calling sign-in for one use within
@@ -172,7 +182,7 @@ export const FILES_UPLOAD_MAX = 2 * 1024 * 1024 * 1024;
 
 /**
  * The download route's address of file `path` (full) of `machine` from `workspace`: the target is in the path, so a
- * single-use sign-in for the address is one for that file only.
+ * sign-in for the address (`Files.download`'s URL) is one for that file only.
  */
 export function downloadPath(workspace: WorkspaceId, machine: MachineId, path: string): string {
 	return transferPath(DOWNLOAD_PATH, workspace, machine, path);

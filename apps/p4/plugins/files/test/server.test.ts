@@ -4,7 +4,8 @@
 // ends the hold and a running download); never anyone but a person; Pi's data folder listed, read, searched, completed
 // and downloaded like any other, also through a link; a search's files relative to its folder (ERNDL-710); a folder's entries folders first, then by
 // name, a page at a time; a file read as text up to the limit, else only its size; the home folder; the route's ranges,
-// its single-use URL (signed in as the calling sign-in, for its file only), its 400 and 404.
+// its single-use URL (signed in as the calling sign-in, for its file only), one asked to last an hour serving every
+// request (a player's ranged reads), its 400 and 404.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
@@ -373,6 +374,18 @@ describe("the download route", () => {
 		assert.equal(first.status, 200);
 		assert.equal(await first.text(), "hello");
 		assert.equal((await get(url)).status, 401, "used up");
+	});
+
+	it("is signed in for every request by an address asked to last an hour", async () => {
+		await writeFile(join(dir, "a.txt"), "0123456789");
+		const ann = await signedIn(await someone());
+		const { url } = await as(ann, (files, ctx) => files.download({ path: join(dir, "a.txt"), lasts: "hour" }, ctx));
+		const first = await get(url, { range: "bytes=0-3" });
+		assert.equal(first.status, 206);
+		assert.equal(await first.text(), "0123");
+		const seek = await get(url, { range: "bytes=6-" });
+		assert.equal(seek.status, 206, "a seek is signed in by the same address");
+		assert.equal(await seek.text(), "6789");
 	});
 
 	it("signs the address in as the calling sign-in, not the one the object was made for", async () => {
