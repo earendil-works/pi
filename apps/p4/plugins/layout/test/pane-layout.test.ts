@@ -1,10 +1,14 @@
 // The pane layout in a browser (`pane-layout.tsx`, `pane-splits.tsx`, `tab-bar.tsx`, `pane-chips.tsx`), nested: the
 // test app's tabs host (`test/plugins/test-app/`) shows a tab whose view is itself a layout of two panes. A tab dragged
-// to a group's edge splits that group, in its own layout only; a tab dragged out over the outer layout changes neither;
+// to a group's edge splits that group, in its own layout only; a group of one pane shows its one tab, which drags it
+// and takes a tab dropped on its band; a tab dragged out over the outer layout changes neither;
 // a drag from outside a layout is taken where the host accepts outside drops; the close menu's "Close others" and a
 // middle click close through the host ("Close to the right" offered only with a tab to the right); an overflowing tab
 // bar's "+n" menu lists the hidden tabs and shows one picked, the pick one push in its click ("Close others" keeping
-// the focused tab moves nothing). A drag changes the arrangement only: dragging the focused tab or another one to a
+// the focused tab moves nothing). The band: a tab draws its pane's icon where the pane has one; its ⋯ holds the close
+// menu of the tab in use, closing through the host; only the band of the group holding the focused pane reads its tab
+// in use at full strength (no other mark of the focus), and a press on the tab in use of another group focuses it. A
+// drag changes the arrangement only: dragging the focused tab or another one to a
 // group's edge adds no history entry and keeps the focus (the address). A bar reads each pane a bounded number of
 // times, however many tabs it has. Its form is the viewport's: only ever chips on a phone and splits on a desktop, from
 // the first render (every form recorded; light and dark), following the viewport across 48rem; a pane's body is the
@@ -85,7 +89,7 @@ describe("nested pane layouts", { skip: BROWSER_SKIP }, () => {
 		});
 	});
 
-	it("give a group of one pane its bar, no tab strip: its title drags it, a tab dropped on it joins the group", async () => {
+	it("give a group of one pane its one tab: it drags the pane, a tab dropped on its band joins the group", async () => {
 		await nested(async (page) => {
 			const body = await page.browser.box("[data-items] [data-pane-body]");
 			await page.browser.drag(
@@ -95,9 +99,9 @@ describe("nested pane layouts", { skip: BROWSER_SKIP }, () => {
 			);
 			await page.browser.wait(`document.querySelectorAll("[data-items] [data-pane-solo]").length === 2`);
 			assert.equal(
-				await page.browser.evaluate(`document.querySelector("[data-items] [role='tab']") === null`),
-				true,
-				"no tab strip for a group of one pane",
+				await page.browser.evaluate(`document.querySelectorAll("[data-items] [role='tab']").length`),
+				2,
+				"one tab in each group of one pane",
 			);
 			assert.equal(
 				await page.browser.evaluate(
@@ -108,7 +112,7 @@ describe("nested pane layouts", { skip: BROWSER_SKIP }, () => {
 			);
 			const bar = await page.browser.box("[data-items] [data-pane-solo='p1']");
 			await page.browser.drag(
-				"[data-items] [data-pane-solo='p2'] [data-pane-tab='p2'] button",
+				"[data-items] [data-pane-solo='p2'] [data-pane-tab='p2'] [role='tab']",
 				bar.x + bar.width - 8,
 				bar.y + bar.height / 2,
 			);
@@ -116,7 +120,7 @@ describe("nested pane layouts", { skip: BROWSER_SKIP }, () => {
 			assert.equal(
 				await page.browser.evaluate(`document.querySelectorAll("[data-items] [role='tab']").length`),
 				2,
-				"two tabs: a strip again",
+				"two tabs in one group",
 			);
 		});
 	});
@@ -186,7 +190,7 @@ describe("nested pane layouts", { skip: BROWSER_SKIP }, () => {
 			);
 			await page.browser.wait(`document.querySelector("[data-items] [data-pane-tab='p2']") === null`);
 			assert.deepEqual((await historyMoves(page)).slice(before), [], "the focused tab stays: no move");
-			// The pane left alone has its bar, whose menu closes it only.
+			// The pane left alone has its one tab, whose menu closes it only.
 			await page.browser.wait(`document.querySelector("[data-items] [data-pane-solo='p1']") !== null`);
 			await page.browser.evaluate(
 				`(() => { const tab = document.querySelector("[data-items] [data-pane-tab='p1']"); const r = tab.getBoundingClientRect(); tab.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: r.left + 4, clientY: r.top + 4 })); })()`,
@@ -205,6 +209,63 @@ describe("nested pane layouts", { skip: BROWSER_SKIP }, () => {
 				`document.querySelector("[data-items] [data-pane-tab='p1'] button").dispatchEvent(new MouseEvent("auxclick", { bubbles: true, button: 1 }))`,
 			);
 			await page.browser.wait(`document.querySelector("[data-items] [data-pane-tab='p1']") === null`);
+		});
+	});
+});
+
+/** Splits the inner layout: p2 dragged to its group's right edge, a group of its own. */
+async function splitOff(page: OpenedPage): Promise<void> {
+	const body = await page.browser.box("[data-items] [data-pane-body]");
+	await page.browser.drag(
+		"[data-items] [data-pane-tab='p2'] [role='tab']",
+		body.x + body.width - 4,
+		body.y + body.height / 2,
+	);
+	await page.browser.wait(`document.querySelectorAll("[data-items] [data-pane-group]").length === 2`);
+}
+
+describe("a group's band", { skip: BROWSER_SKIP }, () => {
+	it("draws a pane's icon before its title, nothing for a pane without one", async () => {
+		await nested(async (page) => {
+			assert.deepEqual(
+				await page.browser.evaluate(
+					`["p1", "p2"].map((pane) => document.querySelector("[data-items] [data-pane-tab='" + pane + "'] [role='tab'] svg") !== null)`,
+				),
+				[true, false],
+			);
+		});
+	});
+
+	it("holds the close menu of the tab in use under its ⋯, closing through the host", async () => {
+		await nested(async (page) => {
+			await page.browser.click("[data-items] [data-pane-group-menu]");
+			await page.browser.wait(`document.querySelector("[data-pane-menu='p1'] [role='menuitem']") !== null`);
+			assert.deepEqual(
+				await page.browser.evaluate(
+					`[...document.querySelectorAll("[data-pane-menu='p1'] [role='menuitem']")].map((item) => item.textContent)`,
+				),
+				["Close", "Close others", "Close to the right", "Close all"],
+			);
+			await page.browser.evaluate(
+				`[...document.querySelectorAll("[data-pane-menu='p1'] [role='menuitem']")].find((item) => item.textContent === "Close others").click()`,
+			);
+			await page.browser.wait(`document.querySelector("[data-items] [data-pane-tab='p2']") === null`);
+		});
+	});
+
+	it("reads the tab in use at full strength only in the group holding the focus, and a press on another group's focuses it", async () => {
+		await nested(async (page) => {
+			await splitOff(page);
+			await page.browser.click("[data-items] [data-pane-tab='p2'] [role='tab']");
+			await page.browser.wait(`document.querySelector("[data-items]").dataset.focused === "p2"`);
+			const look = `["p1", "p2"].map((pane) => { const tab = document.querySelector("[data-items] [data-pane-tab='" + pane + "']"); return [tab.closest("[data-pane-tabs]").hasAttribute("data-focused"), getComputedStyle(tab).color, getComputedStyle(tab.closest("[data-pane-group]")).boxShadow]; })`;
+			const [p1, p2] = await page.browser.evaluate<readonly (readonly [boolean, string, string])[]>(look);
+			assert.equal(p1![0], false, "p1's band: not the focus's");
+			assert.equal(p2![0], true, "p2's band: the focus's");
+			assert.notEqual(p1![1], p2![1], "the tab in use reads otherwise in the group without the focus");
+			assert.deepEqual([p1![2], p2![2]], ["none", "none"], "no group is framed or marked");
+			await page.browser.click("[data-items] [data-pane-tab='p1'] [role='tab']");
+			await page.browser.wait(`document.querySelector("[data-items]").dataset.focused === "p1"`);
 		});
 	});
 });

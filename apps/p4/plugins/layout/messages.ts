@@ -17,5 +17,7 @@ export const messages = layoutPlugin.messages({
 		hiddenTabs: (count: number) => `${count} more tabs`,
 		unseen: "New",
 		tabs: "Tabs",
+		// The ⋯ at a group's band's end: the close menu of the tab in use.
+		groupMenu: "Tab actions",
 	},
 });

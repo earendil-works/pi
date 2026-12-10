@@ -17,5 +17,6 @@ export const catalog = {
 		hiddenTabs: (count: number) => (count === 1 ? "1 weiterer Tab" : `${count} weitere Tabs`),
 		unseen: "Neu",
 		tabs: "Tabs",
+		groupMenu: "Tab-Aktionen",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

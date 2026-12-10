@@ -1,6 +1,6 @@
 // A session's area in the coding app on a desktop (`area-moves.ts`, `session-area.tsx`; target §20 "The session
 // frame", §21 "Back, reload, links"), from the side entries and cards of `test/plugins/coding-side` and notes made in
-// Deploy fix, with the exact history moves of each step: the transcript alone at first (one pane, no bar); a header
+// Deploy fix, with the exact history moves of each step: the transcript alone at first (one pane, no band of tabs); a header
 // toggle opens its entry split off to the transcript's right at 60/40, pressed while open (a push), the entry's `go`
 // pushes and its `replace` replaces, its × closes in place (the transcript whole again) and Back reopens it; a thing
 // opens with the focus (`~thing/<thing>`, a push) shown where it lives, a second as a tab in that pane, a drag of it to
@@ -61,7 +61,7 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 			assert.equal(
 				await page.browser.evaluate(`document.querySelector("[data-coding-area] [data-pane-solo]") === null`),
 				true,
-				"no bar for the transcript alone",
+				"no band for the transcript alone",
 			);
 			await page.browser.screenshot(join(SHOTS, "session-area-1300-alone.png"));
 			let seen = (await historyMoves(page)).length;
@@ -79,7 +79,11 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 				),
 				"true",
 			);
-			assert.equal(await visible(page, `[data-coding-area] [data-pane-solo='${sidePane(NOTES)}']`), true, "its bar");
+			assert.equal(
+				await visible(page, `[data-coding-area] [data-pane-solo='${sidePane(NOTES)}']`),
+				true,
+				"its one tab",
+			);
 			await settledArea(page);
 			await page.browser.click("[data-side-go]");
 			await at(page, address(deployFix, ["~side", NOTES, "start-next"]));
@@ -133,10 +137,10 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 			assert.equal(await groups(page), 2, "a tab beside the first");
 			assert.equal(
 				await page.browser.evaluate(
-					`document.querySelectorAll("[data-coding-area] [data-pane-tabs] [role='tab']").length`,
+					`document.querySelectorAll("[data-coding-area] [data-pane-tabs]:not([data-pane-solo]) [role='tab']").length`,
 				),
 				2,
-				"two tabs: a strip",
+				"two tabs in one group",
 			);
 			await page.browser.screenshot(join(SHOTS, "session-area-1300-tabs.png"));
 			await settledArea(page);

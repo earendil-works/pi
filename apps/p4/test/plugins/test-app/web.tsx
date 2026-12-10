@@ -390,7 +390,14 @@ function Items({ workspace, route }: WorkspaceViewProps<string | undefined>) {
 		parse: parsePaneTree,
 		initial: paneTree(ITEMS),
 	});
-	const panes = ITEMS.map((pane) => ({ pane, title: pane, closable: true, render: () => <p data-item={pane} /> }));
+	// p1 with an icon, p2 without: a tab draws both.
+	const panes = ITEMS.map((pane) => ({
+		pane,
+		title: pane,
+		Icon: pane === "p1" ? FolderIcon : undefined,
+		closable: true,
+		render: () => <p data-item={pane} />,
+	}));
 	// The address's piece names one of the items: a pane's id, read back as one.
 	const focused = route.value as PaneId | undefined;
 	return (

@@ -6,13 +6,13 @@
 // the frame's Quote into its composer and neither a Quote nor a composer without Send, code mode's card with its
 // result, a part contributed twice kept once, the session's area (ERNDL-1314: the placement rule, a drag's last group,
 // the agent's open moving no history, a phone's Back to Chat, a session met archived dropping its stored area, a
-// one-view pane's bar), a picked machine kept when its row goes, the project's make form; and ERNDL-1503 step 4b's ("4b
-// ..."): the rail's model (levels, things, switches, links under Opens with, the menu table, + New and ⚙), the
-// registries' composition, the settings sheet's model (levels, claims, override sections, an unknown section),
-// one-per-place state, the route's section id, the starter pass, the rail's root at home, the sheet's route moves, the
-// rail's holds and its rows' cost; and ERNDL-1438's: a folder picked fills the project's field, This device left out of
-// its input and listed once. Run by hand (through `heavy.sh test`; the page rules with `P4_BROWSER_TESTS=1` and
-// `CHROMIUM_BIN`), not by `npm test`:
+// one-view pane's one tab, the transcript alone with no band), a picked machine kept when its row goes, the project's
+// make form; and ERNDL-1503 step 4b's ("4b ..."): the rail's model (levels, things, switches, links under Opens with,
+// the menu table, + New and ⚙), the registries' composition, the settings sheet's model (levels, claims, override
+// sections, an unknown section), one-per-place state, the route's section id, the starter pass, the rail's root at
+// home, the sheet's route moves, the rail's holds and its rows' cost; and ERNDL-1438's: a folder picked fills the
+// project's field, This device left out of its input and listed once. Run by hand (through `heavy.sh test`; the page
+// rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/coding/test/mutations.ts
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";
@@ -347,12 +347,20 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the shown chip is in view",
 	},
 	{
-		rule: "ERNDL-1314: a pane of one view has its bar, no tab strip",
+		rule: "ERNDL-1314: a pane of one view shows its one tab",
 		file: "plugins/layout/pane-splits.tsx",
-		find: "{group.tabs.length > 1 ? (",
-		replace: "{group.tabs.length > 0 ? (",
+		find: '\tif (group.tabs.length > 1) return true;\n\treturn active !== undefined && (tree.kind !== "group" || active.closable);',
+		replace: "\treturn group.tabs.length > 1;",
 		tests: AREA,
-		fails: "its bar",
+		fails: "its one tab",
+	},
+	{
+		rule: "ERNDL-1314: the transcript alone has no band of tabs",
+		file: "plugins/layout/pane-splits.tsx",
+		find: '(tree.kind !== "group" || active.closable)',
+		replace: "true",
+		tests: AREA,
+		fails: "no band for the transcript alone",
 	},
 	{
 		rule: "4b sessions aren't level places",

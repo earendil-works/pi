@@ -4407,11 +4407,12 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
     in the first pane without the transcript; else (the first time) a pane split off to the transcript's right, the
     transcript keeping 60 %. With the focus (the default) it becomes the focused view; without it (the agent's open)
     neither the focus nor the address moves: the new tab is active only in a pane other than the focused one, and the
-    view is unseen (a dot on its tab, bar or chip) until first shown.
+    view is unseen (a dot on its tab or chip) until first shown.
   - **Desktop** (from 48rem of the viewport): the layout plugin's pane grid (`PaneLayout`, section 21): the transcript
-    alone at first (no bar: nothing to drag it to); the person drags tabs and panes anywhere in the area to split, move
-    or tab them, and resizes by the dividers; a pane of one view has its bar, no tab strip. Closing the last view gives
-    the transcript the whole area.
+    alone at first (no band of tabs: nothing to drag it to); the person drags tabs and panes anywhere in the area to
+    split, move or tab them, and resizes by the dividers; a pane of one view shows its one tab. Each tab has its view's
+    icon (the transcript's, a side entry's; none for a thing) and title. Closing the last view gives the transcript the
+    whole area.
   - **Phone:** no grid: one view full screen under the session's strip of chips: Chat (the transcript) pinned at the
     start, Things · N pinned at the end, and between them every open view in a row that scrolls sideways (no
     scrollbar, momentum, fading edges), each chip readable however many there are (its name cut at about twelve
@@ -4425,7 +4426,7 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
     piece in the stored area. A part the registry doesn't have falls back to the transcript in place; a stored view
     of an entry whose plugin went stays stored, not shown, and shows again when its plugin is back. `~side` or
     `~thing` on a focus that isn't a session falls back to the main area in place.
-  - **History:** on a desktop focusing a view (its tab, its bar, a toggle, an open with the focus, an entry's `go`) is
+  - **History:** on a desktop focusing a view (its tab, a toggle, an open with the focus, an entry's `go`) is
     a step; an entry's `replace` and closing a view (its ×, its menu, its toggle) replace (the focus to its neighbour,
     else the transcript); the agent's open, drags, splits and resizes move no history. On a phone, from the
     transcript to a view or back is a step, from one view to another a replace (an entry's `go` too), so Back from any
@@ -5262,15 +5263,17 @@ and stores nothing. Home has no views.
 groups on a wide viewport, chips on a phone, by the viewport (section 18, decision 188; a grid in a 300 px tab on a
 desktop still splits). Each pane's body is a query container (`container-type: inline-size`), so a view's `@container`
 rules follow its pane's width, not the grid's. **Grids nest:** a view in a tab keeps its own grid, the outer grid never
-absorbs a hosted view's panes, and a drag stays within its own grid (drop targets are scoped to their layout). A group
-shows a tab strip only with two or more panes: a group of one pane has its bar instead (the pane's title, which drags it
-and takes a tab dropped on it, its close menu and ×; none for a pane alone in its layout that can't close). A pane has a
-header row (`Pane.header`) and may be new to the person (`Pane.unseen`: a dot on its tab, bar or chip); tabs close by ×,
-middle click or a menu (Close others, to the right, all); an overflowing tab bar shows "+n"; a host may accept drops
-from outside (`onExternalDrop`, a typed payload: a tree's nodes through `startPaneDrag`). On a phone a swipe acts on the
-innermost grid under the finger only. A group shows its active pane only (another tab mounts when chosen); a pane whose
-group moves in the tree (the other side of its split closed, a split made around it) stays mounted, its view's state
-kept.
+absorbs a hosted view's panes, and a drag stays within its own grid (drop targets are scoped to their layout). Each
+group has a band of tabs along its top, a group of one pane its one tab too (no band for a pane alone in its layout that
+can't close: nowhere to drag it, nothing to close); groups are set apart by hairlines. A tab is the pane's icon
+(`Pane.Icon`, if it has one), its title and its × where it closes; the tab in use has the content's tone and runs into
+it, and reads at full strength only in the group holding the focused pane (no other mark of the focus). A pane has a
+header row (`Pane.header`) and may be new to the person (`Pane.unseen`: a dot on its tab or chip); tabs close by ×,
+middle click, a tab's context menu or the band's ⋯ (the tab in use: Close, and with more tabs Close others, to the
+right, all); an overflowing band shows "+n"; a host may accept drops from outside (`onExternalDrop`, a typed payload: a
+tree's nodes through `startPaneDrag`). On a phone a swipe acts on the innermost grid under the finger only. A group
+shows its active pane only (another tab mounts when chosen); a pane whose group moves in the tree (the other side of its
+split closed, a split made around it) stays mounted, its view's state kept.
 
 A grid's layout is the person's, per device and host: a session's area per session (dropped when the session is met
 archived or gone), in page state and one browser-storage record per grid (`pi.layout.grid:<person>:<key>`, `{ lastUse,

@@ -4,6 +4,7 @@
 // pointer previews and takes if its host accepts outside drops. Pointer events, so mouse, pen and touch alike;
 // Escape cancels.
 
+import type { ComponentType } from "react";
 import type { PaneDropAt } from "./contract.web.ts";
 import type { PaneEdge, PaneGroupId } from "./tree.ts";
 
@@ -15,8 +16,13 @@ export type DropTarget =
 	| { readonly kind: "tabs"; readonly paneGroup: PaneGroupId; readonly index: number }
 	| { readonly kind: "body"; readonly paneGroup: PaneGroupId; readonly edge: PaneEdge | "center" };
 
-/** What a drag shows while it moves: its title, beside the pointer. */
-export type Ghost = { readonly title: string; readonly x: number; readonly y: number };
+/** What a drag shows while it moves: its pane's icon (none from outside a layout) and title, beside the pointer. */
+export type Ghost = {
+	readonly title: string;
+	readonly Icon?: ComponentType;
+	readonly x: number;
+	readonly y: number;
+};
 
 /**
  * The events an outside drag sends a layout's root (the layout's code and the dragging code may be two copies of this

@@ -1,6 +1,7 @@
-/* The split form: nodes side by side or stacked, a divider between each two, a group's bar over its body, the drop
-   preview over a body while a tab is dragged, and the ghost beside the pointer. Design tokens only (the divider, the
-   preview and the ghost's placement are not in Elanor 0.1.3). */
+/* The split form: nodes side by side or stacked, a hairline divider between each two (its strip taking the pointer is
+   wider than the line), a group's band of tabs over its body, the drop preview over a body while a tab is dragged, and
+   the ghost beside the pointer. Design tokens only (the divider, the preview and the ghost's placement are not in
+   Elanor 0.1.6). No group is framed or marked: its band says where it begins and whether it holds the focus. */
 .root {
 	display: flex;
 	flex: 1;
@@ -30,22 +31,49 @@
 	background: var(--semantic-color-border-secondary);
 	flex: none;
 	outline: none;
+	position: relative;
 	touch-action: none;
+	z-index: 1;
+}
+
+/* The strip that takes the pointer, wider than the hairline. */
+.divider::before {
+	content: "";
+	inset: calc(-1 * var(--semantic-dimension-space-padding-x-small));
+	position: absolute;
 }
 
 .divider[data-direction="row"] {
 	cursor: col-resize;
-	width: var(--semantic-dimension-border-width-medium);
+	inline-size: var(--semantic-dimension-border-width-default);
+}
+
+.divider[data-direction="row"]::before {
+	inset-block: 0;
 }
 
 .divider[data-direction="column"] {
+	block-size: var(--semantic-dimension-border-width-default);
 	cursor: row-resize;
-	height: var(--semantic-dimension-border-width-medium);
 }
 
-.divider:hover,
+.divider[data-direction="column"]::before {
+	inset-inline: 0;
+}
+
+.divider:hover {
+	background: var(--semantic-color-border-primary);
+}
+
 .divider:focus-visible {
 	background: var(--semantic-color-focus-ring);
+}
+
+@media (forced-colors: active) {
+	.divider {
+		background: CanvasText;
+		forced-color-adjust: none;
+	}
 }
 
 .group {
@@ -54,10 +82,6 @@
 	flex-direction: column;
 	min-height: 0;
 	min-width: 0;
-}
-
-.group[data-focused] {
-	box-shadow: inset 0 var(--semantic-dimension-border-width-medium) 0 var(--semantic-color-border-information);
 }
 
 .header {

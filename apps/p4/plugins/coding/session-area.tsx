@@ -4,12 +4,13 @@
 // the person drags, splits and resizes. On a phone one view shows at a time under the session's strip
 // (`session-strip.tsx`). A side entry renders over its piece; a thing is shown where it lives (`ThingPlace`) by the
 // view order, as a tab resolves it (its kind's view, else its Settings face), "Not available" (naming nothing) while
-// the reader may not see it. A view's title is its entry's, or the thing's name (its path rows' last); a view shown
-// to the person is no longer unseen.
+// the reader may not see it. A view's title is its entry's, or the thing's name (its path rows' last); its tab's icon
+// the transcript's, an entry's own, none for a thing; a view shown to the person is no longer unseen.
 
 import { Skeleton } from "@earendil-works/elanor-react";
 import type { SessionId, ThingId } from "@earendil-works/p4/v1";
 import {
+	ChatBubbleIcon,
 	HostedView,
 	NotAvailable,
 	type OnPiece,
@@ -54,7 +55,7 @@ export function SessionArea({
 	const { grid, focused, act } = moves;
 	const names = useNames();
 	const panes: Pane[] = [
-		{ pane: TRANSCRIPT, title: t("chat"), closable: false, render: () => conversation },
+		{ pane: TRANSCRIPT, title: t("chat"), Icon: ChatBubbleIcon, closable: false, render: () => conversation },
 		...viewEntries(grid).flatMap(([pane, view]): Pane[] => {
 			const entry = view.kind === "part" ? entries.find((each) => each.part === view.part) : undefined;
 			if (view.kind === "part" && entry === undefined) return [];
@@ -62,6 +63,7 @@ export function SessionArea({
 				{
 					pane,
 					title: entry === undefined ? (names.of.get(pane) ?? t("loading")) : text(entry.title),
+					Icon: entry?.Icon,
 					closable: true,
 					unseen: grid.unseen.includes(pane),
 					render: () => (
