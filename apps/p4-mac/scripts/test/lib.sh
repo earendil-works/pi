@@ -56,3 +56,12 @@ key="$(head -c 32 /dev/zero | tr '\0' '\7' | base64)"
 
 # Ad hoc, whatever this Mac's .env says (an empty variable wins over the file).
 export DEVELOPMENT_TEAM="" CODE_SIGN_IDENTITY=""
+
+# A stand-in of dl.earendil.com and GitHub's token endpoint serving $scratch/dl (scripts/test/stand-in-dl.py, which
+# ends with the test); its origin is then $dl.
+stand_in_dl() {
+	mkdir -p "$scratch/dl"
+	/usr/bin/python3 -I scripts/test/stand-in-dl.py "$scratch/dl" "$scratch/dl.port" >/dev/null 2>&1 &
+	until [ -e "$scratch/dl.port" ]; do sleep 0.1; done
+	dl="http://127.0.0.1:$(cat "$scratch/dl.port")"
+}

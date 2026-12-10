@@ -133,7 +133,9 @@ four scripts, one per step of CI's jobs (ERNDL-1089), then `scripts/start-test.s
   dependencies, esbuild, pi-env with every system's daemon); and `build.json`, which build this is.
 - `scripts/build-app.sh` makes the Release app without signing it and puts the payload in. `PI_FEED_URL` and
   `PI_SPARKLE_PUBLIC_KEY` in the environment, the update channel's appcast and EdDSA public key, go into its
-  `Info.plist`: both, or neither for an app with no updater; one alone fails the build.
+  `Info.plist`: both, or neither for an app with no updater; one alone fails the build. Its version is the commit's
+  (`scripts/build-version.sh`): `CFBundleVersion` the committer time in UTC to the minute (`202612100214`), which
+  Sparkle orders builds by, the short version that day (`2026.12.10`).
 - `scripts/sign-app.sh <app>` first checks the artifact against the checkout: no special file; no links but Sparkle
   framework's, each to its target (`scripts/bundle-links.txt`); the folders down to Sparkle.framework open to every
   account; Sparkle.framework's files, modes and links exactly as `scripts/sparkle-files.txt` pins them
@@ -202,14 +204,15 @@ pushes, the nightly) are paused until the Mac app's CI is fully working and robu
 requests and pushes to main that touch the app, p4 or the packages get PiKit's tests and the release scripts' tests, the
 unsigned build (`payload.sh` with the pinned pi-env release's daemons, `build-app.sh`) and that app signed ad hoc,
 smoke-tested and packed (`dmg.sh`), without any key. Every night, and when started by hand on main, the newest commit on
-main whose CI passed (or the one the dispatch's `sha` names, if its CI passed) is built the same way, with the nightly's
-update channel (`PI_FEED_URL`, `PI_SPARKLE_PUBLIC_KEY`), then its release job, the only one with keys (the certificate
+main whose CI passed (or the one the dispatch's `sha` names, if its CI passed) is built the same way, with its update
+channel's feed and key (`PI_FEED_URL`, `PI_SPARKLE_PUBLIC_KEY`; `nightly`, or the dispatch's `channel`), then its release job, the only one with keys (the certificate
 and the notary key), signs it (`sign-app.sh`), notarizes and staples it (`notarize.sh`), and packs it into a DMG that is
 signed (`dmg.sh`), notarized and stapled in turn. It runs nothing of the app. A last job without keys checks both as
 Gatekeeper sees them (`verify-release.sh`) and runs the smoke test with the expected team. The app moves between the
 jobs as `scripts/app-zip.sh`'s zip, checked by its sha256 and its names (all inside `Pi.app/`) before it is unpacked
 into a fresh folder; the signing keychain is `scripts/keychain.sh`'s. The signed run's `Pi.dmg` and `Pi.zip` (the
-stapled app) are the run's artifacts.
+stapled app) are the run's artifacts. The publish job then puts the DMG on its channel (below, "Publishing an update"),
+when its commit is newer than the channel's: a night with nothing newer builds nothing.
 
 ## Updates
 
@@ -243,6 +246,40 @@ where Sparkle cannot replace the app, yet a failed check counts as its last).
   metadata, but cannot install anything that fails the archive's own signature checks. A test pins the key unset, so
   setting it is a decision.
 - Sparkle's XPC services ship signed and turned off: the app is not sandboxed.
+
+### Publishing an update
+
+CI's publish job (ERNDL-1384) puts a verified DMG on its channel on dl.earendil.com (ERNDL-1608), the app `pi-mac-dev`:
+`nightly`, which installed nightlies follow, and `test`, to try a change to publishing, or an update end to end, first.
+A channel holds its feed (`<channel>/appcast.xml`) and its files (`<channel>/files/`), and answers its current build
+as JSON (`<channel>`). The job holds the channel's Sparkle key and its OIDC tokens for dl, nothing else, and runs:
+
+- `scripts/sparkle-tools.sh`: Sparkle's command-line tools of the version the app embeds, from Sparkle's Swift package
+  artifact checked against the sha256 in `scripts/sparkle.env` (`scripts/test/sparkle-tools.sh` keeps it,
+  `PiKit/Package.swift` and `scripts/sparkle-files.txt` one version);
+- `scripts/appcast.sh`: reads the channel's feed, which must be in the state the job found the channel in, checks its
+  signature and every build it lists, downloads the DMGs of the 7 newest and checks each against its item, and refuses a
+  build not newer than those, following another feed or for another minimum macOS (Sparkle would then keep the older
+  macOS's builds as a branch of its own and make their deltas again: raising the deployment target needs its own change
+  there); then Sparkle's `generate_appcast` writes the new item (its minimum macOS and Apple silicon read from the
+  bundle), a delta from each of the 7 newest older builds (`Pi<new>-<old>.delta`) and the signed feed, which keeps the 7
+  newest versions (owner, 2026-12-08). It checks what that made on its own: the signatures, the other items exactly as
+  listed, each delta applied to its old app gives the new app file for file, exactly one delta from each downloaded
+  build. The sizes go to the job's summary;
+- `scripts/publish.sh`: uploads the DMG and the deltas, then the feed, which moves the channel (each request with its
+  own GitHub OIDC token for dl; a 5xx answer is tried again), and checks that the channel serves it.
+
+Whether a run publishes is `scripts/channel.sh`'s answer: only a commit ahead of the channel's in git's history whose
+version is higher too. The pick job asks before anything is built (a night with nothing newer builds nothing), the
+publish job again once it holds the channel's lock (one publish per channel at a time), and hands the channel's
+version to `appcast.sh`, whose feed must be in that state: a run that another run's publish overtook publishes nothing,
+and a re-run of this run after it published fails, for a person to look.
+
+A delta is small only if a build changes no file it need not change: Sparkle compares file by file, and a file with an
+extended attribute holding a code signature makes no delta at all (only Mach-O files and bundles are signed, by
+`sign-app.sh`). `scripts/test/appcast.sh` runs `appcast.sh` against a stand-in of dl on the loopback
+(`scripts/test/stand-in-dl.py`) with the Sparkle tools of PiKit's resolved package; `scripts/test/publish.sh` and
+`scripts/test/channel.sh` run the other two against stand-ins of dl and GitHub.
 
 ## Known limits
 

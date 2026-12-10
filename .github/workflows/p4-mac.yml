@@ -1,17 +1,20 @@
 # Builds the macOS app of p4 (apps/p4-mac) with what it carries, Node and this commit's p4 (ERNDL-1375), and on main
-# signs it with Developer ID, notarizes it and checks it as Gatekeeper does (ERNDL-1089). Publishing it for the updater
-# is ERNDL-1384's: its job goes at the end (see "publish" below).
+# signs it with Developer ID, notarizes it, checks it as Gatekeeper does (ERNDL-1089) and publishes it to its update
+# channel on dl.earendil.com, which installed apps update from through Sparkle (ERNDL-1384).
 #
 # Two paths (the automatic triggers are paused for now: see `on:`):
 #   unsigned  pull requests, pushes to main (both path-filtered), a dispatch from a branch other than main: test,
 #             build, and the app signed ad hoc and smoke-tested. No environment, no secret.
 #   signed    the nightly schedule and a dispatch on main: test and build, then the app is signed, notarized and
-#             stapled; the DMG made from the stapled app is signed, notarized and stapled too; both are verified.
+#             stapled; the DMG made from the stapled app is signed, notarized and stapled too; both are verified; the
+#             DMG is published to the update channel (the nightly's `nightly`, a dispatch's `channel` input).
 #             It builds the newest commit on main whose CI (ci.yml) succeeded, or the one a dispatch names, which must
-#             have succeeded there too: a commit CI rejected is never signed (owner, 2026-12-08).
+#             have succeeded there too: a commit CI rejected is never signed (owner, 2026-12-08). It publishes only a
+#             commit newer than the channel's, by git's history and by its version: a nightly with nothing newer than
+#             the channel's builds nothing, a dispatch of a commit not newer is signed and verified but not published.
 #
 # Each job runs on a fresh runner and gets only the secrets of the environment it names:
-#   pick      the commit every other job checks out
+#   pick      the commit every other job checks out, its update channel and whether it publishes (scripts/channel.sh)
 #   test      PiKit's tests (scripts/test-pikit.sh) and the release scripts' (scripts/test-scripts.sh)
 #   build     payload.sh with the released pi-env's daemons, build-app.sh: the unsigned app. No key.
 #   smoke     the unsigned path only: the app signed ad hoc, smoke-app.sh without a team, dmg.sh's size limit. No key.
@@ -19,6 +22,10 @@
 #             stapled, dmg.sh's DMG of the stapled app signed, notarized and stapled. It runs only Apple's tools and
 #             this checkout's scripts: no npm, no build, nothing of the app.
 #   verify    verify-release.sh (Gatekeeper's view of both), smoke-app.sh (each signature, then the app's Pi). No key.
+#   publish   the channel's Sparkle key: channel.sh asks again under the channel's lock, appcast.sh makes the
+#             channel's next appcast and the deltas from its builds and checks them, publish.sh uploads them to
+#             dl.earendil.com. It runs only Sparkle's tools (sparkle-tools.sh, pinned), Apple's and this checkout's
+#             scripts on files it checked first: nothing of the app.
 # The app travels from build to release as scripts/app-zip.sh's zip (file modes kept, GitHub's own zips drop them),
 # uploaded and downloaded as it is (`archive: false`, `skip-decompress`); release checks its sha256 against build's,
 # then every entry, before it unpacks it. Pi.zip (the stapled app) and Pi.dmg go to verify the same way.
@@ -34,8 +41,13 @@
 #                           .p12; the runner image has Apple's Developer ID G2 intermediate), MACOS_CERTIFICATE_PASSWORD,
 #                           APPLE_NOTARY_KEY (base64 of an App Store Connect API key, .p8), APPLE_NOTARY_KEY_ID,
 #                           APPLE_NOTARY_ISSUER. Until Armin has created it, release uses p2-mac's p2-mac-release, which
-#                           holds the same secrets; nothing here reads its Sparkle key.
-#   pi-mac-nightly-publish  the nightly channel's Sparkle key, for the publish job (below).
+#                           holds the same secrets.
+#   pi-mac-nightly-publish  SPARKLE_PRIVATE_KEY, the nightly channel's Sparkle key (base64, as Sparkle's
+#                           generate_keys -x exports it), for publish. Until it exists, publish uses p2-mac-release,
+#                           whose SPARKLE_PRIVATE_KEY the nightly reuses for now (owner, 2026-12-09), and
+#                           dl.earendil.com takes the channels of pi-mac-dev, nightly and test, from that environment
+#                           (earendil-pkg's src/dl/config.ts). Once nightly has its own, publish's environment follows
+#                           the channel.
 # The team (RELEASE_TEAM) and the kind of certificate (RELEASE_IDENTITY) are this file's, so changing an environment alone cannot change
 # what is signed or what verify accepts.
 
@@ -59,6 +71,12 @@ on:
         description: "Full commit SHA to sign, on main and passed by CI (default: the newest such commit)"
         required: false
         type: string
+      channel:
+        description: "The update channel to publish to (test: to try the publishing and an update before nightly)"
+        required: true
+        type: choice
+        options: [nightly, test]
+        default: nightly
 
 permissions: {}
 
@@ -76,11 +94,13 @@ env:
   # CODE_SIGN_IDENTITY, Xcode's names, which the scripts read (ERNDL-1326).
   RELEASE_TEAM: ZRL6J4P42H
   RELEASE_IDENTITY: Developer ID Application
-  # The update channel a signed build checks (ERNDL-1383): its appcast and the public half of its Sparkle key, which
-  # the app trusts. The nightly reuses p2-mac's key pair for now (owner, 2026-12-09); new keys rotate in with one build
-  # that carries the new public key while still signed with the old one. The steps that need them set them as
-  # PI_FEED_URL and PI_SPARKLE_PUBLIC_KEY, which build-app.sh writes into the app and sign-app.sh checks.
-  RELEASE_FEED_URL: https://dl.earendil.com/pi-mac-dev/nightly/appcast.xml
+  # The app's update channels on dl.earendil.com (ERNDL-1608): each channel is a folder of it, its feed
+  # <channel>/appcast.xml, its files <channel>/files/, and the channel itself answers its current build as JSON.
+  DL_APP: https://dl.earendil.com/pi-mac-dev
+  # The public half of the channels' Sparkle key, which the app trusts (ERNDL-1383). The nightly reuses p2-mac's key
+  # pair for now (owner, 2026-12-09); new keys rotate in with one build that carries the new public key while still
+  # signed with the old one. The steps that need it set it, with pick's `feed`, as PI_SPARKLE_PUBLIC_KEY and
+  # PI_FEED_URL, which build-app.sh writes into the app and sign-app.sh checks.
   RELEASE_SPARKLE_PUBLIC_KEY: VMcqfx9djaeJP4JHdhzAgHXtP0pvvbVKfVmkaItWXpU=
 
 defaults:
@@ -92,29 +112,50 @@ jobs:
   # The commit this run builds, by its SHA, which every checkout takes: a branch name would build whatever the branch
   # holds by then. The signed path's is the newest commit whose ci.yml run for a push to main succeeded, or the
   # dispatch's input if such a run succeeded for it (which also says it is on main); the unsigned path's is this run's.
+  # The signed path's channel and whether it publishes: only a commit newer than the channel's, by git's history and by
+  # its version (scripts/channel.sh); a scheduled run with nothing newer stops here, so a nightly signs and notarizes
+  # nothing twice (ERNDL-1089, decision 2).
   pick:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       actions: read # ci.yml's runs
+      contents: read # the scripts, and the comparison with the channel's commit
     defaults:
       run:
         working-directory: .
     outputs:
+      build: ${{ steps.pick.outputs.build }}
       signed: ${{ steps.pick.outputs.signed }}
       sha: ${{ steps.pick.outputs.sha }}
+      publish: ${{ steps.pick.outputs.publish }}
+      channel: ${{ steps.pick.outputs.channel }}
+      feed: ${{ steps.pick.outputs.feed }}
     steps:
+      # The workflow revision's scripts (channel.sh), not the picked commit's.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          sparse-checkout: apps/p4-mac/scripts
+          persist-credentials: false
+
       - name: Pick the commit
         id: pick
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
           INPUT_SHA: ${{ inputs.sha }}
+          INPUT_CHANNEL: ${{ inputs.channel }}
         run: |
           if [ "$GITHUB_REF" != refs/heads/main ] || { [ "$EVENT" != schedule ] && [ "$EVENT" != workflow_dispatch ]; }; then
             [ -z "$INPUT_SHA" ] || { echo "::error::A commit to sign is named in a dispatch on main only"; exit 1; }
-            echo "signed=false" >> "$GITHUB_OUTPUT"
-            echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+            {
+              echo "build=true"
+              echo "signed=false"
+              echo "sha=$GITHUB_SHA"
+              echo "publish=false"
+            } >> "$GITHUB_OUTPUT"
             exit 0
           fi
           runs="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1"
@@ -124,14 +165,38 @@ jobs:
           fi
           sha="$(gh api "$runs" --jq '.workflow_runs[0].head_sha // empty')"
           [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::No commit ${INPUT_SHA:-on main} whose CI succeeded on main"; exit 1; }
-          echo "::notice::Signing $sha, whose CI succeeded on main"
-          echo "signed=true" >> "$GITHUB_OUTPUT"
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          channel="${INPUT_CHANNEL:-nightly}"
+          [[ "$channel" =~ ^(nightly|test)$ ]] || { echo "::error::No channel $channel"; exit 1; }
+          state="$(apps/p4-mac/scripts/channel.sh "$DL_APP/$channel" "$sha")"
+          build=true publish=false
+          # A re-run of a run that published already (its checks of the published feed failed or never ran, or it
+          # succeeded): a person looks first.
+          [[ "$state" != published\ * ]] || { echo "::error::$state: check the channel by hand"; exit 1; }
+          if [[ "$state" == newer\ * ]]; then
+            publish=true
+            echo "::notice::Signing $sha, whose CI succeeded on main, for $channel: $state"
+          elif [ "$EVENT" = schedule ]; then
+            build=false
+            echo "::notice::Nothing to build: $state"
+          else
+            echo "::notice::Signing $sha, whose CI succeeded on main, not published: $state"
+          fi
+          {
+            echo "build=$build"
+            echo "signed=true"
+            echo "sha=$sha"
+            echo "publish=$publish"
+            echo "channel=$channel"
+            echo "feed=$DL_APP/$channel/appcast.xml"
+          } >> "$GITHUB_OUTPUT"
 
   test:
     needs: pick
+    if: needs.pick.outputs.build == 'true'
     runs-on: xcode-27
-    timeout-minutes: 30
+    # The release scripts' tests make and mount a few dozen small DMGs (scripts/test/appcast.sh): about 9 minutes on an
+    # M-series Mac, more on the runner's 3 cores.
+    timeout-minutes: 60
     permissions:
       contents: read
     steps:
@@ -150,6 +215,7 @@ jobs:
 
   build:
     needs: pick
+    if: needs.pick.outputs.build == 'true'
     runs-on: xcode-27
     timeout-minutes: 60
     permissions:
@@ -201,7 +267,7 @@ jobs:
       # The update channel only for the signed path: a pull request's build has no updater.
       - name: Build the app, unsigned
         env:
-          PI_FEED_URL: ${{ needs.pick.outputs.signed == 'true' && env.RELEASE_FEED_URL || '' }}
+          PI_FEED_URL: ${{ needs.pick.outputs.signed == 'true' && needs.pick.outputs.feed || '' }}
           PI_SPARKLE_PUBLIC_KEY: ${{ needs.pick.outputs.signed == 'true' && env.RELEASE_SPARKLE_PUBLIC_KEY || '' }}
         run: ./scripts/build-app.sh
 
@@ -329,7 +395,7 @@ jobs:
         env:
           DEVELOPMENT_TEAM: ${{ env.RELEASE_TEAM }}
           CODE_SIGN_IDENTITY: ${{ env.RELEASE_IDENTITY }}
-          PI_FEED_URL: ${{ env.RELEASE_FEED_URL }}
+          PI_FEED_URL: ${{ needs.pick.outputs.feed }}
           PI_SPARKLE_PUBLIC_KEY: ${{ env.RELEASE_SPARKLE_PUBLIC_KEY }}
         run: |
           ./scripts/sign-app.sh "$RUNNER_TEMP/app/Pi.app"
@@ -485,18 +551,91 @@ jobs:
             echo "| p4 with its node_modules | $(du -sk "$runtime/p4" | cut -f1) KiB |"
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # publish (ERNDL-1384, with ERNDL-1218's Sparkle), to dl.earendil.com (ERNDL-1608; earendil-pkg's README,
-  # "dl.earendil.com"), where the app is registered as pi-mac-dev: this file on main, and each channel's environment.
-  # A job of its own after verify, per channel:
-  #   environment   pi-mac-nightly-publish (stable later: pi-mac-stable-publish, with required reviewers): the channel's
-  #                 Sparkle key; dl takes a channel only from a token whose `environment` claim is its environment
-  #   permissions   contents: read, id-token: write (this job alone), no stored upload token: each request gets its own
-  #                 GitHub OIDC token for the audience https://dl.earendil.com
-  #   concurrency   { group: dl-pi-mac-dev-<channel>, cancel-in-progress: false }: one publish per channel at a time
-  # It downloads Pi.dmg and Pi.zip as verify checked them (their sha256 from release), makes the
-  # appcast and the deltas from the channel's current feed (generate_appcast, --download-url-prefix
-  # https://dl.earendil.com/pi-mac-dev/<channel>/files/; the nightly feed lists 7 versions), uploads the files, then the
-  # feed, https://dl.earendil.com/pi-mac-dev/<channel>/appcast.xml, which moves the channel; dl removes what no feed
-  # lists after 30 days. Nothing of the release runs there either. A channel that already has the picked commit is
-  # skipped (dl's JSON for the channel names its commit), and so the nightly signs and notarizes nothing twice: the
-  # check goes into pick then.
+  # Publishes the verified DMG to its update channel on dl.earendil.com (ERNDL-1384; earendil-pkg's README,
+  # "dl.earendil.com: desktop apps"), where dl takes a channel of pi-mac-dev only from this workflow on main, in the
+  # channel's environment (the token's `environment` claim). It holds the channel's Sparkle key (one step reads it) and
+  # GitHub's OIDC token for dl (no stored upload token); it runs Sparkle's tools of the pinned version, Apple's tools
+  # and this workflow revision's scripts, on the DMG release made (checked by its sha256) and on the channel's builds
+  # (checked by their EdDSA signatures). One publish per channel at a time, never cut off: dl's guarantees assume it.
+  publish:
+    needs: [pick, release, verify]
+    if: needs.pick.outputs.publish == 'true'
+    runs-on: xcode-27
+    # p2-mac's environment, whose Sparkle key the channels reuse for now, until pi-mac-nightly-publish exists.
+    environment: p2-mac-release
+    concurrency:
+      group: dl-pi-mac-dev-${{ needs.pick.outputs.channel }}
+      cancel-in-progress: false
+    timeout-minutes: 60
+    permissions:
+      contents: read # the scripts, and the comparison with the channel's commit
+      id-token: write # dl's upload token, per request
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.pick.outputs.sha }}
+          persist-credentials: false
+
+      # Each job that holds a key checks for itself that it runs this workflow revision's scripts (as release does).
+      - name: Check the release scripts
+        run: |
+          git fetch --quiet --depth=1 origin "$GITHUB_WORKFLOW_SHA"
+          git diff --quiet HEAD FETCH_HEAD -- scripts ||
+            { echo "::error::apps/p4-mac/scripts of $(git rev-parse HEAD) differ from this workflow's ($GITHUB_WORKFLOW_SHA): sign a newer commit"; exit 1; }
+
+      # pick's answer is from before this job held the channel's lock: another run may have published since (this one
+      # then publishes nothing), or this is a re-run of this run after it published: that fails, for a person to look
+      # at the channel. The channel's version (or none) is the state appcast.sh requires its feed to be in.
+      - name: Check the channel again
+        id: channel
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHANNEL: ${{ needs.pick.outputs.channel }}
+          SHA: ${{ needs.pick.outputs.sha }}
+        run: |
+          state="$(./scripts/channel.sh "$DL_APP/$CHANNEL" "$SHA")"
+          case "$state" in
+            newer\ *)
+              current="${state#newer }"
+              { echo "publish=true"; echo "current=${current%%:*}"; } >> "$GITHUB_OUTPUT"
+              ;;
+            published\ *) echo "::error::$state: check the channel by hand" && exit 1 ;;
+            *) echo "::notice::Not published: $state" && echo "publish=false" >> "$GITHUB_OUTPUT" ;;
+          esac
+
+      - name: Download the DMG
+        if: steps.channel.outputs.publish == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Pi.dmg
+          path: ${{ runner.temp }}/in
+          skip-decompress: true
+
+      - name: Check the DMG
+        if: steps.channel.outputs.publish == 'true'
+        env:
+          DMG_SHA256: ${{ needs.release.outputs.dmg-sha256 }}
+        run: echo "$DMG_SHA256  $RUNNER_TEMP/in/Pi.dmg" | shasum -a 256 -c -
+
+      - name: Get Sparkle's tools
+        if: steps.channel.outputs.publish == 'true'
+        run: ./scripts/sparkle-tools.sh "$RUNNER_TEMP/sparkle"
+
+      - name: Make the appcast and the deltas
+        if: steps.channel.outputs.publish == 'true'
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          FEED: ${{ needs.pick.outputs.feed }}
+          CURRENT: ${{ steps.channel.outputs.current }}
+        run: |
+          ./scripts/appcast.sh "$RUNNER_TEMP/sparkle/bin" "$RUNNER_TEMP/in/Pi.dmg" "$FEED" "$CURRENT" "$RUNNER_TEMP/appcast"
+          unset SPARKLE_PRIVATE_KEY
+          cat "$RUNNER_TEMP/appcast/summary.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish
+        if: steps.channel.outputs.publish == 'true'
+        env:
+          FEED: ${{ needs.pick.outputs.feed }}
+          SHA: ${{ needs.pick.outputs.sha }}
+        run: ./scripts/publish.sh "$RUNNER_TEMP/appcast" "$FEED" "$SHA"
