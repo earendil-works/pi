@@ -690,7 +690,7 @@ shows").
 
 ### I want a header item or a side pane in a session
 
-What any plugin adds to a session view is `SessionParts` (`/v1/web`): header items, and side entries with their own
+What any plugin adds to a session view is `SessionParts` (`/v1/web/transcript`): header items, and side entries with their own
 piece of the address. The coding app's session frame shows them; the session's own view shows none of them yet. A side
 entry has a token in your `contract.web.ts`, its type parameter the value its piece holds; contribute from your web
 facet (`rc-team/web.tsx`, `rc-team/session-chip.tsx` for a header item):
@@ -727,7 +727,7 @@ See: target [§18](target-api.md#18-reusing-built-ins) (`SessionParts`), [§20](
 ### I want files of a type shown my way
 
 A file shows in a card (the File pane, a tool card's preview) by every viewer listing its extension. Add yours from
-your web facet with `fileViewer` (`/v1/web`); your component draws inside the card's media and reports how it stands:
+your web facet with `fileViewer` (`/v1/web/files`); your component draws inside the card's media and reports how it stands:
 
 ```tsx
 // md/web.tsx
@@ -827,7 +827,7 @@ screens"](apps.md#settings-screens).
 A contribution to the coding app's registries (this recipe and the two after it) needs the coding plugin installed:
 on a Pi without it, it is reported (`registry_undeclared`) and ignored.
 
-The coding rail draws a row's icon and its line (its end: a count, a status, a time) from `CodingRailRows` (`/v1/web`),
+The coding rail draws a row's icon and its line (its end: a count, a status, a time) from `CodingRailRows` (`/v1/web/coding`),
 one entry per kind, the first in plugin order winning a kind; without one, the kind's own icon and no line.
 
 ```tsx
@@ -847,7 +847,7 @@ See: target [§20](target-api.md#20-writing-an-app-the-coding-app) ("The coding 
 ### I want a menu item on the coding rail's rows
 
 A row's menu (right click or ⋯; on a phone ⋯ only) shows the base items by the roles rules, then your
-`CodingRailActions` (`/v1/web`) by `order` (50-89 sit between Copy link and Hide): on every row, or where `appliesTo`
+`CodingRailActions` (`/v1/web/coding`) by `order` (50-89 sit between Copy link and Hide): on every row, or where `appliesTo`
 holds; a kind's own items go in its `CodingRailRows` entry's `actions`.
 
 ```tsx
@@ -871,7 +871,7 @@ See: target [§20](target-api.md#20-writing-an-app-the-coding-app) ("The rail").
 
 ### I want my own group in the coding rail
 
-The rail draws the groups `CodingRailSections` (`/v1/web`) holds, by `order`: Active is 10 and Places (the tree) 50,
+The rail draws the groups `CodingRailSections` (`/v1/web/coding`) holds, by `order`: Active is 10 and Places (the tree) 50,
 the coding plugin's own entries, so yours sits above, between or below them; a person who hides the tree leaves the
 rail to the other groups.
 
@@ -1661,7 +1661,7 @@ See: target [§14 "Row facts, summaries and marks"](target-api.md#row-facts-summ
 
 Every row of a Selection, and every present child of a level, carries every mark its viewer has stored on it
 (`row.marks`, by name). So a list that draws unread dots needs no filter on the read mark: it reads the mark from the
-row. `markOf` and `SessionMark` (`/v1/web`) do it for sessions, here over a Selection of a workspace's sessions.
+row. `markOf` and `SessionMark` (`/v1/web/sessions`) do it for sessions, here over a Selection of a workspace's sessions.
 
 ```ts
 // rc-team/contract.ts
@@ -1730,7 +1730,7 @@ See: target [§14](target-api.md#14-lists-finding-things) ("Selections"),
 
 A session is a workspace of kind `SessionWorkspace` (`pi.sessions.session`, a leaf); server code makes
 one like any workspace, its input naming what the session defaults don't (`model`, `location`, `shared`, `opensWith`).
-Its agents live in its fixed agent thing; a person with Send there writes to them through `AgentConversation` (`/v1`),
+Its agents live in its fixed agent thing; a person with Send there writes to them through `AgentConversation` (`/v1/sessions`),
 one conversation of the session on its worker: `submit({ parts, requestId })` (Send: words, and mentions as
 `{ kind: "mention", type, subject, label }`), `abort()` (Stop). The first hold
 starts the worker.
@@ -1848,7 +1848,7 @@ function textOf(entry: EntryRecord | undefined): string | undefined {
 - Wait on `view`, which follows each commit; `entries` pages back from it.
 - The main conversation is the agent thing's `main` (`useMainConversation(session)` on a page); subagents' keys are in
   the agent thing's `conversations`.
-- On the page, `<Transcript>` and `SessionComposer` (`/v1/web`) draw and write it; don't build a transcript of your own.
+- On the page, `<Transcript>` and `SessionComposer` (`/v1/web/transcript`) draw and write it; don't build a transcript of your own.
 - The feed sends Durable's shapes as `unknown()`: type them with `ConversationView` and `EntryRecord` from
   `/v1/web` (an `import type` in a server test loads nothing).
 
@@ -1920,7 +1920,7 @@ See: target [§15](target-api.md#15-secrets-the-vault).
 
 ### I want to give the backup a target
 
-The backup is Pi's one `BackupKind` thing (`/v1`), found with `OneThing`; Manage on it (the owner's until given)
+The backup is Pi's one `BackupKind` thing (`/v1/backup`), found with `OneThing`; Manage on it (the owner's until given)
 gives `setTarget({ type, settings })` and `setEnabled`. The `folder` target type takes a machine living in Pi (This
 device's one thing) and a full path on it.
 
@@ -2460,7 +2460,7 @@ import { messages } from "./messages.ts";
 // The gauge plugin's texts: every key has a text, and a second catalog renders in its place.
 import { it } from "node:test";
 import "@earendil-works/p4/v1";
-import { checkCatalog } from "../../../../plugins/things/test/catalog.ts";
+import { checkCatalog } from "../../../../test/things/catalog.ts";
 import { messages } from "../messages.ts";
 
 it("has every text", () => checkCatalog(messages));
@@ -2503,7 +2503,7 @@ import { messages } from "./messages.ts";
   row of its own right after the script's, drawn by `CallDetail`; a top-level call is a card row outside the activity.
 - To react when a call ends while someone watches (not on a reload): `arrived(call, { reader, side })`, once per call
   that ends without error; the agents' `open` opens its thing for the person it was shown to there
-  (`apps/p4/plugins/things/open-card.tsx`).
+  (`apps/p4/plugins/harness/open-card.tsx`).
 
 Test: `apps/p4/plugins/transcript/test/transcript-view.test.ts`, "tool cards", with the probe's card
 (`apps/p4/test/plugins/transcript-probe/web.tsx`). See: target [§18](target-api.md#tool-cards).
@@ -2652,7 +2652,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, until, Workspace } from "@earendil-works/p4/v1";
-import { type KindServer, kindServer, refused } from "../../../../plugins/things/test/kind-server.ts";
+import { type KindServer, kindServer, refused } from "../../../../test/things/kind-server.ts";
 import { within } from "../../../../test/until.ts";
 import { TallyKind } from "../contract.ts";
 import { tallyPlugin } from "../plugin.ts";
@@ -2688,11 +2688,11 @@ describe("counting", () => {
 - One `describe` per mechanism, the `it` names the rule; shared setup in `beforeEach`.
 - Test who gets what (a row per rung), a role changed while held, refusals (`refused(promise, code, key)`), `deleted` twice, reload
   while held, GC of holds and counted work ([`testing.md`](testing.md) "The rules").
-- A workspace kind or several plugins: `world(context, [facets])` (`plugins/things/test/world.ts`).
+- A workspace kind or several plugins: `world(context, [facets])` (`test/things/world.ts`).
 - These helpers are the built-in plugins' (`apps/p4/plugins/things/test/`); a plugin of another root tests through
   `/v1/testing` (`testPlugin`, `testServer`, `testHarness`).
 - The recipe plugins have no plan test and no browser test: copy notes' plans (the `notes.ofNotebook` rows of
-  `plugins/things/test/plans.test.ts`) and its view's browser test (`plugins/notes/test/notes-view.test.ts`).
+  `test/things/plans.test.ts`) and its view's browser test (`plugins/notes/test/notes-view.test.ts`).
 
 See: [`testing.md`](testing.md).
 

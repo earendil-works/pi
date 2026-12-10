@@ -7,7 +7,8 @@ Copy notes (`plugins/notes/`).
 ```text
 plugins/<plugin>/     a folder of a repository (the built-ins: apps/p4/plugins/, one repository)
   plugin.ts           export const <plugin>Plugin = plugin("<name>"): the maker of every name it declares
-  contract.ts         kinds and shared schemas: data only, imported by every facet (/v1 re-exports a built-in's)
+  contract.ts         kinds and shared schemas: data only, imported by every facet; a built-in's is its API
+                      (`@earendil-works/p4/v1/<plugin>`, the facet contracts `/v1/<facet>/<plugin>`)
   contract.server.ts  what other plugins' server code reaches: registries, local contracts (also .worker.ts, .web.ts)
   messages.ts         <plugin>Plugin.messages(…): every text a person reads
   store.ts            the store object: tables, named queries, writes
@@ -95,8 +96,9 @@ acme-tools/                          apps/p4/plugins/      (the root is one repo
 - **Built-in or under test:** a folder in `apps/p4/plugins/` is built-in, loaded by every Pi and test server; a plugin
   elsewhere is loaded with `testServer({ plugins: [dir] })` (`dir` a repository: its plugins load from a root of their
   own). A built-in folder passed there is refused as a duplicate.
-- **Apply** rebuilds changed plugins and restarts their objects; tables stay. Changing what `/v1*` re-exports (a
-  built-in kind's `contract.ts` too) answers "restart needed".
+- **Apply** rebuilds changed plugins and restarts their objects; tables stay. A built-in plugin's contract is bundled
+  as a copy into every plugin that imports it, so editing it (a kind's `contract.ts` too) is a reload of those plugins;
+  only the base (`src/`, the `/v1*` entry points) answers "restart needed".
 
 ## 2. A kind: `<plugin>Plugin.thing`
 

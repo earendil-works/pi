@@ -1,7 +1,9 @@
 # The things layer
 
-How the things plugin (`apps/p4/plugins/things/`) works, for reading and debugging; the decided target is
-[target-api.md](target-api.md). Each file in it starts with a comment saying what it is for: read the heads first.
+How the things layer works, for reading and debugging: the base's `apps/p4/src/things/` (store, World, server objects,
+lists, page registries and hooks, served by the core facets `pi.things`), the things plugin's pages and components
+(`apps/p4/plugins/things/`, its catalog contract `/v1/things`) and the harness plugin's parts and agents' tools
+(`apps/p4/plugins/harness/`); the decided target is [target-api.md](target-api.md). Each file in it starts with a comment saying what it is for: read the heads first.
 
 ## What runs where
 
@@ -28,7 +30,7 @@ move: ({ caller, ...args }, ctx) =>
 3. In the same commit: `cleanup.settle` (the persons a removed source made), then the persisted jobs:
    `pi.things.retire` per removed thing (`lifecycle.ts`, runs its `deleted` hook),
    `pi.things.remove` per cut workspace (`removal.ts`, which starts `pi.things.gone` per
-   cleared one: `workspaceGone` hooks), sign-outs (`sign-outs.ts`).
+   cleared one: `workspaceGone` hooks), the plugins' steps for removed persons (`persons-removed.ts`).
 4. Chord adopts the commit into the caches; `self.subscribeCommit` runs `World.apply` inside the commit's
    publication, so every frame the commit causes goes out before the write answers.
 5. After the commit: the archive lists it changed are read again; pending `made` hooks of removed things abort.
@@ -253,7 +255,7 @@ const row = listed.kind === "ready" ? listed.rows.findLast((each) => !each.hidde
 
 ## Reference code
 
-Under `apps/p4/plugins/things/`. The page's hooks are cited in [page.md](page.md). Models for plugin
+Under `apps/p4/src/things/`. The page's hooks are cited in [page.md](page.md). Models for plugin
 code from the layer's contract:
 
 | What | Where |

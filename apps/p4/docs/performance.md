@@ -113,7 +113,7 @@ the runner forks them with the server's environment (`plugins/runner/worker-proc
 ## Counting work
 
 Chord counts its work as metrics (design §29, §30), always on; the World counts its own. Read them as deltas around
-one action, through `count(name)` of `kindServer`, `world` (`plugins/things/test/world.ts`) or `topology`.
+one action, through `count(name)` of `kindServer`, `world` (`test/things/world.ts`) or `topology`.
 
 | Counter | Counts |
 | --- | --- |
@@ -127,7 +127,7 @@ one action, through `count(name)` of `kindServer`, `world` (`plugins/things/test
 | `…world-archived`, `…archived-seeks`, `…picker-reads` | archive lists read, and their seeks; the picker's reads |
 
 ```ts
-// plugins/things/test/admission.test.ts
+// test/things/admission.test.ts
 	it("40 things held in one workspace by one caller: one attach, no live query", async () => {
 		const ada = await person("Ada");
 		await put(pi, { kind: "person", person: ada.person });
@@ -241,9 +241,9 @@ after a start, whichever comes first: time them in the order a Pi meets them.
 
 - Benches: `bench/skeleton.ts` (phases in a Pi's order, both layouts, settled memory), `bench/support/result.ts`,
   `bench/support/memory.ts`, `bench/compare/`; a bench's quick test `bench/test/skeleton.test.ts`.
-- Counted work: `plugins/things/test/admission.test.ts` ("40 things held in one workspace by one caller"),
+- Counted work: `test/things/admission.test.ts` ("40 things held in one workspace by one caller"),
   `plugins/notes/test/server.test.ts` ("is one keyed lookup per holder per note").
-- Plans: `plugins/sessions/test/plans.test.ts`, `plugins/things/test/plans.ts`.
+- Plans: `plugins/sessions/test/plans.test.ts`, `test/things/plans.ts`.
 - The page: `test/open-request-waves.test.ts`; `plugins/transcript/test/transcript-view.test.ts` (its renders per frame)
   with `page-tools.ts`.
 

@@ -34,7 +34,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 - **target-api:** §3, §4, §24; §14 for lists. Changing stored data: the next task.
 - **Source:** notes, the model kind: `plugins/notes/contract.ts` (`NotesKind`), `store.ts` (`NotesStore`),
   `server.ts` (a paged list per caller `notesList`, a page read now `pageOf`); tested in `test/server.test.ts`, its
-  plans with the things store's in `plugins/things/test/plans.test.ts` (the `notes.ofNotebook` rows). The smallest
+  plans with the things store's in `test/things/plans.test.ts` (the `notes.ofNotebook` rows). The smallest
   kind with data: `plugins/sessions/defaults.ts`. A kind with tools and no view: `plugins/tools/`. A kind with a
   Settings part and no view: `plugins/prompt/`.
 - **Chord:** plugin-authoring "Values you hand to Chord", "Tables shown live", "Queries other objects read".
@@ -62,7 +62,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 - **Recipes:** "I want a workspace kind".
 - **target-api:** §8 "A workspace kind", "Things a workspace is made with", "`makes` and `make`".
 - **Source:** `plugins/coding/contract.ts`, `project.ts`; `plugins/sessions/session.ts`; a starter thing:
-  `plugins/things/test/kinds.ts` (`Badge`'s "Starter").
+  `test/things/kinds.ts` (`Badge`'s "Starter").
 - **Skip:** `things.md`, `base.md`; Durable.
 
 ### The agent: a kind's tools, a harness part, prompt sections, hooks
@@ -95,8 +95,8 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
   "I want a sheet that Back closes", "I want the built-in Settings and Share", "I want texts in the
   reader's language".
 - **target-api:** §5, §18; §21 "The address", "Back, reload, links" for addresses and sheets.
-- **Source:** `plugins/notes/notes-view.tsx`, `plugins/things/thing-page.ts`, `src/api/v1/held.ts`,
-  `plugins/things/lists-page.ts`, `plugins/coding/rail-sections.tsx` (a list) (`page.md` "Reference code").
+- **Source:** `plugins/notes/notes-view.tsx`, `src/things/thing-page.ts`, `src/api/v1/held.ts`,
+  `src/things/lists-page.ts`, `plugins/coding/rail-sections.tsx` (a list) (`page.md` "Reference code").
 - **Chord:** `packages/chord/docs/shared-holds/design.md`; `packages/chord/src/react/`.
 - **Skip:** `things.md`, `base.md`, `harness.md`; Durable.
 
@@ -120,14 +120,14 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
   and remove them", "I want a role on one thing", "I want to make a session and send it an input", "I want to test
   against a real server, with a model".
 - **target-api:** only to look up a call: §8 "`makes` and `make`", §10, §11, §9.
-- **Source:** `makeThing`, `makeWorkspace`: `plugins/things/things-object.ts` (re-exported by
+- **Source:** `makeThing`, `makeWorkspace`: `src/things/things-object.ts` (re-exported by
   `/v1/server`); a once-per-Pi seed: `plugins/coding/starter.ts`; tests: `testServer` in `src/api/v1/testing.ts`.
 - **Skip:** the rest of `plugins.md` and `testing.md`; `things.md`, `base.md`, `page.md`, `apps.md`; Durable.
 
 ### Understanding or debugging the things layer
 - **Docs:** core, `things.md`; `page.md` for the page side; about 22k, 27k with `page.md`.
 - **target-api:** the section of the part in question: §3, §7, §8, §10, §11, §14, §22.
-- **Source:** `things.md` maps each part to its files: start at the write path in `plugins/things/store.ts`, then
+- **Source:** `things.md` maps each part to its files: start at the write path in `src/things/store.ts`, then
   `checks.ts`, `access-rules.ts`, `world.ts`.
 - **Chord:** design §10 "Cached tables"; plugin-authoring "Tables in memory: cached tables"; design §11 "Lists".
 - **Skip:** `harness.md`, `sessions.md`, `apps.md`; Durable.
@@ -143,7 +143,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 ### Performance work: measuring, profiling, cutting cost
 - **Docs:** core, `performance.md`; `page.md` for the page's cost, `things.md` for the World's; about 21k.
 - **Source:** `bench/skeleton.ts`, `bench/support/result.ts`, `bench/support/memory.ts`, `bench/compare/`; counted work
-  in `plugins/things/test/admission.test.ts`; the page's waves in `test/open-request-waves.test.ts`
+  in `test/things/admission.test.ts`; the page's waves in `test/open-request-waves.test.ts`
   (`performance.md` "Reference code").
 - **Chord:** design §29, §30; `src/remote/provider.ts` (the flow window).
 - **Skip:** `apps.md`, `sessions.md`; Durable.

@@ -43,8 +43,8 @@ An app nobody should pick registers with `listed: false`: the switcher, the app 
 with still shows it where it is the choice already), and it is never home's first app; it draws wherever the address
 names it (the test app's `p4-test-app.unlisted`, `test/plugins/test-app/web.tsx`).
 
-An app that decides on the chrome itself (a child's game lab) registers with `chrome: "app"` and calls
-`useChrome(visible)` while it renders: the frame (`chrome/frame.tsx`, through `ChromeChoice`) keeps the chrome hidden
+An app that decides on the chrome itself (a child's game lab) registers with `frame: "app"` and calls
+`useChrome(visible)` (`/v1/web/chrome`) while it renders: the frame (`chrome/frame.tsx`, through `ChromeChoice`) keeps the chrome hidden
 until the first call, so it never flashes, then shows or hides it as the app says, live; unmounted, the app's choice is
 forgotten. While the page's first address loads, no chrome draws for anyone (what draws it isn't known yet). The lab says `useChrome(editor && !viewAsChild)`: its child gets the robot alone, its parent the chrome and
 the switcher out.
@@ -144,13 +144,13 @@ where moves go. It reads only page-wide holds, so it costs a page no wave.
 ### The chrome around an app
 
 By default the chrome draws its bar above an app (π and the switcher, the Plugins chip, the connection, the account).
-An app may take parts of it (`appView`'s options, target §21): `bar: "own"` draws its one bar itself at both widths,
-placing `AppSwitcher` and `ChromeMenu` (the connection while not connected, the Plugins chip, the account: its sheet on
-a phone, its menu on a desktop) in it, the chrome drawing none over it (the coding app: the switcher and the menu in its
+An app may take parts of it (`appView`'s `frame`, target §21): `frame: "own"` draws the page's top bar and the account
+itself at both widths, placing `AppSwitcher`, `ChromeMenu` (the connection while not connected, the Plugins chip) and
+`Account` in it, the chrome drawing none over it (the coding app: the switcher and the menu in its
 rail's head on a desktop; on a phone the switcher at its drawer's top, the menu at the end of its main area's header),
 and its main area reaches the window's edges, no padding, the app insetting what it draws (the coding app: its sidebar
-and screens as the chrome would, a session's header and tabs to the edges on a desktop); `account: "own"` places the
-person itself (`Account`, the coding rail's foot), the bar and the menu leaving it out while the app draws; `chrome: "app"` decides at run time with `useChrome(visible)` (the game lab: none for the child). The
+and screens as the chrome would, a session's header and tabs to the edges on a desktop; the person at its rail's foot,
+`Account`); `frame: "app"` decides at run time with `useChrome(visible)` (the game lab: none for the child). The
 parts an app places draw only while the frame draws its bar (none while the app hides the chrome); while its view has
 failed, the chrome draws its own bar, the account in it, so the way Home stays.
 

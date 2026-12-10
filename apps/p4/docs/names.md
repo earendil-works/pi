@@ -69,7 +69,7 @@ the page never shows its stored name and never offers to rename it:
 
 - **One word, "Global".** It is the root kind's title (the things plugin's message `root`), so every place name on the
   page goes through `useNames().place(kind, name)`, which answers the title for the root and the name for every other
-  workspace (`plugins/things/names.ts`). A row that carries a place's id and name without its kind (the owners'
+  workspace (`src/things/names.ts`). A row that carries a place's id and name without its kind (the owners'
   overviews) goes through `usePlaceAt()`, which compares the id with Pi's. Sentences take the word as a place name:
   "from Global", "New in Global", "Move to Global", "Editor in Global".
 - **Paths leave it out where every path starts there**: the start screen's Where shows "webshop › api", not "Global ›

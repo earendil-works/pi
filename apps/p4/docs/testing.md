@@ -37,11 +37,11 @@ in [base.md](base.md). What a test may import:
 | Tier | Helper | What is real | Who has it |
 | --- | --- | --- | --- |
 | a facet alone | `testPlugin(root, { kind: "server" } \| { kind: "worker", session }, ctx)` | one facet as production builds it; other plugins as `stubs` (`t.unserved()`) | `/v1/testing` |
-| a kind on the server | `kindServer(plugin, Kind, ctx)` (`plugins/things/test/kind-server.ts`) | the kind's server facet beside the things plugin's, counted, on SQLite | built-in |
-| the things layer | `world(ctx, facets)` (`plugins/things/test/world.ts`) | the things store and the World | built-in |
+| a kind on the server | `kindServer(plugin, Kind, ctx)` (`test/things/kind-server.ts`) | the kind's server facet beside the things plugin's, counted, on SQLite | built-in |
+| the things layer | `world(ctx, facets)` (`test/things/world.ts`) | the things store and the World | built-in |
 | a harness part in a conversation | `testHarness(server, { plugins }, ctx)` on a `testServer` | the session's worker in the test's process, linked to the server: the plugins' worker facets as the server ships them, the sessions plugin's holding (`held`), Durable with code mode; a fixture's settings and a faux model the test drives (`respond`) and reads (`results`, `sections`: what the model received); `reload`, `restart`, `close` | `/v1/testing` |
 | the harness runtime | `harnessWorld(ctx)` (`plugins/harness/test/world.ts`) | a worker host with stand-in `HeldThing`s and settings the test sets | built-in plugins' tests (harness, sessions, environments, tools, prompt) |
-| end to end | `testServer({ plugins }, ctx)`; for a kind, `kindE2E(ctx)` (`plugins/things/test/kind-e2e.ts`) | the real server in-process, real workers, `apply`, `restart`, `client`, `token`; This device's home (`home`) a folder in its own temporary root, so a session it makes never works in the real home | `/v1/testing`; `kindE2E` built-in |
+| end to end | `testServer({ plugins }, ctx)`; for a kind, `kindE2E(ctx)` (`test/things/kind-e2e.ts`) | the real server in-process, real workers, `apply`, `restart`, `client`, `token`; This device's home (`home`) a folder in its own temporary root, so a session it makes never works in the real home | `/v1/testing`; `kindE2E` built-in |
 | the page | `openPage({ plugins, as, viewport, colorScheme }, ctx)` | a `testServer` plus headless Chromium, signed in through the real sign-in | `/v1/testing` |
 
 Never pass a built-in's folder in `plugins` too: discovery refuses it as a duplicate
@@ -79,9 +79,9 @@ removals).
 | `person(server, { name, in?, role? }, ctx)`, `owner(server, ctx)` | `/v1/testing` | a new person given `role` (Editor by default) in `in`'s workspaces; the machine's owner (`test/test-people.test.ts`) |
 | `ids.workspace("w1")`, `ids.session`, `ids.thing("t1")`, `ids.thing("n1", NotesKind)`, `ids.person`, `ids.group`, `ids.kind`, `ids.epochMs`, `ids.view`, `ids.folder`, `ids.conversation`, `ids.model`, `ids.entry`, `ids.plugin` (a declared plugin name), `ids.pluginPath` (Chord's name of a plugin), `ids.signIn` | `/v1/testing` | a test's ids, typed as the code's (types only: each answers its text; `test/ids.test.ts`) |
 | `within("what", ctx)`, `eventually(probe, done)`, `collected(refs)` | `test/until.ts` | names a wait; polls what no watchable shows; GC check |
-| `person`, `workspace`, `thingIn`, `tick`, `holding`, `granted`, `holders`, `count`, `reload`, `giving` | `plugins/things/test/kind-server.ts` | a kind's setup, each with its doc comment |
+| `person`, `workspace`, `thingIn`, `tick`, `holding`, `granted`, `holders`, `count`, `reload`, `giving` | `test/things/kind-server.ts` | a kind's setup, each with its doc comment |
 | `runTool`, `toolNames`, `refused(promise, code?, key?)` | `kind-server.ts` | a part's tools; a refusal's code and message key |
-| `recorded`, `first`, `pages`, `assertPlans` | `plugins/things/test/plans.ts` | query plans |
+| `recorded`, `first`, `pages`, `assertPlans` | `test/things/plans.ts` | query plans |
 | `testModelProvider`, `TEST_MODEL_PROVIDER`, `callAnswer` | `/v1/testing` | a faux model provider, its script's answers texts or tool calls ([recipes.md](recipes.md)) |
 | `testHarness(server, { plugins, settings? }, ctx)`: `held`, `respond`, `harness`, `ask`, `results`, `sections`, `reload`, `restart`, `close` | `/v1/testing` | a part with an agent on a faux model (below, "The part with an agent"; `test/test-harness.test.ts`) |
 | `storeWrites`, `onEveryPage`, frame recorder | `plugins/things/test/page-world.ts` | real data for page tests; the role-by-look matrix; what the page sends |
@@ -128,7 +128,7 @@ plugin makes its ids where they come in (the page's address, a command's text), 
 12. **The mutation check** over the rules you added or changed in the base, the things layer or the harness (for a
     plugin, where a rule is subtle), run beside your other work, never holding up a commit:
     - Add a `Mutation` (`{ rule, file, find, replace, tests, fails, types? }`) to your plugin's `test/mutations.ts`
-      (model: `plugins/things/test/mutations.ts`) on the shared runner `test/mutate.ts`. Each `--rule=<rule>` runs in
+      (model: `test/things/mutations.ts`) on the shared runner `test/mutate.ts`. Each `--rule=<rule>` runs in
       its own copy of p4, so several run side by side.
     - The runner applies it in the copy (`find` exactly once) and runs `tests` (type-checks them for `types: true`);
       one must fail and print `fails`, the rule's own assertion message (`"the workspace's Settings shows its
@@ -162,7 +162,7 @@ afterEach(() => n.close());
   `Workspace` as that person: `n.host.root(async (ctx) => (await ctx.get(Workspace, { workspace })).makeThing, context,
   { principal })`. While `makes` offers the caller nothing `makeThing` is `undefined`; a kind below its `make` rung
   is refused `forbidden` naming the rung (`makeNeedsEditor`), one with no `make` with `mayNotMake`
-  (`plugins/things/test/make.test.ts`, "makes only what `makes` offers").
+  (`test/things/make.test.ts`, "makes only what `makes` offers").
 - **Reload** (rule 5): `n.reload()` while held; end to end, `kindE2E`'s `reload` (a real edit and apply).
 - **A shaping part:** `n.giving({ session, workspace }, things, fn)` builds the part once, from real references
   held as the session's worker; run tools with `runTool`. A regrant doesn't build it again: call `giving` again to
@@ -209,13 +209,13 @@ afterEach(() => n.close());
 - **Plans:** `assertPlans` checks that every statement reads its own table by the named index (a search, or an
   ordered walk: `SCAN t USING INDEX`) or by the key, never sorts in a temporary B-tree, and finds joined rows by key.
   The shape: `recorded(/<store>:/)`, `openStore(sqliteBackend(new NodeSqliteDatabase(recording.database)))`,
-  `createHost`, load `THINGS`, a `pi.server` facet serving `ServerRuntime` (`RUNTIME` of `plugins/things/test/world.ts`;
+  `createHost`, load `THINGS`, a `pi.server` facet serving `ServerRuntime` (`RUNTIME` of `test/things/world.ts`;
   without one the things store waits until the case times out) and your server facet, write two rows, then `assertPlans` rows `[name, reads, index]`
   (`"<store>:<table>:<index>"`, or `undefined` for the key; `first` for a keyed read, `pages` for a paged one). Model:
   `plugins/sessions/test/plans.test.ts`; the notes queries: the `notes.ofNotebook` rows of
-  `plugins/things/test/plans.test.ts`.
+  `test/things/plans.test.ts`.
 - **The store alone** with a mocked clock (`plugins/notes/test/store.test.ts`); messages with `checkCatalog`
-  (`plugins/things/test/catalog.ts`).
+  (`test/things/catalog.ts`).
 
 ## UI tests
 
@@ -345,16 +345,16 @@ await browser.click("[data-pane-close]");
   `plugins/chrome/test/history-moves.test.ts` (exact history calls), `plugins/chrome/test/page-sheets.test.ts` (visibility
   by hit test).
 - A unit with a GC case: `plugins/transcript/test/conversation-model.test.ts`.
-- Helpers: `test/until.ts`, `test/mutate.ts` (`survivors`), `plugins/things/test/kind-server.ts`,
+- Helpers: `test/until.ts`, `test/mutate.ts` (`survivors`), `test/things/kind-server.ts`,
   `plugins/things/test/page-world.ts` (`storeWrites`, the frame recorder and gate, `onEveryPage`),
-  `plugins/things/test/plans.ts`, `plugins/transcript/test/page-tools.ts` (`COUNT_RENDERS`, renders counted through
+  `test/things/plans.ts`, `plugins/transcript/test/page-tools.ts` (`COUNT_RENDERS`, renders counted through
   React's DevTools hook),
   `src/api/v1/browser.ts` (`click`).
 
 ## Don't copy
 
-- `readyTimeout` on holds (`plugins/things/test/kind-server.ts`, `plugins/things/test/world.ts`, `test/topology.ts`
-  (`READY`), `plugins/things/test/make.test.ts`, and per-test ones in sessions, backup, coding, environments,
+- `readyTimeout` on holds (`test/things/kind-server.ts`, `test/things/world.ts`, `test/topology.ts`
+  (`READY`), `test/things/make.test.ts`, and per-test ones in sessions, backup, coding, environments,
   control): deadlines.
 - `plugins/notes/test/notes-view.test.ts` (its `vm` module loader): the page API stubbed in a `vm`; a stand-in, not the
   page.

@@ -137,7 +137,7 @@ its `home`) is a new version, so a reader or contributor built against the old o
 Write rows with the old definition, close the store, open it with the new code, and read them back. Here notes'
 version 2 adds `pinned` (`evolveTable(RowsV1, (t) => t.add("pinned", bool({ default: false })))`); this one
 type-checks and passes (on main, the things store's `pi.things.invites` version 2 has one:
-`plugins/things/test/people.test.ts`, "an old store's invite links"):
+`test/things/people.test.ts`, "an old store's invite links"):
 
 ```ts
 // test/store.test.ts: version 1 writes through an object of the store's own name, so the table is the same one

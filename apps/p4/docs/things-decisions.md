@@ -1241,12 +1241,12 @@ problem and recommendation.
      commit that makes them due (`tx.start`; the first three keyed by the thing or the workspace, one run each; a
      sign-out unkeyed, one run per commit that removed persons), persisted with `resume: "rerun"` (the work is safe to
      repeat). A run waits for what it needs with `until` (a plugin serving the kind with a member that reads the thing's
-     declaration; the sign-in plugin's `SignOuts`), looks each hook up as it calls it (a plugin reloaded during the one
+     declaration; some plugin's step in `PersonsRemoved`), looks each hook up as it calls it (a plugin reloaded during the one
      before is called on its new code, one gone is skipped), retries what throws with backoff (1 s doubling to 60 s,
      without end, its attempts and last error in the run's state), and is never given up: Chord ends a run cut off by
      five crashes in a row (`restart_limit`, across process starts, since a crash kills the process), and its finish
      starts it again carrying the incarnation of the process the finish ran in; in that process the run waits for new
-     code (another registration of the kind's hooks or family member, of any hooks for a telling, another `SignOuts`;
+     code (another registration of the kind's hooks or family member, of any hooks for a telling, other `PersonsRemoved` steps;
      the removal, the store's own code, for the next process), and a later process start retries it at once (possibly
      new code), so a hook still broken crashes at most five times per process start, each reported. A kind's
      registration is compared by its contribution's value: a registry composes new entries for every kind when one
@@ -2817,9 +2817,10 @@ builds it.
      their acts on a person, are `AllPeople`'s** (target §10). `AllPeople {}` lists every person with their roles by
      live place and their groups (owners only, one of the World's Pi-wide lists); the sign-in plugin's
      `PeopleSignIns {}` counts each person's sign-ins, joined on the page. `removePerson({ person })` removes them in one
-     commit (row, role rows, memberships, marks, the links they made) and ends their sign-ins after it;
-     `endSignIns({ person })` ends them only; both refuse an owner as the person, the caller included (one's own
-     sign-ins end on `/me`). The acts are not `Person`'s: removing a person ends every hold of them, so a call over one
+     commit (row, role rows, memberships, marks, the links they made), and the plugins' steps for removed persons end
+     their sign-ins after it (`PersonsRemoved`); the sign-in plugin's `PeopleSignIns.endSignIns({ person })` ends them
+     only; both refuse an owner as the person, the caller included (one's own sign-ins end on `/me`). Removal is not
+     `Person`'s: removing a person ends every hold of them, so a call over one
      could not answer. **A newcomer's person is made by the link** (`madeBy` the link's source): a revoke with
      `removePeople` retires the link for the write's cleanup, which removes the persons it made of whom nothing else is
      left (the automated sources' rule), their sign-ins ended; a link's people (`LinkRow.people`) list those it made too,
@@ -2975,7 +2976,7 @@ builds it.
        kind's things are (184).
      - **The backup's "new Pi"** is one with no session anywhere: a workspace of another kind leaves it new.
      - **Tests** use the test kinds instead: tests on an in-process host the area (`test.area`,
-       `plugins/things/test/kinds.ts`), tests on a real server the places test plugin (`test/plugins/places`, with a
+       `test/things/kinds.ts`), tests on a real server the places test plugin (`test/plugins/places`, with a
        make form and a make tool).
 
 ## Subagents (ERNDL-1631, 2026-12-09)

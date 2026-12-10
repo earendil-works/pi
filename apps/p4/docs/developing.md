@@ -72,9 +72,9 @@ Commit small, by explicit paths (docs/process.md).
    The server, every running worker and the pages reload the changed plugins; running calls finish on the old code;
    tables stay. A plugin whose new code fails keeps its old code: the failure shows on the Plugins page and in the
    apply's lines, and nothing else is hurt. Fix and apply again.
-3. **Restart for a base change.** The base is what the server's, the workers' and the page's bases read: `src/`, the
-   `/v1*` modules, every plugin file they re-export (each built-in kind's `contract.ts`, the things layer's shared
-   files) and Chord ([base.md](base.md), "Apply and restart"). An apply changes none of it and says `restart needed`,
+3. **Restart for a base change.** The base is what the server's, the workers' and the page's bases read: `src/` (the
+   `/v1*` entry points and the things layer among it) and Chord, never a plugin's file (a built-in's contract is
+   bundled into the plugins that import it) ([base.md](base.md), "Apply and restart"). An apply changes none of it and says `restart needed`,
    naming the files; the Plugins page shows Restart needed. First check what a restart will run (`cd apps/p4 && npm
    run check`, the base's tests the change touches: a type error or a throw at start is a Pi that doesn't come back).
    Then:

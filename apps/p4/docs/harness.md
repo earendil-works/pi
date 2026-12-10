@@ -231,7 +231,7 @@ with a note after it.
 - **Describe every field the model reads.** Chord's schema builders take no annotations; wrap a parameter's or an
   answer's field in `described(schema, text)` (`/v1`): code mode shows the text beside the field's type in the
   declaration `api()` gives. Say what a value means and what takes it, not its type; nothing that can be false in some
-  case (a role "below", a path "yours"). From `plugins/things/agent-tools.ts`:
+  case (a role "below", a path "yours"). From `plugins/harness/agent-tools.ts`:
   `thing: described(ThingId, "The thing's id: what to pass when a tool takes one for it.")`, which `api()` shows as
   `thing: string /* The thing's id: what to pass when a tool takes one for it */`. The other built-in tools follow with
   [ERNDL-1597 Chord: schema helpers take field descriptions, so tools explain their fields to the model](https://linear.app/earendil/issue/ERNDL-1597),
@@ -337,7 +337,7 @@ word errors so they say the fix (`invalid(...)`).
 `providers` and `env` come from the providers plugin (`plugins/providers/worker.ts`) and the environments plugin
 (`plugins/environments/worker.ts`); who chooses is in [sessions.md](sessions.md#models-and-locations). A secret's
 value never reaches the worker; a login gives it request auth, in memory, for model requests only. A program with
-plain pipes (a stdio MCP server) starts where the agents work through `MachineProcesses` (`/v1/worker`):
+plain pipes (a stdio MCP server) starts where the agents work through `MachineProcesses` (`/v1/worker/environments`):
 `start(env, options, ctx)` with an environment `OpenHarness.env` just gave; the environments plugin refuses one it did
 not give and a machine that lost Work since (target §7).
 

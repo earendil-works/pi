@@ -147,9 +147,9 @@ contribute(host, controlPlugin.id("stop"), (self) => {
 | a base's recording that hangs | **Base not compared** past its deadline (3 minutes); the rollout goes on |
 | a release | shipped plugins are installed (never watched), no base is compared: only an upgrade changes them |
 
-**What is base:** what the server's, the workers' and the page's bases read: `src/`, the `/v1*` modules, **every
-plugin file they re-export** (each built-in kind's `contract.ts`, the things layer's shared files), and Chord.
-`test/bases.test.ts` lists them. Files the server reads at its start (the fonts, the tokens, `src/web/public/`) are not
+**What is base:** what the server's, the workers' and the page's bases read: `src/` (the `/v1*` entry points and the
+things layer among it) and Chord; no plugin's file, a built-in's contract included (other plugins bundle it as a copy).
+`test/bases.test.ts` checks it. Files the server reads at its start (the fonts, the tokens, `src/web/public/`) are not
 among them: an edit of one applies with a restart that no apply names.
 
 **One apply path:** `ServerRuntime.apply`, behind `p4 apply`, `ControlPlugins`' `apply()` and `testServer.apply` (and
