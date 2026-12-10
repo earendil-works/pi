@@ -1,7 +1,7 @@
 // The Files pane in the coding app's session frame (`files-pane.tsx`, `file-view.tsx`, `spot.ts`, `start.ts`,
 // `file-link.tsx`; the world `files-world.ts`): its header toggle opens it at the session's location; on a desktop a
 // folder expands in place in the tree (no step); a file opens (a push) and shows its text under the tree, the tree's
-// current row; the crumbs go up a step; the piece is `<machine>/<path…>`, so a reload lands on the file and Back
+// current row; a picture shows as its image, drawn under the page's CSP; the crumbs go up a step; the piece is `<machine>/<path…>`, so a reload lands on the file and Back
 // returns; a refused path says so; without a location it starts at This device's home, or says no machine is there; a
 // read tool card's path opens the file beside the conversation; on a phone the same in the side sheet. Uploads: a file
 // picked or dropped on the tree's free space lands in its folder, a name already there (a dangling link too) asked
@@ -20,6 +20,13 @@ import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contra
 import { address, moved, settledArea } from "../../coding/test/area-world.ts";
 import { at, historyMoves } from "../../things/test/test-app-page.ts";
 import { drop, filesWorld, holdCall, lists, noErrors, PANE, pick, piece, showing, text } from "./files-world.ts";
+
+/** A GIF of one white pixel: the smallest picture every browser decodes. */
+const ONE_PIXEL_GIF = Uint8Array.from([
+	0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x01, 0x00, 0x01, 0x00, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0xff, 0xff,
+	0x21, 0xf9, 0x04, 0x01, 0x00, 0x00, 0x00, 0x00, 0x2c, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x02,
+	0x02, 0x44, 0x01, 0x00, 0x3b,
+]);
 
 describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 	it("opens at the session's location, expands a folder in place, shows a file, and reload and Back land", async () => {
@@ -64,6 +71,32 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 			await page.browser.back();
 			await at(page, address(w.path, piece(w, join(w.dir, "src"))));
 			await showing(w, join(w.dir, "src"));
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("shows a picture as its image, drawn under the page's CSP", async () => {
+		const w = await filesWorld(DESKTOP);
+		try {
+			const { page } = w;
+			await writeFile(join(w.dir, "pixel.gif"), ONE_PIXEL_GIF);
+			await page.open(address(w.path, piece(w, join(w.dir, "pixel.gif"))));
+			// Decoded, not only placed: a blob URL the CSP blocks leaves the image at width 0.
+			await page.browser.wait(
+				`(() => { const image = document.querySelector("[data-files-image]"); return image?.complete === true && image.naturalWidth === 1; })()`,
+			);
+			assert.equal(
+				await page.browser.evaluate<string>(`document.querySelector("[data-files-image]").alt`),
+				"pixel.gif",
+				"the image is named by the file",
+			);
+			assert.equal(
+				await page.browser.evaluate<boolean>(`document.querySelector("[data-files-text]") === null`),
+				true,
+				"a picture shows no text",
+			);
 			noErrors(w);
 		} finally {
 			await w.close();

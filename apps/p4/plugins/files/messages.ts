@@ -31,6 +31,8 @@ export const messages = filesPlugin.messages({
 		uploadRefused: "You may not upload here.",
 		uploadFailed: "The upload failed.",
 		tooLarge: "This file can't be shown here.",
+		/** A picture whose bytes didn't come. */
+		imageFailed: "This picture can't be shown.",
 		open: "Open in Files",
 		notFound: "This file or folder is not here.",
 		notFolder: "This is not a folder.",
