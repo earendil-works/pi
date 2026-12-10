@@ -5,6 +5,7 @@
 ### Fixed
 
 - Fixed slow `visibleWidth` on framed lines (box drawing, block elements) and other non-ASCII text such as Latin, arrows and CJK, which ran `Intl.Segmenter` on every line once the width cache overflowed and stalled resizes of long transcripts ([#12869](https://github.com/earendil-works/pi/issues/12869), [#12883](https://github.com/earendil-works/pi/pull/12883) by [@muyiyr](https://github.com/muyiyr))
+- Fixed `Markdown` parsing a streaming message's whole text on every frame: blocks that did not change keep their parsed inline text, and LaTeX block detection no longer rescans the rest of the text before every paragraph. A frame of a growing 50 KB message renders about 2.5 times faster ([#6665](https://github.com/earendil-works/pi/issues/6665))
 
 ## [1.9.0] - 2026-12-09
 
