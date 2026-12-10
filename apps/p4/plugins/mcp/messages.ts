@@ -73,6 +73,5 @@ export const messages = mcpPlugin.messages({
 		filesNone: "No mcp.json servers run here.",
 		filesOther: "A nearer MCP files setting applies in this session.",
 		filesNoMachine: "The agents can't work on the session's machine, so no mcp.json servers run.",
-		fileProblems: (count: number) => (count === 1 ? "1 entry left out" : `${count} entries left out`),
 	},
 });

@@ -29,7 +29,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { SignInForm } from "@earendil-works/p4/v1/web/providers";
 import { useMemo, useState } from "react";
-import type { McpServerKind, McpTool, McpTransport } from "./contract.ts";
+import type { McpServerKind, McpStatus, McpTool, McpTransport } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { MCP_FLOW, sameTransport, statusProblem } from "./own.ts";
 import styles from "./server-settings.module.css";
@@ -44,15 +44,20 @@ const SIGN_IN_SHEET = "sign-in";
 
 /** The status line under the server's name: see the file's head. */
 export function McpServerStatus({ ref }: ThingSettingsProps<typeof McpServerKind>) {
-	const { t } = useMessages(messages);
 	const read = withTicks(ref, "read");
 	const status = useWatch(read?.status);
 	const tools = useWatch(read?.tools);
 	if (status === undefined || tools === undefined) return null;
+	return <StatusLine count={tools.length} status={status} />;
+}
+
+/** A connection's status in one line: its dot, then Connected with its tools' `count`, Connecting…, Can't connect. */
+export function StatusLine({ status, count }: { readonly status: McpStatus; readonly count: number }) {
+	const { t } = useMessages(messages);
 	return (
 		<Text data-mcp-status={status.kind}>
 			<span className={styles.dot} data-status={status.kind} />
-			{status.kind === "connected" ? t("connectedTools", tools.length) : t(status.kind)}
+			{status.kind === "connected" ? t("connectedTools", count) : t(status.kind)}
 		</Text>
 	);
 }
@@ -139,7 +144,7 @@ export function McpServerSettings({ thing, ref, readOnly }: ThingSettingsProps<t
 }
 
 /** What went wrong, in plain words, whether Pi tries again, and the details behind a toggle with a copy button. */
-function ProblemLines({ problem, retrying }: { readonly problem: Problem; readonly retrying: boolean }) {
+export function ProblemLines({ problem, retrying }: { readonly problem: Problem; readonly retrying: boolean }) {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
 	return (
@@ -255,7 +260,7 @@ function Reconnecting({ edit }: { readonly edit: Edit }) {
 }
 
 /** The tools the server lists, each its name (or title) and description. */
-function ToolList({ tools }: { readonly tools: readonly McpTool[] }) {
+export function ToolList({ tools }: { readonly tools: readonly McpTool[] }) {
 	const { t } = useMessages(messages);
 	if (tools.length === 0) return <Text>{t("noTools")}</Text>;
 	return (
