@@ -58,15 +58,18 @@ test that fails only under load runs again alone once before it counts. **Never 
 
 ## Review
 
-Where it matters, not per change:
+The loop, for every change a person sees (Mario, 2026-12-10):
 
-- **The base, `/v1*`, the things layer, the harness, Chord and Durable:** two fresh agents read the diff with the
-  area's guide before the push. **Opus**: fit with the design, clean and simple code (the code rules, no needless
-  parts). **Astra**: correctness and robustness (concurrency, failures, cost). Bugs and design misfits are fixed
-  before the push; the rest in the next commits. A reviewer's reproduction becomes a test named after its rule.
-- **Plugins and UI:** no review step; the person who asked looks at it running (a page change also on a phone:
-  Safari on iOS, Chrome or Firefox on Android) and asks for changes. Mario's and Armin's code review on main catches
-  the rest; what they find is fixed in follow-up commits.
+1. **Build** small, in parallel where it splits; land on main with the checks and the tests of what changed.
+2. **Deploy** to the team's test Pi (data kept) right after it lands.
+3. **Look at it running:** the person who asked tries it there, desktop and phone (Safari on iOS, Chrome or Firefox
+   on Android), and asks for changes.
+4. **Iterate** live the same way until it's right.
+5. **Then the review rounds**, for code in the base, `/v1*`, the things layer, the harness, Chord or Durable: two
+   fresh agents read the whole change with the area's guide. **Opus**: fit with the design, clean and simple code
+   (the code rules, no needless parts). **Astra**: correctness and robustness (concurrency, failures, cost). Bugs and
+   design misfits are fixed in follow-up commits; a reviewer's reproduction becomes a test named after its rule.
+   Plugins and UI get no separate review round; Mario's and Armin's code review on main catches the rest.
 
 ## Land
 
