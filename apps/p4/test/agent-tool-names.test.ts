@@ -38,6 +38,7 @@ const BUILT_IN = [
 	"plugins/providers",
 	"plugins/environments",
 	"plugins/prompt",
+	"plugins/terminals",
 ].map(folder);
 
 /**
@@ -54,7 +55,7 @@ const ADDED = [
 	"test/plugins/walk",
 ].map(folder);
 
-/** Every tool behind code mode, sorted: the kinds' tools, the things plugin's lookups, the walk's gate. */
+/** Every tool behind code mode, sorted: the kinds' tools, the things plugin's lookups, the terminals, the walk's gate. */
 const INVENTORY = [
 	"acme__tally__tally__add",
 	"acme__tally__tally__make",
@@ -84,6 +85,12 @@ const INVENTORY = [
 	"pi__tools__coding__make",
 	"pi__tools__coding__read",
 	"pi__tools__coding__switch",
+	"terminal__capture",
+	"terminal__close",
+	"terminal__list",
+	"terminal__open",
+	"terminal__read",
+	"terminal__send",
 	"walk__wait",
 ];
 

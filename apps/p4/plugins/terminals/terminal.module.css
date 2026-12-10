@@ -1,0 +1,170 @@
+/*
+ * A terminal of the pane (terminal-view.tsx): its line, the screen (libghostty-vt drawn into DOM rows, the cursor, the
+ * scrollbar, the hidden field) and the key row. The terminal's colours are its palette's (terminal-session.ts sets
+ * `--term-fg`, `--term-bg` and `--term-selection` on the screen), Elanor's text and canvas until then; the program's
+ * own colours are drawn inline. overflow: clip, not hidden: a hidden box still scrolls when the browser reveals the focused
+ * field (Android does as the keyboard opens), which shifted the rows out of place for good.
+ */
+
+.terminal {
+	--term-fg: var(--semantic-color-text-primary);
+	--term-bg: var(--semantic-color-background-canvas);
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-block-size: 0;
+	min-inline-size: 0;
+}
+
+.line {
+	flex: none;
+	color: var(--semantic-color-text-secondary);
+}
+
+.screen {
+	position: relative;
+	flex: 1;
+	min-block-size: 0;
+	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-x-small);
+	overflow: clip;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--term-bg);
+	color: var(--term-fg);
+	cursor: default;
+}
+
+/* Fingers scroll the terminal itself (pointer-input.ts), never the pane or the page; over the pane's own
+   touch rule, hence the terminal's class first. */
+.terminal .screen,
+.terminal .screen * {
+	touch-action: none;
+}
+
+.content {
+	position: relative;
+	block-size: 100%;
+	overflow: clip;
+	font: var(--semantic-typography-code-secondary);
+	font-variant-ligatures: none;
+	white-space: pre;
+	user-select: text;
+}
+
+.rows {
+	position: relative;
+}
+
+/* Selected output: the palette's selection behind it, the text keeping its colours. */
+.rows ::selection {
+	background: var(--term-selection, var(--semantic-color-background-fill-selected));
+}
+
+.row {
+	block-size: var(--cell-height);
+	overflow: hidden;
+	line-height: var(--cell-height);
+}
+
+/* Backgrounds fill the whole cell: an inline span's background covers only the font's height, leaving gaps between
+   rows of colored lines. */
+.row > span {
+	display: inline-block;
+	block-size: var(--cell-height);
+	vertical-align: top;
+}
+
+.row .cell {
+	overflow: visible;
+	text-align: center;
+}
+
+/* Block elements are rectangles of the whole cell (row-drawing.ts), not glyphs. */
+.row .block {
+	block-size: var(--cell-height);
+}
+
+.cursor {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline-start: 0;
+	inline-size: var(--cell-width);
+	block-size: var(--cell-height);
+	background: var(--cursor, var(--term-fg));
+	opacity: 0.45;
+	pointer-events: none;
+}
+
+.cursor[data-style="bar"] {
+	inline-size: var(--semantic-dimension-border-width-medium);
+	opacity: 1;
+}
+
+.cursor[data-style="underline"] {
+	inset-block-start: calc(var(--cell-height) - var(--semantic-dimension-border-width-medium));
+	block-size: var(--semantic-dimension-border-width-medium);
+	opacity: 1;
+}
+
+.cursor[data-style="hollow"],
+.screen:not(:focus-within) .cursor {
+	background: none;
+	outline: var(--semantic-dimension-border-width-default) solid var(--cursor, var(--term-fg));
+	outline-offset: calc(var(--semantic-dimension-border-width-default) * -1);
+	opacity: 1;
+}
+
+/* Where the rows shown are in the scrollback, while scrolled up. */
+.scrollbar {
+	position: absolute;
+	inset-inline-end: 0;
+	inline-size: var(--semantic-dimension-border-width-large);
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--semantic-color-border-primary);
+	pointer-events: none;
+}
+
+/* Takes keys and text; invisible, at the cursor so an input method's popup appears there. 16px: iOS zooms into a
+   smaller field. */
+.field {
+	position: absolute;
+	inset-block-start: var(--semantic-dimension-space-padding-xx-small);
+	inset-inline-start: var(--semantic-dimension-space-padding-x-small);
+	inline-size: 1px;
+	block-size: 1em;
+	padding: 0;
+	border: 0;
+	font-size: 16px;
+	opacity: 0;
+	resize: none;
+	caret-color: transparent;
+}
+
+/* The browser offers Paste only on a hit-testable editable field under a long press, not on the 1px field at the
+   cursor: 44px square under the finger (pointer-input.ts). */
+.field[data-native-menu] {
+	inline-size: 44px;
+	block-size: 44px;
+	z-index: 1;
+	opacity: 1;
+	background: transparent;
+	color: transparent;
+	user-select: text;
+	pointer-events: auto;
+	-webkit-touch-callout: default;
+}
+
+/* The key row: two rows of five columns (Ctrl, Alt, Esc, Tab, Paste; then the arrows), each key a full touch target,
+   so it fits a 375 px phone without scrolling sideways. */
+.keys {
+	display: grid;
+	flex: none;
+	grid-template-columns: repeat(5, minmax(var(--semantic-dimension-size-x-large), 1fr));
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding-block-end: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+}
+
+.key {
+	min-inline-size: 0;
+	min-block-size: var(--semantic-dimension-size-x-large);
+}

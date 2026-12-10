@@ -1,0 +1,196 @@
+// The agents' terminal tools (`worker.ts`, `tools.ts`), run by a real session's agents on a faux model (`testHarness`)
+// against a real server, the session working in This device's home (`testHarness`'s `location`; the terminals run
+// through this machine's pi-env daemon, testing.md "Commands"). A script opens a terminal with a command and waits for
+// its output to match, reads, interrupts with C-c and types on; a new terminal starts in `cwd` relative to the
+// conversation's folder; a full-screen program's screen comes as the read's `screen` and as a capture; list shows the
+// session's windows and close ends one; an open cut off by a worker's restart runs again on the next worker, which
+// reads the terminal opened once again (its key is the call's task id); with This device hidden in the
+// session the agents hold no Work on it and open is refused, saying the machine is not available; a `match` that is no
+// JavaScript regular expression is refused before anything opens.
+// The commands print their markers through the shell (`re''ady`), so the typed command line's echo never matches.
+
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { BACKGROUND_CONTEXT as context, type Location, ThisDevice, until } from "@earendil-works/p4/v1";
+import { OneThing } from "@earendil-works/p4/v1/server";
+import {
+	ids,
+	owner as machineOwner,
+	TEST_MODEL_PROVIDER,
+	type TestHarness,
+	type TestServer,
+	testHarness,
+	testServer,
+} from "@earendil-works/p4/v1/testing";
+import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
+import { eventually, within } from "../../../test/until.ts";
+import { ThingsStore } from "../../things/contract.server.ts";
+import { TerminalTools, type ToolRead } from "../contract.ts";
+
+/** The terminals plugin's folder: its worker facet is the session's. */
+const TERMINALS = fileURLToPath(new URL("../", import.meta.url));
+
+let t: TestServer;
+let h: TestHarness;
+let location: Location;
+
+beforeEach(async () => {
+	t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
+	const one = await t.host.get(OneThing, { kind: ThisDevice.name }, context);
+	// `OneThing` answers any kind's id: this one is This device's.
+	const machine = ids.thing(await until(one.thing, (id) => id !== "", within("This device", context)), ThisDevice);
+	location = { machine, folder: ids.folder(t.home) };
+	h = await testHarness(t, { plugins: [TERMINALS], location }, context);
+});
+
+afterEach(async () => {
+	try {
+		await h?.close(context);
+	} finally {
+		await t?.close(context);
+	}
+});
+
+/** The model's turn running `code` as a script, then its answer. */
+function respondWith(code: string): void {
+	h.respond([
+		fauxAssistantMessage([fauxToolCall("codemode", { code })], { stopReason: "toolUse" }),
+		fauxAssistantMessage([fauxText("ok")]),
+	]);
+}
+
+/** What the last script returned (parsed), or its error's line as `{ error }`. */
+function scriptResult(): unknown {
+	const { isError, text } = h
+		.results()
+		.filter(({ tool }) => tool === "codemode")
+		.at(-1)!;
+	if (isError) return { error: text.slice(text.indexOf("Error:"), text.indexOf("\n", text.indexOf("Error:"))) };
+	return JSON.parse(text.slice(text.indexOf("{")));
+}
+
+/** Runs `code` as a script of the agents' next turn: its value parsed, or its error's line. */
+async function script(code: string): Promise<unknown> {
+	respondWith(code);
+	assert.equal((await h.ask("go", context)).status, "done");
+	return scriptResult();
+}
+
+/** The session's windows as the server lists them to its worker. */
+async function windows() {
+	return h.host.root(
+		async (ctx) => (await (await ctx.get(TerminalTools, { session: h.session })).list({}, ctx)).windows,
+		context,
+	);
+}
+
+describe("the terminal tools", () => {
+	it("open with a command and a match wait, read, interrupt with C-c and type on", async () => {
+		const result = (await script(`
+			const opened = await tools.terminal__open({ name: "dev", command: "echo re''ady; sleep 1000", match: "ready" });
+			const idle = await tools.terminal__read({ window: opened.window });
+			const stopped = await tools.terminal__send({ window: "dev", keys: ["C-c"] });
+			const typed = await tools.terminal__send({ window: opened.window, keys: ["echo done-$((1+1))", "Enter"], match: "done-2" });
+			return { opened, idle, stopped, typed };
+		`)) as Record<"opened" | "idle" | "stopped" | "typed", ToolRead>;
+		assert.equal(result.opened.window, 1);
+		assert.equal(result.opened.waited, "match");
+		assert.match(result.opened.output, /^ready$/m);
+		assert.equal(result.opened.running, true);
+		assert.equal(result.idle.waited, undefined, "a read waits for nothing by default");
+		assert.equal(result.stopped.running, true, "C-c ends the job, not the shell");
+		assert.equal(result.typed.waited, "match");
+		assert.match(result.typed.output, /^done-2$/m);
+		assert.deepEqual([h.errors, t.errors], [[], []]);
+	});
+
+	it("open in `cwd` relative to the conversation's folder", async () => {
+		await mkdir(join(t.home, "web", "app"), { recursive: true });
+		const opened = (await script(`
+			return await tools.terminal__open({ cwd: "web/./app", command: "echo at-$(pwd)", match: "at-/" });
+		`)) as ToolRead;
+		assert.match(opened.output, new RegExp(`^at-${join(t.home, "web", "app")}$`, "m"));
+	});
+
+	it("answer a full-screen program's screen from a read and a capture", async () => {
+		const result = (await script(`
+			const opened = await tools.terminal__open({
+				command: "printf '\\\\033[?1049h\\\\033[2J\\\\033[H%s%s' FULL- SCREEN; sleep 1000",
+				match: "FULL-SCREEN",
+			});
+			const read = await tools.terminal__read({ window: opened.window });
+			const capture = await tools.terminal__capture({ window: opened.window });
+			return { read, capture };
+		`)) as { read: ToolRead; capture: { output: string } };
+		assert.equal(result.read.screen, true);
+		assert.match(result.read.output, /^FULL-SCREEN/);
+		assert.match(result.capture.output, /^FULL-SCREEN/);
+	});
+
+	it("list the session's windows, and close one", async () => {
+		const result = (await script(`
+			const one = await tools.terminal__open({ name: "one" });
+			const two = await tools.terminal__open({ name: "two" });
+			const before = await tools.terminal__list({});
+			const closed = await tools.terminal__close({ window: "one" });
+			const after = await tools.terminal__list({});
+			const names = (list) => list.windows.map((w) => [w.window, w.name, w.opener]);
+			return { closed, before: names(before), after: names(after), two: two.window };
+		`)) as { closed: { window: number }; before: unknown[]; after: unknown[]; two: number };
+		assert.deepEqual(result.before, [
+			[1, "one", "agent"],
+			[2, "two", "agent"],
+		]);
+		assert.equal(result.closed.window, 1);
+		assert.deepEqual(result.after, [[2, "two", "agent"]]);
+	});
+});
+
+describe("a replayed open", () => {
+	it("opens one terminal when a restart cuts the call off and the next worker runs it again", async () => {
+		respondWith(`
+			const opened = await tools.terminal__open({ name: "once", command: "sleep 1000", match: "never-printed", timeout: 10 })
+				.then((read) => ({ window: read.window, waited: read.waited }), (error) => error.message);
+			return { opened, list: (await tools.terminal__list({})).windows.map((w) => w.name) };
+		`);
+		const { person, name } = await machineOwner(t, context);
+		const open = await h.harness(context);
+		const author = { kind: "person", person, name } as const;
+		const id = await open.submit(undefined, { text: "go", requestId: randomUUID(), author }, context);
+		// The open reached the server: its terminal is there while the call still waits.
+		await eventually(windows, (listed) => listed.some((window) => window.name === "once"));
+		await h.restart(context);
+		const durable = (await h.harness(context)).durable;
+		assert.equal((await (await durable.submission(id, context))!.wait(context)).status, "done");
+		// The rerun finds the first open done and reads again with its own wait, which times out: no error.
+		assert.deepEqual(scriptResult(), { opened: { window: 1, waited: "timeout" }, list: ["once"] });
+	});
+});
+
+describe("refusals", () => {
+	it("refuse open while the agents hold no Work on This device", async () => {
+		const store = await t.host.get(ThingsStore, {}, context);
+		await store.setSwitch(
+			{ workspace: h.workspace, item: { kind: "thing", thing: location.machine }, shown: false },
+			context,
+		);
+		const refused = (await script(`return await tools.terminal__open({ command: "echo hi" });`)) as {
+			error: string;
+		};
+		assert.match(refused.error, /is not available to the caller here/);
+		assert.deepEqual(await windows(), []);
+	});
+
+	it("refuse a match that is no JavaScript regular expression, opening nothing", async () => {
+		const refused = await script(`return await tools.terminal__open({ command: "echo hi", match: "tick (6" });`);
+		assert.match(
+			(refused as { error: string }).error,
+			/^Error: terminals: `match` is no JavaScript regular expression \(.+\); the call did nothing$/,
+		);
+		assert.deepEqual(await windows(), []);
+	});
+});

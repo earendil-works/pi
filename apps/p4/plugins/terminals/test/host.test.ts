@@ -1,0 +1,223 @@
+// The terminals host (`host.ts`, `running.ts`), on p4's real server with This device in the mode the process's
+// `P4_LOCAL_PI_ENV` picks (both run it), through this machine's pi-env daemon. Pins: a terminal opens at the session's
+// location as a kept terminal of the Pi's scope, numbered in the session, its screen published; its output reaches an
+// attaching page as a snapshot, then live; a restart of the server keeps the program running and shows the same
+// screen, reattached from the start; a program that ended while the server was away keeps its exit code, one whose
+// kept terminal is gone ends with none; an archived session's terminals are killed and their rows deleted.
+
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
+import { attachTerminal, Connection, closeTerminal, piEnvDaemons } from "@earendil-works/p4/v1/server";
+import { eventually, within } from "../../../test/until.ts";
+import { ThingsStore } from "../../things/contract.server.ts";
+import type { TerminalId, TerminalRow } from "../contract.ts";
+import { terminalsPlugin } from "../plugin.ts";
+import { TerminalsStore } from "../store.ts";
+import { as, attachTo, done, keptOf, reloadPlugin, signedIn, type World, world } from "./server-world.ts";
+
+let w: World;
+
+beforeEach(async () => {
+	w = await world();
+});
+
+afterEach(() => done(w));
+
+/** Opens a terminal in `w`'s session as the owner. */
+async function open(): Promise<TerminalId> {
+	return (await as(w, w.owner, (terminals, ctx) => terminals.open({ size: { cols: 80, rows: 24 } }, ctx))).terminal;
+}
+
+/** The session's rows once `done` holds for them, read as the owner. */
+function rowsWhen(done: (rows: readonly TerminalRow[]) => boolean, what: string): Promise<readonly TerminalRow[]> {
+	return as(w, w.owner, async (terminals, ctx) => {
+		const list = await until(
+			terminals.terminals,
+			(value) => value !== undefined && done(value.rows),
+			within(what, ctx),
+		);
+		return list.rows;
+	});
+}
+
+/** Attaches to `terminal` as the owner's browser, through the single-use address `Terminals.attach` answers. */
+async function attach(terminal: TerminalId) {
+	const owner = await signedIn(w, w.owner);
+	const { url } = await as(w, owner, (terminals, ctx) => terminals.attach({ terminal }, ctx));
+	return attachTo(w, url);
+}
+
+/** Types `line` and Enter into `terminal` through a page's socket, and waits until the page shows `shown`. */
+async function typed(terminal: TerminalId, line: string, shown: string): Promise<void> {
+	const page = await attach(terminal);
+	try {
+		page.socket.send(new TextEncoder().encode(`${line}\r`));
+		await eventually(
+			() => page.text(),
+			(text) => text.includes(shown),
+		);
+	} finally {
+		page.socket.close();
+	}
+}
+
+/** A connection of the test's own to this machine's daemon, for `work`. */
+async function daemonConnection<T>(work: (connection: Connection) => Promise<T>): Promise<T> {
+	const connection = new Connection({ command: [piEnvDaemons().local as string] });
+	try {
+		return await work(connection);
+	} finally {
+		connection.close();
+	}
+}
+
+/** Pi's kept terminals' scope. */
+const scope = () => `${terminalsPlugin.id("kept")}:${w.pi}`;
+
+describe("opening", () => {
+	it("starts a kept terminal of the Pi's scope at the session's location, numbered, its screen shown", async () => {
+		const terminal = await open();
+		const [kept] = await keptOf(w.pi);
+		assert.deepEqual(kept?.tag, {
+			owner: { kind: "session", session: w.session },
+			terminal,
+			number: 1,
+			name: "",
+			folder: w.dir,
+		});
+		const [row] = await rowsWhen((rows) => rows.length === 1, "the row");
+		assert.equal(row?.number, 1);
+		assert.deepEqual(row?.location, { machine: w.device, folder: w.dir });
+		assert.deepEqual(row?.run, { kind: "running" });
+		await as(w, w.owner, (terminals, ctx) =>
+			until(terminals.screens, (screens) => screens?.[0]?.terminal === terminal, within("its screen", ctx)),
+		);
+		assert.equal((await open()) === terminal, false);
+		const numbers = (await rowsWhen((rows) => rows.length === 2, "two rows")).map(({ number }) => number);
+		assert.deepEqual(numbers, [1, 2]);
+	});
+});
+
+describe("a page attaching", () => {
+	it("gets the screen as a snapshot, then live output, and types into the program", async () => {
+		const terminal = await open();
+		await typed(terminal, "echo one-$((40+2))", "one-42");
+		const page = await attach(terminal);
+		try {
+			await eventually(
+				() => page.text(),
+				(text) => text.includes("one-42"),
+			);
+			assert.deepEqual(page.messages[0], { type: "snapshot", cols: 80, rows: 24 });
+			page.socket.send(new TextEncoder().encode("echo two-$((40+3))\r"));
+			await eventually(
+				() => page.text(),
+				(text) => text.includes("two-43"),
+			);
+		} finally {
+			page.socket.close();
+		}
+	});
+});
+
+describe("a restart of the server", () => {
+	it("keeps the program running: the same screen, reattached from the start", async () => {
+		const terminal = await open();
+		await typed(terminal, "MARK=kept-$((1+1)); echo $MARK", "kept-2");
+		const [before] = await keptOf(w.pi);
+		w.server = await w.server.restart(context);
+		const [after] = await keptOf(w.pi);
+		assert.equal(after?.pid, before?.pid, "the same program");
+		await rowsWhen((rows) => rows[0]?.run.kind === "running", "the row");
+		const page = await attach(terminal);
+		try {
+			await eventually(
+				() => page.text(),
+				(text) => text.includes("kept-2"),
+			);
+			page.socket.send(new TextEncoder().encode("echo still-$MARK\r"));
+			await eventually(
+				() => page.text(),
+				(text) => text.includes("still-kept-2"),
+			);
+		} finally {
+			page.socket.close();
+		}
+	});
+
+	it("marks a program that ended meanwhile ended, with its exit code", async () => {
+		const terminal = await open();
+		const [kept] = await keptOf(w.pi);
+		await w.server.stop(context);
+		await daemonConnection(async (connection) => {
+			const remote = await attachTerminal(connection, { scope: scope(), id: kept!.id, onData: () => {} });
+			remote.write("exit 3\r");
+			assert.equal(await remote.exited, 3);
+		});
+		w.server = await w.server.restart(context);
+		const [row] = await rowsWhen((rows) => rows[0]?.run.kind === "ended", "ended");
+		assert.equal(row?.terminal, terminal);
+		assert.equal(row?.run.kind === "ended" ? row.run.exitCode : undefined, 3);
+	});
+
+	it("marks a terminal whose kept terminal is gone ended, with no exit code", async () => {
+		await open();
+		const [kept] = await keptOf(w.pi);
+		await w.server.stop(context);
+		await daemonConnection((connection) => closeTerminal(connection, scope(), kept!.id));
+		w.server = await w.server.restart(context);
+		const [row] = await rowsWhen((rows) => rows[0]?.run.kind === "ended", "ended");
+		assert.equal(row?.run.kind === "ended" ? row.run.exitCode : undefined, null);
+	});
+});
+
+describe("a reload of the plugin", () => {
+	it("keeps the program running and the screen: the new host reattaches it", async () => {
+		await done(w);
+		w = await world({ copy: true });
+		const terminal = await open();
+		await typed(terminal, "MARK=reloaded-$((2+2)); echo $MARK", "reloaded-4");
+		const [before] = await keptOf(w.pi);
+		const applied = await reloadPlugin(w);
+		const [server] = applied.steps.find(({ name }) => name === "server")?.hosts ?? [];
+		assert.ok(server?.kind === "reloaded" && server.report.plugins.changed.includes("terminals"), "reloaded");
+		assert.deepEqual(server.report.failed, []);
+		const [after] = await keptOf(w.pi);
+		assert.equal(after?.pid, before?.pid, "the same program");
+		const page = await eventually(() => attach(terminal));
+		try {
+			await eventually(
+				() => page.text(),
+				(text) => text.includes("reloaded-4"),
+			);
+			page.socket.send(new TextEncoder().encode("echo again-$MARK\r"));
+			await eventually(
+				() => page.text(),
+				(text) => text.includes("again-reloaded-4"),
+			);
+		} finally {
+			page.socket.close();
+		}
+	});
+});
+
+describe("archiving the session", () => {
+	it("kills its programs and deletes its rows", async () => {
+		await open();
+		assert.equal((await keptOf(w.pi)).length, 1);
+		await w.server.host.root(async (ctx) => {
+			const things = await ctx.get(ThingsStore, {});
+			await things.setArchived({ parent: w.project, workspace: w.session, archived: true }, ctx);
+		}, context);
+		await eventually(
+			() => keptOf(w.pi),
+			(kept) => kept.length === 0,
+		);
+		const left = await w.server.host.root(
+			async (ctx) => (await ctx.get(TerminalsStore, {})).stored.ofSession.page({ session: w.session }, 10, ctx),
+			context,
+		);
+		assert.deepEqual(left.items, []);
+	});
+});
