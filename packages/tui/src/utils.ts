@@ -87,7 +87,7 @@ function truncateFragmentToWidth(text: string, maxWidth: number): { text: string
 	if (!hasAnsi && !hasTabs) {
 		let result = "";
 		let width = 0;
-		for (const { segment } of graphemeSegmenter.segment(text)) {
+		for (const segment of graphemesOf(text)) {
 			const w = graphemeWidth(segment);
 			if (width + w > maxWidth) {
 				break;
@@ -134,7 +134,7 @@ function truncateFragmentToWidth(text: string, maxWidth: number): { text: string
 			end++;
 		}
 
-		for (const { segment } of graphemeSegmenter.segment(text.slice(i, end))) {
+		for (const segment of graphemesOf(text.slice(i, end))) {
 			const w = graphemeWidth(segment);
 			if (width + w > maxWidth) {
 				return { text: result, width };
@@ -175,14 +175,16 @@ function finalizeTruncatedResult(
 }
 
 /**
- * Whether a UTF-16 unit always forms a grapheme cluster on its own: printable ASCII, Latin,
- * punctuation, arrows, box drawing, symbols, kana, CJK ideographs and fullwidth forms. These ranges
+ * Whether a UTF-16 unit always forms a grapheme cluster on its own: printable ASCII, Latin, Greek,
+ * Cyrillic, punctuation, arrows, box drawing, symbols, kana, CJK ideographs and fullwidth forms. These ranges
  * hold no combining marks, joiners, variation selectors, Hangul jamo or surrogates, so no Unicode
  * grapheme rule can join two of them.
  */
 function isStandaloneGraphemeUnit(code: number): boolean {
 	if (code >= 0x20 && code <= 0x7e) return true;
 	if (code >= 0xa0 && code <= 0x2ff) return code !== 0xad;
+	// Greek and Cyrillic, without the Cyrillic combining marks U+0483..U+0489.
+	if (code >= 0x370 && code <= 0x52f) return code < 0x483 || code > 0x489;
 	if (code >= 0x2010 && code <= 0x2bff) {
 		// Line and bidi controls, invisible operators and combining marks for symbols.
 		return (
@@ -505,7 +507,7 @@ export function getOsc8LinkAtColumn(line: string, column: number): string | unde
 		}
 		let textEnd = i;
 		while (textEnd < line.length && !extractAnsiCode(line, textEnd)) textEnd++;
-		for (const { segment } of graphemeSegmenter.segment(line.slice(i, textEnd))) {
+		for (const segment of graphemesOf(line.slice(i, textEnd))) {
 			const width = segment === "\t" ? 3 : graphemeWidth(segment);
 			if (column >= currentCol && column < currentCol + width) return activeUrl;
 			currentCol += width;
@@ -927,10 +929,6 @@ export function getActiveBackgroundAnsi(text: string): string {
 	return tracker.getActiveBackgroundCode();
 }
 
-function* graphemeSegments(text: string): Generator<string> {
-	for (const { segment } of graphemeSegmenter.segment(text)) yield segment;
-}
-
 /**
  * Split text into words while keeping ANSI codes attached.
  */
@@ -967,9 +965,9 @@ function splitIntoTokensWithAnsi(text: string): string[] {
 		if (end === -1) end = text.length;
 
 		const chunk = text.slice(i, end);
-		// Printable ASCII characters are single graphemes, so skip the segmenter for them.
+		// Printable ASCII holds no CJK, so skip the CJK test for it.
 		const ascii = isPrintableAscii(chunk);
-		for (const segment of ascii ? chunk : graphemeSegments(chunk)) {
+		for (const segment of graphemesOf(chunk)) {
 			const segmentIsSpace = segment === " ";
 			if (!ascii && !segmentIsSpace && cjkBreakRegex.test(segment)) {
 				flushCurrent();
@@ -1194,8 +1192,8 @@ function breakLongWord(word: string, width: number, tracker: AnsiCodeTracker): s
 			}
 			// Segment this non-ANSI portion into graphemes
 			const textPortion = word.slice(i, end);
-			for (const seg of graphemeSegmenter.segment(textPortion)) {
-				segments.push({ type: "grapheme", value: seg.segment });
+			for (const segment of graphemesOf(textPortion)) {
+				segments.push({ type: "grapheme", value: segment });
 			}
 			i = end;
 		}
@@ -1316,7 +1314,7 @@ export function truncateToWidth(
 	const hasTabs = text.includes("\t");
 
 	if (!hasAnsi && !hasTabs) {
-		for (const { segment } of graphemeSegmenter.segment(text)) {
+		for (const segment of graphemesOf(text)) {
 			const width = graphemeWidth(segment);
 			if (keepContiguousPrefix && keptWidth + width <= targetWidth) {
 				result += segment;
@@ -1371,7 +1369,7 @@ export function truncateToWidth(
 				end++;
 			}
 
-			for (const { segment } of graphemeSegmenter.segment(text.slice(i, end))) {
+			for (const segment of graphemesOf(text.slice(i, end))) {
 				const width = graphemeWidth(segment);
 				if (keepContiguousPrefix && keptWidth + width <= targetWidth) {
 					if (pendingAnsi) {
@@ -1535,7 +1533,7 @@ export function extractSegments(
 		let textEnd = i;
 		while (textEnd < line.length && !extractAnsiCode(line, textEnd)) textEnd++;
 
-		for (const { segment } of graphemeSegmenter.segment(line.slice(i, textEnd))) {
+		for (const segment of graphemesOf(line.slice(i, textEnd))) {
 			const w = graphemeWidth(segment);
 
 			if (currentCol < beforeEnd && currentCol + w <= beforeEnd) {
