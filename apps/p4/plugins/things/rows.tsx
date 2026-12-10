@@ -347,12 +347,15 @@ export function InputRow({
 	);
 }
 
-/** A text of up to two lines, muted (`empty` while there is none), the whole row opening its editor. */
-export function TextRow({ text, empty, onChoose, data }: TextRowProps) {
+/**
+ * A text of up to two lines (all of it with `whole`), muted (`empty` while there is none), broken anywhere a word
+ * doesn't fit, the whole row opening its editor.
+ */
+export function TextRow({ text, empty, onChoose, whole, data }: TextRowProps) {
 	return (
 		<Item
 			as={onChoose === undefined ? "div" : "button"}
-			data={{ "data-text": "", ...data }}
+			data={{ "data-text": "", "data-whole": whole === true ? "" : undefined, ...data }}
 			Icon={undefined}
 			onClick={onChoose}
 		>

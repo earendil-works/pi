@@ -5,7 +5,8 @@
 // `opens`), `add-override` (AddThing opened on the make form of `?kind=`, overriding thing `t`: Override here),
 // `add-and-open` (its `onAdded` navigating to the thing made), `add-start` (on the make form of `?start=`, overriding
 // `?overrides=`), `manage-share`, `two-dialogs` (Share's Manage and Add, each behind its own button), `share-thing`,
-// `from` (of `?from=`, a workspace's id, none for here), `person` and `group` (the person or group views of `p` or `g`
+// `from` (of `?from=`, a workspace's id, none for here), `text-row` (`?text=` in a `TextRow` as it is,
+// `[data-probe-text="clamped"]`, and whole, `[data-probe-text="whole"]`), `person` and `group` (the person or group views of `p` or `g`
 // hosted, by the view order as a host's tab shows them; `openTarget` from inside shows that target there instead, as a
 // host's tabs do), `person-details` (of `p`)) on workspace `w` (thing `t`, `of=notes` or `of=providers` where it
 // narrows); a dialog's close and add are shown (`[data-closed]`, `[data-added]`); `window.titleReads` counts the host's
@@ -32,9 +33,11 @@ import {
 	navigate,
 	PageRoot,
 	PersonDetails,
+	RowList,
 	Settings,
 	Share,
 	type Target,
+	TextRow,
 	ThingPart,
 	useHost,
 	useRoute,
@@ -66,6 +69,7 @@ function ThingsProbe() {
 	const of = OF[query.get("of") ?? ""];
 	const party = { p: (query.get("p") ?? "") as PersonId, g: (query.get("g") ?? "") as GroupId };
 	const from = query.get("from");
+	const text = query.get("text") ?? "";
 	const kind = query.get("start");
 	const overrides = query.get("overrides");
 	const start =
@@ -81,6 +85,7 @@ function ThingsProbe() {
 				of={of}
 				party={party}
 				probe={query.get("probe") ?? ""}
+				text={text}
 				t={t}
 				w={w}
 				from={from === null ? null : (from as WorkspaceId)}
@@ -111,8 +116,10 @@ function Probe({
 	from,
 	start,
 	party,
+	text,
 }: {
 	readonly probe: string;
+	readonly text: string;
 	readonly w: WorkspaceId;
 	readonly t: ThingId;
 	readonly party: { readonly p: PersonId; readonly g: GroupId };
@@ -242,6 +249,13 @@ function Probe({
 			return <Share thing={t} workspace={w} />;
 		case "from":
 			return <FromLabel from={from} />;
+		case "text-row":
+			return (
+				<RowList>
+					<TextRow data={{ "data-probe-text": "clamped" }} empty="" text={text} />
+					<TextRow data={{ "data-probe-text": "whole" }} empty="" text={text} whole />
+				</RowList>
+			);
 		case "person":
 			return <Tab target={{ kind: "person", workspace: w, person: party.p }} />;
 		case "group":

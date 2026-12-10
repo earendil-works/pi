@@ -198,7 +198,7 @@ a.row:hover {
 	white-space: nowrap;
 }
 
-/* A text row's text: muted, up to two lines. */
+/* A text row's text: muted, up to two lines (all of them with `whole`, below). */
 .text {
 	display: -webkit-box;
 	min-inline-size: 0;
@@ -208,6 +208,15 @@ a.row:hover {
 	-webkit-line-clamp: 2;
 	color: var(--semantic-color-text-secondary);
 	white-space: normal;
+	/* A word longer than the row (a path, a link) breaks instead of running out of it. */
+	overflow-wrap: anywhere;
+}
+
+/* `whole`: every line of the text, its own line breaks kept. */
+.row[data-whole] .text {
+	display: block;
+	-webkit-line-clamp: unset;
+	white-space: pre-line;
 }
 
 .note {

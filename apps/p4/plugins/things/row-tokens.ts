@@ -12,7 +12,7 @@
 //   sheet of choices on a phone (its own history entry); `onPick` applies one.
 // - `InputRow`: a label (a muted line under it with `description`) and a text field at the end, typed in place; Enter
 //   hands its text on (a sign-in's code, an invite's note).
-// - `TextRow`: a text of up to two lines, muted, the whole row opening its editor (›).
+// - `TextRow`: a text of up to two lines (all of it with `whole`), muted, the whole row opening its editor (›).
 // - `ActionRow`: an action with its icon, in the link colour (`danger`: the danger colour; `plain`: the text's, for a
 //   row that opens a step of its own, Move…), the whole row its button.
 // - `RowNote`: a muted line between rows: a part's description, a fixed thing's 🔒 line, an inherited part's line.
@@ -158,10 +158,15 @@ export type TextRowProps = {
 	readonly text: string;
 	readonly empty: string;
 	readonly onChoose?: () => void;
+	/** Shows the whole text, on as many lines as it takes (a path, which must never be cut), not its first two. */
+	readonly whole?: boolean;
 	readonly data?: RowData;
 };
 
-/** A text of up to two lines, muted (`empty` while there is none), the whole row opening its editor. */
+/**
+ * A text of up to two lines (all of it with `whole`), muted (`empty` while there is none), broken anywhere a word
+ * doesn't fit, the whole row opening its editor.
+ */
 export const TextRow = thingsWeb.component<TextRowProps>("text-row");
 
 /** What an `ActionRow` takes. */
