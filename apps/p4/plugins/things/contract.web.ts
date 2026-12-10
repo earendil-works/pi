@@ -361,9 +361,14 @@ export const Invite = thingsWeb.component<{
 
 /**
  * The people with a role at `workspace`, or on `thing` there (target §18): each party's role, where it is set and why;
- * for a Share holder the role menus, Add people, Invite link, the open links and (a workspace's) Private.
+ * for a Share holder the role menus, Add people, Invite link, the open links and (a workspace's) Private. With `here`
+ * (who has the place open now: a session's people), those first and marked "here now", the reader's row "(you)".
  */
-export const Share = thingsWeb.component<{ readonly workspace: WorkspaceId; readonly thing?: ThingId }>("share");
+export const Share = thingsWeb.component<{
+	readonly workspace: WorkspaceId;
+	readonly thing?: ThingId;
+	readonly here?: ReadonlySet<PersonId>;
+}>("share");
 
 /** Share of the workspace or of `thing` there, in a sheet (a modal on a desktop, a phone's drawer). */
 export const ManageDialog = thingsWeb.component<{

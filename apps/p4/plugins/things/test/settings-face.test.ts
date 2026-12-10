@@ -59,7 +59,7 @@ for (const [form, viewport] of [
 			try {
 				const kit = await w.thing("Kit", { workspace: w.pi, kind: ids.kind("p4-test-agent-kit.kit") });
 				await w.probe("settings-thing", { t: kit });
-				await w.shows("[data-things-share] [data-things-add-people]");
+				await w.shows("[data-things-share-actions] [data-things-add-people]");
 				// From above: no Delete or Move (Hide is offered: one of an override kind hides its kind from above here).
 				for (const absent of ["[data-things-delete]", "[data-things-move-open]"])
 					assert.ok(await w.gone(absent), absent);

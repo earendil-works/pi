@@ -124,9 +124,9 @@ a.row:hover {
 	block-size: 100%;
 }
 
-/* A person's initial in the icon column (`PersonInitial`): a little wider than an icon, centred on it, so names line
- * up with the icon rows' names. */
-.icon > [data-person-initial] {
+/* A person's initial in the icon column (`PersonInitial`, also inside a mark around it: Share's "here now"): a little
+ * wider than an icon, centred on it, so names line up with the icon rows' names. */
+.icon [data-person-initial] {
 	flex: none;
 	inline-size: var(--semantic-dimension-size-small);
 	block-size: var(--semantic-dimension-size-small);

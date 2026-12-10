@@ -1,7 +1,8 @@
 // Share's pure rules (`share-order.ts`, `invite-preview.ts`; target §11, §14, §18), as tables: the rows' order (owners
-// first, then named parties by name, unnamed agents last), who stops coming in when a place goes Private (rows from
-// above the World says keep nothing once it is Private), when a row's menu offers Use inherited (a row of the party's
-// own here), and the invite preview's words (the World's answer named per listed thing, ticks lowest rung first).
+// first, then by role, then named parties by name, unnamed agents last; the people here first where known), who stops
+// coming in when a place goes Private (rows from above the World says keep nothing once it is Private), when a row's
+// menu offers Use inherited (a row of the party's own here), and the invite preview's words (the World's answer named
+// per listed thing, ticks lowest rung first).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -10,7 +11,7 @@ import type { Rung, ShareRow, ThingListRow } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { previewLines } from "../invite-preview.ts";
 import type { KindView } from "../kinds-view.ts";
-import { inheritedChoice, leavingOnPrivate, shareOrder } from "../share-order.ts";
+import { hereFirst, inheritedChoice, isHere, leavingOnPrivate, shareOrder } from "../share-order.ts";
 
 const P = ids.workspace("p");
 
@@ -48,6 +49,36 @@ describe("Share's order", () => {
 			[...rows].sort(shareOrder).map((each) => each.name || "an agent"),
 			["Owner", "ann", "Bob", "Zoe", "an agent"],
 			"Share's rows in their order",
+		);
+	});
+});
+
+describe("Share's order by role, and with who is here", () => {
+	it("puts the owners first, then Admin, Editor, Participant, Viewer, each by name", () => {
+		const rows = [
+			row("Vic", { role: "viewer" }),
+			row("Ada", { role: "admin" }),
+			row("Pat", { role: "participant" }),
+			row("Owner", { owner: true, role: "editor" }),
+			row("Eve", { role: "editor" }),
+			row("Abe", { role: "participant" }),
+		];
+		assert.deepEqual(
+			[...rows].sort(shareOrder).map((each) => each.name),
+			["Owner", "Ada", "Eve", "Abe", "Pat", "Vic"],
+		);
+	});
+
+	it("puts the people here first, each part in Share's order", () => {
+		const rows = [row("Ada", { role: "admin" }), row("Vic", { role: "viewer" }), row("Pat", { role: "participant" })];
+		const here = new Set([ids.person("Vic"), ids.person("Pat")]);
+		assert.deepEqual(
+			[...rows].sort(hereFirst(here)).map((each) => [each.name, isHere(each, here)]),
+			[
+				["Pat", true],
+				["Vic", true],
+				["Ada", false],
+			],
 		);
 	});
 });
