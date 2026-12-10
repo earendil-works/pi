@@ -1,0 +1,25 @@
+# The budgets of Pi.app's components (ERNDL-1089), read by scripts/contents.ts: `<component> <megabytes> <files>`, each
+# component at most so many megabytes (10^6 bytes, its files' sizes added, uncompressed) in so many files and links. A
+# release over one fails CI's contents report (verify; smoke on the unsigned path). A change that means the growth
+# raises the budget in the same commit, so the growth is reviewed with it. Set about 15 % above the nightly of a07f283bf
+# (2026-12-10) with Sparkle 2.10.1 (2.75 MB in 59 entries) added; the boiled icons of c63b40f4a (+18.5 MB, +8,243 files
+# in earendil) would have failed it.
+#
+#   app          Contents/ outside the payload and Sparkle: the app's executable, its resources, its code seal
+#   sparkle      Contents/Frameworks/Sparkle.framework
+#   runtime      the payload's MANIFEST and build.json (MANIFEST grows with the payload's file count)
+#   node         runtime/node: Node's binary and its license
+#   daemons      pi-env's daemons for every system (runtime/p4/node_modules/@earendil-works/pi-env/bin)
+#   p4           @earendil-works/p4
+#   earendil     the other @earendil-works packages
+#   third-party  every other package of the payload's node_modules, esbuild's binary included
+#   total        all of Pi.app
+app	16	15
+sparkle	4	70
+runtime	5	2
+node	160	2
+daemons	52	8
+p4	24	2400
+earendil	46	14000
+third-party	130	17000
+total	440	33500

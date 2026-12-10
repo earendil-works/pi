@@ -216,6 +216,31 @@ its channel (below, "Publishing an update"). Only a commit newer than the channe
 newer builds nothing, a dispatch of a commit not newer fails at once, so no notarization is spent on a build that is not
 published.
 
+### The contents report
+
+The signing checks say the app is ours, intact and accepted by Gatekeeper, not what it holds. So verify (and smoke on
+the unsigned path) also writes a contents report of the app (`scripts/contents.sh`, ERNDL-1089), uploaded as
+`Pi-contents` and shown in the job's summary:
+
+- `files.tsv`: every file and link with its kind, component, package, size, mode and sha256; `packages.tsv`: every
+  package of the payload's `node_modules` with its version; `native.tsv`: every native file and architecture with the
+  sha256 of its code outside the signature and the signature itself; `report.json` and `summary.md`.
+- **Rules that fail the job:** native code (Mach-O, ELF, PE, found by content) that no list pins (the app's executable,
+  `payload-code.txt`, `pi-env-daemons.txt`, `sparkle-files.txt`); a file named like a key or a credential, or holding
+  text shaped like a private key or a token (only the file is named, never the match); a component over its budget in
+  `scripts/payload-budget.txt`. A change that means the growth raises the budget in the same commit.
+- **A warning:** third-party packages at versions the checkout's `package-lock.json` does not hold. `release:p4:local`
+  installs p4's tarball without a lock, so npm resolves them on the day of the build.
+- **The diff** (`diff.md`) against the report of the newest signed nightly before it (`scripts/previous-contents.sh`;
+  reports are kept 90 days): components, packages added, removed or at another version, native code with new code or
+  only a new signature, files added and removed by package. It warns, never fails, on what a person should look at: a
+  component changed by more than 1 MB and 10 % or by more than 500 files, the file count by more than 5 %, a package
+  added or removed or at another major version, native code or wasm added or removed, a signature of another identity.
+
+To compare two releases by hand: `gh run download <run> -n Pi-contents`, then
+`node scripts/contents.ts diff <older> <newer>`; to report on a local build: `scripts/contents.sh build/Pi.app
+<folder>` (it needs `gh`'s sign-in for the diff).
+
 ## Updates
 
 A packaged build with a feed updates itself through Sparkle 2.10.1 (ERNDL-1383; the macOS part of the Updater is
