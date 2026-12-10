@@ -199,7 +199,6 @@ describe("builtin providers", () => {
 			["github-copilot", "gpt-6.1-terra"],
 			["github-copilot", "claude-opus-5.5"],
 			["github-copilot", "claude-opus-4.8"],
-			["github-copilot", "kimi-k3"],
 			// #12316
 			["github-copilot", "gpt-5.3-codex"],
 			["github-copilot", "mai-code-2-flash"],
@@ -260,7 +259,7 @@ describe("builtin providers", () => {
 				supportsMidConvoToolChanges: true,
 			});
 		}
-		// Kimi-style tool-bearing system messages survive Moonshot and OpenCode but not Copilot.
+		// Kimi-style tool-bearing system messages survive Moonshot and OpenCode.
 		for (const provider of ["moonshotai", "moonshotai-cn", "opencode", "opencode-go"] as const) {
 			expect(models.getModel(provider, "kimi-k3")?.compat, provider).toMatchObject({
 				supportsMidConvoToolAdditions: true,
@@ -273,7 +272,6 @@ describe("builtin providers", () => {
 				);
 			}
 		}
-		expect(models.getModel("github-copilot", "kimi-k3")?.compat).not.toHaveProperty("supportsMidConvoToolAdditions");
 		expect(models.getModel("openrouter", "openai/gpt-5.6-terra")?.compat).not.toHaveProperty(
 			"supportsMidConvoToolAdditions",
 		);
