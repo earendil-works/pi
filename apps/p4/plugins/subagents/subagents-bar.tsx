@@ -17,8 +17,8 @@ import {
 	useOpenConversation,
 	usePopup,
 } from "@earendil-works/p4/v1/web";
-import { type RefObject, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { AgentList, byWork, runMark } from "./agent-list.tsx";
+import { type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { AgentList, runMark } from "./agent-list.tsx";
 import { type Agents, type Subagent, useAgents } from "./agents.ts";
 import { messages } from "./messages.ts";
 import styles from "./subagents.module.css";
@@ -37,7 +37,7 @@ function Bar({ session, agents }: { readonly session: SessionId; readonly agents
 	const open = useOpenConversation();
 	const popup = usePopup();
 	// One array while A's lists don't change (`useAgents` keeps its value): the pills are measured again only then.
-	const ordered = useMemo(() => [...agents.subagents].sort(byWork), [agents.subagents]);
+	const ordered = agents.subagents;
 	const pills = useRef<HTMLDivElement>(null);
 	const fit = useFitting(pills, ordered, narrow);
 	// Each opening starts the list afresh: its filter, its fold.

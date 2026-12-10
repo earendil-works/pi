@@ -36,6 +36,7 @@ import { AgentConversation, type EntriesQuery, type ImageRef, SAID_MAX, type Sen
 import { entryContent, imageBytes, shownEntry, viewMapper } from "./image-references.ts";
 import { messages } from "./messages.ts";
 import { sessionsPlugin } from "./plugin.ts";
+import { stopConversation } from "./stop.ts";
 
 /**
  * One conversation's view, followed once for every reader of it: `raw` as Durable gives it (`null` for a key that is
@@ -136,8 +137,9 @@ export function serveAgentConversation(host: FacetHost<P4Principal>): void {
 					const result = await found.durable.abortSubmission(queued.id, ctx, id);
 					return result === "aborted" ? "withdrawn" : "gone";
 				},
+				// A person's Stop, counted: its subagents' reporters report each stop once.
 				abort: async (ctx) => {
-					await (await open(ctx)).conversation.abort(ctx);
+					await stopConversation((await open(ctx)).harness, conversation, ctx);
 					return null;
 				},
 			};

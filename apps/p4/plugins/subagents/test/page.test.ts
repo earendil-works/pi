@@ -30,6 +30,7 @@ import {
 	ids,
 	owner,
 	PHONE,
+	ROOT_CONVERSATION,
 	SHOTS,
 	testModelProvider,
 	type Viewport,
@@ -39,7 +40,7 @@ import { within } from "../../../test/until.ts";
 import { type CodingWorld, codingWorld } from "../../coding/test/world.ts";
 import { AgentStore } from "../../sessions/store.ts";
 import { beforeLoad, COUNT_RENDERS, frames } from "../../transcript/test/page-tools.ts";
-import { ANSWER, archive, crowd, HOSTS, MAIN, shown, subagent } from "./page-world.ts";
+import { ANSWER, archive, crowd, HOSTS, shown, subagent } from "./page-world.ts";
 
 /** Waits until the signed-in person's stored read mark on Deploy fix is `value` (their row in p3's children). */
 function readMarkIs(w: CodingWorld, value: number): Promise<void> {
@@ -163,9 +164,8 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 					await browser.wait(`!location.pathname.includes("~c")`);
 					// The session's name in its breadcrumb goes back too: a step back to the main one it came from.
 					const atMain = (await browser.history()).index;
-					// A phone's emulated taps a moment apart are one gesture to the browser: the next press comes some frames
-					// after the last (a person's do).
-					await frames(browser, 30);
+					// Back on main the composer mounts (moving the bar up): click once it is there.
+					await browser.wait(shown(`${host.root} [data-composer-state]`));
 					await browser.click(`${host.root} [data-subagents-chip="reviewer"]`);
 					await browser.wait(shown(`${host.root} [data-subagent-session]`));
 					await browser.click(`${host.root} [data-subagent-session]`);
@@ -438,7 +438,7 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 					const writer = await ctx.get(TranscriptAnswer, { session: w.deployFix });
 					const author: InputAuthor = {
 						kind: "subagent",
-						conversation: MAIN,
+						conversation: ROOT_CONVERSATION,
 						name: "helper",
 						outcome: "answered",
 					};
@@ -539,6 +539,73 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 					await w.close();
 				}
 			});
+
+	for (const host of HOSTS)
+		it(`a spawn's card opens the conversation it made, though a later subagent took its name (${host.name})`, async () => {
+			const w = await codingWorld(DESKTOP, "light", "owner", [ANSWER]);
+			try {
+				const { browser } = w.page;
+				// Each request answers the script's entry at its count of answers so far: each helper (none yet) answers its
+				// task; main (one answer before) spawns helper, says so, takes its report, then spawns another the same way.
+				const provider = await testModelProvider(
+					w.page.server,
+					{
+						workspace: w.pi,
+						by: await owner(w.page.server, context),
+						script: [
+							"The logs are clean.",
+							callAnswer("subagent", { action: "spawn", name: "helper", task: "Check the logs" }),
+							"Started helper.",
+							"Noted.",
+							callAnswer("subagent", { action: "spawn", name: "helper", task: "Check the logs again" }),
+							"Started another.",
+							"Noted again.",
+						],
+					},
+					context,
+				);
+				await w.page.server.host.root(async (ctx) => {
+					const store = await ctx.get(AgentStore, {});
+					const [row] = (await store.agents.ofSession.page({ session: w.deployFix }, 1, ctx)).items;
+					const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
+					await store.setModel({ agentThing: row!.agentThing, model }, ctx);
+				}, context);
+				/** The conversations named helper (archived ones too). */
+				const helpers = () =>
+					w.page.server.host.root(async (ctx) => {
+						const store = await ctx.get(AgentStore, {});
+						const [row] = (await store.agents.ofSession.page({ session: w.deployFix }, 1, ctx)).items;
+						const rows = (await store.settings.ofAgentThing.page({ agentThing: row!.agentThing }, 50, ctx)).items;
+						return rows.filter(({ name }) => name === "helper").map(({ conversation }) => conversation);
+					}, context);
+				await answer(w, w.deployFix, 1000);
+				await w.page.open(host.address(w, ""));
+				const ask = async (text: string, said: string) => {
+					await browser.click(`${host.root} [data-message]`);
+					await browser.call("Input.insertText", { text });
+					await browser.click(`${host.root} [data-composer-send]`);
+					await browser.wait(
+						`document.querySelector("${host.root} [data-transcript]")?.textContent.includes("${said}")`,
+					);
+				};
+				await ask("Spawn a helper", "Noted.");
+				const [first] = await helpers();
+				await archive(w, w.deployFix, first!);
+				await ask("Spawn another helper", "Noted again.");
+				const second = (await helpers()).find((conversation) => conversation !== first)!;
+				// The newest activity opened: its spawn's card names helper.
+				await browser.evaluate(
+					`(Array.from(document.querySelectorAll('${host.root} [data-transcript-activity][aria-expanded="false"]')).at(-1).click(), true)`,
+				);
+				await browser.wait(shown(`${host.root} [data-subagent-card-open="helper"]`));
+				await browser.click(`${host.root} [data-subagent-card-open="helper"]`);
+				await browser.wait(`location.pathname.endsWith("~c/${second}")`);
+				assert.deepEqual(browser.errors, []);
+				assert.deepEqual(w.page.server.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
 
 	for (const host of HOSTS)
 		it(`only the main conversation's answers mark the session read, never a subagent's (${host.name})`, async () => {

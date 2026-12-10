@@ -34,7 +34,7 @@ export async function outcomeOf(
 	conversation: ConversationId,
 	settled: SettledSubmissionRecord,
 ): Promise<Outcome> {
-	// A reporter submits inputs only.
+	// A carrier submits inputs only.
 	if (settled.type !== "input") throw new Error(`subagents: a ${settled.type} settled where an input was submitted`);
 	if (settled.status === "done") return answeredAt(tx, conversation, settled.answer);
 	const detail =
@@ -100,7 +100,7 @@ export function reportAuthor(conversation: ConversationId, name: string, outcome
 		kind: "subagent",
 		conversation: conversationKey(conversation),
 		name,
-		outcome: outcome.state === "answered" ? "answered" : outcome.state,
+		outcome: outcome.state,
 	};
 }
 

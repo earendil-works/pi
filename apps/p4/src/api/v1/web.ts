@@ -152,13 +152,11 @@ export {
 	type MachineSettingsPartProps,
 	MachineSettingsParts,
 } from "../../../plugins/environments/machine-settings-parts.ts";
-// The files plugin's link to a path, opening in the Files pane (tool cards), and its pickers and Browse (ERNDL-1438);
-// the Files pane's side entry token, which `useSessionSide().open` opens at a spot (a subagent's folder).
+// The files plugin's link to a path, opening in the Files pane (tool cards), and its pickers and Browse (ERNDL-1438).
 export {
 	type BrowseProps,
 	FileLink,
 	FilePicker,
-	FilesPane,
 	FolderBrowse,
 	FolderPicker,
 	type PickerProps,

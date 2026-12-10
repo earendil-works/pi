@@ -1,6 +1,7 @@
 // A session's subagents on the page (target §9 "Subagents"), from its agent thing A as the page holds it once
 // (`useSessionAgent`: its choices and its conversations followed): each subagent is a conversation A reports whose
-// choices row has a `name` (the session's registry), in A's order (newest first); the archived ones are A's
+// choices row has a `name` (the session's registry), the running ones first, then by last activity, newest first (every
+// view's order: the bar's pills, the list); the archived ones are A's
 // `archivedConversations`, followed only while a fold shows them. Nothing here wakes the session's worker.
 
 import { type ConversationKey, type ListOf, type SessionId, type Watchable, withTicks } from "@earendil-works/p4/v1";
@@ -25,6 +26,7 @@ export type Agents = {
 	readonly main: ConversationKey;
 	/** The main conversation as A reports it (`undefined` before its worker's first report). */
 	readonly mainRow: ConversationRow | undefined;
+	/** The subagents not archived, running first, then by last activity (`byWork`). */
 	readonly subagents: readonly Subagent[];
 	/** The choices rows naming subagents, by conversation (archived ones too): names for any of them. */
 	readonly named: ReadonlyMap<ConversationKey, SettingRow>;
@@ -42,11 +44,13 @@ export function useAgents(session: SessionId): Agents | undefined {
 			return undefined;
 		const named = new Map<ConversationKey, SettingRow>();
 		for (const row of settings.rows) if (row.name !== undefined) named.set(row.conversation, row);
-		const subagents = conversations.rows.flatMap((row) => {
-			const own = named.get(row.conversation);
-			// `named` holds the rows with a name.
-			return own === undefined ? [] : [{ name: own.name!, own, row }];
-		});
+		const subagents = conversations.rows
+			.flatMap((row) => {
+				const own = named.get(row.conversation);
+				// `named` holds the rows with a name.
+				return own === undefined ? [] : [{ name: own.name!, own, row }];
+			})
+			.sort(byWork);
 		return {
 			agent,
 			main,
@@ -55,4 +59,10 @@ export function useAgents(session: SessionId): Agents | undefined {
 			named,
 		};
 	}, [agent, settings, conversations, main]);
+}
+
+/** Running first, then the newest activity first. */
+function byWork(a: Subagent, b: Subagent): number {
+	const busy = Number(b.row.run.kind === "busy") - Number(a.row.run.kind === "busy");
+	return busy !== 0 ? busy : b.row.lastActivityAt - a.row.lastActivityAt;
 }
