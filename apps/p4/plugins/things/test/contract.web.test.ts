@@ -13,8 +13,8 @@ import vm from "node:vm";
 import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
 import type { Action } from "@earendil-works/p4/v1/web";
 import { transform } from "esbuild";
+import { closeChecked, type HooksWorld, hooksWorld } from "../../../test/hooks-world.ts";
 import { eventually } from "../../../test/until.ts";
-import { closeChecked, type HooksWorld, hooksWorld } from "./hooks-world.ts";
 
 /** A call held open until the test settles it. */
 type Deferred = { readonly promise: Promise<unknown>; resolve(): void; reject(error: Error): void };

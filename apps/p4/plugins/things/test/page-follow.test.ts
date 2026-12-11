@@ -7,7 +7,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, ids, type OpenedPage } from "@earendil-works/p4/v1/testing";
-import { at, paging, pathTo } from "./test-app-page.ts";
+
+import { at, pathTo } from "../../../test/page-tools.ts";
+import { paging } from "../../../test/test-app-page.ts";
 
 /** Opens workspace `id` from inside the page (the test app's opening probe, through the view host): no new document. */
 async function openInPage(page: OpenedPage, id: string): Promise<void> {

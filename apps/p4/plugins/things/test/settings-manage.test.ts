@@ -5,14 +5,14 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, pageWorld } from "@earendil-works/p4/v1/testing";
 import { partyKey } from "../../../src/things/contract.ts";
-import { pageWorld } from "./page-world.ts";
-import { FACE, inPi, openParty, press } from "./share-page.ts";
+import { press, THINGS_PROBE } from "../../../test/page-tools.ts";
+import { FACE, inPi, openParty } from "./share-page.ts";
 
 describe("a workspace's Settings: Delete and This Pi", { skip: BROWSER_SKIP }, () => {
 	it("a workspace's Delete asks first, then the place above shows", async () => {
-		const w = await pageWorld();
+		const w = await pageWorld({ plugins: [THINGS_PROBE] });
 		try {
 			await inPi(w);
 			await w.probe("settings");
@@ -29,7 +29,7 @@ describe("a workspace's Settings: Delete and This Pi", { skip: BROWSER_SKIP }, (
 	});
 
 	it("Pi's face: This Pi for its owners alone; no Move, Archive or Delete there", async () => {
-		const owner = await pageWorld({ as: "owner" });
+		const owner = await pageWorld({ plugins: [THINGS_PROBE], as: "owner" });
 		try {
 			await owner.probe("settings", { w: owner.pi });
 			for (const row of [
@@ -46,7 +46,7 @@ describe("a workspace's Settings: Delete and This Pi", { skip: BROWSER_SKIP }, (
 		} finally {
 			await owner.close();
 		}
-		const editor = await pageWorld();
+		const editor = await pageWorld({ plugins: [THINGS_PROBE] });
 		try {
 			await inPi(editor);
 			await editor.probe("settings", { w: editor.pi });
@@ -60,7 +60,7 @@ describe("a workspace's Settings: Delete and This Pi", { skip: BROWSER_SKIP }, (
 
 describe("what the Settings face holds (counted from the frames the page sends)", { skip: BROWSER_SKIP }, () => {
 	it("each object it reads held once, however many of its parts read it, a party's sheet over it too", async () => {
-		const w = await pageWorld();
+		const w = await pageWorld({ plugins: [THINGS_PROBE] });
 		try {
 			await w.thing("Plan");
 			await w.recordFrames();

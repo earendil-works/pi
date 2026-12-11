@@ -4,13 +4,14 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
-import { attributeValues, pageWorld, recordAttribute } from "./page-world.ts";
+import { BROWSER_SKIP, pageWorld } from "@earendil-works/p4/v1/testing";
+
+import { attributeValues, recordAttribute, THINGS_PROBE } from "./page-tools.ts";
 
 describe("the components' page tools", { skip: BROWSER_SKIP }, () => {
 	// Astra (ERNDL-1311 polish, round 1): values set in one task come in another order than set.
 	it("recordAttribute sees each value an attribute took, also those replaced within one task", async () => {
-		const w = await pageWorld();
+		const w = await pageWorld({ plugins: [THINGS_PROBE] });
 		try {
 			await recordAttribute(w.page, "data-probe-value");
 			await w.probe("settings");

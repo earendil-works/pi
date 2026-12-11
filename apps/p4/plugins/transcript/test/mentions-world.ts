@@ -8,9 +8,16 @@ import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { type Source, sessionOf } from "@earendil-works/p4/v1";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { DESKTOP, ids, PHONE, TEST_MODEL_PROVIDER, type Viewport } from "@earendil-works/p4/v1/testing";
+import {
+	DESKTOP,
+	ids,
+	type PageWorld,
+	PHONE,
+	pageWorld,
+	TEST_MODEL_PROVIDER,
+	type Viewport,
+} from "@earendil-works/p4/v1/testing";
 import { CardKind } from "../../../test/plugins/mention-kind/contract.ts";
-import { type PageWorld, pageWorld } from "../../things/test/page-world.ts";
 
 const TRANSCRIPT_PROBE = fileURLToPath(new URL("../../../test/plugins/transcript-probe/", import.meta.url));
 const MENTION_PROBE = fileURLToPath(new URL("../../../test/plugins/mention-probe/", import.meta.url));

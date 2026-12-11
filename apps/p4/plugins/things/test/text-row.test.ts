@@ -4,8 +4,9 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
-import { pageWorld } from "./page-world.ts";
+import { BROWSER_SKIP, DESKTOP, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
+
+import { THINGS_PROBE } from "../../../test/page-tools.ts";
 
 /** A path far longer than a phone's row, with no space to break at. */
 const PATH = `/Users/someone/projects/${"a-very-long-folder-name/".repeat(30)}AGENTS.md`;
@@ -42,7 +43,7 @@ describe("a text row", { skip: BROWSER_SKIP }, () => {
 		["phone", PHONE],
 	] as const) {
 		it(`shows a long path whole, wrapped inside the row, with whole set (${form})`, async () => {
-			const w = await pageWorld({ viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
 			try {
 				await w.probe("text-row", { text: PATH });
 				await w.shows('[data-probe-text="whole"]');
@@ -61,7 +62,7 @@ describe("a text row", { skip: BROWSER_SKIP }, () => {
 		});
 
 		it(`breaks a long path inside the row and shows its first two lines without whole (${form})`, async () => {
-			const w = await pageWorld({ viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
 			try {
 				await w.probe("text-row", { text: PATH });
 				await w.shows('[data-probe-text="clamped"]');

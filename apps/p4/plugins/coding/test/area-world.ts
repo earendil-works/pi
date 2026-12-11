@@ -9,8 +9,8 @@ import { join } from "node:path";
 import { BACKGROUND_CONTEXT as context, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import type { OpenedPage, Viewport } from "@earendil-works/p4/v1/testing";
+import { type HistoryMove, historyMoves, pathTo, recordHistory } from "../../../test/page-tools.ts";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
-import { type HistoryMove, historyMoves, pathTo, recordHistory } from "../../things/test/test-app-page.ts";
 import { BY, type CodingWorld, codingWorld } from "./world.ts";
 
 /** The side entries and the card that opens one. */

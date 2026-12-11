@@ -23,7 +23,7 @@ import {
 	thingsStore,
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
-import { pathTo } from "../../things/test/test-app-page.ts";
+import { pathTo } from "../../../test/page-tools.ts";
 import { Project } from "../contract.ts";
 import { starterOpensWith } from "./starter-coding.ts";
 

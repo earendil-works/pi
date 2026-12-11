@@ -32,11 +32,10 @@ import {
 	thingsStore,
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
+import { recordHistory } from "../../../test/page-tools.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
 import { starterOpensWith } from "../../coding/test/starter-coding.ts";
-import { recordHistory } from "../../things/test/test-app-page.ts";
-
 /**
  * The Terminals pane's part (`TerminalsPane.part`, `contract.web.ts`), spelled out: that module reaches `/v1/web`,
  * which Node can't load outside a page.

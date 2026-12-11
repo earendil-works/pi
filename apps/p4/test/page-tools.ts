@@ -1,0 +1,180 @@
+// p4's own page tests' tools (built-in plugins' tests and the base's; not public): the frame recorder and its gate
+// (`/v1/testing`'s `pageWorld` records with it too), every value an attribute takes, the history calls a page makes, a
+// target's address and the wait for it, a click on what is drawn for good, the looks every component case is drawn at,
+// and the matrix of a component on the things probe (`onEveryPage`).
+
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { it } from "node:test";
+import {
+	DESKTOP,
+	type OpenedPage,
+	type PageWorld,
+	type PageWorldAs,
+	PHONE,
+	pageWorld,
+	SHOTS,
+	type Viewport,
+} from "@earendil-works/p4/v1/testing";
+import type { Paged } from "../src/api/v1/testing/frames.ts";
+
+export {
+	gatedFrames,
+	gateFrames,
+	heldFrames,
+	type Paged,
+	recordFrames,
+	releaseFrames,
+	type SentFrame,
+	type SentHold,
+	sentFrames,
+	sentHolds,
+} from "../src/api/v1/testing/frames.ts";
+
+/** Resolves once the page has painted its next frame. */
+export const PAINTED = "new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))";
+
+/** The things layer's components probe (`test/plugins/things-probe`): a page root drawing one component by `probe`. */
+export const THINGS_PROBE = "test/plugins/things-probe";
+
+/** Who every component case runs as: the owner, an Editor of Team, a guest of Team (a Viewer). */
+const AS: readonly PageWorldAs[] = ["owner", "editor", "guest"];
+
+/** How a page is drawn: its viewport and the system's colour scheme. */
+export type Look = { readonly viewport: Viewport; readonly colorScheme: "light" | "dark" };
+
+/** The pages every component case is drawn on: the desktop's and the phone's widths, each light and dark. */
+export const LOOKS: readonly Look[] = [
+	{ viewport: DESKTOP, colorScheme: "light" },
+	{ viewport: DESKTOP, colorScheme: "dark" },
+	{ viewport: PHONE, colorScheme: "light" },
+	{ viewport: PHONE, colorScheme: "dark" },
+];
+
+/**
+ * The test matrix of a component (testing.md, "UI tests"): `check` on a page world of its own on the things probe for each page person (owner,
+ * Editor, guest) at each width, light and dark, one `it` each; every case ends with a screenshot (`SHOTS`) and with
+ * nothing logged as an error by the page or reported by the server.
+ */
+export function onEveryPage(component: string, check: (w: PageWorld, role: PageWorldAs) => Promise<void>): void {
+	for (const role of AS)
+		for (const { viewport, colorScheme } of LOOKS) {
+			const look = `${viewport.phone ? "phone" : "desktop"}, ${colorScheme}`;
+			it(`${component} as the ${role} (${look})`, async () => {
+				const w = await pageWorld({ plugins: [THINGS_PROBE], as: role, viewport, colorScheme });
+				try {
+					await check(w, role);
+					await w.page.browser.screenshot(join(SHOTS, `${component}-${role}-${look.replace(", ", "-")}.png`));
+					assert.deepEqual(w.page.browser.errors, []);
+					assert.deepEqual(w.page.server.errors, []);
+				} finally {
+					await w.close();
+				}
+			});
+		}
+}
+
+/**
+ * Records every value attribute `name` takes on the page's elements from its next document on (`attributeValues` reads
+ * them), however briefly: on an element inserted with it (or inside what was inserted, or removed), and each value it
+ * is set to, so a form a component renders and replaces before the browser paints is seen too. Call before the probe.
+ */
+export async function recordAttribute(page: OpenedPage, name: string): Promise<void> {
+	await page.browser.call("Page.addScriptToEvaluateOnNewDocument", { source: recordAttributeScript(name) });
+}
+
+/**
+ * The values attribute `name` took since `recordAttribute`'s document: each distinct value once, in no defined order
+ * (an inserted subtree is read as it is when its records are read, so values set in one task can come in another
+ * order).
+ */
+export function attributeValues(page: OpenedPage, name: string): Promise<readonly string[]> {
+	return page.browser.evaluate(`window.attributeValues?.[${JSON.stringify(name)}] ?? []`);
+}
+
+/**
+ * What the page runs before its own scripts for `recordAttribute`: a `MutationObserver` on the whole document from its
+ * start. A node inserted and removed again before its records are read is in both lists, its subtree whole, and an
+ * attribute's earlier value is its record's `oldValue`, so nothing the page rendered between two records is missed.
+ */
+function recordAttributeScript(name: string): string {
+	return `(() => {
+	const name = ${JSON.stringify(name)};
+	const seen = ((window.attributeValues ??= {})[name] = []);
+	const note = (value) => {
+		if (value !== null && !seen.includes(value)) seen.push(value);
+	};
+	const within = (node) => {
+		if (node.nodeType !== Node.ELEMENT_NODE) return;
+		note(node.getAttribute(name));
+		for (const element of node.querySelectorAll("[" + name + "]")) note(element.getAttribute(name));
+	};
+	new MutationObserver((records) => {
+		for (const record of records)
+			if (record.type === "attributes") {
+				note(record.oldValue);
+				note(record.target.getAttribute(name));
+			} else for (const node of [...record.addedNodes, ...record.removedNodes]) within(node);
+	}).observe(document, {
+		subtree: true,
+		childList: true,
+		attributes: true,
+		attributeFilter: [name],
+		attributeOldValue: true,
+	});
+})();`;
+}
+
+/** A history call the page made. */
+export type HistoryMove = "pushState" | "replaceState" | "go" | "traverseTo";
+
+/** What the page runs before its own scripts: each history call (the Navigation API's traversals too), in order. */
+const RECORD_HISTORY = `window.historyMoves = []; (() => {
+	const record = (target, call) => {
+		const real = target[call].bind(target);
+		target[call] = (...args) => { window.historyMoves.push(call); return real(...args); };
+	};
+	for (const call of ["pushState", "replaceState", "go"]) record(history, call);
+	record(navigation, "traverseTo");
+})();`;
+
+/** Records every history call from the page's next document on (`historyMoves` reads them). */
+export async function recordHistory(page: OpenedPage): Promise<void> {
+	await page.browser.call("Page.addScriptToEvaluateOnNewDocument", { source: RECORD_HISTORY });
+}
+
+/** The history moves the page made since `recordHistory`'s document, in order. */
+export function historyMoves(page: OpenedPage): Promise<readonly HistoryMove[]> {
+	return page.browser.evaluate("window.historyMoves ?? []");
+}
+
+/**
+ * A target's address at the workspace path `idList` (every id from Pi down), with `rest` after it (`/t/x`, `?app=a`).
+ */
+export function pathTo(idList: readonly string[], rest = ""): string {
+	return `/w/${idList.join("/")}${rest}`;
+}
+
+/** Waits until the page's address is `path`. */
+export async function at(page: OpenedPage, path: string): Promise<void> {
+	await page.browser.wait(`location.pathname + location.search === ${JSON.stringify(path)}`);
+}
+
+/**
+ * Clicks `selector` once it is drawn for good (testing.md rule 2): its box the same over three polls, so a row drawn
+ * late above it (a list's late rows, a label's final words) can't move it between the aim and the click.
+ */
+export async function press(w: { readonly page: Paged }, selector: string): Promise<void> {
+	const at = JSON.stringify(selector);
+	// A wait like every other (the case timeout bounds it): true once the box read the same three polls running.
+	await w.page.browser.wait(`(() => {
+		const r = document.querySelector(${at})?.getBoundingClientRect();
+		if (r === undefined) return false;
+		const now = r.x + "," + r.y;
+		const last = window.__pressed;
+		window.__pressed = { now, same: last?.now === now ? last.same + 1 : 0 };
+		return window.__pressed.same >= 3;
+	})()`);
+	await w.page.browser.evaluate("delete window.__pressed");
+	await w.page.browser.click(selector);
+}

@@ -12,11 +12,11 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { WorkspaceId } from "@earendil-works/p4/v1";
 import { SessionDefaultsKind } from "@earendil-works/p4/v1/sessions";
-import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, type PageWorld, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
 import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
+import { gatedFrames, gateFrames, heldFrames, releaseFrames, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
-import { gatedFrames, gateFrames, heldFrames, type PageWorld, pageWorld, releaseFrames } from "./page-world.ts";
 
 const NOTES = "pi.notes.notes";
 const PLACE = "pi.test-places.place";
@@ -67,7 +67,7 @@ describe("the add sheet makes once", { skip: BROWSER_SKIP }, () => {
 		const width = viewport.phone ? "phone" : "desktop";
 
 		it(`All kinds while a make is out: the next kind's Make waits, one call goes (${width})`, async () => {
-			const w = await pageWorld({ viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
 			try {
 				const { browser } = w.page;
 				await w.recordFrames();
@@ -95,7 +95,7 @@ describe("the add sheet makes once", { skip: BROWSER_SKIP }, () => {
 		});
 
 		it(`a make that succeeded holds Make while what it made opens (${width})`, async () => {
-			const w = await pageWorld({ viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
 			try {
 				const { browser } = w.page;
 				await w.recordFrames();
@@ -128,7 +128,7 @@ describe("an override kind's offer", { skip: BROWSER_SKIP }, () => {
 		const width = viewport.phone ? "phone" : "desktop";
 
 		it(`waits for the one in effect above: Team's bash-off tools start below it with bash off (${width})`, async () => {
-			const w = await pageWorld({ as: "owner", viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner", viewport });
 			try {
 				const { browser } = w.page;
 				await makeTools(w, w.team, ["bash"]);
@@ -159,7 +159,7 @@ describe("an override kind's offer", { skip: BROWSER_SKIP }, () => {
 		});
 
 		it(`leaving makes keeps the open form, its draft and the make's refusal (${width})`, async () => {
-			const w = await pageWorld({ viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
 			try {
 				const { browser } = w.page;
 				// Coding tools here: Defaults is the one override kind left in Team's `makes`.
@@ -180,7 +180,7 @@ describe("an override kind's offer", { skip: BROWSER_SKIP }, () => {
 		});
 
 		it(`an open sheet stays with its draft when makes empties; Make waits for the tick (${width})`, async () => {
-			const w = await pageWorld({ viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
 			try {
 				const { browser } = w.page;
 				await w.probe("add-closed");
@@ -206,7 +206,7 @@ describe("an override kind's offer", { skip: BROWSER_SKIP }, () => {
 		});
 
 		it(`a form started from the nearest defaults stays while new nearest ones come, and Make shows the refusal (${width})`, async () => {
-			const w = await pageWorld({ viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
 			try {
 				const { browser } = w.page;
 				// A quiet place: Pi's defaults are hidden there, so the form starts from the nearest the person reads (none).
@@ -243,7 +243,7 @@ describe("the add sheet's list", { skip: BROWSER_SKIP }, () => {
 		const width = viewport.phone ? "phone" : "desktop";
 
 		it(`a sheet narrowed to a kind offers only it (${width})`, async () => {
-			const w = await pageWorld({ viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
 			try {
 				await w.probe("add", { of: "notes" });
 				await w.shows("[data-things-make-choices]");
@@ -257,7 +257,7 @@ describe("the add sheet's list", { skip: BROWSER_SKIP }, () => {
 		});
 
 		it(`the open list reads the plugins' titles once, not per row (${width})`, async () => {
-			const w = await pageWorld({ viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
 			try {
 				const { browser } = w.page;
 				await w.probe("add-closed");
@@ -272,7 +272,7 @@ describe("the add sheet's list", { skip: BROWSER_SKIP }, () => {
 		});
 
 		it(`a direct start's default name is the kind's title, not its id (${width})`, async () => {
-			const w = await pageWorld({ viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
 			try {
 				await w.probe("add-start", { start: SessionDefaultsKind.name });
 				await w.shows("[data-things-make-go]");

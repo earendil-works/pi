@@ -27,8 +27,9 @@ import {
 import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
 import { BROWSER_SKIP, ids, type OpenedPage, openPage, SHOTS } from "@earendil-works/p4/v1/testing";
 import { transform } from "esbuild";
-import { LOOKS, type Look } from "../plugins/things/test/page-world.ts";
 import { SIGNED_IN_PATH } from "../src/app.ts";
+
+import { LOOKS, type Look } from "./page-tools.ts";
 
 /**
  * The page's entry run in a sandbox with `stored` as the origin's storage and `tab` as the tab's, after a head that read

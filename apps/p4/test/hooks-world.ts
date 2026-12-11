@@ -33,8 +33,6 @@ import {
 	thingsStore,
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
-import { BellKind } from "../../../test/plugins/hooks-probe/contract.ts";
-import { eventually } from "../../../test/until.ts";
 import {
 	gatedFrames,
 	gateFrames,
@@ -45,7 +43,9 @@ import {
 	type SentHold,
 	sentFrames,
 	sentHolds,
-} from "./page-world.ts";
+} from "./page-tools.ts";
+import { BellKind } from "./plugins/hooks-probe/contract.ts";
+import { eventually } from "./until.ts";
 
 /** Who writes the world's rows. */
 export const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };

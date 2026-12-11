@@ -13,8 +13,8 @@ import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE, SHOTS, testModelProvider } from "@earendil-works/p4/v1/testing";
-import { fills, setTitlebarArea, titlebarAreas } from "../../chrome/test/titlebar-area.ts";
-import { pathTo } from "../../things/test/test-app-page.ts";
+import { pathTo } from "../../../test/page-tools.ts";
+import { fills, setTitlebarArea, titlebarAreas } from "../../../test/titlebar-area.ts";
 import { BY, codingWorld } from "./world.ts";
 
 describe("the coding app", { skip: BROWSER_SKIP }, () => {

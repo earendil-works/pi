@@ -4,7 +4,7 @@
 // (ERNDL-1186). The rules are stated as relations to the area: what each app sends is that app's own test's.
 
 import type { Browser } from "@earendil-works/p4/v1/testing";
-import { PAINTED } from "./chrome-page.ts";
+import { PAINTED } from "./page-tools.ts";
 
 /** A titlebar area, as the host bridge sets it: CSS pixels of the viewport. */
 export type Area = { readonly x: number; readonly y: number; readonly width: number; readonly height: number };

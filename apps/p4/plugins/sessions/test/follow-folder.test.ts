@@ -16,11 +16,10 @@ import {
 } from "@earendil-works/p4/v1";
 import { type MachineId, MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { OneThing } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, ids, type PageWorld, pageWorld, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
 import { EditBox } from "../../../test/plugins/box-machine/contract.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { eventually, within } from "../../../test/until.ts";
-import { type PageWorld, pageWorld } from "../../things/test/page-world.ts";
 import { SessionDefaultsKind, SessionWorkspace } from "../contract.ts";
 import { AgentStore } from "../store.ts";
 

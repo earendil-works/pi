@@ -35,12 +35,12 @@ import {
 	thingsStore,
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
+import { at, pathTo } from "../../../test/page-tools.ts";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
 import { address } from "../../coding/test/area-world.ts";
 import { starterOpensWith } from "../../coding/test/starter-coding.ts";
-import { at, pathTo } from "../../things/test/test-app-page.ts";
 import { FilePane, FilesPane } from "../contract.web.ts";
 
 /** The answer writer: it appends an answer to the session's conversation. */

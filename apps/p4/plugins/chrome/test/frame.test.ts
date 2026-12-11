@@ -15,9 +15,6 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, openPage, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
-import { TestKioskApp } from "../../../test/plugins/test-app/contract.ts";
-import { WITHOUT_APPS } from "../../../test/support.ts";
-import { eventually } from "../../../test/until.ts";
 import {
 	gatedFrames,
 	gateFrames,
@@ -26,9 +23,12 @@ import {
 	releaseFrames,
 	sentFrames,
 	sentHolds,
-} from "../../things/test/page-world.ts";
+} from "../../../test/page-tools.ts";
+import { TestKioskApp } from "../../../test/plugins/test-app/contract.ts";
+import { WITHOUT_APPS } from "../../../test/support.ts";
+import { setTitlebarArea, titlebarAreas, token } from "../../../test/titlebar-area.ts";
+import { eventually } from "../../../test/until.ts";
 import { at, chromePage, PAINTED, pathTo } from "./chrome-page.ts";
-import { setTitlebarArea, titlebarAreas, token } from "./titlebar-area.ts";
 
 describe("the frame", { skip: BROWSER_SKIP }, () => {
 	it("shows the bar around the page's view", async () => {

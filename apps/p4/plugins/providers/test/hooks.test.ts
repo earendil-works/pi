@@ -16,7 +16,8 @@ import {
 	TEST_MODEL_PROVIDER,
 	testModelProvider,
 } from "@earendil-works/p4/v1/testing";
-import { recordFrames, sentHolds } from "../../things/test/page-world.ts";
+
+import { recordFrames, sentHolds } from "../../../test/page-tools.ts";
 
 const PICKER_PAGE = fileURLToPath(new URL("../../../test/plugins/providers-picker/", import.meta.url));
 

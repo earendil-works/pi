@@ -27,15 +27,15 @@ import {
 	type OpenedPage,
 	openPage,
 	PHONE,
+	pageWorld,
 	thingsStore,
 } from "@earendil-works/p4/v1/testing";
+import { gatedFrames, gateFrames, pathTo, recordFrames, releaseFrames } from "../../../test/page-tools.ts";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
 import { TranscriptProbe } from "../../../test/plugins/transcript-probe/contract.ts";
+import { beforeLoad } from "../../../test/transcript-page.ts";
 import { within } from "../../../test/until.ts";
 import { AgentStore } from "../../sessions/store.ts";
-import { gatedFrames, gateFrames, pageWorld, recordFrames, releaseFrames } from "../../things/test/page-world.ts";
-import { pathTo } from "../../things/test/test-app-page.ts";
-import { beforeLoad } from "./page-tools.ts";
 
 const PROBE = fileURLToPath(new URL("../../../test/plugins/transcript-probe/", import.meta.url));
 const SECOND = fileURLToPath(new URL("../../../test/plugins/transcript-probe-second/", import.meta.url));

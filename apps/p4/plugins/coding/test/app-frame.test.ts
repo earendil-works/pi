@@ -12,9 +12,9 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
-import { setTitlebarArea, titlebarAreas } from "../../chrome/test/titlebar-area.ts";
-import { pathTo } from "../../things/test/test-app-page.ts";
-import { frames } from "../../transcript/test/page-tools.ts";
+import { pathTo } from "../../../test/page-tools.ts";
+import { setTitlebarArea, titlebarAreas } from "../../../test/titlebar-area.ts";
+import { frames } from "../../../test/transcript-page.ts";
 import { codingWorld } from "./world.ts";
 
 /** A page expression: whether `selector` matches an element that is drawn and visible. */

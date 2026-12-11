@@ -28,7 +28,8 @@ import { messages } from "@earendil-works/p4/v1/notes";
 import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
 import { messageOf } from "@earendil-works/p4/v1/web";
 import { messageText } from "../../../src/things/texts.ts";
-import { closeChecked, type HooksWorld, hooksWorld, takeMessageReports } from "./hooks-world.ts";
+
+import { closeChecked, type HooksWorld, hooksWorld, takeMessageReports } from "../../../test/hooks-world.ts";
 
 const message = (key: string, ...params: MessageData["params"]): MessageData => ({
 	namespace: "pi.notes",

@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import type { ThingId } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
-import { at, historyMoves } from "../../things/test/test-app-page.ts";
+import { at, historyMoves } from "../../../test/page-tools.ts";
 import {
 	address,
 	areaWorld,

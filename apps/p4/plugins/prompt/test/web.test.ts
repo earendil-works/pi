@@ -10,9 +10,9 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
 import { OneThing } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, ids, SHOTS } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, ids, type PageWorld, pageWorld, SHOTS } from "@earendil-works/p4/v1/testing";
+import { LOOKS, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { eventually, within } from "../../../test/until.ts";
-import { LOOKS, type PageWorld, pageWorld } from "../../things/test/page-world.ts";
 import { AgentsFilesStore } from "../agents-files-store.ts";
 import { AgentsFilesKind, InstructionsKind } from "../contract.ts";
 import { PromptStore } from "../store.ts";
@@ -34,7 +34,7 @@ describe("the prompt plugin's page side", { skip: BROWSER_SKIP }, () => {
 	for (const { viewport, colorScheme } of LOOKS) {
 		const look = `${viewport.phone ? "phone" : "desktop"}, ${colorScheme}`;
 		it(`saves the text Anna writes with Edit (${look})`, async () => {
-			const w = await pageWorld({ viewport, colorScheme });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport, colorScheme });
 			try {
 				// Anna is an Editor of Team: Edit is hers there.
 				const rules = ids.thing(await w.thing("Project rules", { kind: InstructionsKind.name }), InstructionsKind);
@@ -60,7 +60,7 @@ describe("the prompt plugin's page side", { skip: BROWSER_SKIP }, () => {
 	}
 
 	it("keeps Anna's draft to its own thing: another thing's Settings opened in place shows that thing's text", async () => {
-		const w = await pageWorld({ ...LOOKS[0]! });
+		const w = await pageWorld({ plugins: [THINGS_PROBE], ...LOOKS[0]! });
 		try {
 			const store = await w.page.server.host.get(PromptStore, {}, context);
 			// One per place: Pi's and Team's; Anna an Editor at Pi too, so she edits both, each at its place.
@@ -109,7 +109,7 @@ describe("the prompt plugin's page side", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("shows a reader the text, and no editor", async () => {
-		const w = await pageWorld({ ...LOOKS[0]!, as: "viewer" });
+		const w = await pageWorld({ plugins: [THINGS_PROBE], ...LOOKS[0]!, as: "viewer" });
 		try {
 			const rules = ids.thing(await w.thing("Project rules", { kind: InstructionsKind.name }), InstructionsKind);
 			const store = await w.page.server.host.get(PromptStore, {}, context);
@@ -125,7 +125,7 @@ describe("the prompt plugin's page side", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("starts a new AGENTS.md files thing from the switches above: the add sheet under Pi's keeps Pi's values", async () => {
-		const w = await pageWorld({ ...LOOKS[0]! });
+		const w = await pageWorld({ plugins: [THINGS_PROBE], ...LOOKS[0]! });
 		try {
 			const files = await w.page.server.host.get(AgentsFilesStore, {}, context);
 			const one = await w.page.server.host.get(OneThing, { kind: AgentsFilesKind.name }, context);

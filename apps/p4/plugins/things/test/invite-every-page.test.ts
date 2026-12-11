@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { describe } from "node:test";
 import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
-import { onEveryPage } from "./page-world.ts";
+import { onEveryPage } from "../../../test/page-tools.ts";
 import { makeLink, openInvite, reads } from "./share-page.ts";
 
 describe("Share on every page", { skip: BROWSER_SKIP }, () => {

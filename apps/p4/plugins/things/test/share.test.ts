@@ -9,23 +9,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Party } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, ids, PHONE, Place } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, PHONE, Place, pageWorld } from "@earendil-works/p4/v1/testing";
 import { partyKey } from "../../../src/things/contract.ts";
-import { pageWorld } from "./page-world.ts";
-import {
-	choose,
-	fits,
-	holder,
-	openParty,
-	person,
-	pick,
-	press,
-	reads,
-	rowOf,
-	rows,
-	sheetOf,
-	why,
-} from "./share-page.ts";
+import { press, THINGS_PROBE } from "../../../test/page-tools.ts";
+import { choose, fits, holder, openParty, person, pick, reads, rowOf, rows, sheetOf, why } from "./share-page.ts";
 
 for (const [form, viewport] of [
 	["desktop", DESKTOP],
@@ -33,7 +20,7 @@ for (const [form, viewport] of [
 ] as const) {
 	describe(`Share (${form})`, { skip: BROWSER_SKIP }, () => {
 		it("says why: who set the deciding row, the system, a plugin, an invite link and its maker", async () => {
-			const w = await pageWorld({ as: "admin", viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 			try {
 				const owner = (await w.store((store, ctx) => store.owner(ctx))).person;
 				const kim = await w.person("Kim");
@@ -72,7 +59,7 @@ for (const [form, viewport] of [
 		});
 
 		it("adds a person, a group and a session's agents with the rung picked; a role on one thing", async () => {
-			const w = await pageWorld({ as: "admin", viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 			try {
 				const kim = await w.person("Kim", w.pi);
 				const crew = await w.group("Crew", w.pi);
@@ -117,7 +104,7 @@ for (const [form, viewport] of [
 		});
 
 		it("shows who stops coming in before going Private, then writes it", async () => {
-			const w = await pageWorld({ as: "admin", viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 			try {
 				const leo = await w.person("Leo", w.pi);
 				const max = await w.person("Max", w.pi);
@@ -145,7 +132,7 @@ for (const [form, viewport] of [
 		});
 
 		it("words a refusal: a party picked while offered, no longer offered when added", async () => {
-			const w = await pageWorld({ as: "admin", viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 			try {
 				const kim = await w.person("Kim");
 				await w.probe("share");
@@ -173,7 +160,7 @@ for (const [form, viewport] of [
 
 describe("Share for a reader without Share", { skip: BROWSER_SKIP }, () => {
 	it("lists every party with its role and why, with no Role pick, removal, Add people, invite or Private", async () => {
-		const w = await pageWorld();
+		const w = await pageWorld({ plugins: [THINGS_PROBE] });
 		try {
 			const leo = await w.person("Leo", w.pi);
 			await w.store((store, ctx) => store.createInvite({ workspace: w.team, role: "viewer", by: BY }, ctx));

@@ -1,5 +1,5 @@
-// The test app's page tests' world (`page-view.test.ts`, `page-hosting.test.ts`, the chrome's `chrome-page.ts`): a test
-// server with the test app (`test/plugins/test-app/`), a tree below Pi of A (opening with the app `p4-test-app.app`,
+// The test app's page tests' world (the things plugin's `page-view.test.ts`, `page-hosting.test.ts`, the chrome's
+// `chrome-page.ts`): a test server with the test app (`test/plugins/test-app/`), a tree below Pi of A (opening with the app `p4-test-app.app`,
 // its kind's `making`), its children C (with a view of its own) and O (none), N below A (opening with the nested app)
 // with a child M, and Secret beside A that nobody is in; the persons Anna (in A), Kim (only in C) and Lea (only in O),
 // made in the things store before the page signs in as one of them. Pi opens with nothing (its owner's choice): where
@@ -24,14 +24,15 @@ import {
 	type OpenedPage,
 	openPage,
 	Place,
+	type StoreWrites,
 	TEST_PLACES,
 	type TestThings,
 	thingsStore,
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
-import { WITHOUT_APPS } from "../../../test/support.ts";
-import { eventually, within } from "../../../test/until.ts";
-import { type StoreWrites, storeWrites } from "./page-world.ts";
+import { storeWrites } from "../src/api/v1/testing/page-world.ts";
+import { WITHOUT_APPS } from "./support.ts";
+import { eventually, within } from "./until.ts";
 
 /** Who writes the tree. */
 export const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
@@ -131,29 +132,6 @@ async function seeded(page: OpenedPage): Promise<void> {
 	}
 }
 
-/** A history call the page made. */
-export type HistoryMove = "pushState" | "replaceState" | "go" | "traverseTo";
-
-/** What the page runs before its own scripts: each history call (the Navigation API's traversals too), in order. */
-const RECORD_HISTORY = `window.historyMoves = []; (() => {
-	const record = (target, call) => {
-		const real = target[call].bind(target);
-		target[call] = (...args) => { window.historyMoves.push(call); return real(...args); };
-	};
-	for (const call of ["pushState", "replaceState", "go"]) record(history, call);
-	record(navigation, "traverseTo");
-})();`;
-
-/** Records every history call from the page's next document on (`historyMoves` reads them). */
-export async function recordHistory(page: OpenedPage): Promise<void> {
-	await page.browser.call("Page.addScriptToEvaluateOnNewDocument", { source: RECORD_HISTORY });
-}
-
-/** The history moves the page made since `recordHistory`'s document, in order. */
-export function historyMoves(page: OpenedPage): Promise<readonly HistoryMove[]> {
-	return page.browser.evaluate("window.historyMoves ?? []");
-}
-
 /** Whom `who` is as a party. */
 export function personOf(tree: Tree, who: Who) {
 	return { kind: "person", person: tree.person[who] } as const;
@@ -195,16 +173,4 @@ async function plantTree(store: TestThings, name: string, who: Who, ctx: Context
 	const kim = await person("kim", C);
 	const lea = await person("lea", O);
 	return { pi, A, C, O, N, M, secret, person: { anna, kim, lea } };
-}
-
-/**
- * A target's address at the workspace path `idList` (every id from Pi down), with `rest` after it (`/t/x`, `?app=a`).
- */
-export function pathTo(idList: readonly string[], rest = ""): string {
-	return `/w/${idList.join("/")}${rest}`;
-}
-
-/** Waits until the page's address is `path`. */
-export async function at(page: OpenedPage, path: string): Promise<void> {
-	await page.browser.wait(`location.pathname + location.search === ${JSON.stringify(path)}`);
 }

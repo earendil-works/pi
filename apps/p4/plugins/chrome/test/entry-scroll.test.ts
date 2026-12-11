@@ -12,7 +12,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP } from "@earendil-works/p4/v1/testing";
-import { gatedFrames, gateFrames, recordFrames, releaseFrames } from "../../things/test/page-world.ts";
+import { gatedFrames, gateFrames, recordFrames, releaseFrames } from "../../../test/page-tools.ts";
 import { at, chromePage, pathTo } from "./chrome-page.ts";
 import { drawn, go, goTo, LISTENING, LOOKS, MAIN, PLUGINS, position, scroll, tall } from "./tall-page.ts";
 

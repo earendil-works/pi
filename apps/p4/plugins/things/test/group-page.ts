@@ -2,8 +2,7 @@
 // member's sheet opened and closed.
 
 import type { GroupId, PersonId } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
-import type { PageWorld } from "./page-world.ts";
+import { ids, type PageWorld } from "@earendil-works/p4/v1/testing";
 
 /**
  * Kids put into `workspace` (Team by default; owners manage it), Leo in it by hand and through a provider and put in

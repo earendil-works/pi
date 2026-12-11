@@ -4,12 +4,13 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP, ids } from "@earendil-works/p4/v1/testing";
-import { onEveryPage, pageWorld } from "./page-world.ts";
+import { BROWSER_SKIP, ids, pageWorld } from "@earendil-works/p4/v1/testing";
+
+import { onEveryPage, THINGS_PROBE } from "../../../test/page-tools.ts";
 
 describe("FromLabel", { skip: BROWSER_SKIP }, () => {
 	it("says set here, from a workspace on the reader's path by its name, or inherited", async () => {
-		const w = await pageWorld();
+		const w = await pageWorld({ plugins: [THINGS_PROBE] });
 		try {
 			const elsewhere = await w.workspace("Elsewhere", w.pi);
 			await w.store((s, ctx) => s.setPrivate({ workspace: ids.workspace(elsewhere), private: true }, ctx));

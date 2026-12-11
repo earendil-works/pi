@@ -10,13 +10,13 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP, ids } from "@earendil-works/p4/v1/testing";
-import { onEveryPage, pageWorld } from "./page-world.ts";
-import { FACE, inPi, press, pressable, renameIn } from "./share-page.ts";
+import { BROWSER_SKIP, ids, pageWorld } from "@earendil-works/p4/v1/testing";
+import { onEveryPage, press, THINGS_PROBE } from "../../../test/page-tools.ts";
+import { FACE, inPi, pressable, renameIn } from "./share-page.ts";
 
 describe("the Settings view", { skip: BROWSER_SKIP }, () => {
 	it("a workspace: renamed in place; Archive with the parent's Move, unreadable until restored, below it too", async () => {
-		const w = await pageWorld();
+		const w = await pageWorld({ plugins: [THINGS_PROBE] });
 		try {
 			await inPi(w);
 			await w.probe("settings");
@@ -44,7 +44,7 @@ describe("the Settings view", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("a thing living here: Rename, Opens with, Delete, the confirm ending on the workspace's Settings", async () => {
-		const w = await pageWorld();
+		const w = await pageWorld({ plugins: [THINGS_PROBE] });
 		try {
 			const plan = await w.thing("Plan");
 			await w.probe("settings-thing", { t: plan });
@@ -66,7 +66,7 @@ describe("the Settings view", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("a thing from above has only its Hide switch; a bare row its Delete (no Share for a reader without it)", async () => {
-		const w = await pageWorld();
+		const w = await pageWorld({ plugins: [THINGS_PROBE] });
 		try {
 			// Groceries comes down from Pi, where the person is too: where it comes from is named.
 			await inPi(w);

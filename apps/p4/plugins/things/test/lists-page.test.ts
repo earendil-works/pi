@@ -13,20 +13,26 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { type KindName, type Party, QUERY_MAX, SIGN_IN_STORAGE, type WorkspaceId } from "@earendil-works/p4/v1";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
-import { BROWSER_SKIP, Browser, ids, type OpenedPage, Place } from "@earendil-works/p4/v1/testing";
+import {
+	BROWSER_SKIP,
+	Browser,
+	ids,
+	type OpenedPage,
+	type PageWorld,
+	Place,
+	pageWorld,
+} from "@earendil-works/p4/v1/testing";
 import { partyKey } from "../../../src/things/contract.ts";
-import { eventually } from "../../../test/until.ts";
 import {
 	gatedFrames,
 	gateFrames,
 	heldFrames,
-	type PageWorld,
-	pageWorld,
 	recordFrames,
 	releaseFrames,
 	sentFrames,
 	sentHolds,
-} from "./page-world.ts";
+} from "../../../test/page-tools.ts";
+import { eventually } from "../../../test/until.ts";
 
 /** The probe and a second kind (cards) for `of`. */
 const PLUGINS = ["test/plugins/lists-probe", "test/plugins/chrome-kinds"];

@@ -9,10 +9,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { PersonId } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
 import { partyKey } from "../../../src/things/contract.ts";
-import { pageWorld } from "./page-world.ts";
-import { closeParty, holder, openParty, person, press, reads, rowOf, sheetOf, why } from "./share-page.ts";
+import { press, THINGS_PROBE } from "../../../test/page-tools.ts";
+import { closeParty, holder, openParty, person, reads, rowOf, sheetOf, why } from "./share-page.ts";
 
 for (const [form, viewport] of [
 	["desktop", DESKTOP],
@@ -20,7 +20,7 @@ for (const [form, viewport] of [
 ] as const) {
 	describe(`Share against the World (${form})`, { skip: BROWSER_SKIP }, () => {
 		it("shares a thing from above its reader is Admin on by a row of theirs (Astra 2)", async () => {
-			const w = await pageWorld({ as: "admin", viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 			try {
 				const remote = await w.thing("Remote", { workspace: w.pi });
 				await w.role(w.party, "admin", { workspace: w.pi, thing: remote });
@@ -43,7 +43,7 @@ for (const [form, viewport] of [
 		});
 
 		it("says why with the rung that was set where a thing from above caps it, and each kind of setter (Astra 6, Opus S3)", async () => {
-			const w = await pageWorld({ as: "admin", viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 			try {
 				const remote = await w.thing("Remote", { workspace: w.pi });
 				const kim = await w.person("Kim");
@@ -95,7 +95,7 @@ for (const [form, viewport] of [
 		});
 
 		it("lists before Private only those the World says stop coming in: a group row here keeps a member (Astra 5)", async () => {
-			const w = await pageWorld({ as: "admin", viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 			try {
 				const kim = await w.person("Kim", w.pi);
 				const leo = await w.person("Leo", w.pi);
@@ -118,7 +118,7 @@ for (const [form, viewport] of [
 		});
 
 		it("offers Use inherited only over a row of the party's own here (Astra should 1)", async () => {
-			const w = await pageWorld({ as: "admin", viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 			try {
 				const kim = await w.person("Kim", w.pi);
 				await w.role(person(kim), "viewer", { workspace: w.pi });
@@ -140,7 +140,7 @@ for (const [form, viewport] of [
 		});
 
 		it("asks Revoke's question of the live link: someone coming through it meanwhile joins it (Astra should 2)", async () => {
-			const w = await pageWorld({ as: "admin", viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 			try {
 				const { link, invite } = await w.store((s, c) =>
 					s.createInvite(
@@ -169,7 +169,7 @@ for (const [form, viewport] of [
 		});
 
 		it("says where a row from above is set, and nothing more of a row here (Opus S4)", async () => {
-			const w = await pageWorld({ as: "admin", viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 			try {
 				const leo = partyKey(person(await w.person("Leo", w.pi)));
 				const kim = partyKey(person(await w.person("Kim")));

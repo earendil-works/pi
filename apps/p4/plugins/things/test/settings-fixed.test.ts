@@ -8,9 +8,9 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import type { KindName } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, ids, SHOTS } from "@earendil-works/p4/v1/testing";
-import { attributeValues, LOOKS, pageWorld, recordAttribute } from "./page-world.ts";
-import { FACE, press } from "./share-page.ts";
+import { BROWSER_SKIP, ids, pageWorld, SHOTS } from "@earendil-works/p4/v1/testing";
+import { attributeValues, LOOKS, press, recordAttribute } from "../../../test/page-tools.ts";
+import { FACE } from "./share-page.ts";
 
 const BY = { kind: "plugin", plugin: ids.plugin("test.maker") } as const;
 

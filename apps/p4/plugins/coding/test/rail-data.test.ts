@@ -26,8 +26,8 @@ import {
 	releaseFrames,
 	sentFrames,
 	sentHolds,
-} from "../../things/test/page-world.ts";
-import { beforeLoad, frames } from "../../transcript/test/page-tools.ts";
+} from "../../../test/page-tools.ts";
+import { beforeLoad, frames } from "../../../test/transcript-page.ts";
 import { Project } from "../contract.ts";
 import { BY, codingWorld } from "./world.ts";
 

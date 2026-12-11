@@ -9,9 +9,9 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
-import { pageWorld } from "./page-world.ts";
-import { marksNoAccess, press } from "./share-page.ts";
+import { BROWSER_SKIP, DESKTOP, ids, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
+import { press, THINGS_PROBE } from "../../../test/page-tools.ts";
+import { marksNoAccess } from "./share-page.ts";
 
 for (const [form, viewport] of [
 	["desktop", DESKTOP],
@@ -20,7 +20,7 @@ for (const [form, viewport] of [
 	describe(`a managed thing's Settings face (${form})`, { skip: BROWSER_SKIP }, () => {
 		it("offers a Move holder exactly Delete on a thing living here", async () => {
 			// An Editor of Team (Move, Hide, no Share) with her own None row on Plan: a bare row of hers.
-			const w = await pageWorld({ viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
 			try {
 				const plan = await w.thing("Plan");
 				await w.role(w.party, "none", { thing: plan });
@@ -69,7 +69,7 @@ for (const [form, viewport] of [
 		});
 
 		it("offers a Hide holder exactly the Hide switch on a thing from above", async () => {
-			const w = await pageWorld({ viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
 			try {
 				const notes = await w.thing("Pi notes", { workspace: w.pi });
 				await w.role(w.party, "none", { thing: notes });
@@ -96,7 +96,7 @@ for (const [form, viewport] of [
 
 	describe(`moving a thing from its Settings (${form})`, { skip: BROWSER_SKIP }, () => {
 		it("moves a thing living here to a workspace below", async () => {
-			const w = await pageWorld({ viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
 			try {
 				const plan = await w.thing("Plan");
 				const lab = await w.workspace("Lab", w.team);

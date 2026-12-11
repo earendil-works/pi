@@ -8,9 +8,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
-import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
-import { pageWorld } from "./page-world.ts";
-import { FACE, inPi, press, renameIn } from "./share-page.ts";
+import { BROWSER_SKIP, DESKTOP, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
+import { press, THINGS_PROBE } from "../../../test/page-tools.ts";
+import { FACE, inPi, renameIn } from "./share-page.ts";
 
 describe("a workspace's Settings face's rows", { skip: BROWSER_SKIP }, () => {
 	for (const [form, viewport] of [
@@ -18,7 +18,7 @@ describe("a workspace's Settings face's rows", { skip: BROWSER_SKIP }, () => {
 		["phone", PHONE],
 	] as const) {
 		it(`a thing here: its row's sheet renames it in place, offers Move…, opens it, deletes it after asking (${form})`, async () => {
-			const w = await pageWorld({ viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
 			try {
 				const plan = await w.thing("Plan");
 				const sheet = `[data-things-thing-sheet="${plan}"]`;
@@ -50,7 +50,7 @@ describe("a workspace's Settings face's rows", { skip: BROWSER_SKIP }, () => {
 		});
 
 		it(`a thing from above: its row's sheet hides it here, where it stays; Hidden here shows it again (${form})`, async () => {
-			const w = await pageWorld({ viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
 			try {
 				await inPi(w);
 				const up = await w.thing("Groceries", { workspace: w.pi });
@@ -81,7 +81,7 @@ describe("a workspace's Settings face's rows", { skip: BROWSER_SKIP }, () => {
 		});
 
 		it(`a kind's things past one: one row with their count, opening their list, a pick its sheet (${form})`, async () => {
-			const w = await pageWorld({ viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
 			try {
 				const plan = await w.thing("Plan");
 				await w.thing("Map");

@@ -19,8 +19,8 @@ import { mkdir, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
+import { at, historyMoves, pathTo } from "../../../test/page-tools.ts";
 import { address, moved, settledArea } from "../../coding/test/area-world.ts";
-import { at, historyMoves, pathTo } from "../../things/test/test-app-page.ts";
 import { terminalPalette } from "../terminal-palette.ts";
 import { colorNumber } from "../terminal-theme.ts";
 import {

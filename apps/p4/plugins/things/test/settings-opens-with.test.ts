@@ -8,11 +8,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, ids, thingsStore } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, ids, pageWorld, thingsStore } from "@earendil-works/p4/v1/testing";
+import { press, THINGS_PROBE } from "../../../test/page-tools.ts";
+import { paging } from "../../../test/test-app-page.ts";
 import { eventually } from "../../../test/until.ts";
-import { pageWorld } from "./page-world.ts";
-import { FACE, press, pressable } from "./share-page.ts";
-import { paging } from "./test-app-page.ts";
+import { FACE, pressable } from "./share-page.ts";
 
 describe("Opens with on a workspace's Settings", { skip: BROWSER_SKIP }, () => {
 	it("a workspace's Opens with offers its kind's views, those offered on its kind and the all-workspace views; a choice sets it on itself", async () => {
@@ -81,7 +81,7 @@ describe("Opens with on a workspace's Settings", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("without the workspace's Rename (a Participant) its name is text and Opens with read only", async () => {
-		const w = await pageWorld({ as: "participant" });
+		const w = await pageWorld({ plugins: [THINGS_PROBE], as: "participant" });
 		try {
 			await w.probe("settings");
 			await w.shows(`${FACE} [data-things-head] [data-things-name]`);

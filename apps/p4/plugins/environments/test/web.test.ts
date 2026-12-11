@@ -6,13 +6,13 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP, ids, SHOTS } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, ids, type PageWorld, pageWorld, SHOTS } from "@earendil-works/p4/v1/testing";
 import { ComputerIcon } from "@earendil-works/p4/v1/web";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { LOOKS, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { ProbeBox } from "../../../test/plugins/machines-probe/contract.ts";
 import { eventually } from "../../../test/until.ts";
-import { LOOKS, type PageWorld, pageWorld } from "../../things/test/page-world.ts";
 import { ThisDevice } from "../contract.ts";
 
 /** The machine picker's probe plugin (pageWorld's plugins are relative to `apps/p4`). */
@@ -31,7 +31,7 @@ describe("the environments plugin's page side", { skip: BROWSER_SKIP }, () => {
 	for (const { viewport, colorScheme } of LOOKS) {
 		const look = `${viewport.phone ? "phone" : "desktop"}, ${colorScheme}`;
 		it(`This device in Pi's Settings and its own (${look})`, async () => {
-			const w = await pageWorld({ as: "owner", viewport, colorScheme });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner", viewport, colorScheme });
 			try {
 				const device = await thisDevice(w);
 				// Pi's Settings face: its Here rows (one machine: the thing's own row).

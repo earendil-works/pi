@@ -6,7 +6,7 @@
 
 import { describe } from "node:test";
 import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
-import { onEveryPage } from "../../things/test/page-world.ts";
+import { onEveryPage } from "../../../test/page-tools.ts";
 import { seeded, switchesShown } from "./tools-page.ts";
 
 describe("the coding tools' Settings part on every page", { skip: BROWSER_SKIP }, () => {

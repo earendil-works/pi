@@ -20,10 +20,19 @@ import {
 } from "@earendil-works/p4/v1";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
 import { OneThing } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, DESKTOP, ids, PHONE, SHOTS, thingsStore } from "@earendil-works/p4/v1/testing";
+import {
+	BROWSER_SKIP,
+	DESKTOP,
+	ids,
+	type PageWorld,
+	PHONE,
+	pageWorld,
+	SHOTS,
+	thingsStore,
+} from "@earendil-works/p4/v1/testing";
+import { LOOKS, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { eventually, within } from "../../../test/until.ts";
-import { LOOKS, type PageWorld, pageWorld } from "../../things/test/page-world.ts";
 import { BackupKind } from "../contract.ts";
 import { SessionBackup } from "../own.ts";
 import { BackupStore } from "../store.ts";
@@ -46,7 +55,7 @@ describe("the backup plugin's page side", { skip: BROWSER_SKIP }, () => {
 	for (const { viewport, colorScheme } of LOOKS) {
 		const look = `${viewport.phone ? "phone" : "desktop"}, ${colorScheme}`;
 		it(`the owner turns backup on and chooses a folder in its Settings (${look})`, async () => {
-			const w = await pageWorld({ as: "owner", viewport, colorScheme });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner", viewport, colorScheme });
 			const { browser } = w.page;
 			const folder = join(w.page.server.home, "backups");
 			try {
@@ -145,7 +154,7 @@ describe("the backup plugin's page side", { skip: BROWSER_SKIP }, () => {
 describe("the backup thing's Settings part read only", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [DESKTOP, PHONE]) {
 		it(`shows the owner its rows with nothing to change (${viewport.phone ? "phone" : "desktop"})`, async () => {
-			const w = await pageWorld({ as: "owner", viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner", viewport });
 			try {
 				const backup = await one(w, BackupKind.name);
 				// Team, a place below Pi: the backup comes down from Pi, its part read only here.

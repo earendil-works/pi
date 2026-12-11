@@ -26,8 +26,8 @@ import {
 	SHOTS,
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
+import { type HistoryMove, historyMoves, recordHistory } from "../../../test/page-tools.ts";
 import { within } from "../../../test/until.ts";
-import { type HistoryMove, historyMoves, recordHistory } from "../../things/test/test-app-page.ts";
 import { SessionWorkspace } from "../contract.ts";
 
 /** The start screen's pill. */

@@ -10,8 +10,8 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type ThingId } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS, type Viewport } from "@earendil-works/p4/v1/testing";
+import { historyMoves } from "../../../test/page-tools.ts";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
-import { historyMoves } from "../../things/test/test-app-page.ts";
 import { areaWorld, makeNotes, noErrors, settledArea, thingPane } from "./area-world.ts";
 import type { CodingWorld } from "./world.ts";
 

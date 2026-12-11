@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, ids, openPage } from "@earendil-works/p4/v1/testing";
-import { closeChecked, type HooksWorld, hooksWorld } from "../plugins/things/test/hooks-world.ts";
+import { closeChecked, type HooksWorld, hooksWorld } from "./hooks-world.ts";
 
 describe("component tokens", { skip: BROWSER_SKIP }, () => {
 	it("render the implementation `Components` has, and nothing while none does", async () => {

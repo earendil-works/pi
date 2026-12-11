@@ -16,8 +16,8 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, ids, type OpenedPage, openPage, PHONE } from "@earendil-works/p4/v1/testing";
-import { LOOKS } from "../../things/test/page-world.ts";
-import { type HistoryMove, historyMoves, recordHistory } from "../../things/test/test-app-page.ts";
+
+import { type HistoryMove, historyMoves, LOOKS, recordHistory } from "../../../test/page-tools.ts";
 
 /** The picker page's plugin. */
 const PICKER_PAGE = fileURLToPath(new URL("../../../test/plugins/providers-picker/", import.meta.url));

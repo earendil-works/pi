@@ -29,8 +29,8 @@ import {
 	SHOTS,
 	thingsStore,
 } from "@earendil-works/p4/v1/testing";
-import { attributeValues, LOOKS, recordAttribute } from "../../things/test/page-world.ts";
-import { at, historyMoves, paging, recordHistory } from "../../things/test/test-app-page.ts";
+import { at, attributeValues, historyMoves, LOOKS, recordAttribute, recordHistory } from "../../../test/page-tools.ts";
+import { paging } from "../../../test/test-app-page.ts";
 import { gridRecord } from "../grid-store.ts";
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };

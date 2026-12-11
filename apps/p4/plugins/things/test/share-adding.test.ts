@@ -6,10 +6,10 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
 import { partyKey } from "../../../src/things/contract.ts";
-import { gatedFrames, gateFrames, pageWorld, releaseFrames } from "./page-world.ts";
-import { holder, pick, press } from "./share-page.ts";
+import { gatedFrames, gateFrames, press, releaseFrames, THINGS_PROBE } from "../../../test/page-tools.ts";
+import { holder, pick } from "./share-page.ts";
 
 for (const [form, viewport] of [
 	["desktop", DESKTOP],
@@ -17,7 +17,7 @@ for (const [form, viewport] of [
 ] as const) {
 	describe(`adding to Share (${form})`, { skip: BROWSER_SKIP }, () => {
 		it("says, adding a session's agents outside their session, that the session goes Private (roles-1503 S2)", async () => {
-			const w = await pageWorld({ as: "admin", viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 			try {
 				const chat = await w.workspace("Chat", w.team, ids.kind("pi.sessions.session"));
 				await w.probe("share");
@@ -37,7 +37,7 @@ for (const [form, viewport] of [
 
 		// Opus, step 3 round 3: a session Private already doesn't go Private; nothing to warn of.
 		it("says nothing of Private, adding the agents of a session that is Private already", async () => {
-			const w = await pageWorld({ as: "admin", viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 			try {
 				const chat = await w.workspace("Chat", w.team, ids.kind("pi.sessions.session"));
 				await w.store((s, ctx) => s.setPrivate({ workspace: chat, private: true }, ctx));
@@ -64,7 +64,7 @@ for (const [form, viewport] of [
 
 		// Astra, step 3 round 3: while the session's info is on the wire, Private is unknown: the sheet warns, Add waits.
 		it("warns and holds Add while the session's info is on its way", async () => {
-			const w = await pageWorld({ as: "admin", viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 			try {
 				const chat = await w.workspace("Chat", w.team, ids.kind("pi.sessions.session"));
 				await w.recordFrames();
@@ -96,7 +96,7 @@ for (const [form, viewport] of [
 
 		// Astra, step 3 round 2 (item 26): the World judges a thing's row where the thing lives.
 		it("warns, adding a session's agents to a thing from above opened in that session, that it goes Private", async () => {
-			const w = await pageWorld({ as: "admin", viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 			try {
 				const plan = await w.thing("Plan");
 				const chat = await w.workspace("Chat", w.team, ids.kind("pi.sessions.session"));

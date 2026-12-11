@@ -7,9 +7,9 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type PersonId } from "@earendil-works/p4/v1";
 import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
-import { BROWSER_SKIP, SHOTS, type Viewport } from "@earendil-works/p4/v1/testing";
-import { type PageWorld, pageWorld } from "./page-world.ts";
-import { press } from "./share-page.ts";
+import { BROWSER_SKIP, type PageWorld, pageWorld, SHOTS, type Viewport } from "@earendil-works/p4/v1/testing";
+
+import { press, THINGS_PROBE } from "../../../test/page-tools.ts";
 
 /** The widths the sheets are checked at: a phone and a desktop. */
 const PHONE: Viewport = { width: 400, height: 860, phone: true };
@@ -42,7 +42,7 @@ for (const [form, viewport] of [
 ] as const) {
 	describe(`All people (${form})`, { skip: BROWSER_SKIP }, () => {
 		it("lists everyone; a person's sheet removes them from the Pi", async () => {
-			const w = await pageWorld({ as: "owner", viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner", viewport });
 			try {
 				const family = await w.workspace("Family", w.pi);
 				const plan = await w.thing("Holiday plan", { workspace: family });
@@ -102,7 +102,7 @@ for (const [form, viewport] of [
 		});
 
 		it("Revoke names who leaves the Pi with the link", async () => {
-			const w = await pageWorld({ as: "owner", viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner", viewport });
 			try {
 				const family = await w.workspace("Family", w.pi);
 				const owner = w.page.as.person;
@@ -131,7 +131,7 @@ for (const [form, viewport] of [
 		});
 
 		it("shows an owner the person's roles and acts on their page", async () => {
-			const w = await pageWorld({ as: "owner", viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner", viewport });
 			try {
 				const kim = await w.person("Kim");
 				await w.probe("person", { p: kim });

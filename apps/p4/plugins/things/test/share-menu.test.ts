@@ -5,10 +5,10 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
 import { partyKey } from "../../../src/things/contract.ts";
-import { pageWorld } from "./page-world.ts";
-import { choose, holder, openParty, person, press, reads, rowOf, rows, sheetOf } from "./share-page.ts";
+import { press, THINGS_PROBE } from "../../../test/page-tools.ts";
+import { choose, holder, openParty, person, reads, rowOf, rows, sheetOf } from "./share-page.ts";
 
 for (const [form, viewport] of [
 	["desktop", DESKTOP],
@@ -16,7 +16,7 @@ for (const [form, viewport] of [
 ] as const) {
 	describe(`a party's Role in Share (${form})`, { skip: BROWSER_SKIP }, () => {
 		it("changes a rung here, changes a row from above by writing one here, uses the inherited one again, removes from here", async () => {
-			const w = await pageWorld({ as: "admin", viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 			try {
 				const kim = await w.person("Kim");
 				const leo = await w.person("Leo", w.pi);
@@ -48,7 +48,7 @@ for (const [form, viewport] of [
 		});
 
 		it("locks the owner's row (Owner, no Role pick or removal) and offers no Use inherited without a row here", async () => {
-			const w = await pageWorld({ as: "admin", viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 			try {
 				const owner = (await w.store((store, ctx) => store.owner(ctx))).person;
 				const leo = await w.person("Leo", w.pi);

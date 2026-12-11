@@ -6,9 +6,9 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
-import { type PageWorld, pageWorld } from "./page-world.ts";
-import { holder, press } from "./share-page.ts";
+import { BROWSER_SKIP, DESKTOP, ids, type PageWorld, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
+import { press, THINGS_PROBE } from "../../../test/page-tools.ts";
+import { holder } from "./share-page.ts";
 
 /** The invite sheet's To choices (`PickSheet`). */
 const TARGETS = `[data-things-pick-sheet="target"]`;
@@ -52,7 +52,7 @@ for (const [form, viewport] of [
 
 		// Astra, step 3 round 3: a thing's Invite asks no preview while its target is loading (it would be this place's).
 		it("asks a thing's Invite preview for that thing alone, none while the targets load", async () => {
-			const w = await pageWorld({ as: "admin", viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 			try {
 				const one = await w.thing("One");
 				await w.thing("Other");
@@ -81,7 +81,7 @@ for (const [form, viewport] of [
 		// Astra, step 3 round 3 (item 34): a link without a target goes to the whole place, so a target that leaves the
 		// list (here removed) holds the link until the person chooses again.
 		it("holds the invite when its chosen thing leaves the list, until the person chooses again", async () => {
-			const w = await pageWorld({ as: "admin", viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 			try {
 				const one = await w.thing("One");
 				const other = await w.thing("Other");

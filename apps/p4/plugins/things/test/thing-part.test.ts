@@ -7,10 +7,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { NotesKind } from "@earendil-works/p4/v1/notes";
-import { BROWSER_SKIP, ids } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, ids, pageWorld } from "@earendil-works/p4/v1/testing";
 import type { ThingPartProps } from "@earendil-works/p4/v1/web";
 import { notesPlugin } from "../../notes/plugin.ts";
-import { pageWorld } from "./page-world.ts";
 
 /** The lists probe (`ThingPart` and `KindMake` on its page). */
 const PLUGINS = ["test/plugins/lists-probe"];

@@ -21,10 +21,10 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, PHONE, SHOTS, thingsStore } from "@earendil-works/p4/v1/testing";
+import { at, pathTo, recordFrames, sentHolds } from "../../../test/page-tools.ts";
 import { TagKind } from "../../../test/plugins/chrome-kinds/contract.ts";
 import { WITHOUT_APPS } from "../../../test/support.ts";
-import { recordFrames, sentHolds } from "./page-world.ts";
-import { at, paging, pathTo, personOf } from "./test-app-page.ts";
+import { paging, personOf } from "../../../test/test-app-page.ts";
 
 /** Waits until the shown app's `data-` attribute `name` is `value`. */
 function app(page: OpenedPage, name: string, value: string): Promise<void> {

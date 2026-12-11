@@ -23,9 +23,9 @@ import {
 	thingsStore,
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
+import { recordFrames, sentHolds } from "../../../test/page-tools.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { starterOpensWith } from "../../coding/test/starter-coding.ts";
-import { recordFrames, sentHolds } from "../../things/test/page-world.ts";
 
 /** The page's person. */
 type Person = Extract<P4Principal, { kind: "person" }>;

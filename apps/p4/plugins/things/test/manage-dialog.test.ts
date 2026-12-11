@@ -5,14 +5,15 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
 import { HOLD_TRAVERSALS, TRACK_TRAVERSALS, TRAVERSALS_SETTLED } from "../../../test/held-traversals.ts";
-import { onEveryPage, pageWorld } from "./page-world.ts";
+
+import { onEveryPage, THINGS_PROBE } from "../../../test/page-tools.ts";
 
 describe("ManageDialog", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [DESKTOP, PHONE]) {
 		it(`Share in a ${viewport.phone ? "drawer" : "modal"}; closed by its button and by Back`, async () => {
-			const w = await pageWorld({ viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
 			try {
 				await w.probe("manage-share");
 				await w.shows(`[data-sheet-frame="${viewport.phone ? "drawer" : "modal"}"] [data-things-manage="share"]`);
@@ -40,7 +41,7 @@ describe("a dialog opened over another", { skip: BROWSER_SKIP }, () => {
 		`Number(document.querySelector('[data-dialog-effects-of="${name}"]').dataset.dialogEffects ?? 0)`;
 
 	it("opens again after Back dropped its opening while it waited behind a close", async () => {
-		const w = await pageWorld({ viewport: PHONE });
+		const w = await pageWorld({ plugins: [THINGS_PROBE], viewport: PHONE });
 		try {
 			const { browser } = w.page;
 			await w.probe("manage-share");
@@ -74,7 +75,7 @@ describe("a dialog opened over another", { skip: BROWSER_SKIP }, () => {
 	});
 	// Astra, ERNDL-1271 polish round 3: Add tapped while Share was opening was ignored and stayed dead.
 	it("a dialog tapped while another waits to open is told it ended, and opens on the next tap", async () => {
-		const w = await pageWorld({ viewport: PHONE });
+		const w = await pageWorld({ plugins: [THINGS_PROBE], viewport: PHONE });
 		try {
 			const { browser } = w.page;
 			await w.probe("two-dialogs");

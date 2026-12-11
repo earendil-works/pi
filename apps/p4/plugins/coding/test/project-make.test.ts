@@ -12,10 +12,10 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import type { ModelChoice } from "@earendil-works/p4/v1/harness";
 import { SessionDefaultsKind, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { BROWSER_SKIP, DESKTOP, type OpenedPage, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, type OpenedPage, PHONE, pageWorld, SHOTS } from "@earendil-works/p4/v1/testing";
+import { gateFrames, heldFrames, releaseFrames, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { CodingBox } from "../../../test/plugins/coding-box/contract.ts";
 import { eventually } from "../../../test/until.ts";
-import { gateFrames, heldFrames, pageWorld, releaseFrames } from "../../things/test/page-world.ts";
 import { BY, codingWorld } from "./world.ts";
 
 /** A model no new session's agents are offered anywhere: a make that starts with it is refused. */
@@ -157,7 +157,7 @@ describe("a project's folder", { skip: BROWSER_SKIP }, () => {
 describe("a project's model", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [DESKTOP, PHONE]) {
 		it(`is sent as shown, also where the nearest defaults are ones the person can't read (${viewport.phone ? "phone" : "desktop"})`, async () => {
-			const w = await pageWorld({ viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
 			try {
 				const { browser } = w.page;
 				// Nested's own defaults start sessions with a model nobody is offered, but this Editor can't read them (a None

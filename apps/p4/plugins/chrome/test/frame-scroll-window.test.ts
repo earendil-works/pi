@@ -7,8 +7,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
+import { setTitlebarArea } from "../../../test/titlebar-area.ts";
 import { MAIN, tallPage } from "./tall-page.ts";
-import { setTitlebarArea } from "./titlebar-area.ts";
 
 describe("the main area in small windows (ERNDL-1186)", { skip: BROWSER_SKIP }, () => {
 	// Astra, review rounds 25 and 26: the main area's padding, which never shrinks, made it taller than the space below

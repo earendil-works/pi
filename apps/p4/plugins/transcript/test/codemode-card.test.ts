@@ -7,9 +7,8 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, type Source, sessionOf } from "@earendil-works/p4/v1";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { BROWSER_SKIP, DESKTOP, ids } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, pageWorld } from "@earendil-works/p4/v1/testing";
 import { TranscriptProbe } from "../../../test/plugins/transcript-probe/contract.ts";
-import { pageWorld } from "../../things/test/page-world.ts";
 import { codemodeWords } from "../codemode-card.ts";
 import type { CardCall } from "../contract.web.ts";
 

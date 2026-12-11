@@ -7,8 +7,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, type Browser } from "@earendil-works/p4/v1/testing";
+import { setTitlebarArea, titlebarAreas } from "../../../test/titlebar-area.ts";
 import { LOOKS, MAIN, tallPage } from "./tall-page.ts";
-import { setTitlebarArea, titlebarAreas } from "./titlebar-area.ts";
 
 describe("the frame's scrolling (ERNDL-1186)", { skip: BROWSER_SKIP }, () => {
 	for (const [size, viewport] of LOOKS) {

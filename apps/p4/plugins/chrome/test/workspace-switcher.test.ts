@@ -19,8 +19,8 @@ import {
 	PHONE,
 	thingsStore,
 } from "@earendil-works/p4/v1/testing";
+import { recordFrames, sentHolds } from "../../../test/page-tools.ts";
 import { eventually } from "../../../test/until.ts";
-import { recordFrames, sentHolds } from "../../things/test/page-world.ts";
 import { at, chromePage, clickElsewhere, openPages, pathTo } from "./chrome-page.ts";
 
 /** The open switcher's app entries, in order. */

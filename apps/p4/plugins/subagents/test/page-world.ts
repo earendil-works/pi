@@ -5,11 +5,10 @@
 import { BACKGROUND_CONTEXT as context, type SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey, InputAuthor } from "@earendil-works/p4/v1/harness";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
+import { pathTo } from "../../../test/page-tools.ts";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
 import type { CodingWorld } from "../../coding/test/world.ts";
 import { AgentStore } from "../../sessions/store.ts";
-import { pathTo } from "../../things/test/test-app-page.ts";
-
 /** The test plugin that writes answers and inputs into a session's conversations. */
 export const ANSWER = "test/plugins/transcript-answer";
 

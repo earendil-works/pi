@@ -8,15 +8,16 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
-import { LOOKS, pageWorld } from "../../things/test/page-world.ts";
+import { BROWSER_SKIP, pageWorld } from "@earendil-works/p4/v1/testing";
+
+import { LOOKS, THINGS_PROBE } from "../../../test/page-tools.ts";
 
 const KIND = "pi.providers.anthropic";
 
 describe("signing in to make a model provider", { skip: BROWSER_SKIP }, () => {
 	for (const look of LOOKS) {
 		it(`makes an Anthropic model provider with an API key; its Settings part (${look.viewport.width}px, ${look.colorScheme})`, async () => {
-			const w = await pageWorld({ ...look });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], ...look });
 			try {
 				await w.probe("add");
 				// Its list shown first: the centred dialog grows as it comes, moving the field.
@@ -78,7 +79,7 @@ describe("signing in to make a model provider", { skip: BROWSER_SKIP }, () => {
 	}
 
 	it("lets a text question be answered blank when the flow allows it (Copilot's github.com; Astra)", async () => {
-		const w = await pageWorld({ ...LOOKS[0]! });
+		const w = await pageWorld({ plugins: [THINGS_PROBE], ...LOOKS[0]! });
 		try {
 			await w.probe("add");
 			await w.shows("[data-things-make-choices]");

@@ -19,8 +19,8 @@ import { transform } from "esbuild";
 import * as React from "react";
 import * as jsx from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
-import { BY, closeChecked, type HooksWorld, hooksWorld } from "../../things/test/hooks-world.ts";
-import { LOOKS, type Look } from "../../things/test/page-world.ts";
+import { BY, closeChecked, type HooksWorld, hooksWorld } from "../../../test/hooks-world.ts";
+import { LOOKS, type Look } from "../../../test/page-tools.ts";
 import { NotesKind } from "../contract.ts";
 import { NotesStore } from "../store.ts";
 

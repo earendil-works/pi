@@ -11,11 +11,11 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, openPage, owner } from "@earendil-works/p4/v1/testing";
+import { recordFrames, sentHolds } from "../../../test/page-tools.ts";
 import { hrefIs } from "../../../test/plugins/framing-host/href-is.ts";
 import { LINK_BASE } from "../../../test/plugins/framing-host/link-base.ts";
 import { WITHOUT_APPS } from "../../../test/support.ts";
 import { eventually } from "../../../test/until.ts";
-import { recordFrames, sentHolds } from "../../things/test/page-world.ts";
 import { statusNames } from "./chrome-page.ts";
 
 /** A web facet that builds. */

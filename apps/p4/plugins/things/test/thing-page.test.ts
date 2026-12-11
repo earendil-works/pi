@@ -59,11 +59,11 @@ import {
 import { servePageRegistries } from "../../../src/things/page-registries.ts";
 import { InterfaceViews } from "../../../src/things/thing-page.ts";
 import { GroupViews, PersonViews, WorkspaceViews } from "../../../src/things/views.ts";
+import { BY, closeChecked, type HooksWorld, hooksWorld } from "../../../test/hooks-world.ts";
 import { BellKind } from "../../../test/plugins/hooks-probe/contract.ts";
 import { Device, Remote } from "../../../test/things/devices.ts";
 import { Board, Defaults, TestArea, TestLeaf } from "../../../test/things/kinds.ts";
 import { notesPlugin } from "../../notes/plugin.ts";
-import { BY, closeChecked, type HooksWorld, hooksWorld } from "./hooks-world.ts";
 
 const testNames = plugin("test");
 

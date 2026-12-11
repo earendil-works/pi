@@ -23,6 +23,7 @@ export {
 export { type MachineUnderTest, machineConnectorCases } from "./testing/machine-kit.ts";
 export { type ModelProviderUnderTest, modelProviderCases } from "./testing/model-provider-kit.ts";
 export { type OpenedPage, type OpenPageOptions, openPage, type PagePerson } from "./testing/open-page.ts";
+export { type PageWorld, type PageWorldAs, pageWorld, type StoreWrites } from "./testing/page-world.ts";
 export { Place } from "./testing/places/contract.ts";
 export { builtInPlugin, pluginFacet } from "./testing/plugin-facet.ts";
 export {

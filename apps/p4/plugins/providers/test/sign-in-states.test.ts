@@ -5,8 +5,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP, DESKTOP } from "@earendil-works/p4/v1/testing";
-import { pageWorld } from "../../things/test/page-world.ts";
+import { BROWSER_SKIP, DESKTOP, pageWorld } from "@earendil-works/p4/v1/testing";
 
 const KIND = "pi.providers.github-copilot";
 

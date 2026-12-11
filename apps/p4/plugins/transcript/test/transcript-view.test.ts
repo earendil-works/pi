@@ -16,16 +16,18 @@ import {
 } from "@earendil-works/p4/v1";
 import type { InputAuthor } from "@earendil-works/p4/v1/harness";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { BROWSER_SKIP, DESKTOP, ids, PHONE, SHOTS, type Viewport } from "@earendil-works/p4/v1/testing";
-import { TranscriptProbe } from "../../../test/plugins/transcript-probe/contract.ts";
 import {
-	attributeValues,
-	gateFrames,
+	BROWSER_SKIP,
+	DESKTOP,
+	ids,
 	type PageWorld,
+	PHONE,
 	pageWorld,
-	recordAttribute,
-	releaseFrames,
-} from "../../things/test/page-world.ts";
+	SHOTS,
+	type Viewport,
+} from "@earendil-works/p4/v1/testing";
+import { attributeValues, gateFrames, recordAttribute, releaseFrames } from "../../../test/page-tools.ts";
+import { TranscriptProbe } from "../../../test/plugins/transcript-probe/contract.ts";
 import {
 	backToTheEnd,
 	beforeLoad,
@@ -42,7 +44,7 @@ import {
 	TO_END_SHOWN,
 	VISIBILITY,
 	wheel,
-} from "./page-tools.ts";
+} from "../../../test/transcript-page.ts";
 
 const PROBE = fileURLToPath(new URL("../../../test/plugins/transcript-probe/", import.meta.url));
 

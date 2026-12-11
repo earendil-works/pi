@@ -10,10 +10,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { PersonId } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, type PageWorld, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
 import { partyKey } from "../../../src/things/contract.ts";
-import { type PageWorld, pageWorld } from "./page-world.ts";
-import { holder, makeLink, openInvite, pick, press } from "./share-page.ts";
+import { press, THINGS_PROBE } from "../../../test/page-tools.ts";
+import { holder, makeLink, openInvite, pick } from "./share-page.ts";
 
 /** The preview's lines, each its text. */
 function previewLines(w: PageWorld): Promise<readonly string[]> {
@@ -43,7 +43,7 @@ for (const [form, viewport] of [
 ] as const) {
 	describe(`the invite sheet (${form})`, { skip: BROWSER_SKIP }, () => {
 		it("previews per thing what the rung gives, a thing from above at most Participant's", async () => {
-			const w = await pageWorld({ as: "admin", viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 			try {
 				await w.thing("Plan");
 				await w.store((store, ctx) =>
@@ -87,7 +87,7 @@ for (const [form, viewport] of [
 		});
 
 		it("makes the link as chosen: Admin of one thing for three uses, valid an hour, into a group", async () => {
-			const w = await pageWorld({ as: "admin", viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 			try {
 				const plan = await w.thing("Plan");
 				await w.thing("Other");
@@ -144,7 +144,7 @@ for (const [form, viewport] of [
 		});
 
 		it("lists the open links with the people who came through each; Revoke removing them too, then leaving them", async () => {
-			const w = await pageWorld({ as: "admin", viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 			try {
 				const anna = w.page.as.person;
 				const made = (note: string) =>
@@ -210,7 +210,7 @@ for (const [form, viewport] of [
 
 		// Astra, step 3 round 1, must 3: the preview left out what the group gives.
 		it("previews what the group the link joins gives too", async () => {
-			const w = await pageWorld({ as: "admin", viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 			try {
 				const plan = await w.thing("Plan");
 				const crew = await w.store((s, c) => s.makeWorkspaceGroup({ workspace: w.team, name: "Crew" }, c));
@@ -232,7 +232,7 @@ for (const [form, viewport] of [
 
 		// Astra, step 3 round 1, must 8: a place above held cold left its things out of the targets.
 		it("offers a thing from above as a target once the reader's Share there is known", async () => {
-			const w = await pageWorld({ as: "owner", viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner", viewport });
 			try {
 				const lab = await w.workspace("Lab", w.team);
 				const above = await w.thing("Above");
@@ -247,7 +247,7 @@ for (const [form, viewport] of [
 			}
 		});
 		it("keeps a note typed at once after it opens", async () => {
-			const w = await pageWorld({ as: "admin", viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 			try {
 				await w.probe("share");
 				await holder(w);

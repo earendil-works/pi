@@ -20,17 +20,18 @@ import {
 	BROWSER_SKIP,
 	DESKTOP,
 	ids,
+	type PageWorld,
 	PHONE,
+	pageWorld,
 	ROOT_CONVERSATION,
 	TEST_MODEL_PROVIDER,
 	testModelProvider,
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
 import { TranscriptProbe } from "../../../test/plugins/transcript-probe/contract.ts";
+import { beforeLoad, frames } from "../../../test/transcript-page.ts";
 import { SessionOf } from "../../sessions/session-access.ts";
 import { AgentStore } from "../../sessions/store.ts";
-import { type PageWorld, pageWorld } from "../../things/test/page-world.ts";
-import { beforeLoad, frames } from "./page-tools.ts";
 
 const PROBE = fileURLToPath(new URL("../../../test/plugins/transcript-probe/", import.meta.url));
 

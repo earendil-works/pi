@@ -13,9 +13,20 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, ids, type OpenedPage } from "@earendil-works/p4/v1/testing";
+import {
+	at,
+	gatedFrames,
+	gateFrames,
+	heldFrames,
+	historyMoves,
+	pathTo,
+	recordFrames,
+	recordHistory,
+	releaseFrames,
+	sentFrames,
+} from "../../../test/page-tools.ts";
+import { paging } from "../../../test/test-app-page.ts";
 import { eventually } from "../../../test/until.ts";
-import { gatedFrames, gateFrames, heldFrames, recordFrames, releaseFrames, sentFrames } from "./page-world.ts";
-import { at, historyMoves, paging, pathTo, recordHistory } from "./test-app-page.ts";
 
 const HAS_APP = `document.querySelector("[data-app]") !== null`;
 

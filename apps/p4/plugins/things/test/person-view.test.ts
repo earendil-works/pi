@@ -11,16 +11,16 @@ import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type GroupId } from "@earendil-works/p4/v1";
 import { ServerRuntime } from "@earendil-works/p4/v1/server";
 import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
-import { BROWSER_SKIP, ids } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, ids, pageWorld } from "@earendil-works/p4/v1/testing";
 import {
 	gatedFrames,
 	onEveryPage,
-	pageWorld,
 	recordFrames,
 	releaseFrames,
 	sentFrames,
 	sentHolds,
-} from "./page-world.ts";
+	THINGS_PROBE,
+} from "../../../test/page-tools.ts";
 import { marksNoAccess } from "./share-page.ts";
 
 describe("a person's page on every page", { skip: BROWSER_SKIP }, () => {
@@ -47,7 +47,7 @@ describe("a person's page on every page", { skip: BROWSER_SKIP }, () => {
 describe("a person's own page", { skip: BROWSER_SKIP }, () => {
 	// ERNDL-1476: the details' hold names the person's groups, so its first answer carries them.
 	it("holds Person naming their groups: no follow of its own", async () => {
-		const w = await pageWorld();
+		const w = await pageWorld({ plugins: [THINGS_PROBE] });
 		try {
 			const me = w.page.as.person;
 			await recordFrames(w.page);
@@ -63,7 +63,7 @@ describe("a person's own page", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("shows You, Rename (the header follows by key) and the way to their sign-ins", async () => {
-		const w = await pageWorld();
+		const w = await pageWorld({ plugins: [THINGS_PROBE] });
 		try {
 			const me = w.page.as.person;
 			await w.probe("person", { p: me });
@@ -89,7 +89,7 @@ describe("a person's own page", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("opens an owner's page for a member, marked Owner, without their details", async () => {
-		const w = await pageWorld();
+		const w = await pageWorld({ plugins: [THINGS_PROBE] });
 		try {
 			const owner = (await w.store((store, ctx) => store.owner(ctx))).person;
 			await w.probe("person", { p: owner });
@@ -103,7 +103,7 @@ describe("a person's own page", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("marks an owner's own page Owner once: in the header, not in their details", async () => {
-		const w = await pageWorld({ as: "owner" });
+		const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner" });
 		try {
 			const me = w.page.as.person;
 			await w.probe("person", { p: me });
@@ -119,7 +119,7 @@ describe("a person's own page", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("names a person with a role from above where it comes from", async () => {
-		const w = await pageWorld({ as: "admin" });
+		const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin" });
 		try {
 			const leo = await w.person("Leo", w.pi);
 			await w.probe("person", { p: leo });
@@ -133,7 +133,7 @@ describe("a person's own page", { skip: BROWSER_SKIP }, () => {
 
 	it("follows a rename made while its Person hold is on its way, and one made after its link dropped", async () => {
 		// Astra, ERNDL-1273 round 1 (held up; kept as a test).
-		const w = await pageWorld({ as: "owner" });
+		const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner" });
 		try {
 			const leo = await w.person("Leo");
 			const browser = w.page.browser;
@@ -175,7 +175,7 @@ describe("a person here through a group", { skip: BROWSER_SKIP }, () => {
 	}
 
 	it("opens for a member of Team, through Kids, and goes Not available live as he leaves Kids", async () => {
-		const w = await pageWorld();
+		const w = await pageWorld({ plugins: [THINGS_PROBE] });
 		try {
 			const { kids, leo } = await throughKids(w);
 			await w.probe("person", { p: leo });
@@ -195,7 +195,7 @@ describe("a person here through a group", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("shows a guest a member through a group as anyone present (anyone with a role sees the people list)", async () => {
-		const w = await pageWorld({ as: "guest" });
+		const w = await pageWorld({ plugins: [THINGS_PROBE], as: "guest" });
 		try {
 			const { kids, leo } = await throughKids(w);
 			await w.probe("person", { p: leo });
@@ -207,7 +207,7 @@ describe("a person here through a group", { skip: BROWSER_SKIP }, () => {
 
 	it("follows memberships, role rows and None rows on the open page: the nearer group row, then key, wins", async () => {
 		// Astra, ERNDL-1273 round 2 (held up; kept as a test).
-		const w = await pageWorld();
+		const w = await pageWorld({ plugins: [THINGS_PROBE] });
 		try {
 			const [a, z] = [await w.group("First", w.pi), await w.group("Second", w.pi)].sort() as [GroupId, GroupId];
 			const pat = await w.store((store, ctx) =>

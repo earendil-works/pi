@@ -8,13 +8,13 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP, ids, PHONE } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, ids, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
+import { gatedFrames, gateFrames, releaseFrames, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { closeSheet, memberSheet, withKids } from "./group-page.ts";
-import { gatedFrames, gateFrames, pageWorld, releaseFrames } from "./page-world.ts";
 
 describe("a group's manager", { skip: BROWSER_SKIP }, () => {
 	it("is the only one offered Add member and Remove (an Editor here is not)", async () => {
-		const w = await pageWorld();
+		const w = await pageWorld({ plugins: [THINGS_PROBE] });
 		try {
 			const { kids, leo } = await withKids(w);
 			await w.probe("group", { g: kids });
@@ -31,7 +31,7 @@ describe("a group's manager", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("adds a person from the sheet (persons, by words), removes one; no Remove on a provider's only", async () => {
-		const w = await pageWorld({ as: "owner" });
+		const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner" });
 		try {
 			const { kids, leo } = await withKids(w);
 			const kim = await w.person("Kim");
@@ -90,7 +90,7 @@ describe("a group's manager", { skip: BROWSER_SKIP }, () => {
 
 	it("a member's name opens their person page through the view host, rendered through the group", async () => {
 		// Opus, ERNDL-1273 round 1 (M1): a member here only through the group opened "Not available".
-		const w = await pageWorld({ as: "owner" });
+		const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner" });
 		try {
 			const { kids, leo } = await withKids(w);
 			await w.probe("group", { g: kids });
@@ -112,7 +112,7 @@ describe("a group's manager", { skip: BROWSER_SKIP }, () => {
 describe("the Add member sheet", { skip: BROWSER_SKIP }, () => {
 	it("commits only the first pick while its write is on its way", async () => {
 		// Astra, ERNDL-1273 round 1: a second pick during a slow write added a second person.
-		const w = await pageWorld({ as: "owner" });
+		const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner" });
 		try {
 			const kids = await w.group("Kids");
 			const [leo, kim] = [await w.person("Leo"), await w.person("Kim")];
@@ -149,7 +149,7 @@ describe("the Add member sheet", { skip: BROWSER_SKIP }, () => {
 
 	it("shows a stale pick's refusal and takes picks again", async () => {
 		// Opus, ERNDL-1273 round 1: the plan's test 4. Crew is Team's; the page's person manages it (Manage people).
-		const w = await pageWorld({ as: "admin" });
+		const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin" });
 		try {
 			const crew = await w.store((store, ctx) => store.makeWorkspaceGroup({ workspace: w.team, name: "Crew" }, ctx));
 			// A row at Team, as Share gives it: where its page is found.
@@ -180,7 +180,7 @@ describe("the Add member sheet", { skip: BROWSER_SKIP }, () => {
 describe("a member's row on a phone", { skip: BROWSER_SKIP }, () => {
 	it("keeps a long name within the row and its sheet, Open and Remove on screen, each a 48 px tap target", async () => {
 		// Astra, ERNDL-1273 round 1: a 100-character name pushed Remove to x=1,022 at 390 px.
-		const w = await pageWorld({ as: "owner", viewport: PHONE });
+		const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner", viewport: PHONE });
 		try {
 			const kids = await w.group("Kids");
 			const long = await w.person("J".repeat(100));
@@ -233,7 +233,7 @@ describe("a member's row on a phone", { skip: BROWSER_SKIP }, () => {
 describe("a group page's cost", { skip: BROWSER_SKIP }, () => {
 	it("reads the plugins' titles once for the page, not once per member", async () => {
 		// Astra, ERNDL-1273 round 1: six members read them seven times.
-		const w = await pageWorld({ as: "owner" });
+		const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner" });
 		try {
 			const kids = await w.group("Kids");
 			await w.probe("group", { g: kids });
