@@ -148,7 +148,7 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 			};
 			return {
 				attempt: self.derive([attempt], ([value]) => value),
-				start: ({ flow: name, method, thing }, ctx) =>
+				start: ({ flow: name, method, thing, browserOrigin }, ctx) =>
 					move(async () => {
 						const checkStart = () => {
 							ctx.abortSignal?.throwIfAborted();
@@ -175,7 +175,12 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 						running.done = (async () => {
 							const ctx = await live.promise;
 							try {
-								const credential = await signIn(flow, base, running, ctx, {
+								const options = {
+									method,
+									thing: base.thing,
+									...(browserOrigin === undefined ? {} : { browserOrigin }),
+								};
+								const credential = await signIn(flow, options, running, ctx, {
 									prompt: ask,
 									answered: () => ask(null),
 									notice: (notice) => update({ ...state, notices: [...state.notices, notice] }),
@@ -398,7 +403,7 @@ function failedMessage(error: unknown): MessageData {
 /** Runs `flow` by `options` for `running`, its questions and steps told through `reports`: its credential. */
 function signIn(
 	flow: CredentialFlow,
-	options: { readonly method: string; readonly thing: ThingId | null },
+	options: Parameters<CredentialFlow["run"]>[1],
 	running: Running,
 	ctx: Ctx<P4Principal>,
 	reports: Reports,
@@ -410,7 +415,7 @@ function signIn(
 			if (!running.signal.aborted) reports.notice(noticeOf(event));
 		},
 	};
-	return flow.run(interaction, { method: options.method, thing: options.thing }, ctx);
+	return flow.run(interaction, options, ctx);
 }
 
 /** The flows people may start, with how, in flow order; those with no method left out. */

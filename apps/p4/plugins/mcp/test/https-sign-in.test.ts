@@ -1,0 +1,435 @@
+// Managed MCP OAuth over p4's real HTTP routes: only a same-origin Editor at an admitted HTTPS origin can start;
+// a browser navigation returns without credentials. Bad returns don't spend the attempt, and neither replay nor a
+// callback after cancellation or reload is accepted. Agents can call a tool after adoption and refresh; if the
+// provider refuses HTTPS redirect registration, the explicit loopback-and-paste option still works.
+
+import assert from "node:assert/strict";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { type IncomingMessage, request } from "node:http";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
+import { describe, it, type TestContext } from "node:test";
+import {
+	type Ctx,
+	BACKGROUND_CONTEXT as context,
+	type P4Principal,
+	type Reference,
+	sessionOf,
+	until,
+	withAbortSignal,
+	withTicks,
+} from "@earendil-works/p4/v1";
+import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
+import { makeThing, makeWorkspace, OneThing, Things } from "@earendil-works/p4/v1/server";
+import { CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import { ids, owner, person, type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
+import { eventually } from "../../../test/until.ts";
+import { McpServerKind } from "../contract.ts";
+import { OAUTH_LOOPBACK } from "../own.ts";
+import { browse, type OAuthMcp, oauthMcp } from "./oauth-server.ts";
+
+const ORIGIN = "https://pi.example.test";
+const OTHER_ORIGIN = "https://another.example.test";
+const CALLBACK = "/x/pi.mcp/oauth/callback";
+
+/** Admits the two Pi names as HTTPS in Chord; traffic still goes only to the test server's loopback listener. */
+const HOSTS_PLUGIN = `import { defineFacet } from "@earendil-works/p4/v1";
+import { Http } from "@earendil-works/p4/v1/server";
+export default defineFacet((_host, self) => self.contribute(Http, {
+	hosts: ${JSON.stringify([new URL(ORIGIN).host, new URL(OTHER_ORIGIN).host])},
+}));
+`;
+
+/** Creates a session holding a managed MCP server and an Editor, with private plugin copies for Apply when requested. */
+async function setup(
+	test: TestContext,
+	{ editable, ...provider }: Parameters<typeof oauthMcp>[0] & { readonly editable?: true } = {},
+) {
+	const root = await mkdtemp(join(tmpdir(), "p4-mcp-https-sign-in-"));
+	let pi: TestServer | undefined;
+	let fake: OAuthMcp | undefined;
+	test.after(async () => {
+		try {
+			await pi?.close(context);
+		} finally {
+			try {
+				await fake?.close();
+			} finally {
+				await rm(root, { recursive: true, force: true });
+			}
+		}
+	});
+	const hosts = join(root, "hosts");
+	await mkdir(hosts);
+	await writeFile(join(hosts, "server.ts"), HOSTS_PLUGIN);
+	const builtIn = editable === true ? join(root, "built-in") : undefined;
+	if (builtIn !== undefined) {
+		await cp(new URL("../../", import.meta.url), builtIn, {
+			recursive: true,
+			filter: (path) => basename(path) !== "test",
+		});
+	}
+	fake = await oauthMcp(provider);
+	pi = await testServer(
+		{ plugins: [hosts], leaveOut: ["radius"], ...(builtIn === undefined ? {} : { builtIn }) },
+		context,
+	);
+	const machineOwner = await owner(pi, context);
+	const params = await pi.host.root(async (ctx) => {
+		const vault = await ctx.get(OneThing, { kind: FileVaultKind.name });
+		await until(vault.thing, (thing) => thing !== "", within("the file vault", ctx));
+		const things = await ctx.get(Things, {});
+		const by = { kind: "person", person: machineOwner.person } as const;
+		const { workspace } = await makeWorkspace(
+			things,
+			SessionWorkspace,
+			{
+				workspace: await things.pi({}, ctx),
+				name: "OAuth",
+				input: { model: null, location: null },
+				by,
+			},
+			ctx,
+		);
+		const { thing } = await makeThing(
+			things,
+			McpServerKind,
+			{
+				workspace,
+				name: "Fake",
+				input: { transport: { kind: "http", url: fake.url } },
+				by,
+			},
+			ctx,
+		);
+		return { workspace, thing };
+	}, context);
+	const editor = await person(pi, { name: "Editor", in: [params.workspace], role: "editor" }, context);
+	const path = `/x/pi.mcp/oauth/start/${encodeURIComponent(params.workspace)}/${encodeURIComponent(params.thing)}`;
+	return { pi, fake, params, editor, path, builtIn };
+}
+
+type World = Awaited<ReturnType<typeof setup>>;
+
+/** Changes the copied server facet's built script and uses the same Apply path as a running Pi. */
+async function apply(w: World, plugin: "auth" | "mcp", ctx: Ctx<P4Principal>): Promise<void> {
+	assert.ok(w.builtIn);
+	const file = join(w.builtIn, plugin, "server.ts");
+	await writeFile(file, `${await readFile(file, "utf8")}\nexport const RELOADED = true;\n`);
+	await until(w.pi.plugins, ({ dirty }) => dirty.includes(ids.pluginPath(plugin)), within(`${plugin} dirty`, ctx));
+	const result = await w.pi.apply(ctx);
+	assert.equal(result.stopped, undefined);
+}
+
+/** An actual HTTP request to the listener, preserving the browser's Fetch Metadata headers. No cookies. */
+async function send(port: number, url: URL, method: "GET" | "POST", headers: Record<string, string>) {
+	const response = await new Promise<IncomingMessage>((resolve, reject) => {
+		request(
+			{
+				hostname: "127.0.0.1",
+				port,
+				path: url.pathname + url.search,
+				method,
+				headers: { host: url.host, ...headers },
+			},
+			resolve,
+		)
+			.on("error", reject)
+			.end();
+	});
+	let body = "";
+	response.setEncoding("utf8");
+	for await (const chunk of response) body += chunk;
+	return { status: response.statusCode, headers: response.headers, body };
+}
+
+/** Browser's same-origin POST (with an optional test sign-in instead of a cookie). */
+function start(w: World, origin: string, headers: Record<string, string> = {}) {
+	return send(w.pi.port, new URL(w.path, origin), "POST", { origin, "sec-fetch-site": "same-origin", ...headers });
+}
+
+/** Provider's redirect, as the unauthenticated browser's cross-site top-level navigation. */
+function callback(w: World, url: URL) {
+	return send(w.pi.port, url, "GET", {
+		"sec-fetch-site": "cross-site",
+		"sec-fetch-mode": "navigate",
+		"sec-fetch-dest": "document",
+	});
+}
+
+/** Calls a real MCP tool as the session's agents, through the managed server's Use tick. */
+async function echo(w: World, text: string) {
+	const result = await w.pi.host.root(
+		async (ctx) => {
+			const use = withTicks(await ctx.get(McpServerKind.contract, w.params), "use");
+			assert.ok(use, "the session's agents can use the MCP server");
+			return use.call({ tool: "echo", arguments: { text } }, ctx);
+		},
+		context,
+		{ principal: { kind: "worker", session: sessionOf(w.params.workspace) } },
+	);
+	assert.deepEqual(result, { content: [{ type: "text", text }] });
+}
+
+/** Holds Edit and the Editor's own sign-ins once the MCP server's first challenge has arrived. */
+async function editing(w: World, ctx: Ctx<P4Principal>) {
+	const edit = withTicks(await ctx.get(McpServerKind.contract, w.params), "edit");
+	assert.ok(edit);
+	await until(edit.status, (status) => status.kind === "signIn", within("the MCP server's challenge", ctx));
+	return { edit, sign: await ctx.get(CredentialSignIns, { person: w.editor.person }) };
+}
+
+/** Starts via HTTP, ignoring client-supplied forwarded headers, and reads the attempt id from the response. */
+async function startHttps(w: World) {
+	const started = await start(w, ORIGIN, {
+		authorization: `Bearer ${w.pi.token(w.editor)}`,
+		"x-forwarded-host": new URL(OTHER_ORIGIN).host,
+		"x-forwarded-proto": "http",
+	});
+	assert.equal(started.status, 200, started.body);
+	const attempt: unknown = JSON.parse(started.body);
+	assert.ok(typeof attempt === "string");
+	return attempt;
+}
+
+type SignIns = Reference<typeof CredentialSignIns>;
+
+/** Waits for the named attempt to ask its question or fail before getting there. */
+function ready(sign: SignIns, id: string, ctx: Ctx<P4Principal>) {
+	return until(
+		sign.attempt,
+		(each) =>
+			each?.attempt === id && (each.status === "ended" || (each.status === "working" && each.prompt !== null)),
+		within("the authorization URL and paste question, or a refusal", ctx),
+	);
+}
+
+/** Follows the authorization notice to the local fake provider's redirect. */
+async function authorize(w: World, sign: SignIns, id: string, ctx: Ctx<P4Principal>) {
+	const asking = await ready(sign, id, ctx);
+	assert.ok(asking?.status === "working" && asking.prompt !== null, "the flow offers a paste fallback");
+	assert.equal(asking.prompt.type, "manual_code");
+	const opened = asking.notices.find((notice) => notice.type === "auth_url");
+	assert.ok(opened?.type === "auth_url");
+	const url = new URL(opened.url);
+	assert.equal(url.origin, new URL(w.fake.url).origin, "the provider is local");
+	const redirect = url.searchParams.get("redirect_uri");
+	assert.ok(redirect);
+	const location = await browse(opened.url);
+	assert.ok(location, "the provider redirects only to an exactly registered URI");
+	return {
+		back: new URL(location),
+		redirect,
+		attempt: asking.attempt,
+		prompt: asking.prompt.prompt,
+	};
+}
+
+/** The attempt that finished exchanging the OAuth response. */
+async function finished(sign: SignIns, id: string, ctx: Ctx<P4Principal>) {
+	const ended = await until(
+		sign.attempt,
+		(each) => each?.attempt === id && (each.status === "done" || each.status === "ended"),
+		within("the exchange's end", ctx),
+	);
+	assert.equal(ended?.status, "done");
+	return ended;
+}
+
+describe("managed MCP HTTPS sign-in", () => {
+	it("refuses an anonymous, Viewer, cross-site, or cleartext start", async (test) => {
+		const w = await setup(test);
+		const viewer = await person(w.pi, { name: "Viewer", in: [w.params.workspace], role: "viewer" }, context);
+		const authorization = `Bearer ${w.pi.token(w.editor)}`;
+		assert.equal((await start(w, ORIGIN)).status, 401, "a start needs authentication");
+		assert.equal(
+			(await start(w, ORIGIN, { authorization: `Bearer ${w.pi.token(viewer)}` })).status,
+			403,
+			"a start needs Edit",
+		);
+		assert.equal(
+			(await start(w, ORIGIN, { authorization, origin: OTHER_ORIGIN, "sec-fetch-site": "cross-site" })).status,
+			403,
+			"a browser start is same-origin only",
+		);
+		assert.equal(
+			(await start(w, `http://127.0.0.1:${w.pi.port}`, { authorization })).status,
+			403,
+			"HTTP uses the legacy sign-in path, not this route",
+		);
+		assert.equal(
+			(await start(w, "https://unadmitted.example.test", { authorization })).status,
+			403,
+			"an HTTPS origin must be admitted",
+		);
+		assert.equal(w.fake.registrations(), 0);
+	});
+
+	it("spends only the valid, anonymous callback at the exact registered HTTPS URL, then calls and refreshes", async (test) => {
+		const w = await setup(test);
+		await w.pi.host.root(
+			async (ctx) => {
+				const { edit, sign } = await editing(w, ctx);
+				const attempt = await startHttps(w);
+				const { back, redirect } = await authorize(w, sign, attempt, ctx);
+				assert.equal(redirect, `${ORIGIN}${CALLBACK}`);
+				assert.equal(w.fake.registrations(), 1);
+				const state = back.searchParams.get("state");
+				const code = back.searchParams.get("code");
+				assert.ok(state && code);
+				const malformed = new URL(back);
+				malformed.searchParams.append("state", state);
+				const unknown = new URL(back);
+				unknown.searchParams.set("state", `${state[0] === "A" ? "B" : "A"}${state.slice(1)}`);
+				const wrongOrigin = new URL(`${back.pathname}${back.search}`, OTHER_ORIGIN);
+				// Chord matches the decoded route, but the return URI has one exact path.
+				const wrongPath = new URL(back);
+				wrongPath.pathname = CALLBACK.replace("/callback", "/%63allback");
+				const bad = await callback(w, malformed);
+				assert.equal(bad.status, 400, "a duplicate state is malformed");
+				for (const [reason, url] of [
+					["unknown state", unknown],
+					["wrong admitted origin", wrongOrigin],
+					["encoded alias of the callback path", wrongPath],
+				] as const) {
+					const denied = await callback(w, url);
+					assert.equal(denied.status, 400, reason);
+					assert.equal(denied.body, bad.body, "the callback's rejection is generic");
+				}
+				assert.equal(w.fake.exchanges(), 0, "a bad return never reaches the token endpoint");
+				const accepted = await callback(w, back);
+				assert.equal(accepted.status, 200);
+				assert.match(accepted.headers["content-type"] ?? "", /^text\/html\b/);
+				assert.match(accepted.headers["cache-control"] ?? "", /\bno-store\b/);
+				assert.equal(accepted.headers["referrer-policy"], "no-referrer");
+				assert.match(accepted.body, /<html\b/i);
+				assert.doesNotMatch(accepted.body, /<script\b/i);
+				assert.ok(
+					!accepted.body.includes(code) && !accepted.body.includes(state),
+					"the page doesn't echo the callback values",
+				);
+				const replay = await callback(w, back);
+				assert.equal(replay.status, 400);
+				assert.equal(replay.body, bad.body);
+				const ended = await finished(sign, attempt, ctx);
+				assert.equal(ended.thing, w.params.thing);
+				assert.equal(w.fake.exchanges(), 1);
+				await edit.signIn({ attempt: ended.attempt }, ctx);
+				await until(
+					edit.status,
+					(status) => status.kind === "connected",
+					within("connected with the new credential", ctx),
+				);
+				await echo(w, "signed in");
+				w.fake.expire();
+				await edit.reconnect(ctx);
+				await eventually(
+					() => w.fake.refreshes(),
+					(count) => count > 0,
+				);
+				await until(edit.status, (status) => status.kind === "connected", within("connected after refresh", ctx));
+				await echo(w, "refreshed");
+				assert.equal(w.fake.refreshes(), 1);
+			},
+			context,
+			{ principal: w.editor },
+		);
+	});
+
+	it("accepts a pasted HTTPS return and refuses its later arrival in the browser", async (test) => {
+		const w = await setup(test);
+		await w.pi.host.root(
+			async (ctx) => {
+				const { sign } = await editing(w, ctx);
+				const { attempt, back, prompt } = await authorize(w, sign, await startHttps(w), ctx);
+				await sign.answer({ prompt, value: back.href }, ctx);
+				await finished(sign, attempt, ctx);
+				assert.equal((await callback(w, back)).status, 400);
+				assert.equal(w.fake.exchanges(), 1);
+			},
+			context,
+			{ principal: w.editor },
+		);
+	});
+
+	it("rejects a valid callback after cancelling its attempt", async (test) => {
+		const w = await setup(test);
+		await w.pi.host.root(
+			async (ctx) => {
+				const { sign } = await editing(w, ctx);
+				const { attempt, back } = await authorize(w, sign, await startHttps(w), ctx);
+				await sign.cancel({ attempt }, ctx);
+				assert.equal((await callback(w, back)).status, 400);
+				assert.equal(w.fake.exchanges(), 0);
+			},
+			context,
+			{ principal: w.editor },
+		);
+	});
+
+	it(
+		"drops pending returns across MCP and Auth reloads and accepts a fresh sign-in",
+		{ timeout: 120_000 },
+		async (test) => {
+			const w = await setup(test, { editable: true });
+			await w.pi.host.root(
+				async (ctx) => {
+					const { edit, sign } = await editing(w, ctx);
+					const pending = await authorize(w, sign, await startHttps(w), ctx);
+					await apply(w, "mcp", ctx);
+					const interrupted = await until(
+						sign.attempt,
+						(each) => each?.attempt === pending.attempt && each.status === "ended",
+						within("the attempt interrupted by the MCP reload", ctx),
+					);
+					assert.equal(interrupted?.status === "ended" && interrupted.message.key, "stopped");
+					assert.equal((await callback(w, pending.back)).status, 400);
+					assert.equal(w.fake.exchanges(), 0);
+
+					const next = await authorize(w, sign, await startHttps(w), ctx);
+					await apply(w, "auth", ctx);
+					await until(sign.attempt, (each) => each === null, within("Auth's new empty attempt", ctx));
+					assert.equal((await callback(w, next.back)).status, 400);
+					assert.equal(w.fake.exchanges(), 0);
+
+					const fresh = await authorize(w, sign, await startHttps(w), ctx);
+					assert.equal((await callback(w, fresh.back)).status, 200);
+					const ended = await finished(sign, fresh.attempt, ctx);
+					assert.equal(w.fake.exchanges(), 1);
+					await edit.signIn({ attempt: ended.attempt }, ctx);
+					await until(edit.status, (status) => status.kind === "connected", within("connected after Apply", ctx));
+				},
+				withAbortSignal(test.signal, context),
+				{ principal: w.editor },
+			);
+		},
+	);
+
+	it("switches to an explicit loopback-and-paste sign-in when the provider refuses HTTPS registration", async (test) => {
+		const w = await setup(test, { rejectHttpsRegistration: true });
+		await w.pi.host.root(
+			async (ctx) => {
+				const { edit, sign } = await editing(w, ctx);
+				const failed = await startHttps(w);
+				assert.equal((await ready(sign, failed, ctx))?.status, "ended");
+				assert.equal(w.fake.registrationRequests(), 1);
+				assert.equal(w.fake.registrations(), 0, "the HTTPS client could not register");
+
+				const attempt = await edit.startSignIn({ method: OAUTH_LOOPBACK }, ctx);
+				const { redirect, back, prompt } = await authorize(w, sign, attempt, ctx);
+				const local = new URL(redirect);
+				assert.equal(local.protocol, "http:");
+				assert.equal(local.hostname, "127.0.0.1");
+				await sign.answer({ prompt, value: back.href }, ctx);
+				const ended = await finished(sign, attempt, ctx);
+				assert.equal(w.fake.exchanges(), 1);
+				await edit.signIn({ attempt: ended.attempt }, ctx);
+				await until(edit.status, (status) => status.kind === "connected", within("connected after paste", ctx));
+				await echo(w, "used the pasted redirect");
+			},
+			context,
+			{ principal: w.editor },
+		);
+	});
+});

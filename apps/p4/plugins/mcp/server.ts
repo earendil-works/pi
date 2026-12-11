@@ -5,19 +5,21 @@
 // live, `set` writes those given, a make's input the first ones, gone with the thing (the plugin's one thing in Pi is
 // fixed; nearer ones people make can go).
 
-import { defineFacet, keyedEntries } from "@earendil-works/p4/v1";
+import { contribute, defineFacet, keyedEntries } from "@earendil-works/p4/v1";
 import { thingServer } from "@earendil-works/p4/v1/server";
-import { CredentialFlows } from "@earendil-works/p4/v1/server/auth";
+import { CredentialFlows, OAuthReturnReceiver } from "@earendil-works/p4/v1/server/auth";
 import { serveConnection } from "./connection.ts";
 import { McpSignInSources } from "./contract.server.ts";
 import { McpFilesKind } from "./files-kind.ts";
 import { McpFilesStore, serveFilesStore } from "./files-store.ts";
 import { serveMcpServer } from "./mcp-server.ts";
+import { mcpPlugin } from "./plugin.ts";
 import { mcpSignInFlow } from "./sign-in-flow.ts";
+import { serveMcpOAuth } from "./sign-in-http.ts";
 import { serveSignIns } from "./sign-ins.ts";
 import { serveStore } from "./store.ts";
 
-export default defineFacet((host, self) => {
+export default defineFacet((host) => {
 	host.serve(McpSignInSources, {
 		// Every contribution's sources by name, the first by plugin name keeping one, a second reported.
 		compose: (table, { report }) => {
@@ -33,7 +35,12 @@ export default defineFacet((host, self) => {
 	serveSignIns(host);
 	serveConnection(host);
 	serveMcpServer(host);
-	self.contribute(CredentialFlows, [mcpSignInFlow]);
+	contribute(host, mcpPlugin.id("oauth-sign-in"), (self) => {
+		const receiver = self.registry(OAuthReturnReceiver);
+		const returns = () => receiver.value;
+		serveMcpOAuth(self, returns);
+		self.contribute(CredentialFlows, [mcpSignInFlow(returns)]);
+	});
 	serveFilesStore(host);
 	thingServer(host, McpFilesKind, {
 		implement: ({ thing, self }) => {

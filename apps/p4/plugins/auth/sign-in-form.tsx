@@ -39,7 +39,9 @@ export function SignInFormView({ flow, name: providerName, onDone, onUndone, for
 	const flows = useWatch(sign?.flows);
 	const attempt = useWatch(sign?.attempt);
 	const action = useAction();
-	const methods = flows?.find((offered) => offered.flow === flow)?.methods;
+	const methods = flows
+		?.find((offered) => offered.flow === flow)
+		?.methods.filter(({ method }) => forThing?.methods?.includes(method) ?? true);
 	// The person's attempt of this flow for this thing, if any (a running one is resumed, whichever method it runs).
 	const mine =
 		attempt !== null && attempt !== undefined && attempt.flow === flow && attempt.thing === (forThing?.thing ?? null)

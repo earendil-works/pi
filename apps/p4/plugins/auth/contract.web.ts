@@ -23,6 +23,8 @@ export type SignInFormProps = {
 /** A sign-in for a thing: the thing, and its attempt's start by `method` through it. */
 export type SignInForThing = {
 	readonly thing: ThingId;
+	/** The methods this view offers; omitted to show every method of the flow. */
+	readonly methods?: readonly string[];
 	readonly start: (method: string, context: Context) => Promise<AttemptId>;
 };
 

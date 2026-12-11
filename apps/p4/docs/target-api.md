@@ -1860,7 +1860,7 @@ use defined).
 **External sign-ins** (`pi.auth`). MCP and Providers contribute flows and own their grants. Auth keeps pending
 attempts and unadopted credentials in memory; it does not make Things or grant access to Pi. A kind's sign-in is its
 flow in `CredentialFlows` (`/v1/server/auth`; named as the kind, `flowOf`): `{ flow, methods,
-run(interaction, { method, thing }, ctx) }`, its methods each with a label (a browser login,
+run(interaction, { method, thing, browserOrigin? }, ctx) }`, its methods each with a label (a browser login,
 a device code, an API key), `run` asking and telling the person through `interaction` (pi-ai's prompts and events:
 a question, a secret, an address to open, a device code, progress) and answering the credential. `thing` is the thing
 this attempt signs in for (an MCP server's sign-in, its OAuth at the server's address), else `null`. A page starts only a
@@ -1877,6 +1877,14 @@ order wins a flow, so a plugin adds its own or stands in for a built-in kind's (
 `OAuthReturnReceiver` (`/v1/server/auth`) holds pending browser returns for the server. It matches a reply by state
 and exact return origin and path, and delivers it once. The consumer serves its own callback route, exchanges the
 code and checks who can keep the resulting credential. No return is saved across reload.
+
+**MCP OAuth in Settings.** The authenticated HTTP start calls the MCP server Thing's Edit method, which passes the
+request's admitted `browserOrigin` to the flow. Only server code starting an attempt can supply this value. The flow
+uses Pi's HTTPS return address for dynamic client registration and authorization. The return needs no Pi sign-in:
+Auth delivers it only to the matching pending attempt. The flow exchanges the code with PKCE; the Settings tab
+adopts the result through Edit. A relay still applies its own access rules before forwarding. The HTTP page uses a
+local return address, and an HTTPS page can choose one if a provider refuses HTTPS registration. Pasting the return
+address works with either method.
 
 Workspaces are no interface: they are workspace kinds (section 8).
 

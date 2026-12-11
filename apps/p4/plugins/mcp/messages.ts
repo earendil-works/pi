@@ -51,6 +51,8 @@ export const messages = mcpPlugin.messages({
 		signInNeeded: "The server asks you to sign in.",
 		signInAgainNeeded: "The server's sign-in ran out. Sign in again.",
 		signInBrowser: "Sign in in the browser",
+		signInLoopback: "Use a local return address instead",
+		signInStartFailed: "Pi couldn't start the sign-in. Try again or use a local return address.",
 		signInAction: "Sign in",
 		signInAgainAction: "Sign in again",
 		signOut: "Sign out",
