@@ -69,16 +69,23 @@ import Testing
 		let inGroup = folder.appending(path: "in-group").path(percentEncoded: false)
 		let leftGroup = folder.appending(path: "left-group").path(percentEncoded: false)
 		// A command the shell waits for, as a login profile's, and a daemon in a session of its own, as p4's supervisor
-		// (it says its pid once it left the group).
+		// (it says its pid once it left the group). The daemon writes its pid before it leaves the group, and dies if it
+		// cannot: in the group it ends with the group, out of it by that pid, so a test that fails at any point ends it.
+		let daemonPid = folder.appending(path: "daemon").path(percentEncoded: false)
+		defer { if let daemon = Self.written(in: daemonPid) { kill(daemon, SIGKILL) } }
+		let daemonScript = [
+			#"open my $p, ">", "\#(daemonPid)" or die; print $p $$ or die; close $p or die;"#,
+			"POSIX::setsid();",
+			#"open my $f, ">", "\#(leftGroup)" or die; print $f $$; close $f; sleep 600"#,
+		].joined(separator: " ")
 		let script = """
 			/bin/sleep 600 & echo $! > '\(inGroup)'
-			/usr/bin/perl -MPOSIX -e 'POSIX::setsid(); open my $f, ">", "\(leftGroup)"; print $f $$; close $f; sleep 600' &
+			/usr/bin/perl -MPOSIX -e '\(daemonScript)' &
 			wait
 			"""
 		_ = try await ended(["-c", script], once: [inGroup, leftGroup])
 		let sleeper = try Self.pid(in: inGroup)
 		let daemon = try Self.pid(in: leftGroup)
-		defer { kill(daemon, SIGKILL) }
 		try await until("the command in its group ended") { kill(sleeper, 0) != 0 }
 		#expect(kill(daemon, 0) == 0, "the daemon that left the group runs on")
 	}
@@ -102,10 +109,11 @@ import Testing
 	/// Runs the shell with `arguments`, ends it once every file of `files` is there, and gives its outcome.
 	///
 	/// Ended as its caller giving up ends it, the same end as at a deadline. No timing: the end comes when the program is
-	/// ready for it.
+	/// ready for it. Ended too when the wait throws (the suite's time limit); its deadline is only a last bound.
 	private func ended(_ arguments: [String], once files: [String]) async throws -> ChildOutcome {
 		let shell = self.shell
-		let running = Task.detached { try await ChildProcess.run(shell, arguments, deadline: .seconds(3600)) }
+		let running = Task.detached { try await ChildProcess.run(shell, arguments, deadline: Self.lastBound) }
+		defer { await Self.end(running) }
 		try await until("the program ready: \(files)") {
 			files.allSatisfy { FileManager.default.fileExists(atPath: $0) }
 		}
@@ -122,6 +130,30 @@ import Testing
 		return try await outcome.value(within: nil)!.get()
 	}
 
+	/// The deadline of a program a test ends itself: below the suite's time limit, so it ends also after a test that
+	/// failed without ending it.
+	private static let lastBound = Duration.seconds(240)
+
+	/// Ends `running` (its caller gives up) and waits up to 10 s for it, also once the test was cancelled.
+	///
+	/// The group's SIGTERM, grace and SIGKILL take 2 s, and the test process may end right after the test, before them
+	/// (a program that ignores SIGTERM then ran on). A run not over by then is an issue.
+	private static func end(
+		_ running: Task<ChildOutcome, any Error>, sourceLocation: SourceLocation = #_sourceLocation
+	) async {
+		running.cancel()
+		// In a task of its own: the cancelled test's wait would end at once.
+		let over = await Task.detached {
+			let ended = Latch<Bool>()
+			Task.detached {
+				_ = await running.result
+				ended.set(true)
+			}
+			return await ended.value(within: .seconds(10)) != nil
+		}.value
+		if !over { Issue.record("the run did not end within 10 s of its cancel", sourceLocation: sourceLocation) }
+	}
+
 	/// A temporary folder for a test's files.
 	private static func folder() throws -> URL {
 		let folder = FileManager.default.temporaryDirectory.appending(path: "child-\(UUID().uuidString)")
@@ -131,8 +163,14 @@ import Testing
 
 	/// The pid written in the file at `path`.
 	private static func pid(in path: String) throws -> pid_t {
-		try #require(
-			pid_t(try String(contentsOfFile: path, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)))
+		try #require(written(in: path), "a pid in \(path)")
+	}
+
+	/// The pid written in the file at `path`, if it is there yet.
+	private static func written(in path: String) -> pid_t? {
+		(try? String(contentsOfFile: path, encoding: .utf8)).flatMap {
+			pid_t($0.trimmingCharacters(in: .whitespacesAndNewlines))
+		}
 	}
 
 	@Test func aCallerThatGivesUpEndsTheGroupWithItsGraceAndWaitsForItWithoutSpinning() async throws {
@@ -144,9 +182,15 @@ import Testing
 		defer { try? FileManager.default.removeItem(at: folder) }
 		let done = folder.appending(path: "done").path(percentEncoded: false)
 		let ready = folder.appending(path: "ready").path(percentEncoded: false)
+		// The program's own run is a group of its own, which the program's end does not end: it is ended here on every
+		// way out, by the group its shell writes before it starts anything, and its Perl ends itself after two minutes
+		// besides.
+		let group = folder.appending(path: "group").path(percentEncoded: false)
+		defer { if let group = Self.written(in: group) { kill(-group, SIGKILL) } }
 		let script = """
+			echo $$ > '\(group)'
 			/usr/bin/perl -e '$SIG{TERM} = sub { select undef, undef, undef, 1.5; open my $f, ">", "\(done)"; close $f; exit 0 };
-				open my $r, ">", "\(ready)"; close $r; while (1) { sleep 1 }' &
+				open my $r, ">", "\(ready)"; close $r; for (1..120) { sleep 1 }' &
 			wait
 			"""
 		let main = folder.appending(path: "main.swift")
@@ -198,13 +242,16 @@ import Testing
 		let folder = try Self.folder()
 		defer { try? FileManager.default.removeItem(at: folder) }
 		let started = folder.appending(path: "descendant").path(percentEncoded: false)
+		// Ended on every way out, also when the wait below throws: while the shell runs, the descendant is in its group,
+		// which `end` ends; once the shell exited, it had written the descendant's pid.
+		defer { if let descendant = Self.written(in: started) { kill(descendant, SIGKILL) } }
 		// The descendant holds standard error for 10 minutes; the result comes while it still runs.
-		let script = "echo said >&2; /bin/sleep 600 & echo $! > '\(started)'; exit 0"
+		let script = "/bin/sleep 600 & echo $! > '\(started)'; echo said >&2; exit 0"
 		let shell = self.shell
-		let running = Task.detached { try await ChildProcess.run(shell, ["-c", script], deadline: .seconds(3600)) }
+		let running = Task.detached { try await ChildProcess.run(shell, ["-c", script], deadline: Self.lastBound) }
+		defer { await Self.end(running) }
 		let outcome = try await awaited(running, "the result, while the descendant still holds its output")
 		let descendant = try Self.pid(in: started)
-		defer { kill(descendant, SIGKILL) }
 		#expect(outcome.end == .exited(0))
 		#expect(outcome.lastErrorLine == "said")
 		#expect(kill(descendant, 0) == 0, "the result came while the descendant still held its output")

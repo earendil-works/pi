@@ -222,10 +222,9 @@ import Testing
 	}
 }
 
-// The disk image's test apart, with a time limit over its three `hdiutil` steps of 240 s each (DiskImage.swift) and a
-// margin: in AppLocationTests, whose cases take seconds, it would hold their limit at 13 minutes (the shortest limit
-// wins).
-@Suite(.timeLimit(.minutes(13))) struct AppLocationDiskImageTests {
+// The disk image's test apart, as its limit would hold the other cases' (the shortest limit wins), which take seconds.
+// Its worst case: three `hdiutil` steps of 240 s each (DiskImage.swift), 12 minutes; with two minutes of margin, 14.
+@Suite(.timeLimit(.minutes(14))) struct AppLocationDiskImageTests {
 	@Test func anAppOnAMountedDiskImageIsOnAReadOnlyVolumeThatIsEjectedAfterTheMove() async throws {
 		let fixture = try AppLocationTests.Fixture()
 		let volume = DiskImage(in: fixture.folder, of: fixture.app.deletingLastPathComponent())

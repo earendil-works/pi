@@ -493,10 +493,10 @@ import Testing
 	}
 }
 
-// The disk image's test apart, with a time limit over its three `hdiutil` steps of 240 s each (DiskImage.swift) and a
-// margin: in RuntimeTests, whose cases take seconds, it would hold their limit at 13 minutes (the shortest limit
-// wins).
-@Suite(.timeLimit(.minutes(13))) struct RuntimeDiskImageTests {
+// The disk image's test apart, as its limit would hold the other cases' (the shortest limit wins), which take seconds.
+// Its worst case: three `hdiutil` steps of 240 s each (DiskImage.swift) and two copies of 30 s each (`bounded`), 13
+// minutes; with two minutes of margin, 15.
+@Suite(.timeLimit(.minutes(15))) struct RuntimeDiskImageTests {
 	@Test func aCopyAcrossVolumesIsCheckedByEveryHash() async throws {
 		let fixture = try RuntimeTests.Fixture()
 		// A payload on a volume of its own (a disk image), the copies on the temporary folder's: no clone, a copy file
