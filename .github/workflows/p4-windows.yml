@@ -183,9 +183,14 @@ jobs:
           sha=""
           for candidate in $(gh api "$runs" --jq '.workflow_runs[].head_sha'); do
             [[ "$candidate" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Not a commit SHA from GitHub: $candidate"; exit 1; }
-            on_main="$(gh api "repos/$GITHUB_REPOSITORY/compare/$candidate...main" --jq .status)" || on_main=unknown
-            if [[ "$on_main" =~ ^(ahead|identical)$ ]]; then sha="$candidate" && break; fi
-            echo "::warning::$candidate's CI succeeded on main, but main no longer holds it ($on_main)"
+            # A comparison GitHub could not answer fails the run: it says nothing about main, and skipping the commit
+            # would sign an older one.
+            on_main="$(gh api "repos/$GITHUB_REPOSITORY/compare/$candidate...main" --jq .status)"
+            case "$on_main" in
+              ahead | identical) sha="$candidate" && break ;;
+              behind | diverged) echo "::warning::$candidate's CI succeeded on main, but main no longer holds it ($on_main)" ;;
+              *) echo "::error::GitHub compares $candidate with main as ${on_main:-nothing}"; exit 1 ;;
+            esac
           done
           [ -n "$sha" ] || { echo "::error::No commit ${INPUT_SHA:-on main} whose CI succeeded on main and that main holds"; exit 1; }
           version="$(apps/p4-windows/ci/version.sh "$sha")"

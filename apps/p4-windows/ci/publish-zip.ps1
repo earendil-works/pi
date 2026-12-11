@@ -4,7 +4,8 @@
 #   publish-zip.ps1 -Pack <root> -Zip <file>                       prints the zip's SHA-256
 #   publish-zip.ps1 -Unpack <file> -Sha256 <hex> -Destination <folder>
 # Unpack checks the SHA-256 the build job printed, then every entry (under win-x64\ or win-arm64\, no rooted path, no
-# empty, '.' or '..' part, no name twice in any case) and their count against a budget far above a publish's (about
+# empty, '.' or '..' part nor one ending in a dot or a space, its full path inside Destination, no name twice in any
+# case) and their count against a budget far above a publish's (about
 # 250 files and 80 MB a folder), then extracts into Destination, which must not exist, failing once the bytes written
 # pass 1 GB.
 [CmdletBinding()]
@@ -43,6 +44,8 @@ if ($actual -cne $Sha256) { throw "$Unpack is $actual, not the build's $Sha256" 
 $Destination = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Destination)
 if (Test-Path -LiteralPath $Destination) { throw "$Destination exists" }
 $limit = 1GB
+# Every output path must lie below this, compared after Windows' own normalization.
+$inside = [IO.Path]::GetFullPath($Destination).TrimEnd('\') + '\'
 $archive = [IO.Compression.ZipFile]::OpenRead($Unpack)
 try {
   if ($archive.Entries.Count -gt 5000) { throw "$Unpack holds $($archive.Entries.Count) entries" }
@@ -50,9 +53,12 @@ try {
   foreach ($entry in $archive.Entries) {
     # A folder's entry ends with a separator.
     $parts = $entry.FullName.TrimEnd('/', '\') -split '[\\/]'
-    $empty = @($parts | Where-Object { $_ -eq '' -or $_ -eq '.' -or $_ -eq '..' }).Count
+    # Windows drops a part's trailing dots and spaces: '.. ' would be '..'.
+    $odd = @($parts | Where-Object { $_ -eq '' -or $_ -eq '.' -or $_ -eq '..' -or $_ -match '[. ]$' }).Count
     if ($entry.FullName.StartsWith('/') -or $entry.FullName.StartsWith('\') -or $entry.FullName.Contains(':') -or
-      $runtimes -cnotcontains $parts[0] -or $empty) {
+      $runtimes -cnotcontains $parts[0] -or $odd -or
+      -not [IO.Path]::GetFullPath((Join-Path $Destination ($parts -join '\'))).StartsWith(
+        $inside, 'OrdinalIgnoreCase')) {
       throw "$Unpack holds $($entry.FullName)"
     }
     if (-not $seen.Add(($parts -join '\'))) { throw "$Unpack holds $($entry.FullName) twice" }
@@ -62,7 +68,7 @@ try {
   $written = 0
   $buffer = New-Object byte[] 1MB
   foreach ($entry in $archive.Entries) {
-    $path = Join-Path $Destination ($entry.FullName.TrimEnd('/', '\') -replace '/', '\')
+    $path = [IO.Path]::GetFullPath((Join-Path $Destination ($entry.FullName.TrimEnd('/', '\') -replace '/', '\')))
     if ($entry.FullName.EndsWith('/') -or $entry.FullName.EndsWith('\')) {
       New-Item -ItemType Directory -Force $path | Out-Null
       continue
