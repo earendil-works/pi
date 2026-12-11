@@ -24,6 +24,7 @@ import {
 	ThingOrWorkspaceId,
 	type Tx,
 	until,
+	type Watchable,
 	withCancel,
 } from "@earendil-works/p4/v1";
 import type { ThingCleanup } from "./contract.server.ts";
@@ -37,6 +38,7 @@ import {
 	retrying,
 	untilRegistered,
 } from "./jobs.ts";
+import type { KeyedRun } from "./keyed-make.ts";
 import { thingsPlugin } from "./plugin.ts";
 
 /**
@@ -82,8 +84,10 @@ export type LifecycleStore = {
 	incarnation(): string;
 };
 
-/** Starts a removed thing's retirement: in a transaction, with its commit, or on its own. */
+/** Starts a removed thing's retirement: in a transaction, with its commit, or on its own; its runs. */
 export type Lifecycle = {
+	/** The unsettled retirements, each keyed by its thing (what a keyed make waits on, `keyed-make.ts`). */
+	readonly running: Watchable<readonly KeyedRun[]>;
 	/** In `tx`: the run starts with its commit (both or neither). */
 	retireIn(tx: Tx, row: RetireArgs): void;
 	/** On its own (a refused make's undo): the run's start committed when this resolves. */
@@ -130,6 +134,7 @@ export function serveLifecycle(self: StoreSelf<P4Principal>, store: LifecycleSto
 		),
 	});
 	return {
+		running: job.running,
 		retireIn: (tx, row) => void tx.start(job, row, { key: row.thing }),
 		retire: async (row, ctx) => {
 			await job.start(row, ctx, { key: row.thing });

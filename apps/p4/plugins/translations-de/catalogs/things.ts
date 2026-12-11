@@ -51,6 +51,7 @@ export const catalog = {
 		moveIntoItself:
 			"Ein Arbeitsbereich kann nicht in sich selbst oder in einen untergeordneten Arbeitsbereich verschoben werden.",
 		makeRefused: "Dies konnte nicht erstellt werden: Inzwischen hat sich etwas geändert. Versuche es erneut.",
+		keptArchived: "Dies ist archiviert. Stelle es wieder her, um es erneut zu verwenden.",
 		fixedStays: "Dies gehört zu seinem Arbeitsbereich: Es kann nicht entfernt oder verschoben werden.",
 		requirementLost:
 			"Dies konnte nicht erstellt werden: Eine Voraussetzung steht dir nicht mehr zur Verfügung. Versuche es erneut.",

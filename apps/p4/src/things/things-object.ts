@@ -1,7 +1,8 @@
 // The things layer's promised server objects (target §2, §4, §10, §21): `Things`, through which server code of any
 // plugin makes a thing or a workspace (`makeThing`, `makeWorkspace`, typed by the kind), deletes, renames and names a
 // thing wherever it lives, finds the machine's owner, asks a caller's answer now and
-// whether workspaces are archived, offers its app as the install's default (`offerDefaultApp`), and `People`, persons'
+// whether workspaces are archived, offers its app as the install's default (`offerDefaultApp`), `thingIdFor` (the id
+// of a thing kept with a key, `keyed-make.ts`), and `People`, persons'
 // names (a facade over the store's named query, ERNDL-1290) and the people writes of a sign-in. Both trusted, server
 // code only: the store they forward to checks no caller.
 
@@ -17,6 +18,7 @@ import type {
 } from "@earendil-works/p4/v1";
 import { People, type RowFactsArgs, Things, ThingsStore, WorkspaceKindOf } from "./contract.server.ts";
 import type { Source } from "./contract.ts";
+import { derivedId } from "./keyed-make.ts";
 import type { IdOf, ThingKind } from "./kind.ts";
 import type { WorkspaceKind } from "./workspace.ts";
 
@@ -82,17 +84,32 @@ type MakeArgs<I> = {
 /**
  * Makes a thing of kind `Kind` as trusted server code (target §8): in `workspace`, named `name`, with `input` typed by
  * the kind, made by `by` (Admin of it). Answers its id. The input is checked against the
- * kind's schema in the store too (`checkValue`): the types serve the author, the check the wire.
+ * kind's schema in the store too (`checkValue`): the types serve the author, the check the wire. With `key`, a thing
+ * the code keeps: its id derives from the key (`thingIdFor`), the same after a delete and a make again; a live one of
+ * that id is answered and nothing made.
  */
 export async function makeThing<C extends Contract, I, F>(
 	things: Reference<typeof Things>,
 	Kind: ThingKind<C, I, F>,
-	args: MakeArgs<NoInfer<I>>,
+	args: MakeArgs<NoInfer<I>> & { readonly key?: string },
 	ctx: Context,
 ): Promise<{ readonly thing: IdOf<ThingKind<C, I, F>> }> {
 	const { thing } = await things.make({ ...args, kind: Kind.name }, ctx);
 	// The thing the make made of `Kind`: one of its things.
 	return { thing: thing as IdOf<ThingKind<C, I, F>> };
+}
+
+/**
+ * The id of the thing of kind `Kind` that server code keeps under `key` (`makeThing`'s `key`) in the Pi whose id is
+ * `pi` (`Things.pi`), made or not.
+ */
+export function thingIdFor<C extends Contract, I, F>(
+	pi: WorkspaceId,
+	Kind: ThingKind<C, I, F>,
+	key: string,
+): IdOf<ThingKind<C, I, F>> {
+	// A thing of `Kind` kept under `key`: one of its things.
+	return derivedId(pi, Kind.name, key) as IdOf<ThingKind<C, I, F>>;
 }
 
 /**

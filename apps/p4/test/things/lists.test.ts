@@ -189,7 +189,7 @@ describe("the lists' contracts", () => {
 			["pi.things.share-list", 1, "a281b3ed9aaf5b46"],
 			["pi.things.locate", 3, "147f015eed134267"],
 			["pi.things.workspace", 3, "0b4ac44e2357bc19"],
-			["pi.things.store", 12, "260a61ffe7bf0f10"],
+			["pi.things.store", 13, "4c4f2f10dc547bef"],
 			["pi.things.archived-list", 2, "24f9a72bd0638b38"],
 		]);
 	});

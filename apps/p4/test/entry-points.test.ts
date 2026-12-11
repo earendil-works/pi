@@ -306,6 +306,7 @@ describe("the entry points", () => {
 			"startMcpSignIn",
 			"startSetOf",
 			"thingAs",
+			"thingIdFor",
 			"thingInterface",
 			"thingServer",
 			"uncrossed",

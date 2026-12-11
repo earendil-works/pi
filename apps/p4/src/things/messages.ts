@@ -56,6 +56,8 @@ export const messages = thingsPlugin.messages({
 		notMovedHere: "This kind of workspace can't go here.",
 		moveIntoItself: "A workspace can't move into itself or a workspace below it.",
 		makeRefused: "This could not be made: something changed meanwhile. Try again.",
+		// A thing server code keeps with a key (`keyed-make.ts`) whose id an archived thing holds.
+		keptArchived: "This is archived. Restore it to use it again.",
 		fixedStays: "This belongs to its workspace: it can't be removed or moved.",
 		requirementLost: "This could not be made: something it needs is no longer available to you. Try again.",
 		aThing: "A thing",

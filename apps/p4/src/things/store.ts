@@ -9,7 +9,8 @@
 // persons it removed (`persons-removed.ts`), a kind's seeded thing made again (`one.ts`). Pi and the machine owner's
 // person are made at the first start. The writes themselves are the tree's (`tree.ts`), the role rows'
 // (`role-rows.ts`), the people's (`people.ts`), the cleanup's (`cleanup.ts`), the records plugins bind to things
-// (`thing-records.ts`) and the make path's (`make.ts`); the tables are `tables.ts`'s.
+// (`thing-records.ts`) and the make path's (`make.ts`, a keyed make's claim and wait `keyed-make.ts`); the tables are
+// `tables.ts`'s.
 
 import {
 	and,
@@ -86,6 +87,7 @@ import { SYSTEM_CLOCK } from "./expiries.ts";
 import type { OwnerHistories } from "./interface.ts";
 import { InviteWrites, inviteRefusal, makeCheck, redeemerOf, refusedRedemption, revokeRefusal } from "./invites.ts";
 import { incarnationOf, untilRegistrationChange } from "./jobs.ts";
+import { KeyedMakes } from "./keyed-make.ts";
 import type { KindInfo } from "./kind.ts";
 import { FormRecorder } from "./kind-forms.ts";
 import { type DeleteOf, type RetireArgs, serveLifecycle } from "./lifecycle.ts";
@@ -451,6 +453,16 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			// A job's finish runs on the live store (`live` set as it went live), under no context of its own.
 			count: (name) => live!.telemetry.metrics?.counter(name).add(1),
 		});
+		const keyed = new KeyedMakes({
+			// A make runs once the store is live: Pi is there.
+			pi: () => world!.pi,
+			runs: [...pendingRun.runs, lifecycle.running],
+			standing: async (thing, ctx) => {
+				const row = await self.tx((tx) => tx.get(t.things, { thing }), ctx);
+				if (row === undefined) return "none";
+				return row.archivedAt === NOT_ARCHIVED ? "live" : "archived";
+			},
+		});
 		const makeStore: MakeStore = {
 			kinds: () => kinds.value,
 			workspaceKinds: () => workspaceKinds.value,
@@ -460,6 +472,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			asServer: (fn, context) => runtime.value.host.root(fn, context),
 			tree,
 			pending: pendingRun,
+			keyed,
 		};
 		const seeding = new OneSeeding({
 			kinds: () => kinds.value,

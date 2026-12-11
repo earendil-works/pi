@@ -5,6 +5,9 @@
 import { type Mutation, mutate } from "../mutate.ts";
 import { MOVES } from "./move-mutations.ts";
 
+/** Keyed makes: a thing server code keeps, its id derived from a key (`keyed-make.ts`). */
+const KEYED = "test/things/keyed-make.test.ts";
+
 /** The children, inert ancestors and paths to presence held through `Workspace` (ERNDL-1410). */
 const WORKSPACE_OBJECT = "test/things/workspace-object.test.ts";
 
@@ -5791,6 +5794,46 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "a group's rename patches its row alone",
 	},
 	...WHERE_THEY_ARE,
+	{
+		rule: "a derived id is the UUIDv5 of Pi's id, the kind's name and the key",
+		file: "src/things/keyed-make.ts",
+		find: "[kind, key].join",
+		replace: "[key].join",
+		tests: [KEYED],
+		fails: "the derived id is the UUIDv5 of Pi's id, the kind's name and the key",
+	},
+	{
+		rule: "a keyed make of a live thing makes nothing",
+		file: "src/things/store.ts",
+		find: 'if (row === undefined) return "none";',
+		replace: 'return "none";',
+		tests: [KEYED],
+		fails: "a keyed make of a live thing makes nothing",
+	},
+	{
+		rule: "a keyed make waits while the earlier thing's retirement runs",
+		file: "src/things/keyed-make.ts",
+		find: "\t\tawait this.#settled(thing, ctx);\n",
+		replace: "",
+		tests: [KEYED],
+		fails: "a keyed make waits while the earlier thing's retirement runs",
+	},
+	{
+		rule: "one keyed make of an id at a time",
+		file: "src/things/keyed-make.ts",
+		find: "const before = this.#claims.get(thing);",
+		replace: "const before = undefined as Promise<void> | undefined;",
+		tests: [KEYED],
+		fails: "two keyed makes at once make one thing",
+	},
+	{
+		rule: "an archived thing of the id refuses a keyed make",
+		file: "src/things/store.ts",
+		find: 'return row.archivedAt === NOT_ARCHIVED ? "live" : "archived";',
+		replace: 'return "live";',
+		tests: [KEYED],
+		fails: "an archived thing of the id refuses a keyed make",
+	},
 ];
 
 await mutate(MUTATIONS);

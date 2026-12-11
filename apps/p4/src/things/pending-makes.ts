@@ -47,6 +47,7 @@ import {
 	RetryState,
 	retrying,
 } from "./jobs.ts";
+import type { KeyedRun } from "./keyed-make.ts";
 import type { RetireArgs } from "./lifecycle.ts";
 import { thingsPlugin } from "./plugin.ts";
 
@@ -242,6 +243,11 @@ export class PendingMakesRun {
 	/** In the make's commit: its `made` starts once it commits, as `made` says (a thing's with its input as checked). */
 	commit(tx: Tx, make: PendingMake, made: MadeAs, by: Source): void {
 		tx.start(this.#made, { ...make, made, by }, { key: make.thing });
+	}
+
+	/** The unsettled runs of both jobs, each keyed by its make's thing (what a keyed make waits on, `keyed-make.ts`). */
+	get runs(): readonly Watchable<readonly KeyedRun[]>[] {
+		return [this.#making.running, this.#made.running];
 	}
 
 	/** The kind of an ordinary Thing whose persisted `making` can still acquire secrets. */

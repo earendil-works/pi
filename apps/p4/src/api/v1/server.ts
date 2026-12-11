@@ -5,8 +5,8 @@
 // workers holds (`SessionAccess`), the base's plugin state (applies, plugin rows, failures; read only), the token
 // helpers sign-ins use, `isJsonValue`; and the things layer's server side (target §3-§15: `thingServer`,
 // `workspaceServer` and their hooks, `Things`, `People`, `OneThing`, `ThingRecords` and `ThingCleanups`,
-// `PersonsRemoved`, `makeThing`, `callerOf`, `givesTo`, `abortWhenLost`, the owner check `OwnerAccess` and
-// `admitOwner`). Built-in plugins' server contracts are `@earendil-works/p4/v1/server/<plugin>`.
+// `PersonsRemoved`, `makeThing`, `thingIdFor`, `callerOf`, `givesTo`, `abortWhenLost`, the owner check `OwnerAccess`
+// and `admitOwner`). Built-in plugins' server contracts are `@earendil-works/p4/v1/server/<plugin>`.
 
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import {
@@ -200,7 +200,7 @@ export {
 	thingServer,
 	workspaceServer,
 } from "../../things/thing-server.ts";
-export { makeThing, makeWorkspace, setRowFacts } from "../../things/things-object.ts";
+export { makeThing, makeWorkspace, setRowFacts, thingIdFor } from "../../things/things-object.ts";
 // `/v1`'s, here too: a server facet checks its own trust boundaries with it, as every host does.
 export { checkValue } from "./shared/check-value.ts";
 export * from "./shared/control.ts";

@@ -881,6 +881,7 @@ describe("things a workspace is made with", () => {
 			},
 			tree: undefined as never,
 			pending: { begin: async () => {}, settled: () => {}, undo: async () => {} } as unknown as PendingMakesRun,
+			keyed: undefined as never,
 		};
 		const caller = { kind: "person", person: ids.person("p") } as const;
 		const asked = {
