@@ -19,7 +19,7 @@ The plugin's API is its contract files: `SessionWorkspace`, `AgentKind`, `ReadAt
 **The main conversation** is a choice on the agent thing (target §9, "Who is main"): A's `main`, written by the
 server (`setMain`), followed by the worker in `SessionSettings.main`, read by pages with `useMainConversation(session)`
 (`undefined` until A answers: draw the loading rows, never another conversation). Never compare a key with the root's
-to ask "is it main"; a "main only" check is the calling conversation's record (`topLevel`, `/v1/worker`).
+to ask "is it main"; a "main only" check is the calling conversation's record (`topLevel`, `/v1/worker/harness`).
 
 ### The session workspace
 
@@ -72,7 +72,7 @@ sessions: ERNDL-726. Archiving the session needs Move on its parent (`archiveWor
   from the make's own values: a refused make writes none, a retry nothing new) or move also writes their recent folder
   there (`pi.sessions.recent`, five per person and machine), which the folder picker's Recent reads through
   `RecentFolders { machine }` (the person's own only).
-- **Its ids:** A's id is an `AgentThingId` (`IdOf<typeof AgentKind>`, `/v1`), its rows' `agentThing`; the session's
+- **Its ids:** A's id is an `AgentThingId` (`IdOf<typeof AgentKind>`, `/v1/sessions`), its rows' `agentThing`; the session's
   a `SessionId` (`sessionOf(workspace)` where a session's workspace is known as one); a defaults thing's a
   `SessionDefaultsId`, its row's `sessionDefaults`; times are `lastMessageAt`, `lastActivityAt`, a busy run's
   `startedAt`.
@@ -205,7 +205,7 @@ the reader scrolled away from the end; a press glides to the end (`list/glide.ts
 in `movement.scroll`'s time, at once under reduced motion), keeps the focus where it was, and the button stays for a
 press and a release once there.
 
-**Components** (`/v1/web` tokens, swappable one by one):
+**Components** (the transcript's tokens, `/v1/web/transcript`, swappable one by one):
 - `Transcript { session, conversation, onShown?, onQuote? }`: the rows only. No Read: it says so. The reader's own
   queued messages (with Send) have Edit and Cancel (`rows/live-rows.tsx` `OwnQueued`): on a desktop quiet icons beside
   the bubble (Elanor's `Message.Actions`, Max's Message spec), on a phone a tap on the bubble opens them as a menu
@@ -276,7 +276,7 @@ author, so `submit` refuses them; agents' inputs go through `SessionHarness.subm
 **Who sent an input:** the feed records the admitted person as the input's author: Durable's entry `pi.harness.input`
 (`INPUT_ENTRY`) with `{ author, mentions? }` (`InputAuthor`: a person, another session's agent, a subagent), and the
 model's user message starts with a sender block the harness writes. Read the author with `inputAuthor(entry)`, the
-mentions with `inputMentions(entry)` and the words with `saidParts(parts, entry)` (`/v1`), never by parsing text. The
+mentions with `inputMentions(entry)` and the words with `saidParts(parts, entry)` (`/v1/harness`), never by parsing text. The
 transcript places `SenderLine` on anyone else's message and names the reader's own "You".
 
 **Mentions** (target §6, "Mentions"; §18, "Mentions on the page"): a send carries at most `MENTIONS_MAX` (100)
@@ -297,7 +297,7 @@ and the first `FIRST_HERE` (4) by name, so a join sends its holders a number, an
 change. Nothing is stored or timed: a closed tab, a dropped link or a lost `SessionAccess` takes the person out.
 Everyone by name is **`SessionHere { session }`**, a paged live list held only while someone looks at it (the coding
 app's Share sheet, which reads it to its end and gives `Share` who is here: their rows first and marked). Both come
-through `/v1`; the coding app draws them in `plugins/coding/session-here.tsx`.
+through `/v1/sessions`; the coding app draws them in `plugins/coding/session-here.tsx`.
 
 ### Read marks
 

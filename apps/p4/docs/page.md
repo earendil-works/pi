@@ -12,8 +12,11 @@ kind's page side), §18 (components and hooks), §21 (views, apps, the address, 
 | `src/things/page-view.ts`, `view-host.ts` | the page host: which app or view draws the address; `openTarget` |
 | `src/api/v1/{held,route,link,follow-links,sheet,page-history,popup,viewport}.ts` (base) | holds, the address, the link base, the links' listener, sheets, history, menus, the phone form |
 
-- Imports and host packages: [plugins.md](plugins.md) §1. Icons come from `/v1/web`. A context or token several
-  plugins share comes through `/v1/web`; one imported by path is another copy that nothing provides.
+- Imports and host packages: [plugins.md](plugins.md) §1. Icons come from `/v1/web`. A contract is bundled into each
+  importer as a copy, so what several plugins share on the page is named, never a module's object: a component by its
+  token (`plugin(...).component`), a React context by `namedContext(name, fallback)` (`/v1/web`; a `createContext` in
+  a contract would be one per copy, its provider and readers never meeting: the transcript's `useSessionSide`, the
+  chrome's `ChromeChoice`).
 - Texts come from `messages.ts` (`useMessages(messages).t`).
 - A heavy library in base page code (`src/web/page.tsx` and what it imports: a formula renderer, a highlighter) loads
   with a literal `import("katex")`: Chord builds it as a chunk of its own, fetched at the first call, sharing the page's
@@ -444,7 +447,6 @@ const mine = useLive(useHeld(MySignIns, {}, LIST)); // right
 
 | What | Where | Why |
 | --- | --- | --- |
-| Another plugin's internals imported by path | `plugins/coding/project.ts` (`../sessions/defaults.ts`), `plugins/coding/mark-read.ts` (`../transcript/mark-read.ts`) | Facets reach other plugins only through `/v1*` |
 | A placeholder contract to keep the hook order | `src/things/page-view.ts` (`useHoldAskedView`) | Split the component, or pass `undefined` params with the real contract |
 
 ## Where to read next

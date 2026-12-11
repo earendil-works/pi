@@ -1861,7 +1861,7 @@ See: target [§9 "Reaching the worker"](target-api.md#reaching-the-worker),
 
 ### I want to keep a secret for a thing
 
-`Secrets` (`/v1/server`, server code only) keeps bytes for an ordinary thing in Pi's file vault: `put` answers an opaque
+`Secrets` (`/v1/server/secrets`, server code only) keeps bytes for an ordinary thing in Pi's file vault: `put` answers an opaque
 `token` that your plugin keeps in its store; `withSecret` hands the value to a callback and zeroes it
 after; `replace` and `remove` change it. The secret goes with its thing.
 
@@ -2643,8 +2643,8 @@ Test: `apps/p4/plugins/mentions/test/web.test.ts`, "the composer's parts". See: 
 
 ### I want to test my kind's server side
 
-`kindServer` (the things plugin's test helper) starts the kind's server facet beside the things plugin's on a counted
-host: make people and things, give roles (`k.role(where, thing, party, role)`), hold the thing as anyone.
+`kindServer` (the base's test helper, `apps/p4/test/things/kind-server.ts`) starts the kind's server facet beside the
+things layer's core facet on a counted host: make people and things, give roles (`k.role(where, thing, party, role)`), hold the thing as anyone.
 
 ```ts
 // rc-tally/test/server.test.ts
@@ -2689,7 +2689,7 @@ describe("counting", () => {
 - Test who gets what (a row per rung), a role changed while held, refusals (`refused(promise, code, key)`), `deleted` twice, reload
   while held, GC of holds and counted work ([`testing.md`](testing.md) "The rules").
 - A workspace kind or several plugins: `world(context, [facets])` (`test/things/world.ts`).
-- These helpers are the built-in plugins' (`apps/p4/plugins/things/test/`); a plugin of another root tests through
+- These helpers are the built-in plugins' (`apps/p4/test/things/`); a plugin of another root tests through
   `/v1/testing` (`testPlugin`, `testServer`, `testHarness`).
 - The recipe plugins have no plan test and no browser test: copy notes' plans (the `notes.ofNotebook` rows of
   `test/things/plans.test.ts`) and its view's browser test (`plugins/notes/test/notes-view.test.ts`).

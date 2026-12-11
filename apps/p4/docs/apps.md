@@ -4,15 +4,15 @@
 
 Apps are page data: the server never reads them. Every app is global; a place picks its app with Opens with.
 
-| File (`apps/p4/plugins/`) | What it holds |
+| File (`apps/p4/`) | What it holds |
 | --- | --- |
-| `things/apps.ts` | `appView`, `AppProps`, the `Apps` registry |
-| `things/app-order.ts` | `pickApp`, `pickHomeApp`, `appOfMove`: which app draws and where a move goes, pure functions |
-| `things/default-app.ts` | `DefaultApp`: the install's home app, set by an owner |
-| `things/page-view.ts` | the page host: resolves the address, writes what draws into it |
-| `chrome/switcher.ts` | the app switcher: Home and every listed app |
-| `things/app-cannot-show.tsx` | `AppCannotShow`: what an app shows for a place it can't show |
-| `coding/` | the app `pi.coding.app`, which Pi opens with (its starter pass) |
+| `src/things/apps.ts` | `appView`, `AppProps`, the `Apps` registry (the base's, `/v1/web`) |
+| `src/things/app-order.ts` | `pickApp`, `pickHomeApp`, `appOfMove`: which app draws and where a move goes, pure functions |
+| `src/things/default-app.ts` | `DefaultApp`: the install's home app, set by an owner |
+| `src/things/page-view.ts` | the page host: resolves the address, writes what draws into it |
+| `plugins/chrome/switcher.ts` | the app switcher: Home and every listed app |
+| `plugins/things/app-cannot-show.tsx` | `AppCannotShow`: what an app shows for a place it can't show (the base's token, the things plugin's component) |
+| `plugins/coding/` | the app `pi.coding.app`, which Pi opens with (its starter pass) |
 
 An app draws where the address names it (`?app=`), where a place on the path opens with it, and at home:
 
@@ -53,7 +53,7 @@ An install's default home app (`DefaultApp`) that is no longer registered (its p
 draws the first listed app (`pickHomeApp`); nothing to migrate.
 
 An app id is made by `<plugin>Plugin.app(name)` (`pi.coding.app`); a
-duplicate id is reported and stays with the first plugin by name (`things/apps.ts`; no registration checks whose
+duplicate id is reported and stays with the first plugin by name (`src/things/apps.ts`; no registration checks whose
 name an id is: make yours unique with your plugin name), and the address carries it as page.md "The address and
 openTarget" says.
 
@@ -84,7 +84,7 @@ the app drawn last stays mounted, so its frame survives every move inside it.
 else the first listed app in plugin order (`pickHomeApp`; Chord's plugin order, by `PluginPath`, the folder path). A
 fresh Pi's default is the home plugin's app `pi.home.app`: its server calls `Things.offerDefaultApp({ app })` at start,
 which sets the default only while none is set, so an owner's choice (This Pi's Start app on Pi's Settings face) is
-never replaced. It draws every listed app as tiles (`AppTiles`, `/v1/web`: the switcher's entries, `chrome/switcher.ts`,
+never replaced. It draws every listed app as tiles (`AppTiles`, `/v1/web/chrome`: the switcher's entries, `chrome/switcher.ts`,
 `entriesOf`); the tiles leave out the app drawing the page.
 
 ## Rules
@@ -207,7 +207,7 @@ Settings face"); an install-wide setting of Pi's own is a `PiSettings` row in Th
 
 The coding app's rail keeps every rule in a headless model and draws it with replaceable views, so a
 redesign (Max's and Ramiz's) changes views and CSS only, never the rules, the data or a plugin's contribution:
-- **Model:** `railModelOf(inputs)` (`coding/rail-model.ts`; its types in `/v1/web`, the function the coding plugin's),
+- **Model:** `railModelOf(inputs)` (`coding/rail-model.ts`; its types in `/v1/web/coding`, the function the coding plugin's),
   a pure function of plain inputs (the frame's holds, the composed registries, the tick sets as booleans,
   callbacks); the gathering hook (`coding/rail-data.tsx`) feeds it. It answers everything a view needs: sections in
   order, rows with their looks, links (`hrefOf` the address, `linkOf` its `href` under the link base), menus
@@ -316,7 +316,7 @@ Addresses built from an id and frames not keyed by their target: [page.md "Footg
   `coding/area-grid.ts` (the stored area and the placement rule), `coding/area-moves.ts` (the address and history),
   `coding/session-area.tsx` and `coding/session-strip.tsx` (desktop grid, phone strip); `things/add-thing.tsx` (`AddThing`'s `added`: a late make opens nothing).
 - Settings screens: `things/workspace-settings.tsx` (a place's Settings face: Here, From <place>, of an `override`
-  kind the one in effect), `things/override-state.ts` (`overrideStateOf`, for an app's own screen),
+  kind the one in effect), `src/things/override-state.ts` (`overrideStateOf`, for an app's own screen),
   `coding/settings-route.tsx` (the app's gear: its Settings piece `~settings`, a history entry, closed in place).
 - Once per Pi: `coding/starter.ts` (Pi's Opens with set while `null`, a record), `coding/test/starter.test.ts`.
 
@@ -332,5 +332,5 @@ Addresses built from an id and frames not keyed by their target: [page.md "Footg
 - [recipes.md](recipes.md): "I want an app", "I want my app's sidebar to stay loaded", the coding app's extension
   points ("I want my plugin's settings on a place's Settings face", "I want my own group in the coding rail", …), "I
   want a settings screen per level in my app", "I want an app for home".
-- Source: `things/page-view.ts`, `view-host.ts`, `use-view-order.ts`; tests `things/test/app-order.test.ts`,
+- Source: `src/things/page-view.ts`, `view-host.ts`, `use-view-order.ts`; tests `test/things/app-order.test.ts`,
   `coding/test/`, `chrome/test/workspace-switcher.test.ts`.

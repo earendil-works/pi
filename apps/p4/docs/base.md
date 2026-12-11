@@ -23,7 +23,8 @@ Beside them: the **supervisor** (restarts a crashed background server, 1 s doubl
 | `local-socket.ts` | `server.sock`, `supervisor.sock`: each a lock and the command's channel; the short link a socket path too long is bound and connected through (`socketAddress`, `shortLink`) |
 | `files.ts` | a Pi's directories by kind (`PiDirs`: config, data, state, cache where the platform puts each, `piDirsOn`, or `--dir`'s one), private modes, `openPrivateStore`, `writePrivate`, the staged data a start takes (`takeStaged`) |
 | `server.ts`, `worker.ts` | the bootstraps: socket or session lock, store, host, plugins, the route, `ServerRuntime`, `WorkerRuntime` |
-| `app.ts` | `P4Principal`, `callerKey`, `API`, `KINDS` (facet kinds and their host packages) |
+| `app.ts` | `P4Principal`, `callerKey`, `API`, `KINDS` (facet kinds and their host packages), the base's addresses (`SIGN_OUT_PATH`, `INVITE_PATH`) |
+| `things/` | the things layer: kinds, workspaces, people and groups, ticks, the World, lists, records bound to things, and the page's registries, view host and view order; the core facets `pi.things` on the server and the page ([things.md](things.md)) |
 | `api/v1/ids.ts`, `api/v1/test-ids.ts` | the typed ids (`WorkspaceId`, `SessionId`, `ThingId`, keys, `KindName`, `EpochMs` with `epochNow`, `epochPlus`, `epochOf` and `NO_TIME`, `FolderPath`, `WorkspacePath`, `ViewId`, `PI_WORKSPACE`; target §2) and the tests' `ids` (`/v1/testing`) |
 | `applying.ts`, `apply-records.ts`, `base-code.ts`, `observed-plugins.ts`, `plugin-failures.ts` | the apply path, its record, base-change detection, the plugins view |
 | `links.ts`, `route-recovery.ts`, `closing-link.ts`, `current-workers.ts` | open links per sign-in; restarts held against an unsettled start; each session's current worker |
@@ -72,23 +73,17 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
   itself (an oversized `sockaddr_un`).
 - **`p4 stop`** asks `stop`; past `--wait` (10 s, `STOP_MS` in `src/bin.ts`) it kills the server, supervisor and workers
   still running.
-- **`p4 restore --from <folder> [--device <id>]`** runs in the command, before the Pi's first start: the backup
-  plugin's `restorePi` (`plugins/backup/restore.ts`) writes the Pi into its data directory, refused when that holds
-  anything; with several Pis' backups in the folder and no `--device`, it names them. Then it starts the Pi as plain
-  `p4` does: its port and an owner sign-in link, minted from the restored store, so its owner signs straight in.
-  **`p4 restore` without `--from`** (or `--radius`) restores through the new Pi instead, as its page does: it starts
-  the Pi, asks where the backup is (a folder on this computer; the owner's Radius account: the Radius plugin's
+- **`p4 restore [--from <folder> | --radius] [--device <id>]`** makes a new Pi from a backup through the Pi itself,
+  as its page does: it starts the new Pi (or uses the one running), asks where the backup is unless `--from` (a folder
+  on this computer) or `--radius` says it (a folder on this computer; the owner's Radius account: the Radius plugin's
   `radius-status` and `radius-login`, the device code printed; or a folder on a machine: the owner's machines read by
   `backup-machines` as the owner's picker lists them, a Radius sign-in offered first so the owner's Radius machines
   come, and "connect another…" printing the owner link for the page's make form, an SSH host's test and install being
-  the SSH plugin's), lists the Pis there and asks whose (`--device`), then the backup plugin's `backup-list` and
-  `backup-restore` (`plugins/backup/commands.ts`) restore it; the server restarts into it and the restored owner's
-  link is printed. It is the one place the base
-  calls a plugin's module: a restore runs where no server does (a server never restores its own open stores). It reads
-  folders on this computer only: a machine's connection is the running Pi's (its machine plugins, their credentials),
-  and the old Pi's machines are inside the backup. A folder on another machine is copied here first, or restored from
-  the new Pi's page at first start (the backup plugin's `RestoreBackup`: any machine connected to the new Pi, or
-  Radius).
+  the SSH plugin's), lists the Pis there and asks whose (`--device`, else the only one), then the backup plugin's
+  `backup-list` and `backup-restore` (`plugins/backup/commands.ts`) restore it; the server restarts into it and the
+  restored owner's link is printed. The command calls them by name over the Pi's socket (`ServerCommands`): the base
+  imports no plugin's module. With `--from` the command first refuses a data directory that holds anything: it makes
+  a new Pi only (a Pi with no session yet may hold projects, notes, people and settings).
 - **Failures:** one nobody awaits goes to `reportError` (stderr; `<state directory>/logs/server.log` for a background
   server).
   `storage_failed` closes the server, which exits non-zero; the supervisor starts it again.
@@ -171,16 +166,22 @@ web surface, which tells no one when, so that first apply waits a full deadline 
 
 | Entry point | For | Holds (target-api §2 lists every name) |
 | --- | --- | --- |
-| `@earendil-works/p4/v1` | every facet; browser-safe | `plugin` (every name a plugin declares, target §2 "Names"), Chord's root less its definers of names, context helpers, `defineFacet`, `Server`, `Session`, `contribute`, `until`, `checkValue`, `withTicks`, `reportError`; the things layer's shared names, every built-in kind and contract |
-| `/v1/server` | server facets | Chord's HTTP surface, `ServerRuntime`, `WorkerRunners`, `WorkerRunnerWraps`, `LinkOpened`, `SignedOutPageScripts`, `ServerCommands`, `SessionAccess`, control messages, `processLock`, token helpers, `piEnvDaemons` and pi-env's client, pi-mcp's client, `thingServer` and the things layer's server objects |
-| `/v1/worker` | worker facets | `WorkerRuntime`, `WorkerBusy`, Durable's and pi-ai's worker surface, `piEnvDaemons` and pi-env's client, the harness's parts, `chord`, `admitBySessionAccess` |
-| `/v1/web` | web facets | Chord's React bindings, `PageRoot`, `PageConnection`, component tokens, the route, the link base (`LinkBase`, `useLinkHref`), icons, the things page side, chrome and layout |
+| `@earendil-works/p4/v1` | every facet; browser-safe | `plugin` (every name a plugin declares, target §2 "Names"), Chord's root less its definers of names, pi-schema's root, context helpers, `defineFacet`, `Server`, `Session`, `contribute`, `until`, `checkValue`, `withTicks`, `reportError`, the base's addresses (`SIGN_OUT_PATH`, `INVITE_PATH`); the things layer's shared names (kinds, interfaces, workspaces, roles and ticks, marks, selections, the lists and objects it serves) |
+| `/v1/server` | server facets | Chord's HTTP surface, `ServerRuntime`, `WorkerRunners`, `WorkerRunnerWraps`, `LinkOpened`, `SignedOutPageScripts`, `ServerCommands`, `SessionAccess`, the base's plugin state (read only), control messages, `processLock`, token helpers, `piEnvDaemons` and pi-env's client, pi-mcp's client, Durable's and pi-ai's roots; the things layer's server side (`thingServer`, `Things`, `People`, `ThingRecords`, `ThingCleanups`, `PersonsRemoved`, ...) |
+| `/v1/worker` | worker facets | `WorkerRuntime`, `WorkerBusy`, Durable's and pi-ai's roots with Durable's worker surface, `piEnvDaemons` and pi-env's client, `chord`, `hold`, `admitBySessionAccess` |
+| `/v1/web` | web facets | Chord's React bindings, `PageRoot`, `PageConnection`, component tokens, `namedContext`, the route, the link base (`LinkBase`, `useLinkHref`), sheets, popups, icons, the things layer's page side (`thingPage`, `appView`, the view host, its row components and hooks) |
+| `/v1/<plugin>`, `/v1/<facet>/<plugin>` | any facet, as its facet allows | a built-in plugin's contract files (`plugins/<plugin>/contract.ts`, `contract.<facet>.ts`), bundled into each importer as a tracked copy: the harness's `thingHarness` and `thingTools` (`/v1/worker/harness`), the chrome's `useChrome`, the layout, the sessions plugin's kinds and hooks |
 | `/v1/testing` | a plugin's `test/` | `testPlugin`, `testServer`, `workerScripts`, `testHarness` (`held`, `respond`, `harness`, `ask`, `results`, `sections`, `reload`, `restart`, `close`), `openPage`, `Browser`, `testModelProvider` with `callAnswer`, `person`, `owner` |
 
-- **Instances:** each process hands plugins its own copy of these modules (`SERVER_MODULES` in `server.ts`,
-  `WORKER_MODULES` in `worker.ts`); the import rules are [plugins.md](plugins.md) §1.
+- **Instances:** each process hands plugins its own instance of the base's entry points (`SERVER_MODULES` in
+  `server.ts`, `WORKER_MODULES` in `worker.ts`); a contract is no such module: each importer bundles its copy, so
+  editing it is a reload of its importers, never a restart. The import rules are [plugins.md](plugins.md) §1.
 - **Pinned:** `test/entry-points.test.ts` pins every runtime name, `test/bases.test.ts` each base's files,
-  `test/api.test.ts` the module graphs (`/v1` holds no Node module; no worker reaches `/v1/server`).
+  `test/api.test.ts` the module graphs (`/v1` holds no Node module; no worker reaches `/v1/server`),
+  `test/api-surface.test.ts` the boundaries (the entry points reach only `src/`, the base imports no plugin but in
+  `/v1/testing`'s helpers, no plugin's production code imports by path outside its folder, `package.json`'s four
+  contract patterns; tests' imports past that pinned in `test/api-surface-tests.json`, a list that may only shrink),
+  `test/host-packages.test.ts` the host packages.
 - **Not exported:** `withoutAbortSignal` (work that outlives its caller runs under its object's own context, as
   `self.onLive`'s) and `pluginFile`, which Chord binds to each plugin's folder through the facet's loader, so no `/v1`
   module can pass it on: a facet imports it from `@earendil-works/chord/plugins` itself, the one Chord import a facet

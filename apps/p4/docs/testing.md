@@ -31,17 +31,18 @@ in [base.md](base.md). What a test may import:
 | | built-in plugin's test | third party's test |
 | --- | --- | --- |
 | `/v1*`, `/v1/testing`, its own files | yes | yes |
-| by relative path: `test/until.ts`, other plugins' test helpers (`plugins/things/test/*`, `plugins/harness/test/*`) and source files (`things/contract.server.ts`, `harness/agent-parts.ts`, a store) | yes | no |
+| by relative path: the shared helpers under `apps/p4/test/` (`test/until.ts`, `test/things/kind-server.ts`, ...); past that, other plugins' test helpers (`plugins/things/test/*`, `plugins/harness/test/*`) and source files (`src/things/contract.server.ts`, `harness/agent-parts.ts`, a store) only where `test/api-surface-tests.json` pins the import (a list that may only shrink, until `/v1/testing` offers what they need: `test/api-surface.test.ts`) | yes | no |
 | Chord directly | `NodeSqliteDatabase`, for a plan test | no |
 
 | Tier | Helper | What is real | Who has it |
 | --- | --- | --- | --- |
 | a facet alone | `testPlugin(root, { kind: "server" } \| { kind: "worker", session }, ctx)` | one facet as production builds it; other plugins as `stubs` (`t.unserved()`) | `/v1/testing` |
-| a kind on the server | `kindServer(plugin, Kind, ctx)` (`test/things/kind-server.ts`) | the kind's server facet beside the things plugin's, counted, on SQLite | built-in |
+| a kind on the server | `kindServer(plugin, Kind, ctx)` (`test/things/kind-server.ts`) | the kind's server facet beside the things layer's core facet, counted, on SQLite | built-in |
 | the things layer | `world(ctx, facets)` (`test/things/world.ts`) | the things store and the World | built-in |
 | a harness part in a conversation | `testHarness(server, { plugins }, ctx)` on a `testServer` | the session's worker in the test's process, linked to the server: the plugins' worker facets as the server ships them, the sessions plugin's holding (`held`), Durable with code mode; a fixture's settings and a faux model the test drives (`respond`) and reads (`results`, `sections`: what the model received); `reload`, `restart`, `close` | `/v1/testing` |
 | the harness runtime | `harnessWorld(ctx)` (`plugins/harness/test/world.ts`) | a worker host with stand-in `HeldThing`s and settings the test sets | built-in plugins' tests (harness, sessions, environments, tools, prompt) |
 | end to end | `testServer({ plugins }, ctx)`; for a kind, `kindE2E(ctx)` (`test/things/kind-e2e.ts`) | the real server in-process, real workers, `apply`, `restart`, `client`, `token`; This device's home (`home`) a folder in its own temporary root, so a session it makes never works in the real home | `/v1/testing`; `kindE2E` built-in |
+| a kind implementing an interface | its contract's case set from `/v1/testing`, called with a setup: `machineConnectorCases(name, setup)` (a machine kind's connector, `MachineV1`), `modelProviderCases` (`ModelProviderV1`), `vaultBackendCases` (a vault's key custody, `VaultV1`) | the cases every implementation must pass, as `describe`/`it` | `/v1/testing`; models `plugins/environments/test/machine-kit.test.ts`, `plugins/providers/test/model-provider-kit.test.ts`, `plugins/secrets/test/vault-kit.test.ts` |
 | the page | `openPage({ plugins, as, viewport, colorScheme }, ctx)` | a `testServer` plus headless Chromium, signed in through the real sign-in | `/v1/testing` |
 
 Never pass a built-in's folder in `plugins` too: discovery refuses it as a duplicate
@@ -298,10 +299,10 @@ afterEach(() => n.close());
   `clickElsewhere`): the platform's new-tab modifier, Cmd on macOS (where Ctrl and a click is a context menu, no click)
   and Ctrl elsewhere.
 - **An apply while open:** a new plugin goes into `server.userRoot`; the next `apply` loads it (no dirty mark comes:
-  `plugins/chrome/test/plugins-chip.test.ts`). A built-in: copy it into one root with every built-in it imports by path
-  (transcript imports `things/`: alone it fails to build), `leaveOut` the originals and pass the copies in `plugins`
-  (`countedCopy` in `plugins/notes/test/notes-view.test.ts`; each copy passed is a repository of its own in the tested
-  root, and a relative import between them resolves as between the built-ins), or `testServer({ builtIn })` on a copy of
+  `plugins/chrome/test/plugins-chip.test.ts`). A built-in: copy its folder (it imports other plugins only through their
+  contracts, `@earendil-works/p4/v1/<plugin>`, so it builds alone), `leaveOut` the original and pass the copy in
+  `plugins` (`countedCopy` in `plugins/notes/test/notes-view.test.ts`; each copy passed is a repository of its own in
+  the tested root), or `testServer({ builtIn })` on a copy of
   `plugins/` (`kindE2E`). Edit, wait for its dirty mark in `server.plugins`, `apply(ctx)`, check each step's `failed`
   (`plugins/control/test/plugins-e2e.test.ts`).
 

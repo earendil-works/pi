@@ -23,7 +23,8 @@ plugins/<plugin>/     a folder of a repository (the built-ins: apps/p4/plugins/,
 
 - Each facet is `export default defineFacet((host, self) => { … })`, found by file name; nothing registers a plugin.
   `plugin()` makes the names, and the facets register what they serve with `defineFacet` and the things layer's
-  helpers (`thingServer`, `thingPage`, `thingTools`, `thingHarness`).
+  helpers (`thingServer` from `/v1/server`, `thingPage` from `/v1/web`) and the harness's (`thingTools`,
+  `thingHarness` from `/v1/worker/harness`).
 - **Names** ([target-api.md](target-api.md) §2 "Names"): `plugin.ts`'s `notesPlugin = plugin("pi.notes")` makes every
   name the plugin declares: `notesPlugin.thing("notes", …)` is `pi.notes.notes`, `notesPlugin.table("rows", …)`,
   `notesPlugin.messages(catalog)`, `notesPlugin.view("notes")`; and `notesPlugin.id(short)` every other name in a space
@@ -73,24 +74,31 @@ acme-tools/                          apps/p4/plugins/      (the root is one repo
 - **A plugin repository's `package.json`** lists `@earendil-works/p4` as a peer and a dev dependency (types and tests;
   the running p4's instance is the one the plugin gets), never in `dependencies`; nor React, React DOM, Elanor or the
   other host packages (target §2, "Host packages"). Its `name` plays no role in p4.
-- **Everything a plugin imports is its own copy, but the host packages.** A file imported by relative path (another
-  plugin's `contract.ts`, a repository's `shared/`) or a package bundled from the dependencies is a second module
+- **Everything a plugin imports is its own copy, but the host packages.** A built-in plugin's contract, a file
+  imported by relative path (a repository's `shared/`) or a package bundled from the dependencies is a second module
   instance in each importer, frozen at its build; an edit rebuilds every importer. So plugins share identity only
-  through what the base serves: component tokens (`useComponent`), registries, and contracts Chord binds by name and
-  version, never by object.
-- **Imports:** `@earendil-works/p4/v1`; `/v1/server`, `/v1/worker`, `/v1/web` in their facets; `/v1/testing` in
-  `test/`; your own files; other files of your root by relative path (copies); your npm dependencies (bundled). A web
-  facet also gets the host packages (React, React DOM, Elanor, Marked, Elanor's Base UI parts), never as dependencies.
+  through what the base serves: component tokens (`useComponent`), registries, named React contexts (a contract
+  declares its context with `namedContext(name, fallback)`, `/v1/web`: one per name on the page, whichever copy asks;
+  a plain `createContext` would be one per copy, its provider and readers never meeting), and contracts Chord binds by
+  name and version, never by object.
+- **Imports:** the base's entry points: `@earendil-works/p4/v1`; `/v1/server`, `/v1/worker`, `/v1/web` in their
+  facets; `/v1/testing` in `test/`. A built-in plugin's contract files: `@earendil-works/p4/v1/<plugin>` (its
+  `contract.ts`) and `/v1/<facet>/<plugin>` (`contract.server.ts`, `.worker.ts`, `.web.ts`, each re-exporting the
+  plugin's `contract.ts`): `import { NotesKind } from "@earendil-works/p4/v1/notes"`, `import { thingTools } from
+  "@earendil-works/p4/v1/worker/harness"`. Your own files; other files of your root by relative path (copies); your
+  npm dependencies (bundled). A web facet also gets the host packages (React, React DOM with `react-dom/client`,
+  Elanor, Marked, Elanor's Base UI parts), never as dependencies; any other path of a host package
+  (`@base-ui/react/menu`) is refused by the build (a second copy), a base change to ask for.
   No facet imports Chord directly or uses `import()`, but for one name: a server or worker facet reads a file it ships
   (a `.wasm`, which only a page's build makes an asset) through `pluginFile(path)` from `@earendil-works/chord/plugins`,
   bound to its own folder by the facet's loader (`terminals/ghostty-wasm.ts`; awaiting Mario's yes). A path out of the
   root is a build error.
-- **Another plugin's kind or contract comes through `/v1*` for the built-ins**, and from another repository through
-  plain npm: a dependency on that repository pinned to a version (`"@acme/polls": "1.2.0"`, then
+- **Another plugin's kind or contract comes through its contract files for the built-ins** (above: bundled as a
+  tracked copy, the build reading `apps/p4/package.json`'s four `exports` patterns), and from another repository
+  through plain npm: a dependency on that repository pinned to a version (`"@acme/polls": "1.2.0"`, then
   `import { PollsKind } from "@acme/polls/contract"`): the contract is copied into your plugin, and the polls plugin
-  must be installed in the Pi too for anything to serve it. A path into a sibling of your root builds as a copy, a
-  second module whose contexts and registries are not the shared ones (sign-in, sessions and coding still reach into
-  `things/` this way: don't copy).
+  must be installed in the Pi too for anything to serve it. Never a path into another plugin's folder or the base's
+  `src/`: `test/api-surface.test.ts` refuses it for the built-ins.
 - **Tests** import `/v1*` and `/v1/testing`; built-in plugins' tests may import more: [testing.md](testing.md),
   "What runs where".
 - **Built-in or under test:** a folder in `apps/p4/plugins/` is built-in, loaded by every Pi and test server; a plugin
@@ -294,7 +302,7 @@ const useOff = (read: ReadOf<typeof CodingToolsKind> | undefined) => useWatch(re
 ```
 
 Agents are offered only kinds that give agents a tick. Server code calls `makeThing(things, Kind, { workspace, name,
-input, by }, ctx)`, the page `useMakeIn()`, the agents `makeAsAgents` and `makeWorkspaceAsAgents` (`/v1/worker`, harness.md). `by` is a
+input, by }, ctx)`, the page `useMakeIn()`, the agents `makeAsAgents` and `makeWorkspaceAsAgents` (`/v1/worker/harness`, harness.md). `by` is a
 `Source`; `callerOf(by)` makes it an author. The maker is Admin of what they made (a row the things layer writes).
 
 **Workspace kinds** are data plus hooks, unversioned ([things.md](things.md)):

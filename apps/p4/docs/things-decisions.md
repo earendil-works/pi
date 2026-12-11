@@ -613,7 +613,7 @@ problem and recommendation.
      120 addendum: the coding tools keep Durable's tool names read, write, edit, bash (recorded exception); in a plugin
      with several kinds, tools are named after the kind's noun (`skills_read`), not the plugin's.
      120 addendum 2: a store's contract moves from store.ts to contract.server.ts as soon as another plugin or the API
-     (/v1/server re-exports) reads it (providers: LoginStore, SignIns, CatalogStore), to keep the base graph free of
+     (/v1/server re-exports; since 245, the plugin's own entry point `/v1/server/<plugin>`) reads it (providers: LoginStore, SignIns, CatalogStore), to keep the base graph free of
      the plugin's server implementation.
 121. DECIDED (main session, 2026-11-26 night, slice 3 push A round 1; reversible, for Mario to confirm): the picker
      offers parties by the caller's effective presence (inheritance and hides, the owner skipping presence); `Group`
@@ -689,7 +689,8 @@ problem and recommendation.
      a task, ConversationHandle submit/abort/waitForIdle, Submission.wait, api.agent().tools, api.models); the core's
      special cases become a generic `HarnessPlugins` registry (extension always installed, opened before resume, held
      on every HeldThings value unfolded with its published grant, givable). /v1/worker exports the things plugin's
-     worker contract (base file, so third-party plugins can give the agent tools). Stored names move to `subagents.*`
+     worker contract (base file, so third-party plugins can give the agent tools; since 247 the harness's own
+     contract, `/v1/worker/harness`). Stored names move to `subagents.*`
      with migrations (kind, doc, task names; decision 125; collapsed at release, ERNDL-1192), no harness.* deviation;
      if Durable cannot migrate a stored task's name cleanly, harness2 reports before keeping the old task names.
 136. DECIDED (main session, 2026-11-27 morning, amends 135's names; reversible): harness2's option (a). New names:
@@ -977,7 +978,8 @@ problem and recommendation.
        nothing (D153 Q1). Chord's shared entries go ([ERNDL-1292 Chord: `<package>/kind` resolves to the loaded plugin
        across roots](https://linear.app/earendil/issue/ERNDL-1292) reversed in part by [ERNDL-1305 Chord: remove shared
        entries](https://linear.app/earendil/issue/ERNDL-1305)). Cost: a built-in kind re-exported by `/v1` is a base
-       input, so editing its `contract.ts` needs a restart.
+       input, so editing its `contract.ts` needs a restart. (Built-in kinds through `/v1` and this cost are superseded
+       by 245: a built-in's contract is its own entry point, bundled as a copy, and an edit of it is a reload.)
      - **Make naming:** `input` and `resolved` (was `create.input`, `create.resolved`), the hook `making` (was
        `created`), `makeThing` (was `createThing`), the page part `Make` with `MakeProps` and `FamilyMemberMake`,
        `Things.make`, the pending make's phase `making`; agent tools keep `<kind>_create` (149, model-facing English).
@@ -992,7 +994,8 @@ problem and recommendation.
      needed with the files](https://linear.app/earendil/issue/ERNDL-1294); reverses 139's rebuild, 139's imports through
      `/v1` stand): **a base change answers "restart needed"; nothing is rebuilt or restarted live.** Any change of what
      a base read (the page's, the terminal's, the session workers', the server's own: the API's modules with every
-     built-in kind's `contract.ts` they re-export, the base files, Chord) makes the apply answer "restart needed" with
+     built-in kind's `contract.ts` they re-export (since 245: the API's modules and the things layer, no plugin's
+     contract), the base files, Chord) makes the apply answer "restart needed" with
      the changed files (Chord's `Plugins.changedBase`; the kit's `restartNeeded`), every save completed before the apply
      counted; the server's restart applies it: workers resume through Durable, pages reload on the new base. Why
      (Mario): "if the server needs a restart in that case anyways, machinery to restart the pages and workers is kinda
@@ -1831,7 +1834,8 @@ builds it.
        wait whose settings changed meanwhile, so a submit never runs on a model chosen before. Rejected: readiness
        taking the settings value (two waiters holding values read at different times re-asked each other endlessly).
      - **The `model` requirement** checked as the server just before a make's commit, not in it: the models a new
-       session's agents are offered come from the providers plugin's objects, which no commit reads.
+       session's agents are offered come from the providers plugin's objects, which no commit reads. (Since 250 a
+       generic `check` requirement the sessions plugin supplies; the timing stands.)
      - **A test kind for other plugins' tests** (`testModelProvider`, `/v1/testing`): its own store and its own
        `ModelDefinitions` and `ModelProviderCode` entries, shipped as source with the API so an installed release finds
        it.
@@ -3072,3 +3076,63 @@ builds it.
        keeper's next change or a later holder after the linger, with no retry timer; a stalled remote may hold up a
        reload until its connection is declared lost.
 
+
+## The plugin API: contracts as entry points, the things layer in the base (ERNDL-1704, 2026-12-10)
+
+248. DECIDED (Mario, ERNDL-1704): **a plugin's public API is its contract files; built-ins and third-party plugins use
+     the same API, with no internal tier.** `@earendil-works/p4/v1`, `/v1/server`, `/v1/worker`, `/v1/web` and
+     `/v1/testing` export the base's own names and the package roots p4 pins (Chord's root less its raw definers,
+     Durable's, pi-ai's and pi-schema's whole), one instance per process. A built-in plugin's `contract.ts` and
+     `contract.<facet>.ts` are `@earendil-works/p4/v1/<plugin>` and `/v1/<facet>/<plugin>`, through four `exports`
+     patterns in `apps/p4/package.json`; nothing is generated. A plugin importing another's contract gets it bundled as
+     a tracked copy (Chord's build resolves an API subpath that is no host package through the patterns), so an edit of
+     a built-in's contract is a reload of its importers, never a restart. What must be one object across copies is
+     named: a registry by Chord, a React context by `namedContext(name, fallback)` (`/v1/web`). `test/api-surface.test.ts`
+     holds the boundaries (the entry points reach only `src/`, the base imports no plugin but in `/v1/testing`'s helpers,
+     no plugin's production code imports by path outside its folder); tests' deeper imports are pinned in
+     `test/api-surface-tests.json`, a list that may only shrink. Why (Mario): reloads stay leak-free with no module maps
+     to keep by hand, and what we ship in `/v1*` is what we support. Supersedes 172's built-in kinds through `/v1` and
+     its cost, 174's base input of the built-in kinds' contracts, 120 addendum 2's `/v1/server` re-exports and 135's
+     `/v1/worker` export of the things plugin's worker contract.
+249. DECIDED (Mario, ERNDL-1704): **the things layer is the base's** (`apps/p4/src/things`, served by the core facets
+     `pi.things` on the server and the page): the definitions behind `plugin()` (kinds, interfaces, workspaces, roles
+     and ticks, marks, selections), the runtime plugins call (`thingServer`, `thingPage`, hooks, lists) and its server
+     side (the store, tables, caches, access rules, server objects), exported from the base's entry points; the store
+     (`ThingsStore`) is internal to the base. The things plugin keeps its pages and components (Settings, Share, the
+     dialogs, the person and group pages) and its catalog (`/v1/things`). Why: as a plugin bundled into every importer,
+     its contexts and module state would be one per copy. Its names stay `pi.things.*`.
+250. DECIDED (the main session on Mario's behalf, ERNDL-1704): **the harness owns what a kind gives the agent:**
+     `thingHarness`, `thingTools`, `workspaceTools`, `SessionObjects`, `defineTool`, `getThing`, `makeAsAgents` and
+     their registries (`pi.harness.parts`, `pi.harness.interface-parts`, `pi.harness.kind-tools`) are the harness
+     plugin's worker contract (`/v1/worker/harness`), and the agents' things tools are its extension
+     `pi.harness.things` (namespace `pi__things__workspace`, the `Workspace` contract's agent form, unchanged), their
+     cards its web facet's. Registries live in memory: nothing stored changes.
+251. DECIDED (Mario: a generic record; its shape on his behalf, ERNDL-1704): **records any plugin binds to a thing,
+     with owners.** `ThingRecords` (`/v1/server`) reserves and commits a row (`owner`, `token`, `thing`) on the things
+     store's transaction line, atomic with the thing's make; the table keeps its stored name `pi.things.secrets` at
+     version 3 (an `owner` column, every older row the secrets plugin's; migrated, old stores tested). When the thing
+     is retired, `pi.things.retire` runs after the kind's `deleted` each record owner's `ThingCleanups` step, waiting
+     for an owner's step until its plugin contributes it. The things layer knows nothing of what a record holds; the
+     secrets plugin is its first owner (target §15). Replaces the things store's secret records.
+252. DECIDED (the main session on Mario's behalf, ERNDL-1704): **`PersonsRemoved`**: every plugin's step for persons
+     removed from the Pi, run by the things store's job after the commit that removed them (stored name
+     `pi.things.sign-out` kept), the job waiting until some plugin contributed one. Kept apart from `ThingCleanups`: no
+     stored row names whose step a removed person needs, and it runs after the commit, not inside a thing's
+     retirement. End sign-ins is the sign-in plugin's act: `PeopleSignIns.endSignIns({ person })` (owners only,
+     refusing an owner's sign-ins), no longer the things store's. Replaces the sign-in plugin's sign-out hook.
+253. DECIDED (Mario, ERNDL-1704: "why is anything model related in things?"): **a make's requirements are generic:**
+     `answer` (checked in the commit) and `check` (the workspace kind's own question, run as the server just before
+     the commit). The sessions plugin supplies its model check (`modelOfferedCheck`, `/v1/server/sessions`) and its
+     refusal `modelNotOfferedHere`; model choices, thinking levels and provider ids stay the harness's and the
+     providers'. Replaces 203's `model` requirement.
+254. DECIDED (the main session on Mario's behalf, ERNDL-1704): **`appView`'s `frame?: "own" | "app"`** replaces an
+     app's three chrome flags: `"own"` the app draws the page's top bar and the account; `"app"` the app says whether
+     the chrome shows, with `useChrome(visible)`. An own bar without the own account (only test apps used it) is gone.
+     `ChromeChoice` and `useChrome` are the chrome's (`/v1/web/chrome`, a named context).
+255. DECIDED (the main session on Mario's behalf, ERNDL-1704): **the invite address is the base's:** `INVITE_PATH`,
+     `/_p4/invite/` in `/v1` (beside `SIGN_OUT_PATH`), the page behind it served by the sign-in plugin, whose `invite`
+     provider keeps only its title. Links made under the old address stop working (no redirect: links expire, and
+     the test instance's data may be reset).
+256. DECIDED (Mario, ERNDL-1704): **host packages:** `react-dom/client` is one; any other path of a host package
+     (`@base-ui/react/menu`) is refused by Chord's build instead of bundled as a second copy, and offered on request (a
+     base change).

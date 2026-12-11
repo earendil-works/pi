@@ -14,7 +14,7 @@ The everyday loop, a Pi running from your checkout that its own agent edits, is 
 | --- | --- |
 | your plugin | you |
 | another plugin | agree with whoever works on it |
-| the base (`src/`), the things layer (`plugins/things`), the harness | anyone, with a ping to Mario (what changes and why, before pushing); the change is reviewed (below) |
+| the base (`src/`, the things layer `src/things` among it), the harness | anyone, with a ping to Mario (what changes and why, before pushing); the change is reviewed (below) |
 | the API as [target-api.md](target-api.md) states it (`/v1*`), names and words ([names.md](names.md)) | Mario |
 | Chord (`packages/chord`) and Durable (`packages/durable`) | Mario's yes before anything is built, also for a bug fix |
 
