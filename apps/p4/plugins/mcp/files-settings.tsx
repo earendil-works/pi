@@ -11,12 +11,14 @@
 // turn it on); or one line saying none run there or why (no machine there, no MCP files thing held). It says instead
 // "Reading…" before the worker knew its locations, or that another MCP files thing applies there (a nearer one
 // overrides this one); Not available when the session's worker object can't be held. It holds `McpFileStatus` for that,
-// which wakes the session's worker, as the transcript does. Elsewhere (Global, a project) only the note and the
+// on the session's worker, but only while that worker runs (the sessions plugin's `SessionWorker`): the part never
+// starts a worker, and says the session isn't running instead. Elsewhere (Global, a project) only the note and the
 // switches. One column, desktop and phone alike.
 
 import { Stack, Text } from "@earendil-works/elanor-react";
 import {
 	type SessionId,
+	SessionWorker,
 	SessionWorkspace,
 	sessionOf,
 	type ThingId,
@@ -132,8 +134,22 @@ function useSessionHere(workspace: WorkspaceId, thing: McpFilesId): SessionId | 
 		: undefined;
 }
 
-/** Under the switches in a session: Not available, one line, or each location's servers (see the file's head). */
+/**
+ * Under the switches in a session: whether its worker runs, read on the server (`SessionWorker`), and the servers only
+ * while it does, so showing the part never starts a worker.
+ */
 function SessionServers({ session, thing }: { readonly session: SessionId; readonly thing: McpFilesId }) {
+	const worker = useHeld(SessionWorker, { session });
+	const state = useRefState(worker);
+	const running = useWatch(worker?.running);
+	if (state?.kind === "failed") return <NotAvailable />;
+	if (running === undefined) return <Line line="filesReading" />;
+	if (!running) return <Line line="filesStopped" />;
+	return <RunningServers session={session} thing={thing} />;
+}
+
+/** The servers of a session whose worker runs: Not available, one line, or each location's (see the file's head). */
+function RunningServers({ session, thing }: { readonly session: SessionId; readonly thing: McpFilesId }) {
 	const held = useHeld(McpFileStatus, { session });
 	const live = useLive(held);
 	const state = useRefState(held);
@@ -154,7 +170,7 @@ function SessionServers({ session, thing }: { readonly session: SessionId; reado
 }
 
 /** A one-line state. */
-type LineKey = "filesReading" | "filesOther" | "filesNone" | "filesNoMachine";
+type LineKey = "filesReading" | "filesStopped" | "filesOther" | "filesNone" | "filesNoMachine";
 
 /** One line saying what the part shows instead of servers. */
 function Line({ line }: { readonly line: LineKey }) {

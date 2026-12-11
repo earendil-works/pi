@@ -262,6 +262,11 @@ export type ServerRuntime = {
 	 */
 	currentWorker(session: SessionId): string | undefined;
 	/**
+	 * Follows whether session `session` has a current worker (`currentWorker`): a reader of a worker's objects holds
+	 * them only while it is `true`, so reading never starts a worker (the sessions plugin's `SessionWorker`).
+	 */
+	followWorker(session: SessionId): FollowAttach<boolean>;
+	/**
 	 * The runner the route starts workers with now: the one runner with the wraps composed over it
 	 * (`WorkerRunnerWraps`; `undefined` while no runner is contributed). A plugin removing a session's worker data or
 	 * sweeping it goes through it, so a wrap running a worker elsewhere removes and lists its own.

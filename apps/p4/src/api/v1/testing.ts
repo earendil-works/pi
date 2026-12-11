@@ -243,6 +243,7 @@ function serverStubs(host: Host<P4Principal>, store: ChordStore, dirs: PiDirs, h
 		workerReported: (session, report) => failures.worker(session, report),
 		// The plugin tier starts no session worker: none is current.
 		currentWorker: () => undefined,
+		followWorker: () => async () => ({ value: false, detach: () => {} }),
 		runner: (ctx) => used.now(ctx),
 		supervised: false,
 		stop: () => {},

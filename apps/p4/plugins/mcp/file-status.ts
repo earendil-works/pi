@@ -5,7 +5,7 @@
 // server's status with its tools; and the MCP files thing in effect (`thing`: the nearest the agents hold, `null`:
 // none), so the page can tell whether the list is the one of the thing it shows. Nothing is stored: a holder always
 // reads the worker's current state, and holding it wakes the session's worker. Plugin-internal: the MCP files'
-// Settings part holds it in a session (`files-settings.tsx`).
+// Settings part holds it in a session only while the worker runs (`files-settings.tsx`), so it never starts one.
 
 import {
 	arr,

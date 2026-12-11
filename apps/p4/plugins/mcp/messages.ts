@@ -70,6 +70,7 @@ export const messages = mcpPlugin.messages({
 		filesHidden: "Disabled here: no mcp.json servers run here and below.",
 		noMachine: "The agents can't work on this machine here, so its program can't start.",
 		filesReading: "Reading…",
+		filesStopped: "The session isn't running: its mcp.json servers start with it.",
 		filesNone: "No mcp.json servers run here.",
 		filesOther: "A nearer mcp.json setting applies in this session.",
 		notLoaded: "Not loaded",

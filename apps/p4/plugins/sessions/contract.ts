@@ -398,6 +398,20 @@ export type SessionDefaultsId = IdOf<typeof SessionDefaultsKind>;
 export const SessionDefaultsId = str<SessionDefaultsId>();
 
 /**
+ * Whether session `session`'s worker runs now (`running`: from its link's greeting until that link closes), on the
+ * server: a page that reads one of the worker's objects without wanting to start the worker (an mcp.json Settings part)
+ * holds it, and that object only while `running`. Holding it never starts a worker. Anyone let in on the session's
+ * agent thing (`SessionAccess`) holds it, and the server.
+ */
+export const SessionWorker = sessionsPlugin.remote("worker", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { running: bool() },
+});
+
+/**
  * The session's worker's object the start pass holds to start it (the server only): answering it means the worker's
  * host is up.
  */

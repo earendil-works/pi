@@ -6,7 +6,13 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, isChordError, type P4Principal, until } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	type FollowObserver,
+	isChordError,
+	type P4Principal,
+	until,
+} from "@earendil-works/p4/v1";
 import { ServerCommands } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { Probe } from "./plugins/probe/contract.ts";
@@ -88,6 +94,35 @@ describe("the current worker", () => {
 			() => t.currentWorker(id),
 			(current) => current === undefined,
 		);
+	});
+
+	it("is followed: running from the greeting until the link closes, told to the session's observers only", async () => {
+		const { t, id } = await withSession();
+		const seen: boolean[] = [];
+		const others: boolean[] = [];
+		const observer = (into: boolean[]): FollowObserver<boolean> => ({
+			advance: (call) => {
+				if (call.kind === "value") into.push(call.value);
+			},
+			end: () => {},
+		});
+		const followed = await t.followWorker(id)(observer(seen), context);
+		const other = await t.followWorker("s2")(observer(others), context);
+		assert.ok(followed !== undefined && other !== undefined);
+		assert.equal(followed.value, false);
+		await (await t.client(ANN)).get(Probe, { session: id }, context);
+		await eventually(
+			() => seen.join(),
+			(told) => told === "true",
+		);
+		await t.workers.get(id)!.host.close(context);
+		await eventually(
+			() => seen.join(),
+			(told) => told === "true,false",
+		);
+		assert.deepEqual(others, [], "another session's observers are told nothing");
+		followed.detach();
+		other.detach();
 	});
 });
 

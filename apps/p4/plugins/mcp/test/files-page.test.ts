@@ -4,9 +4,10 @@
 // status line Connected with its tool, a press opening its sheet with the tool it lists; an entry the file left out
 // (an HTTP server) is a row "Not loaded", a press opening its reason; a project's file that is there while its switch
 // is off says so; a server whose program fails shows Can't connect, and its sheet the program's error output in
-// the details. Opened from a project's Settings it shows only the note and the switches. The session works on This
-// device in a folder of the case's own, the machine's home in a short folder of its own with its `mcp.json`. Skipped
-// without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// the details. Opened from a project's Settings it shows only the note and the switches. While the session's worker
+// isn't running, the part says so and starts none; once the worker runs, the servers show. The session works on This
+// device in a folder of the case's own, the machine's home in a short folder of its own with its `mcp.json`; its worker
+// is started first unless a case says otherwise. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -19,11 +20,12 @@ import {
 	type KindName,
 	type MachineId,
 	SessionWorkspace,
+	sessionOf,
 	ThisDevice,
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { OneThing } from "@earendil-works/p4/v1/server";
+import { OneThing, ServerRuntime, SessionStart } from "@earendil-works/p4/v1/server";
 import {
 	BROWSER_SKIP,
 	DESKTOP,
@@ -54,14 +56,25 @@ type FilesWorld = {
 	/** Pi's MCP files. */
 	readonly thing: McpFilesId;
 	readonly work: string;
+	/** Starts the session's worker, as the start pass does, and keeps it running until the world closes. */
+	start(): Promise<void>;
+	/** Whether the session's worker runs now. */
+	running(): Promise<boolean>;
 	close(): Promise<void>;
 };
 
 /** `HOME` before the world, put back at its close. */
 let homeBefore: string | undefined;
 
-/** The world at `viewport` with the machine's file giving `servers`, signed in as the owner. */
-async function filesWorld(viewport: Viewport, servers: Record<string, object>): Promise<FilesWorld> {
+/**
+ * The world at `viewport` with the machine's file giving `servers`, signed in as the owner; the session's worker started
+ * unless `started` is false.
+ */
+async function filesWorld(
+	viewport: Viewport,
+	servers: Record<string, object>,
+	{ started = true }: { readonly started?: boolean } = {},
+): Promise<FilesWorld> {
 	const folder = await realpath(await mkdtemp(join(tmpdir(), "p4-mcp-files-page-")));
 	const home = await mkdtemp("/tmp/p4-home-");
 	homeBefore = process.env.HOME;
@@ -103,13 +116,21 @@ async function filesWorld(viewport: Viewport, servers: Record<string, object>): 
 	const one = await page.server.host.get(OneThing, { kind: McpFilesKind.name }, context);
 	// The seeded thing of the MCP files kind.
 	const thing = (await until(one.thing, (id) => id !== "", within("Pi's MCP files", context))) as McpFilesId;
-	return {
+	const session = sessionOf(made.path[2]!);
+	let worker: { release(): void } | undefined;
+	const world: FilesWorld = {
 		page,
 		path: made.path,
 		thing,
 		work,
+		start: async () => {
+			worker ??= await page.server.host.get(SessionStart, { session }, context);
+		},
+		running: async () =>
+			(await page.server.host.registry(ServerRuntime, context)).value.currentWorker(session) !== undefined,
 		close: async () => {
 			try {
+				worker?.release();
 				await page.close(context);
 			} finally {
 				if (homeBefore === undefined) delete process.env.HOME;
@@ -119,6 +140,8 @@ async function filesWorld(viewport: Viewport, servers: Record<string, object>): 
 			}
 		},
 	};
+	if (started) await world.start();
+	return world;
 }
 
 /** The fake server's entry, run by `node` with `more` arguments. */
@@ -230,6 +253,21 @@ describe("the MCP files seen from a session", { skip: BROWSER_SKIP }, () => {
 					await textOf(w, '[data-mcp-file-off="project"]'),
 					/\.pi\/mcp\.json is there but isn't read here: turn on "The project's file"/,
 				);
+				noErrors(w);
+			} finally {
+				await w.close();
+			}
+		});
+
+		it(`says the session isn't running and starts no worker, then shows the servers once it runs (${form})`, async () => {
+			const w = await filesWorld(viewport, { fake: fake() }, { started: false });
+			try {
+				await openFromSettings(w, 2);
+				await shows(w, '[data-mcp-files-state="filesStopped"]');
+				assert.match(await textOf(w, '[data-mcp-files-state="filesStopped"]'), /The session isn't running/);
+				assert.equal(await w.running(), false, "showing the part started no worker");
+				await w.start();
+				await shows(w, '[data-mcp-file-server="fake"] [data-mcp-status="connected"]');
 				noErrors(w);
 			} finally {
 				await w.close();
