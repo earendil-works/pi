@@ -24,11 +24,11 @@ import {
 	thingsStore,
 } from "@earendil-works/p4/v1/testing";
 import { type SessionsServer, sessionsServer, withMachines, withModels } from "../../../test/sessions-server.ts";
+import { opensWithOf, starterOpensWith } from "../../../test/starter-coding.ts";
 import { eventually } from "../../../test/until.ts";
 import { serveProject } from "../project.ts";
 import codingServer from "../server.ts";
 import { StarterStore, starterPass } from "../starter.ts";
-import { opensWithOf, starterOpensWith } from "./starter-coding.ts";
 
 /** The coding plugin's name. */
 const NAME = ids.plugin("pi.coding");

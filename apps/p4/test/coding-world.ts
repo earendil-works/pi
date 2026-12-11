@@ -12,6 +12,7 @@ import {
 	sessionOf,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { Project } from "@earendil-works/p4/v1/coding";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	ids,
@@ -23,8 +24,7 @@ import {
 	thingsStore,
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
-import { pathTo } from "../../../test/page-tools.ts";
-import { Project } from "../contract.ts";
+import { pathTo } from "./page-tools.ts";
 import { starterOpensWith } from "./starter-coding.ts";
 
 /** Not made yet: the world's ids before its rows are made (a session's id passes as a workspace's too). */

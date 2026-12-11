@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
-import { closing, fieldReads, LOOKS, type MentionsWorld, mentionsWorld } from "./mentions-world.ts";
+import { closing, fieldReads, LOOKS, type MentionsWorld, mentionsWorld } from "../../../test/mentions-world.ts";
 
 /** The probe buttons of the row below the field, in the order the page shows them (`within`: inside that element). */
 const footerButtons = (w: MentionsWorld, within = "[data-composer-footer]") =>

@@ -3,7 +3,7 @@
 
 import type { Context, OpensWith, WorkspaceId } from "@earendil-works/p4/v1";
 import type { TestThings } from "@earendil-works/p4/v1/testing";
-import { eventually } from "../../../test/until.ts";
+import { eventually } from "./until.ts";
 
 /** Pi's Opens with, as the store has it. */
 export async function opensWithOf(

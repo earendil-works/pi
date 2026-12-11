@@ -8,7 +8,7 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP, SHOTS } from "@earendil-works/p4/v1/testing";
-import { address } from "../../coding/test/area-world.ts";
+import { address } from "../../../test/coding-area.ts";
 import { FILES_PAGE } from "../contract.ts";
 import { drop, entries, filesWorld, holdCall, lists, noErrors, piece, showing } from "./files-world.ts";
 

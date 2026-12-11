@@ -12,8 +12,8 @@ import { join } from "node:path";
 import { describe, it, mock } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { NodeExecutionEnv } from "@earendil-works/p4/v1/server";
+import { storeWithWriter } from "../../../test/store-with-writer.ts";
 import { MAX_PAUSE_MS, PausedOutbox } from "../pause.ts";
-import { storeWithWriter } from "./store-with-writer.ts";
 
 /** Runs `test` with a store with its outbox on, its paused outbox, and the store's directory, the clock mocked. */
 async function withPause(

@@ -28,6 +28,7 @@ import {
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { ids, refused, type TestServer, testServer, thingsStore } from "@earendil-works/p4/v1/testing";
 import { BackupProbe } from "../../../test/plugins/backup-probe/contract.ts";
+import { storeWithWriter } from "../../../test/store-with-writer.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { SPACES, TestArea } from "../../../test/things/kinds.ts";
 import { eventually } from "../../../test/until.ts";
@@ -44,7 +45,6 @@ import {
 	oneOf,
 	withBackup,
 } from "./backup-world.ts";
-import { storeWithWriter } from "./store-with-writer.ts";
 
 /**
  * Backs up a Pi's server store as device `device` into the world's folder: a store of three commits, uploaded as

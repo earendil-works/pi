@@ -1,5 +1,5 @@
-// A store for the backup worker's tests: its outbox on, and a writer of one row per commit, as a session's store
-// commits. Shared by the uploader's, the paused outbox's and the store uploads' tests.
+// A store with its outbox on and a writer of one row per commit, as a session's store commits: for the backup
+// plugin's tests (the uploader's, the paused outbox's, the store uploads') and the `p4` command's restore cases.
 
 import assert from "node:assert/strict";
 import { openNodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";

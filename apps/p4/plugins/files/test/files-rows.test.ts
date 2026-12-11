@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
-import { address } from "../../coding/test/area-world.ts";
+import { address } from "../../../test/coding-area.ts";
 import { filesWorld, holdCall, lists, noErrors, pick, piece, showing } from "./files-world.ts";
 
 describe("the Files pane's rows on a phone", { skip: BROWSER_SKIP }, () => {

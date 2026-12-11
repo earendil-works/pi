@@ -16,9 +16,6 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type SessionId } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, SHOTS } from "@earendil-works/p4/v1/testing";
-import { at, historyMoves } from "../../../test/page-tools.ts";
-import { eventually } from "../../../test/until.ts";
-import { areaGridKey, TRANSCRIPT } from "../area-grid.ts";
 import {
 	address,
 	areaWorld,
@@ -36,7 +33,10 @@ import {
 	thingPane,
 	visible,
 	writeCall,
-} from "./area-world.ts";
+} from "../../../test/coding-area.ts";
+import { at, historyMoves } from "../../../test/page-tools.ts";
+import { eventually } from "../../../test/until.ts";
+import { areaGridKey, TRANSCRIPT } from "../area-grid.ts";
 
 /** The shares of the area's splits, in document order, as the grid writes them. */
 const SHARES = `[...document.querySelectorAll("[data-coding-area] [data-share]")].map((cell) => cell.dataset.share)`;

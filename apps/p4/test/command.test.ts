@@ -19,20 +19,18 @@ import { promisify } from "node:util";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { encodeSnapshot } from "@earendil-works/chord/sync";
 import { processLock } from "@earendil-works/chord/workers/child";
-import { withTicks } from "@earendil-works/p4/v1";
+import { type Host, type KindName, type P4Principal, type ThingId, until, withTicks } from "@earendil-works/p4/v1";
 import { BackupKind } from "@earendil-works/p4/v1/backup";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
-import { FileSystemSyncRemote, NodeExecutionEnv, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
+import { FileSystemSyncRemote, NodeExecutionEnv, OneThing, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
 import { testServer } from "@earendil-works/p4/v1/testing";
-import { BackupDevice } from "../plugins/backup/device.ts";
-import { oneOf } from "../plugins/backup/test/backup-world.ts";
-import { storeWithWriter } from "../plugins/backup/test/store-with-writer.ts";
 import { RESTART_EXIT, serverLog } from "../src/files.ts";
 import { COMMAND, SUPERVISOR } from "../src/install.ts";
 import { ASK_MS, askServer, exchange, serverSocket, supervisorSocket, takeSocket } from "../src/local-socket.ts";
 import { ThingsStore } from "../src/things/contract.server.ts";
+import { storeWithWriter } from "./store-with-writer.ts";
 import { alive, envWithHome, launchPi, PROBE, piDirsIn, pisDirsIn, startOf, temporaryHome } from "./support.ts";
-import { eventually } from "./until.ts";
+import { eventually, within } from "./until.ts";
 
 const run = promisify(execFile);
 
@@ -163,12 +161,21 @@ async function stoppedAfterCrash(t: TestContext, seen: RegExp): Promise<void> {
 	}
 }
 
+/** Pi `pi`'s one thing of kind `kind`, once it is made (a seeded thing). */
+async function oneOf(pi: { readonly host: Host<P4Principal> }, kind: KindName): Promise<ThingId> {
+	const one = await pi.host.get(OneThing, { kind }, context);
+	try {
+		return await until(one.thing, (thing) => thing !== "", within(`the one ${kind}`, context));
+	} finally {
+		one.release();
+	}
+}
+
 /** A real Pi backed up to `folder` (its server store: the index), then gone; its backup device. */
 async function backedUpTo(folder: string): Promise<string> {
 	await mkdir(folder, { recursive: true });
 	const old = await testServer({ plugins: [] }, context);
 	try {
-		const device = (await old.host.get(BackupDevice, {}, context)).device.value;
 		const pi = await (await old.host.get(Things, {}, context)).pi({}, context);
 		const machine = await oneOf(old, ThisDevice.name);
 		const { person, name } = await (await old.host.get(ThingsStore, {}, context)).machineOwner({}, context);
@@ -185,12 +192,17 @@ async function backedUpTo(folder: string): Promise<string> {
 			await client.close(context);
 		}
 		const store = (await old.host.registry(ServerRuntime, context)).value.store;
-		const bookmark = join(old.dataDir, "backup", target, `server-${device}.json`);
+		// The server store's bookmark at the target, `server-<device>.json`: the backup's device names it.
+		const targetDir = join(old.dataDir, "backup", target);
+		const bookmark = await eventually(
+			async () => (await readdir(targetDir)).find((file) => /^server-.+\.json$/.test(file)),
+			(file) => file !== undefined,
+		);
 		await eventually(
-			async () => JSON.parse(await readFile(bookmark, "utf8").catch(() => "{}")).syncedHead,
+			async () => JSON.parse(await readFile(join(targetDir, bookmark!), "utf8").catch(() => "{}")).syncedHead,
 			(head) => head === store.lastSeq,
 		);
-		return device;
+		return bookmark!.slice("server-".length, -".json".length);
 	} finally {
 		await old.close(context);
 	}

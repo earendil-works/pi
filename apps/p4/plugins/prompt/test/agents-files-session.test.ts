@@ -29,10 +29,10 @@ import {
 	thingsStore,
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
+import { address } from "../../../test/coding-area.ts";
 import { press } from "../../../test/page-tools.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
-import { address } from "../../coding/test/area-world.ts";
 import { AgentsFilesStore } from "../agents-files-store.ts";
 import { type AgentsFilesId, AgentsFilesKind } from "../contract.ts";
 

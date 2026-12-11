@@ -15,9 +15,9 @@ import { BACKGROUND_CONTEXT as context, type KindName, type ThingId, type Worksp
 import type { InputAuthor } from "@earendil-works/p4/v1/harness";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS, type Viewport } from "@earendil-works/p4/v1/testing";
+import { BY, type CodingWorld, codingWorld } from "../../../test/coding-world.ts";
 import { pathTo } from "../../../test/page-tools.ts";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
-import { BY, type CodingWorld, codingWorld } from "./world.ts";
 
 /** Writes a script's `open` call into the session's conversation. */
 const ANSWER = "test/plugins/transcript-answer";

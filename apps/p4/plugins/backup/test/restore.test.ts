@@ -38,12 +38,12 @@ import {
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { ids, type TestServer, testServer, thingsStore } from "@earendil-works/p4/v1/testing";
 import { BackupProbe } from "../../../test/plugins/backup-probe/contract.ts";
+import { storeWithWriter } from "../../../test/store-with-writer.ts";
 import { eventually } from "../../../test/until.ts";
 import { BackupKind } from "../contract.ts";
 import { BackupDevice } from "../device.ts";
 import { backupsAt, RestoreRefused, restorePi } from "../restore.ts";
 import { oneOf } from "./backup-world.ts";
-import { storeWithWriter } from "./store-with-writer.ts";
 
 /** The probe plugin: a session worker's writer. */
 const PROBE = fileURLToPath(new URL("../../../test/plugins/backup-probe/", import.meta.url));

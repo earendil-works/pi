@@ -42,11 +42,11 @@ import {
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
 import type { ConversationView } from "@earendil-works/p4/v1/worker";
+import { address } from "../../../test/coding-area.ts";
 import { pathTo } from "../../../test/page-tools.ts";
+import { starterOpensWith } from "../../../test/starter-coding.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
-import { address } from "../../coding/test/area-world.ts";
-import { starterOpensWith } from "../../coding/test/starter-coding.ts";
 
 /** The answer writer the coding frame's tests load beside the test model provider. */
 const ANSWER = fileURLToPath(new URL("../../../test/plugins/transcript-answer/", import.meta.url));

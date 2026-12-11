@@ -10,10 +10,10 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type ThingId } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS, type Viewport } from "@earendil-works/p4/v1/testing";
+import { areaWorld, makeNotes, noErrors, settledArea, thingPane } from "../../../test/coding-area.ts";
+import type { CodingWorld } from "../../../test/coding-world.ts";
 import { historyMoves } from "../../../test/page-tools.ts";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
-import { areaWorld, makeNotes, noErrors, settledArea, thingPane } from "./area-world.ts";
-import type { CodingWorld } from "./world.ts";
 
 /** The looks: a phone's width and a desktop's. */
 const LOOKS: readonly { readonly name: string; readonly viewport: Viewport; readonly phone: boolean }[] = [

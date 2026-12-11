@@ -19,6 +19,7 @@ import {
 import { setRowFacts, Things } from "@earendil-works/p4/v1/server";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE, Place } from "@earendil-works/p4/v1/testing";
+import { BY, codingWorld } from "../../../test/coding-world.ts";
 import {
 	gatedFrames,
 	gateFrames,
@@ -29,7 +30,6 @@ import {
 } from "../../../test/page-tools.ts";
 import { beforeLoad, frames } from "../../../test/transcript-page.ts";
 import { Project } from "../contract.ts";
-import { BY, codingWorld } from "./world.ts";
 
 /** Whether level `id`'s fold says it is expanded. */
 const expandedOf = (id: string) =>

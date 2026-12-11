@@ -29,11 +29,11 @@ import {
 	testModelProvider,
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
+import { type CodingWorld, codingWorld } from "../../../test/coding-world.ts";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
 import { asAgents } from "../../../test/sessions-server.ts";
 import { beforeLoad, COUNT_RENDERS, frames } from "../../../test/transcript-page.ts";
 import { within } from "../../../test/until.ts";
-import { type CodingWorld, codingWorld } from "../../coding/test/world.ts";
 import { ANSWER, archive, crowd, HOSTS, shown, subagent } from "./page-world.ts";
 
 /** Waits until the signed-in person's stored read mark on Deploy fix is `value` (their row in p3's children). */

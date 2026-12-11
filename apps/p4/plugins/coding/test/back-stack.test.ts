@@ -18,9 +18,9 @@ import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { makeThing, Things } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, DESKTOP, PHONE, Place, type Viewport } from "@earendil-works/p4/v1/testing";
 import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
+import { BY, type CodingWorld, codingWorld } from "../../../test/coding-world.ts";
 import { pathTo } from "../../../test/page-tools.ts";
 import { eventually } from "../../../test/until.ts";
-import { BY, type CodingWorld, codingWorld } from "./world.ts";
 
 /** The page's address now: its path and query. */
 const HERE = "location.pathname + location.search";

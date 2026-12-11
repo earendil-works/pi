@@ -14,7 +14,6 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import type { ThingId } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
-import { at, historyMoves } from "../../../test/page-tools.ts";
 import {
 	address,
 	areaWorld,
@@ -27,7 +26,8 @@ import {
 	thingPane,
 	visible,
 	writeCall,
-} from "./area-world.ts";
+} from "../../../test/coding-area.ts";
+import { at, historyMoves } from "../../../test/page-tools.ts";
 
 /** The strip's chips, by pane id, in order. */
 const CHIPS = `[...document.querySelectorAll("[data-coding-strip] [data-coding-chip]")].map((chip) => chip.dataset.codingChip)`;

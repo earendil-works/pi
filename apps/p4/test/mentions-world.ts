@@ -17,7 +17,7 @@ import {
 	TEST_MODEL_PROVIDER,
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
-import { CardKind } from "../../../test/plugins/mention-kind/contract.ts";
+import { CardKind } from "./plugins/mention-kind/contract.ts";
 
 const TRANSCRIPT_PROBE = fileURLToPath(new URL("../../../test/plugins/transcript-probe/", import.meta.url));
 const MENTION_PROBE = fileURLToPath(new URL("../../../test/plugins/mention-probe/", import.meta.url));

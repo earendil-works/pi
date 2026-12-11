@@ -9,8 +9,8 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
+import { closing, LOOKS, type MentionsWorld, mentionsWorld, pick } from "../../../test/mentions-world.ts";
 import { TranscriptProbe } from "../../../test/plugins/transcript-probe/contract.ts";
-import { closing, LOOKS, type MentionsWorld, mentionsWorld, pick } from "./mentions-world.ts";
 
 /** A person's chip in a finished answer. */
 const PERSON = '[data-transcript-answer="final"] [data-mention-type="pi.mentions.party"]';

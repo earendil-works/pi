@@ -33,7 +33,7 @@ import {
 	thingsStore,
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
-import { starterOpensWith } from "../plugins/coding/test/starter-coding.ts";
+import { starterOpensWith } from "./starter-coding.ts";
 
 /**
  * The link's delay each way: long enough that the waves of one open never blur into each other, also on a loaded
