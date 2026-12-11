@@ -1231,7 +1231,7 @@ problem and recommendation.
      - **Images:** the worker has one image processor (`WorkerRuntime.images`), and the harness fits every tool
        result's image to the conversation model's limits before it is stored (Durable's `fit-images`, after the
        always-installed extensions).
-     - **Testing a part in the real harness:** `plugins/harness/test/world.ts` for the built-in plugins (stand-ins);
+     - **Testing a part in the real harness:** `test/harness-world.ts` for the built-in plugins (stand-ins);
        a plugin's part with an agent: `testHarness` in `/v1/testing`
        ([ERNDL-1331 p4: testHarness in /v1/testing for third-party plugins' harness parts](https://linear.app/earendil/issue/ERNDL-1331)).
 

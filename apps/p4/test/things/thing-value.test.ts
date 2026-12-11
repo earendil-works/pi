@@ -25,9 +25,10 @@ import {
 	viewer,
 } from "@earendil-works/p4/v1";
 import { thingServer } from "@earendil-works/p4/v1/server";
+import { type KindServer, kindServer } from "@earendil-works/p4/v1/testing";
 import type { ThingValueStore } from "../../src/things/thing-value.ts";
 import { within } from "../until.ts";
-import { BY, type KindServer, kindServer, type Person } from "./kind-server.ts";
+import { BY, type Person } from "./kind-server.ts";
 import { world } from "./world.ts";
 
 const tally = plugin("test.tally");

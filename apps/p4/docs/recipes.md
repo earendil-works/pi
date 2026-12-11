@@ -163,8 +163,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
-import { type KindServer, kindServer } from "../../../../test/things/kind-server.ts";
-import { within } from "../../../../test/until.ts";
+import { type KindServer, kindServer, within } from "@earendil-works/p4/v1/testing";
 import { CounterKind } from "../contract.ts";
 import { counterPlugin } from "../plugin.ts";
 import counterServer from "../server.ts";
@@ -379,7 +378,7 @@ import { TallyStore } from "./store.ts";
 // rc-tally/test/server.test.ts
 import { it } from "node:test";
 import { BACKGROUND_CONTEXT as context, until, Workspace } from "@earendil-works/p4/v1";
-import { within } from "../../../../test/until.ts";
+import { within } from "@earendil-works/p4/v1/testing";
 import { TallyKind } from "../contract.ts";
 
   it("starts at the make's start, made by an Editor (its make)", async () => {
@@ -1959,7 +1958,7 @@ import { describe, it } from "node:test";
 import { idOf, ThingsList, until, Workspace, withTicks } from "@earendil-works/p4/v1";
 import { AgentConversation, AgentKind } from "@earendil-works/p4/v1/sessions";
 import type { ConversationView, EntryRecord } from "@earendil-works/p4/v1/web";
-import { within } from "../../../../test/until.ts";
+import { within } from "@earendil-works/p4/v1/testing";
 
 describe("a session", () => {
   it("takes Ann's input and answers; she reads the answer in its transcript", async () => {
@@ -2059,7 +2058,7 @@ import { until } from "@earendil-works/p4/v1";
 import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
 import { OneThing } from "@earendil-works/p4/v1/server";
 import { Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
-import { within } from "../../../../test/until.ts";
+import { within } from "@earendil-works/p4/v1/testing";
 
 describe("a secret", () => {
   it("keeps a value for a thing: read in a callback, gone once removed", async () => {
@@ -2121,7 +2120,7 @@ import { until, withTicks } from "@earendil-works/p4/v1";
 import { BackupKind } from "@earendil-works/p4/v1/backup";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
 import { OneThing, Things } from "@earendil-works/p4/v1/server";
-import { within } from "../../../../test/until.ts";
+import { within } from "@earendil-works/p4/v1/testing";
 
 describe("the backup", () => {
   it("is given a folder on this device as its target by the owner", async () => {
@@ -2830,7 +2829,7 @@ Test: `apps/p4/plugins/mentions/test/web.test.ts`, "the composer's parts". See: 
 
 ### I want to test my kind's server side
 
-`kindServer` (the base's test helper, `apps/p4/test/things/kind-server.ts`) starts the kind's server facet beside the
+`kindServer` (`/v1/testing`) starts the kind's server facet beside the
 things layer's core facet on a counted host: make people and things, give roles (`k.role(where, thing, party, role)`), hold the thing as anyone.
 
 ```ts
@@ -2839,8 +2838,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, until, Workspace } from "@earendil-works/p4/v1";
-import { type KindServer, kindServer, refused } from "../../../../test/things/kind-server.ts";
-import { within } from "../../../../test/until.ts";
+import { type KindServer, kindServer, refused, within } from "@earendil-works/p4/v1/testing";
 import { TallyKind } from "../contract.ts";
 import { tallyPlugin } from "../plugin.ts";
 import tallyServer from "../server.ts";
@@ -2859,7 +2857,7 @@ afterEach(() => k.close());
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { until } from "@earendil-works/p4/v1";
-import { within } from "../../../../test/until.ts";
+import { within } from "@earendil-works/p4/v1/testing";
 
 describe("counting", () => {
   it("counts up for Count and shows the count to Read", async () => {

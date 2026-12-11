@@ -158,7 +158,7 @@ fixture: pin it at two sizes when the rule is "constant".
   `chord.backpressure.wait`. A slow consumer stalls only its own origin. The waves test does
   not count these stalls.
 - **Renders.** React's Profiler reports nothing in the page's production build: count commits through the DevTools
-  hook (`COUNT_RENDERS`, `plugins/transcript/test/page-tools.ts`, installed before the page loads), and pin
+  hook (`COUNT_RENDERS`, `test/transcript-page.ts`, installed before the page loads), and pin
   renders per row against the frames drawn:
 
 ```ts

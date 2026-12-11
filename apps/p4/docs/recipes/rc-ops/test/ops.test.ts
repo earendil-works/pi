@@ -39,9 +39,9 @@ import {
 	type TestServer,
 	testModelProvider,
 	testServer,
+	within,
 } from "@earendil-works/p4/v1/testing";
 import type { ConversationView, EntryRecord } from "@earendil-works/p4/v1/web";
-import { within } from "../../../../test/until.ts";
 import { Team } from "../../rc-team/contract.ts";
 import { setUpHome, startSession } from "../setup.ts";
 

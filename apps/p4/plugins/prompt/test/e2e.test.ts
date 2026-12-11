@@ -211,11 +211,7 @@ describe("AGENTS.md files in the harness", () => {
 		await writeFile(join(work, "AGENTS.md"), "Use npm.");
 		world = await harnessWorld(context, {
 			settings: { ...SETTINGS, location: { machine: DEVICE, folder: ids.folder(work) } },
-			facets: [
-				await pluginFacet(builtInPlugin("environments"), "worker", context),
-				PROMPT_WORKER,
-				MENTIONS_WORKER,
-			],
+			facets: [await pluginFacet(builtInPlugin("environments"), "worker", context), PROMPT_WORKER, MENTIONS_WORKER],
 		});
 		const holding = (agentsFiles: readonly HeldThing[]) =>
 			holdingOf({
@@ -290,11 +286,7 @@ describe("AGENTS.md files in the harness", () => {
 		await writeFile(join(deep, "AGENTS.md"), "Use pnpm.");
 		world = await harnessWorld(context, {
 			settings: { ...SETTINGS, location: { machine: DEVICE, folder: ids.folder(deep) } },
-			facets: [
-				await pluginFacet(builtInPlugin("environments"), "worker", context),
-				PROMPT_WORKER,
-				MENTIONS_WORKER,
-			],
+			facets: [await pluginFacet(builtInPlugin("environments"), "worker", context), PROMPT_WORKER, MENTIONS_WORKER],
 		});
 		world.hold(
 			holdingOf({
@@ -333,11 +325,7 @@ describe("AGENTS.md files in the harness", () => {
 		const at = (path: string) => ({ ...SETTINGS, location: { machine: DEVICE, folder: ids.folder(path) } });
 		world = await harnessWorld(context, {
 			settings: at(work),
-			facets: [
-				await pluginFacet(builtInPlugin("environments"), "worker", context),
-				PROMPT_WORKER,
-				MENTIONS_WORKER,
-			],
+			facets: [await pluginFacet(builtInPlugin("environments"), "worker", context), PROMPT_WORKER, MENTIONS_WORKER],
 		});
 		world.hold(
 			holdingOf({
