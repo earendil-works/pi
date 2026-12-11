@@ -13,11 +13,8 @@ import { type ConnectionState, defineRegistry, type TableItem } from "@earendil-
 import { useRegistry } from "@earendil-works/chord/react";
 import { type ComponentType, createElement, type FunctionComponent, type ReactNode, useEffect } from "react";
 import { BACKGROUND_CONTEXT, type Plugin, reportError, plugin as sharedPlugin } from "./index.ts";
-// Evaluated before the built-in contracts below, which declare named contexts as they load.
-import { namedContext } from "./named.ts";
 
 export * from "@earendil-works/chord/react";
-export { namedContext };
 // The icons p4 offers web facets, by name: Elanor's whole set would weigh 695 KB gzipped in every page, so a plugin
 // imports icons from here (one outside the set fails its type check) and a new one is an API addition.
 export {
@@ -310,6 +307,7 @@ export { useOpenThing } from "../../things/use-view-order.ts";
 export { useDrawingApp } from "../../things/view-host.ts";
 export { type Follow, type FollowOptions, type HeldOutcome, useHeld, useHeldAll, useHeldOutcome } from "./held.ts";
 export { LinkBase, useLinkHref } from "./link.ts";
+export { namedContext } from "./named.ts";
 // The Pi mark, the pixel π: the chrome's way Home and the coding app's start.
 export { PiMark } from "./pi-mark.ts";
 export { type Popup, usePopup } from "./popup.ts";

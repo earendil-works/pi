@@ -12,9 +12,6 @@ import type { Context } from "@earendil-works/chord/context";
 import type { ImageProcessor } from "@earendil-works/pi-durable/tools";
 import type { P4Principal } from "../../app.ts";
 import type { SessionId } from "./ids.ts";
-// `/v1` evaluates first: the plugin files this module re-exports import it and call its `plugin()` at their top level,
-// so a module whose first import is this one finds `/v1` loaded.
-import "./index.ts";
 
 // Chord's sync layer, for the backup plugin's worker facet: uploads from a store's outbox.
 export {
@@ -33,8 +30,8 @@ export type { JsonObject } from "@earendil-works/pi-ai";
 export * from "@earendil-works/pi-ai";
 export { CodemodeSandbox, type CodemodeSandboxBase, toCodemodeIdentifier } from "@earendil-works/pi-codemode";
 export * from "@earendil-works/pi-durable";
-// `namespacesOf`: the namespace of each tool an agent's extensions bring, what `api()` lists a tool under (the things
-// plugin's lookup says which kinds have tools in the calling conversation).
+// `namespacesOf`: the namespace of each tool an agent's extensions bring, what `api()` lists a tool under (the harness's
+// lookup says which kinds have tools in the calling conversation).
 export { CODEMODE_TOOL_NAME, createCodemodeExtension, namespacesOf } from "@earendil-works/pi-durable/codemode";
 export type { ExecutionEnv } from "@earendil-works/pi-durable/env";
 export { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";

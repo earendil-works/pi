@@ -43,6 +43,7 @@ import { callerKey } from "@earendil-works/p4/v1/server";
 import { AgentKind } from "@earendil-works/p4/v1/sessions";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { fauxProvider, WorkerBusy, WorkerRuntime } from "@earendil-works/p4/v1/worker";
+import type { Extension } from "@earendil-works/pi-durable";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import type { TelemetryContext } from "@earendil-works/pi-telemetry";
 import { workerRuntime } from "../../../src/worker.ts";
@@ -50,6 +51,7 @@ import { AgentThings } from "../../sessions/own.ts";
 import { type SessionsServer, sessionsServer } from "../../sessions/test/sessions.ts";
 import type { InputAuthor } from "../contract.ts";
 import {
+	HarnessPlugins,
 	HeldThings,
 	type Holding,
 	type KnownSettings,
@@ -58,6 +60,7 @@ import {
 	SessionSettings,
 } from "../contract.worker.ts";
 import type { HarnessPart, HeldThing, SessionObjects } from "../harness-part.ts";
+import { harnessPlugin } from "../plugin.ts";
 import { type ExactPart, thingHarness } from "../thing-harness.ts";
 import harnessWorker from "../worker.ts";
 
@@ -337,6 +340,11 @@ export async function harnessWorld(context: Context, options: WorldOptions = {})
 			}
 		},
 	};
+}
+
+/** The agents' things extension (`pi.harness.things`) as `host`'s `HarnessPlugins` holds it. */
+export async function thingsExtension(host: Host<P4Principal>, context: Context): Promise<Extension> {
+	return (await host.registry(HarnessPlugins, context)).value.get(harnessPlugin.id("things"))!.value;
 }
 
 /**

@@ -90,8 +90,7 @@ import {
 	whereText,
 	withInert,
 } from "../agent-tools.ts";
-import { HarnessPlugins } from "../contract.worker.ts";
-import { harnessPlugin } from "../plugin.ts";
+import { thingsExtension } from "./world.ts";
 
 /** The notes plugin: an acting kind with tools, its make offered in the session. */
 const NOTES = fileURLToPath(new URL("../../notes/", import.meta.url));
@@ -400,7 +399,7 @@ describe("the where section on a cold worker", () => {
 			context,
 		);
 		assert.deepEqual(loaded.failed, []);
-		const extension = (await host.registry(HarnessPlugins, context)).value.get(harnessPlugin.id("things"))!.value;
+		const extension = await thingsExtension(host, context);
 		const where = extension.sections!.find(({ key }) => key === "where")!;
 		const line =
 			'You are in session "Fix deploy" (s1), in no workspace: right below the root, which people see as Global.';
@@ -477,7 +476,7 @@ describe("the extension in a session", () => {
 
 	/** The extension's tool `verb` as the session's worker has it. */
 	async function extensionTool(verb: string) {
-		const extension = (await h.host.registry(HarnessPlugins, context)).value.get(harnessPlugin.id("things"))!.value;
+		const extension = await thingsExtension(h.host, context);
 		return extension.tools!.find(({ name }) => name === agentTool(Workspace.name, verb))!;
 	}
 

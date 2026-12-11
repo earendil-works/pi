@@ -82,8 +82,8 @@ export function useMove(moved: Moving): Move {
 			check: (destination) =>
 				kinds !== undefined && destination.workspace !== workspace && mayGo(kinds, moved, destination),
 			read: async (to, context) => {
-				if (options === undefined) throw new Error("things: a move read before its options were");
-				const read = await readMove(host, options, { parent, workspace, kind, to }, context);
+				// Asked once `ready` (the contract): the options are read by then.
+				const read = await readMove(host, options!, { parent, workspace, kind, to }, context);
 				return { report: read.report, offers: read.offers, takesNothing: takesNothing(read.report) };
 			},
 			move: (to, context) => moveFrom(host, { parent, workspace, to }, context),

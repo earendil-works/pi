@@ -29,9 +29,8 @@ import {
 import { fauxAssistantMessage, fauxText, fauxToolCall, withChordHost } from "@earendil-works/p4/v1/worker";
 import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { Place } from "../../../test/plugins/places/contract.ts";
-import { HarnessPlugins } from "../contract.worker.ts";
-import { harnessPlugin } from "../plugin.ts";
 import { REMOVE_TOOL } from "../remove-card.ts";
+import { thingsExtension } from "./world.ts";
 
 /** The notes plugin's folder: its worker facet is the session's (the agents make notebooks). */
 const NOTES = fileURLToPath(new URL("../../notes/", import.meta.url));
@@ -129,7 +128,7 @@ describe("remove from a script", () => {
 
 	it("writes the removed thing's name, read before, as its details", async () => {
 		const plan = await notebook(h.workspace, "Plan");
-		const extension = (await h.host.registry(HarnessPlugins, context)).value.get(harnessPlugin.id("things"))!.value;
+		const extension = await thingsExtension(h.host, context);
 		const tool = extension.tools!.find(({ name }) => name === REMOVE_TOOL)!;
 		const written: unknown[] = [];
 		// The one part of a tool call's api `remove` uses: its details.

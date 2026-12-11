@@ -28,9 +28,8 @@ import { fauxAssistantMessage, fauxText, fauxToolCall, withChordHost } from "@ea
 import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { Place } from "../../../test/plugins/places/contract.ts";
 import { INPUT_ENTRY } from "../contract.ts";
-import { HarnessPlugins } from "../contract.worker.ts";
 import { OPEN_TOOL } from "../open-shown.ts";
-import { harnessPlugin } from "../plugin.ts";
+import { thingsExtension } from "./world.ts";
 
 let t: TestServer;
 let h: TestHarness;
@@ -95,7 +94,7 @@ describe("open from a script", () => {
 
 	it("writes its details before answering: the thing, where it lives, the asker (read from the run's first entry)", async () => {
 		const plan = await notebook(h.workspace, "Details");
-		const extension = (await h.host.registry(HarnessPlugins, context)).value.get(harnessPlugin.id("things"))!.value;
+		const extension = await thingsExtension(h.host, context);
 		const tool = extension.tools!.find(({ name }) => name === OPEN_TOOL)!;
 		const written: unknown[] = [];
 		const first = 7;
@@ -162,7 +161,7 @@ describe("open from a script", () => {
 		const agents = { kind: "agent", session: sessionOf(h.workspace) } as const;
 		await store.setRole({ workspace: shared, party: agents, role: "viewer", source: by(), by: by() }, context);
 		const there = await notebook(shared, "There");
-		const extension = (await h.host.registry(HarnessPlugins, context)).value.get(harnessPlugin.id("things"))!.value;
+		const extension = await thingsExtension(h.host, context);
 		const tool = extension.tools!.find(({ name }) => name === OPEN_TOOL)!;
 		const input = { kind: INPUT_ENTRY, data: { author: { kind: "person", person: owner.person, name: "Ann" } } };
 		const api = {
