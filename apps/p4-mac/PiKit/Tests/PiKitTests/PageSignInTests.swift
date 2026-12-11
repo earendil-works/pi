@@ -230,6 +230,7 @@ private final class RecordingServer: @unchecked Sendable {
 
 	init(_ answer: @escaping @Sendable (String) -> String) throws {
 		let fd = Darwin.socket(AF_INET, SOCK_STREAM, 0)
+		guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
 		var address = sockaddr_in()
 		address.sin_family = sa_family_t(AF_INET)
 		address.sin_addr.s_addr = inet_addr("127.0.0.1")
@@ -237,7 +238,11 @@ private final class RecordingServer: @unchecked Sendable {
 		let bound = withUnsafeMutablePointer(to: &address) {
 			$0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, size) == 0 && getsockname(fd, $0, &size) == 0 }
 		}
-		guard bound, listen(fd, 4) == 0 else { throw POSIXError(.EADDRINUSE) }
+		guard bound, listen(fd, 4) == 0 else {
+			let code = POSIXErrorCode(rawValue: errno) ?? .EIO
+			Darwin.close(fd)
+			throw POSIXError(code)
+		}
 		port = Int(UInt16(bigEndian: address.sin_port))
 		Thread.detachNewThread { [self] in
 			while lock.withLock({ serving }) {

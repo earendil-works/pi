@@ -140,9 +140,9 @@ private let starting = #"{"kind":"starting","pid":4242,"workers":[]}"#
 		defer { try? FileManager.default.removeItem(at: parent) }
 		let name = String(repeating: "p", count: bytes - parent.path(percentEncoded: false).utf8.count - "/server.sock".utf8.count)
 		let real = parent.appending(path: name, directoryHint: .isDirectory)
-		#expect(real.appending(path: "server.sock").path(percentEncoded: false).utf8.count == bytes)
+		try #require(real.appending(path: "server.sock").path(percentEncoded: false).utf8.count == bytes)
 		let link = parent.appending(path: "link", directoryHint: .isDirectory)
-		guard mkdir(real.path(percentEncoded: false), 0o700) == 0 else { throw POSIXError(.EEXIST) }
+		try #require(mkdir(real.path(percentEncoded: false), 0o700) == 0)
 		try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
 		let held = try HeldSocket(status: running, command: running, in: real, boundThrough: link)
 		defer { held.close() }
@@ -159,7 +159,7 @@ private let starting = #"{"kind":"starting","pid":4242,"workers":[]}"#
 /// A fresh private directory under `/tmp`: socket paths must stay short (103 bytes on macOS).
 func temporaryDirectory() throws -> URL {
 	var template = Array("/tmp/pikit-XXXXXX".utf8CString)
-	guard let path = mkdtemp(&template) else { throw POSIXError(.EIO) }
+	guard let path = mkdtemp(&template) else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
 	return URL(filePath: String(cString: path), directoryHint: .isDirectory)
 }
 
@@ -193,7 +193,8 @@ final class HeldSocket: @unchecked Sendable {
 	init(in directory: URL? = nil, boundThrough link: URL? = nil, answer: @escaping @Sendable (String) -> String?) throws {
 		self.directory = try directory ?? temporaryDirectory()
 		let socket = (link ?? self.directory).appending(path: "server.sock").path(percentEncoded: false)
-		fd = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
+		let fd = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
+		guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
 		var address = sockaddr_un()
 		address.sun_family = sa_family_t(AF_UNIX)
 		withUnsafeMutableBytes(of: &address.sun_path) { buffer in
@@ -204,8 +205,12 @@ final class HeldSocket: @unchecked Sendable {
 		let bound = withUnsafePointer(to: &address) {
 			$0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
 		}
-		guard bound == 0, listen(fd, 8) == 0 else { throw POSIXError(.EADDRINUSE) }
-		let fd = fd
+		guard bound == 0, listen(fd, 8) == 0 else {
+			let code = POSIXErrorCode(rawValue: errno) ?? .EIO
+			Darwin.close(fd)
+			throw POSIXError(code)
+		}
+		self.fd = fd
 		Thread.detachNewThread { [self] in
 			// Only this thread closes the listening socket, once it stopped accepting: closed from another thread, its
 			// number could be reused by another test's socket before this thread's next accept.

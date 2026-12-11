@@ -1,7 +1,8 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2154 # lib.sh's variables ($scratch, $feed, $key, $dl): test-scripts.sh sources it first
 # scripts/settle-images.sh (ERNDL-1384): it waits while a disk image in the folder is attached and returns once it is
-# not, fails naming it at its deadline, and does not wait for images attached from elsewhere.
+# not, fails naming it at its deadline, does not wait for images attached from elsewhere, and fails when it cannot list
+# the attached images.
 
 mount_point="$scratch/mount"
 
@@ -34,4 +35,11 @@ test_an_image_elsewhere_is_not_waited_for() {
 	attached_image "$scratch/elsewhere/Pi.dmg"
 	mkdir -p "$scratch/folder"
 	expect_success scripts/settle-images.sh "$scratch/folder" 1 >/dev/null
+}
+
+test_a_failing_hdiutil_info_fails_the_wait() {
+	mkdir -p "$scratch/folder" "$scratch/bin"
+	printf '#!/bin/sh\nexit 1\n' >"$scratch/bin/hdiutil"
+	chmod +x "$scratch/bin/hdiutil"
+	PATH="$scratch/bin:$PATH" expect_failure "hdiutil info failed" scripts/settle-images.sh "$scratch/folder" 1
 }

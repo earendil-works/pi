@@ -28,8 +28,15 @@ private func macOSCases() throws -> [PathsCase] {
 	let file = URL(filePath: #filePath).deletingLastPathComponent()
 		.appending(path: "../../../../../packages/env/docs/platform-paths.json").standardizedFileURL
 	let cases = try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: file)).cases.filter { $0.platform == "darwin" }
-	guard !cases.isEmpty else { throw CocoaError(.fileReadCorruptFile, userInfo: [NSURLErrorKey: file]) }
+	guard !cases.isEmpty else { throw NoMacOSCases(file: file) }
 	return cases
+}
+
+/// The fixture holds no macOS case: found before any test runs, so an error rather than a `#require`.
+private struct NoMacOSCases: Error, CustomStringConvertible {
+	let file: URL
+
+	var description: String { "\(file.path(percentEncoded: false)) has no darwin cases" }
 }
 
 /// A folder's URL from its path.
@@ -44,8 +51,8 @@ private func folder(_ path: String) -> URL { URL(filePath: path, directoryHint: 
 	}
 
 	/// Without the user default `PiDataDirectory`, as the app runs unless a person set it.
-	@Test func theAppShowsTheDefaultPiUnderTheHomeFolderItSees() {
-		#expect(UserDefaults.standard.string(forKey: "PiDataDirectory") == nil, "a person set PiDataDirectory for xctest")
+	@Test func theAppShowsTheDefaultPiUnderTheHomeFolderItSees() throws {
+		try #require(UserDefaults.standard.string(forKey: "PiDataDirectory") == nil, "a person set PiDataDirectory for xctest")
 		#expect(PiWindowModel.dataDirectory == URL.homeDirectory.appending(path: "Library/Application Support/Pi/Pis/default/"))
 	}
 }
