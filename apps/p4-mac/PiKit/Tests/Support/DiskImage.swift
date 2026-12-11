@@ -1,5 +1,6 @@
 // A disk image the tests attach for a volume of its own (AppLocationTests, RuntimeTests), made and attached with
 // `hdiutil`, and detached on every way out before the folder holding it is removed.
+
 import Darwin
 import Foundation
 import Testing

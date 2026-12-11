@@ -8,6 +8,7 @@
 // on a Pi window buried it for good). The answer is given the moment the person gives it, so the next week counts from
 // there (Astra, review round 3). And the question can be taken back: an update that went while it was asked leaves no
 // question that would install another (Astra, review round 2).
+
 import AppKit
 
 /// The person's answer to the reminder that an update waits.

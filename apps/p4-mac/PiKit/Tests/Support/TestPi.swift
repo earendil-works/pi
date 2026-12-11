@@ -1,4 +1,3 @@
-import AppKit
 // A stand-in Pi for the model's tests: the command channel (a HeldSocket answering a running Pi and a fresh owner link
 // on its port, which uses up the one before) and a server on 127.0.0.1. It takes the owner link's post as p4 does (a
 // sign-in token for the current link's, a 403 for any other), answers `/_p4/signed-in` as p4 does (200 to a sign-in it
@@ -15,6 +14,8 @@ import AppKit
 // `holdSignInDocument`, that one alone; `holdRedeems`, the owner links' posts; `holdChecks`, a sign-in's checks), its
 // pages made unreachable (`resetPages`, all but the sign-in's document), and its status said as a starting Pi's
 // (`answerStarting`).
+
+import AppKit
 import Darwin
 import Foundation
 import Testing

@@ -3,6 +3,7 @@
 // image, or a path macOS translocated it to), the app asks the person; Move copies it to Applications
 // (AppLocation.swift), has the moved app start once this one quit, and quits; Not Now, or a move that failed (said in
 // an alert), goes on with the start from where the app is. While the app moves, the windows' covers say so.
+
 import AppKit
 import OSLog
 

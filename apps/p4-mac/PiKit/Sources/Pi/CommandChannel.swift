@@ -8,6 +8,7 @@
 // The answer decides which origin the window trusts, so the app first makes sure the socket is the owner's, as p4 does
 // with its data directory (`apps/p4/src/files.ts`): the directory is this user's and private (no access for group or
 // others), and the process that accepted the connection runs as this user (`getpeereid`).
+
 import Darwin
 import Foundation
 

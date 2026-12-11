@@ -6,6 +6,7 @@
 // window trace of both apps and of the Mac's own (`windowTraces`, the table of `reference-window.ts`: ERNDL-1474's
 // window states with ERNDL-1185's recovery): its state, `recovered`, the fallback's reason and `slow` after each event,
 // and the effects it asks for, in order; the Windows app's own traces (WebView2's browser process) are not the Mac's.
+
 import Foundation
 import JavaScriptCore
 import Testing

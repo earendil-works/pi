@@ -26,6 +26,7 @@
 // there is never lost to a drag, at most a drag waits for the answer. What the page answered is a frame and the
 // answer's way old at most: a control painted in that time can lose a press to a drag. In full screen, where a window
 // does not move, every click goes to the page and the page is asked nothing.
+
 import AppKit
 
 @MainActor

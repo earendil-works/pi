@@ -11,6 +11,7 @@
 // menu's mode as a defaults change. Nothing announces the menu bar sliding in over a full-screen window, nor the end of
 // a fade, so while in full screen (or on the way), and while the window buttons fade, a display link reads the frames
 // on every frame and the page follows the system's own animation. A change is reported once.
+
 import AppKit
 import QuartzCore
 

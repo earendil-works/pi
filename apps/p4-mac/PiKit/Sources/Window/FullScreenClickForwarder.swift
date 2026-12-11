@@ -9,6 +9,7 @@
 // moves nor gestures are passed on: WebKit drops a move made for its window while another window is under the pointer
 // (Opus, review round 9: measured), and AppKit makes gestures for no window of the app's choosing; the page shows no
 // hover, tooltip or cursor of its own in the bar's row (README, "Known limits").
+
 import AppKit
 
 @MainActor

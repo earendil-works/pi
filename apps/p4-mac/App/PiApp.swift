@@ -4,6 +4,7 @@
 // 2026-12-04). Until a window can be given another Pi (the Pi switcher, ERNDL-1207), each shows the default Pi, or the
 // one `PiDataDirectory` names; at launch the app starts that Pi when none answers (ERNDL-1198, PiAppDelegate.swift),
 // and updates itself through Sparkle when its build has a feed (PiKit's Updater.swift, ERNDL-1383).
+
 import AppKit
 import PiKit
 import SwiftUI

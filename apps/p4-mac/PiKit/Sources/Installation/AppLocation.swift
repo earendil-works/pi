@@ -13,6 +13,7 @@
 // in which the person may open or replace what is there). Then the moved app is
 // started once this one quit, and the disk image is ejected; a translocated original stays where it is (finding it
 // needs a private Security call).
+
 import AppKit
 import Darwin
 import Foundation
@@ -22,7 +23,9 @@ enum AppMoveError: Error, Equatable {
 	/// An app at the destination runs: the person quits it first.
 	case running(URL)
 	/// Another app is at the destination (another bundle id, or none: no app this one may replace): it is left as it
-	/// is. p2's `Pi.app` (`com.earendil.pi`) is one, at the same path as this app's.
+	/// is.
+	///
+	/// p2's `Pi.app` (`com.earendil.pi`) is one, at the same path as this app's.
 	case otherApp(URL, bundleID: String?)
 	/// `ditto` did not copy the app: its last line, or how it ended.
 	case copyFailed(String)

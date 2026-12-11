@@ -10,6 +10,7 @@
 // 18). Once the page is shown the web view gets the keyboard back if the cover still holds it (focus moved elsewhere
 // meanwhile stays there: Astra, review round 17); else the focus stays where it is. A web view takes the keyboard as it
 // enters its window, so the first cover takes it and the first show gives it to the page.
+
 import AppKit
 import WebKit
 

@@ -10,6 +10,7 @@
 //   the page's part of the row are passed on to the page (`FullScreenClickForwarder`, public API).
 // - opaque: macOS's own bar, public API only. The page gets the bar's height as its top inset and no titlebar area, so
 //   it lays its top bar out below the bar.
+
 import SwiftUI
 
 /// The full-screen bar's mode.

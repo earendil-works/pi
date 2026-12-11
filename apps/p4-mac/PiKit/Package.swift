@@ -2,6 +2,7 @@
 // Everything of the macOS app but its app target: the window, the command channel to the running p4, the host bridge,
 // the safe areas and the strings. The Xcode project (../Pi.xcodeproj) has only the app and UI-test targets and depends
 // on this package's library. `swift build` and `swift test` work here without the project.
+
 import PackageDescription
 
 /// The Swift settings Xcode's app templates set (no package template does), for the library and its tests:

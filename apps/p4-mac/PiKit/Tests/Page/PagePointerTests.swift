@@ -3,6 +3,7 @@
 // an answer to another pointer (one on its way while the pointer left and came back) are not, and such an answer
 // leaves the current one as it is; a point is given once while it does not change, and again with a new number when
 // asked to, `nil` too.
+
 import CoreGraphics
 import Testing
 

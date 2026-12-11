@@ -6,6 +6,7 @@
 // turn finds the sign-in a turn before it found valid or kept. A group lives while one of its windows signs in or one
 // of its turns runs (a post under way ends even if its window closed: Astra, review round 40); no sign-in outlives it
 // in the app.
+
 import Foundation
 
 /// The windows of one Pi signing in at the same time.

@@ -15,6 +15,7 @@
 // The start is beside the window's table, not in it: that table is shared with the Windows app and pinned by the host
 // bridge's conformance traces, and a start is the Pi's, which every window showing it shares (one start, one Try
 // Again).
+
 import Foundation
 
 /// Where the start is.

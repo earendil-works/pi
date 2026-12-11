@@ -33,8 +33,8 @@ scripts/test-pikit.sh                                    # the package's tests, 
 scripts/test-scripts.sh                                  # the release scripts' tests (scripts/test/)
 shellcheck scripts/*.sh scripts/test/*.sh && shfmt -d scripts   # the scripts' lint and format
 scripts/check-ts.sh                                      # scripts/contents.ts: tsc and Biome (after `npm ci --ignore-scripts` at the root)
-xcrun swift-format lint -r PiKit App UITests scripts     # the Swift files' lint and format (test-pikit.sh runs it)
-xcrun swift-format format -i -r PiKit App UITests scripts   # applies the format
+xcrun swift-format lint --strict -r PiKit App UITests scripts   # the Swift files' lint, as test-pikit.sh runs it first
+xcrun swift-format format -i -r PiKit App UITests scripts         # applies the format
 ```
 
 `scripts/ui-tests` runs `xcodebuild test -scheme Pi -derivedDataPath build/dd` with the arguments given, so that a run
@@ -73,9 +73,9 @@ The checks of the sources, which CI's test job runs too:
   `test-scripts.sh` sources first; ShellCheck checks each file alone.
 - **Swift:** swift-format (Xcode's, `.swift-format`: its defaults, tabs, 120 columns, the documentation rules on), over
   `PiKit`, `App`, `UITests` and `scripts` (its Swift programs, until they move into `p4mac`). `test-pikit.sh` lints
-  with `--strict` and fails on any finding, as on a lint that cannot run. swift-format breaks no comment or string
-  literal: those stay within 120 columns by hand (a comment reflowed, a literal split with `+` or a multi-line
-  literal's line continuation), except a string catalog's key, which stays whole.
+  with `--strict` before the tests and fails on any finding, as on a lint that cannot run. swift-format breaks no
+  comment or string literal: those stay within 120 columns by hand (a comment reflowed, a literal split with `+` or a
+  multi-line literal's line continuation), except a string catalog's key, which stays whole.
 - **TypeScript:** `scripts/contents.ts`, until it moves to Swift, against `tsconfig.json` (type stripping's rules) and
   `biome.json` (apps/p4's linter settings), with the checkout's tsc and Biome (`scripts/check-ts.sh`).
 

@@ -3,6 +3,7 @@
 // nested in `OnScreen`, they run one at a time, apart from each other as well as within each suite. `.serialized`
 // reaches only the suites nested under it, so a common parent is the one way to serialize across suites. Suites that
 // only load pages (`WebPage`) stay outside and run in parallel.
+
 import Testing
 
 @Suite(.serialized, .timeLimit(.minutes(1))) enum OnScreen {}

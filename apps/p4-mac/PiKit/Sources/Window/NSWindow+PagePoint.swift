@@ -1,4 +1,5 @@
 // Points of the page (the content view's, from its top-left corner) as the window's and the screen's, and back.
+
 import AppKit
 
 extension NSWindow {

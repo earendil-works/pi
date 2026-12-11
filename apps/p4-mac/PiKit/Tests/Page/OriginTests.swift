@@ -1,6 +1,7 @@
 // Origins (Origin.swift) as a browser serializes them (`location.origin`): the scheme and a name in lowercase (in
 // punycode, escapes decoded), IPv4 in dotted decimal, IPv6 compressed and in brackets also when WebKit's frame info
 // names it without, the port only when it is not the scheme's default; none without a scheme or a host a browser takes.
+
 import Foundation
 import Testing
 

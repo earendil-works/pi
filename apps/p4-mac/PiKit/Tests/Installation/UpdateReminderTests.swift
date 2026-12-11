@@ -10,6 +10,7 @@
 // `AppActivation.isActive` answers true while Pi is active. Both need the tests' process to be the active app, and
 // `swift test`'s process cannot become one: made a regular app and asked to activate (`NSApp.activate()`, also
 // ignoring other apps), it stays inactive (measured, 20 s). The UI tests run Debug builds, which have no updater.
+
 import AppKit
 import Testing
 

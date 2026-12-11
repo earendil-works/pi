@@ -2,6 +2,7 @@
 // (being ordered in sends no resize); a full-screen transition belongs to the window it began in, so a window the
 // tracker follows next, neither in full screen nor on its way there, gets no display link; a fade of the window buttons
 // under way at the last event is followed frame by frame, to its end, and no longer after it.
+
 import AppKit
 import QuartzCore
 import Testing

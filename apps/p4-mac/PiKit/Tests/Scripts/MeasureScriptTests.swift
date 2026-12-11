@@ -4,6 +4,7 @@
 // skipped). And measure.swift's interrupts (scripts/test-measure-interrupts.sh, with stand-ins: no screen, no app, no
 // preferences of the developer's): one during a launch quits the launched instance, not another of the same
 // executable, and one while the frames are taken away launches nothing (Astra, review rounds 27 and 28).
+
 import Foundation
 import Testing
 

@@ -56,6 +56,7 @@
 // - A script the app sent that failed (`Event.scriptFailed`, D1): aborted by a navigation, the `hello` at its end or
 //   the commit's carries what it carried; else the app says one fresh `hello`, and that one failing too leaves a shown
 //   page shown, asking no more until a commit or a later `hello` that ran, and gives a covered one the fallback.
+
 import Foundation
 
 /// The window as its table runs: the state, the two fields recovery reads (ERNDL-1185), and the number a `signedOut`

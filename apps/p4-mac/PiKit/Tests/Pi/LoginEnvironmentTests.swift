@@ -2,6 +2,7 @@
 // interactive shell, whatever its profile prints around them, without the shell's own bookkeeping, and started without
 // what launchd gives the app as an app; a shell that does not answer within its deadline, or prints no `PATH`, gives
 // the app's own environment with the usual tool folders before its `PATH`.
+
 import Foundation
 import Testing
 

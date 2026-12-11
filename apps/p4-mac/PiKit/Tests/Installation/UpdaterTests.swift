@@ -24,6 +24,7 @@
 // review rounds 15 and 16): the delegate runs the app's own move (its alert), the Pi's start and `Bundle.main`, none of
 // which a test can give it without a test mode. Its parts are pinned: the read-only check (AppLocationTests), the
 // start running only after the move's decision (AppMoveTests), and the updater waiting for `start()` (here).
+
 import Foundation
 import Sparkle
 import Testing

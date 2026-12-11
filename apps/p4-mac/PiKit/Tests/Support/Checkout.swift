@@ -1,5 +1,6 @@
 // Where the tests find the checkout's files (the scripts, the app's Info.plist, p4's shared fixtures, the sources some
 // compile on their own): from this file's place in it, so the tests' own folders can move.
+
 import Foundation
 
 /// The checkout's folders.

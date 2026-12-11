@@ -2,6 +2,7 @@
 // `NSTitlebarBackgroundView`: hidden in the transparent mode, shown in the opaque one, hidden again on a switch back
 // (the Debug menu switches live), also when AppKit showed it again or put a new one in its place (both measured in the
 // spike); a bar without it is left alone.
+
 import AppKit
 import Testing
 

@@ -1,6 +1,7 @@
 // Which pages are the Pi's own (PageNavigation.swift): same scheme, host and port, a missing port being the scheme's
 // default; none before the app connected. Where a followed link goes is tested on a real page in PiWindowModelTests
 // (`aFollowedLinkOpensOutside…`).
+
 import Foundation
 import Testing
 

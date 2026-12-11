@@ -1,4 +1,5 @@
 // The updater's items in the app menu (Updater.swift).
+
 import SwiftUI
 
 /// Check for Updates… after About Pi in the app menu, and Restart to Update while an update waits.

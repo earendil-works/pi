@@ -6,6 +6,7 @@
 // during the copy; another app there (another bundle id, as p2's `Pi.app`, or none) is never touched and stops the
 // move, and a move under another name lands beside it; a copy that fails halfway leaves nothing there; an app on a
 // mounted disk image is on a read-only volume, ejected after the move.
+
 import Darwin
 import Foundation
 import Testing

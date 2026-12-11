@@ -3,6 +3,7 @@
 // and takes its keys with no beep; its responder is no key view; the web view becoming the first responder again while
 // covered (the page focusing a field) gives it back to the cover; shown again, the web view gets it back only if the
 // cover took it and still holds it (focus moved elsewhere meanwhile stays there). In the real window: PiWindowTests.
+
 import AppKit
 import Foundation
 import Testing

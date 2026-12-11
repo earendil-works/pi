@@ -4,6 +4,7 @@
 // insets, the Window Controls Overlay's titlebar area and each control's rectangle by id. CSS pixels of the page's
 // viewport, which is the window's content area here (the web view fills the window, page zoom 1). The page applies
 // them; the app only measures and sends them.
+
 import CoreGraphics
 import Foundation
 

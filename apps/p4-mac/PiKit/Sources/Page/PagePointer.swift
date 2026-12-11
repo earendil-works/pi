@@ -9,6 +9,7 @@
 // each `bye`, `giveAgain`). A point given and not answered yet counts as a control. The window model also takes only
 // the current document's answers, by the values' number they carry: a pointer sent just before a commit may reach the
 // next document, which would answer a number still current.
+
 import CoreGraphics
 
 /// The page's answer about the pointer: at the point of the pointer numbered `ask`, the control whose box is `control`,

@@ -6,6 +6,7 @@
 // fractions and phases, a press of another button with its button number, its drag (with its movement) and its release
 // after it; each button's release follows its own press, also while another button is pressed; none past the window's
 // full screen, also one left by keyboard; nothing in the opaque mode.
+
 import AppKit
 import Testing
 

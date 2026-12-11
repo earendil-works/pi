@@ -2,6 +2,7 @@
 // fixture of every Pi tool's paths (`packages/env/docs/platform-paths.json`) puts them on macOS, also when it sets the
 // `XDG_*` variables, which macOS reads none of; the app shows the one named `default` under the home folder it sees.
 // Nothing here reads or makes the Mac's own folders.
+
 import Foundation
 import Testing
 

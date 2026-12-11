@@ -6,6 +6,7 @@
 // A dialog of a frame embedded from another site says whose it is first ("An embedded page at https://example.com
 // says:"), as a browser names the page a dialog comes from: else the other site's words would read as Pi's own, a
 // prompt for a password included (owner, 2026-12-03). The Pi's own pages' dialogs say only their message.
+
 import AppKit
 import WebKit
 

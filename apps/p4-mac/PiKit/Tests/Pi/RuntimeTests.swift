@@ -9,6 +9,7 @@
 // read-only never stops a copy, and clearing one changes no mode outside it; copies at once make one folder, a copy
 // waits for the lock the updater holds, and the updater removes a copy and writes `Current` under one lock; the copy's
 // executables carry no quarantine; the root is kept out of Time Machine.
+
 import CryptoKit
 import Foundation
 import Testing

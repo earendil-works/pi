@@ -3,6 +3,7 @@
 // AppKit gives a press to a button at any opacity above none: the page's titlebar area may reach under them while they
 // fade (`SafeAreas.measured` eases it), but a press there is the button's, never the page's or the window's drag
 // (Astra, review rounds 6 and 7).
+
 import AppKit
 
 extension NSWindow {

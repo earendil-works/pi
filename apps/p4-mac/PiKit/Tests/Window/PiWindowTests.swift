@@ -7,6 +7,7 @@
 // Each window is given its Pi (`PiWindow(dataDirectory:)`), not through the process-wide user default `PiDataDirectory`
 // (Astra, review round 20: two tests setting it at once overwrote each other's); in `OnScreen`, as the real windows
 // take the keyboard and the accessibility client's attention.
+
 import AppKit
 import Foundation
 import SwiftUI

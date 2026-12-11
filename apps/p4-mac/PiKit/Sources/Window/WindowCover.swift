@@ -1,5 +1,6 @@
 // The cover over the page while it is not on screen (PiWindow.swift): the page's background colour, the window's
 // state and what the person can do about it.
+
 import AppKit
 import SwiftUI
 

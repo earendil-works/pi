@@ -3,6 +3,7 @@
 // group, also with the output's reader; an xcodebuild deaf to SIGINT; the script interrupted, terminated or killed; a
 // run over the limit; a second run while one holds the lock; an xcodebuild that ended by itself; a run whose supervisor
 // was killed; a testmanagerd that does not answer, killed only while no other test process runs.
+
 import Foundation
 import Testing
 

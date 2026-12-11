@@ -1,5 +1,6 @@
 // The app's loggers, one per category in the subsystem `com.earendil.pi`, each named after its category
 // (scripts/measure.swift reads `window`, scripts/start-test.swift `window` and `local-pi`).
+
 import OSLog
 
 extension Logger {

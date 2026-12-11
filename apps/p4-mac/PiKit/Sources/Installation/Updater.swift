@@ -23,6 +23,7 @@
 // Sparkle's installer installs the update when the app ends, however it ends, so no update waits across a launch.
 // Updates Sparkle shows itself on schedule (one that needs attention before downloading) come as gentle reminders, in
 // front only when the app was just launched or the Mac was idle.
+
 import AppKit
 import OSLog
 import Observation

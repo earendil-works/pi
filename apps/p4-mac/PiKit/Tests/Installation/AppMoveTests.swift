@@ -3,6 +3,7 @@
 // Applications, has the moved app start once this one quit, and quits, starting nothing here (the windows' covers
 // say it moves meanwhile); a move that fails is told, and the start goes on from where the app is, also one that finds
 // another app at its place (p2's `Pi.app`), which is left as it is.
+
 import Foundation
 import Testing
 

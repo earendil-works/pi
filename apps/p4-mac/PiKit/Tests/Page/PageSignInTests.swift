@@ -8,6 +8,7 @@
 // sign-in is checked without being kept, and kept only over the one the document held when read. All fail in any other
 // document, also another origin's `/_p4/signed-in`, asking nothing. (The model's tests sign in against a stand-in Pi:
 // PiWindowModelTests.swift.)
+
 import AppKit
 import Darwin
 import Foundation

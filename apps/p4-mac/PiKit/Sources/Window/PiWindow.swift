@@ -8,6 +8,7 @@
 // covers it (WindowCover.swift), saying the window's state; the page is out of the accessibility tree then, and out of
 // the keyboard (PageKeyboard.swift). The window drags from the parts of the titlebar area the page marks for dragging
 // and answers free (TitlebarDrag.swift).
+
 import AppKit
 import SwiftUI
 import WebKit

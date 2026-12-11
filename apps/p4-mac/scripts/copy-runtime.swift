@@ -3,6 +3,7 @@
 //
 //   swiftc scripts/copy-runtime.swift PiKit/Sources/Pi/Runtime.swift -o copy-runtime
 //   copy-runtime <payload> <root>
+
 import Foundation
 
 @main struct CopyRuntime {

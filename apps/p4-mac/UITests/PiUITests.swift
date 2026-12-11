@@ -10,6 +10,7 @@
 // Pi, a window of its own also with tabs preferred; with no Pi the window shows the cover, says it waits for one and, a
 // Debug build carrying no runtime, how to start one, and its covered page is out of the accessibility tree. Run with
 // `scripts/ui-tests` or ⌘U (it takes the screen; the Mac must be unlocked and in automation mode).
+
 import XCTest
 
 @MainActor
@@ -46,9 +47,10 @@ final class PiUITests: XCTestCase {
 		XCTAssertTrue(window.groups["loading"].waitForNonExistence(timeout: 60), "the page was never shown")
 	}
 
-	/// The person menu in the page's top bar: the owner, named after this Mac's user. p4 lays out its desktop top bar
-	/// from 48rem on: a narrower window (macOS may tile it at half the screen) is zoomed first (Astra, review round 37:
-	/// the phone bar has an Account button instead).
+	/// The person menu in the page's top bar: the owner, named after this Mac's user.
+	///
+	/// p4 lays out its desktop top bar from 48rem on: a narrower window (macOS may tile it at half the screen) is
+	/// zoomed first (Astra, review round 37: the phone bar has an Account button instead).
 	private func personMenu() -> XCUIElement {
 		if window.frame.width < 800 {
 			app.menuBars.menuBarItems["Window"].menuItems["Zoom"].click()

@@ -14,6 +14,7 @@
 //   it, as given. Its standard output carries an owner link: never read. A failure shows p4's last line, and the log
 //   it names (`… see <path>`): the app hardcodes no path of the Pi's files.
 // Each step's failure of the app's own is logged with its details; the cover says it in its words.
+
 import Foundation
 import OSLog
 
@@ -178,7 +179,7 @@ public final class LocalPi {
 		}
 	}
 
-	/// The log a line of p4's names: an absolute path after its last `; see `.
+	/// The log a line of p4's names: an absolute path after its last `; see` and the space after it.
 	nonisolated static func logNamed(in line: String) -> URL? {
 		guard let range = line.range(of: "; see ", options: .backwards) else { return nil }
 		let path = String(line[range.upperBound...]).trimmingCharacters(in: .whitespaces)

@@ -12,6 +12,7 @@
 // Why not open the owner link in the web view: a link is used up by the next one anyone asks for (`p4` in a terminal
 // prints one). The link page's script would then show "This link is used up or expired.", which the app cannot tell
 // from a page still loading. Here the app sees the refusal at once and asks for a fresh link.
+
 import Foundation
 import WebKit
 

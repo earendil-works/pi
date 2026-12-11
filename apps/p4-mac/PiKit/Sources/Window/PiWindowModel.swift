@@ -55,6 +55,7 @@
 //   anyway is `showAnyway`.
 // - The Pi's windows signing in at the same time redeem owner links one at a time, and a window whose turn comes
 //   reuses a sign-in another kept meanwhile (SignInGroup.swift).
+
 import AppKit
 import OSLog
 import Observation

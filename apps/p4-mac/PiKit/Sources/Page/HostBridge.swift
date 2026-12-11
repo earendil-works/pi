@@ -25,6 +25,7 @@
 //   (`PageMessage.read`): `version` first; in another version only a `hello` counts (the page speaks a bridge the app
 //   does not), anything else is ignored quietly, as is a kind the spec does not name; a known kind that does not fit
 //   is ignored and logged.
+
 import Foundation
 import OSLog
 import WebKit
