@@ -4,7 +4,7 @@
 // and in a session the servers of `mcp.json` files with their status); and the plugin's texts.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
-import { DescriptionIcon, LanIcon, pluginTitle, thingPage } from "@earendil-works/p4/v1/web";
+import { DataObjectIcon, LanIcon, pluginTitle, thingPage } from "@earendil-works/p4/v1/web";
 import { McpServerKind } from "./contract.ts";
 import { McpFilesKind } from "./files-kind.ts";
 import { McpFilesMake, McpFilesSettings } from "./files-settings.tsx";
@@ -25,7 +25,7 @@ export default defineFacet((_host, self) => {
 	});
 	thingPage(self, McpFilesKind, {
 		title: messages.message("filesTitle"),
-		Icon: DescriptionIcon,
+		Icon: DataObjectIcon,
 		views: [],
 		Make: McpFilesMake,
 		Settings: McpFilesSettings,

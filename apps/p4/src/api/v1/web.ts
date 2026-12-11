@@ -40,6 +40,7 @@ export {
 	ComputerIcon,
 	ContentCopyIcon,
 	DarkModeIcon,
+	DataObjectIcon,
 	DeleteIcon,
 	DescriptionIcon,
 	DockToRightIcon,
