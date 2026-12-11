@@ -1,7 +1,7 @@
 // The contents report of a packaged Pi.app and its diff against an earlier one (ERNDL-1089): what a build holds, file
 // by file, checked against the release's rules, and what changed since the nightly before it.
 //
-//   node scripts/contents.ts report <Pi.app> <out> [--dmg <Pi.dmg>] [--zip <Pi.zip>] [--budget <file>] [--lock <file>]
+//   node scripts/contents.ts report <Pi.app> <out> [--dmg <Pi.dmg>] [--zip <Pi.zip>] [--lock <file>]
 //   node scripts/contents.ts diff <previous out> <out>
 //
 // `report` writes into <out>, which must not exist:
@@ -15,10 +15,10 @@
 //   summary.md     all of it for people
 // It fails (exit 1, after writing everything) on native code that no list pins (the app's executable,
 // scripts/payload-code.txt, the files of scripts/pi-env-daemons.txt and scripts/sparkle-files.txt) or that lipo cannot
-// read, and on a component over its budget (scripts/payload-budget.txt). sign-app.sh refuses unlisted Mach-O files in
-// the payload already; ELF and PE files anywhere, and Mach-O files outside the payload and Sparkle, only this sees. It
-// notes the third-party packages at versions the lock does not hold: release:p4:local installs p4's tarball without a
-// lock, so npm resolves them on the day of the build.
+// read. sign-app.sh refuses unlisted Mach-O files in the payload already; ELF and PE files anywhere, and Mach-O files
+// outside the payload and Sparkle, only this sees. Sizes and file counts are tracked, not limited (owner, 2026-12-12):
+// the diff says how each component moved. It notes the third-party packages at versions the checkout's lock does not
+// hold, which release:p4:local's install at the lock's versions should leave none of.
 //
 // `diff` writes <out>/diff.md and warns (exit 0) on what a person should look at, native code first: the app's team
 // changing; native code or wasm added or removed, signed otherwise, or changed in a third-party package at the same
@@ -58,7 +58,7 @@ type Kind =
 
 type NativeFormat = "mach-o" | "elf" | "pe";
 
-/** The parts of the app that budgets and diffs count apart. */
+/** The parts of the app that reports and diffs count apart. */
 const COMPONENTS = ["app", "sparkle", "runtime", "node", "daemons", "p4", "earendil", "third-party"] as const;
 
 type Component = (typeof COMPONENTS)[number];
@@ -154,13 +154,12 @@ const PI_ENV = `${NODE_MODULES}@earendil-works/pi-env/`;
 
 const SPARKLE = "Contents/Frameworks/Sparkle.framework/";
 
-/** What `report` reads besides the app: the DMG and zip it shipped in, the budgets and the checkout's lock. */
-type ReportOptions = { readonly dmg?: string; readonly zip?: string; readonly budget: string; readonly lock: string };
+/** What `report` reads besides the app: the DMG and zip it shipped in, and the checkout's lock. */
+type ReportOptions = { readonly dmg?: string; readonly zip?: string; readonly lock: string };
 
 /** Writes the report of the app at `app` into `out` and answers the exit code: 1 when a rule failed. */
 async function report(app: string, out: string, options: ReportOptions): Promise<number> {
 	if (existsSync(out)) throw new Error(`${out} exists`);
-	const budgets = await budgetsOf(options.budget);
 	const locked = await lockedVersions(options.lock);
 	const pinned = await pinnedNatives();
 	const failures: string[] = [];
@@ -201,7 +200,6 @@ async function report(app: string, out: string, options: ReportOptions): Promise
 	}
 	const total = totalsOf(entries);
 	const components = componentTotals(entries);
-	failures.push(...overBudget(budgets, components, total));
 	const packages = await packagesOf(app, entries, locked);
 	const drift = packages.filter(({ locked: state }) => state === "no");
 	const notices =
@@ -497,41 +495,6 @@ function componentTotals(entries: readonly Entry[]): Record<Component, Totals> {
 		totals[component].files += 1;
 	}
 	return totals;
-}
-
-/** A budget: at most `bytes` and `files` (scripts/payload-budget.txt). */
-type Budget = { readonly name: string; readonly bytes: number; readonly files: number };
-
-/** The budgets of the file at `path`: one for each component and one for the total, none twice. */
-async function budgetsOf(path: string): Promise<Budget[]> {
-	const budgets: Budget[] = [];
-	for (const line of (await readFile(path, "utf8")).split("\n")) {
-		if (line === "" || line.startsWith("#")) continue;
-		const match = /^(\S+)\s+(\d+(?:\.\d+)?)\s+(\d+)$/.exec(line);
-		if (match === null || (match[1] !== "total" && !COMPONENTS.includes(match[1] as Component))) {
-			throw new Error(`${path}: not a budget: ${line}`);
-		}
-		if (budgets.some(({ name }) => name === match[1])) throw new Error(`${path}: ${match[1]} has two budgets`);
-		budgets.push({ name: match[1]!, bytes: Number(match[2]) * 1e6, files: Number(match[3]) });
-	}
-	const missing = [...COMPONENTS, "total"].filter((name) => !budgets.some((budget) => budget.name === name));
-	if (missing.length > 0) throw new Error(`${path}: no budget for ${missing.join(", ")}`);
-	return budgets;
-}
-
-/** The budgets the totals exceed, said. */
-function overBudget(budgets: readonly Budget[], components: Record<Component, Totals>, total: Totals): string[] {
-	const over: string[] = [];
-	for (const budget of budgets) {
-		const found = budget.name === "total" ? total : components[budget.name as Component];
-		if (found.bytes > budget.bytes || found.files > budget.files) {
-			over.push(
-				`${budget.name} is ${mb(found.bytes)} in ${found.files} files, over its budget of ${mb(budget.bytes)} in ` +
-					`${budget.files} files (scripts/payload-budget.txt: raise it in the change that means the growth)`,
-			);
-		}
-	}
-	return over;
 }
 
 /** Every version the lock at `path` holds of each package name. */
@@ -1013,7 +976,6 @@ const { positionals, values } = parseArgs({
 	options: {
 		dmg: { type: "string" },
 		zip: { type: "string" },
-		budget: { type: "string", default: join(SCRIPTS, "payload-budget.txt") },
 		lock: { type: "string", default: join(SCRIPTS, "..", "..", "..", "package-lock.json") },
 	},
 });
@@ -1025,7 +987,7 @@ try {
 		await diff(first, second);
 	} else {
 		console.error(
-			"usage: contents.ts report <Pi.app> <out> [--dmg <file>] [--zip <file>] [--budget <file>] [--lock <file>]\n" +
+			"usage: contents.ts report <Pi.app> <out> [--dmg <file>] [--zip <file>] [--lock <file>]\n" +
 				"       contents.ts diff <previous out> <out>",
 		);
 		process.exitCode = 2;

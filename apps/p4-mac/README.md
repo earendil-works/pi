@@ -259,11 +259,11 @@ nightly's report of its own kind: signing alone adds the app's code seal and the
   file and architecture with the sha256 of its code outside the signature, and the signature itself; `report.json`
   and `summary.md`.
 - **Rules that fail the job:** native code (Mach-O, ELF, PE, by its first bytes) that no list pins (the app's
-  executable, `payload-code.txt`, `pi-env-daemons.txt`, `sparkle-files.txt`) or that `lipo` cannot read; a component
-  over its budget in `scripts/payload-budget.txt`. A change that means the growth raises the budget in the same
-  commit.
-- **A notice:** third-party packages at versions the checkout's `package-lock.json` does not hold.
-  `release:p4:local` installs p4's tarball without a lock, so npm resolves them on the day of the build.
+  executable, `payload-code.txt`, `pi-env-daemons.txt`, `sparkle-files.txt`) or that `lipo` cannot read. Sizes and file
+  counts are tracked, not limited (owner, 2026-12-12): the diff says how each component moved; the DMG's 100 MB is
+  `dmg.sh`'s and verify's.
+- **A notice:** third-party packages at versions the checkout's `package-lock.json` does not hold, which
+  `release:p4:local`'s install at the lock's versions should leave none of.
 - **The diff** (`diff.md`, its baseline found by `scripts/previous-contents.sh`): components, packages, native code
   with new code or only a new signature, files added and removed by package. It warns, never fails, on what a person
   should look at, native code first: the team changing; native code or wasm added, removed, signed otherwise, or

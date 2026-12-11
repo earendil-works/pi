@@ -2,7 +2,7 @@
 # shellcheck disable=SC2154 # lib.sh's variables ($scratch, $feed, $key, $dl): test-scripts.sh sources it first
 # scripts/contents.ts's report, its rules and its diff, and scripts/contents.sh with scripts/previous-contents.sh, on a
 # small app: the app's executable and Node (copies of /usr/bin/true, Mach-O files the lists pin), build.json and one
-# package, checked against a budget and a lock of their own (ERNDL-1089). A stand-in `gh` answers from JSON files
+# package, checked against a lock of its own (ERNDL-1089). A stand-in `gh` answers from JSON files
 # through jq, as gh's --jq does, so previous-contents.sh's own filters run.
 
 # Never the test job's own summary; a repository of the tests' own.
@@ -10,7 +10,7 @@ unset GITHUB_STEP_SUMMARY GITHUB_RUN_ID
 export GITHUB_REPOSITORY=test/pi
 modules=Contents/Resources/runtime/p4/node_modules
 
-# A Pi.app at $1 that passes the report's rules, with package `a` 1.0.0, which the lock holds; budgets roomy for it.
+# A Pi.app at $1 that passes the report's rules, with package `a` 1.0.0, which the lock holds.
 contents_app() {
 	local runtime="$1/Contents/Resources/runtime"
 	mkdir -p "$1/Contents/MacOS" "$runtime/node/bin" "$runtime/p4/node_modules/a"
@@ -18,7 +18,6 @@ contents_app() {
 	cp /usr/bin/true "$runtime/node/bin/node"
 	echo '{ "commit": "1111111111111111111111111111111111111111", "node": "v26.13.1" }' >"$runtime/build.json"
 	package a 1.0.0 "$1"
-	budget 100 1000
 	echo '{ "packages": { "node_modules/a": { "version": "1.0.0" } } }' >"$scratch/lock.json"
 }
 
@@ -30,18 +29,9 @@ package() {
 	echo 'export const value = 1;' >"$folder/index.js"
 }
 
-# A budget of $1 megabytes in $2 files for every component and the total.
-budget() {
-	local name
-	: >"$scratch/budget.txt"
-	for name in app sparkle runtime node daemons p4 earendil third-party total; do
-		echo "$name $1 $2" >>"$scratch/budget.txt"
-	done
-}
-
-# What the report of the app at $1 into $2 says, with the scratch budget and lock.
+# What the report of the app at $1 into $2 says, with the scratch lock.
 report() {
-	node scripts/contents.ts report "$1" "$2" --budget "$scratch/budget.txt" --lock "$scratch/lock.json"
+	node scripts/contents.ts report "$1" "$2" --lock "$scratch/lock.json"
 }
 
 # What the report of the fixture app says after `$@` changed it (run in the app's payload's node_modules).
@@ -100,7 +90,7 @@ test_a_load_command_of_size_0_does_not_stall_the_code_hash() {
 		head -c 88 /dev/zero
 	} >"$scratch/Pi.app/$modules/a/stall"
 	said="$(scripts/bounded 20 node scripts/contents.ts report "$scratch/Pi.app" "$scratch/out" \
-		--budget "$scratch/budget.txt" --lock "$scratch/lock.json" 2>&1)" && fail "succeeded: $said"
+		--lock "$scratch/lock.json" 2>&1)" && fail "succeeded: $said"
 	grep -qF "node_modules/a/stall is native code (mach-o) that no list pins" <<<"$said" || fail "$said"
 	grep -q $'/a/stall\tmach-o\t[^\t]*\t'"$(shasum -a 256 <"$scratch/Pi.app/$modules/a/stall" | cut -c1-64)" \
 		"$scratch/out/native.tsv" || fail "$(grep stall "$scratch/out/native.tsv")"
@@ -118,15 +108,6 @@ test_a_load_command_too_short_for_its_fields_is_hashed_whole() {
 	report "$scratch/Pi.app" "$scratch/out" >/dev/null 2>&1 || true
 	grep -q $'/a/short\tmach-o\t[^\t]*\t'"$(shasum -a 256 <"$scratch/Pi.app/$modules/a/short" | cut -c1-64)" \
 		"$scratch/out/native.tsv" || fail "$(grep short "$scratch/out/native.tsv")"
-}
-
-test_a_component_over_its_budget_fails() {
-	expect_failure "third-party is 0.00 MB in 2 files, over its budget of 1.00 MB in 1 files" \
-		report_after bash -c "sed -i '' 's/^third-party .*/third-party 1 1/' '$scratch/budget.txt'"
-}
-
-test_a_budget_without_every_component_fails() {
-	expect_failure "no budget for app, sparkle" report_after bash -c "echo 'total 1 100' >'$scratch/budget.txt'"
 }
 
 test_a_version_the_lock_lacks_is_noted() {

@@ -327,8 +327,7 @@ jobs:
         run: ./scripts/build-app.sh
 
       # The unsigned app's contents and their diff against the newest signed nightly's build report, before anything
-      # of it is uploaded: native code no list pins or a component over its budget stops the run here, before any job
-      # signs, notarizes or uploads it.
+      # of it is uploaded: native code no list pins stops the run here, before any job signs, notarizes or uploads it.
       - name: Report the contents
         id: contents
         env:
@@ -618,10 +617,9 @@ jobs:
           DEVELOPMENT_TEAM: ${{ env.RELEASE_TEAM }}
         run: ./scripts/smoke-app.sh "$RUNNER_TEMP/app/Pi.app"
 
-      # What the release holds, file by file, checked against scripts/payload-budget.txt and the lists of pinned code,
-      # and its diff against the nightly before, in the job's summary with the DMG's and the zip's sizes. Also after a
-      # failed step, so a failed nightly still says what changed. Kept 90 days: the next nightly diffs against it
-      # (scripts/previous-contents.sh).
+      # What the release holds, file by file, checked against the lists of pinned code, and its diff against the
+      # nightly before, in the job's summary with the DMG's and the zip's sizes. Also after a failed step, so a failed
+      # nightly still says what changed. Kept 90 days: the next nightly diffs against it (scripts/previous-contents.sh).
       - name: Report the contents
         id: contents
         if: ${{ !cancelled() && steps.unpack.outcome == 'success' }}

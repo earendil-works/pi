@@ -13,7 +13,7 @@
 # GH_TOKEN: a token with actions: read, for the diff.
 #
 # Needs Node 26 (CI's setup-node; the type-stripping it runs contents.ts with), the checkout of the app's commit (its
-# package-lock.json, scripts/payload-budget.txt and the lists of pinned code), codesign and gh.
+# package-lock.json and the lists of pinned code), codesign and gh.
 set -uo pipefail
 [ $# -ge 3 ] && [ $# -le 5 ] || {
 	echo "usage: contents.sh <Pi.app> <out> <name> [<Pi.dmg>] [<Pi.zip>]" >&2
