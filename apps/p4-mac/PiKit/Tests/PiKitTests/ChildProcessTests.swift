@@ -167,10 +167,12 @@ import Testing
 	}
 
 	/// The pid written in the file at `path`, if it is there yet.
+	///
+	/// Never 0 or 1: as a pid or a group to kill, those would end this process's group or every process of this user's.
 	private static func written(in path: String) -> pid_t? {
-		(try? String(contentsOfFile: path, encoding: .utf8)).flatMap {
-			pid_t($0.trimmingCharacters(in: .whitespacesAndNewlines))
-		}
+		(try? String(contentsOfFile: path, encoding: .utf8))
+			.flatMap { pid_t($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+			.flatMap { $0 > 1 ? $0 : nil }
 	}
 
 	@Test func aCallerThatGivesUpEndsTheGroupWithItsGraceAndWaitsForItWithoutSpinning() async throws {
@@ -188,7 +190,7 @@ import Testing
 		let group = folder.appending(path: "group").path(percentEncoded: false)
 		defer { if let group = Self.written(in: group) { kill(-group, SIGKILL) } }
 		let script = """
-			echo $$ > '\(group)'
+			echo $$ > '\(group)' || exit 1
 			/usr/bin/perl -e '$SIG{TERM} = sub { select undef, undef, undef, 1.5; open my $f, ">", "\(done)"; close $f; exit 0 };
 				open my $r, ">", "\(ready)"; close $r; for (1..120) { sleep 1 }' &
 			wait

@@ -170,7 +170,6 @@ func temporaryDirectory() throws -> URL {
 /// holder drops it.
 final class HeldSocket: @unchecked Sendable {
 	let directory: URL
-	private let fd: Int32
 	private let lock = NSLock()
 	private var received: [String] = []
 	/// The connections it left unanswered (a descriptor closed once only: its number is reused at once).
@@ -192,25 +191,15 @@ final class HeldSocket: @unchecked Sendable {
 
 	init(in directory: URL? = nil, boundThrough link: URL? = nil, answer: @escaping @Sendable (String) -> String?) throws {
 		self.directory = try directory ?? temporaryDirectory()
-		let socket = (link ?? self.directory).appending(path: "server.sock").path(percentEncoded: false)
-		let fd = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
-		guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-		var address = sockaddr_un()
-		address.sun_family = sa_family_t(AF_UNIX)
-		withUnsafeMutableBytes(of: &address.sun_path) { buffer in
-			let bytes = Array(socket.utf8)
-			buffer.copyBytes(from: bytes)
-			buffer[bytes.count] = 0
+		let fd: Int32
+		do {
+			fd = try Self.listening(
+				at: (link ?? self.directory).appending(path: "server.sock").path(percentEncoded: false))
+		} catch {
+			// The folder it made goes with it; one the test gave stays the test's.
+			if directory == nil { try? FileManager.default.removeItem(at: self.directory) }
+			throw error
 		}
-		let bound = withUnsafePointer(to: &address) {
-			$0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
-		}
-		guard bound == 0, listen(fd, 8) == 0 else {
-			let code = POSIXErrorCode(rawValue: errno) ?? .EIO
-			Darwin.close(fd)
-			throw POSIXError(code)
-		}
-		self.fd = fd
 		Thread.detachNewThread { [self] in
 			// Only this thread closes the listening socket, once it stopped accepting: closed from another thread, its
 			// number could be reused by another test's socket before this thread's next accept.
@@ -262,6 +251,28 @@ final class HeldSocket: @unchecked Sendable {
 			Darwin.close(fd)
 			stopped.signal()
 		}
+	}
+
+	/// A Unix socket listening at `path`; nothing left open when it fails.
+	private static func listening(at path: String) throws -> Int32 {
+		let fd = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
+		guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+		var address = sockaddr_un()
+		address.sun_family = sa_family_t(AF_UNIX)
+		withUnsafeMutableBytes(of: &address.sun_path) { buffer in
+			let bytes = Array(path.utf8)
+			buffer.copyBytes(from: bytes)
+			buffer[bytes.count] = 0
+		}
+		let bound = withUnsafePointer(to: &address) {
+			$0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
+		}
+		guard bound == 0, listen(fd, 8) == 0 else {
+			let code = POSIXErrorCode(rawValue: errno) ?? .EIO
+			Darwin.close(fd)
+			throw POSIXError(code)
+		}
+		return fd
 	}
 
 	/// Whether a client still waits for an answer it left unanswered (one that gave up closed its end).

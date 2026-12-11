@@ -67,15 +67,22 @@ final class TestPi: @unchecked Sendable {
 		let links = self.links
 		let silent = self.silent
 		let startingStatus = self.startingStatus
-		channel = try HeldSocket { request in
-			// Nil keeps the connection open, unanswered.
-			guard !silent.take() else { return nil }
-			let port = named.port
-			guard request != #"{"kind":"status"}"# else {
-				if startingStatus.on { return #"{"kind":"starting","pid":4242,"workers":[]}"# }
-				return #"{"kind":"running","pid":4242,"workers":[],"port":\#(port),"version":"0.0.1","startedAt":1}"#
+		do {
+			channel = try HeldSocket { request in
+				// Nil keeps the connection open, unanswered.
+				guard !silent.take() else { return nil }
+				let port = named.port
+				guard request != #"{"kind":"status"}"# else {
+					if startingStatus.on { return #"{"kind":"starting","pid":4242,"workers":[]}"# }
+					return
+						#"{"kind":"running","pid":4242,"workers":[],"port":\#(port),"version":"0.0.1","startedAt":1}"#
+				}
+				return #"{"kind":"answer","value":"http://127.0.0.1:\#(port)/_p4/sign-in/owner/#\#(links.next())"}"#
 			}
-			return #"{"kind":"answer","value":"http://127.0.0.1:\#(port)/_p4/sign-in/owner/#\#(links.next())"}"#
+		} catch {
+			// The page's socket listens already: no listener takes it over yet.
+			Darwin.close(fd)
+			throw error
 		}
 		accept(on: fd)
 	}
