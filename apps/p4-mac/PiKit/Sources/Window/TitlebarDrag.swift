@@ -63,11 +63,10 @@ final class TitlebarDrag {
 		.otherMouseUp, .mouseEntered, .mouseExited, .keyDown,
 	]
 
-	/// Drags `window` from the free parts of its titlebar area, the page told of the pointer through `send` (which
-	/// returns the number it gave it).
-	init(window: NSWindow, send: @escaping (CGPoint?) -> Int) {
+	/// Drags `window` from the free parts of its titlebar area, the page told of the pointer through `pointer`.
+	init(window: NSWindow, pointer: PagePointer) {
 		self.window = window
-		pointer = PagePointer(send: send)
+		self.pointer = pointer
 		pointerNow = { [weak window] in
 			guard let window, !window.styleMask.contains(.fullScreen) else { return nil }
 			return window.pagePoint(ofScreen: NSEvent.mouseLocation)

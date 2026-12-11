@@ -1413,7 +1413,7 @@ extension OnScreen {
 				drag.pointerNow = { nil }
 				let number = try #require(asked(model))
 				let answer = { (sequence: Int, version: Int) in
-					"{ kind: 'pointer', version: \(version), sequence: \(sequence), ask: \(drag.pointer.asked ?? 0), "
+					"{ kind: 'pointer', version: \(version), sequence: \(sequence), ask: \(drag.pointer.lastAsk ?? 0), "
 						+ "control: { x: 900, y: 10, width: 40, height: 30 } }"
 				}
 				try await post(model, answer(number - 1, 1))
@@ -1550,14 +1550,14 @@ extension OnScreen {
 				drag.pointerNow = { nil }
 				// A pointer before the handshake has come, so nothing of the start races the order below.
 				drag.giveAgain()
-				let first = try #require(drag.pointer.asked)
+				let first = try #require(drag.pointer.lastAsk)
 				try await until("the pointer before came") {
 					try await model.page.callJavaScript(
 						"return messages.some((m) => m.kind === 'pointer' && m.ask === \(first))") as? Bool == true
 				}
 				_ = try await model.page.callJavaScript("messages.length = 0")
 				try await hello(model)
-				let ask = try #require(drag.pointer.asked)
+				let ask = try #require(drag.pointer.lastAsk)
 				let number = try #require(asked(model))
 				let hello = "messages.findIndex((m) => m.kind === 'hello' && m.sequence === \(number))"
 				let pointer = "messages.findIndex((m) => m.kind === 'pointer' && m.ask === \(ask))"
@@ -1585,14 +1585,14 @@ extension OnScreen {
 				// The test's window on top wherever the pointer is.
 				drag.topmost = { [window] _ in window.windowNumber }
 				drag.giveAgain()
-				let ask = try #require(drag.pointer.asked)
+				let ask = try #require(drag.pointer.lastAsk)
 				let number = try #require(asked(model))
 				try await post(
 					model, "{ kind: 'pointer', version: 1, sequence: \(number), ask: \(ask), control: null }")
 				#expect(drag.pointer.isFree(at: resting))
 				try await post(model, "{ kind: 'bye', version: 1 }")
 				#expect(!drag.pointer.isFree(at: resting))
-				#expect(try #require(drag.pointer.asked) > ask)
+				#expect(try #require(drag.pointer.lastAsk) > ask)
 			}
 		}
 
@@ -2490,21 +2490,75 @@ extension OnScreen {
 		}
 
 		@Test func aWindowThatHostsThePageAnewCountsNothingFreeUntilThePageAnswers() async throws {
-			// An answer from the window before was for its pointer, maybe at another size (opus, review round 4).
+			// An answer from the window before was for its pointer, maybe at another size.
+			let pi = try TestPi()
+			defer { pi.close() }
+			try await running(pi) { model, window in
+				try await loaded(model, pi)
+				try await ready(model)
+				let resting = CGPoint(x: 300.5, y: 10.25)
+				let before = try #require(model.drag)
+				before.pointerNow = { resting }
+				before.topmost = { [window] _ in window.windowNumber }
+				before.giveAgain()
+				let ask = try #require(before.pointer.lastAsk)
+				let number = try #require(asked(model))
+				try await post(
+					model, "{ kind: 'pointer', version: 1, sequence: \(number), ask: \(ask), control: null }")
+				#expect(before.pointer.isFree(at: resting))
+				let replacement = testWindow()
+				model.attach(to: replacement)
+				defer { NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: replacement) }
+				let drag = try #require(model.drag)
+				#expect(!drag.pointer.isFree(at: resting))
+				// The numbers go on across windows: an answer to the window before's pointer counts for none here.
+				drag.pointer.give(resting)
+				#expect(try #require(drag.pointer.lastAsk) > ask)
+				#expect(!drag.pointer.isFree(at: resting), "not answered yet")
+			}
+		}
+
+		@Test func aWindowReleasedWithoutClosingEndsItsAttachmentAtTheNextAttach() async throws {
+			// The model holds its window weakly: one gone without `willClose` still had its drag, tracker and observers
+			// installed. Ended, the next window's first measurement is a change, also at the same size, and goes to
+			// the page as `values`.
 			let pi = try TestPi()
 			defer { pi.close() }
 			try await running(pi) { model, _ in
 				try await loaded(model, pi)
 				try await ready(model)
-				let number = try #require(asked(model))
-				let ask = try #require(model.drag?.pointer.asked)
-				try await post(
-					model, "{ kind: 'pointer', version: 1, sequence: \(number), ask: \(ask), control: null }")
-				#expect(model.drag?.pointer.answer == PointerAnswer(ask: ask, control: nil))
+				_ = try await model.page.callJavaScript(
+					"window.seen = []; addEventListener('pi-host', (e) => seen.push(e.detail))")
+				weak var released: NSWindow?
+				do {
+					let first = testWindow()
+					released = first
+					model.attach(to: first)
+				}
+				// Whatever the first attach sent came before the app's next `hello`: the list starts after it.
+				try await helloAnswered(model)
+				_ = try await model.page.callJavaScript("window.seen = []")
+				try await until("the window released, never closed") { released == nil }
 				let replacement = testWindow()
 				model.attach(to: replacement)
 				defer { NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: replacement) }
-				#expect(model.drag?.pointer.answer == nil)
+				try await helloAnswered(model)
+				let kinds = try #require(
+					try await model.page.callJavaScript("return seen.map((m) => m.kind)") as? [String])
+				#expect(kinds.first == "values", "\(kinds)")
+			}
+		}
+
+		/// Has the page say `hello` and waits until the app's own, after anything the app sent before, reached it
+		/// (recorded in the page's `seen`).
+		private func helloAnswered(_ model: PiWindowModel) async throws {
+			let before = asked(model)
+			try await post(model, "{ kind: 'hello', version: 1, appearance: 'light' }")
+			try await until("the app said hello") { asked(model).map { $0 != before } ?? false }
+			let hello = try #require(asked(model))
+			try await until("the app's hello came") {
+				try await model.page.callJavaScript(
+					"return seen.some((m) => m.kind === 'hello' && m.sequence === \(hello))") as? Bool == true
 			}
 		}
 

@@ -42,7 +42,10 @@ struct CommandChannel {
 		let status = try await ask(#"{"kind":"status"}"#)
 		guard let kind = status["kind"] as? String else { throw CommandChannelError.unexpected("status without kind") }
 		if kind == "starting" { throw CommandChannelError.starting }
-		guard kind == "running", let port = Self.integer(status["port"]), (1...65535).contains(port) else {
+		// A JSON number, never a Bool (which `NSNumber` would turn into 1).
+		guard kind == "running", let port = HostBridgeWire.number(status["port"]).flatMap({ Int(exactly: $0) }),
+			(1...65535).contains(port)
+		else {
 			throw CommandChannelError.unexpected("status \(kind)")
 		}
 		return URL(string: "http://127.0.0.1:\(port)")!
@@ -81,12 +84,6 @@ struct CommandChannel {
 			throw CommandChannelError.unexpected("no JSON object")
 		}
 		return answer
-	}
-
-	/// An integer from JSON: a number, never a Bool (which `NSNumber` would turn into 1).
-	private static func integer(_ value: Any?) -> Int? {
-		guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
-		return Int(exactly: number.doubleValue)
 	}
 
 	/// One exchange on the socket of the data directory `directory`, once it is shown to be this user's: writes `line`,

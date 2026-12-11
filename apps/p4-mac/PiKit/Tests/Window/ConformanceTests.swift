@@ -10,7 +10,6 @@
 import Foundation
 import JavaScriptCore
 import Testing
-import WebKit
 
 @testable import PiKit
 
@@ -234,7 +233,7 @@ import WebKit
 		}
 	}
 
-	/// A host as the window model runs one, without a window or a page: the window's state, the bridge's numbers, and
+	/// A host as the window model runs one, without a window or a page: the window's state, the outbox's numbers, and
 	/// the app's `hello` sent for each `Effect.hello`.
 	///
 	/// It starts as the traces have a host start: the page covered with nothing awaited (its document committed: before
@@ -250,15 +249,13 @@ import WebKit
 			WindowState.loading(WindowState.Loading(origin: URL(string: "http://127.0.0.1:8789")!, document: true)),
 			recovered: false)
 		var state: WindowState { machine.state }
-		private let bridge: HostBridge
+		private let outbox = BridgeOutbox()
 		/// The values measured last: each change makes the next.
 		private var values = SafeAreas()
 		private var sent: [Sent] = []
 
 		init() {
-			var configuration = WebPage.Configuration()
-			bridge = HostBridge(configuration: &configuration)
-			bridge.update(values)
+			outbox.update(values)
 		}
 
 		/// Takes a trace's `event`; what the app sent for it.
@@ -279,9 +276,9 @@ import WebKit
 				apply(.committed(document: true, settled: true))
 			case "values-changed":
 				values.insets.top += 1
-				bridge.update(values)
+				outbox.update(values)
 				// Signed out, the app says nothing to the page (`speaksBridge`), as the reference host.
-				if state.speaksBridge { sent.append(Sent(kind: "values", sequence: bridge.sequence)) }
+				if state.speaksBridge { sent.append(Sent(kind: "values", sequence: outbox.sequence)) }
 			case let kind:
 				Issue.record("an event the app does not know: \(kind)")
 			}
@@ -291,7 +288,7 @@ import WebKit
 		/// What the window model does with `event`, as far as the bridge goes.
 		private func apply(_ event: WindowState.Event) {
 			for effect in machine.take(event) {
-				guard case .hello = effect, let hello = bridge.hello() else { continue }
+				guard case .hello = effect, let hello = outbox.sendHello() else { continue }
 				sent.append(Sent(kind: "hello", sequence: hello))
 				apply(.said(hello: hello))
 			}

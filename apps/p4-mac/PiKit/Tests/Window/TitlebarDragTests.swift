@@ -13,7 +13,8 @@
 // nothing and read the pointer once; a resize or a move of the window ends the visit of a pointer at rest; a menu
 // tracking makes the window movable until it ends, so does a sheet on the window, also one there as the drag starts and
 // one left under a critical one that ended (no point the page's meanwhile), a key while it is dispatched (the Window
-// menu's shortcuts).
+// menu's shortcuts); a drag stopped takes the pointer back, so the next window's drag on the same pointer finds nothing
+// free.
 
 import AppKit
 import CoreGraphics
@@ -34,10 +35,7 @@ extension OnScreen {
 				contentRect: CGRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled, .fullSizeContentView],
 				backing: .buffered, defer: false)
 			var sent: [CGPoint?] = []
-			let drag = TitlebarDrag(window: window) { point in
-				sent.append(point)
-				return sent.count
-			}
+			let drag = TitlebarDrag(window: window, pointer: PagePointer { point, _ in sent.append(point) })
 			defer { drag.stop() }
 			drag.pointerNow = { [point] in point }
 			// The window on top everywhere: it is on no screen.
@@ -77,6 +75,35 @@ extension OnScreen {
 			}
 		}
 
+		@Test func aDragOnTheNextWindowFindsNothingFreeWhereTheOneBeforeStopped() {
+			// The pointer is the window model's, shared by the drags of its windows: a free answer for the window before
+			// counts not for the next, also with the pointer at the same point.
+			_ = NSApplication.shared
+			let windows = (0..<2).map { _ in
+				NSWindow(
+					contentRect: CGRect(x: 0, y: 0, width: 600, height: 400),
+					styleMask: [.titled, .fullSizeContentView],
+					backing: .buffered, defer: false)
+			}
+			var sent: [CGPoint?] = []
+			let pointer = PagePointer { point, _ in sent.append(point) }
+			let before = TitlebarDrag(window: windows[0], pointer: pointer)
+			before.pointerNow = { [point] in point }
+			before.topmost = { [window = windows[0]] _ in window.windowNumber }
+			before.area = area
+			before.take(PointerAnswer(ask: 1, control: nil))
+			#expect(pointer.isFree(at: point))
+			before.stop()
+			let next = TitlebarDrag(window: windows[1], pointer: pointer)
+			defer { next.stop() }
+			next.pointerNow = { [point] in point }
+			next.topmost = { [window = windows[1]] _ in window.windowNumber }
+			next.area = area
+			#expect(!pointer.isFree(at: point))
+			#expect(!windows[1].isMovable, "not answered yet")
+			#expect(sent == [point, nil, point])
+		}
+
 		/// A window that records the drags it is asked to perform.
 		private final class DragWindow: NSWindow {
 			var drags = 0
@@ -96,10 +123,7 @@ extension OnScreen {
 					? [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView] : .borderless,
 				backing: .buffered, defer: false)
 			var sent: [CGPoint?] = []
-			let drag = TitlebarDrag(window: window) { point in
-				sent.append(point)
-				return sent.count
-			}
+			let drag = TitlebarDrag(window: window, pointer: PagePointer { point, _ in sent.append(point) })
 			defer { drag.stop() }
 			drag.pointerNow = now
 			// The window on top everywhere: it is on no screen.
@@ -250,13 +274,13 @@ extension OnScreen {
 					drag.area = area
 					let at = CGPoint(x: point.x, y: 400 - point.y)
 					try send(.mouseMoved, at: at, to: window, through: drag)
-					let left = try #require(drag.pointer.asked)
+					let left = try #require(drag.pointer.lastAsk)
 					try send(.mouseExited, at: CGPoint(x: at.x, y: 401), to: window, through: drag)
 					try send(.mouseEntered, at: at, to: window, through: drag)
 					drag.take(PointerAnswer(ask: left, control: nil))
 					#expect(!window.isMovable, "the page's until it answers this visit")
 					let menu = NSMenu()
-					let before = try #require(drag.pointer.asked)
+					let before = try #require(drag.pointer.lastAsk)
 					NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: menu)
 					#expect(
 						sent().last == .some(nil),
@@ -321,10 +345,7 @@ extension OnScreen {
 			defer { if window.attachedSheet === sheet { window.endSheet(sheet) } }
 			try await until("the sheet on the window") { window.attachedSheet === sheet }
 			var sent: [CGPoint?] = []
-			let drag = TitlebarDrag(window: window) {
-				sent.append($0)
-				return sent.count
-			}
+			let drag = TitlebarDrag(window: window, pointer: PagePointer { point, _ in sent.append(point) })
 			defer { drag.stop() }
 			drag.pointerNow = { [point] in point }
 			drag.topmost = { [window] _ in window.windowNumber }
@@ -357,10 +378,7 @@ extension OnScreen {
 			defer { if window.sheets.contains(critical) { window.endSheet(critical) } }
 			try await until("the critical one over it") { window.attachedSheet === critical }
 			var sent: [CGPoint?] = []
-			let drag = TitlebarDrag(window: window) {
-				sent.append($0)
-				return sent.count
-			}
+			let drag = TitlebarDrag(window: window, pointer: PagePointer { point, _ in sent.append(point) })
 			defer { drag.stop() }
 			drag.pointerNow = { [point] in point }
 			drag.topmost = { [window] _ in window.windowNumber }
@@ -386,7 +404,7 @@ extension OnScreen {
 					}
 					now = point
 					try send(.mouseMoved, at: at, to: window, through: drag)
-					let ended = try #require(drag.pointer.asked)
+					let ended = try #require(drag.pointer.lastAsk)
 					try send(.rightMouseDragged, at: CGPoint(x: at.x + 30, y: at.y), to: window, through: drag)
 					try send(.rightMouseUp, at: at, to: window, through: drag)
 					drag.take(PointerAnswer(ask: ended, control: nil))
@@ -507,7 +525,7 @@ extension OnScreen {
 					drag.giveAgain()
 					NotificationCenter.default.post(name: NSWindow.didMoveNotification, object: window)
 					try send(.mouseMoved, at: CGPoint(x: point.x, y: 400 - point.y), to: window, through: drag)
-					let during = try #require(drag.pointer.asked)
+					let during = try #require(drag.pointer.lastAsk)
 					#expect(sent() == [nil], "a new bridge still gets its nil")
 					NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: submenu)
 					#expect(sent() == [nil], "the menu still tracks")
@@ -531,7 +549,7 @@ extension OnScreen {
 			try eventDrag(
 				{ drag, window, sent in
 					drag.area = area
-					let first = try #require(drag.pointer.asked)
+					let first = try #require(drag.pointer.lastAsk)
 					drag.topmost = { [window] _ in window.windowNumber + 1 }
 					drag.take(PointerAnswer(ask: first, control: nil))
 					#expect(sent() == [point, nil])
@@ -567,7 +585,7 @@ extension OnScreen {
 					try send(.leftMouseDown, at: away, to: panel, through: drag)
 					now = point
 					try send(.leftMouseDragged, at: atInPanel, to: panel, through: drag)
-					let first = try #require(drag.pointer.asked)
+					let first = try #require(drag.pointer.lastAsk)
 					try send(.leftMouseDragged, at: away, to: panel, through: drag)
 					#expect(sent() == [point, nil, point], "the visit ends at the event away from the point")
 					try send(.leftMouseUp, at: atInPanel, to: panel, through: drag)
@@ -598,16 +616,13 @@ extension OnScreen {
 			let resting = window.convertPoint(
 				toScreen: NSPoint(x: 300, y: try #require(window.contentView).bounds.height - 10))
 			var sent: [CGPoint?] = []
-			let drag = TitlebarDrag(window: window) { point in
-				sent.append(point)
-				return sent.count
-			}
+			let drag = TitlebarDrag(window: window, pointer: PagePointer { point, _ in sent.append(point) })
 			defer { drag.stop() }
 			drag.pointerNow = { [window] in window.pagePoint(ofScreen: resting) }
 			drag.topmost = { [window] _ in window.windowNumber }
 			drag.area = CGRect(x: 80, y: 0, width: 420, height: 32)
 			let at = try #require(window.pagePoint(ofScreen: resting))
-			let first = try #require(drag.pointer.asked)
+			let first = try #require(drag.pointer.lastAsk)
 			let original = window.frame
 			let changed =
 				switch change {
@@ -631,10 +646,7 @@ extension OnScreen {
 				contentRect: CGRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled, .fullSizeContentView],
 				backing: .buffered, defer: false)
 			var sent = 0
-			let drag = TitlebarDrag(window: window) { _ in
-				sent += 1
-				return sent
-			}
+			let drag = TitlebarDrag(window: window, pointer: PagePointer { _, _ in sent += 1 })
 			defer { drag.stop() }
 			var reads = 0
 			drag.pointerNow = { [point] in
