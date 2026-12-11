@@ -1,6 +1,6 @@
 // The home app (target §21, "Home"): a global app, the install's default, drawing home as a launcher. Above the tiles,
 // while it applies, the first-login ask at Pi (the sessions plugin's `FirstLogin`: "Log in to a provider", the owner's
-// login import, the login import plugin's `ImportLogins`, its third card), the owner's restore of a new Pi (the backup
+// login import, the login import plugin's `ImportLogins`, its second card), the owner's restore of a new Pi (the backup
 // plugin's `RestoreBackup`), then the About Radius card; then every app the reader can
 // reach as tiles: the chrome's `AppTiles`, the app switcher's own entries, so new apps show up by themselves and the
 // set and order are the switcher's. Its piece is none (`appView` without `route`); it reads no path or focus: at home
@@ -51,7 +51,7 @@ export function HomeAppView(_props: AppProps) {
 }
 
 /**
- * The first-login ask at Pi with the login import's card as its third way in, for a reader present there (a guest of
+ * The first-login ask at Pi with the login import's card as its second way in, for a reader present there (a guest of
  * a workspace below has none: Pi isn't theirs).
  */
 function PiFirstLogin({ importCard }: { readonly importCard: ReactNode }) {

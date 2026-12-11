@@ -4,9 +4,9 @@
 // (`makes` offers a kind implementing `ModelProviderV1`) a notice with Sign in, which opens the add sheet over the kinds
 // implementing `ModelProviderV1` (the sign-in is the kind's own make form); for anyone else a line that the owner signs
 // in. It goes once a provider reaches them. The one ask for every built-in drawing it (the coding app's start, a
-// project's view, Home). For the owner it is one area, "Log in to a provider", with a card per way in: a subscription
-// (OAuth), an API key, and, where the drawer passes one (Home: the login import's card), importing the keys of the
-// server's environment. Once a provider reaches them, only that import card stays, to add more.
+// project's view, Home). For the owner it is one area, "Log in to a provider", with a card per way in: signing in (a
+// subscription or an API key, chosen in the provider's form), and, where the drawer passes one (Home: the login
+// import's card), importing existing logins. Once a provider reaches them, only that import card stays, to add more.
 
 import { Button, Card, EmptyState, Heading, Stack, Text } from "@earendil-works/elanor-react";
 import { ThingKindsView, type WorkspaceId } from "@earendil-works/p4/v1";
@@ -17,7 +17,7 @@ import styles from "./first-login.module.css";
 import { messages } from "./messages.ts";
 
 /**
- * The ask for `workspace` while no model reaches a new session there, with `importCard` as its third way in (none: two);
+ * The ask for `workspace` while no model reaches a new session there, with `importCard` as its second way in;
  * once one does, `importCard` alone (and nothing while loading).
  */
 export function FirstLogin({
@@ -48,21 +48,6 @@ export function FirstLogin({
 				</EmptyState.Body>
 			</EmptyState.Root>
 		);
-	const way = (id: string, title: string, body: string, action: string) => (
-		<Card data-sessions-first-login-way={id}>
-			<Stack gap="medium">
-				<Heading level={3} size={5}>
-					{title}
-				</Heading>
-				<Text>{body}</Text>
-				<Stack align="start" direction="row">
-					<Button data-sessions-sign-in={id === "oauth" ? "" : undefined} onClick={() => setAdding(true)}>
-						{action}
-					</Button>
-				</Stack>
-			</Stack>
-		</Card>
-	);
 	return (
 		<>
 			<section className={styles.area} data-sessions-first-login="owner">
@@ -73,8 +58,19 @@ export function FirstLogin({
 					<Text>{t("noModelYet")}</Text>
 				</Stack>
 				<div className={styles.ways}>
-					{way("oauth", t("wayOAuth"), t("wayOAuthWhy"), t("signIn"))}
-					{way("api-key", t("wayApiKey"), t("wayApiKeyWhy"), t("addKey"))}
+					<Card data-sessions-first-login-way="sign-in">
+						<Stack gap="medium">
+							<Heading level={3} size={5}>
+								{t("waySignIn")}
+							</Heading>
+							<Text>{t("waySignInWhy")}</Text>
+							<Stack align="start" direction="row">
+								<Button data-sessions-sign-in="" onClick={() => setAdding(true)}>
+									{t("signIn")}
+								</Button>
+							</Stack>
+						</Stack>
+					</Card>
 					{importCard}
 				</div>
 			</section>
