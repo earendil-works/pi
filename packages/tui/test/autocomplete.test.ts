@@ -144,7 +144,24 @@ describe("CombinedAutocompleteProvider", () => {
 			const result = await getSuggestions(provider, [line], 0, line.length);
 
 			const values = result?.items.map((item) => item.value).sort();
-			assert.deepStrictEqual(values, ["README.md", "@src/"].sort());
+			assert.deepStrictEqual(values, ["@README.md", "@src/"].sort());
+		});
+
+		// #12758: the Editor keeps an item's trigger out of the text, so models never see the `@`
+		test("marks the @ of file search items as their trigger", async () => {
+			setupFolder(baseDir, { files: { "src/main.ts": "x", "@types/global.d.ts": "x" } });
+			const provider = new CombinedAutocompleteProvider([], baseDir, requireFdPath());
+			for (const [line, value] of [
+				["@mai", "@src/main.ts"],
+				["@sr", "@src/"],
+				["@ty", "@@types/"],
+			] as const) {
+				const result = await getSuggestions(provider, [line], 0, line.length);
+				const item = result?.items.find((entry) => entry.value === value);
+				assert.strictEqual(item?.trigger, "@", line);
+			}
+			const tab = await getSuggestions(provider, ["src/ma"], 0, 6, true);
+			assert.deepStrictEqual(tab?.items, [{ value: "src/main.ts", label: "main.ts" }]);
 		});
 
 		test("recognizes @ after CJK punctuation without consuming the preceding text", async () => {
@@ -158,10 +175,10 @@ describe("CombinedAutocompleteProvider", () => {
 					assert.strictEqual(result.prefix, "@REA");
 					assert.deepStrictEqual(
 						result.items.map((item) => item.value),
-						["README.md"],
+						["@README.md"],
 					);
 					const applied = provider.applyCompletion([line], 0, line.length, result.items[0]!, result.prefix);
-					assert.strictEqual(applied.lines[0], `${before}README.md `);
+					assert.strictEqual(applied.lines[0], `${before}@README.md `);
 					assert.strictEqual(applied.cursorCol, applied.lines[0]!.length);
 				}
 			}
@@ -176,7 +193,7 @@ describe("CombinedAutocompleteProvider", () => {
 				assert.ok(result, line);
 				assert.strictEqual(result.prefix, "@REA");
 				const applied = provider.applyCompletion([line], 0, line.length, result.items[0]!, result.prefix);
-				assert.strictEqual(applied.lines[0], `${before}README.md `);
+				assert.strictEqual(applied.lines[0], `${before}@README.md `);
 			}
 			const embedded = "foo(@REA";
 			assert.strictEqual(await getSuggestions(provider, [embedded], 0, embedded.length), null);
@@ -196,7 +213,7 @@ describe("CombinedAutocompleteProvider", () => {
 					assert.strictEqual(result.prefix, prefix);
 					assert.deepStrictEqual(
 						result.items.map((item) => item.value),
-						[`${directory}/说明.md`],
+						[`@${directory}/说明.md`],
 					);
 				}
 			}
@@ -216,11 +233,11 @@ describe("CombinedAutocompleteProvider", () => {
 				assert.strictEqual(result.prefix, `@"${directory}/说`);
 				assert.deepStrictEqual(
 					result.items.map((item) => item.value),
-					[`"${directory}/说明.md"`],
+					[`@"${directory}/说明.md"`],
 				);
 				const applied = provider.applyCompletion([line], 0, cursorCol, result.items[0]!, result.prefix);
-				assert.strictEqual(applied.lines[0], `查看："${directory}/说明.md" 后文`);
-				assert.strictEqual(applied.cursorCol, `查看："${directory}/说明.md" `.length);
+				assert.strictEqual(applied.lines[0], `查看：@"${directory}/说明.md" 后文`);
+				assert.strictEqual(applied.cursorCol, `查看：@"${directory}/说明.md" `.length);
 			}
 		});
 
@@ -247,7 +264,7 @@ describe("CombinedAutocompleteProvider", () => {
 			const result = await getSuggestions(provider, [line], 0, line.length);
 
 			const values = result?.items.map((item) => item.value);
-			assert.ok(values?.includes("file.txt"));
+			assert.ok(values?.includes("@file.txt"));
 		});
 
 		// #10972
@@ -262,9 +279,9 @@ describe("CombinedAutocompleteProvider", () => {
 
 			const provider = new CombinedAutocompleteProvider([], baseDir, requireFdPath());
 			for (const [line, expected] of [
-				["@pages/[", "pages/[id].tsx"],
-				["@pages/(", "pages/(group).ts"],
-				["@[id", "pages/[id].tsx"],
+				["@pages/[", "@pages/[id].tsx"],
+				["@pages/(", "@pages/(group).ts"],
+				["@[id", "@pages/[id].tsx"],
 			] as const) {
 				const result = await getSuggestions(provider, [line], 0, line.length);
 				assert.deepStrictEqual(
@@ -293,11 +310,11 @@ describe("CombinedAutocompleteProvider", () => {
 
 			const provider = new CombinedAutocompleteProvider([], baseDir, requireFdPath());
 			for (const [line, expected] of [
-				["@-test", "user-test.ts"],
-				["@src/-config", "src/-config.ts"],
-				["@-top", "-top.ts"],
-				["@-u", "flag-u.ts"],
-				["@--no-ignore", "flag--no-ignore.ts"],
+				["@-test", "@user-test.ts"],
+				["@src/-config", "@src/-config.ts"],
+				["@-top", "@-top.ts"],
+				["@-u", "@flag-u.ts"],
+				["@--no-ignore", "@flag--no-ignore.ts"],
 			] as const) {
 				const result = await getSuggestions(provider, [line], 0, line.length);
 				assert.deepStrictEqual(
@@ -321,7 +338,7 @@ describe("CombinedAutocompleteProvider", () => {
 			const result = await getSuggestions(provider, [line], 0, line.length);
 
 			const values = result?.items.map((item) => item.value).sort();
-			assert.deepStrictEqual(values, ["README.md"]);
+			assert.deepStrictEqual(values, ["@README.md"]);
 		});
 
 		test("ranks directories before files", async () => {
@@ -337,7 +354,7 @@ describe("CombinedAutocompleteProvider", () => {
 			const result = await getSuggestions(provider, [line], 0, line.length);
 
 			const firstValue = result?.items[0]?.value;
-			const hasSrcFile = result?.items?.some((item) => item.value === "src.txt");
+			const hasSrcFile = result?.items?.some((item) => item.value === "@src.txt");
 			assert.strictEqual(firstValue, "@src/");
 			assert.ok(hasSrcFile);
 		});
@@ -354,7 +371,7 @@ describe("CombinedAutocompleteProvider", () => {
 			const result = await getSuggestions(provider, [line], 0, line.length);
 
 			const values = result?.items.map((item) => item.value);
-			assert.ok(values?.includes("src/index.ts"));
+			assert.ok(values?.includes("@src/index.ts"));
 		});
 
 		test("matches deeply nested paths", async () => {
@@ -370,8 +387,8 @@ describe("CombinedAutocompleteProvider", () => {
 			const result = await getSuggestions(provider, [line], 0, line.length);
 
 			const values = result?.items.map((item) => item.value);
-			assert.ok(values?.includes("packages/tui/src/autocomplete.ts"));
-			assert.ok(!values?.includes("packages/ai/src/autocomplete.ts"));
+			assert.ok(values?.includes("@packages/tui/src/autocomplete.ts"));
+			assert.ok(!values?.includes("@packages/ai/src/autocomplete.ts"));
 		});
 
 		test("matches directory in middle of path with --full-path", async () => {
@@ -387,8 +404,8 @@ describe("CombinedAutocompleteProvider", () => {
 			const result = await getSuggestions(provider, [line], 0, line.length);
 
 			const values = result?.items.map((item) => item.value);
-			assert.ok(values?.includes("src/components/Button.tsx"));
-			assert.ok(!values?.includes("src/utils/helpers.ts"));
+			assert.ok(values?.includes("@src/components/Button.tsx"));
+			assert.ok(!values?.includes("@src/utils/helpers.ts"));
 		});
 
 		test("scopes fuzzy search to relative directories and searches recursively", async () => {
@@ -405,9 +422,9 @@ describe("CombinedAutocompleteProvider", () => {
 			const result = await getSuggestions(provider, [line], 0, line.length);
 
 			const values = result?.items.map((item) => item.value);
-			assert.ok(values?.includes("../outside/nested/alpha.ts"));
-			assert.ok(values?.includes("../outside/nested/deeper/also-alpha.ts"));
-			assert.ok(!values?.includes("../outside/nested/deeper/zzz.ts"));
+			assert.ok(values?.includes("@../outside/nested/alpha.ts"));
+			assert.ok(values?.includes("@../outside/nested/deeper/also-alpha.ts"));
+			assert.ok(!values?.includes("@../outside/nested/deeper/zzz.ts"));
 		});
 
 		test("ranks shallower same-score @ matches before deeper matches", async () => {
@@ -459,7 +476,7 @@ describe("CombinedAutocompleteProvider", () => {
 				const applied = provider.applyCompletion([line], 0, line.length, item, result.prefix);
 				const continued = await getSuggestions(provider, applied.lines, 0, applied.cursorCol);
 				assert.strictEqual(continued?.prefix, `@"${directory}/`);
-				assert.ok(continued?.items.some((entry) => entry.value === `"${directory}/test.txt"`));
+				assert.ok(continued?.items.some((entry) => entry.value === `@"${directory}/test.txt"`));
 			}
 		});
 
@@ -480,7 +497,7 @@ describe("CombinedAutocompleteProvider", () => {
 			const values = result?.items.map((item) => item.value) ?? [];
 			assert.ok(values.includes("@.pi/"));
 			assert.ok(values.includes("@.github/"));
-			assert.ok(!values.some((value) => value === ".git" || value.startsWith("@.git/")));
+			assert.ok(!values.some((value) => value === "@.git" || value.startsWith("@.git/")));
 		});
 
 		test("follows symlinked directories for fuzzy @ search", async () => {
@@ -501,8 +518,8 @@ describe("CombinedAutocompleteProvider", () => {
 			const result = await getSuggestions(provider, [line], 0, line.length);
 
 			const values = result?.items.map((item) => item.value) ?? [];
-			assert.ok(values.includes("dir/some_file.txt"));
-			assert.ok(values.includes("symlinked_dir/some_file.txt"));
+			assert.ok(values.includes("@dir/some_file.txt"));
+			assert.ok(values.includes("@symlinked_dir/some_file.txt"));
 		});
 
 		test("returns symlinked directories when matching their name", async () => {
@@ -535,7 +552,7 @@ describe("CombinedAutocompleteProvider", () => {
 			const result = await getSuggestions(provider, [line], 0, line.length);
 
 			const values = result?.items.map((item) => item.value) ?? [];
-			assert.ok(values.includes("link.txt"));
+			assert.ok(values.includes("@link.txt"));
 		});
 
 		test("returns the same @ suggestions when the cwd path contains the query", async () => {
@@ -571,32 +588,6 @@ describe("CombinedAutocompleteProvider", () => {
 			assert.ok(normalize(normalResult).includes("plan.md :: packages/tui/docs/plan.md"));
 		});
 
-		// #12758: models copy a leading @ into tool paths, so an accepted file is inserted as its plain path
-		test("keeps @ on directories and inserts files as plain paths", async () => {
-			setupFolder(baseDir, {
-				files: { "src/main.ts": "x", "@types/global.d.ts": "x" },
-			});
-			const provider = new CombinedAutocompleteProvider([], baseDir, requireFdPath());
-
-			for (const [query, directory, file] of [
-				["@sr", "@src/", "src/main.ts"],
-				["@ty", "@@types/", "@types/global.d.ts"],
-			] as const) {
-				const line = `see ${query}`;
-				const result = await getSuggestions(provider, [line], 0, line.length);
-				const directoryItem = result?.items.find((item) => item.value === directory);
-				assert.ok(directoryItem, query);
-				const opened = provider.applyCompletion([line], 0, line.length, directoryItem, result!.prefix);
-				assert.strictEqual(opened.lines[0], `see ${directory}`);
-
-				const continued = await getSuggestions(provider, opened.lines, 0, opened.cursorCol);
-				const fileItem = continued?.items.find((item) => item.value === file);
-				assert.ok(fileItem, directory);
-				const applied = provider.applyCompletion(opened.lines, 0, opened.cursorCol, fileItem, continued!.prefix);
-				assert.strictEqual(applied.lines[0], `see ${file} `);
-			}
-		});
-
 		test("continues autocomplete inside quoted @ paths", async () => {
 			setupFolder(baseDir, {
 				files: {
@@ -611,8 +602,8 @@ describe("CombinedAutocompleteProvider", () => {
 
 			assert.notEqual(result, null, "Should return suggestions for quoted folder path");
 			const values = result?.items.map((item) => item.value);
-			assert.ok(values?.includes('"my folder/test.txt"'));
-			assert.ok(values?.includes('"my folder/other.txt"'));
+			assert.ok(values?.includes('@"my folder/test.txt"'));
+			assert.ok(values?.includes('@"my folder/other.txt"'));
 		});
 
 		test("applies quoted @ completion without duplicating closing quote", async () => {
@@ -628,11 +619,11 @@ describe("CombinedAutocompleteProvider", () => {
 			const result = await getSuggestions(provider, [line], 0, cursorCol);
 
 			assert.notEqual(result, null, "Should return suggestions for quoted @ path");
-			const item = result?.items.find((entry) => entry.value === '"my folder/test.txt"');
+			const item = result?.items.find((entry) => entry.value === '@"my folder/test.txt"');
 			assert.ok(item, "Should find test.txt suggestion");
 
 			const applied = provider.applyCompletion([line], 0, cursorCol, item!, result!.prefix);
-			assert.strictEqual(applied.lines[0], '"my folder/test.txt" ');
+			assert.strictEqual(applied.lines[0], '@"my folder/test.txt" ');
 		});
 	});
 

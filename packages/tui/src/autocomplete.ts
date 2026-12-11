@@ -126,15 +126,16 @@ function parsePathPrefix(prefix: string): { rawPrefix: string; isAtPrefix: boole
 	return { rawPrefix: prefix, isAtPrefix: false, isQuotedPrefix: false };
 }
 
+// `@` only opens a file search, and models copy a leading `@` into tool paths (#12758): file items mark it as their
+// trigger, so the Editor keeps it out of the text.
+const AT_TRIGGER = "@";
+
 function buildCompletionValue(
 	path: string,
 	options: { isDirectory: boolean; isAtPrefix: boolean; isQuotedPrefix: boolean },
 ): string {
 	const needsQuotes = options.isQuotedPrefix || autocompleteSeparatorRegex.test(path);
-	// `@` only opens fuzzy completion, and models copy a leading `@` into tool paths (#12758): a file is inserted as its
-	// plain path. A directory keeps the `@` so the search continues inside it; the Editor then removes it from the text
-	// and puts it back only for the provider (Editor.insertCompletion).
-	const prefix = options.isAtPrefix && options.isDirectory ? "@" : "";
+	const prefix = options.isAtPrefix ? "@" : "";
 
 	if (!needsQuotes) {
 		return `${prefix}${path}`;
@@ -251,6 +252,12 @@ export interface AutocompleteItem {
 	value: string;
 	label: string;
 	description?: string;
+	/**
+	 * Leading characters of `value` that only opened this completion (`@` of a file search). The Editor removes them
+	 * from the text when the item is applied, and puts them back in the lines it passes to the provider while the cursor
+	 * stays in the inserted token, so completion continues there (inside an accepted directory).
+	 */
+	trigger?: string;
 }
 
 type Awaitable<T> = T | Promise<T>;
@@ -714,6 +721,7 @@ export class CombinedAutocompleteProvider implements AutocompleteProvider {
 				suggestions.push({
 					value,
 					label: name + (isDirectory ? "/" : ""),
+					...(isAtPrefix && { trigger: AT_TRIGGER }),
 				});
 			}
 
@@ -838,6 +846,7 @@ export class CombinedAutocompleteProvider implements AutocompleteProvider {
 					value,
 					label: entryName + (isDirectory ? "/" : ""),
 					description: displayPath,
+					trigger: AT_TRIGGER,
 				});
 			}
 

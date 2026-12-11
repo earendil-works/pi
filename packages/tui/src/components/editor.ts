@@ -277,13 +277,13 @@ function buildDebouncePattern(triggerCharacters: string[]): RegExp {
 }
 
 /**
- * Where an accepted directory's `@` was removed: `line` and `col` of the `@`, the line's text before it, and the token
- * inserted there. Models copy a leading `@` into tool paths (#12758), so the editor keeps it out of the text and puts
- * it back only for the provider while the cursor stays in that token.
+ * A completion item's `trigger` (the `@` of a file search) that the editor removed from the text: the `trigger`
+ * itself, its `line` and `col`, the line's text before it, and the token inserted there. The editor puts it back only
+ * in the lines it passes to the provider, while the cursor stays in that token.
  */
-type RemovedTrigger = { line: number; col: number; before: string; inserted: string };
+type RemovedTrigger = { trigger: string; line: number; col: number; before: string; inserted: string };
 
-// The text from a removed `@` to the cursor while the search continues: an unquoted path or an open quoted one.
+// The text from a removed trigger to the cursor while completion continues: an unquoted path or an open quoted one.
 const removedTriggerTokenRegex = new RegExp(`^(?:"[^"]*|${unquotedAutocompleteSuffixRegex.source})$`, "u");
 
 function createScrollBorder(direction: "↑" | "↓", hiddenLineCount: number, width: number): string {
@@ -348,7 +348,7 @@ export class Editor implements Component, Focusable {
 	private autocompleteRequestTask: Promise<void> = Promise.resolve();
 	private autocompleteStartToken: number = 0;
 	private autocompleteRequestId: number = 0;
-	// The `@` that opened a file search, removed when a directory was accepted (see insertCompletion).
+	// The trigger of the last applied completion item, removed from the text (see insertCompletion).
 	private removedTrigger?: RemovedTrigger;
 
 	// Paste tracking for large pastes
@@ -2342,7 +2342,7 @@ export class Editor implements Component, Focusable {
 		return this.autocompleteDebouncePattern.test(textBeforeCursor) ? ATTACHMENT_AUTOCOMPLETE_DEBOUNCE_MS : 0;
 	}
 
-	/** True when the text before the cursor, with a removed `@` back in place, continues a symbol-based completion. */
+	/** True when the text before the cursor, with a removed trigger back in place, continues a symbol-based completion. */
 	private isInTriggerContext(): boolean {
 		const view = this.completionView();
 		return this.autocompleteTriggerPattern.test((view.lines[this.state.cursorLine] ?? "").slice(0, view.cursorCol));
@@ -2350,8 +2350,8 @@ export class Editor implements Component, Focusable {
 
 	/**
 	 * The lines and cursor column the provider sees: the editor's own, or, while the cursor is still in the token of a
-	 * removed `@`, with that `@` back in place so the file search continues. Forgets the removed `@` once the token
-	 * changed (an edit before it, the inserted path shortened, the cursor elsewhere).
+	 * removed trigger, with that trigger back in place, so the provider sees the text it completed and continues there.
+	 * Forgets the trigger once the token changed (an edit before it, the inserted text shortened, the cursor elsewhere).
 	 */
 	private completionView(): { lines: string[]; cursorCol: number } {
 		const { lines, cursorLine, cursorCol } = this.state;
@@ -2370,14 +2370,14 @@ export class Editor implements Component, Focusable {
 			return { lines, cursorCol };
 		}
 		const viewLines = [...lines];
-		viewLines[cursorLine] = `${trigger.before}@${line.slice(trigger.col)}`;
-		return { lines: viewLines, cursorCol: cursorCol + 1 };
+		viewLines[cursorLine] = trigger.before + trigger.trigger + line.slice(trigger.col);
+		return { lines: viewLines, cursorCol: cursorCol + trigger.trigger.length };
 	}
 
 	/**
-	 * Applies a completion item to the editor's text. When the item is a directory of a file search opened by `@`, the
-	 * `@` is removed from the text and remembered, so the inserted path is plain and the search still continues inside
-	 * the directory (completionView).
+	 * Applies a completion item to the editor's text. An item's `trigger` (the `@` of a file search) is removed from the
+	 * inserted text and remembered, so the text holds the plain value and completion still continues in it
+	 * (completionView), e.g. inside an accepted directory.
 	 */
 	private insertCompletion(item: AutocompleteItem, prefix: string): void {
 		if (!this.autocompleteProvider) return;
@@ -2396,17 +2396,20 @@ export class Editor implements Component, Focusable {
 		this.setCursorCol(result.cursorCol);
 		this.removedTrigger = undefined;
 
+		const trigger = item.trigger;
 		const col = view.cursorCol - prefix.length;
 		const line = result.lines[result.cursorLine] ?? "";
-		if (!prefix.startsWith("@") || !item.label.endsWith("/") || line[col] !== "@" || result.cursorCol <= col) return;
+		if (!trigger || !line.startsWith(trigger, col) || result.cursorCol < col + trigger.length) return;
 		const before = line.slice(0, col);
-		this.state.lines[result.cursorLine] = before + line.slice(col + 1);
-		this.setCursorCol(result.cursorCol - 1);
+		this.state.lines[result.cursorLine] = before + line.slice(col + trigger.length);
+		this.setCursorCol(result.cursorCol - trigger.length);
 		this.removedTrigger = {
+			trigger,
 			line: result.cursorLine,
 			col,
 			before,
-			inserted: line.slice(col + 1, result.cursorCol),
+			// Without the space after a file, so a backspace back into it continues the completion as before.
+			inserted: line.slice(col + trigger.length, Math.min(result.cursorCol, col + item.value.length)),
 		};
 	}
 

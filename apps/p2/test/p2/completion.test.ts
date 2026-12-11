@@ -18,7 +18,7 @@ import {
 	extractPathPrefix,
 	outOfScope,
 	pathItems,
-	removeDirectoryTrigger,
+	removeTrigger,
 	withRemovedTrigger,
 } from "../../src/runtime/completion.ts";
 import { FileIndex } from "../../src/runtime/file-index.ts";
@@ -41,23 +41,9 @@ test("prefix extraction, quoting and insertion follow pi-tui", () => {
 	assert.equal(extractPathPrefix("hello", true), "hello", "forced Tab takes any token");
 	for (const prefix of ["/etc", "~", "~/x", "..", "../x"]) assert(outOfScope(prefix), prefix);
 	assert(!outOfScope("src") && !outOfScope(".env") && !outOfScope("./src"));
-	// A file is inserted as its plain path (models copy a leading `@` into tool paths, pi #12758); a directory keeps
-	// the `@` so completion continues inside it, and an `@` that is part of the name stays.
-	assert.deepEqual(
-		atItems(
-			[
-				{ path: "my dir/a b.ts", dir: false },
-				{ path: "src", dir: true },
-				{ path: "@types/global.d.ts", dir: false },
-			],
-			{ isQuotedPrefix: false },
-		),
-		[
-			{ value: '"my dir/a b.ts"', label: "a b.ts", description: "my dir/a b.ts" },
-			{ value: "@src/", label: "src/", description: "src" },
-			{ value: "@types/global.d.ts", label: "global.d.ts", description: "@types/global.d.ts" },
-		],
-	);
+	assert.deepEqual(atItems([{ path: "my dir/a b.ts", dir: false }], { isQuotedPrefix: false }), [
+		{ value: '@"my dir/a b.ts"', label: "a b.ts", description: "my dir/a b.ts", trigger: "@" },
+	]);
 	assert.deepEqual(
 		pathItems(
 			[
@@ -74,9 +60,9 @@ test("prefix extraction, quoting and insertion follow pi-tui", () => {
 		],
 	);
 	// Files after `@` get a trailing space; directories none (completion continues).
-	assert.deepEqual(applyFileCompletion("see @sr now", 7, { value: "src/a.ts", label: "a.ts" }, "@sr"), {
-		line: "see src/a.ts  now",
-		cursorCol: 13,
+	assert.deepEqual(applyFileCompletion("see @sr now", 7, { value: "@src/a.ts", label: "a.ts" }, "@sr"), {
+		line: "see @src/a.ts  now",
+		cursorCol: 14,
 	});
 	assert.deepEqual(applyFileCompletion("@sr", 3, { value: "@src/", label: "src/" }, "@sr"), {
 		line: "@src/",
@@ -84,34 +70,33 @@ test("prefix extraction, quoting and insertion follow pi-tui", () => {
 	});
 });
 
-// pi #12758: models copy a leading `@` into tool paths, so an accepted directory loses the `@` that opened the search.
-test("an accepted directory loses its @ and the search continues inside it until its token changes", () => {
-	const item = { value: "@src/", label: "src/" };
+// pi #12758: models copy a leading `@` into tool paths, so the editor keeps an item's trigger out of the text.
+test("an applied item loses its trigger, and completion continues in its token until the token changes", () => {
+	const item = { value: "@src/", label: "src/", trigger: "@" };
 	const applied = applyFileCompletion("see @sr", 7, item, "@sr");
-	const removed = removeDirectoryTrigger(applied.line, applied.cursorCol, 4, item, "@sr");
-	assert.deepEqual(removed, { text: "see src/", cursor: 8, trigger: { at: 4, before: "see ", inserted: "src/" } });
-	assert.deepEqual(withRemovedTrigger("see src/ma", 10, removed.trigger), {
+	const removed = removeTrigger(applied.line, applied.cursorCol, 4, item);
+	assert.deepEqual(removed, {
+		text: "see src/",
+		cursor: 8,
+		removed: { trigger: "@", at: 4, before: "see ", inserted: "src/" },
+	});
+	assert.deepEqual(withRemovedTrigger("see src/ma", 10, removed.removed), {
 		text: "see @src/ma",
 		cursor: 11,
-		trigger: removed.trigger,
+		removed: removed.removed,
 	});
-	// An `@` that is part of the name stays: `@ty` accepts `@@types/`, the text keeps `@types/`.
-	assert.equal(
-		removeDirectoryTrigger("@@types/", 8, 0, { value: "@@types/", label: "@types/" }, "@ty").text,
-		"@types/",
-	);
-	// A file keeps no trigger; the token changed (an edit before it, the path shortened, the caret left) forgets it.
-	assert.equal(
-		removeDirectoryTrigger("see src/a.ts ", 13, 4, { value: "src/a.ts", label: "a.ts" }, "@src/a").trigger,
-		undefined,
-	);
+	// An `@` that is part of the name stays: `@ty` inserts `@@types/`, the text keeps `@types/`.
+	assert.equal(removeTrigger("@@types/", 8, 0, { value: "@@types/", label: "@types/", trigger: "@" }).text, "@types/");
+	// An item without a trigger (chat mode's `@pi`) keeps its text.
+	assert.equal(removeTrigger("ask @pi ", 8, 4, { value: "@pi", label: "@pi" }).text, "ask @pi ");
+	// The token changed (an edit before it, the path shortened, the caret left, a separator): forgotten.
 	for (const [text, cursor] of [
 		["Isee src/ma", 11],
 		["see src", 7],
 		["see src/ma", 3],
 		["see src/ma x", 12],
 	] as const) {
-		assert.deepEqual(withRemovedTrigger(text, cursor, removed.trigger), { text, cursor, trigger: undefined }, text);
+		assert.deepEqual(withRemovedTrigger(text, cursor, removed.removed), { text, cursor, removed: undefined }, text);
 	}
 });
 
@@ -139,14 +124,14 @@ test("the TUI provider: @ asks the index, Tab lists the directory, / goes to com
 	);
 	const signal = new AbortController().signal;
 	const at = await provider.getSuggestions(["fix @app"], 0, 8, { signal });
-	assert.deepEqual(at?.items[0], { value: "src/app.ts", label: "app.ts", description: "src/app.ts" });
+	assert.deepEqual(at?.items[0], { value: "@src/app.ts", label: "app.ts", description: "src/app.ts", trigger: "@" });
 	assert.equal(at?.prefix, "@app");
 	assert(
 		hints.some((hint) => /partial/.test(hint)),
 		"a truncated index is surfaced",
 	);
 	const applied = provider.applyCompletion(["fix @app"], 0, 8, at!.items[0]!, "@app");
-	assert.deepEqual(applied, { lines: ["fix src/app.ts "], cursorLine: 0, cursorCol: 15 });
+	assert.deepEqual(applied, { lines: ["fix @src/app.ts "], cursorLine: 0, cursorCol: 16 });
 	const tab = await provider.getSuggestions(["open src/a"], 0, 10, { signal, force: true });
 	assert.deepEqual(tab, { items: [{ value: "src/app.ts", label: "app.ts" }], prefix: "src/a" });
 	assert.deepEqual(await provider.getSuggestions(["/mo"], 0, 3, { signal }), {

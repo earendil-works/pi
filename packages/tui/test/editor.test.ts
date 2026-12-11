@@ -2429,7 +2429,7 @@ describe("Editor component", () => {
 				const quoted = directory !== "文档";
 				const initial = quoted ? `@"${directory.slice(0, 2)}` : "@文";
 				const directoryValue = quoted ? `@"${directory}/"` : `@${directory}/`;
-				const fileValue = quoted ? `"${directory}/说明.md"` : `${directory}/说明.md`;
+				const fileValue = quoted ? `@"${directory}/说明.md"` : `@${directory}/说明.md`;
 				const filePrefix = quoted ? `@"${directory}/说` : `@${directory}/说`;
 				const editor = new Editor(createTestTUI(), defaultEditorTheme);
 				editor.setAutocompleteProvider({
@@ -2446,8 +2446,7 @@ describe("Editor component", () => {
 				editor.setText(`查看：${initial}`);
 				editor.handleInput("\t");
 				await flushAutocomplete();
-				// #12758: the accepted directory loses its `@`, and the search still continues inside it
-				assert.strictEqual(editor.getText(), `查看：${directoryValue.slice(1)}`);
+				assert.strictEqual(editor.getText(), `查看：${directoryValue}`);
 				assert.strictEqual(editor.isShowingAutocomplete(), false);
 
 				editor.handleInput("说");
@@ -2473,8 +2472,8 @@ describe("Editor component", () => {
 			}
 		});
 
-		// #12758: models copy a leading `@` into tool paths, so an accepted directory loses the `@` that opened the search
-		it("removes the @ of an accepted directory and continues the search inside it", async (t) => {
+		// #12758: models copy a leading `@` into tool paths, so the editor keeps an item's trigger out of the text
+		it("removes an item's trigger and continues the completion inside an accepted directory", async (t) => {
 			t.mock.timers.enable({ apis: ["setTimeout"] });
 			const provider = new CombinedAutocompleteProvider([], process.cwd());
 			for (const [initial, directory, file] of [
@@ -2488,9 +2487,11 @@ describe("Editor component", () => {
 						const before = lines[cursorLine]!.slice(0, cursorCol);
 						requests.push(before);
 						const prefix = before.slice(before.indexOf("@"));
-						if (prefix === initial) return { prefix, items: [{ value: `@${directory}`, label: directory }] };
+						if (prefix === initial) {
+							return { prefix, items: [{ value: `@${directory}`, label: directory, trigger: "@" }] };
+						}
 						if (prefix === `@${directory}${file[0]}`) {
-							return { prefix, items: [{ value: `${directory}${file}`, label: file }] };
+							return { prefix, items: [{ value: `@${directory}${file}`, label: file, trigger: "@" }] };
 						}
 						return null;
 					},
@@ -2504,14 +2505,20 @@ describe("Editor component", () => {
 				editor.handleInput(file[0]!);
 				t.mock.timers.tick(20);
 				await flushAutocomplete();
-				assert.strictEqual(requests.at(-1), `see @${directory}${file[0]}`, "the provider sees the @ again");
+				assert.strictEqual(requests.at(-1), `see @${directory}${file[0]}`, "the provider sees the trigger again");
 				assert.strictEqual(editor.isShowingAutocomplete(), true);
 				editor.handleInput("\r");
 				assert.strictEqual(editor.getText(), `see ${directory}${file} `);
+
+				// A backspace back into the accepted file continues the completion, as with the trigger in the text.
+				editor.handleInput("\x7f");
+				t.mock.timers.tick(20);
+				await flushAutocomplete();
+				assert.strictEqual(requests.at(-1), `see @${directory}${file}`);
 			}
 		});
 
-		it("forgets a removed @ once the text before its token changes", async (t) => {
+		it("forgets a removed trigger once the text before its token changes", async (t) => {
 			t.mock.timers.enable({ apis: ["setTimeout"] });
 			const provider = new CombinedAutocompleteProvider([], process.cwd());
 			const editor = new Editor(createTestTUI(), defaultEditorTheme);
@@ -2520,7 +2527,9 @@ describe("Editor component", () => {
 				getSuggestions: async (lines, cursorLine, cursorCol) => {
 					const before = lines[cursorLine]!.slice(0, cursorCol);
 					requests.push(before);
-					return before === "see @sr" ? { prefix: "@sr", items: [{ value: "@src/", label: "src/" }] } : null;
+					return before === "see @sr"
+						? { prefix: "@sr", items: [{ value: "@src/", label: "src/", trigger: "@" }] }
+						: null;
 				},
 				applyCompletion: (...args) => provider.applyCompletion(...args),
 			});
