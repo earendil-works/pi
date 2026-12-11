@@ -17,6 +17,7 @@ server's start itself.
 | Command (in `apps/p4`) | What |
 | --- | --- |
 | `npm run check` | Biome and TypeScript, `bench/**` included (the root check skips `apps/`) |
+| `npm run check:doc-imports` | every name the docs' code imports from `@earendil-works/p4/v1…` type-checked against the entry points and contracts, each miss with its doc and line (`scripts/check-doc-imports.sh`; prose mentions such as "`X` (`/v1/web`)" are grepped by hand) |
 | `node --conditions=source --disable-warning=ExperimentalWarning --test --test-timeout=120000 <file>` | one test file |
 | `npm test` | the whole suite (with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`, its browser tests too): in the background after a change to the base, `/v1*`, the things layer, the harness, Chord or Durable; not a condition for the push ([process.md](process.md) "Check") |
 | `P4_BROWSER_TESTS=1 CHROMIUM_BIN=<chromium> node … --test <file>` | a browser test (skipped without them); `CHROMIUM_BIN` is Chromium or a wrapper that exits only once its Chromium did (`test/browser.test.ts` checks it) |
