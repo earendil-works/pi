@@ -21,6 +21,7 @@ function assistant(options: {
 	cacheWrite?: number;
 	cost?: Partial<typeof zeroCost>;
 	model?: string;
+	responseModel?: string;
 	timestamp?: number;
 }): AssistantMessage {
 	return {
@@ -29,6 +30,7 @@ function assistant(options: {
 		api: "anthropic-messages",
 		provider: "test",
 		model: options.model ?? "test-model",
+		responseModel: options.responseModel,
 		usage: {
 			input: options.input ?? 0,
 			output: 10,
@@ -46,7 +48,7 @@ function entry(message: AssistantMessage): SessionEntry {
 	return { type: "message", id: "x", parentId: null, timestamp: "", message } as SessionEntry;
 }
 
-function usageEntry(kind: string, timestamp: number): SessionEntry {
+function usageEntry(kind: string, timestamp: number, model = "test-model"): SessionEntry {
 	return {
 		type: "usage",
 		id: `usage-${kind}`,
@@ -54,7 +56,7 @@ function usageEntry(kind: string, timestamp: number): SessionEntry {
 		timestamp: new Date(timestamp).toISOString(),
 		kind,
 		provider: "test",
-		model: "test-model",
+		model,
 		usage: {
 			input: 0,
 			output: 0,
@@ -159,6 +161,27 @@ describe("detectCacheMiss", () => {
 
 		expect(afterCacheWarm?.idleMs).toBe(100_000);
 		expect(afterOtherUsage?.idleMs).toBe(600_000);
+	});
+
+	// #13009
+	it("does not flag a model switch after a cache warm recorded with the served model ID", () => {
+		const configured = { model: "claude-opus-5.5", responseModel: "claude-opus-5-5" };
+		const first = assistant({ ...configured, cacheWrite: 100_000, cost: { cacheWrite: 0.375 } });
+		const missMessage = assistant({
+			...configured,
+			cacheWrite: 110_000,
+			cost: { cacheWrite: 0.4125 },
+			timestamp: 600_000,
+		});
+
+		const miss = detectCacheMiss(
+			[entry(first), usageEntry("cache_warm", 500_000, "claude-opus-5-5")],
+			missMessage,
+			models,
+		);
+
+		expect(miss?.missedTokens).toBe(100_000);
+		expect(miss?.modelChanged).toBe(false);
 	});
 
 	it("returns undefined for healthy turns", () => {
