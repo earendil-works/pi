@@ -1203,6 +1203,8 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 			return READY;
 		}
 		if (verdict.kind !== "deny") return verdict;
+		// Denied: it binds nothing while denied, so the holds a reload kept for it go.
+		this.#object.dependenciesTaken(this);
 		const cause: FailureCause = { kind: "denied", error: verdict.error };
 		const activation = this.#activation;
 		if (activation !== undefined && !activation.ended) activation.span.addEvent("chord.admit", { outcome: "deny" });
@@ -1464,7 +1466,9 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 
 	/**
 	 * Its first dependency check: why it parked (`parkedCause`), `undefined` when it went on (its dependencies live) or
-	 * its activation ended before, or it was abandoned (the report of the reload that started it waits for it).
+	 * its activation ended before, or it was abandoned. It answers the report of the reload that started it; the holds
+	 * a reload kept for it go when its factory's requests are bound, it is denied, or it fails (`dependenciesTaken`),
+	 * not here: an admission parked on a loading source settles it before the factory bound anything.
 	 */
 	get checked(): Promise<FailureCause | undefined> {
 		const check = this.#check;
@@ -1482,8 +1486,6 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		// Not parked (most attempts): the shared answer, nothing made.
 		this.#check = cause === undefined ? NOT_PARKED : { done: true, cause };
 		check?.waiting.resolve(cause);
-		// Its own requests bound (an abandoned attempt took nothing): the holds kept for it across a reload may go.
-		if (this.#abandoned === undefined) this.#object.dependenciesTaken(this);
 	}
 
 	/** Whether it is parked on its dependencies (the dependency check runs). */
@@ -1956,6 +1958,8 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 			for (const { binding, contract, params } of this.#references) {
 				host.bind(binding, contract, params, this.#opening);
 			}
+			// Its own requests bound: the holds a reload kept for it may go.
+			this.#object.dependenciesTaken(this);
 			// Once all are bound: a dependency made here may have bound back to this object meanwhile.
 			for (const { binding } of this.#references) {
 				const { target } = binding;

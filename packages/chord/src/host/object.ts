@@ -1454,8 +1454,9 @@ export class ChordObject implements Target {
 				return this.#retryActivating(state, requests, made);
 			default: {
 				this.host.backoff.skip(this.identity);
+				// Waiting or failed: `attempt()` starts one.
 				const attempt = this.attempt()!;
-				return this.#current(attempt) ? { kind: "retried", attempt } : ENDED_START;
+				return this.#current(attempt) ? { kind: "retried", attempt } : this.#takeFate(requests, made);
 			}
 		}
 	}
@@ -1520,7 +1521,10 @@ export class ChordObject implements Target {
 		});
 	}
 
-	/** Its attempt `attempt` took its own requests (its first dependency check): the holds kept for it may go. */
+	/**
+	 * Its attempt `attempt` bound its factory's requests, or it was denied or failed (it takes nothing more): the holds
+	 * kept for it may go.
+	 */
 	dependenciesTaken(attempt: Attempt): void {
 		if (!this.#current(attempt)) return;
 		const handovers = this.#extras?.handovers;
@@ -1728,6 +1732,9 @@ export class ChordObject implements Target {
 				attempt.activated(outcome);
 				return;
 			case "failed":
+				// Its own (the identity checked above): it takes nothing more, also at its ready timeout (an abandonment), so
+				// the holds a reload kept for it go; a superseded attempt never gets here.
+				this.dependenciesTaken(attempt);
 				this.#failed(attempt, outcome.cause);
 				attempt.activated({ ...outcome, retryAt: this.host.backoff.until(this.identity) });
 				return;

@@ -1953,6 +1953,189 @@ describe("reload: a replaced parked attempt's close never waits for its successo
 	});
 });
 
+describe("reload: the holds kept for a successor go once its factory bound its requests", () => {
+	/** A dependency that logs its opens and closes. */
+	const Dep = local("app.dep", { version: 1, params: { id: str() }, members: { n: int() } });
+	/** A source that loads until `gate` resolves: an admission reading it parks meanwhile. */
+	const Slow = local("app.slow", { version: 1, params: { id: str() }, members: { n: int() } });
+
+	/** A plugin serving `Dep` (its opens and closes in `trace`) and `Slow` (open once `gate` resolves). */
+	function depsFacet(trace: string[], gate: Promise<void>) {
+		return defineFacet<TestPrincipal>((h) => {
+			h.serve(Dep, (_, self) => {
+				self.open(
+					async () => void trace.push("open dep"),
+					() => void trace.push("close dep"),
+				);
+				return { n: constant(1) };
+			});
+			h.serve(Slow, (_, self) => {
+				self.open(
+					async () => {
+						await gate;
+					},
+					() => {},
+				);
+				return { n: constant(1) };
+			});
+		});
+	}
+
+	/** A host serving `deps` and `admitted`, as the server. */
+	async function serverWith(deps: Facet<TestPrincipal>, admitted: Facet<TestPrincipal>) {
+		const host = createHost<TestPrincipal>({ address: Server(), principal: { kind: "server" }, onError: () => {} });
+		await host.load(
+			[
+				{ name: "@test/deps", facet: deps },
+				{ name: "@test/app", facet: admitted },
+			],
+			context,
+		);
+		return host;
+	}
+
+	it("a restart whose new admission parks on a loading source keeps the old dependency until the factory bound it", async () => {
+		const Gated = remote("app.gated", {
+			version: 1,
+			params: { id: str() },
+			hostAddress: () => Server(),
+			admission: obj({}),
+			state: { code: str() },
+		});
+		// Every version's factory holds `Dep(only)`; v2's admission reads `Slow`, still loading.
+		const gated = (code: string) =>
+			defineFacet<TestPrincipal>((h) =>
+				h.serve(
+					Gated,
+					(_params, _principal, _admitted, self) => {
+						self.get(Dep, { id: "only" });
+						return { code: constant(code) };
+					},
+					{
+						admit: (_params, _principal, self) =>
+							code === "v1"
+								? constant(allow({}))
+								: self.derive([self.get(Slow, { id: "s" }).n], () => allow({})),
+					},
+				),
+			);
+		const trace: string[] = [];
+		const gate = Promise.withResolvers<void>();
+		const deps = depsFacet(trace, gate.promise);
+		const host = await serverWith(deps, gated("v1"));
+		const ref = await host.get(Gated, { id: "a" }, context);
+		await host.reload(
+			[
+				{ name: "@test/deps", facet: deps },
+				{ name: "@test/app", facet: gated("v2") },
+			],
+			context,
+		);
+		await flushed();
+		gate.resolve();
+		await waitFor(() => expect(ref.code.value).toBe("v2"));
+		expect(trace).toEqual(["open dep"]);
+		await host.close(context);
+	});
+
+	it("two reloads in a row of an object parked at its admission: it goes live once the source does", async () => {
+		const Parked = remote("app.parked", {
+			version: 1,
+			params: { id: str() },
+			hostAddress: () => Server(),
+			admission: obj({}),
+			state: { code: str() },
+		});
+		const parked = (code: string) =>
+			defineFacet<TestPrincipal>((h) =>
+				h.serve(Parked, () => ({ code: constant(code) }), {
+					admit: (_params, _principal, self) => self.derive([self.get(Slow, { id: "s" }).n], () => allow({})),
+				}),
+			);
+		const gate = Promise.withResolvers<void>();
+		const deps = depsFacet([], gate.promise);
+		const host = await serverWith(deps, parked("v1"));
+		const ref = host.hold(Parked, { id: "a" }, context);
+		await flushed();
+		// Each reload replaces the attempt parked at its admission: neither replaced attempt's close may wait for the next.
+		for (const code of ["v2", "v3"]) {
+			const report = await host.reload(
+				[
+					{ name: "@test/deps", facet: deps },
+					{ name: "@test/app", facet: parked(code) },
+				],
+				context,
+			);
+			// Its retry parks on the loading source again.
+			expect(report.objects).toMatchObject([{ object: "app.parked(a)", kind: "parked" }]);
+		}
+		gate.resolve();
+		await waitFor(() => expect(ref.code.value).toBe("v3"));
+		ref.release();
+		await host.close(context);
+	});
+});
+
+describe("reload: a successor that fails at its ready timeout lets the holds kept for it go", () => {
+	fakeTimers();
+
+	it("the old attempt's only dependency closes once it drained, though the successor timed out before its binds", async () => {
+		const Dep = local("app.dep", { version: 1, params: { id: str() }, members: { v: str() } });
+		const App = local("app.held", { version: 1, params: {}, members: { run: method(), v: str() } });
+		const trace: string[] = [];
+		const entered = Promise.withResolvers<void>();
+		const drain = Promise.withResolvers<void>();
+		const dep = defineFacet((h) =>
+			h.serve(Dep, (_, self) => {
+				self.open(
+					async () => void trace.push("open"),
+					() => void trace.push("close"),
+				);
+				return { v: constant("r") };
+			}),
+		);
+		// Only v1 holds the dependency; its call keeps the restart's drain open past the ready timeout.
+		const app = (code: string) =>
+			defineFacet((h) =>
+				h.serve(App, (_, self) => {
+					if (code === "v1") self.get(Dep, { id: "only" });
+					return {
+						v: constant(code),
+						run: async () => {
+							entered.resolve();
+							await drain.promise;
+							return null;
+						},
+					};
+				}),
+			);
+		const plugins = (code: string) => [
+			{ name: "@test/dep", facet: dep },
+			{ name: "@test/app", facet: app(code) },
+		];
+		const host = createHost({ readyTimeout: 50, reloadDrainTimeout: 2_000, onError: () => {} });
+		await host.load(plugins("v1"), context);
+		const ref = await host.get(App, {}, context);
+		const call = ref.run(context).catch(() => {});
+		await entered.promise;
+		await host.reload(plugins("v2"), context);
+		await flushed();
+		await vi.advanceTimersByTimeAsync(51);
+		await flushed();
+		expect(ref.state.value.kind).toBe("failed");
+		drain.resolve();
+		await call;
+		await flushed();
+		// Without a retry: the successor took nothing, so the old attempt's hold went with its end.
+		expect(trace).toEqual(["open", "close"]);
+		ref.retry();
+		await flushed();
+		expect(ref.v.value).toBe("v2");
+		expect(trace).toEqual(["open", "close"]);
+		await host.close(context);
+	});
+});
+
 describe("reload: a restart's readiness while the old attempt drains", () => {
 	it("shows a failed request while it lasts: a request that recovers shows the object live again, new calls wait", async () => {
 		const Flaky = local("app.flaky", { version: 1, params: { id: int() }, members: { name: str() } });

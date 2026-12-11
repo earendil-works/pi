@@ -5192,7 +5192,7 @@ restart of a rebuilt one treated its fresh attempt as the old one.
   registers its old attempt's end, and the release of the old attempt's references (after that end and the
   successor's bind, or once the successor was abandoned unrun: an abandoned attempt settles its first check), before
   any holder is told, so each old native closes exactly once.
-- **One owner per teardown** (review round 2): design §21's table names, for each step of a restart and a retry, who
+- **One owner per teardown:** design §21's table names, for each step of a restart and a retry, who
   owns the old attempt's drain, its close, and its references and readiness bindings, and what an app callback that
   moves the object takes over. The fate re-checks after each callback that the object still has the attempt it acted
   on (not merely that it is not ended) before it replaces it or registers a teardown: a readmission's rebuild during a
@@ -5200,10 +5200,12 @@ restart of a rebuilt one treated its fresh attempt as the old one.
   routines before it takes the old attempt over, and `beginDrain` only routes old work: an attempt's close skips its
   running calls only once `drainCalls` waited for them, so an end that takes the attempt over drains them first.
 - **The handover:** a restart's old references and readiness bindings, and a replaced parked attempt's references,
-  are released once what they belong to ended and the object's current attempt took its own requests (or the object
-  ended), not when the first successor settles: a successor replaced before it bound (two reloads while the first
-  one's old attempt drains) passes them on, so the dependency they hold never ends in between. This was already wrong
-  before this item; it is the same ownership rule.
+  are released once what they belong to ended and the object's current attempt took its own requests (its factory's
+  requests bound, or it was denied or failed) or the object ended, not when the first successor settles, and not at
+  its first dependency check (an admission parked on a loading source settles that before the factory bound
+  anything): a successor replaced before it bound (two reloads while the first one's old attempt drains) passes them
+  on, so the dependency they hold never ends in between. Both were already wrong before this item; it is the same
+  ownership rule.
   A handover waits for the identity's endings, never the other way round: an attempt waits for those endings before
   its factory, so an ending that waited for the handover would wait for itself (a parked attempt replaced twice while
   the first restart's old attempt drained left its successor failing at `readyTimeout`). A replaced parked attempt's
