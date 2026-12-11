@@ -674,6 +674,23 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await w.page.browser.wait("window.transcriptShown.includes(777)");
 			});
 
+			it("resolves a reference in another block on commit and on reopening history", async () => {
+				const session = await w.session("Reference");
+				const url = "https://example.com/guide";
+				const answer = { text: `See [guide][g].\n\n[g]: ${url}`, deltas: 1, startedAt: ids.epochMs(777) };
+				await w.writer(session, (probe) => probe.stream({ ...answer, commit: false }, context));
+				await w.show(session);
+				await w.shows('[data-transcript-answer="note"]');
+				await w.writer(session, (probe) => probe.stream(answer, context));
+				const final = '[data-transcript-answer="final"]';
+				const href = `document.querySelector('${final} a')?.getAttribute("href")`;
+				await w.shows(final);
+				assert.equal(await read(w, href), url, "resolved on commit");
+				await w.show(session);
+				await w.shows(final);
+				assert.equal(await read(w, href), url, "resolved on reopening history");
+			});
+
 			// Astra, round 1 (must 3, and its recheck): a pane made shorter at the end left the end below the viewport.
 			// The rows settle first (measured, at the end), so only the scroller's own resize can bring the end back.
 			it("a height-only resize at the end keeps the newest row at the end", async () => {

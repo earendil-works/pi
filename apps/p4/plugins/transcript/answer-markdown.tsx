@@ -29,6 +29,7 @@ import {
 	type ReactNode,
 	use,
 	useCallback,
+	useMemo,
 	useSyncExternalStore,
 } from "react";
 import { type AnswerMentions, codeOf, KnownMentionsContext, PathChip, runView } from "./answer-chips.tsx";
@@ -40,23 +41,32 @@ export function AnswerMarkdown({ text, writing = false }: { readonly text: strin
 	const href = useLinkHref();
 	// A new transform draws every block again: only when the host's link base changes.
 	const urlTransform = useCallback<UrlTransform>((url, kind, address) => addressOf(url, kind, address, href), [href]);
-	const { settled, open } = useMarkdownBlocks(text);
-	const growing = writing ? open.at(-1) : undefined;
 	return (
 		<div className={styles.markdown} data-transcript-markdown="">
 			<MarkdownRoot breaks components={COMPONENTS} urlTransform={urlTransform}>
-				{[...settled, ...open].map((block) => (
-					<AsWritten key={block.start} value={block === growing}>
-						<MarkdownBlock block={block} open={block === growing} />
-					</AsWritten>
-				))}
+				{writing ? <StreamingBlocks text={text} /> : <CommittedText text={text} />}
 			</MarkdownRoot>
 		</div>
 	);
 }
 
-// Keep all mentions and paths literal in the growing block, even complete paths. Link labels are always literal:
-// only the link target can name a chip.
+// A reference definition can follow its link in another block. Parse the committed document as one source.
+function CommittedText({ text }: { readonly text: string }) {
+	const block = useMemo(() => ({ source: text, start: 0, taskOffset: 0 }), [text]);
+	return <MarkdownBlock block={block} />;
+}
+
+function StreamingBlocks({ text }: { readonly text: string }) {
+	const { settled, open } = useMarkdownBlocks(text);
+	const growing = open.at(-1);
+	return [...settled, ...open].map((block) => (
+		<AsWritten key={block.start} value={block === growing}>
+			<MarkdownBlock block={block} open={block === growing} />
+		</AsWritten>
+	));
+}
+
+// Keep mentions and paths literal in the growing block and inside labels delivered to AnswerLink.
 const AsWritten = createContext(false);
 
 type LinkHref = (path: string) => string;

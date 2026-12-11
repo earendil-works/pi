@@ -185,8 +185,8 @@ count, the run's time and a chevron at its end. Pressed, the line opens the run'
 below it; an opened run is kept by its first step (`stepId`), never by its row's key, which follows the row before it.
 The streaming answer's row comes with its first words that show: a code fence's opening line or a table's header row,
 which the Markdown holds back while it is written, adds no empty row (`tailRows`). A code block in the block still being
-written shows plain and takes its colors once it settles (`AnswerCodeBlock`: Shiki's drafts of each complete line cost a
-phone's frame), until Elanor colors complete lines incrementally. An answer of only thinking has no answer row: its
+written stays plain to avoid running the highlighter on each delta. A closed fence takes its colors once the block settles;
+if the answer ends without a closing fence, the last line can remain plain. An answer of only thinking has no answer row: its
 run's line reports it shown (`answeredAt`), as the read mark counts it an answer. Where the conversation changed, a
 `marker` row (Elanor's `Marker`): between rules for the context (compacted, handed off, begun anew), at the start for a
 stop.
