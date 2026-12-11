@@ -23,6 +23,7 @@
 - The one-time Pi to Radius intro no longer plays on startup.
 - Made regular-mode rendering of long transcripts faster: rows above the screen whose line did not change reuse the last frame's result. A frame of a 50,000-line transcript takes about 8 ms instead of 57 ms, and the renderer holds about 40 MB less ([#6665](https://github.com/earendil-works/pi/issues/6665))
 - Made wrapping, truncation and overlay compositing of non-ASCII text faster by skipping `Intl.Segmenter` for characters that always stand alone, including Greek and Cyrillic ([#6665](https://github.com/earendil-works/pi/issues/6665))
+- `@` file completion in the editor inserts a selected file as its plain path, without the `@` ([#12758](https://github.com/earendil-works/pi/issues/12758))
 
 ### Fixed
 
@@ -31,6 +32,7 @@
 - Fixed the cache miss notice blaming a model switch after cache warming on providers whose returned model ID differs from the configured one (e.g. GitHub Copilot `claude-opus-5.5` served as `claude-opus-5-5`) ([#13009](https://github.com/earendil-works/pi/issues/13009))
 - Fixed the same `AGENTS.md` being added to the system prompt twice when the agent dir and an ancestor directory reach it through a symlink or, on Windows, in different casing (`PI_CODING_AGENT_DIR=C:\Temp\demo` for `C:\Temp\Demo`). Extension discovery now also loads a symlinked extension file once, and file edits now share one queue for a new file named in different casing on Windows ([#13004](https://github.com/earendil-works/pi/issues/13004), [#12534](https://github.com/earendil-works/pi/issues/12534), [#8116](https://github.com/earendil-works/pi/issues/8116))
 - Fixed Qwen Token Plan models with a thinking toggle (qwen3.8, DeepSeek V4, Kimi K3.1) turning thinking level `off` into `low`, and capped thinking on toggle-only qwen3.6/qwen3.7 models with `thinking_budget` ([#12996](https://github.com/earendil-works/pi/issues/12996))
+- Fixed file tools dropping a leading `@` from paths: `read` of `@types/global.d.ts` failed on `types/global.d.ts`, and `write` created a new `types/` directory. Tools now use the path as given; custom tools no longer need to strip a leading `@` ([#12758](https://github.com/earendil-works/pi/issues/12758))
 
 ## [1.9.1] - 2026-12-10
 

@@ -6,6 +6,10 @@
 
 - Pending namespaces: `ToolNamespace.pending` marks a namespace whose tools may still arrive (an MCP server connecting), and `Extension.namespaces` declares namespaces besides an extension's own and its tools'. Code mode lists a pending namespace without tools as connecting and lets a script call `<namespace>__<tool>` before it is registered, through `executeTool()`'s new `namespace` option (`NestedCallOptions`): the name resolves among the namespace's tools, also spelled otherwise, and the call runs, and hooks see it, under the tool's name; while the namespace is pending the call waits for the tool, a minute at most, then fails `tool_unavailable` saying whether the namespace is still connecting or has no such tool. `pi.tool` is version 5. `NestedToolExecutionResult.structured` says whether a nested result's `structuredOutput` is the tool's value
 
+### Fixed
+
+- Fixed the `read`, `edit` and `write` tools dropping a leading `@` from paths, so `@types/global.d.ts` resolved to `types/global.d.ts` ([#12758](https://github.com/earendil-works/pi/issues/12758))
+
 ## [1.9.1] - 2026-12-10
 
 ### Added

@@ -14,7 +14,7 @@ Type a request and press `Enter` to send it. Use `Shift+Enter` to add a line, or
 
 To include files or images:
 
-- Type `@` to search for a file and add it to your prompt.
+- Type `@` to search for a file and insert its path into your prompt. The `@` only opens the search: a selected file is inserted as its plain path.
 - Press `Tab` to complete a path.
 - Paste an image or drag it into a compatible terminal.
 

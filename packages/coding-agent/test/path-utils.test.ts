@@ -18,7 +18,11 @@ describe("path-utils", () => {
 
 		it("should keep tilde-prefixed filenames literal", () => {
 			expect(expandPath("~draft.md")).toBe("~draft.md");
-			expect(expandPath("@~draft.md")).toBe("~draft.md");
+		});
+
+		// #12758: a leading @ is part of the path, e.g. a project's @types/ directory
+		it("should keep a leading @", () => {
+			expect(expandPath("@types/global.d.ts")).toBe("@types/global.d.ts");
 		});
 
 		it("should normalize Unicode spaces", () => {
@@ -44,7 +48,12 @@ describe("path-utils", () => {
 		it("should resolve tilde-prefixed filenames against cwd", () => {
 			const cwd = join(tmpdir(), "pi-path-utils-cwd");
 			expect(resolveToCwd("~draft.md", cwd)).toBe(resolve(cwd, "~draft.md"));
-			expect(resolveToCwd("@~draft.md", cwd)).toBe(resolve(cwd, "~draft.md"));
+		});
+
+		// #12758
+		it("should resolve @-prefixed paths inside the @-named directory", () => {
+			const cwd = join(tmpdir(), "pi-path-utils-cwd");
+			expect(resolveToCwd("@types/global.d.ts", cwd)).toBe(resolve(cwd, "@types/global.d.ts"));
 		});
 	});
 
