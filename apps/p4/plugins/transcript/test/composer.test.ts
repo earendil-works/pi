@@ -173,12 +173,10 @@ async function backspace(world: PageWorld): Promise<void> {
 
 /**
  * A new session in Team named `name` whose main conversation runs on the probe's model (a new provider thing of its
- * own): its answers wait until the run is stopped or the probe releases them.
+ * own, in the session: offered to its agents only, so the cases after it still find Team without models): its answers
+ * wait until the run is stopped or the probe releases them.
  */
 async function runningSession(world: PageWorld, name: string): Promise<SessionId> {
-	const provider = await world.store((store, ctx) =>
-		store.make({ kind: ProbeProvider.name, name: "Probe models", workspace: world.team, input: {}, by: BY }, ctx),
-	);
 	const running = sessionOf(
 		await world.store((store, ctx) =>
 			store.makeWorkspace(
@@ -192,6 +190,9 @@ async function runningSession(world: PageWorld, name: string): Promise<SessionId
 				ctx,
 			),
 		),
+	);
+	const provider = await world.store((store, ctx) =>
+		store.make({ kind: ProbeProvider.name, name: "Probe models", workspace: running, input: {}, by: BY }, ctx),
 	);
 	// The probe's model, chosen by the session's agents as they choose any.
 	const model = { provider: ids.thing(provider, ModelProviderV1), model: ids.model("m1"), thinking: "off" } as const;
