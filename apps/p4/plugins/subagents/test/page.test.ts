@@ -536,7 +536,7 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 			});
 
 	for (const host of HOSTS)
-		it(`a call's card opens the conversation it resolved, though a later subagent took its name: a spawn's, a send's (${host.name})`, async () => {
+		it(`a call's result opens the conversation it resolved, though a later subagent took its name: a spawn's, a send's (${host.name})`, async () => {
 			const w = await codingWorld(DESKTOP, "light", "owner", [ANSWER]);
 			try {
 				const { browser } = w.page;
@@ -594,28 +594,20 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 				await archive(w, w.deployFix, first!);
 				await ask("Spawn another helper", "Noted again.");
 				const second = (await helpers()).find((conversation) => conversation !== first)!;
-				// The send's turn's activity and the second spawn's opened (a turn's activity row is keyed after the input that
-				// began it): each call's card is a row of its own, with its words, naming helper.
-				const card = (words: string) =>
-					`[...document.querySelectorAll('${host.root} [data-subagent-card-open="helper"]')].find((e) => e.closest("[data-row-key]")?.textContent.includes("${words}"))`;
-				const activity = (asked: string) =>
-					`document.querySelector('${host.root} [data-row-key="act:' + [...document.querySelectorAll('${host.root} [data-row-key^="e:"]')].find((e) => e.textContent.includes("${asked}"))?.dataset.rowKey + '"] [data-transcript-activity]')`;
-				for (const [asked, words] of [
-					["Send the helper more", "Messaged helper"],
-					["Spawn another helper", "Started subagent helper"],
-				] as const) {
-					await browser.wait(`${activity(asked)} !== null`);
-					await browser.evaluate(`(${activity(asked)}.click(), true)`);
-					await browser.wait(`${card(words)} !== undefined`);
-				}
-				const opened = async (words: string, conversation: string) => {
-					await browser.evaluate(`(${card(words)}.click(), true)`);
+				// Each call's result is a row right after its call (the card's `inline`): the name of the subagent it
+				// resolved, the first one after the input that began its turn.
+				const card = (asked: string) =>
+					`(() => { const input = [...document.querySelectorAll('${host.root} [data-row-key^="e:"]')].find((e) => e.textContent.includes("${asked}")); return input === undefined ? undefined : [...document.querySelectorAll('${host.root} [data-transcript-results] [data-subagent-card-open="helper"]')].find((e) => input.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING); })()`;
+				for (const asked of ["Send the helper more", "Spawn another helper"])
+					await browser.wait(`${card(asked)} !== undefined`);
+				const opened = async (asked: string, conversation: string) => {
+					await browser.evaluate(`(${card(asked)}.click(), true)`);
 					await browser.wait(`location.pathname.endsWith("~c/${conversation}")`);
 				};
-				await opened("Messaged helper", first!);
+				await opened("Send the helper more", first!);
 				await browser.back();
-				await browser.wait(`${card("Started subagent helper")} !== undefined`);
-				await opened("Started subagent helper", second);
+				await browser.wait(`${card("Spawn another helper")} !== undefined`);
+				await opened("Spawn another helper", second);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);
 			} finally {

@@ -1,12 +1,12 @@
 // The `Transcript` component (target §18): a session's conversation as rows, newest at the bottom, in the virtual list.
 // It holds the conversation's feed through `useHeld` (the composer shares the same reference), takes the page's model
 // of it (the transcript Durable gives, the live slices), and builds the committed rows only when the items change (a
-// commit, a page), the live tail only when its rows come or go; while the agent works, the last committed row but an
-// open run's steps, a run's line, goes on as the run's (`goingRow`). It reports the newest answer shown (`onShown`) and
-// writes no read mark; it tells the cards with `arrived` of their calls that end while it is shown (`arrivals.ts`). Its
-// answers read their mentions against the conversation's inputs' and the session's people (`KnownMentionsContext`), and
-// their paths through the path reader it renders once (`ConversationPathReader`, `PathMentionsContext`).
-// Without Read it says so; while the feed loads, a skeleton.
+// commit, a page, the reader's detail level), the live tail only when its rows come or go; while the agent works, the
+// last committed row, a run's line, goes on as the run's (`goingIndex`, `goingRow`). It reports the newest answer shown
+// (`onShown`) and writes no read mark; it tells the cards with `arrived` of their calls that end while it is shown
+// (`arrivals.ts`). Its answers read their mentions against the conversation's inputs' and the session's people
+// (`KnownMentionsContext`), and their paths through the path reader it renders once (`ConversationPathReader`,
+// `PathMentionsContext`). Without Read it says so; while the feed loads, a skeleton.
 
 import { Message, Prose, SkeletonText, Text } from "@earendil-works/elanor-react";
 import { type Context, type SessionId, type TableItem, withTicks } from "@earendil-works/p4/v1";
@@ -18,10 +18,10 @@ import {
 	useLive,
 	useMe,
 	useMessages,
-	usePageState,
 	useRefState,
 	useRegistry,
 } from "@earendil-works/p4/v1/web";
+import { usePreference } from "@earendil-works/p4/v1/web/preferences";
 import {
 	Fragment,
 	useCallback,
@@ -34,9 +34,12 @@ import {
 } from "react";
 import { KnownMentionsContext } from "./answer-chips.tsx";
 import { Arrivals } from "./arrivals.ts";
+import { resultPlacement, standaloneTools } from "./cards.ts";
 import { answerOf, contentOf, imagesOf, saidOf, textOf } from "./content.ts";
 import { type Quote, type ToolCardEntry, ToolCards, type TranscriptProps, useSessionSide } from "./contract.web.ts";
 import type { ConversationModel, ConversationModels, FeedRef } from "./conversation-model.ts";
+import { type Detail, DetailLevel } from "./detail.ts";
+import { WaitingLines } from "./in-place.ts";
 import { useKnownMentions } from "./known-mentions.ts";
 import type { Estimable, RowEstimator } from "./list/estimate.ts";
 import type { KeptHeights } from "./list/heights.ts";
@@ -46,7 +49,7 @@ import { ChipsProvider } from "./mention-chip.tsx";
 import { messages } from "./messages.ts";
 import { PathMentions, PathMentionsContext } from "./path-mentions.ts";
 import { ConversationPathReader } from "./path-reader.tsx";
-import { transcriptPlugin } from "./plugin.ts";
+import { openedTexts, Reveals } from "./reveals.ts";
 import { RowCache } from "./row-cache.ts";
 import { RowView } from "./rows/row-view.tsx";
 import {
@@ -54,8 +57,8 @@ import {
 	CallCache,
 	type CallRef,
 	committedRows,
+	goingIndex,
 	goingRow,
-	lastIndex,
 	type Row,
 	streamingParts,
 	type TailRow,
@@ -170,43 +173,32 @@ function Loading() {
 	);
 }
 
-/** No run opened. */
-const NO_OPEN: ReadonlySet<string> = new Set();
-
-/** No standalone tools. */
-const NO_TOOLS: ReadonlySet<string> = new Set();
-
-const OPEN = transcriptPlugin.id("open");
-
-/**
- * The page-state key of the runs opened (their first steps' ids, `stepId`) in `session`'s `conversation`, per viewer
- * and never stored: page state is
- * shared by every plugin, so the key starts with the plugin's name; a session's id (a UUID) and a conversation's key
- * (decimal) hold no `:`.
- */
-function openKey(session: SessionId, conversation: ConversationKey): string {
-	return `${OPEN}:${session}:${conversation}`;
-}
-
 /** A held conversation's rows in the list. */
 function Conversation(props: HeldProps) {
 	const { t } = useMessages(messages);
 	const { model, parts, session, conversation, withdraw } = props;
 	const items = useSyncExternalStore(model.subscribe, () => model.items());
-	const [open, setOpen] = usePageState(openKey(session, conversation), NO_OPEN);
 	const caches = useRef<{ rows: RowCache<Row>; calls: CallCache } | undefined>(undefined);
 	caches.current ??= { rows: new RowCache(), calls: new CallCache() };
 	const cards = useRegistry(ToolCards);
 	const standalone = useMemo(() => standaloneTools(cards), [cards]);
+	const placement = useMemo(() => resultPlacement(cards, session), [cards, session]);
+	const [detail] = usePreference(DetailLevel);
 	const committed = useMemo(
-		() => committedRows(items, open, caches.current!.rows, caches.current!.calls, standalone),
-		[items, open, standalone],
+		() => committedRows(items, caches.current!.rows, caches.current!.calls, standalone, placement, detail),
+		[items, standalone, placement, detail],
 	);
+	// One per shown conversation (`Conversation` is keyed by it): the texts there as it opens show at once.
+	const [reveals] = useState(() => new Reveals(openedTexts(committed, model.live.get("answer"))));
+	const [waiting] = useState(() => new WaitingLines());
+	// Before the rows render: an answer added at the end since the last render is written in.
+	reveals.arrived(committed);
+	// While a text on screen is still written in, the turn is not over for the reader: the list holds its end.
+	const writing = useSyncExternalStore(reveals.subscribe, reveals.anyWriting);
 	const keys = useMemo(() => new Set(committed.map((row) => row.key)), [committed]);
-	// The last row but an open run's steps: the edge row at least.
-	const at = useMemo(() => lastIndex(committed), [committed]);
-	const last = committed[at]!;
-	const tail = useTail(model.live, keys, last, standalone);
+	// The edge row at least.
+	const last = committed.at(-1)!;
+	const tail = useTail(model.live, keys, last, standalone, detail);
 	useArrivals(model, session, committed, cards);
 	const busy = useSyncExternalStore(
 		(listener) => model.live.subscribe("busy", listener),
@@ -220,14 +212,17 @@ function Conversation(props: HeldProps) {
 			return answer !== undefined && streamingParts(answer).text;
 		},
 	);
-	// That row as the run's line while the agent works: a new object only when one of them changes.
-	const current = useMemo(() => goingRow(last, busy, answering), [last, busy, answering]);
+	// That row as the run's line while the agent works: a new object only when one of them changes. At detail 1 words
+	// being written may still be a note of the run: its line goes on.
+	const index = goingIndex(committed);
+	const line = committed[index]!;
+	const current = useMemo(() => goingRow(line, busy, answering && detail !== 1), [line, busy, answering, detail]);
 	const rows = useMemo<readonly AnyRow[]>(
 		() =>
-			tail.length === 0 && current === last
+			tail.length === 0 && current === line
 				? committed
-				: [...committed.slice(0, at), current, ...committed.slice(at + 1), ...tail],
-		[committed, at, last, current, tail],
+				: [...committed.slice(0, index), current, ...committed.slice(index + 1), ...tail],
+		[committed, index, line, current, tail],
 	);
 	const onShown = useRef(props.onShown);
 	onShown.current = props.onShown;
@@ -243,18 +238,9 @@ function Conversation(props: HeldProps) {
 	const picking = props.onPickModel !== undefined;
 	const pickModel = useMemo(() => (picking ? () => onPickModel.current?.() : undefined), [picking]);
 	useEffect(() => () => shown.close(), [shown]);
-	const toggle = useCallback(
-		(run: string, opened: boolean) => {
-			const next = new Set(open);
-			if (opened) next.add(run);
-			else next.delete(run);
-			setOpen(next);
-		},
-		[open, setOpen],
-	);
 	const shared = useMemo<TranscriptShared>(
-		() => ({ model, session, conversation, toggle, shown, quote, pickModel, withdraw }),
-		[model, session, conversation, toggle, shown, quote, pickModel, withdraw],
+		() => ({ model, session, conversation, shown, reveals, waiting, quote, pickModel, withdraw }),
+		[model, session, conversation, shown, reveals, waiting, quote, pickModel, withdraw],
 	);
 	const senders = useSenders(session);
 	const mentions = useKnownMentions(session, conversation, items);
@@ -293,7 +279,7 @@ function Conversation(props: HeldProps) {
 									estimate={estimate}
 									measured={measured}
 									renderRow={renderRow}
-									holding={busy}
+									holding={busy || writing}
 									onEarlier={onEarlier}
 									toEndLabel={t("toEnd")}
 									scrollerRef={(element) => {
@@ -308,12 +294,6 @@ function Conversation(props: HeldProps) {
 			</SendersContext>
 		</TranscriptContext>
 	);
-}
-
-/** The names of the tools whose cards are `standalone`. */
-function standaloneTools(cards: ReadonlyMap<string, TableItem<ToolCardEntry>> | undefined): ReadonlySet<string> {
-	const names = [...(cards?.values() ?? [])].filter((item) => item.value.card.standalone === true);
-	return names.length === 0 ? NO_TOOLS : new Set(names.map((item) => item.value.tool));
 }
 
 /**
@@ -369,7 +349,8 @@ function callsOf(rows: readonly Row[]): ReadonlyMap<string, CallRef> {
 	for (const row of rows) {
 		if (row.kind === "activity") {
 			for (const step of row.steps) if (step.kind === "call") calls.set(step.call.toolCall, step.call);
-		} else if (row.kind === "call" || row.kind === "nested") calls.set(row.call.toolCall, row.call);
+		} else if (row.kind === "call" || row.kind === "step" || row.kind === "nested")
+			calls.set(row.call.toolCall, row.call);
 	}
 	return calls;
 }
@@ -380,6 +361,7 @@ function useTail(
 	committed: ReadonlySet<string>,
 	last: Row,
 	standalone: ReadonlySet<string>,
+	detail: Detail,
 ): readonly TailRow[] {
 	const previous = useRef<readonly TailRow[]>([]);
 	const subscribe = useCallback(
@@ -408,6 +390,7 @@ function useTail(
 			committed,
 			last,
 			standalone,
+			detail,
 			previous.current,
 		);
 		previous.current = rows;

@@ -122,7 +122,6 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 				await makeNotes(w, "Ideas"),
 			];
 			for (const thing of [plan, notes, ideas]) await writeCall(w, "thing_open", thing);
-			await page.browser.click("[data-transcript-activity]");
 			await page.browser.wait(`document.querySelectorAll("[data-thing-open]").length === 3`);
 			let seen = (await historyMoves(page)).length;
 			await page.browser.click(`[data-thing-open='${plan}']`);
@@ -174,7 +173,6 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 			const { page } = w;
 			const [plan, notes] = [await makeNotes(w, "Plan"), await makeNotes(w, "Deploy notes")];
 			for (const thing of [plan, notes]) await writeCall(w, "thing_open", thing);
-			await page.browser.click("[data-transcript-activity]");
 			await page.browser.wait(`document.querySelectorAll("[data-thing-show]").length === 2`);
 			const before = await page.browser.history();
 			await page.browser.click(`[data-thing-show='${plan}']`);

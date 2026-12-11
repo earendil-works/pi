@@ -4467,10 +4467,11 @@ once, the notebook opens its view, the instructions their Settings face with the
 
 ### Tool cards
 
-A tool call shows in the transcript as a card. The registry (`ToolCards`, `toolCard`), the types below and the generic
+A tool call shows in the transcript as a step of its run's line, as a step of the steps view, and with what it made
+for the reader as a result; its card says how. The registry (`ToolCards`, `toolCard`), the types below and the generic
 card are the transcript plugin's; each tool's card is its own plugin's. Without a card of its own a call gets the
-generic card (the tool's name, its first short string argument; detail: arguments and output), also when the plugin is
-missing. A result whose call lies outside the loaded window gets the generic card too, never its tool's card (which
+generic card (the tool's name and its first short string argument, that in the code typeface; input: its arguments as
+JSON; output: its text), also when the plugin is missing. A result whose call lies outside the loaded window gets the generic card too, never its tool's card (which
 would get no arguments), and counts in the activity row's generic words, until a page brings the call. A plugin gives
 its tools cards from its page facet:
 
@@ -4511,16 +4512,25 @@ type NestedCall = CardCall & {
   details?: JsonValue;                  // live details() while its script runs; a settled script keeps none
 };
 
-type Label = { kind: "command" | "search" | "read" | "edit" | "script" | "agent" | "file" | "tool"; verb: MessageData; object?: string };
+// kind: its icon; object: a command or a search in the code typeface, else words; extra: quiet, after a middle dot
+type Label = {
+  kind: "command" | "search" | "read" | "edit" | "script" | "agent" | "file" | "tool";
+  verb: MessageData; object?: string; extra?: MessageData;
+};
+type StepCode = { code: string; language?: string };                 // `bash`, `javascript`, `json`, ...
 
 type ToolCard = {
-  describe?(call: CardCall): { label: Label; description?: string };
-  running?(call: CardCall): Label;
-  failure?(call: CardCall): string | undefined;                     // a short word: "exit 1"
+  describe?(call: CardCall): { label: Label };                      // "Ran npm test"
+  running?(call: CardCall): Label;                                  // "Running npm test"
+  description?(call: ToolCall): MessageData | string | undefined;  // its step's second line: what came of it (a
+                                                                    // string as it is, a message translated)
+  failure?(call: ToolCall): MessageData | undefined;                // a short word: "exit 1"
   summary?(count: number): { message: MessageData; count: number }; // "Wrote 2 notes"
   hasResult?(call: ToolCall): "after" | "inline" | false;
   Result?: ComponentType<{ call: ToolCall; inline: boolean }>;
-  Detail?: ComponentType<{ call: ToolCall }>;
+  input?(call: ToolCall): StepCode | null;                          // its step's input; null: none to show
+  output?(call: ToolCall): StepCode | null;                         // its step's output; null: none
+  Detail?: ComponentType<{ call: ToolCall }>;                       // its step's part in place of the output
   CallInput?: ComponentType<{ call: NestedCall }>;                  // when a script calls it
   CallDetail?: ComponentType<{ call: NestedCall }>;
   standalone?: true;                                                // its calls are rows of their own
@@ -4538,13 +4548,25 @@ type ArrivedCall = { name: string; session: SessionId; args: JsonObject; details
   settled call's state is its result's: its last diagnostic's code (`interrupted`; `aborted` and `abandoned` as
   `cancelled`), else its error flag; a call with neither result nor slot is `pending` while its run goes on and
   `interrupted` after.
-- **A turn's calls are one row:** consecutive calls with no text between them show as one activity row with each tool's
-  `summary` for its calls ("Ran 4 commands, edited 2 files"; a summary message without parameters is given the count
-  as its one), tools without a card counted in the generic words ("Used 3 tools"); opened, its calls follow as card
-  rows of their own.
+- **A turn's calls are one row:** consecutive calls with no text between them show as one activity row (a run's line,
+  Max's Ticker spec) with each tool's `summary` for its calls in the order the tools came ("Ran 4 commands, edited 2
+  files"; a summary message without parameters is given the count as its one), a tool without a summary by its name
+  and count ("used web_fetch 3 times"). Its steps are never rows of the transcript: pressed, the line shows the run in
+  the steps view.
+- **The steps view** (`StepsPane`, the transcript plugin's own side entry of `SessionParts`): one run on a timeline,
+  each step its words (`running` while it runs, else `describe`) and its `description` (left out: why it failed, else
+  the first line of the card's `input`), opening to its `input` (left out: the arguments as JSON) and its `output`
+  (left out: its text; `Detail` in its place where the card has one; an image result as its images), as code with a
+  copy button. Its piece names the conversation, the run by its first step's id and the step opened; a press on the
+  line opens it at the step in front, at its end from the newest step or the summary, and the line keeps its pressed
+  look while the view shows its run. Where a session shows without an area (its own view) the line only turns.
+- **Results** (Max's Transcript spec, "Result"): a call whose card's `hasResult` says `after` shows its `Result` after
+  its turn's answer (once the turn is over), the turn's results one below the other; `inline` right after the call, the
+  run's line split around it. A card with a `Result` and no `hasResult` is `after`. Never inside the run's line.
 - **Code mode's card** (the transcript plugin's): "Ran a script" ("Running a script" while it runs), summary "Ran 2
-  scripts"; its detail the calls' count and failures ("4 calls, 1 failed"), the script, and each nested call described
-  by its own tool's card (`describe`, `CallInput`, `CallDetail`), the generic words for a tool without one.
+  scripts", its description the script's first line when it is a comment, its input the script (JavaScript); its
+  detail the calls' count and failures ("4 calls, 1 failed") and each nested call described by its own tool's card
+  (`describe`, `CallInput`, `CallDetail`), the generic words for a tool without one, then the script's result.
 - **Built-in cards:** code mode's; read, write, edit and bash come with their tools' plugin
   ([ERNDL-1268 Coding Tools](https://linear.app/earendil/issue/ERNDL-1268), planned); the terminal tools' with the terminals plugin
   and subagent (the subagents plugin's: its words by action, the subagent's name opening its transcript).

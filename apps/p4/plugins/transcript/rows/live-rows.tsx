@@ -1,8 +1,8 @@
 // The live tail's rows besides the streaming answer: a queued input (a pending message, its note below; the reader's
 // own with Edit and Cancel) and a run that ended without an answer (a notice with its reason, and Pick a model where it
-// ended for want of one), an answer's thinking in an opened run, and an answer that failed.
+// ended for want of one), and an answer that failed.
 
-import { Notice, Text } from "@earendil-works/elanor-react";
+import { Notice } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT, type PersonId } from "@earendil-works/p4/v1";
 import { inputAuthor, type SentMention } from "@earendil-works/p4/v1/harness";
 import {
@@ -16,7 +16,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { type ComponentProps, use, useState } from "react";
 import { saidValue } from "../chips.tsx";
-import { answerOf, imagesOf, saidOf, textOf } from "../content.ts";
+import { imagesOf, saidOf, textOf } from "../content.ts";
 import { conversationDraft, useDraftStore } from "../draft.ts";
 import type { QueuedInput } from "../live-store.ts";
 import { useMessageLabels } from "../message-labels.ts";
@@ -24,7 +24,6 @@ import { messages } from "../messages.ts";
 import { SendersContext, SOMEONE, sameAuthor, senderOf } from "../senders.ts";
 import { type TranscriptShared, useLiveSlice, useTranscript } from "../transcript-context.ts";
 import { Images } from "./images.tsx";
-import styles from "./rows.module.css";
 import { type MessageAction, UserMessage } from "./user-row.tsx";
 
 /**
@@ -159,10 +158,4 @@ function FailureNotice({
 			{detail === undefined ? null : <Notice.Detail>{detail}</Notice.Detail>}
 		</Notice.Root>
 	);
-}
-
-/** An answer's thinking, as a step of an opened run. */
-export function ThoughtRow({ entry }: { readonly entry: EntryRecord }) {
-	const { thinking } = answerOf(entry.model![0] as AssistantMessage);
-	return <Text className={styles.thinking}>{thinking}</Text>;
 }

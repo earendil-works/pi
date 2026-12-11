@@ -52,6 +52,7 @@ export const catalog = {
 		copyAnswer: "Antwort kopieren",
 		copied: "Kopiert",
 		thought: "Nachgedacht",
+		note: "Notiz",
 		compacted: "Kontext zusammengefasst",
 		handoff: "Kontext übergeben",
 		reset: "Neuer Kontext",
@@ -60,14 +61,19 @@ export const catalog = {
 		answerFailed: "Die Antwort ist fehlgeschlagen",
 		runFailed: "Der Durchlauf endete ohne Antwort",
 		pickModel: "Modell auswählen",
-		used: (count: number) => (count === 1 ? "Ein Werkzeug verwendet" : `${count} Werkzeuge verwendet`),
+		used: (tool: string, count: number) => (count === 1 ? `${tool} verwendet` : `${tool} ${count}-mal verwendet`),
 		failures: (count: number) => `${count} fehlgeschlagen`,
 		working: "Arbeitet…",
 		thinking: "Denkt nach…",
 		steps: (count: number) => (count === 1 ? "1 Schritt" : `${count} Schritte`),
 		elapsed: (seconds: number) =>
 			seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${String(seconds % 60).padStart(2, "0")} s`,
-		joined: (parts: readonly string[]) => parts.join(", "),
+		joined: (parts: readonly string[]) =>
+			parts
+				.map((part, index) =>
+					index === 0 || !part.startsWith("Ein") ? part : part.charAt(0).toLowerCase() + part.slice(1),
+				)
+				.join(", "),
 		running: (tool: string) => `${tool} wird ausgeführt`,
 		statusRunning: "Läuft",
 		statusParked: "Wartet",
@@ -82,6 +88,17 @@ export const catalog = {
 			`${count === 1 ? "1 Aufruf" : `${count} Aufrufe`}${failed === 0 ? "" : `, ${failed} fehlgeschlagen`}`,
 		script: "Skript",
 		output: "Ausgabe",
+		stepsTitle: "Schritte",
+		stepsEmpty: "Wähle in der Unterhaltung eine Arbeitszeile des Agenten, um ihre Schritte zu sehen.",
+		detail: "Detailgrad der Unterhaltung",
+		detailLevel: (level: number): string =>
+			level === 1 ? "Nur Antworten" : level === 2 ? "Standard" : level === 3 ? "Mit Gedanken" : "Jeder Schritt",
+		input: "Eingabe",
+		error: "Fehler",
+		images: (count: number) => (count === 1 ? "Bild" : "Bilder"),
+		noOutput: "Keine Ausgabe.",
+		runningNow: "Läuft…",
+		copy: "Kopieren",
 		message: "Nachricht",
 		placeholder: "Nachricht an den Agenten…",
 		placeholderTo: (name: string) => `Nachricht an ${name}…`,

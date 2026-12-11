@@ -3,11 +3,16 @@
 // streaming answer, queued inputs, a compaction running, a failed run) from the live slices, recomputed per frame but a
 // new array only when its rows come or go. A run of the agent's work between two texts (its thinking and tool calls) is
 // one `activity` row (p3's activity wheel, Elanor's Ticker): every answer's thinking goes to its run, its text is an
-// `answer` row of its own; opened, the run's steps follow it as rows of their own, so the list virtualizes them like
-// any row. A call of a `standalone` tool is a row of its own outside the activity; a script's calls of one follow the
-// script as rows of their own (`nested`: settled, from its result's list; while it runs, the live tail's `live-nested`,
-// keyed alike so the list keeps their place). Each call carries the author of the input that began its turn, when the
-// loaded entries show it. Every row comes from the row cache: an unchanged row is the same object.
+// `answer` row of its own; its steps show in the steps view (`steps-view.tsx`), never as rows. A call of a `standalone`
+// tool is a row of its own outside the activity; a script's calls of one follow the script as rows of their own
+// (`nested`: settled, from its result's list; while it runs, the live tail's `live-nested`, keyed alike so the list
+// keeps their place). What a turn's calls made for the reader (their cards' `hasResult`) is a `results` row: after the
+// turn's answer for those placed `after`, right after its call for one placed `inline` (the run's line split around it;
+// Max's Transcript spec, "Result"). Each call carries the author of the input that began its turn, when the loaded
+// entries show it. How much of a turn shows is the reader's detail level (`Detail`): at 1 a turn's notes (texts calls
+// follow) are steps of its one run too, and its results all show after its answer; at 3 and 4 its thinking is a
+// `thought` row of its own (open at 4), and at 4 each call a `step` row of its own, no run's line. Every row comes from
+// the row cache: an unchanged row is the same object.
 
 import { repairOpenEnd } from "@earendil-works/elanor-markdown/core";
 import { type EpochMs, epochOf, type JsonObject } from "@earendil-works/p4/v1";
@@ -15,13 +20,14 @@ import { INPUT_ENTRY, type InputAuthor, inputAuthor } from "@earendil-works/p4/v
 import type { AssistantMessage, EntryRecord, TranscriptItem } from "@earendil-works/p4/v1/web";
 import { CODEMODE_TOOL } from "./cards.ts";
 import { answerOf, entryTime } from "./content.ts";
+import type { Detail } from "./detail.ts";
 import type { LiveSlices } from "./live-store.ts";
 import type { RowCache } from "./row-cache.ts";
 
 /**
- * A tool call as rows carry it: its tool call id (pi-ai's), name and arguments, the answer that made it, and its result once there. `kind`
- * says where it came from: the answer that made it (`call`), or only its result, the call lying outside the loaded
- * entries (`result`: no arguments known, so it gets the generic card, never its tool's card).
+ * A tool call as rows carry it: its tool call id (pi-ai's), name and arguments, the answer that made it, and its result
+ * once there. `kind` says where it came from: the answer that made it (`call`), or only its result, the call lying
+ * outside the loaded entries (`result`: no arguments known, so it gets the generic card, never its tool's card).
  */
 export type CallRef = {
 	readonly kind: "call" | "result";
@@ -34,24 +40,36 @@ export type CallRef = {
 	readonly turn: InputAuthor | undefined;
 };
 
-/** One step of a run: a tool call, or an answer's thinking. */
+/** One step of a run: a tool call, an answer's thinking, or (at detail 1) an answer's text that calls follow. */
 export type Step =
 	| { readonly kind: "call"; readonly call: CallRef }
-	| { readonly kind: "thought"; readonly entry: EntryRecord };
+	| { readonly kind: "thought"; readonly entry: EntryRecord }
+	| { readonly kind: "note"; readonly entry: EntryRecord };
 
 /**
  * A step's id in its run: a call's tool call id, a thought's answer's time (`t:<time>`, which the streaming answer has
- * before its entry does). Its run's line names its items by it, and an opened run is kept by its first step's: a
- * row's key follows the row before it, so a page loaded above could give another run an open run's key.
+ * before its entry does), a note's (`w:<time>`). Its run's line names its items by it, and the steps view names a run
+ * by its first step's: a row's key follows the row before it, so a page loaded above could give another run the key a
+ * run had.
  */
 export function stepId(step: Step): string {
-	return step.kind === "call" ? step.call.toolCall : thoughtId(entryTime(step.entry));
+	switch (step.kind) {
+		case "call":
+			return step.call.toolCall;
+		case "thought":
+			return thoughtId(entryTime(step.entry));
+		case "note":
+			return `w:${entryTime(step.entry)}`;
+	}
 }
 
 /** The id of the thought of the answer written at `at`. */
 export function thoughtId(at: number): string {
 	return `t:${at}`;
 }
+
+/** Where a call's result for the reader shows (its card's `hasResult`): after its turn's answer, in place, or nowhere. */
+export type ResultPlacement = (call: CallRef) => "after" | "inline" | false;
 
 /** What a marker row marks: the context compacted, handed off or begun anew, or a run stopped. */
 export type MarkerKind = "compacted" | "handoff" | "reset" | "stopped";
@@ -66,27 +84,53 @@ export type Row =
 	| { readonly kind: "gap"; readonly key: string; readonly gap: Gap }
 	/** A message to the agent. */
 	| { readonly kind: "user"; readonly key: string; readonly entry: EntryRecord }
-	/** An answer's text (its thinking is its run's); `final` when its turn is over (no calls follow), with its foot. */
-	| { readonly kind: "answer"; readonly key: string; readonly entry: EntryRecord; readonly final: boolean }
 	/**
-	 * A run's steps, opened or not. `answeredAt`: the run ends in an answer of only thinking (no text, no calls), whose
-	 * time the row reports shown, as the read mark counts it an answer. `state`: `settled` as `committedRows` builds it;
-	 * the transcript sets the last one's while the agent works (`goingRow`).
+	 * An answer's text (its thinking is its run's); `final` when its turn is over (no calls follow), with its foot.
+	 * `alone`: it stands where its run's line waited (`inPlaceOf`), that line's key.
+	 */
+	| {
+			readonly kind: "answer";
+			readonly key: string;
+			readonly entry: EntryRecord;
+			readonly final: boolean;
+			readonly alone: string | undefined;
+	  }
+	/**
+	 * A run's steps. `answeredAt`: the run ends in an answer of only thinking (no text, no calls), whose time the row
+	 * reports shown, as the read mark counts it an answer. `state`: `settled` as `committedRows` builds it; the
+	 * transcript sets its run's line's while the agent works (`goingIndex`, `goingRow`).
 	 */
 	| {
 			readonly kind: "activity";
 			readonly key: string;
 			readonly steps: readonly Step[];
-			readonly open: boolean;
 			readonly answeredAt: EpochMs | undefined;
 			readonly state: RunState;
 	  }
-	/** A call's card: a step of an open run (`run`, the run's key), or a `standalone` tool's call (no run). */
-	| { readonly kind: "call"; readonly key: string; readonly call: CallRef; readonly run: string | undefined }
+	/** A `standalone` tool's call, a row of its own outside its run. */
+	| { readonly kind: "call"; readonly key: string; readonly call: CallRef }
+	/** At detail 4, a call as a row of its own: its words and status, as its step in the steps view. */
+	| { readonly kind: "step"; readonly key: string; readonly call: CallRef }
+	/**
+	 * At detail 3 and 4, an answer's thinking as a row of its own: closed at 3, open at 4. `answeredAt` as an activity's:
+	 * its answer was only thinking.
+	 */
+	| {
+			readonly kind: "thought";
+			readonly key: string;
+			readonly entry: EntryRecord;
+			readonly open: boolean;
+			readonly answeredAt: EpochMs | undefined;
+	  }
+	/** What calls made for the reader, their cards' results one below the other: after the answer, or in place. */
+	| {
+			readonly kind: "results";
+			readonly key: string;
+			readonly calls: readonly CallRef[];
+			readonly placed: "after" | "inline";
+	  }
 	/** A settled script's call of a `standalone` tool (`toolCall`, its call id), right after the script's activity. */
 	| { readonly kind: "nested"; readonly key: string; readonly call: CallRef; readonly toolCall: string }
-	/** An answer's thinking, a step of the open run `run` (its key). */
-	| { readonly kind: "thought"; readonly key: string; readonly entry: EntryRecord; readonly run: string }
 	/** Another plugin's entry kind, drawn by its renderer (or its model message). */
 	| { readonly kind: "entry"; readonly key: string; readonly entry: EntryRecord }
 	| { readonly kind: "marker"; readonly key: string; readonly entry: EntryRecord; readonly marks: MarkerKind }
@@ -113,7 +157,8 @@ export type TailRow =
 			readonly after: boolean;
 			readonly state: Exclude<RunState, "settled">;
 	  }
-	| { readonly kind: "streaming"; readonly key: string }
+	/** The answer being written; `alone`: it stands where the run's line waited, that line's key. */
+	| { readonly kind: "streaming"; readonly key: string; readonly alone: string | undefined }
 	| { readonly kind: "queued"; readonly key: string; readonly item: number }
 	| { readonly kind: "compacting"; readonly key: string }
 	| { readonly kind: "run-failed"; readonly key: string }
@@ -153,40 +198,26 @@ export function answerKey(message: { readonly timestamp: number }): string {
  * row then, is the one element the run's committed steps and summary go on (Elanor's Ticker and Marker: one element per
  * run, or it neither rolls nor announces its end), as is "Compacting context…" with its "Context compacted". The cost:
  * a row right below the window's top edge or a gap changes its key once earlier entries load there (it mounts again;
- * an opened run stays open: it is kept by its first step, `stepId`).
+ * the steps view keeps its run: it names it by its first step, `stepId`).
  */
 export function afterKey(prefix: "act" | "cmp", before: string): string {
 	return `${prefix}:${before}`;
 }
 
 /**
- * The index of the last of `rows` that isn't an open run's step: what the next row is keyed after (whether a run before
- * it is open or not), and the run's line while the agent works. The edge row is first and never a step.
- */
-export function lastIndex(rows: readonly Row[]): number {
-	let index = rows.length - 1;
-	while (index > 0 && stepOfRun(rows[index]!)) index--;
-	return index;
-}
-
-/** Whether `row` is a step of an open run. */
-function stepOfRun(row: Row): boolean {
-	return (row.kind === "call" || row.kind === "thought") && row.run !== undefined;
-}
-
-/**
- * The committed rows of `items`, opened runs' steps in place (`open`: their first steps' ids, `stepId`), each row from
- * `cache` (see the file's head). One pass over the items for the results and the calls made, one for the rows. A result
- * whose call lies outside the loaded items (above the window) is a call of its own with what the result says (the
- * generic card's name and output), until a page brings the call: then the call has it. `standalone` names the tools
- * whose calls are rows of their own.
+ * The committed rows of `items`, each row from `cache` (see the file's head). One pass over the items for the results
+ * and the calls made, one for the rows. A result whose call lies outside the loaded items (above the window) is a call
+ * of its own with what the result says (the generic card's name and output), until a page brings the call: then the
+ * call has it. `standalone` names the tools whose calls are rows of their own; `placement` where each call's result for
+ * the reader shows; `detail` how much of a turn shows.
  */
 export function committedRows(
 	items: readonly TranscriptItem[],
-	open: ReadonlySet<string>,
 	cache: RowCache<Row>,
 	calls: CallCache,
 	standalone: ReadonlySet<string>,
+	placement: ResultPlacement,
+	detail: Detail,
 ): readonly Row[] {
 	const results = new Map<string, EntryRecord>();
 	const called = new Set<string>();
@@ -202,7 +233,7 @@ export function committedRows(
 		}
 	}
 	const rows: Row[] = [];
-	const activity = new Activity(rows, open, cache, standalone);
+	const activity = new Activity(rows, cache, standalone, placement, detail);
 	// The conversation's start is a turn's edge; earlier entries to load or a gap leave the next input unknown (it may
 	// be a steer into a turn whose start isn't loaded) until a turn ends.
 	const turns = new Turns(items[0]?.kind !== "earlier");
@@ -244,7 +275,7 @@ export function committedRows(
 			}
 			case KNOWN.compaction: {
 				activity.flush();
-				const key = afterKey("cmp", rows[lastIndex(rows)]!.key);
+				const key = afterKey("cmp", rows.at(-1)!.key);
 				rows.push(cache.row(key, [entry], () => ({ kind: "marker", key, entry, marks: "compacted" })));
 				break;
 			}
@@ -268,8 +299,8 @@ export function committedRows(
 }
 
 /**
- * An answer's rows: its thinking into its run's activity, its text as an answer row (ending the run), its calls into
- * the run after it, a stop or failure.
+ * An answer's rows: its thinking into its run's activity, its text as an answer row (ending the run; at detail 1 a note
+ * of the run when calls follow), its calls into the run after it, a stop or failure.
  */
 function assistantRows(
 	entry: EntryRecord,
@@ -286,18 +317,20 @@ function assistantRows(
 	const text = parts.some((part) => part.type === "text" && part.text.trim() !== "");
 	const thinking = parts.some((part) => part.type === "thinking" && part.thinking.trim() !== "");
 	const called = parts.filter((part) => part.type === "toolCall");
-	if (thinking) activity.thought(entry);
-	if (text) {
+	const onlyThinking = thinking && !text && called.length === 0;
+	if (thinking) activity.thought(entry, onlyThinking ? epochOf(message.timestamp) : undefined);
+	if (text && activity.notes && called.length > 0) activity.note(entry);
+	else if (text) {
 		activity.flush();
 		const key = answerKey(message);
 		const final = called.length === 0;
-		rows.push(cache.row(key, [entry], () => ({ kind: "answer", key, entry, final })));
-	} else if (thinking && called.length === 0) {
-		activity.answered(epochOf(message.timestamp));
+		const alone = inPlaceOf(rows.at(-1)!);
+		rows.push(cache.row(key, [entry, alone], () => ({ kind: "answer", key, entry, final, alone })));
 	}
 	for (const part of called) activity.call(calls.of(part, entry, results.get(part.id), turns.author));
 	// A turn ends with its answer (no calls), a stop or a failure.
-	if (called.length === 0 || message.stopReason === "aborted" || message.stopReason === "error") turns.end();
+	const ended = called.length === 0 || message.stopReason === "aborted" || message.stopReason === "error";
+	if (ended) turns.end();
 	if (message.stopReason === "aborted") {
 		activity.flush();
 		const key = `stop:${entry.id}`;
@@ -307,6 +340,7 @@ function assistantRows(
 		const key = `fail:${entry.id}`;
 		rows.push(cache.row(key, [entry], () => ({ kind: "failed", key, entry })));
 	}
+	if (ended) activity.endTurn();
 }
 
 /**
@@ -338,37 +372,69 @@ class Turns {
 	}
 }
 
-/** A run of steps (calls and thoughts) between two texts, being collected into one activity row. */
+/**
+ * A run of steps (calls and thoughts; at detail 1 notes too) between two texts, being collected into one activity row;
+ * at detail 3 and 4 a thought, at 4 a call, is a row of its own instead.
+ */
 class Activity {
 	readonly #rows: Row[];
-	readonly #open: ReadonlySet<string>;
 	readonly #cache: RowCache<Row>;
 	readonly #standalone: ReadonlySet<string>;
+	readonly #placement: ResultPlacement;
+	readonly #detail: Detail;
 	#steps: Step[] = [];
+	/** The turn's calls whose results show after its answer, in order. */
+	#after: CallRef[] = [];
 	/** What the row's cache compares: each step's call or entry. */
 	#inputs: (CallRef | EntryRecord)[] = [];
 	#answeredAt: EpochMs | undefined;
 
-	constructor(rows: Row[], open: ReadonlySet<string>, cache: RowCache<Row>, standalone: ReadonlySet<string>) {
+	constructor(
+		rows: Row[],
+		cache: RowCache<Row>,
+		standalone: ReadonlySet<string>,
+		placement: ResultPlacement,
+		detail: Detail,
+	) {
 		this.#rows = rows;
-		this.#open = open;
 		this.#cache = cache;
 		this.#standalone = standalone;
+		this.#placement = placement;
+		this.#detail = detail;
+	}
+
+	/** Whether texts that calls follow are the run's notes (detail 1), not answers of their own. */
+	get notes(): boolean {
+		return this.#detail === 1;
 	}
 
 	/**
 	 * Adds `call` to the run; a `standalone` tool's call (known by its call, not only its result) ends the run and is a
-	 * row of its own, and a settled script with calls of one ends the run with them after it.
+	 * row of its own, and a settled script with calls of one ends the run with them after it; at detail 4 every call is a
+	 * `step` row. A call whose result shows in place ends the run with its result after it (live while it runs: the line
+	 * before it goes on until then, `goingIndex`); one whose result shows after the answer, and at detail 1 every one,
+	 * waits for the turn's end.
 	 */
 	call(call: CallRef): void {
 		if (call.kind === "call" && this.#standalone.has(call.name)) {
 			this.flush();
 			const key = `c:${call.toolCall}`;
-			this.#rows.push(this.#cache.row(key, [call], () => ({ kind: "call", key, call, run: undefined })));
+			this.#rows.push(this.#cache.row(key, [call], () => ({ kind: "call", key, call })));
 			return;
 		}
-		this.#steps.push({ kind: "call", call });
-		this.#inputs.push(call);
+		if (this.#detail === 4) {
+			const key = `s:${call.toolCall}`;
+			this.#rows.push(this.#cache.row(key, [call], () => ({ kind: "step", key, call })));
+		} else {
+			this.#steps.push({ kind: "call", call });
+			this.#inputs.push(call);
+		}
+		const placed = call.kind === "call" ? this.#placement(call) : false;
+		if (placed === "after" || (placed === "inline" && this.#detail === 1)) this.#after.push(call);
+		else if (placed === "inline") {
+			this.flush();
+			this.#results(`r:${call.toolCall}`, [call], "inline");
+		}
 		const shown = this.#shownCalls(call);
 		if (shown.length === 0) return;
 		this.flush();
@@ -388,18 +454,45 @@ class Activity {
 			.map((listed) => `${call.toolCall}/c${listed.id}`);
 	}
 
-	/** Adds answer `entry`'s thinking to the run. */
-	thought(entry: EntryRecord): void {
-		this.#steps.push({ kind: "thought", entry });
+	/**
+	 * Adds answer `entry`'s thinking to the run, at detail 3 and 4 as a row of its own; `answeredAt`: the answer was only
+	 * thinking, written then.
+	 */
+	thought(entry: EntryRecord, answeredAt: EpochMs | undefined): void {
+		if (this.#detail <= 2) {
+			this.#steps.push({ kind: "thought", entry });
+			this.#inputs.push(entry);
+			this.#answeredAt = answeredAt;
+			return;
+		}
+		this.flush();
+		const key = `th:${entry.id}`;
+		const open = this.#detail === 4;
+		this.#rows.push(
+			this.#cache.row(key, [entry, open, answeredAt], () => ({ kind: "thought", key, entry, open, answeredAt })),
+		);
+	}
+
+	/** Adds answer `entry`'s text to the run as a note (detail 1: calls follow it). */
+	note(entry: EntryRecord): void {
+		this.#steps.push({ kind: "note", entry });
 		this.#inputs.push(entry);
 	}
 
-	/** The run ends in an answer of only thinking, written at `at`. */
-	answered(at: EpochMs): void {
-		this.#answeredAt = at;
+	/** Ends the turn: its run, then the results its calls made for the reader, keyed after the row before them. */
+	endTurn(): void {
+		this.flush();
+		const calls = this.#after;
+		this.#after = [];
+		if (calls.length > 0) this.#results(`r:${this.#rows.at(-1)!.key}`, calls, "after");
 	}
 
-	/** Ends the run: its row, keyed after the row before it, and its steps' rows when it is open. */
+	/** A results row of `calls` keyed `key`, placed after the answer or in place. */
+	#results(key: string, calls: readonly CallRef[], placed: "after" | "inline"): void {
+		this.#rows.push(this.#cache.row(key, calls, () => ({ kind: "results", key, calls, placed })));
+	}
+
+	/** Ends the run: its row, keyed after the row before it. */
 	flush(): void {
 		const steps = this.#steps;
 		const inputs = this.#inputs;
@@ -408,43 +501,16 @@ class Activity {
 		this.#inputs = [];
 		this.#answeredAt = undefined;
 		if (steps.length === 0) return;
-		const key = afterKey("act", this.#rows[lastIndex(this.#rows)]!.key);
-		const open = this.#open.has(stepId(steps[0]!));
+		const key = afterKey("act", this.#rows.at(-1)!.key);
 		this.#rows.push(
-			this.#cache.row(key, [open, answeredAt, ...inputs], () => ({
+			this.#cache.row(key, [answeredAt, ...inputs], () => ({
 				kind: "activity",
 				key,
 				steps,
-				open,
 				answeredAt,
 				state: "settled",
 			})),
 		);
-		if (!open) return;
-		for (const step of steps) {
-			switch (step.kind) {
-				case "call": {
-					const { call } = step;
-					const callKey = `c:${call.toolCall}`;
-					this.#rows.push(
-						this.#cache.row(callKey, [call, key], () => ({ kind: "call", key: callKey, call, run: key })),
-					);
-					break;
-				}
-				case "thought": {
-					const { entry } = step;
-					const thoughtKey = `t:${entry.id}`;
-					this.#rows.push(
-						this.#cache.row(thoughtKey, [entry, key], () => ({
-							kind: "thought",
-							key: thoughtKey,
-							entry,
-							run: key,
-						})),
-					);
-				}
-			}
-		}
 	}
 }
 
@@ -508,7 +574,22 @@ export function streamingParts(answer: NonNullable<LiveSlices["answer"]>): Strea
 }
 
 /**
- * `row`, the last committed row but an open run's steps (`lastIndex`), as the run's line while the agent works (`busy`;
+ * The index of the committed row that is the run's line while the agent works: the last row, or the line right before
+ * the last row when that is a call's result shown in place while the call runs (the run goes on past it once the call
+ * is over: then the line after it waits).
+ */
+export function goingIndex(rows: readonly Row[]): number {
+	const last = rows.length - 1;
+	return runningInPlace(rows[last]!) && rows[last - 1]?.kind === "activity" ? last - 1 : last;
+}
+
+/** Whether `row` is a call's result shown in place while the call runs (no result committed yet). */
+function runningInPlace(row: Row): boolean {
+	return row.kind === "results" && row.placed === "inline" && row.calls[0]?.result === undefined;
+}
+
+/**
+ * `row`, the committed row at `goingIndex`, as the run's line while the agent works (`busy`;
  * `answering`: the streaming answer has words, see `RunState`), else as committed. A run that ended in an answer of
  * only thinking stays settled: its turn is over, also when the next run is busy before its input's entry arrives.
  */
@@ -521,14 +602,17 @@ export function goingRow(row: Row, busy: boolean, answering: boolean): Row {
  * The live tail's rows: running scripts' calls of `standalone` tools (keyed as their settled rows will be), a
  * compaction running (the first keyed as its marker will be), the run's line while no committed activity stands for it
  * (`working`), the streaming answer from its first words that show (keyed as its committed answer will be, so the list
- * keeps its height; `showsWords`), the line of its calls after its text, queued inputs, a failed run. `last` is the
- * last committed row but an open run's steps (`lastIndex`); `previous` is kept when its rows draw the same.
+ * keeps its height; `showsWords`), the line of its calls after its text, queued inputs, a failed run. At detail 1 the
+ * answer being written has no row (its text may still turn out a note of the run: it shows once committed as the
+ * answer) and the run's line goes on through it. `last` is the last committed row; `previous` is kept when its rows
+ * draw the same.
  */
 export function tailRows(
 	slices: Pick<LiveSlices, "answer" | "busy" | "failure" | "compactions" | "queued" | "nested">,
 	committed: ReadonlySet<string>,
 	last: Row,
 	standalone: ReadonlySet<string>,
+	detail: Detail,
 	previous: readonly TailRow[],
 ): readonly TailRow[] {
 	const rows: TailRow[] = [];
@@ -553,20 +637,18 @@ export function tailRows(
 	// Committed already when the last row is its own (the slices lag the entries by a frame).
 	const fresh = answer !== undefined && responseOf(last) !== answer.timestamp;
 	const parts = answer === undefined || !fresh ? undefined : streamingParts(answer);
-	const words = answer !== undefined && showsWords(answer, previous);
+	const shown = answer !== undefined && showsWords(answer, previous);
 	// An answer that begins with its words stands where the run's line waited (p3's), with no line before it.
-	if (slices.busy && goesOn(last, fresh) && (parts === undefined || !words || parts.thinking))
-		rows.push({
-			kind: "working",
-			key: afterKey("act", last.key),
-			after: false,
-			state: parts !== undefined && words ? "answered" : "going",
-		});
+	const line = afterKey("act", last.key);
+	const waited = slices.busy && goesOn(last, fresh);
+	const words = detail !== 1 && parts !== undefined && shown;
+	const alone = waited && words && parts?.thinking === false;
+	if (waited && !alone) rows.push({ kind: "working", key: line, after: false, state: words ? "answered" : "going" });
 	// The answer's row comes with its first words: its thinking is the run's line's.
-	if (answer !== undefined && !committed.has(answerKey(answer)) && words)
-		rows.push({ kind: "streaming", key: answerKey(answer) });
+	if (detail !== 1 && answer !== undefined && !committed.has(answerKey(answer)) && shown)
+		rows.push({ kind: "streaming", key: answerKey(answer), alone: alone ? line : undefined });
 	const after = answer === undefined ? undefined : afterKey("act", answerKey(answer));
-	if (slices.busy && parts !== undefined && words && parts.calls > 0 && after !== undefined && !committed.has(after))
+	if (slices.busy && words && (parts?.calls ?? 0) > 0 && after !== undefined && !committed.has(after))
 		rows.push({ kind: "working", key: after, after: true, state: "going" });
 	// Queued inputs show; a queued write is an entry waiting for a boundary, drawn once it is committed.
 	for (const input of slices.queued) {
@@ -588,9 +670,22 @@ function showsWords(answer: NonNullable<LiveSlices["answer"]>, previous: readonl
 	return repairOpenEnd(answerOf(answer as unknown as AssistantMessage).text).text.trim() !== "";
 }
 
-/** Whether two tail rows draw the same: the same key, and a run's line in the same state. */
+/** Whether two tail rows draw the same: the same key, a run's line in the same state, an answer in the same place. */
 function sameTail(row: TailRow, other: TailRow): boolean {
-	return row.key === other.key && (row.kind !== "working" || (other.kind === "working" && row.state === other.state));
+	if (row.key !== other.key) return false;
+	if (row.kind === "working") return other.kind === "working" && row.state === other.state;
+	if (row.kind === "streaming") return other.kind === "streaming" && row.alone === other.alone;
+	return true;
+}
+
+/**
+ * The key of the run's line an answer right after committed row `previous` takes the place of, as the live tail placed
+ * it (`tailRows`: a run's line waited there, and the answer came with no thinking before its words); none after a run
+ * (its line), or where the rows before it are not loaded (the edge, a gap).
+ */
+function inPlaceOf(previous: Row): string | undefined {
+	if (previous.kind === "edge" || previous.kind === "gap" || !goesOn(previous, true)) return undefined;
+	return afterKey("act", previous.key);
 }
 
 /**
@@ -608,6 +703,8 @@ function goesOn(last: Row, fresh: boolean): boolean {
 			return last.marks !== "stopped";
 		case "failed":
 			return fresh;
+		case "results":
+			return !runningInPlace(last);
 		default:
 			return true;
 	}

@@ -10,13 +10,15 @@ import type { Browser } from "@earendil-works/p4/v1/testing";
 
 /**
  * Counts each row's renders per commit in `window.rowRenders` (by row key), those of a row already drawn (not its
- * mount: a row the list drew again after it left the DOM is new) in `window.rowUpdates`, and the frames drawn in
- * `window.frameCount`. A run's line's thought (the part given `data-transcript-thought`, its own fiber on) is counted
+ * mount: a row the list drew again after it left the DOM is new) in `window.rowUpdates`, the rows mounted in
+ * `window.rowMounts` (what a row's parts do as they mount, a table measuring its width, shows as its updates), and the
+ * frames drawn in `window.frameCount`. A run's line's thought (the part given `data-transcript-thought`, its own fiber on) is counted
  * apart too: a row's updates within it in `window.thoughtUpdates`, outside it in `window.lineUpdates`.
  */
 export const COUNT_RENDERS = `(() => {
 	window.rowRenders = {};
 	window.rowUpdates = {};
+	window.rowMounts = {};
 	window.thoughtUpdates = {};
 	window.lineUpdates = {};
 	window.frameCount = 0;
@@ -48,6 +50,8 @@ export const COUNT_RENDERS = `(() => {
 							counts[here] = (counts[here] ?? 0) + 1;
 						}
 					}
+					if (row !== undefined && here !== undefined && rendered(node) && node.alternate === null)
+						window.rowMounts[here] = (window.rowMounts[here] ?? 0) + 1;
 					if (here !== undefined && rendered(node) && !counted.has(here)) {
 						counted.add(here);
 						window.rowRenders[here] = (window.rowRenders[here] ?? 0) + 1;

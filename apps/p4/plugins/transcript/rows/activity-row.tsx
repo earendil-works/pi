@@ -2,68 +2,70 @@
 // works, each step rolls in as it happens, the newest facing the reader in the present tense ("Running npm test") and
 // breathing, a failed one negative, the newest thought below the line (`Ticker.Detail`); once the run is over the line
 // rolls to its summary in the past tense ("Read 3 files, ran 2 commands · 6 steps") and turns quiet. The run's time and
-// a chevron end the line; pressed, it opens the run's steps as rows of their own below it. The words are the tool
+// a chevron end the line; pressed, it shows the run in the steps view (`steps-view.tsx`). The words are the tool
 // cards' (`ToolCards`): the transcript knows no tool by name. It rolls only for what this element saw happen (`live`):
 // a conversation opened again mounts its lines at their newest item. It re-renders when a step comes or a call's status
 // changes, never for a call's output or a streamed token: a streaming thought and a streaming call's words are
-// components of their own over the streaming answer.
+// components of their own over the streaming answer. A thought that arrives while the reader watches is written in
+// letter by letter (`WrittenIn`, the Text reveal spec); one there before shows at once. A line waiting for its run's
+// first step shows itself to `WaitingLines`, for an answer that takes its place (`in-place.ts`).
 
-import { InlineCode, Ticker } from "@earendil-works/elanor-react";
+import { Ticker } from "@earendil-works/elanor-react";
 import type { EpochMs, SessionId, TableItem } from "@earendil-works/p4/v1";
 import {
 	type AssistantMessage,
-	AutoAwesomeIcon,
 	BuildIcon,
-	CodeIcon,
-	DraftIcon,
-	EditIcon,
+	ChevronRightIcon,
 	type EntryRecord,
-	ExpandLessIcon,
-	ExpandMoreIcon,
-	SearchIcon,
-	SmartToyIcon,
-	TerminalIcon,
 	useMessages,
 	useMessageText,
 	useRegistry,
 } from "@earendil-works/p4/v1/web";
 import {
-	type ComponentType,
 	type ReactElement,
 	useCallback,
 	useEffect,
+	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
 	useSyncExternalStore,
 } from "react";
-import { activityWords, callLabel, callStatus, cardCallOf, genericWords } from "../cards.ts";
-import { answerOf, entryTime } from "../content.ts";
+import { CallIcon, CallWords, Extra, NoteIcon, NoteWords, ThoughtIcon, ThoughtWords } from "../call-words.tsx";
+import { activityWords, callStatus, cardCallOf } from "../cards.ts";
+import { answerOf, entryTime, thoughtWords } from "../content.ts";
 import {
 	type CallStatus,
 	type CardCall,
-	type Label,
+	StepsPane,
 	type ToolCard,
 	type ToolCardEntry,
 	ToolCards,
+	useSessionSide,
 } from "../contract.web.ts";
-import type { LiveSlices, LiveStore } from "../live-store.ts";
+import type { LiveStore } from "../live-store.ts";
 import { messages } from "../messages.ts";
-import { type CallRef, type RunState, type Step, stepId, streamingParts, thoughtId } from "../rows.ts";
+import { type CallRef, type RunState, type Step, stepId } from "../rows.ts";
+import { useShownRun } from "../steps-shown.ts";
+import { type StreamingStep, streamingId, useStreamingSteps } from "../streaming-steps.ts";
 import { useLiveSlice, useTranscript } from "../transcript-context.ts";
+import { WrittenIn } from "../written-in.tsx";
 import styles from "./rows.module.css";
 
 /** No steps: the run's line before anything of it is committed. */
 export const NO_STEPS: readonly Step[] = [];
 
 /**
- * The line of a run of `steps`, open or not, where it stands (`state`, see `RunState`): while
- * not settled it also shows the streaming answer's steps (those after its text with `after`, else those before it).
- * `answeredAt`: the run ends in an answer of only thinking, reported shown at that time.
+ * The line of a run of `steps` where it stands (`state`, see `RunState`): while not settled it also shows the streaming
+ * answer's steps (those after its text with `after`, else those before it). `answeredAt`: the run ends in an answer of
+ * only thinking, reported shown at that time. Inside a session area (`useSessionSide`) the line is a button that shows
+ * the run in the steps view at the step in front (at its end from the newest step or the summary), with a chevron
+ * saying it goes somewhere and its pressed look while the view shows this run; elsewhere it only turns. `line`: its
+ * row's key.
  */
 export function ActivityRow(props: {
+	readonly line: string;
 	readonly steps: readonly Step[];
-	readonly open: boolean;
 	readonly state: RunState;
 	readonly after: boolean;
 	readonly answeredAt: EpochMs | undefined;
@@ -71,8 +73,9 @@ export function ActivityRow(props: {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
 	const cards = useRegistry(ToolCards);
-	const { model, toggle, session, shown } = useTranscript();
-	const { steps, state, open, answeredAt } = props;
+	const { model, session, conversation, shown, reveals, waiting } = useTranscript();
+	const side = useSessionSide();
+	const { steps, state, answeredAt } = props;
 	const going = state === "going";
 	const calls = useMemo(() => steps.flatMap((step) => (step.kind === "call" ? [step.call] : [])), [steps]);
 	const statuses = useStatuses(model.live, calls);
@@ -90,7 +93,12 @@ export function ActivityRow(props: {
 		...stepItems(steps, statuses, cards, session),
 		...streaming.map((step) => streamingItem(step, cards)),
 	];
-	if (going && items.length === 0)
+	const waits = going && items.length === 0;
+	useLayoutEffect(
+		() => (waits && root.current !== null ? waiting.show(props.line, root.current) : undefined),
+		[waiting, waits, props.line],
+	);
+	if (waits)
 		items.push(
 			<Ticker.Item key="waiting" value="waiting">
 				<BuildIcon />
@@ -99,7 +107,7 @@ export function ActivityRow(props: {
 		);
 	if (!going) {
 		const failed = statuses.filter(failedStatus).length;
-		// Thinking is named only when it is all the run did: nearly every model thinks before it acts (p3's).
+		// Thinking is named only when it is all the run did: nearly every model thinks before it acts (the spec's).
 		const words =
 			calls.length === 0
 				? t("thought")
@@ -107,7 +115,7 @@ export function ActivityRow(props: {
 						calls,
 						cards,
 						text,
-						(count) => t("used", count),
+						(tool, count) => t("used", tool, count),
 						(parts) => t("joined", parts),
 					);
 		items.push(
@@ -119,34 +127,51 @@ export function ActivityRow(props: {
 		);
 	}
 	const thought = going ? newestThought(steps, streaming) : undefined;
-	// An opened run is kept by its first step (`stepId`), the streaming one's until it is committed.
+	// The run is named by its first step (`stepId`), the streaming one's until it is committed.
 	const first = steps[0];
-	const opens =
-		first !== undefined ? stepId(first) : streaming[0] === undefined ? undefined : streamingId(streaming[0]);
+	const run = first !== undefined ? stepId(first) : streaming[0] === undefined ? undefined : streamingId(streaming[0]);
+	const last = steps.at(-1);
+	const lastStreaming = streaming.at(-1);
+	const newest =
+		lastStreaming !== undefined ? streamingId(lastStreaming) : last === undefined ? undefined : stepId(last);
+	const [showing] = useShownRun(session);
+	const open = run !== undefined && showing?.conversation === conversation && showing.run === run;
+	// A line before any step has nothing to show.
+	const press =
+		side === undefined || run === undefined
+			? undefined
+			: (value: string | undefined) =>
+					side.open(StepsPane, {
+						conversation,
+						run,
+						// At the newest step or the summary the view opens at its end (the spec's).
+						...(value === undefined || value === newest || value === "done" ? {} : { step: value }),
+					});
 	return (
 		<Ticker.Root ref={root} active={going} live={watched.current}>
 			<Ticker.Line
 				className={styles.line}
 				data-transcript-activity=""
-				render={(line) => (
-					<button
-						{...line}
-						type="button"
-						aria-expanded={open}
-						// A line before any step has nothing to open.
-						onClick={() => (opens === undefined ? undefined : toggle(opens, !open))}
-					/>
-				)}
+				render={
+					press === undefined
+						? undefined
+						: (line, { value }) => (
+								<button {...line} type="button" aria-expanded={open} onClick={() => press(value)} />
+							)
+				}
 			>
 				<Ticker.Viewport>{items}</Ticker.Viewport>
 				<Ticker.End aria-hidden>
 					<RunTime from={startOf(steps, streaming)} to={going ? undefined : endOf(steps, streaming)} />
-					{open ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+					{press === undefined ? null : <ChevronRightIcon />}
 				</Ticker.End>
 			</Ticker.Line>
 			{thought === undefined ? null : (
 				<Ticker.Detail data-transcript-thought="">
-					{thought.kind === "streaming" ? <StreamingThought at={thought.at} /> : thoughtWords(thought.text)}
+					{/* Keyed by the thought: a new one is written in from its first letter. */}
+					<WrittenIn key={thought.id} id={thought.id} reveal={reveals.of(thought.id)} complete={thought.complete}>
+						{thought.kind === "streaming" ? <StreamingThought at={thought.at} /> : thoughtWords(thought.text)}
+					</WrittenIn>
 				</Ticker.Detail>
 			)}
 		</Ticker.Root>
@@ -163,11 +188,12 @@ function stepItems(
 	const items: ReactElement[] = [];
 	let index = 0;
 	for (const step of steps) {
-		if (step.kind === "thought") {
+		if (step.kind !== "call") {
 			const value = stepId(step);
 			items.push(
 				<Ticker.Item key={value} value={value}>
-					<ThoughtWords streaming={false} />
+					{step.kind === "thought" ? <ThoughtIcon /> : <NoteIcon />}
+					{step.kind === "thought" ? <ThoughtWords streaming={false} /> : <NoteWords />}
 				</Ticker.Item>,
 			);
 			continue;
@@ -179,6 +205,7 @@ function stepItems(
 				value={step.call.toolCall}
 				semantic={failedStatus(status) ? "negative" : "neutral"}
 			>
+				<CallIcon card={cardOf(cards, step.call)} call={cardCallOf(step.call, status, session)} />
 				<CallWords card={cardOf(cards, step.call)} call={cardCallOf(step.call, status, session)} />
 			</Ticker.Item>,
 		);
@@ -195,7 +222,10 @@ function streamingItem(
 	return (
 		<Ticker.Item key={value} value={value}>
 			{step.kind === "thought" ? (
-				<ThoughtWords streaming={step.streaming} />
+				<>
+					<ThoughtIcon />
+					<ThoughtWords streaming={step.streaming} />
+				</>
 			) : (
 				<StreamingCallWords at={step.at} toolCall={step.toolCall} card={cards?.get(step.name)?.value.card} />
 			)}
@@ -206,72 +236,6 @@ function streamingItem(
 /** Whether a call's status is a failure: an error, or cut by a restart. */
 function failedStatus(status: CallStatus): boolean {
 	return status === "error" || status === "interrupted";
-}
-
-/** A step of the streaming answer, before it is committed: its thinking, or a call whose arguments still stream. */
-type StreamingStep =
-	| { readonly kind: "thought"; readonly at: number; readonly streaming: boolean }
-	| { readonly kind: "call"; readonly at: number; readonly toolCall: string; readonly name: string };
-
-const NO_STREAMING: readonly StreamingStep[] = [];
-
-/**
- * The streaming answer's steps the line shows while it `streams` (see `ActivityRow`), none once it is committed among
- * `committedAt` (the live slices lag the entries by a frame): the same array until a step comes or a thought ends, so a
- * token renders nothing here.
- */
-function useStreamingSteps(
-	live: LiveStore,
-	streams: boolean,
-	after: boolean,
-	committedAt: ReadonlySet<number>,
-): readonly StreamingStep[] {
-	const kept = useRef<readonly StreamingStep[]>(NO_STREAMING);
-	const subscribe = useCallback(
-		(listener: () => void) => (streams ? live.subscribe("answer", listener) : () => {}),
-		[live, streams],
-	);
-	return useSyncExternalStore(subscribe, () => {
-		const next = streams ? streamingStepsOf(live.get("answer"), after, committedAt) : NO_STREAMING;
-		const before = kept.current;
-		if (before.length === next.length && before.every((step, i) => sameStep(step, next[i]!))) return before;
-		kept.current = next;
-		return next;
-	});
-}
-
-/**
- * `answer`'s steps: its thinking (one thought, streaming while its last part is thinking) before its text, its calls on
- * the side of its text `after` names (before it when it has none yet).
- */
-function streamingStepsOf(
-	answer: LiveSlices["answer"],
-	after: boolean,
-	committedAt: ReadonlySet<number>,
-): readonly StreamingStep[] {
-	if (answer === undefined || committedAt.has(answer.timestamp)) return NO_STREAMING;
-	const parts = streamingParts(answer);
-	const steps: StreamingStep[] = [];
-	const at = answer.timestamp;
-	if (!after && parts.thinking)
-		steps.push({ kind: "thought", at, streaming: answer.content.at(-1)?.type === "thinking" });
-	if (parts.text === after) {
-		for (const part of answer.content)
-			if (part.type === "toolCall") steps.push({ kind: "call", at, toolCall: part.id, name: part.name });
-	}
-	return steps;
-}
-
-/** A streaming step's id, as its committed step's (`stepId`). */
-function streamingId(step: StreamingStep): string {
-	return step.kind === "thought" ? thoughtId(step.at) : step.toolCall;
-}
-
-/** Whether two streaming steps show the same, field by field. */
-function sameStep(one: StreamingStep, other: StreamingStep): boolean {
-	if (one.kind === "thought")
-		return other.kind === "thought" && one.at === other.at && one.streaming === other.streaming;
-	return other.kind === "call" && one.at === other.at && one.toolCall === other.toolCall && one.name === other.name;
 }
 
 const NO_STATUSES: readonly CallStatus[] = [];
@@ -311,47 +275,6 @@ function cardOf(cards: ReadonlyMap<string, TableItem<ToolCardEntry>> | undefined
 	return call.kind === "call" ? cards?.get(call.name)?.value.card : undefined;
 }
 
-/** Each label kind's icon, as p3's steps have them. */
-const ICONS: Record<Label["kind"], ComponentType> = {
-	command: TerminalIcon,
-	search: SearchIcon,
-	read: DraftIcon,
-	edit: EditIcon,
-	script: CodeIcon,
-	agent: SmartToyIcon,
-	file: DraftIcon,
-	tool: BuildIcon,
-};
-
-/** The label kinds whose object is code (a command, a pattern): set in the code typeface. */
-const CODE: ReadonlySet<Label["kind"]> = new Set(["command", "search"]);
-
-/** A call's words: its card's icon, verb and object (`callLabel`), else the generic words. */
-function CallWords({ card, call }: { readonly card: ToolCard | undefined; readonly call: CardCall }) {
-	const text = useMessageText();
-	const label = callLabel(card, call);
-	if (label === undefined)
-		return (
-			<>
-				<BuildIcon />
-				<bdi>{genericWords(call)}</bdi>
-			</>
-		);
-	const Icon = ICONS[label.kind];
-	return (
-		<>
-			<Icon />
-			<span className={styles.verb}>{text(label.verb)}</span>
-			{label.object === undefined ? null : " "}
-			{label.object === undefined ? null : CODE.has(label.kind) ? (
-				<InlineCode variant="plain">{label.object}</InlineCode>
-			) : (
-				<bdi>{label.object}</bdi>
-			)}
-		</>
-	);
-}
-
 /** A streaming call's words, from its arguments as they stream (only this re-renders per frame). */
 function StreamingCallWords(props: {
 	readonly at: number;
@@ -371,44 +294,36 @@ function StreamingCallWords(props: {
 		status: "pending",
 		session,
 	};
-	return <CallWords card={props.card} call={call} />;
-}
-
-/** A thought's words: "Thinking…" while it streams, "Thought" after. */
-function ThoughtWords({ streaming }: { readonly streaming: boolean }) {
-	const { t } = useMessages(messages);
 	return (
 		<>
-			<AutoAwesomeIcon />
-			<span className={styles.verb}>{streaming ? t("thinking") : t("thought")}</span>
+			<CallIcon card={props.card} call={call} />
+			<CallWords card={props.card} call={call} />
 		</>
 	);
 }
 
-/** A quiet addition to the summary, after a dot (a comma for screen readers). */
-function Extra({ negative, children }: { readonly negative?: true; readonly children: string }) {
-	return (
-		<span className={styles.extra} data-semantic={negative === undefined ? undefined : "negative"}>
-			<span className={styles.hidden}>, </span>
-			{children}
-		</span>
-	);
-}
-
-/** The newest thought of a going run: the streaming answer's, else its newest committed one's words. */
+/**
+ * The newest thought of a going run, by its step id: the streaming answer's (`complete` once its block ended), else its
+ * newest committed one's words.
+ */
 function newestThought(
 	steps: readonly Step[],
 	streaming: readonly StreamingStep[],
 ):
-	| { readonly kind: "streaming"; readonly at: number }
-	| { readonly kind: "committed"; readonly text: string }
+	| { readonly kind: "streaming"; readonly id: string; readonly at: number; readonly complete: boolean }
+	| { readonly kind: "committed"; readonly id: string; readonly text: string; readonly complete: true }
 	| undefined {
 	const live = streaming.find((step) => step.kind === "thought");
-	if (live !== undefined) return { kind: "streaming", at: live.at };
+	if (live !== undefined) return { kind: "streaming", id: streamingId(live), at: live.at, complete: !live.streaming };
 	const step = steps.findLast((each) => each.kind === "thought");
 	return step === undefined
 		? undefined
-		: { kind: "committed", text: answerOf(step.entry.model![0] as AssistantMessage).thinking };
+		: {
+				kind: "committed",
+				id: stepId(step),
+				text: answerOf(step.entry.model![0] as AssistantMessage).thinking,
+				complete: true,
+			};
 }
 
 /** The streaming answer's thought as it is written (only this re-renders per token). */
@@ -416,14 +331,6 @@ function StreamingThought({ at }: { readonly at: number }) {
 	const answer = useLiveSlice("answer");
 	if (answer?.timestamp !== at) return null;
 	return thoughtWords(answerOf(answer as unknown as AssistantMessage).thinking);
-}
-
-/**
- * A thought's words as the line shows them below it: without the blank lines around and between its paragraphs, which
- * below a line this quiet leave gaps (p3's).
- */
-function thoughtWords(thinking: string): string {
-	return thinking.trim().replace(/\n\s*\n/g, "\n");
 }
 
 /** The entry `step` came from: its call's answer (or its result, when only that is loaded), or its thought's. */

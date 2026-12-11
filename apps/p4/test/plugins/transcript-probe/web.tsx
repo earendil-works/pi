@@ -1,10 +1,11 @@
 // The probe's page: the page's one slot showing a session's conversation (`?session=<id>&conversation=<key>`): the
 // transcript above the composer, its `onShown` reports kept for the test (`window.transcriptShown`), an answer's Quote
-// quoting into the composer; a card for the probe's tool and a renderer for its entry kind. With `controlled`, the
-// composer alone with a send the test answers (`window.answerSend[text](refused)`; how each went, `window.sentAs[text]`),
-// and with `lateCheck` a `check` that never answers (`window.stuckChecks` counts its asks) until the test calls
-// `window.giveCheck()`, which gives one that does (a mention of the subject id `secret` unavailable), and with
-// `noSession` writing where no session is (a new-session screen's composer); with `senders`, the sender line
+// quoting into the composer; a card for the probe's tool (its result after the turn's answer, or in place for a call of
+// `what` "in place") and a renderer for its entry kind. With `controlled`, the composer alone with a send the test
+// answers (`window.answerSend[text](refused)`; how each went, `window.sentAs[text]`), and with `lateCheck` a `check`
+// that never answers (`window.stuckChecks` counts its asks) until the test calls `window.giveCheck()`, which gives one
+// that does (a mention of the subject id `secret` unavailable), and with `noSession` writing where no session is (a
+// new-session screen's composer); with `senders`, the sender line
 // (`SenderLine`) of each kind of sender in a message bubble.
 
 import { Message } from "@earendil-works/elanor-react";
@@ -57,7 +58,8 @@ export default defineFacet((_host, self) => {
 			},
 		}),
 		summary: (count) => ({ message: messages.message("probes", count), count }),
-		hasResult: () => "after",
+		// A call of `what` "in place" shows its result right after it; any other after its turn's answer.
+		hasResult: (call) => (call.args.kind === "object" && call.args.value.what === "in place" ? "inline" : "after"),
 		Result: ({ call }) => <p data-probe-result="">{`${call.status}: ${call.output}`}</p>,
 	});
 	entryRenderer(self, ProbeNote, ({ entry }) => <p data-probe-note="">{`${entry.data.from}: ${entry.data.text}`}</p>);
@@ -144,8 +146,8 @@ function Senders() {
 	const senders = [
 		{ kind: "person", name: "Leo" },
 		{ kind: "person", name: undefined },
-		{ kind: "subagent", name: "reviewer", conversation: "3" as ConversationKey, intent: "answered" },
-		{ kind: "subagent", name: "scout", conversation: "4" as ConversationKey, intent: "failed" },
+		{ kind: "subagent", name: "reviewer", conversation: "3" as ConversationKey, outcome: "answered" },
+		{ kind: "subagent", name: "scout", conversation: "4" as ConversationKey, outcome: "failed" },
 		{ kind: "agent", title: "Deploy fix" },
 		{ kind: "agent", title: undefined },
 	] as const;
