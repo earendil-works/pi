@@ -1,10 +1,10 @@
 // The Radius plugin on the server: the Pi's one Radius sign-in (`sign-in.ts`), the Radius thing that shows it to the
 // owner (`account.ts`), and the sign-in as server code uses it: `RadiusAccess` (`contract.server.ts`: the gateway, the
 // organization and a fresh access token, `undefined` while signed out or refused, changing live) and the sign-in's
-// commands (`commands.ts`). On it: the Radius machines (the kind `machine.ts` over its store `store.ts`, the sync of
-// the owner's machines at Radius into Pi `sync.ts`, the owner's machines for their pages `machines.ts` over Radius's
-// API `radius-api.ts`, every channel to a machine through the server's relay `machine-channels.ts`, its connector for
-// the keeper `connector.ts`, and its workers' way to their machines `targets.ts`), and the Radius model provider
+// commands (`commands.ts`). On it: the party picker's on-demand people and groups (`party-picker-candidates.ts`),
+// the Radius machines (the kind `machine.ts` over `store.ts`, the sync into Pi `sync.ts`, the machine pages' reads
+// `machines.ts` over `radius-api.ts`, the relay channels `machine-channels.ts`, the keeper's `connector.ts`, and the
+// workers' `targets.ts`), and the Radius model provider
 // (`model-provider.ts`, its models `models.ts`, the one the plugin keeps in Pi `provider-sync.ts`), and this Pi's
 // registration with Radius: its link to Radius's relay and its sign-in through it (`remote.ts`).
 
@@ -22,6 +22,7 @@ import { serveMachines } from "./machines.ts";
 import { serveMcpSync } from "./mcp-sync.ts";
 import { radiusModelDefinitions, serveModelProvider } from "./model-provider.ts";
 import { serveModels } from "./models.ts";
+import { servePartyPickerSource } from "./party-picker-candidates.ts";
 import { radiusPlugin } from "./plugin.ts";
 import { serveProviderSync } from "./provider-sync.ts";
 import { serveApi } from "./radius-api.ts";
@@ -49,6 +50,7 @@ export default defineFacet((host, self) => {
 	serveProviderSync(host);
 	serveMcpSync(host);
 	serveRemote(host);
+	servePartyPickerSource(host);
 	self.contribute(ModelDefinitions, [radiusModelDefinitions]);
 	host.serve(RadiusAccess, {
 		compose: ([first, ...others], { report }) => {

@@ -35,9 +35,26 @@ const REMOTE = [`${R}/test/remote.test.ts`];
 const LINK = [`${R}/test/remote-link.test.ts`];
 const HTTP = [`${R}/test/remote-http.test.ts`];
 const SIGN_IN = [`${R}/test/remote-sign-in.test.ts`];
+const CANDIDATES = [`${R}/test/party-picker-candidates.test.ts`];
 
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
+	{
+		rule: "the Radius picker excludes the signed-in user by ID, not email",
+		file: `${R}/party-picker-candidates.ts`,
+		find: "\t\t\t.filter((member) => member.user_id !== actor.principal)\n",
+		replace: "",
+		tests: CANDIDATES,
+		fails: "only the signed-in Radius principal's ID is excluded",
+	},
+	{
+		rule: "an in-flight picker listing is rejected after the Radius account changes",
+		file: `${R}/party-picker-candidates.ts`,
+		find: "\t\t\t\tif (access.value !== current) throw accountChanged();\n\t\t\t\treturn candidates;",
+		replace: "\t\t\t\treturn candidates;",
+		tests: CANDIDATES,
+		fails: "an in-flight listing from a previous account is rejected",
+	},
 	{
 		rule: "signing the Pi in is an owner's",
 		file: `${R}/account.ts`,

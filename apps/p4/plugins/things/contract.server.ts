@@ -1,4 +1,4 @@
-// The things plugin's server contract (`@earendil-works/p4/v1/server/things`): extra rows for the party picker.
+// The things plugin's server contract (`@earendil-works/p4/v1/server/things`): sources of extra party picker rows.
 
 import type { Context, TableItem } from "@earendil-works/p4/v1";
 import { thingsPlugin } from "./plugin.ts";
@@ -12,8 +12,8 @@ export type PartyPickerCandidate = {
 	readonly detail?: string;
 };
 
-/** On-demand listings for the owner's Add people and Add member pickers. The method determines the row's kind. */
-export type PartyPickerCandidatesValue = {
+/** One plugin's on-demand listings for the owner's picker. The method determines the candidate's kind. */
+export type PartyPickerSource = {
 	/** All currently offered people. */
 	people(context: Context): Promise<readonly PartyPickerCandidate[]>;
 	/** All currently offered groups. Omitted if the contribution does not offer groups. */
@@ -26,7 +26,7 @@ export type PartyPickerCandidatesValue = {
  * Listing methods honor the caller's context and reject on failure, rather than returning an empty list. The registry
  * keeps sources separate; it does not fetch rows or replace `PickerList`.
  */
-export const PartyPickerCandidates = thingsPlugin.registry<
-	PartyPickerCandidatesValue | undefined,
-	readonly TableItem<PartyPickerCandidatesValue>[]
->("party-picker-candidates", { version: 1 });
+export const PartyPickerSources = thingsPlugin.registry<
+	PartyPickerSource | undefined,
+	readonly TableItem<PartyPickerSource>[]
+>("party-picker-sources", { version: 1 });

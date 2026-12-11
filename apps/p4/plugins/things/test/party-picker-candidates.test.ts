@@ -14,7 +14,7 @@ import {
 	until,
 	type Writable,
 } from "@earendil-works/p4/v1";
-import { PartyPickerCandidates, type PartyPickerCandidatesValue } from "@earendil-works/p4/v1/server/things";
+import { type PartyPickerSource, PartyPickerSources } from "@earendil-works/p4/v1/server/things";
 import { testServer, within } from "@earendil-works/p4/v1/testing";
 import server from "../server.ts";
 
@@ -25,15 +25,15 @@ const LIVE = "test.party-picker-source";
 const ANN = { key: "p1", label: "Ann", detail: "ann@example.test" };
 const LEO = { key: "p1", label: "Leo" };
 const TEAM = { key: "g1", label: "Engineering" };
-const PEOPLE: PartyPickerCandidatesValue = { people: async () => [ANN] };
+const PEOPLE: PartyPickerSource = { people: async () => [ANN] };
 const WITH_GROUPS = {
 	people: async (_context: Context) => [LEO],
 	groups: async (_context: Context) => [TEAM],
-} satisfies PartyPickerCandidatesValue;
+} satisfies PartyPickerSource;
 
 /** A plugin offering a fixed contribution. */
-function source(name: string, value: PartyPickerCandidatesValue | undefined): PluginFacet<P4Principal> {
-	return { name, facet: defineFacet((_host, self) => self.contribute(PartyPickerCandidates, value)) };
+function source(name: string, value: PartyPickerSource | undefined): PluginFacet<P4Principal> {
+	return { name, facet: defineFacet((_host, self) => self.contribute(PartyPickerSources, value)) };
 }
 
 /** A bare host serving the picker registry with the given contributors. */
@@ -48,30 +48,30 @@ async function start(t: TestContext, ...contributors: PluginFacet<P4Principal>[]
 
 /** An optional contribution controlled by a live value, initially unavailable. */
 function changingSource() {
-	const ready = Promise.withResolvers<Writable<PartyPickerCandidatesValue | undefined>>();
+	const ready = Promise.withResolvers<Writable<PartyPickerSource | undefined>>();
 	const facet = defineFacet((host) => {
 		contribute(host, LIVE, (self) => {
-			const value = self.writable<PartyPickerCandidatesValue | undefined>(undefined);
-			self.contribute(PartyPickerCandidates, value);
+			const value = self.writable<PartyPickerSource | undefined>(undefined);
+			self.contribute(PartyPickerSources, value);
 			ready.resolve(value);
 		});
 	});
 	return { contributor: { name: FIRST, facet }, ready: ready.promise };
 }
 
-describe("PartyPickerCandidates", () => {
+describe("PartyPickerSources", () => {
 	it("is served by the built-in things plugin without any contribution", async (t) => {
 		const pi = await testServer({}, context);
 		t.after(() => pi.close(context));
 		assert.deepEqual(
-			(await pi.host.registry(PartyPickerCandidates, within("the built-in picker registry", context))).value,
+			(await pi.host.registry(PartyPickerSources, within("the built-in picker registry", context))).value,
 			[],
 		);
 	});
 
 	it("accepts a contribution supplying only people", async (t) => {
 		const { host } = await start(t, source(FIRST, PEOPLE));
-		const [entry] = (await host.registry(PartyPickerCandidates, context)).value;
+		const [entry] = (await host.registry(PartyPickerSources, context)).value;
 		assert.ok(entry);
 		assert.equal(entry.value, PEOPLE);
 		assert.equal(entry.value.groups, undefined);
@@ -84,7 +84,7 @@ describe("PartyPickerCandidates", () => {
 		const offered = { people, groups };
 		const otherPeople = t.mock.fn(PEOPLE.people);
 		const { host } = await start(t, source(FIRST, offered), source(SECOND, { people: otherPeople }));
-		const [entry] = (await host.registry(PartyPickerCandidates, context)).value;
+		const [entry] = (await host.registry(PartyPickerSources, context)).value;
 		assert.equal(entry?.value, offered);
 		assert.equal(people.mock.callCount(), 0);
 		assert.equal(groups.mock.callCount(), 0);
@@ -100,14 +100,14 @@ describe("PartyPickerCandidates", () => {
 
 	it("keeps a failed listing distinct from an empty listing", async (t) => {
 		const error = new Error("list unavailable");
-		const offered: PartyPickerCandidatesValue = {
+		const offered: PartyPickerSource = {
 			people: async () => {
 				throw error;
 			},
 			groups: async () => [],
 		};
 		const { host } = await start(t, source(FIRST, offered), source(SECOND, PEOPLE));
-		const [first, second] = (await host.registry(PartyPickerCandidates, context)).value;
+		const [first, second] = (await host.registry(PartyPickerSources, context)).value;
 		assert.ok(first && second);
 		await assert.rejects(first.value.people(context), error);
 		assert.deepEqual(await first.value.groups?.(context), []);
@@ -118,7 +118,7 @@ describe("PartyPickerCandidates", () => {
 		const { contributor, ready } = changingSource();
 		const { host } = await start(t, contributor);
 		const value = await ready;
-		const active = await host.registry(PartyPickerCandidates, context);
+		const active = await host.registry(PartyPickerSources, context);
 		assert.deepEqual(active.value, []);
 		value.set(PEOPLE);
 		await until(active, (now) => now[0]?.value === PEOPLE, within("people become available", context));
@@ -133,7 +133,7 @@ describe("PartyPickerCandidates", () => {
 	it("keeps all sources in plugin order, even with the same candidate key", async (t) => {
 		// Registration order and candidate keys do not decide which contributions survive.
 		const { host, errors } = await start(t, source(SECOND, WITH_GROUPS), source(FIRST, PEOPLE));
-		const entries = (await host.registry(PartyPickerCandidates, context)).value;
+		const entries = (await host.registry(PartyPickerSources, context)).value;
 		assert.deepEqual(
 			entries,
 			[
@@ -149,7 +149,7 @@ describe("PartyPickerCandidates", () => {
 	it("omits inactive sources without affecting the others", async (t) => {
 		const { host, errors } = await start(t, source(FIRST, undefined), source(SECOND, WITH_GROUPS));
 		assert.deepEqual(
-			(await host.registry(PartyPickerCandidates, context)).value,
+			(await host.registry(PartyPickerSources, context)).value,
 			[{ plugin: SECOND, value: WITH_GROUPS }],
 			"inactive sources are left out",
 		);
@@ -161,7 +161,7 @@ describe("PartyPickerCandidates", () => {
 		const second = source(SECOND, WITH_GROUPS);
 		const { host } = await start(t, contributor, second);
 		const value = await ready;
-		const active = await host.registry(PartyPickerCandidates, context);
+		const active = await host.registry(PartyPickerSources, context);
 		const other = { plugin: SECOND, value: WITH_GROUPS };
 		assert.deepEqual(active.value, [other]);
 		value.set(PEOPLE);
