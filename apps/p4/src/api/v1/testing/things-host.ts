@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { openNodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
 import {
+	BACKGROUND_CONTEXT,
 	type ChordStore,
 	type Context,
 	createHost,
@@ -113,7 +114,13 @@ export async function thingsHost(
 ): Promise<ThingsHost> {
 	const dir = await mkdtemp(join(tmpdir(), "p4-things-"));
 	const path = at ?? join(dir, "store.sqlite");
-	const store: ChordStore = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
+	let store: ChordStore;
+	try {
+		store = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
+	} catch (error) {
+		await rm(dir, { recursive: true, force: true });
+		throw error;
+	}
 	const recorder = recording === "recorded" ? new InMemoryTelemetryContext() : undefined;
 	const errors: HostError[] = [];
 	const host = createHost<P4Principal>({
@@ -141,8 +148,18 @@ export async function thingsHost(
 			.then(() => store.close(ctx));
 		return stopped;
 	};
-	const loaded = await host.load(facets, context);
-	if (loaded.failed.length > 0) throw new Error("thingsHost: plugins failed", { cause: loaded.failed[0]!.error });
+	const close = async (ctx: Context) => {
+		await stop(ctx);
+		await rm(dir, { recursive: true, force: true });
+	};
+	// A start that fails leaves nothing behind: its host and store closed, its directory removed (a given `at` kept).
+	try {
+		const loaded = await host.load(facets, context);
+		if (loaded.failed.length > 0) throw new Error("thingsHost: plugins failed", { cause: loaded.failed[0]!.error });
+	} catch (error) {
+		await close(BACKGROUND_CONTEXT);
+		throw error;
+	}
 	return {
 		host,
 		fetch: (request) => {
@@ -178,10 +195,7 @@ export async function thingsHost(
 				.catch(() => {});
 			await stopped;
 		},
-		close: async (ctx) => {
-			await stop(ctx);
-			await rm(dir, { recursive: true, force: true });
-		},
+		close,
 	};
 }
 

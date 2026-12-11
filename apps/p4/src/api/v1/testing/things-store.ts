@@ -186,10 +186,35 @@ export type TestThings = {
 	home(context: Context): Promise<Static<typeof HomeRow>["app"] | undefined>;
 };
 
+/**
+ * Each host's facade: one binding of the things store per host for its life (a test asks often; a binding per ask
+ * would pile up until the host closes). A failed start is forgotten, so the next ask tries again.
+ */
+const facades = new WeakMap<Host<P4Principal>, Promise<TestThings>>();
+
 /** The things layer's data on `host` (a test server's, a kind server's), written and read as server code. */
-export async function thingsStore(host: Host<P4Principal>, context: Context): Promise<TestThings> {
+export function thingsStore(host: Host<P4Principal>, context: Context): Promise<TestThings> {
+	let facade = facades.get(host);
+	if (facade === undefined) {
+		const opening = openFacade(host, context);
+		facade = opening;
+		facades.set(host, opening);
+		opening.catch(() => {
+			if (facades.get(host) === opening) facades.delete(host);
+		});
+	}
+	return facade;
+}
+
+/** `host`'s things store bound once, Pi read: its facade; the binding released when Pi can't be read. */
+async function openFacade(host: Host<P4Principal>, context: Context): Promise<TestThings> {
 	const store = await host.get(ThingsStore, {}, context);
-	return testThings(store, await store.pi({}, context));
+	try {
+		return testThings(store, await store.pi({}, context));
+	} catch (error) {
+		store.release();
+		throw error;
+	}
 }
 
 /** `TestThings` over `store`, Pi being `pi`. */

@@ -10,6 +10,7 @@
 import assert from "node:assert/strict";
 import type { TestedPlugin } from "@earendil-works/chord/plugins";
 import {
+	BACKGROUND_CONTEXT,
 	type Context,
 	type Ctx,
 	type Facet,
@@ -126,7 +127,11 @@ export async function kindServer<K extends ThingKind>(
 ): Promise<KindServer<K>> {
 	const w = await thingsHost(context, [PLACES, ...beside, { name: plugin.name, facet: plugin.server }], { recording });
 	const { host } = w;
-	const things = await thingsStore(host, context);
+	// A start that fails leaves nothing behind: the host closed again.
+	const things = await thingsStore(host, context).catch(async (error: unknown) => {
+		await w.close(BACKGROUND_CONTEXT);
+		throw error;
+	});
 	const { pi } = things;
 	// A test's caller follows every state member it holds, as a page showing them does (ERNDL-1242: a `listOf` member
 	// has a value only while followed); the watches end with the reference.

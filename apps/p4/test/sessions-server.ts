@@ -192,8 +192,9 @@ export async function sessionsServer(
 								const value = Reflect.get(target, name, target);
 								return typeof value === "function" ? value.bind(target) : value;
 							}
-							return (type: unknown, params: { session: SessionId }, ...rest: unknown[]) =>
-								type === SessionStart
+							// By name: the built sessions plugin holds its own copy of the contract.
+							return (type: { readonly name?: string }, params: { session: SessionId }, ...rest: unknown[]) =>
+								type.name === SessionStart.name
 									? start(params.session)
 									: (target.get as (...args: unknown[]) => unknown)(type, params, ...rest);
 						},
