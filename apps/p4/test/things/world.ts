@@ -2,8 +2,9 @@
 // modules on a host with a SQLite store in a file of its own (the differential test's reference reads it directly)
 // and the in-memory telemetry adapter (counted work), or none (a bench measuring memory and time without the recorder's
 // records); `reload` renews a plugin's facet object, as after an edit, and `rows` reads a table of the things store
-// from the file, as the tests check what is on disk. `personsRemovedStub` stands in for the sign-in plugin's step for removed persons. With
-// `http`, Chord's HTTP component is loaded first (no listener): `fetch` answers a Web request as a server would.
+// from the file, as the tests check what is on disk. `personsRemovedStub` stands in for the sign-in plugin's step for
+// removed persons. With `http`, Chord's HTTP component is loaded first (no listener): `fetch` answers a Web request as
+// a server would.
 
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";

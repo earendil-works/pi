@@ -1,9 +1,9 @@
 // The cleanup of an automated source (`cleanup.ts`, target §10): in one commit, what the source wrote (role rows, group
 // members, invite links) goes, the groups it manages with everything naming them, and the persons it made whom no one
-// else gave anything, their sign-ins ended through `PersonsRemoved` after the commit; a person someone else gave a role (at
-// a place or on a thing) or made a member stays; what a person made or wrote keeps no one (a share's guest who wrote a note goes
-// with the share, the note stays); the owner's person is never taken; a person's or an agent's acts by hand are
-// `manual`, which no cleanup takes (its type refuses a person's source).
+// else gave anything, their sign-ins ended through `PersonsRemoved` after the commit; a person someone else gave a role
+// (at a place or on a thing) or made a member stays; what a person made or wrote keeps no one (a share's guest who
+// wrote a note goes with the share, the note stays); the owner's person is never taken; a person's or an agent's acts
+// by hand are `manual`, which no cleanup takes (its type refuses a person's source).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -147,7 +147,8 @@ describe("the cleanup of a source", () => {
 			{ workspace: pi, party: { kind: "person", person: guest }, role: "editor", source: share, by: share },
 			context,
 		);
-		// The guest made a notebook: they are its maker, with the maker's Admin row on it (the system's: it keeps no one).
+		// The guest made a notebook: they are its maker, with the maker's Admin row on it (the system's: it keeps no
+		// one).
 		const made = await store.make(
 			{ kind: Board.name, name: "note", workspace: pi, input: {}, by: { kind: "person", person: guest } },
 			context,

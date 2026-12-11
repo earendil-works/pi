@@ -1,7 +1,7 @@
 // The plugins' steps for removed persons (`persons-removed.ts`): a commit that removes persons starts their job; after
-// it every step contributed to `PersonsRemoved` runs for them and the run goes. Without any step the run waits, and runs
-// once one arrives; each step is looked up as it is called (a reloaded one runs its new code); a step that fails is
-// reported and the attempt tried again until it succeeds.
+// it every step contributed to `PersonsRemoved` runs for them and the run goes. Without any step the run waits, and
+// runs once one arrives; each step is looked up as it is called (a reloaded one runs its new code); a step that fails
+// is reported and the attempt tried again until it succeeds.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";

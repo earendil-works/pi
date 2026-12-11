@@ -5,11 +5,11 @@
 // dependencies of that file's nearest `package.json` inside its repository, its files inside a `node_modules` at or
 // above it up to its install top. Host packages, this component, the plugin's `chord.external` packages and Node
 // builtins stay external, answered at evaluation by the `require` the script takes; another path of a host package's
-// package (`react-dom/client` beside `react-dom`) is refused, never bundled as a second copy. The app's API is imported only at
-// a listed version the kind provides, one version per facet, never Chord directly; an API subpath that is none of the
-// API's own modules (a plugin's contract the app publishes) is a file of the API package, inlined as a copy and recorded
-// as one. The result is plain data, the same value a worker or a page evaluates where it runs; a failed build is a
-// result, never a throw.
+// package (`react-dom/client` beside `react-dom`) is refused, never bundled as a second copy. The app's API is imported
+// only at a listed version the kind provides, one version per facet, never Chord directly; an API subpath that is none
+// of the API's own modules (a plugin's contract the app publishes) is a file of the API package, inlined as a copy and
+// recorded as one. The result is plain data, the same value a worker or a page evaluates where it runs; a failed build
+// is a result, never a throw.
 
 import { createHash } from "node:crypto";
 import { lstat, readFile, realpath } from "node:fs/promises";
@@ -26,8 +26,9 @@ import { inlineSourceMap } from "./stack.ts";
 
 /**
  * The app's API (slice 12 §1): the package plugins import it as and the versions it provides, newest first
- * (`{ name: "@acme/app", versions: ["v3", "v2"] }`). Its modules are host packages (`@acme/app/v3`, `@acme/app/v3/web`).
- * With `files`, its other subpaths are files it publishes (`@acme/app/v3/notes`, a built-in plugin's contract): copies.
+ * (`{ name: "@acme/app", versions: ["v3", "v2"] }`). Its modules are host packages (`@acme/app/v3`,
+ * `@acme/app/v3/web`). With `files`, its other subpaths are files it publishes (`@acme/app/v3/notes`, a built-in
+ * plugin's contract): copies.
  */
 export type AppApi = { readonly name: string; readonly versions: readonly string[]; readonly files?: ApiFiles };
 
@@ -670,8 +671,8 @@ class ImportRules {
 
 	/**
 	 * The file an import of the published API subpath `specifier` copies: from the API package's own `exports` under the
-	 * files' conditions (`publishedExports`), never the importer's node_modules or the build's conditions, so every plugin
-	 * copies the running app's file and its other imports resolve as without `files`.
+	 * files' conditions (`publishedExports`), never the importer's node_modules or the build's conditions, so every
+	 * plugin copies the running app's file and its other imports resolve as without `files`.
 	 */
 	async #publishedFile(
 		specifier: string,
@@ -693,8 +694,8 @@ class ImportRules {
 
 	/**
 	 * Why the source file `path` (resolved from an import of `specifier`) may not be inlined: outside the plugin's root,
-	 * or in a `node_modules` no dependency check admitted; `undefined` when it may (a file of the root outside the plugin
-	 * is recorded as copied).
+	 * or in a `node_modules` no dependency check admitted; `undefined` when it may (a file of the root outside the
+	 * plugin is recorded as copied).
 	 */
 	#checkFile(path: string, specifier: string): string | undefined {
 		const to = this.#place(path);

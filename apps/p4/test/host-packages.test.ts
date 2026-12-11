@@ -1,12 +1,12 @@
 // The page's host packages beyond React and Elanor (`KINDS.web` in `src/app.ts`, handed out by `src/web/page.tsx`):
-// React DOM (with its client), Marked and the six Base UI parts Elanor is built on. Base UI resolves from p4 to Elanor's own copy, so
-// the page hands out one instance, the one Elanor's components hold their React contexts in. The packages probe
-// (`test/plugins/packages-probe/`, a web facet with no packages of its own), built as p4 builds a web facet, leaves
-// every package it imports to the page. In a browser it loads only while the page hands each out: it renders each, its
-// React DOM is `/v1/web`'s, its Base UI collapsible is Elanor's and opens inside Elanor's root, its accordion and popover
-// open, and the icons `/v1/web` added for Max roam draw. That case runs once, at the desktop's width in light: what it
-// tests is which module instance a facet gets, and it draws nothing of its own; it is skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// React DOM (with its client), Marked and the six Base UI parts Elanor is built on. Base UI resolves from p4 to
+// Elanor's own copy, so the page hands out one instance, the one Elanor's components hold their React contexts in. The
+// packages probe (`test/plugins/packages-probe/`, a web facet with no packages of its own), built as p4 builds a web
+// facet, leaves every package it imports to the page. In a browser it loads only while the page hands each out: it
+// renders each, its React DOM is `/v1/web`'s, its Base UI collapsible is Elanor's and opens inside Elanor's root, its
+// accordion and popover open, and the icons `/v1/web` added for Max roam draw. That case runs once, at the desktop's
+// width in light: what it tests is which module instance a facet gets, and it draws nothing of its own; it is skipped
+// without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { realpathSync } from "node:fs";

@@ -104,9 +104,9 @@ const CSS_IMPORT = /@import\s+"(\.{1,2}\/[^"]+\.css)"/g;
 
 /**
  * Copies into `dist` the stylesheets the compiled modules import (a web module's CSS module, the page's `page.css`),
- * and the ones those import by a relative path (`page.css`'s `reset.css`): TypeScript emits no CSS, and the page's build
- * in an install resolves them next to the module, as in the source. Each from the checkout's file at the same path; a
- * missing one fails the build.
+ * and the ones those import by a relative path (`page.css`'s `reset.css`): TypeScript emits no CSS, and the page's
+ * build in an install resolves them next to the module, as in the source. Each from the checkout's file at the same
+ * path; a missing one fails the build.
  */
 export async function copyImportedStyles(dist: string): Promise<void> {
 	const compiled = (await readdir(dist, { recursive: true, withFileTypes: true })).filter(

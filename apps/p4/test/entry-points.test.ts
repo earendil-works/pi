@@ -1,11 +1,11 @@
 // What each of p4's entry points exports at run time, pinned (docs/target-api.md §2): the base's own names, beside the
 // packages they re-export: `/v1` Chord's plugin surface less its definers of names (`plugin()` makes every name) and
-// pi-schema's root whole, `/v1/server` Chord's HTTP surface and Durable's and pi-ai's roots whole, `/v1/worker` Durable's
-// and pi-ai's roots whole, `/v1/web` Chord's React bindings. A built-in plugin's names are its contract subpaths', never
-// an entry point's (`api-surface.test.ts`). A change that adds a name to an entry point adds it here in the same
-// change, so every promise the API makes is a deliberate one. Types leave no trace at run time. `api.test.ts` pins the
-// module graphs (`/v1` holds no Node module, a worker never reaches `/v1/server`); `bases.test.ts` that the bases read
-// the base's files only.
+// pi-schema's root whole, `/v1/server` Chord's HTTP surface and Durable's and pi-ai's roots whole, `/v1/worker`
+// Durable's and pi-ai's roots whole, `/v1/web` Chord's React bindings. A built-in plugin's names are its contract
+// subpaths', never an entry point's (`api-surface.test.ts`). A change that adds a name to an entry point adds it here
+// in the same change, so every promise the API makes is a deliberate one. Types leave no trace at run time.
+// `api.test.ts` pins the module graphs (`/v1` holds no Node module, a worker never reaches `/v1/server`);
+// `bases.test.ts` that the bases read the base's files only.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
