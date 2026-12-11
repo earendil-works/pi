@@ -37,7 +37,7 @@ import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { NO_PARENT } from "../../../src/things/tables.ts";
 import { BY, type Person } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
-import { Terminals, TerminalTools } from "../contract.ts";
+import { Terminals, TerminalTools } from "../own.ts";
 import { terminalsPlugin } from "../plugin.ts";
 
 /** A server with a session working in `dir` on This device. */

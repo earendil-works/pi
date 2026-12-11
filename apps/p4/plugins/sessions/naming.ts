@@ -34,7 +34,7 @@ import {
 	SessionSettings,
 } from "@earendil-works/p4/v1/worker/harness";
 import { Followed } from "./agent-conversation.ts";
-import { OwnAgent } from "./contract.ts";
+import { OwnAgent } from "./own.ts";
 import { sessionsPlugin } from "./plugin.ts";
 
 /** Serves the naming on `host` (see the file's head). */

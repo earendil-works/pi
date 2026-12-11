@@ -52,16 +52,9 @@ import { serveDefaults } from "../../sessions/defaults.ts";
 import { serveSessionWorkspace } from "../../sessions/session.ts";
 import { serveStore } from "../../sessions/store.ts";
 import { CredentialFlows, ModelProviderTypes } from "../contract.server.ts";
-import {
-	type Attempt,
-	type AttemptId,
-	CredentialSignIn,
-	type FlowName,
-	flowOf,
-	ModelProviderV1,
-	type ProviderId,
-} from "../contract.ts";
+import { type Attempt, type AttemptId, type FlowName, flowOf, ModelProviderV1, type ProviderId } from "../contract.ts";
 import { modelProviderFlow, type SignInLabels } from "../credential-flows.ts";
+import { CredentialSignIn } from "../own.ts";
 import providersFacet from "../server.ts";
 import { own } from "./own-ids.ts";
 

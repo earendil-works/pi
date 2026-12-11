@@ -39,11 +39,12 @@ import {
 	type MachineKeep,
 	reachMachine,
 } from "@earendil-works/p4/v1/server/environments";
-import type { TerminalId, TerminalScreen } from "./contract.ts";
+import type { TerminalId } from "./contract.ts";
 import type { Ghostty } from "./ghostty.ts";
 import { loadGhostty } from "./ghostty-wasm.ts";
 import { type KeptTag, tagOf } from "./kept-tag.ts";
 import { messages } from "./messages.ts";
+import type { TerminalScreen } from "./own.ts";
 import { terminalsPlugin } from "./plugin.ts";
 import { RunningTerminal } from "./running.ts";
 import { type CallResult, type StoredTerminal, TerminalsStore } from "./store.ts";

@@ -4,7 +4,7 @@
 // wait before a new terminal's command is typed: its shell's first prompt out (`shellReady`).
 
 import type { Context } from "@earendil-works/p4/v1";
-import type { TerminalWait } from "./contract.ts";
+import type { TerminalWait } from "./own.ts";
 import { plainText } from "./plain-text.ts";
 import type { RunningTerminal } from "./running.ts";
 

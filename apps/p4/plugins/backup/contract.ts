@@ -1,26 +1,17 @@
-// The backup plugin's kind and contracts (target §19; ERNDL-1269). Each store (the server's, and one per session)
-// uploads its outbox to a backup target.
-//
-// Who uses which:
-// - the owner (and whom they give Manage): the one thing of `BackupKind` in Pi (whether the Pi is backed up, where
-//   backups go, and an overview; its Settings part embeds anywhere:
-//   `<ThingPart workspace={pi} thing={backup} part="Settings" />`) and `BackupsList` (the sessions in one state);
-// - a session's worker: `SessionBackup` (whether to back up its store, and where its backup stands).
-//
-// What is stored: a session's row keeps only its state (`BackupState`) and changes only when that state changes.
-// Everything that changes on every upload stays in the server's memory: whether an upload is running, the last
-// commit uploaded, and the server store's own status. Why: the server's store is backed up too, so every write to it
-// starts another upload. Data only: every facet imports it, and `/v1` promises `BackupKind`.
+// The backup plugin's contract (`@earendil-works/p4/v1/backup`, target §19): the one backup thing in Pi (`BackupKind`:
+// whether the Pi is backed up, where backups go, an overview; its Settings part embeds in any app's settings screen:
+// `<ThingPart workspace={pi} thing={backup} part="Settings" />`), its state and the targets it offers. Each store (the
+// server's, one per session) uploads its outbox to the backup target. A session's row keeps only its state
+// (`BackupState`) and changes only when that state changes: what changes on every upload stays in the server's memory,
+// since the server's store is backed up too and every write to it would start another upload. The session stores'
+// backup object and the uploads' wire shapes are the plugin's own (`own.ts`).
 
 import {
 	arr,
 	type Brand,
 	bool,
-	bytes,
 	EpochMs,
 	type IdOf,
-	int,
-	listOf,
 	lit,
 	method,
 	nul,
@@ -28,13 +19,10 @@ import {
 	obj,
 	oneOf,
 	opt,
-	Server,
-	SessionId,
 	type Static,
 	str,
 	union,
 	unknown,
-	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
 import { backupPlugin } from "./plugin.ts";
@@ -45,14 +33,6 @@ export { messages } from "./messages.ts";
 /** A backup target's own id: made when the owner chooses a target of another place (`store.ts`'s `setTarget`). */
 export type BackupTargetId = Brand<string, "pi.backup.target">;
 export const BackupTargetId = str<BackupTargetId>();
-
-/** A Pi server's device id, as its backup slots name it: made once per installation (`device.ts`). */
-export type DeviceId = Brand<string, "pi.backup.device">;
-export const DeviceId = str<DeviceId>();
-
-/** An upload's id, a slot's body under way: made by `begin` (`uploads.ts`). */
-export type UploadId = Brand<string, "pi.backup.upload">;
-export const UploadId = str<UploadId>();
 
 /**
  * Where a store's backup stands. A session's row stores it in a `json` column of this schema (`store.ts`), so a change
@@ -96,23 +76,11 @@ export const BackupStatus = obj({
 /** What an uploader reports. */
 export type BackupStatus = Static<typeof BackupStatus>;
 
-/** The kind of a state a session's row stores: every `BackupState` kind. */
-export const StateKind = oneOf("synced", "retrying", "paused", "stopped");
-
-/** The kind of a state a session's row stores. */
-export type StateKind = Static<typeof StateKind>;
-
 /** How many sessions are in each state (`store.ts` keeps it in a document of this schema). */
 export const Counts = obj({ synced: num(), retrying: num(), paused: num(), stopped: num() });
 
 /** How many sessions are in each state. */
 export type Counts = Static<typeof Counts>;
-
-/** One row of the owner's list: the session, its state, and since when. */
-export const SessionBackupRow = obj({ session: SessionId, state: BackupState, changedAt: EpochMs });
-
-/** One row of the owner's list. */
-export type SessionBackupRow = Static<typeof SessionBackupRow>;
 
 /**
  * Where backups go, as the owner chose it: a target type (`BackupTargets` in `targets.ts`: `folder`, `radius`, …)
@@ -187,107 +155,3 @@ export const BackupKind = backupPlugin.thing("backup", {
 /** The backup's id: the one thing of `BackupKind` in Pi. */
 export type BackupId = IdOf<typeof BackupKind>;
 export const BackupId = str<BackupId>();
-
-/**
- * The sessions in state `state`, the longest in it first. One list per screen and state (`screen` is the screen's
- * id). `more` loads the next page. For a holder of Manage on the backup thing `backup` held in `workspace` (one tick
- * decides the overview and its lists).
- */
-export const BackupsList = backupPlugin.remote("list", {
-	version: 1,
-	params: { workspace: WorkspaceId, backup: BackupId, screen: str(), state: StateKind },
-	hostAddress: () => Server(),
-	// Admitted while the caller's answer on the backup thing gives Manage (`server.ts`).
-	admission: obj({}),
-	state: { list: listOf(SessionBackupRow) },
-	methods: { more: method() },
-});
-
-/** At most this much of a slot's body crosses in one `append`. */
-export const CHUNK_BYTES = 1024 * 1024;
-
-/** What creating a slot answered (Chord's `PutBatchResult`). */
-export const PutResult = union([
-	obj({ type: lit("created") }),
-	obj({ type: lit("exists"), to: int(), device: DeviceId }),
-	obj({ type: lit("not_head"), head: int() }),
-	obj({ type: lit("refused"), reason: oneOf("content_mismatch", "next_id_regression", "protocol_too_old") }),
-]);
-
-/** What creating a slot answered (see `PutResult`). */
-export type PutResult = Static<typeof PutResult>;
-
-/** `begin`'s answer: an upload to send the body to, or the slot's result when the target wants no body. */
-export const Begun = union([
-	obj({ kind: lit("upload"), upload: UploadId }),
-	obj({ kind: lit("result"), result: PutResult }),
-]);
-
-/** `begin`'s answer. */
-export type Begun = Static<typeof Begun>;
-
-/**
- * A copy's id: a session continued on two Pis diverges, and the one finding the target's history is not its own uploads
- * its whole store as a copy, under the name `<session>.<copy>` (`copyName`), like a conflicted copy.
- */
-export type CopyId = Brand<string, "pi.backup.copy">;
-export const CopyId = str<CopyId>({ pattern: "^[0-9a-f]{8}$" });
-
-/** Where a copy came from, as the target keeps it in the copy's metadata. */
-export const CopyMeta = obj({ copyOf: str(), reason: oneOf("diverged"), from: str(), at: str() });
-
-/** What the target keeps of a copy. */
-export type CopyMeta = Static<typeof CopyMeta>;
-
-/** The name at the target of the store named `name` (a session's id, or the server's), or of its copy `copy`. */
-export function copyName(name: string, copy: CopyId | undefined): string {
-	return copy === undefined ? name : `${name}.${copy}`;
-}
-
-// Why an upload did not begin, as a `PluginError`'s code (its details hold `{ message }`, what the owner reads).
-
-/** No target chosen. */
-export const NO_TARGET = backupPlugin.id("no-target");
-
-/** A deleted session's worker asked to upload (`begin`): its backup is deleted, and nothing may bring it back. */
-export const SESSION_GONE = backupPlugin.id("session-gone");
-
-/** The target is not reachable now (retried by itself). */
-export const UNREACHABLE = backupPlugin.id("unreachable");
-
-/** The target is unusable until the owner changes it. */
-export const INVALID_TARGET = backupPlugin.id("invalid-target");
-
-/**
- * For a session's worker, about its own session (the session comes from the worker's identity, not from params).
- * `enabled` says whether to back up the store: whether the Pi is backed up. The worker turns the store's outbox on once
- * it is. `device` is this Pi server's device id, the one its slots carry (`device.ts`); `target` the
- * chosen target's id, `null` while none is chosen: the worker keeps its upload bookmark per target id. `report` tells
- * the server where the backup stands, with the target an uploader's status is for (missing when none uploads): a
- * session `synced` with the current target is caught up (`catch-up.ts`).
- *
- * Uploads: a slot's body streams through the server to the target as it arrives. `begin` opens the target
- * (checked again at every upload) and asks for the slot: the result when the target wants no body, else an upload;
- * refused with `NO_TARGET`, `UNREACHABLE` or `INVALID_TARGET`. `append` sends the body's chunks in order, each taken by
- * the target before it answers; `finish` ends the body and answers the result; `abort` drops the upload. One upload at
- * a time per session; one a worker stops sending to is dropped.
- *
- * Copies: `begin`'s `copy` uploads to the session's copy instead (`copyName`); `describe` writes the copy's
- * metadata at the target, what it is a copy of and from which Pi server filled in by the server, never the worker.
- */
-export const SessionBackup = backupPlugin.remote("session", {
-	version: 1,
-	params: {},
-	hostAddress: () => Server(),
-	// A session's worker only (`server.ts`): its admission carries the worker's session.
-	admission: obj({ session: SessionId }),
-	state: { enabled: bool(), device: DeviceId, target: union([BackupTargetId, nul()]) },
-	methods: {
-		report: method(obj({ status: BackupStatus, target: opt(BackupTargetId) })),
-		begin: method(obj({ after: int(), to: int(), archive: opt(bool()), copy: opt(CopyId) }), Begun),
-		describe: method(obj({ copy: CopyId, at: str() })),
-		append: method(obj({ upload: UploadId, bytes: bytes({ max: CHUNK_BYTES }) })),
-		finish: method(obj({ upload: UploadId }), PutResult),
-		abort: method(obj({ upload: UploadId })),
-	},
-});

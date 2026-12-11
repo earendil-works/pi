@@ -17,7 +17,8 @@ import {
 	uploadSession,
 } from "@earendil-works/p4/v1/worker";
 import { eventually } from "../../../test/until.ts";
-import { type BackupStatus, type DeviceId, INVALID_TARGET, NO_TARGET, SESSION_GONE } from "../contract.ts";
+import type { BackupStatus } from "../contract.ts";
+import { type DeviceId, INVALID_TARGET, NO_TARGET, SESSION_GONE } from "../own.ts";
 import { BackupUploader } from "../uploader.ts";
 import { storeWithWriter } from "./store-with-writer.ts";
 

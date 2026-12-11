@@ -37,17 +37,9 @@ import {
 import { LocationPicker } from "@earendil-works/p4/v1/web/sessions";
 import { useState } from "react";
 import styles from "./backup.module.css";
-import {
-	type BackupId,
-	type BackupKind,
-	type BackupState,
-	type BackupStatus,
-	BackupsList,
-	type ChosenTarget,
-	type SessionBackupRow,
-	type StateKind,
-} from "./contract.ts";
+import type { BackupId, BackupKind, BackupState, BackupStatus, ChosenTarget } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { BackupsList, type SessionBackupRow, type StateKind } from "./own.ts";
 
 /** The states, in the order the part lists them. */
 const STATES: readonly StateKind[] = ["synced", "retrying", "paused", "stopped"];

@@ -15,21 +15,11 @@ import {
 	type Watchable,
 } from "@earendil-works/p4/v1";
 import { thingServer } from "@earendil-works/p4/v1/server";
-import {
-	CredentialSignIns,
-	ModelProviderAccount,
-	ModelProviderStore,
-	type ModelProviderType,
-} from "./contract.server.ts";
-import {
-	type AttemptId,
-	type BuiltInModelProvider,
-	type FlowName,
-	flowOf,
-	type ModelProviderInfo,
-	type ProviderId,
-} from "./contract.ts";
+import { CredentialSignIns, type ModelProviderType } from "./contract.server.ts";
+import { type AttemptId, type FlowName, flowOf, type ModelProviderInfo, type ProviderId } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { ModelProviderAccount, ModelProviderStore } from "./own.server.ts";
+import type { BuiltInModelProvider } from "./own.ts";
 
 /** Who makes or signs in again: a person (a credential is a person's decision), by their id. */
 type By = { readonly kind: string; readonly person?: PersonId };

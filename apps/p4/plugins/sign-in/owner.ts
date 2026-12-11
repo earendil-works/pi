@@ -1,9 +1,9 @@
 // The owner's sign-in (the `owner` provider): a one-time owner link (single use, 10 minutes; a fresh one drops the
 // previous), made for `p4` by the command `owner-link` over the data directory's socket (any process of the owner's OS
-// user may ask it: a stated non-goal). Its page posts the fragment's token; the route signs in the machine's
-// owner (read from the things store when the link is used) through `SignInFlow`, the identity (`owner`, the owner's
-// person) mapped to that person. A valid link always signs in, whoever the browser is; a refused one answers the name
-// of the person the browser is still signed in as (`linkRefused`), so its page offers Pi instead of a fresh link.
+// user may ask it: a stated non-goal). Its page posts the fragment's token; the route signs in the machine's owner
+// (read from the things store when the link is used) through `SignInFlow`, the identity (`owner`, the owner's person)
+// mapped to that person. A valid link always signs in, whoever the browser is; a refused one answers the name of the
+// person the browser is still signed in as (`linkRefused`), so its page offers Pi instead of a fresh link.
 
 import { contribute, type EpochMs, epochNow, epochPlus, type FacetHost, type P4Principal } from "@earendil-works/p4/v1";
 import { hashToken, matchesHash, newToken, People, ServerCommands, ServerRuntime } from "@earendil-works/p4/v1/server";

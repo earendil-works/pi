@@ -25,17 +25,8 @@ import type {
 	UploadResult,
 	uploadSession,
 } from "@earendil-works/p4/v1/worker";
-import {
-	type BackupState,
-	type BackupStatus,
-	type BackupTargetId,
-	CopyId,
-	copyName,
-	type DeviceId,
-	INVALID_TARGET,
-	NO_TARGET,
-	SESSION_GONE,
-} from "./contract.ts";
+import type { BackupState, BackupStatus, BackupTargetId } from "./contract.ts";
+import { CopyId, copyName, type DeviceId, INVALID_TARGET, NO_TARGET, SESSION_GONE } from "./own.ts";
 
 /** Chord's upload pieces, from the facet's own API: `/v1/worker` on a session's worker, `/v1/server` on the server. */
 export type SyncKit = {

@@ -24,9 +24,10 @@ import { machineAnswer, machineAvailable } from "@earendil-works/p4/v1/server/en
 import { CredentialSignIns } from "@earendil-works/p4/v1/server/providers";
 import { McpConnection } from "./connection.ts";
 import { McpSignInSources } from "./contract.server.ts";
-import { MCP_FLOW, type McpServerId, McpServerKind, type McpTransport } from "./contract.ts";
+import { type McpServerId, McpServerKind, type McpTransport } from "./contract.ts";
 import type { McpCredential } from "./credential.ts";
 import { messages } from "./messages.ts";
+import { MCP_FLOW } from "./own.ts";
 import { McpSignIns } from "./sign-ins.ts";
 import { McpStore } from "./store.ts";
 

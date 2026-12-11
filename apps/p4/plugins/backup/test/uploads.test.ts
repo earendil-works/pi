@@ -22,7 +22,7 @@ import {
 	SessionBackup,
 	UNREACHABLE,
 	type UploadId,
-} from "../contract.ts";
+} from "../own.ts";
 
 /** A copy's id: the backup's own brand, made here for the test. */
 const COPY = "7f3a2c1e" as CopyId;

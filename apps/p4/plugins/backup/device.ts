@@ -12,7 +12,7 @@
 import { randomUUID } from "node:crypto";
 import type { Context, FacetHost, P4Principal } from "@earendil-works/p4/v1";
 import { type ExecutionEnv, NodeExecutionEnv, ServerRuntime } from "@earendil-works/p4/v1/server";
-import { DeviceId } from "./contract.ts";
+import { DeviceId } from "./own.ts";
 import { backupPlugin } from "./plugin.ts";
 
 /** This Pi server's device id: read or made when the object starts, before it goes live. */

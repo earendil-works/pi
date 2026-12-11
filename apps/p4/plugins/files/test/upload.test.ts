@@ -21,7 +21,8 @@ import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { NO_PARENT } from "../../../src/things/tables.ts";
 import { BY, refused } from "../../../test/things/kind-server.ts";
 import { eventually, within } from "../../../test/until.ts";
-import { FILES_UPLOAD_MAX, Files, uploadPath } from "../contract.ts";
+import { FILES_UPLOAD_MAX, Files } from "../contract.ts";
+import { uploadPath } from "../own.ts";
 import { land } from "../upload.ts";
 
 let server: TestServer;

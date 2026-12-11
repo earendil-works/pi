@@ -464,7 +464,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "no model offered is said above the composer's field",
-		file: `${P}/contract.web.ts`,
+		file: `${P}/model-offer.ts`,
 		find: 'return models.some((row) => row.models.length !== 0) ? "offered" : "none";',
 		replace: 'return "offered";',
 		tests: ["plugins/transcript/test/composer.test.ts"],

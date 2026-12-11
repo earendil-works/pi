@@ -12,7 +12,7 @@ import {
 	UserEntry,
 	until,
 } from "@earendil-works/p4/v1";
-import { INPUT_ENTRY, type InputAuthor, inputDraft, senderText } from "@earendil-works/p4/v1/harness";
+import { type InputAuthor, inputDraft } from "@earendil-works/p4/v1/harness";
 import {
 	fauxAssistantMessage,
 	fauxProvider,
@@ -361,11 +361,12 @@ async function said(tx: Tx, from: InputAuthor | undefined, content: Content, at:
 		await tx.appendEntry(UserEntry, MAIN, { model: [{ role: "user", content: [...parts], timestamp: at }] });
 		return;
 	}
-	await tx.appendEntry(MAIN, {
-		kind: INPUT_ENTRY,
-		data: { author: from },
-		model: [{ role: "user", content: [{ type: "text", text: senderText(from) }, ...parts], timestamp: at }],
-	});
+	// The entry and its sender block as the harness writes them (`inputDraft`), then the parts said.
+	const {
+		entry,
+		content: [sender],
+	} = inputDraft(from, "", []);
+	await tx.appendEntry(MAIN, { ...entry, model: [{ role: "user", content: [sender!, ...parts], timestamp: at }] });
 }
 
 /** Waits until `at` (a `Date.now()` time). */

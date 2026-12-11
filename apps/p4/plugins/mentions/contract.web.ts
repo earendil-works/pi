@@ -207,16 +207,6 @@ export function mentionType<R extends JsonValue>(
 	type: MentionType<R>,
 	page: MentionTypePage<R>,
 ): void {
-	registerMentionType(self, type, page, "own");
-}
-
-/** Registers `type`'s page side in `group` (the plugin's own types and thing kinds take the first two groups). */
-export function registerMentionType<R extends JsonValue>(
-	self: FacetSelf,
-	type: MentionType<R>,
-	page: MentionTypePage<R>,
-	group: MentionGroup,
-): void {
 	// The registry keeps every type erased: a subject reaches `page`'s parts only after `type.subject` checked it.
-	collect(self, MentionTypes, [{ type, page, group } as unknown as MentionTypeEntry]);
+	collect(self, MentionTypes, [{ type, page, group: "own" } as unknown as MentionTypeEntry]);
 }

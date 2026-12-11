@@ -22,6 +22,11 @@ import {
 	type Watchable,
 } from "@earendil-works/p4/v1";
 import { givesTo, Things } from "@earendil-works/p4/v1/server";
+import { liveHost, RunningTerminalsRegistry, type TerminalHost } from "./host.ts";
+import { tmuxKey } from "./keys.ts";
+import { sessionLocations, worksOn } from "./locations.ts";
+import { messages } from "./messages.ts";
+import { shellReady, waitFor } from "./output-wait.ts";
 import {
 	TerminalTools,
 	type TerminalWait,
@@ -29,12 +34,7 @@ import {
 	type ToolRead,
 	type ToolWindow,
 	type WindowTarget,
-} from "./contract.ts";
-import { liveHost, RunningTerminalsRegistry, type TerminalHost } from "./host.ts";
-import { tmuxKey } from "./keys.ts";
-import { sessionLocations, worksOn } from "./locations.ts";
-import { messages } from "./messages.ts";
-import { shellReady, waitFor } from "./output-wait.ts";
+} from "./own.ts";
 import { plainText } from "./plain-text.ts";
 import type { RunningTerminal } from "./running.ts";
 import { captureScreen } from "./screen-capture.ts";

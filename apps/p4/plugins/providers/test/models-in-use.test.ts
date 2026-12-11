@@ -37,11 +37,11 @@ import {
 	BUILT_IN_MODEL_PROVIDERS,
 	type ModelId,
 	ModelProviderV1,
-	NOT_OFFERED,
 	type ProviderId,
 	SessionModels,
 } from "../contract.ts";
 import { ModelsInUse } from "../models-in-use.ts";
+import { NOT_OFFERED } from "../own.ts";
 import { own } from "./own-ids.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
 

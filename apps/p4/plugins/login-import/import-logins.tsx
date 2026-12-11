@@ -10,9 +10,9 @@ import { PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
 import { BUILT_IN_MODEL_PROVIDERS, BUILT_IN_PROVIDERS } from "@earendil-works/p4/v1/providers";
 import { useAction, useHeld, useMakeIn, useMe, useMessages, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
 import { memo, useCallback, useState } from "react";
-import { type FoundRow, type FoundSource, LoginImport } from "./contract.ts";
 import styles from "./import-logins.module.css";
 import { messages } from "./messages.ts";
+import { type FoundRow, type FoundSource, LoginImport } from "./own.ts";
 
 /** The card, for Pi's owner; nothing for anyone else or while Pi loads. */
 export function ImportLoginsCard() {

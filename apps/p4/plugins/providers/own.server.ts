@@ -1,0 +1,107 @@
+// The providers plugin's own names for its server facet, which its facets share: not its public API (its contract
+// files), so no other plugin imports them.
+
+import {
+	arr,
+	type Brand,
+	bool,
+	EpochMs,
+	method,
+	nul,
+	obj,
+	oneOf,
+	opt,
+	queries,
+	type Static,
+	str,
+	union,
+	unknown,
+	WorkspaceId,
+} from "@earendil-works/p4/v1";
+import { ProviderSet } from "./contract.server.ts";
+import { ModelId, ModelInfo, ProviderId, ProviderTypeId, RequestAuth, SignInMethod } from "./contract.ts";
+import { providersPlugin } from "./plugin.ts";
+
+/**
+ * A model provider as its many holders read it: its thing, its pi-ai provider, how it signed in, whether its last
+ * refresh worked, and the ids of its account's models (`null`: all of its provider's). Never the credential.
+ */
+export const ModelProviderRow = obj({
+	provider: ProviderId,
+	providerType: ProviderTypeId,
+	method: SignInMethod,
+	status: oneOf("signedIn", "signInAgain"),
+	models: union([arr(ModelId), nul()]),
+});
+
+/** A model provider as its many holders read it (see `ModelProviderRow`). */
+export type ModelProviderRow = Static<typeof ModelProviderRow>;
+
+/** This Pi's device id, which some providers' OAuth sign-ins send: made by the store at its first use. */
+export type DeviceId = Brand<string, "pi.providers.device">;
+
+export const DeviceId = str<DeviceId>();
+
+/** Provider metadata that may be updated while the row still selects the writer's Secrets token. */
+export const ProviderChange = obj({
+	method: opt(SignInMethod),
+	holder: opt(str()),
+	failedAt: opt(EpochMs),
+	models: opt(union([arr(ModelId), nul()])),
+});
+
+/** A conditional provider metadata update (see `ProviderChange`). */
+export type ProviderChange = Static<typeof ProviderChange>;
+
+/**
+ * Every model provider of a built-in kind, keyed by its thing's id: its Secrets token, its account's model
+ * ids, and its request auth, refreshed here and only here. Server code of this plugin only: it checks
+ * no caller (the things layer admits them).
+ */
+export const ModelProviderStore = providersPlugin.local("model-providers", {
+	version: 4,
+	params: {},
+	members: {
+		/** Model provider `provider`'s row, without its Secrets token. */
+		rows: queries(ModelProviderRow, { one: obj({ provider: ProviderId }) }),
+		/** Stores a new model provider's credential in Pi's fixed file vault. */
+		create: method(obj({ provider: ProviderId, providerType: ProviderTypeId, credential: unknown() })),
+		/** Selects a new secret of the same provider (a sign-in again; another account allowed). */
+		replace: method(obj({ provider: ProviderId, providerType: ProviderTypeId, credential: unknown() })),
+		/** Removes a model provider's row. Safe to repeat. */
+		remove: method(obj({ provider: ProviderId })),
+		/** One request's auth for model provider `provider`, refreshed here when it expired (one refresh at a time). */
+		authorize: method(obj({ provider: ProviderId }), RequestAuth),
+		/** Changes metadata only while the row selects `expectedToken`; answers whether it did. */
+		settle: method(obj({ provider: ProviderId, expectedToken: str(), change: ProviderChange }), bool()),
+		/** This Pi's device id, made at its first use (an OAuth sign-in that sends one). */
+		device: method(obj({}), DeviceId),
+	},
+});
+
+/**
+ * Model provider `provider`'s account at pi-ai's provider `providerType` (its kind's), the same for every holder: its
+ * pi-ai provider, its provider's name, its account's models as pi-ai's definitions (plain JSON) and as summaries; `null`
+ * while it has no row of that provider (or its provider is gone). Live once its provider is loaded.
+ */
+export const ModelProviderAccount = providersPlugin.local("model-provider-account", {
+	version: 1,
+	params: { provider: ProviderId, providerType: ProviderTypeId },
+	members: {
+		account: union([
+			nul(),
+			obj({ providerType: ProviderTypeId, providerName: str(), models: arr(unknown()), infos: arr(ModelInfo) }),
+		]),
+	},
+});
+
+/**
+ * The model providers some agents in `workspace` may Use (`agents`, as `SessionModels` names them): one computation over
+ * one view of their answers, for every holder of `SessionModels` with the same params.
+ */
+export const SessionModelSet = providersPlugin.local("session-model-set", {
+	// 2: keyed by a workspace and which agents there, the set one member.
+	version: 2,
+	params: { workspace: WorkspaceId, agents: oneOf("own", "new") },
+	members: { set: ProviderSet },
+});

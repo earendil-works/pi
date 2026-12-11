@@ -30,17 +30,9 @@ import {
 	unknown,
 } from "@earendil-works/p4/v1";
 import { Things } from "@earendil-works/p4/v1/server";
-import {
-	BackupState,
-	BackupStatus,
-	BackupTargetId,
-	ChosenTarget,
-	Counts,
-	SessionBackupRow,
-	StateKind,
-	TargetChoice,
-} from "./contract.ts";
+import { BackupState, BackupStatus, BackupTargetId, ChosenTarget, Counts, TargetChoice } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { SessionBackupRow, StateKind } from "./own.ts";
 import { backupPlugin } from "./plugin.ts";
 import { BackupTargets, type BackupTargetType, completeChoice, openChoice } from "./targets.ts";
 

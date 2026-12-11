@@ -38,18 +38,18 @@ import {
 	ServerRuntime,
 	SessionAccess,
 } from "@earendil-works/p4/v1/server";
-import { ModelDefinitions, type ProviderSet, SessionModelSet } from "./contract.server.ts";
+import { ModelDefinitions, type ProviderSet } from "./contract.server.ts";
 import {
 	type ModelId,
 	type ModelInfo,
-	ModelProviderModels,
 	ModelProviderV1,
-	NOT_OFFERED,
 	type ProviderId,
 	type ProviderRows,
 	SessionModels,
 } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { SessionModelSet } from "./own.server.ts";
+import { ModelProviderModels, NOT_OFFERED } from "./own.ts";
 import { filtered } from "./search.ts";
 
 /** The answers of a caller in a workspace (`givesTo`), by thing: what this file reads of each. */

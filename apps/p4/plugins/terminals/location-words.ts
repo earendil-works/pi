@@ -15,8 +15,8 @@ import type { MachineId, MachineRow } from "@earendil-works/p4/v1/environments";
 import { Files } from "@earendil-works/p4/v1/files";
 import { useHeld, useLive, useMessages } from "@earendil-works/p4/v1/web";
 import { useEffect, useState } from "react";
-import type { TerminalPlace } from "./contract.ts";
 import { messages } from "./messages.ts";
+import type { TerminalPlace } from "./own.ts";
 
 /** The machines the person is let in on in the session, as `useMachines` answers them. */
 export type MachineRows = readonly Static<typeof MachineRow>[];

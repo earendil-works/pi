@@ -36,11 +36,11 @@ import {
 import {
 	BUILT_IN_MODEL_PROVIDERS,
 	BUILT_IN_PROVIDERS,
-	ModelProviderModels,
 	type ProviderId,
 	SessionModels,
 } from "@earendil-works/p4/v1/providers";
 import { loadProvider } from "@earendil-works/p4/v1/worker";
+import { ModelProviderModels } from "../plugins/providers/own.ts";
 import { type Person, type ProvidersServer, providersServer } from "../plugins/providers/test/server-world.ts";
 import { benchResults } from "./support/result.ts";
 

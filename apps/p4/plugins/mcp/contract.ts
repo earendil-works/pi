@@ -1,13 +1,12 @@
-// The MCP server (`pi.mcp.server`): a Model Context Protocol server Pi's server connects to, over HTTP (its address)
-// or as a program it starts on This device and talks to over the program's input and output (stdio). People make one
-// at Editor (a stdio one only while they may use This device: it runs code there, `mcp-server.ts`); Edit (people's)
-// gives how it connects (`transport`), a new one (`setTransport`), `reconnect`, and an HTTP server's sign-in (OAuth,
-// `sign-in-flow.ts`): whether one is kept (`signedIn`), starting the caller's (`startSignIn`), keeping their finished
-// one (`signIn`) and dropping it (`signOut`). Read (everyone's, Viewer) gives the
-// connection's status, its problem when it fails, and the tools the server lists (their names and descriptions); Use
-// (the agents', Viewer) gives the tools' input schemas and `call`, a tool called on the server. A make hands over the transport, never a secret. No view: opened anywhere, its
-// Settings face shows its Settings part. Data only, with two pure reads (a status's problem, `statusProblem`; whether
-// two transports are the same, `sameTransport`): every facet imports it.
+// The MCP server's contract (`@earendil-works/p4/v1/mcp`): the kind `pi.mcp.server`, a Model Context Protocol server
+// Pi's server connects to, over HTTP (its address) or as a program it starts on This device and talks to over the
+// program's input and output (stdio). People make one at Editor (a stdio one only while they may use This device: it
+// runs code there, `mcp-server.ts`); Edit (people's) gives how it connects (`transport`), a new one (`setTransport`),
+// `reconnect`, and an HTTP server's sign-in (OAuth, `sign-in-flow.ts`): whether one is kept (`signedIn`), starting the
+// caller's (`startSignIn`), keeping their finished one (`signIn`) and dropping it (`signOut`). Read (everyone's,
+// Viewer) gives the connection's status, its problem when it fails, and the tools the server lists (their names and
+// descriptions); Use (the agents', Viewer) gives the tools' input schemas and `call`, a tool called on the server. A
+// make hands over the transport, never a secret. No view: opened anywhere, its Settings face shows its Settings part.
 
 import {
 	arr,
@@ -29,7 +28,7 @@ import {
 	unknown,
 	viewer,
 } from "@earendil-works/p4/v1";
-import { AttemptId, flowOf } from "@earendil-works/p4/v1/providers";
+import { AttemptId } from "@earendil-works/p4/v1/providers";
 import { messages } from "./messages.ts";
 import { mcpPlugin } from "./plugin.ts";
 
@@ -72,11 +71,6 @@ export const McpStatus = union([
 /** The connection's status (see `McpStatus`). */
 export type McpStatus = Static<typeof McpStatus>;
 
-/** The problem `status` holds: none while connected, or while connecting the first time. */
-export function statusProblem(status: McpStatus): Problem | null {
-	return status.kind === "connected" ? null : status.problem;
-}
-
 /** A tool the server lists: its name, its title and description (`""`: none), as the server gave them. */
 export const McpTool = obj({ name: str(), title: str(), description: str() });
 
@@ -85,22 +79,6 @@ export type McpTool = Static<typeof McpTool>;
 
 /** A tool to call: its name and its arguments (an object, as the tool's input schema says). */
 export const McpToolCall = obj({ tool: str({ min: 1, max: 1024 }), arguments: map(unknown()) });
-
-/** Whether `a` and `b` reach a server the same way, field by field. */
-export function sameTransport(a: McpTransport, b: McpTransport): boolean {
-	switch (a.kind) {
-		case "http":
-			return b.kind === "http" && a.url === b.url;
-		case "stdio":
-			return (
-				b.kind === "stdio" &&
-				a.command === b.command &&
-				a.folder === b.folder &&
-				a.args.length === b.args.length &&
-				a.args.every((arg, at) => arg === b.args[at])
-			);
-	}
-}
 
 /**
  * What a make hands over: how the server is reached, and the sign-in source it reaches it with (`source`, a name in
@@ -187,9 +165,6 @@ export const McpServerKind = McpServerV3.evolve(
 			.changeTick("read", { gives: ["status", "tools", "source"] }),
 	{ input: McpServerInput },
 );
-
-/** The MCP server's sign-in flow's name (`CredentialFlows`, `sign-in-flow.ts`): the kind's. */
-export const MCP_FLOW = flowOf(McpServerKind);
 
 /** An MCP server's id. */
 export type McpServerId = IdOf<typeof McpServerKind>;

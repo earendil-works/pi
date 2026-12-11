@@ -6,8 +6,8 @@ import { Field, Input, Stack } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT } from "@earendil-works/p4/v1";
 import { useHeld, useLive, useMe, useMessages } from "@earendil-works/p4/v1/web";
 import { useEffect, useId, useState } from "react";
-import { SshConfigHosts } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { SshConfigHosts } from "./own.ts";
 
 /** The address as the fields hold it: text, the port's too (empty: the default). */
 export type AddressDraft = { readonly host: string; readonly port: string; readonly user: string };

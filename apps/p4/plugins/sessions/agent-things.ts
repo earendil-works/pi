@@ -5,7 +5,7 @@
 
 import { allow, constant, deny, type FacetHost, type P4Principal, type ThingId } from "@earendil-works/p4/v1";
 import { callerKey, Gives } from "@earendil-works/p4/v1/server";
-import { AgentThings, type GivenThing } from "./contract.ts";
+import { AgentThings, type GivenThing } from "./own.ts";
 
 /** Serves `AgentThings` on `host`. */
 export function serveAgentThings(host: FacetHost<P4Principal>): void {

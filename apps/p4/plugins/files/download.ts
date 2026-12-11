@@ -22,8 +22,8 @@ import {
 } from "@earendil-works/p4/v1";
 import { Http, type HttpRequest, type HttpResponse, Things } from "@earendil-works/p4/v1/server";
 import { MachineConnections, type MachineKeep } from "@earendil-works/p4/v1/server/environments";
-import { DOWNLOAD_PATH, PAGE_PATH } from "./contract.ts";
 import { isPage, mediaOf } from "./file-type.ts";
+import { DOWNLOAD_PATH, PAGE_PATH } from "./own.ts";
 import { must, placed } from "./places.ts";
 import { filesPlugin } from "./plugin.ts";
 import { onEnd, startTransfer } from "./transfer.ts";

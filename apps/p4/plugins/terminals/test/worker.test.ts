@@ -31,7 +31,7 @@ import {
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
 import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { eventually, within } from "../../../test/until.ts";
-import { TerminalTools, type ToolRead } from "../contract.ts";
+import { TerminalTools, type ToolRead } from "../own.ts";
 
 /** The terminals plugin's folder: its worker facet is the session's. */
 const TERMINALS = fileURLToPath(new URL("../", import.meta.url));

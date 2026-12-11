@@ -10,14 +10,9 @@ import { Connection, chord, loadProvider, openProcess, RemoteExecutionEnv } from
 import { MachineEnvs } from "@earendil-works/p4/v1/worker/environments";
 import { thingHarness } from "@earendil-works/p4/v1/worker/harness";
 import { ModelProviderCode } from "@earendil-works/p4/v1/worker/providers";
-import {
-	RADIUS_PROVIDER,
-	RadiusMachine,
-	type RadiusMachineId,
-	RadiusModelProvider,
-	RadiusTargets,
-} from "./contract.ts";
+import { RadiusMachine, type RadiusMachineId, RadiusModelProvider } from "./contract.ts";
 import { MachineConnections } from "./machine-connections.ts";
+import { RADIUS_PROVIDER, RadiusTargets } from "./own.ts";
 import { radiusPlugin } from "./plugin.ts";
 
 export default defineFacet((host, self) => {

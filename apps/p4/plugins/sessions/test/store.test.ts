@@ -48,12 +48,12 @@ import {
 	AgentKind,
 	type AgentThingId,
 	type ConversationInfo,
-	type Report,
 	type RunState,
 	RunState as RunStateSchema,
 	SessionDefaultsKind,
 } from "../contract.ts";
 import { DefaultsStore } from "../defaults.ts";
+import type { Report } from "../own.ts";
 import { sessionsPlugin } from "../plugin.ts";
 import sessionsFacet from "../server.ts";
 import { AgentStore, fence } from "../store.ts";

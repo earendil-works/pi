@@ -20,8 +20,9 @@ import {
 } from "@earendil-works/elanor-react";
 import type { Context, Reference } from "@earendil-works/p4/v1";
 import { useMe, useMessages } from "@earendil-works/p4/v1/web";
-import type { SignInChoice, SshDraft, TestArgs } from "./contract.ts";
+import type { SignInChoice } from "./contract.ts";
 import { messages } from "./messages.ts";
+import type { SshDraft, TestArgs } from "./own.ts";
 
 /** A staged key: its handle, public key, type and fingerprint. */
 export type StagedKey = {

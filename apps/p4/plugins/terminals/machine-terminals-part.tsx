@@ -25,10 +25,10 @@ import {
 } from "@earendil-works/p4/v1/web";
 import type { MachineSettingsPartProps } from "@earendil-works/p4/v1/web/environments";
 import { useState } from "react";
-import { type KeptOwnerRow, type MachineTerminalRow, MachineTerminals } from "./contract.ts";
 import { useFolderWords } from "./location-words.ts";
 import styles from "./machine-terminals.module.css";
 import { messages } from "./messages.ts";
+import { type KeptOwnerRow, type MachineTerminalRow, MachineTerminals } from "./own.ts";
 
 /** What the part's hold follows: the machine's list, in its first answer. */
 const FOLLOW = ["terminals"] as const;

@@ -4,7 +4,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { type McpTransport, sameTransport, statusProblem } from "../contract.ts";
+import type { McpTransport } from "../contract.ts";
+import { sameTransport, statusProblem } from "../own.ts";
 
 describe("two transports", () => {
 	it("are the same only field by field", () => {

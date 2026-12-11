@@ -25,17 +25,8 @@ import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { refused } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
 import { CatchUp } from "../catch-up.ts";
-import {
-	BackupKind,
-	type BackupState,
-	type BackupStatus,
-	BackupsList,
-	type Counts,
-	type DeviceId,
-	SessionBackup,
-	type SessionBackupRow,
-	type StateKind,
-} from "../contract.ts";
+import { BackupKind, type BackupState, type BackupStatus, type Counts } from "../contract.ts";
+import { BackupsList, type DeviceId, SessionBackup, type SessionBackupRow, type StateKind } from "../own.ts";
 import { BackupStore } from "../store.ts";
 import { BackupTargets } from "../targets.ts";
 import {

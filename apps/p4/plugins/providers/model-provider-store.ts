@@ -38,9 +38,10 @@ import {
 } from "@earendil-works/p4/v1";
 import { createModels, ModelsError, ServerRuntime, ThingRecords } from "@earendil-works/p4/v1/server";
 import { MAX_SECRET_VALUE_BYTES, SECRETS_OWNER, Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
-import { DeviceId, ModelProviderStore, ModelProviderTypes, type ProviderChange } from "./contract.server.ts";
+import { ModelProviderTypes } from "./contract.server.ts";
 import { ModelId, ProviderId, ProviderTypeId, type RequestAuth, SignInMethod } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { DeviceId, ModelProviderStore, type ProviderChange } from "./own.server.ts";
 import { providersPlugin } from "./plugin.ts";
 import { Turns } from "./turns.ts";
 

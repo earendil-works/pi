@@ -67,7 +67,8 @@ import {
 	type WorldOptions,
 } from "../../harness/test/world.ts";
 import runnerWorker from "../../runner/worker.ts";
-import { OwnAgent, ReadAt, type Report, SessionStart, type SessionSummary } from "../contract.ts";
+import { ReadAt, SessionStart, type SessionSummary } from "../contract.ts";
+import { OwnAgent, type Report } from "../own.ts";
 import { serveReporter } from "../reporter.ts";
 import { markOf } from "../status.ts";
 import sessionsWorker from "../worker.ts";

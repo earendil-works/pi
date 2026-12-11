@@ -19,9 +19,10 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { type ComponentType, useState } from "react";
-import type { BuiltInModelProvider, FlowName, ModelInfo } from "./contract.ts";
+import type { FlowName, ModelInfo } from "./contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./model-provider-settings.module.css";
+import type { BuiltInModelProvider } from "./own.ts";
 import { filteredModels } from "./search.ts";
 import { SignInFormView } from "./sign-in-form.tsx";
 

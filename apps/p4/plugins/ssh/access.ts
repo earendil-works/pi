@@ -48,20 +48,12 @@ import {
 } from "@earendil-works/p4/v1/server";
 import { Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
 import { Agent, agentPaths } from "./agent.ts";
-import {
-	SecretHandle,
-	SignInChoice,
-	SshAddress,
-	SshHostId,
-	SshHostKeys,
-	SshTarget,
-	TestArgs,
-	TestRun,
-} from "./contract.ts";
+import { SecretHandle, SignInChoice, SshAddress, SshHostId, SshHostKeys } from "./contract.ts";
 import { fingerprintOf } from "./fingerprint.ts";
 import { makeManagedKey } from "./managed-key.ts";
 import { mastersSupported } from "./master.ts";
 import { messages } from "./messages.ts";
+import { SshTarget, TestArgs, TestRun } from "./own.ts";
 import { sshPlugin } from "./plugin.ts";
 import { type RouteAuth, writeRoute } from "./route.ts";
 import { HostRuntime } from "./runtime.ts";

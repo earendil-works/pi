@@ -212,7 +212,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the model check refuses a model the new session's agents aren't offered there",
 		file: `${S}/choice-checks.ts`,
-		find: "if (await listOffers(await ctx.get(NewSessionModels, { workspace }), model, ctx)) return;",
+		find: 'if (await listOffers(await ctx.get(SessionModels, { workspace, agents: "new" }), model, ctx)) return;',
 		replace: "return;",
 		tests: SESSION,
 	},

@@ -21,8 +21,8 @@ import {
 	inputMentions,
 	Location,
 	saidParts,
-	senderText,
 } from "../contract.ts";
+import { senderText } from "../own.ts";
 
 describe("conversation keys", () => {
 	it("spell Durable's id as decimal text, the main conversation as the root's", () => {

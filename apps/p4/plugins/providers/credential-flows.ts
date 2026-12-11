@@ -5,9 +5,10 @@
 // (OAuth, or an API key), the provider loaded when a sign-in starts. Other plugins add theirs (the MCP server's).
 
 import type { Credential, FacetHost, JsonValue, P4Principal, Provider } from "@earendil-works/p4/v1";
-import { type CredentialFlow, CredentialFlows, type CredentialMethod, ModelProviderStore } from "./contract.server.ts";
+import { type CredentialFlow, CredentialFlows, type CredentialMethod } from "./contract.server.ts";
 import type { FlowName } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { ModelProviderStore } from "./own.server.ts";
 import { firstByKey } from "./registries.ts";
 
 /** Serves `CredentialFlows` on `host`: every contribution's flows by name, the first by plugin name keeping one. */

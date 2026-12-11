@@ -34,15 +34,8 @@ import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { NO_PARENT } from "../../../src/things/tables.ts";
 import { BY, type Person, refused } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
-import {
-	downloadPath,
-	FILES_PAGE,
-	FILES_TEXT_MAX,
-	type FileEntry,
-	Files,
-	type FilesCursor,
-	pagePath,
-} from "../contract.ts";
+import { FILES_PAGE, FILES_TEXT_MAX, type FileEntry, Files, type FilesCursor } from "../contract.ts";
+import { downloadPath, pagePath } from "../own.ts";
 
 let server: TestServer;
 /** Pi's workspace. */

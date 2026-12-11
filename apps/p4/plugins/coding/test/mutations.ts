@@ -216,7 +216,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "a provider offering no model counts as no models",
-		file: "plugins/providers/contract.web.ts",
+		file: "plugins/providers/model-offer.ts",
 		find: 'if (choice === null) return models.some((row) => row.models.length !== 0) ? "offered" : "none";',
 		replace: 'if (choice === null) return models.length !== 0 ? "offered" : "none";',
 		tests: [

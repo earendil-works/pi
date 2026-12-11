@@ -11,8 +11,9 @@ import type { FacetSelf, MessageData, ThingKind, ThingListRow, WorkspaceId } fro
 import { type Target, useMessages, useMessageText, useNames, usePathRows, useThings } from "@earendil-works/p4/v1/web";
 import { type ComponentType, useEffect, useMemo } from "react";
 import { defineMentionType } from "./contract.ts";
-import { registerMentionType, type SourceItem, type SourceProps } from "./contract.web.ts";
+import type { SourceItem, SourceProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
+import { registerMentionType } from "./own.web.ts";
 import { rankLabel, topItems } from "./rank.ts";
 import { ThingSubject } from "./thing-subject.ts";
 

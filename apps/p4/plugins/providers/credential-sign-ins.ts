@@ -30,18 +30,10 @@ import {
 	type Watchable,
 } from "@earendil-works/p4/v1";
 import { type CredentialFlow, CredentialFlows, CredentialSignIns } from "./contract.server.ts";
-import {
-	type Attempt,
-	type AttemptId,
-	CredentialSignIn,
-	type FlowChoice,
-	type FlowName,
-	type Notice,
-	type Prompt,
-	type PromptId,
-} from "./contract.ts";
+import type { Attempt, AttemptId, FlowName, Notice, Prompt, PromptId } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { nameOf } from "./model-provider-store.ts";
+import { CredentialSignIn, type FlowChoice } from "./own.ts";
 import { Turns } from "./turns.ts";
 
 /** How long a sign-in may take before it ends. */

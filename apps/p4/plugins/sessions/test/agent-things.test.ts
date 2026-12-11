@@ -8,7 +8,7 @@ import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { DEVICES, Device, Local } from "../../../test/things/devices.ts";
 import { within } from "../../../test/until.ts";
-import { AgentThings } from "../contract.ts";
+import { AgentThings } from "../own.ts";
 import { type SessionsServer, sessionsServer } from "./sessions.ts";
 
 let s: SessionsServer;

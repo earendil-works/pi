@@ -25,7 +25,8 @@ import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { eventually, within } from "../../../test/until.ts";
 import { LOOKS, type PageWorld, pageWorld } from "../../things/test/page-world.ts";
-import { BackupKind, SessionBackup } from "../contract.ts";
+import { BackupKind } from "../contract.ts";
+import { SessionBackup } from "../own.ts";
 import { BackupStore } from "../store.ts";
 
 /** The where-backups-go row's picker. */

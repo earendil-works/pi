@@ -33,6 +33,8 @@ import {
 	type TableItem,
 } from "@earendil-works/p4/v1";
 import { type PutBatchResult, Things } from "@earendil-works/p4/v1/server";
+import type { TargetChoice } from "./contract.ts";
+import { messages } from "./messages.ts";
 import {
 	Begun,
 	CHUNK_BYTES,
@@ -43,11 +45,9 @@ import {
 	NO_TARGET,
 	PutResult,
 	SESSION_GONE,
-	type TargetChoice,
 	UNREACHABLE,
 	UploadId,
-} from "./contract.ts";
-import { messages } from "./messages.ts";
+} from "./own.ts";
 import { backupPlugin } from "./plugin.ts";
 import { BackupStore } from "./store.ts";
 import { StreamedUpload } from "./streamed-upload.ts";

@@ -51,11 +51,10 @@ import {
 	ConversationSetting,
 	LocationOrNull,
 	ModelChoiceOrNull,
-	Report,
-	ReportAnswer,
 	RunState,
 } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { Report, ReportAnswer } from "./own.ts";
 import { sessionsPlugin } from "./plugin.ts";
 import {
 	type AgentLine,

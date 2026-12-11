@@ -19,7 +19,8 @@ import {
 	withCancel,
 } from "@earendil-works/p4/v1";
 import { ServerRuntime, thingAs } from "@earendil-works/p4/v1/server";
-import { type ModelProviderInfo, ModelProviderModels, ModelProviderV1 } from "./contract.ts";
+import { type ModelProviderInfo, ModelProviderV1 } from "./contract.ts";
+import { ModelProviderModels } from "./own.ts";
 
 /** Serves `ModelProviderModels` on `host`. */
 export function serveModelProviderModels(host: FacetHost<P4Principal>): void {

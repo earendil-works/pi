@@ -32,7 +32,7 @@ import {
 import { ids } from "@earendil-works/p4/v1/testing";
 import { admitRoute, startWorker, usedRunner } from "../../../src/server.ts";
 import { eventually } from "../../../test/until.ts";
-import { OwnAgent, type Report } from "../contract.ts";
+import { OwnAgent, type Report } from "../own.ts";
 import { asWorker, type SessionsServer, sessionsServer, testRunner } from "./sessions.ts";
 
 let s: SessionsServer;

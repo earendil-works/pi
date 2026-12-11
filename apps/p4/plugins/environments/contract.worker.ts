@@ -78,7 +78,11 @@ export type MachineProcessStarter = {
 	start(env: ExecutionEnv, options: MachineProcessOptions, context: Context): Promise<MachineProcess>;
 };
 
-/** The machine part's starter: one contribution, the environments plugin's own. */
+/**
+ * The machine part's starter. Contributor: the environments plugin's machine part, the one that knows which
+ * environments it gave. Consumers: plugins starting programs where the agents work (stdio MCP servers on the worker),
+ * none built yet.
+ */
 export const MachineProcesses = environmentsPlugin.registry<MachineProcessStarter, MachineProcessStarter>("processes", {
 	version: 1,
 });

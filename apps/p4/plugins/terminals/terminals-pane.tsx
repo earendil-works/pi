@@ -25,9 +25,10 @@ import {
 import { useMachines } from "@earendil-works/p4/v1/web/environments";
 import type { SidePartProps } from "@earendil-works/p4/v1/web/transcript";
 import { useRef, useState } from "react";
-import { type TerminalId, type TerminalRow, Terminals } from "./contract.ts";
+import type { TerminalId } from "./contract.ts";
 import { EmptyPane } from "./empty-pane.tsx";
 import { messages } from "./messages.ts";
+import { type TerminalRow, Terminals } from "./own.ts";
 import styles from "./pane.module.css";
 import { usePaneControls } from "./pane-controls.ts";
 import { useSessionWhere } from "./session-location.ts";

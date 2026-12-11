@@ -18,23 +18,18 @@ import {
 	type Context,
 	type Ctx,
 	callerKeyOf,
-	FolderPath,
+	type FolderPath,
 	forbidden,
 	idOf,
 	type KindName,
 	type MessageData,
-	method,
-	nul,
-	obj,
 	type P4Principal,
 	type Reference,
 	type Self,
 	type Static,
-	str,
 	type ThingId,
-	union,
 	type Watchable,
-	WorkspaceId,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type {
 	AttachTerminalOptions,
@@ -46,6 +41,7 @@ import type {
 } from "@earendil-works/p4/v1/server";
 import { type MachineId, type MachineStatus, MachineV1 } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { MachineKeeper } from "./own.server.ts";
 import { environmentsPlugin } from "./plugin.ts";
 
 export { keptTerminals } from "./kept-terminals.ts";
@@ -234,27 +230,6 @@ export function machineStatus(
 ): Watchable<Static<typeof MachineStatus>> {
 	return self.derive([self.registry(MachineConnections)], ([keep]) => keep.status(machine));
 }
-
-/**
- * The keeper, a server-only object of the environments plugin (`keeper.ts`): what `machineGone` and
- * `reconnectMachine` call.
- */
-export const MachineKeeper = environmentsPlugin.local("keeper", {
-	// 2: `home`.
-	version: 2,
-	params: {},
-	members: {
-		/**
-		 * Machine `machine`'s home folder (`MachineHost.home`) as the server reaches it in `workspace`: `null` when it
-		 * isn't there, is no machine, or its kind has no connector; a failed connect rejects.
-		 */
-		home: method(obj({ workspace: WorkspaceId, machine: str<MachineId>() }), union([FolderPath, nul()])),
-		/** Closes machine `machine`'s kept connection and forgets its status (the machine was deleted). */
-		forget: method(obj({ machine: str<MachineId>() })),
-		/** Closes machine `machine`'s kept connection: the next reach connects anew. */
-		reconnect: method(obj({ machine: str<MachineId>() })),
-	},
-});
 
 /**
  * Machine `machine`'s home folder as the server reaches it in `workspace`, for server code that has only a `ctx` (a

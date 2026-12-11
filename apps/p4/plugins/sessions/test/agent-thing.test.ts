@@ -16,7 +16,8 @@ import { ids, ROOT_CONVERSATION, testModelProvider } from "@earendil-works/p4/v1
 import { refused } from "../../../test/things/kind-server.ts";
 import { collected, within } from "../../../test/until.ts";
 import { TestBox } from "../../environments/test/test-machine.ts";
-import { AgentKind, AgentKindV1, AgentKindV2, type ConversationInfo, type Report } from "../contract.ts";
+import { AgentKind, AgentKindV1, AgentKindV2, type ConversationInfo } from "../contract.ts";
+import type { Report } from "../own.ts";
 import { SESSIONS, type SessionsServer, sessionsServer, WITH_MACHINES, WITH_MODELS } from "./sessions.ts";
 
 let s: SessionsServer;

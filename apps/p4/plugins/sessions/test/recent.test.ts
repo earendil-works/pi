@@ -22,7 +22,8 @@ import { ids, testModelProvider } from "@earendil-works/p4/v1/testing";
 import { KindHooks } from "../../../src/things/contract.server.ts";
 import { type Person, refusalKey, refused } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
-import { AgentKind, RecentFolders, SessionWorkspace } from "../contract.ts";
+import { AgentKind, SessionWorkspace } from "../contract.ts";
+import { RecentFolders } from "../own.ts";
 import { type SessionsServer, sessionsServer, WITH_MACHINES, WITH_MODELS } from "./sessions.ts";
 
 let s: SessionsServer;

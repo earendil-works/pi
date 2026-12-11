@@ -9,8 +9,8 @@ import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type Provider, until } from "@earendil-works/p4/v1";
 import { fauxProvider } from "@earendil-works/p4/v1/worker";
 import { eventually, within } from "../../../test/until.ts";
-import { ModelProviderStore } from "../contract.server.ts";
 import { BUILT_IN_MODEL_PROVIDERS } from "../contract.ts";
+import { ModelProviderStore } from "../own.server.ts";
 import { own } from "./own-ids.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
 

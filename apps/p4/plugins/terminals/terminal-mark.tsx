@@ -6,8 +6,9 @@
 
 import { StopCircleIcon, TerminalIcon, useMessages } from "@earendil-works/p4/v1/web";
 import { useRef } from "react";
-import type { TerminalId, TerminalRow, TerminalScreen } from "./contract.ts";
+import type { TerminalId } from "./contract.ts";
 import { messages } from "./messages.ts";
+import type { TerminalRow, TerminalScreen } from "./own.ts";
 import styles from "./pane.module.css";
 
 /** Each listed terminal's name (see the file's head), by id. */

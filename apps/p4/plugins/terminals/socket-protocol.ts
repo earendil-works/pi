@@ -20,7 +20,7 @@
 //   `Terminals.attach`.
 
 import { int, lit, obj, type Static, union } from "@earendil-works/p4/v1";
-import { ColorScheme, TERMINAL_SIZE } from "./contract.ts";
+import { ColorScheme, TERMINAL_SIZE } from "./own.ts";
 
 /** What the server sends as text. */
 export type ServerMessage =

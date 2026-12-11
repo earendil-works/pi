@@ -8,7 +8,8 @@ import { describe, it } from "node:test";
 import type { EpochMs } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import type { Location } from "@earendil-works/p4/v1/harness";
-import type { TerminalId, TerminalRow, TerminalScreen } from "../contract.ts";
+import type { TerminalId } from "../contract.ts";
+import type { TerminalRow, TerminalScreen } from "../own.ts";
 import { GRACE_MS, type Looked, noteLooked, unseenOf } from "../unseen.ts";
 
 const at = (ms: number) => ms as EpochMs;

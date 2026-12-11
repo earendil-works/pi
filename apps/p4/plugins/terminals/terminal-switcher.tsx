@@ -13,10 +13,10 @@ import {
 	useMessages,
 	usePopup,
 } from "@earendil-works/p4/v1/web";
-import type { TerminalRow } from "./contract.ts";
 import { useLocationWords } from "./location-words.ts";
 import { messages } from "./messages.ts";
 import { NewItems } from "./new-terminal.tsx";
+import type { TerminalRow } from "./own.ts";
 import styles from "./pane.module.css";
 import type { PaneControls } from "./pane-controls.ts";
 import type { TerminalListProps } from "./terminal-list.tsx";

@@ -14,8 +14,9 @@ import { createServer, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Transport, TransportEvents } from "@earendil-works/p4/v1/server";
-import type { RadiusMachineId, RadiusTarget } from "./contract.ts";
+import type { RadiusMachineId } from "./contract.ts";
 import { messages } from "./messages.ts";
+import type { RadiusTarget } from "./own.ts";
 import { problemOf } from "./problems.ts";
 
 /** What a ticket stands for: its holder's key and machine, and what its opener needs. */

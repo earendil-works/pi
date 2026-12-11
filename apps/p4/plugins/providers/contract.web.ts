@@ -16,13 +16,13 @@ import {
 	type AttemptId,
 	type FlowName,
 	type ModelInfo,
-	ModelProviderModels,
 	type ProviderId,
 	type ProviderRows,
 	SessionModels,
 } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { modelOffer } from "./model-offer.ts";
+import { ModelProviderModels } from "./own.ts";
 
 /** The plugin's names on the page: its component tokens. */
 const providersWeb = plugin("pi.providers");

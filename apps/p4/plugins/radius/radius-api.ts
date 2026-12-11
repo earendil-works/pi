@@ -19,8 +19,9 @@ import {
 	str,
 } from "@earendil-works/p4/v1";
 import { RadiusAccess, type RadiusAccessValue } from "@earendil-works/p4/v1/server";
-import { Enrollment, ListedMachine, RadiusServerId } from "./contract.ts";
+import { ListedMachine, RadiusServerId } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { Enrollment } from "./own.ts";
 import { radiusPlugin } from "./plugin.ts";
 import { radiusError, redacted } from "./problems.ts";
 

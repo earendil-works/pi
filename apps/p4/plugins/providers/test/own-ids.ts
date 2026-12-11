@@ -2,8 +2,8 @@
 // the one place a providers test makes a model's, a pi-ai provider's, an attempt's, a flow's, a question's or the
 // device's id from a literal. Types only: each returns its argument.
 
-import type { DeviceId } from "../contract.server.ts";
 import type { AttemptId, FlowName, ModelId, PromptId, ProviderTypeId } from "../contract.ts";
+import type { DeviceId } from "../own.server.ts";
 
 /** The plugin's ids a test writes as literals, each typed as the code's own. */
 export const own = {

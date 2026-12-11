@@ -21,7 +21,8 @@ import { ids } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { eventually } from "../../../test/until.ts";
 import { CatchUp, holdWorker, type WorkerHold, walkLiveSessions } from "../catch-up.ts";
-import { type BackupStatus, type BackupTargetId, SessionBackup } from "../contract.ts";
+import type { BackupStatus, BackupTargetId } from "../contract.ts";
+import { SessionBackup } from "../own.ts";
 import { BackupStore } from "../store.ts";
 import {
 	archive,

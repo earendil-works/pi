@@ -15,9 +15,10 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { callerOfPrincipal, givesTo } from "@earendil-works/p4/v1/server";
-import { type RadiusMachineId, RadiusTargets } from "./contract.ts";
+import type { RadiusMachineId } from "./contract.ts";
 import { RadiusChannels } from "./machine-channels.ts";
 import { messages } from "./messages.ts";
+import { RadiusTargets } from "./own.ts";
 import { works } from "./works.ts";
 
 /** Serves `RadiusTargets` on `host`. */

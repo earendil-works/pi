@@ -50,7 +50,8 @@ import {
 	type ThingHarness,
 	ThingHarnessParts,
 } from "@earendil-works/p4/v1/worker/harness";
-import { AgentKind, AgentThings, type GivenThing } from "./contract.ts";
+import { AgentKind } from "./contract.ts";
+import { AgentThings, type GivenThing } from "./own.ts";
 import { sessionsPlugin } from "./plugin.ts";
 
 /** Serves the holding on `host`: it follows the agent's things, the parts and the server's bindings. */

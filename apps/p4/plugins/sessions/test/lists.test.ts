@@ -31,7 +31,8 @@ import { ArchivedList } from "../../../src/things/lists.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { TestArea } from "../../../test/things/kinds.ts";
 import { within } from "../../../test/until.ts";
-import { OwnAgent, ReadAt, type Report, type RunState } from "../contract.ts";
+import { ReadAt, type RunState } from "../contract.ts";
+import { OwnAgent, type Report } from "../own.ts";
 import { ActiveSessions, LISTS, Pinned, ProjectSessions } from "./lists-plugin.ts";
 import { asWorker, type SessionsServer, sessionsServer } from "./sessions.ts";
 

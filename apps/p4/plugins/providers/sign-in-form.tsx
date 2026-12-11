@@ -31,17 +31,10 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { type ComponentType, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import {
-	type Attempt,
-	type AttemptId,
-	CredentialSignIn,
-	type FlowName,
-	type Notice,
-	type Prompt,
-	type PromptId,
-} from "./contract.ts";
+import type { Attempt, AttemptId, FlowName, Notice, Prompt, PromptId } from "./contract.ts";
 import type { SignInFormProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
+import { CredentialSignIn } from "./own.ts";
 import styles from "./sign-in-form.module.css";
 
 /**

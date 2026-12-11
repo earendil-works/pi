@@ -33,7 +33,6 @@ import { attachTarget } from "./attachments.ts";
 import { completeIn } from "./complete.ts";
 import {
 	type DownloadLasts,
-	downloadPath,
 	FILES_PAGE,
 	FILES_TEXT_MAX,
 	type FileContent,
@@ -42,12 +41,11 @@ import {
 	type FilesCursor,
 	type FilesPage,
 	type FoundEntry,
-	pagePath,
-	uploadPath,
 } from "./contract.ts";
 import { FileIndex } from "./file-index.ts";
 import { isPage } from "./file-type.ts";
 import { messages } from "./messages.ts";
+import { downloadPath, pagePath, uploadPath } from "./own.ts";
 import { must, placed, placedIn, reached } from "./places.ts";
 import { searchFiles } from "./search.ts";
 

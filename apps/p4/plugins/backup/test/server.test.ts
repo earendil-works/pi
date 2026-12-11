@@ -12,7 +12,8 @@ import { BACKGROUND_CONTEXT as context, isChordError, type P4Principal } from "@
 import { ids } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { BY, refused } from "../../../test/things/kind-server.ts";
-import { BackupKind, SessionBackup } from "../contract.ts";
+import { BackupKind } from "../contract.ts";
+import { SessionBackup } from "../own.ts";
 import {
 	asOwner,
 	type BackupWorld,

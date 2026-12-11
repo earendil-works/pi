@@ -25,10 +25,11 @@ import type { Location } from "@earendil-works/p4/v1/harness";
 import { callerOfPrincipal, givesTo, Things } from "@earendil-works/p4/v1/server";
 import { checkMachine, machineAnswer } from "@earendil-works/p4/v1/server/environments";
 import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
-import { attachPath, type Closed, type TerminalId, type TerminalScreen, Terminals } from "./contract.ts";
+import type { TerminalId } from "./contract.ts";
 import { liveHost, RunningTerminalsRegistry } from "./host.ts";
 import { locationOf, sessionLocations } from "./locations.ts";
 import { messages } from "./messages.ts";
+import { attachPath, type Closed, type TerminalScreen, Terminals } from "./own.ts";
 import type { RunningTerminal } from "./running.ts";
 import { noTerminal, TerminalsStore } from "./store.ts";
 

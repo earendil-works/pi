@@ -24,8 +24,9 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { MachineSettingsExtras } from "@earendil-works/p4/v1/web/environments";
 import { useEffect, useState } from "react";
-import { type ListedMachine, type RadiusMachine, RadiusMachines } from "./contract.ts";
+import type { ListedMachine, RadiusMachine } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { RadiusMachines } from "./own.ts";
 import { ProblemNotice } from "./problem-notice.tsx";
 import styles from "./settings.module.css";
 

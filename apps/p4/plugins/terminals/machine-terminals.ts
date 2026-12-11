@@ -33,9 +33,9 @@ import {
 	machineDenial,
 	reachMachine,
 } from "@earendil-works/p4/v1/server/environments";
-import { type KeptOwnerRow, type MachineTerminalRow, MachineTerminals } from "./contract.ts";
 import { codeOf, type RunningTerminals, RunningTerminalsRegistry, type TerminalHost } from "./host.ts";
 import { type KeptTag, tagOf } from "./kept-tag.ts";
+import { type KeptOwnerRow, type MachineTerminalRow, MachineTerminals } from "./own.ts";
 
 /** Serves `MachineTerminals` on `host`: for a person with Use on the machine in the workspace. */
 export function serveMachineTerminals(host: FacetHost<P4Principal>): void {

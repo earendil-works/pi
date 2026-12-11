@@ -23,14 +23,9 @@ import { ids, testModelProvider } from "@earendil-works/p4/v1/testing";
 import fauxServer from "../../../src/api/v1/faux-model-provider/server.ts";
 import { refused } from "../../../test/things/kind-server.ts";
 import { collected, within } from "../../../test/until.ts";
-import { SessionModelSet } from "../contract.server.ts";
-import {
-	BUILT_IN_MODEL_PROVIDERS,
-	ModelProviderModels,
-	ModelProviderV1,
-	NOT_OFFERED,
-	SessionModels,
-} from "../contract.ts";
+import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV1, SessionModels } from "../contract.ts";
+import { SessionModelSet } from "../own.server.ts";
+import { ModelProviderModels, NOT_OFFERED } from "../own.ts";
 import { own } from "./own-ids.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
 

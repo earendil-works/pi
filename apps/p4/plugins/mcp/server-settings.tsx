@@ -29,15 +29,9 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { SignInForm } from "@earendil-works/p4/v1/web/providers";
 import { useMemo, useState } from "react";
-import {
-	MCP_FLOW,
-	type McpServerKind,
-	type McpTool,
-	type McpTransport,
-	sameTransport,
-	statusProblem,
-} from "./contract.ts";
+import type { McpServerKind, McpTool, McpTransport } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { MCP_FLOW, sameTransport, statusProblem } from "./own.ts";
 import styles from "./server-settings.module.css";
 import { checkedTransport, draftOf, nameOf } from "./transport-draft.ts";
 import { TransportFields, TransportRows } from "./transport-fields.tsx";

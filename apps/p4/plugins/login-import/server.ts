@@ -14,8 +14,8 @@ import {
 } from "@earendil-works/p4/v1/providers";
 import { admitOwner } from "@earendil-works/p4/v1/server";
 import { CredentialSignIns } from "@earendil-works/p4/v1/server/providers";
-import { type Held, LoginImport } from "./contract.ts";
 import { type Deduped, dedupe } from "./found.ts";
+import { type Held, LoginImport } from "./own.ts";
 import { readLogins } from "./sources.ts";
 
 /** The providers' pi-ai ids, and each one's kind (`BUILT_IN_MODEL_PROVIDERS` is in `BUILT_IN_PROVIDERS`' order). */

@@ -17,7 +17,7 @@ import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { BY, refused } from "../../../test/things/kind-server.ts";
 import { type World, world } from "../../../test/things/world.ts";
 import providersServer from "../../providers/server.ts";
-import { LoginImport } from "../contract.ts";
+import { LoginImport } from "../own.ts";
 import loginImportServer from "../server.ts";
 import { standIn } from "./environment.ts";
 

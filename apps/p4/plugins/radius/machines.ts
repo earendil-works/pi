@@ -4,7 +4,7 @@
 
 import type { FacetHost, P4Principal } from "@earendil-works/p4/v1";
 import { admitOwner } from "@earendil-works/p4/v1/server";
-import { RadiusMachines } from "./contract.ts";
+import { RadiusMachines } from "./own.ts";
 import { RadiusApi } from "./radius-api.ts";
 import { RadiusSync } from "./sync.ts";
 

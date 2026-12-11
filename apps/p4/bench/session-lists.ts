@@ -23,9 +23,10 @@ import {
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { OwnAgent, ReadAt, type Report } from "@earendil-works/p4/v1/sessions";
+import { ReadAt } from "@earendil-works/p4/v1/sessions";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { markOf } from "@earendil-works/p4/v1/web/sessions";
+import { OwnAgent, type Report } from "../plugins/sessions/own.ts";
 import { ActiveSessions, LISTS, ProjectSessions } from "../plugins/sessions/test/lists-plugin.ts";
 import { sessionsServer } from "../plugins/sessions/test/sessions.ts";
 import { BY } from "../test/things/kind-server.ts";

@@ -7,7 +7,8 @@
 
 import type { EpochMs } from "@earendil-works/p4/v1";
 import { useEffect, useRef } from "react";
-import type { TerminalId, TerminalRow, TerminalScreen } from "./contract.ts";
+import type { TerminalId } from "./contract.ts";
+import type { TerminalRow, TerminalScreen } from "./own.ts";
 
 /** What the pane saw of a terminal: its last change seen, and until when (page clock, ms) its changes count as seen. */
 export type Looked = { readonly at: EpochMs; readonly until: number };

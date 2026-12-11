@@ -26,7 +26,7 @@ import {
 } from "@earendil-works/p4/v1/worker";
 import { SessionHarness } from "@earendil-works/p4/v1/worker/harness";
 import { ChunkedRemote } from "./chunked-remote.ts";
-import { SessionBackup } from "./contract.ts";
+import { SessionBackup } from "./own.ts";
 import { backupPlugin } from "./plugin.ts";
 import { StoreUploads } from "./store-uploads.ts";
 import { BackupUploader } from "./uploader.ts";

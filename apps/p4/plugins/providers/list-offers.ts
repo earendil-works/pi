@@ -6,7 +6,8 @@
 
 import { type Ctx, type P4Principal, type Reference, until } from "@earendil-works/p4/v1";
 import type { ModelChoice } from "@earendil-works/p4/v1/harness";
-import { ModelProviderModels, type SessionModels } from "./contract.ts";
+import type { SessionModels } from "./contract.ts";
+import { ModelProviderModels } from "./own.ts";
 
 /** Whether `list` (held in `ctx`) offers `model`: complete, the provider listed, the model in its rows. */
 export async function listOffers(

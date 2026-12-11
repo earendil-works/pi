@@ -16,8 +16,9 @@ import {
 	type TableItem,
 } from "@earendil-works/p4/v1";
 import type { SessionSyncStore } from "@earendil-works/p4/v1/server";
-import type { DeviceId, TargetChoice } from "./contract.ts";
+import type { TargetChoice } from "./contract.ts";
 import { messages } from "./messages.ts";
+import type { DeviceId } from "./own.ts";
 import { backupPlugin } from "./plugin.ts";
 
 /**

@@ -33,14 +33,8 @@ import { within } from "../../../test/until.ts";
 import environmentsServer from "../../environments/server.ts";
 import sessionsServer from "../../sessions/server.ts";
 import { AgentStore } from "../../sessions/store.ts";
-import {
-	type BackupId,
-	BackupKind,
-	BackupsList,
-	type ChosenTarget,
-	type StateKind,
-	type TargetChoice,
-} from "../contract.ts";
+import { type BackupId, BackupKind, type ChosenTarget, type TargetChoice } from "../contract.ts";
+import { BackupsList, type StateKind } from "../own.ts";
 import { BackupTargets, type Opened } from "../targets.ts";
 
 /** The plugin's directory. */

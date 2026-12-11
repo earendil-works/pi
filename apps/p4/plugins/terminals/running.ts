@@ -8,9 +8,9 @@
 
 import { type EpochMs, epochNow, NO_TIME } from "@earendil-works/p4/v1";
 import type { RemoteTerminal } from "@earendil-works/p4/v1/server";
-import type { TerminalScreen } from "./contract.ts";
 import type { Colors, Ghostty, VtTerminal } from "./ghostty.ts";
 import { OutputRing } from "./output-ring.ts";
+import type { TerminalScreen } from "./own.ts";
 import type { StoredTerminal } from "./store.ts";
 import { type PageColors, type TerminalPalette, terminalPalette } from "./terminal-palette.ts";
 

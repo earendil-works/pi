@@ -32,10 +32,11 @@ import {
 } from "@earendil-works/p4/v1/server";
 import { Agent } from "./agent.ts";
 import type { AskpassBroker } from "./askpass.ts";
-import type { SshAddress, SshHostId, TestRun } from "./contract.ts";
+import type { SshAddress, SshHostId } from "./contract.ts";
 import { fingerprintOf } from "./fingerprint.ts";
 import { type Master, PASSWORD_ASKS, startMaster } from "./master.ts";
 import { messages } from "./messages.ts";
+import type { TestRun } from "./own.ts";
 import { problemOf } from "./problems.ts";
 import { type RouteAuth, routeOf, writeRoute } from "./route.ts";
 import { connectTo } from "./ssh-connection.ts";

@@ -6,9 +6,9 @@
 import { Button, Text } from "@earendil-works/elanor-react";
 import type { ConnectionState } from "@earendil-works/p4/v1";
 import { useMessages, useNarrowViewport } from "@earendil-works/p4/v1/web";
-import type { TerminalRow } from "./contract.ts";
 import { useLocationWords } from "./location-words.ts";
 import { messages } from "./messages.ts";
+import type { TerminalRow } from "./own.ts";
 import styles from "./pane.module.css";
 import type { PaneControls } from "./pane-controls.ts";
 

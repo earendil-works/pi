@@ -33,7 +33,8 @@ import {
 	type MachineProcessOptions,
 } from "@earendil-works/p4/v1/worker/environments";
 import { within } from "../../../test/until.ts";
-import { SshDraft, SshHost, type SshHostId, type SshHostInput, type TestArgs, type TestRun } from "../contract.ts";
+import { SshHost, type SshHostId, type SshHostInput } from "../contract.ts";
+import { SshDraft, type TestArgs, type TestRun } from "../own.ts";
 
 const SSH = fileURLToPath(new URL("../", import.meta.url));
 const ENVIRONMENTS = fileURLToPath(new URL("../../environments/", import.meta.url));

@@ -3882,14 +3882,14 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a removed persons' run runs every contributed step",
 		file: "src/things/persons-removed.ts",
-		find: "for (const step of now) await step(persons, once);",
-		replace: "await now[0]!(persons, once);",
+		find: "for (const contributor of contributors) await steps.value.get(contributor)?.value(persons, once);",
+		replace: "await steps.value.get(contributors[0]!)?.value(persons, once);",
 		tests: ["test/things/persons-removed.test.ts"],
 	},
 	{
 		rule: "a removed persons' run started again after crashes waits for other steps in the process",
 		file: "src/things/persons-removed.ts",
-		find: "await until(steps, (now) => now !== crashed, gate);",
+		find: "await until(steps, (now) => !sameValues(now, crashed), gate);",
 		replace: "",
 		tests: ["test/things/jobs.test.ts"],
 	},

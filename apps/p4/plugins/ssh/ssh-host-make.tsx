@@ -19,8 +19,9 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { type AddressDraft, AddressFields, addressOf, NO_ADDRESS } from "./address-fields.tsx";
-import { type SignInChoice, SshDraft, type SshHostInput, type TestArgs, type TestRun } from "./contract.ts";
+import type { SignInChoice, SshHostInput } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { SshDraft, type TestArgs, type TestRun } from "./own.ts";
 import { freshSignIn, readySignIn, SignInFields, signInComplete } from "./sign-in-fields.tsx";
 import { TestPanel } from "./test-panel.tsx";
 

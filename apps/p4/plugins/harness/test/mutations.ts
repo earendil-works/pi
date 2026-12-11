@@ -989,7 +989,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1485: the sender block escapes every value",
-		file: `${H}/contract.ts`,
+		file: `${H}/own.ts`,
 		find: '.replaceAll(\'"\', "&quot;")',
 		replace: "",
 		tests: CONTRACT,
@@ -997,7 +997,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1485: the sender block orders its attributes per kind",
-		file: `${H}/contract.ts`,
+		file: `${H}/own.ts`,
 		find: '\t\t\t\t["kind", "agent"],\n\t\t\t\t["session", author.session],\n\t\t\t\t["name", author.name],',
 		replace: '\t\t\t\t["name", author.name],\n\t\t\t\t["session", author.session],\n\t\t\t\t["kind", "agent"],',
 		tests: CONTRACT,

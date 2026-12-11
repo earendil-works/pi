@@ -1,4 +1,4 @@
-// The keeper (target §7, `MachineKeeper` and `MachineConnections`, `contract.server.ts`): one connection per machine on
+// The keeper (target §7, `MachineKeeper` in `own.server.ts` and `MachineConnections` in `contract.server.ts`): one connection per machine on
 // the server, made through its kind's connector (`MachineHosts`) at the first reach, under a context no caller cancels,
 // and shared by every later caller. A failed connect, also a connector that throws at once, is dropped, so the next
 // reach tries again. A connection is dropped and closed on `forget` (the machine deleted: `machineGone`), on `reconnect`
@@ -37,10 +37,10 @@ import {
 	type MachineHost,
 	MachineHosts,
 	type MachineKeep,
-	MachineKeeper,
 	reachMachine,
 } from "./contract.server.ts";
 import type { MachineId, MachineStatus } from "./contract.ts";
+import { MachineKeeper } from "./own.server.ts";
 import { environmentsPlugin } from "./plugin.ts";
 
 /** Serves the keeper on `host`, `MachineConnections` with it, and holds the keeper for the plugin's life. */

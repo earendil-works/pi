@@ -23,7 +23,7 @@ import {
 	until,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { type Attempt, type AttemptId, CredentialSignIn } from "@earendil-works/p4/v1/providers";
+import type { Attempt, AttemptId } from "@earendil-works/p4/v1/providers";
 import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
 import { OneThing, ServerRuntime, ThingRecords } from "@earendil-works/p4/v1/server";
 import { CredentialSignIns } from "@earendil-works/p4/v1/server/providers";
@@ -33,8 +33,10 @@ import { eventually, within } from "../../../test/until.ts";
 import environmentsServer from "../../environments/server.ts";
 import { serveCredentialFlows } from "../../providers/credential-flows.ts";
 import { serveCredentialSignIns } from "../../providers/credential-sign-ins.ts";
+import { CredentialSignIn } from "../../providers/own.ts";
 import secretsServer from "../../secrets/server.ts";
-import { MCP_FLOW, type McpServerId, McpServerKind, type McpStatus, type McpTransport } from "../contract.ts";
+import { type McpServerId, McpServerKind, type McpStatus, type McpTransport } from "../contract.ts";
+import { MCP_FLOW } from "../own.ts";
 import { mcpPlugin } from "../plugin.ts";
 import mcpServer from "../server.ts";
 import { McpStore } from "../store.ts";

@@ -60,7 +60,7 @@ export const ThisDevice = environmentsPlugin.thing("this-device", {
  * giving Work), and its status as the keeper last saw it (`unavailable`: offline, after a failed connect).
  */
 export const MachineRow = obj({
-	machine: str<MachineId>(),
+	machine: MachineId,
 	name: str(),
 	usable: bool(),
 	agentsWork: bool(),

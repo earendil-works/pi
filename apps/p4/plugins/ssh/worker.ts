@@ -8,8 +8,9 @@ import { contribute, defineFacet } from "@earendil-works/p4/v1";
 import { chord, openProcess, piEnvDaemons, RemoteExecutionEnv, sshConnection } from "@earendil-works/p4/v1/worker";
 import { MachineEnvs } from "@earendil-works/p4/v1/worker/environments";
 import { thingHarness } from "@earendil-works/p4/v1/worker/harness";
-import { SshHost, type SshHostId, SshTargets } from "./contract.ts";
+import { SshHost, type SshHostId } from "./contract.ts";
 import { HostConnections } from "./host-connections.ts";
+import { SshTargets } from "./own.ts";
 import { sshPlugin } from "./plugin.ts";
 
 export default defineFacet((host, self) => {

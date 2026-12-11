@@ -17,11 +17,11 @@ import {
 } from "@earendil-works/p4/v1";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { OneThing, ThingRecords } from "@earendil-works/p4/v1/server";
-import { ModelProviderStore } from "@earendil-works/p4/v1/server/providers";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { fauxProvider } from "@earendil-works/p4/v1/worker";
 import { RecordWrites } from "../../../src/things/thing-records.ts";
 import { eventually } from "../../../test/until.ts";
+import { ModelProviderStore } from "../../providers/own.server.ts";
 import { own } from "../../providers/test/own-ids.ts";
 import { type ProvidersServer, providersServer, storedProvider } from "../../providers/test/server-world.ts";
 import { SECRETS_OWNER, Secrets, withSecret } from "../contract.server.ts";

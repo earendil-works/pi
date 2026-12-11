@@ -46,7 +46,8 @@ import {
 	SessionSettings,
 	type SessionSettings as Settings,
 } from "@earendil-works/p4/v1/worker/harness";
-import { type ConversationInfo, type ModelChoiceOrNull, OwnAgent, type Report, type RunState } from "./contract.ts";
+import type { ConversationInfo, ModelChoiceOrNull, RunState } from "./contract.ts";
+import { OwnAgent, type Report } from "./own.ts";
 import { sessionsPlugin } from "./plugin.ts";
 
 /** Serves the reporter on `host`. */

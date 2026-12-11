@@ -23,9 +23,10 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { memo, useMemo, useState } from "react";
-import { type AccountMachine, type Enrollment, type RadiusAccount, RadiusMachines } from "./contract.ts";
+import type { AccountMachine, RadiusAccount } from "./contract.ts";
 import { EnrollmentSheet } from "./enrollment-sheet.tsx";
 import { messages } from "./messages.ts";
+import { type Enrollment, RadiusMachines } from "./own.ts";
 import { ProblemNotice } from "./problem-notice.tsx";
 import styles from "./settings.module.css";
 

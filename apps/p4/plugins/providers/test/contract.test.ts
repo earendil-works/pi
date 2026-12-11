@@ -8,8 +8,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { type Brand, memberNames } from "@earendil-works/p4/v1";
-import type { DeviceId as BackupDeviceId } from "@earendil-works/p4/v1/backup";
-import type { DeviceId } from "../contract.server.ts";
 import {
 	type AttemptId,
 	BUILT_IN_MODEL_PROVIDERS,
@@ -20,6 +18,7 @@ import {
 	type ProviderTypeId,
 } from "../contract.ts";
 import { BUILT_IN_PROVIDERS } from "../kinds.ts";
+import type { DeviceId } from "../own.server.ts";
 
 describe("the built-in kinds", () => {
 	it("are one per built-in provider, named pi.providers.<id>, none named like the interface", () => {
@@ -50,6 +49,8 @@ describe("the built-in kinds", () => {
 
 describe("the plugin's own ids", () => {
 	it("are brands of their own, named pi.providers.<noun>: another plugin's id of the same noun passes for none (type checks; never run)", () => {
+		// The backup plugin's device id, as it brands it (its own name, not in its contract).
+		type BackupDeviceId = Brand<string, "pi.backup.device">;
 		const check = (device: DeviceId, backup: BackupDeviceId, other: Brand<string, "note">) => {
 			// @ts-expect-error the providers' device id is no backup device id
 			const asBackup: BackupDeviceId = device;

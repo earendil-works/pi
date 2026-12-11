@@ -13,8 +13,9 @@ import {
 	type MachineConnection,
 	type MachineConnector,
 } from "@earendil-works/p4/v1/server/environments";
-import { filesOf, RadiusMachine, type RadiusMachineId } from "./contract.ts";
+import { RadiusMachine, type RadiusMachineId } from "./contract.ts";
 import type { RadiusChannels } from "./machine-channels.ts";
+import { filesOf } from "./own.ts";
 import { relayed } from "./relayed.ts";
 
 /** The Radius machine kind's connector, its channels opened through `channels`. */

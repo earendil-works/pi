@@ -8,13 +8,9 @@
 // cut has it, so an account keeps only its cut and a model no account has is never copied.
 
 import type { Api, Ctx, FacetHost, JsonValue, Model, P4Principal } from "@earendil-works/p4/v1";
-import {
-	ModelProviderAccount,
-	ModelProviderStore,
-	type ModelProviderType,
-	ModelProviderTypes,
-} from "./contract.server.ts";
+import { type ModelProviderType, ModelProviderTypes } from "./contract.server.ts";
 import type { ModelId, ModelInfo, ProviderId, ProviderTypeId } from "./contract.ts";
+import { ModelProviderAccount, ModelProviderStore } from "./own.server.ts";
 
 /** A model provider's account (`ModelProviderAccount`'s `account`, when it has a row). */
 export type Account = {

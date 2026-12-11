@@ -8,8 +8,8 @@ import { BACKGROUND_CONTEXT as context, type Provider, until } from "@earendil-w
 import { Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
 import { fauxProvider } from "@earendil-works/p4/v1/worker";
 import { within } from "../../../test/until.ts";
-import { ModelProviderStore } from "../contract.server.ts";
 import { BUILT_IN_MODEL_PROVIDERS, flowOf, SessionModels } from "../contract.ts";
+import { ModelProviderStore } from "../own.server.ts";
 import { own } from "./own-ids.ts";
 import { type ProvidersServer, providersServer, storedProvider } from "./server-world.ts";
 

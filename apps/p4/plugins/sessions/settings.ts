@@ -23,7 +23,8 @@ import {
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { WorkerRuntime } from "@earendil-works/p4/v1/worker";
 import { SessionSettings, type SessionSettings as Settings } from "@earendil-works/p4/v1/worker/harness";
-import { type ConversationInfo, type ConversationSetting, type FollowedSettings, OwnAgent } from "./contract.ts";
+import type { ConversationInfo, ConversationSetting } from "./contract.ts";
+import { type FollowedSettings, OwnAgent } from "./own.ts";
 import { sessionsPlugin } from "./plugin.ts";
 
 /** The settings once known. */

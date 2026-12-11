@@ -1,0 +1,30 @@
+// The mcp plugin's own names, which its facets share: not its public API (its contract files), so no other plugin
+// imports them.
+
+import type { Problem } from "@earendil-works/p4/v1";
+import { flowOf } from "@earendil-works/p4/v1/providers";
+import { McpServerKind, type McpStatus, type McpTransport } from "./contract.ts";
+
+/** The problem `status` holds: none while connected, or while connecting the first time. */
+export function statusProblem(status: McpStatus): Problem | null {
+	return status.kind === "connected" ? null : status.problem;
+}
+
+/** Whether `a` and `b` reach a server the same way, field by field. */
+export function sameTransport(a: McpTransport, b: McpTransport): boolean {
+	switch (a.kind) {
+		case "http":
+			return b.kind === "http" && a.url === b.url;
+		case "stdio":
+			return (
+				b.kind === "stdio" &&
+				a.command === b.command &&
+				a.folder === b.folder &&
+				a.args.length === b.args.length &&
+				a.args.every((arg, at) => arg === b.args[at])
+			);
+	}
+}
+
+/** The MCP server's sign-in flow's name (`CredentialFlows`, `sign-in-flow.ts`): the kind's. */
+export const MCP_FLOW = flowOf(McpServerKind);

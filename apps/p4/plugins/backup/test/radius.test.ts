@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type SessionId } from "@earendil-works/p4/v1";
 import type { RadiusAccessValue } from "@earendil-works/p4/v1/server";
-import type { DeviceId } from "../contract.ts";
+import type { DeviceId } from "../own.ts";
 import { radiusTarget } from "../radius.ts";
 
 const DEVICE = "01234567-89ab-4def-8123-456789abcdef" as DeviceId;

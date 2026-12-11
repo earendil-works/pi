@@ -32,10 +32,10 @@ import {
 import { useMachines } from "@earendil-works/p4/v1/web/environments";
 import { FolderPicker } from "@earendil-works/p4/v1/web/files";
 import { useState } from "react";
-import { RecentFolders } from "./contract.ts";
 import styles from "./location-picker.module.css";
 import { shortened, useHome } from "./location-words.tsx";
 import { messages } from "./messages.ts";
+import { RecentFolders } from "./own.ts";
 
 /**
  * The choices (see the file's head): `onPick` gets the folder picked; `nullIsHome`, whether a `null` value is This

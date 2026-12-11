@@ -61,7 +61,8 @@ import {
 } from "@earendil-works/p4/v1";
 import { ServerRuntime, serveSelections, Things } from "@earendil-works/p4/v1/server";
 import { SessionStart, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { BackupStatus, BackupTargetId, StateKind } from "./contract.ts";
+import { BackupStatus, BackupTargetId } from "./contract.ts";
+import { StateKind } from "./own.ts";
 import { backupPlugin } from "./plugin.ts";
 import { BackupStore } from "./store.ts";
 

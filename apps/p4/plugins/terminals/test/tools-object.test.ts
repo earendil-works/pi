@@ -14,7 +14,7 @@ import { ids } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { BY, refused } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
-import { TerminalTools } from "../contract.ts";
+import { TerminalTools } from "../own.ts";
 import { asAgents, done, keptOf, type World, world } from "./server-world.ts";
 
 let w: World;

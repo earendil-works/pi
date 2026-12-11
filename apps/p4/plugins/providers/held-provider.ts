@@ -17,7 +17,8 @@ import {
 } from "@earendil-works/p4/v1";
 import { lazyStream } from "@earendil-works/p4/v1/worker";
 import type { InterfaceHeld } from "@earendil-works/p4/v1/worker/harness";
-import { type ModelProviderV1, NOT_OFFERED, type ProviderId } from "./contract.ts";
+import type { ModelProviderV1, ProviderId } from "./contract.ts";
+import { NOT_OFFERED } from "./own.ts";
 
 /** What a held provider reads of the session: its definitions now, and its kind's request code (loaded once). */
 export type ProviderSource = {

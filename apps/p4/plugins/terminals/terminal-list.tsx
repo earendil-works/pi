@@ -8,10 +8,11 @@
 import { FileTree } from "@earendil-works/elanor-react";
 import { CloseIcon, useMessages } from "@earendil-works/p4/v1/web";
 import { type CSSProperties, useMemo, useRef } from "react";
-import type { TerminalId, TerminalRow, TerminalScreen } from "./contract.ts";
+import type { TerminalId } from "./contract.ts";
 import { useListWidth } from "./list-width.ts";
 import { messages } from "./messages.ts";
 import { NewButton } from "./new-terminal.tsx";
+import type { TerminalRow, TerminalScreen } from "./own.ts";
 import styles from "./pane.module.css";
 import { PaneButton } from "./pane-button.tsx";
 import type { PaneControls } from "./pane-controls.ts";

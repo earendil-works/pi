@@ -24,6 +24,7 @@ import type { MachineId } from "@earendil-works/p4/v1/environments";
 import type { MentionTypeName } from "@earendil-works/p4/v1/mentions";
 import type { ModelId, ProviderId } from "@earendil-works/p4/v1/providers";
 import type { ConversationId, InputEntry, UserInput } from "@earendil-works/pi-durable";
+import { senderText } from "./own.ts";
 import { harnessPlugin } from "./plugin.ts";
 
 // The plugin's message catalog, for translations (`translations-de`).
@@ -197,51 +198,6 @@ export function inputDraft(
 		// it is; TypeScript can't see `unknown` subjects or readonly arrays as JSON.
 		entry: { kind: INPUT_ENTRY, data: data as unknown as InputEntry["data"] },
 	};
-}
-
-/**
- * The sender block the model reads first (`<sender kind="person" person="p1" name="Anna"/>`), its attributes in a fixed
- * order per kind (the same author is the same text, for the prompt cache) and every value escaped: names are chosen by
- * people. The system prompt's `senders` section says how to read it; nothing reads it back.
- */
-export function senderText(author: InputAuthor): string {
-	switch (author.kind) {
-		case "person":
-			return block([
-				["kind", "person"],
-				["person", author.person],
-				["name", author.name],
-			]);
-		case "agent":
-			return block([
-				["kind", "agent"],
-				["session", author.session],
-				["name", author.name],
-			]);
-		case "subagent":
-			return block([
-				["kind", "subagent"],
-				["conversation", author.conversation],
-				["name", author.name],
-				["outcome", author.outcome],
-			]);
-		case "conversation":
-			return block([
-				["kind", "conversation"],
-				["conversation", author.conversation],
-				["name", author.name],
-			]);
-	}
-}
-
-/** A sender block of `attributes`, each value escaped. */
-function block(attributes: readonly (readonly [string, string])[]): string {
-	return `<sender ${attributes.map(([name, value]) => `${name}="${escapeAttribute(value)}"`).join(" ")}/>`;
-}
-
-/** `value` safe inside a double-quoted attribute: no `&`, `"`, `<` or `>` of its own. */
-function escapeAttribute(value: string): string {
-	return value.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
 
 /**

@@ -10,7 +10,7 @@ const B = "plugins/backup";
 const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1537: backup's device id is named pi.backup.device, never another plugin's brand",
-		file: `${B}/contract.ts`,
+		file: `${B}/own.ts`,
 		find: 'export type DeviceId = Brand<string, "pi.backup.device">;',
 		replace: 'export type DeviceId = Brand<string, "pi.providers.device">;',
 		tests: [`${B}/test/ids.test.ts`],

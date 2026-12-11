@@ -14,8 +14,8 @@ import { BACKGROUND_CONTEXT as context, type SessionId, type WorkspaceId } from 
 import { ids } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { eventually } from "../../../test/until.ts";
-import { SessionBackup } from "../contract.ts";
 import { Deletions } from "../deletions.ts";
+import { SessionBackup } from "../own.ts";
 import { BackupStore } from "../store.ts";
 import {
 	asOwner,

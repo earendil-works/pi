@@ -34,7 +34,8 @@ import { ids, testPlugin } from "@earendil-works/p4/v1/testing";
 import { WorkerBusy, WorkerRuntime } from "@earendil-works/p4/v1/worker";
 import { type OpenHarness, SessionHarness } from "@earendil-works/p4/v1/worker/harness";
 import { eventually } from "../../../test/until.ts";
-import { BackupStatus, BackupTargetId, type DeviceId, SessionBackup } from "../contract.ts";
+import { BackupStatus, BackupTargetId } from "../contract.ts";
+import { type DeviceId, SessionBackup } from "../own.ts";
 import { MAX_PAUSE_MS } from "../pause.ts";
 import { followUrgent, isUrgentCommit } from "../worker.ts";
 

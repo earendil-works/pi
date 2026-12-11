@@ -5,7 +5,7 @@
 
 import { type Context, type Ctx, invalid, type P4Principal, type Reference } from "@earendil-works/p4/v1";
 import type { PutBatchResult, SessionSyncUploader, SyncBody } from "@earendil-works/p4/v1/worker";
-import { CHUNK_BYTES, type CopyId, type SessionBackup } from "./contract.ts";
+import { CHUNK_BYTES, type CopyId, type SessionBackup } from "./own.ts";
 
 /** Runs `fn` with the server's `SessionBackup`, as the worker (a root of the worker's own under `context`). */
 export type WithRemote = <T>(

@@ -32,17 +32,10 @@ import {
 } from "@earendil-works/p4/v1";
 import { hold } from "@earendil-works/p4/v1/worker";
 import type { InterfaceHeld, SessionObjects, SessionSettings } from "@earendil-works/p4/v1/worker/harness";
-import {
-	type ModelId,
-	type ModelInfo,
-	ModelProviderModels,
-	type ModelProviderV1,
-	NOT_OFFERED,
-	type ProviderId,
-	SessionModels,
-} from "./contract.ts";
+import { type ModelId, type ModelInfo, type ModelProviderV1, type ProviderId, SessionModels } from "./contract.ts";
 import type { ModelProviderRequests } from "./contract.worker.ts";
 import { heldProvider } from "./held-provider.ts";
+import { ModelProviderModels, NOT_OFFERED } from "./own.ts";
 import { providersPlugin } from "./plugin.ts";
 
 /** A model provider held as the interface. */

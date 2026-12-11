@@ -40,12 +40,13 @@ import {
 } from "@earendil-works/p4/v1";
 import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
 import { callerKey } from "@earendil-works/p4/v1/server";
-import { AgentKind, AgentThings } from "@earendil-works/p4/v1/sessions";
+import { AgentKind } from "@earendil-works/p4/v1/sessions";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { fauxProvider, WorkerBusy, WorkerRuntime } from "@earendil-works/p4/v1/worker";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import type { TelemetryContext } from "@earendil-works/pi-telemetry";
 import { workerRuntime } from "../../../src/worker.ts";
+import { AgentThings } from "../../sessions/own.ts";
 import { type SessionsServer, sessionsServer } from "../../sessions/test/sessions.ts";
 import type { InputAuthor } from "../contract.ts";
 import {

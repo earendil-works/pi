@@ -31,7 +31,8 @@ import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { ids, owner as machineOwner, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 import { BackupProbe } from "../../../test/plugins/backup-probe/contract.ts";
 import { eventually, within } from "../../../test/until.ts";
-import { BackupKind, BackupsList, type TargetChoice } from "../contract.ts";
+import { BackupKind, type TargetChoice } from "../contract.ts";
+import { BackupsList } from "../own.ts";
 import { backupOf, oneOf } from "./backup-world.ts";
 
 /**

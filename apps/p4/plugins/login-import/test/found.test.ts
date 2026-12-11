@@ -5,8 +5,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BUILT_IN_PROVIDERS, providerTypeOf } from "@earendil-works/p4/v1/providers";
-import type { FoundSource } from "../contract.ts";
 import { type Candidate, dedupe } from "../found.ts";
+import type { FoundSource } from "../own.ts";
 
 /** An API key `key` of the built-in provider `id` found at `source`. */
 function key(id: string, key: string, source: FoundSource): Candidate {

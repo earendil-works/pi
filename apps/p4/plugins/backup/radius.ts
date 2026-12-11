@@ -18,9 +18,9 @@ import {
 	str,
 } from "@earendil-works/p4/v1";
 import { RadiusAccess, type RadiusAccessValue } from "@earendil-works/p4/v1/server";
-import type { DeviceId } from "./contract.ts";
 import { BackupDevice } from "./device.ts";
 import { messages } from "./messages.ts";
+import type { DeviceId } from "./own.ts";
 import { backupPlugin } from "./plugin.ts";
 import { RadiusSyncRemote } from "./radius-remote.ts";
 import { BackupTargets, type BackupTargetType, type Opened } from "./targets.ts";

@@ -5,7 +5,7 @@
 
 import type { JsonValue } from "@earendil-works/p4/v1";
 import type { ProviderTypeId } from "@earendil-works/p4/v1/providers";
-import type { FoundRow, FoundSource, LoginMethod } from "./contract.ts";
+import type { FoundRow, FoundSource, LoginMethod } from "./own.ts";
 
 /**
  * A credential read: its provider, its kind, where it was, the secret that tells it apart (an API key, a

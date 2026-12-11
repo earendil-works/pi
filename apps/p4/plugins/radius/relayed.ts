@@ -4,7 +4,7 @@
 
 import { connect } from "node:net";
 import type { Transport, TransportEvents } from "@earendil-works/p4/v1/worker";
-import type { RadiusTarget } from "./contract.ts";
+import type { RadiusTarget } from "./own.ts";
 
 /** A byte stream to the machine through the relay at `target`, for the pi-env session `token`. */
 export function relayed(target: RadiusTarget, token: string, events: TransportEvents): Promise<Transport> {

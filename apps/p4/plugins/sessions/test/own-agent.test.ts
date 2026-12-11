@@ -22,7 +22,7 @@ import { Things } from "@earendil-works/p4/v1/server";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
 import { RowFacts } from "../../../src/things/row-facts.ts";
 import { collected, within } from "../../../test/until.ts";
-import { OwnAgent, type Report } from "../contract.ts";
+import { OwnAgent, type Report } from "../own.ts";
 import { asWorker, type SessionsServer, sessionsServer } from "./sessions.ts";
 
 let s: SessionsServer;
