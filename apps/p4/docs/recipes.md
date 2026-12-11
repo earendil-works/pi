@@ -28,7 +28,7 @@ rc-counter/
                    both import it without a cycle
   messages.ts      the texts people read: the ticks' labels, the kind's and view's titles, the button
   contract.ts      the kind: its state, its method, its two ticks, its view's id
-  server.ts        the store (a table keyed by the counter, read by a named query) and `thingServer`
+  server.ts        the count (a value per counter, `counterPlugin.thingValue`) and `thingServer`
   web.tsx          `thingPage` with the one view; the catalog
   test/server.test.ts
 ```
@@ -37,7 +37,7 @@ rc-counter/
 // rc-counter/contract.ts
 // The counter kind (`acme.counter.counter`): a number. Read sees it; Write adds one and includes Read. An Editor of a
 // place may make one there. Data only: every facet imports it.
-import { editor, type IdOf, int, method, participant, str, viewer } from "@earendil-works/p4/v1";
+import { editor, int, method, participant, viewer } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
 import { counterPlugin } from "./plugin.ts";
 
@@ -59,10 +59,6 @@ export const CounterKind = counterPlugin.thing("counter", {
     write: { label: messages.message("tickWrite"), gives: ["read", "increment"], atLeast: participant },
   },
 });
-
-/** A counter's id. */
-export type CounterId = IdOf<typeof CounterKind>;
-export const CounterId = str<CounterId>();
 ```
 
 ```ts
@@ -84,73 +80,25 @@ export const messages = counterPlugin.messages({
 
 ```ts
 // rc-counter/server.ts
-// The counter kind on the server: its store (one row per counter, keyed by the thing's id; it checks no caller, the
-// things layer admits them) and what a counter is for one caller.
-import { defineFacet, eq, int, method, obj, queries, query } from "@earendil-works/p4/v1";
+// The counter kind on the server: its count, a value per counter that the base stores, versions and retires with the
+// counter, and what a counter is for one caller (the things layer admits; nothing here checks a caller).
+import { defineFacet, int } from "@earendil-works/p4/v1";
 import { thingServer } from "@earendil-works/p4/v1/server";
-import { CounterId, CounterKind } from "./contract.ts";
+import { CounterKind } from "./contract.ts";
 import { counterPlugin } from "./plugin.ts";
 
-/** Every counter's count, its named query and its writes. */
-const CounterStore = counterPlugin.local("store", {
-  version: 1,
-  params: {},
-  members: {
-    /** Counter `counter`'s row; none until it was first incremented. */
-    counts: queries(obj({ count: int() }), { one: obj({ counter: CounterId }) }),
-    /** Adds one to counter `counter`'s count. */
-    increment: method(obj({ counter: CounterId })),
-    /** Removes counter `counter`'s row. Safe to repeat. */
-    clear: method(obj({ counter: CounterId })),
-  },
-});
-
-/** One row per counter. */
-const Counts = counterPlugin.table("counts", {
-  version: 1,
-  columns: { counter: CounterId, count: int() },
-  key: ["counter"],
-});
+/** A counter's count: 0 until first incremented. */
+const Count = counterPlugin.thingValue(CounterKind, "count", { version: 1, schema: int(), empty: 0 });
 
 export default defineFacet((host) => {
-  host.serve(CounterStore, (_params, self) => {
-    const counts = self.table(Counts);
-    return {
-      counts: self.queries(
-        counts,
-        { map: ({ count }) => ({ count }), reads: ["count"] },
-        // The key.
-        { one: ({ counter }: { counter: CounterId }) => query(Counts).where((row) => eq(row.counter, counter)) },
-      ),
-      increment: ({ counter }, ctx) =>
-        self.tx(async (tx) => {
-          const row = await tx.get(counts, { counter });
-          if (row === undefined) tx.put(counts, { counter, count: 1 });
-          else tx.update(counts, { counter }, { count: row.count + 1 });
-          return null;
-        }, ctx),
-      clear: ({ counter }, ctx) =>
-        self.tx(async (tx) => {
-          tx.delete(counts, { counter });
-          return null;
-        }, ctx),
-    };
-  });
   thingServer(host, CounterKind, {
+    values: [Count],
     implement: ({ thing, self }) => {
-      const store = self.get(CounterStore, {});
+      const count = Count.at(self, thing);
       return {
-        count: () =>
-          self.derive(
-            [self.liveQuery(store.counts.one, { counter: thing }, { first: 1 })],
-            ([{ rows }]) => rows[0]?.count ?? 0,
-          ),
-        increment: (ctx) => store.increment({ counter: thing }, ctx),
+        count: () => count.value,
+        increment: (ctx) => count.update((n) => n + 1, ctx),
       };
-    },
-    /** Its row goes with it. The things layer may run this again: `clear` is safe to repeat. */
-    deleted: async (thing, ctx) => {
-      await (await ctx.get(CounterStore, {})).clear({ counter: thing }, ctx);
     },
   });
 });
@@ -199,11 +147,13 @@ function CounterScreen({ ref }: ThingViewProps<typeof CounterKind>) {
 }
 ```
 
-- The count lives in a store of its own, not in the kind's object: Chord keeps tables only in a `local` object with
-  empty params, and the kind's object is one per thing and caller. The object reads the row live through the store's
-  named query and writes through its method ([`plugins.md`](plugins.md) §3).
+- The count is a thing value: one stored value per counter, which the base keeps (its owner, a keyed document per
+  counter), so the plugin writes no store, table, query or write method. The kind's object is one per thing and
+  caller and keeps no data; `Count.at(self, thing)` in its factory reads the counter's count live and `update` runs
+  `+1` in one transaction of the value's owner, so two clicks at once count two ([target-api.md](target-api.md) §4, "A
+  value per thing"). A kind that lists or sums across its things keeps a store instead ([`plugins.md`](plugins.md) §3).
+- No `deleted`: `values: [Count]` retires a counter's count when the counter goes.
 - Tick labels and titles are messages, so the plugin has a catalog even with one language; `web.tsx` contributes it.
-- `deleted` takes the row with the thing; without it a deleted counter's row stays forever.
 - `thingPage` draws loading and denied; the view needs no layout of its own for a phone: Elanor's `Stack` fits both.
 
 ```ts

@@ -1,6 +1,6 @@
 // The counter kind (`acme.counter.counter`): a number. Read sees it; Write adds one and includes Read. An Editor of a
 // place may make one there. Data only: every facet imports it.
-import { editor, type IdOf, int, method, participant, str, viewer } from "@earendil-works/p4/v1";
+import { editor, int, method, participant, viewer } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
 import { counterPlugin } from "./plugin.ts";
 
@@ -22,7 +22,3 @@ export const CounterKind = counterPlugin.thing("counter", {
 		write: { label: messages.message("tickWrite"), gives: ["read", "increment"], atLeast: participant },
 	},
 });
-
-/** A counter's id. */
-export type CounterId = IdOf<typeof CounterKind>;
-export const CounterId = str<CounterId>();
