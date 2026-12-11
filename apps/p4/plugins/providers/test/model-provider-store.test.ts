@@ -25,6 +25,7 @@ import {
 	type WorkspaceId,
 	withCancel,
 } from "@earendil-works/p4/v1";
+import { flowOf } from "@earendil-works/p4/v1/auth";
 import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
 import { OneThing, openNodeSqliteDatabase, ThingRecords } from "@earendil-works/p4/v1/server";
 import { MAX_SECRET_VALUE_BYTES, Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
@@ -36,14 +37,7 @@ import { world } from "../../../test/things/world.ts";
 import { eventually } from "../../../test/until.ts";
 import { fileVaultKeyPath, gateKeyRead } from "../../../test/vault-key.ts";
 import { EnvLogins } from "../contract.server.ts";
-import {
-	flowOf,
-	LoginSourceInfo,
-	ModelProviderInput,
-	ModelProviderV1,
-	ProviderId,
-	ProviderTypeId,
-} from "../contract.ts";
+import { LoginSourceInfo, ModelProviderInput, ModelProviderV1, ProviderId, ProviderTypeId } from "../contract.ts";
 import { serveBuiltInKind } from "../model-provider.ts";
 import { RowsV1 } from "../model-provider-store.ts";
 import { ModelProviderStore } from "../own.server.ts";

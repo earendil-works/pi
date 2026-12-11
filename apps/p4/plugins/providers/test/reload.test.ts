@@ -4,11 +4,20 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type Provider, until } from "@earendil-works/p4/v1";
+import { setImmediate } from "node:timers/promises";
+import {
+	BACKGROUND_CONTEXT as context,
+	defineFacet,
+	type Provider,
+	until,
+	withAbortSignal,
+} from "@earendil-works/p4/v1";
+import { flowOf } from "@earendil-works/p4/v1/auth";
+import { CredentialFlows, CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
 import { Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
-import { within } from "@earendil-works/p4/v1/testing";
+import { refused, within } from "@earendil-works/p4/v1/testing";
 import { fauxProvider } from "@earendil-works/p4/v1/worker";
-import { BUILT_IN_MODEL_PROVIDERS, flowOf, SessionModels } from "../contract.ts";
+import { BUILT_IN_MODEL_PROVIDERS, SessionModels } from "../contract.ts";
 import { ModelProviderStore } from "../own.server.ts";
 import { own } from "./own-ids.ts";
 import { type ProvidersServer, providersServer, storedProvider } from "./server-world.ts";
@@ -208,8 +217,98 @@ describe("a reload of the providers plugin while used", () => {
 				within("the question", context),
 			);
 			await s!.w.reload(PLUGIN, context);
+			const ended = await until(sign.attempt, (value) => value?.status === "ended", within("interrupted", context));
+			assert.equal(ended?.status === "ended" ? ended.message.key : undefined, "stopped");
 		});
-		// The reload ended the person's object with its flows: the page signs in again.
+		// Auth interrupted the attempt using the replaced flow: the page signs in again.
 		assert.ok(await s.signIn(ann, flowOf(Anthropic), "api_key"));
+	});
+
+	it("withdraws a replaced flow's unadopted result, keeping a server hold and its source", async () => {
+		s = await providersServer();
+		const ann = await s.person("Ann");
+		const flow = flowOf(Anthropic);
+		const done = await s.signIn(ann, flow, "api_key");
+		await s.signInAs(ann, async (sign, ctx) => {
+			const local = await ctx.get(CredentialSignIns, { person: ann.person });
+			const source = { kind: "env", variable: "ANTHROPIC_API_KEY" } as const;
+			const held = await local.hold({ flow, credential: "imported-key", source }, ctx);
+			await s!.w.reload(PLUGIN, context);
+			const ended = await until(
+				sign.attempt,
+				(value) => value?.attempt === done && value.status === "ended",
+				within("the withdrawn result", ctx),
+			);
+			assert.equal(ended?.status === "ended" ? ended.message.key : undefined, "stopped");
+			await refused(local.adopt({ attempt: done }, ctx), "invalid", "noAttempt");
+			assert.deepEqual(await local.adopt({ attempt: held }, ctx), {
+				flow,
+				thing: null,
+				credential: "imported-key",
+				source,
+			});
+			assert.equal(sign.attempt.value?.attempt, done, "adopting the import does not touch the shown attempt");
+		});
+	});
+
+	it("starts the current implementation after waiting out a replaced attempt, skipping an aborted queued start", async () => {
+		const gate = Promise.withResolvers<void>();
+		const running = Promise.withResolvers<void>();
+		const replacing = Promise.withResolvers<void>();
+		const slow = own.flow("test.slow");
+		const target = own.flow("test.target");
+		const method = { method: "login", label: { namespace: "test", key: "login", params: [] } };
+		const slowFacet = defineFacet((_host, self) =>
+			self.contribute(CredentialFlows, [
+				{
+					flow: slow,
+					methods: [method],
+					run: async ({ signal }) => {
+						signal.addEventListener("abort", () => replacing.resolve(), { once: true });
+						running.resolve();
+						await gate.promise;
+						return "retired";
+					},
+				},
+			]),
+		);
+		const targetFacet = (credential: string) =>
+			defineFacet((_host, self) =>
+				self.contribute(CredentialFlows, [{ flow: target, methods: [method], run: async () => credential }]),
+			);
+		s = await providersServer(
+			[],
+			[
+				{ name: "test-slow", facet: slowFacet },
+				{ name: "test-target", facet: targetFacet("old") },
+			],
+		);
+		const ann = await s.person("Ann");
+		try {
+			await s.signInAs(ann, async (sign, ctx) => {
+				const local = await ctx.get(CredentialSignIns, { person: ann.person });
+				await local.start({ flow: slow, method: method.method }, ctx);
+				await running.promise;
+				const args = { flow: target, method: method.method };
+				const next = local.start(args, ctx);
+				await replacing.promise;
+				const cancel = new AbortController();
+				const refusedStart = assert.rejects(local.start(args, withAbortSignal(cancel.signal, ctx)));
+				await setImmediate(); // The second start enters the call while the first still waits on the gate.
+				cancel.abort();
+				await s!.w.reload("test-target", context, targetFacet("new"));
+				gate.resolve();
+				const attempt = await next;
+				await refusedStart;
+				await until(
+					sign.attempt,
+					(value) => value?.attempt === attempt && value.status === "done",
+					within("the surviving start's result", ctx),
+				);
+				assert.deepEqual(await local.adopt({ attempt }, ctx), { flow: target, thing: null, credential: "new" });
+			});
+		} finally {
+			gate.resolve();
+		}
 	});
 });

@@ -2,7 +2,7 @@
 // imports them.
 
 import type { Problem } from "@earendil-works/p4/v1";
-import { flowOf } from "@earendil-works/p4/v1/providers";
+import { flowOf } from "@earendil-works/p4/v1/auth";
 import { McpServerKind, type McpStatus, type McpTransport } from "./contract.ts";
 
 /** The problem `status` holds: none while connected, or while connecting the first time. */

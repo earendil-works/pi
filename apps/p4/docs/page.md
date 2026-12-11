@@ -287,7 +287,7 @@ const sheet = useSheet();
   A button that goes somewhere (not a link) calls `navigate(path)`.
 - An address elsewhere (a provider's sign-in, a site's page) is `<a href={url} target="_blank" rel="noopener">`
   (`rel="noreferrer noopener"` to send no referrer), not a button calling `window.open`: a link can be copied and
-  opened as the person likes, and opens in the browser in every host (`plugins/providers/sign-in-form.tsx`,
+  opened as the person likes, and opens in the browser in every host (`plugins/auth/sign-in-form.tsx`,
   `StepLink`). The Mac app opens no `window.open` for a new window: SwiftUI's `WebPage` gives it no hook for one, so
   WebKit drops the call and the page gets `null`.
 - Steps: opening or focusing a tab, switching view or app, the first sheet. Replaced: closing a tab or pane. No step:

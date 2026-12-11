@@ -2,7 +2,8 @@
 // plugin imports them.
 
 import { arr, lit, method, obj, oneOf, Server, type Static, str, union } from "@earendil-works/p4/v1";
-import { AttemptId, ProviderTypeId } from "@earendil-works/p4/v1/providers";
+import { AttemptId } from "@earendil-works/p4/v1/auth";
+import { ProviderTypeId } from "@earendil-works/p4/v1/providers";
 import { loginImportPlugin } from "./plugin.ts";
 
 /**

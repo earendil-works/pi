@@ -2,21 +2,14 @@
 // `pi.providers.<id>`, each implementing `pi.providers.model-provider` with the interface's members and ticks (`info`
 // plain; Use for agents giving `authorize`, Manage for people giving `signInAgain`) and its own plain `source` only
 // (version 2), made by people only, with the make input `{ attempt }`; no kind is named like the interface. The
-// plugin's own ids are brands named `pi.providers.<noun>`, so another plugin's id of the same noun (backup's device id)
-// never passes for one of them.
+// provider and sign-in ids have their own brands, so another plugin's id of the same noun (backup's device id) never
+// passes for one of them.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { type Brand, memberNames } from "@earendil-works/p4/v1";
-import {
-	type AttemptId,
-	BUILT_IN_MODEL_PROVIDERS,
-	type FlowName,
-	type ModelId,
-	ModelProviderV1,
-	type PromptId,
-	type ProviderTypeId,
-} from "../contract.ts";
+import type { AttemptId, FlowName, PromptId } from "@earendil-works/p4/v1/auth";
+import { BUILT_IN_MODEL_PROVIDERS, type ModelId, ModelProviderV1, type ProviderTypeId } from "../contract.ts";
 import { BUILT_IN_PROVIDERS } from "../kinds.ts";
 import type { DeviceId } from "../own.server.ts";
 
@@ -49,8 +42,8 @@ describe("the built-in kinds", () => {
 	});
 });
 
-describe("the plugin's own ids", () => {
-	it("are brands of their own, named pi.providers.<noun>: another plugin's id of the same noun passes for none (type checks; never run)", () => {
+describe("provider and sign-in ids", () => {
+	it("have their own brands: another plugin's id of the same noun passes for none (type checks; never run)", () => {
 		// The backup plugin's device id, as it brands it (its own name, not in its contract).
 		type BackupDeviceId = Brand<string, "pi.backup.device">;
 		const check = (device: DeviceId, backup: BackupDeviceId, other: Brand<string, "note">) => {

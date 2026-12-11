@@ -13,10 +13,11 @@ import {
 	type Provider,
 	until,
 } from "@earendil-works/p4/v1";
+import { type Attempt, type AttemptId, flowOf } from "@earendil-works/p4/v1/auth";
+import { CredentialFlows, CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
 import { ids, refused, within } from "@earendil-works/p4/v1/testing";
 import { fauxProvider } from "@earendil-works/p4/v1/worker";
-import { CredentialFlows, CredentialSignIns } from "../contract.server.ts";
-import { type Attempt, type AttemptId, BUILT_IN_MODEL_PROVIDERS, flowOf } from "../contract.ts";
+import { BUILT_IN_MODEL_PROVIDERS } from "../contract.ts";
 import { own } from "./own-ids.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
 

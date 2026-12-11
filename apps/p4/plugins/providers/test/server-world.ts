@@ -16,6 +16,8 @@ import {
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { type Attempt, type AttemptId, CredentialSignIn, type FlowName, flowOf } from "@earendil-works/p4/v1/auth";
+import { CredentialFlows } from "@earendil-works/p4/v1/server/auth";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { builtInPlugin, ids, pluginFacet, type TestThings, thingsStore } from "@earendil-works/p4/v1/testing";
 import { agentThingOf } from "../../../test/sessions-server.ts";
@@ -23,10 +25,9 @@ import { BY, editorIn } from "../../../test/things/kind-server.ts";
 import { Board } from "../../../test/things/kinds.ts";
 import type { World } from "../../../test/things/world.ts";
 import { vaultRoot, vaultWorld } from "../../../test/vault-world.ts";
-import { CredentialFlows, ModelProviderTypes } from "../contract.server.ts";
-import { type Attempt, type AttemptId, type FlowName, flowOf, ModelProviderV1, type ProviderId } from "../contract.ts";
+import { ModelProviderTypes } from "../contract.server.ts";
+import { ModelProviderV1, type ProviderId } from "../contract.ts";
 import { modelProviderFlow, type SignInLabels } from "../credential-flows.ts";
-import { CredentialSignIn } from "../own.ts";
 import providersFacet from "../server.ts";
 import { own } from "./own-ids.ts";
 
@@ -36,7 +37,7 @@ export type Person = Extract<P4Principal, { kind: "person" }>;
 /** A test provider and the flow name it signs in as (a test kind's, or a flow of no model provider). */
 export type TestProvider = { readonly flow: FlowName; readonly provider: Provider };
 
-/** The providers plugin and the things plugin on a test host, with what the cases set up there. */
+/** Providers, Auth and Things on a test host, with what the cases set up there. */
 export type ProvidersServer = {
 	readonly w: World;
 	readonly host: Host<P4Principal>;
@@ -102,6 +103,7 @@ async function startProvidersServer(
 		root,
 		[
 			await pluginFacet(builtInPlugin("sessions"), "server", context),
+			await pluginFacet(builtInPlugin("auth"), "server", context),
 			{ name: "pi.providers", facet: providersFacet },
 			await pluginFacet(builtInPlugin("secrets"), "server", context),
 			{ name: "providers-test", facet: testFacet(providers) },

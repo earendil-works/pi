@@ -1,0 +1,35 @@
+// Auth's page contract (`@earendil-works/p4/v1/web/auth`): the sign-in form component token.
+
+import type { Context, ThingId } from "@earendil-works/p4/v1";
+import { plugin } from "@earendil-works/p4/v1/web";
+import type { AttemptId, FlowName } from "./contract.ts";
+
+const authWeb = plugin("pi.auth");
+
+/**
+ * What the sign-in form takes: the flow, the name its address step opens (a provider's, a server's), where a finished
+ * attempt goes (and, with `onUndone`, that the attempt shown is no longer a finished one: another method picked, or one
+ * started again), and for a sign-in for a thing (an MCP server's) the thing and how its attempt starts: through the
+ * thing, whose tick decides (a page starts only a sign-in for no thing itself).
+ */
+export type SignInFormProps = {
+	readonly flow: FlowName;
+	readonly name: string;
+	readonly onDone: (attempt: AttemptId) => void;
+	readonly onUndone?: () => void;
+	readonly forThing?: SignInForThing;
+};
+
+/** A sign-in for a thing: the thing, and its attempt's start by `method` through it. */
+export type SignInForThing = {
+	readonly thing: ThingId;
+	readonly start: (method: string, context: Context) => Promise<AttemptId>;
+};
+
+/**
+ * The sign-in form (`sign-in-form.tsx`): one flow's sign-in on the person's own page, as rows (the method, the address
+ * to open, a question, progress). It starts the person's attempt, or resumes their running one of the flow and thing;
+ * leaving it while the attempt runs cancels it. It hands the finished attempt's id to `onDone`, for a make or a sign-in
+ * again (the credential stays on the server).
+ */
+export const SignInForm = authWeb.component<SignInFormProps>("sign-in-form");

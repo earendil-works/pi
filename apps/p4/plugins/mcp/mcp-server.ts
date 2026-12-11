@@ -17,11 +17,11 @@ import {
 	type PersonId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import type { AttemptId } from "@earendil-works/p4/v1/auth";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
-import type { AttemptId } from "@earendil-works/p4/v1/providers";
 import { callerOf, OneThing, Things, thingServer } from "@earendil-works/p4/v1/server";
+import { CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
 import { machineAnswer, machineAvailable } from "@earendil-works/p4/v1/server/environments";
-import { CredentialSignIns } from "@earendil-works/p4/v1/server/providers";
 import { McpConnection } from "./connection.ts";
 import { McpSignInSources } from "./contract.server.ts";
 import { type McpServerId, McpServerKind, type McpTransport } from "./contract.ts";

@@ -15,16 +15,11 @@ import {
 	type Self,
 	type Watchable,
 } from "@earendil-works/p4/v1";
+import { type AttemptId, type FlowName, flowOf } from "@earendil-works/p4/v1/auth";
 import { thingServer } from "@earendil-works/p4/v1/server";
-import { CredentialSignIns, type ModelProviderType } from "./contract.server.ts";
-import {
-	type AttemptId,
-	type FlowName,
-	flowOf,
-	type LoginSource,
-	type LoginSourceInfo,
-	type ModelProviderInfo,
-} from "./contract.ts";
+import { CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
+import type { ModelProviderType } from "./contract.server.ts";
+import type { LoginSource, LoginSourceInfo, ModelProviderInfo } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { ModelProviderAccount, type ModelProviderRow, ModelProviderStore } from "./own.server.ts";
 import type { BuiltInModelProvider } from "./own.ts";

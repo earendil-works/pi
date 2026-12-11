@@ -1,4 +1,4 @@
-// How the providers plugin's registries compose (`CredentialFlows`, `ModelProviderTypes` on the server,
+// How the providers plugin's registries compose (`ModelProviderTypes` and `ModelDefinitions` on the server,
 // `ModelProviderCode` on a session's worker): each contribution's entries by key, the first by plugin name keeping a
 // key, a second reported.
 

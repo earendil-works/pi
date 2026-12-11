@@ -1,8 +1,5 @@
-// The sign-in form (target §7, §15; its token `SignInForm` is `contract.web.ts`'s, `/v1/web`): one flow's sign-in on
-// the person's own page, over `CredentialSignIn`, as rows. Each model provider kind's make step is this form for its
-// flow (`signInMake`), and so is its Settings part's Sign in again; another plugin's sign-in shows it through the token
-// (an MCP server's, for that server). It picks the method (one choice row per method, the chosen one checked: their long names never fit a phone's
-// segmented control),
+// The sign-in form (its token is `SignInForm` from `/v1/web/auth`): one flow's sign-in on the person's own page, over
+// `CredentialSignIn`, as rows. It picks the method (one choice row per method, the chosen one checked),
 // starts the person's attempt (or resumes their running one of this flow, thing and method, after a reload or on
 // another device), and shows what the flow sends in the order it sends it, its steps numbered as they come: an address to open
 // (a row opening it in a new tab, never navigating the page), a device code (its row with Copy, then the address), a
@@ -18,12 +15,10 @@ import {
 	ChoiceList,
 	ChoiceRow,
 	ErrorLine,
-	type MakeProps,
 	RowList,
 	RowNote,
 	useAction,
 	useHeld,
-	useMakeState,
 	useMessages,
 	useMessageText,
 	useNarrowViewport,
@@ -31,34 +26,10 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { type ComponentType, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import type { Attempt, AttemptId, FlowName, Notice, Prompt, PromptId } from "./contract.ts";
+import { type Attempt, type AttemptId, CredentialSignIn, type Notice, type Prompt, type PromptId } from "./contract.ts";
 import type { SignInFormProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
-import { CredentialSignIn } from "./own.ts";
 import styles from "./sign-in-form.module.css";
-
-/**
- * The make form of the model provider kind whose flow is `flow` (signing in to `providerName`): the sign-in; the
- * frame's Make is held, saying to finish signing in first, until the attempt is done.
- */
-export function signInMake(
-	flow: FlowName,
-	providerName: string,
-): ComponentType<MakeProps<{ readonly attempt: AttemptId }>> {
-	return function SignInMake({ onState }) {
-		const { t } = useMessages(messages);
-		const [done, setDone] = useState<AttemptId | undefined>(undefined);
-		useMakeState(
-			onState,
-			() =>
-				done === undefined
-					? { kind: "missing", line: t("finishSignIn") }
-					: { kind: "ready", input: { attempt: done } },
-			[done, t],
-		);
-		return <SignInFormView flow={flow} name={providerName} onDone={setDone} onUndone={() => setDone(undefined)} />;
-	};
-}
 
 /** The form: see the file's head. */
 export function SignInFormView({ flow, name: providerName, onDone, onUndone, forThing }: SignInFormProps) {
