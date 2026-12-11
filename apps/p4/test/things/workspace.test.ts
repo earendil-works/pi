@@ -20,7 +20,16 @@ describe("the Workspace contract", () => {
 			move: ["archiveWorkspace", "moveReport", "moveThing", "moveWorkspace", "removeThing", "removeWorkspace"],
 			rename: ["renameThing", "setName", "setOpensWith", "setView"],
 			hide: ["hideThing", "setShowsThings"],
-			share: ["invite", "invitePreview", "makeGroup", "revokeInvite", "setPrivate", "setRole", "unsetRole"],
+			share: [
+				"invite",
+				"invitePreview",
+				"makeGroup",
+				"removeGroup",
+				"revokeInvite",
+				"setPrivate",
+				"setRole",
+				"unsetRole",
+			],
 		});
 	});
 

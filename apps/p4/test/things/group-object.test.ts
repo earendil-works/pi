@@ -1,9 +1,13 @@
 // The `Group` object and `GroupAccess` (`group-object.ts`, the World's group views in `world.ts`; target §10): a
 // group's members show to its members, the owners, its managers and those it is present for (Leo holds Kids' members
 // through Family, where Kids has a row; Kids' row removed there turns his hold denied, live); anyone else is denied; a
-// workspace-managed group's members are changed by an Admin (Share) in the managing workspace, a people-managed one's
-// by owners only, a provider's or a plugin's by nobody here; an added member must be one the picker offers the caller;
-// the members come whole; a group view goes with its last holder (no growth, GC).
+// workspace-managed group's members, name and existence are changed by an Admin (Share) in the managing workspace, a
+// people-managed one's by owners only, a provider's or a plugin's by nobody here; an added member must be one the
+// picker offers the caller; a rename reaches every holder's info live and re-admits nobody; a removal (on the managing
+// workspace, `Workspace.removeGroup`) takes the group's memberships, role rows and invite links, keeps its members,
+// and denies its holders; both are refused at the
+// write's turn for a caller no longer its manager; the members come whole; a group view goes with its last holder (no
+// growth, GC).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -13,15 +17,19 @@ import {
 	BACKGROUND_CONTEXT as context,
 	Group,
 	type GroupId,
+	isChordError,
 	type P4Principal,
 	type Party,
 	type Reference,
 	type Source,
 	until,
+	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { ids, refused, within } from "@earendil-works/p4/v1/testing";
+import { messageKey } from "../../src/api/v1/testing/kind-server.ts";
 import { AccessHandles, GroupAccess, ThingsStore } from "../../src/things/contract.server.ts";
+import { partyKey } from "../../src/things/contract.ts";
 import { thingsPlugin } from "../../src/things/plugin.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import { collected } from "../until.ts";
@@ -77,6 +85,14 @@ function holding<T>(
 
 const groupParty = (group: GroupId): Party => ({ kind: "group", group });
 
+/** Asserts `promise` is refused `forbidden` with `notGiven`; `rule` names what refused it when it is not. */
+const denied = (promise: Promise<unknown>, rule: string) =>
+	assert.rejects(
+		promise,
+		(error: unknown) => isChordError(error) && error.code === "forbidden" && messageKey(error) === "notGiven",
+		rule,
+	);
+
 describe("who sees a group", () => {
 	it("shows Kids' members to Leo, present in Family where Kids is put in; Kids taken out of Family denies him, live", async () => {
 		const family = await plain(pi, "Family");
@@ -124,7 +140,7 @@ describe("who sees a group", () => {
 });
 
 describe("a group removed", () => {
-	it("while held fails nothing: its holders' info is what they were admitted with (Opus)", async () => {
+	it("while held fails nothing: its holders are denied (Opus)", async () => {
 		const kim = await person("Kim");
 		const kids = await store.makeGroup(
 			{ name: "Kids", managedBy: { kind: "plugin", plugin: ids.plugin("kids") } },
@@ -212,7 +228,7 @@ describe("who changes a group's members", () => {
 		const kids = await store.makeGroup({ name: "Kids", managedBy: { kind: "people" } }, context);
 		const staff = await store.makeGroup({ name: "Staff", managedBy: { kind: "provider", name: "radius" } }, context);
 		await holding(principal, kids, async (ref) =>
-			assert.deepEqual([...ref.granted].sort(), ["addMember", "change", "removeMember"]),
+			assert.deepEqual([...ref.granted].sort(), ["addMember", "change", "removeMember", "renameGroup"]),
 		);
 		await holding(principal, staff, async (ref) => assert.equal(ref.addMember, undefined));
 	});
@@ -232,6 +248,111 @@ describe("who changes a group's members", () => {
 			await refused(ref.addMember!({ person: stranger.person }, ctx), "invalid", "notOffered");
 			await ref.addMember!({ person: leo.person }, ctx);
 		});
+	});
+});
+
+describe("a group renamed and removed by its manager", () => {
+	/** Family managing Kids, given Editor there; Ann an Admin in Family (its manager), Leo a member in Family. */
+	async function family() {
+		const at = await plain(pi, "Family");
+		const ann = await person("Ann", at);
+		const leo = await person("Leo", at);
+		const kids = await store.makeWorkspaceGroup({ workspace: at, name: "Kids" }, context);
+		await store.setRole({ workspace: at, party: groupParty(kids), role: "editor", source: BY, by: BY }, context);
+		await store.setRole(
+			{ workspace: at, party: { kind: "person", person: ann.person }, role: "admin", source: BY, by: BY },
+			context,
+		);
+		await store.addToGroup({ group: kids, person: leo.person, source: BY }, context);
+		return { at, ann, leo, kids };
+	}
+
+	it("a rename reaches every holder's info and the member's groups live; a member has no rename", async () => {
+		const { ann, leo, kids } = await family();
+		await holding(leo, kids, async (seen, ctx) => {
+			(await seen.info.watch(ctx)).start(async () => {});
+			assert.equal(seen.renameGroup, undefined);
+			await holding(ann, kids, (managed, own) => managed.renameGroup!({ name: "Children" }, own));
+			await until(seen.info, (info) => info.name === "Children", within("Leo reads the new name", ctx));
+		});
+		const groups = await store.personGroups.ofPerson.page({ person: leo.person }, 10, context);
+		assert.deepEqual(
+			groups.items.map(({ name }) => name),
+			["Children"],
+		);
+	});
+
+	it("a removal takes its memberships, role rows and invite links; its members stay persons; holders are denied", async () => {
+		const { at, ann, leo, kids } = await family();
+		const { link } = await store.createInvite({ workspace: at, role: "viewer", group: kids, by: BY }, context);
+		await holding(leo, kids, async (seen, ctx) => {
+			// On the managing workspace: the removal ends every hold of the group, Ann's too.
+			await w.host.root(
+				async (own) => (await own.get(Workspace, { workspace: at })).removeGroup!({ group: kids }, own),
+				context,
+				{ principal: ann },
+			);
+			await until(
+				seen.state,
+				(state) => state.kind === "failed" && state.cause.kind === "denied",
+				within("Leo denied", ctx),
+			);
+		});
+		assert.equal((await store.groups.one.page({ group: kids }, 1, context)).items.length, 0, "the group is gone");
+		assert.deepEqual((await store.groupMembers.ofPerson.page({ person: leo.person }, 10, context)).items, []);
+		assert.deepEqual(
+			(await store.roles.ofParty.page({ partyKey: partyKey(groupParty(kids)) }, 10, context)).items,
+			[],
+		);
+		assert.deepEqual(await store.redeemInvite({ link, name: "Kim" }, context), {
+			kind: "refused",
+			reason: "invalid",
+		});
+		assert.equal((await store.persons.one.page({ person: leo.person }, 1, context)).items[0]?.name, "Leo");
+	});
+
+	it("are refused at the write's turn for a caller no longer its manager, and for a provider's group", async () => {
+		const { at, ann, kids } = await family();
+		const club = await plain(pi, "Club");
+		const caller = { kind: "person", person: ann.person } as const;
+		// Ann manages Kids, but has no Share at Club: no removal asked there.
+		await denied(
+			store.removeGroup({ workspace: club, group: kids, caller }, context),
+			"a removal needs Share where it is asked",
+		);
+		await store.setRole({ workspace: club, party: caller, role: "admin", source: BY, by: BY }, context);
+		await store.setRole({ workspace: at, party: caller, role: "editor", source: BY, by: BY }, context);
+		await denied(
+			store.renameGroup({ group: kids, name: "Children", caller }, context),
+			"a rename needs the group's manager",
+		);
+		await denied(
+			store.removeGroup({ workspace: at, group: kids, caller }, context),
+			"a removal needs the group's manager",
+		);
+		// Share at Club is no Share where Kids is managed.
+		await denied(
+			store.removeGroup({ workspace: club, group: kids, caller }, context),
+			"Share elsewhere manages nothing",
+		);
+		assert.equal((await store.groups.one.page({ group: kids }, 1, context)).items[0]?.name, "Kids");
+		const owner = await store.machineOwner({}, context);
+		const staff = await store.makeGroup({ name: "Staff", managedBy: { kind: "provider", name: "radius" } }, context);
+		const asOwner = { kind: "person", person: owner.person } as const;
+		await denied(
+			store.removeGroup({ workspace: pi, group: staff, caller: asOwner }, context),
+			"a provider's group is no owner's",
+		);
+		await refused(store.renameGroup({ group: ids.group("missing"), name: "X" }, context), "invalid");
+	});
+
+	it("a people-managed group is removed by an owner through any workspace", async () => {
+		const owner = await store.machineOwner({}, context);
+		const kids = await store.makeGroup({ name: "Kids", managedBy: { kind: "people" } }, context);
+		const club = await plain(pi, "Club");
+		const caller = { kind: "person", person: owner.person } as const;
+		await store.removeGroup({ workspace: club, group: kids, caller }, context);
+		assert.equal((await store.groups.one.page({ group: kids }, 1, context)).items.length, 0);
 	});
 });
 

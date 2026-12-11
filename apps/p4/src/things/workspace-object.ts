@@ -6,7 +6,7 @@
 // nothing else; target §8, "Inert ancestors"), anyone else denied (no existence oracle); each tick they hold grants its
 // members (Move: `removeThing`, `moveThing`, `archiveWorkspace`, `removeWorkspace`, `moveWorkspace`, `moveReport`;
 // Rename: `setName`, `setOpensWith`, `renameThing`, `setView`; Hide: `hideThing`, `setShowsThings`; Share: `setRole`,
-// `unsetRole`, `setPrivate`, `invite`, `revokeInvite`, `makeGroup`), and the internal tick `make` (`makeThing`,
+// `unsetRole`, `setPrivate`, `invite`, `revokeInvite`, `makeGroup`, `removeGroup`), and the internal tick `make` (`makeThing`,
 // `makeWorkspace`) is granted while `makes` offers anything (decision 173). Every change is one write of the things
 // store; a role a person or an agent sets is by hand (source `manual`, no one's to take back) and records who set it
 // (`by`), the server's the things layer's; a make keeps who did it (the person, the agent or the plugin) as history.
@@ -170,6 +170,7 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 				revokeInvite: ({ invite, removePeople }, ctx) =>
 					store.revokeInvite({ workspace, invite, removePeople, caller }, ctx),
 				makeGroup: ({ name }, ctx) => store.makeWorkspaceGroup({ workspace, name, caller }, ctx),
+				removeGroup: ({ group }, ctx) => store.removeGroup({ workspace, group, caller }, ctx),
 			};
 		},
 		{ admit: admitWorkspace },

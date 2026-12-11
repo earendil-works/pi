@@ -1,18 +1,19 @@
 // The `Group` object (target §10): what a person (or a setup agent) holds of a group, one per group and caller,
-// admitted by `GroupAccess` (the World's group view): `change` grants the tick `change` (`addMember`,
-// `removeMember`), `see` its info and members only, `none` denies with `notGiven`. Its info is what the admission read
-// (a group's name and manager never change, and a gone group's row denies before anything reads it); its members are
-// read live from the things store, whole; an added member is checked against the picker at the write's turn.
+// admitted by `GroupAccess` (the World's group view): `change` grants the tick `change` (`addMember`, `removeMember`,
+// `renameGroup`), `see` its info and members only, `none` denies with `notGiven`; everyone while the
+// group's row exists (a gone group's row denies before anything reads it). Its info is the group's row read live (a
+// rename changes no one's admission); its members are read live from the things store, whole; an added member is
+// checked against the picker at the write's turn, a rename against the manager check.
 // `GroupAccess` follows the index through the handle the store contributes, as `Gives` does.
 
 import {
 	type Admission,
 	type AdmitSelf,
 	allow,
-	constant,
 	deny,
 	type FacetHost,
 	type GroupId,
+	type ManagedBy,
 	type P4Principal,
 	type Static,
 	type TickName,
@@ -21,12 +22,16 @@ import {
 import { callerKey } from "@earendil-works/p4/v1/server";
 import type { GroupAccess as Access } from "./access-rules.ts";
 import { callerOfKey, callerOfPrincipal, sourceOfPrincipal } from "./callers.ts";
-import { AccessHandles, attachToWorld, GroupAccess, ThingsStore } from "./contract.server.ts";
+import { AccessHandles, attachToWorld, GroupAccess, type GroupRow, ThingsStore } from "./contract.server.ts";
 import { Group, type GroupInfo } from "./group.ts";
 import { messages } from "./messages.ts";
 
-/** What a holder of `Group` is admitted with: the tick granted (`change`, or none) and the group's info. */
-type GroupAdmitted = { readonly granted: TickName<typeof Group>[]; readonly info: Static<typeof GroupInfo> };
+/** What a holder of `Group` is admitted with: the tick granted (`change`, or none). */
+type GroupAdmitted = { readonly granted: TickName<typeof Group>[] };
+
+/** The two admissions of a group that exists: its manager's, with `change`, and a reader's. */
+const CHANGE: Admission<GroupAdmitted> = allow({ granted: ["change"] });
+const SEE: Admission<GroupAdmitted> = allow({ granted: [] });
 
 /** The denial of a caller the group is nothing to. */
 const DENIED: Admission<never> = deny("things: this group is not present for you", messages.message("notGiven"));
@@ -35,12 +40,14 @@ const DENIED: Admission<never> = deny("things: this group is not present for you
 export function serveGroup(host: FacetHost<P4Principal>): void {
 	host.serve(
 		Group,
-		({ group }, principal, { info }, self) => {
+		({ group }, principal, _admitted, self) => {
 			const store = self.get(ThingsStore, {});
 			const by = sourceOfPrincipal(principal);
 			const caller = callerOfPrincipal(principal);
+			const found = self.liveQuery(store.groups.one, { group }, { first: 1 });
 			return {
-				info: constant(info),
+				// The admission denies once the row is gone, so a row is there while this object is.
+				info: self.derive([found], ([{ rows }]) => infoOf(group, rows[0])),
 				// A `listOf` member read whole: read only while the caller watches it. The rows as the query maps them:
 				// an unchanged member keeps its object, so a change costs what changed.
 				members: self.list("members", [[store.groupMembersNamed.ofGroup, { group }]]).value,
@@ -49,6 +56,7 @@ export function serveGroup(host: FacetHost<P4Principal>): void {
 					return null;
 				},
 				removeMember: ({ person }, ctx) => store.removeMember({ group, person }, ctx),
+				renameGroup: ({ name }, ctx) => store.renameGroup({ group, name, caller }, ctx),
 			};
 		},
 		{ admit: admitGroup },
@@ -66,8 +74,9 @@ export function serveGroup(host: FacetHost<P4Principal>): void {
 }
 
 /**
- * The group's admission, while its row exists (a gone group is nothing, to the server too), with the info that row
- * holds: as the caller's `GroupAccess` says, live (`AccessRules.groupAccess`, the server's `change` included).
+ * The group's admission, while its row exists (a gone group is nothing, to the server too): as the caller's
+ * `GroupAccess` says, live (`AccessRules.groupAccess`, the server's `change` included). A rename answers an equal
+ * decision: nothing is admitted again.
  */
 function admitGroup(
 	{ group }: { readonly group: GroupId },
@@ -77,17 +86,17 @@ function admitGroup(
 	const row = self.liveQuery(self.get(ThingsStore, {}).groups.one, { group }, { first: 1 });
 	const access = self.get(GroupAccess, { group, callerKey: callerKey(principal) }).access;
 	return self.derive([row, access], ([{ rows }, now]) => {
-		const found = rows[0];
-		if (found === undefined || now === "none") return DENIED;
-		return decisionOf(found, now);
+		if (rows[0] === undefined || now === "none") return DENIED;
+		return now === "change" ? CHANGE : SEE;
 	});
 }
 
 /**
- * The decision of a group's row `row` for access `now`: `change` grants both calls, `see` the info and members only.
+ * Group `group`'s info from its row `row`, the fields the info shows. No row only in the moment before its removal's
+ * denial lands: an empty name, the owners' as manager.
  */
-function decisionOf(row: GroupAdmitted["info"], now: "change" | "see"): Admission<GroupAdmitted> {
-	// The row is the store's (`outside` too): the info takes the fields it shows.
-	const info = { group: row.group, name: row.name, managedBy: row.managedBy };
-	return allow({ granted: now === "change" ? ["change"] : [], info });
+function infoOf(group: GroupId, row: Static<typeof GroupRow> | undefined): Static<typeof GroupInfo> {
+	return { group, name: row?.name ?? "", managedBy: row?.managedBy ?? PEOPLE };
 }
+
+const PEOPLE: ManagedBy = { kind: "people" };

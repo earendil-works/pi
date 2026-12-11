@@ -11,6 +11,7 @@ import {
 	type CheckRead,
 	type Ctx,
 	forbidden,
+	type GroupId,
 	invalid,
 	type KindName,
 	type P4Principal,
@@ -191,6 +192,18 @@ export function ownerCheck(caller: Caller): Permission {
 	return {
 		allowed: (asks) => caller.kind === "person" && asks.reads.persons.get({ person: caller.person })?.owner === 1,
 		refusal: () => forbidden("things: only an owner removes people", { message: messages.message("ownersOnly") }),
+	};
+}
+
+/**
+ * `caller` manages group `group` (target §10, the manager check `AccessRules.manages`: Share at a workspace-managed
+ * group's workspace, an owner for one the people manage, nobody for a provider's or a plugin's), at the write's turn;
+ * refused with `notGiven` alike for a group they don't manage and one that doesn't exist.
+ */
+export function managerCheck(group: GroupId, caller: Caller): Permission {
+	return {
+		allowed: (asks) => asks.mayChange(group, caller),
+		refusal: () => forbidden(`things: not the manager of ${group}`, { message: messages.message("notGiven") }),
 	};
 }
 

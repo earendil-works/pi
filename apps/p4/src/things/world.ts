@@ -835,11 +835,14 @@ export class World {
 		this.#movePlaced(places);
 		for (const { before, after } of commit.changes(c.invites)) pending.invites.add((after ?? before)!.workspace);
 		const groups = commit.changes(c.groups);
-		// A group made or gone; its members' own rows tell their persons.
+		// A group made or gone; its members' own rows tell their persons. A renamed one is only a label (its manager
+		// never changes), patched by key where shown: it decides nobody's access.
 		for (const { before, after } of groups) {
-			const row = (after ?? before)!;
-			pending.parties.add(partyKey({ kind: "group", group: row.group }));
-			pending.labels.add(partyKey({ kind: "group", group: row.group }));
+			const key = partyKey({ kind: "group", group: (after ?? before)!.group });
+			pending.labels.add(key);
+			if (before !== undefined && after !== undefined) continue;
+			pending.parties.add(key);
+			pending.presence = true;
 		}
 		const persons = commit.changes(c.persons);
 		const groupMembers = commit.changes(c.groupMembers);
@@ -852,7 +855,7 @@ export class World {
 			if (before !== undefined && after !== undefined && before.owner === after.owner) continue;
 			this.#personChanged(pending, person);
 		}
-		if (groups.length > 0 || groupMembers.length > 0) pending.presence = true;
+		if (groupMembers.length > 0) pending.presence = true;
 		for (const { before, after } of groupMembers) {
 			const { person } = (after ?? before)!;
 			this.#personChanged(pending, person);

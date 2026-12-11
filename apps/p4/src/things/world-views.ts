@@ -721,11 +721,16 @@ export class Views implements WorldReads {
 		}
 	}
 
-	/** A viewer's groups or owner flag changed (or a group's): their parties read again, their views built again. */
+	/**
+	 * A viewer's groups or owner flag changed (or a group was made or gone): their parties read again, their views built
+	 * again.
+	 */
 	#viewersChanged(b: ViewsCommit, rebuild: (view: View) => void): void {
 		const keys = new Set<string>();
 		for (const person of b.persons) keys.add(`person/${person}`);
 		for (const { before, after } of b.groups.values()) {
+			// A renamed group (its manager never changes) decides nobody's view, and no view shows its name.
+			if (before !== undefined && after !== undefined) continue;
 			const group = `group/${(after ?? before)!.group}`;
 			// A group made or gone: its members' views look again.
 			for (const state of this.#viewersOf.get(group) ?? []) keys.add(state.key);

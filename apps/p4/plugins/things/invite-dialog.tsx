@@ -1,5 +1,5 @@
 // `Invite { workspace, thing?, onClose }` (target §10, §18): the invite sheet, for a Share holder, on the settings rows
-// (`rows.tsx`) like every Settings face. The inviter's note ("for Leo": the newcomer names themself) typed in place;
+// (`rows.tsx`) like every Settings face; the group page opens it with its role and group chosen to begin with. The inviter's note ("for Leo": the newcomer names themself) typed in place;
 // Their role, a pick of the four rungs (an Admin link may be used more than once, so the sheet says what it hands
 // out); To, this place or one thing living or coming down here the reader may share and whose kind's face shows Share
 // (no login or machine), in a sheet of its own (one that leaves the list holds the link until the person chooses
@@ -73,20 +73,27 @@ type Uses =
 	| { readonly kind: "unlimited" };
 
 /** The group the link joins, as chosen: its id and name. */
-type Joins = { readonly group: GroupId; readonly name: string };
+export type Joins = { readonly group: GroupId; readonly name: string };
 
 /** The sheets the invite sheet opens over itself: To's choices and the group's. */
 const TO = "to";
 const GROUP = "group";
 
-/** The invite sheet of `workspace`, its target `thing` there to begin with when given. */
+/**
+ * The invite sheet of `workspace`, to begin with: its target `thing` there, the role `role` (Participant when not
+ * given), joining group `group` (none when not given); the person may change each.
+ */
 export function Invite({
 	workspace,
 	thing,
+	role: initialRole = "participant",
+	group: initialGroup,
 	onClose,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly thing?: ThingId;
+	readonly role?: Rung;
+	readonly group?: Joins;
 	readonly onClose: () => void;
 }) {
 	const { t } = useMessages(page);
@@ -97,13 +104,13 @@ export function Invite({
 	const share = withTicks(held.kind === "ready" ? held.ref : undefined, "share");
 	const targets = useTargets(workspace);
 	const [note, setNote] = useState("");
-	const [role, setRole] = useState<Rung>("participant");
+	const [role, setRole] = useState<Rung>(initialRole);
 	// The person's choice: a thing, or this place (`undefined`); kept as chosen, whatever the list does meanwhile.
 	const [chosen, setTarget] = useState<ThingId | undefined>(thing);
 	const target = linkTarget(chosen, targets);
 	const [uses, setUses] = useState<Uses>({ kind: "one" });
 	const [valid, setValid] = useState<string>(SEVEN_DAYS);
-	const [group, setGroup] = useState<Joins | undefined>(undefined);
+	const [group, setGroup] = useState<Joins | undefined>(initialGroup);
 	// The link made, and the note it was made with.
 	const [made, setMade] = useState<{ readonly url: string; readonly note: string } | undefined>(undefined);
 	const action = useAction();

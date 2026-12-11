@@ -1100,8 +1100,8 @@ problem and recommendation.
      in; a group's presence is a view of the access index widened to `Group`'s whole admission (`GroupAccess`: change,
      see or nothing), which looks for the group's presence only where its lines and the caller's meet (the picker
      check's rule: keyed reads of the lines, never the caller's whole region); `Group.info` is the group's row as its
-     admission read it (a group's name and manager never change), so a group removed while held denies and fails
-     nothing; the sign-in plugin's link check judges a link by the token it carries (a token of its own shape whose
+     admission read it (a group's name and manager never change; amended by 260: the name changes, read live), so a
+     group removed while held denies and fails nothing; the sign-in plugin's link check judges a link by the token it carries (a token of its own shape whose
      sign-in is gone closes it; another authenticator's, a test server's, are left alone), so a reload between a link's
      authentication and its open changes nothing; `SignIns.urlToken({ signIn, path })` is asked by the server code
      serving the person, which names its caller's sign-in (`SignIns` is a local contract: a call to it has no signed-in
@@ -1983,7 +1983,8 @@ builds it.
        behind the tick `rename`, the person themself's only). Owners see another person's owner flag and groups, not
        their sign-ins, and rename no one: that goes with removing a person ([ERNDL-706 Sign-in and
        identity](https://linear.app/earendil/issue/ERNDL-706)). Rejected: an owner-only sign-ins object and an owner
-       rename here (API the target didn't have). Groups have no rename (a group's name never changes, section 10).
+       rename here (API the target didn't have). Groups have no rename (a group's name never changes, section 10;
+       amended by 260: its manager renames it).
      - **A name decides nobody's access:** a persons change that keeps the owner flag is only the person's label, which
        the World patches by key in every list and `Locate` showing them; nothing is asked again. Rejected: asking the
        person's lists, every picker and every shown agent again for a name.
@@ -3221,3 +3222,31 @@ builds it.
        opens its provider's Settings face at the composer's place; the coding rail groups a level's things as a place's
        Settings face does (`groupRows`, one pure rule in `/v1/web`), a group of several a line like a place's with its
        fold.
+
+## Groups renamed, removed and invited into from their page (ERNDL-1664, 2026-12-11)
+
+260. DECIDED (Mario's issue, [ERNDL-1664 Groups: rename, delete and invite from the group's
+     page](https://linear.app/earendil/issue/ERNDL-1664); the main session on the plan): **a group's manager renames
+     and removes it, and invites into it from its page.** Amends 178 and 208 (a group's name never changes; no group
+     removal).
+     - **Who:** whoever passes the manager check (`AccessRules.manages`): Share at a workspace-managed group's
+       workspace, an owner for one the people manage, nobody here for a provider's or a plugin's. The same check as its
+       members' changes; checked again at the write's turn.
+     - **Rename on `Group`** (`renameGroup({ name })`, given by the one tick `change`, now labelled "Manage the
+       group"). `Group.info` is the group's row read live, so the admission carries no info and a rename admits nobody
+       again. A rename is a label, as a person's: the World patches it by key where shown and asks no list whole and no
+       group view (only a group made or gone changes presence). Rejected: a second tick for rename and removal (always
+       granted with `change`).
+     - **Removal on `Workspace`** (`removeGroup({ group })`, Share, beside `makeGroup`): Share there and the manager
+       check. A removal ends every hold of the group, the caller's too, so a call over `Group` would be rejected in
+       flight though it committed (the reason `removePerson` is `AllPeople`'s). It takes the memberships, every role row
+       naming the group and the invite links joining it (the cleanup's `removeGroup`); its members stay persons.
+       Rejected: `Group.removeGroup` with the page reading `revoked` as success.
+     - **Invite from the page:** the group page's Invite link opens Share's invite sheet at the place that invites into
+       the group (the managing workspace; for a people-managed group the place the page is seen from), with the group
+       and its role there chosen to begin with (Participant without one), and lists that place's open links joining the
+       group, each with Revoke. A link made at a place below that joins the group shows in that place's Share and the
+       owners' All invite links, not on the group page (no list of a group's links across places). After Delete the
+       page opens the Settings of the place it was seen from.
+     - **Nothing stored changes:** the rename writes the groups table's `name`; the contracts move (`Group` 3,
+       `Workspace` 3, the things store's 10).
