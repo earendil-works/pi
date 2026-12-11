@@ -1032,7 +1032,9 @@ host.serve(Notes, ({ session }, principal, admitted, self) => ({
   a job or routine start); commits are checked when they enter the store's commit step (sealed: rejected `released`,
   nothing written) and at adopt (sealed during the SQL: durable, adopted into the object's documents, its staged job
   changes adopted into the object too: decision "Second spec review: the majority" (3)); at the seal a transaction not yet in the step is aborted and the line released, a started step
-  finishes before teardown completes; cleanup (references, presence, activity counts) still runs.
+  finishes before teardown completes; cleanup (references, presence, activity counts) still runs. A change of an
+  admission to another value seals too, but passes by the calls that committed ("Admission", "A call that committed
+  answers").
 - **Ending** (slice 1, 2): new calls are rejected; every caller of a running call gets `released` at once; the
   handler keeps running in the background under an aborted context and its `self.tx` throws `released` (a running
   method can change nothing after the end). Each call runs under a context aborted by its caller and by the object's
@@ -1173,13 +1175,28 @@ host.serve(Transcript, (params, principal, { mode, granted }, self) => ({ title,
   | --- | --- | --- | --- |
   | an equal value (canonical JSON) | nothing | | |
   | a source is loading: its provider restarts, a link is down | **keeps its last decision** | go on | unchanged |
-  | another allowed value | sealed, a new attempt admits | rejected `unavailable` | `loading`, then `bound` |
-  | `deny` | sealed, the new attempt parks denied | rejected `forbidden/revoked` | `failed { denied }`, in that flush |
-  | a source failed or ended; reading the decision throws | sealed, the new attempt parks on the source | rejected `unavailable` | `failed { waiting }` |
+  | another allowed value | sealed, a new attempt admits | rejected `unavailable`; one that committed answers with its result | `loading`, then `bound` |
+  | `deny` | sealed, the new attempt parks denied | rejected `forbidden/revoked`, also one that committed | `failed { denied }`, in that flush |
+  | a source failed or ended; reading the decision throws | sealed, the new attempt parks on the source | as for another value | `failed { waiting }` |
 
-  No drain on a seal: callers are rejected at once and the sealed attempt publishes nothing more (a commit admitted
-  before the cut stays durable). Its teardown runs in the background, as any ending's; the next factory waits for
-  it. A call that crossed a seal on the wire waits at the gate and runs on the next attempt under its value.
+  No drain on a seal: callers of the calls that did not commit are rejected at once and the sealed attempt publishes
+  nothing more (a commit admitted before the cut stays durable). Its teardown runs in the background, as any
+  ending's; the next factory waits for it. A call that crossed a seal on the wire waits at the gate and runs on the
+  next attempt under its value.
+- **A call that committed answers** (ERNDL-1721). Problem: a caller whose own write takes a tick it was admitted with
+  (the last thing of a kind it may make, a lower role of its own) was rejected `unavailable` for a write that went
+  through, and a retry made a second thing. A call is committed once a commit under it passed the seal fence: it
+  entered the store's step, or it adopted in memory (a transaction that changed nothing commits nothing). A commit of
+  a call it made on this host counts as its own: the call chain carries it up (`CallNode.commit`, through
+  `DocumentsOwner.committed`); one made for it on another host does not (the chain stops at the link). Another value
+  or no decision does not cut a committed call: its caller gets what its handler returns, and the new admission
+  holds from the next call on. Its ctx stays unaborted, so the calls it waits on answer; its own object's
+  transactions after the seal are refused `released`, as on any sealed attempt; the teardown's drain waits for it.
+  Over a link nothing more is needed: the hold goes `loading` and keeps its calls in flight, each answered by the
+  instance it runs on. A denial still rejects it `forbidden/revoked`, here and through the provider over a link
+  (decisions.md, "every call made before a denial is `forbidden/revoked`"). Cost: on an admitted attempt each call
+  has an abort of its own (`withOwnAbortSignal`: one `AbortController`, linked to its caller's signal), which the
+  attempt aborts at its end; a commit past the fence walks its call chain up to the first call marked already.
   **Two limits, accepted:** a source whose successor fails or parks after a reload seals every object that reads
   it; a source whose new contract the readers' version does not fit (`contract_mismatch`) is failed, not loading,
   so in a rollout, server first, every admitted object on a worker is sealed until that worker's step. **Admission
@@ -5201,7 +5218,8 @@ before/after per hop: `apps/p2/docs/p3-reviews/v2-cost-model.md`.
 | `exists` | one index probe per row tested |
 | a join | the own rows the own condition admits, one key lookup each, a sort when the order uses a partner column (a team page of 300: 0.3 ms a run) |
 | a count | every row matching its condition, on each run |
-| an admitted object (slice 14) | its admission's references and derives; per change of a source one read of the decision (canonical JSON of an allowed value); one more attempt per changed value |
+| an admitted object (slice 14) | its admission's references and derives; per change of a source one read of the decision (canonical JSON of an allowed value); one more attempt per changed value; per call one `AbortController` and one map entry of its own ("A call that committed answers") |
+| a commit past the seal fence | one context lookup of its call chain; the walk up stops at the first call marked already (most commits run under no call or under one call) |
 | a route admission (slice 14) | one decision per (principal key, address) with holds; per denial a `release`, per allow after it one `ping` |
 | memory | one authoritative value per document per host; replicas and derived values share structure; one cached value per adapted member, object instance and version (while a reference of the version holds it); events: the host's list until the flush, per link and origin the ticket FIFO (one entry per `event` message in flight), per mapped version one mapping while bound |
 

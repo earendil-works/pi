@@ -43,6 +43,7 @@ import {
 	type Admit,
 	type AdmitSelf,
 	allow,
+	type Ctx,
 	createHost,
 	defineFacet,
 	deny,
@@ -257,6 +258,8 @@ type DocCode = {
 	readonly declare?: (self: Self<TestPrincipal>, mode: string) => void;
 	/** What `write` does before it answers. */
 	readonly write?: (text: string, self: Self<TestPrincipal>) => Promise<void>;
+	/** What `write` does after its own change, before it answers, under its call's `ctx`. */
+	readonly after?: (ctx: Ctx<TestPrincipal>) => Promise<unknown>;
 };
 
 /** A facet serving `Doc` (as `contract`) and `Share`, `Panel` and `Journal`. */
@@ -291,13 +294,14 @@ function docFacet(
 					);
 				}
 				const shown = self.derive([text], ([t]) => t.text);
-				const write = async (next: string, ctx: Parameters<typeof text.change>[1]) => {
+				const write = async (next: string, ctx: Ctx<TestPrincipal>) => {
 					// As a handler waits: its caller's cancellation and its attempt's seal end the wait.
 					await awaitWithContext(code.gate ?? Promise.resolve(), ctx);
 					await code.write?.(next, self);
 					await text.change((draft) => {
 						draft.text = next;
 					}, ctx);
+					await code.after?.(ctx);
 					return `${admitted.mode}:${next}`;
 				};
 				return { text: shown, write };
@@ -1217,6 +1221,77 @@ describe("the watch table (2.2)", () => {
 		await h.close(context);
 	});
 
+	it("a call that committed answers with its result through another allowed value; the next call meets the new one", async () => {
+		const built: string[] = [];
+		// The caller's own write lowers its own access, as a make of the last thing it may make does.
+		const after = async (ctx: Ctx<TestPrincipal>) =>
+			(await ctx.get(Access, {})).set({ who: "server", mode: "read" }, ctx);
+		const { h, errors } = await served({ built, after }, { mode: "write" });
+		const doc = await h.get(Doc, { id: "a" }, context);
+		const writer = { write: doc.write! };
+		expect(await writer.write("x", context)).toBe("write:x");
+		await delivered();
+		expect([doc.state.value.kind, role(doc), doc.text.value]).toEqual(["live", "reader", "x"]);
+		expect(built).toEqual(["a:write", "a:read"]);
+		expect(told(await rejection(writer.write("y", context)))).toEqual({
+			code: "forbidden",
+			message: 'test.doc(a) has not granted "write"',
+		});
+		expect(errors).toEqual([]);
+		await h.close(context);
+	});
+
+	it("a commit through a call it made counts as the call's own: its caller is answered", async () => {
+		const built: string[] = [];
+		const after = async (ctx: Ctx<TestPrincipal>) =>
+			(await ctx.get(Access, {})).set({ who: "server", mode: "read" }, ctx);
+		const { h } = await served({ built, after }, { mode: "write" });
+		const doc = await h.get(Doc, { id: "a" }, context);
+		// The text it has: its own transaction changes nothing, so its one commit is the one `Access` makes for it.
+		expect(await doc.write!("t", context)).toBe("write:t");
+		await delivered();
+		expect(role(doc)).toBe("reader");
+		await h.close(context);
+	});
+
+	it("a transaction that changed nothing is no commit: its call is still rejected unavailable", async () => {
+		const after = () => new Promise<void>(() => {});
+		const { h, set } = await served({ built: [], after }, { mode: "write" });
+		const doc = await h.get(Doc, { id: "a" }, context);
+		// The text it has: its transaction adopts nothing.
+		const writing = rejection(doc.write!("t", context));
+		await delivered();
+		await set("read");
+		expect(told(await writing)).toEqual({ code: "unavailable", message: "test.doc(a): its admission changed" });
+		await h.close(context);
+	});
+
+	it("keeps no call that settled: its ctx is collected while the object lives", async () => {
+		let held: WeakRef<object> | undefined;
+		const after = async (ctx: Ctx<TestPrincipal>) => {
+			held = new WeakRef(ctx);
+		};
+		const { h } = await served({ built: [], after }, { mode: "write" });
+		const doc = await h.get(Doc, { id: "a" }, context);
+		expect(await doc.write!("x", context)).toBe("write:x");
+		await expectCollected(held!);
+		expect(doc.state.value.kind).toBe("live");
+		await h.close(context);
+	});
+
+	it("a denial still rejects a call that committed forbidden/revoked, as over a link", async () => {
+		const after = async (ctx: Ctx<TestPrincipal>) =>
+			(await ctx.get(Access, {})).set({ who: "server", mode: "none" }, ctx);
+		const { h } = await served({ built: [], after }, { mode: "write" });
+		const doc = await h.get(Doc, { id: "a" }, context);
+		expect(told(await rejection(doc.write!("x", context)))).toEqual({
+			code: "forbidden",
+			reason: "revoked",
+			message: "test.doc(a): no access",
+		});
+		await h.close(context);
+	});
+
 	it("a call that crossed a seal runs on the next attempt under its value", async () => {
 		const { h, set } = await served({ built: [] }, { mode: "write" });
 		const doc = await h.get(Doc, { id: "a" }, context);
@@ -1881,6 +1956,29 @@ describe("over a link", () => {
 		await server.close(context);
 	});
 
+	it("a call that committed answers its caller over the link through another allowed value", async () => {
+		const after = async (ctx: Ctx<TestPrincipal>) =>
+			(await ctx.get(Access, {})).set({ who: "owner", mode: "read" }, ctx);
+		const { server, client, set } = await overLink({ built: [], after });
+		await set("write");
+		const doc = await client.get(Doc, { id: "a" }, context);
+		expect(await doc.write!("x", context)).toBe("write:x");
+		await waitFor(() => expect([doc.state.value.kind, role(doc)]).toEqual(["live", "reader"]));
+		await client.close(context);
+		await server.close(context);
+	});
+
+	it("a denial still rejects a call that committed forbidden/revoked over the link, as on its host", async () => {
+		const after = async (ctx: Ctx<TestPrincipal>) =>
+			(await ctx.get(Access, {})).set({ who: "owner", mode: "none" }, ctx);
+		const { server, client, set } = await overLink({ built: [], after });
+		await set("write");
+		const doc = await client.get(Doc, { id: "a" }, context);
+		expect(told(await rejection(doc.write!("x", context)))).toMatchObject({ code: "forbidden", reason: "revoked" });
+		await client.close(context);
+		await server.close(context);
+	});
+
 	it("a call still waiting for a call-window slot at a denial is rejected forbidden/revoked, as one in flight, and never sent", async () => {
 		const server = createHost<TestPrincipal>({
 			address: Server(),
@@ -2420,6 +2518,42 @@ describe("a commit in flight at the cut", () => {
 		expect(await journal.has("kept", context)).toBe(1);
 		// The handler ran on past the commit; its own change was refused, and the denied holder got the denial alone.
 		expect(valuesOf(frames)).toEqual([{ failed: "no access" }]);
+		await h.close(context);
+		await store.close(context);
+	});
+});
+
+describe("a commit in its step at another allowed value", () => {
+	it("is past the seal fence: its call answers with its result", async () => {
+		const store = await memoryStore();
+		const h = createHost<TestPrincipal>({
+			address: Server(),
+			principal: { kind: "server" },
+			store,
+			onError: () => {},
+		});
+		const after = async (ctx: Ctx<TestPrincipal>) => (await ctx.get(Journal, {})).append("kept", ctx);
+		await h.load(
+			[
+				{ name: "@test/access", facet: accessFacet() },
+				{ name: "@test/doc", facet: docFacet({ built: [], after }) },
+				{ name: "@test/journal", facet: journalFacet },
+			],
+			context,
+		);
+		const access = await h.get(Access, {}, context);
+		await access.set({ who: "server", mode: "write" }, context);
+		const doc = await h.get(Doc, { id: "a" }, context);
+		const held = holdNextCommit(store);
+		// The text it has: its one commit is the journal's.
+		const writing = doc.write!("t", context);
+		await held.entered;
+		// Another person's change lowers this caller while the journal's commit is in its step.
+		await access.set({ who: "server", mode: "read" }, context);
+		held.release();
+		expect(await writing).toBe("write:t");
+		const journal = await h.get(Journal, {}, context);
+		expect(await journal.has("kept", context)).toBe(1);
 		await h.close(context);
 		await store.close(context);
 	});

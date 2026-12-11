@@ -8,6 +8,7 @@
 // the decision until its seal.
 
 import type { TelemetryContext, TelemetrySpan } from "@earendil-works/pi-telemetry";
+import { abortFrom } from "../context/abort-origin.ts";
 import { awaitWithContext, type Context, withAbortSignal, withContextValue, withTelemetry } from "../context/index.ts";
 import type {
 	AdmittedOf,
@@ -67,7 +68,7 @@ import { AdaptedMembers } from "./adapted.ts";
 import { type AdmittedValue, type Allowed, Decision, refuseAdmittedJob, type Verdict } from "./admission.ts";
 import type { ResolvedCached } from "./cached-member.ts";
 import { AttemptCaches } from "./cached-table.ts";
-import { CallContext, type Caller, type Ctx, withLinkedAbortSignal } from "./ctx.ts";
+import { CallContext, type Caller, type Ctx, withLinkedAbortSignal, withOwnAbortSignal } from "./ctx.ts";
 import { Deadline } from "./deadline.ts";
 import { checkDependencies, type Dependency, ParkedLong, type Parking, parkedCause, pinKeys } from "./dependencies.ts";
 import { type EventNode, OwnEventSource, type SourceOwner } from "./events.ts";
@@ -590,6 +591,11 @@ type AttemptExtras = {
 	caches: AttemptCaches | undefined;
 	/** Its caches' commit listeners (`self.subscribeCommit`); made by the first cache or listener, ended with it. */
 	commits: CommitFeed | undefined;
+	/**
+	 * An admitted attempt's running calls, each with the abort it ends them with (`withOwnAbortSignal`): its end aborts
+	 * them all, a change of its admission only the ones that did not commit (`sealReadmitted`). Made by the first.
+	 */
+	calls: Map<CallContext, AbortController> | undefined;
 };
 
 /**
@@ -1302,6 +1308,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		const reason = outcome.kind === "ended" ? outcome.error : outcome.cause.error;
 		this.#token.endsWith(this.#abort.signal);
 		this.#abort.abort(reason);
+		for (const abort of this.#extras?.calls?.values() ?? NO_ITEMS) this.#endCall(abort);
 		this.#stopRoutines(reason);
 		this.#endFacade();
 	}
@@ -1487,11 +1494,12 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	 * are checked against that version (L1) and, for an older one (Q10), mapped forwards, the handler's result mapped
 	 * back, or the provider's replacement of a removed
 	 * method run instead; a refused method fails `contract_mismatch`. The handler runs under a ctx aborted by the caller
-	 * and by this attempt's end, admitted to the drain before it runs. Either rejects the caller at once; the handler
-	 * runs on, its transactions refused, and the drain waits for it. Its `ctx.get` references are released when it
-	 * settles. Measured choices (fix round 2): one body for every version (with the shared part in a helper method, a
-	 * call over a link was about 10% slower in the links benchmark), and no `async` (a check's throw is returned as a
-	 * rejection; as an async function a local call allocated about 250 B more).
+	 * and by this attempt's end (on an admitted attempt through an abort of its own: a change of the admission passes by
+	 * a call that committed, `sealReadmitted`), admitted to the drain before it runs. Either rejects the caller at once;
+	 * the handler runs on, its transactions refused, and the drain waits for it. Its `ctx.get` references are released
+	 * when it settles. Measured choices (fix round 2): one body for every version (with the shared part in a helper
+	 * method, a call over a link was about 10% slower in the links benchmark), and no `async` (a check's throw is
+	 * returned as a rejection; as an async function a local call allocated about 250 B more).
 	 */
 	call(
 		method: string,
@@ -1525,7 +1533,8 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 			return Promise.reject(error);
 		}
 		const { host, served } = this.#object;
-		const linked = withLinkedAbortSignal(this.#abort.signal, context);
+		const own = this.#decision === undefined ? undefined : withOwnAbortSignal(context);
+		const linked = own ?? withLinkedAbortSignal(this.#abort.signal, context);
 		const callContext = linked.context;
 		// A local object's handlers act as the host, its principal and its incarnation (§4); a remote one's as their
 		// caller. The caller stays the reference's (presence, §19).
@@ -1542,12 +1551,14 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		const running = Promise.withResolvers<unknown>();
 		host.count("calls", 1);
 		host.metrics.upDownCounter("chord.calls.in_flight").add(1);
+		if (own !== undefined) this.#trackCall(ctx, own.abort);
 		this.#running ??= new Map();
 		this.#admit(this.#running, running.promise, () => {
 			host.count("calls", -1);
 			host.metrics.upDownCounter("chord.calls.in_flight").add(-1);
 			linked.release();
 			ctx.settle();
+			if (own !== undefined) this.#extras!.calls!.delete(ctx);
 		});
 		span?.endWhen(running.promise, "method_failed", callContext.abortSignal);
 		// Plugin code, not type-checked: a synchronous throw or a plain value becomes the promise. Constants: the closure
@@ -1734,6 +1745,20 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		const { documents } = this.#object;
 		documents.fence(this.#token);
 		for (const job of this.#extras?.jobs?.values() ?? NO_ITEMS) job.seal(error, runs);
+	}
+
+	/**
+	 * Seals it for a change of its admission to another allowed value or to no decision (`error`, `unavailable`): as
+	 * `seal`, but a call that committed (a commit under it passed the seal fence) is not cut. Its write stands, so it
+	 * answers with what its handler returns, under its caller's signal alone; its own transactions are refused from here
+	 * on, as any on a sealed attempt, and the drain at its end waits for it.
+	 */
+	sealReadmitted(error: ChordError): void {
+		const calls = this.#extras?.calls;
+		if (calls !== undefined) {
+			for (const ctx of calls.keys()) if (ctx.committed) calls.delete(ctx);
+		}
+		this.seal(error);
 	}
 
 	/**
@@ -2437,6 +2462,22 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		running.then(settled, settled);
 	}
 
+	/**
+	 * Admitted call `ctx` is ended through `abort` by this attempt (`abandon`, `sealReadmitted`); at once when it was
+	 * abandoned already, as a call linked to its aborted signal would be.
+	 */
+	#trackCall(ctx: CallContext, abort: AbortController): void {
+		const more = this.#more();
+		more.calls ??= new Map();
+		more.calls.set(ctx, abort);
+		if (this.#abort.signal.aborted) this.#endCall(abort);
+	}
+
+	/** Ends an admitted call with this attempt's abort reason, its signal named as the origin (`abortOrigin`). */
+	#endCall(abort: AbortController): void {
+		if (!abort.signal.aborted) abortFrom(abort, this.#abort.signal);
+	}
+
 	/** Whom this object's own work acts for: a remote object as its principal, a local one as the host; from this host. */
 	#caller(): Caller {
 		const { host, served, principal } = this.#object;
@@ -2472,6 +2513,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 			current: undefined,
 			caches: undefined,
 			commits: undefined,
+			calls: undefined,
 		};
 		return this.#extras;
 	}

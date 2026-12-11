@@ -1,6 +1,7 @@
 // The `ctx` a method handler gets (§8): its call's context, who called, the calling host's incarnation, call-scoped
-// references and child spans (`ctx.trace`, slice 9), its node of the call chain (old work during a reload); and the
-// abort signal of a call's context, linked to long-lived sources until it settles.
+// references and child spans (`ctx.trace`, slice 9), its node of the call chain (old work during a reload, whether a
+// commit under it passed the seal fence); and the abort signal of a call's context, linked to long-lived sources until
+// it settles.
 
 import type { SpanAttributes, TelemetrySpan } from "@earendil-works/pi-telemetry";
 import { abortFrom } from "../context/abort-origin.ts";
@@ -50,6 +51,8 @@ export class CallContext implements Ctx, CallNode {
 	#references: Binding[] | undefined = [];
 	/** Aborted when the handler settles: a `get` still waiting gives up and releases its reference. By the first. */
 	#settling: AbortController | undefined;
+	/** Set once a commit under this call passed the seal fence (`commit`). */
+	#committed = false;
 
 	constructor(context: Context, caller: Caller, host: AnyHost, on?: OldWorkSource) {
 		this.#context = context;
@@ -81,6 +84,22 @@ export class CallContext implements Ctx, CallNode {
 	/** The chain of the call that made this one. */
 	up(): CallNode | undefined {
 		return this.#context.value(CALL_CHAIN);
+	}
+
+	/**
+	 * A commit under this call passed the seal fence: this call and the calls above it on this host are committed, so a
+	 * change of their objects' admission answers them with their results (§6, "Admission"). Stops at a call marked
+	 * already: the calls above it were marked with it.
+	 */
+	commit(): void {
+		if (this.#committed) return;
+		this.#committed = true;
+		this.up()?.commit();
+	}
+
+	/** Whether a commit under this call passed the seal fence. */
+	get committed(): boolean {
+		return this.#committed;
 	}
 
 	toString(): string {
@@ -258,3 +277,23 @@ export function withLinkedAbortSignal(
 }
 
 const NOTHING = (): void => {};
+
+/**
+ * A child of `context` aborted by its own `abort` and by the caller's signal until `release()`; it remembers which
+ * aborted it (`abortOrigin`). A call on an admitted attempt: the attempt aborts each such call itself, so a change of
+ * its admission can pass by the calls that committed.
+ */
+export function withOwnAbortSignal(context: Context): {
+	readonly context: Context;
+	readonly abort: AbortController;
+	release(): void;
+} {
+	const abort = new AbortController();
+	const own = withAbortSignal(abort.signal, withoutAbortSignal(context));
+	const caller = context.abortSignal;
+	if (caller === undefined) return { context: own, abort, release: NOTHING };
+	const forward = (): void => abortFrom(abort, caller);
+	if (caller.aborted) forward();
+	else caller.addEventListener("abort", forward, { once: true });
+	return { context: own, abort, release: () => caller.removeEventListener("abort", forward) };
+}

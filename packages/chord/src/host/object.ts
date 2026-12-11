@@ -41,7 +41,7 @@ import type { ListMemory } from "./list-lifecycle.ts";
 import { impliedMembers, MemberDemand } from "./member-demand.ts";
 import type { MembersChange, ResolvedQuery, Unserved } from "./named-query.ts";
 import type { CloseFailed, NativeCloseReason } from "./native.ts";
-import { OPENING } from "./old-work.ts";
+import { CALL_CHAIN, OPENING } from "./old-work.ts";
 import type { ResolvedOrdered } from "./ordered-member.ts";
 import { Readiness } from "./readiness.ts";
 import { type Ended, type Failed, LIVE, LOADING, type RefState } from "./ref-state.ts";
@@ -258,6 +258,10 @@ class ObjectDocuments implements DocumentsOwner {
 
 	report(error: TransactionCancelled): void {
 		this.#object.host.report(error);
+	}
+
+	committed(context: Context): void {
+		context.value(CALL_CHAIN)?.commit();
 	}
 }
 
@@ -1150,7 +1154,7 @@ export class ChordObject implements Target {
 
 	/**
 	 * Seals the object's attempt `attempt` at once, with no drain, and admits afresh: its running calls are rejected
-	 * `forbidden/revoked` for a denial (`denial`, its `forbidden` error) and `unavailable` otherwise, nothing of it is
+	 * (`#sealAdmission`: a call that committed answers on through anything but a denial), nothing of it is
 	 * published from here on (its holders stop following it in this flush, keeping their last values, with one failure
 	 * for a denial, which the object shows at once), and it is torn down in the background. A new attempt admits,
 	 * one microtask later, and a call that crossed the seal waits for it at the gate. A lingering object without
@@ -1161,7 +1165,7 @@ export class ChordObject implements Target {
 			this.end();
 			return;
 		}
-		attempt.seal(this.#readmitted(denial));
+		this.#sealAdmission(attempt, denial);
 		const next = this.#newAttempt();
 		this.#state = { kind: "activating", attempt: next, shown: LOADING };
 		if (denial !== undefined) this.#showDenied(denial);
@@ -1182,7 +1186,7 @@ export class ChordObject implements Target {
 	 * attempt and lets its admission's requests go (never here: a reference is not released inside a batch).
 	 */
 	#sealDraining(attempt: Attempt, denial: ChordError | undefined): void {
-		attempt.seal(this.#readmitted(denial));
+		this.#sealAdmission(attempt, denial);
 		if (denial !== undefined) this.#showDenied(denial);
 		this.#cut(attempt);
 	}
@@ -1205,10 +1209,15 @@ export class ChordObject implements Target {
 		this.#cut(attempt);
 	}
 
-	/** What a change of its admission rejects running calls with: `forbidden/revoked` for a denial, else `unavailable`. */
-	#readmitted(denial: ChordError | undefined): ChordError {
-		if (denial !== undefined) return revoked(this.label, denial);
-		return stackless({ code: "unavailable", message: `${this.label}: its admission changed` });
+	/**
+	 * Seals `attempt` for a change of its admission. A denial (`denial`, its `forbidden` error) rejects every running call
+	 * `forbidden/revoked`, as a provider rejects the denied hold's calls over a link. Another value or no decision
+	 * rejects `unavailable` only the calls that did not commit: one whose write passed the seal fence answers with its
+	 * result, and the new admission holds from the next call on.
+	 */
+	#sealAdmission(attempt: Attempt, denial: ChordError | undefined): void {
+		if (denial !== undefined) attempt.seal(revoked(this.label, denial));
+		else attempt.sealReadmitted(stackless({ code: "unavailable", message: `${this.label}: its admission changed` }));
 	}
 
 	/**

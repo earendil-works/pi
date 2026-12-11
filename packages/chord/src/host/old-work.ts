@@ -2,7 +2,8 @@
 // running on a restart's open old attempt and every call they cause. A call is old work when its call chain (the method
 // ctxs it runs under, found through its context) holds an attempt that a restart drains, or when it arrived as old work
 // from another host (`call.old` on a trusted link). The host counts its open old attempts and the old calls it runs
-// for other hosts, so outside reloads no chain is walked.
+// for other hosts, so outside reloads no chain is walked. The same chain carries a commit up to the calls it runs under
+// (`CallNode.commit`), which a change of their objects' admission then answers with their results.
 
 import { type Context, type ContextKey, createContextKey, withContextValue } from "../context/index.ts";
 import type { ChordObject } from "./object.ts";
@@ -12,6 +13,8 @@ export type CallNode = {
 	/** The attempt the call runs on: old work while that attempt drains for a restart. */
 	readonly on: OldWorkSource;
 	up(): CallNode | undefined;
+	/** A commit under the call passed the seal fence: the call and the calls above it are committed (§6, "Admission"). */
+	commit(): void;
 };
 
 /** What a call chain's node runs on: an attempt, or another host's old work. */
@@ -51,8 +54,15 @@ export class OldWork {
 	}
 }
 
-/** The chain node of a call that arrived as old work from another host: always old, with nothing above it. */
-const REMOTE_OLD_WORK: CallNode = Object.freeze({ on: Object.freeze({ draining: true }), up: () => undefined });
+/**
+ * The chain node of a call that arrived as old work from another host: always old, with nothing above it; a commit
+ * under it marks nothing (the calling host's chain does not cross the link).
+ */
+const REMOTE_OLD_WORK: CallNode = Object.freeze({
+	on: Object.freeze({ draining: true }),
+	up: () => undefined,
+	commit: () => {},
+});
 
 /** `context` marked as old work that arrived from another host (`call.old` on a trusted link). */
 export function asRemoteOldWork(context: Context): Context {

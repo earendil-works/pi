@@ -401,6 +401,8 @@ export class Transaction implements Tx {
 		const writes = this.#writes;
 		this.#adoptions = adoptions;
 		if (writes === undefined) {
+			// In memory it passes the seal fence as it adopts, at once; one that changed nothing committed nothing.
+			if (adoptions.length > 0 || this.#staged !== undefined) this.#documents.committed(this.#context);
 			this.#adopt(adoptions);
 			this.#state = "committed";
 			return;
@@ -418,6 +420,7 @@ export class Transaction implements Tx {
 			admit: () => {
 				if (this.#state !== "committing" || this.token.sealed) return false;
 				this.#state = "stepping";
+				this.#documents.committed(this.#context);
 				return true;
 			},
 			adopt: (_seq: number, _ids: readonly number[], rows: number) => {

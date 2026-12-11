@@ -25,6 +25,7 @@ function chain(...sources: OldWorkSource[]): { readonly context: Context; readon
 				steps++;
 				return up;
 			},
+			commit: () => {},
 		};
 	}
 	return { context: node === undefined ? context : withContextValue(CALL_CHAIN, node, context), steps: () => steps };

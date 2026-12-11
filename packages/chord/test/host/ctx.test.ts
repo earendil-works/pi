@@ -1,8 +1,9 @@
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { abortOrigin } from "../../src/context/abort-origin.ts";
 import { BACKGROUND_CONTEXT as context, withAbortSignal, withTelemetry } from "../../src/context/index.ts";
 import { int, local, method, remote, str } from "../../src/contracts/index.ts";
-import { withLinkedAbortSignal } from "../../src/host/ctx.ts";
+import { type CallContext, withLinkedAbortSignal, withOwnAbortSignal } from "../../src/host/ctx.ts";
 import type { ChordHost } from "../../src/host/host.ts";
 import type { Ctx, Host, Reference } from "../../src/host/index.ts";
 import { CALL_CHAIN } from "../../src/host/old-work.ts";
@@ -191,6 +192,40 @@ describe('the call chain (decision "Reload restarts every affected object": old 
 	});
 });
 
+describe('a commit up the call chain (§6, "A call that committed answers")', () => {
+	it("marks the call and every call above it on this host; a call marked already ends the walk", async () => {
+		const Inner = local("app.inner", { version: 1, params: {}, members: { run: method() } });
+		const Outer = local("app.outer", { version: 1, params: {}, members: { run: method() } });
+		// A method's ctx is its call's `CallContext`, the chain node a commit marks.
+		const seen: { inner?: CallContext; outer?: CallContext } = {};
+		const { host } = await loaded((h) => {
+			h.serve(Inner, () => ({
+				run: async (ctx) => {
+					seen.inner = ctx as CallContext;
+					return null;
+				},
+			}));
+			h.serve(Outer, () => ({
+				run: async (ctx) => {
+					seen.outer = ctx as CallContext;
+					await (await ctx.get(Inner, {})).run(ctx);
+					return null;
+				},
+			}));
+		});
+		await host.root(async (root) => (await root.get(Outer, {})).run(root), context);
+		const [inner, outer] = [seen.inner!, seen.outer!];
+		expect([inner.committed, outer.committed]).toEqual([false, false]);
+		inner.commit();
+		expect([inner.committed, outer.committed]).toEqual([true, true]);
+		// Marked: a second commit asks nothing above it.
+		const up = vi.spyOn(inner, "up");
+		inner.commit();
+		expect(up).not.toHaveBeenCalled();
+		await host.close(context);
+	});
+});
+
 describe("local handlers act as the host (§4, audit)", () => {
 	it("a local object called from a remote handler's ctx.get runs with this host's principal and incarnation", async () => {
 		const Store = local("app.local-store", { version: 1, params: {}, members: { who: method(undefined, str()) } });
@@ -244,6 +279,36 @@ describe("linked abort signals", () => {
 		const linked = withLinkedAbortSignal(call.signal, context);
 		expect(linked.context.abortSignal).toBe(call.signal);
 		linked.release();
+	});
+});
+
+describe("an own abort signal (a call on an admitted attempt)", () => {
+	it("aborts with its own abort or the caller's signal, naming the one that aborted it", () => {
+		const caller = new AbortController();
+		const call = withOwnAbortSignal(withAbortSignal(caller.signal, context));
+		caller.abort("caller");
+		expect(call.context.abortSignal?.reason).toBe("caller");
+		expect(abortOrigin(call.context.abortSignal!)).toBe(caller.signal);
+		const own = withOwnAbortSignal(withAbortSignal(new AbortController().signal, context));
+		own.abort.abort("own");
+		expect(own.context.abortSignal?.reason).toBe("own");
+	});
+
+	it("is aborted at once under an aborted caller, and detaches from it on release", () => {
+		const done = new AbortController();
+		done.abort("gone");
+		expect(withOwnAbortSignal(withAbortSignal(done.signal, context)).context.abortSignal?.reason).toBe("gone");
+		const caller = new AbortController();
+		const call = withOwnAbortSignal(withAbortSignal(caller.signal, context));
+		call.release();
+		caller.abort("late");
+		expect(call.context.abortSignal?.aborted).toBe(false);
+	});
+
+	it("is its own abort's signal without a caller's", () => {
+		const call = withOwnAbortSignal(context);
+		expect(call.context.abortSignal).toBe(call.abort.signal);
+		call.release();
 	});
 });
 

@@ -5113,3 +5113,37 @@ a page's base code is a chunk of its own, fetched at the first call.
 - **Rejected:** lazy modules built separately like plugin facets and evaluated with the base's `require` map (keeps the
   IIFE, but a second module system for the base, and each lazy module's shared imports wired by hand); a route of the
   app's own serving engine files (its own CSP, caching, restart and release handling).
+
+## A call that committed answers through a change of its admission (ERNDL-1721, 2026-12-11; the owner: "fix ... overnight")
+
+Refines slice 14's seal ("Slice 14, second part" (3): "calls rejected `unavailable`, or `forbidden/revoked` for a
+denial").
+
+- **Problem:** a change of an admission seals the attempt and rejected every running call, also one whose write
+  already went through. Kim may make one kind in a session (Session defaults, one per place); her `makeThing` commits
+  the thing, which takes her `make` tick; her `Workspace` hold is readmitted in that commit's flush and her call answers
+  `unavailable: its admission changed`. The thing is stored; a page that retries on `unavailable` makes a second one.
+- **Rule:** a call is committed once a commit under it passed the seal fence (it entered the store's step, or it
+  adopted in memory; a transaction that changed nothing commits nothing). A commit of a call it made on this host
+  counts as its own: the transaction's context names its call chain, and the documents' owner marks every call of it
+  (`DocumentsOwner.committed`, `CallNode.commit`; the walk stops at a call marked already). Another allowed value, or
+  no decision (a failed source), does not cut a committed call: its caller gets what its handler returns, and the new
+  admission holds from the next call on. A call that did not commit is rejected `unavailable` as before.
+- **How:** an admitted attempt gives each call an abort of its own (`withOwnAbortSignal`, linked to the caller's
+  signal), not a link to the attempt's signal: its end aborts them all (their origin the attempt's signal, so a
+  transaction its own end cancelled is still not reported); `Attempt.sealReadmitted` passes by the committed ones. A
+  committed call's ctx stays unaborted, so the calls it waits on (the store's `make`) answer; its own object's
+  transactions after the seal are refused `released` (the fence); the teardown's drain waits for it. Attempts without
+  an admission are unchanged. Over a link nothing changes: a rebuild shows `loading`, which keeps the hold's calls in
+  flight, each answered by the instance it runs on.
+- **The point is the seal fence, not the adoption:** a commit in its SQL step when the admission changed for someone
+  else's reason is durable all the same; its call now answers too (with the step's own refusal, if a step check
+  refuses it).
+- **Not covered, stated:** a denial still rejects a committed call `forbidden/revoked`, here and over a link (the
+  provider rejects the denied hold's calls), as the owner's rule of 2026-11-15 says ("every call made before its
+  caller learnt of the denial"); changing it is a question for the owner. A commit made for a call on another host
+  does not mark it: the call chain stops at the link.
+- **Rejected:** letting every call of a readmitted attempt run on (a call that did not commit would go on to write
+  elsewhere after its caller was told `unavailable`); marking before the commit's fence (a refused commit would count);
+  one attempt-wide signal with committed calls unlinked from it later (a call's nested contexts captured the signal
+  already). (Design §6, "Admission", "The seal fence".)
