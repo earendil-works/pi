@@ -780,9 +780,8 @@ export class ProviderSide implements EventSender {
 
 	/**
 	 * Runs a call under its own context (its scope, the link's context marked when it is another host's old work, under
-	 * its abort) and sends its result
-	 * (absent when `null`) or error, unless it was aborted, released or gone meanwhile. A result that cannot be encoded
-	 * is sent as its error. Returns the handler's settling.
+	 * its abort) and sends its result (absent when `null`) or error, unless it was aborted, released or gone meanwhile.
+	 * A result that cannot be encoded is sent as its error. Returns the handler's settling.
 	 */
 	#run(id: number, call: ServedCall, method: string, args: unknown, parent: TelemetryContext): Promise<unknown> {
 		let running: Promise<unknown>;
