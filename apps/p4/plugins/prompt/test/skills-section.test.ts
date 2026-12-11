@@ -25,7 +25,7 @@ import { BY } from "../../../test/things/kind-server.ts";
 import { eventually, within } from "../../../test/until.ts";
 import { InstructionsKind, type SkillsId, SkillsKind } from "../contract.ts";
 import { skillsText } from "../skills-section.ts";
-import { SkillsStore } from "../skills-store.ts";
+import { SkillsStore } from "../switches-store.ts";
 
 /** The prompt plugin's folder, the environments plugin's and the mentions plugin's: the session's worker facets. */
 const PROMPT = fileURLToPath(new URL("../", import.meta.url));

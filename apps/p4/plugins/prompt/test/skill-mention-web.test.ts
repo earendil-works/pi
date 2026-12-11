@@ -28,7 +28,7 @@ import {
 } from "@earendil-works/p4/v1/testing";
 import { BY } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
-import { matchingSkills } from "../skill-search.ts";
+import { matchingSkills } from "../found-search.ts";
 import type { FoundSkills, Skill } from "../skills-list.ts";
 
 /** A skill found in a project's `.pi/skills` (`project`) or a home's (`user`). */

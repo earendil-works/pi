@@ -342,17 +342,17 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 			const deadline = epochPlus(epochNow(), READY_MS);
 			await ready(context);
 			refuseEnded();
-			const expanded = mentions === undefined ? NO_MENTIONS : await mentions(deadline, context);
+			const expanded = mentions === undefined ? { text, mentions: NO_MENTIONS } : await mentions(deadline, context);
 			refuseEnded();
 			const { durable, parts } = opened.value;
 			const key = conversation ?? (await mainNow(context));
 			const target = await durable.conversation(conversationId(key), context);
 			if (target === undefined) throw invalid("args", `harness: no conversation ${key}`);
-			const placed = await fittedImages(expanded, target, parts, runtime.value.images, context);
+			const placed = await fittedImages(expanded.mentions, target, parts, runtime.value.images, context);
 			// Again at the write: the work may have ended (its Durable closing) while the conversation was looked up; a
 			// send submitted before the end is frozen with the rest of the work.
 			refuseEnded();
-			return (await target.submit({ ...inputDraft(author, text, placed), requestId }, context)).id;
+			return (await target.submit({ ...inputDraft(author, expanded.text, placed), requestId }, context)).id;
 		},
 	};
 	self.contribute(SessionHarness, harness);

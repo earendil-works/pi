@@ -71,11 +71,14 @@ async function putSkill(name: string, frontmatter: string, body = "Do it.\n"): P
 /** Skill `name` mentioned as "@<name>", expanded on the session's worker as a send expands it. */
 async function expanded(name: string): Promise<ExpandedMention> {
 	await h!.harness(context);
-	const [mention] = await h!.host.root(
+	const {
+		mentions: [mention],
+	} = await h!.host.root(
 		async (ctx) =>
 			(await ctx.get(Expansion, {})).expand(
 				{
 					conversation: ROOT_CONVERSATION,
+					text: `@${name}`,
 					mentions: [{ type: SkillMention.name, subject: { name }, label: name, at: 0, end: name.length + 1 }],
 					deadline: (Date.now() + 30_000) as EpochMs,
 				},

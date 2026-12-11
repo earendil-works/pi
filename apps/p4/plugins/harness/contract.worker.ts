@@ -26,14 +26,7 @@ import type {
 	ToolExecutionApi,
 } from "@earendil-works/pi-durable";
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
-import type {
-	ConversationKey,
-	ExpandedMention,
-	InputAuthor,
-	Location,
-	ModelChoice,
-	ToolsAllowlist,
-} from "./contract.ts";
+import type { ConversationKey, ExpandedInput, InputAuthor, Location, ModelChoice, ToolsAllowlist } from "./contract.ts";
 import type { HeldThing, SessionObjects } from "./harness-part.ts";
 import { harnessPlugin } from "./plugin.ts";
 
@@ -248,11 +241,12 @@ export type OpenHarness = {
 	 */
 	ready(context: Context): Promise<void>;
 	/**
-	 * The one way to start work: waits as `ready` does, then has `mentions` expanded (given the send's one deadline:
-	 * the ready bound from the call, what readiness left of it), fits their images to the conversation's model, and
-	 * submits `text` by `author` to `conversation` (the main one when `undefined`), placed as an input entry with the
-	 * sender block first and the expansions last (`inputDraft`). One readiness per send; the end of the session's work
-	 * is checked again at the write.
+	 * The one way to start work: waits as `ready` does, then has `mentions` expand the send (given the send's one
+	 * deadline: the ready bound from the call, what readiness left of it; answering the text to place, which a
+	 * rewrite at send may have replaced, and the mentions at their places in it), fits their images to the
+	 * conversation's model, and submits that text by `author` to `conversation` (the main one when `undefined`), placed
+	 * as an input entry with the sender block first and the expansions last (`inputDraft`). One readiness per send; the
+	 * end of the session's work is checked again at the write.
 	 */
 	submit(
 		conversation: ConversationKey | undefined,
@@ -260,7 +254,7 @@ export type OpenHarness = {
 			readonly text: string;
 			readonly requestId: string;
 			readonly author: InputAuthor;
-			readonly mentions?: (deadline: EpochMs, context: Context) => Promise<readonly ExpandedMention[]>;
+			readonly mentions?: (deadline: EpochMs, context: Context) => Promise<ExpandedInput>;
 		},
 		context: Context,
 	): Promise<SubmissionId>;

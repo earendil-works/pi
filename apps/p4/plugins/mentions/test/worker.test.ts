@@ -9,7 +9,9 @@
 // by lines across a mention's blocks and by UTF-8 bytes never inside a character; images: one per mention, four per
 // input; the counters count the types' expansions and the cuts; a retry with one request id places one input; a
 // subject its type refuses refuses the send; a mention of a type the worker doesn't have is `failed` and stored without
-// its subject; more than `MENTIONS_MAX` mentions refuse the send; people and agents expand to who they are; the
+// its subject; more than `MENTIONS_MAX` mentions refuse the send; a said text starting with `/` is placed as the slash
+// rewrite gives it, its mentions at their new places and numbered in that text's order, also without mentions, and is
+// sent as typed when the `/` is not its first character or the rewrite fails (reported); people and agents expand to who they are; the
 // `mentions` section is in the prompt; a reload of the plugin's worker facet loses nothing (between sends; during an
 // expansion the old facet finishes it, one input, or the send is refused and its expansion cancelled when it never
 // ends: nothing placed, nothing left running); `check` answers per mention
@@ -58,7 +60,7 @@ import { type HarnessWorld, harnessWorld } from "../../../test/harness-world.ts"
 import { type SessionsServer, sessionsServer, withModels } from "../../../test/sessions-server.ts";
 import { eventually } from "../../../test/until.ts";
 import { defineMentionType, MENTIONS_MAX, type MentionPart, Mentions, PartyMention } from "../contract.ts";
-import { mentionExpander } from "../contract.worker.ts";
+import { mentionExpander, type Said, type SlashRewrite, SlashRewrites } from "../contract.worker.ts";
 import { cutText, expandAt, INPUT_BUDGET, MENTION_BUDGET } from "../expansion.ts";
 import { MENTIONS_TEXT } from "../section.ts";
 import mentionsWorker from "../worker.ts";
@@ -85,6 +87,16 @@ const BulkMention = defineMentionType(testNames.id("bulk"), obj({ images: num(),
 
 /** A 1x1 PNG. */
 const PIXEL = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+
+/** What the test's slash rewrite does with a send (none: it gives nothing), and the texts it was asked about. */
+let rewrite: ((said: Said) => Said | undefined) | undefined;
+const asked: string[] = [];
+
+/** The test's slash rewrite, as a prompt template's would be. */
+const testRewrite: SlashRewrite = async (said) => {
+	asked.push(said.text);
+	return rewrite?.(said);
+};
 
 const readable = new Set<string>();
 const texts = new Map<string, string>();
@@ -133,6 +145,7 @@ const TYPES = {
 					gated.push(run);
 				}),
 		});
+		self.contribute(SlashRewrites, testRewrite);
 		mentionExpander(self, BulkMention, {
 			available: () => ({ kind: "readable" }),
 			expand: async ({ images, lines }) => {
@@ -162,6 +175,8 @@ beforeEach(async () => {
 	texts.clear();
 	errors.clear();
 	gated.length = 0;
+	rewrite = undefined;
+	asked.length = 0;
 	s = await sessionsServer(context, await withModels(context));
 	session = await s.session("Robot");
 	// A test model provider thing in the session (its agents hold it), chosen as the agent's model by an Editor.
@@ -485,6 +500,87 @@ describe("a send's mentions", () => {
 		);
 		const sections = (systems[0]!.model?.[0] as { sections?: Record<string, string | null> }).sections ?? {};
 		assert.ok(sections.mentions?.includes(MENTIONS_TEXT), sections.mentions ?? "no mentions section");
+	});
+});
+
+describe("a send starting with /", () => {
+	it("is placed as the slash rewrite gives it, its mentions at their new places, numbered in that order", async () => {
+		const ann = await s.n.person("Ann");
+		readable.add("a");
+		readable.add("b");
+		// "/swap @A @B" becomes "B is @B, A is @A": the mentions swap places.
+		rewrite = ({ mentions: [a, b] }) => ({
+			text: "B is @B, A is @A",
+			mentions: [
+				{ ...b!, at: 5, end: 7 },
+				{ ...a!, at: 14, end: 16 },
+			],
+		});
+		const input = await send(ann, [
+			"/swap ",
+			mention(NoteMention, { id: "a" }, "A"),
+			" ",
+			mention(NoteMention, { id: "b" }, "B"),
+		]);
+		assert.deepEqual(asked, ["/swap @A @B"]);
+		assert.deepEqual(blocks(input).slice(1), [
+			"B is @B, A is @A",
+			'<mention n="1" type="test__note" note="b" label="B">',
+			"note b",
+			"</mention>",
+			'<mention n="2" type="test__note" note="a" label="A">',
+			"note a",
+			"</mention>",
+		]);
+		assert.deepEqual(
+			inputMentions(input).map(({ label, at, end }) => [label, at, end]),
+			[
+				["B", 5, 7],
+				["A", 14, 16],
+			],
+		);
+	});
+
+	it("is rewritten when it has no mentions too", async () => {
+		const ann = await s.n.person("Ann");
+		rewrite = () => ({ text: "Hello there.", mentions: [] });
+		const input = await send(ann, ["/hello"]);
+		assert.deepEqual(blocks(input).slice(1), ["Hello there."]);
+	});
+
+	it("is sent as typed when the rewrite gives nothing", async () => {
+		const ann = await s.n.person("Ann");
+		const input = await send(ann, ["/nope something"]);
+		assert.deepEqual(asked, ["/nope something"]);
+		assert.deepEqual(blocks(input).slice(1), ["/nope something"]);
+	});
+
+	it("is not rewritten when the / is not the text's first character", async () => {
+		const ann = await s.n.person("Ann");
+		rewrite = () => ({ text: "Hello there.", mentions: [] });
+		const input = await send(ann, ["say /hello"]);
+		assert.deepEqual(asked, []);
+		assert.deepEqual(blocks(input).slice(1), ["say /hello"]);
+	});
+
+	it("is sent as typed when the rewrite fails, and the error is reported", async () => {
+		const ann = await s.n.person("Ann");
+		readable.add("a");
+		rewrite = () => {
+			throw new Error("templates: the disk is gone");
+		};
+		const reported = mock.method(console, "error", () => undefined);
+		try {
+			const input = await send(ann, ["/review ", mention(NoteMention, { id: "a" }, "A")]);
+			assert.deepEqual(blocks(input).slice(1, 3), [
+				"/review @A",
+				'<mention n="1" type="test__note" note="a" label="A">',
+			]);
+			const lines = reported.mock.calls.map((call) => String(call.arguments[0]));
+			assert.equal(lines.filter((line) => line.includes("rewriting a send")).length, 1, "reported once");
+		} finally {
+			reported.mock.restore();
+		}
 	});
 });
 

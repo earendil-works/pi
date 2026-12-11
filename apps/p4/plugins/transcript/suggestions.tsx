@@ -3,8 +3,8 @@
 // trigger's character merge into one list (a conflicting entry was left out where the registry composes,
 // `composer-parts.ts`). A mentions entry renders the `Source` of every mention type it completes (purpose `insert`)
 // once per place the completions look in (`scopes`: the composer's own first, then those its chips add,
-// `chip-scopes.ts`), an item two places found shown once (by its key); a plain entry renders its own once; each source
-// reports per query. A report for another query than the current one (a late answer)
+// `chip-scopes.ts`), an item two places found shown once (by its key); a plain entry renders its own once, in the
+// composer's own place; each source reports per query. A report for another query than the current one (a late answer)
 // or from a source no longer rendered (one from before a reload) is obsolete and dropped. The list answers the current
 // query once every source has reported for it (a server source reports `done: false` at once), and keeps the last list
 // (stale) until then. Groups come in a
@@ -143,7 +143,10 @@ type Group = {
 	readonly sources: readonly Source[];
 };
 
-/** A source a group renders, by key: a mention type's in one place (`scope`, the composer's own if `base`). */
+/**
+ * A source a group renders, by key: a mention type's in one place (`scope`, the composer's own if `base`), or a plain
+ * completion's, in the composer's own place.
+ */
 type Source =
 	| {
 			readonly kind: "mention";
@@ -152,7 +155,12 @@ type Source =
 			readonly scope: MentionScope;
 			readonly base: boolean;
 	  }
-	| { readonly kind: "text"; readonly key: string; readonly Source: ComponentType<TextSourceProps> };
+	| {
+			readonly kind: "text";
+			readonly key: string;
+			readonly Source: ComponentType<TextSourceProps>;
+			readonly scope: MentionScope;
+	  };
 
 /** An item of the list: a mention to insert as a chip, or a plain completion's text. */
 type Item =
@@ -447,7 +455,7 @@ function onceEach(items: readonly Item[]): Item[] {
 /**
  * The groups of `parts`: for a mentions entry, people and agents, things here (every opted-in kind's source in one
  * group) and each other type with a source its own, each mention source once per place in `scopes`; for a plain
- * entry, its own. In the fixed order: people, things,
+ * entry, its own, in the composer's own place (the first of `scopes`). In the fixed order: people, things,
  * then the others by plugin.
  */
 function groupsOf(
@@ -465,7 +473,14 @@ function groupsOf(
 	for (const { value: part, plugin } of parts) {
 		const completes = part.completes;
 		if (completes.kind === "text") {
-			add(part.part, 2, text(completes.title), plugin, { kind: "text", key: part.part, Source: completes.Source });
+			// The composer's own place is always the first.
+			const scope = scopes[0]!;
+			add(part.part, 2, text(completes.title), plugin, {
+				kind: "text",
+				key: part.part,
+				Source: completes.Source,
+				scope,
+			});
 			continue;
 		}
 		for (const { value: entry, plugin: owner } of types?.values() ?? []) {
@@ -501,7 +516,8 @@ const RenderedSource = memo(function RenderedSource(props: {
 	readonly report: (found: Reported) => void;
 }) {
 	const { source, query, where, report } = props;
-	if (source.kind === "text") return <TextSource Source={source.Source} query={query} where={where} report={report} />;
+	if (source.kind === "text")
+		return <TextSource Source={source.Source} query={query} report={report} scope={source.scope} where={where} />;
 	return (
 		<MentionSource
 			base={source.base}
@@ -555,9 +571,10 @@ function TextSource(props: {
 	readonly Source: ComponentType<TextSourceProps>;
 	readonly query: string;
 	readonly where: MentionWhere;
+	readonly scope: MentionScope;
 	readonly report: (found: Reported) => void;
 }) {
-	const { Source, query, where, report } = props;
+	const { Source, query, where, scope, report } = props;
 	const mapped = useCallback(
 		(found: { query: string; items: readonly TextItem[]; done: boolean }) =>
 			report({
@@ -567,7 +584,7 @@ function TextSource(props: {
 			}),
 		[report],
 	);
-	return <Source query={query} report={mapped} where={where} />;
+	return <Source query={query} report={mapped} scope={scope} where={where} />;
 }
 
 /**

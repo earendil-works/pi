@@ -29,7 +29,13 @@ import type {
 } from "@earendil-works/p4/v1";
 import { collect } from "@earendil-works/p4/v1";
 import type { ConversationKey, InputAuthor, Location } from "@earendil-works/p4/v1/harness";
-import type { MentionAvailability, MentionPart, MentionTypeName, MentionWhere } from "@earendil-works/p4/v1/mentions";
+import type {
+	MentionAvailability,
+	MentionPart,
+	MentionScope,
+	MentionTypeName,
+	MentionWhere,
+} from "@earendil-works/p4/v1/mentions";
 import type { ImageReference, SendPart } from "@earendil-works/p4/v1/sessions";
 import {
 	type EntryRecord,
@@ -626,10 +632,14 @@ export type AttacherProps = {
 	readonly report: (attach: Attach | undefined) => void;
 };
 
-/** What a plain completion's source is rendered with: the query typed after its trigger, where, and its report. */
+/**
+ * What a plain completion's source is rendered with: the query typed after its trigger, where, the composer's own place
+ * (`scope`: on a start screen, where the new session will work), and its report.
+ */
 export type TextSourceProps = {
 	readonly query: string;
 	readonly where: MentionWhere;
+	readonly scope: MentionScope;
 	/** Called per query; a later report for the same query replaces the earlier. Keeps its identity. */
 	readonly report: (found: {
 		readonly query: string;

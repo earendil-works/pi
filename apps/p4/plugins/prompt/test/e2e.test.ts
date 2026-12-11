@@ -39,7 +39,7 @@ import {
 import { fauxAssistantMessage, ROOT_CONVERSATION_ID } from "@earendil-works/p4/v1/worker";
 import type { OpenHarness } from "@earendil-works/p4/v1/worker/harness";
 import { type HeldThing, interfaceSlot } from "@earendil-works/p4/v1/worker/harness";
-import { type MentionExpanderEntry, MentionExpanders } from "@earendil-works/p4/v1/worker/mentions";
+import { type MentionExpanderEntry, MentionExpanders, SlashRewrites } from "@earendil-works/p4/v1/worker/mentions";
 import {
 	FAUX,
 	type HarnessWorld,
@@ -57,7 +57,10 @@ import promptWorker from "../worker.ts";
 /** The prompt plugin's worker facet. */
 const PROMPT_WORKER = { name: "pi.prompt", facet: promptWorker };
 
-/** A stand-in for the mentions plugin's worker facet: the registry the skill mention's expander joins, served. */
+/**
+ * A stand-in for the mentions plugin's worker facet: the registries the prompt plugin's worker joins (the skill
+ * mention's expander, the templates' slash rewrite), served.
+ */
 const MENTIONS_WORKER = {
 	name: "pi.mentions",
 	facet: defineFacet((host) => {
@@ -65,6 +68,7 @@ const MENTIONS_WORKER = {
 			compose: (table, { report }) =>
 				collectedByKey<MentionExpanderEntry>(table, (entry) => entry.type.name, report),
 		});
+		host.serve(SlashRewrites, { compose: (table) => table[0]?.value ?? null });
 	}),
 };
 

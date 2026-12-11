@@ -99,7 +99,9 @@ export function serveAgentConversation(host: FacetHost<P4Principal>): void {
 					const author = authorOf(ctx.principal);
 					const { text, mentions } = said(parts);
 					const { harness } = await open(ctx);
-					const expansion = mentions.length === 0 ? undefined : await ctx.get(Expansion, {});
+					// A text starting with `/` may be rewritten at send (a prompt template), so it is expanded too.
+					const expansion =
+						mentions.length === 0 && !text.startsWith("/") ? undefined : await ctx.get(Expansion, {});
 					await harness.submit(
 						conversation,
 						{
@@ -111,7 +113,7 @@ export function serveAgentConversation(host: FacetHost<P4Principal>): void {
 								? {}
 								: {
 										mentions: (deadline, context) =>
-											expansion.expand({ conversation, mentions, deadline }, context),
+											expansion.expand({ conversation, text, mentions, deadline }, context),
 									}),
 						},
 						ctx,

@@ -3163,3 +3163,30 @@ builds it.
      - **Simple over rare cases:** ignore files are not read, and a skill reached twice through a link counts twice (the
        second as a name taken); a `.git` made above the working folder later moves the walk's end only at the next
        look a watcher's report or the keeper starts.
+
+## Prompt templates (ERNDL-1717)
+
+258. DECIDED (David, ERNDL-1717): **prompt templates are found as skills are, but only a person uses them: a kind with
+     switches, found on the session's machine by the server, picked with `/` at a message's start, filled in at the
+     send; never in the agents' prompt.**
+     - **The kind:** `pi.prompt.templates` (`TemplatesKind`, `/v1/prompt`), an `override` kind seeded in Pi ("Prompt
+       templates"), two switches (user, project), each on by default; its store and server are the skills' own code
+       (`switches-store.ts`: one store per kind, both kinds served by the same function).
+     - **From the session's machine only:** `~/.pi/p4/prompts` and the working folder's `.pi/prompts`; pi's rules
+       (direct `.md` children, the file's name, `description` else the first line, `argument-hint`); project templates
+       win a name. Other agents' command folders are not read.
+     - **From the server:** `TemplatesList` over `TemplatesAt`, as skills (`location-lists.ts`); the list carries no
+       template text: the worker reads the file when it fills a template in, so a list frame never carries bodies.
+     - **At the send (option 1):** a text starting with `/` at its first character goes through the mentions plugin's
+       slash rewrite (`SlashRewrites`), given by the prompt plugin: the templates thing in effect and its switches
+       decide, the location's `TemplatesList` is held for that send only (no list is held while no template is sent),
+       the file read through the conversation's environment and filled in with pi's argument rules, replacing the
+       whole text. The rewrite lives with the mentions because it moves them: a chip in the arguments lands where its
+       argument first lands, or in the line of unused arguments after the text (kept, where pi drops them), so it is
+       stored once and expanded as usual. Not found, no machine, no Work or an unreadable file: sent as typed, as pi;
+       a refusal would only repeat what the menu showed.
+     - **No chip on the page** (decided with the UI team, 2026-12-11): a plain-text completion of the composer's parts at
+       `/` with `position: "start"` (`template-completion.tsx`), so a `/` inside a sentence is never a template; a pick
+       inserts `/name ` and the arguments are plain words after it. The menu shows the argument hint; skills stay chips
+       at `@`. A text completion is given the composer's own place (`TextSourceProps.scope`) so the start screen lists
+       the templates of where the new session will work.

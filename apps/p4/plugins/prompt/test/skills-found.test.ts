@@ -13,7 +13,8 @@ import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { type Context, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { FileError, NodeExecutionEnv } from "@earendil-works/p4/v1/server";
-import { foundSkills, type SkillsWhere } from "../skills-found.ts";
+import type { Where } from "../machine-paths.ts";
+import { foundSkills } from "../skills-found.ts";
 import type { FoundSkills } from "../skills-list.ts";
 
 /** An environment whose `listDir` fails as a lost connection does, for every path. */
@@ -52,12 +53,12 @@ function skill(fields: { readonly name?: string; readonly description?: string }
 }
 
 /** Where the case looks: its home, and its working folder (`repo/app` unless given). */
-function where(working = "repo/app", env = new NodeExecutionEnv({ cwd: "/" })): SkillsWhere {
+function where(working = "repo/app", env = new NodeExecutionEnv({ cwd: "/" })): Where {
 	return { env, home: join(folder, "home"), folder: join(folder, working) };
 }
 
 /** What a look found, as `[name, source, path relative to the case's folder]`. */
-async function listed(at: SkillsWhere = where()) {
+async function listed(at: Where = where()) {
 	const found = await foundSkills(at, context);
 	return found.skills.map((one) => [one.name, one.source, one.path.slice(folder.length + 1)] as const);
 }

@@ -108,7 +108,8 @@ async function sendMention(workspace: WorkspaceId, me: Awaited<ReturnType<typeof
 				text: "@webshop",
 				requestId: crypto.randomUUID(),
 				author: { kind: "person", person: me.person, name: "Ann" },
-				mentions: (deadline, c) => expansion.expand({ conversation: ROOT_CONVERSATION, mentions, deadline }, c),
+				mentions: (deadline, c) =>
+					expansion.expand({ conversation: ROOT_CONVERSATION, text: "@webshop", mentions, deadline }, c),
 			},
 			ctx,
 		);

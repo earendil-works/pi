@@ -21,7 +21,7 @@ import type { PromptSection } from "@earendil-works/p4/v1/worker";
 import { type HarnessPart, type HeldThing, ThingHarnessParts } from "@earendil-works/p4/v1/worker/harness";
 import { BY } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
-import { AgentsFilesKind, type InstructionsId, InstructionsKind, SkillsKind } from "../contract.ts";
+import { AgentsFilesKind, type InstructionsId, InstructionsKind, SkillsKind, TemplatesKind } from "../contract.ts";
 import promptServer from "../server.ts";
 
 /** The prompt plugin's root. */
@@ -62,7 +62,7 @@ describe("the instructions kind's harness part", () => {
 		const contributed = (await n.worker(S1)).contributions(ThingHarnessParts);
 		assert.deepEqual(
 			contributed.flatMap(({ value }) => value.map(({ kind }) => kind)),
-			[AgentsFilesKind.name, InstructionsKind.name, SkillsKind.name],
+			[AgentsFilesKind.name, InstructionsKind.name, SkillsKind.name, TemplatesKind.name],
 		);
 		await giving([], async (part) => {
 			assert.deepEqual([part.tools, part.description], [undefined, undefined]);

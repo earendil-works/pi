@@ -135,9 +135,12 @@ describe("the first input", () => {
 				text: "@Plan audit \0 terminators\u0007 ok",
 				requestId: crypto.randomUUID(),
 				author: other,
-				mentions: async () => [
-					{ mention: { ...mention, outcome: "expanded" }, content: [{ type: "text", text: "the expansion" }] },
-				],
+				mentions: async () => ({
+					text: "@Plan audit \0 terminators\u0007 ok",
+					mentions: [
+						{ mention: { ...mention, outcome: "expanded" }, content: [{ type: "text", text: "the expansion" }] },
+					],
+				}),
 			},
 			context,
 		);

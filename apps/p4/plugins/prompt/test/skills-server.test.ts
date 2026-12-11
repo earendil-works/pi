@@ -1,8 +1,8 @@
-// The skills kind on the server (`server.ts`, `skills-store.ts`; `kindServer`: the prompt plugin's server facet beside
-// the things plugin's): made by people at Editor, by agents only at Admin; Pi's one, seeded by the plugin with both
-// switches on; who gets what by rung (a Viewer and the session's own agents Read, giving the switches; Edit adds `set`,
-// a person's at Editor); a make's input setting the switches given; a switch turned reaching every holder live, the
-// other kept; the switches gone with a nearer thing, and kept on disk.
+// The skills kind on the server (`server.ts`, `switches-store.ts`; `kindServer`: the prompt plugin's server facet
+// beside the things plugin's): made by people at Editor, by agents only at Admin; Pi's one, seeded by the plugin with
+// both switches on; who gets what by rung (a Viewer and the session's own agents Read, giving the switches; Edit adds
+// `set`, a person's at Editor); a make's input setting the switches given; a switch turned reaching every holder live,
+// the other kept; the switches gone with a nearer thing, and kept on disk.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -21,7 +21,7 @@ import { world } from "../../../test/things/world.ts";
 import { eventually, within } from "../../../test/until.ts";
 import { type SkillsId, SkillsKind } from "../contract.ts";
 import promptServer from "../server.ts";
-import { SkillsStore } from "../skills-store.ts";
+import { SkillsStore } from "../switches-store.ts";
 
 /** The prompt plugin's root. */
 const ROOT = fileURLToPath(new URL("../", import.meta.url));

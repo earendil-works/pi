@@ -1,11 +1,12 @@
 // Where an agent at a place works, for the prompt plugin's page parts that list what a location gives (the AGENTS.md
-// files' and the skills' Settings parts, the skills' `@` source). In a session: where a conversation works now (its
-// run's place while it runs, else its chosen one; the main conversation when none is named). Before or without a
-// session: where a new session there starts, the nearest Session defaults' location, else This device at its home (as
-// the reader sees This device there: none listed, its home isn't theirs to look at). And `PlaceList`, the list under a
-// Settings part's switches at every place: in a session for its main conversation's agent, at a project or Global for
-// a new session's, shown only under the thing in effect at the place as the reader sees it (the place's things of the
-// kind, the last let in on and not disabled there); shown under another thing, one line says a nearer one applies.
+// files', the skills' and the prompt templates' Settings parts, the skills' `@` source, the templates' `/` source). In
+// a session: where a conversation works now (its run's place while it runs, else its chosen one; the main conversation
+// when none is named). Before or without a session: where a new session there starts, the nearest Session defaults'
+// location, else This device at its home (as the reader sees This device there: none listed, its home isn't theirs to
+// look at). And `PlaceList`, the list under a Settings part's switches at every place: in a session for its main
+// conversation's agent, at a project or Global for a new session's, shown only under the thing in effect at the place
+// as the reader sees it (the place's things of the kind, the last let in on and not disabled there); shown under
+// another thing, one line says a nearer one applies.
 
 import {
 	type FolderPath,
@@ -22,7 +23,7 @@ import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { overrideStateOf, useLocate, useThings } from "@earendil-works/p4/v1/web";
 import { useConversationLocation, useNearestDefaults } from "@earendil-works/p4/v1/web/sessions";
 import type { ComponentType, ReactNode } from "react";
-import type { AgentsFilesKind, SkillsKind } from "./contract.ts";
+import type { AgentsFilesKind, SkillsKind, TemplatesKind } from "./contract.ts";
 import { HOME_FOLDER } from "./listed-location.ts";
 
 /**
@@ -65,7 +66,7 @@ export function useHomeHere(workspace: WorkspaceId): PlaceLocation {
 }
 
 /** A kind whose Settings part lists what a location gives. */
-type ListedKind = typeof AgentsFilesKind | typeof SkillsKind;
+type ListedKind = typeof AgentsFilesKind | typeof SkillsKind | typeof TemplatesKind;
 
 /** What `PlaceList` shows the list with: where, and under which heading (a session's agent, or new sessions here). */
 export type ListAt = {

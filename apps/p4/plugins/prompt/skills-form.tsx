@@ -1,75 +1,42 @@
-// The skills kind's page parts: its make form (`SkillsMake`: the note and the two switches, starting from the skills
-// thing it overrides when the sheet gives one, else both on; always ready) and its Settings part (`SkillsSettings`: the
-// note and the switches, turned with Edit, each turn saved at once, unless the host shows the part read-only). Under the
-// switches, at every place, the skills an agent there gets (`PlaceList`, as the AGENTS.md files' part): in a session its
-// main conversation's agent, where it works now ("This session's agent gets:"); at a project or Global a new session's,
-// where new sessions there start ("New sessions here get:"). As the server finds them there (`SkillsList`, held as the
-// person: the machine rule decides), kept by the switches shown: one row per skill, its name, its description and its
-// file's full path; then the skill files left out, each its path and why. One line instead for "Reading…", a machine
-// that can't be reached, a reader the machine isn't given to, a session working nowhere, a nearer skills thing in
-// effect, and none found. One column, desktop and phone alike.
+// The skills kind's page parts: its make form (`SkillsMake`, the shared `SwitchesMake`: the note and the two switches,
+// starting from the skills thing it overrides when the sheet gives one, else both on; always ready) and its Settings
+// part (`SkillsSettings`: the note and the switches, turned with Edit, each turn saved at once, unless the host shows
+// the part read-only). Under the switches, at every place, the skills an agent there gets (`PlaceList`, as the
+// AGENTS.md files' part): in a session its main conversation's agent, where it works now ("This session's agent
+// gets:"); at a project or Global a new session's, where new sessions there start ("New sessions here get:"). As the
+// server finds them there (`SkillsList`, held as the person: the machine rule decides), kept by the switches shown: one
+// row per skill, its name, its description and its file's full path; then the skill files left out, each its path and
+// why. One line instead for "Reading…", a machine that can't be reached, a reader the machine isn't given to, a session
+// working nowhere, a nearer skills thing in effect, and none found. One column, desktop and phone alike.
 
 import { Stack } from "@earendil-works/elanor-react";
-import { type ThingId, withTicks } from "@earendil-works/p4/v1";
+import { withTicks } from "@earendil-works/p4/v1";
 import {
 	ErrorLine,
 	type MakeProps,
-	type ReadOf,
 	RowList,
 	RowNote,
-	SwitchRow,
 	TextRow,
 	type ThingSettingsProps,
 	useAction,
 	useHeld,
 	useLive,
-	useMakeState,
 	useMessages,
-	useOverriddenStart,
 	useRefState,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
-import { useState } from "react";
 import { SkillsKind, type SkillsSwitches } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { type ListAt, type PlaceLine, PlaceList } from "./place-location.tsx";
 import { SkillsList } from "./skills-list.ts";
+import { type SwitchesLook, SwitchesMake, SwitchRows, useSwitches } from "./switches-form.tsx";
 
-/** What the make form hands over. */
-type Props = MakeProps<SkillsSwitches>;
+/** The skills' texts and data attributes in the shared switch parts. */
+const LOOK: SwitchesLook = { prefix: "skills", note: "skillsNote", labels: { user: "user", project: "project" } };
 
-/** What a new skills thing starts with when it overrides none: both switches on. */
-const ALL_ON: SkillsSwitches = { user: true, project: true };
-
-/** The make form: the switches starting from the skills thing it overrides when given, else both on. */
-export function SkillsMake({ overrides, ...props }: Props) {
-	return overrides === undefined ? <MakeForm {...props} start={ALL_ON} /> : <FromThing {...props} thing={overrides} />;
-}
-
-/** The make form starting from `thing`'s switches, as `useOverriddenStart` keeps them. */
-function FromThing({ thing, ...props }: Props & { readonly thing: ThingId }) {
-	const { start } = useOverriddenStart(SkillsKind, props.workspace, thing, useSkillsSwitches, ALL_ON);
-	return start === undefined ? null : <MakeForm {...props} start={start} />;
-}
-
-/** The two switches, as Read gives them; `undefined` until both are in. */
-export function useSkillsSwitches(read: ReadOf<typeof SkillsKind> | undefined): SkillsSwitches | undefined {
-	const user = useWatch(read?.user);
-	const project = useWatch(read?.project);
-	return user === undefined || project === undefined ? undefined : { user, project };
-}
-
-/** The make form over the switches `start`: the note and the switches, each turn telling the frame. */
-function MakeForm({ onState, start }: Props & { readonly start: SkillsSwitches }) {
-	const { t } = useMessages(messages);
-	const [shown, setShown] = useState(start);
-	useMakeState(onState, () => ({ kind: "ready", input: shown }), [shown]);
-	return (
-		<div data-skills-make="">
-			<RowNote>{t("skillsNote")}</RowNote>
-			<Switches onTurn={(name, on) => setShown({ ...shown, [name]: on })} values={shown} />
-		</div>
-	);
+/** The make form (`SwitchesMake`). */
+export function SkillsMake(props: MakeProps<SkillsSwitches>) {
+	return <SwitchesMake {...props} kind={SkillsKind} look={LOOK} />;
 }
 
 /**
@@ -79,15 +46,16 @@ function MakeForm({ onState, start }: Props & { readonly start: SkillsSwitches }
 export function SkillsSettings({ workspace, thing, ref, readOnly }: ThingSettingsProps<typeof SkillsKind>) {
 	const action = useAction();
 	const { t } = useMessages(messages);
-	const switches = useSkillsSwitches(withTicks(ref, "read"));
+	const switches = useSwitches(withTicks(ref, "read"));
 	const edit = readOnly ? undefined : withTicks(ref, "edit");
 	if (switches === undefined) return null;
 	const set = edit?.set;
 	return (
 		<Stack gap="xxSmall">
 			<RowNote data={{ "data-skills-note": "" }}>{t("skillsNote")}</RowNote>
-			<Switches
+			<SwitchRows
 				disabled={action.pending}
+				look={LOOK}
 				onTurn={set === undefined ? undefined : (name, on) => action.run((ctx) => set({ [name]: on }, ctx))}
 				values={switches}
 			/>
@@ -171,34 +139,4 @@ const LINES = {
 function Line({ line }: { readonly line: PlaceLine | "failed" | "none" }) {
 	const { t } = useMessages(messages);
 	return <RowNote data={{ "data-skills-state": line }}>{t(LINES[line])}</RowNote>;
-}
-
-/** The switches: project skills first, as the agent's list has them. */
-const SWITCHES = ["project", "user"] as const;
-
-/** The two switch rows showing `values`; without `onTurn` they can't be turned. */
-function Switches({
-	values,
-	onTurn,
-	disabled = false,
-}: {
-	readonly values: SkillsSwitches;
-	readonly onTurn: ((name: keyof SkillsSwitches, on: boolean) => void) | undefined;
-	readonly disabled?: boolean;
-}) {
-	const { t } = useMessages(messages);
-	return (
-		<RowList>
-			{SWITCHES.map((name) => (
-				<SwitchRow
-					checked={values[name]}
-					data={{ "data-skills-switch": name }}
-					disabled={disabled}
-					key={name}
-					label={t(name)}
-					onChange={onTurn === undefined ? undefined : (on) => onTurn(name, on)}
-				/>
-			))}
-		</RowList>
-	);
 }

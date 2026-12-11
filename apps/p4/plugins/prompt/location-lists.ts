@@ -1,6 +1,7 @@
-// What the prompt plugin's server lists of a location share (`AgentsFilesList`, `SkillsList`): one server-local object
-// per location finds what is there once for every holder (`followLocation`), however many people, places and sessions
-// hold the list, and each list admits by the machine rule (`admitByMachineRule`). Following a location: the machine is
+// What the prompt plugin's server lists of a location share (`AgentsFilesList`, `SkillsList`, `TemplatesList`): one
+// server-local object per location finds what is there once for every holder (`followLocation`), however many people,
+// places and sessions hold the list, and each list admits by the machine rule (`admitByMachineRule`, for people and
+// agents `admitPartiesByMachineRule`). Following a location: the machine is
 // reached through the keeper (`MachineConnections`); what a look reads is watched before the look, and looked at again
 // after each report (a file created, changed or removed, a watcher started anew after a lost connection, one that
 // stopped for good) and each change of the keeper's machines. A watcher stops for good when the keeper drops its
@@ -17,16 +18,18 @@ import {
 	BACKGROUND_CONTEXT,
 	type Caller,
 	type Context,
+	constant,
 	deny,
 	type FolderPath,
 	type KindName,
 	type NativeWatchable,
+	type P4Principal,
 	type Watchable,
 	type WorkspaceId,
 	type Writable,
 } from "@earendil-works/p4/v1";
 import { type MachineId, MachineV1 } from "@earendil-works/p4/v1/environments";
-import { type ExecutionEnv, givesTo } from "@earendil-works/p4/v1/server";
+import { callerOfPrincipal, type ExecutionEnv, givesTo } from "@earendil-works/p4/v1/server";
 import { type MachineHost, type MachineKeep, machineDenial } from "@earendil-works/p4/v1/server/environments";
 import { HOME_FOLDER } from "./listed-location.ts";
 import type { WatchTarget } from "./project-context.ts";
@@ -164,4 +167,18 @@ export function admitByMachineRule(
 		admitted ??= allow({ kind: answer!.kind });
 		return admitted;
 	});
+}
+
+/**
+ * A list's admission for a person or a session's agents by the machine rule (`admitByMachineRule`); the server itself,
+ * no party, is denied with `denial`.
+ */
+export function admitPartiesByMachineRule(
+	params: { readonly workspace: WorkspaceId; readonly machine: MachineId },
+	principal: P4Principal,
+	self: AdmitSelf,
+	denial: Admission<never>,
+): Watchable<Admission<MachineAdmission>> {
+	const caller = callerOfPrincipal(principal);
+	return caller.kind === "server" ? constant(denial) : admitByMachineRule(params, caller, self);
 }

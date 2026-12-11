@@ -87,7 +87,8 @@ async function send(w: HarnessWorld, path: string, requestId: string): Promise<E
 				text: "@deploy.md",
 				requestId,
 				author: SENDER,
-				mentions: (deadline, c) => expansion.expand({ conversation: ROOT_CONVERSATION, mentions, deadline }, c),
+				mentions: (deadline, c) =>
+					expansion.expand({ conversation: ROOT_CONVERSATION, text: "@deploy.md", mentions, deadline }, c),
 			},
 			ctx,
 		);

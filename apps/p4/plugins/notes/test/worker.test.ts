@@ -205,11 +205,14 @@ describe("a mentioned notebook", () => {
 	/** Notebook `notebook` mentioned as "@Plan", expanded on the session's worker as a send expands it. */
 	const expanded = async (notebook: ThingId): Promise<ExpandedMention> => {
 		await h.harness(context);
-		const [mention] = await h.host.root(
+		const {
+			mentions: [mention],
+		} = await h.host.root(
 			async (ctx) =>
 				(await ctx.get(Expansion, {})).expand(
 					{
 						conversation: ROOT_CONVERSATION,
+						text: "@Plan",
 						mentions: [
 							{
 								// A thing kind's mention type is named as the kind (`thingMention`).

@@ -173,6 +173,15 @@ export const ExpandedMention = obj({
 export type ExpandedMention = Static<typeof ExpandedMention>;
 
 /**
+ * A send as the harness places it (what `Expansion` answers): its said text, which a rewrite at send may have replaced
+ * (a prompt template filled in), and every mention with its expansion, at its place in that text.
+ */
+export const ExpandedInput = obj({ text: str(), mentions: arr(ExpandedMention) });
+
+/** A send as the harness places it (see `ExpandedInput`). */
+export type ExpandedInput = Static<typeof ExpandedInput>;
+
+/**
  * An input by `author` as Durable takes it: the model's user message (the sender block, then `said`, then each
  * mention's expansion blocks in order) and the entry it is placed as (the mentions with their block counts; none: no
  * `mentions` field). The one writer of both, so the sender block is always the message's first part and the

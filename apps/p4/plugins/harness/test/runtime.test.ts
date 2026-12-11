@@ -1002,7 +1002,7 @@ describe("a send's mentions", () => {
 				author: SENDER,
 				mentions: async (deadline) => {
 					calls.push({ at: Date.now(), deadline, session: harness.objects !== undefined });
-					return [expansionOf("Plan")];
+					return { text: "@Plan", mentions: [expansionOf("Plan")] };
 				},
 			},
 			context,
@@ -1037,7 +1037,7 @@ describe("a send's mentions", () => {
 					author: SENDER,
 					mentions: async (deadline) => {
 						seen.push({ late: deadline <= Date.now(), session: harness.objects !== undefined });
-						return [expansionOf("Plan", [{ type: "text", text: "nothing" }])];
+						return { text: "@Plan", mentions: [expansionOf("Plan", [{ type: "text", text: "nothing" }])] };
 					},
 				},
 				context,
@@ -1082,6 +1082,35 @@ describe("a send's mentions", () => {
 			({ kind }) => kind === INPUT_ENTRY,
 		);
 		assert.deepEqual(inputs, []);
+	});
+
+	it("may answer another text than was typed, and the model gets that text", async () => {
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER] }),
+			settings: SETTINGS,
+		});
+		const harness = await world.harness(context);
+		FAUX.setResponses([fauxAssistantMessage("ok")]);
+		await harness.submit(
+			undefined,
+			{
+				text: "/review @Plan",
+				requestId: "r-rewritten",
+				author: SENDER,
+				mentions: async () => {
+					const plan = expansionOf("Plan");
+					return {
+						text: "Review the diff. then @Plan",
+						mentions: [{ ...plan, mention: { ...plan.mention, at: 22, end: 27 } }],
+					};
+				},
+			},
+			context,
+		);
+		assert.deepEqual(
+			(await lastInput(harness)).slice(1).map(({ text }) => text),
+			["Review the diff. then @Plan", "about Plan"],
+		);
 	});
 });
 
@@ -1145,12 +1174,15 @@ describe("images", () => {
 				text: "@Shot",
 				requestId: "r-image",
 				author: SENDER,
-				mentions: async () => [
-					expansionOf("Shot", [
-						{ type: "image", data: big, mimeType: "image/png" },
-						{ type: "image", data: Buffer.from("not a png").toString("base64"), mimeType: "image/png" },
-					]),
-				],
+				mentions: async () => ({
+					text: "@Shot",
+					mentions: [
+						expansionOf("Shot", [
+							{ type: "image", data: big, mimeType: "image/png" },
+							{ type: "image", data: Buffer.from("not a png").toString("base64"), mimeType: "image/png" },
+						]),
+					],
+				}),
 			},
 			context,
 		);

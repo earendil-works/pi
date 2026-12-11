@@ -1,5 +1,6 @@
-// The prompt plugin on a session's worker: the harness parts of its three kinds, in the order their sections reach the
-// prompt (AGENTS.md files, instructions, skills), and the skill mention's expansion. The AGENTS.md files kind's: the
+// The prompt plugin on a session's worker: the harness parts of its four kinds, the first three in the order their
+// sections reach the prompt (AGENTS.md files, instructions, skills), the skill mention's expansion, and the prompt
+// templates filled in at a send (`template-fill.ts`). The AGENTS.md files kind's: the
 // nearest one the agent holds gives the `project_context` heading section and one section per AGENTS.md file, keyed by
 // its path (on another machine, by its name and path), by its switches (`project-context.ts`), as the worker's loads
 // keep them per location (`loads.ts`: watched, read again after a change); the server's machine is read through an
@@ -12,9 +13,11 @@
 // None row or a hide) keeps its last text here until the harness gives the part again without it (a reference keeps
 // its last state, plugins.md §7). The skills kind's: the nearest one the agent holds gives the `skills` section
 // (`skills-section.ts`) from the skills lists the worker holds per location (`skills-held.ts`: the server finds them),
-// held in the part's effect context, ready once each had its first look. The loads and the skills lists follow where
-// the conversations work (the open harness's `locations`, across a reload of the harness) through one object of the
-// facet's.
+// held in the part's effect context, ready once each had its first look. The prompt templates kind's: an empty part,
+// so that the agents hold its things (no section: only a person uses a template); a send starting with `/` reads the
+// nearest one from the holding and holds the list it needs for that send only. The loads and the skills lists follow
+// where the conversations work (the open harness's `locations`, across a reload of the harness) through one object of
+// the facet's.
 
 import { contribute, defineFacet, untilAborted, withTicks } from "@earendil-works/p4/v1";
 import type { ConversationKey, Location } from "@earendil-works/p4/v1/harness";
@@ -26,13 +29,15 @@ import {
 	SessionHarness,
 	thingHarness,
 } from "@earendil-works/p4/v1/worker/harness";
-import { AgentsFilesKind, InstructionsKind, SkillsKind } from "./contract.ts";
+import { SlashRewrites } from "@earendil-works/p4/v1/worker/mentions";
+import { AgentsFilesKind, InstructionsKind, SkillsKind, TemplatesKind } from "./contract.ts";
 import { AgentsLoads } from "./loads.ts";
 import { promptPlugin } from "./plugin.ts";
 import { projectContextSections } from "./project-context.ts";
 import { skillMentionWorker } from "./skill-expansion.ts";
 import { SkillsHeld } from "./skills-held.ts";
 import { skillsSection } from "./skills-section.ts";
+import { templateRewrite } from "./template-fill.ts";
 
 export default defineFacet((host, self) => {
 	// The facet's loads (a reload's facet has its own): the part reads them, an object of their own follows the open
@@ -58,6 +63,11 @@ export default defineFacet((host, self) => {
 		ready: (context) => skills.ready(context),
 	}));
 	skillMentionWorker(self, skills);
+	thingHarness(self, TemplatesKind, () => ({}));
+	// The rewrite reads the holding: a registry is read from an object's `self`.
+	contribute(host, promptPlugin.id("templates"), (part) => {
+		part.contribute(SlashRewrites, templateRewrite(part.registry(HeldThings)));
+	});
 	/** Both followers of the conversations' locations take `locations`. */
 	const sync = (locations: Readonly<Record<ConversationKey, Location>>) => {
 		loads.sync(locations);

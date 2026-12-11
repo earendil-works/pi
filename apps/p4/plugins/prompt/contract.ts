@@ -8,7 +8,10 @@
 // the plugin seeds one in Pi, and a nearer one replaces it for its subtree (`override`). The skills kind
 // (`pi.prompt.skills`): while the agents hold one, the skills found on the machine their conversation works on are
 // listed in their prompt, by its two switches (user skills, project skills); seeded in Pi and overridden as AGENTS.md
-// files are. Data only (`@earendil-works/p4/v1/prompt`): every facet imports it.
+// files are. The prompt templates kind (`pi.prompt.templates`): the prompt templates found on the machine a session
+// works on, which people pick with `/` at the start of a message and the worker fills in at the send (never in the
+// agents' prompt), by its two switches (user templates, project templates); seeded in Pi and overridden as the skills
+// are. Data only (`@earendil-works/p4/v1/prompt`): every facet imports it.
 
 import { admin, bool, editor, type IdOf, method, obj, opt, type Static, str, viewer } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
@@ -144,3 +147,48 @@ export const SkillsKind = promptPlugin.thing("skills", {
 /** A skills thing's id. */
 export type SkillsId = IdOf<typeof SkillsKind>;
 export const SkillsId = str<SkillsId>();
+
+/** A prompt templates thing's switches, each saying whether its templates are offered. */
+const TEMPLATES_SWITCHES = {
+	/** The user's templates on the session's machine: `~/.pi/p4/prompts`. */
+	user: bool(),
+	/** The project's templates: the working folder's `.pi/prompts`. */
+	project: bool(),
+};
+
+/** A prompt templates thing's switches, as one value (the store's, a make step's). */
+export const TemplatesSwitches = obj(TEMPLATES_SWITCHES);
+
+/** A prompt templates thing's switches. */
+export type TemplatesSwitches = Static<typeof TemplatesSwitches>;
+
+/** Some of a prompt templates thing's switches: those left out stay as they are (or start on, at a make). */
+export const SomeTemplatesSwitches = obj({ user: opt(bool()), project: opt(bool()) });
+
+/**
+ * Prompt templates: the templates its switches turn on are offered where the agents work (see the file's head). Read
+ * gives the switches; Edit sets some (`set`), a person's at Editor, the agents' only at Admin. Seeded in Pi; a nearer
+ * one, made as Edit says, replaces it for its subtree (`override`).
+ */
+export const TemplatesKind = promptPlugin.thing("templates", {
+	version: 1,
+	make: { atLeast: { people: editor, agents: admin } },
+	override: true,
+	state: TEMPLATES_SWITCHES,
+	methods: {
+		/** Sets the switches given; the others stay. */
+		set: method(SomeTemplatesSwitches),
+	},
+	ticks: {
+		read: { label: messages.message("tickRead"), gives: ["user", "project"], atLeast: viewer },
+		// An editing tick gives the reading one: nobody changes switches they can't see.
+		edit: { label: messages.message("tickEdit"), gives: ["read", "set"], atLeast: { people: editor, agents: admin } },
+	},
+	/** The switches to start with: each left out is on. */
+	input: SomeTemplatesSwitches,
+	seed: { name: "Prompt templates", input: {} },
+});
+
+/** A prompt templates thing's id. */
+export type TemplatesId = IdOf<typeof TemplatesKind>;
+export const TemplatesId = str<TemplatesId>();

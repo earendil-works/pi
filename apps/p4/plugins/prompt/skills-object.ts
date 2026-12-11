@@ -5,13 +5,13 @@
 // keeper's machines. The list admits a person with Use on the machine at the workspace and a session's agents with
 // Work there (the machine rule), with the machine's kind as its admission.
 
-import { type Admission, constant, deny, type FacetHost, KindName, type P4Principal } from "@earendil-works/p4/v1";
-import { callerOfPrincipal } from "@earendil-works/p4/v1/server";
+import { type Admission, deny, type FacetHost, KindName, type P4Principal } from "@earendil-works/p4/v1";
 import { MachineConnections } from "@earendil-works/p4/v1/server/environments";
 import { ListedFolder, ListedMachine } from "./listed-location.ts";
-import { admitByMachineRule, followLocation, LINGER_MS, type Look, READING, watchOn } from "./location-lists.ts";
+import { admitPartiesByMachineRule, followLocation, LINGER_MS, type Look, READING, watchOn } from "./location-lists.ts";
+import type { Where } from "./machine-paths.ts";
 import { promptPlugin } from "./plugin.ts";
-import { foundSkills, type SkillsWhere, skillsWatchTargets } from "./skills-found.ts";
+import { foundSkills, skillsWatchTargets } from "./skills-found.ts";
 import { type FoundSkills, type Skill, SkillsFound, SkillsList, type Skipped } from "./skills-list.ts";
 
 /** The skills at one location, found once for every holder (see the file's head). Server only. */
@@ -41,10 +41,7 @@ export function serveSkillsList(host: FacetHost<P4Principal>): void {
 			return { skills: at.skills };
 		},
 		{
-			admit: (params, principal, self) => {
-				const caller = callerOfPrincipal(principal);
-				return caller.kind === "server" ? constant(NOT_A_PARTY) : admitByMachineRule(params, caller, self);
-			},
+			admit: (params, principal, self) => admitPartiesByMachineRule(params, principal, self, NOT_A_PARTY),
 		},
 	);
 }
@@ -52,7 +49,7 @@ export function serveSkillsList(host: FacetHost<P4Principal>): void {
 /** How the skills at a location are looked at: on its machine alone. */
 const SKILLS_LOOK: Look<FoundSkills> = {
 	watch: async (host, folder, poke, context) => {
-		const where: SkillsWhere = { env: host.env, home: host.home, folder };
+		const where: Where = { env: host.env, home: host.home, folder };
 		return watchOn(host.env, await skillsWatchTargets(where, context), poke, context);
 	},
 	look: (host, folder, context) => foundSkills({ env: host.env, home: host.home, folder }, context),

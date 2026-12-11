@@ -76,15 +76,17 @@ async function sendMention(
 		at: index * (said.length + 1),
 		end: index * (said.length + 1) + said.length,
 	}));
+	const text = things.map(() => said).join(" ");
 	await h.host.root(async (ctx) => {
 		const expansion = await ctx.get(Expansion, {});
 		await harness.submit(
 			undefined,
 			{
-				text: things.map(() => said).join(" "),
+				text,
 				requestId: crypto.randomUUID(),
 				author,
-				mentions: (deadline, c) => expansion.expand({ conversation: ROOT_CONVERSATION, mentions, deadline }, c),
+				mentions: (deadline, c) =>
+					expansion.expand({ conversation: ROOT_CONVERSATION, text, mentions, deadline }, c),
 			},
 			ctx,
 		);
