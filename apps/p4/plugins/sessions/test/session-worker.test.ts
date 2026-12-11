@@ -11,12 +11,12 @@ import {
 	memoryLinkPair,
 	type P4Principal,
 	type SessionId,
-	SessionWorker,
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { BY } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
-import { BY } from "../../things/test/kind-server.ts";
+import { SessionWorker } from "../contract.ts";
 import { type SessionsServer, sessionsServer } from "./sessions.ts";
 
 let s: SessionsServer;

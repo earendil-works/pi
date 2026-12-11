@@ -8,7 +8,8 @@
 // last holder would keep the worker from its idle stop.
 
 import { type FacetHost, type P4Principal, untilAborted } from "@earendil-works/p4/v1";
-import { admitBySessionAccess, HeldThings, type Holding } from "@earendil-works/p4/v1/worker";
+import { admitBySessionAccess } from "@earendil-works/p4/v1/worker";
+import { HeldThings, type Holding } from "@earendil-works/p4/v1/worker/harness";
 import type { FileServers, PlaceState as ServersPlaceState } from "./file-servers.ts";
 import { FileStatus, McpFileStatus, type PlaceStatus } from "./file-status.ts";
 import { type McpFilesId, McpFilesKind } from "./files-kind.ts";

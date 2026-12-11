@@ -19,12 +19,12 @@ import {
 	type Context,
 	type FolderPath,
 	invalid,
-	type Location,
+	type Problem,
 	withCancel,
 } from "@earendil-works/p4/v1";
+import type { Location } from "@earendil-works/p4/v1/harness";
 import {
 	type ExecutionEnv,
-	type MachineProcessStarter,
 	McpClient,
 	McpConnectionClosedError,
 	McpError,
@@ -32,14 +32,16 @@ import {
 	McpInitializeRejectedError,
 	McpSessionExpiredError,
 	McpTimeoutError,
-	type OpenHarness,
 	PipeTransport,
 	STATELESS_PROTOCOL_VERSION,
 } from "@earendil-works/p4/v1/worker";
-import { firstConnect, type McpStatus, type Problem, statusProblem } from "./contract.ts";
+import type { MachineProcessStarter } from "@earendil-works/p4/v1/worker/environments";
+import type { OpenHarness } from "@earendil-works/p4/v1/worker/harness";
+import type { McpStatus } from "./contract.ts";
 import type { FileServer } from "./file-config.ts";
 import { FIRST_PAUSE_MS, followTools, type Listing, owned, pauseAfter } from "./mcp-session.ts";
 import { messages } from "./messages.ts";
+import { firstConnect, statusProblem } from "./own.ts";
 import { closedProblem, type McpErrors, problemOf } from "./problems.ts";
 
 /** Where a run gets what it needs at each attempt, read then: the open harness and the machine part's starter. */

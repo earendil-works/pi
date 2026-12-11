@@ -4,19 +4,21 @@
 // or through pi-env's daemon), prints `connected` once every server there is connected, and runs until it is killed.
 // Run by `node --conditions=source` with this file.
 
-import { BACKGROUND_CONTEXT as context, conversationKey, type Location, MachineV1 } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { MachineV1 } from "@earendil-works/p4/v1/environments";
+import { conversationKey, type Location } from "@earendil-works/p4/v1/harness";
 import { ids } from "@earendil-works/p4/v1/testing";
 import {
 	Connection,
 	LocalExecutionEnv,
-	type MachineProcessStarter,
 	NodeExecutionEnv,
-	type OpenHarness,
 	openProcess,
 	piEnvDaemons,
 	RemoteExecutionEnv,
 	ROOT_CONVERSATION_ID,
 } from "@earendil-works/p4/v1/worker";
+import type { MachineProcessStarter } from "@earendil-works/p4/v1/worker/environments";
+import type { OpenHarness } from "@earendil-works/p4/v1/worker/harness";
 import { localMode, thisDeviceEnvs } from "../../environments/local-mode.ts";
 import { FileServers } from "../file-servers.ts";
 

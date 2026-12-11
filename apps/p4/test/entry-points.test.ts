@@ -321,8 +321,17 @@ describe("the entry points", () => {
 			"FileSyncStateStore",
 			"FlushScheduler",
 			"LocalExecutionEnv",
+			"McpClient",
+			"McpConnectionClosedError",
+			"McpError",
+			"McpHttpError",
+			"McpInitializeRejectedError",
+			"McpSessionExpiredError",
+			"McpTimeoutError",
 			"NodeExecutionEnv",
+			"PipeTransport",
 			"RemoteExecutionEnv",
+			"STATELESS_PROTOCOL_VERSION",
 			"StoreStorage",
 			"WorkerBusy",
 			"WorkerRuntime",
@@ -336,6 +345,7 @@ describe("the entry points", () => {
 			"fitImages",
 			"hold",
 			"imageLimits",
+			"isMcpServerOverride",
 			"loadProvider",
 			"mcpServerSummary",
 			"namespacesOf",
@@ -346,6 +356,7 @@ describe("the entry points", () => {
 			"toCodemodeIdentifier",
 			"toMcpModelContent",
 			"uploadSession",
+			"validateMcpServerConfig",
 			"withChordHost",
 		]);
 	});
@@ -357,7 +368,7 @@ describe("the entry points", () => {
 		const names = own(web, react);
 		// The icons: components named `<Name>Icon` (a hook such as `useKindIcon` is not one).
 		const isIcon = (name: string) => name.endsWith("Icon") && !name.startsWith("use");
-		assert.equal(names.filter(isIcon).length, 72);
+		assert.equal(names.filter(isIcon).length, 73);
 		assert.deepEqual(
 			names.filter((name) => !isIcon(name)),
 			[

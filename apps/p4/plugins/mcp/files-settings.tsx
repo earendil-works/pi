@@ -16,15 +16,8 @@
 // switches. One column, desktop and phone alike.
 
 import { Stack, Text } from "@earendil-works/elanor-react";
-import {
-	type SessionId,
-	SessionWorker,
-	SessionWorkspace,
-	sessionOf,
-	type ThingId,
-	type WorkspaceId,
-	withTicks,
-} from "@earendil-works/p4/v1";
+import { type SessionId, sessionOf, type ThingId, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
+import { SessionWorker, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	ErrorLine,
 	type MakeProps,
@@ -48,11 +41,11 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
-import { statusProblem } from "./contract.ts";
 import { McpFileStatus, type PlaceStatus } from "./file-status.ts";
 import { FIRST_SWITCHES, type McpFilesId, McpFilesKind, type McpFilesSwitches } from "./files-kind.ts";
 import styles from "./files-settings.module.css";
 import { messages } from "./messages.ts";
+import { statusProblem } from "./own.ts";
 import { ProblemLines, StatusDot, StatusLine, ToolList } from "./server-settings.tsx";
 
 /** What the make form hands over. */

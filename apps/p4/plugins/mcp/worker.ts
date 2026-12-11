@@ -30,9 +30,7 @@ import {
 	untilAborted,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import {
-	createMcpToolName,
-} from "@earendil-works/p4/v1/worker";
+import { createMcpToolName, type ToolNamespace } from "@earendil-works/p4/v1/worker";
 import { MachineProcesses } from "@earendil-works/p4/v1/worker/environments";
 import {
 	againWhen,
@@ -42,15 +40,15 @@ import {
 	HeldThings,
 	type OpenHarness,
 	SessionHarness,
-	type ToolNamespace,
 	thingHarness,
 } from "@earendil-works/p4/v1/worker/harness";
 import { answerOf, hashedPart, isObject, namePart, namespaceOf, toolShape } from "./code-mode-tools.ts";
-import { firstConnect, McpServerKind, type McpTool } from "./contract.ts";
+import { McpServerKind, type McpTool } from "./contract.ts";
 import { FileServers } from "./file-servers.ts";
 import { serveFileStatus } from "./file-status-object.ts";
 import { fileTools, type ToolEntry } from "./file-tools.ts";
 import { McpFilesKind } from "./files-kind.ts";
+import { firstConnect } from "./own.ts";
 import { mcpPlugin } from "./plugin.ts";
 
 /** An MCP server the agents hold. */

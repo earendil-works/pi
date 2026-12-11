@@ -22,20 +22,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import {
-	type Context,
-	type ConversationKey,
-	BACKGROUND_CONTEXT as context,
-	type Location,
-	MachineV1,
-} from "@earendil-works/p4/v1";
+import { type Context, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { MachineV1 } from "@earendil-works/p4/v1/environments";
+import type { ConversationKey, Location } from "@earendil-works/p4/v1/harness";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
-import {
-	type ExecutionEnv,
-	type MachineProcessStarter,
-	NodeExecutionEnv,
-	type OpenHarness,
-} from "@earendil-works/p4/v1/worker";
+import { type ExecutionEnv, NodeExecutionEnv } from "@earendil-works/p4/v1/worker";
+import type { MachineProcessStarter } from "@earendil-works/p4/v1/worker/environments";
+import type { OpenHarness } from "@earendil-works/p4/v1/worker/harness";
 import { eventually } from "../../../test/until.ts";
 import { NodeProcesses } from "../../environments/node-process.ts";
 import type { FileServerRun } from "../file-server.ts";

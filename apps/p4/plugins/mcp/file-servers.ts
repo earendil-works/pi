@@ -16,16 +16,11 @@
 // A place's work (a reconcile, its servers' attempts) runs under a context of its own, ended first at its close, so a
 // close never waits on a machine that doesn't answer; a caller (a ready wait, a call) only waits on it with its own.
 
-import {
-	awaitWithContext,
-	BACKGROUND_CONTEXT,
-	type Context,
-	type ConversationKey,
-	type Location,
-	reportError,
-	withCancel,
-} from "@earendil-works/p4/v1";
-import type { ExecutionEnv, MachineProcessStarter, OpenHarness } from "@earendil-works/p4/v1/worker";
+import { awaitWithContext, BACKGROUND_CONTEXT, type Context, reportError, withCancel } from "@earendil-works/p4/v1";
+import type { ConversationKey, Location } from "@earendil-works/p4/v1/harness";
+import type { ExecutionEnv } from "@earendil-works/p4/v1/worker";
+import type { MachineProcessStarter } from "@earendil-works/p4/v1/worker/environments";
+import type { OpenHarness } from "@earendil-works/p4/v1/worker/harness";
 import {
 	type FileConfig,
 	type FileProblem,

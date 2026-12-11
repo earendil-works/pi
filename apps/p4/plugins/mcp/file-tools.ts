@@ -8,8 +8,10 @@
 // the server of that name part at the calling conversation's location now (`OpenHarness.location`), refused where none
 // runs there (another location's server never answers for it) and once that server no longer lists the tool.
 
-import { conversationKey, forbidden, type Location } from "@earendil-works/p4/v1";
-import type { HarnessTool, ToolNamespace } from "@earendil-works/p4/v1/worker";
+import { forbidden } from "@earendil-works/p4/v1";
+import { conversationKey, type Location } from "@earendil-works/p4/v1/harness";
+import type { ToolNamespace } from "@earendil-works/p4/v1/worker";
+import type { HarnessTool } from "@earendil-works/p4/v1/worker/harness";
 import { answerOf, hashedPart, isObject, namePart, namespaceOf, toolShape } from "./code-mode-tools.ts";
 import type { FileServerRun } from "./file-server.ts";
 import type { FileServers, PlacedRun } from "./file-servers.ts";
