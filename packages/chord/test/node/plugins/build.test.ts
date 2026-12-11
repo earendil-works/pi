@@ -646,6 +646,48 @@ describe("building a facet: files the app's API publishes (ERNDL-1704)", () => {
 		expect(worker.copied).toEqual([join(dir, "plugins/notes/contract.ts"), join(dir, "plugins/notes/names.ts")]);
 	});
 
+	it("a published file's conditions don't change an ordinary dependency's exports", async () => {
+		const root = await tempRoot();
+		const dir = await writePlugin(
+			root,
+			"reader",
+			{ "web.tsx": 'import { label } from "labels";\nexport default { setup: () => label };' },
+			{ dependencies: { labels: "1.0.0" } },
+		);
+		await writePackage(
+			dir,
+			"labels",
+			{ "public.js": 'export const label = "published-label";' },
+			{ exports: { source: "./src/label.ts", default: "./public.js" } },
+		);
+		const { plugin } = await discovered(root, "reader");
+		const plain = script(await buildFacet(plugin, "web", apiKind("web"), context));
+		expect(plain.source).toContain("published-label");
+		const published = script(await buildFacet(plugin, "web", publishing("web", await tempRoot()), context));
+		expect(published.source).toContain("published-label");
+	});
+
+	it("a published file's conditions don't change an ordinary dependency's exports", async () => {
+		const root = await tempRoot();
+		const dir = await writePlugin(
+			root,
+			"reader",
+			{ "web.tsx": 'import { label } from "labels";\nexport default { setup: () => label };' },
+			{ dependencies: { labels: "1.0.0" } },
+		);
+		await writePackage(
+			dir,
+			"labels",
+			{ "public.js": 'export const label = "published-label";' },
+			{ exports: { source: "./src/label.ts", default: "./public.js" } },
+		);
+		const { plugin } = await discovered(root, "reader");
+		const plain = script(await buildFacet(plugin, "web", apiKind("web"), context));
+		expect(plain.source).toContain("published-label");
+		const published = script(await buildFacet(plugin, "web", publishing("web", await tempRoot()), context));
+		expect(published.source).toContain("published-label");
+	});
+
 	it("never copies the API's own modules, refuses a published file's packages, and counts its version", async () => {
 		const dir = await apiPackage();
 		const root = await tempRoot();

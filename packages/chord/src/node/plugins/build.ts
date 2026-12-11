@@ -21,6 +21,7 @@ import { esbuildBuild } from "../esbuild.ts";
 import { SCOPED_CSS, scopeCssModule } from "./css-modules.ts";
 import { inside, type Plugin, type PluginPackage, packageAbove } from "./discover.ts";
 import { PLUGINS_SPECIFIER, packageName } from "./evaluate.ts";
+import { type PublishedExports, publishedExports } from "./published-exports.ts";
 import { inlineSourceMap } from "./stack.ts";
 
 /**
@@ -44,7 +45,10 @@ export type ApiFiles = {
 	 * packages lack is refused, as without `files`.
 	 */
 	readonly modules: readonly string[];
-	/** The `exports` conditions the build resolves with (`source`: the files as written, not a compiled copy). */
+	/**
+	 * The `exports` conditions a published file's import resolves with (`source`: the files as written, not a compiled
+	 * copy); every other import of the build resolves as without `files`.
+	 */
 	readonly conditions?: readonly string[];
 };
 
@@ -168,7 +172,6 @@ export async function buildFacet(
 			// A computed `import(x)` (a literal one is refused below) goes through the facet's `require`, which names the
 			// facet when it does not answer; `vm.Script` has no loader for a real one.
 			supported: { "dynamic-import": false },
-			...(options.api?.files?.conditions === undefined ? {} : { conditions: [...options.api.files.conditions] }),
 			logLevel: "silent",
 			plugins: [rules.plugin],
 		});
@@ -252,7 +255,8 @@ type Place =
  */
 type Resolution =
 	| { readonly kind: "external" }
-	| { readonly kind: "api-file" }
+	/** A file the API publishes, its subpath of the API package (`./v3/notes`), copied from `files`. */
+	| { readonly kind: "api-file"; readonly subpath: string; readonly files: ApiFiles }
 	| { readonly kind: "package"; readonly within: Admitted }
 	| { readonly kind: "dependency"; readonly of: string }
 	| { readonly kind: "path"; readonly path: string; readonly asset: boolean }
@@ -328,6 +332,8 @@ class ImportRules {
 	readonly #scoped = new Map<string, string>();
 	/** The API versions imported, each with its first importer. */
 	readonly #versions = new Map<string, string>();
+	/** The API package's published files by subpath (`ApiFiles`), its `package.json` read once per build. */
+	#published: Promise<PublishedExports> | undefined;
 	/** The `package.json` owning each directory's files, read once per build. */
 	readonly #owners = new Map<string, Promise<OwnerRead>>();
 	/**
@@ -376,12 +382,11 @@ class ImportRules {
 					const resolved = await this.#resolve(args.path, args.importer, args.kind);
 					if (resolved.kind === "error") return { errors: [{ text: resolved.text }] };
 					if (resolved.kind === "external") return { path: args.path, external: true };
+					if (resolved.kind === "api-file") return this.#publishedFile(args.path, resolved);
 					const found = await builder.resolve(resolved.kind === "path" ? resolved.path : args.path, {
 						kind: args.kind,
 						importer: args.importer,
-						// A published file resolves through the API package's own `exports`, never the importer's
-						// node_modules: every plugin copies the running app's file.
-						resolveDir: resolved.kind === "api-file" ? options.api!.files!.dir : args.resolveDir,
+						resolveDir: args.resolveDir,
 						pluginData: RESOLVING,
 					});
 					if (found.errors.length > 0) return { errors: found.errors };
@@ -410,7 +415,6 @@ class ImportRules {
 					}
 					const checked = this.#checkFile(found.path, args.path);
 					if (checked !== undefined) return { errors: [{ text: checked }] };
-					if (resolved.kind === "api-file") return { path: found.path };
 					await this.#noteLinks(args.resolveDir, resolved.path, found.path);
 					return { path: found.path, pluginData: resolved.asset ? ASSET : undefined };
 				});
@@ -583,9 +587,8 @@ class ImportRules {
 				text: `"${specifier}": not a host package; the app shares ${shared.join(", ")} (another path can be shared on request)`,
 			};
 		}
-		// A copied API file's own imports are the API's (its contract's files), whatever the importing plugin's layout.
-		const files = this.#options.api?.files;
-		if (this.#own.layout === "file" && !(files !== undefined && inside(files.dir, importer))) {
+		// A copied API file's own imports are the API's: a single-file plugin's only own file is its entry.
+		if (this.#own.layout === "file" && importer === this.#entry) {
 			const directory = `${this.#own.name}/`;
 			return {
 				kind: "error",
@@ -643,18 +646,38 @@ class ImportRules {
 			return { kind: "error", text: `"${specifier}": ${api.name}/${version} is not available: ${provided}` };
 		}
 		const hosted = this.#hostPackages.has(specifier);
-		const published = !hosted && api.files !== undefined && !this.#apiModule(specifier, version, api.files);
+		const { files } = api;
+		const published = !hosted && files !== undefined && !this.#apiModule(specifier, version, files);
 		if (!hosted && !published) {
 			return { kind: "error", text: `"${specifier}": not available to ${this.#kind} facets` };
 		}
 		if (!this.#versions.has(version)) this.#versions.set(version, importer);
-		return published ? { kind: "api-file" } : { kind: "external" };
+		if (!published || files === undefined) return { kind: "external" };
+		return { kind: "api-file", subpath: `.${specifier.slice(api.name.length)}`, files };
 	}
 
 	/** Whether `specifier` (of API version `version`) names one of the API's own modules: the version's, or `files.modules`'. */
 	#apiModule(specifier: string, version: string, files: ApiFiles): boolean {
 		const rest = specifier.slice(this.#options.api!.name.length + 1 + version.length + 1);
 		return rest === "" || files.modules.includes(rest);
+	}
+
+	/**
+	 * The file an import of the published API subpath `specifier` copies: from the API package's own `exports` under the
+	 * files' conditions (`publishedExports`), never the importer's node_modules or the build's conditions, so every plugin
+	 * copies the running app's file and its other imports resolve as without `files`.
+	 */
+	async #publishedFile(
+		specifier: string,
+		{ subpath, files }: Extract<Resolution, { kind: "api-file" }>,
+	): Promise<{ path: string } | { errors: { text: string }[] }> {
+		this.#published ??= publishedExports(files.dir, files.conditions ?? []);
+		const target = (await this.#published)(subpath);
+		// The real file, as esbuild resolves links; a pattern's target that names no file resolves to nothing.
+		const path = target === undefined ? undefined : await realpath(target).catch(() => undefined);
+		if (path === undefined) return { errors: [{ text: `Could not resolve "${specifier}"` }] };
+		const checked = this.#checkFile(path, specifier);
+		return checked === undefined ? { path } : { errors: [{ text: checked }] };
 	}
 
 	/** `file` as an error names it: relative to the plugin's directory. */
