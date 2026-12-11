@@ -115,8 +115,8 @@ const DEVICE_HELD = {
 	granted: new Set(["work"]),
 } as unknown as HeldThing;
 
-/** The machine part's slot: where the sessions plugin's holding lists the machines for the environments plugin's part. */
-const MACHINES_SLOT = interfaceSlot(MachineV1.name, "pi.environments");
+/** The machine part's slot: the holding's machines for the environments plugin's part, named as a Pi names it. */
+const MACHINES_SLOT = interfaceSlot(MachineV1.name, "environments");
 
 let world: HarnessWorld | undefined;
 /** The AGENTS.md files case's folder: the machine's home and the working folder are in it. */
