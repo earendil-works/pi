@@ -32,6 +32,8 @@ export const messages = codingPlugin.messages({
 		make: "Make",
 		rail: "Projects and sessions",
 		openRail: "Projects and sessions",
+		collapseRail: "Collapse sidebar",
+		expandRail: "Expand sidebar",
 		resizeRail: "Resize the sidebar",
 		settings: "Settings",
 		settingsOf: (name: string) => `Settings of ${name}`,

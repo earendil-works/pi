@@ -1,6 +1,7 @@
 /* The app switcher (app-switcher.tsx): the Pi mark, a touch target of its own, then the trigger, which may shrink in a
  * bar, its name truncating with an ellipsis (the text stays whole, its accessible name); Elanor's trigger lays its label
- * out as a flex item, which may shrink too. Elanor's tokens only. */
+ * out as a flex item, which may shrink too; compact, the trigger is the app's icon under the mark. Elanor's tokens
+ * only. */
 
 .switcher {
 	display: flex;
@@ -27,8 +28,10 @@
 	}
 }
 
+/* A rail can align the app name with its row labels without moving the Home target or its mark. */
 .trigger {
 	min-inline-size: 0;
+	padding-inline-start: var(--app-switcher-label-inset, var(--semantic-dimension-space-control-padding-inline-small));
 }
 
 .trigger > * {
@@ -40,4 +43,23 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+/* Compact (a collapsed sidebar's): the Pi mark over the app's icon, the trigger an icon button's size, so the mark
+ * stays where it is in the open sidebar. */
+.compact {
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.compact .trigger {
+	justify-content: center;
+	inline-size: var(--semantic-dimension-size-small);
+	block-size: var(--semantic-dimension-size-small);
+	padding: 0;
+}
+
+/* The trigger wraps its contents in a text label. Centre the glyph instead of aligning it to a text baseline. */
+.compact .trigger svg {
+	display: block;
 }

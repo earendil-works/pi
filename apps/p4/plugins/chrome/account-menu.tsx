@@ -5,7 +5,9 @@
 // bar: its trigger the person's name, at most a sidebar's width and truncating when the bar is short of room (a phone
 // has the account sheet, `page-sheets.tsx`). `Account` (`AccountPart`) is the person for an app that places the
 // account itself (the coding app's rail foot): their initial and name, the menu opening upward on a desktop, the
-// account sheet on a phone. `AccountItems` are the menu's entries, which the corner button's menu shows too.
+// account sheet on a phone; compact (a collapsed sidebar's) the initial alone, the same button named by the name, which
+// a tooltip shows (`CompactTip`).
+// `AccountItems` are the menu's entries, which the corner button's menu shows too.
 
 import { Button, Menu } from "@earendil-works/elanor-react";
 import {
@@ -24,8 +26,8 @@ import {
 } from "@earendil-works/p4/v1/web";
 import type { ReactElement, ReactNode } from "react";
 import styles from "./account-menu.module.css";
-import { PersonInitial } from "./contract.web.ts";
-
+import { CompactTip } from "./compact-tip.tsx";
+import { type ChromeVariant, PersonInitial } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import { AccountSheet } from "./page-sheets.tsx";
 import { usePluginsChip } from "./plugins-chip.tsx";
@@ -39,6 +41,7 @@ export function AccountMenu() {
 		<AccountPopup
 			name={me.name}
 			side="bottom"
+			variant="default"
 			trigger={
 				<Button
 					className={styles.trigger}
@@ -56,33 +59,60 @@ export function AccountMenu() {
 /**
  * `Account` (the token is the chrome's contract's, `/v1/web/chrome`): the person's initial and name, opening on a
  * desktop the account menu (upward: it sits at the foot of an app's rail), on a phone the account sheet with its status
- * lines.
+ * lines; compact, the initial alone, the button named by the name.
  */
-export function AccountPart() {
+export function AccountPart({ variant = "default" }: { readonly variant?: ChromeVariant }) {
 	const me = useMe();
 	const narrow = useNarrowViewport();
 	if (me?.kind !== "person") return null;
+	const compact = variant === "compact";
+	const label = compact ? me.name : undefined;
+	const className = compact ? `${styles.person} ${styles.compact}` : styles.person;
 	const person = (
 		<>
 			<PersonInitial name={me.name} />
-			<span className={styles.name}>{me.name}</span>
+			{compact ? null : <span className={styles.name}>{me.name}</span>}
 		</>
 	);
-	if (narrow) return <PhoneAccount>{person}</PhoneAccount>;
+	if (narrow)
+		return (
+			<PhoneAccount className={className} label={label}>
+				{person}
+			</PhoneAccount>
+		);
 	return (
-		<AccountPopup name={me.name} side="top" trigger={<button className={styles.person} type="button" />}>
+		<AccountPopup
+			name={me.name}
+			side="top"
+			trigger={<button aria-label={label} className={className} type="button" />}
+			variant={variant}
+		>
 			{person}
 		</AccountPopup>
 	);
 }
 
-/** A phone's `Account`: `children` the button opening the account sheet (a history entry). */
-function PhoneAccount({ children }: { readonly children: ReactNode }) {
+/** A phone's `Account`: `children` the button opening the account sheet (a history entry), named `label` if given. */
+function PhoneAccount({
+	className,
+	label,
+	children,
+}: {
+	readonly className: string;
+	readonly label: string | undefined;
+	readonly children: ReactNode;
+}) {
 	const sheet = useSheet();
 	const chip = usePluginsChip();
 	return (
 		<>
-			<button className={styles.person} data-account-menu="" onClick={() => sheet.open("account")} type="button">
+			<button
+				aria-label={label}
+				className={className}
+				data-account-menu=""
+				onClick={() => sheet.open("account")}
+				type="button"
+			>
 				{children}
 			</button>
 			{sheet.isOpen("account") ? <AccountSheet chip={chip} sheet={sheet} /> : null}
@@ -90,15 +120,20 @@ function PhoneAccount({ children }: { readonly children: ReactNode }) {
 	);
 }
 
-/** The account menu: `trigger` drawn with `children`, its popup on `side` of it: who is signed in, then its entries. */
+/**
+ * The account menu: `trigger` drawn with `children`, its popup on `side` of it: who is signed in, then its entries;
+ * compact, the trigger named by `name` in a tooltip too.
+ */
 function AccountPopup({
 	name,
 	side,
+	variant,
 	trigger,
 	children,
 }: {
 	readonly name: string;
 	readonly side: "top" | "bottom";
+	readonly variant: ChromeVariant;
 	readonly trigger: ReactElement;
 	readonly children: ReactNode;
 }) {
@@ -107,9 +142,11 @@ function AccountPopup({
 	const popup = usePopup();
 	return (
 		<Menu.Root {...popup}>
-			<Menu.Trigger data-account-menu="" render={trigger}>
-				{children}
-			</Menu.Trigger>
+			<CompactTip label={name} shown={variant === "compact"}>
+				<Menu.Trigger data-account-menu="" render={trigger}>
+					{children}
+				</Menu.Trigger>
+			</CompactTip>
 			<Menu.Portal>
 				<Menu.Positioner align={side === "top" ? "start" : "end"} side={side} sideOffset={4}>
 					<Menu.Popup data-account-popup="">

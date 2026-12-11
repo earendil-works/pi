@@ -2,14 +2,14 @@
 // on a phone, the rail's ☰ first; then what the main area shows named (its mark or icon and its name, "· Settings"
 // muted after it while its Settings show) with an optional line beside it (under it on a phone: a session's machine and
 // folder); then the screen's own buttons (a session's header items and side toggles); then ⚙ (the main area's Settings,
-// `SettingsRoute`); last, on a phone, the chrome's `ChromeMenu`: the app's one bar (on a desktop the rail's head has
-// it). The title is no control: no way up, no menu (the rail is the map; rename is the row's ⋯ and Settings; a
-// Settings face carries its own one step up, "‹ <place> Settings", the things plugin's).
+// `SettingsRoute`); last, on a phone and while the desktop's sidebar is collapsed, the chrome's `ChromeMenu`: the app's
+// one bar (else the rail's head has it, `useStatusesInMain`). The title is no control: no way up, no menu (the rail is
+// the map; rename is the row's ⋯ and Settings; a Settings face carries its own one step up).
 
-import { TitleRow, useMessages, useNarrowViewport } from "@earendil-works/p4/v1/web";
+import { TitleRow, useMessages } from "@earendil-works/p4/v1/web";
 import { ChromeMenu } from "@earendil-works/p4/v1/web/chrome";
 import { type ReactNode, useContext } from "react";
-import { RailButton } from "./app-frame.tsx";
+import { RailButton, useStatusesInMain } from "./app-frame.tsx";
 import { messages } from "./messages.ts";
 import { SettingsRoute } from "./settings-route.tsx";
 
@@ -37,13 +37,13 @@ export function MainHeader({
 }) {
 	const { t } = useMessages(messages);
 	const settings = useContext(SettingsRoute);
-	const narrow = useNarrowViewport();
+	const statuses = useStatusesInMain();
 	const on = gear === "only" || settings.shown;
 	return (
 		<TitleRow
 			actions={actions}
 			data={data}
-			end={narrow ? <ChromeMenu /> : undefined}
+			end={statuses ? <ChromeMenu /> : undefined}
 			gear={
 				gear === "none"
 					? undefined

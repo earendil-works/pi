@@ -6,6 +6,7 @@
 // View sheet's "This tab"). `ChromeMenu`: the chrome's statuses for an app that draws the page's top bar and account
 // itself (`appView`'s `frame: "own"`). `Account`: the person and their account, for such an app to place.
 // `PersonInitial`: a person as their initial in a circle, `Account`'s and wherever people show small (who is here).
+// `ChromeVariant`: the switcher's and the account's compact form, for a collapsed sidebar.
 // `PluginsPage`: the owner's Plugins page, for an app to host. `ChromeChoice` and `useChrome`: an app with `frame:
 // "app"` says whether the chrome shows.
 
@@ -20,14 +21,21 @@ export { Theme } from "./preferences.ts";
 const chromeWeb = plugin("pi.chrome");
 
 /**
+ * How an app's own bar draws the switcher and the account: whole (`"default"`), or their compact form in a collapsed
+ * sidebar (`"compact"`), the same controls with less in them, so the focus and the tab order stay (Elanor's Sidebar).
+ */
+export type ChromeVariant = "default" | "compact";
+
+/**
  * The app switcher of the page the chrome draws: π, a link Home, and the app drawing the page by its title with ▾
  * ("Coding ▾"; "Home ▾" at home), its menu Home and every listed app, in plugin order, each with its icon, the drawing
  * one ✓; a pick sets the app keeping the path. The chrome draws it in its bar for an app that doesn't draw its own
  * bar; an app that does (`frame: "own"`) places it itself (the coding app: its rail's head, on a phone its drawer's
  * top), where it draws only while the frame draws that bar: nothing while the app hides the chrome, nor outside the
- * frame.
+ * frame. `variant` `"compact"` (a collapsed sidebar's): π over the drawing app's icon, the same link and the same
+ * trigger of the menu, each named in a tooltip.
  */
-export const AppSwitcher = chromeWeb.component<Record<string, never>>("app-switcher");
+export const AppSwitcher = chromeWeb.component<{ readonly variant?: ChromeVariant }>("app-switcher");
 
 /**
  * The apps of `page`'s switcher as a grid of tiles (the home app's main area, `AppCannotShow`'s ways on): the same apps
@@ -52,9 +60,10 @@ export const ChromeMenu = chromeWeb.component<Record<string, never>>("chrome-men
  * The person signed in, for an app that places their account itself (`appView`'s `frame: "own"`; the coding app at
  * its rail's foot): their initial in a circle and their name, the whole its button. A press opens the account: on a
  * desktop its menu (their own page, Sign out), on a phone its sheet (also the connection and the owner's Plugins chip
- * when there is something to say; a history entry). Nothing while signed out.
+ * when there is something to say; a history entry). Nothing while signed out. `variant` `"compact"`: the initial
+ * alone, the same button named by the person's name, also in a tooltip (a collapsed sidebar's).
  */
-export const Account = chromeWeb.component<Record<string, never>>("account");
+export const Account = chromeWeb.component<{ readonly variant?: ChromeVariant }>("account");
 
 /**
  * A person drawn small: the first character of `name`, upper-cased, in a soft circle (`Account`'s; who is in a

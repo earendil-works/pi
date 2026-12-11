@@ -1,7 +1,7 @@
 /* The account menu (account-menu.tsx): its desktop trigger is at most a sidebar's width and shrinks within the bar's
  * actions down to a few letters and its arrow (always clickable), the person's name truncating with an ellipsis (the
  * text stays whole, its accessible name). `Account`'s button: the person's initial in a circle and their name, a row's
- * height (32 px, 40 px on a phone), the name truncating. Elanor's tokens only. */
+ * height (32 px, 40 px on a phone), the name truncating; compact, the initial's own size. Elanor's tokens only. */
 
 .trigger {
 	min-inline-size: var(--semantic-dimension-size-x-large);
@@ -29,6 +29,11 @@
 	font: var(--semantic-typography-ui-primary);
 	text-align: start;
 	cursor: pointer;
+}
+
+.compact {
+	flex: none;
+	padding: 0;
 }
 
 @media (width < 48rem) {

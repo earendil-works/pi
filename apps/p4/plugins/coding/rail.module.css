@@ -18,6 +18,7 @@
 	display: flex;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-small);
+	padding-inline-end: var(--rail-row-end, 0px);
 }
 
 .section {
@@ -36,7 +37,7 @@
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-x-small);
 	min-inline-size: 0;
-	padding-inline-end: var(--semantic-dimension-space-padding-x-small);
+	padding-inline-end: var(--rail-row-end, var(--semantic-dimension-space-padding-x-small));
 	border-radius: var(--semantic-dimension-radius-small);
 }
 

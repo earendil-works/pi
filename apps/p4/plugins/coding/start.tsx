@@ -2,22 +2,15 @@
 // when "new session" asked for it at a place (`StartOpener`, the piece `~new/<workspace>`), at both widths: the start
 // composer with its Where preset to the place (`start-composer.tsx`), the rail's root the top of the places Where
 // offers. No title and no gear: the place is the Where pill already, Pi's Settings the rail foot's ⚙, a place's its
-// row's ⋯; on a phone only the ☰ opening the rail stands above it, the chrome's statuses (`ChromeMenu`) at its end.
+// row's ⋯; on a phone only the ☰ opening the rail stands above it, the chrome's statuses (`ChromeMenu`) at its end,
+// which stand alone there on a desktop while the sidebar is collapsed (`useStatusesInMain`).
 
 import type { KindName, WorkspaceId } from "@earendil-works/p4/v1";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import {
-	Settings,
-	useMessages,
-	useNames,
-	useNarrowViewport,
-	useWatch,
-	useWorkspace,
-	WorkspaceTitle,
-} from "@earendil-works/p4/v1/web";
+import { Settings, useMessages, useNames, useWatch, useWorkspace, WorkspaceTitle } from "@earendil-works/p4/v1/web";
 import { ChromeMenu, PluginsPage } from "@earendil-works/p4/v1/web/chrome";
 import { createContext, useContext, useMemo } from "react";
-import { RailButton } from "./app-frame.tsx";
+import { RailButton, useStatusesInMain } from "./app-frame.tsx";
 import styles from "./coding.module.css";
 import { MainHeader } from "./main-header.tsx";
 import { messages } from "./messages.ts";
@@ -35,10 +28,10 @@ export function useNewSession(): ReadonlyMap<KindName, (place: WorkspaceId) => v
 
 /** The start screen, its Where preset to `place`. */
 export function Start({ place }: { readonly place: WorkspaceId }) {
-	const narrow = useNarrowViewport();
+	const statuses = useStatusesInMain();
 	return (
 		<div className={styles.screen} data-coding-start="">
-			{narrow ? (
+			{statuses ? (
 				<div className={styles.startBar}>
 					<RailButton />
 					<span className={styles.startBarEnd}>

@@ -32,6 +32,8 @@ export const catalog = {
 		make: "Erstellen",
 		rail: "Projekte und Sitzungen",
 		openRail: "Projekte und Sitzungen",
+		collapseRail: "Seitenleiste einklappen",
+		expandRail: "Seitenleiste ausklappen",
 		settings: "Einstellungen",
 		settingsOf: (name: string) => `Einstellungen von ${name}`,
 		new: "Neu",

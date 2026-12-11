@@ -1,28 +1,29 @@
-// The coding app's frame (ERNDL-1277, "The frame"): on a desktop (from 48rem of the viewport) the rail is a fixed
-// sidebar beside the main area; on a phone it is a left drawer behind ☰, opened through `useSheet` so Back closes it
-// first, and a pick inside it navigates while it is open, which takes the sheet's history entry; the app's start too
-// (its start composer in the main area). The app draws its one bar itself at both widths (`frame: "own"`), so the
-// chrome draws none over it: the rail's head (`RailHead`) is the chrome's app switcher (`AppSwitcher`: π Home and
-// "Coding ▾"), as the chrome's bar has it elsewhere, at the sidebar's top on a desktop with the chrome's statuses after
-// it (`ChromeMenu`: the Plugins chip, the connection while not connected), at the drawer's top on a phone (there the
-// statuses are the main area's header's, `main-header.tsx`). Under the rail, which scrolls, its foot in both forms
-// (`rail-foot.tsx`: the person, Pi's ⚙). A swipe toward the inline end on the main area drags it open too
-// (`rail-swipe.ts`, p2's rules), through the same sheet. Every main-area header starts with `RailButton`, the ☰
-// (nothing on a desktop). Opening the drawer takes the focus from the main area (a field's caret would float over it).
-// Widening the viewport with the drawer open closes it. The main area keeps its place in the tree across both forms, so
-// what it shows (a session's frame, its side pane) stays mounted when the viewport crosses.
+// The coding frame keeps the main area mounted across desktop and phone layouts. The desktop sidebar collapses in
+// place; the phone drawer is a sheet, so Back closes it before leaving the screen.
 
-import { Drawer, IconButton } from "@earendil-works/elanor-react";
+import { Drawer, IconButton, Sidebar } from "@earendil-works/elanor-react";
 import { MenuIcon, useMessages, useNarrowViewport, useSheet } from "@earendil-works/p4/v1/web";
-import { AppSwitcher, ChromeMenu } from "@earendil-works/p4/v1/web/chrome";
+import { AppSwitcher, ChromeMenu, type ChromeVariant } from "@earendil-works/p4/v1/web/chrome";
+import { useStoredGrid } from "@earendil-works/p4/v1/web/layout";
 import { type CSSProperties, createContext, type ReactNode, useContext, useEffect, useRef } from "react";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
+import { codingPlugin } from "./plugin.ts";
 import { useRailSwipe } from "./rail-swipe.ts";
 import { useRailWidth } from "./rail-width.ts";
 
 /** Opens the phone's rail drawer; absent on a desktop (the sidebar is always there). */
 const RailOpener = createContext<(() => void) | undefined>(undefined);
+
+/** Whether the main area's header draws the chrome's statuses: on a phone, and on a desktop while the rail is narrow. */
+const StatusesInMain = createContext(false);
+
+/**
+ * Whether the person collapsed the desktop's sidebar: one browser-storage record per person on this device, kept as the
+ * pane grid keeps a host's arrangement (`useStoredGrid`), apart from the rail's things switch, since how wide a window
+ * is belongs to the device.
+ */
+const COLLAPSED = codingPlugin.id("sidebar-collapsed");
 
 /** The frame: the rail and the main area by the viewport. */
 export function AppFrame({
@@ -31,10 +32,12 @@ export function AppFrame({
 	children,
 }: {
 	readonly rail: ReactNode;
-	readonly foot: ReactNode;
+	/** The rail's foot, whole or compact (the collapsed sidebar's). */
+	readonly foot: (variant: ChromeVariant) => ReactNode;
 	readonly children: ReactNode;
 }) {
 	const narrow = useNarrowViewport();
+	const [collapsed, setCollapsed] = useStoredGrid(COLLAPSED, { parse: parseCollapsed, initial: false });
 	const sheet = useSheet();
 	const { t } = useMessages(messages);
 	const drawerOpen = sheet.isOpen("rail");
@@ -56,11 +59,20 @@ export function AppFrame({
 	// the main area shows mounted (a session's frame and its side pane's sheet, which moves to the desktop's pane).
 	return (
 		<div className={styles.app} data-coding-app={narrow ? "phone" : "desktop"}>
-			{narrow ? null : <Sidebar foot={foot} rail={rail} />}
+			{narrow ? null : (
+				<DesktopSidebar
+					collapsed={collapsed}
+					setCollapsed={setCollapsed}
+					rail={rail}
+					foot={foot(collapsed ? "compact" : "default")}
+				/>
+			)}
 			<RailOpener.Provider value={narrow ? () => sheet.open("rail") : undefined}>
-				<main className={styles.main} data-narrow={narrow ? "" : undefined} ref={swipe.main}>
-					{children}
-				</main>
+				<StatusesInMain.Provider value={narrow || collapsed}>
+					<main className={styles.main} data-narrow={narrow ? "" : undefined} ref={swipe.main}>
+						{children}
+					</main>
+				</StatusesInMain.Provider>
 			</RailOpener.Provider>
 			{narrow && (drawerOpen || swipe.swiping) ? (
 				<Drawer.Root onOpenChange={(open) => (open ? undefined : sheet.close())} open swipeDirection="left">
@@ -76,9 +88,11 @@ export function AppFrame({
 								ref={swipe.popup}
 							>
 								<Drawer.Title className={styles.drawerTitle}>{t("rail")}</Drawer.Title>
-								<RailHead menu={null} />
+								<div className={styles.railHead} data-coding-rail-head="">
+									<AppSwitcher />
+								</div>
 								<div className={styles.railScroll}>{rail}</div>
-								{foot}
+								{foot("default")}
 							</Drawer.Popup>
 						</Drawer.Viewport>
 					</Drawer.Portal>
@@ -88,50 +102,82 @@ export function AppFrame({
 	);
 }
 
-/** The desktop's sidebar and its splitter; a drag draws only these again. */
-function Sidebar({ rail, foot }: { readonly rail: ReactNode; readonly foot: ReactNode }) {
+/** Width changes redraw only the desktop sidebar and its splitter, not the main area. */
+function DesktopSidebar({
+	rail,
+	foot,
+	collapsed,
+	setCollapsed,
+}: {
+	readonly rail: ReactNode;
+	readonly foot: ReactNode;
+	readonly collapsed: boolean;
+	readonly setCollapsed: (collapsed: boolean) => void;
+}) {
 	const { t } = useMessages(messages);
 	const sidebar = useRef<HTMLElement>(null);
 	const width = useRailWidth(sidebar);
+	const variant = collapsed ? "compact" : "default";
 	return (
 		<>
-			<aside
-				aria-label={t("rail")}
+			<Sidebar.Root
 				className={styles.sidebar}
-				data-coding-sidebar=""
-				ref={sidebar}
-				// The width the person gave it, if any (its stylesheet clamps it to the app).
+				collapsed={collapsed}
+				onCollapsedChange={setCollapsed}
+				render={<aside aria-label={t("rail")} data-coding-sidebar="" ref={sidebar} />}
 				style={width.width === undefined ? undefined : ({ "--rail-width": `${width.width}px` } as CSSProperties)}
 			>
-				<RailHead menu={<ChromeMenu />} />
-				<div className={styles.railScroll}>{rail}</div>
-				{foot}
-			</aside>
-			{/* biome-ignore lint/a11y/useSemanticElements: a focusable separator is the ARIA pattern for a splitter; <hr> takes no focus. */}
-			<div
-				aria-label={t("resizeRail")}
-				aria-orientation="vertical"
-				aria-valuemin={0}
-				aria-valuenow={width.measured}
-				className={styles.splitter}
-				data-coding-splitter=""
-				onKeyDown={width.onKeyDown}
-				onPointerDown={width.onPointerDown}
-				role="separator"
-				tabIndex={0}
-			/>
+				{/* The control keeps its place in the head in both states, so the focus stays on it. */}
+				<Sidebar.Header className={styles.railHead} data-coding-rail-head="">
+					<AppSwitcher variant={variant} />
+					{collapsed ? null : (
+						<span className={styles.railHeadEnd}>
+							<ChromeMenu />
+						</span>
+					)}
+					<Sidebar.Trigger
+						aria-expanded={!collapsed}
+						aria-label={t(collapsed ? "expandRail" : "collapseRail")}
+						// biome-ignore lint/a11y/useValidAriaValues: omit Elanor’s default toggle state; this disclosure announces aria-expanded instead.
+						aria-pressed={undefined}
+						className={styles.collapse}
+						data-coding-rail-collapse=""
+					/>
+				</Sidebar.Header>
+				{/* Collapsed, the rail stays mounted and only hidden (`.railContent`), so it keeps its holds, folds and
+					    scroll position for its return. */}
+				<div className={styles.railContent}>
+					<Sidebar.Content data-coding-rail-scroll="">{rail}</Sidebar.Content>
+				</div>
+				<Sidebar.Footer>{foot}</Sidebar.Footer>
+			</Sidebar.Root>
+			{collapsed ? null : (
+				// biome-ignore lint/a11y/useSemanticElements: a focusable separator is the ARIA pattern for a splitter; <hr> takes no focus.
+				<div
+					aria-label={t("resizeRail")}
+					aria-orientation="vertical"
+					aria-valuemin={0}
+					aria-valuenow={width.measured}
+					className={styles.splitter}
+					data-coding-splitter=""
+					onKeyDown={width.onKeyDown}
+					onPointerDown={width.onPointerDown}
+					role="separator"
+					tabIndex={0}
+				/>
+			)}
 		</>
 	);
 }
 
-/** The rail's head: the app switcher, then `menu` at the end (the chrome's statuses on a desktop). */
-function RailHead({ menu }: { readonly menu: ReactNode }) {
-	return (
-		<div className={styles.railHead} data-coding-rail-head="">
-			<AppSwitcher />
-			{menu === null ? null : <span className={styles.railHeadEnd}>{menu}</span>}
-		</div>
-	);
+/** A stored record read back (a trust boundary: storage holds whatever any version wrote); `undefined`: not one. */
+function parseCollapsed(value: unknown): boolean | undefined {
+	return typeof value === "boolean" ? value : undefined;
+}
+
+/** Whether the main area's header draws the chrome's statuses (`ChromeMenu`): the rail's head can't show them. */
+export function useStatusesInMain(): boolean {
+	return useContext(StatusesInMain);
 }
 
 /** The ☰ at the start of a main-area header on a phone: opens the rail drawer. Nothing on a desktop. */
