@@ -1,0 +1,402 @@
+// A fake Radius relay for the registration's tests (`remote.test.ts`): an HTTP server on a loopback port that is the
+// Pi's gateway, answering Radius's sign-in side (`oauth-stand-in.ts`, so the Pi signs in through the real plugin; its
+// `/v1/context` names the principal the relay knows as the owner), and speaking the relay's side of protocol v5: the
+// host socket (`/v1/servers/<id>/connect`, only `pi-server.host.v5` and a bearer Radius takes now; 409 while another
+// host holds the server unless `replace=1`; a refusal a case sets: 401, 403, 429 with `Retry-After`), control messages
+// and data frames on it, an HTTP channel's request body sent within its window and its response's credit granted as a
+// case reads it, and a WebSocket channel paired with the socket the Pi opens for it
+// (`/v1/servers/<id>/channels/<connection>`, `pi-server.channel.v1`, the bearer). What the cases check is kept: every
+// connect attempt, the most unacknowledged response bytes of a channel. Every wait is named (`within`), with no
+// deadline of its own, and a reply pending when the host socket closes fails.
+
+import { randomUUID } from "node:crypto";
+import { createServer, type IncomingMessage, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import type { Duplex } from "node:stream";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { type WebSocket, WebSocketServer } from "ws";
+import { within } from "../../../test/until.ts";
+import { ORGANIZATION, oauthStandIn, type StandInOAuth } from "./oauth-stand-in.ts";
+
+/** The principal the oauth stand-in's `/v1/context` names: the owner as the relay names a channel's principal. */
+export const OWNER = { kind: "user", id: "principal-1", organization_id: ORGANIZATION } as const;
+
+/** The shell the cases expect to frame the page (the Pi's `P4_RADIUS_SHELL`). */
+export const SHELL = "http://radius.localhost:8787";
+
+/** The public origin the relay names for the Pi's channels. */
+export const PUBLIC_ORIGIN = "http://pi-test.radius.localhost:8787";
+
+/** A connect attempt the relay saw: its URL, the bearer and subprotocols it came with, whether it was refused. */
+export type Attempt = {
+	readonly url: URL;
+	readonly bearer: string;
+	readonly protocols: string;
+	readonly refused: number | undefined;
+	readonly at: number;
+};
+
+/** What a relayed HTTP channel gave back: the response head and body, or the Pi's close with its code. */
+export type HttpAnswer =
+	| { readonly kind: "response"; readonly status: number; readonly headers: Headers; readonly body: Buffer }
+	| { readonly kind: "closed"; readonly code: number | undefined };
+
+/** What a WebSocket channel came to: the Pi's socket for it, paired, or the Pi's refusal with its code. */
+export type SocketAnswer =
+	| { readonly kind: "paired"; readonly socket: WebSocket }
+	| { readonly kind: "refused"; readonly code: number | undefined };
+
+/** How an HTTP channel is opened: its window (the relay grants credit each time the Pi used it up), and more fields. */
+export type HttpOptions = {
+	readonly window?: number;
+	/** Fields of `connection_open` over the owner's. */
+	readonly open?: Readonly<Record<string, unknown>>;
+};
+
+/** A request a case sends through an HTTP channel. */
+export type HttpRequestHead = {
+	readonly method: string;
+	readonly path: string;
+	readonly headers?: readonly [string, string][];
+	readonly body?: Buffer;
+};
+
+/** A channel's listener in the relay: what the Pi sent on it, and the host socket's loss. */
+type Listener = { message(message: Sent): void; gone(error: Error): void };
+
+/** What the Pi sent on a channel. */
+type Sent =
+	| { readonly kind: "data"; readonly type: "binary" | "text" | "end"; readonly payload: Buffer }
+	| { readonly kind: "response"; readonly status: number; readonly headers: [string, string][] }
+	| { readonly kind: "credit"; readonly bytes: number }
+	| { readonly kind: "close"; readonly code: number | undefined };
+
+/** The relay's side: the gateway, its state (change it freely), what it saw, and its moves. */
+export class FakeRelay {
+	readonly oauth: StandInOAuth;
+	readonly attempts: Attempt[] = [];
+	/** Whether another host holds the server: a connect without `replace=1` is refused with 409. */
+	occupied = false;
+	/** The next connects' refusal (a status, and `Retry-After` for 429), until a case clears it. */
+	refusing: { readonly status: number; readonly retryAfter?: string } | undefined;
+	gateway = "";
+	readonly #server: Server;
+	readonly #sockets = new WebSocketServer({ noServer: true, handleProtocols: (offered) => [...offered][0] ?? false });
+	readonly #listeners = new Map<string, Listener>();
+	/** Each WebSocket channel waiting for the Pi's socket, by id. */
+	readonly #pending = new Map<string, (answer: SocketAnswer) => void>();
+	#attempted: (() => void)[] = [];
+	#host: WebSocket | undefined;
+	#connected = Promise.withResolvers<WebSocket>();
+	#hostClosed = Promise.withResolvers<{ code: number }>();
+	#pong = Promise.withResolvers<void>();
+
+	constructor() {
+		this.oauth = oauthStandIn(() => this.gateway);
+		this.#server = createServer((request, response) => {
+			let body = "";
+			request.on("data", (chunk: Buffer) => {
+				body += chunk.toString("utf8");
+			});
+			request.on("end", () => {
+				if (this.oauth.handle(request, body, response)) return;
+				// The owner's machines, which the machines' sync lists: none here.
+				if (request.url === "/v1/pi/servers?kind=env") {
+					response.writeHead(200, { "content-type": "application/json" }).end('{"servers":[]}');
+				} else response.writeHead(404).end();
+			});
+		});
+		this.#server.on("upgrade", (request: IncomingMessage, socket: Duplex, head: Buffer) =>
+			this.#upgrade(request, socket, head),
+		);
+	}
+
+	/** Starts listening on a loopback port; the gateway is its origin. */
+	async start(): Promise<void> {
+		await new Promise<void>((resolve) => this.#server.listen(0, "127.0.0.1", resolve));
+		this.gateway = `http://127.0.0.1:${(this.#server.address() as AddressInfo).port}`;
+	}
+
+	/** The host socket once the Pi is connected (now or on its next connect). */
+	connected(): Promise<WebSocket> {
+		return named(this.#connected.promise, "the Pi's connect");
+	}
+
+	/** The host socket's close, once it closed (the one connected now, or the next). */
+	hostClosed(): Promise<{ code: number }> {
+		return named(this.#hostClosed.promise, "the host socket's close");
+	}
+
+	/** Connect attempt `index` (counted from the first), once the Pi made it. */
+	async attempt(index: number): Promise<Attempt> {
+		while (this.attempts.length <= index) {
+			await named(new Promise<void>((resolve) => this.#attempted.push(resolve)), `connect attempt ${index}`);
+		}
+		return this.attempts[index]!;
+	}
+
+	/**
+	 * Opens an HTTP channel for `request` as the owner (`options.open` over that), sends its body within the window as
+	 * the Pi grants credit, reads the answer and grants credit for each part read; the most response bytes the Pi had
+	 * unacknowledged goes to `outstanding`.
+	 */
+	async http(
+		request: HttpRequestHead,
+		options: HttpOptions = {},
+	): Promise<HttpAnswer & { readonly outstanding: number }> {
+		const host = await this.connected();
+		const id = randomUUID();
+		const window = options.window ?? 256 * 1024;
+		const chunks: Buffer[] = [];
+		let response: { status: number; headers: [string, string][] } | undefined;
+		let credit = window;
+		let wake = () => {};
+		let unacknowledged = 0;
+		let outstanding = 0;
+		const answer = new Promise<HttpAnswer>((resolve, reject) => {
+			this.#listeners.set(id, {
+				message: (message) => {
+					if (message.kind === "close") resolve({ kind: "closed", code: message.code });
+					else if (message.kind === "credit") {
+						credit += message.bytes;
+						wake();
+					} else if (message.kind === "response") response = message;
+					else if (message.type !== "end") {
+						chunks.push(message.payload);
+						unacknowledged += message.payload.byteLength;
+						outstanding = Math.max(outstanding, unacknowledged);
+						// Credit only once the window is used up: a Pi that sent past it shows as more outstanding.
+						if (unacknowledged >= window) {
+							host.send(
+								JSON.stringify({ version: 2, type: "credit", connection_id: id, bytes: unacknowledged }),
+							);
+							unacknowledged = 0;
+						}
+					} else if (response !== undefined) {
+						const headers = new Headers(response.headers);
+						resolve({ kind: "response", status: response.status, headers, body: Buffer.concat(chunks) });
+					}
+				},
+				gone: reject,
+			});
+		});
+		const head = { method: request.method, path: request.path, headers: request.headers ?? [] };
+		host.send(JSON.stringify({ ...opening(id, "http", head), window, ...options.open }));
+		const body = request.body ?? Buffer.alloc(0);
+		for (let at = 0; at < body.byteLength; ) {
+			while (credit === 0) {
+				await named(
+					new Promise<void>((resolve) => {
+						wake = resolve;
+					}),
+					"the Pi's credit",
+				);
+			}
+			const part = body.subarray(at, at + Math.min(credit, 64 * 1024));
+			credit -= part.byteLength;
+			at += part.byteLength;
+			host.send(frame(id, 1, part));
+		}
+		host.send(frame(id, 3, Buffer.alloc(0)));
+		try {
+			return { ...(await named(answer, `the answer to ${request.method} ${request.path}`)), outstanding };
+		} finally {
+			this.#listeners.delete(id);
+		}
+	}
+
+	/**
+	 * Opens a WebSocket channel to `path` (as the owner, `open` over that): the Pi's socket for it once it paired it,
+	 * or its refusal.
+	 */
+	async socket(
+		path: string,
+		headers: readonly [string, string][],
+		open: Readonly<Record<string, unknown>> = {},
+	): Promise<SocketAnswer> {
+		const host = await this.connected();
+		const id = randomUUID();
+		const answer = new Promise<SocketAnswer>((resolve, reject) => {
+			this.#pending.set(id, resolve);
+			this.#listeners.set(id, {
+				message: (message) => {
+					if (message.kind === "close") resolve({ kind: "refused", code: message.code });
+				},
+				gone: reject,
+			});
+		});
+		host.send(JSON.stringify({ ...opening(id, "ws", { method: "GET", path, headers }), ...open }));
+		try {
+			return await named(answer, `the channel to ${path}`);
+		} finally {
+			this.#pending.delete(id);
+			this.#listeners.delete(id);
+		}
+	}
+
+	/** Sends the relay's ping on the host socket and waits for the Pi's pong. */
+	async ping(): Promise<void> {
+		this.#pong = Promise.withResolvers();
+		(await this.connected()).send(JSON.stringify({ version: 2, type: "ping" }));
+		await named(this.#pong.promise, "the pong");
+	}
+
+	/** Drops the host socket as a lost network does: no close handshake. */
+	drop(): void {
+		this.#host?.terminate();
+	}
+
+	/** Closes the host socket as the relay does when another host of the server id replaced it. */
+	replaced(): void {
+		this.occupied = true;
+		this.#host?.close(1012, "Server host replaced");
+	}
+
+	/** Closes the server, its connections cut. */
+	async close(): Promise<void> {
+		for (const client of this.#sockets.clients) client.terminate();
+		this.#sockets.close();
+		this.#server.closeAllConnections();
+		await new Promise((resolve) => this.#server.close(resolve));
+	}
+
+	/** A WebSocket upgrade: the Pi's socket for a channel, or a connect of the host (refused as `#refusal` says). */
+	#upgrade(request: IncomingMessage, socket: Duplex, head: Buffer): void {
+		const url = new URL(request.url ?? "/", "http://relay");
+		const bearer = (request.headers.authorization ?? "").replace(/^Bearer /, "");
+		const protocols = request.headers["sec-websocket-protocol"] ?? "";
+		const channel = /^\/v1\/servers\/[0-9a-f-]{36}\/channels\/([0-9a-f-]{36})$/.exec(url.pathname);
+		if (this.oauth.valid.has(bearer) && channel !== null) {
+			this.#channel(channel[1]!, protocols, request, socket, head);
+			return;
+		}
+		const refusal = this.#refusal(url, bearer, protocols);
+		if (refusal === undefined) {
+			this.#sockets.handleUpgrade(request, socket, head, (ws) => {
+				this.occupied = false;
+				this.#record({ url, bearer, protocols, refused: undefined, at: Date.now() });
+				this.#accepted(ws);
+			});
+			return;
+		}
+		if (refusal.attempt) this.#record({ url, bearer, protocols, refused: refusal.status, at: Date.now() });
+		const extra = refusal.retryAfter === undefined ? "" : `retry-after: ${refusal.retryAfter}\r\n`;
+		socket.end(`HTTP/1.1 ${refusal.status} Refused\r\n${extra}\r\n`);
+	}
+
+	/**
+	 * Why a host connect is refused (`attempt`: it counts as a connect attempt): a bearer Radius doesn't take, another
+	 * path, no v5 offered; a refusal the case set; another host holding the server without `replace=1`.
+	 */
+	#refusal(
+		url: URL,
+		bearer: string,
+		protocols: string,
+	): { readonly status: number; readonly retryAfter?: string; readonly attempt: boolean } | undefined {
+		if (!this.oauth.valid.has(bearer)) return { status: 401, attempt: false };
+		if (!/^\/v1\/servers\/[0-9a-f-]{36}\/connect$/.test(url.pathname)) return { status: 404, attempt: false };
+		if (!protocols.split(",").some((offered) => offered.trim() === "pi-server.host.v5")) {
+			return { status: 400, attempt: false };
+		}
+		if (this.refusing !== undefined) return { ...this.refusing, attempt: true };
+		if (this.occupied && url.searchParams.get("replace") !== "1") return { status: 409, attempt: true };
+		return undefined;
+	}
+
+	#record(attempt: Attempt): void {
+		this.attempts.push(attempt);
+		for (const wake of this.#attempted.splice(0)) wake();
+	}
+
+	/** The Pi's socket for WebSocket channel `id`: paired with the case's channel when it waits for one. */
+	#channel(id: string, protocols: string, request: IncomingMessage, socket: Duplex, head: Buffer): void {
+		const waiting = this.#pending.get(id);
+		if (waiting === undefined || protocols !== "pi-server.channel.v1") {
+			socket.end("HTTP/1.1 404 Not Found\r\n\r\n");
+			return;
+		}
+		this.#sockets.handleUpgrade(request, socket, head, (ws) => waiting({ kind: "paired", socket: ws }));
+	}
+
+	#accepted(ws: WebSocket): void {
+		this.#host = ws;
+		this.#connected.resolve(ws);
+		ws.on("close", (code) => this.#lost(ws, code));
+		ws.on("message", (data: Buffer, binary) => {
+			if (binary) {
+				const channel = idOf(data.subarray(2, 18));
+				const type = data[1] === 3 ? "end" : data[1] === 2 ? "text" : "binary";
+				this.#listeners.get(channel)?.message({ kind: "data", type, payload: data.subarray(18) });
+				return;
+			}
+			const message = JSON.parse(String(data)) as {
+				type: string;
+				connection_id?: string;
+				code?: number;
+				bytes?: number;
+				status?: number;
+				headers?: [string, string][];
+			};
+			if (message.type === "pong") this.#pong.resolve();
+			if (message.type === "ping") ws.send(JSON.stringify({ version: 2, type: "pong" }));
+			const listener = this.#listeners.get(message.connection_id ?? "");
+			if (message.type === "connection_close") listener?.message({ kind: "close", code: message.code });
+			if (message.type === "credit") listener?.message({ kind: "credit", bytes: message.bytes ?? 0 });
+			if (message.type === "response") {
+				listener?.message({ kind: "response", status: message.status ?? 0, headers: message.headers ?? [] });
+			}
+		});
+	}
+
+	/** The host socket `ws` closed with `code`: every channel's pending reply fails, and the next connect is waited for. */
+	#lost(ws: WebSocket, code: number): void {
+		if (this.#host !== ws) return;
+		this.#host = undefined;
+		this.#connected = Promise.withResolvers();
+		this.#hostClosed.resolve({ code });
+		this.#hostClosed = Promise.withResolvers();
+		const listeners = [...this.#listeners.values()];
+		this.#listeners.clear();
+		for (const listener of listeners) listener.gone(new Error("the host socket closed"));
+	}
+}
+
+/** Starts a fake relay. */
+export async function startRelay(): Promise<FakeRelay> {
+	const relay = new FakeRelay();
+	await relay.start();
+	return relay;
+}
+
+/** A `connection_open` of channel `id` as the owner, at the public origin, for `request`. */
+function opening(id: string, kind: string, request: object): Record<string, unknown> {
+	return {
+		version: 2,
+		type: "connection_open",
+		connection_id: id,
+		kind,
+		principal: OWNER,
+		public_origin: PUBLIC_ORIGIN,
+		request,
+	};
+}
+
+/** A data frame of channel `id`. */
+function frame(id: string, type: number, payload: Buffer): Buffer {
+	return Buffer.concat([Buffer.from([2, type]), Buffer.from(id.replaceAll("-", ""), "hex"), payload]);
+}
+
+/** A channel's UUID from its 16 bytes. */
+function idOf(bytes: Buffer): string {
+	const hex = bytes.toString("hex");
+	return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+/** `promise`, a wait named `what` (`within`): no deadline of its own; a case that timed out ends it, rejecting. */
+export function named<T>(promise: Promise<T>, what: string): Promise<T> {
+	const signal = within(what, context).abortSignal!;
+	const ended = new Promise<never>((_, reject) =>
+		signal.addEventListener("abort", () => reject(signal.reason), { once: true }),
+	);
+	return Promise.race([promise, ended]);
+}

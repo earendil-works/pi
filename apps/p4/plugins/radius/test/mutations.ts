@@ -12,7 +12,12 @@
 // why from its own status, no Radius body reaches a problem or the relay's answer and the log holds no bearer, a
 // worker's target is the session's agent's only, the relay refuses an unknown or revoked ticket, Work is checked at
 // each open and its loss, a delete and a sign-out close open channels, and each channel's outcome is the machine's last
-// problem. The channel, revocation and end-to-end cases need a pi-env daemon (`P4_PI_ENV_DAEMONS` in a copy, which has
+// problem. The registration: it is off until an owner turns it on, an owner's, closed when turned off, its server id
+// new only for another account; only the owner's channels (by principal id and organization, whatever kind) are
+// opened; once replaced the link connects without `replace=1`; a response body goes within the relay's credit, a
+// request body's parts are credited once p4 took them, a head the relay would refuse fails only its channel; only the
+// expected shell frames the page; the sign-in route trusts its marks only on a request the relay admitted. The
+// channel, revocation and end-to-end cases need a pi-env daemon (`P4_PI_ENV_DAEMONS` in a copy, which has
 // no cargo build).
 // Run by hand (through `heavy.sh test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/radius/test/mutations.ts
@@ -26,6 +31,10 @@ const PROVIDER = [`${R}/test/provider-sync.test.ts`];
 const MACHINE = [`${R}/test/machine.test.ts`];
 const CHANNEL = [`${R}/test/channel.test.ts`];
 const E2E = [`${R}/test/e2e.test.ts`];
+const REMOTE = [`${R}/test/remote.test.ts`];
+const LINK = [`${R}/test/remote-link.test.ts`];
+const HTTP = [`${R}/test/remote-http.test.ts`];
+const SIGN_IN = [`${R}/test/remote-sign-in.test.ts`];
 
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
@@ -363,6 +372,103 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "await store.report({ thing: ticket.machine, problem: null }, ctx);",
 		replace: "",
 		tests: E2E,
+	},
+	{
+		rule: "the registration is off until an owner turns it on",
+		file: `${R}/remote.ts`,
+		find: "initial: () => ({ on: false, registration: null }),",
+		replace: "initial: () => ({ on: true, registration: null }),",
+		tests: REMOTE,
+		fails: "the switch reads off at first",
+	},
+	{
+		rule: "registering the Pi is an owner's",
+		file: `${R}/account.ts`,
+		find: "await owners(REMOTE_OWNER_ONLY, ctx);",
+		replace: "",
+		tests: REMOTE,
+		fails: "only an owner registers the Pi",
+	},
+	{
+		rule: "turning the registration off closes the link",
+		file: `${R}/remote.ts`,
+		find: "wanted.set(on.value ? access.value : undefined)",
+		replace: "wanted.set(access.value)",
+		tests: REMOTE,
+		fails: "the host socket's close",
+	},
+	{
+		rule: "the server id is new only for another account or gateway",
+		file: `${R}/remote.ts`,
+		find: "\t\t\t\tkept !== null &&",
+		replace: "\t\t\t\tfalse &&",
+		tests: REMOTE,
+		fails: "a reconnect",
+	},
+	{
+		rule: "only the owner's channels are opened",
+		file: `${R}/remote-link.ts`,
+		find: "\t\t\t!this.#isOwner(message.principal)\n",
+		replace: "\t\t\tfalse\n",
+		tests: LINK,
+		fails: "refused: {}",
+	},
+	{
+		rule: "the owner is told by principal id and organization, whatever kind",
+		file: `${R}/remote-link.ts`,
+		find: 'principal.kind !== "guest" &&',
+		replace: 'principal.kind === "user" &&',
+		tests: LINK,
+		fails: "the owner whatever kind the relay names",
+	},
+	{
+		rule: "after another host replaced it, the link connects without replace=1",
+		file: `${R}/remote-link.ts`,
+		find: 'claim = ended.kind === "replaced" ? "wait" : "replace";',
+		replace: 'claim = "replace";',
+		tests: LINK,
+		fails: "no replace=1 once replaced",
+	},
+	{
+		rule: "a response body goes within the relay's credit",
+		file: `${R}/remote-http.ts`,
+		find: "while (pending.length > 0 && available > 0) {\n\t\t\tconst chunk = pending[0]!;\n\t\t\tconst part = chunk.subarray(0, Math.min(chunk.byteLength, available, PART_BYTES));",
+		replace:
+			"while (pending.length > 0) {\n\t\t\tconst chunk = pending[0]!;\n\t\t\tconst part = chunk.subarray(0, Math.min(chunk.byteLength, PART_BYTES));",
+		tests: HTTP,
+		fails: "at most the window unacknowledged",
+	},
+	{
+		rule: "a request body's parts are credited once p4 took them",
+		file: `${R}/remote-http.ts`,
+		find: 'if (!over && bytes > 0) sink.control({ version: 2, type: "credit", connection_id: id, bytes });',
+		replace: "",
+		tests: HTTP,
+		fails: "the Pi's credit",
+	},
+	{
+		rule: "a head the relay would refuse fails only its channel",
+		file: `${R}/remote-http.ts`,
+		find: "if (headers.length > HEADERS_MAX) return undefined;",
+		replace: "",
+		tests: HTTP,
+		fails: "only that channel fails",
+	},
+	{
+		rule: "only the expected shell may frame the page",
+		file: `${R}/remote-mark.ts`,
+		find: "if (name === SHELL_ORIGIN && value === shell) framer = shell;",
+		replace: "if (name === SHELL_ORIGIN) framer = value;",
+		tests: HTTP,
+		fails: "framed by no other shell",
+	},
+	{
+		rule: "the sign-in route trusts the marks only on a request this relay admitted",
+		file: `${R}/remote-mark.ts`,
+		find: 'if (request.provenance.kind !== "relayed" || request.provenance.relay !== RELAY) return undefined;',
+		replace: "",
+		tests: SIGN_IN,
+		fails: 'GET {"x-pi-radius-principal"',
 	},
 ];
 

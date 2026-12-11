@@ -191,7 +191,7 @@ The contracts' names now (each described in its section):
 | preferences | `messages`, `MyPreferences`, `PreferenceKey`, `readPreferenceValue` | `Preferences` |  | `PreferenceView`, `preferenceView`, `PreferenceViews`, `usePreference` |
 | prompt | `AgentsFilesId`, `AgentsFilesKind`, `AgentsFilesSwitches`, `InstructionsId`, `InstructionsKind`, `InstructionsText`, `messages`, `SkillsId`, `SkillsKind`, `SkillsSwitches`, `SomeSkillsSwitches`, `SomeSwitches` |  |  |  |
 | providers | `Attempt`, `AttemptId`, `BUILT_IN_MODEL_PROVIDERS`, `BUILT_IN_PROVIDERS`, `FlowName`, `flowOf`, `messages`, `ModelCost`, `ModelId`, `ModelInfo`, `ModelProviderInfo`, `ModelProviderInput`, `ModelProviderV1`, `Notice`, `Prompt`, `PromptId`, `ProviderId`, `ProviderRows`, `ProviderTypeId`, `providerTypeOf`, `RequestAuth`, `SessionModels`, `SignInMethod` | `Adopted`, `CredentialFlow`, `CredentialFlows`, `CredentialInteraction`, `CredentialMethod`, `CredentialSignIns`, `listOffers`, `ModelDefinitions`, `ModelDefinitionSource`, `ModelProviderType`, `ModelProviderTypes` | `ModelProviderCode`, `ModelProviderRequests` | `ModelPicker`, `ModelPickerHandle`, `ModelPickerProps`, `ModelPickerVariant`, `SignInForm`, `SignInFormProps`, `SignInForThing`, `useModelNotice`, `useSessionModels` |
-| radius | `AccountMachine`, `AccountState`, `InPi`, `ListedMachine`, `MachineFacts`, `MachineListing`, `messages`, `RadiusAccount`, `RadiusAccountId`, `RadiusMachine`, `RadiusMachineId`, `RadiusMachineInput`, `RadiusModelProvider`, `RadiusModelProviderId`, `RadiusServerId` | `RadiusAccess`, `RadiusAccessValue` |  |  |
+| radius | `AccountMachine`, `AccountState`, `InPi`, `ListedMachine`, `MachineFacts`, `MachineListing`, `messages`, `RadiusAccount`, `RadiusAccountId`, `RadiusMachine`, `RadiusMachineId`, `RadiusMachineInput`, `RadiusModelProvider`, `RadiusModelProviderId`, `RadiusServerId`, `RemoteLink` | `RadiusAccess`, `RadiusAccessValue` |  |  |
 | secrets | `FileVaultKind`, `messages`, `VaultV1` | `MAX_SECRET_VALUE_BYTES`, `SECRET_KEY_BYTES`, `secretError`, `Secrets`, `VaultBackend`, `VaultBackends`, `withSecret` |  |  |
 | sessions | `AddAgent`, `AgentConversation`, `AgentKind`, `AgentKindV1`, `AgentKindV2`, `AgentKindV3`, `AgentThingId`, `CompactionOrNull`, `CompactionSettings`, `ConversationInfo`, `ConversationSetting`, `DefaultsFields`, `EntriesPage`, `EntriesQuery`, `FIRST_DEFAULTS`, `FIRST_HERE`, `ImageRef`, `ImageReference`, `LocationOrNull`, `messages`, `ModelChoiceOrNull`, `PresentPerson`, `ReadAt`, `ReplySchema`, `RunState`, `SAID_MAX`, `Send`, `SendPart`, `SessionDefaults`, `SessionDefaultsId`, `SessionDefaultsKind`, `SessionHere`, `SessionPresence`, `SessionStart`, `SessionSummary`, `SessionWorkspace`, `StartLocation`, `Step`, `ViewOrNull`, `Withdraw`, `Withdrawal`, `Work` | `modelOfferedCheck`, `nearestDefaults` | `PlaceInput`, `placeOf`, `stopConversation`, `StopsDoc` | `FirstLogin`, `LocationPicker`, `LocationPickerProps`, `markOf`, `RowStatus`, `SessionLocation`, `SessionMark`, `SessionMarkProps`, `SessionStatus`, `StartLocationPicker`, `TimeAgo`, `useConversationLocation`, `useMainConversation`, `useNearestDefaults`, `useSessionAgent` |
 | sign-in | `messages`, `MySignIn`, `MySignIns`, `PeopleSignIns`, `PersonSignIns`, `signInOf` | `SIGN_IN_PREFIX`, `SignInFlow`, `SignInProvider`, `SignInProviders`, `SignInRoute`, `SignIns`, `UrlTokenLasts` |  | `pageSignIn`, `signOut` |
@@ -3996,6 +3996,21 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   only the source's maker makes such a server, and nobody changes its address or signs it in otherwise). Agents get
   its tools as any MCP server's (`mcp__radius__<tool>`), through Use where it lives: Pi, so every session there by
   default; its Share narrows it.
+- **This Pi through Radius** (the Radius plugin, `remote.ts`, ERNDL-721): the Radius thing's switch "Register this Pi
+  with Radius" (`remote`, `setRemote`; off until an owner turns it on: it opens the Pi to the owner's Radius account)
+  keeps, while the Pi is signed in, one host link to Radius's relay (`wss://<gateway>/v1/servers/<server id>/connect`,
+  `pi-server.host.v5`, the sign-in's bearer fresh at each connect, `name` the machine's host name (p4 has no Pi name
+  yet, so no rename is sent), `bridge=pi-host`, `replace=1` unless another host replaced it); the thing shows how it
+  stands (`link`: off, connecting, connected with the Pi's page in the Radius shell, retrying and why). The server id
+  is a UUID kept in the plugin's store, new only when another account or gateway connects (Radius derives the Pi's
+  origin from it). Channels go to p4 on loopback, marked as relayed by the plugin's `HttpRelay` (a per-process secret,
+  the public origin, the shell from cortex's `x-radius-shell-origin` when it is the gateway's own: `P4_RADIUS_SHELL`
+  for another gateway): HTTP ones on the host socket with credit, WebSocket ones on a socket of their own. Only the
+  owner's channels (principal id and organization) to p4's own page are opened; members, guests, forwards, streams
+  and Pi clients' channels are refused (1008). The `radius` sign-in provider (`/_p4/sign-in/radius/`, where the shell
+  sends a signed-out frame) signs in the owner's principal as the Pi's owner (`SignInFlow`, identity `radius` and the
+  principal's id). Turning the switch off, signing out or another account's sign-in closes the link; Radius has no
+  way for a Pi to remove its registration (it drops a Pi offline for 30 days).
 - **Backup separation:** ordinary Chord backup carries the things store's records, pending recovery metadata, authenticated
   ciphertext and vault key fingerprints, but never the file key. Restoring only Chord data leaves the value unreadable;
   the exact separately retained key file restores it. Secrets are never present in plaintext backup data.

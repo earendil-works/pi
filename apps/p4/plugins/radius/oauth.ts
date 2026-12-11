@@ -47,6 +47,25 @@ export function gatewayOf(): string {
 /** The host names that are this machine. */
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
+/** The Radius shell of the default gateway: the origin that frames a Pi's page there (cortex's `RADIUS_UI_ORIGIN`). */
+const DEFAULT_SHELL = "https://radius.earendil.com";
+
+/**
+ * The origin of the Radius shell that frames this Pi's page when it is signed in to `gateway`: Radius's own for the
+ * default gateway, else `P4_RADIUS_SHELL` when set (another Radius, a test's stand-in); `undefined` when unknown, so
+ * nothing may frame the page. Radius names no shell of a gateway, so the Pi knows it this way.
+ */
+export function shellOf(gateway: string): string | undefined {
+	if (gateway === DEFAULT_GATEWAY) return DEFAULT_SHELL;
+	// A trust boundary: the server's environment.
+	const configured = process.env.P4_RADIUS_SHELL;
+	if (configured === undefined || configured === "") return undefined;
+	if (!URL.canParse(configured) || new URL(configured).origin !== configured) {
+		throw new Error(`radius: P4_RADIUS_SHELL must be an origin, not ${configured}`);
+	}
+	return configured;
+}
+
 /** A credential as the vault keeps it: the access token, the refresh token, and when the access token expires. */
 export type Credential = { readonly access: string; readonly refresh: string; readonly expires: EpochMs };
 
@@ -179,6 +198,18 @@ export async function whoIs(gateway: string, access: string, signal: AbortSignal
 	};
 }
 
+/** Whom an access token authenticates at Radius: the principal's id and its organization's (as a relay names them). */
+export type Principal = { readonly principal: string; readonly organization: string };
+
+/** Whom `access` authenticates at `gateway`. */
+export async function principalOf(gateway: string, access: string, signal: AbortSignal): Promise<Principal> {
+	const response = await request(gateway, "/v1/context", { headers: { authorization: `Bearer ${access}` } }, signal);
+	if (response.status === 401) throw radiusError(messages.message("signInRefused"), "Radius answered 401");
+	if (!response.ok) throw radiusError(messages.message("radiusFailed"), `Radius answered ${response.status}`);
+	const { actor, organization } = checked(ContextAnswer, await json(response));
+	return { principal: actor.principal_id, organization: organization.id };
+}
+
 /** The token endpoint's answer: a credential, or the OAuth error it named. */
 type TokenAnswer =
 	| { readonly kind: "credential"; readonly credential: Credential }
@@ -271,8 +302,8 @@ function checked<T>(schema: Schema<T>, answer: unknown): T {
 	return answer as T;
 }
 
-/** `schema`, open: Radius may add fields to its answers (they are ignored). */
-function open<T>(schema: Schema<T>): Schema<T> {
+/** `schema`, open: Radius may add fields to its answers and messages (they are ignored). */
+export function open<T>(schema: Schema<T>): Schema<T> {
 	// A closed object's schema with its unknown fields allowed: the same shape otherwise.
 	return { ...schema, additionalProperties: true } as Schema<T>;
 }

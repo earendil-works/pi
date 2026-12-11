@@ -1,0 +1,168 @@
+// The registration's cases' world (`remote.test.ts`, `remote-link.test.ts`, `remote-http.test.ts`,
+// `remote-socket.test.ts`, `remote-sign-in.test.ts`): a fake relay (`fake-relay.ts`) as the Pi's gateway, with the
+// shell it expects, and p4's real server signed in to it through the real plugin, with the probe plugin (who signed
+// in) and a test plugin of its own (`ECHO_PLUGIN`); with what the cases do there: hold the Radius thing as someone,
+// turn the registration on or off, wait for its link, connect. Its close asserts the server reported no error.
+
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+	type Ctx,
+	BACKGROUND_CONTEXT as context,
+	type P4Principal,
+	type ThingId,
+	until,
+	type WithTicks,
+	withTicks,
+} from "@earendil-works/p4/v1";
+import { OneThing, Things } from "@earendil-works/p4/v1/server";
+import { owner as machineOwner, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { within } from "../../../test/until.ts";
+import { RadiusAccount, type RemoteLink } from "../contract.ts";
+import { type FakeRelay, SHELL, startRelay } from "./fake-relay.ts";
+import { signInRadius } from "./oauth-stand-in.ts";
+
+const PROBE = fileURLToPath(new URL("../../../test/plugins/probe", import.meta.url));
+
+/** The sign-in provider's route. */
+export const SIGN_IN_ROUTE = "/_p4/sign-in/radius/";
+
+/**
+ * A test plugin: `POST /_test/echo` answers what the request carried, `GET /_test/big?bytes=n` n bytes, `GET
+ * /_test/headers` a head of 300 headers; the socket `/_test/echo` echoes, `bye` closes. All public: they show what the
+ * link passes on.
+ */
+const ECHO_PLUGIN = `import { contribute, defineFacet } from "@earendil-works/p4/v1";
+import { Http } from "@earendil-works/p4/v1/server";
+export default defineFacet((host) => {
+	contribute(host, "relay-echo", (self) => {
+		self.contribute(Http, {
+			routes: {
+				"POST /_test/echo": {
+					public: true,
+					handler: async (request) => {
+						const parts = [];
+						for await (const chunk of request.body(8 * 1024 * 1024)) parts.push(chunk);
+						const body = Buffer.concat(parts);
+						return { kind: "json", value: { bytes: body.length, text: body.length < 1000 ? body.toString() : "",
+							origin: request.origin, provenance: request.provenance, cookie: request.headers.get("cookie"),
+							forwarded: request.headers.get("x-forwarded-for") } };
+					},
+				},
+				"GET /_test/big": {
+					public: true,
+					handler: async (request) => {
+						const size = Number(request.query.get("bytes"));
+						return { kind: "bytes", mime: "application/octet-stream", size,
+							read: async (offset, length) => new Uint8Array(Math.max(0, Math.min(length, size - offset))).fill(120) };
+					},
+				},
+				"GET /_test/headers": {
+					public: true,
+					handler: async () => ({ kind: "json", value: {},
+						headers: Object.fromEntries(Array.from({ length: 300 }, (_, i) => ["x-test-" + i, "v"])) }),
+				},
+			},
+			sockets: {
+				"/_test/echo": {
+					public: true,
+					handler: (socket) => {
+						socket.on("message", (data, binary) => {
+							if (!binary && String(data) === "bye") socket.close(4000, "bye");
+							else socket.send(binary ? data : String(data), { binary });
+						});
+					},
+				},
+			},
+		});
+	});
+});
+`;
+
+/** The Radius thing as a Manage holder holds it. */
+type Managed = WithTicks<typeof RadiusAccount.contract, ["manage"]>;
+
+/** The relay, the server (the one a restart gave, once one did), and what the cases do there. */
+export type RemoteWorld = {
+	readonly relay: FakeRelay;
+	t: TestServer;
+	/** Runs `fn` with the Radius thing of `server` (the world's) held as `principal` (its owner by default). */
+	managing<T>(
+		fn: (account: Managed, ctx: Ctx<P4Principal>) => Promise<T>,
+		principal?: P4Principal,
+		server?: TestServer,
+	): Promise<T>;
+	/** Turns the registration on or off as the owner. */
+	setRemote(on: boolean): Promise<null>;
+	/** Waits until the Radius thing's link passes `done`; the link then. */
+	linkUntil(done: (link: RemoteLink) => boolean, what: string): Promise<RemoteLink>;
+	/** Turns the registration on and waits until the Pi is connected. */
+	connected(): Promise<void>;
+	/** Closes the server and the relay; fails if the server reported an error. */
+	close(): Promise<void>;
+};
+
+/** Starts the relay and a server signed in to it, the registration off. */
+export async function remoteWorld(): Promise<RemoteWorld> {
+	const relay = await startRelay();
+	process.env.P4_RADIUS_GATEWAY = relay.gateway;
+	process.env.P4_RADIUS_SHELL = SHELL;
+	const root = await realpath(await mkdtemp(join(tmpdir(), "p4-radius-remote-")));
+	const echo = join(root, "relay-echo");
+	await mkdir(echo);
+	await writeFile(join(echo, "package.json"), JSON.stringify({ name: "relay-echo", private: true, type: "module" }));
+	await writeFile(join(echo, "server.ts"), ECHO_PLUGIN);
+	const t = await testServer({ plugins: [PROBE, echo] }, context);
+	await signInRadius(t.host, context);
+	const world: RemoteWorld = {
+		relay,
+		t,
+		managing: async (fn, principal, server = world.t) => {
+			const as = principal ?? (await machineOwner(server, context));
+			return server.host.root(
+				async (ctx) => {
+					const pi = await (await ctx.get(Things, {})).pi({}, ctx);
+					const thing: ThingId = await until(
+						(await ctx.get(OneThing, { kind: RadiusAccount.name })).thing,
+						(id) => id !== "",
+						within("the Radius thing", ctx),
+					);
+					const managed = withTicks(await ctx.get(RadiusAccount.contract, { workspace: pi, thing }), "manage");
+					if (managed === undefined) throw new Error("test: no Manage on the Radius thing");
+					return fn(managed, ctx);
+				},
+				context,
+				{ principal: as },
+			);
+		},
+		setRemote: (on) => world.managing((account, ctx) => account.setRemote({ on }, ctx)),
+		linkUntil: (done, what) => world.managing((account, ctx) => until(account.link, done, within(what, ctx))),
+		connected: async () => {
+			await world.setRemote(true);
+			await relay.connected();
+			await world.linkUntil((link) => link.status === "connected", "connected");
+		},
+		close: async () => {
+			// The case's own: what closing the server reports is not.
+			const errors = [...world.t.errors];
+			try {
+				await world.t.close(context);
+			} finally {
+				await relay.close();
+				await rm(root, { recursive: true, force: true });
+				delete process.env.P4_RADIUS_GATEWAY;
+				delete process.env.P4_RADIUS_SHELL;
+			}
+			assert.deepEqual(errors, []);
+		},
+	};
+	return world;
+}
+
+/** The server id a connect attempt names. */
+export function serverOf(url: URL): string {
+	return url.pathname.split("/")[3]!;
+}

@@ -1,0 +1,154 @@
+// This Pi's registration with Radius (`RadiusRemote`, server code of this plugin only): while the Radius thing's switch
+// is on (off until an owner turns it on: it opens the Pi to its owner through Radius) and the Pi is signed in, the
+// host link (`remote-link.ts`) keeps the Pi connected to Radius's relay as a server, so it is in the owner's Pi list
+// at Radius and opens at `<shell>/pi/<organization>/<server id>`. Turning the switch off, signing out, or signing in to
+// another account closes the link (and its channels; Radius has no way for a Pi to remove its registration: Radius
+// drops a registration offline for 30 days). The server id is a random UUID made once and kept, a new one only when
+// another account or gateway connects: Radius derives the Pi's origin from the organization, the principal and the
+// server id, so a new id is a new origin, without the pages' storage and sign-ins of the old one. Its object
+// contributes the relay that admits the link's loopback requests and the `radius` sign-in provider, with the secret
+// they share (`remote-mark.ts`); a contribution holds it for the plugin's life.
+
+import { randomUUID } from "node:crypto";
+import {
+	bool,
+	type Context,
+	contribute,
+	type FacetHost,
+	method,
+	nul,
+	obj,
+	type P4Principal,
+	reportError,
+	str,
+	union,
+	until,
+	withAbortSignal,
+} from "@earendil-works/p4/v1";
+import { Http, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { RadiusAccess, type RadiusAccessValue } from "./contract.server.ts";
+import { RadiusServerId, RemoteLink } from "./contract.ts";
+import { messages } from "./messages.ts";
+import { type Principal, shellOf } from "./oauth.ts";
+import { radiusPlugin } from "./plugin.ts";
+import { problemOf } from "./problems.ts";
+import { keepLink } from "./remote-link.ts";
+import { RemoteMark } from "./remote-mark.ts";
+import { serveRemoteSignIn } from "./remote-sign-in.ts";
+
+/** The registration: whether it is `on`, how its `link` stands, and `setOn` (answered once stored; the link follows). */
+export const RadiusRemote = radiusPlugin.local("remote", {
+	version: 1,
+	params: {},
+	members: {
+		on: bool(),
+		link: RemoteLink,
+		setOn: method(obj({ on: bool() })),
+	},
+});
+
+/** The server id this Pi is registered as, and for whom: the gateway, the organization and the principal. */
+const Registration = obj({ server: RadiusServerId, gateway: str(), organization: str(), principal: str() });
+
+/** The switch, and the registration (`null`: none made yet). */
+const Remote = radiusPlugin.document("remote", {
+	schema: obj({ on: bool(), registration: union([Registration, nul()]) }),
+	version: 1,
+	initial: () => ({ on: false, registration: null }),
+	persist: true,
+	// One small value: a checkpoint each time keeps it a single row.
+	checkpointWhen: () => true,
+});
+
+const OFF: RemoteLink = { status: "off" };
+
+/** Serves `RadiusRemote` on `host`, and holds it for the plugin's life. */
+export function serveRemote(host: FacetHost<P4Principal>): void {
+	host.serve(RadiusRemote, (_params, self) => {
+		const remote = self.document(Remote);
+		const access = self.registry(RadiusAccess);
+		const runtime = self.registry(ServerRuntime);
+		const link = self.writable<RemoteLink>(OFF);
+		const mark = new RemoteMark();
+		self.contribute(Http, { relays: [mark.relay] });
+		serveRemoteSignIn(self, () => remote.value.registration ?? undefined);
+		// The access to connect with: the sign-in while the switch is on, none otherwise; a new one is a new link.
+		const on = self.derive([remote], ([{ on }]) => on);
+		const wanted = self.writable<RadiusAccessValue | undefined>(undefined);
+		const want = () => wanted.set(on.value ? access.value : undefined);
+		self.on(on, want);
+		self.on(access, want);
+		/** The server id for `owner` at `gateway`: the one kept, or a new one when another account or gateway connects. */
+		const serverOf = async (gateway: string, owner: Principal, context: Context) => {
+			const kept = remote.value.registration;
+			if (
+				kept !== null &&
+				kept.gateway === gateway &&
+				kept.organization === owner.organization &&
+				kept.principal === owner.principal
+			)
+				return kept.server;
+			const registration = { server: randomUUID(), gateway, ...owner };
+			await remote.change((draft) => {
+				draft.registration = registration;
+			}, context);
+			return registration.server;
+		};
+		/** Keeps the link of `current` until `context` aborts; a configuration that stops it is reported. */
+		const keep = async (current: RadiusAccessValue, context: Context) => {
+			const show = (now: RemoteLink) => {
+				if (!context.abortSignal?.aborted) link.set(now);
+			};
+			try {
+				await keepLink(
+					{
+						access: current,
+						mark,
+						shell: shellOf(current.gateway),
+						name: runtime.value.machine.hostname,
+						port: () => runtime.value.listening()?.port,
+						serverOf: (owner, ctx) => serverOf(current.gateway, owner, ctx),
+						show,
+					},
+					context,
+				);
+			} catch (error) {
+				show({ status: "retrying", problem: problemOf(error, messages.message("remoteFailed")) });
+				reportError("radius: the link to Radius stopped", error, context);
+			}
+		};
+		self.onLive(async (ctx) => {
+			want();
+			let current = wanted.value;
+			for (;;) {
+				const stop = new AbortController();
+				const running =
+					current === undefined ? Promise.resolve() : keep(current, withAbortSignal(stop.signal, ctx));
+				try {
+					const seen = current;
+					current = await until(wanted, (now) => now !== seen, ctx);
+				} catch {
+					// The object ended.
+					return;
+				} finally {
+					stop.abort();
+					if (!ctx.abortSignal?.aborted) link.set(OFF);
+					await running;
+				}
+			}
+		});
+		return {
+			on,
+			link: self.derive([link], ([now]) => now),
+			setOn: async ({ on: next }, ctx) => {
+				await remote.change((draft) => {
+					draft.on = next;
+				}, ctx);
+				return null;
+			},
+		};
+	});
+	contribute(host, radiusPlugin.id("remote-holder"), (object) => {
+		object.get(RadiusRemote, {});
+	});
+}

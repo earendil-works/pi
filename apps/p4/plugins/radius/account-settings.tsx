@@ -5,7 +5,8 @@
 // anyone else is told so). Signing in: for an owner the code with its copy button, the link to Radius, how long the
 // code lasts, and Cancel; anyone else reads that an owner is signing in. Signed in: who and which organization, the
 // gateway, and Sign out (an owner's, asked first in the one confirm: Radius machines and Radius models stop); then the
-// switches adding Radius models and tools to Pi (`account-switches.tsx`) and the machines. Refused by Radius: the same
+// switches adding Radius models and tools to Pi (`account-switches.tsx`), the registration with Radius and its link
+// (`account-remote.tsx`) and the machines. Refused by Radius: the same
 // with Sign in again, no machines.
 
 import { CopyButton, InlineCode, Link, Notice } from "@earendil-works/elanor-react";
@@ -26,6 +27,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import { AccountMachines } from "./account-machines.tsx";
+import { AccountRemote } from "./account-remote.tsx";
 import { AccountModels, AccountTools } from "./account-switches.tsx";
 import type { AccountState, RadiusAccount } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -52,6 +54,7 @@ export function RadiusAccountSettings({ ref, readOnly }: ThingSettingsProps<type
 				<>
 					<AccountModels manage={manage} owner={owner} />
 					<AccountTools manage={manage} owner={owner} />
+					<AccountRemote manage={manage} owner={owner} />
 					<AccountMachines manage={manage} owner={owner} />
 				</>
 			) : null}

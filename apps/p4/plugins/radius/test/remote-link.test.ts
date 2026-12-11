@@ -1,0 +1,111 @@
+// The host link (`remote-link.ts`) on p4's real server against a fake relay (`remote-world.ts`): only the owner's
+// channels are opened (by principal id and organization, whatever kind), every other refused with 1008; replaced by
+// another host (1012) it connects without `replace=1` (refused with 409) until it is the host again, then replaces
+// again; a refused handshake says why (401, 403, 429 waiting out `Retry-After`); the heartbeat pings after 20 s of
+// silence and gives up after 60 s.
+
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { heartbeat } from "../remote-link.ts";
+import { controlText } from "../remote-protocol.ts";
+import { OWNER } from "./fake-relay.ts";
+import { ORGANIZATION } from "./oauth-stand-in.ts";
+import { type RemoteWorld, remoteWorld } from "./remote-world.ts";
+
+let w: RemoteWorld;
+
+beforeEach(async () => {
+	w = await remoteWorld();
+});
+
+afterEach(() => w?.close());
+
+describe("whose channels", () => {
+	it("refuses no principal, another, a guest, a forward, a stream and a Pi client's with 1008", async () => {
+		await w.connected();
+		const opens: Readonly<Record<string, unknown>>[] = [
+			{ principal: undefined },
+			{ principal: { kind: "user", id: "principal-2", organization_id: ORGANIZATION, email: "b@example.com" } },
+			{ principal: { kind: OWNER.kind, id: OWNER.id, organization_id: "org-other" } },
+			{ principal: { kind: "guest", id: "0b6f0b52-6f0c-4b55-8a8e-0f1f6b7e9c11" } },
+			{ forward: "fwd1" },
+			{ kind: "stream" },
+		];
+		for (const open of opens) {
+			const answer = await w.relay.http({ method: "GET", path: "/" }, { open });
+			assert.deepEqual(answer.kind === "closed" && answer.code, 1008, `refused: ${JSON.stringify(open)}`);
+		}
+		for (const open of [...opens, { request: undefined }]) {
+			assert.deepEqual(
+				await w.relay.socket("/_test/echo", [], open),
+				{ kind: "refused", code: 1008 },
+				`refused: ${JSON.stringify(open)}`,
+			);
+		}
+		// Owner by principal id and organization, whatever kind the relay names.
+		const kind = await w.relay.http(
+			{ method: "GET", path: "/" },
+			{ open: { principal: { ...OWNER, kind: "service_account" } } },
+		);
+		assert.equal(kind.kind === "response" && kind.status, 200, "the owner whatever kind the relay names");
+	});
+});
+
+describe("holding the server", () => {
+	it("waits without replace=1 after another host replaced it, and replaces again once it is the host", async () => {
+		await w.connected();
+		const from = w.relay.attempts.length;
+		w.relay.replaced();
+		const waiting = await w.relay.attempt(from);
+		assert.equal(waiting.url.searchParams.get("replace"), null, "no replace=1 once replaced");
+		assert.equal(waiting.refused, 409);
+		await w.linkUntil((link) => link.status === "retrying" && link.problem.message.key === "remoteTaken", "taken");
+		w.relay.occupied = false;
+		const taken = await w.relay.attempt(from + 1);
+		assert.equal(taken.url.searchParams.get("replace"), null);
+		assert.equal(taken.refused, undefined);
+		await w.relay.connected();
+		w.relay.drop();
+		const again = await w.relay.attempt(from + 2);
+		assert.equal(again.url.searchParams.get("replace"), "1");
+		await w.relay.connected();
+	});
+
+	it("says why Radius refused the handshake, and waits out a 429's Retry-After", async () => {
+		const refusals: [number, string][] = [
+			[401, "signInRefused"],
+			[403, "remoteNotEnabled"],
+		];
+		await w.setRemote(true);
+		for (const [status, key] of refusals) {
+			w.relay.refusing = { status };
+			await w.linkUntil(
+				(link) => link.status === "retrying" && link.problem.message.key === key,
+				`${status}: ${key}`,
+			);
+		}
+		w.relay.refusing = { status: 429, retryAfter: "5" };
+		const limited = await w.relay.attempt(w.relay.attempts.length);
+		await w.linkUntil(
+			(link) => link.status === "retrying" && link.problem.message.key === "remoteRateLimited",
+			"429",
+		);
+		w.relay.refusing = undefined;
+		const after = await w.relay.attempt(w.relay.attempts.indexOf(limited) + 1);
+		// A lower bound only: the wait began once the refusal was read.
+		assert.ok(after.at - limited.at >= 4_900, `waited ${after.at - limited.at} ms`);
+		await w.linkUntil((link) => link.status === "connected", "connected");
+	});
+});
+
+describe("the heartbeat", () => {
+	it("pings after 20 s of silence, again 20 s after its ping, and gives the socket up after 60 s", () => {
+		assert.equal(heartbeat(19_999, 0, 0), "wait");
+		assert.equal(heartbeat(20_000, 0, 0), "ping");
+		assert.equal(heartbeat(30_000, 0, 20_000), "wait");
+		assert.equal(heartbeat(40_000, 0, 20_000), "ping");
+		assert.equal(heartbeat(60_000, 0, 40_000), "lost");
+		assert.equal(heartbeat(60_000, 50_000, 40_000), "wait");
+		assert.equal(controlText({ version: 2, type: "ping" }), '{"version":2,"type":"ping"}');
+	});
+});
