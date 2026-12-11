@@ -168,6 +168,7 @@ async function report(app: string, out: string, options: ReportOptions): Promise
 	const natives: NativeCode[] = [];
 	for (const path of await walk(app)) {
 		// MANIFEST's lines and payload-code.sh refuse such paths too; a cell cannot hold them.
+		// biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it looks for.
 		if (/[\x00-\x1f]/.test(path)) {
 			failures.push(`a path holds a control character: ${JSON.stringify(path)}`);
 			continue;
@@ -478,6 +479,7 @@ function field(value: unknown, name: string): string {
 
 /** Text on one line: control characters (tabs and line breaks among them) become spaces. */
 function oneLine(text: string): string {
+	// biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it replaces.
 	return text.replace(/[\x00-\x1f\x7f]/g, " ");
 }
 

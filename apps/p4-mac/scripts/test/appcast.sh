@@ -1,3 +1,5 @@
+# shellcheck shell=bash
+# shellcheck disable=SC2154 # lib.sh's variables ($scratch, $feed, $key, $dl): test-scripts.sh sources it first
 # scripts/appcast.sh (ERNDL-1384): the channel's next appcast and deltas, with the Sparkle tools of PiKit's resolved
 # package (the version scripts/sparkle.env pins), a throwaway EdDSA key, apps holding Sparkle (lib.sh) in HFS+ DMGs as
 # dmg.sh makes them, and a stand-in of dl (scripts/test/stand-in-dl.py) on which each test publishes what the script

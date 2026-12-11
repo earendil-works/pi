@@ -180,11 +180,13 @@ import Testing
 	}
 
 	@Test func itRunsWithTheSignalsAFreshProcessHas() async throws {
-		// The test process, as the app, ignores SIGPIPE; a program must not inherit that.
-		let ignored = signal(SIGPIPE, SIG_IGN)
-		defer { signal(SIGPIPE, ignored) }
-		let outcome = try await ChildProcess.run(shell, ["-c", "kill -PIPE $$; exit 0"], deadline: .seconds(30))
-		#expect(outcome.end == .signalled(SIGPIPE))
+		// A signal the parent ignores (the app ignores SIGPIPE) is at its default in the program. SIGUSR2 stands for any
+		// such signal: nothing else in the test process uses it, so ignoring it meanwhile touches no suite running in
+		// parallel.
+		let ignored = signal(SIGUSR2, SIG_IGN)
+		defer { signal(SIGUSR2, ignored) }
+		let outcome = try await ChildProcess.run(shell, ["-c", "kill -USR2 $$; exit 0"], deadline: .seconds(30))
+		#expect(outcome.end == .signalled(SIGUSR2))
 	}
 
 	@Test func aDescendantKeepingItsOutputOpenDoesNotHoldTheResult() async throws {

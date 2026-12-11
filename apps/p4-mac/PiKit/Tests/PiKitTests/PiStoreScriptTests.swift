@@ -11,23 +11,17 @@ import Testing
 	private let script = URL(filePath: #filePath)
 		.deletingLastPathComponent().appending(path: "../../../scripts/pi-store.sh").standardized
 
-	/// What `pi_store` prints for `directory` and its exit status, with `prelude` run first (after the script is
+	/// What `pi_store` prints for `directory` and how it ended, with `prelude` run first (after the script is
 	/// sourced) and `home` as the home directory.
-	private func piStore(_ directory: URL, home: URL, prelude: String = "") throws -> (path: String, status: Int32) {
-		let shell = Process()
-		shell.executableURL = URL(filePath: "/bin/sh")
-		shell.arguments = ["-c", ". \"$0\"; \(prelude) pi_store \"$1\"", script.path, directory.path]
-		shell.environment = ["HOME": home.path, "PATH": "/usr/bin:/bin"]
-		let output = Pipe()
-		shell.standardOutput = output
-		try shell.run()
-		let printed = output.fileHandleForReading.readDataToEndOfFile()
-		shell.waitUntilExit()
-		return (String(decoding: printed, as: UTF8.self).trimmingCharacters(in: .newlines), shell.terminationStatus)
+	private func piStore(_ directory: URL, home: URL, prelude: String = "") async throws -> (path: String, end: ChildEnd) {
+		let shell = try await ChildProcess.run(
+			URL(filePath: "/bin/sh"), ["-c", ". \"$0\"; \(prelude) pi_store \"$1\"", script.path, directory.path],
+			environment: ["HOME": home.path, "PATH": "/usr/bin:/bin"], keepOutput: true, deadline: .seconds(30))
+		return (String(decoding: shell.output, as: UTF8.self).trimmingCharacters(in: .newlines), shell.end)
 	}
 
 	/// A new directory with a space in its name and a link to it, removed by `body`'s end.
-	private func directories(_ body: (_ directory: URL, _ link: URL) throws -> Void) throws {
+	private func directories(_ body: (_ directory: URL, _ link: URL) async throws -> Void) async throws {
 		let files = FileManager.default
 		let parent = files.temporaryDirectory.appending(path: "p4-store-script-\(UUID())", directoryHint: .isDirectory)
 		let directory = parent.appending(path: "a pi", directoryHint: .isDirectory)
@@ -35,17 +29,17 @@ import Testing
 		try files.createDirectory(at: directory, withIntermediateDirectories: true)
 		try files.createSymbolicLink(at: link, withDestinationURL: directory)
 		defer { try? files.removeItem(at: parent) }
-		try body(directory, link)
+		try await body(directory, link)
 	}
 
-	@Test func itNamesTheStoreTheAppMakesForTheDirectory() throws {
-		try directories { directory, link in
+	@Test func itNamesTheStoreTheAppMakesForTheDirectory() async throws {
+		try await directories { directory, link in
 			let home = URL(filePath: "/Users/someone", directoryHint: .isDirectory)
 			let id = piDataStoreID(for: piDataDirectory(directory)).uuidString.lowercased()
 			let expected = "/Users/someone/Library/WebKit/com.earendil.pi.dev/WebsiteDataStore/\(id)"
 			for given in [directory, link] {
-				let (path, status) = try piStore(given, home: home)
-				#expect(status == 0)
+				let (path, end) = try await piStore(given, home: home)
+				#expect(end == .exited(0))
 				#expect(path == expected)
 			}
 		}
@@ -56,10 +50,10 @@ import Testing
 		// A digest and a line more (Astra, review round 24).
 		"shasum() { /usr/bin/shasum \"$@\"; echo extra; };",
 	])
-	func withNoHashItNamesNothingAndFails(_ hash: String) throws {
-		try directories { directory, _ in
-			let (path, status) = try piStore(directory, home: URL(filePath: "/Users/someone"), prelude: hash)
-			#expect(status != 0)
+	func withNoHashItNamesNothingAndFails(_ hash: String) async throws {
+		try await directories { directory, _ in
+			let (path, end) = try await piStore(directory, home: URL(filePath: "/Users/someone"), prelude: hash)
+			#expect(end == .exited(1))
 			#expect(path.isEmpty)
 		}
 	}

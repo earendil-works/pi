@@ -27,10 +27,13 @@ Pi: while none answers, it waits, and its window says to start one with `p4`. Th
 ## Test
 
 ```sh
-scripts/ui-tests                                         # UI tests and the package's tests (or ⌘U in Xcode)
+scripts/ui-tests                                         # the UI tests (or ⌘U in Xcode; the scheme Pi runs only them)
 scripts/ui-tests -only-testing:PiUITests/PiUITests/<test>
-scripts/test-pikit.sh                                    # the package's tests alone, no Xcode project (windows open briefly, no pointer)
+scripts/test-pikit.sh                                    # the package's tests, no Xcode project (windows open briefly, no pointer; in Xcode: the scheme PiKit)
 scripts/test-scripts.sh                                  # the release scripts' tests (scripts/test/)
+shellcheck scripts/*.sh scripts/test/*.sh && shfmt -d scripts   # the scripts' lint and format
+scripts/check-ts.sh                                      # scripts/contents.ts: tsc and Biome (after `npm ci --ignore-scripts` at the root)
+xcrun swift-format lint -r PiKit App UITests scripts     # the Swift files' format (reported by test-pikit.sh, not enforced yet)
 ```
 
 `scripts/ui-tests` runs `xcodebuild test -scheme Pi -derivedDataPath build/dd` with the arguments given, so that a run
@@ -38,12 +41,12 @@ never outlives its caller: XCUITest's runner and the app are launched by launchd
 went away (an agent's aborted command, a closed terminal) left them, xcodebuild and the UI tests' p4 running and the
 Mac's automation mode held. A supervisor in a session of its own ends the run when its caller goes away, when it is
 interrupted, or after 30 minutes (exit 124): xcodebuild gets SIGINT (it then cancels the test session), SIGKILL a
-minute later. After every run, the runner, the app under test and the package tests' xctest still running from
-`build/dd` are stopped, and the p4 when the scheme's post-action did not run. One run at a time, across checkouts: the
-supervisor holds `/tmp/p4-mac-ui.lock` (flock, which ends with it); a run whose supervisor was killed is stopped by
-the next. A run that failed on a testmanagerd that no longer answers kills it when no other test process runs
-(launchd starts a fresh one), else says what to do. Xcode's ⌘U and a bare `xcodebuild test` take no lock and have no
-supervisor. `scripts/test-ui-tests-interrupts.sh` checks it with stand-ins (the package's tests run it).
+minute later. After every run, the runner and the app under test still running from `build/dd` are stopped, and the
+p4 when the scheme's post-action did not run. One run at a time, across checkouts: the supervisor holds
+`/tmp/p4-mac-ui.lock` (flock, which ends with it); a run whose supervisor was killed is stopped by the next. A run that
+failed on a testmanagerd that no longer answers kills it when no other test process runs (launchd starts a fresh one),
+else says what to do. Xcode's ⌘U and a bare `xcodebuild test` take no lock and have no supervisor.
+`scripts/test-ui-tests-interrupts.sh` checks it with stand-ins (the package's tests run it).
 
 Per change, the package's tests and the UI tests the change concerns (`-only-testing:PiUITests/PiUITests/<test>`); the
 whole UI suite in a complete review (owner, 2026-12-04). The scheme's Test action starts a p4 from this checkout for the
@@ -59,6 +62,21 @@ process's main run loop stopped. `scripts/test-scripts.sh` runs the release scri
 `scripts/test/` (one per script), each test under `scripts/bounded 300`, on fixtures made from Sparkle's package
 artifact.
 
+The checks of the sources, which CI's test job runs too:
+
+- **Scripts:** ShellCheck (`.shellcheckrc`; each script in its shebang's dialect, a sourced file in the one its first
+  line names) and shfmt (`.editorconfig`'s `[*.sh]`: tabs, indented cases), run from this folder. Locally `brew
+  install shellcheck shfmt`; CI pins ShellCheck 0.12.0 and shfmt 3.15.0, and another version may find otherwise. A
+  ShellCheck finding is fixed, or, when it is a false positive, disabled on its line with the reason. One exception is
+  file-wide: SC2154 in `scripts/test/*.sh`, whose `$scratch`, `$feed`, `$key` and `$dl` are `test/lib.sh`'s, which
+  `test-scripts.sh` sources first; ShellCheck checks each file alone.
+- **Swift:** swift-format (Xcode's, `.swift-format`: its defaults, tabs, 120 columns, the documentation rules on), over
+  `PiKit`, `App`, `UITests` and `scripts` (its Swift programs, until they move into `p4mac`). `test-pikit.sh` reports
+  the number of findings without failing (a lint that cannot run fails it); the one reformat that fixes them comes with
+  the folders by feature (the plan's N3), which then makes the lint fail the run.
+- **TypeScript:** `scripts/contents.ts`, until it moves to Swift, against `tsconfig.json` (type stripping's rules) and
+  `biome.json` (apps/p4's linter settings), with the checkout's tsc and Biome (`scripts/check-ts.sh`).
+
 The UI tests also need an awake session (WebKit draws nothing while the Mac is locked) and no other window taking focus;
 they need no Screen Recording. Which process macOS asks Accessibility for is not yet known.
 
@@ -72,8 +90,15 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the Windows app fol
 - A stand-in Pi (`TestPi.swift`, `scripts/stand-in-pi.mjs`) acts as a Pi from outside: it answers the command channel
   and serves the host bridge's shared stand-in page.
 - Measured values are never hardcoded: the bar's height is read from the window.
-- Waits have no deadline of their own (`until`, `Until.swift`): Swift Testing's `.timeLimit(.minutes(1))` on the suites
-  that wait bounds each test and cancels it, which records what it still waited for (owner, 2026-12-09).
+- A wait on the test's task (`until`, `Until.swift`) has no deadline of its own: Swift Testing's
+  `.timeLimit(.minutes(1))` on the suites that wait bounds each test and cancels it, which records what it still waited
+  for (owner, 2026-12-09). A wait that blocks a thread (a child process, a semaphore) has a deadline of its own, since
+  a time limit only cancels the task: a program runs through `ChildProcess.run(…, deadline:)`, never
+  `Process.waitUntilExit()`. A script harness with bounds of its own gets a deadline above them, so its own guard
+  reports and cleans up first.
+- A suite that opens windows or alerts, or changes state the whole test process shares that the app reads (AppKit's
+  app-wide state, the user defaults), nests in `OnScreen`, which runs such suites one at a time (`OnScreen.swift` says
+  why).
 - Every rule is mutation-checked: undo it, and a test must fail (`apps/p4/docs/testing.md`, rule 12).
 
 ## Measure

@@ -1,3 +1,5 @@
+# shellcheck shell=bash
+# shellcheck disable=SC2154 # lib.sh's variables ($scratch, $feed, $key, $dl): test-scripts.sh sources it first
 # scripts/app-zip.sh (ERNDL-1089, ERNDL-1383): an app holding Sparkle packs and unpacks with its links, files and
 # modes; unpacking refuses a zip with another hash, and one with a name outside Pi.app/ (`..`, absolute, another
 # folder), before anything is written.

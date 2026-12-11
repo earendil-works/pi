@@ -23,7 +23,10 @@ remove_run() {
 	set --
 	# Both Pis started (else the run failed): a directory gone names no store (Astra, review round 26: it was skipped).
 	for directory in "$blank" "$pi"; do
-		store=$(pi_store "$directory") || { echo "measure.sh: no store found for $directory" >&2; return 1; }
+		store=$(pi_store "$directory") || {
+			echo "measure.sh: no store found for $directory" >&2
+			return 1
+		}
 		set -- "$@" "$store"
 	done
 	rm -rf "$@" "$work"
@@ -55,9 +58,15 @@ standin=$!
 p4 start --dir "$pi" >/dev/null
 tries=0
 until [ -S "$blank/server.sock" ]; do
-	kill -0 "$standin" 2>/dev/null || { echo "measure.sh: the stand-in Pi ended; its log: $work/stand-in.log" >&2; exit 1; }
+	kill -0 "$standin" 2>/dev/null || {
+		echo "measure.sh: the stand-in Pi ended; its log: $work/stand-in.log" >&2
+		exit 1
+	}
 	tries=$((tries + 1))
-	[ "$tries" -le 100 ] || { echo "measure.sh: the stand-in Pi did not listen within 10 s" >&2; exit 1; }
+	[ "$tries" -le 100 ] || {
+		echo "measure.sh: the stand-in Pi did not listen within 10 s" >&2
+		exit 1
+	}
 	sleep 0.1
 done
 swift "$here/measure.swift" "$here/../build/dd/Build/Products/Release/Pi.app" "$blank" "$pi" "${1:-5}"

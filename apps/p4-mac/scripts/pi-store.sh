@@ -1,3 +1,4 @@
+# shellcheck shell=sh # sourced by sh scripts (measure.sh) and by sh in PiStoreScriptTests
 # The macOS app's WebKit data store of a Pi, for scripts that clean up after Pis they made (sourced, defines
 # `pi_store`). Tested by PiKit's PiStoreScriptTests against PiDataStore.swift.
 #

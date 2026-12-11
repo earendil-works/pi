@@ -64,9 +64,11 @@ enum AppLocation {
 
 	/// Copies the app at `bundle` into `folder`, under `name` (its own by default), without its quarantine: a staging
 	/// copy first, then a copy of itself already there (if any) to the Trash, then the rename. Only a copy of itself is
-	/// replaced, an app of the same bundle id, and not while it runs (`isRunning` says whether an app at a path runs);
-	/// anything else there stops the move, untouched (`otherApp`).
-	static func move(
+	/// replaced, an app of the same bundle id, and not while it runs (`isRunning` says whether an app at a path runs; the
+	/// default reads `NSWorkspace.runningApplications` off the main thread, which the SDK documents as thread-safe);
+	/// anything else there stops the move, untouched (`otherApp`). Off the caller's actor (`@concurrent`): the walk that
+	/// takes the quarantine off, the trash and the rename block their thread.
+	@concurrent static func move(
 		_ bundle: URL, into folder: URL, named name: String? = nil, isRunning: (URL) -> Bool = AppLocation.isRunning
 	) async throws -> URL {
 		let destination = folder.appending(path: name ?? bundle.lastPathComponent, directoryHint: .isDirectory)
@@ -91,7 +93,7 @@ enum AppLocation {
 			throw AppMoveError.copyFailed(outcome.lastErrorLine ?? "ditto: \(outcome.end)")
 		}
 		do {
-			try await Task.detached { try unquarantine(staging) }.value
+			try unquarantine(staging)
 			// Asked again: the copy took half a minute, in which the person may have opened or replaced what is there.
 			if try replaceable() { try FileManager.default.trashItem(at: destination, resultingItemURL: nil) }
 			try FileManager.default.moveItem(at: staging, to: destination)
@@ -115,7 +117,7 @@ enum AppLocation {
 	/// Takes the quarantine off `folder` and everything in it, links aside (the attribute is the link's own, and a
 	/// link is never followed). A file or folder without its owner's write bit keeps its attributes: it is made
 	/// writable for the removal, then given its mode back.
-	static func unquarantine(_ folder: URL) throws {
+	private static func unquarantine(_ folder: URL) throws {
 		var paths = [folder.standardizedFileURL.path]
 		if let walk = FileManager.default.enumerator(atPath: paths[0]) {
 			for case let path as String in walk { paths.append(paths[0] + "/" + path) }
@@ -144,8 +146,9 @@ enum AppLocation {
 	}
 
 	/// Starts the app at `app` once this process (`pid`) ended, then ejects `diskImage`, if any: a shell in a session
-	/// of its own, so the app's end does not end it (launchd ends what is left in an app's process group).
-	static func relaunch(_ app: URL, ejecting diskImage: URL?, after pid: pid_t = getpid()) throws {
+	/// of its own, so the app's end does not end it (launchd ends what is left in an app's process group). Off the
+	/// caller's actor (`@concurrent`): the spawn is a system call the main actor need not wait for.
+	@concurrent static func relaunch(_ app: URL, ejecting diskImage: URL?, after pid: pid_t = getpid()) async throws {
 		// At most a minute's wait for the app's end: a pid taken again by another process ends it too.
 		let script = """
 			n=0; while kill -0 "$1" 2>/dev/null && [ "$n" -lt 300 ]; do sleep 0.2; n=$((n + 1)); done

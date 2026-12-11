@@ -19,7 +19,7 @@ private let pi = URL(string: "http://127.0.0.1:8789")!
 /// A starting Pi's status, also its answer to a command while its plugins load.
 private let starting = #"{"kind":"starting","pid":4242,"workers":[]}"#
 
-@Suite struct CommandChannelTests {
+@Suite(.timeLimit(.minutes(1))) struct CommandChannelTests {
 	@Test func aRunningPiGivesItsOriginAndOnItsOwnQuestionAnOwnerLink() async throws {
 		let held = try HeldSocket(status: running, command: #"{"kind":"answer","value":"http://127.0.0.1:8789/_p4/sign-in/owner/#token"}"#)
 		defer { held.close() }
@@ -58,7 +58,7 @@ private let starting = #"{"kind":"starting","pid":4242,"workers":[]}"#
 	@Test func aDataDirectoryOthersCanReachIsNotTheOwners() async throws {
 		let held = try HeldSocket(status: running, command: running)
 		defer { held.close() }
-		chmod(held.directory.path(percentEncoded: false), 0o755)
+		try #require(chmod(held.directory.path(percentEncoded: false), 0o755) == 0)
 		await #expect(throws: CommandChannelError.notOwners) { try await CommandChannel(dataDirectory: held.directory).origin() }
 		#expect(held.requests.isEmpty, "nothing is asked of a socket that may not be the owner's")
 	}
@@ -72,11 +72,11 @@ private let starting = #"{"kind":"starting","pid":4242,"workers":[]}"#
 		await #expect(throws: CommandChannelError.starting) { try await channel.ownerLink(for: pi) }
 	}
 
-	@Test func aHolderThatNeverAnswersIsSilent() throws {
+	@Test func aHolderThatNeverAnswersIsSilent() async throws {
 		let held = try HeldSocket(status: nil, command: nil)
 		defer { held.close() }
-		#expect(throws: CommandChannelError.silent) {
-			try CommandChannel.exchange(in: held.directory.path(percentEncoded: false), line: Data("{}\n".utf8), timeout: .milliseconds(200))
+		await #expect(throws: CommandChannelError.silent) {
+			try await CommandChannel.exchange(in: held.directory.path(percentEncoded: false), line: Data("{}\n".utf8), timeout: .milliseconds(200))
 		}
 	}
 
@@ -120,11 +120,11 @@ private let starting = #"{"kind":"starting","pid":4242,"workers":[]}"#
 		}
 	}
 
-	@Test func anAnswerSplitOverWritesIsReadWhole() throws {
+	@Test func anAnswerSplitOverWritesIsReadWhole() async throws {
 		let long = #"{"kind":"answer","value":"\#(String(repeating: "x", count: 10_000))"}"#
 		let held = try HeldSocket(status: long, command: long)
 		defer { held.close() }
-		let data = try CommandChannel.exchange(in: held.directory.path(percentEncoded: false), line: Data("{}\n".utf8), timeout: .seconds(2))
+		let data = try await CommandChannel.exchange(in: held.directory.path(percentEncoded: false), line: Data("{}\n".utf8), timeout: .seconds(2))
 		#expect(String(decoding: data, as: UTF8.self) == long)
 	}
 
@@ -166,7 +166,8 @@ func temporaryDirectory() throws -> URL {
 /// A socket the test holds at `<directory>/server.sock`, as a p4 server: it reads one line per connection and writes
 /// what `answer` gives for it (nothing, keeping the connection open, for `nil`). Each answer goes out in two writes, so
 /// the client reads it across chunks. `directory` is a fresh one under `/tmp`, or one the test made, then bound through
-/// a link to it whose socket path `sockaddr_un` holds.
+/// a link to it whose socket path `sockaddr_un` holds. A request read at the moment of a stop is dropped, as a killed
+/// holder drops it.
 final class HeldSocket: @unchecked Sendable {
 	let directory: URL
 	private let fd: Int32
@@ -175,6 +176,10 @@ final class HeldSocket: @unchecked Sendable {
 	/// The connections it left unanswered (a descriptor closed once only: its number is reused at once).
 	private var open: [Int32] = []
 	private var listening = true
+	/// The connection the listener serves (reads its request, writes its answer), which a stop shuts down to end a
+	/// blocked read or write: registered until it is closed or left unanswered, under the lock, so a stop never shuts
+	/// down a descriptor number already reused.
+	private var serving: Int32?
 	private let stopped = DispatchSemaphore(value: 0)
 
 	/// The request lines it read, in order.
@@ -209,16 +214,34 @@ final class HeldSocket: @unchecked Sendable {
 				guard poll(&entry, 1, 20) > 0 else { continue }
 				let client = accept(fd, nil, nil)
 				guard client >= 0 else { continue }
+				guard lock.withLock({ () -> Bool in
+					if listening { serving = client }
+					return listening
+				}) else {
+					Darwin.close(client)
+					break
+				}
 				// A client that gave up (the silent case) must not kill the test process with SIGPIPE.
 				var noSignal: Int32 = 1
 				setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &noSignal, socklen_t(MemoryLayout<Int32>.size))
 				var line = Data()
 				var byte: UInt8 = 0
 				while read(client, &byte, 1) == 1, byte != UInt8(ascii: "\n") { line.append(byte) }
+				// A stop shut the connection down: the request read is dropped.
+				guard lock.withLock({ () -> Bool in
+					if !listening {
+						serving = nil
+						Darwin.close(client)
+					}
+					return listening
+				}) else { break }
 				let request = String(decoding: line, as: UTF8.self)
 				lock.withLock { received.append(request) }
 				guard let text = answer(request) else {
-					lock.withLock { open.append(client) }
+					lock.withLock {
+						open.append(client)
+						serving = nil
+					}
 					continue
 				}
 				let bytes = Array((text + "\n").utf8)
@@ -226,7 +249,10 @@ final class HeldSocket: @unchecked Sendable {
 				_ = write(client, bytes, half)
 				usleep(20_000)
 				_ = bytes[half...].withUnsafeBufferPointer { write(client, $0.baseAddress, $0.count) }
-				Darwin.close(client)
+				lock.withLock {
+					serving = nil
+					Darwin.close(client)
+				}
 			}
 			Darwin.close(fd)
 			stopped.signal()
@@ -243,10 +269,16 @@ final class HeldSocket: @unchecked Sendable {
 		}
 	}
 
-	/// Stops accepting and leaves the socket file behind, as a killed holder does.
+	/// Stops accepting and leaves the socket file behind, as a killed holder does; a connection being served is shut down
+	/// (its client sends no line, or reads no answer).
 	func stopListening() {
-		guard lock.withLock({ () -> Bool in defer { listening = false }; return listening }) else { return }
-		stopped.wait()
+		guard lock.withLock({ () -> Bool in
+			defer { listening = false }
+			if let serving { shutdown(serving, SHUT_RDWR) }
+			return listening
+		}) else { return }
+		// A wait that blocks a thread has a deadline of its own (README, "How the tests are written").
+		if stopped.wait(timeout: .now() + 10) == .timedOut { Issue.record("the held socket's listener did not stop") }
 	}
 
 	/// Stops, closes every connection and removes the directory.

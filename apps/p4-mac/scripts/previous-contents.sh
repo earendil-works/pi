@@ -16,10 +16,16 @@
 # GITHUB_REPOSITORY names the repository (default earendil-works/pi), GITHUB_RUN_ID this run (without it, the bound is
 # now).
 set -euo pipefail
-[ $# = 2 ] || { echo "usage: previous-contents.sh <artifact name> <folder>" >&2; exit 2; }
+[ $# = 2 ] || {
+	echo "usage: previous-contents.sh <artifact name> <folder>" >&2
+	exit 2
+}
 name="$1"
 folder="$2"
-[ ! -e "$folder" ] || { echo "previous-contents: $folder exists" >&2; exit 1; }
+[ ! -e "$folder" ] || {
+	echo "previous-contents: $folder exists" >&2
+	exit 1
+}
 repository="${GITHUB_REPOSITORY:-earendil-works/pi}"
 if [ -n "${GITHUB_RUN_ID:-}" ]; then
 	before="$(gh api "repos/$repository/actions/runs/$GITHUB_RUN_ID" --jq .created_at)"
@@ -27,7 +33,10 @@ else
 	before="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 fi
 [[ "$before" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] ||
-	{ echo "previous-contents: no start time for this run: $before" >&2; exit 1; }
+	{
+		echo "previous-contents: no start time for this run: $before" >&2
+		exit 1
+	}
 # Artifacts are kept 90 days: an older run has none.
 since="$(date -u -v-91d +%Y-%m-%dT%H:%M:%SZ)"
 
@@ -45,7 +54,10 @@ runs="$(printf '%s\n%s\n' "$schedule" "$dispatch" | LC_ALL=C sort -r)"
 
 while read -r _ run; do
 	[ -n "$run" ] || continue
-	[[ "$run" =~ ^[0-9]+$ ]] || { echo "previous-contents: not a run id: $run" >&2; exit 1; }
+	[[ "$run" =~ ^[0-9]+$ ]] || {
+		echo "previous-contents: not a run id: $run" >&2
+		exit 1
+	}
 	found="$(gh api "repos/$repository/actions/runs/$run/artifacts?name=$name" \
 		--jq "[.artifacts[] | select(.name == \"$name\" and (.expired | not))] | length")"
 	[ "$found" != 0 ] || continue

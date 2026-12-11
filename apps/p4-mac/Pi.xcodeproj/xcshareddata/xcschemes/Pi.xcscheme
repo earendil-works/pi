@@ -10,9 +10,10 @@
    <!--
       The UI tests show a p4 that this Test action starts before them and stops after them (scripts/ui-test-pi.sh: its
       header says why it runs outside the tests, whose runner macOS sandboxes). The tests get the p4's data directory as
-      P4_DATA_DIR, the environment variable below; it is the path the script uses. This changes once the app starts its
-      own Pi (ERNDL-1220): the tests then use it. Xcode may drop these comments when it saves the scheme; the script's
-      header says the same.
+      P4_DATA_DIR, the environment variable below; it is the path the script uses. The tests run a Debug build, which
+      carries no runtime and starts no Pi. The Test action runs the UI tests only: the package's tests run through
+      `swift test` (scripts/test-pikit.sh). Xcode may drop these comments when it saves the scheme; the script's header
+      says the same.
    -->
    <TestAction buildConfiguration = "Debug" selectedDebuggerIdentifier = "Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB" shouldUseLaunchSchemeArgsEnv = "NO">
       <PreActions>
@@ -36,9 +37,6 @@
       <Testables>
          <TestableReference skipped = "NO">
             <BuildableReference BuildableIdentifier = "primary" BlueprintIdentifier = "F182C68AEA99A1C38A17F51A" BuildableName = "PiUITests.xctest" BlueprintName = "PiUITests" ReferencedContainer = "container:Pi.xcodeproj"/>
-         </TestableReference>
-         <TestableReference skipped = "NO">
-            <BuildableReference BuildableIdentifier = "primary" BlueprintIdentifier = "PiKitTests" BuildableName = "PiKitTests" BlueprintName = "PiKitTests" ReferencedContainer = "container:PiKit"/>
          </TestableReference>
       </Testables>
       <EnvironmentVariables>

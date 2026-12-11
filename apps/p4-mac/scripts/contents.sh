@@ -15,8 +15,14 @@
 # Needs Node 26 (CI's setup-node; the type-stripping it runs contents.ts with), the checkout of the app's commit (its
 # package-lock.json, scripts/payload-budget.txt and the lists of pinned code), codesign and gh.
 set -uo pipefail
-[ $# -ge 3 ] && [ $# -le 5 ] || { echo "usage: contents.sh <Pi.app> <out> <name> [<Pi.dmg>] [<Pi.zip>]" >&2; exit 2; }
-fail() { echo "contents: $*" >&2; exit 1; }
+[ $# -ge 3 ] && [ $# -le 5 ] || {
+	echo "usage: contents.sh <Pi.app> <out> <name> [<Pi.dmg>] [<Pi.zip>]" >&2
+	exit 2
+}
+fail() {
+	echo "contents: $*" >&2
+	exit 1
+}
 # Absolute, before the cd below; a folder that is not there fails here, never as a path from /.
 absolute() {
 	local parent
@@ -36,7 +42,7 @@ if [ -n "${5:-}" ]; then
 	zip="$(absolute "$5")" || exit 1
 	options+=(--zip "$zip")
 fi
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
 node scripts/contents.ts report "$app" "$out" ${options[@]+"${options[@]}"}
 status=$?
 [ -f "$out/report.json" ] || exit 1

@@ -5,20 +5,28 @@
 #   - while an instance is being launched, another instance of the same executable running beside it: the launched
 #     instance is quit, the other is not;
 #   - while the saved frames are taken away: no instance is launched after it.
-# Each time the measurement exits 130 and the frame is put back. Run it after changing measure.swift.
+# Each time the measurement exits 130 and the frame is put back. Each step that can hang is bounded (scripts/bounded;
+# 600 s together): a hang fails the check, saying which step, and the exit quits what it launched. Run it after changing
+# measure.swift.
 #
 #   scripts/test-measure-interrupts.sh
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
 work=$(mktemp -d /tmp/pi-measure-interrupts-XXXXXX)
 others=""
-trap 'for pid in $others; do kill "$pid" 2>/dev/null || true; done; pkill -f "$work/Stand-in.app" 2>/dev/null || true; rm -rf "$work"' EXIT
+# The other instance, if it runs, and every instance of the stand-in app; then the work folder.
+clean_up() {
+	if [ -n "$others" ]; then kill "$others" 2>/dev/null || true; fi
+	pkill -f "$work/Stand-in.app" 2>/dev/null || true
+	rm -rf "$work"
+}
+trap clean_up EXIT
 
 # An app Launch Services opens (an AppKit app, which checks in with it), with no window, no Dock icon, no focus.
 bundle="$work/Stand-in.app"
 mkdir -p "$bundle/Contents/MacOS"
 printf 'import AppKit\nNSApplication.shared.setActivationPolicy(.prohibited)\nNSApplication.shared.run()\n' >"$work/app.swift"
-swiftc "$work/app.swift" -o "$bundle/Contents/MacOS/Pi" 2>/dev/null
+"$here/bounded" 120 swiftc "$work/app.swift" -o "$bundle/Contents/MacOS/Pi"
 cat >"$bundle/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
@@ -47,12 +55,24 @@ DEFAULTS
 chmod +x "$work/defaults"
 
 # The script with the stand-ins; with `$work/interrupt-on-open`, an open interrupts the measurement once the instance
-# runs, before the launch returns it.
+# runs, before the launch returns it. Refused unless each replacement reads as applied and no call of the real
+# `defaults` is left (else the copy would change the developer's saved window frames).
 sed -e "s#\"/usr/bin/defaults\"#\"$work/defaults\"#g" \
 	-e 's#let log = try LogLines()#let log = NoLog()#' \
 	-e 's#^print(machine())#// No machine readings.#' \
 	-e "s#let pid = try launched.launch { try openInstance(on: directory) }#let pid = try launched.launch { let pid = try openInstance(on: directory); if FileManager.default.fileExists(atPath: \"$work/interrupt-on-open\") { kill(getpid(), SIGTERM); Thread.sleep(forTimeInterval: 0.5) }; return pid }#" \
 	"$here/measure.swift" >"$work/measure.swift"
+for line in "\"$work/defaults\"" 'let log = NoLog()' '// No machine readings.' \
+	"if FileManager.default.fileExists(atPath: \"$work/interrupt-on-open\") { kill(getpid(), SIGTERM)"; do
+	grep -qF -- "$line" "$work/measure.swift" || {
+		echo "FAIL: the copy does not read: $line" >&2
+		exit 1
+	}
+done
+if grep -qF /usr/bin/defaults "$work/measure.swift"; then
+	echo "FAIL: the copy still runs /usr/bin/defaults: $(grep -nF /usr/bin/defaults "$work/measure.swift")" >&2
+	exit 1
+fi
 cat >>"$work/measure.swift" <<'SWIFT'
 /// No log stream: the page is never on screen.
 final class NoLog {
@@ -60,7 +80,7 @@ final class NoLog {
 	func time(of line: String, in pid: pid_t) -> Double? { nil }
 }
 SWIFT
-swiftc "$work/measure.swift" -o "$work/measure" 2>/dev/null
+"$here/bounded" 180 swiftc "$work/measure.swift" -o "$work/measure"
 
 instances() { pgrep -f "$bundle/Contents/MacOS/Pi" | tr '\n' ' '; }
 
@@ -68,11 +88,17 @@ instances() { pgrep -f "$bundle/Contents/MacOS/Pi" | tr '\n' ' '; }
 interrupted() {
 	printf '0 0 816 510 0 0 1470 923 ' >"$work/frames"
 	set +e
-	"$work/measure" "$bundle" "$work/blank" "$work/p4" 1 >/dev/null 2>"$work/stderr"
+	"$here/bounded" 150 "$work/measure" "$bundle" "$work/blank" "$work/p4" 1 >/dev/null 2>"$work/stderr"
 	status=$?
 	set -e
-	[ "$status" -eq 130 ] || { echo "FAIL: exit $status, not 130: $(cat "$work/stderr")" >&2; exit 1; }
-	[ "$(cat "$work/frames")" = "0 0 816 510 0 0 1470 923 " ] || { echo "FAIL: the frame was not put back" >&2; exit 1; }
+	[ "$status" -eq 130 ] || {
+		echo "FAIL: exit $status, not 130: $(cat "$work/stderr")" >&2
+		exit 1
+	}
+	[ "$(cat "$work/frames")" = "0 0 816 510 0 0 1470 923 " ] || {
+		echo "FAIL: the frame was not put back" >&2
+		exit 1
+	}
 	sleep 0.3
 	instances
 }
@@ -83,7 +109,10 @@ others=$!
 touch "$work/interrupt-on-open"
 left=$(interrupted)
 rm "$work/interrupt-on-open"
-[ "$left" = "$others " ] || { echo "FAIL: running after an interrupt during a launch: $left (the other: $others)" >&2; exit 1; }
+[ "$left" = "$others " ] || {
+	echo "FAIL: running after an interrupt during a launch: $left (the other: $others)" >&2
+	exit 1
+}
 echo "ok: an interrupt during a launch quits the launched instance, not another"
 kill "$others"
 wait "$others" 2>/dev/null || true
@@ -92,5 +121,8 @@ others=""
 # While the saved frames are taken away.
 touch "$work/interrupt-on-delete"
 left=$(interrupted)
-[ -z "$left" ] || { echo "FAIL: an instance was launched after an interrupt: $left" >&2; exit 1; }
+[ -z "$left" ] || {
+	echo "FAIL: an instance was launched after an interrupt: $left" >&2
+	exit 1
+}
 echo "ok: an interrupt while the frames are taken away launches nothing"

@@ -14,7 +14,9 @@ import Foundation
 import Testing
 @testable import PiKit
 
-@Suite struct RuntimeTests {
+// Three minutes for the test with a disk image, whose three `hdiutil` steps have 45 s each (DiskImage.swift): a limit of
+// its own would not count, as the shortest limit wins.
+@Suite(.timeLimit(.minutes(3))) struct RuntimeTests {
 	/// A temporary folder with a payload (`payload/`) and a root for its copies (`copies/`), removed by `done`.
 	private struct Fixture {
 		let folder: URL
@@ -26,7 +28,7 @@ import Testing
 			folder = FileManager.default.temporaryDirectory.appending(path: "runtime-\(UUID().uuidString)")
 			for (path, content) in files { try write(content, at: path) }
 			if files["node/bin/node"] != nil {
-				#expect(chmod(payload.appending(path: "node/bin/node").path(percentEncoded: false), 0o755) == 0)
+				try #require(chmod(payload.appending(path: "node/bin/node").path(percentEncoded: false), 0o755) == 0)
 			}
 			try writeManifest(files)
 		}
@@ -68,10 +70,21 @@ import Testing
 		}
 
 		func copy() throws -> RuntimeCopy {
-			try copyRuntime(from: payload, into: root)
+			let (payload, root) = (payload, root)
+			return try bounded { try copyRuntime(from: payload, into: root) }
 		}
 
+		/// Removes the folder, also what a test left read-only or immutable in it (a copy, also one renamed to a staging
+		/// name, a staging folder, a folder outside the root): every entry made removable first, so the removal does not
+		/// depend on the code under test.
 		func done() {
+			let entries = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isDirectoryKey])
+			while let entry = entries?.nextObject() as? URL {
+				let path = entry.path(percentEncoded: false)
+				lchflags(path, 0)
+				// A folder, never a link's target: a link's own resource values say it is no folder.
+				if (try? entry.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true { chmod(path, 0o755) }
+			}
 			try? FileManager.default.removeItem(at: folder)
 		}
 
@@ -132,7 +145,7 @@ import Testing
 	@Test func aNodeThatIsNotExecutableLeavesNothingUnderTheKey() throws {
 		let fixture = try Fixture()
 		defer { fixture.done() }
-		#expect(chmod(fixture.payload.appending(path: "node/bin/node").path(percentEncoded: false), 0o644) == 0)
+		try #require(chmod(fixture.payload.appending(path: "node/bin/node").path(percentEncoded: false), 0o644) == 0)
 		#expect(throws: RuntimeCopyError.notExecutable("node/bin/node")) { try fixture.copy() }
 		#expect(try fixture.copies() == [])
 	}
@@ -223,7 +236,7 @@ import Testing
 		defer { fixture.done() }
 		let first = try fixture.copy()
 		try Data("kept".utf8).write(to: first.directory.appending(path: "kept"))
-		try removeRuntimeCopy(first.key, from: fixture.root)
+		try bounded { try removeRuntimeCopy(first.key, from: fixture.root) }
 		#expect(try fixture.copies() == [])
 		let again = try fixture.copy()
 		#expect(again == first)
@@ -237,18 +250,21 @@ import Testing
 		let order = Order()
 		let copied = DispatchSemaphore(value: 0)
 		let result = Results()
-		try withRuntimeLock(root) { _ in
-			DispatchQueue.global().async {
-				result.add(Result { try copyRuntime(from: payload, into: root) })
-				order.add("copied")
-				copied.signal()
+		try bounded {
+			try withRuntimeLock(root) { _ in
+				DispatchQueue.global().async {
+					result.add(Result { try copyRuntime(from: payload, into: root) })
+					order.add("copied")
+					copied.signal()
+				}
+				// Long enough for the copy to have run, had it not waited: it takes milliseconds. Not a synchronization:
+				// the order below is what the lock guarantees.
+				Thread.sleep(forTimeInterval: 0.3)
+				order.add("switched")
 			}
-			// Long enough for the copy to have run, had it not waited: it takes milliseconds. Not a synchronization: the
-			// order below is what the lock guarantees.
-			Thread.sleep(forTimeInterval: 0.3)
-			order.add("switched")
 		}
-		copied.wait()
+		// Below the suite's time limit, so this says what it waited for (README, "How the tests are written").
+		try #require(copied.wait(timeout: .now() + 30) == .success, "the copy ended")
 		#expect(order.all == ["switched", "copied"])
 		let copy = try #require(result.all.first).get()
 		#expect(try fixture.copies() == [copy.key])
@@ -263,10 +279,12 @@ import Testing
 		try fixture.write("a newer node", at: "node/bin/node")
 		try fixture.writeManifest(files)
 		let new = try fixture.copy()
-		try withRuntimeLock(fixture.root) { removeCopy in
-			try FileManager.default.createSymbolicLink(
-				atPath: fixture.root.appending(path: "Current").path(percentEncoded: false), withDestinationPath: new.key)
-			try removeCopy(old.key)
+		try bounded {
+			try withRuntimeLock(fixture.root) { removeCopy in
+				try FileManager.default.createSymbolicLink(
+					atPath: fixture.root.appending(path: "Current").path(percentEncoded: false), withDestinationPath: new.key)
+				try removeCopy(old.key)
+			}
 		}
 		#expect(try fixture.copies() == ["Current", new.key].sorted())
 	}
@@ -278,18 +296,20 @@ import Testing
 		let outside = fixture.root.deletingLastPathComponent().appending(path: "outside", directoryHint: .isDirectory)
 		try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
 		_ = try fixture.copy()
-		#expect(throws: RuntimeCopyError.notAKey(key)) { try removeRuntimeCopy(key, from: fixture.root) }
+		#expect(throws: RuntimeCopyError.notAKey(key)) { try bounded { try removeRuntimeCopy(key, from: fixture.root) } }
 		#expect(FileManager.default.fileExists(atPath: outside.path(percentEncoded: false)))
 		let none = fixture.folder.appending(path: "no-root", directoryHint: .isDirectory)
-		#expect(throws: RuntimeCopyError.notAKey(key), "also without a root") { try removeRuntimeCopy(key, from: none) }
+		#expect(throws: RuntimeCopyError.notAKey(key), "also without a root") {
+			try bounded { try removeRuntimeCopy(key, from: none) }
+		}
 	}
 
 	@Test func aCopyWithAReadOnlyFolderIsRemoved() throws {
 		let fixture = try Fixture()
 		defer { fixture.done() }
 		let copy = try fixture.copy()
-		#expect(chmod(copy.directory.appending(path: "node/bin").path(percentEncoded: false), 0o555) == 0)
-		try removeRuntimeCopy(copy.key, from: fixture.root)
+		try #require(chmod(copy.directory.appending(path: "node/bin").path(percentEncoded: false), 0o555) == 0)
+		try bounded { try removeRuntimeCopy(copy.key, from: fixture.root) }
 		#expect(try fixture.copies() == [])
 	}
 
@@ -303,37 +323,28 @@ import Testing
 		try fixture.write(files["build.json"]!, at: "build.json")
 		try fixture.writeManifest(files)
 		#expect(throws: RuntimeCopyError.changed) {
-			try copyRuntime(manifest: read, from: fixture.payload, into: fixture.root)
+			try bounded { try copyRuntime(manifest: read, from: fixture.payload, into: fixture.root) }
 		}
 		#expect(try fixture.copies() == [])
 		#expect(try fixture.copy().build.commit == "def456", "the next copy is the payload as it is then")
 	}
 
-	@Test func aCopyAcrossVolumesIsCheckedByEveryHash() throws {
+	@Test func aCopyAcrossVolumesIsCheckedByEveryHash() async throws {
 		let fixture = try Fixture()
 		// A payload on a volume of its own (a disk image), the copies on the temporary folder's: no clone, a copy file
 		// by file. A file changed after the manifest, at the same size, is found by its hash.
-		let volume: DiskImage
-		do { volume = try DiskImage(in: fixture.folder) } catch {
-			fixture.done()
-			throw error
-		}
-		// The fixture's folder holds the image: removed only once it is detached, else kept and said where.
-		defer {
-			do {
-				try volume.detach()
-				fixture.done()
-			} catch {
-				Issue.record(error, "the disk image stays attached at \(volume.mount.path(percentEncoded: false))")
-			}
-		}
+		let volume = DiskImage(in: fixture.folder)
+		defer { await volume.detach(then: fixture.done) }
+		try await volume.attach()
 		let payload = volume.mount.appending(path: "payload", directoryHint: .isDirectory)
 		try FileManager.default.copyItem(at: fixture.payload, to: payload)
 		try Data("b node".utf8).write(to: payload.appending(path: "node/bin/node"))
-		#expect(throws: RuntimeCopyError.differs("node/bin/node")) { try copyRuntime(from: payload, into: fixture.root) }
+		#expect(throws: RuntimeCopyError.differs("node/bin/node")) {
+			try bounded { try copyRuntime(from: payload, into: fixture.root) }
+		}
 		#expect(try fixture.copies() == [])
 		try Data("a node".utf8).write(to: payload.appending(path: "node/bin/node"))
-		let copy = try copyRuntime(from: payload, into: fixture.root)
+		let copy = try bounded { try copyRuntime(from: payload, into: fixture.root) }
 		#expect(try String(contentsOf: copy.node, encoding: .utf8) == "a node")
 	}
 
@@ -377,8 +388,8 @@ import Testing
 		let inner = fixture.root.appending(path: ".staging-left/inner", directoryHint: .isDirectory)
 		try FileManager.default.createDirectory(at: inner, withIntermediateDirectories: true)
 		try Data("half".utf8).write(to: inner.appending(path: "half"))
-		#expect(chmod(inner.path(percentEncoded: false), 0o555) == 0)
-		#expect(chmod(inner.deletingLastPathComponent().path(percentEncoded: false), 0o555) == 0)
+		try #require(chmod(inner.path(percentEncoded: false), 0o555) == 0)
+		try #require(chmod(inner.deletingLastPathComponent().path(percentEncoded: false), 0o555) == 0)
 		#expect(try fixture.copy() == copy)
 		#expect(try fixture.copies() == [copy.key])
 	}
@@ -396,14 +407,13 @@ import Testing
 		try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
 		try FileManager.default.createSymbolicLink(at: staging.appending(path: "folder"), withDestinationURL: outside)
 		try FileManager.default.linkItem(at: file, to: staging.appending(path: "file"))
-		#expect(chmod(file.path(percentEncoded: false), 0o444) == 0)
-		#expect(chmod(outside.path(percentEncoded: false), 0o555) == 0)
-		#expect(chmod(staging.path(percentEncoded: false), 0o555) == 0)
+		try #require(chmod(file.path(percentEncoded: false), 0o444) == 0)
+		try #require(chmod(outside.path(percentEncoded: false), 0o555) == 0)
+		try #require(chmod(staging.path(percentEncoded: false), 0o555) == 0)
 		_ = try fixture.copy()
 		var status = stat()
 		#expect(stat(outside.path(percentEncoded: false), &status) == 0 && status.st_mode & 0o777 == 0o555)
 		#expect(stat(file.path(percentEncoded: false), &status) == 0 && status.st_mode & 0o777 == 0o444)
-		#expect(chmod(outside.path(percentEncoded: false), 0o755) == 0, "for the fixture's removal")
 	}
 
 	@Test func aStagingNameThatIsALinkChangesNoModeOutside() throws {
@@ -413,16 +423,14 @@ import Testing
 		// cleanup takes its second way.
 		let outside = fixture.folder.appending(path: "outside", directoryHint: .isDirectory)
 		try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
-		#expect(chmod(outside.path(percentEncoded: false), 0o555) == 0)
+		try #require(chmod(outside.path(percentEncoded: false), 0o555) == 0)
 		try FileManager.default.createDirectory(at: fixture.root, withIntermediateDirectories: true)
 		let link = fixture.root.appending(path: ".staging-link").path(percentEncoded: false)
 		try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: outside.path(percentEncoded: false))
-		#expect(lchflags(link, UInt32(UF_IMMUTABLE)) == 0)
-		defer { lchflags(link, 0) }
+		try #require(lchflags(link, UInt32(UF_IMMUTABLE)) == 0)
 		_ = try fixture.copy()
 		var status = stat()
 		#expect(stat(outside.path(percentEncoded: false), &status) == 0 && status.st_mode & 0o777 == 0o555)
-		#expect(chmod(outside.path(percentEncoded: false), 0o755) == 0, "for the fixture's removal")
 	}
 
 	@Test func copiesAtOnceMakeOneFolder() throws {
@@ -434,9 +442,15 @@ import Testing
 		defer { fixture.done() }
 		let (payload, root) = (fixture.payload, fixture.root)
 		let results = Results()
-		DispatchQueue.concurrentPerform(iterations: 8) { _ in
-			results.add(Result { try copyRuntime(from: payload, into: root) })
+		let copying = DispatchGroup()
+		for _ in 0..<8 {
+			DispatchQueue.global().async(group: copying) {
+				results.add(Result { try copyRuntime(from: payload, into: root) })
+			}
 		}
+		// Bounded (README, "How the tests are written"): a lock left held fails here; copies still blocked on it are
+		// left behind once the test failed.
+		try #require(copying.wait(timeout: .now() + 30) == .success, "the copies ended")
 		let copies = try results.all.map { try $0.get() }
 		#expect(Set(copies.map(\.directory)).count == 1)
 		#expect(try fixture.copies() == [try fixture.key])
@@ -447,7 +461,7 @@ import Testing
 		defer { fixture.done() }
 		let quarantine = "0081;00000000;Safari;"
 		let node = fixture.payload.appending(path: "node/bin/node").path(percentEncoded: false)
-		#expect(setxattr(node, "com.apple.quarantine", quarantine, quarantine.utf8.count, 0, 0) == 0)
+		try #require(setxattr(node, "com.apple.quarantine", quarantine, quarantine.utf8.count, 0, 0) == 0)
 		let copy = try fixture.copy()
 		#expect(getxattr(copy.node.path(percentEncoded: false), "com.apple.quarantine", nil, 0, 0, 0) == -1)
 		#expect(getxattr(node, "com.apple.quarantine", nil, 0, 0, 0) == quarantine.utf8.count, "the payload keeps it")
@@ -458,8 +472,8 @@ import Testing
 		defer { fixture.done() }
 		let quarantine = "0081;00000000;Safari;"
 		let node = fixture.payload.appending(path: "node/bin/node").path(percentEncoded: false)
-		#expect(setxattr(node, "com.apple.quarantine", quarantine, quarantine.utf8.count, 0, 0) == 0)
-		#expect(chmod(node, 0o555) == 0)
+		try #require(setxattr(node, "com.apple.quarantine", quarantine, quarantine.utf8.count, 0, 0) == 0)
+		try #require(chmod(node, 0o555) == 0)
 		let copy = try fixture.copy()
 		let copied = copy.node.path(percentEncoded: false)
 		#expect(getxattr(copied, "com.apple.quarantine", nil, 0, 0, 0) == -1)
@@ -473,38 +487,6 @@ import Testing
 		defer { fixture.done() }
 		_ = try fixture.copy()
 		#expect(try fixture.root.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
-	}
-
-	/// A small HFS+ disk image, attached under `folder` with `hdiutil`, for a volume other than the temporary folder's.
-	private struct DiskImage {
-		let mount: URL
-
-		init(in folder: URL) throws {
-			let image = folder.appending(path: "volume.dmg").path(percentEncoded: false)
-			mount = folder.appending(path: "volume", directoryHint: .isDirectory)
-			try Self.hdiutil(["create", "-quiet", "-size", "8m", "-fs", "HFS+", "-volname", "runtime-test", image])
-			try Self.hdiutil(["attach", "-quiet", "-nobrowse", "-mountpoint", mount.path(percentEncoded: false), image])
-		}
-
-		func detach() throws {
-			try Self.hdiutil(["detach", "-quiet", "-force", mount.path(percentEncoded: false)])
-		}
-
-		private static func hdiutil(_ arguments: [String]) throws {
-			let process = Process()
-			process.executableURL = URL(filePath: "/usr/bin/hdiutil")
-			process.arguments = arguments
-			try process.run()
-			process.waitUntilExit()
-			guard process.terminationStatus == 0 else {
-				throw Failed(description: "hdiutil \(arguments.joined(separator: " ")) exited with \(process.terminationStatus)")
-			}
-		}
-
-		/// What failed, said as it is.
-		struct Failed: Error, CustomStringConvertible {
-			let description: String
-		}
 	}
 
 	/// What happened, in order, across threads.
@@ -530,4 +512,35 @@ import Testing
 
 		var all: [Result<RuntimeCopy, any Error>] { lock.withLock { results } }
 	}
+}
+
+/// Runs `work` (a copy, a removal, the lock's holder) on a thread of its own and returns what it gave, failing the test
+/// unless it ended within 30 s: a runtime lock left held (`flock`) would block the test's own thread, which the suite's
+/// time limit cannot end (README, "How the tests are written"). A call still blocked is left behind once the test
+/// failed.
+private func bounded<T: Sendable>(
+	sourceLocation: SourceLocation = #_sourceLocation, _ work: @escaping @Sendable () throws -> T
+) throws -> T {
+	let outcome = Outcome<T>()
+	let ended = DispatchSemaphore(value: 0)
+	// A thread of its own, not a dispatch queue's: with the suite's tests all waiting here, a queue's workers do not
+	// grow to run each call (measured: every test timed out).
+	Thread.detachNewThread {
+		outcome.set(Result { try work() })
+		ended.signal()
+	}
+	try #require(ended.wait(timeout: .now() + 30) == .success, "it ended within 30 s", sourceLocation: sourceLocation)
+	return try #require(outcome.value, sourceLocation: sourceLocation).get()
+}
+
+/// What a call on another thread gave, kept under a lock.
+private final class Outcome<T: Sendable>: @unchecked Sendable {
+	private let lock = NSLock()
+	private var result: Result<T, any Error>?
+
+	func set(_ result: Result<T, any Error>) {
+		lock.withLock { self.result = result }
+	}
+
+	var value: Result<T, any Error>? { lock.withLock { result } }
 }

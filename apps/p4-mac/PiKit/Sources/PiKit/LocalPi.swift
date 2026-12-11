@@ -118,7 +118,7 @@ public final class LocalPi {
 			Task {
 				async let read = environment()
 				do {
-					let copy = try await Task.detached { try copyRuntime(from: payload, into: root) }.value
+					let copy = try await Self.copy(payload, into: root)
 					apply(.copied(copy, environment: await read))
 				} catch {
 					Self.log.error("local Pi: the runtime was not copied: \(String(describing: error), privacy: .public)")
@@ -156,6 +156,12 @@ public final class LocalPi {
 				}
 			}
 		}
+	}
+
+	/// `copyRuntime` of `payload` into `root`, off the main actor (`@concurrent`): it takes the lock, clones and hashes
+	/// every file, blocking its thread.
+	@concurrent private static func copy(_ payload: URL, into root: URL) async throws -> RuntimeCopy {
+		try copyRuntime(from: payload, into: root)
 	}
 
 	/// `p4 start`'s arguments: the copy's p4, the command, and the Pi as `choice` names it, its directory as given

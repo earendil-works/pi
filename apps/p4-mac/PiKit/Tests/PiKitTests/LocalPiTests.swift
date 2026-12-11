@@ -213,7 +213,7 @@ struct StandInRuntime {
 			let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
 			manifest += "\(hash) \(differing && path == "build.json" ? data.count + 1 : data.count) \(path)\n"
 		}
-		#expect(chmod(payload.appending(path: "node/bin/node").path(percentEncoded: false), 0o755) == 0)
+		try #require(chmod(payload.appending(path: "node/bin/node").path(percentEncoded: false), 0o755) == 0)
 		try Data(manifest.utf8).write(to: payload.appending(path: "MANIFEST"))
 	}
 

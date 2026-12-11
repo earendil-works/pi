@@ -30,7 +30,10 @@
 # Exit 0 when every check passed; otherwise non-zero, most failures with "smoke: …" on stderr (a tool's own status
 # where it fails by itself), and 124 when a step ran past its scripts/bounded deadline.
 set -euo pipefail
-[ $# = 1 ] || { echo "usage: smoke-app.sh <Pi.app> (the team: DEVELOPMENT_TEAM, scripts/release-env.sh)" >&2; exit 1; }
+[ $# = 1 ] || {
+	echo "usage: smoke-app.sh <Pi.app> (the team: DEVELOPMENT_TEAM, scripts/release-env.sh)" >&2
+	exit 1
+}
 app="$(cd "$1" && pwd -P)"
 cd "$(dirname "$0")/.."
 source scripts/release-env.sh
@@ -47,16 +50,25 @@ head="$(git rev-parse --verify HEAD)"
 changes="$(git status --porcelain --untracked-files=normal)"
 if [ -n "$expected_team" ]; then
 	[ "$built" = "$head" ] && [ -z "$changes" ] ||
-		{ echo "smoke: a release is tested from a clean checkout of its commit: built $built, checkout $head" >&2; exit 1; }
+		{
+			echo "smoke: a release is tested from a clean checkout of its commit: built $built, checkout $head" >&2
+			exit 1
+		}
 else
 	[ "${built%-dirty}" = "$head" ] ||
-		{ echo "smoke: the app was built from $built, this checkout is $head" >&2; exit 1; }
+		{
+			echo "smoke: the app was built from $built, this checkout is $head" >&2
+			exit 1
+		}
 fi
 # Short paths: a Pi's socket paths must fit macOS's 103 bytes, and the release test makes data directories in $TMPDIR.
 work="$(mktemp -d /tmp/p4s-XXXXXX)"
 bare=(env -i HOME="$work/home" PATH=/usr/bin:/bin:/usr/sbin:/sbin TMPDIR="$work/tmp")
 mkdir -p "$work/home" "$work/tmp"
-fail() { echo "smoke: $*" >&2; exit 1; }
+fail() {
+	echo "smoke: $*" >&2
+	exit 1
+}
 # What runs p4, its processes or the network has a hard deadline: a hang fails the test (scripts/bounded; curl's own
 # --max-time). The local checks of steps 0 and 1 (codesign, shasum) have none.
 bounded() { "$scripts/bounded" "$@"; }
@@ -168,7 +180,7 @@ milliseconds() { perl -MTime::HiRes=time -e 'printf "%d\n", time * 1000'; }
 on_the_copy() {
 	local status pid pids="" runs
 	status="$(p4 status --dir "$1")"
-	echo "$status" | grep -q '^running' || fail "p4 status: $status"
+	grep -q '^running' <<<"$status" || fail "p4 status: $status"
 	for role in pid supervisor; do
 		pid="$(echo "$status" | awk -v role="$role" '$1 == role { print $2 }')"
 		case "$pid" in '' | *[!0-9]*) fail "p4 status names no $role: $status" ;; esac
@@ -230,25 +242,30 @@ p4 start --dir "$probed" >/dev/null
 on_the_copy "$probed"
 # Asks the command $1 over the Pi's socket with p4's own client (`askServer`, the checkout's) and prints its answer's
 # value; with $2, fails unless the value equals that JSON.
+ask_script=$(
+	cat <<'JS'
+import { isDeepStrictEqual } from "node:util";
+import { askServer } from "./src/local-socket.ts";
+const [, dir, name, expected] = process.argv;
+const reply = await askServer(dir, { kind: "command", name }, 120_000);
+const value = reply.kind === "answered" && reply.answer.kind === "answer" ? reply.answer.value : undefined;
+if (value === undefined || (expected !== undefined && !isDeepStrictEqual(value, JSON.parse(expected)))) {
+	console.error(`smoke: ${name} answered ${JSON.stringify(reply)}`);
+	process.exit(1);
+}
+console.log(JSON.stringify(value));
+JS
+)
 ask() {
 	(cd "$p4_dir" && bounded 180 "${bare[@]}" "$node" --conditions=source --disable-warning=ExperimentalWarning \
-		--input-type=module -e '
-		import { isDeepStrictEqual } from "node:util";
-		import { askServer } from "./src/local-socket.ts";
-		const [, dir, name, expected] = process.argv;
-		const reply = await askServer(dir, { kind: "command", name }, 120_000);
-		const value = reply.kind === "answered" && reply.answer.kind === "answer" ? reply.answer.value : undefined;
-		if (value === undefined || (expected !== undefined && !isDeepStrictEqual(value, JSON.parse(expected)))) {
-			console.error(`smoke: ${name} answered ${JSON.stringify(reply)}`);
-			process.exit(1);
-		}
-		console.log(JSON.stringify(value));' "$probed" "$@")
+		--input-type=module -e "$ask_script" "$probed" "$@")
 }
 worker="$(ask probe.start | sed -n 's/.*"pid":\([0-9][0-9]*\).*/\1/p')"
 [ -n "$worker" ] || fail "probe.start named no worker"
 [ "$(realpath "$(ps -o comm= -p "$worker")")" = "$(realpath "$node")" ] || fail "the worker ($worker) runs another Node"
-ps -o args= -p "$worker" | grep -qF -- "$copy/p4/node_modules/@earendil-works/p4/dist/worker.js" ||
-	fail "the worker ($worker) runs no worker bundle of the copy: $(ps -o args= -p "$worker")"
+worker_args="$(ps -o args= -p "$worker")" || fail "the worker ($worker) is gone"
+grep -qF -- "$copy/p4/node_modules/@earendil-works/p4/dist/worker.js" <<<"$worker_args" ||
+	fail "the worker ($worker) runs no worker bundle of the copy: $worker_args"
 ask probe.image '{"width":1,"height":1,"collected":true}' >/dev/null
 ask probe.script '{"ok":true,"text":"2,4,6"}' >/dev/null
 [ "$(p4 stop --dir "$probed")" = stopped ] || fail "p4 stop did not stop the probed Pi"

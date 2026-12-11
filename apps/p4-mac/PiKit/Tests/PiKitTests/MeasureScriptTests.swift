@@ -6,6 +6,7 @@
 // executable, and one while the frames are taken away launches nothing (Astra, review rounds 27 and 28).
 import Foundation
 import Testing
+@testable import PiKit
 
 @Suite struct MeasureScriptTests {
 	/// The script, from this file's place in the checkout.
@@ -24,8 +25,8 @@ import Testing
 
 	/// Runs `remove_run` on a work directory with both Pis' directories, each Pi's store a directory of its own (Astra,
 	/// review round 25: one for both let a cleanup of only the last pass), `pi_store` naming the blank Pi's, the p4
-	/// Pi's as `p4` says; gives whether it succeeded and whether the work directory and each store are still there.
-	private func removeRun(_ p4: P4Pi) throws -> (succeeded: Bool, work: Bool, stores: [Bool]) {
+	/// Pi's as `p4` says; gives how it ended and whether the work directory and each store are still there.
+	private func removeRun(_ p4: P4Pi) async throws -> (end: ChildEnd, work: Bool, stores: [Bool]) {
 		let files = FileManager.default
 		let scratch = files.temporaryDirectory.appending(path: "pi-measure-test-\(UUID())", directoryHint: .isDirectory)
 		let work = scratch.appending(path: "work", directoryHint: .isDirectory)
@@ -38,44 +39,37 @@ import Testing
 		// The blank Pi's is named first: a store named before the one that cannot be is kept too.
 		let other = p4 == .unnamed ? "return 1" : #"[ -d "$1" ] && echo "$SCRATCH/p4-store""#
 		let lookup = #"pi_store() { if [ "$1" = "$blank" ]; then echo "$SCRATCH/blank-store"; else "# + other + "; fi; }"
-		let shell = Process()
-		shell.executableURL = URL(filePath: "/bin/sh")
-		shell.arguments = [
-			"-c",
-			#"eval "$(sed -n '/^remove_run() {$/,/^}$/p' "$0")"; work=$SCRATCH/work; blank=$work/blank; pi=$work/p4; "#
-				+ lookup + "; remove_run",
-			script.path,
-		]
-		shell.environment = ["SCRATCH": scratch.path, "PATH": "/usr/bin:/bin"]
-		shell.standardError = FileHandle.nullDevice
-		try shell.run()
-		shell.waitUntilExit()
-		return (
-			shell.terminationStatus == 0, files.fileExists(atPath: work.path), stores.map { files.fileExists(atPath: $0.path) }
-		)
+		let shell = try await ChildProcess.run(
+			URL(filePath: "/bin/sh"),
+			[
+				"-c",
+				#"eval "$(sed -n '/^remove_run() {$/,/^}$/p' "$0")"; work=$SCRATCH/work; blank=$work/blank; pi=$work/p4; "#
+					+ lookup + "; remove_run",
+				script.path,
+			],
+			environment: ["SCRATCH": scratch.path, "PATH": "/usr/bin:/bin"], deadline: .seconds(30))
+		return (shell.end, files.fileExists(atPath: work.path), stores.map { files.fileExists(atPath: $0.path) })
 	}
 
-	@Test func anInterruptQuitsOnlyTheLaunchedInstanceAndAdmitsNoLaunchAfterIt() throws {
-		let shell = Process()
-		shell.executableURL = URL(filePath: "/bin/sh")
-		shell.arguments = [script.deletingLastPathComponent().appending(path: "test-measure-interrupts.sh").path]
-		let output = Pipe()
-		shell.standardOutput = output
-		shell.standardError = output
-		try shell.run()
-		let printed = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-		shell.waitUntilExit()
-		#expect(shell.terminationStatus == 0, "\(printed)")
+	// The check bounds its own steps, 600 s together; the deadline is a minute above (README, "How the tests are
+	// written").
+	@Test func anInterruptQuitsOnlyTheLaunchedInstanceAndAdmitsNoLaunchAfterIt() async throws {
+		let check = script.deletingLastPathComponent().appending(path: "test-measure-interrupts.sh")
+		let outcome = try await ChildProcess.run(
+			URL(filePath: "/bin/sh"), [check.path], keepOutput: true, deadline: .seconds(660))
+		#expect(
+			outcome.end == .exited(0),
+			"\(String(decoding: outcome.output, as: UTF8.self))\(String(decoding: outcome.errors, as: UTF8.self))")
 	}
 
-	@Test func bothStoresNamedItRemovesThemAndTheWork() throws {
-		let (succeeded, work, stores) = try removeRun(.named)
-		#expect(succeeded && !work && stores == [false, false])
+	@Test func bothStoresNamedItRemovesThemAndTheWork() async throws {
+		let (end, work, stores) = try await removeRun(.named)
+		#expect(end == .exited(0) && !work && stores == [false, false])
 	}
 
 	@Test(arguments: [P4Pi.unnamed, .gone])
-	func aStoreThatCannotBeNamedRemovesNothing(_ p4: P4Pi) throws {
-		let (succeeded, work, stores) = try removeRun(p4)
-		#expect(!succeeded && work && stores == [true, true])
+	func aStoreThatCannotBeNamedRemovesNothing(_ p4: P4Pi) async throws {
+		let (end, work, stores) = try await removeRun(p4)
+		#expect(end == .exited(1) && work && stores == [true, true])
 	}
 }

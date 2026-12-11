@@ -69,7 +69,7 @@ import Testing
 			let node = copy.appending(path: "node/bin/node")
 			try FileManager.default.createDirectory(at: node.deletingLastPathComponent(), withIntermediateDirectories: true)
 			try Data("#!/bin/sh\necho '\(stopAnswer)'\nexit \(stopStatus)\n".utf8).write(to: node)
-			#expect(chmod(node.path(percentEncoded: false), 0o755) == 0)
+			try #require(chmod(node.path(percentEncoded: false), 0o755) == 0)
 			try FileManager.default.createDirectory(at: state, withIntermediateDirectories: true)
 			FileManager.default.createFile(atPath: state.appending(path: "launches").path(percentEncoded: false), contents: nil)
 			if madeCopy { try Data(copy.path(percentEncoded: false).utf8).write(to: state.appending(path: "made-copy")) }
@@ -93,22 +93,31 @@ import Testing
 			try Data(lines.map { "\($0)\n" }.joined().utf8).write(to: state.appending(path: "launches"))
 		}
 
-		/// Starts `clean`, its standard output to `output` if given.
-		func clean(output: Pipe? = nil) async throws -> Started {
+		/// Where `clean` writes its standard output, read while it runs and after.
+		var cleanOutput: URL { folder.appending(path: "clean-output") }
+
+		/// What `clean` wrote on its standard output so far.
+		var cleanSaid: String { (try? String(contentsOf: cleanOutput, encoding: .utf8)) ?? "" }
+
+		/// Starts `clean`, its standard output to `cleanOutput`. Ended with the fixture, should the test end first.
+		func clean() async throws -> Started {
 			let clean = Process()
-			if let output { clean.standardOutput = output }
+			FileManager.default.createFile(atPath: cleanOutput.path(percentEncoded: false), contents: nil)
+			clean.standardOutput = try FileHandle(forWritingTo: cleanOutput)
 			clean.executableURL = try await StartTestScriptTests.compiled.value
 			clean.arguments = [
 				"clean", app.path(percentEncoded: false), data.path(percentEncoded: false), state.path(percentEncoded: false),
 			]
 			clean.standardError = FileHandle.nullDevice
-			return try Started(clean)
+			let started = try Started(clean)
+			instances.append(started)
+			return started
 		}
 
-		/// Runs `clean` to its end: whether it succeeded.
-		func cleaned() async throws -> Bool {
+		/// Runs `clean` to its end: how it ended, an exit by its status (a crash is no failure the tests expect).
+		func cleaned() async throws -> ChildEnd {
 			let clean = try await clean()
-			return await clean.ended == .exit && clean.status == 0
+			return await clean.ended == .exit ? .exited(clean.status) : .signalled(clean.status)
 		}
 
 		var copyThere: Bool { FileManager.default.fileExists(atPath: copy.path(percentEncoded: false)) }
@@ -124,7 +133,7 @@ import Testing
 		defer { fixture.done() }
 		let instance = try fixture.start()
 		try fixture.record("launch", "pid \(instance.process.processIdentifier)")
-		#expect(try await fixture.cleaned())
+		#expect(try await fixture.cleaned() == .exited(0))
 		#expect(await instance.ended == .uncaughtSignal, "quit by the cleanup")
 		#expect(!fixture.copyThere)
 	}
@@ -134,7 +143,7 @@ import Testing
 		let fixture = try await Fixture()
 		defer { fixture.done() }
 		let other = try fixture.start(on: fixture.folder.appending(path: "another pi", directoryHint: .isDirectory))
-		#expect(try await fixture.cleaned())
+		#expect(try await fixture.cleaned() == .exited(0))
 		#expect(other.process.isRunning)
 	}
 
@@ -144,11 +153,15 @@ import Testing
 		let fixture = try await Fixture()
 		defer { fixture.done() }
 		try fixture.record("launch")
-		let output = Pipe()
-		let clean = try await fixture.clean(output: output)
-		// The instance comes once the cleanup waits for it, as Launch Services' would.
-		let said = await Task.detached { output.fileHandleForReading.availableData }.value
-		#expect(String(decoding: said, as: UTF8.self).contains("waiting for 1 launch(es) under way"))
+		let clean = try await fixture.clean()
+		// The instance comes once the cleanup waits for it, as Launch Services' would; a cleanup that ended without
+		// waiting fails at once.
+		let waiting = "waiting for 1 launch(es) under way"
+		let output = fixture.cleanOutput
+		try await until("the cleanup waits for the launch") {
+			(try? String(contentsOf: output, encoding: .utf8))?.contains(waiting) == true || !clean.process.isRunning
+		}
+		try #require(fixture.cleanSaid.contains(waiting), "the cleanup waited for the launch: \(fixture.cleanSaid)")
 		let late = try fixture.start()
 		#expect(await clean.ended == .exit && clean.status == 0)
 		#expect(await late.ended == .uncaughtSignal, "quit by the cleanup")
@@ -161,7 +174,7 @@ import Testing
 		defer { fixture.done() }
 		try fixture.record("launch")
 		// It waits the cleanup's whole 30 s for the launch: there is no other wait to set (no test modes).
-		#expect(try await !fixture.cleaned())
+		#expect(try await fixture.cleaned() == .exited(1))
 		#expect(fixture.copyThere)
 	}
 
@@ -169,11 +182,8 @@ import Testing
 		let fixture = try await Fixture()
 		defer { fixture.done() }
 		try fixture.record("launch", "failed")
-		let output = Pipe()
-		let clean = try await fixture.clean(output: output)
-		#expect(await clean.ended == .exit && clean.status == 0)
-		let said = await Task.detached { output.fileHandleForReading.readDataToEndOfFile() }.value
-		#expect(!String(decoding: said, as: UTF8.self).contains("waiting"), "no wait for an instance that never comes")
+		#expect(try await fixture.cleaned() == .exited(0))
+		#expect(!fixture.cleanSaid.contains("waiting"), "no wait for an instance that never comes")
 		#expect(!fixture.copyThere)
 	}
 
@@ -197,14 +207,14 @@ import Testing
 	@Test func aPiThatDidNotStopKeepsTheCopyAndFailsTheCleanup() async throws {
 		let fixture = try await Fixture(stopAnswer: "p4: the server on x does not answer", stopStatus: 1)
 		defer { fixture.done() }
-		#expect(try await !fixture.cleaned())
+		#expect(try await fixture.cleaned() == .exited(1))
 		#expect(fixture.copyThere, "the Pi may run from it")
 	}
 
 	@Test func aCopyTheRunDidNotMakeStays() async throws {
 		let fixture = try await Fixture(madeCopy: false)
 		defer { fixture.done() }
-		#expect(try await fixture.cleaned())
+		#expect(try await fixture.cleaned() == .exited(0))
 		#expect(fixture.copyThere)
 	}
 }
@@ -230,5 +240,3 @@ final class Started: Sendable {
 	/// Its exit status or signal; read after `ended`.
 	var status: Int32 { process.terminationStatus }
 }
-
-extension Process: @retroactive @unchecked Sendable {}

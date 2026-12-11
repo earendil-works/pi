@@ -19,10 +19,15 @@ struct ChildOutcome: Sendable {
 	let output: Data
 	/// Its standard error.
 	let errors: Data
+	/// Its last line on standard error that is not empty, if any: found once, where `run` ran, off the caller's actor
+	/// (standard error is up to `ChildProcess.outputLimit`).
+	let lastErrorLine: String?
 
-	/// Its last line on standard error that is not empty, if any.
-	var lastErrorLine: String? {
-		String(decoding: errors, as: UTF8.self).split(whereSeparator: \.isNewline)
+	init(end: ChildEnd, output: Data, errors: Data) {
+		self.end = end
+		self.output = output
+		self.errors = errors
+		lastErrorLine = String(decoding: errors, as: UTF8.self).split(whereSeparator: \.isNewline)
 			.map { $0.trimmingCharacters(in: .whitespaces) }.last { !$0.isEmpty }
 	}
 }
@@ -52,8 +57,9 @@ enum ChildProcess {
 
 	/// Runs `executable` with `arguments` to its end, at most `deadline`: in `environment` (the app's own when nil), in
 	/// `directory`, with no input; its standard output read only if `keepOutput`, else to `/dev/null`. Throws when it
-	/// cannot start.
-	static func run(
+	/// cannot start. Off the caller's actor (`@concurrent`): the spawn and the pipes are system calls the main actor
+	/// need not wait for.
+	@concurrent static func run(
 		_ executable: URL, _ arguments: [String], environment: [String: String]? = nil, directory: URL? = nil,
 		keepOutput: Bool = false, deadline: Duration
 	) async throws -> ChildOutcome {
@@ -147,7 +153,7 @@ enum ChildProcess {
 				posix_spawn_file_actions_addopen(&actions, descriptor, "/dev/null", O_WRONLY, 0)
 			}
 		}
-		if let directory { posix_spawn_file_actions_addchdir_np(&actions, directory.path(percentEncoded: false)) }
+		if let directory { posix_spawn_file_actions_addchdir(&actions, directory.path(percentEncoded: false)) }
 		let argv = ([path] + arguments).map { strdup($0) } + [nil]
 		defer { for argument in argv { free(argument) } }
 		let envp = environment.map { $0.map { strdup("\($0.key)=\($0.value)") } + [nil] }

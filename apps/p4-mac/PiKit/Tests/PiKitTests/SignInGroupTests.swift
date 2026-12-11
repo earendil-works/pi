@@ -6,7 +6,7 @@ import Foundation
 import Testing
 @testable import PiKit
 
-@Suite @MainActor struct SignInGroupTests {
+@Suite(.timeLimit(.minutes(1))) @MainActor struct SignInGroupTests {
 	private let pi = UUID()
 	private let origin = URL(string: "http://127.0.0.1:8789")!
 

@@ -13,9 +13,9 @@
 #   - this script is interrupted or terminated;
 #   - it runs longer than LIMIT seconds.
 # Ending it: xcodebuild's process group gets SIGINT first (xcodebuild then cancels the test session itself) and SIGKILL
-# after GRACE seconds. After every run, also one xcodebuild ended by itself (a crash), the runner, the app under test
-# and the package tests' xctest still running from this checkout's build/dd are stopped (SIGTERM, SIGKILL after GRACE
-# seconds), and the UI tests' p4 too when the scheme's post-action did not run.
+# after GRACE seconds. After every run, also one xcodebuild ended by itself (a crash), the runner and the app under
+# test still running from this checkout's build/dd are stopped (SIGTERM, SIGKILL after GRACE seconds), and the UI
+# tests' p4 too when the scheme's post-action did not run.
 #
 # Its only timings are these three; every other wait is for an event (a process's exit, the output's end):
 #   - LIMIT: the longest a run may take;
@@ -277,9 +277,9 @@ sub recover {
 		. "run the tests again");
 }
 
-# Stops what a run from `$products_of` (a build/dd) left running: XCUITest's runner, the app under test (launched on
-# the UI tests' p4) and the package tests' xctest, which launchd started. Never another use of that build/dd: a build's
-# tools and an app opened by hand are not matched. Whether anything was left.
+# Stops what a run from `$products_of` (a build/dd) left running: XCUITest's runner and the app under test (launched on
+# the UI tests' p4), which launchd started. Never another use of that build/dd: a build's tools and an app opened by
+# hand are not matched. Whether anything was left.
 sub stop_leftovers {
 	my ($products_of) = @_;
 	my @left = leftovers($products_of);
@@ -301,8 +301,7 @@ sub leftovers {
 		my ($command) = @_;
 		return index($command, $products) == 0
 			&& (substr($command, length $products) =~ m{^[^/]+/[^/]+-Runner\.app/}
-				|| index($command, " -PiDataDirectory $DATA") >= 0)
-			|| $command =~ m{/xctest\s} && index($command, " $products") >= 0;
+				|| index($command, " -PiDataDirectory $DATA") >= 0);
 	};
 	return map { $_->[0] } grep { $from->($_->[2]) } processes();
 }

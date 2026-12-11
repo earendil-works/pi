@@ -12,7 +12,10 @@
 # Environment (optional): PI_FEED_URL and PI_SPARKLE_PUBLIC_KEY, the update channel's appcast and EdDSA public key,
 # which scripts/build-app.sh puts into the app (ERNDL-1383). Without them the app has no updater.
 set -euo pipefail
-[ $# = 0 ] || { echo "usage: package-app.sh (the identity: scripts/release-env.sh)" >&2; exit 1; }
+[ $# = 0 ] || {
+	echo "usage: package-app.sh (the identity: scripts/release-env.sh)" >&2
+	exit 1
+}
 cd "$(dirname "$0")/.."
 ./scripts/payload.sh
 ./scripts/build-app.sh

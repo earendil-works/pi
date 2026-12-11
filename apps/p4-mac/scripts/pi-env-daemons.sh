@@ -8,7 +8,10 @@
 #   ./scripts/pi-env-daemons.sh <pi-env package folder>
 set -euo pipefail
 cd "${1:?usage: pi-env-daemons.sh <pi-env package folder>}"
-{ find bin -type f; find bin -type d | sed 's|$|/|'; } | LC_ALL=C sort | while IFS= read -r path; do
+{
+	find bin -type f
+	find bin -type d | sed 's|$|/|'
+} | LC_ALL=C sort | while IFS= read -r path; do
 	case "$path" in
 		*/) echo "folder $(stat -f %Lp "$path") $path" ;;
 		*) echo "$(shasum -a 256 <"$path" | cut -c1-64) $(stat -f %Lp "$path") $path" ;;

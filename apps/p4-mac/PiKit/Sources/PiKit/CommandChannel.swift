@@ -33,8 +33,9 @@ struct CommandChannel {
 	/// How long one question may take, connecting included: as long as `p4` gives its server (`ASK_MS`).
 	static let timeout = Duration.seconds(5)
 
-	/// Asks whether the Pi runs, and gives the origin of its page: `http://127.0.0.1:<port>`.
-	func origin() async throws -> URL {
+	/// Asks whether the Pi runs, and gives the origin of its page: `http://127.0.0.1:<port>`. Off the caller's actor
+	/// (`@concurrent`), like all the reading and checking of the answer: the caller gets the origin.
+	@concurrent func origin() async throws -> URL {
 		let status = try await ask(#"{"kind":"status"}"#)
 		guard let kind = status["kind"] as? String else { throw CommandChannelError.unexpected("status without kind") }
 		if kind == "starting" { throw CommandChannelError.starting }
@@ -45,8 +46,9 @@ struct CommandChannel {
 	}
 
 	/// Asks for a fresh owner link of the Pi at `origin` (as `origin()` gave it), which uses up the one before: the
-	/// link's page on that origin, with its token in the fragment.
-	func ownerLink(for origin: URL) async throws -> URL {
+	/// link's page on that origin, with its token in the fragment. Off the caller's actor (`@concurrent`), like all the
+	/// reading and checking of the answer: the caller gets the link.
+	@concurrent func ownerLink(for origin: URL) async throws -> URL {
 		// Asking for a link uses up the one before: a sign-in given up meanwhile (a window closed) asks for none.
 		try Task.checkCancellation()
 		let answer = try await ask(#"{"kind":"command","name":"owner-link"}"#)
@@ -63,11 +65,11 @@ struct CommandChannel {
 		return link
 	}
 
-	/// Sends `request` (one JSON object) as one line and reads one JSON object back, off the main thread.
+	/// Sends `request` (one JSON object) as one line and reads one JSON object back, where `origin` and `ownerLink` run:
+	/// off the caller's actor.
 	private func ask(_ request: String) async throws -> [String: Any] {
-		let directory = dataDirectory.path(percentEncoded: false)
-		let line = Data("\(request)\n".utf8)
-		let data = try await Task.detached { try Self.exchange(in: directory, line: line, timeout: Self.timeout) }.value
+		let data = try await Self.exchange(
+			in: dataDirectory.path(percentEncoded: false), line: Data("\(request)\n".utf8), timeout: Self.timeout)
 		// A trust boundary: the answer of a process of this user's, checked by `exchange`.
 		guard let answer = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
 			throw CommandChannelError.unexpected("no JSON object")
@@ -83,9 +85,10 @@ struct CommandChannel {
 
 	/**
 	 One exchange on the socket of the data directory `directory`, once it is shown to be this user's: writes `line`,
-	 reads up to the first newline, all within `timeout` from the start.
+	 reads up to the first newline, all within `timeout` from the start. Off the caller's actor (`@concurrent`): it
+	 blocks its thread for up to `timeout`.
 	 */
-	static func exchange(in directory: String, line: Data, timeout: Duration) throws -> Data {
+	@concurrent static func exchange(in directory: String, line: Data, timeout: Duration) async throws -> Data {
 		let deadline = ContinuousClock.now + timeout
 		try checkOwnersDirectory(directory)
 		// Joined as a URL: a directory's path may end with a slash, and a socket's path has no byte to spare for two.

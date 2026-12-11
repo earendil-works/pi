@@ -10,7 +10,10 @@
 #
 #   ./scripts/start-test.sh build/Pi.app   (package-app.sh runs it after the smoke test)
 set -euo pipefail
-[ $# = 1 ] || { echo "usage: start-test.sh <Pi.app>" >&2; exit 1; }
+[ $# = 1 ] || {
+	echo "usage: start-test.sh <Pi.app>" >&2
+	exit 1
+}
 app="$(cd "$1" && pwd -P)"
 cd "$(dirname "$0")/.."
 . scripts/pi-store.sh

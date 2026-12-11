@@ -40,11 +40,21 @@ import Testing
 		#expect(!replacement.isHidden)
 	}
 
-	@Test func aBarWithoutItIsLeftAlone() {
+	@Test func aBarWithoutItIsLeftAlone() throws {
 		let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 32), styleMask: [], backing: .buffered, defer: true)
+		let content = try #require(window.contentView)
+		// Views of other classes, the bar's own effect view among them: none is the background, so neither mode changes
+		// one, shown or hidden.
+		let shown = [NSView(), NSVisualEffectView()]
+		let hidden = NSView()
+		hidden.isHidden = true
+		for view in shown + [hidden] { content.addSubview(view) }
 		let follower = FullScreenBackground()
 		follower.follow(.transparent, bar: window)
+		#expect(shown.allSatisfy { !$0.isHidden })
+		#expect(hidden.isHidden)
 		follower.follow(.opaque, bar: window)
-		#expect(window.contentView?.subviews.allSatisfy { !$0.isHidden } == true)
+		#expect(shown.allSatisfy { !$0.isHidden })
+		#expect(hidden.isHidden)
 	}
 }

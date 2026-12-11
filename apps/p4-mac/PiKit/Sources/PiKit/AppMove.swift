@@ -15,7 +15,7 @@ public final class AppMove {
 	@ObservationIgnored private let actions: Actions
 
 	private static let log = Logger(subsystem: "com.earendil.pi", category: "move")
-	@ObservationIgnored private let folder: () throws -> URL
+	@ObservationIgnored private let folder: @Sendable () throws -> URL
 
 	/// What the move asks and tells the person, and does to the app, apart for the tests.
 	struct Actions {
@@ -24,13 +24,15 @@ public final class AppMove {
 		/// That the move failed, and why.
 		var tellFailed: @MainActor (String) -> Void
 		/// Has the moved app at the first URL start once this one quit, the disk image at the second (if any) ejected.
-		var relaunch: @MainActor (URL, URL?) throws -> Void
+		var relaunch: @MainActor (URL, URL?) async throws -> Void
 		/// Quits this app.
 		var quit: @MainActor () -> Void
 	}
 
 	/// The move, through `actions`, into what `folder` gives (Applications: `/Applications`, else `~/Applications`).
-	init(actions: Actions = .app, folder: @escaping () throws -> URL = { try AppLocation.applicationsFolder() }) {
+	init(
+		actions: Actions = .app, folder: @escaping @Sendable () throws -> URL = { try AppLocation.applicationsFolder() }
+	) {
 		self.actions = actions
 		self.folder = folder
 	}
@@ -46,8 +48,8 @@ public final class AppMove {
 		moving = true
 		Task {
 			do {
-				let moved = try await AppLocation.move(bundle, into: try folder())
-				try actions.relaunch(moved, AppLocation.diskImage(of: bundle))
+				let (moved, diskImage) = try await Self.move(bundle, into: folder)
+				try await actions.relaunch(moved, diskImage)
 				actions.quit()
 			} catch {
 				Self.log.error("move: \(String(describing: error), privacy: .public)")
@@ -56,6 +58,15 @@ public final class AppMove {
 				start()
 			}
 		}
+	}
+
+	/// Moves the app at `bundle` into what `folder` gives; the moved app and the disk image to eject, if any. Off the
+	/// main actor (`@concurrent`): the folder's check and making, the copy and the volume's lookup block their thread.
+	@concurrent private static func move(
+		_ bundle: URL, into folder: @Sendable () throws -> URL
+	) async throws -> (moved: URL, diskImage: URL?) {
+		let moved = try await AppLocation.move(bundle, into: try folder())
+		return (moved, AppLocation.diskImage(of: bundle))
 	}
 
 	/// A move's failure as the alert says it.
@@ -95,6 +106,6 @@ extension AppMove.Actions {
 			alert.informativeText = reason
 			alert.runModal()
 		},
-		relaunch: { app, diskImage in try AppLocation.relaunch(app, ejecting: diskImage) },
+		relaunch: { app, diskImage in try await AppLocation.relaunch(app, ejecting: diskImage) },
 		quit: { NSApp.terminate(nil) })
 }

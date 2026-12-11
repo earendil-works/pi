@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # The release's signing settings (ERNDL-1326), sourced by sign-app.sh, smoke-app.sh and dmg.sh from apps/p4-mac: two
 # settings with Xcode's names, as CI's signing environment sets them (ERNDL-1089), else from an optional .env there,
 # which git ignores:

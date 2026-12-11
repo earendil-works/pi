@@ -16,7 +16,9 @@
 #
 # Each job runs on a fresh runner and gets only the secrets of the environment it names:
 #   pick      the commit every other job checks out, its update channel and whether it publishes (scripts/channel.sh)
-#   test      PiKit's tests (scripts/test-pikit.sh) and the release scripts' (scripts/test-scripts.sh)
+#   test      the scripts linted (shellcheck, shfmt), PiKit's tests (scripts/test-pikit.sh, which also reports
+#             swift-format's findings), the app and its UI tests compiled (xcodebuild build-for-testing), contents.ts
+#             checked (scripts/check-ts.sh) and the release scripts' tests (scripts/test-scripts.sh)
 #   build     payload.sh with the released pi-env's daemons, build-app.sh: the unsigned app, its contents report and
 #             diff against the newest signed nightly (scripts/contents.sh) before it is uploaded. No key.
 #   smoke     the unsigned path only: the app signed ad hoc, smoke-app.sh without a team, dmg.sh's size limit. No key.
@@ -206,9 +208,41 @@ jobs:
           ref: ${{ needs.pick.outputs.sha }}
           persist-credentials: false
 
+      # The scripts as .shellcheckrc and .editorconfig say. Neither tool is on the runner image: the releases pinned here,
+      # each checked by its sha256, which is GitHub's digest of the release asset (`gh api
+      # repos/koalaman/shellcheck/releases/tags/v<version>`, and `repos/mvdan/sh/…` for shfmt: the asset's `digest`).
+      - name: Lint the scripts
+        env:
+          SHELLCHECK_VERSION: 0.12.0
+          SHELLCHECK_SHA256: 4ea9ce683eb2a3350fb87940161b0c2c15e5d98dff3f410860401c9c9664c11a
+          SHFMT_VERSION: 3.15.0
+          SHFMT_SHA256: f47c095e05b61181986ae2043ff5025b6b7232ac194a75f519ab3f8e364653a9
+        run: |
+          bin="$RUNNER_TEMP/lint-bin"
+          mkdir -p "$bin"
+          shellcheck="shellcheck-v$SHELLCHECK_VERSION.darwin.aarch64.tar.xz"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$shellcheck" \
+            "https://github.com/koalaman/shellcheck/releases/download/v$SHELLCHECK_VERSION/$shellcheck"
+          echo "$SHELLCHECK_SHA256  $RUNNER_TEMP/$shellcheck" | shasum -a 256 -c -
+          tar -xJf "$RUNNER_TEMP/$shellcheck" -C "$RUNNER_TEMP"
+          mv "$RUNNER_TEMP/shellcheck-v$SHELLCHECK_VERSION/shellcheck" "$bin/shellcheck"
+          curl -fsSL --retry 3 -o "$bin/shfmt" \
+            "https://github.com/mvdan/sh/releases/download/v$SHFMT_VERSION/shfmt_v${SHFMT_VERSION}_darwin_arm64"
+          echo "$SHFMT_SHA256  $bin/shfmt" | shasum -a 256 -c -
+          chmod +x "$bin/shfmt"
+          "$bin/shellcheck" scripts/*.sh scripts/test/*.sh
+          "$bin/shfmt" -d scripts
+
       # `swift test` alone can exit 0 with tests left unrun; the script fails unless Swift Testing reported a passed run.
       - name: PiKit's tests
         run: ./scripts/test-pikit.sh
+
+      # The app and its UI tests, compiled as the scheme's Test action builds them (Debug), without running them: they
+      # take the screen and the UI tests' p4, which the scheme's actions start only for `test`.
+      - name: Build the app and its UI tests
+        run: |
+          xcodebuild build-for-testing -quiet -scheme Pi -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO \
+            -destination 'platform=macOS,arch=arm64'
 
       # The contents report's tests run scripts/contents.ts on the payload's Node, as build and verify do.
       - name: Read the payload's Node version
@@ -222,6 +256,13 @@ jobs:
         with:
           node-version: ${{ steps.node.outputs.version }}
           package-manager-cache: false
+
+      # contents.ts's types, lint and format, with the checkout's tsc and Biome. It goes when F4 moves contents.ts to
+      # Swift.
+      - name: Check contents.ts
+        run: |
+          (cd ../.. && npm ci --ignore-scripts)
+          ./scripts/check-ts.sh
 
       - name: The release scripts' tests
         run: ./scripts/test-scripts.sh

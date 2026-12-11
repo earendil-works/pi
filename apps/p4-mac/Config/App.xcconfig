@@ -3,6 +3,11 @@
 #include "Shared.xcconfig"
 
 PRODUCT_NAME = Pi
+// An app target is isolated to the main actor by default, as Xcode's app template sets it.
+SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor
+// The strings of the app's Swift code are extracted into string catalogs, as Xcode's app template sets it.
+LOCALIZATION_PREFERS_STRING_CATALOGS = YES
+SWIFT_EMIT_LOC_STRINGS = YES
 // The development identifier, so it never collides with an installed app: the released app is com.earendil.pi
 // (ERNDL-1084, Identifiers).
 PRODUCT_BUNDLE_IDENTIFIER = com.earendil.pi.dev

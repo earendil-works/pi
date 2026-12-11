@@ -16,7 +16,10 @@ cd "$(dirname "$0")/.."
 case "${PI_FEED_URL:+feed}/${PI_SPARKLE_PUBLIC_KEY:+key}" in
 	feed/ | /key) echo "build-app: PI_FEED_URL and PI_SPARKLE_PUBLIC_KEY go together: set both, or neither" >&2 && exit 1 ;;
 esac
-[ -d build/runtime ] || { echo "build-app: build/runtime is missing (scripts/payload.sh makes it)" >&2; exit 1; }
+[ -d build/runtime ] || {
+	echo "build-app: build/runtime is missing (scripts/payload.sh makes it)" >&2
+	exit 1
+}
 versions="$(scripts/build-version.sh)"
 read -r version short_version <<<"$versions"
 

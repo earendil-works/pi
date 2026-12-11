@@ -43,8 +43,14 @@
 #   SPARKLE_PRIVATE_KEY=<base64> ./scripts/appcast.sh <Sparkle's bin> <Pi.dmg> <feed URL> <channel version> <folder>
 set -euo pipefail
 usage="usage: SPARKLE_PRIVATE_KEY=<base64> appcast.sh <Sparkle's bin> <Pi.dmg> <feed URL> <channel version> <folder>"
-[ $# = 5 ] || { echo "$usage" >&2; exit 1; }
-fail() { echo "appcast: $*" >&2; exit 1; }
+[ $# = 5 ] || {
+	echo "$usage" >&2
+	exit 1
+}
+fail() {
+	echo "appcast: $*" >&2
+	exit 1
+}
 sparkle_key="${SPARKLE_PRIVATE_KEY:-}"
 unset SPARKLE_PRIVATE_KEY
 # An environment that had a variable of this name would hand the key to every program run here.

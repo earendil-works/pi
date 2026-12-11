@@ -15,7 +15,10 @@
 #   ./scripts/app-zip.sh unpack <zip> <sha256> <folder>      → prints <folder>/Pi.app; the folder must not exist
 set -euo pipefail
 usage="usage: app-zip.sh pack <Pi.app> <zip> | unpack <zip> <sha256> <folder>"
-fail() { echo "app-zip: $*" >&2; exit 1; }
+fail() {
+	echo "app-zip: $*" >&2
+	exit 1
+}
 
 case "${1:-} $#" in
 	"pack 3")
@@ -35,7 +38,10 @@ case "${1:-} $#" in
 		[[ "$sha256" =~ ^[0-9a-f]{64}$ ]] || fail "$sha256 is no sha256"
 		echo "$sha256  $zip" | shasum -a 256 -c --status - || fail "$zip is not the zip with sha256 $sha256"
 		names="$(zipinfo -1 "$zip")" || fail "$zip is no zip"
-		outside="$(grep -Ev '^Pi\.app/' <<<"$names"; grep -E '(^|/)\.\.(/|$)' <<<"$names")" || true
+		outside="$(
+			grep -Ev '^Pi\.app/' <<<"$names"
+			grep -E '(^|/)\.\.(/|$)' <<<"$names"
+		)" || true
 		[ -z "$outside" ] || fail "entries outside Pi.app/: $(head -3 <<<"$outside")"
 		mkdir -p "$(dirname "$folder")"
 		staging="$(mktemp -d "$(dirname "$folder")/.app-zip.XXXXXX")"

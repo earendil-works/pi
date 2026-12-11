@@ -1,3 +1,5 @@
+# shellcheck shell=bash
+# shellcheck disable=SC2154 # lib.sh's variables ($scratch, $feed, $key, $dl): test-scripts.sh sources it first
 # scripts/build-version.sh (ERNDL-1384): a build's version is its commit's committer time in UTC to the minute, and
 # that UTC day, whatever the commit's own time zone or the build machine's (a copy of the script in a repository of
 # its own, with one commit at the time given).

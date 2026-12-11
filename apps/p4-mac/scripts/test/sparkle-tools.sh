@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # scripts/sparkle-tools.sh's pin (ERNDL-1384): Sparkle is one version everywhere this checkout names it, the package
 # PiKit depends on exactly (Package.swift) and resolved (Package.resolved), the framework the app embeds
 # (scripts/sparkle-files.txt's header) and the command-line tools CI's publish job runs (scripts/sparkle.env), so a

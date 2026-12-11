@@ -1,0 +1,24 @@
+# The macOS app's formatting: tabs and lines up to 120 columns, as the repo's Biome configuration. shfmt reads the
+# shell section (CI runs plain `shfmt -d scripts`); swift-format has its own configuration, .swift-format, which
+# says the same for Swift. Other files keep their own.
+root = true
+
+[*.swift]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = tab
+indent_size = 4
+tab_width = 4
+max_line_length = 120
+
+[*.sh]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = tab
+tab_width = 4
+max_line_length = 120
+case_indent = true

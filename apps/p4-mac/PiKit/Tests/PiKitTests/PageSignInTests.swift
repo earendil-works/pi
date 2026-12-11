@@ -106,7 +106,9 @@ import WebKit
 		// The answer goes out only once the newer one is kept (Astra, review round 38: a sleep did not order them).
 		let newerKept = DispatchSemaphore(value: 0)
 		let pi = try RecordingServer(Self.p4 { _ in
-			newerKept.wait()
+			// Bounded, below the suite's time limit (README, "How the tests are written"); an answer that goes out early
+			// fails the checks below.
+			_ = newerKept.wait(timeout: .now() + 30)
 			return "HTTP/1.1 \(status)\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
 		})
 		defer { pi.close() }
@@ -243,6 +245,10 @@ private final class RecordingServer: @unchecked Sendable {
 				guard poll(&listening, 1, 20) > 0 else { continue }
 				let client = accept(fd, nil, nil)
 				guard client >= 0 else { continue }
+				// A write to a connection WebKit dropped meanwhile fails instead of raising SIGPIPE, which would end the
+				// whole test process (TestPi sets the same).
+				var noSignal: Int32 = 1
+				setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &noSignal, socklen_t(MemoryLayout<Int32>.size))
 				Thread.detachNewThread { [self] in
 					defer { Darwin.close(client) }
 					let text = Self.request(from: client)
@@ -279,6 +285,7 @@ private final class RecordingServer: @unchecked Sendable {
 	/// Stops serving and closes the socket.
 	func close() {
 		lock.withLock { serving = false }
-		stopped.wait()
+		// A wait that blocks a thread has a deadline of its own (README, "How the tests are written").
+		if stopped.wait(timeout: .now() + 10) == .timedOut { Issue.record("the recording server did not stop") }
 	}
 }

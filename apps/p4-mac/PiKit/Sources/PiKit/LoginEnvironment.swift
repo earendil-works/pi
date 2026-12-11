@@ -16,7 +16,10 @@ enum LoginEnvironment {
 	private static let marker = "__PI_LOGIN_ENVIRONMENT__"
 
 	/// The login shell's environment, else, past `limit`, the app's own with the usual tool folders added (`fallback`).
-	static func read(shell: String = userShell(), within limit: Duration = deadline) async -> [String: String] {
+	/// Off the caller's actor (`@concurrent`): it parses up to `ChildProcess.outputLimit` of output.
+	@concurrent static func read(
+		shell: String = userShell(), within limit: Duration = deadline
+	) async -> [String: String] {
 		let script = "printf \(marker); /usr/bin/env -0; printf \(marker)"
 		let outcome = try? await ChildProcess.run(
 			URL(filePath: shell), ["-l", "-i", "-c", script], environment: own(ProcessInfo.processInfo.environment),

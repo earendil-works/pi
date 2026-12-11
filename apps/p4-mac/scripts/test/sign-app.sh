@@ -1,3 +1,5 @@
+# shellcheck shell=bash
+# shellcheck disable=SC2154 # lib.sh's variables ($scratch, $feed, $key, $dl): test-scripts.sh sources it first
 # scripts/sign-app.sh's checks before its first signature (ERNDL-1383), on an app holding Sparkle as the Release build
 # embeds it, with no payload: an app as built gets past them to the payload's check; the links, Sparkle's pins and the
 # folders above it, and for a release the update policy (values and their types), each fail it otherwise. With a payload

@@ -15,8 +15,14 @@
 # Needs the network: the upload (Amazon S3), the service, and CloudKit for the ticket. Nothing submitted runs here.
 set -euo pipefail
 usage="usage: notarize.sh submit <zip or dmg> | staple <Pi.app or dmg>"
-fail() { echo "notarize: $*" >&2; exit 1; }
-[ $# = 2 ] || { echo "$usage" >&2; exit 1; }
+fail() {
+	echo "notarize: $*" >&2
+	exit 1
+}
+[ $# = 2 ] || {
+	echo "$usage" >&2
+	exit 1
+}
 [ -e "$2" ] || fail "$2 is missing"
 
 case "$1" in

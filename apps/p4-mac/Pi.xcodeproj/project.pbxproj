@@ -41,14 +41,12 @@
 		0268528A642DA14C7C2404B5 = {isa = XCConfigurationList; buildConfigurations = (52FBD80C3C6225099C7C8153, 311CD7BB5082F3ED05A24535); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 		52FBD80C3C6225099C7C8153 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = 41E3CAB06BF4EFC5876B4E78 /* Shared.xcconfig */;
 			buildSettings = {
 			};
 			name = Debug;
 		};
 		311CD7BB5082F3ED05A24535 /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = 41E3CAB06BF4EFC5876B4E78 /* Shared.xcconfig */;
 			buildSettings = {
 			};
 			name = Release;

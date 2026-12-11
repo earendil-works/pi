@@ -1,3 +1,5 @@
+# shellcheck shell=bash
+# shellcheck disable=SC2154 # lib.sh's variables ($scratch, $feed, $key, $dl): test-scripts.sh sources it first
 # scripts/publish.sh (ERNDL-1384), against a stand-in of dl and of GitHub's token endpoint
 # (scripts/test/stand-in-dl.py): the files of appcast.sh's upload list in order, the feed last, each request with a
 # token of its own for dl's origin and the file's sha256; an answer of 503 is tried again with a new token and only the

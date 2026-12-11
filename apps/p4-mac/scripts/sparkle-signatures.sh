@@ -8,10 +8,16 @@
 #
 #   ./scripts/sparkle-signatures.sh <Pi.app>
 set -euo pipefail
-[ $# = 1 ] || { echo "usage: sparkle-signatures.sh <Pi.app>" >&2; exit 1; }
+[ $# = 1 ] || {
+	echo "usage: sparkle-signatures.sh <Pi.app>" >&2
+	exit 1
+}
 app="$(cd "$1" && pwd -P)"
 cd "$(dirname "$0")/.."
-fail() { echo "sparkle-signatures: $*" >&2; exit 1; }
+fail() {
+	echo "sparkle-signatures: $*" >&2
+	exit 1
+}
 source scripts/release-env.sh
 load_release_env || exit 1
 expected_team="${DEVELOPMENT_TEAM:-}"

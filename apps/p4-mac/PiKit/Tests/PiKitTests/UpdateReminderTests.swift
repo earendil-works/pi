@@ -14,98 +14,100 @@ import AppKit
 import Testing
 @testable import PiKit
 
-@Suite(.serialized, .timeLimit(.minutes(1))) @MainActor struct ReminderAlertTests {
-	init() {
-		// The tests' process is no app until something makes it one (Astra, review round 3: alone, `NSApp` was nil).
-		_ = NSApplication.shared
-	}
-
-	@Test func theAlertOffersRestartToUpdateOnReturnAndLaterOnEscape() {
-		let alert = ReminderAlert.alert()
-		#expect(alert.messageText == "An update is ready. Restart Pi to update?")
-		#expect(alert.buttons.map(\.title) == ["Restart to Update", "Later"])
-		#expect(alert.buttons.map(\.keyEquivalent) == ["\r", "\u{1b}"])
-		#expect(ReminderAnswer(.alertFirstButtonReturn) == .restart)
-		#expect(ReminderAnswer(.alertSecondButtonReturn) == .later)
-	}
-
-	/// Asks `question`, gives `body` the alert shown and what answered it so far, and takes the alert away after,
-	/// also after a failure.
-	private func asking(
-		_ question: ReminderAlert, _ body: (NSAlert, @MainActor () -> ReminderAnswer?) async throws -> Void
-	) async throws {
-		var answer: ReminderAnswer?
-		question.ask { answer = $0 }
-		let alert = try #require(question.shown?.alert)
-		defer {
-			question.withdraw()
-			alert.window.orderOut(nil)
+extension OnScreen {
+	@Suite @MainActor struct ReminderAlertTests {
+		init() {
+			// The tests' process is no app until something makes it one (Astra, review round 3: alone, `NSApp` was nil).
+			_ = NSApplication.shared
 		}
-		try await body(alert, { answer })
-	}
 
-	@Test(arguments: [(0, ReminderAnswer.restart), (1, .later)])
-	func itAsksWithoutBlockingTheMainActorAndItsButtonsAnswer(_ button: Int, _ expected: ReminderAnswer) async throws {
-		try await asking(ReminderAlert()) { alert, answer in
-			#expect(alert.window.isVisible)
-			#expect(alert.window.level == .floating, "over Pi's windows")
-			#expect(alert.window.hidesOnDeactivate, "never over another app's")
-			#expect(await Task { @MainActor in "ran" }.value == "ran", "the main actor runs other work meanwhile")
-			alert.buttons[button].performClick(nil)
-			#expect(answer() == expected)
-			#expect(!alert.window.isVisible, "and the alert is gone")
+		@Test func theAlertOffersRestartToUpdateOnReturnAndLaterOnEscape() {
+			let alert = ReminderAlert.alert()
+			#expect(alert.messageText == "An update is ready. Restart Pi to update?")
+			#expect(alert.buttons.map(\.title) == ["Restart to Update", "Later"])
+			#expect(alert.buttons.map(\.keyEquivalent) == ["\r", "\u{1b}"])
+			#expect(ReminderAnswer(.alertFirstButtonReturn) == .restart)
+			#expect(ReminderAnswer(.alertSecondButtonReturn) == .later)
 		}
-	}
 
-	@Test(arguments: [("\r", ReminderAnswer.restart), ("\u{1b}", .later)])
-	func returnAndEscapeAnswer(_ key: String, _ expected: ReminderAnswer) async throws {
-		try await asking(ReminderAlert()) { alert, answer in
-			let press = try #require(NSEvent.keyEvent(
-				with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: alert.window.windowNumber,
-				context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false,
-				keyCode: key == "\r" ? 36 : 53))
-			#expect(alert.window.performKeyEquivalent(with: press))
-			#expect(answer() == expected)
+		/// Asks `question`, gives `body` the alert shown and what answered it so far, and takes the alert away after,
+		/// also after a failure.
+		private func asking(
+			_ question: ReminderAlert, _ body: (NSAlert, @MainActor () -> ReminderAnswer?) async throws -> Void
+		) async throws {
+			var answer: ReminderAnswer?
+			question.ask { answer = $0 }
+			let alert = try #require(question.shown?.alert)
+			defer {
+				question.withdraw()
+				alert.window.orderOut(nil)
+			}
+			try await body(alert, { answer })
 		}
-	}
 
-	@Test func aWithdrawnQuestionGoesAwayAndAnswersLater() async throws {
-		let question = ReminderAlert()
-		try await asking(question) { alert, answer in
-			question.withdraw()
-			#expect(answer() == .later)
-			#expect(!alert.window.isVisible)
-			question.withdraw()
-			#expect(answer() == .later, "once")
+		@Test(arguments: [(0, ReminderAnswer.restart), (1, .later)])
+		func itAsksWithoutBlockingTheMainActorAndItsButtonsAnswer(_ button: Int, _ expected: ReminderAnswer) async throws {
+			try await asking(ReminderAlert()) { alert, answer in
+				#expect(alert.window.isVisible)
+				#expect(alert.window.level == .floating, "over Pi's windows")
+				#expect(alert.window.hidesOnDeactivate, "never over another app's")
+				#expect(await Task { @MainActor in "ran" }.value == "ran", "the main actor runs other work meanwhile")
+				alert.buttons[button].performClick(nil)
+				#expect(answer() == expected)
+				#expect(!alert.window.isVisible, "and the alert is gone")
+			}
 		}
-	}
 
-	@Test func piIsActiveAsAppKitSaysAndBecomingActiveEndsTheWait() async throws {
-		let activation = AppActivation()
-		// The tests' process is never active (above): this pins that the answer is AppKit's, not a constant true.
-		#expect(activation.isActive == NSApp.isActive)
-		var started = false
-		var ended = false
-		let waiting = Task {
-			started = true
-			// Ended only by returning, not by throwing (Astra, review round 5).
-			do {
-				try await activation.activated()
-				ended = true
-			} catch {}
+		@Test(arguments: [("\r", ReminderAnswer.restart), ("\u{1b}", .later)])
+		func returnAndEscapeAnswer(_ key: String, _ expected: ReminderAnswer) async throws {
+			try await asking(ReminderAlert()) { alert, answer in
+				let press = try #require(NSEvent.keyEvent(
+					with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: alert.window.windowNumber,
+					context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false,
+					keyCode: key == "\r" ? 36 : 53))
+				#expect(alert.window.performKeyEquivalent(with: press))
+				#expect(answer() == expected)
+			}
 		}
-		defer { waiting.cancel() }
-		// It waits, until AppKit's word (Astra, review round 6: one returning at once passed). Nothing else posts that
-		// word in this process: a wait that returned on its own would have ended within these turns of the main actor.
-		try await until("the wait started") { started }
-		for _ in 0..<20 { await Task.yield() }
-		try await Task.sleep(for: .milliseconds(100))
-		#expect(!ended, "still waiting before AppKit's word")
-		// AppKit's word ends the wait; said again until the wait, which starts on a later turn of the main actor,
-		// heard it.
-		try await until("the wait ended") {
-			NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
-			return ended
+
+		@Test func aWithdrawnQuestionGoesAwayAndAnswersLater() async throws {
+			let question = ReminderAlert()
+			try await asking(question) { alert, answer in
+				question.withdraw()
+				#expect(answer() == .later)
+				#expect(!alert.window.isVisible)
+				question.withdraw()
+				#expect(answer() == .later, "once")
+			}
+		}
+
+		@Test func piIsActiveAsAppKitSaysAndBecomingActiveEndsTheWait() async throws {
+			let activation = AppActivation()
+			// The tests' process is never active (above): this pins that the answer is AppKit's, not a constant true.
+			#expect(activation.isActive == NSApp.isActive)
+			var started = false
+			var ended = false
+			let waiting = Task {
+				started = true
+				// Ended only by returning, not by throwing (Astra, review round 5).
+				do {
+					try await activation.activated()
+					ended = true
+				} catch {}
+			}
+			defer { waiting.cancel() }
+			// It waits, until AppKit's word (Astra, review round 6: one returning at once passed). Nothing else posts that
+			// word in this process: a wait that returned on its own would have ended within these turns of the main actor.
+			try await until("the wait started") { started }
+			for _ in 0..<20 { await Task.yield() }
+			try await Task.sleep(for: .milliseconds(100))
+			#expect(!ended, "still waiting before AppKit's word")
+			// AppKit's word ends the wait; said again until the wait, which starts on a later turn of the main actor,
+			// heard it.
+			try await until("the wait ended") {
+				NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
+				return ended
+			}
 		}
 	}
 }

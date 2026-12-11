@@ -20,8 +20,14 @@
 #
 #   ./scripts/channel.sh <channel URL> <commit>
 set -euo pipefail
-[ $# = 2 ] || { echo "usage: channel.sh <channel URL> <commit>" >&2; exit 1; }
-fail() { echo "channel: $*" >&2; exit 1; }
+[ $# = 2 ] || {
+	echo "usage: channel.sh <channel URL> <commit>" >&2
+	exit 1
+}
+fail() {
+	echo "channel: $*" >&2
+	exit 1
+}
 channel="$1"
 sha="$2"
 [[ "$channel" =~ ^https?://[^/]+/([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+)$ ]] || fail "$channel is no channel URL"

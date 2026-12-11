@@ -11,7 +11,9 @@ import Foundation
 import Testing
 @testable import PiKit
 
-@Suite(.timeLimit(.minutes(1))) struct AppLocationTests {
+// Three minutes for the test with a disk image, whose three `hdiutil` steps have 45 s each (DiskImage.swift): a limit of
+// its own would not count, as the shortest limit wins.
+@Suite(.timeLimit(.minutes(3))) struct AppLocationTests {
 	/// A temporary folder with an app (`Pi-<id>.app`, quarantined) and a destination folder, removed by `done`.
 	private struct Fixture {
 		let folder = FileManager.default.temporaryDirectory.appending(path: "app-location-\(UUID().uuidString)")
@@ -30,7 +32,7 @@ import Testing
 			try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
 			try Data("the app".utf8).write(to: binary)
 			try Self.info(at: app, bundleID: Self.bundleID)
-			for url in [app, binary] { #expect(quarantine(url)) }
+			for url in [app, binary] { try #require(quarantine(url)) }
 		}
 
 		/// Writes an app's `Contents/Info.plist` at `app`, naming `bundleID`.
@@ -90,28 +92,12 @@ import Testing
 
 	@Test func anAppOnAMountedDiskImageIsOnAReadOnlyVolumeThatIsEjectedAfterTheMove() async throws {
 		let fixture = try Fixture()
-		defer { fixture.done() }
-		let image = fixture.folder.appending(path: "Pi.dmg")
-		let mount = fixture.folder.appending(path: "mnt", directoryHint: .isDirectory)
-		let hdiutil = URL(filePath: "/usr/bin/hdiutil")
-		let source = fixture.app.deletingLastPathComponent().path(percentEncoded: false)
-		// hdiutil says why it fails (a busy image service, a slow machine): no `-quiet`, its last line in the failure.
-		let made = try await ChildProcess.run(
-			hdiutil, ["create", "-srcfolder", source, "-format", "UDZO", image.path(percentEncoded: false)],
-			deadline: .seconds(240))
-		try #require(made.end == .exited(0), "hdiutil create: \(made.end) \(made.lastErrorLine ?? "")")
-		let attached = try await ChildProcess.run(
-			hdiutil, ["attach", "-nobrowse", "-mountpoint", mount.path(percentEncoded: false), image.path(percentEncoded: false)],
-			deadline: .seconds(240))
-		try #require(attached.end == .exited(0), "hdiutil attach: \(attached.end) \(attached.lastErrorLine ?? "")")
-		let mounted = mount.appending(path: fixture.name, directoryHint: .isDirectory)
-		let readOnly = AppLocation.isReadOnly(mounted)
-		let diskImage = AppLocation.diskImage(of: mounted)?.standardizedFileURL.path
-		// Detached before the checks count, awaited: a `defer` could only block a thread for it.
-		_ = try? await ChildProcess.run(
-			hdiutil, ["detach", "-force", mount.path(percentEncoded: false)], deadline: .seconds(240))
-		#expect(readOnly)
-		#expect(diskImage == mount.standardizedFileURL.path)
+		let volume = DiskImage(in: fixture.folder, of: fixture.app.deletingLastPathComponent())
+		defer { await volume.detach(then: fixture.done) }
+		try await volume.attach()
+		let mounted = volume.mount.appending(path: fixture.name, directoryHint: .isDirectory)
+		#expect(AppLocation.isReadOnly(mounted))
+		#expect(AppLocation.diskImage(of: mounted)?.standardizedFileURL.path == volume.mount.standardizedFileURL.path)
 	}
 
 	@Test func theSystemVolumeIsNoDiskImageToEject() {
@@ -146,18 +132,20 @@ import Testing
 		defer { fixture.done() }
 		let file = fixture.app.appending(path: "Contents/locked")
 		try Data("locked".utf8).write(to: file)
-		#expect(fixture.quarantine(file))
+		try #require(fixture.quarantine(file))
 		let folder = fixture.app.appending(path: "Contents/MacOS", directoryHint: .isDirectory)
-		#expect(fixture.quarantine(folder))
-		#expect(chmod(file.path(percentEncoded: false), 0o444) == 0)
-		#expect(chmod(folder.path(percentEncoded: false), 0o555) == 0)
+		try #require(fixture.quarantine(folder))
+		try #require(chmod(file.path(percentEncoded: false), 0o444) == 0)
+		try #require(chmod(folder.path(percentEncoded: false), 0o555) == 0)
+		// The fixture's removal needs the folder writable again, and its copy, if the move made one.
+		defer {
+			for url in [folder, fixture.moved.appending(path: "Contents/MacOS")] { chmod(url.path(percentEncoded: false), 0o755) }
+		}
 		let moved = try await AppLocation.move(fixture.app, into: fixture.destination, isRunning: { _ in false })
 		let copies = [moved.appending(path: "Contents/locked"), moved.appending(path: "Contents/MacOS", directoryHint: .isDirectory)]
 		#expect(copies.map(quarantined) == [false, false])
 		let modes = try copies.map { try FileManager.default.attributesOfItem(atPath: $0.path(percentEncoded: false))[.posixPermissions] as? Int }
 		#expect(modes == [0o444, 0o555])
-		// The fixture's removal needs its folders writable again.
-		for url in [folder, copies[1]] { chmod(url.path(percentEncoded: false), 0o755) }
 	}
 
 	@Test func aCopyOfItselfAlreadyThereGoesToTheTrash() async throws {
@@ -234,9 +222,13 @@ import Testing
 		// A file `ditto` cannot read: it copies the rest, then fails.
 		let unreadable = fixture.app.appending(path: "Contents/unreadable")
 		try Data("secret".utf8).write(to: unreadable)
-		#expect(chmod(unreadable.path(percentEncoded: false), 0o000) == 0)
-		await #expect(throws: AppMoveError.self) {
+		try #require(chmod(unreadable.path(percentEncoded: false), 0o000) == 0)
+		let error = try await #require(throws: AppMoveError.self) {
 			try await AppLocation.move(fixture.app, into: fixture.destination, isRunning: { _ in false })
+		}
+		switch error {
+		case .copyFailed: break
+		case .running, .otherApp, .quarantineKept: Issue.record("the move failed otherwise than by the copy: \(error)")
 		}
 		#expect(fixture.destinationNames == [])
 	}

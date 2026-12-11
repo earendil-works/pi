@@ -73,12 +73,12 @@ import Testing
 		let fixture = try Fixture()
 		defer { fixture.done() }
 		// A folder that cannot be written to: the copy fails.
-		#expect(chmod(fixture.applications.path(percentEncoded: false), 0o555) == 0)
+		try #require(chmod(fixture.applications.path(percentEncoded: false), 0o555) == 0)
 		defer { chmod(fixture.applications.path(percentEncoded: false), 0o755) }
 		let move = fixture.move()
 		move.atLaunch(fixture.app, readOnly: true) { fixture.happened.append("start") }
 		try await until("the start") { fixture.happened.last == "start" }
-		#expect(fixture.happened.count == 3)
+		try #require(fixture.happened.count == 3)
 		#expect(fixture.happened.first == "offered")
 		#expect(fixture.happened[1].hasPrefix("told: "))
 		#expect(!move.moving)

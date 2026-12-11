@@ -4,6 +4,16 @@
 // on this package's library. `swift build` and `swift test` work here without the project.
 import PackageDescription
 
+/// The Swift settings Xcode's app templates set (no package template does), for the library and its tests:
+/// approachable concurrency (a nonisolated async function runs on its caller's actor, conformances inferred isolated)
+/// and member import visibility (each file imports what it uses). The language mode is Swift 6, this tools version's
+/// default.
+let swiftSettings: [SwiftSetting] = [
+	.enableUpcomingFeature("NonisolatedNonsendingByDefault"),
+	.enableUpcomingFeature("InferIsolatedConformances"),
+	.enableUpcomingFeature("MemberImportVisibility"),
+]
+
 let package = Package(
 	name: "PiKit",
 	defaultLocalization: "en",
@@ -20,12 +30,12 @@ let package = Package(
 			name: "PiKit",
 			dependencies: [.product(name: "Sparkle", package: "Sparkle")],
 			resources: [.process("Resources/Localizable.xcstrings")],
-			swiftSettings: [.swiftLanguageMode(.v6)]
+			swiftSettings: swiftSettings
 		),
 		.testTarget(
 			name: "PiKitTests",
 			dependencies: ["PiKit", .product(name: "Sparkle", package: "Sparkle")],
-			swiftSettings: [.swiftLanguageMode(.v6)]
+			swiftSettings: swiftSettings
 		),
 	]
 )

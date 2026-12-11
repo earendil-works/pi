@@ -1,3 +1,5 @@
+# shellcheck shell=bash
+# shellcheck disable=SC2154 # lib.sh's variables ($scratch, $feed, $key, $dl): test-scripts.sh sources it first
 # scripts/contents.ts's report, its rules and its diff, and scripts/contents.sh with scripts/previous-contents.sh, on a
 # small app: the app's executable and Node (copies of /usr/bin/true, Mach-O files the lists pin), build.json and one
 # package, checked against a budget and a lock of their own (ERNDL-1089). A stand-in `gh` answers from JSON files
@@ -143,7 +145,7 @@ test_the_apps_text_stays_on_one_line_and_its_json_never_stops_the_report() {
 	contents_app "$scratch/Pi.app"
 	echo null >"$runtime/build.json"
 	mkdir -p "$runtime/p4/node_modules/b" "$runtime/p4/node_modules/c" "$runtime/p4/node_modules/d"
-	echo '{ "name": "b", "version": "1.0.0\tinjected\nrow" }' >"$runtime/p4/node_modules/b/package.json"
+	printf '%s\n' '{ "name": "b", "version": "1.0.0\tinjected\nrow" }' >"$runtime/p4/node_modules/b/package.json"
 	printf '\xef\xbb\xbf{ "name": "c", "version": "2.0.0" }' >"$runtime/p4/node_modules/c/package.json"
 	echo '{ "version": ' >"$runtime/p4/node_modules/d/package.json"
 	ln -s $'target\n::warning::injected' "$runtime/p4/node_modules/a/link"
@@ -294,6 +296,7 @@ test_the_diff_warns_on_new_drift_only() {
 }
 
 test_the_diff_refuses_reports_not_of_its_shape() {
+	local row
 	contents_app "$scratch/Pi.app"
 	report "$scratch/Pi.app" "$scratch/before" >/dev/null
 	report "$scratch/Pi.app" "$scratch/after" >/dev/null
@@ -302,11 +305,13 @@ test_the_diff_refuses_reports_not_of_its_shape() {
 	expect_failure "report.json is not a report of format 2" \
 		node scripts/contents.ts diff "$scratch/before" "$scratch/after"
 	rm -rf "$scratch/before" && cp -R "$scratch/good" "$scratch/before"
-	sed -n 2p "$scratch/before/packages.tsv" | sed 's/$/\textra/' >>"$scratch/before/packages.tsv"
+	row="$(sed -n 2p "$scratch/before/packages.tsv")"
+	printf '%s\textra\n' "$row" >>"$scratch/before/packages.tsv"
 	expect_failure "packages.tsv: line 3 is not a row of it" \
 		node scripts/contents.ts diff "$scratch/before" "$scratch/after"
 	rm -rf "$scratch/before" && cp -R "$scratch/good" "$scratch/before"
-	tail -1 "$scratch/before/files.tsv" >>"$scratch/before/files.tsv"
+	row="$(tail -1 "$scratch/before/files.tsv")"
+	printf '%s\n' "$row" >>"$scratch/before/files.tsv"
 	expect_failure "repeats a row" node scripts/contents.ts diff "$scratch/before" "$scratch/after"
 }
 
@@ -329,7 +334,10 @@ stand_in_gh() {
 				"$1" "$2" "$3" "$4")")
 			shift 4
 		done
-		(IFS=,; echo "{ \"workflow_runs\": [ ${listed[*]} ] }") >"$data/runs-$event.json"
+		(
+			IFS=,
+			echo "{ \"workflow_runs\": [ ${listed[*]} ] }"
+		) >"$data/runs-$event.json"
 	}
 	runs schedule 8 schedule main 2026-12-10T11:00:00Z 5 schedule main 2026-12-08T03:30:00Z
 	runs workflow_dispatch 7 push main 2026-12-09T20:00:00Z 4 workflow_dispatch other 2026-12-09T13:00:00Z \

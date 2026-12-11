@@ -1,12 +1,16 @@
-// Every build setting of the project, for both targets. The project file sets none of its own: its targets are based
-// on App.xcconfig and UITests.xcconfig, which include this. Anything not set here is Xcode's default.
+// The build settings both targets share. The project file sets none: its targets are based on App.xcconfig and
+// UITests.xcconfig, which include this. Anything not set there or here is Xcode's default.
 
 SDKROOT = macosx
 // The current macOS and the one before (ERNDL-1084): SwiftUI's WebView is there from 26.0, and p4's page needs WebKit
 // 26.2 (the Navigation API, `apps/p4/src/web/page.tsx`), which comes with macOS 26.2. Apple Silicon only.
 MACOSX_DEPLOYMENT_TARGET = 26.2
 ARCHS = arm64
+// The Swift language mode, as PiKit's: Swift 6, its tools version's default (PiKit/Package.swift).
 SWIFT_VERSION = 6.0
+// Approachable concurrency and member import visibility, as Xcode's project templates set them.
+SWIFT_APPROACHABLE_CONCURRENCY = YES
+SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES
 
 // Ad-hoc signed, run on this Mac only. A release is signed by scripts/sign-app.sh alone, with DEVELOPMENT_TEAM and
 // CODE_SIGN_IDENTITY from scripts/release-env.sh (ERNDL-1326): no team here.
@@ -19,12 +23,18 @@ DEVELOPMENT_TEAM =
 MARKETING_VERSION = 0.1
 CURRENT_PROJECT_VERSION = 1
 GENERATE_INFOPLIST_FILE = YES
-LOCALIZATION_PREFERS_STRING_CATALOGS = YES
-SWIFT_EMIT_LOC_STRINGS = YES
+
+// As Xcode's project templates set them: the linker drops code nothing references, and a build phase's script runs
+// sandboxed, reaching only the files it declares (the targets have no such phase today).
+DEAD_CODE_STRIPPING = YES
+ENABLE_USER_SCRIPT_SANDBOXING = YES
+// Embedded frameworks are copied as they are (Sparkle's are signed and pinned file by file), as the templates set it.
+COPY_PHASE_STRIP = NO
 
 // Debug
 ONLY_ACTIVE_ARCH[config=Debug] = YES
 SWIFT_OPTIMIZATION_LEVEL[config=Debug] = -Onone
+SWIFT_ACTIVE_COMPILATION_CONDITIONS[config=Debug] = DEBUG $(inherited)
 DEBUG_INFORMATION_FORMAT[config=Debug] = dwarf
 
 // Release

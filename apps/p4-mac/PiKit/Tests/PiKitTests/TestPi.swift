@@ -362,7 +362,8 @@ final class TestPi: @unchecked Sendable {
 	/// Stops the page server and the channel: the Pi went away.
 	func stop() {
 		guard lock.withLock({ () -> Bool in defer { serving = false }; return serving }) else { return }
-		listeners.wait()
+		// A wait that blocks a thread has a deadline of its own (README, "How the tests are written").
+		if listeners.wait(timeout: .now() + 10) == .timedOut { Issue.record("the stand-in Pi's listeners did not stop") }
 		channel.stopListening()
 	}
 

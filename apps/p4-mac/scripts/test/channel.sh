@@ -1,3 +1,5 @@
+# shellcheck shell=bash
+# shellcheck disable=SC2154 # lib.sh's variables ($scratch, $feed, $key, $dl): test-scripts.sh sources it first
 # scripts/channel.sh (ERNDL-1384): how a commit stands to an update channel, against a stand-in of dl's channel JSON
 # (scripts/test/stand-in-dl.py) and of GitHub's command-line tool (its commit and compare answers). Newer when the
 # channel is empty or the commit is ahead of its commit with a higher version; published when this run (in any

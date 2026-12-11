@@ -23,8 +23,8 @@ struct Origin: Equatable {
 	}
 
 	/// The origin of a frame as WebKit gives it; none for an opaque one (a sandboxed frame, `data:`), which has no
-	/// scheme or host.
-	init?(_ frame: WKSecurityOrigin) {
+	/// scheme or host. On the main actor, where WebKit gives its frames.
+	@MainActor init?(_ frame: WKSecurityOrigin) {
 		self.init(scheme: frame.protocol, host: frame.host, port: frame.port)
 	}
 
