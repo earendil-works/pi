@@ -125,6 +125,8 @@ export type TestThings = {
 	readonly makeGroup: StoreCall<"makeGroup">;
 	/** Makes a group workspace `workspace` manages (no role row: give it one with `setRole`); answers its id. */
 	readonly makeWorkspaceGroup: StoreCall<"makeWorkspaceGroup">;
+	/** Renames group `group` to `name`. */
+	readonly renameGroup: StoreCall<"renameGroup">;
 	/** Puts `person` into `group` as `source` did. */
 	readonly addToGroup: StoreCall<"addToGroup">;
 	/** Takes `source`'s row of `person` in `group` away. */
@@ -233,6 +235,7 @@ function testThings(store: Store, pi: WorkspaceId): TestThings {
 		renamePerson: (args, ctx) => store.renamePerson(args, ctx),
 		makeGroup: (args, ctx) => store.makeGroup(args, ctx),
 		makeWorkspaceGroup: (args, ctx) => store.makeWorkspaceGroup(args, ctx),
+		renameGroup: (args, ctx) => store.renameGroup(args, ctx),
 		addToGroup: (args, ctx) => store.addToGroup(args, ctx),
 		removeFromGroup: (args, ctx) => store.removeFromGroup(args, ctx),
 		deleteEverythingFrom: (args, ctx) => store.deleteEverythingFrom(args, ctx),

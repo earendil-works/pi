@@ -38,5 +38,5 @@ export function SettingsUp({ to }: { readonly to: WorkspaceId | null | undefined
 	);
 }
 
-/** The Settings face, as a view host takes it. */
-const SETTINGS = { kind: "settings" } as const;
+/** The Settings face, as a view host takes it (the plugin's one). */
+export const SETTINGS = { kind: "settings" } as const;

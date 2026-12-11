@@ -1,13 +1,13 @@
 // `Invite { workspace, thing?, onClose }` (target §10, §18): the invite sheet, for a Share holder, on the settings rows
-// (`rows.tsx`) like every Settings face; the group page opens it with its role and group chosen to begin with. The inviter's note ("for Leo": the newcomer names themself) typed in place;
-// Their role, a pick of the four rungs (an Admin link may be used more than once, so the sheet says what it hands
-// out); To, this place or one thing living or coming down here the reader may share and whose kind's face shows Share
-// (no login or machine), in a sheet of its own (one that leaves the list holds the link until the person chooses
-// again, never this place in its stead); Uses, one, a number
-// (its field inline) or unlimited; Valid for, an hour to 90 days, 7 days by default; Also into a group, None or one of
-// the groups an invite from here may join (`usePicker`'s `inviteGroup`), in a sheet; then What they will see, a muted
-// summary in words per thing (`invitePreview`), and one Create link. Then the link to copy (`Workspace.invite`): its
-// secret is only in its fragment and the server keeps only its hash, so it shows this once.
+// (`rows.tsx`) like every Settings face; the group page opens it with its role and group chosen to begin with. The
+// inviter's note ("for Leo": the newcomer names themself) typed in place; Their role, a pick of the four rungs (an
+// Admin link may be used more than once, so the sheet says what it hands out); To, this place or one thing living or
+// coming down here the reader may share and whose kind's face shows Share (no login or machine), in a sheet of its own
+// (one that leaves the list holds the link until the person chooses again, never this place in its stead); Uses, one, a
+// number (its field inline) or unlimited; Valid for, an hour to 90 days, 7 days by default; Also into a group, None or
+// one of the groups an invite from here may join (`usePicker`'s `inviteGroup`), in a sheet; then What they will see, a
+// muted summary in words per thing (`invitePreview`), and one Create link. Then the link to copy (`Workspace.invite`):
+// its secret is only in its fragment and the server keeps only its hash, so it shows this once.
 
 import { Button, CopyButton, Input, Stack, Text } from "@earendil-works/elanor-react";
 import {
@@ -73,7 +73,7 @@ type Uses =
 	| { readonly kind: "unlimited" };
 
 /** The group the link joins, as chosen: its id and name. */
-export type Joins = { readonly group: GroupId; readonly name: string };
+type Joins = { readonly group: GroupId; readonly name: string };
 
 /** The sheets the invite sheet opens over itself: To's choices and the group's. */
 const TO = "to";
@@ -296,7 +296,11 @@ function UsesRows({ uses, onUses }: { readonly uses: Uses; readonly onUses: (use
 	);
 }
 
-/** Also into a group: None, or one of the groups an invite from here may join (`usePicker`'s `inviteGroup`). */
+/**
+ * Also into a group: None, or one of the groups an invite from here may join (`usePicker`'s `inviteGroup`). The chosen
+ * group is named as the rows held name it now (renamed while the sheet is open), by the name it was chosen with while
+ * they load or once it left them: the pick stays.
+ */
 function GroupRow({
 	workspace,
 	group,
@@ -324,7 +328,11 @@ function GroupRow({
 				data={{ "data-things-invite-group": group?.group ?? "" }}
 				label={t("inviteGroup")}
 				onChoose={() => sheet.open(GROUP)}
-				value={group === undefined ? t("groupNone") : group.name}
+				value={
+					group === undefined
+						? t("groupNone")
+						: (groups.find((each) => each.group === group.group)?.name ?? group.name)
+				}
 			/>
 			{sheet.isOpen(GROUP) ? (
 				<PickSheet

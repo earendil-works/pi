@@ -3232,22 +3232,25 @@ builds it.
      - **Who:** whoever passes the manager check (`AccessRules.manages`): Share at a workspace-managed group's
        workspace, an owner for one the people manage, nobody here for a provider's or a plugin's. The same check as its
        members' changes; checked again at the write's turn.
-     - **Rename on `Group`** (`renameGroup({ name })`, given by the one tick `change`, now labelled "Manage the
-       group"). `Group.info` is the group's row read live, starting from the row the first admission read and keeping
-       the last row read until a removal's denial lands (never an invented name or manager); the admission's decisions
-       are made at its first allow and kept, so a rename admits nobody again. A rename is a label, as a person's: the World patches it by key where shown and asks no list whole and no
-       group view (only a group made or gone changes presence). Rejected: a second tick for rename and removal (always
-       granted with `change`).
-     - **Removal on `Workspace`** (`removeGroup({ group })`, Share, beside `makeGroup`): Share there and the manager
-       check. A removal ends every hold of the group, the caller's too, so a call over `Group` would be rejected in
-       flight though it committed (the reason `removePerson` is `AllPeople`'s). It takes the memberships, every role row
-       naming the group and the invite links joining it (the cleanup's `removeGroup`); its members stay persons.
-       Rejected: `Group.removeGroup` with the page reading `revoked` as success.
+     - **Rename on `Group`** (`renameGroup({ name })`, given by the one tick `change`, now labelled "Manage the group").
+       `Group.info` is the group's row read live, starting from the row the first admission read and keeping the last
+       row read until a removal's denial lands (never an invented name or manager); the admission's decisions are made
+       at its first allow and kept, so a rename admits nobody again. A rename is a label, as a person's: the World
+       patches keyed lists and Locate; open invite-link and Pi-wide lists are recomputed as on other label changes; no
+       group view is asked (only a group made or gone changes presence). Rejected: a second tick for rename and removal
+       (always granted with `change`).
+     - **Removal on `Workspace`** (`removeGroup({ group })`, Share, beside `makeGroup`): Share there (any workspace
+       where the caller has Share) and the manager check. A removal ends every hold of the group, the caller's too, so a
+       call over `Group` would be rejected in flight though it committed (the reason `removePerson` is `AllPeople`'s).
+       It takes the memberships, every role row naming the group and the invite links joining it (the cleanup's
+       `removeGroup`); its members stay persons. Rejected: `Group.removeGroup` with the page reading `revoked` as
+       success.
      - **Invite from the page:** the group page's Invite link opens Share's invite sheet at the place that invites into
        the group (the managing workspace; for a people-managed group the place the page is seen from), with the group
        and its role there chosen to begin with (Participant without one), and lists that place's open links joining the
        group, each with Revoke. A link made at a place below that joins the group shows in that place's Share and the
-       owners' All invite links, not on the group page (no list of a group's links across places). After Delete the
-       page opens the Settings of the place it was seen from.
+       owners' All invite links, not on the group page (no list of a group's links across places). Delete sits under
+       Manage and asks once the members are known; after it the page opens the Settings of the place it was seen from.
+       The Invite link row waits, disabled, until the group's role at that place is known.
      - **Nothing stored changes:** the rename writes the groups table's `name`; the contracts move (`Group` 4,
        `Workspace` 3, the things store's 10).

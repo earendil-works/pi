@@ -296,10 +296,9 @@ export const page = thingsPlugin.messages(
 			membersHidden: "You can't see who is in this group.",
 			addMember: "Add member",
 			removeMember: "Remove",
-			// The group page's manager acts: Invite link (joins the group), Delete.
-			inviteToGroup: "Invite link",
+			// The group page's Delete question.
 			deleteGroupText: (name: string, members: number) =>
-				`${members === 0 ? "Nobody is in it." : members === 1 ? "Its member stays in this Pi." : `Its ${members} members stay in this Pi.`} The roles ${name} has, its memberships and its open invite links go. This can't be undone.`,
+				`${members === 0 ? `Nobody is in ${name}.` : members === 1 ? "Its member stays in this Pi and leaves it." : `Its ${members} members stay in this Pi and leave it.`} The roles and open invite links of ${name} go. This can't be undone.`,
 			account: "Account",
 			yourSignIns: "Your sign-ins",
 			managedByNamed: (name: string) => `Managed by ${name}`,
