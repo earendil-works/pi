@@ -96,6 +96,36 @@ describe("withFileMutationQueue", () => {
 
 		expect(order).toEqual(["target:start", "target:end", "alias:start", "alias:end"]);
 	});
+
+	describe("on Windows", () => {
+		const originalPlatform = process.platform;
+		const setPlatform = (platform: NodeJS.Platform) =>
+			Object.defineProperty(process, "platform", { value: platform, configurable: true });
+
+		afterEach(() => {
+			setPlatform(originalPlatform);
+		});
+
+		it("uses the same queue for a missing file named in different casing", async () => {
+			const dir = await createTempDir();
+			setPlatform("win32");
+
+			const order: string[] = [];
+			await Promise.all([
+				withFileMutationQueue(join(dir, "new.txt"), async () => {
+					order.push("lower:start");
+					await delay(30);
+					order.push("lower:end");
+				}),
+				withFileMutationQueue(join(dir, "NEW.txt"), async () => {
+					order.push("upper:start");
+					order.push("upper:end");
+				}),
+			]);
+
+			expect(order).toEqual(["lower:start", "lower:end", "upper:start", "upper:end"]);
+		});
+	});
 });
 
 describe("built-in edit and write tools", () => {

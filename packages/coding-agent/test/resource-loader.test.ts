@@ -1289,6 +1289,56 @@ export default function(pi: ExtensionAPI) {
 		});
 	});
 
+	describe("loadProjectContextFiles - same file through different paths", () => {
+		// https://github.com/earendil-works/pi/issues/12534
+		it("should load the global context once when the agent dir is a symlink to an ancestor", () => {
+			const sharedDir = join(tempDir, "shared");
+			const projectDir = join(sharedDir, "project");
+			const linkedAgentDir = join(tempDir, "linked-agent");
+			mkdirSync(projectDir, { recursive: true });
+			writeFileSync(join(sharedDir, "AGENTS.md"), "shared instructions");
+			symlinkSync(sharedDir, linkedAgentDir, "dir");
+
+			const files = loadProjectContextFiles({ cwd: projectDir, agentDir: linkedAgentDir });
+
+			expect(files.map((f) => f.path)).toEqual([join(linkedAgentDir, "AGENTS.md")]);
+		});
+
+		// https://github.com/earendil-works/pi/issues/8116
+		it("should load an ancestor context once when it symlinks to the global file", () => {
+			writeFileSync(join(agentDir, "AGENTS.md"), "global instructions");
+			symlinkSync(join(agentDir, "AGENTS.md"), join(cwd, "AGENTS.md"));
+
+			const files = loadProjectContextFiles({ cwd, agentDir });
+
+			expect(files.map((f) => f.path)).toEqual([join(agentDir, "AGENTS.md")]);
+		});
+
+		// https://github.com/earendil-works/pi/issues/13004
+		it.runIf(process.platform === "win32")(
+			"should load the global context once when the agent dir differs from disk only in casing",
+			() => {
+				const demoDir = join(tempDir, "Demo");
+				const projectDir = join(demoDir, "proj");
+				mkdirSync(projectDir, { recursive: true });
+				writeFileSync(join(demoDir, "AGENTS.md"), "demo instructions");
+
+				const files = loadProjectContextFiles({ cwd: projectDir, agentDir: join(tempDir, "demo") });
+
+				expect(files.map((f) => f.content)).toEqual(["demo instructions"]);
+			},
+		);
+
+		it("should keep distinct files with identical content", () => {
+			writeFileSync(join(agentDir, "AGENTS.md"), "same instructions");
+			writeFileSync(join(cwd, "AGENTS.md"), "same instructions");
+
+			const files = loadProjectContextFiles({ cwd, agentDir });
+
+			expect(files.map((f) => f.path)).toEqual([join(agentDir, "AGENTS.md"), join(cwd, "AGENTS.md")]);
+		});
+	});
+
 	describe("loadProjectContextFiles - nested worktree dedup", () => {
 		// Builds a linked-worktree skeleton (no git binary needed): the main repo's
 		// `.git/worktrees/<name>/` holds `HEAD` plus a `commondir` pointing back at the
