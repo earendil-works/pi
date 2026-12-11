@@ -3048,7 +3048,7 @@ export class AgentSession {
 			}
 
 			let summary: string;
-			let firstKeptEntryId: string;
+			let firstKeptEntryId: string | null;
 			let tokensBefore: number;
 			let usage: Usage | undefined;
 			let details: unknown;
@@ -3377,7 +3377,7 @@ export class AgentSession {
 			abortController.signal.throwIfAborted();
 
 			let summary: string;
-			let firstKeptEntryId: string;
+			let firstKeptEntryId: string | null;
 			let tokensBefore: number;
 			let usage: Usage | undefined;
 			let details: unknown;

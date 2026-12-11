@@ -537,6 +537,27 @@ describe("prepareCompaction", () => {
 	});
 });
 
+describe("prepareCompaction single-user recovery", () => {
+	// Regression test for #13006.
+	it("summarizes the first user turn into a summary-only continuation", () => {
+		const system = createMessageEntry({
+			role: "system",
+			content: "System instructions",
+			timestamp: Date.now(),
+		});
+		const user = createMessageEntry(createUserMessage("a".repeat(300000)));
+		const preparation = prepareCompaction([system, user], {
+			...DEFAULT_COMPACTION_SETTINGS,
+			keepRecentTokens: 1,
+		});
+
+		expect(preparation).toBeDefined();
+		expect(preparation?.firstKeptEntryId).toBeNull();
+		expect(preparation?.messagesToSummarize).toEqual([user.message]);
+		expect(preparation?.turnPrefixMessages).toEqual([]);
+	});
+});
+
 describe("prepareCompaction with previous compaction", () => {
 	it("should skip repeated compactions when kept messages still fit", () => {
 		const u1 = createMessageEntry(createUserMessage("user msg 1 (summarized by compaction1)"));

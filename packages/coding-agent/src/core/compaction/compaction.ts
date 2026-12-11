@@ -104,7 +104,7 @@ function getMessagesFromProjectedEntryForCompaction(entry: ProjectedSessionEntry
 /** Result from compact() - SessionManager adds uuid/parentUuid when saving */
 export interface CompactionResult<T = unknown> {
 	summary: string;
-	firstKeptEntryId: string;
+	firstKeptEntryId: string | null;
 	tokensBefore: number;
 	estimatedTokensAfter?: number;
 	/** Usage from the LLM call(s) that generated this summary, if available */
@@ -759,8 +759,8 @@ export async function generateSummaryWithUsage(
 // ============================================================================
 
 export interface CompactionPreparation {
-	/** UUID of first entry to keep */
-	firstKeptEntryId: string;
+	/** UUID of first entry to keep, or null when only the new summary is retained. */
+	firstKeptEntryId: string | null;
 	/** Messages that will be summarized and discarded */
 	messagesToSummarize: AgentMessage[];
 	/** Messages that will be turned into turn prefix summary (if splitting) */
@@ -888,10 +888,10 @@ export function prepareCompaction(
 
 	const firstKeptEntry = projectedEntries[cutPoint.firstKeptEntryIndex]?.sourceEntry;
 	if (!firstKeptEntry?.id) return undefined;
-	const firstKeptEntryId = firstKeptEntry.id;
+	let firstKeptEntryId: string | null = firstKeptEntry.id;
 	const historyEnd = cutPoint.isSplitTurn ? cutPoint.turnStartIndex : cutPoint.firstKeptEntryIndex;
 
-	const messagesToSummarize = projectedEntries
+	let messagesToSummarize = projectedEntries
 		.slice(boundaryStart, historyEnd)
 		.flatMap(getMessagesFromProjectedEntryForCompaction);
 	const turnPrefixMessages = cutPoint.isSplitTurn
@@ -900,6 +900,20 @@ export function prepareCompaction(
 				.flatMap(getMessagesFromProjectedEntryForCompaction)
 		: [];
 
+	if (messagesToSummarize.length === 0 && turnPrefixMessages.length === 0) {
+		const userEntries = projectedEntries.filter(
+			(entry) => entry.sourceEntry.type === "message" && entry.sourceEntry.message.role === "user",
+		);
+		const firstUserIndex = projectedEntries.findIndex(
+			(entry) => entry.sourceEntry.type === "message" && entry.sourceEntry.message.role === "user",
+		);
+		if (userEntries.length === 1 && firstUserIndex > 0) {
+			firstKeptEntryId = null;
+			messagesToSummarize = projectedEntries
+				.slice(firstUserIndex)
+				.flatMap(getMessagesFromProjectedEntryForCompaction);
+		}
+	}
 	if (messagesToSummarize.length === 0 && turnPrefixMessages.length === 0) return undefined;
 
 	// Extract file operations from edited model-visible messages and the previous compaction.
@@ -1044,10 +1058,6 @@ export async function compact(
 	// Compute file lists and append to summary
 	const { readFiles, modifiedFiles } = computeFileLists(fileOps);
 	summary += formatFileOperations(readFiles, modifiedFiles);
-
-	if (!firstKeptEntryId) {
-		throw new Error("First kept entry has no UUID - session may need migration");
-	}
 
 	return {
 		summary,
