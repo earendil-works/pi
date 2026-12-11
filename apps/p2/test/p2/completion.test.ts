@@ -39,9 +39,23 @@ test("prefix extraction, quoting and insertion follow pi-tui", () => {
 	assert.equal(extractPathPrefix("hello", true), "hello", "forced Tab takes any token");
 	for (const prefix of ["/etc", "~", "~/x", "..", "../x"]) assert(outOfScope(prefix), prefix);
 	assert(!outOfScope("src") && !outOfScope(".env") && !outOfScope("./src"));
-	assert.deepEqual(atItems([{ path: "my dir/a b.ts", dir: false }], { isQuotedPrefix: false }), [
-		{ value: '@"my dir/a b.ts"', label: "a b.ts", description: "my dir/a b.ts" },
-	]);
+	// A file is inserted as its plain path (models copy a leading `@` into tool paths, pi #12758); a directory keeps
+	// the `@` so completion continues inside it, and an `@` that is part of the name stays.
+	assert.deepEqual(
+		atItems(
+			[
+				{ path: "my dir/a b.ts", dir: false },
+				{ path: "src", dir: true },
+				{ path: "@types/global.d.ts", dir: false },
+			],
+			{ isQuotedPrefix: false },
+		),
+		[
+			{ value: '"my dir/a b.ts"', label: "a b.ts", description: "my dir/a b.ts" },
+			{ value: "@src/", label: "src/", description: "src" },
+			{ value: "@types/global.d.ts", label: "global.d.ts", description: "@types/global.d.ts" },
+		],
+	);
 	assert.deepEqual(
 		pathItems(
 			[
@@ -58,9 +72,9 @@ test("prefix extraction, quoting and insertion follow pi-tui", () => {
 		],
 	);
 	// Files after `@` get a trailing space; directories none (completion continues).
-	assert.deepEqual(applyFileCompletion("see @sr now", 7, { value: "@src/a.ts", label: "a.ts" }, "@sr"), {
-		line: "see @src/a.ts  now",
-		cursorCol: 14,
+	assert.deepEqual(applyFileCompletion("see @sr now", 7, { value: "src/a.ts", label: "a.ts" }, "@sr"), {
+		line: "see src/a.ts  now",
+		cursorCol: 13,
 	});
 	assert.deepEqual(applyFileCompletion("@sr", 3, { value: "@src/", label: "src/" }, "@sr"), {
 		line: "@src/",
@@ -92,14 +106,14 @@ test("the TUI provider: @ asks the index, Tab lists the directory, / goes to com
 	);
 	const signal = new AbortController().signal;
 	const at = await provider.getSuggestions(["fix @app"], 0, 8, { signal });
-	assert.deepEqual(at?.items[0], { value: "@src/app.ts", label: "app.ts", description: "src/app.ts" });
+	assert.deepEqual(at?.items[0], { value: "src/app.ts", label: "app.ts", description: "src/app.ts" });
 	assert.equal(at?.prefix, "@app");
 	assert(
 		hints.some((hint) => /partial/.test(hint)),
 		"a truncated index is surfaced",
 	);
 	const applied = provider.applyCompletion(["fix @app"], 0, 8, at!.items[0]!, "@app");
-	assert.deepEqual(applied, { lines: ["fix @src/app.ts "], cursorLine: 0, cursorCol: 16 });
+	assert.deepEqual(applied, { lines: ["fix src/app.ts "], cursorLine: 0, cursorCol: 15 });
 	const tab = await provider.getSuggestions(["open src/a"], 0, 10, { signal, force: true });
 	assert.deepEqual(tab, { items: [{ value: "src/app.ts", label: "app.ts" }], prefix: "src/a" });
 	assert.deepEqual(await provider.getSuggestions(["/mo"], 0, 3, { signal }), {
@@ -169,7 +183,7 @@ test("in the chat editor, @ completes from the session's FileIndex and inserts t
 	for (const char of "fix @pars") send(char);
 	await poll(async () => (await screen()).includes("src/parser.ts"));
 	send("\t");
-	await poll(() => runtime.drafts.get("s#1") === "fix @src/parser.ts ");
+	await poll(() => runtime.drafts.get("s#1") === "fix src/parser.ts ");
 });
 
 test(

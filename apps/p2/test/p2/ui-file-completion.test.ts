@@ -84,7 +84,7 @@ describe("web composer file completion", { skip: !browserTests }, () => {
 			"pars",
 		);
 		await enter(browser);
-		await browser.wait(`${composerText}==='fix @src/parser.ts '`);
+		await browser.wait(`${composerText}==='fix src/parser.ts '`);
 		assert.equal(await popover(browser), "");
 		assert.equal(
 			await browser.evaluate<number>(`document.querySelectorAll('.messages .user').length`),
@@ -95,7 +95,7 @@ describe("web composer file completion", { skip: !browserTests }, () => {
 		await browser.wait(`document.querySelector('.file-completion')?.textContent.includes('README.md')`);
 		await key(browser, "Escape", 27);
 		await browser.wait(`!document.querySelector('.file-completion')`);
-		assert.equal(await value(browser), "fix @src/parser.ts @READ");
+		assert.equal(await value(browser), "fix src/parser.ts @READ");
 		await clear();
 	});
 
