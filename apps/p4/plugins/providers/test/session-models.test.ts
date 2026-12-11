@@ -117,6 +117,8 @@ describe("SessionModels", () => {
 		const s1 = await s.workspace("s1");
 		const near = await s.make(ann, s1, Anthropic);
 		await s.agent(s1, kim, true);
+		// Ann, an Editor in Pi, is let in on the session's agent thing from above: a None row there takes her out.
+		await s.agent(s1, ann, false);
 		await holding(kim, SessionModels, { workspace: s1, agents: "own" }, async (ref) => {
 			assert.deepEqual(await completed(ref, "the list"), [near]);
 			assert.equal(ref.definition, undefined);

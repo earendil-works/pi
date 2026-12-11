@@ -24,7 +24,7 @@ import { fauxProvider } from "@earendil-works/p4/v1/worker";
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
 import { RecordWrites, THINGS_STORE } from "../../../test/things/faults.ts";
 import { eventually } from "../../../test/until.ts";
-import { FileVaults, fileVaultKeyPath } from "../../secrets/file-vault.ts";
+import { fileVaultKeyPath, gateKeyRead } from "../../../test/vault-key.ts";
 import { flowOf, ModelProviderInput, ModelProviderV1, type ProviderId } from "../contract.ts";
 import { serveBuiltInKind } from "../model-provider.ts";
 import { ModelProviderStore } from "../own.server.ts";
@@ -271,18 +271,10 @@ describe("refreshing", () => {
 		await store.create({ provider: thing, providerType: TEST_OAUTH, credential: EXPIRED }, context);
 		const reached = Promise.withResolvers<void>();
 		const release = Promise.withResolvers<void>();
-		const loadKey = FileVaults.prototype.loadKey;
-		const gate = t.mock.method(
-			FileVaults.prototype,
-			"loadKey",
-			async function (this: FileVaults, ...args: Parameters<typeof loadKey>) {
-				gate.mock.restore();
-				const key = await loadKey.call(this, ...args);
-				reached.resolve();
-				await release.promise;
-				return key;
-			},
-		);
+		gateKeyRead(t, async () => {
+			reached.resolve();
+			await release.promise;
+		});
 		const stale = assert.rejects(store.authorize({ provider: thing }, context), { code: "pi.providers.auth-failed" });
 		try {
 			await reached.promise;
@@ -554,18 +546,10 @@ describe("a new credential", () => {
 	it("releases the refresh lease when the selected credential becomes unreadable", async (t) => {
 		await store.create({ provider: thing, providerType: TEST_OAUTH, credential: EXPIRED }, context);
 		const token = tokenOf(thing);
-		const loadKey = FileVaults.prototype.loadKey;
-		const gate = t.mock.method(
-			FileVaults.prototype,
-			"loadKey",
-			async function (this: FileVaults, ...args: Parameters<typeof loadKey>) {
-				gate.mock.restore();
-				const key = await loadKey.apply(this, args);
-				// The first read has its authentic row; the read under the lease sees the damaged one.
-				corruptCredential(thing, token);
-				return key;
-			},
-		);
+		gateKeyRead(t, async () => {
+			// The first read has its authentic row; the read under the lease sees the damaged one.
+			corruptCredential(thing, token);
+		});
 		await assert.rejects(store.authorize({ provider: thing }, context), signInAgain);
 		assert.equal(test.state.refreshes, 0);
 		assert.equal((await rowOf(thing))?.status, "signInAgain");
@@ -577,18 +561,10 @@ describe("a new credential", () => {
 		corruptCredential(thing, tokenOf(thing));
 		const reached = Promise.withResolvers<void>();
 		const release = Promise.withResolvers<void>();
-		const loadKey = FileVaults.prototype.loadKey;
-		const gate = t.mock.method(
-			FileVaults.prototype,
-			"loadKey",
-			async function (this: FileVaults, ...args: Parameters<typeof loadKey>) {
-				gate.mock.restore();
-				const key = await loadKey.apply(this, args);
-				reached.resolve();
-				await release.promise;
-				return key;
-			},
-		);
+		gateKeyRead(t, async () => {
+			reached.resolve();
+			await release.promise;
+		});
 		const stale = assert.rejects(store.authorize({ provider: thing }, context), { code: "pi.providers.auth-failed" });
 		try {
 			await reached.promise;
@@ -610,17 +586,10 @@ describe("a new credential", () => {
 		await store.create({ provider: thing, providerType: TEST_OAUTH, credential: EXPIRED }, context);
 		const reached = Promise.withResolvers<void>();
 		const release = Promise.withResolvers<void>();
-		const loadKey = FileVaults.prototype.loadKey;
-		const gate = t.mock.method(
-			FileVaults.prototype,
-			"loadKey",
-			async function (this: FileVaults, ...args: Parameters<typeof loadKey>) {
-				gate.mock.restore();
-				reached.resolve();
-				await release.promise;
-				return loadKey.call(this, ...args);
-			},
-		);
+		gateKeyRead(t, async () => {
+			reached.resolve();
+			await release.promise;
+		});
 		const first = store.replace(
 			{ provider: thing, providerType: TEST_OAUTH, credential: { type: "api_key", key: WINNER } },
 			context,
@@ -814,18 +783,10 @@ describe("a new credential", () => {
 		);
 		const entered = Promise.withResolvers<void>();
 		const release = Promise.withResolvers<void>();
-		const loadKey = FileVaults.prototype.loadKey;
-		const gate = t.mock.method(
-			FileVaults.prototype,
-			"loadKey",
-			async function (this: FileVaults, ...args: Parameters<typeof loadKey>) {
-				gate.mock.restore();
-				const key = await loadKey.apply(this, args);
-				entered.resolve();
-				await release.promise;
-				return key;
-			},
-		);
+		gateKeyRead(t, async () => {
+			entered.resolve();
+			await release.promise;
+		});
 		const caller = withCancel(context);
 		const refused = assert.rejects(
 			store.replace({ provider: thing, providerType: TEST_OAUTH, credential: EXPIRED }, caller.context),

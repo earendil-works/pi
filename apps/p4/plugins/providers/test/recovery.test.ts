@@ -10,7 +10,7 @@ import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
 import { OneThing, ThingRecords } from "@earendil-works/p4/v1/server";
 import { ids, owner, type TestServer, testServer, thingsStore } from "@earendil-works/p4/v1/testing";
 import { eventually, within } from "../../../test/until.ts";
-import { fileVaultKeyPath } from "../../secrets/file-vault.ts";
+import { fileVaultKeyPath } from "../../../test/vault-key.ts";
 import { BUILT_IN_MODEL_PROVIDERS, flowOf, type ProviderId } from "../contract.ts";
 import { ModelProviderStore } from "../own.server.ts";
 import { CredentialSignIn } from "../own.ts";
