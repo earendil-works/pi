@@ -14,8 +14,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { makeWorkspace, OneThing, Things } from "@earendil-works/p4/v1/server";
-import { ids, owner, person, within } from "@earendil-works/p4/v1/testing";
-import notesServer from "../../../../plugins/notes/server.ts";
+import { builtInPlugin, ids, owner, person, pluginFacet, within } from "@earendil-works/p4/v1/testing";
 import { type World, world } from "../../../../test/things/world.ts";
 import { Hub, HubApp, MotdKind, Team } from "../contract.ts";
 import { fileNotebook } from "../filing.ts";
@@ -29,7 +28,7 @@ let w: World;
 let pi: WorkspaceId;
 beforeEach(async () => {
 	w = await world(context, [
-		{ name: "pi.notes", facet: notesServer },
+		await pluginFacet(builtInPlugin("notes"), "server", context),
 		{ name: teamPlugin.name, facet: teamServer },
 	]);
 	pi = await (await w.host.get(Things, {}, context)).pi({}, context);

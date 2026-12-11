@@ -199,9 +199,12 @@ function apiFolder(name: string): string[] {
 	return existsSync(join(APP, "src/api/v1", name)) ? sources(`src/api/v1/${name}`) : [];
 }
 
-/** The plugin folder `path` (relative to `apps/p4`) is in, or `undefined` outside `plugins/`. */
+/**
+ * The plugin folder `path` (relative to `apps/p4`) is in: a built-in's (`notes`) or a recipe's (`docs/recipes/rc-team`,
+ * a plugin a third party copies); `undefined` outside them.
+ */
 function pluginOf(path: string): string | undefined {
-	return path.match(/^plugins\/([^/]+)\//)?.[1];
+	return path.match(/^plugins\/([^/]+)\//)?.[1] ?? path.match(/^(docs\/recipes\/[^/]+)\//)?.[1];
 }
 
 describe("p4's public API", () => {
@@ -265,7 +268,7 @@ describe("p4's public API", () => {
 	});
 
 	it("a plugin's production code reaches another plugin and the base only through /v1*", () => {
-		const crossings = sources("plugins")
+		const crossings = [...sources("plugins"), ...sources("docs/recipes")]
 			.filter((file) => !isTest(file) && pluginOf(file) !== undefined)
 			.flatMap((file) =>
 				relativeTargets(file)
@@ -296,8 +299,8 @@ describe("p4's public API", () => {
 		assert.ok(TESTING_ONLY.has("src/api/v1/testing/test-harness.ts"));
 	});
 
-	it("a plugin's test imports its own files, /v1* and test/; a test under test/ imports no plugin's file", () => {
-		const tests = [...sources("plugins"), ...sources("test")].filter(isTest);
+	it("a plugin's test (a recipe's too) imports its own files, /v1* and test/; a test under test/ imports no plugin's file", () => {
+		const tests = [...sources("plugins"), ...sources("docs/recipes"), ...sources("test")].filter(isTest);
 		const crossings = tests.flatMap((file) => {
 			const own = pluginOf(file);
 			return relativeTargets(file)

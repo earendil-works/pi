@@ -1109,20 +1109,21 @@ server](#i-want-to-test-against-a-real-server-with-a-model); commands: [`testing
 
 ```ts
 // rc-ops/setup.ts
-import { type Context, type PersonId, type Reference, type WorkspaceId } from "@earendil-works/p4/v1";
+import { type Context, type FolderPath, type PersonId, type Reference, type WorkspaceId } from "@earendil-works/p4/v1";
+import { Project } from "@earendil-works/p4/v1/coding";
 import { type NotebookId, NotesKind } from "@earendil-works/p4/v1/notes";
 import { makeThing, makeWorkspace, type Things } from "@earendil-works/p4/v1/server";
-import { Team } from "../rc-team/contract.ts";
 
-/** Makes "Home" below Pi for person `owner`, with the notebook "Groceries"; their ids. */
+/** Makes the project "Home" below Pi for person `owner`, working in `folder`, with the notebook "Groceries"; their ids. */
 export async function setUpHome(
   things: Reference<typeof Things>,
-  owner: PersonId,
+  { owner, folder }: { owner: PersonId; folder: FolderPath },
   ctx: Context,
 ): Promise<{ readonly home: WorkspaceId; readonly notebook: NotebookId }> {
   const pi = await things.pi({}, ctx);
   const by = { kind: "person", person: owner } as const; // made for them: their maker's row makes them its Admin
-  const { workspace: home } = await makeWorkspace(things, Team, { workspace: pi, name: "Home", input: {}, by }, ctx);
+  const input = { folder }; // the project's sessions start there, on this device
+  const { workspace: home } = await makeWorkspace(things, Project, { workspace: pi, name: "Home", input, by }, ctx);
   const { thing: notebook } = await makeThing(
     things,
     NotesKind,
@@ -1133,9 +1134,11 @@ export async function setUpHome(
 }
 ```
 
-- The make runs the kind's `making` and checks the input against the kind's schema, as any make. `Team` is the team
-  recipe's workspace kind ([a workspace kind](#i-want-a-workspace-kind)): p4 has no generic one, so a place to hold
-  things is some plugin's kind.
+- The make runs the kind's `making` and checks the input against the kind's schema, as any make. `Project` is the
+  coding plugin's workspace kind (`/v1/coding`; its `making` adds the project's fixed "Session defaults"): p4 has no
+  generic one, so a place to hold things is some plugin's kind, yours ([a workspace kind](#i-want-a-workspace-kind)) or
+  a built-in's through its `/v1/<plugin>` contract. Another repository's kind comes through its package
+  (`@acme/team/contract`, [`plugins.md`](plugins.md) §1), never a path into its folder.
 - Server code has no "current workspace": the parent's id is your plugin's (a setting, a hook's argument).
 - Server code is no party: it makes and reads (`answerOf`, `archivedOf`), and deletes, renames and names a thing it
   keeps in step with the world outside wherever it lives (`remove`, `rename`, `nameOf`; `owner` for a make by the
@@ -1468,15 +1471,15 @@ down. Ids, places, role rows and transcripts stay. On the page, `MoveDialog` pic
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Workspace, withTicks } from "@earendil-works/p4/v1";
+import { Project } from "@earendil-works/p4/v1/coding";
 import { makeWorkspace, Things } from "@earendil-works/p4/v1/server";
-import { Team } from "../../rc-team/contract.ts";
 
   it("moves Work under another workspace, after a report of what stops coming down", async () => {
     const away = await asServer(async (ctx) => {
       const things = await ctx.get(Things, {});
       const by = { kind: "person", person: owner.person } as const;
       const pi = await things.pi({}, ctx);
-      return (await makeWorkspace(things, Team, { workspace: pi, name: "Away", input: {}, by }, ctx)).workspace;
+      return (await makeWorkspace(things, Project, { workspace: pi, name: "Away", input: { folder }, by }, ctx)).workspace;
     });
     const parent = await as(owner, async (ctx) => {
       const move = withTicks(await ctx.get(Workspace, { workspace: home }), "move")!; // Move on the parent, and at `to`
@@ -2982,8 +2985,11 @@ model provider in a workspace whose models (`faux-1`, `faux-thinking`) answer wi
 
 ```ts
 // rc-ops/test/ops.test.ts
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type FolderPath } from "@earendil-works/p4/v1";
 import { callerKey, Things } from "@earendil-works/p4/v1/server";
 import {
   ids,
@@ -2998,6 +3004,8 @@ import {
 import { setUpHome, startSession } from "../setup.ts";
 
 let t: TestServer;
+/** The folder the projects work in (the sessions start there). */
+let folder: FolderPath;
 let owner: PagePerson;
 let ann: PagePerson;
 let home: WorkspaceId;
@@ -3008,11 +3016,14 @@ let agents: CallerKey;
 
 // Every case gets its own server, and its own place on it.
 beforeEach(async () => {
+  folder = ids.folder(await mkdtemp(join(tmpdir(), "p4-recipe-ops-")));
   t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
   // People come from sign-ins; a test makes them with `person` and names the machine's owner with `owner`.
   owner = await machineOwner(t, context);
   ann = await person(t, { name: "Ann" }, context);
-  ({ home, notebook } = await asServer(async (ctx) => setUpHome(await ctx.get(Things, {}), owner.person, ctx)));
+  ({ home, notebook } = await asServer(async (ctx) =>
+    setUpHome(await ctx.get(Things, {}), { owner: owner.person, folder }, ctx),
+  ));
   const provider = await testModelProvider(t, { workspace: home, by: owner, script: ["Hello, Ann."] }, context);
   const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
   session = await asServer(async (ctx) =>
@@ -3021,7 +3032,10 @@ beforeEach(async () => {
   agents = callerKey({ kind: "worker", session });
 });
 
-afterEach(() => t?.close(context));
+afterEach(async () => {
+  await t?.close(context);
+  await rm(folder, { recursive: true, force: true });
+});
 ```
 
 - Load `TEST_MODEL_PROVIDER` among `plugins` for `testModelProvider`; each request takes the script's next answer (the

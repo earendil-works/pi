@@ -8,6 +8,7 @@ import { dirname, join } from "node:path";
 import { describe, it, type TestContext } from "node:test";
 import { BACKGROUND_CONTEXT as context, PluginError } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
+import { gateKeyRead, fileVaultKeyPath as helperKeyPath } from "../../../test/vault-key.ts";
 import { FileVaults, fileVaultKeyPath, provisionFileVaultKey } from "../file-vault.ts";
 import { messages } from "../messages.ts";
 import { secretsPlugin } from "../plugin.ts";
@@ -43,6 +44,18 @@ async function refused(promise: Promise<unknown>, code: keyof typeof ERROR_MESSA
 }
 
 describe("the file vault key store", () => {
+	it("lays its key where the shared test helper (`test/vault-key.ts`) looks for it, and the helper gates its read", async (t) => {
+		const { dataDir, path, custodian } = await setup(t);
+		assert.equal(helperKeyPath(dataDir, VAULT), path);
+		const fingerprint = await provisionFileVaultKey(dataDir, VAULT);
+		let gated = false;
+		gateKeyRead(t, async () => {
+			gated = true;
+		});
+		(await custodian.loadKey(VAULT, fingerprint, context)).fill(0);
+		assert.ok(gated, "the key's read went through the gate");
+	});
+
 	it("provisions one private key and returns fresh buffers for its exact fingerprint", async (t) => {
 		const { dataDir, path, custodian } = await setup(t);
 		// Reading never provisions a missing key; only the vault's make may create one.
