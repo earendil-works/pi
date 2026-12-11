@@ -11,7 +11,7 @@
 // at one place for the layout's life (a portal into its own element, which the group's body holds), so a pane whose
 // group moves in the tree (the other side of its split closed, a split around it) keeps its mounted view and state;
 // switching a group's tab still mounts the other. The divider, the preview and the ghost's placement are design tokens
-// over plain elements (not in Elanor 0.1.6); the ghost itself is Elanor's chip.
+// over plain elements (not in Elanor); the ghost itself is Elanor's chip.
 
 import { Chip } from "@earendil-works/elanor-react";
 import { createPortal, useMessages } from "@earendil-works/p4/v1/web";

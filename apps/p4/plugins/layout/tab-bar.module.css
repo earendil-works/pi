@@ -2,7 +2,7 @@
    content's tone with Elanor's neutral ghost fill over it: a little darker in the light scheme, a little lighter in the
    dark one), each tab its icon, title and × with round upper corners, the others quiet, the tab in use in the content's
    tone running into the content below, curving out at its lower corners; "+n" and ⋯ at the band's end; the drop's
-   insertion mark while dragging; a new pane's dot. Elanor 0.1.6 has only underlined tabs and no view tabs: this
+   insertion mark while dragging; a new pane's dot. Elanor has only underlined tabs and no view tabs: this
    approximates them over Elanor's `Tabs` (its tablist and keyboard kept, its underline and spacing replaced), with
    semantic tokens only, until Elanor has a view-tabs component, where it moves. The tab in use reads at full strength
    only in the group holding the focused pane (`data-focused`), as an editor marks its active group. */

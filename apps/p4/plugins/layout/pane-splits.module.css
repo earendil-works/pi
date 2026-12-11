@@ -1,7 +1,7 @@
 /* The split form: nodes side by side or stacked, a hairline divider between each two (its strip taking the pointer is
    wider than the line), a group's band of tabs over its body, the drop preview over a body while a tab is dragged, and
    the ghost beside the pointer. Design tokens only (the divider, the preview and the ghost's placement are not in
-   Elanor 0.1.6). No group is framed or marked: its band says where it begins and whether it holds the focus. */
+   Elanor). No group is framed or marked: its band says where it begins and whether it holds the focus. */
 .root {
 	display: flex;
 	flex: 1;
