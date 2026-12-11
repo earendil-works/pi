@@ -9,7 +9,7 @@
 #     Microsoft.ArtifactSigning.Client for signtool's architecture, the account and profile in metadata.json (Endpoint,
 #     CodeSigningAccountName, CertificateProfileName), signed in through Azure (the job's azure/login). Its certificates
 #     last 72 hours: the timestamp keeps the signature valid after that.
-# signtool refuses a certificate whose subject is not a package's Publisher.
+# signtool refuses to sign a bundle with a certificate whose subject is not the bundle's Publisher.
 [CmdletBinding()]
 param(
   [Parameter(Mandatory)] [string[]]$Path,

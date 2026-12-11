@@ -93,7 +93,8 @@ test_what_it_cannot_read_fails() {
 	json="$(at "$other" 2026.1210.213.0 100)"
 	expect_failure "not in UTC" state "$json" 200 2026-12-10T03:14:59+01:00 ahead
 	expect_failure "not in UTC" state "$json" 200 "" ahead
-	expect_failure "names no commit, version and run" state "$(at "$other" 202612100213 100)" 200 2026-12-10T03:14:59Z ahead
+	expect_failure "names no commit, version and run" \
+		state "$(at "$other" 202612100213 100)" 200 2026-12-10T03:14:59Z ahead
 	expect_failure "as identical" state "$json" 200 2026-12-10T03:14:59Z identical
 	expect_failure "cannot compare" state "$json" 200 2026-12-10T03:14:59Z ""
 	expect_failure "answers 500" state '{}' 500 2026-12-10T03:14:59Z ahead

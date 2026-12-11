@@ -19,15 +19,16 @@ publish() {
 	echo "a bundle" >"$out/$bundle"
 	cat >"$out/Pi.appinstaller" <<-FEED
 		<?xml version="1.0" encoding="utf-8"?>
-		<AppInstaller xmlns="http://schemas.microsoft.com/appx/appinstaller/2021" Version="$version" Uri="$channel/Pi.appinstaller">
+		<AppInstaller xmlns="http://schemas.microsoft.com/appx/appinstaller/2021" Version="$version"
+		  Uri="$channel/Pi.appinstaller">
 		  <MainBundle Name="Earendil.PiDev" Publisher="CN=Earendil Inc." Version="$version" Uri="$channel/files/$bundle" />
 		</AppInstaller>
 	FEED
 	echo "$version" >"$scratch/dl/version"
 	[ "${1:-}" = "no token" ] ||
 		request=(ACTIONS_ID_TOKEN_REQUEST_URL="$dl/token?api-version=2.0" ACTIONS_ID_TOKEN_REQUEST_TOKEN=request)
-	env ${request[@]+"${request[@]}"} ci/publish.sh "$out/${2:-$bundle}" "$out/Pi.appinstaller" "$channel/Pi.appinstaller" \
-		"$sha"
+	env ${request[@]+"${request[@]}"} \
+		ci/publish.sh "$out/${2:-$bundle}" "$out/Pi.appinstaller" "$channel/Pi.appinstaller" "$sha"
 }
 
 test_the_bundle_goes_first_then_the_feed_each_with_a_token_of_its_own_and_a_503_is_tried_again() {

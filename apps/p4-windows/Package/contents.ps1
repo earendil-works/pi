@@ -22,8 +22,8 @@ $Out = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($
 if (Test-Path -LiteralPath $Out) { throw "$Out exists" }
 New-Item -ItemType Directory $Out | Out-Null
 
-# The report of one package file (an .msix): every file in it, unpacked into Work.
-function PackageReport([string]$Path, [string]$Work) {
+# The report of the package file (an .msix) at Path, named Name in the bundle: every file in it, unpacked into Work.
+function PackageReport([string]$Path, [string]$Name, [string]$Work) {
   [IO.Compression.ZipFile]::ExtractToDirectory($Path, $Work)
   $root = (Resolve-Path -LiteralPath $Work).ProviderPath.TrimEnd('\')
   $files = foreach ($file in Get-ChildItem -LiteralPath $root -Recurse -File | Sort-Object FullName) {
@@ -40,7 +40,7 @@ function PackageReport([string]$Path, [string]$Work) {
     }
   }
   [pscustomobject]@{
-    file = Split-Path -Leaf $Path
+    file = $Name
     size = (Get-Item -LiteralPath $Path).Length
     architecture = Architecture (Join-Path $root 'Pi.exe')
     files = @($files)
@@ -58,10 +58,16 @@ New-Item -ItemType Directory $work | Out-Null
 try {
   $zip = [IO.Compression.ZipFile]::OpenRead($Bundle)
   try {
-    $packages = foreach ($entry in $zip.Entries | Where-Object { $_.FullName -like '*.msix' } | Sort-Object FullName) {
-      $file = Join-Path $work $entry.FullName
+    # The packages at the bundle's root, each to a path of this script's: the report runs also after a failed
+    # verify, on a bundle nothing vouches for.
+    $entries = @($zip.Entries | Where-Object { $_.FullName -like '*.msix' -and $_.FullName -notmatch '[\\/]' } |
+      Sort-Object FullName)
+    $index = 0
+    $packages = foreach ($entry in $entries) {
+      $index++
+      $file = Join-Path $work "$index.msix"
       [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $file)
-      PackageReport $file (Join-Path $work ([IO.Path]::GetFileNameWithoutExtension($entry.FullName)))
+      PackageReport $file $entry.FullName (Join-Path $work "$index")
     }
   } finally {
     $zip.Dispose()
@@ -69,18 +75,24 @@ try {
 } finally {
   Remove-Item -Recurse -Force -LiteralPath $work
 }
-$report = [pscustomobject]@{ bundle = Split-Path -Leaf $Bundle; size = (Get-Item -LiteralPath $Bundle).Length; packages = @($packages) }
+$report = [pscustomobject]@{
+  bundle = Split-Path -Leaf $Bundle
+  size = (Get-Item -LiteralPath $Bundle).Length
+  packages = @($packages)
+}
 [IO.File]::WriteAllText((Join-Path $Out 'report.json'), (ConvertTo-Json -Depth 6 $report))
 
 $summary = @("### Contents of $($report.bundle) ($(MB $report.size))", '')
 foreach ($package in $report.packages) {
   $total = ($package.files | Measure-Object -Property size -Sum).Sum
-  $summary += "**$($package.architecture)**: $($package.file), $(MB $package.size); $($package.files.Count) files, $(MB $total) unpacked"
+  $summary += "**$($package.architecture)**: $($package.file), $(MB $package.size); " +
+    "$($package.files.Count) files, $(MB $total) unpacked"
   $summary += '', '| Kind | Files | Size |', '| -- | --: | --: |'
   $kinds = $package.files | Group-Object { [IO.Path]::GetExtension($_.path).ToLowerInvariant() } |
     Sort-Object { -($_.Group | Measure-Object -Property size -Sum).Sum }
   foreach ($kind in $kinds) {
-    $summary += "| $(if ($kind.Name) { $kind.Name } else { '(none)' }) | $($kind.Count) | $(MB ($kind.Group | Measure-Object -Property size -Sum).Sum) |"
+    $kindSize = ($kind.Group | Measure-Object -Property size -Sum).Sum
+    $summary += "| $(if ($kind.Name) { $kind.Name } else { '(none)' }) | $($kind.Count) | $(MB $kindSize) |"
   }
   $summary += ''
 }
@@ -90,8 +102,11 @@ if (-not $Previous) {
   [IO.File]::WriteAllText((Join-Path $Out 'diff.md'), "No diff: no earlier report to compare with.`n")
   return
 }
-$before = Get-Content -Raw -LiteralPath (Join-Path $Previous 'report.json') | ConvertFrom-Json
-$diff = @("### Changes since $($before.bundle)", '', "Bundle: $(MB $before.size) to $(MB $report.size) ($(Delta ($report.size - $before.size)))", '')
+$before = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $Previous 'report.json') | ConvertFrom-Json
+$diff = @(
+  "### Changes since $($before.bundle)", '',
+  "Bundle: $(MB $before.size) to $(MB $report.size) ($(Delta ($report.size - $before.size)))", ''
+)
 foreach ($package in $report.packages) {
   $old = $before.packages | Where-Object { $_.architecture -eq $package.architecture }
   if (-not $old) {
@@ -112,7 +127,8 @@ foreach ($package in $report.packages) {
     if ($was.signer -ne $file.signer) { $lines += "| signer | $($file.path) | $($was.signer) | $($file.signer) |" }
   }
   foreach ($path in $oldFiles.Keys | Sort-Object) { $lines += "| removed | $path | $($oldFiles[$path].size) | |" }
-  $diff += "**$($package.architecture)**: $(MB $old.size) to $(MB $package.size) ($(Delta ($package.size - $old.size))), $($lines.Count) changes"
+  $diff += "**$($package.architecture)**: $(MB $old.size) to $(MB $package.size) " +
+    "($(Delta ($package.size - $old.size))), $($lines.Count) changes"
   if ($lines) { $diff += @('', '| Change | File | Before | After |', '| -- | -- | --: | --: |') + $lines }
   $diff += ''
 }

@@ -38,7 +38,13 @@ stand_in_dl() {
 	stand_in=$!
 	# Ended by the test's exit, quietly.
 	disown
-	until [ -e "$scratch/dl.port" ]; do sleep 0.1; done
+	local tries=0
+	# A stand-in that never listens (no python3, a crash) fails the test within 10 s, not the job at its timeout.
+	until [ -e "$scratch/dl.port" ]; do
+		tries=$((tries + 1))
+		[ "$tries" -le 100 ] || fail "the stand-in of dl never listened"
+		sleep 0.1
+	done
 	# shellcheck disable=SC2034 # the tests' (ci/test/*.sh), which ci/test.sh sources after this file
 	dl="http://127.0.0.1:$(cat "$scratch/dl.port")"
 }

@@ -12,3 +12,14 @@ indent_style = tab
 indent_size = 3
 tab_width = 3
 max_line_length = 120
+
+# CI's scripts (ci/), as the macOS app's: shfmt reads this (CI runs plain `shfmt -d ci`).
+[*.sh]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = tab
+tab_width = 4
+max_line_length = 120
+case_indent = true

@@ -1,4 +1,4 @@
-# Reading programs (PE files) for pack.ps1, code.ps1 and verify.ps1.
+# Reading programs (PE files) for pack.ps1, code.ps1, verify.ps1 and contents.ps1.
 # Dot-sourced: . "$PSScriptRoot\pe.ps1"
 
 # Whether the file at Path is a program: a PE file, which starts with "MZ".

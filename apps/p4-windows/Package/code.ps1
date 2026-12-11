@@ -19,6 +19,7 @@ $microsoft = @(
 
 $root = (Resolve-Path -LiteralPath $Folder).ProviderPath.TrimEnd('\')
 $app = Join-Path $root 'Pi.exe'
+if (-not (Test-Path -LiteralPath $app)) { throw "no Pi.exe in $root" }
 $failures = @()
 $count = 0
 foreach ($file in Get-ChildItem -LiteralPath $root -Recurse -File) {
@@ -39,5 +40,4 @@ if ($failures) {
   $failures | Write-Host
   throw "$($failures.Count) programs in $root are not Microsoft's, validly signed and timestamped"
 }
-if (-not (Test-Path -LiteralPath $app)) { throw "no Pi.exe in $root" }
 "$count programs in $root, Pi.exe and $($count - 1) of Microsoft's"

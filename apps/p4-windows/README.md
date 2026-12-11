@@ -236,12 +236,14 @@ folder.
 - `Package/pack.ps1`: per publish folder (its architecture read from `Pi.exe`), the folder less its `.pdb` files, the
   manifest, the logos and a `resources.pri` that indexes the logos and `Pi.pri` together, in `Pi.pri`'s place (a
   `resources.pri` of the logos alone beside `Pi.pri` crashed the app at start: WinUI then read only that one); then
-  `makeappx pack` and `makeappx bundle`. Unsigned: it packs the folders as they are (CI signs each `Pi.exe` first),
-  and only the bundle is signed after it (measured: the packages in it need no signatures of their own). It refuses a version that is not a UTC minute before any work, empties its output folder or fails (a
-  file left from an earlier run is never packed again), writes the channel's file beside the bundle only once the
-  bundle is made, and leaves the templates' comments out of what it writes.
-- `Package/sign.ps1`: signs files with signtool, timestamped by Microsoft's service (`http://timestamp.acs.microsoft.com`,
-  which takes a test certificate's signatures too): each `Pi.exe` before packing, then the bundle (ERNDL-1327). With a
+  `makeappx pack` and `makeappx bundle`. Unsigned: it packs the folders as they are (each `Pi.exe` signed before),
+  and only the bundle is signed after it (measured: the packages in it need no signatures of their own). It refuses a
+  version that is not a UTC minute before any work, empties its output folder or fails (a file left from an earlier
+  run is never packed again), writes the channel's file beside the bundle only once the bundle is made, and leaves the
+  templates' comments out of what it writes.
+- `Package/sign.ps1`: signs files with signtool, timestamped by Microsoft's service
+  (`http://timestamp.acs.microsoft.com`, which takes a test certificate's signatures too): each `Pi.exe` before
+  packing, then the bundle (ERNDL-1327). With a
   certificate in the user's store (`-Thumbprint`: the test certificates) or Earendil Inc.'s through Azure Artifact
   Signing (`-Metadata`, `-Dlib`: signtool's plugin from NuGet `Microsoft.ArtifactSigning.Client`, which runs on .NET 10;
   CI's release job, below "CI").
@@ -326,22 +328,25 @@ cross-compiled), signs and packs (`ci/sign-pack.ps1`: each `Pi.exe`, `pack.ps1`,
 and runs the package's tests on `windows-2025` (x64) and `windows-11-arm` (ARM64), less the one that asserts an
 install without admin rights (GitHub's runners run as administrators, UAC off). Pull requests, and a dispatch from
 another branch, sign with a throwaway certificate of the test subject made in the run and publish nothing (owner,
-2026-12-11: a test-signed package is another app to Windows, which never updates to a real one); their feed is
-`https://feed.invalid/pi-windows-dev/test/`. The nightly schedule and a dispatch on main sign as Earendil Inc. through
-Artifact Signing in the environment `pi-windows-release` and publish to `https://dl.earendil.com/pi-windows-dev/nightly/`
-from `pi-windows-nightly-publish` (`ci/channel.sh`, `ci/publish.sh`), only a commit newer than the channel's whose
-`ci.yml` succeeded on main; they wait for the certificate profile (ERNDL-1353). Its automatic triggers but pull
-requests are paused until the first runs are reliable.
+2026-12-11: a test-signed package is another app to Windows, which never updates to a real one); their channel is
+`https://feed.invalid/pi-windows-dev/unsigned/`, which never resolves. The nightly schedule and a dispatch on main sign
+as Earendil Inc. through Artifact Signing in the environment `pi-windows-release` and publish to
+`https://dl.earendil.com/pi-windows-dev/nightly/` from `pi-windows-nightly-publish` (`ci/channel.sh`,
+`ci/publish.sh`), only a commit newer than the channel's whose `ci.yml` succeeded on main; they wait for the
+certificate profile (ERNDL-1353). Its automatic triggers other than pull requests are paused until the first runs are
+reliable.
 
 - `ci/publish-zip.ps1`: the publish folders between the build job and the signing job, checked by SHA-256 and entry by
   entry before anything is written.
+- `ci/sign-pack.ps1`: the signing job's work, with either certificate: `code.ps1`, each `Pi.exe` signed, `pack.ps1`,
+  the bundle signed.
 - `ci/channel.sh`: how a commit stands to the channel (newer, published by this run, older), by git's history, the
   version and dl's run order.
 - `ci/publish.sh`: the bundle, then the channel's file, each request with an OIDC token of its own; then the channel and
   the served file checked.
 - `ci/previous-contents.sh`: the newest signed nightly's contents report, for the diff.
 - `ci/test.sh`: the tests of `channel.sh` and `publish.sh`, against a stand-in of dl (`ci/test/stand-in-dl.py`), run by
-  CI on Linux; on a Mac too.
+  CI on Linux after shellcheck and `shfmt -d ci` (`.shellcheckrc`, `.editorconfig`); on a Mac too.
 
 ## Known limits
 

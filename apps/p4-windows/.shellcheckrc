@@ -1,0 +1,6 @@
+# ShellCheck's settings for ci/ (CI runs `shellcheck ci/*.sh ci/test/*.sh` from apps/p4-windows). Each script is
+# checked in its shebang's dialect; a sourced file without one names its dialect in a directive at its top. Sourced
+# files are found beside the script, or from apps/p4-windows, where ci/test.sh sources `ci/test/...`.
+source-path=SCRIPTDIR
+source-path=SCRIPTDIR/..
+external-sources=true

@@ -2,8 +2,8 @@
 # How a commit stands to the Windows app's update channel on dl.earendil.com (ERNDL-1710), for CI's pick job, which
 # decides whether a run signs and publishes, and its publish job, which asks again once it holds the channel's lock
 # (another run may have published meanwhile). As apps/p4-mac/scripts/channel.sh, with MSIX's versions: a commit is
-# newer when it is ahead of the channel's commit in git's history and its version (its committer minute in UTC,
-# YYYY.MMDD.HHMM.0, read from GitHub as the build job reads it from git) is higher too, as Windows orders packages: a
+# newer when it is ahead of the channel's commit in git's history and its version (ci/version.sh: its committer minute
+# in UTC, YYYY.MMDD.HHMM.0) is higher too, as Windows orders packages: a
 # child committed in its parent's minute is not newer and waits for the next commit. Prints one line,
 # `<word> <version>: <why>`, the channel's version `none` while it has no build:
 #
@@ -39,11 +39,12 @@ trap 'rm -rf "$work"' EXIT
 # A version's parts as one number that orders as Windows orders them: YYYY, MMDD and HHMM in 4-digit fields.
 order() { echo $((10#$1 * 100000000 + 10#$2 * 10000 + 10#$3)); }
 
-committed="$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha" --jq .commit.committer.date)" || fail "no commit $sha"
-[[ "$committed" =~ ^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):[0-9]{2}Z$ ]] ||
-	fail "$sha's committer time is $committed, not in UTC"
-version="${BASH_REMATCH[1]}.$((10#${BASH_REMATCH[2]}${BASH_REMATCH[3]})).$((10#${BASH_REMATCH[4]}${BASH_REMATCH[5]})).0"
-mine="$(order "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}${BASH_REMATCH[3]}" "${BASH_REMATCH[4]}${BASH_REMATCH[5]}")"
+# A version's three numbers, as order takes them.
+parts() { [[ "$1" =~ ^([0-9]{4})\.([0-9]{1,4})\.([0-9]{1,4})\.0$ ]] && echo "${BASH_REMATCH[@]:1}"; }
+
+version="$("$(dirname "$0")/version.sh" "$sha")" || exit 1
+# shellcheck disable=SC2046 # three numbers, split on purpose
+mine="$(order $(parts "$version"))"
 
 status="$(curl -sS --retry 3 --max-time 60 -H 'Cache-Control: no-cache' -o "$work/channel.json" -w '%{http_code}' \
 	"$channel")" || fail "cannot read $channel"
@@ -61,10 +62,11 @@ esac
 current="$(jq -r .sha "$work/channel.json")"
 current_version="$(jq -r .version "$work/channel.json")"
 run="$(jq -r .run "$work/channel.json")"
-[[ "$current" =~ ^[0-9a-f]{40}$ ]] && [[ "$run" =~ ^[0-9]+$ ]] &&
-	[[ "$current_version" =~ ^([0-9]{4})\.([0-9]{1,4})\.([0-9]{1,4})\.0$ ]] ||
+if ! [[ "$current" =~ ^[0-9a-f]{40}$ ]] || ! [[ "$run" =~ ^[0-9]+$ ]] || ! parts "$current_version" >/dev/null; then
 	fail "$channel names no commit, version and run: $(cat "$work/channel.json")"
-theirs="$(order "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}")"
+fi
+# shellcheck disable=SC2046 # three numbers, split on purpose
+theirs="$(order $(parts "$current_version"))"
 [[ "$GITHUB_RUN_ID" =~ ^[0-9]+$ ]] || fail "GITHUB_RUN_ID is $GITHUB_RUN_ID, no run"
 [ "$run" != "$GITHUB_RUN_ID" ] || say published "this run published $current to $channel already"
 if [ "$current" = "$sha" ]; then
