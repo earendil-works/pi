@@ -15,9 +15,9 @@ import {
 	type TickName,
 	ticksOf,
 } from "@earendil-works/chord";
-import { callerKey, type P4Principal } from "../../app.ts";
-import { SessionAccess } from "./session-access.ts";
-import { WorkerRuntime } from "./worker.ts";
+import { callerKey, type P4Principal } from "../../../app.ts";
+import { SessionAccess } from "../shared/session-access.ts";
+import { WorkerRuntime } from "../worker.ts";
 
 /**
  * The admission of a session worker's object of contract `Type` from the session's agent thing (see the file's head):

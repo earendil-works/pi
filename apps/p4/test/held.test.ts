@@ -1,10 +1,10 @@
-// `useHeld`'s store (`src/api/v1/held.ts`), on a real host: two takes of one contract and params get one reference and
-// one object; one giving back keeps it; with no user it lingers, and a take inside the linger gets the same reference
-// with no new object; after the linger it is released and filed no more; past the cap the oldest lingering reference is
-// released at once, a take of a lingering one takes it off the lingering list, and references in use never count;
-// other params hold apart; a reference that ended is left to its users and the next take holds anew; the store of a
-// host goes with its host; an ended reference (released, its host closed) leaves at once, a lingering one released and
-// another's live lease untouched; a hold the host refuses is a refusal: readers that come while one reads it share
+// `useHeld`'s store (`src/api/v1/web/held.ts`), on a real host: two takes of one contract and params get one reference
+// and one object; one giving back keeps it; with no user it lingers, and a take inside the linger gets the same
+// reference with no new object; after the linger it is released and filed no more; past the cap the oldest lingering
+// reference is released at once, a take of a lingering one takes it off the lingering list, and references in use never
+// count; other params hold apart; a reference that ended is left to its users and the next take holds anew; the store
+// of a host goes with its host; an ended reference (released, its host closed) leaves at once, a lingering one released
+// and another's live lease untouched; a hold the host refuses is a refusal: readers that come while one reads it share
 // it (one attempt, one fresh refusal), and once none reads it the next reader attempts anew (each episode fresh). A
 // take's `follow` leaves with its hold (the reference goes live with the member); a reference follows the union of what
 // its takes named until it is released (a holder's give, a take naming nothing let go of nothing; a take naming more,
@@ -34,7 +34,7 @@ import {
 	whileFollowed,
 } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, ids, openPage } from "@earendil-works/p4/v1/testing";
-import { HELD_LINGER_CAP, HeldStore, heldStoreOf, type Taken } from "../src/api/v1/held.ts";
+import { HELD_LINGER_CAP, HeldStore, heldStoreOf, type Taken } from "../src/api/v1/web/held.ts";
 import { collected, eventually, within } from "./until.ts";
 
 const testNames = plugin("test");

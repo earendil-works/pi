@@ -4,7 +4,7 @@
 // read live by admissions. The API's modules ship this file.
 
 import { lit, obj, opt, type Static, str, union } from "@earendil-works/chord";
-import { type CallerKey, PersonId, SessionId, SignInId } from "./api/v1/ids.ts";
+import { type CallerKey, PersonId, SessionId, SignInId } from "./api/v1/shared/ids.ts";
 
 /**
  * Who someone is in p4: a person (an owner is one: their row in the things store has the owner flag), a session's

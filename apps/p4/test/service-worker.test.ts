@@ -17,7 +17,7 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
 import { setImmediate as turn } from "node:timers/promises";
-import { routeOf } from "../src/api/v1/route.ts";
+import { routeOf } from "../src/api/v1/web/route.ts";
 import {
 	appPage,
 	file,

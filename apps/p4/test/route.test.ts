@@ -1,4 +1,4 @@
-// The page's address (`src/api/v1/route.ts`): `routeOf` reads home with its app (`?app=`) and its piece after `-`,
+// The page's address (`src/api/v1/web/route.ts`): `routeOf` reads home with its app (`?app=`) and its piece after `-`,
 // `/me`, a target at its full path of workspace ids in a face (Settings, an app, a view, nothing named) with its piece
 // after `-` (a Settings face carrying a choice marked stray), and nothing else (both `?app=` and `?view=` anywhere, a
 // person's or group's Settings face, a reserved segment out of place, a home piece without `-`); an old `?pick=` is
@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { homePath, type Route, targetPath } from "@earendil-works/p4/v1/web";
-import { RESERVED_SEGMENTS, routeOf, VIEW_ID } from "../src/api/v1/route.ts";
+import { RESERVED_SEGMENTS, routeOf, VIEW_ID } from "../src/api/v1/web/route.ts";
 
 /** `route`'s address, as the formatters write it. */
 function pathOf(route: Route): string {

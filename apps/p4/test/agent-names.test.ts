@@ -1,7 +1,7 @@
-// The agent form of declared names (`src/api/v1/agent-names.ts`, target §6 "Names"): `.` written `__`, `-` written
-// `_`, tools `<form>__<verb>`; both ways for the table and every built-in name `/v1` exports; generated names of the
-// declared grammar (kebab parts starting with a letter) round-trip, are identifiers code mode leaves as they are, and
-// never meet in one identifier; texts no declared name gives are refused.
+// The agent form of declared names (`src/api/v1/shared/agent-names.ts`, target §6 "Names"): `.` written `__`, `-`
+// written `_`, tools `<form>__<verb>`; both ways for the table and every built-in name `/v1` exports; generated names
+// of the declared grammar (kebab parts starting with a letter) round-trip, are identifiers code mode leaves as they
+// are, and never meet in one identifier; texts no declared name gives are refused.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

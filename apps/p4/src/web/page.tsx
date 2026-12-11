@@ -33,8 +33,8 @@ import * as React from "react";
 import * as jsx from "react/jsx-runtime";
 import * as ReactDom from "react-dom";
 import * as ReactDomClient from "react-dom/client";
-import { followLinks } from "../api/v1/follow-links.ts";
-import { startPageHistory } from "../api/v1/route.ts";
+import { followLinks } from "../api/v1/web/links.ts";
+import { startPageHistory } from "../api/v1/web/route.ts";
 import {
 	forgetSignIn,
 	HEAD_SIGNED_OUT,

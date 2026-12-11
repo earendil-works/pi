@@ -34,7 +34,7 @@ import {
 	ticksOf,
 	type ViewId,
 } from "@earendil-works/p4/v1";
-import type { Remote, ThingRemoteContract, ThingRemoteInput } from "../api/v1/plugin.ts";
+import type { Remote, ThingRemoteContract, ThingRemoteInput } from "../api/v1/shared/plugin.ts";
 import { THING_PARAMS, ThingAdmission, type TickFor } from "./contract.ts";
 import {
 	type ChordTicks,

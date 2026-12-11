@@ -97,7 +97,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
   "I want a sheet that Back closes", "I want the built-in Settings and Share", "I want texts in the
   reader's language".
 - **target-api:** §5, §18; §21 "The address", "Back, reload, links" for addresses and sheets.
-- **Source:** `plugins/notes/notes-view.tsx`, `src/things/thing-page.ts`, `src/api/v1/held.ts`,
+- **Source:** `plugins/notes/notes-view.tsx`, `src/things/thing-page.ts`, `src/api/v1/web/held.ts`,
   `src/things/lists-page.ts`, `plugins/coding/rail-sections.tsx` (a list) (`page.md` "Reference code").
 - **Chord:** `packages/chord/docs/shared-holds/design.md`; `packages/chord/src/react/`.
 - **Skip:** `things.md`, `base.md`, `harness.md`; Durable.

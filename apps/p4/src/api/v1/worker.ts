@@ -11,7 +11,7 @@ import { type ChordStore, defineRegistry, type Host } from "@earendil-works/chor
 import type { Context } from "@earendil-works/chord/context";
 import type { ImageProcessor } from "@earendil-works/pi-durable/tools";
 import type { P4Principal } from "../../app.ts";
-import type { SessionId } from "./ids.ts";
+import type { SessionId } from "./shared/ids.ts";
 
 // Chord's sync layer, for the backup plugin's worker facet: uploads from a store's outbox.
 export {
@@ -78,9 +78,9 @@ export {
 	validateMcpServerConfig,
 } from "@earendil-works/pi-mcp";
 export { type PiEnvDaemons, piEnvDaemons } from "../../daemons.ts";
-export { admitBySessionAccess } from "./admit-by-session-access.ts";
-export { chord, hold, withChordHost } from "./chord-scope.ts";
-export { loadProvider } from "./providers.ts";
+export { loadProvider } from "./shared/providers.ts";
+export { admitBySessionAccess } from "./worker/admit-by-session-access.ts";
+export { chord, hold, withChordHost } from "./worker/chord-scope.ts";
 
 /** A session worker's process values, for plugins: what only the base has. */
 export type WorkerRuntime = {

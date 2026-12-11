@@ -6,7 +6,7 @@
 import { defineFacet, type WorkspaceId } from "@earendil-works/p4/v1";
 import { pageHold, useWorkspace } from "@earendil-works/p4/v1/web";
 import { useEffect, useState } from "react";
-import { HELD_LINGER_CAP } from "../../../src/api/v1/held.ts";
+import { HELD_LINGER_CAP } from "../../../src/api/v1/web/held.ts";
 
 export default defineFacet((_host, self) => {
 	pageHold(self, Flood);

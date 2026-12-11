@@ -5,7 +5,7 @@
 // record) against delete-then-close at a revoke leaves no window: either the check sees the row gone, or the close
 // finds the link. Nothing is kept for a sign-in without open links.
 
-import type { SignInId } from "./api/v1/ids.ts";
+import type { SignInId } from "./api/v1/shared/ids.ts";
 
 /** The open links of each sign-in, by its id. */
 export class SignInLinks {

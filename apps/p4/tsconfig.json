@@ -10,7 +10,7 @@
 	},
 	"include": [
 		"src/**/*.ts",
-		"src/api/v1/css.d.ts",
+		"src/api/v1/web/css.d.ts",
 		"src/**/*.tsx",
 		"plugins/**/*.ts",
 		"plugins/**/*.tsx",

@@ -163,7 +163,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1539 r1: an address's ?app= of other characters names nothing",
-		file: "src/api/v1/route.ts",
+		file: "src/api/v1/web/route.ts",
 		find: "return value !== null && VIEW_ID.test(value) ? (value as ViewId) : undefined;",
 		replace: "return value !== null ? (value as ViewId) : undefined;",
 		tests: ["test/route.test.ts"],
@@ -171,7 +171,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1539 r1: a view or app id past the address's bound is refused at declaration",
-		file: "src/api/v1/plugin.ts",
+		file: "src/api/v1/shared/plugin.ts",
 		find: "if (!new RegExp(VIEW_ID_PATTERN).test(id))",
 		replace: "if (id.length > 100000)",
 		tests: ["test/plugin.test.ts"],
@@ -179,7 +179,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1539 r1 recheck: both choices are read off the query as written",
-		file: "src/api/v1/route.ts",
+		file: "src/api/v1/web/route.ts",
 		find: "if (asked.app !== null && asked.view !== null) return UNKNOWN;",
 		replace: "if (choiceOf(asked.app) !== undefined && choiceOf(asked.view) !== undefined) return UNKNOWN;",
 		tests: ["test/route.test.ts"],
@@ -187,7 +187,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1539 r1 recheck: a choice on Settings is stray as written",
-		file: "src/api/v1/route.ts",
+		file: "src/api/v1/web/route.ts",
 		find: "const named = asked.app !== null || asked.view !== null;",
 		replace: "const named = app !== undefined || view !== undefined;",
 		tests: ["test/route.test.ts"],
@@ -195,7 +195,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1542: a plugin name is dot-separated kebab-case parts",
-		file: "src/api/v1/plugin.ts",
+		file: "src/api/v1/shared/plugin.ts",
 		find: '!name.split(".").every(kebab)',
 		replace: "!/^[@a-z0-9][@/a-z0-9._-]*$/.test(name)",
 		tests: ["test/plugin.test.ts"],
@@ -203,7 +203,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1542: plugin and short names are kebab case: no _, no --, no - at either end",
-		file: "src/api/v1/plugin.ts",
+		file: "src/api/v1/shared/plugin.ts",
 		find: "return /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(part);",
 		replace: "return /^[a-z][a-z0-9_-]*$/.test(part);",
 		tests: ["test/plugin.test.ts"],
@@ -211,7 +211,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1503: plugin and short names start with a letter",
-		file: "src/api/v1/plugin.ts",
+		file: "src/api/v1/shared/plugin.ts",
 		find: "return /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(part);",
 		replace: "return /^[a-z0-9]+(-[a-z0-9]+)*$/.test(part);",
 		tests: ["test/plugin.test.ts"],
@@ -219,7 +219,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1503: each part of a view id starts with a letter",
-		file: "src/api/v1/ids.ts",
+		file: "src/api/v1/shared/ids.ts",
 		find: 'export const VIEW_ID_PATTERN = "^(?=.{1,256}$)[a-z][a-z0-9]*(-[a-z0-9]+)*(\\\\.[a-z][a-z0-9]*(-[a-z0-9]+)*)*$";',
 		replace: 'export const VIEW_ID_PATTERN = "^(?=.{1,256}$)[a-z0-9]+(-[a-z0-9]+)*(\\\\.[a-z0-9]+(-[a-z0-9]+)*)*$";',
 		tests: ["test/route.test.ts"],
@@ -227,7 +227,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1542: no plugin is named pi, the base's",
-		file: "src/api/v1/plugin.ts",
+		file: "src/api/v1/shared/plugin.ts",
 		find: 'if (name === "pi") throw',
 		replace: 'if (name === "pi-base") throw',
 		tests: ["test/plugin.test.ts"],
@@ -235,7 +235,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1542: a view or app id holds a plugin name's characters only, no `/` or `@`",
-		file: "src/api/v1/ids.ts",
+		file: "src/api/v1/shared/ids.ts",
 		find: 'export const VIEW_ID_PATTERN = "^(?=.{1,256}$)[a-z][a-z0-9]*(-[a-z0-9]+)*(\\\\.[a-z][a-z0-9]*(-[a-z0-9]+)*)*$";',
 		replace: 'export const VIEW_ID_PATTERN = "^[a-z0-9@][a-z0-9@/._-]{0,255}$";',
 		tests: ["test/route.test.ts"],
@@ -251,7 +251,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1542 r1: an address encodes a segment's @ (only : stays as it is)",
-		file: "src/api/v1/route.ts",
+		file: "src/api/v1/web/route.ts",
 		find: 'encodeURIComponent(segment).replaceAll("%3A", ":")',
 		replace: 'encodeURIComponent(segment).replaceAll("%40", "@").replaceAll("%3A", ":")',
 		tests: ["test/route.test.ts"],
@@ -446,14 +446,14 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1547: the agent form writes a declared name's '-' as '_'",
-		file: "src/api/v1/agent-names.ts",
+		file: "src/api/v1/shared/agent-names.ts",
 		find: 'return name.replaceAll(".", "__").replaceAll("-", "_");',
 		replace: 'return name.replaceAll(".", "__");',
 		tests: ["test/agent-names.test.ts"],
 	},
 	{
 		rule: "ERNDL-1547: an agent form no declared name gives reads back to none",
-		file: "src/api/v1/agent-names.ts",
+		file: "src/api/v1/shared/agent-names.ts",
 		find: "if (!AGENT_FORM.test(form)) return undefined;",
 		replace: "",
 		tests: ["test/agent-names.test.ts"],
@@ -467,14 +467,14 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1547: hold releases its reference when its context aborts",
-		file: "src/api/v1/chord-scope.ts",
+		file: "src/api/v1/worker/chord-scope.ts",
 		find: 'signal.addEventListener("abort", () => ref.release(), { once: true });',
 		replace: "",
 		tests: ["test/chord-scope.test.ts"],
 	},
 	{
 		rule: "ERNDL-1547: hold refuses a context without an abort signal",
-		file: "src/api/v1/chord-scope.ts",
+		file: "src/api/v1/worker/chord-scope.ts",
 		find: 'if (signal === undefined) throw new Error("hold: this context has no abort signal (nothing would release the hold)");',
 		replace: "if (signal === undefined) return host.hold(Type, params, context);",
 		tests: ["test/chord-scope.test.ts"],
@@ -522,7 +522,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "the base's link listener leaves a click it can't cancel to the browser",
-		file: "src/api/v1/follow-links.ts",
+		file: "src/api/v1/web/links.ts",
 		find: "if (!event.cancelable || event.defaultPrevented || event.button !== 0) return;",
 		replace: "if (event.defaultPrevented || event.button !== 0) return;",
 		tests: ["test/follow-links.test.ts"],
@@ -530,7 +530,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "the base's link listener leaves a click a handler prevented as it is",
-		file: "src/api/v1/follow-links.ts",
+		file: "src/api/v1/web/links.ts",
 		find: "if (!event.cancelable || event.defaultPrevented || event.button !== 0) return;",
 		replace: "if (!event.cancelable || event.button !== 0) return;",
 		tests: ["test/follow-links.test.ts"],
@@ -538,7 +538,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "the base's link listener leaves a click with a modifier key to the browser",
-		file: "src/api/v1/follow-links.ts",
+		file: "src/api/v1/web/links.ts",
 		find: "if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;",
 		replace: "if (event.metaKey) return;",
 		tests: ["test/follow-links.test.ts"],
@@ -546,7 +546,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "the base's link listener leaves a link with a target other than its own to the browser",
-		file: "src/api/v1/follow-links.ts",
+		file: "src/api/v1/web/links.ts",
 		find: 'if ((link.target !== "" && link.target.toLowerCase() !== "_self") || link.isContentEditable) return undefined;',
 		replace: "if (link.isContentEditable) return undefined;",
 		tests: ["test/follow-links.test.ts"],
@@ -554,7 +554,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "the base's link listener takes the keyword _self in any case",
-		file: "src/api/v1/follow-links.ts",
+		file: "src/api/v1/web/links.ts",
 		find: 'link.target.toLowerCase() !== "_self"',
 		replace: 'link.target !== "_self"',
 		tests: ["test/follow-links.test.ts"],
@@ -562,7 +562,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "the base's link listener never asks whether a click is trusted",
-		file: "src/api/v1/follow-links.ts",
+		file: "src/api/v1/web/links.ts",
 		find: "if (!event.cancelable || event.defaultPrevented || event.button !== 0) return;",
 		replace: "if (!event.isTrusted || !event.cancelable || event.defaultPrevented || event.button !== 0) return;",
 		tests: ["test/follow-links.test.ts"],
@@ -570,7 +570,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "the base's link listener never asks whether the link is still in the document",
-		file: "src/api/v1/follow-links.ts",
+		file: "src/api/v1/web/links.ts",
 		find: 'if (link === undefined || !link.hasAttribute("href") || link.hasAttribute("download")) return undefined;',
 		replace:
 			'if (link === undefined || !link.isConnected || !link.hasAttribute("href") || link.hasAttribute("download")) return undefined;',
@@ -579,7 +579,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "an own address is one local path",
-		file: "src/api/v1/link.ts",
+		file: "src/api/v1/web/links.ts",
 		find: 'if (address === undefined || address.startsWith("//")) return undefined;',
 		replace: "if (address === undefined) return undefined;",
 		tests: ["test/link.test.ts"],
@@ -587,7 +587,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "an own address is one the router reads",
-		file: "src/api/v1/link.ts",
+		file: "src/api/v1/web/links.ts",
 		find: 'return routeOf(address).kind === "unknown" ? undefined : address;',
 		replace: "return address;",
 		tests: ["test/link.test.ts"],
@@ -595,7 +595,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "a link under the link base goes to the address after the base",
-		file: "src/api/v1/link.ts",
+		file: "src/api/v1/web/links.ts",
 		find: 'return (url.pathname.slice(path.length) || "/") + url.search;',
 		replace: "return url.pathname + url.search;",
 		tests: ["test/link.test.ts"],

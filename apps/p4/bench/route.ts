@@ -9,7 +9,7 @@
 
 import { performance } from "node:perf_hooks";
 import { targetPath } from "@earendil-works/p4/v1/web";
-import { routeOf } from "../src/api/v1/route.ts";
+import { routeOf } from "../src/api/v1/web/route.ts";
 import { benchResults } from "./support/result.ts";
 
 /** The addresses a navigation goes to, as target §21's table has them. */

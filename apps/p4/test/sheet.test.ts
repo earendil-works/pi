@@ -1,5 +1,5 @@
-// The sheet coordinator (`src/api/v1/sheet.ts`) on a recorded window (`recorded-window.ts`): the open sheets are one
-// history entry. The first sheet pushes the stack's entry and shows once that push was made, a sheet above pushes
+// The sheet coordinator (`src/api/v1/web/sheet.ts`) on a recorded window (`recorded-window.ts`): the open sheets are
+// one history entry. The first sheet pushes the stack's entry and shows once that push was made, a sheet above pushes
 // nothing; an inner sheet's close closes only it and moves nothing, the last one's close hides it and goes back to the
 // entry under the stack; Back off the stack's entry closes the whole stack; `close()` closes its owner's topmost sheet
 // and those above it; a navigation with sheets open replaces the stack's entry at any depth (previous, A, B, no
@@ -43,9 +43,9 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, openPage, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
-import { historyOf } from "../src/api/v1/page-history.ts";
-import { startHistoryOf } from "../src/api/v1/route.ts";
-import { SHEET_STATE, SheetCoordinator, sheetsOf } from "../src/api/v1/sheet.ts";
+import { historyOf } from "../src/api/v1/web/page-history.ts";
+import { startHistoryOf } from "../src/api/v1/web/route.ts";
+import { SHEET_STATE, SheetCoordinator, sheetsOf } from "../src/api/v1/web/sheet.ts";
 import { HOLD_TRAVERSALS, TRACK_TRAVERSALS, TRAVERSALS_SETTLED } from "./held-traversals.ts";
 import { RecordedWindow, turn } from "./recorded-window.ts";
 import { collected, eventually } from "./until.ts";

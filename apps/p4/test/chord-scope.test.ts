@@ -1,8 +1,8 @@
-// A Chord call scope from Durable code (`src/api/v1/chord-scope.ts`, Chord design §24): `chord(fn, context)` runs `fn`
-// as the worker host's principal when `context` carries the host (`withChordHost`), releases the references `fn` took
-// when it settles, ends with `context`, and throws for a context without a host. `hold(Type, params, context)` keeps one
-// reference until `context` aborts (a child's abort releases its holds, not its siblings'), and throws before holding
-// for a context without the host, without an abort signal, or aborted already.
+// A Chord call scope from Durable code (`src/api/v1/worker/chord-scope.ts`, Chord design §24): `chord(fn, context)`
+// runs `fn` as the worker host's principal when `context` carries the host (`withChordHost`), releases the references
+// `fn` took when it settles, ends with `context`, and throws for a context without a host. `hold(Type, params,
+// context)` keeps one reference until `context` aborts (a child's abort releases its holds, not its siblings'), and
+// throws before holding for a context without the host, without an abort signal, or aborted already.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
