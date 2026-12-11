@@ -1,0 +1,190 @@
+// The agents' apply and restart end to end (`worker.ts`, `agent-plugins.ts`; target §6): a copy of p4
+// (`test/copied.ts`) started as `p4 start`, under its supervisor, with the test model provider in its user root and the
+// test's plugin (`test/plugins/agent-restart/`) making one in Pi whose first answer is a script. The owner signs in in a
+// browser through the owner link and starts a session on the coding app's start screen; the session's worker (a
+// process of the launched server's runner) runs the script. Apply: a worker facet written into the user root after the
+// start is applied from the script (the apply reloads the very worker whose script asked for it) and named in the
+// answer. Restart: the server restarts (a new server pid) and the worker with it; the restart's call answers on the
+// next worker and the run goes on after it. In both the script's one call did not fail and the model's next answer
+// reaches the transcript. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+
+import assert from "node:assert/strict";
+import { cp, mkdir, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { BROWSER_SKIP, Browser, callAnswer, DESKTOP } from "@earendil-works/p4/v1/testing";
+import { askServer } from "../../../src/local-socket.ts";
+import { type CopiedApp, copyApp } from "../../../test/copied.ts";
+import { type SupervisedPi, supervisedPi } from "../../../test/supervised.ts";
+import { eventually } from "../../../test/until.ts";
+
+/**
+ * The guard of the case, CPU-bound: a copied p4 launched under its supervisor, its page built, a worker started, then
+ * the restart building and starting them again (ERNDL-1516; ERNDL-1515 would cut the work). A hang still fails it.
+ */
+const BUILDS = { timeout: 600_000 };
+
+/** How long a socket ask waits: as long as the case may (past its time an ask answers `silent`). */
+const ASK_MS = BUILDS.timeout;
+
+/** The test's plugin: its command makes the test model provider in Pi with the case's script. */
+const AGENT_RESTART = fileURLToPath(new URL("../../../test/plugins/agent-restart/", import.meta.url));
+
+/** What the model says once the run goes on after the restart. */
+const AFTER = "Back after the restart.";
+
+/** What the model says after the apply. */
+const AFTER_APPLY = "Applied it.";
+
+/** A plugin's worker facet that builds and sets up nothing. */
+const WORKER_OK = 'import { defineFacet } from "@earendil-works/p4/v1";\nexport default defineFacet(() => {});\n';
+
+/** Where the shots go: `P4_SHOTS`, else `/tmp/p4-shots/`. */
+const SHOTS = process.env.P4_SHOTS ?? "/tmp/p4-shots";
+
+/** Whether `selector` matches something on the page. */
+const present = (selector: string) => `document.querySelector(${JSON.stringify(selector)}) !== null`;
+
+let copy: CopiedApp;
+
+before(async () => {
+	copy = await copyApp();
+});
+
+after(async () => {
+	await copy.remove();
+});
+
+/** A case's run: its Pi, the server's pid before the turn, and the owner's browser on the session. */
+type Ran = { readonly pi: SupervisedPi; readonly before: number; readonly browser: Browser };
+
+/**
+ * Starts the copy as `p4 start` (`supervisedPi`: its ordered teardown) on a data directory of the case's own with the
+ * test model provider answering `script`; once it runs, writes `edits` into its user root (plugins the turn applies);
+ * signs the owner in and starts a session on the coding app's start screen at Pi.
+ */
+async function startedTurn(
+	t: { after(fn: () => Promise<void>): void },
+	name: string,
+	script: readonly string[],
+	edits: Readonly<Record<string, string>>,
+): Promise<Ran> {
+	const dataDir = join(tmpdir(), `p4-agent-${name}-${process.pid}`);
+	await mkdir(join(dataDir, "plugins"), { recursive: true, mode: 0o700 });
+	// The copy's own test model provider, and the test's plugin making one in Pi.
+	await cp(join(copy.app, "src/api/v1/faux-model-provider"), join(dataDir, "plugins", "faux-model-provider"), {
+		recursive: true,
+	});
+	await cp(AGENT_RESTART, join(dataDir, "plugins", "agent-restart"), { recursive: true });
+	await writeFile(join(dataDir, "agent-restart-script.json"), JSON.stringify(script));
+	const pi = await supervisedPi(t, copy.command, dataDir, ASK_MS);
+	const setup = await askServer(dataDir, { kind: "command", name: "agent-restart.setup" }, ASK_MS);
+	assert.ok(setup.kind === "answered" && setup.answer.kind === "answer", JSON.stringify(setup));
+	// The test plugin's answer: Pi's id.
+	const { pi: piId } = setup.answer.value as { readonly pi: string };
+	const before = await pi.serverPid();
+	assert.ok(before !== undefined);
+	for (const [file, text] of Object.entries(edits)) await writeFile(join(dataDir, "plugins", file), text);
+	const browser = await Browser.start();
+	pi.closeFirst(() => browser.close());
+	await browser.size(DESKTOP);
+	await browser.open(`${pi.origin}${pi.link}`);
+	await browser.wait(present("[data-account-menu]"));
+	await browser.open(`${pi.origin}/w/${piId}?app=pi.coding.app`);
+	const field = "[data-coding-start-composer] [data-message]";
+	await browser.wait(present(field));
+	await browser.wait(`document.querySelector("[data-sessions-first-login]") === null`);
+	// The start screen with its model chosen: a draft typed before can be drawn again empty.
+	await browser.wait(`document.querySelector("[data-coding-start-composer]")?.innerText.includes("faux-1") === true`);
+	await browser.type(field, "Go");
+	await browser.wait(`document.querySelector(${JSON.stringify(field)})?.textContent.includes("Go") === true`);
+	await browser.click("[data-coding-start-composer] [data-composer-send]");
+	await browser.wait(present("[data-coding-session] [data-composer]"));
+	return { pi, before, browser };
+}
+
+/**
+ * Rejects once the server restarts a second time (a third server after `before`); once `settled` aborts it stops
+ * polling and stays pending. Polls `p4 status` as `eventually` does.
+ */
+async function restartedAgain(pi: SupervisedPi, before: number, settled: AbortSignal): Promise<never> {
+	const servers = new Set([before]);
+	while (!settled.aborted) {
+		const pid = await pi.serverPid();
+		if (pid !== undefined) servers.add(pid);
+		if (servers.size > 2) throw new Error(`the server restarted again: ${[...servers].join(", ")}`);
+		await new Promise((resolve) => setTimeout(resolve, 100));
+	}
+	return new Promise<never>(() => {});
+}
+
+/**
+ * Waits for the tool's own row to settle (the call is `standalone`): its card's words for a success (`card`) or for a
+ * failure (`failed`), failing at once on the failure, with the row's lines; then for the model's `last` answer after
+ * it. Answers the script's calls as its card counts them.
+ */
+async function ranThrough(
+	browser: Browser,
+	{ last, card, failed }: { readonly last: string; readonly card: string; readonly failed: string },
+	shot: string,
+): Promise<string> {
+	const shown = (said: string) =>
+		`document.querySelector("[data-coding-session]")?.innerText.includes(${JSON.stringify(said)}) === true`;
+	await browser.wait(`${shown(card)} || ${shown(failed)}`);
+	const row = await browser.evaluate<string>(
+		`document.querySelector("[data-control-call]")?.textContent ?? document.querySelector("[data-coding-session]").innerText`,
+	);
+	assert.equal(await browser.evaluate(shown(failed)), false, `the tool's call failed: ${row}`);
+	await browser.wait(shown(last));
+	await browser.screenshot(join(SHOTS, shot));
+	await browser.click("[data-transcript-activity]");
+	await browser.wait(present("[data-transcript-script-calls]"));
+	return browser.evaluate<string>(`document.querySelector("[data-transcript-script-calls]").textContent`);
+}
+
+describe("the agents' apply and restart in a real session", { skip: BROWSER_SKIP }, () => {
+	it(
+		"applies a plugin edited in the user root from a session's script; its own worker reloads meanwhile",
+		BUILDS,
+		async (t) => {
+			const code = `
+			const { plugins } = await tools.pi__control__plugins__apply({});
+			if (!plugins.includes("edited")) throw new Error("not applied: " + plugins.join(", "));
+		`;
+			// A worker facet: the apply reloads the session's worker too, the one whose script asked for it.
+			const edits = { "edited.worker.ts": WORKER_OK };
+			const { browser } = await startedTurn(t, "apply", [callAnswer("codemode", { code }), AFTER_APPLY], edits);
+			assert.equal(
+				await ranThrough(
+					browser,
+					{ last: AFTER_APPLY, card: "Applied plugin changes", failed: "Apply failed" },
+					"agent-apply.png",
+				),
+				"1 call",
+			);
+		},
+	);
+
+	it("restarts a supervised server from a session's script, and the run goes on after it", BUILDS, async (t) => {
+		const script = [callAnswer("codemode", { code: "return await tools.pi__control__plugins__restart({});" }), AFTER];
+		const { pi, before, browser } = await startedTurn(t, "restart", script, {});
+		await eventually(
+			() => pi.serverPid(),
+			(pid) => pid !== undefined && pid !== before,
+		);
+		// The script's one call, the restart, answered after it (run again on the next worker), not failed, and the
+		// server restarted once: a rerun asking again would restart it on and on.
+		const settled = new AbortController();
+		const calls = await Promise.race([
+			ranThrough(
+				browser,
+				{ last: AFTER, card: "Restarted the server", failed: "Restart failed" },
+				"agent-restart.png",
+			),
+			restartedAgain(pi, before, settled.signal),
+		]).finally(() => settled.abort());
+		assert.equal(calls, "1 call");
+	});
+});

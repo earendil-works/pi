@@ -4,8 +4,6 @@ import { GenerationTask } from "./generation.ts";
 import { ToolTask } from "./tool.ts";
 import type { AnyTask, Extension, PromptSection, Registry, RegistrySnapshot, ToolRegistration } from "./types.ts";
 
-const SECTION_KEY = /^[a-z][a-z0-9_-]*$/;
-
 /** Built-in task definitions every registry holds; they are not an extension and cannot be removed or replaced. */
 export const BUILTIN_TASKS: readonly AnyTask[] = [GenerationTask, ToolTask, CompactionTask];
 
@@ -92,7 +90,13 @@ class RegistryImpl<Tool extends ToolRegistration> implements Registry<Tool> {
 	}
 }
 
-/** Unique tool names and section keys within one extension; valid, unreserved section keys. */
+/** A tagged section's key: its text goes between `<key>` and `</key>`. */
+const TAG_KEY = /^[a-z][a-z0-9_-]*$/;
+
+/**
+ * Unique tool names and section keys within one extension; section keys non-empty and unreserved, a tagged section's key
+ * a valid tag name.
+ */
 function validateExtension(extension: Extension): void {
 	const tools = new Set<string>();
 	for (const tool of extension.tools ?? []) {
@@ -100,8 +104,11 @@ function validateExtension(extension: Extension): void {
 		tools.add(tool.name);
 	}
 	const sections = new Set<string>();
-	for (const { key } of extension.sections ?? []) {
-		if (!SECTION_KEY.test(key)) throw new TypeError(`Section key ${JSON.stringify(key)} must match ${SECTION_KEY}`);
+	for (const { key, tag } of extension.sections ?? []) {
+		if (key === "") throw new TypeError(`Extension ${extension.name} has a section with an empty key`);
+		// The key of a tagged section is its text's tag; an untagged section's key only names it.
+		if (tag !== false && !TAG_KEY.test(key))
+			throw new TypeError(`Tagged section key ${JSON.stringify(key)} must match ${TAG_KEY}`);
 		if (key === INSTRUCTIONS_KEY) throw new Error(`Section key ${key} is reserved for the agent's instructions`);
 		if (sections.has(key)) throw new Error(`Extension ${extension.name} has two sections with key ${key}`);
 		sections.add(key);

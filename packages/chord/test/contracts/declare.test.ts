@@ -9,6 +9,7 @@ import {
 	type EventMember,
 	event,
 	evolve,
+	type FollowedName,
 	type GrantedName,
 	hostKind,
 	type Implementation,
@@ -793,6 +794,21 @@ describe("followed members (ERNDL-1242: listOf, whileFollowed)", () => {
 		// A grantable member is a builder, called only for a caller granted it (1242-requirements).
 		expectTypeOf<Implementation<typeof Board>["mine"]>().toEqualTypeOf<() => Watchable<ListOf<{ text: string }>>>();
 		expectTypeOf<Implementation<typeof Store>["list"]>().toEqualTypeOf<Watchable<ListOf<{ text: string }>>>();
+	});
+
+	// ERNDL-1476: the names a hold's `follow` and `followMembers` take where the contract is known.
+	it("type FollowedName: a remote or local contract's listOf and whileFollowed members, none for a plain one", () => {
+		const Board = remote("app.board", {
+			version: 1,
+			params: {},
+			hostAddress,
+			state: { list: listOf(Note), detail: whileFollowed(str()), title: str() },
+		});
+		const Store = local("app.store", { version: 1, params: {}, members: { list: listOf(Note), count: int() } });
+		const Plain = remote("app.plain", { version: 1, params: {}, hostAddress, state: { title: str() } });
+		expectTypeOf<FollowedName<typeof Board>>().toEqualTypeOf<"list" | "detail">();
+		expectTypeOf<FollowedName<typeof Store>>().toEqualTypeOf<"list">();
+		expectTypeOf<FollowedName<typeof Plain>>().toEqualTypeOf<never>();
 	});
 
 	it("give a list member the shape { rows, moreAfter }", () => {

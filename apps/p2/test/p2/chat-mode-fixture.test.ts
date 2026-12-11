@@ -193,7 +193,7 @@ describe("chat mode (server, sharing, fake provider)", () => {
 			"invalid",
 		);
 		await aliceChat.send({ text: "@Pi, what do you think?", requestId: "m1" }, BACKGROUND_CONTEXT);
-		await poll(() => requests().length > before, 20_000, "the mention's request");
+		await poll(() => requests().length > before, "the mention's request");
 		const asked = requests()[before]!.at(-1)!;
 		assert.equal(asked.role, "user");
 		const text = textOf(asked);

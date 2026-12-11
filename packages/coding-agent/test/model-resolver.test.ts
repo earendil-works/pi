@@ -79,8 +79,9 @@ const mockOpenRouterModels: Model<"anthropic-messages">[] = [
 
 const allModels = [...mockModels, ...mockOpenRouterModels];
 
-function referenceModel(provider: string, id: string): Model<Api> {
+function referenceModel(provider: string, id: string, rank?: number): Model<Api> {
 	return {
+		rank,
 		id,
 		name: id,
 		api: "openai-completions",
@@ -116,6 +117,10 @@ const referenceCatalog = [
 	referenceModel("gw-b", "zz:free"),
 	// URL-derived provider id containing "/" (#11394)
 	referenceModel("llama=http://host:10800", "unsloth/qwen-gguf:BF16"),
+	// llama.cpp's entries for one preset: the preset, its model file from the cache, and its draft.
+	referenceModel("llama.cpp", "qwen3.8-27b"),
+	referenceModel("llama.cpp", "unsloth/Qwen3.8-27B-GGUF:Q4_K_M", 2),
+	referenceModel("llama.cpp", "z-lab/Qwen3.8-27B-DFlash2-GGUF:Q4_K_M", 3),
 ];
 
 type ReferenceExpected =
@@ -308,6 +313,13 @@ const referenceCases: ReferenceCase[] = [
 		expected: { model: "openai/gpt-4o" },
 	},
 	{ name: "explicit provider never leaves the provider", text: "gpt-4o", provider: "gw-a", expected: "not-found" },
+	// Reverse ID order alone would pick the draft (z-lab/...).
+	{ name: "fuzzy matches prefer the lowest rank", text: "qwen3.8", expected: { model: "llama.cpp/qwen3.8-27b" } },
+	{
+		name: "rank orders fuzzy matches inside an explicit provider",
+		text: "llama.cpp/27b",
+		expected: { model: "llama.cpp/qwen3.8-27b" },
+	},
 ];
 
 function modelRef(m: Model<Api>): string {

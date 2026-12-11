@@ -1,0 +1,74 @@
+# Where Pi's tools keep their files
+
+Every Pi tool (p4, pi-env, the Mac app) puts each kind of file where its platform expects it: Apple's folders on
+macOS, the XDG base directories on Linux, `%APPDATA%` and `%LOCALAPPDATA%` on Windows. Going against a platform's
+conventions costs in ways the tools can't control (backups of caches and logs, cleaners and uninstallers that miss the
+files, logs missing from Console); handling the differences is code the tools own.
+
+This table is the one statement of the layout. p4 (`apps/p4/src/files.ts`) and pi-env (`daemon/src/paths.rs`,
+`src/paths.ts`) implement it, and their tests check them against the shared fixture
+[`platform-paths.json`](platform-paths.json). Nothing else hardcodes a path: docs,
+scripts and agents ask the tool (`p4 paths`, `pi-env paths`).
+
+## The layout
+
+A Pi is one person's p4 server; `<name>` is its name, `default` unless chosen. A folder named after a Pi uses the
+name exactly (Pi names are lower case). The folders the tools name themselves are Title Case on macOS and Windows,
+lower case on Linux.
+
+| What | macOS | Linux and Android | Windows |
+| --- | --- | --- | --- |
+| A Pi's settings and plugins (`pi.json`, `plugins/`) | `~/.config/pi/pis/<name>` | `$XDG_CONFIG_HOME/pi/pis/<name>` | `%APPDATA%\Pi\Pis\<name>` |
+| A Pi's data (stores, sign-ins, sockets) | `~/Library/Application Support/Pi/Pis/<name>` | `$XDG_DATA_HOME/pi/pis/<name>` | `%LOCALAPPDATA%\Pi\Pis\<name>` |
+| A Pi's state (its log, `logs/server.log`) | `~/Library/Logs/Pi/Pis/<name>` | `$XDG_STATE_HOME/pi/pis/<name>` | `%LOCALAPPDATA%\Pi\Logs\Pis\<name>` |
+| A Pi's cache (Node's compile cache) | `~/Library/Caches/Pi/Pis/<name>` | `$XDG_CACHE_HOME/pi/pis/<name>` | `%LOCALAPPDATA%\Pi\Cache\Pis\<name>` |
+| pi-env's data (enrollment, credentials, installed binary) | `~/Library/Application Support/Pi/Env` | `~/.local/share/pi/env` | `%LOCALAPPDATA%\Pi\Env` |
+| pi-env's state (`agent.log`, `status.json`) | `~/Library/Logs/Pi/Env` | `~/.local/state/pi/env` | `%LOCALAPPDATA%\Pi\Logs\Env` |
+| The pi-env binary deployed over SSH | `~/Library/Application Support/Pi/Tools` | `~/.local/share/pi/tools` | `%LOCALAPPDATA%\Pi\Tools` |
+| The Mac app's own files | `~/Library/Application Support/Pi/Runtime`, `…/Backups` | no app | no app yet |
+
+- **The variables.** On Linux and Android each `XDG_*_HOME` that is an absolute path moves its kind; unset, empty or
+  relative, its default is used (`~/.config`, `~/.local/share`, `~/.local/state`, `~/.cache`). On Windows the same
+  holds for `APPDATA` and `LOCALAPPDATA` (defaults `<home>\AppData\Roaming`, `<home>\AppData\Local`). macOS reads no
+  variable: an app started from Finder does not see a shell's variables, and the Mac app and `p4` in Terminal must find
+  one Pi in one place. Every other POSIX system follows Linux.
+- **pi-env reads no `XDG_*` variable.** Its folders are the Linux defaults, whatever the variables say: its commands
+  run from login shells, plain `ssh host command`s, cron and service managers, which set the variables differently or
+  not at all, and each must find the one enrollment (one shell's install would otherwise enroll the machine again,
+  another's uninstall remove nothing). A variable that would move them is named in a warning
+  ([agent.md](agent.md)). `%LOCALAPPDATA%` is the same in every process of a Windows user, so it counts.
+- **The home** is the user's home folder (`HOME`; on Windows the profile folder), and every path derives from it: a
+  test that sets `HOME` moves them all.
+- **One folder.** `p4 --dir <path>` keeps all of a Pi's kinds in that folder (its log in `logs/`, its cache in
+  `cache/`), `pi-env --state <dir>` all of pi-env's.
+- **The Pis of a machine** are the folders with a Pi's name in the Pis' data folder (`…/Pi/Pis`, `…/pi/pis`). The
+  vault's key folders (`.<name>.secrets-key-*`) lie beside a Pi's data folder there.
+- **The `Pis` and `Env` levels** keep each tool's folders apart under the family folder: a Pi may be named `env` or
+  `tools`.
+- **pi-env deployed over SSH** to another machine goes where that machine's system puts it: pi-env's probe reports
+  the remote system, its home and (Windows) `LOCALAPPDATA`, and the column of that system applies. The binary is `pi-env-<content hash>` (`.exe` on Windows) in the Tools folder.
+- **Not in the layout yet:** the coding agent's `~/.pi/agent` and p4's global instructions file `~/.pi/p4/AGENTS.md`
+  (read by p4's prompt plugin) move later, under the same rules.
+- On macOS everything but the settings, logs and caches is one tree, `~/Library/Application Support/Pi/`. Time
+  Machine skips `~/Library/Logs` and `~/Library/Caches`.
+
+## Short links for long socket paths
+
+A Pi's server and its supervisor are reached through socket files in its data folder (`server.sock`,
+`supervisor.sock`). A socket's path may be at most 103 bytes on macOS and 108 on Linux, and Application Support paths
+are long. When a socket path is longer, p4 binds and connects through a short link: a symbolic link to the data
+folder, named by the first 16 hex digits of the SHA-256 of the data folder's real path, in a folder `pi` of
+
+- macOS: the per-user temporary folder (`getconf DARWIN_USER_TEMP_DIR`, private to the user, emptied at boot, its
+  daily cleanup never removes links);
+- Linux and Android: `$XDG_RUNTIME_DIR` when it is an absolute path; without it a too long path is refused.
+
+The socket file stays in the data folder and stays the lock; the link holds no state, and any process of the user
+remakes it. A program that can bind or connect with a longer address (the Mac app's `CommandChannel`) uses the socket
+path itself.
+
+## Moving from the old layout
+
+The old places were `~/.pi/p4/<name>` (a Pi, every kind in one folder) and `~/.pi/env` (pi-env). A Pi of the old
+layout is moved by hand (p4's README). A machine enrolled with pi-env in `~/.pi/env` keeps it ([agent.md](agent.md)). The pi-env binaries under `~/.pi/mobile/tools` on remote machines are left; a deploy puts the
+next one in the Tools folder.

@@ -8,7 +8,7 @@ import { type Context, withAbortSignal } from "../context/index.ts";
 import { OpenQuery, type OpenRead, type ReadSite } from "../store/open-query.ts";
 import type { ReadRun } from "../store/read.ts";
 import { identity, type Position, type StoredRead } from "../store/read-plan.ts";
-import { outcomeOf, type WindowChange, type WindowFrom } from "../store/window.ts";
+import { outcomeOf, type WindowChange, type WindowFrom, type WindowPages } from "../store/window.ts";
 import { NO_ROWS, type WindowSplice } from "../store/window-rows.ts";
 import type { SpliceKeys } from "./list-ops.ts";
 import type { QueryRead } from "./list-requests.ts";
@@ -33,7 +33,7 @@ export class ListWindow {
 	/** How its splices tell their rows apart: by its table's key. */
 	readonly keys: SpliceKeys<WindowSplice>;
 	readonly #query: OpenQuery;
-	readonly #first: number;
+	readonly #pages: WindowPages;
 	readonly #owner: WindowOwner;
 	/**
 	 * Aborts its loads when it closes: a load of a window another one replaced (other arguments) that fails late is
@@ -51,7 +51,7 @@ export class ListWindow {
 		site: ReadSite,
 		target: NamedTarget,
 		read: QueryRead,
-		first: number,
+		pages: WindowPages,
 		owner: WindowOwner,
 		context: Context,
 	) {
@@ -61,7 +61,7 @@ export class ListWindow {
 		// Closed by its list, or under it when its provider retires: either way its loads end.
 		const queryOwner = { rebound: () => owner.rebound(), closed: () => this.#cancel.abort() };
 		this.#query = new OpenQuery(site, target.spec, "rows", queryOwner, context);
-		this.#first = first;
+		this.#pages = pages;
 		this.#owner = owner;
 		this.#loads = withAbortSignal(this.#cancel.signal, context);
 	}
@@ -109,7 +109,7 @@ export class ListWindow {
 	/** Opens the window `from` a first page or a kept end, and resolves once its load settled. */
 	async open(from: WindowFrom): Promise<void> {
 		const sink = { adopt: (run: ReadRun): void => this.#adopt(run) };
-		this.#read = this.#query.read({ kind: "window", first: this.#first, from }, sink);
+		this.#read = this.#query.read({ kind: "window", pages: this.#pages, from }, sink);
 		await this.#read.load(this.#loads);
 	}
 

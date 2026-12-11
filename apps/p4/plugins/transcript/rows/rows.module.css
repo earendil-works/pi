@@ -1,0 +1,203 @@
+/*
+ * The rows' own looks beyond Elanor's parts: the top edge and a gap (one height), a run's line around Elanor's Ticker
+ * (its words' parts, as Elanor's agent-activity example sets them), an answer's prose and its foot (Ramiz's 4d05188c9,
+ * max-roam's `chat.module.css`), a thought and a tool call's card in an open run (its line, its detail). Elanor's
+ * tokens only.
+ */
+
+.edge {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	block-size: 32px;
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+/*
+ * A run's line (no box of its own: its words start where the transcript's text starts, and the Ticker's fill under the
+ * pointer reaches past each end into the column's padding, as p3's hangs out of the text's edge). The fill fills the
+ * column's padding (`--column-padding`, the list's) and stops at its edge: Elanor's own hang, 16 px, is wider than the
+ * column's 12 px and made the list wider than its pane (a sideways scroll bar on a phone). A step's verb is stressed,
+ * as in Elanor's agent-activity example.
+ */
+.line::before {
+	inset-inline: calc(-1 * var(--column-padding));
+}
+
+.verb {
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+/* A dot before each extra of a run's summary; screen readers skip it and read the hidden comma instead. */
+.extra::before {
+	content: " · " / "";
+}
+
+.extra[data-semantic="negative"] {
+	color: var(--semantic-color-text-negative);
+}
+
+.hidden {
+	position: absolute;
+	inline-size: var(--semantic-dimension-border-width-small);
+	block-size: var(--semantic-dimension-border-width-small);
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+.thinking {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	white-space: pre-wrap;
+}
+
+.card {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding-inline-start: var(--semantic-dimension-space-padding-large);
+	min-inline-size: 0;
+}
+
+.cardHead {
+	display: flex;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin: 0;
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.cardWords {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-family: var(--semantic-font-family-code);
+}
+
+.cardStatus {
+	flex: none;
+	color: var(--semantic-color-text-secondary);
+}
+
+.card[data-status="error"] .cardStatus,
+.card[data-status="interrupted"] .cardStatus {
+	color: var(--semantic-color-text-negative);
+}
+
+.cardDetail {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
+.cardCaption {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+/* No press travel on a message's bubble while a press opens nothing (Ramiz's, p3: the message menu is a later step). */
+.bubble {
+	--semantic-dimension-travel-press: 0;
+}
+
+/* Keeps the message's line breaks; the bubble sets the font and wraps long words. */
+.said {
+	margin: 0;
+	white-space: pre-wrap;
+}
+
+/*
+ * The agent's answer (`AnswerRow`), Markdown in an article of its own. Elanor sets paragraphs and headings to
+ * `text-wrap: pretty`, which Safari applies to the whole paragraph (lines end early, and a streaming answer's lines
+ * shift); Chromium only mends the last lines. `overflow-wrap: anywhere` breaks a long word or address instead of
+ * widening the column, also in parts that inherit it (a table's cells).
+ */
+.answer {
+	overflow-wrap: anywhere;
+}
+
+.answer :is(p, h1, h2, h3, h4, h5, h6) {
+	text-wrap: wrap;
+}
+
+/*
+ * Below a finished answer: actions at the start, time at the end. 16px above to the icons, so the line reads as the
+ * answer's foot, not its last line (the button is 4px taller than its icon at either end).
+ */
+.answerFoot {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin-block-start: var(--semantic-dimension-space-padding-large);
+	color: var(--semantic-color-icon-secondary);
+}
+
+/* Icons 8px apart, one small group: the gap subtracts what each button adds around its icon, so the buttons touch. */
+.answerActions {
+	/* `IconButton`'s `quiet` icon size; the touch targets' overhang is measured from it. */
+	--answer-icon: var(--semantic-dimension-size-x-small);
+	--answer-action-gap: var(--semantic-dimension-space-gap-small);
+
+	display: flex;
+	align-items: center;
+	gap: calc(var(--answer-action-gap) - (var(--semantic-dimension-size-small) - var(--answer-icon)));
+}
+
+.answerTime {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	white-space: nowrap;
+}
+
+/*
+ * On a touch screen each action is a finger's target, 48 px square (Elanor's x-large, as the other bars' buttons), its
+ * icon at the interface's size (20 px: a quiet button's 16 px reads too small under a finger). The targets stand side
+ * by side, never over each other; the first icon stays at the line's start, the targets overhanging the room before
+ * it and above and below.
+ */
+@media (pointer: coarse) {
+	.answerFoot {
+		margin-block-start: var(--semantic-dimension-space-gap-medium);
+	}
+
+	.answerActions {
+		--answer-icon: var(--semantic-dimension-size-icon);
+		--answer-overhang: calc((var(--answer-icon) - var(--semantic-dimension-size-x-large)) / 2);
+
+		gap: 0;
+		margin-block: var(--answer-overhang);
+		margin-inline-start: var(--answer-overhang);
+	}
+
+	.answerActions > * {
+		inline-size: var(--semantic-dimension-size-x-large);
+		block-size: var(--semantic-dimension-size-x-large);
+	}
+
+	.answerActions svg {
+		inline-size: var(--answer-icon);
+		block-size: var(--answer-icon);
+	}
+}
+
+/*
+ * Another agent's message of the session (user-row.tsx), agent output as Markdown: cut at four lines, not Elanor's
+ * twelve. Elanor's `Message.Text` measures its cut against its first child, a hidden span as tall as the cut, and clips
+ * its text at the same height (both `12lh` in its own rules, which these, unlayered, override); its Show more toggles it
+ * as for any message.
+ */
+.agentText > span[aria-hidden]:first-child {
+	block-size: 4lh;
+}
+
+.agentText[data-truncated]:not([data-expanded]) {
+	max-block-size: 4lh;
+}

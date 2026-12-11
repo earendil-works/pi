@@ -1,111 +1,155 @@
-// What the add dialog offers (target §18, decision 61 as interfaces amended it): the kinds `makes` offers, grouped by
-// the interface they implement (the owner's heading), then by plugin (its title) inside a group, kinds implementing
-// none grouped by plugin, a plugin with one entry a plain row; filtered on the page by the search field's words (each
-// starting a word of the folded title); and the kind's default ticks per party, in words, with what an unticked party
-// sends (`without: { <party>: "all" }`). Pure: the dialog hands it titles already in the reader's language.
+// What "+ New" offers (target §18): the kinds `makes` offers the reader here, Recommended here first (`Recommended`, in
+// its order), then More: Places (workspace kinds) and Things apart, each by title, leaving out what Recommended shows
+// (each kind once). In Things an interface implemented by more than one offered kind is one row, named by its heading
+// ("Model provider"), its kinds picked in a second step; every other kind is its own row, naming its plugin. An
+// `override` kind reads "Override here" where one from above applies here, and carries that one for its make form's
+// prefill. Filtered on the page by the search field's words (each starting a word of the folded title), Recommended and
+// More alike: with words, a kind matching by its own title is its own row, an interface's row shows where its heading
+// matches. Pure: the sheet hands it titles already in the reader's language.
+
+import type { KindName, PluginName, ThingId } from "@earendil-works/p4/v1";
+import { NO_KIND } from "./contract.ts";
+import { foldName, matches, wordsOf } from "./fold.ts";
+import type { KindView, WorkspaceKindView } from "./kinds-view.ts";
+import type { ThingListRow } from "./lists.ts";
+import { overrideStateOf } from "./override-state.ts";
 
 /**
- * One kind offered: a thing kind or a workspace kind (`of`, as the server's kinds view says: what the make calls), its
- * name, plugin, the interface it implements (`""`: none) and its title.
+ * One kind offered: a thing kind or a workspace kind (`makes`, as the server's kinds view says: what the make calls), its
+ * name, plugin, the interface it implements (`""`: none), its title, the thing it overrides (an `override` kind's one
+ * from above in effect here: its form's prefill) and whether one from above applies here (the row reads "Override
+ * here").
  */
 export type Offer = {
-	readonly of: "thing" | "workspace";
-	readonly kind: string;
-	readonly plugin: string;
-	readonly implements: string;
+	readonly makes: "thing" | "workspace";
+	readonly kind: KindName;
+	readonly plugin: PluginName;
+	readonly implements: KindName;
 	readonly title: string;
+	readonly overrides: ThingId | undefined;
+	readonly overriding: boolean;
 };
 
-/** A plugin's offers in a group: a heading over them, or (one offer) a plain row. */
-export type PluginOffers = { readonly plugin: string; readonly heading: boolean; readonly offers: readonly Offer[] };
+/**
+ * A row of More's things: one kind, or an interface implemented by more than one offered kind (`title`: its heading),
+ * whose kinds (by title) a second step lists.
+ */
+export type ThingChoice =
+	| { readonly kind: "offer"; readonly offer: Offer }
+	| { readonly kind: "interface"; readonly name: KindName; readonly title: string; readonly offers: readonly Offer[] };
 
-/** The offers grouped: an interface's group of plugins, or a plugin of kinds implementing none. */
-export type OfferGroup =
-	| { readonly kind: "interface"; readonly name: string; readonly plugins: readonly PluginOffers[] }
-	| { readonly kind: "plugin"; readonly plugins: PluginOffers };
+/** What the sheet lists: Recommended here, then More's places and things. */
+export type Offered = {
+	readonly recommended: readonly Offer[];
+	readonly places: readonly Offer[];
+	readonly things: readonly ThingChoice[];
+};
 
-/** `offers` whose title matches `query`, grouped: interface groups first (by name), then plugins (by name). */
-export function groupOffers(offers: readonly Offer[], query: string): readonly OfferGroup[] {
-	const words = wordsOf(query);
-	const shown = offers.filter((offer) => matches(offer.title, words));
-	const byInterface = new Map<string, Offer[]>();
-	const alone: Offer[] = [];
-	for (const offer of shown) {
-		if (offer.implements === "") alone.push(offer);
-		else appended(byInterface, offer.implements, offer);
-	}
-	const interfaces = [...byInterface].sort(([a], [b]) => compare(a, b));
-	return [
-		...interfaces.map(([name, group]): OfferGroup => ({ kind: "interface", name, plugins: byPlugin(group) })),
-		...byPlugin(alone).map((plugins): OfferGroup => ({ kind: "plugin", plugins })),
-	];
+/** The kinds view's records the offers read: each kind's and workspace kind's data, by name. */
+export type KindsRead = {
+	readonly kinds: Readonly<Record<string, KindView>>;
+	readonly workspaceKinds: Readonly<Record<string, WorkspaceKindView>>;
+};
+
+/**
+ * What the place's things list says of the override kinds: its rows (nearest last; none held while `makes` holds no
+ * override kind), or unknown (the list refused): an override kind is then not offered, never offered as if nothing
+ * applied above.
+ */
+export type Above = { readonly kind: "rows"; readonly rows: readonly ThingListRow[] } | { readonly kind: "unknown" };
+
+/**
+ * `makes` as offers, narrowed to `wanted` (a kind's or an interface's name; `undefined`: all), each titled by `titleOf`,
+ * an override kind with what it overrides as `above` says. A kind not in the kinds view yet (it is a moment behind
+ * `makes`) is left out until it is.
+ */
+export function offersFrom(
+	makes: readonly KindName[],
+	read: KindsRead,
+	wanted: KindName | undefined,
+	above: Above,
+	titleOf: (kind: KindName) => string,
+): readonly Offer[] {
+	return makes.flatMap((name): Offer[] => {
+		const kind = read.kinds[name];
+		const workspaceKind = read.workspaceKinds[name];
+		const face = kind?.implements ?? NO_KIND;
+		if (wanted !== undefined && wanted !== name && wanted !== face) return [];
+		const offer = { kind: name, implements: face, title: titleOf(name), overrides: undefined, overriding: false };
+		if (workspaceKind !== undefined) return [{ ...offer, makes: "workspace", plugin: workspaceKind.plugin }];
+		if (kind === undefined) return [];
+		if (!kind.override) return [{ ...offer, makes: "thing", plugin: kind.plugin }];
+		if (above.kind === "unknown") return [];
+		const state = overrideStateOf(above.rows, name, makes, NO_ACTIONS);
+		return [
+			{
+				...offer,
+				makes: "thing",
+				plugin: kind.plugin,
+				overrides: state.overrides,
+				overriding: state.inEffect !== undefined,
+			},
+		];
+	});
 }
 
-/** `offers` by plugin (by name), each plugin's by title; one offer is a plain row. */
-function byPlugin(offers: readonly Offer[]): PluginOffers[] {
-	const plugins = new Map<string, Offer[]>();
-	for (const offer of offers) appended(plugins, offer.plugin, offer);
-	return [...plugins]
-		.sort(([a], [b]) => compare(a, b))
-		.map(([plugin, own]) => ({
-			plugin,
-			heading: own.length > 1,
-			// `own` is this call's array: sorted in place, once.
-			offers: own.sort((a, b) => compare(fold(a.title), fold(b.title))),
-		}));
+/** What `overrideStateOf` needs of the reader's actions here: none are read for an offer. */
+const NO_ACTIONS = { move: false, hide: false };
+
+/**
+ * What the sheet shows for `query`: the offers `recommended` names, in its order, then More: the places, then the
+ * things (see the file's head), each part by title; `interfaceTitle` names an interface's row (its heading), and without
+ * it (a sheet narrowed to one kind or interface) every kind is its own row.
+ */
+export function offersOf(
+	offers: readonly Offer[],
+	recommended: readonly KindName[],
+	query: string,
+	interfaceTitle: ((name: KindName) => string) | undefined,
+): Offered {
+	const words = wordsOf(query);
+	// Each title folded once, not per comparison.
+	const sorted = offers
+		.map((offer) => ({ offer, key: foldName(offer.title) }))
+		.sort((a, b) => compare(a.key, b.key))
+		.map(({ offer }) => offer);
+	const matching = sorted.filter((offer) => matches(offer.title, words));
+	const byKind = new Map(matching.map((offer) => [offer.kind, offer]));
+	// What Recommended shows, More leaves out: each kind shows once.
+	const inRecommended = new Set(recommended.filter((kind) => byKind.has(kind)));
+	const shown = matching.filter((offer) => !inRecommended.has(offer.kind));
+	// Every offered kind of an interface, the search aside: the interface's row and its step list them all.
+	const byInterface = new Map<KindName, Offer[]>();
+	const things: { readonly choice: ThingChoice; readonly key: string }[] = [];
+	if (interfaceTitle !== undefined) {
+		for (const offer of sorted)
+			if (offer.makes === "thing" && offer.implements !== "" && !inRecommended.has(offer.kind))
+				appended(byInterface, offer.implements, offer);
+		for (const [name, group] of byInterface) {
+			const title = interfaceTitle(name);
+			if (group.length > 1 && matches(title, words))
+				things.push({ choice: { kind: "interface", name, title, offers: group }, key: foldName(title) });
+		}
+	}
+	const grouped = (offer: Offer) => (byInterface.get(offer.implements)?.length ?? 0) > 1;
+	for (const offer of shown)
+		if (offer.makes === "thing" && (words.length > 0 || !grouped(offer)))
+			things.push({ choice: { kind: "offer", offer }, key: foldName(offer.title) });
+	return {
+		recommended: recommended.flatMap((kind) => byKind.get(kind) ?? []),
+		places: shown.filter((offer) => offer.makes === "workspace"),
+		things: things.sort((a, b) => compare(a.key, b.key)).map(({ choice }) => choice),
+	};
 }
 
 /** Appends `offer` to `groups`' own array for `key` (made at its first offer): one push, no copy per insertion. */
-function appended(groups: Map<string, Offer[]>, key: string, offer: Offer): void {
+function appended(groups: Map<KindName, Offer[]>, key: KindName, offer: Offer): void {
 	const group = groups.get(key);
 	if (group === undefined) groups.set(key, [offer]);
 	else group.push(offer);
 }
 
-/** Whether every word of the query starts a word of `title` (both folded); no words: every title. */
-export function matches(title: string, words: readonly string[]): boolean {
-	if (words.length === 0) return true;
-	const own = wordsOf(title);
-	return words.every((word) => own.some((each) => each.startsWith(word)));
-}
-
-/** The folded words of `text`: runs of letters and digits, case and accents dropped (as the server's lists fold). */
-export function wordsOf(text: string): string[] {
-	return fold(text).match(/[\p{L}\p{N}]+/gu) ?? [];
-}
-
-/** `text` folded: decomposed, its marks dropped, lower case. */
-function fold(text: string): string {
-	return text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
-}
-
 /** Code-unit order (names). */
 function compare(a: string, b: string): number {
 	return a < b ? -1 : a > b ? 1 : 0;
-}
-
-/** A party a kind's default ticks name, as the dialog previews it. */
-export type DefaultParty = "everyone" | "agents";
-
-/** The default ticks a kind gives `everyone` and `agents`, with each tick's label: only parties given any. */
-export function defaultsOf(
-	defaultTicks: { readonly everyone?: readonly string[]; readonly agents?: readonly string[] },
-	label: (tick: string) => string,
-): readonly { readonly party: DefaultParty; readonly ticks: readonly string[] }[] {
-	return (["everyone", "agents"] as const).flatMap((party) => {
-		const ticks = defaultTicks[party] ?? [];
-		return ticks.length === 0 ? [] : [{ party, ticks: ticks.map(label) }];
-	});
-}
-
-/** What a make or link sends for the parties left unticked: none of their default ticks. */
-export function withoutOf(unticked: ReadonlySet<DefaultParty>): { everyone?: "all"; agents?: "all" } | undefined {
-	if (unticked.size === 0) return undefined;
-	return Object.fromEntries([...unticked].map((party) => [party, "all"]));
-}
-
-/** `labels` in words: "Read", "Read and Write", "Read, Write and Edit". */
-export function listed(labels: readonly string[], and: string): string {
-	if (labels.length <= 1) return labels.join("");
-	return `${labels.slice(0, -1).join(", ")}${and}${labels.at(-1)}`;
 }

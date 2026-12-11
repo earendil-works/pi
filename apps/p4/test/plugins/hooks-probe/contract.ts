@@ -3,10 +3,11 @@
 // event fired; refused with a message of the probe's own when asked to). The texts' first catalog is English; the web
 // facet adds a partial `de-AT` and `de` (`PARTIAL`), for the language's chain. Data only: every facet imports it.
 
-import { bool, defineMessages, defineThing, int, method, obj, opt, type Translation } from "@earendil-works/p4/v1";
+import { bool, editor, int, method, obj, opt, participant, type Translation } from "@earendil-works/p4/v1";
+import { hooksProbePlugin } from "./plugin.ts";
 
 /** The probe's texts, in English. */
-export const messages = defineMessages("hooks-probe", {
+export const messages = hooksProbePlugin.messages({
 	en: {
 		kindTitle: "Bell",
 		view: "Bell",
@@ -25,11 +26,14 @@ export const PARTIAL: readonly Translation[] = [
 	{ namespace: messages.namespace, locale: "de", messages: { chain1: "eins", chain2: "zwei" } },
 ];
 
-/** A bell: Hear gives its event and its count, Pull rings it. Nobody gets either by default: a test ticks them. */
-export const BellKind = defineThing("hooks-probe.bell", {
+/**
+ * A bell: Hear (Editor) gives its event and its count, Pull (Participant) rings it. The hooks world gives its person a
+ * Viewer row on each bell (neither) unless a test names a role.
+ */
+export const BellKind = hooksProbePlugin.thing("bell", {
+	make: { atLeast: "editor" },
 	version: 1,
-	makers: "anyone",
-	views: ["hooks-probe.bell"],
+	views: [hooksProbePlugin.view("bell")],
 	state: {
 		/** How many times the caller's binding rang. */
 		rings: int(),
@@ -43,9 +47,8 @@ export const BellKind = defineThing("hooks-probe.bell", {
 		rang: obj({ n: int() }),
 	},
 	ticks: {
-		hear: { label: messages.message("tickHear"), gives: ["rang", "rings"] },
-		pull: { label: messages.message("tickPull"), gives: ["ring"] },
+		hear: { label: messages.message("tickHear"), gives: ["rang", "rings"], atLeast: editor },
+		pull: { label: messages.message("tickPull"), gives: ["ring"], atLeast: participant },
 	},
-	defaultTicks: { everyone: [], agents: [], guests: [] },
 	input: obj({}),
 });

@@ -4,6 +4,8 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import type { SignInId } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { SignInLinks } from "../src/links.ts";
 
 describe("the links by sign-in", () => {
@@ -11,7 +13,7 @@ describe("the links by sign-in", () => {
 		const links = new SignInLinks();
 		const closed: string[] = [];
 		const drops = new Map<string, () => void>();
-		const open = (signIn: string, name: string) => {
+		const open = (signIn: SignInId, name: string) => {
 			const drop = links.record(signIn, () => {
 				closed.push(name);
 				// A link that closes drops itself, as the base's disposer does.
@@ -19,16 +21,16 @@ describe("the links by sign-in", () => {
 			});
 			drops.set(name, drop);
 		};
-		open("s1", "laptop-a");
-		open("s1", "laptop-b");
-		open("s2", "phone");
+		open(ids.signIn("s1"), "laptop-a");
+		open(ids.signIn("s1"), "laptop-b");
+		open(ids.signIn("s2"), "phone");
 		assert.equal(links.size, 2);
-		links.close("s1");
+		links.close(ids.signIn("s1"));
 		assert.deepEqual(closed.toSorted(), ["laptop-a", "laptop-b"]);
 		assert.equal(links.size, 1);
 		drops.get("phone")!();
 		assert.equal(links.size, 0);
-		links.close("s2");
+		links.close(ids.signIn("s2"));
 		assert.deepEqual(closed.toSorted(), ["laptop-a", "laptop-b"]);
 	});
 });

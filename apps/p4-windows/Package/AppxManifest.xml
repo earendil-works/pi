@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The package's manifest (ERNDL-1387). pack.ps1 sets Identity's Publisher (the signing certificate's subject),
+     Version (YYYY.MMDD.HHMM.0) and ProcessorArchitecture per package; everything else is as written here.
+     win32App with mediumIL: the app runs as the unpackaged app does, its writes to AppData and HKCU real, not in the
+     package's private store (ERNDL-1219, "What MSIX imposes"); runFullTrust goes with mediumIL. -->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap10 rescap">
+  <Identity Name="Earendil.PiDev" Publisher="CN=set by pack.ps1" Version="0.0.0.0" ProcessorArchitecture="neutral" />
+  <Properties>
+    <DisplayName>Pi</DisplayName>
+    <PublisherDisplayName>Earendil Inc.</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+  <Dependencies>
+    <!-- Windows 11 21H2, the oldest Windows 11, as Pi.csproj. -->
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+  <Applications>
+    <Application Id="Pi" Executable="Pi.exe" uap10:RuntimeBehavior="win32App" uap10:TrustLevel="mediumIL">
+      <uap:VisualElements DisplayName="Pi" Description="Pi" BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png" />
+    </Application>
+  </Applications>
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

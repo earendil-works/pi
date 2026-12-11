@@ -333,7 +333,7 @@ describe("files (fake provider)", () => {
 		);
 		await archivedChat.send({ text: "artifact", requestId: "archived-artifact" }, BACKGROUND_CONTEXT);
 		const artifact = `/artifact-frame?${new URLSearchParams({ session: archived.id, id: "demo", version: "1" })}`;
-		await poll(async () => (await fixture.http(artifact)).status === 200, 30_000, "the artifact is saved");
+		await poll(async () => (await fixture.http(artifact)).status === 200, "the artifact is saved");
 		archivedChat.release();
 		const source = join(fixture.dataDir, "archived.txt");
 		await writeFile(source, "archived");
@@ -359,6 +359,6 @@ describe("files (fake provider)", () => {
 		// A worker start that is refused would take a minute per request.
 		assert.ok(Date.now() - started < 5_000, `answered in ${Date.now() - started} ms`);
 		await sessions.restore({ id: archived.id }, BACKGROUND_CONTEXT);
-		await poll(async () => (await fixture.http(download)).status === 200, 30_000, "served again once restored");
+		await poll(async () => (await fixture.http(download)).status === 200, "served again once restored");
 	});
 });

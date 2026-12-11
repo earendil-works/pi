@@ -5,7 +5,8 @@
 // one), their lengths the tuple's last field. A message with an origin is wrapped: `["@", origin, tuple]`. Every part
 // is tagged with its codec, so no JSON value is reserved: `[0, json]`, or `[1, base64]` for a part its origin deflated
 // (the text codec itself never compresses). A `hold`'s or `call`'s trace carrier is an optional element after its
-// other fields (slice 9); a `call`'s old-work flag (`old`) follows it as `true` (the carrier then `null` when absent).
+// other fields (slice 9), then its follow set and its rebind mark (`true`); a `call`'s old-work flag (`old`) follows
+// its carrier as `true` (the carrier then `null` when absent).
 // An `event` message is `["E", [[hold, member, at, value]…]]`, an event ack `["a", events]`.
 
 import {
@@ -84,7 +85,7 @@ function ownTuple(message: Message): string {
 				...(message.calls === undefined ? [] : [message.calls]),
 			]);
 		case "hold": {
-			const { address, principal, incarnation, chain, limit, trace, follows } = message;
+			const { address, principal, incarnation, chain, limit, trace, follows, rebind } = message;
 			const head = json(["H", message.hold, message.type, message.version, message.fingerprint]).slice(0, -1);
 			// Optional trailing fields: an absent one in the middle is null, absent ones at the end are left out.
 			const optional = [
@@ -94,6 +95,7 @@ function ownTuple(message: Message): string {
 				limit ?? null,
 				trace ?? null,
 				follows === undefined ? null : [follows.members, follows.n],
+				rebind ?? null,
 			];
 			while (optional.length > 0 && optional.at(-1) === null) optional.pop();
 			const rest = optional.map((field) => `,${json(field)}`).join("");
@@ -230,10 +232,10 @@ function fromFields(fields: unknown[], rest: Uint8Array): Message {
 				...(f.length === 3 ? { calls: field(2) } : {}),
 			};
 		case "H": {
-			arity(6, 7, 8, 9, 10, 11, 12);
+			arity(6, 7, 8, 9, 10, 11, 12, 13);
 			const address = list(f[5]);
 			if (address.length !== 2) throw new Error("text: an address is a pair");
-			const [principal, incarnation, chain, limit, trace, follows] = [6, 7, 8, 9, 10, 11].map(
+			const [principal, incarnation, chain, limit, trace, follows, rebind] = [6, 7, 8, 9, 10, 11, 12].map(
 				(index) => f[index] ?? null,
 			);
 			return {
@@ -250,6 +252,7 @@ function fromFields(fields: unknown[], rest: Uint8Array): Message {
 				...(limit === null ? {} : { limit: limit as number }),
 				...(trace === null ? {} : { trace: trace as Record<string, string> }),
 				...(follows === null ? {} : { follows: followSet(follows) }),
+				...(rebind === null ? {} : { rebind: rebind as true }),
 			};
 		}
 		case "R":

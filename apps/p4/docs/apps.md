@@ -1,0 +1,336 @@
+# Apps
+
+## What runs where
+
+Apps are page data: the server never reads them. Every app is global; a place picks its app with Opens with.
+
+| File (`apps/p4/plugins/`) | What it holds |
+| --- | --- |
+| `things/apps.ts` | `appView`, `AppProps`, the `Apps` registry |
+| `things/app-order.ts` | `pickApp`, `pickHomeApp`, `appOfMove`: which app draws and where a move goes, pure functions |
+| `things/default-app.ts` | `DefaultApp`: the install's home app, set by an owner |
+| `things/page-view.ts` | the page host: resolves the address, writes what draws into it |
+| `chrome/switcher.ts` | the app switcher: Home and every listed app |
+| `things/app-cannot-show.tsx` | `AppCannotShow`: what an app shows for a place it can't show |
+| `coding/` | the app `pi.coding.app`, which Pi opens with (its starter pass) |
+
+An app draws where the address names it (`?app=`), where a place on the path opens with it, and at home:
+
+```tsx
+// coding/web.tsx: Pi opens with it (its starter pass sets Pi's Opens with once), so it draws Pi and below
+appView(self, { app: CodingApp, title: messages.message("app"), Icon: CodeIcon, View: CodingAppView,
+  route: codingRoute });
+
+// apps.ts: what the app gets
+type AppProps<R = undefined> = {
+  readonly choice: AppChoice;         // how the address names it: { kind: "app", app }
+  readonly root: WorkspaceId | null;  // the top of the run naming it in Opens with that reaches the target; else null
+  readonly path: readonly PathRow[];  // Pi down to the address's workspace: { workspace, kind, name, present }
+  readonly focus: Target | null;      // what the address names; null at home and at the app's start (its root)
+  readonly route: ViewRoute<R>;       // its own piece of the address, after "-"
+};
+```
+
+A workspace kind whose workspaces should open in an app answers `opensWith` from its `making` (written in the make's
+commit; the people there may change it in Settings):
+
+```ts
+// rc-team/server.ts
+workspaceServer(host, Hub, { making: async () => ({ opensWith: { kind: "app", app: HubApp } }) });
+```
+
+An app nobody should pick registers with `listed: false`: the switcher, the app tiles and Opens with leave it out (Opens
+with still shows it where it is the choice already), and it is never home's first app; it draws wherever the address
+names it (the test app's `p4-test-app.unlisted`, `test/plugins/test-app/web.tsx`).
+
+An app that decides on the chrome itself (a child's game lab) registers with `chrome: "app"` and calls
+`useChrome(visible)` while it renders: the frame (`chrome/frame.tsx`, through `ChromeChoice`) keeps the chrome hidden
+until the first call, so it never flashes, then shows or hides it as the app says, live; unmounted, the app's choice is
+forgotten. While the page's first address loads, no chrome draws for anyone (what draws it isn't known yet). The lab says `useChrome(editor && !viewAsChild)`: its child gets the robot alone, its parent the chrome and
+the switcher out.
+
+An install's default home app (`DefaultApp`) that is no longer registered (its plugin removed) is passed over: home
+draws the first listed app (`pickHomeApp`); nothing to migrate.
+
+An app id is made by `<plugin>Plugin.app(name)` (`pi.coding.app`); a
+duplicate id is reported and stays with the first plugin by name (`things/apps.ts`; no registration checks whose
+name an id is: make yours unique with your plugin name), and the address carries it as page.md "The address and
+openTarget" says.
+
+## Which app draws
+
+First match (`pickApp`):
+1. `?view=<id>`: no app; the target's view by the order.
+2. `?app=<id>` naming a registered app; its `root` is the top of the run naming it (below) where the
+   path picks the same app, else `null`.
+3. The path's app: the deepest path row, present or inert, whose Opens with names a registered app (it holds below).
+   It is rooted at the highest row of the run naming it (a view or an unregistered app passes, another app ends it).
+4. No app: the target's view by the order, ending at Settings (a view Opens with is read there, for its workspace
+   only).
+
+```text
+/w/<pi>/<project>/<deploy-fix>?app=pi.coding.app                        the coding app on Deploy fix
+/w/<pi>/<project>/<deploy-fix>/-/~settings?app=pi.coding.app             the app's piece: Deploy fix's Settings face
+/w/<pi>/<project>/<deploy-fix>?app=acme.board.app                       Board, from the switcher there (until the next move)
+/w/<pi>/<project>/<deploy-fix>?view=pi.transcript.session                the session's own view, no app
+/w/<pi>/<project>/<deploy-fix>/settings                                  the Settings face: replaced by the coding app's above
+```
+
+The page host writes its pick into the address in place (no history step). Inert rows count: Kim, a guest of Deploy
+fix only, gets the coding app rooted at Pi (Pi's Opens with, carried on her inert row). While the next address loads,
+the app drawn last stays mounted, so its frame survives every move inside it.
+
+**Home** (`/`) is drawn by an app with no path and no focus: `?app=`, else `DefaultApp` where registered,
+else the first listed app in plugin order (`pickHomeApp`; Chord's plugin order, by `PluginPath`, the folder path). A
+fresh Pi's default is the home plugin's app `pi.home.app`: its server calls `Things.offerDefaultApp({ app })` at start,
+which sets the default only while none is set, so an owner's choice (This Pi's Start app on Pi's Settings face) is
+never replaced. It draws every listed app as tiles (`AppTiles`, `/v1/web`: the switcher's entries, `chrome/switcher.ts`,
+`entriesOf`); the tiles leave out the app drawing the page.
+
+## Rules
+
+- **The app decides what the focus shows:** its own screens for the kinds it knows, anything else the focus's own view
+  by the order (`useViewOrder(target, { where: "tab" })`), hosted with `HostedView` and `route.inner`. Where the order
+  ends at Settings (a kind with no view), the app renders `<Settings target />` in its main area (a test finds it
+  by `[data-things-settings="thing"]`). The base's full-page Settings face is never inside an app.
+- **The frame holds the persistent chrome** (a rail, a drawer, header data): the app's root component holds it with
+  the ordinary hooks and passes it down by context; the component that draws it only renders.
+- **The app owns its piece, never the address.** It declares a `RouteShape`, reads `route.value`, moves with
+  `route.go` (a history step) or `route.replace`, and hands `route.inner` to what it hosts. `parse` is a trust
+  boundary: what it can't read is `undefined`, and the host falls back to the start. Prefix segments with `~`
+  (`~settings`) so they never collide with an id that starts a hosted view's piece.
+- **Navigate by path** ([page.md "The address and openTarget"](page.md#the-address-and-opentarget)). Where a move
+  from your app goes is one rule (`appOfMove`, below, "Where a move goes"): `openTarget` and the crumbs follow it; a
+  link your app builds to another place names `appOfMove(choice, pathRows, apps)` (`choice`: your `AppProps.choice`),
+  and a link inside your app at the same place, or to a thing, names `choice` itself. Only the switcher and the tiles
+  name an app whatever the path says.
+- **Settings stay in your app.** Declare the piece that shows the focus's Settings face, `appView(self, { ..., route,
+  settings: SETTINGS })` (the coding app's `{ kind: "settings" }`, `~settings`), and draw `<Settings target={focus}
+  titled="host" />` there. Then `openTarget(target, { kind: "settings" })` inside your app (your ⚙, the Settings face's
+  own rows) stays in it, and a `/settings` address of a place whose path picks your app is replaced in place by yours.
+  Without it the base's full-page Settings face shows, no app drawing it ("Apps ▾").
+- **Where an app draws comes from Opens with:** `coding/starter.ts` sets Pi's Opens with to the coding app once per
+  Pi, while it is `null`, and records that it decided, so an owner's later choice in Pi's Settings is never undone.
+  Read then set, two steps: an owner changing it in the very instant of the plugin's first start is out of scope.
+- **Desktop and phone.** From 48rem the rail is a sidebar; below, a left drawer that is a sheet
+  ([page.md "Back and history"](page.md#back-and-history)), closed through the sheet when the viewport widens.
+- **A session's area** (the coding app's): the transcript and the views opened there (the side entries of
+  `SessionParts`, things) in the layout plugin's pane grid, stored per session with `useStoredGrid`, the focused view
+  and its piece in the app's piece (`~side/<part>/…`, `~thing/<thing>/…`); on a phone one view under a strip of chips,
+  Back from a view landing on Chat (target §20, "The session's area"). Another app keeps its own grids the same way:
+  `useStoredGrid(key)` per what it shows, dropping a key whose target it meets denied.
+
+### Where a move goes
+
+Two sentences:
+
+- **A place opens in its own app.** Example: the coding app, which Pi opens with; opening `blog`, which opens with
+  Board, goes to Board (and from Board, opening Pi goes back to the coding app).
+- **A thing or a Settings face opens in the app you're in.** Example: the game lab's Settings, opened in Game lab, stay
+  in Game lab, and so does a thing opened from them.
+
+In code: `appOfMove(choice, path, apps)` answers the app a move to a place goes to (the app its path picks through
+Opens with, else yours); a move to a thing names your `choice`. A target that moves under the page keeps its `?app=`
+(nobody moved the page). The coding rail has a rule of its own: only a place whose own Opens with names another app
+leaves it (target §20).
+
+### The switcher
+
+π (a link Home), then the app drawing the page with ▾, its menu every listed app in plugin order, named by its title,
+the drawing one ✓ (`switcher.ts`, `app-switcher.tsx`). An entry keeps the current path with `?app=` (at home,
+`/?app=<app>`), whatever Opens with says there: a view of this place in that app, until the next move, which goes
+where moves go. It reads only page-wide holds, so it costs a page no wave.
+
+### The chrome around an app
+
+By default the chrome draws its bar above an app (π and the switcher, the Plugins chip, the connection, the account).
+An app may take parts of it (`appView`'s options, target §21): `bar: "own"` draws its one bar itself at both widths,
+placing `AppSwitcher` and `ChromeMenu` (the connection while not connected, the Plugins chip, the account: its sheet on
+a phone, its menu on a desktop) in it, the chrome drawing none over it (the coding app: the switcher and the menu in its
+rail's head on a desktop; on a phone the switcher at its drawer's top, the menu at the end of its main area's header),
+and its main area reaches the window's edges, no padding, the app insetting what it draws (the coding app: its sidebar
+and screens as the chrome would, a session's header and tabs to the edges on a desktop); `account: "own"` places the
+person itself (`Account`, the coding rail's foot), the bar and the menu leaving it out while the app draws; `chrome: "app"` decides at run time with `useChrome(visible)` (the game lab: none for the child). The
+parts an app places draw only while the frame draws its bar (none while the app hides the chrome); while its view has
+failed, the chrome draws its own bar, the account in it, so the way Home stays.
+
+Its test hooks: [testing.md "UI tests"](testing.md#ui-tests); the entry `[data-switcher-app="<app>"]` in
+`[data-switcher-popup]`.
+
+### An app that can't show a place
+
+Any app may draw any place (the switcher's view, a place opening with it). Decide in your `View` what you handle and
+render the base's `AppCannotShow` for anything else: "<App> can't show <place>.", **Open with its default** (the
+target's own view, a replace) and the other apps as tiles.
+
+```tsx
+// rc-team/hub-app.tsx: the hub app shows what is below a place opening with it
+export function HubAppView({ root, path, focus, route }: AppProps<HubMode>) {
+  if (root === null) return focus === null ? <Text>{t("noHub")}</Text> : <AppCannotShow app={HubApp} target={focus} />;
+  ...
+}
+```
+
+Never send the reader to the address without `?app=` yourself: the path's Opens with may name your app again.
+
+### Settings screens
+
+An app's settings are best the base's Settings face (`Settings`, target §18; §20 "A place's Settings"): an app that
+declares its Settings piece (`appView`'s `settings`) draws every Settings face opened while it shows in its own main
+area, as the coding app does. An app that draws a settings screen of its own applies the face's rules below through
+the things layer's rule set, `overrideStateOf` and `onePerPlaceStateOf` (`/v1/web`; the add sheet's offers use it):
+1. **Read the effective value:** one whole management listing of the level (nearest last); per `override` kind
+   (`ThingKindsView`), the last row the reader is let in on and not hidden there applies, labelled with `FromLabel`.
+2. **Write only at the level.** A thing from above shows its Settings part read-only (`ThingPart`'s `readOnly`).
+   Change here (Override here) is `<AddThing workspace={level} start={{ kind, overrides }} />`: the kind's make form
+   starts from the one in effect it overrides (`MakeProps.overrides`; never a hidden one: Make one here starts from the
+   kind's defaults). Use the inherited one again (here, not fixed, Move) confirms whose apply after, then
+   `removeThing({ thing })` deletes the one confirmed.
+3. **A kind in `makes` with none applying is still listed,** so Make one here stays offered; the disabled ones from above
+   get Enable; a shown one from above gets Disable here too, which disables its kind from above at the level and below.
+4. **Things from above get Hide switches:** the listing's rows from above (bare rows too), `hideThing`.
+5. **Each control needs its tick** (`withTicks`, `mayMake`): nothing is offered and then refused; without it a section
+   is read only, never hidden.
+6. **A place opens with an app** where its Manage's Opens with names one (`{ kind: "app", app }`): the app draws the
+   place and everything below it ("Which app draws").
+
+**Careful in a quiet place.** Where "Inherit things" is off (`showsThings: false`), the ones from above are
+hidden, and "Make one here" starts from the kind's defaults, never from a hidden one above. For coding tools that is
+every tool on, bash included, even where Pi's have bash off. To start from the one above, Enable it first (Enable under
+Disabled here); it then applies, and Override here starts from it.
+
+**The coding app's settings are extended through kinds, not sections.** A plugin's setting is a thing kind with a
+Settings part: it shows on a place's face like any other (recipes.md, "I want my plugin's settings on a place's
+Settings face"); an install-wide setting of Pi's own is a `PiSettings` row in This Pi.
+
+### Built so the look can change
+
+The coding app's rail keeps every rule in a headless model and draws it with replaceable views, so a
+redesign (Max's and Ramiz's) changes views and CSS only, never the rules, the data or a plugin's contribution:
+- **Model:** `railModelOf(inputs)` (`coding/rail-model.ts`; its types in `/v1/web`, the function the coding plugin's),
+  a pure function of plain inputs (the frame's holds, the composed registries, the tick sets as booleans,
+  callbacks); the gathering hook (`coding/rail-data.tsx`) feeds it. It answers everything a view needs: sections in
+  order, rows with their looks, links (`hrefOf` the address, `linkOf` its `href` under the link base), menus
+  (`menu(row)`, `openMenu` holding what it needs), `newIn`, `settingsOf`.
+- **Views:** `RailView`, `RailRowView`, component tokens; a plugin replaces one
+  with `self.contribute(Components, [componentOf(RailView, MyRail, { replaces: true })])` (a declared replacement wins
+  over the built-in one, the first in plugin order among replacements; without `replaces` the coding plugin's own,
+  first in plugin order, stays and a second is reported: `test/plugins/coding-rail-replaced`). A view renders the
+  model it is given and calls its actions, a row's menu included (so a view over a fixture has its menus); it never
+  calls `withTicks`, reads `makes` or a registry. Elanor and design tokens
+  only, texts from `messages.ts`, a CSS module per view; desktop and phone are two layouts of one model by
+  `useNarrowViewport()`.
+- **Fixtures:** `railFixtures` (`coding/fixtures/rail.ts`, the coding plugin's) are named states of the inputs
+  (`freshPi`, `empty`, `loading`, `denied`, `tree`, `manyRows`, `longNames`, `inert`, `things`, `managedRow`,
+  `thingsLoading`, `pluginSection`, `noSections`). The model's tests read them; the fixture page
+  (`coding/test/fixture-page.tsx`) draws the rail over one state (`/?view=rail&fixture=things`), putting the
+  registered sections in place of the fixtures' stand-ins: `coding/test/fixture-world.ts` runs it as a page plugin
+  beside a copy of the built-ins, so it reads the model and fixtures by path as the built-ins import each other
+  (testing.md's copies). To check a redesign against every state at both widths, with no Pi running:
+  `P4_BROWSER_TESTS=1 CHROMIUM_BIN=… node --conditions=source --test --test-name-pattern="draws every state"
+  plugins/coding/test/rail-view.test.ts`.
+
+### The rail's extension points
+
+- **A group of your own:** `CodingRailSections`, `{ id, title?, order, Section, Hold? }`; Active is 10, Places 50. Its
+  `Section` gets `{ root, model }` and draws rows through `RailRowView` (so they open and have the menu); its `Hold`
+  is rendered by the frame for the app's life, so what it holds stays held while a phone's drawer is closed (hold in
+  `Hold`, read the same hold in `Section`).
+- **How your kind's rows look:** `CodingRailRows`, `{ kind, Icon?, Line?, actions? }` (the first in plugin order wins
+  a kind).
+- **A menu item:** `CodingRailActions`, `{ id, title, order, appliesTo?, run }` on rows of any kind (50-89 sit between
+  the base items), or a kind's own in its `CodingRailRows` entry.
+- **The tree can't go** (Places is always drawn); a plugin wanting its own rail replaces `RailView` (`componentOf(...,
+  { replaces: true })`).
+
+## Latency and cost
+
+- **Holds name their follow sets; token components once per list** ([page.md](page.md#holds-and-follow-sets)). A
+  rail level once opened keeps following while the frame holds it, so it reopens at once.
+- **Paged lists in chrome take the app's screen:** `useSelection(ActiveSessions, { workspace: root, screen:
+  codingPlugin.id("app") })` is one list for the app's life; without `screen` it belongs to the history entry.
+- **Page-wide holds belong in the first wave.** A page hold that walks levels adds a wave per level to every reload;
+  the switcher reads only the `Apps` registry, Pi and `DefaultApp`.
+
+## Footguns
+
+**Chrome held where it is drawn.** A closed drawer unmounts; a reopening after its holds' linger ended fetches again
+and waits.
+
+```tsx
+// wrong: the drawer's rail holds its own levels
+function Rail({ root }: { readonly root: WorkspaceId }) {
+  const held = useWorkspace(root, { follow: ["children"] });
+  ...
+// right: the frame holds them for the app's life; the rail reads its model, useRail()
+<RailProvider choice={choice} focus={focus} key={root} path={path} root={root}>
+  <AppFrame rail={<Rail />} start={start} startActions={actions}>{main}</AppFrame>
+</RailProvider>
+```
+
+**A focus with no view left empty.** The behaviour to match: `coding/coding-app.tsx` (`HostedFocus`).
+
+```tsx
+// wrong: always hosts one view
+return <HostedView target={focus} view="acme.team.board" piece={route.inner} onPiece={onPiece} />;
+// right: follow the order; Settings where it ends there (a person or a group has no Settings face)
+const pick = useViewOrder(focus, { where: "tab" });
+if (pick.kind === "settings" && (focus.kind === "workspace" || focus.kind === "thing"))
+  return <Settings target={focus} />;
+if (pick.kind === "loading") return null;
+if (pick.kind !== "view") return <Empty text={t("notAvailable")} />;   // denied, or nothing offered
+return <HostedView target={focus} view={pick.shown.entry.view} piece={route.inner} onPiece={onPiece} />;
+```
+
+**A workspace gear that leaves the app.**
+
+```ts
+// wrong: the gear opens the full-page Settings face
+host.openTarget({ kind: "workspace", workspace: level }, { kind: "settings" });
+// right: the level's sheet in the app's piece ("All settings" leads to the face)
+route.go({ kind: "settings", section: undefined });
+```
+
+**A segment that names nothing here.** `~settings` on a thing's address falls back in place:
+`useEffect(() => { if (misplaced) route.replace(MAIN); }, [misplaced, route]);`
+
+Addresses built from an id and frames not keyed by their target: [page.md "Footguns"](page.md#footguns).
+
+## Reference code
+
+- Registration: `coding/web.tsx` (its own registries served by `compose` from
+  `coding/registries.ts`, its own entries contributed like any plugin's).
+- `AppProps` dispatch: `coding/coding-app.tsx` (`CodingAppView`: the rail's root from `root`, the path or Pi's hold, its
+  links from `choice`; `Frame`: one provider keyed by root; `Main`: the focus, or its Settings face at `~settings`;
+  `HostedFocus`: the order's view hosted, its Settings face where the order ends there).
+- Route shapes: `coding/app-route.ts` (a tagged piece with a section id checked at the boundary, `parse` as trust
+  boundary).
+- The frame: `coding/app-frame.tsx`; `coding/rail-data.tsx` (`useRailModel`: holders publishing into the frame's maps,
+  each publish copying the map: fine for a rail, not for a big tree; a menu's row held while it is open).
+- Models and views: `coding/rail-model.ts` (rules as a pure function; rows kept by their held level, so memoized lines
+  draw again only for their change), `coding/rail-row-view.tsx` (`RowLine`: the model's derived values as memo props),
+  `coding/fixtures/`.
+- Lists: `coding/rail-sections.tsx` (Active: a paged Selection, `openTarget` where the path is unknown; Places: the
+  levels).
+- `coding/session-frame.tsx` (composer only with `send`; `SessionParts` picked by `session-parts.ts`); its area
+  `coding/area-grid.ts` (the stored area and the placement rule), `coding/area-moves.ts` (the address and history),
+  `coding/session-area.tsx` and `coding/session-strip.tsx` (desktop grid, phone strip); `things/add-thing.tsx` (`AddThing`'s `added`: a late make opens nothing).
+- Settings screens: `things/workspace-settings.tsx` (a place's Settings face: Here, From <place>, of an `override`
+  kind the one in effect), `things/override-state.ts` (`overrideStateOf`, for an app's own screen),
+  `coding/settings-route.tsx` (the app's gear: its Settings piece `~settings`, a history entry, closed in place).
+- Once per Pi: `coding/starter.ts` (Pi's Opens with set while `null`, a record), `coding/test/starter.test.ts`.
+
+## Don't copy
+
+- Internals imported by path: [page.md "Don't copy"](page.md#dont-copy) (both in the coding app).
+
+## Where to read next
+
+- [target-api](target-api.md), by need: §21 "Which app or view draws", "An app that can't show a place", "The
+  address", "Home",
+  and only the switcher paragraph of "The chrome"; §20 "A place's Settings". "(planned)" marks unbuilt parts.
+- [recipes.md](recipes.md): "I want an app", "I want my app's sidebar to stay loaded", the coding app's extension
+  points ("I want my plugin's settings on a place's Settings face", "I want my own group in the coding rail", …), "I
+  want a settings screen per level in my app", "I want an app for home".
+- Source: `things/page-view.ts`, `view-host.ts`, `use-view-order.ts`; tests `things/test/app-order.test.ts`,
+  `coding/test/`, `chrome/test/workspace-switcher.test.ts`.

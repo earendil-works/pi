@@ -10,7 +10,7 @@ import type {
 	ThinkingLevelMap,
 } from "../src/types.ts";
 import type { CatalogSources } from "./sources/index.ts";
-import { type ModelsDevModel, modelsDevChatModels, modelsDevCost } from "./sources/models-dev.ts";
+import { type ModelsDevModel, modelsDevCost, modelsDevModelsOfType } from "./sources/models-dev.ts";
 
 export type ChatModel = Model<Api>;
 export type ModelCompat<TApi extends Api> = NonNullable<Model<TApi>["compat"]>;
@@ -114,7 +114,7 @@ export function modelsDevModels<TApi extends Api>(
 	options: ModelsDevOptions<TApi>,
 ): ChatModel[] {
 	const models: ChatModel[] = [];
-	for (const source of modelsDevChatModels(ctx.sources.modelsDev, sourceProvider)) {
+	for (const source of modelsDevModelsOfType(ctx.sources.modelsDev, sourceProvider, "chat")) {
 		if (!source.toolCall) continue;
 		if (options.protocol && !source.apis.some((api) => api.protocol === options.protocol)) continue;
 		if (options.skipDeprecated && source.status === "deprecated") continue;
@@ -137,6 +137,42 @@ export function modelsDevModels<TApi extends Api>(
 		if (!model) continue;
 		if (options.recordReasoning !== false) ctx.recordModelsDevSource(model, source);
 		models.push(model);
+	}
+	return models;
+}
+
+export interface ModelsDevClassifierOptions<TApi extends ClassifierApi> {
+	api: TApi;
+	/** The models.dev API protocol pi's `api` speaks (e.g. "systemone"). Its base URL is used. */
+	protocol: string;
+	compat?: ClassifierModel<TApi>["compat"];
+}
+
+/** Map one models.dev provider's decision models served on `protocol` onto pi classifier models. */
+export function modelsDevClassifiers<TApi extends ClassifierApi>(
+	ctx: ProviderContext,
+	sourceProvider: string,
+	options: ModelsDevClassifierOptions<TApi>,
+): ClassifierModel<TApi>[] {
+	const models: ClassifierModel<TApi>[] = [];
+	for (const source of modelsDevModelsOfType(ctx.sources.modelsDev, sourceProvider, "decision")) {
+		const served = source.apis.find((api) => api.protocol === options.protocol);
+		// Classifiers only send input, so the input limit is what bounds a request.
+		const contextWindow = source.source.limit?.input || source.contextWindow;
+		// Some models.dev entries list no limit; a classifier without one cannot be sized.
+		if (!served || !contextWindow) continue;
+		models.push({
+			type: "classifier",
+			id: source.id,
+			name: source.name || source.id,
+			api: options.api,
+			provider: ctx.providerId,
+			baseUrl: served.baseUrl,
+			input: source.imageInput ? ["text", "image"] : ["text"],
+			cost: modelsDevCost(source.cost),
+			contextWindow,
+			...(options.compat && { compat: options.compat }),
+		});
 	}
 	return models;
 }

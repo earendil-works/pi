@@ -14,6 +14,8 @@ import {
 	type FileInfo,
 	type FileKind,
 	type FileListing,
+	type FileSearch,
+	type FileSearchOptions,
 	type FileWatcher,
 	type LineScan,
 	type ListFilesOptions,
@@ -30,6 +32,7 @@ import {
 } from "@earendil-works/pi-durable/env";
 import { type Connection, type Json, nodePlatform, RemoteError, type RemoteInfo } from "./connection.ts";
 import { abortResult, toFileError } from "./errors.ts";
+import { openFileSearchOver } from "./file-search.ts";
 import { listFilesOver } from "./list-files.ts";
 import { RemoteWatcher, type RemoteWatchOptions } from "./watch.ts";
 
@@ -758,6 +761,21 @@ export class RemoteExecutionEnv implements ExecutionEnv {
 			return err(toFileError(error, path));
 		}
 		return listFilesOver(this.connection, resolved, options, context);
+	}
+
+	/** Through the daemon; `not_supported` with a daemon released before `searchOpen`. */
+	async openFileSearch(
+		path: string,
+		options: FileSearchOptions | undefined,
+		context: Context,
+	): Promise<Result<FileSearch, FileError>> {
+		let resolved: string;
+		try {
+			resolved = await this.#resolve(path, context.abortSignal);
+		} catch (error) {
+			return err(toFileError(error, path));
+		}
+		return openFileSearchOver(this.connection, resolved, options, context);
 	}
 
 	async #openDir(resolved: string): Promise<{ handle: Handle }> {

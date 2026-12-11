@@ -191,7 +191,7 @@ describe("sharing (fake provider)", () => {
 		full = (await linkOf("full")).token;
 		assert.notEqual(full, tokens.view);
 		for (const guest of [alice, bob]) guest.socket.close();
-		await until(sharing.guests, (value) => value?.length === 0, 10_000);
+		await until(sharing.guests, (value) => value?.length === 0);
 		const viewOnlyId = alice.id;
 		alice = await join("Alice", full);
 		bob = await join("Bob", full);
@@ -290,7 +290,7 @@ describe("sharing (fake provider)", () => {
 	it("revokes removed guests and reset links at once", async () => {
 		await participantOf(alice.host);
 		await sharing.remove({ guestId: alice.id }, BACKGROUND_CONTEXT);
-		await poll(() => alice.socket.readyState === 3, 10_000, "alice's socket closed");
+		await poll(() => alice.socket.readyState === 3, "alice's socket closed");
 		await until(sharing.guests, (value) => value?.length === 1);
 		assert.equal((await tunnel("/", alice.cookie)).status, 401, "a removed guest has no grant");
 		const rejoin = await tunnel("/join", alice.cookie, "POST", JSON.stringify({ token: full, name: "again" }));
@@ -298,7 +298,7 @@ describe("sharing (fake provider)", () => {
 		assert.match(rejoin.body, /removed/);
 		const reset = await linkOf("full", true);
 		assert.notEqual(reset.token, full);
-		await poll(() => bob.socket.readyState === 3, 10_000, "bob's socket closed");
+		await poll(() => bob.socket.readyState === 3, "bob's socket closed");
 		await until(sharing.guests, (value) => value?.length === 0);
 		const ended = await tunnel(`/join/${full}`);
 		assert.equal(ended.status, 410);
@@ -311,7 +311,7 @@ describe("sharing (fake provider)", () => {
 		const carol = await join("Carol", tokens.view ?? "");
 		await viewerOf(carol.host);
 		await sessions.archive({ id: session.id }, BACKGROUND_CONTEXT);
-		await poll(() => carol.socket.readyState === 3, 10_000, "carol's socket closed");
+		await poll(() => carol.socket.readyState === 3, "carol's socket closed");
 		assert.equal((await tunnel(`/join/${tokens.view}`)).status, 410);
 		assert.equal((await tunnel("/", carol.cookie)).status, 401);
 		await sessions.restore({ id: session.id }, BACKGROUND_CONTEXT);
@@ -371,7 +371,7 @@ describe("sharing across restarts", () => {
 			});
 			assert.equal(joined.status, 200, joined.body);
 			await sessions.archive({ id: session.id }, BACKGROUND_CONTEXT);
-			await poll(() => revision() === 2, 10_000, "archiving bumped the grant");
+			await poll(() => revision() === 2, "archiving bumped the grant");
 			await owner.close(BACKGROUND_CONTEXT);
 			await fixture.server.close();
 			restarted = await startServer({ dataDir, port, fake: true, web: false, allowedHosts: ["share.test"] });
@@ -384,7 +384,7 @@ describe("sharing across restarts", () => {
 					principal: { kind: "owner", access: "local" },
 				},
 			);
-			await poll(() => revision() === 3, 10_000, "restoring bumped the grant once");
+			await poll(() => revision() === 3, "restoring bumped the grant once");
 			await new Promise((resolve) => setTimeout(resolve, 100));
 			assert.equal(revision(), 3);
 		} finally {

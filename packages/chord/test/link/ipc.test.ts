@@ -139,5 +139,5 @@ describe("IPC links to a forked child", () => {
 		await closed;
 		await flushed();
 		expect(closes).toBe(1);
-	}, 20_000);
+	});
 });

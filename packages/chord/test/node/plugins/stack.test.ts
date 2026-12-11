@@ -17,7 +17,7 @@ import { HOST_PACKAGES, KINDS, tempRoot, writePlugin } from "./support.ts";
 /** A plugin `notes` whose worker facet's `fail` throws from `helper.ts` line 3. */
 async function failing(): Promise<{ script: BuiltScript; plugin: Plugin }> {
 	const root = await tempRoot();
-	await writePlugin(root, "notes", "@test/notes", {
+	await writePlugin(root, "notes", {
 		"worker.ts": 'import { helper } from "./helper.ts";\nexport default { setup: () => {}, fail: () => helper() };',
 		"helper.ts":
 			'// A helper.\nexport function helper(): never {\n\tthrow new Error("helper failed at " + Date.now());\n}',
@@ -55,7 +55,7 @@ describe("mapStack", () => {
 		expect(mapped).toMatch(/notes\/worker\.ts:2:\d+/);
 		expect(mapped).not.toContain("/chord-plugins/");
 		// The raw stack is untouched: no `Error.prepareStackTrace` of the component's.
-		expect((error as Error).stack).toContain("/chord-plugins/@test/notes/worker.ts?");
+		expect((error as Error).stack).toContain("/chord-plugins/notes/worker.ts?");
 		expect(Error.prepareStackTrace).toBe(prepare);
 		expect(mapStack("not an error")).toBe("not an error");
 	});
@@ -83,14 +83,14 @@ describe("mapStack", () => {
 		await expectCollected(error.ref);
 		// The finalization runs after the collection.
 		for (let round = 0; round < 10 && mapStack(error.error).includes("notes/helper.ts"); round++) await settledHeap();
-		expect(mapStack(error.error)).toContain("/chord-plugins/@test/notes/worker.ts?");
+		expect(mapStack(error.error)).toContain("/chord-plugins/notes/worker.ts?");
 	});
 });
 
 describe("mapStack, fix round 1", () => {
 	it("maps an import-time throw (the map is registered before the script runs) (Sol)", async () => {
 		const root = await tempRoot();
-		await writePlugin(root, "evaluation", "@test/evaluation", {
+		await writePlugin(root, "evaluation", {
 			"worker.ts":
 				'// An import-time throw.\n\nthrow new Error("at import");\nexport default { setup: () => {} };\n',
 		});
@@ -109,7 +109,7 @@ describe("mapStack, fix round 1", () => {
 
 	it("maps a throw while its default export is read (a getter) (Sol)", async () => {
 		const root = await tempRoot();
-		await writePlugin(root, "getter", "@test/getter", {
+		await writePlugin(root, "getter", {
 			"worker.ts": '// A getter failure.\nexport default {\n\tget setup() { throw new Error("getter boom"); } };\n',
 		});
 		const { plugins } = await discoverPlugins([root], { kinds: KINDS }, context);

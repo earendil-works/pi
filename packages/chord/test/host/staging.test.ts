@@ -1,5 +1,6 @@
 // Tests of staging (slice 7b §2, per plugin since slice 7c): a reload's setups and recorded factories; each kind of
-// throw keeps the failing plugin on its old code, reported; recorded declarations decide an object's fate.
+// throw keeps the failing plugin on its old code, reported; recorded declarations decide an object's fate; a list's
+// options are checked as an attempt checks them (ERNDL-1411).
 
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
@@ -21,6 +22,7 @@ import { tableSqlName } from "../../src/store/sql.ts";
 import { defineTable } from "../../src/store/table.ts";
 import { evolveTable } from "../../src/store/table-evolve.ts";
 import { flushed, memoryStore, Server } from "../support.ts";
+import { Runtime, rowsOf, Screen, Source, sourcePlugin } from "./fixtures/ordered.ts";
 
 const Store = local("app.store", { version: 1, params: {}, members: { label: str(), bump: method(undefined, int()) } });
 
@@ -247,6 +249,84 @@ describe("staging: declaration parity with an attempt (fix round 1)", () => {
 			failed: ["@astra/staging"],
 			state: "live",
 		});
+	});
+});
+
+describe("staging: a list's options (ERNDL-1411)", () => {
+	/** A screens' plugin whose list over group "g"'s rows is declared with `options` (none: the whole list). */
+	function screens(options?: unknown): PluginFacet {
+		return {
+			name: "@test/screen",
+			facet: defineFacet((h) =>
+				h.serve(Screen, ({ group }, self) => {
+					const rows = self.get(Source, { group }).rows;
+					// Plugin code is bundled without type checks.
+					const list = options === undefined ? self.list("rows", rows) : self.list("rows", rows, options as never);
+					return { list: list.value, more: async () => null };
+				}),
+			),
+		};
+	}
+
+	it("refuses options without a positive integer first, naming both forms; takes a whole list", async () => {
+		const runtimes = new Map([["g", new Runtime(rowsOf("abc"))]]);
+		const source = sourcePlugin(runtimes, { sources: 0, screens: 0 });
+		const host = createHost({ onError: () => {} });
+		await host.load([source, screens({ first: 2 })], context);
+		// Staging rehearses the factories of the live objects.
+		await host.get(Screen, { view: "v", group: "g" }, context);
+		const message =
+			'plugin "@test/screen", app.screen(v|g): app.screen(v|g): self.list: { first: n } is a positive integer; ' +
+			"omit the options for a whole list";
+		expect((await failedReload(host, [source, screens({})])).message).toBe(message);
+		expect((await failedReload(host, [source, screens({ first: 0 })])).message).toBe(message);
+		expect((await host.reload([source, screens()], context)).failed).toEqual([]);
+		await host.close(context);
+	});
+
+	// Round 1 (Astra must): staging's handle was a proxy with no enumerable `value`, so a spread handle lost it, the
+	// list rule saw no list, the reload applied, and the working object was replaced by one that broke.
+	it("records a spread handle's value: a plain member reaching it is refused, the old code kept", async () => {
+		const Counts = local("app.counts", { version: 1, params: {}, members: { count: int() } });
+		const runtimes = new Map([["g", new Runtime(rowsOf("abc"))]]);
+		const source = sourcePlugin(runtimes, { sources: 0, screens: 0 });
+		const counting = (spread: boolean): PluginFacet => ({
+			name: "@test/counts",
+			facet: defineFacet((h) =>
+				h.serve(Counts, (_params, self) => {
+					if (!spread) return { count: constant(7) };
+					const rows = self.get(Source, { group: "g" }).rows;
+					const list = { ...self.list("all", rows), more: async () => null };
+					return { count: self.derive([list.value], ([{ rows }]) => rows.length) };
+				}),
+			),
+		});
+		const handles: string[][] = [];
+		const shapes = (): PluginFacet => ({
+			name: "@test/shapes",
+			facet: defineFacet((h) =>
+				h.serve(Screen, ({ group }, self) => {
+					const rows = self.get(Source, { group }).rows;
+					const [whole, paged] = [self.list("whole", rows), self.list("paged", rows, { first: 2 })];
+					handles.push(Object.keys(whole), Object.keys(paged));
+					return { list: whole.value, more: async () => null };
+				}),
+			),
+		});
+		const host = createHost({ onError: () => {} });
+		await host.load([source, counting(false), shapes()], context);
+		const counts = await host.get(Counts, {}, context);
+		await host.get(Screen, { view: "v", group: "g" }, context);
+		const error = await failedReload(host, [source, counting(true), shapes()]);
+		expect(error.message).toContain('state member "count" reaches list "all"');
+		await flushed();
+		expect([counts.state.value.kind, counts.count.value]).toEqual(["live", 7]);
+		// Staging's handles have the attempt's keys (the activation's, staging's rehearsals and the successor's).
+		expect([handles.length > 2, [...new Set(handles.map((keys) => keys.join()))]]).toEqual([
+			true,
+			["value", "value,more"],
+		]);
+		await host.close(context);
 	});
 });
 

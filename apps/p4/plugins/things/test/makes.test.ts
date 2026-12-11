@@ -1,169 +1,143 @@
-// `makes` (`makes.ts`, target §8; decisions 114, 168, 170), the rule alone over hand-made rows and a catalog of the
-// test kinds: the Make ticks' names and what each covers (`@make:*` every kind, `@make:<kind>` that kind,
-// `@make:<interface>` every kind implementing it); a party's withheld ticks take what they cover from it (an exact kind
-// withheld under its interface drops only it), a tick withheld from the named party by every route; the ceiling (the
-// kind's `makers`, an agent only kinds that give agents a tick, a leaf holds no workspaces, `madeIn`, only registered
-// workspace kinds); `makes` a sorted list of kind names; `mayMake`; the owner's offer kept per catalog; catalogs and
-// offers compared field by field.
+// `makes` (`makes.ts`, target §8; things-decisions 168, 229), the rule alone over a catalog of the test kinds: a kind is
+// offered when the caller's rung reaches its `make` for their party kind and its `for` covers them; never a kind without
+// `make` (only its plugin makes it), a workspace kind where workspaces aren't held (a leaf, an unregistered kind), an
+// `override` kind with one living here, or, for agents, a kind that gives agents no tick; `makes` a sorted list of kind
+// names; `mayMake`; catalogs and offers compared field by field.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { oneOf, type TableItem } from "@earendil-works/p4/v1";
-import { defineInterface } from "../interface.ts";
-import { defineThing, type KindInfo } from "../kind.ts";
-import {
-	catalogOf,
-	isMakeTick,
-	MAKE_ANY,
-	type MakeRows,
-	makesOf,
-	makeTick,
-	makeTickTarget,
-	mayMake,
-	sameCatalog,
-	sameMakes,
-} from "../makes.ts";
-import { Pi, Plain, type WorkspaceKindInfo } from "../workspace.ts";
-import { Board, Login, TestArea, TestLeaf, TestSession, Tools } from "./kinds.ts";
+import { type KindName, obj, oneOf, plugin, type TableItem } from "@earendil-works/p4/v1";
+import type { KindInfo } from "../kind.ts";
+import { catalogOf, makesOf, mayMake, mayMakeKind, sameCatalog, sameMakes } from "../makes.ts";
+import { admin, editor, participant, type Role, viewer } from "../rungs.ts";
+import { Pi, type WorkspaceKindInfo } from "../workspace.ts";
+import { Board, Defaults, Login, TestArea, TestLeaf, TestSession, Tools } from "./kinds.ts";
+
+const testNames = plugin("test");
 
 const label = (key: string) => ({ namespace: "test", key, params: [] });
 
-/** A machine interface (Use for agents), and two kinds implementing it: one anyone makes, one only people make. */
-const Machine = defineInterface("test.machine", {
+/** A workspace kind holding workspaces, made by Editors (people and agents), registered from the start. */
+const Space = testNames.workspace("space", { leaf: false, make: { atLeast: editor }, input: obj({}) });
+
+/** A kind only for people (no tick for agents), made by Participants. */
+const Note = testNames.thing("note", {
+	version: 1,
+	make: { atLeast: participant },
+	ticks: { read: { label: label("read"), for: "people", atLeast: viewer } },
+});
+
+/** A machine interface (Use for agents), and a kind implementing it made by people Editors only. */
+const Machine = testNames.interface("machine", {
 	version: 1,
 	state: { status: oneOf("ready", "unavailable") },
-	ticks: { use: { label: label("use"), for: "agents" } },
+	ticks: { use: { label: label("use"), for: "agents", atLeast: viewer } },
 });
-const Device = defineThing("test.device", { implements: Machine, version: 1, makers: "anyone", ticks: {} });
-const Ssh = defineThing("test.ssh", { implements: Machine, version: 1, makers: "people", ticks: {} });
+const Ssh = testNames.thing("ssh", {
+	implements: Machine,
+	version: 1,
+	make: { atLeast: editor, for: "people" },
+	ticks: {},
+});
 
 const item = <T>(value: T, plugin = "test"): TableItem<T> => ({ plugin, value });
 
-/** The kinds' table: the board (anyone), the login (people), the tools (plugin), the machines, the workspace contract. */
-const KINDS = new Map<string, TableItem<KindInfo>>([
-	[Board.name, item(Board.info)],
-	[Login.name, item(Login.info)],
-	[Tools.name, item(Tools.info)],
-	[Device.name, item(Device.info)],
-	[Ssh.name, item(Ssh.info)],
-]);
+/** The kinds' table: the board, the login (people), the tools (no make), the note, the machine, the defaults. */
+const KINDS = new Map<KindName, TableItem<KindInfo>>(
+	[Board, Login, Tools, Note, Ssh, Defaults].map((kind) => [kind.name, item(kind.info)] as const),
+);
 
-/** The registered workspace kinds: Pi, plain, the leaf, the session, and `test.area` only when asked. */
-function workspaceKinds(...more: { readonly name: string; readonly info: WorkspaceKindInfo }[]) {
-	return new Map([Pi, Plain, TestLeaf, TestSession, ...more].map((kind) => [kind.name, item(kind.info)] as const));
+/** The registered workspace kinds: Pi, the space, the leaf, the session, and more when asked. */
+function workspaceKinds(...more: { readonly name: KindName; readonly info: WorkspaceKindInfo }[]) {
+	return new Map([Pi, Space, TestLeaf, TestSession, ...more].map((kind) => [kind.name, item(kind.info)] as const));
 }
 
-const CATALOG = catalogOf(KINDS, workspaceKinds(), new Map());
+const CATALOG = catalogOf(KINDS, workspaceKinds());
 
-/** Rows of Make ticks: `given` and `withheld` by party. */
-function rows(given: Record<string, string[]>, withheld: Record<string, string[]> = {}): MakeRows {
-	const of = (by: Record<string, string[]>) =>
-		new Map(Object.entries(by).map(([party, ticks]) => [party, new Set(ticks)]));
-	return { given: of(given), withheld: of(withheld) };
-}
-
-/** What a person counted as Everyone and themselves may make in a plain workspace with these rows. */
-const asPerson = (r: MakeRows, here = Plain.name) =>
-	makesOf(r, ["person/ada", "everyone"], "person/ada", "person", here, CATALOG);
-
-describe("Make ticks' names", () => {
-	it("are reserved and built by the helpers: every kind, a kind, a workspace kind, an interface", () => {
-		assert.equal(MAKE_ANY, "@make:*");
-		assert.equal(makeTick(Board), "@make:test.board");
-		assert.equal(makeTick(TestLeaf), "@make:test.leaf");
-		assert.equal(makeTick(Machine), "@make:test.machine");
-		assert.ok(isMakeTick(makeTick(Board)) && !isMakeTick("make") && !isMakeTick("link"));
-		assert.deepEqual(makeTickTarget(MAKE_ANY), { kind: "any" });
-		assert.deepEqual(makeTickTarget(makeTick(Machine)), { kind: "name", name: Machine.name });
-	});
-});
+/** What a caller of `audience` with `role` may make in a workspace of kind `here` (no override thing living there). */
+const makes = (role: Role, audience: "people" | "agents", here: KindName = Space.name, lives: KindName[] = []) =>
+	makesOf(CATALOG, here, role, audience, (kind) => lives.includes(kind));
 
 describe("what a caller may make", () => {
-	it("follows exact, interface and wildcard Make ticks", () => {
-		assert.deepEqual(asPerson(rows({ everyone: [makeTick(Board)] })), [Board.name]);
-		assert.deepEqual(asPerson(rows({ "person/ada": [makeTick(Ssh)] })), [Ssh.name]);
-		// An interface's tick covers every kind implementing it.
-		assert.deepEqual(asPerson(rows({ everyone: [makeTick(Machine)] })), [Device.name, Ssh.name]);
-		assert.deepEqual(asPerson(rows({ everyone: [MAKE_ANY] })), [
+	it("follows the caller's rung against each kind's make, for people", () => {
+		assert.deepEqual(makes("none", "people"), []);
+		assert.deepEqual(makes(viewer, "people"), []);
+		assert.deepEqual(makes(participant, "people"), [Note.name]);
+		// Sorted by name; Pi's and the tools' have no make (only their plugin's).
+		assert.deepEqual(makes(editor, "people"), [
 			Board.name,
-			Device.name,
+			Defaults.name,
 			TestLeaf.name,
 			Login.name,
+			Note.name,
 			TestSession.name,
+			Space.name,
 			Ssh.name,
-			// `things.pi` is made by its plugin only; the workspace contract's own entry is no kind anyone makes.
-			Plain.name,
 		]);
-		assert.deepEqual(asPerson(rows({ "person/kim": [MAKE_ANY] })), []);
+		assert.deepEqual(makes(admin, "people"), makes(editor, "people"));
 	});
 
-	it("takes what a party's withheld ticks cover from it: an exact kind withheld under its interface drops only it", () => {
-		assert.deepEqual(asPerson(rows({ everyone: [makeTick(Machine)] }, { everyone: [makeTick(Ssh)] })), [Device.name]);
-		// A withheld interface under the wildcard drops its kinds.
-		assert.deepEqual(asPerson(rows({ everyone: [makeTick(Device)] }, { everyone: [makeTick(Machine)] })), []);
-		assert.ok(!mayMake(asPerson(rows({ everyone: [MAKE_ANY] }, { everyone: [makeTick(Board)] })), Board));
-		assert.deepEqual(asPerson(rows({ everyone: [makeTick(Board)] }, { everyone: [MAKE_ANY] })), []);
-		// Another party's route still offers it: withheld rows count per party.
-		assert.deepEqual(
-			asPerson(
-				rows({ everyone: [makeTick(Board)], "person/ada": [makeTick(Board)] }, { everyone: [makeTick(Board)] }),
-			),
-			[Board.name],
-		);
-		// Withheld from the named party: by every route (item 106).
-		assert.deepEqual(asPerson(rows({ everyone: [makeTick(Board)] }, { "person/ada": [MAKE_ANY] })), []);
+	it("for agents: their own rung per kind, only kinds for all that give agents a tick", () => {
+		// The login and the machine are for people (`for: "people"`); the note gives agents no tick.
+		assert.deepEqual(makes(editor, "agents"), [Board.name, TestLeaf.name, TestSession.name, Space.name]);
+		// The defaults: an agent at Admin (configuring is people's Editor and agents' Admin).
+		assert.deepEqual(makes(admin, "agents"), [
+			Board.name,
+			Defaults.name,
+			TestLeaf.name,
+			TestSession.name,
+			Space.name,
+		]);
 	});
 
-	it("is capped by each kind's makers, and for an agent by the kinds that give agents a tick", () => {
-		const agent = (r: MakeRows) => makesOf(r, ["agent/s", "agents"], "agent/s", "agent", Plain.name, CATALOG);
-		// The login and `test.ssh` are people's; the tools only their plugin's.
-		assert.deepEqual(agent(rows({ agents: [MAKE_ANY] })), [Board.name, Device.name, TestLeaf.name, TestSession.name]);
-		// A kind with no tick for agents (decision 168): a person's offer has it, an agent's never.
-		const Notebook = defineThing("test.peoples", {
-			version: 1,
-			makers: "anyone",
-			ticks: { read: { label: label("read"), for: "people" } },
-		});
-		const catalog = catalogOf(new Map([...KINDS, [Notebook.name, item(Notebook.info)]]), workspaceKinds(), new Map());
-		const r = rows({ agents: [makeTick(Notebook)], everyone: [makeTick(Notebook)] });
-		assert.deepEqual(makesOf(r, ["agent/s", "agents"], "agent/s", "agent", Plain.name, catalog), []);
-		assert.deepEqual(makesOf(r, ["everyone"], undefined, "person", Plain.name, catalog), [Notebook.name]);
-		// An interface's tick caps each kind of it by its own makers: an agent gets the device, never the ssh host.
-		assert.deepEqual(agent(rows({ agents: [makeTick(Machine)] })), [Device.name]);
+	it("offers no workspace kind in a leaf, nor in a workspace whose kind no plugin registers", () => {
+		const inLeaf = makes(editor, "people", TestLeaf.name);
+		assert.ok(!inLeaf.includes(Space.name) && !inLeaf.includes(TestLeaf.name) && inLeaf.includes(Board.name));
+		const unknown = makes(editor, "people", "test.gone" as KindName);
+		assert.ok(!unknown.includes(Space.name) && unknown.includes(Board.name));
 	});
 
-	it("offers no workspace kind in a leaf, honours `madeIn`, and offers only registered workspace kinds", () => {
-		const all = rows({ everyone: [MAKE_ANY] });
-		assert.ok(!mayMake(asPerson(all, TestLeaf.name), Plain));
-		assert.ok(mayMake(asPerson(all, TestLeaf.name), Board));
-		const withArea = catalogOf(KINDS, workspaceKinds(TestArea), new Map());
-		const inPlain = makesOf(all, ["everyone"], undefined, "person", Plain.name, withArea);
-		const inPi = makesOf(all, ["everyone"], undefined, "person", Pi.name, withArea);
-		assert.ok(mayMake(inPlain, TestArea) && !mayMake(inPi, TestArea));
-		// Not registered: never offered, whatever the ticks name.
-		assert.ok(!mayMake(asPerson(rows({ everyone: [makeTick(TestArea)] })), TestArea));
-		// A workspace whose kind is not registered may be a leaf: it holds no workspaces.
-		assert.ok(!mayMake(asPerson(all, "test.gone"), Plain));
+	it("offers an override kind only where none of it lives", () => {
+		assert.ok(makes(editor, "people").includes(Defaults.name));
+		assert.ok(!makes(editor, "people", Space.name, [Defaults.name]).includes(Defaults.name));
 	});
 
-	it("answers `mayMake` for a kind", () => {
-		const makes = asPerson(rows({ everyone: [makeTick(Device)] }));
-		assert.ok(mayMake(makes, Device) && !mayMake(makes, Ssh) && !mayMake(makes, Board));
-	});
-
-	it("gives an owner every kind the ceiling admits for people, one value per catalog and workspace kind", () => {
-		const owner = CATALOG.ownerMakes(Plain.name);
-		assert.equal(CATALOG.ownerMakes(Plain.name), owner);
-		assert.deepEqual(owner, asPerson(rows({ everyone: [MAKE_ANY] })));
+	it("offers a workspace kind registered later once the catalog has it", () => {
+		const withArea = catalogOf(KINDS, workspaceKinds(TestArea));
+		assert.ok(makesOf(withArea, Space.name, editor, "people", () => false).includes(TestArea.name));
+		assert.ok(!makes(editor, "people").includes(TestArea.name));
 	});
 });
 
-describe("comparing", () => {
-	it("catalogs and offers field by field", () => {
-		assert.ok(sameCatalog(CATALOG, catalogOf(KINDS, workspaceKinds(), new Map())));
-		assert.ok(!sameCatalog(CATALOG, catalogOf(KINDS, workspaceKinds(TestArea), new Map())));
-		const one = asPerson(rows({ everyone: [makeTick(Ssh)] }));
-		assert.ok(sameMakes(one, asPerson(rows({ everyone: [makeTick(Ssh)] }))));
-		assert.ok(!sameMakes(one, asPerson(rows({ everyone: [makeTick(Machine)] }))));
+describe("mayMakeKind", () => {
+	it("is the per-kind rule a make's commit checks: rung, party kind, agents' ticks, held workspaces", () => {
+		const kind = (name: KindName) => CATALOG.kind(name)!;
+		assert.equal(mayMakeKind(kind(Board.name), editor, "people", true), true);
+		assert.equal(mayMakeKind(kind(Board.name), participant, "people", true), false);
+		assert.equal(mayMakeKind(kind(Login.name), admin, "agents", true), false);
+		assert.equal(mayMakeKind(kind(Note.name), admin, "agents", true), false);
+		assert.equal(mayMakeKind(kind(Defaults.name), editor, "agents", true), false);
+		assert.equal(mayMakeKind(kind(Defaults.name), admin, "agents", true), true);
+		assert.equal(mayMakeKind(kind(Space.name), editor, "people", false), false);
+		assert.equal(mayMakeKind(kind(Tools.name), admin, "people", true), false);
+		assert.equal(mayMakeKind(kind(Board.name), "none", "people", true), false);
+	});
+});
+
+describe("mayMake and comparisons", () => {
+	it("mayMake reads a kind's name in `makes`", () => {
+		assert.equal(mayMake([Board.name], Board), true);
+		assert.equal(mayMake([Board.name], Login), false);
+	});
+
+	it("compares catalogs field by field and offers by value", () => {
+		assert.equal(sameCatalog(CATALOG, catalogOf(KINDS, workspaceKinds())), true);
+		assert.equal(sameCatalog(CATALOG, catalogOf(KINDS, workspaceKinds(TestArea))), false);
+		const fewer = new Map(KINDS);
+		fewer.delete(Note.name);
+		assert.equal(sameCatalog(CATALOG, catalogOf(fewer, workspaceKinds())), false);
+		assert.equal(sameMakes([Board.name], [Board.name]), true);
+		assert.equal(sameMakes([Board.name], [Login.name]), false);
+		assert.equal(sameMakes([], [Board.name]), false);
 	});
 });

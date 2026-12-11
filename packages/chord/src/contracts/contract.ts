@@ -10,7 +10,7 @@ import { imagesAt, type TickImages } from "./images.ts";
 import type { MessageData } from "./message.ts";
 import type { OrderedData, OrderedMember } from "./ordered.ts";
 import type { Params, ParamsData } from "./params.ts";
-import type { Method, NullSchema, QueriesMember, Schema, StateSchemaOf, Static } from "./schema.ts";
+import type { Followed, Method, NullSchema, QueriesMember, Schema, StateSchemaOf, Static } from "./schema.ts";
 import type { Snapshot } from "./snapshot.ts";
 
 export type Kind = "remote" | "local";
@@ -47,6 +47,15 @@ export type CurrentTicks<C extends Contract> = CurrentStep<ShapeOf<C>["history"]
 
 /** The ticks of `C`'s current version: the names an admission may grant (D149); `never` for a contract without any. */
 export type TickName<C extends Contract> = keyof CurrentTicks<C> & string;
+
+/**
+ * The followed state members of `C`'s current version (`listOf`, `whileFollowed`): the names a holder may follow by
+ * name (`followMembers`); `never` for a contract without any.
+ */
+export type FollowedName<C extends Contract> = {
+	[M in keyof CurrentMembers<C>["state"]]: CurrentMembers<C>["state"][M] extends Followed ? M : never;
+}[keyof CurrentMembers<C>["state"]] &
+	string;
 
 /**
  * The members some tick of `T` gives (a remote contract's grantable members): there for a caller only if granted. Any

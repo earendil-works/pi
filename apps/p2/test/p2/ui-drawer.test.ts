@@ -384,16 +384,12 @@ describe("drawer and new-session parity", { skip: !browserTests }, () => {
 			await settled(false);
 			// A flat diagonal drags the drawer and never scrolls, even when it turns steep.
 			let before = -1;
-			await poll(
-				async () => {
-					const now = await scrollTop();
-					const resting = now === before;
-					before = now;
-					return resting;
-				},
-				5000,
-				"the transcript at rest",
-			);
+			await poll(async () => {
+				const now = await scrollTop();
+				const resting = now === before;
+				before = now;
+				return resting;
+			}, "the transcript at rest");
 			await swipe([40, 700, 300, 620], {
 				during: async () => {
 					await touch("touchMove", 300, 400);

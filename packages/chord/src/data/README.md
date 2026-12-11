@@ -49,7 +49,7 @@ try {
   args, `jobs/`).
 - `principalKey(principal, context, customKey?)`, `canonicalJson(value, context)`.
 - `sameJson(kept, value, skip?)`: whether a plain JSON value is one read before (as canonical JSON's texts were the
-  same), without making text.
+  same), without making text, nested any depth.
 - `invalid`, `asChordError`, `chordErrorFromJson`, `PROTOCOL_VERSION`, `CHORD_ERROR_REASONS`;
   `openFailure(thrown, label)`.
 

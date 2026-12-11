@@ -1,0 +1,12 @@
+{
+	"private": true,
+	"type": "module",
+	"description": "The app's plugins: one repository; its shared/ folder holds files, no plugin",
+	"chord": {
+		"plugins": [
+			"notes",
+			"search",
+			"peek"
+		]
+	}
+}

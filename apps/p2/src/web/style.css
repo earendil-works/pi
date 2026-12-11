@@ -51,7 +51,8 @@
 	--fs-code: 12px;
 	--fw-medium: 500;
 	--fw-strong: 600;
-	--sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+	/* The pi brand's sans (Niphra Sans, from elanor.css), as Radius sets its interface. */
+	--sans: var(--primitive-font-family-sans-serif);
 	--mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Code", Menlo, monospace;
 
 	--safe-top: env(safe-area-inset-top, 0px);
@@ -2354,6 +2355,13 @@ button.diff-number:hover {
 }
 .file-completion-hint {
 	padding: var(--s1) var(--s2);
+}
+/* The characters the query matched: no fill, the full text colour at Elanor's UI emphasis weight, so they stand out of
+   the muted path by contrast and of the name by weight. */
+.file-completion mark {
+	background: none;
+	color: var(--text);
+	font-weight: var(--semantic-font-weight-ui-emphasis);
 }
 .queued {
 	display: flex;

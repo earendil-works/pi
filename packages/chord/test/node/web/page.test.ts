@@ -1,7 +1,8 @@
 // Tests of a page (slice 11 §2, §4b) in a real browser (Chromium; skipped without one): `startPage` loads the plugins
 // of the combined file, keeps its link, applies a plugin edit in place keeping a component's state, writes the active
 // theme as CSS variables following the colour scheme (none with `themes: false`), the user's theme pick made before the
-// page starts at once, and reloads when the server's base bundle changed.
+// page starts at once, reloads when the server's base bundle changed, and loads a lazy chunk of its base once, at its
+// first call, sharing the page's React.
 
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -21,7 +22,7 @@ describe.skipIf(CHROMIUM === undefined)("a page", () => {
 
 	beforeAll(async () => {
 		browser = await Browser.start();
-	}, 120_000);
+	});
 
 	afterAll(async () => {
 		await browser?.close();
@@ -45,7 +46,7 @@ describe.skipIf(CHROMIUM === undefined)("a page", () => {
 			await browser.evaluate('document.getElementById("draft").focus()');
 			await browser.type("half-typed");
 			await writeFile(join(root, "notes", "web.ts"), panelPlugin("Notes v2", "#654321")["web.ts"]!);
-			while (!app.plugins.state.value.dirty.includes("@test/notes"))
+			while (!app.plugins.state.value.dirty.includes("notes"))
 				await new Promise((resolve) => setTimeout(resolve, 10));
 			const result = await app.applyChanges(context);
 			expect(result.steps.map(({ name }) => name)).toEqual(["server", "web"]);
@@ -66,7 +67,7 @@ describe.skipIf(CHROMIUM === undefined)("a page", () => {
 		} finally {
 			await app.close(context);
 		}
-	}, 120_000);
+	});
 
 	it("applies the user's theme pick made before the page starts at once", async () => {
 		// Plugins compose by name: without a pick, the first dark theme is a-notes' `test`.
@@ -86,12 +87,11 @@ describe.skipIf(CHROMIUM === undefined)("a page", () => {
 			// No later change of the pick: the current one is the page's theme once it is followed.
 			await browser.wait(
 				'getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() === "#abcdef"',
-				10_000,
 			);
 		} finally {
 			await app.close(context);
 		}
-	}, 120_000);
+	});
 
 	it("writes no theme on :root with themes: false, so the app's own variables stand", async () => {
 		const { app } = await webApp(await versionedEntry("1", undefined, "{ themes: false }"), await freePort(), {
@@ -107,7 +107,7 @@ describe.skipIf(CHROMIUM === undefined)("a page", () => {
 		} finally {
 			await app.close(context);
 		}
-	}, 120_000);
+	});
 
 	it("reloads when the server comes back with another base bundle", async () => {
 		const port = await freePort();
@@ -121,13 +121,43 @@ describe.skipIf(CHROMIUM === undefined)("a page", () => {
 		const second = await webApp(entry, port, { dataDir: first.dataDir, root: first.root });
 		try {
 			expect(second.app.web!.base).not.toBe(first.app.web!.base);
-			await browser.wait('globalThis.version === "2" && globalThis.connection === "connected"', 60_000);
+			await browser.wait('globalThis.version === "2" && globalThis.connection === "connected"');
 			// The panel follows the connection by a frame or two (Opus L6).
 			await browser.wait('document.querySelector(".panel")?.textContent === "Notes"');
 		} finally {
 			await second.app.close(context);
 		}
-	}, 120_000);
+	});
+
+	it("loads a lazy chunk once at its first call, sharing the page's React, under the page's CSP", async () => {
+		const entry = fileURLToPath(new URL("../fixtures/web/lazy-page.ts", import.meta.url));
+		const { app } = await webApp(entry, await freePort(), { plugins: { notes: panelPlugin("Notes", "#123456") } });
+		try {
+			await signIn(browser, app.ownerLink());
+			await browser.wait('document.querySelector(".panel")?.textContent === "Notes"');
+			// Nothing of the chunk before its first call; its shared chunk (React) came with the page, preloaded.
+			const fetched = (name: string) =>
+				`performance.getEntriesByType("resource").filter((entry) => entry.name.includes("/_chord/web/lazy/${name}.")).length`;
+			expect(await browser.evaluate<number>(fetched("lazy"))).toBe(0);
+			expect(await browser.evaluate<number>('document.querySelectorAll("link[rel=modulepreload]").length')).toBe(1);
+			// One module instance for both calls, and one React: a namespace import of a CommonJS package is a wrapper of
+			// its own in each importer, so its functions are compared.
+			const same = await browser.evaluate<boolean>(
+				"Promise.all([loadLazy(), loadLazy()]).then(([a, b]) => a === b && a.react.useState === pageReact.useState)",
+			);
+			expect(same).toBe(true);
+			expect(await browser.evaluate<number>(fetched("lazy"))).toBe(1);
+			await browser.evaluate('loadLazy().then(({ draw }) => draw("drawn lazily"))');
+			await browser.wait('document.querySelector("#lazy p")?.textContent === "drawn lazily"');
+			expect(await browser.evaluate<number>(fetched("lazy"))).toBe(1);
+			// The page ran under the CSP allowing scripts from the surface's files only, which hold the chunks.
+			const response = await fetch(`${new URL(app.ownerLink()).origin}/_chord/web/base`);
+			expect(response.headers.get("content-security-policy")).toMatch(/script-src http:\/\/[^ ]+\/_chord\/web\/ /);
+			expect(browser.console.filter((line) => line.includes("Content Security Policy"))).toEqual([]);
+		} finally {
+			await app.close(context);
+		}
+	});
 
 	it("records a click as the root of one trace through the server into the worker, stored by the server", async () => {
 		const telemetry = await createSqliteTelemetry(await openNodeSqliteDatabase(join(await tempDir(), "t.sqlite")));
@@ -143,15 +173,11 @@ describe.skipIf(CHROMIUM === undefined)("a page", () => {
 			await browser.wait("globalThis.written === 1");
 			// The page sends every few seconds, the worker every second, the server writes every second.
 			let spans: Awaited<ReturnType<typeof telemetry.findTraces>>["traces"][number]["spans"] = [];
-			await poll(
-				async () => {
-					await telemetry.flush();
-					spans = (await telemetry.findTraces({ name: "page.write" })).traces[0]?.spans ?? [];
-					return spans.some(({ attributes }) => attributes.type === "test.store");
-				},
-				30_000,
-				"the click's trace",
-			);
+			await poll(async () => {
+				await telemetry.flush();
+				spans = (await telemetry.findTraces({ name: "page.write" })).traces[0]?.spans ?? [];
+				return spans.some(({ attributes }) => attributes.type === "test.store");
+			}, "the click's trace");
 			const tree = renderTrace(
 				spans.map((span) => ({ ...span, attributes: { host: span.attributes["chord.host"] ?? "?" } })),
 			).replaceAll(/ \(\+?[\d.]+ms\)/g, "");
@@ -170,5 +196,5 @@ describe.skipIf(CHROMIUM === undefined)("a page", () => {
 			await app.close(context);
 			await telemetry.close();
 		}
-	}, 120_000);
+	});
 });

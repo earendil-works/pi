@@ -1,458 +1,174 @@
-// The rules as stories (`rules.ts`, target §11; main's stories ported), each on the same small world, written through
-// `ThingsStore` and asked through `Gives`:
-//
-//   Pi                        the coding tools (a board here) are linked; Ann is the machine's owner
-//   ├── Team                  Ada is put in; the Sketch is linked here
-//   │   └── Fix the build     its agent is put in; hides the coding tools; takes Draw from the agents
-//   └── Club                  the groups coaches (Jo, Kim) and players (Jo, Lu) are put in; the Plan is linked here
-//
-// Then the rules alone, on hand-made entries: below a gone workspace nothing counts, a giving row stored below its
-// link counts for nothing, an answer needs one tick (decision 146: no `@open`).
+// The pure rules of what a workspace has and what a role gives (`rules.ts`; target §8, §11): `accessHere` (from above
+// what is shown here, by its switch else the place's default, `showsThings`; one of an override kind hidden makes the
+// place quiet for its kind, but one shown by its own switch; then the things living here; a gone place has nothing), and `ticksOfRole` (a role's ticks from a kind's rung table per audience, plugin roles adding theirs;
+// none for `none`).
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, method, obj, type Reference, str } from "@earendil-works/p4/v1";
-import { eventually } from "../../../test/until.ts";
-import { Gives, ThingsStore } from "../contract.server.ts";
-import type { Party, Source } from "../contract.ts";
-import { defineThing } from "../kind.ts";
+import { describe, it } from "node:test";
+import "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
+import { itemKey } from "../contract.ts";
+import { NO_ROLE, type RoleAnswer } from "../role-at.ts";
 import {
-	ABOVE_THE_ROOT,
 	accessHere,
-	answerOf,
 	GONE,
-	type KindsLookup,
-	ownHere,
-	personCounts,
-	type TickEntry,
+	type ThingHere,
+	ticksOfRole,
 	type WorkspaceAccess,
 	type WorkspaceEntries,
 } from "../rules.ts";
-import { BOARD_PLUGIN, Board, boardFacetOf, Tools } from "./kinds.ts";
-import { type World, world } from "./world.ts";
+import { rungTableOf } from "../rung-table.ts";
+import type { Reach } from "../rungs.ts";
 
-/** What a workspace ends up with, its own thing taken from its entries (as the index computes and keeps it). */
-const accessOf = (above: WorkspaceAccess, own: WorkspaceEntries, kinds: KindsLookup) =>
-	accessHere(above, own, kinds, ownHere(own, kinds));
+const P = ids.workspace("p");
+const S = ids.workspace("s");
+const NOTE = ids.kind("test.note");
+const DEFAULTS = ids.kind("test.defaults");
+const TOOLS = ids.kind("test.tools");
 
-const MARIO: Source = { kind: "person", person: "mario" };
-const KIND_PLUGIN: Source = { kind: "plugin", plugin: BOARD_PLUGIN };
-const BY: Source = { kind: "plugin", plugin: "test" };
-const everyone: Party = { kind: "everyone" };
-const tickLabel = (key: string) => ({ namespace: "test", key, params: [] });
-const agents: Party = { kind: "agents" };
+/** Which kinds override: Defaults and tools (a nearer one replaces those above), the note adds up. */
+const KINDS = { overrides: (kind: ReturnType<typeof ids.kind>) => kind === DEFAULTS || kind === TOOLS };
 
-/** The stories' world: ids of its workspaces, persons, groups and things. */
-type Cast = {
-	pi: string;
-	team: string;
-	fix: string;
-	club: string;
-	owner: string;
-	ada: string;
-	jo: string;
-	kim: string;
-	lu: string;
-	coaches: string;
-	players: string;
-	tools: string;
-	sketch: string;
-	plan: string;
+/** What P has: a note and Defaults living there. */
+const ABOVE: WorkspaceAccess = {
+	things: new Map<ReturnType<typeof ids.thing>, ThingHere>([
+		[ids.thing("n"), { kind: NOTE, at: P }],
+		[ids.thing("d"), { kind: DEFAULTS, at: P }],
+	]),
+	own: P,
 };
 
-let w: World;
-let store: Reference<typeof ThingsStore>;
-let c: Cast;
-
-/** A person party. */
-const person = (id: string): Party => ({ kind: "person", person: id });
-
-/** Gives `party` `ticks` on `thing` in `workspace`, one row each, as `source`. */
-function grant(workspace: string, thing: string, party: Party, ticks: string[], source: Source = MARIO) {
-	return store.setTicks(
-		{ source, ticks: ticks.map((tick) => ({ workspace, thing, party, tick, gives: true })) },
-		context,
-	);
+/** S's entries: its default, its switches (shown or not, by thing), the things living there. */
+function entries(
+	showsThings: boolean,
+	switches: Readonly<Record<string, boolean>> = {},
+	living: Readonly<Record<string, ReturnType<typeof ids.kind>>> = {},
+): WorkspaceEntries {
+	return {
+		workspace: S,
+		kind: ids.kind("test.session"),
+		parent: P,
+		showsThings,
+		things: new Map(Object.entries(living).map(([thing, kind]) => [ids.thing(thing), kind])),
+		switches: new Map(
+			Object.entries(switches).map(([thing, shown]) => [itemKey({ kind: "thing", thing: ids.thing(thing) }), shown]),
+		),
+	};
 }
 
-/** Withholds `ticks` from `party` on `thing` in `workspace`, as `source`. */
-function withhold(workspace: string, thing: string, party: Party, ticks: string[], source: Source = MARIO) {
-	return store.setTicks(
-		{ source, ticks: ticks.map((tick) => ({ workspace, thing, party, tick, gives: false })) },
-		context,
-	);
-}
+/** The things `access` has, each `thing@place`, sorted. */
+const listed = (access: WorkspaceAccess) => [...access.things].map(([thing, { at }]) => `${thing}@${at}`).sort();
 
-/** Removes `source`'s rows of `ticks` for `party` on `thing` in `workspace`. */
-function reset(workspace: string, thing: string, party: Party, ticks: string[], source: Source = MARIO) {
-	return store.setTicks({ source, ticks: ticks.map((tick) => ({ workspace, thing, party, tick })) }, context);
-}
-
-/** What `caller` (`person:<id>` or `worker:<session>`) gets for `thing` in `workspace`: its ticks, or none. */
-async function ticks(workspace: string, thing: string, caller: string): Promise<string[] | undefined> {
-	const gives = await w.host.get(Gives, { workspace, caller }, context);
-	try {
-		return gives.answers.value[thing]?.ticks;
-	} finally {
-		gives.release();
-	}
-}
-
-/** A plain workspace `name` under `parent`. */
-const space = (name: string, parent: string) =>
-	store.makeWorkspace({ kind: "things.plain", workspace: parent, name, input: {}, by: BY }, context);
-
-/** Makes a board `name` in `workspace`, by a plugin (no maker's grant), its default ticks replaced by `ticks`. */
-async function board(workspace: string, name: string, ticksOf: { everyone: string[]; agents: string[] }) {
-	const thing = await store.make({ kind: Board.name, name, workspace, input: {}, by: BY }, context);
-	for (const party of [everyone, agents]) await reset(workspace, thing, party, ["read"], KIND_PLUGIN);
-	await grant(workspace, thing, everyone, ticksOf.everyone, KIND_PLUGIN);
-	await grant(workspace, thing, agents, ticksOf.agents, KIND_PLUGIN);
-	return thing;
-}
-
-beforeEach(async () => {
-	w = await world(context);
-	store = await w.host.get(ThingsStore, {}, context);
-	const [root] = (await store.workspaces.children.page({ parent: "" }, 1, context)).items;
-	const pi = root!.workspace;
-	const team = await space("Team", pi);
-	const fix = await space("Fix the build", team);
-	const club = await space("Club", pi);
-	const make = (name: string) => store.createPerson({ name, madeBy: BY }, context);
-	const [ada, jo, kim, lu] = [await make("Ada"), await make("Jo"), await make("Kim"), await make("Lu")];
-	const owner = (await store.machineOwner({}, context)).person;
-	const coaches = await store.makeGroup({ name: "coaches", managedBy: { kind: "people" }, outside: false }, context);
-	const players = await store.makeGroup({ name: "players", managedBy: { kind: "people" }, outside: false }, context);
-	for (const [group, member] of [
-		[coaches, jo],
-		[coaches, kim],
-		[players, jo],
-		[players, lu],
-	] as const) {
-		await store.addToGroup({ group, person: member, source: BY }, context);
-	}
-	await store.putParty({ workspace: team, party: person(ada), source: BY }, context);
-	await store.putParty({ workspace: fix, party: { kind: "agent", session: fix }, source: BY }, context);
-	await store.putParty({ workspace: club, party: { kind: "group", group: coaches }, source: BY }, context);
-	await store.putParty({ workspace: club, party: { kind: "group", group: players }, source: BY }, context);
-	const tools = await board(pi, "Coding tools", { everyone: ["read", "write"], agents: ["read", "write", "bash"] });
-	const sketch = await board(team, "Sketch", { everyone: ["draw"], agents: ["draw"] });
-	const plan = await board(club, "Plan", { everyone: ["read"], agents: [] });
-	await grant(club, plan, { kind: "group", group: coaches }, ["write", "draw"]);
-	await withhold(fix, sketch, agents, ["draw"]);
-	await store.setSwitch({ workspace: fix, item: { kind: "thing", thing: tools }, shown: false }, context);
-	c = { pi, team, fix, club, owner, ada, jo, kim, lu, coaches, players, tools, sketch, plan };
-});
-
-afterEach(() => w.close(context));
-
-describe("what the parties get", () => {
-	it("Ada's own grant adds to everyone's: no precedence (item 106)", async () => {
-		assert.deepEqual(await ticks(c.fix, c.sketch, `person:${c.ada}`), ["draw"]);
-		await grant(c.team, c.sketch, person(c.ada), ["moderate"]);
-		assert.deepEqual(await ticks(c.fix, c.sketch, `person:${c.ada}`), ["draw", "moderate"]);
-		await reset(c.team, c.sketch, person(c.ada), ["moderate"]);
-		assert.deepEqual(await ticks(c.fix, c.sketch, `person:${c.ada}`), ["draw"]);
+describe("accessHere", () => {
+	it("shares what comes down when nothing here changes it (no copy)", () => {
+		const here = accessHere(ABOVE, entries(true), KINDS);
+		assert.equal(here.things, ABOVE.things);
+		assert.equal(here.own, S);
 	});
 
-	it("two sources' grants for one party add up; removing one leaves the other", async () => {
-		await grant(c.team, c.sketch, person(c.ada), ["moderate"]);
-		await grant(c.team, c.sketch, person(c.ada), ["write"], { kind: "plugin", plugin: "review" });
-		assert.deepEqual(await ticks(c.team, c.sketch, `person:${c.ada}`), ["draw", "moderate", "write"]);
-		await store.deleteEverythingFrom({ source: { kind: "plugin", plugin: "review" } }, context);
-		assert.deepEqual(await ticks(c.team, c.sketch, `person:${c.ada}`), ["draw", "moderate"]);
-	});
-
-	it("two groups add up; Everyone here's Read reaches a person put in alone; with no tick left, no answer (146)", async () => {
-		assert.deepEqual(await ticks(c.club, c.plan, `person:${c.kim}`), ["draw", "read", "write"]);
-		assert.deepEqual(await ticks(c.club, c.plan, `person:${c.lu}`), ["read"]);
-		assert.deepEqual(await ticks(c.club, c.plan, `person:${c.jo}`), ["draw", "read", "write"]);
-		await store.putParty({ workspace: c.club, party: person(c.ada), source: MARIO }, context);
-		assert.deepEqual(await ticks(c.club, c.plan, `person:${c.ada}`), ["read"]);
-		await reset(c.club, c.plan, everyone, ["read"], KIND_PLUGIN);
-		assert.equal(await ticks(c.club, c.plan, `person:${c.ada}`), undefined);
-	});
-
-	it("a person taken out of a workspace loses what they got there, live", async () => {
-		assert.deepEqual(await ticks(c.team, c.sketch, `person:${c.ada}`), ["draw"]);
-		await store.removeParty({ workspace: c.team, party: person(c.ada) }, context);
-		assert.equal(await ticks(c.team, c.sketch, `person:${c.ada}`), undefined);
-		assert.equal(await ticks(c.fix, c.sketch, `person:${c.ada}`), undefined);
-	});
-
-	it("a member who is also a guest loses nothing; deleting the share takes its group with everything naming it", async () => {
-		const share: Source = { kind: "thing", thing: "share" };
-		const guests = await store.makeGroup({ name: "guests", managedBy: share, outside: true }, context);
-		await store.putParty({ workspace: c.fix, party: { kind: "group", group: guests }, source: share }, context);
-		await store.addToGroup({ group: guests, person: c.kim, source: BY }, context);
-		await store.addToGroup({ group: guests, person: c.ada, source: share }, context);
-		await grant(c.team, c.sketch, { kind: "group", group: guests }, ["read"], share);
-		assert.deepEqual(await ticks(c.fix, c.sketch, `person:${c.kim}`), ["read"]);
-		assert.deepEqual(await ticks(c.fix, c.sketch, `person:${c.ada}`), ["draw", "read"]);
-		await store.deleteEverythingFrom({ source: share }, context);
-		assert.equal(await ticks(c.fix, c.sketch, `person:${c.kim}`), undefined);
-		assert.deepEqual(await ticks(c.fix, c.sketch, `person:${c.ada}`), ["draw"]);
-		assert.ok(!w.rows("groups").some(({ group }) => group === guests));
-	});
-});
-
-describe("below a link only less", () => {
-	it("the agents lose Draw in Fix the build (no tick left: no answer); a person keeps it; a giving grant below is refused", async () => {
-		assert.equal(await ticks(c.fix, c.sketch, `worker:${c.fix}`), undefined);
-		await store.putParty({ workspace: c.team, party: { kind: "agent", session: "setup" }, source: MARIO }, context);
-		assert.deepEqual(await ticks(c.team, c.sketch, "worker:setup"), ["draw"]);
-		assert.deepEqual(await ticks(c.fix, c.sketch, `person:${c.ada}`), ["draw"]);
-		await assert.rejects(
-			grant(c.fix, c.sketch, person(c.ada), ["moderate"]),
-			(error: Error & { details?: { message?: { key: string } } }) => error.details?.message?.key === "belowLink",
-		);
-	});
-
-	it("a withholding naming a person removes the tick from them by every route (item 106), from nobody else", async () => {
-		await withhold(c.fix, c.sketch, person(c.ada), ["draw"]);
-		assert.equal(await ticks(c.fix, c.sketch, `person:${c.ada}`), undefined);
-		assert.deepEqual(await ticks(c.team, c.sketch, `person:${c.ada}`), ["draw"]);
-		// Kim counts only through her group in Club: a withholding naming her applies there too; Jo keeps Write.
-		await withhold(c.club, c.plan, person(c.kim), ["write"]);
-		assert.deepEqual(await ticks(c.club, c.plan, `person:${c.kim}`), ["draw", "read"]);
-		assert.deepEqual(await ticks(c.club, c.plan, `person:${c.jo}`), ["draw", "read", "write"]);
-	});
-
-	it("a tick withheld from one session's agent is withheld from it by every route, the agents' too (106)", async () => {
-		for (const session of ["setup", "other"]) {
-			await store.putParty({ workspace: c.team, party: { kind: "agent", session }, source: MARIO }, context);
-		}
-		assert.deepEqual(await ticks(c.team, c.sketch, "worker:setup"), ["draw"]);
-		await withhold(c.team, c.sketch, { kind: "agent", session: "setup" }, ["draw"]);
-		assert.equal(await ticks(c.team, c.sketch, "worker:setup"), undefined);
-		assert.deepEqual(await ticks(c.team, c.sketch, "worker:other"), ["draw"]);
-	});
-
-	it("unlinking a thing where it is not linked changes nothing: the withholdings written there stay", async () => {
-		await store.unlink({ workspace: c.fix, thing: c.sketch }, context);
-		assert.equal(
-			w.rows("ticks").filter(({ workspace, thing }) => workspace === c.fix && thing === c.sketch).length,
-			1,
-		);
-	});
-
-	it("unlink takes the link's grants; a withholding further below stays and applies again when it comes back", async () => {
-		await store.link({ workspace: c.club, thing: c.sketch }, context);
-		await store.unlink({ workspace: c.team, thing: c.sketch }, context);
-		assert.equal(await ticks(c.fix, c.sketch, `person:${c.ada}`), undefined);
-		const left = w.rows("ticks").filter(({ thing }) => thing === c.sketch);
+	it("shows from above by the switch, else the default: a quiet place has nothing from above, override kinds' too", () => {
+		assert.deepEqual(listed(accessHere(ABOVE, entries(false), KINDS)), []);
 		assert.deepEqual(
-			left.filter((g) => g.workspace === c.team),
-			[],
+			listed(accessHere(ABOVE, entries(false, { d: true }), KINDS)),
+			["d@p"],
+			"shown again by its switch",
 		);
-		assert.equal(left.filter((g) => g.workspace === c.fix).length, 1);
-		await store.link({ workspace: c.pi, thing: c.sketch }, context);
-		await store.putParty({ workspace: c.pi, party: { kind: "agent", session: c.fix }, source: MARIO }, context);
-		// Pi's default ticks give the agents Read; Fix the build's withholding of Draw changes nothing of it.
-		assert.deepEqual(await ticks(c.pi, c.sketch, `worker:${c.fix}`), ["read"]);
-		assert.deepEqual(await ticks(c.fix, c.sketch, `worker:${c.fix}`), ["read"]);
-		await store.unlink({ workspace: c.pi, thing: c.sketch }, context);
-		await store.unlink({ workspace: c.club, thing: c.sketch }, context);
-		assert.deepEqual((await store.things.one.page({ thing: c.sketch }, 1, context)).items, []);
-		assert.deepEqual(
-			w.rows("ticks").filter(({ thing }) => thing === c.sketch),
-			[],
-		);
-	});
-});
-
-describe("what is here, who is here", () => {
-	it("the coding tools are switched off in Fix the build: gone there and below; a switch below cannot show them", async () => {
-		const sub = await space("sub", c.fix);
-		await store.setSwitch({ workspace: sub, item: { kind: "thing", thing: c.tools }, shown: true }, context);
-		assert.deepEqual(await ticks(c.team, c.tools, `person:${c.ada}`), ["read", "write"]);
-		assert.equal(await ticks(c.fix, c.tools, `person:${c.ada}`), undefined);
-		assert.equal(await ticks(sub, c.tools, `person:${c.ada}`), undefined);
+		assert.deepEqual(listed(accessHere(ABOVE, entries(true, { n: false }), KINDS)), ["d@p"], "hidden by its switch");
 	});
 
-	it("a people switch on a person hides them by every route, until a workspace below puts them in (item 106)", async () => {
-		await store.setSwitch({ workspace: c.club, item: { kind: "party", party: person(c.jo) }, shown: false }, context);
-		assert.equal(await ticks(c.club, c.plan, `person:${c.jo}`), undefined);
-		assert.deepEqual(await ticks(c.club, c.plan, `person:${c.kim}`), ["draw", "read", "write"]);
-		const below = await space("below", c.club);
-		assert.equal(await ticks(below, c.plan, `person:${c.jo}`), undefined);
-		await store.putParty({ workspace: below, party: person(c.jo), source: MARIO }, context);
-		assert.deepEqual(await ticks(below, c.plan, `person:${c.jo}`), ["draw", "read", "write"]);
-	});
-
-	it("a private workspace: people from above hidden until a switch shows one", async () => {
-		const own = await space("private", c.team);
-		await store.setDefaults({ workspace: own, showsPeople: false }, context);
-		assert.equal(await ticks(own, c.sketch, `person:${c.ada}`), undefined);
-		await store.setSwitch({ workspace: own, item: { kind: "party", party: person(c.ada) }, shown: true }, context);
-		assert.deepEqual(await ticks(own, c.sketch, `person:${c.ada}`), ["draw"]);
-	});
-});
-
-describe("the owner", () => {
-	it("gets every tick for people on what is available, nothing on what is switched off (78, 99)", async () => {
-		assert.deepEqual(await ticks(c.team, c.sketch, `person:${c.owner}`), [
-			"draw",
-			"look",
-			"moderate",
-			"read",
-			"write",
-		]);
-		assert.equal(await ticks(c.fix, c.tools, `person:${c.owner}`), undefined);
-		assert.equal(await ticks(c.pi, c.sketch, `person:${c.owner}`), undefined);
-	});
-
-	it("gets nothing of a kind with no people tick (target §3: nobody is let in on it as a person)", async () => {
-		const tools = await store.make({ kind: Tools.name, name: "tools", workspace: c.pi, input: {}, by: BY }, context);
-		assert.equal(await ticks(c.pi, tools, `person:${c.owner}`), undefined);
-		await store.putParty({ workspace: c.pi, party: { kind: "agent", session: "pi-agent" }, source: MARIO }, context);
-		assert.deepEqual(await ticks(c.pi, tools, "worker:pi-agent"), ["run"]);
-	});
-});
-
-describe("ticks and kinds", () => {
-	it("a tick is given only to whom it is for: refused when written", async () => {
-		await assert.rejects(
-			grant(c.team, c.sketch, person(c.ada), ["bash"]),
-			(error: Error & { details?: { message?: { key: string } } }) => error.details?.message?.key === "tickNotFor",
-		);
-		await assert.rejects(grant(c.team, c.sketch, agents, ["look"]));
-		await assert.rejects(grant(c.team, c.sketch, everyone, ["fly"]), /has no tick fly/);
-		await store.putParty({ workspace: c.pi, party: { kind: "agent", session: "pi-agent" }, source: MARIO }, context);
-		assert.deepEqual(await ticks(c.pi, c.tools, "worker:pi-agent"), ["bash", "read", "write"]);
-	});
-
-	it("a maker gets every tick of what it makes that fits it: a person those for people, an agent those for agents (90)", async () => {
-		const byAda = await store.make(
-			{ kind: Board.name, name: "Ada's", workspace: c.team, input: {}, by: { kind: "person", person: c.ada } },
-			context,
-		);
-		assert.deepEqual(await ticks(c.team, byAda, `person:${c.ada}`), ["draw", "look", "moderate", "read", "write"]);
-		const byAgent = await store.make(
-			{ kind: Board.name, name: "agent's", workspace: c.fix, input: {}, by: { kind: "agent", session: c.fix } },
-			context,
-		);
-		assert.deepEqual(await ticks(c.fix, byAgent, `worker:${c.fix}`), ["bash", "draw", "moderate", "read", "write"]);
-	});
-});
-
-describe("a tick's audience", () => {
-	it("a tick whose `for` narrowed after rows were written counts for nobody it is no longer for", async () => {
-		await store.putParty({ workspace: c.team, party: { kind: "agent", session: "setup" }, source: MARIO }, context);
-		assert.deepEqual(await ticks(c.team, c.sketch, "worker:setup"), ["draw"]);
-		// The board's plugin again at version 1, Draw for people only now (things data, no new version).
-		const narrowed = defineThing(Board.name, {
-			version: 1,
-			state: { title: str(), notes: obj({ text: str() }) },
-			methods: {
-				doRead: method(undefined, str()),
-				doWrite: method(),
-				doDraw: method(),
-				doModerate: method(),
-				doBash: method(),
-				doLook: method(),
-			},
-			ticks: {
-				read: { label: tickLabel("read"), gives: ["doRead"] },
-				write: { label: tickLabel("write"), gives: ["doWrite"] },
-				draw: { label: tickLabel("draw"), for: "people", gives: ["doDraw"] },
-				moderate: { label: tickLabel("moderate"), gives: ["doModerate", "notes"] },
-				bash: { label: tickLabel("bash"), for: "agents", gives: ["doBash"] },
-				look: { label: tickLabel("look"), for: "people", gives: ["doLook"] },
-			},
-			defaultTicks: { everyone: ["read"], agents: ["read"] },
-		});
-		await w.reload(BOARD_PLUGIN, context, boardFacetOf(narrowed));
-		await eventually(
-			() => ticks(c.team, c.sketch, "worker:setup"),
-			(got) => got === undefined,
-		);
-		assert.deepEqual(await ticks(c.fix, c.sketch, `person:${c.ada}`), ["draw"]);
-	});
-});
-
-/** The sketch's answered facts (its name). */
-const SKETCH = { name: "Sketch" };
-
-describe("the rules alone", () => {
-	/** A workspace's entries: nothing, then `own`. */
-	const entries = (own: Partial<WorkspaceEntries>): WorkspaceEntries => ({
-		id: "w",
-		kind: "things.plain",
-		archived: undefined,
-		name: "w",
-		ownTicks: [],
-		parent: "",
-		showsThings: true,
-		showsPeople: true,
-		links: new Map(),
-		members: new Set(),
-		switches: new Map(),
-		ticks: [],
-		...own,
-	});
-	const kindsOf = (tickFor: KindsLookup["tickFor"], names: string[]): KindsLookup => ({
-		tickFor,
-		ticksOf: () => names,
-		peopleTicksOf: () => names.filter((tick) => tickFor("board", tick) !== "agents").sort(),
-		versionOf: () => 1,
-		stackingOf: () => "all",
-		interfaceOf: () => "",
-	});
-	const lookup = kindsOf(() => "all", ["draw", "read"]);
-	const grantOf = (own: Partial<TickEntry>): TickEntry => ({
-		thing: "sketch",
-		party: "everyone",
-		who: { kind: "everyone" } as const,
-		source: { kind: "plugin", plugin: "test" } as const,
-		audience: "people",
-		tick: "read",
-		gives: true,
-		...own,
-	});
-
-	it("below a gone workspace (its line cut by a removal) nothing counts, whatever is written there", () => {
-		const below = accessOf(
-			GONE,
-			entries({ links: new Map([["sketch", "k"]]), members: new Set(["person/ada"]), ticks: [grantOf({})] }),
-			lookup,
-		);
-		assert.equal(below, GONE);
-		assert.equal(below.things.size + below.present.size, 0);
-	});
-
-	it("a giving grant stored below the link anyway counts for nothing", () => {
-		const top = accessOf(
-			ABOVE_THE_ROOT,
-			entries({ links: new Map([["sketch", "k"]]), members: new Set(["person/ada"]), ticks: [grantOf({})] }),
-			lookup,
-		);
-		const below = accessOf(top, entries({ ticks: [grantOf({ tick: "draw" })] }), lookup);
-		const ada = personCounts(below, "person/ada", { owner: false, groups: [] });
-		assert.deepEqual(answerOf(below.things.get("sketch")!, ada, lookup, 1, SKETCH), {
-			kind: "k",
-			version: 1,
-			ticks: ["read"],
-			depth: 1,
-			name: "Sketch",
-			implements: "",
-		});
-	});
-
-	it("a row of a tick that counts lets its party in; one that counts for nothing, or withheld, lets nobody in (146)", () => {
-		const onlyRead = kindsOf((_kind, tick) => (tick === "read" ? "all" : undefined), ["read"]);
-		const answer = (...grants: TickEntry[]) => {
-			const here = accessOf(
-				ABOVE_THE_ROOT,
-				entries({ links: new Map([["sketch", "k"]]), members: new Set(["person/ada"]), ticks: grants }),
-				onlyRead,
-			);
-			const ada = personCounts(here, "person/ada", { owner: false, groups: [] });
-			return answerOf(here.things.get("sketch")!, ada, onlyRead, 0, SKETCH)?.ticks;
+	// Mario, 2026-12-08: an override kind's one from above hidden here means none of the kind applies here, no fallback.
+	it("hides every one of an override kind from above where one of it is hidden, but one shown by its own switch", () => {
+		const above: WorkspaceAccess = {
+			things: new Map<ReturnType<typeof ids.thing>, ThingHere>([
+				...ABOVE.things,
+				[ids.thing("pd"), { kind: DEFAULTS, at: ids.workspace("pi") }],
+				[ids.thing("n2"), { kind: NOTE, at: ids.workspace("pi") }],
+				[ids.thing("t"), { kind: TOOLS, at: P }],
+			]),
+			own: P,
 		};
-		assert.equal(answer(grantOf({ party: "person/ada", tick: "fly" })), undefined);
-		assert.deepEqual(answer(grantOf({ party: "person/ada" })), ["read"]);
-		assert.equal(answer(grantOf({}), grantOf({ gives: false })), undefined);
+		assert.deepEqual(
+			listed(accessHere(above, entries(true, { d: false }), KINDS)),
+			["n2@pi", "n@p", "t@p"],
+			"no fallback",
+		);
+		assert.deepEqual(
+			listed(accessHere(above, entries(true, { pd: false }), KINDS)),
+			["n2@pi", "n@p", "t@p"],
+			"nor nearer",
+		);
+		assert.deepEqual(
+			listed(accessHere(above, entries(true, { d: false, pd: true }), KINDS)),
+			["n2@pi", "n@p", "pd@pi", "t@p"],
+			"one shown by its own switch applies",
+		);
+		assert.deepEqual(
+			listed(accessHere(above, entries(true, { n: false, pd: true }), KINDS)),
+			["d@p", "n2@pi", "pd@pi", "t@p"],
+			"a shown one quiets nothing",
+		);
+		assert.deepEqual(
+			listed(accessHere(above, entries(true, { n: false }), KINDS)),
+			["d@p", "n2@pi", "pd@pi", "t@p"],
+			"an additive kind: only the one hidden",
+		);
+		assert.deepEqual(
+			listed(accessHere(above, entries(true, { d: false }, { own: DEFAULTS }), KINDS)),
+			["n2@pi", "n@p", "own@s", "t@p"],
+			"the one here still applies",
+		);
+		assert.deepEqual(
+			listed(accessHere(above, entries(true, { gone: false }), KINDS)),
+			["d@p", "n2@pi", "n@p", "pd@pi", "t@p"],
+			"a switch naming nothing from above quiets nothing",
+		);
+	});
+
+	it("adds what lives here, at its place here", () => {
+		assert.deepEqual(listed(accessHere(ABOVE, entries(false, {}, { own: DEFAULTS }), KINDS)), ["own@s"]);
+		assert.deepEqual(listed(accessHere(ABOVE, entries(true, {}, { own: NOTE }), KINDS)), ["d@p", "n@p", "own@s"]);
+	});
+
+	it("gives a place below a gone one nothing", () => {
+		assert.equal(accessHere(GONE, entries(true, {}, { own: NOTE }), KINDS), GONE);
+	});
+});
+
+describe("ticksOfRole", () => {
+	const reach = (people: "viewer" | "participant" | "editor" | "admin", agents = people): Reach => ({
+		people: { rung: people, roles: [] },
+		agents: { rung: agents, roles: [] },
+	});
+	const table = rungTableOf(
+		[
+			{ name: "read", for: "all", atLeast: reach("viewer"), gives: [] },
+			{ name: "write", for: "all", atLeast: reach("participant"), gives: ["read"] },
+			{ name: "configure", for: "all", atLeast: reach("editor", "admin"), gives: ["read"] },
+			{
+				name: "moderate",
+				for: "people",
+				atLeast: { people: { rung: "admin", roles: ["acme.mod"] }, agents: { rung: "admin", roles: ["acme.mod"] } },
+				gives: [],
+			},
+		],
+		"test.kind",
+	);
+	const role = (rung: RoleAnswer["role"], extras: readonly string[] = []): RoleAnswer => ({
+		role: rung,
+		extras,
+		decided: null,
+	});
+
+	it("gives each rung its ticks per audience, sorted; none nothing", () => {
+		assert.deepEqual(ticksOfRole(table, role("viewer"), "people"), ["read"]);
+		assert.deepEqual(ticksOfRole(table, role("participant"), "agents"), ["read", "write"]);
+		assert.deepEqual(ticksOfRole(table, role("editor"), "people"), ["configure", "read", "write"]);
+		assert.deepEqual(ticksOfRole(table, role("editor"), "agents"), ["read", "write"], "agents configure at Admin");
+		assert.deepEqual(ticksOfRole(table, NO_ROLE, "people"), []);
+	});
+
+	it("adds a plugin role's ticks to the rung's", () => {
+		assert.deepEqual(ticksOfRole(table, role("participant", ["acme.mod"]), "people"), ["moderate", "read", "write"]);
+		assert.deepEqual(ticksOfRole(table, role("participant", ["acme.mod"]), "agents"), ["read", "write"]);
 	});
 });

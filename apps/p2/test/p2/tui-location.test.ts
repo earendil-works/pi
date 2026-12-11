@@ -119,6 +119,7 @@ function stubs(calls: Calls, role: "owner" | "guest" = "owner") {
 				return {
 					envs: self.state([{ name: "gpu", config: { type: "ssh", host: "gpu.example" }, sessions: 0 }]),
 					failure: self.state(null),
+					machines: self.state({ kind: "signedOut" }),
 					warm: () => {
 						record("warm", true);
 					},

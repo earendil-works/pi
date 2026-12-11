@@ -1,13 +1,24 @@
-// The things layer's promised server objects (target §2, §4, §10): `Things`, through which server code of any plugin
-// makes a thing or a workspace (`makeThing`, `makeWorkspace`, typed by the kind), asks a caller's answer now and
-// whether workspaces are archived, and `People`, persons' names, a facade over the store's named query (ERNDL-1290: a
-// reader holds `People` only). Both trusted, server code only: the store they forward to checks no caller.
+// The things layer's promised server objects (target §2, §4, §10, §21): `Things`, through which server code of any
+// plugin makes a thing or a workspace (`makeThing`, `makeWorkspace`, typed by the kind), deletes, renames and names a
+// thing wherever it lives, finds the machine's owner, asks a caller's answer now and
+// whether workspaces are archived, offers its app as the install's default (`offerDefaultApp`), and `People`, persons'
+// names, a facade over the store's named query (ERNDL-1290: a reader holds `People` only). Both trusted, server code
+// only: the store they forward to checks no caller.
 
-import type { Context, Contract, FacetHost, P4Principal, Reference } from "@earendil-works/p4/v1";
-import { People, Things, ThingsStore } from "./contract.server.ts";
+import type {
+	Context,
+	Contract,
+	FacetHost,
+	KindName,
+	P4Principal,
+	Reference,
+	Static,
+	WorkspaceId,
+} from "@earendil-works/p4/v1";
+import { People, type RowFactsArgs, Things, ThingsStore } from "./contract.server.ts";
 import type { Source } from "./contract.ts";
-import type { ThingKind } from "./kind.ts";
-import type { Without, WorkspaceKind } from "./workspace.ts";
+import type { IdOf, ThingKind } from "./kind.ts";
+import type { WorkspaceKind } from "./workspace.ts";
 
 /** Serves `Things` and `People` on `host`. */
 export function serveThingsObjects(host: FacetHost<P4Principal>): void {
@@ -16,25 +27,42 @@ export function serveThingsObjects(host: FacetHost<P4Principal>): void {
 		return {
 			make: async (args, ctx) => ({ thing: await store.make(args, ctx) }),
 			makeWorkspace: async (args, ctx) => ({ workspace: await store.makeWorkspace(args, ctx) }),
+			remove: async ({ thing }, ctx) => {
+				for (;;) {
+					const [place] = (await store.places.one.page({ thing }, 1, ctx)).items;
+					if (place === undefined) return null;
+					await store.remove({ workspace: place.workspace, thing }, ctx);
+					// Moved between the read and the write, the remove found it elsewhere and left it: look again.
+					const [after] = (await store.places.one.page({ thing }, 1, ctx)).items;
+					if (after?.workspace === place.workspace) return null;
+				}
+			},
+			rename: (args, ctx) => store.rename(args, ctx),
+			nameOf: async ({ thing }, ctx) => (await store.things.one.page({ thing }, 1, ctx)).items[0]?.name ?? null,
+			owner: async (_args, ctx) => (await store.machineOwner({}, ctx)).person,
 			answerOf: (args, ctx) => store.answerOf(args, ctx),
 			archivedOf: (args, ctx) => store.archivedOf(args, ctx),
+			hasWorkspaceOfKind: (args, ctx) => store.hasWorkspaceOfKind(args, ctx),
+			offerDefaultApp: (args, ctx) => store.offerDefaultApp(args, ctx),
+			setFacts: (args, ctx) => store.setFacts(args, ctx),
+			factsOf: (args, ctx) => store.factsOf(args, ctx),
+			pi: (args, ctx) => store.pi(args, ctx),
 		};
 	});
 	host.serve(People, (_params, self) => ({ persons: self.get(ThingsStore, {}).personNames }));
 }
 
-/** What `makeThing` takes besides the kind: where, the name, the input (typed `I`), who makes it, what is left out. */
+/** What `makeThing` takes besides the kind: where, the name, the input (typed `I`), who makes it. */
 type MakeArgs<I> = {
-	readonly workspace: string;
+	readonly workspace: WorkspaceId;
 	readonly name: string;
 	readonly input: I;
 	readonly by: Source;
-	readonly without?: Without;
 };
 
 /**
  * Makes a thing of kind `Kind` as trusted server code (target §8): in `workspace`, named `name`, with `input` typed by
- * the kind, made by `by`, the default ticks but those `without` names. Answers its id. The input is checked against the
+ * the kind, made by `by` (Admin of it). Answers its id. The input is checked against the
  * kind's schema in the store too (`checkValue`): the types serve the author, the check the wire.
  */
 export async function makeThing<C extends Contract, I, F>(
@@ -42,19 +70,39 @@ export async function makeThing<C extends Contract, I, F>(
 	Kind: ThingKind<C, I, F>,
 	args: MakeArgs<NoInfer<I>>,
 	ctx: Context,
-): Promise<{ readonly thing: string }> {
-	return things.make({ ...args, kind: Kind.name }, ctx);
+): Promise<{ readonly thing: IdOf<ThingKind<C, I, F>> }> {
+	const { thing } = await things.make({ ...args, kind: Kind.name }, ctx);
+	// The thing the make made of `Kind`: one of its things.
+	return { thing: thing as IdOf<ThingKind<C, I, F>> };
 }
 
 /**
  * Makes a workspace of workspace kind `Kind` as trusted server code (target §8): right below `workspace`, named `name`,
- * with `input` typed by the kind, made by `by`, its default ticks but those `without` names. Answers its id.
+ * with `input` typed by the kind, made by `by` (Admin of it). Answers its id.
  */
-export async function makeWorkspace<I, R>(
+export async function makeWorkspace<I>(
 	things: Reference<typeof Things>,
-	Kind: WorkspaceKind<I, R>,
+	Kind: WorkspaceKind<I>,
 	args: MakeArgs<NoInfer<I>>,
 	ctx: Context,
-): Promise<{ readonly workspace: string }> {
+): Promise<{ readonly workspace: WorkspaceId }> {
 	return things.makeWorkspace({ ...args, kind: Kind.name }, ctx);
+}
+
+/** A row's facts as a kind's plugin sets them (see `Things.setFacts`): those left out stay as they are. */
+type RowFactsOf = Omit<Static<typeof RowFactsArgs>, "kind">;
+
+/**
+ * Publishes the facts of row `row` (a thing or a workspace) of kind `Kind` as its plugin's server code (target §14):
+ * when it was last active, what it asks of its viewers, its summary (checked in the store against the kind's declared
+ * summary). Its own commit, after the kind's: a kind publishes again at its start the facts of the rows it reconciles.
+ * Refused for a row of another kind.
+ */
+export async function setRowFacts(
+	things: Reference<typeof Things>,
+	Kind: { readonly name: KindName },
+	facts: RowFactsOf,
+	ctx: Context,
+): Promise<null> {
+	return things.setFacts({ ...facts, kind: Kind.name }, ctx);
 }

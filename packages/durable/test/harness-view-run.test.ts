@@ -468,7 +468,7 @@ describe("a run as the conversation view shows it", () => {
 		expect(liveOf(rebuilt).generation?.message?.content).toEqual([{ type: "text", text: "hello" }]);
 		await watch.stop();
 		await harness.close(context);
-	}, 30_000);
+	});
 });
 
 const gc = (() => {
@@ -576,7 +576,7 @@ describe("streamed partials", () => {
 		expect(large.commits).toBeGreaterThan(small.commits * 5);
 		// Per commit, the cost stays flat: comparing the whole strings on every commit made it grow with their length.
 		expect(large.bytes / large.commits / (small.bytes / small.commits)).toBeLessThan(2);
-	}, 60_000);
+	});
 
 	it("keeps a watcher's memory proportional to a long streamed text and tool call, not to their commits", async () => {
 		const setup = chatSetup({ tokensPerSecond: 16_000, tokenSize: { min: 16, max: 16 } });
@@ -615,5 +615,5 @@ describe("streamed partials", () => {
 		for (const bytes of retained) expect(bytes).toBeLessThan(20_000_000);
 		await watch.stop();
 		await harness.close(context);
-	}, 60_000);
+	});
 });

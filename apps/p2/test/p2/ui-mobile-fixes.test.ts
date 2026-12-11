@@ -100,7 +100,7 @@ describe("Pi Mobile audit fixes in the browser", { skip: !browserTests }, () => 
 			await browser.wait(`document.querySelector('${COMPOSER}') && !document.querySelector('.offline')`);
 			for (const text of ["one", "two", "slow three"]) {
 				await chat.send({ text, requestId: text }, BACKGROUND_CONTEXT);
-				await until(chat.view, answered(`Echo: ${text}`), 30_000);
+				await until(chat.view, answered(`Echo: ${text}`));
 			}
 			assert.ok(chat.view.value?.before !== undefined, "the window starts after the first entries");
 			// The watching page shows every turn.
@@ -123,7 +123,7 @@ describe("Pi Mobile audit fixes in the browser", { skip: !browserTests }, () => 
 				chat.view.value?.entries.some((entry) => (entry.data as { text?: unknown } | undefined)?.text === "one");
 			for (let turn = 0; turn < 40 && inWindow(); turn++) {
 				await chat.send({ text: `${turn} four`, requestId: `four-${turn}` }, BACKGROUND_CONTEXT);
-				await until(chat.view, answered(`Echo: ${turn} four`), 30_000);
+				await until(chat.view, answered(`Echo: ${turn} four`));
 			}
 			assert.ok(!inWindow(), "the window moved past the first message");
 			assert.deepEqual(await browser.evaluate<string[]>(SEEN), ["four", "one", "slow three", "two"]);
@@ -268,7 +268,7 @@ describe("Pi Mobile audit fixes in the browser", { skip: !browserTests }, () => 
 			...CHAT_PARTICIPANT,
 		);
 		await child.send({ text: "zebrafish unique words", requestId: "direct" }, BACKGROUND_CONTEXT);
-		await until(child.view, answered("Echo: zebrafish unique words"), 30_000);
+		await until(child.view, answered("Echo: zebrafish unique words"));
 		await browser.metrics(1280, 900);
 		// The list page of the sessions without a project searches messages too, subagents' included.
 		await browser.open(url("/list/other"));
@@ -300,7 +300,7 @@ describe("Pi Mobile audit fixes in the browser", { skip: !browserTests }, () => 
 			{ text: 'ports {"action":"open","port":5173,"name":"web"}', requestId: "open" },
 			BACKGROUND_CONTEXT,
 		);
-		await until(chat.view, answered("Forwarded port 5173"), 30_000);
+		await until(chat.view, answered("Forwarded port 5173"));
 		await browser.open(url(`/s/${session.id}`));
 		// The opened port is a result for the person: its link after the answer.
 		const anchor = "document.querySelector('[data-testid=results] a[data-testid=tool-link]')";
@@ -311,7 +311,7 @@ describe("Pi Mobile audit fixes in the browser", { skip: !browserTests }, () => 
 		assert.equal(link.text, "Open web");
 		assert.match(link.href, /^https:\/\/fwd--0123456789abcdef0123456789abcdef--[a-z0-9]+\.rdtun\.com\/$/);
 		await chat.send({ text: 'ports {"action":"close","port":5173}', requestId: "close" }, BACKGROUND_CONTEXT);
-		await until(chat.view, answered("Stopped forwarding port 5173"), 30_000);
+		await until(chat.view, answered("Stopped forwarding port 5173"));
 		chat.release();
 	});
 
@@ -336,7 +336,7 @@ describe("Pi Mobile audit fixes in the browser", { skip: !browserTests }, () => 
 				`${composerText}.includes('queued words') && document.activeElement === document.querySelector('${COMPOSER}')`,
 			);
 			await browser.evaluate(setComposer(""));
-			await until(chat.view, answered("Echo: slow running"), 30_000);
+			await until(chat.view, answered("Echo: slow running"));
 			// Stopped during a tool call: no aborted answer, so the Stop notice shows.
 			await chat.send({ text: "slow-tool", requestId: "tool" }, BACKGROUND_CONTEXT);
 			await browser.wait(`document.querySelector('.composer button[aria-label=Stop]')`);
@@ -468,7 +468,7 @@ describe("Pi Mobile audit fixes in the browser", { skip: !browserTests }, () => 
 		const stop = follow(chat.view, () => {});
 		try {
 			await chat.send({ text: "slow long answer", requestId: "long" }, BACKGROUND_CONTEXT);
-			await until(chat.view, answered("Echo: slow long answer"), 30_000);
+			await until(chat.view, answered("Echo: slow long answer"));
 			await browser.metrics(1280, 900);
 			await browser.open(url(`/s/${session.id}`));
 			await browser.wait(`${messages}.includes('Echo: slow long answer') && !document.querySelector('.offline')`);
@@ -496,7 +496,7 @@ describe("Pi Mobile audit fixes in the browser", { skip: !browserTests }, () => 
 			await browser.wait(`document.querySelector('.review-bar')?.textContent.includes('1 comment')`);
 			const rows = await browser.evaluate<number>(`Number(document.querySelector('.rows').dataset.rows)`);
 			await browser.click(".review-bar .button.primary");
-			await until(chat.view, answered("Echo: Review comments"), 30_000);
+			await until(chat.view, answered("Echo: Review comments"));
 			// Sending keeps the reader where they were: no jump to the bottom, the scroll-down button stays. The comments
 			// and their answer arrive below the reader (the transcript renders only the rows near the viewport).
 			await browser.wait(`Number(document.querySelector('.rows').dataset.rows) >= ${rows + 2}`);
@@ -520,7 +520,7 @@ describe("Pi Mobile audit fixes in the browser", { skip: !browserTests }, () => 
 		const stop = follow(chat.view, () => {});
 		try {
 			await chat.send({ text: "slow long answer", requestId: "long-send" }, BACKGROUND_CONTEXT);
-			await until(chat.view, answered("Echo: slow long answer"), 30_000);
+			await until(chat.view, answered("Echo: slow long answer"));
 			await browser.metrics(1280, 900);
 			await browser.open(url(`/s/${session.id}`));
 			await browser.wait(`${messages}.includes('Echo: slow long answer') && !document.querySelector('.offline')`);
@@ -529,7 +529,7 @@ describe("Pi Mobile audit fixes in the browser", { skip: !browserTests }, () => 
 			await browser.evaluate(setComposer("Next question"));
 			const rows = await browser.evaluate<number>(`Number(document.querySelector('.rows').dataset.rows)`);
 			await browser.click("button[aria-label=Send]");
-			await until(chat.view, answered("Echo: Next question"), 30_000);
+			await until(chat.view, answered("Echo: Next question"));
 			// The question and its answer arrive below the reader (only the rows near the viewport are rendered).
 			await browser.wait(`Number(document.querySelector('.rows').dataset.rows) >= ${rows + 2}`);
 			assert.ok(
@@ -622,7 +622,7 @@ describe("Pi Mobile audit fixes in the browser", { skip: !browserTests }, () => 
 			);
 			// Releasing it sends: one tap, no second press.
 			await browser.call("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 });
-			await until(chat.view, answered("Echo: tap send"), 30_000);
+			await until(chat.view, answered("Echo: tap send"));
 		} finally {
 			stop();
 			chat.release();
@@ -659,7 +659,7 @@ describe("Pi Mobile audit fixes in the browser", { skip: !browserTests }, () => 
 			assert.equal(await browser.evaluate<boolean>(focused), true);
 			// A tap right of Send's glyph, in the composer's padding where a thumb aiming at it lands, sends at once.
 			await tap(right, middle);
-			await until(chat.view, answered("Echo: touch send"), 30_000);
+			await until(chat.view, answered("Echo: touch send"));
 			assert.deepEqual(await browser.evaluate<[boolean, string]>(`[${focused}, ${composerText}]`), [true, ""]);
 		} finally {
 			await browser.call("Emulation.setTouchEmulationEnabled", { enabled: false });

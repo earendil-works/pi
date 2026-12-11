@@ -146,6 +146,7 @@ import {
 	diffSystemPromptSections,
 	type NormalizedBuildSystemPromptOptions,
 	normalizeBuildSystemPromptOptions,
+	type SystemPromptModel,
 } from "./system-prompt.ts";
 import { type BashOperations, createLocalBashOperations } from "./tools/bash.ts";
 import { createAllToolDefinitions } from "./tools/index.ts";
@@ -1578,7 +1579,16 @@ export class AgentSession {
 
 	/** Current effective system prompt, including changes not yet sent to the model. */
 	get systemPrompt(): string {
-		return buildSystemPrompt(this._runSystemPromptOptions ?? this._baseSystemPromptOptions);
+		return buildSystemPrompt({
+			...(this._runSystemPromptOptions ?? this._baseSystemPromptOptions),
+			model: this._promptModel(),
+		});
+	}
+
+	/** The model section's identity: always the model the next request goes to. */
+	private _promptModel(): SystemPromptModel {
+		const { id, name, provider } = this.agent.state.model;
+		return { id, name, provider };
 	}
 
 	/** Current retry attempt (0 if not retrying) */
@@ -1600,13 +1610,14 @@ export class AgentSession {
 	}
 
 	/**
-	 * Get all configured tools with name, description, parameter schema, prompt guidelines, and source metadata.
+	 * Get all configured tools with name, description, parameter and output schemas, prompt guidelines, and source metadata.
 	 */
 	getAllTools(): ToolInfo[] {
 		return Array.from(this._toolDefinitions.values()).map(({ definition, sourceInfo }) => ({
 			name: definition.name,
 			description: definition.description,
 			parameters: definition.parameters,
+			outputSchema: definition.outputSchema,
 			promptGuidelines: definition.promptGuidelines,
 			exposure: this._getToolExposure(definition.name),
 			...(definition.namespace ? { namespace: definition.namespace } : {}),
@@ -1840,6 +1851,7 @@ export class AgentSession {
 			appendSystemPrompt,
 			selectedTools: validToolNames,
 			hiddenTools: [...this._hiddenDeclarations],
+			model: this._promptModel(),
 			toolSnippets,
 			toolGuidelines: Object.fromEntries(this._toolPromptGuidelines),
 		});
@@ -1862,6 +1874,8 @@ export class AgentSession {
 		options.selectedTools = this._applyToolLoadout(options.selectedTools).map((tool) => tool.name);
 		// The tool list and rules must match the declarations the request carries.
 		options.hiddenTools = [...this._hiddenDeclarations];
+		// The model may have changed since the options were built (setModel, cycleModel, extensions).
+		options.model = this._promptModel();
 		const sections = diffSystemPromptSections(
 			getCurrentSystemMessage(messages)?.sections ?? {},
 			buildSystemPromptSections(options),
@@ -3628,6 +3642,10 @@ export class AgentSession {
 					if (entry) {
 						this._emit({ type: "entry_appended", entry });
 					}
+				},
+				appendUsage: ({ kind, provider, model, usage, note }) => {
+					const entry = this.sessionManager.appendUsage(kind, provider, model, usage, note);
+					this._emit({ type: "entry_appended", entry });
 				},
 				setSessionName: (name) => {
 					this.setSessionName(name);

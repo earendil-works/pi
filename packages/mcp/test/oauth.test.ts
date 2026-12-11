@@ -624,6 +624,25 @@ describe("OAuthCallbackServer pages", () => {
 		}
 	});
 
+	it("answers 400 to a request target that is no URL", async () => {
+		const callback = await OAuthCallbackServer.listen();
+		const url = new URL(callback.redirectUrl);
+		const socket = createConnection({ host: url.hostname, port: Number(url.port) });
+		try {
+			await once(socket, "connect");
+			socket.write("GET http://[ HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n");
+			let answer = "";
+			socket.on("data", (chunk: Buffer) => {
+				answer += chunk.toString("utf8");
+			});
+			await once(socket, "end");
+			expect(answer.split("\r\n")[0]).toBe("HTTP/1.1 400 Bad Request");
+		} finally {
+			socket.destroy();
+			await callback.close();
+		}
+	});
+
 	// #11311
 	it("closes while the browser keeps an unused connection open", async () => {
 		const callback = await OAuthCallbackServer.listen();

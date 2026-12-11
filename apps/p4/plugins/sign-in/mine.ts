@@ -1,18 +1,10 @@
-// `MySignIns` (`contract.ts`): a person's own sign-ins, served from `SignIns`' rows of that person (a list the caller
-// pages through, followed only while watched), the sign-in the caller is on, and ending one of theirs through
-// `SignIns.revoke`, which closes its links.
+// `MySignIns` (`contract.ts`): a person's own sign-ins, served from `SignIns`' rows of that person, the latest used
+// first (a list the caller pages through, followed only while watched), each with its provider's title as the
+// providers' registry has it now (live); ending one of theirs goes through `SignIns.revoke`, which closes its links.
+// One object per person, held by every device of theirs: nothing in it is one device's.
 
-import {
-	type Ctx,
-	constant,
-	type FacetHost,
-	forbidden,
-	type P4Principal,
-	type Reference,
-	type Self,
-	type Watchable,
-} from "@earendil-works/p4/v1";
-import { SignIns } from "./contract.server.ts";
+import { type FacetHost, forbidden, type P4Principal } from "@earendil-works/p4/v1";
+import { type SignInProvider, SignInProviders, SignIns } from "./contract.server.ts";
 import { type MySignIn, MySignIns } from "./contract.ts";
 
 /** Serves `MySignIns` on `host`. */
@@ -20,14 +12,17 @@ export function serveMine(host: FacetHost<P4Principal>): void {
 	host.serve(MySignIns, (_params, principal, self) => {
 		if (principal.kind !== "person") throw forbidden("sign-in: `MySignIns` is a person's own");
 		const signIns = self.get(SignIns, {});
-		const person = principal.id;
+		const providers = self.registry(SignInProviders);
+		const person = principal.person;
 		// A `listOf` member: Chord follows the list only while the caller watches it.
-		const list = signInList(self, signIns, person);
+		const list = self.list("mine", [[signIns.rows.ofPersonByLastUse, { person }]], { first: PAGE });
 		return {
-			list: list.value,
+			list: self.derive([list.value, providers], ([{ rows, moreAfter }, byName]) => ({
+				rows: rows.map((row) => shown(row, byName)),
+				moreAfter,
+			})),
 			more: (ctx) => list.more(ctx),
-			current: constant(principal.signIn ?? ""),
-			revoke: ({ id }, ctx) => signIns.revoke({ person, id }, ctx),
+			revoke: ({ signIn }, ctx) => signIns.revoke({ person, signIn }, ctx),
 		};
 	});
 }
@@ -35,25 +30,12 @@ export function serveMine(host: FacetHost<P4Principal>): void {
 /** How many sign-ins a page of the list holds. */
 const PAGE = 50;
 
-/** The pages of a person's sign-ins the caller loaded, and how to load the next. */
-type SignInList = {
-	readonly value: Watchable<{ rows: MySignIn[]; moreAfter: boolean }>;
-	readonly more: (ctx: Ctx<P4Principal>) => Promise<null>;
-};
-
-/** `person`'s sign-ins as pages of a Chord list, by the time they were made, each without its subject or principal. */
-function signInList(self: Self<P4Principal>, signIns: Reference<typeof SignIns>, person: string): SignInList {
-	const list = self.list("mine", [[signIns.rows.ofPerson, { person }]], { first: PAGE });
-	const value = self.derive([list.value], ([{ rows, moreAfter }]) => ({
-		rows: rows.map(({ id, provider, label, kind, created, lastUsed }) => ({
-			id,
-			provider,
-			label,
-			kind,
-			created,
-			lastUsed,
-		})),
-		moreAfter,
-	}));
-	return { value, more: (ctx) => list.more(ctx) };
+/**
+ * A row of `SignIns` as the caller reads it: without its subject or principal, with its provider's title from the
+ * providers there now (`byName`, live).
+ */
+function shown(row: Omit<MySignIn, "via">, byName: ReadonlyMap<string, SignInProvider>): MySignIn {
+	const { signIn, provider, label, kind, createdAt, lastUsedAt } = row;
+	const via = byName.get(provider)?.title;
+	return { signIn, provider, ...(via === undefined ? {} : { via }), label, kind, createdAt, lastUsedAt };
 }

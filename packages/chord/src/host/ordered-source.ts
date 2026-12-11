@@ -8,13 +8,15 @@
 // decided at its declaration: a plain source's arrays are immutable and the calls made outside a batch are applied
 // together on the next microtask; a source over the owner's values (`project`, ERNDL-1381) applies every call at once
 // (inside the batch running, or in one of its own), so each call is read against the array and the projections as
-// they are at that call, and the owner may splice its array in place.
+// they are at that call, and the owner may splice its array in place. A source over a changing input
+// (`self.ordered(over, attach)`, ERNDL-1399) attaches for the value a writable holds: each new value lets go of the
+// attachment, its windows start again from a first page, and the new input attaches.
 
 import type { Context } from "../context/index.ts";
 import { ChordError } from "../data/index.ts";
 import type { Op } from "../delta/index.ts";
 import type { JsonValue } from "../json.ts";
-import { type Batch, handedOut } from "../state/internal.ts";
+import { type Batch, type Dependent, handedOut, WritableSource } from "../state/internal.ts";
 import type { ChordMetrics } from "../telemetry.ts";
 import type { WatchCall, WatchEnd } from "../watch.ts";
 import { nextDelay } from "./backoff.ts";
@@ -31,6 +33,56 @@ export type OrderedOwner = {
 	/** A failure (`follow_failed`), once per failure episode, or a runtime's detach that threw. */
 	report(error: unknown): void;
 };
+
+/**
+ * What an ordered source attaches: its runtime (`self.ordered(attach)`), or its runtime for its input, the value a
+ * writable holds (`self.ordered(over, attach)`): each new value (by identity) is another input, other rows.
+ */
+export type OrderedAttaching =
+	| { readonly kind: "fixed"; readonly attach: FollowAttach<unknown[]> }
+	| { readonly kind: "over"; readonly over: WritableSource<unknown>; readonly attach: InputAttach };
+
+/** An attach for an input: attaches `observer` for `input`, as a fixed source's attach. */
+type InputAttach = (
+	input: unknown,
+	observer: FollowObserver<unknown>,
+	context: Context,
+) => Promise<FollowAttachment<unknown[]> | undefined>;
+
+/**
+ * What `self.ordered(over, attach)` takes: attaches `observer` for `input`, the value `over` holds now, resolving with
+ * the attachment as `self.ordered(attach)`'s attach does (its rows of that input).
+ */
+export type OrderedOverAttach<S, T> = (
+	input: S,
+	observer: FollowObserver<unknown>,
+	context: Context,
+) => Promise<FollowAttachment<T[]> | undefined>;
+
+/**
+ * What `self.ordered(over, attach, { project })` takes: attaches `observer` for `input` over the owner's values, as
+ * `OrderedValueAttach` does.
+ */
+export type OrderedValueOverAttach<S, V> = (
+	input: S,
+	observer: OrderedValueObserver<NoInfer<V>>,
+	context: Context,
+) => Promise<FollowAttachment<readonly V[]> | undefined>;
+
+/**
+ * Checks the input of `self.ordered(over, attach)` (declaration policy: plugin code is bundled without type checks):
+ * a writable, whose every new value is a new input. A registry value is refused: its new value is mostly a new runtime
+ * of the same rows, which should keep a list's end, not start it again.
+ */
+export function orderedOver(over: unknown, label: string): WritableSource<unknown> {
+	if (over instanceof WritableSource) return over;
+	throw notWritable(label);
+}
+
+/** The refusal of an input that is no writable (also staging's). */
+export function notWritable(label: string): Error {
+	return new Error(`${label}: self.ordered(over, attach) takes a writable as its input`);
+}
 
 /**
  * An ordered source's values: the whole array, in the member's order (of the rows they are, or project to). Rows of the
@@ -99,6 +151,11 @@ export interface RowsListener {
 	sourceChanged(rows: OrderedRowsValue, splices: readonly SourceSplice[] | undefined): void;
 	/** The source failed (its runtime, its attachment): the rows it was told last are no longer current. */
 	sourceFailed(error: unknown): void;
+	/**
+	 * The source's input changed (`self.ordered(over, attach)`): the rows it was told are of the input before; its next
+	 * value is of the new one, a first page.
+	 */
+	sourceRestarted(): void;
 	/** Its attempt ended: the source tells nothing more. */
 	sourceRetired(): void;
 }
@@ -146,12 +203,12 @@ const NONE_START: OrderedStart = { kind: "none" };
 const RETIRED_START: OrderedStart = { kind: "retired" };
 
 /** An ordered member's source: its runtime's rows while a window reads them, each change told to the windows. */
-export class OrderedSource {
+export class OrderedSource implements Dependent {
 	/** Type only (`OrderedRows<T>`): its rows. */
 	declare readonly "~rows": JsonValue[] | undefined;
 	/** How its values become the member's rows (`undefined`: they are its rows); its windows project what they show. */
 	readonly project: Projection | undefined;
-	readonly #attach: FollowAttach<unknown[]>;
+	readonly #attaching: OrderedAttaching;
 	readonly #owner: OrderedOwner;
 	readonly #windows = new Set<RowsListener>();
 	#state: OrderedState = IDLE;
@@ -168,17 +225,43 @@ export class OrderedSource {
 	#scheduled = false;
 	/** Whether a check of its windows is queued (a microtask after the last one closed). */
 	#checking = false;
+	/** The input its rows are of: the value of `over` it attaches for (`undefined` for a fixed source). */
+	#input: unknown;
+	/**
+	 * The identity of that input, as lists' reads name it: a fresh token per input (at its declaration, and at each
+	 * change of `over`), capturing nothing (`undefined` for a fixed source, whose rows a provider's restart keeps).
+	 */
+	#inputKey: object | undefined;
+	/**
+	 * Set when `over` changed in a batch, until its value was read again: the calls and the settlement of the current
+	 * attachment count only once that value is still its input.
+	 */
+	#moving = false;
+	/** Whether a reconciliation with `over`'s value is queued (once per change, outside the batch). */
+	#reconciling = false;
 
-	/** `project` given, its values are the owner's (`self.ordered(attach, { project })`): every call applies at once. */
-	constructor(attach: FollowAttach<unknown[]>, owner: OrderedOwner, project?: Projection) {
-		this.#attach = attach;
+	/**
+	 * `project` given, its values are the owner's (`self.ordered(attach, { project })`): every call applies at once.
+	 * Over an input, it is a dependent of `over` for its attempt's life.
+	 */
+	constructor(attaching: OrderedAttaching, owner: OrderedOwner, project?: Projection) {
+		this.#attaching = attaching;
 		this.#owner = owner;
 		this.project = project;
+		if (attaching.kind === "fixed") return;
+		this.#input = attaching.over.value;
+		this.#inputKey = {};
+		attaching.over.dependents.add(this);
 	}
 
 	/** Its object in errors. */
 	get label(): string {
 		return this.#owner.label;
+	}
+
+	/** The identity of the input its rows are of, as a list's read names it (`undefined` for a fixed source). */
+	get inputKey(): object | undefined {
+		return this.#inputKey;
 	}
 
 	/** Its rows now, as a `more` reads them; `undefined` while it has none or is failed. */
@@ -214,6 +297,7 @@ export class OrderedSource {
 	/** Its attempt ended: its runtime is detached, its windows retire, it tells nothing more. */
 	detach(): void {
 		const state = this.#state;
+		if (this.#attaching.kind === "over") this.#attaching.over.dependents.delete(this);
 		this.#enter({ kind: "detached" });
 		this.#queued = [];
 		this.#rows = undefined;
@@ -223,6 +307,64 @@ export class OrderedSource {
 		const windows = [...this.#windows];
 		this.#windows.clear();
 		for (const window of windows) window.sourceRetired();
+	}
+
+	/**
+	 * `over` changed in the current batch (marking only): the current attachment's next call counts only once `over`'s
+	 * value was read, and the source reconciles with that value outside the batch. Not its frame: A, B, A in one batch
+	 * changes nothing.
+	 */
+	invalidate(): void {
+		this.#moving = true;
+		if (this.#reconciling) return;
+		this.#reconciling = true;
+		queueMicrotask(() => {
+			this.#reconciling = false;
+			this.#movedOn();
+		});
+	}
+
+	sourceRetired(): void {}
+
+	/**
+	 * Whether `over` holds another input than its rows' since it changed (read once per change): then it started again
+	 * for that input (`#restart`), and what the attachment before brings counts no more.
+	 */
+	#movedOn(): boolean {
+		const attaching = this.#attaching;
+		if (!this.#moving || attaching.kind === "fixed") return false;
+		this.#moving = false;
+		// Its attempt ended before the queued reconciliation ran: nothing starts again.
+		if (this.#state.kind === "detached" || attaching.over.value === this.#input) return false;
+		this.#restart(attaching.over.value);
+		return true;
+	}
+
+	/**
+	 * Its input is now `input`: the attachment for the one before is let go of (detached on a microtask, before the next
+	 * attach starts; one still attaching is detached when it resolves), with its rows, failure and backoff; its windows
+	 * start again from a first page (told inside a batch), and `input` attaches while a window reads it.
+	 */
+	#restart(input: unknown): void {
+		const state = this.#state;
+		this.#input = input;
+		this.#inputKey = {};
+		this.#reset();
+		if (state.kind === "waiting") clearTimeout(state.timer);
+		if (state.kind === "attached" || state.kind === "ended") this.#letGo(state.detach);
+		if (this.#windows.size === 0) return;
+		this.#owner.batch.within(() => {
+			for (const window of this.#windows) window.sourceRestarted();
+		}, this.#owner.context);
+		this.#start("input");
+	}
+
+	/**
+	 * Reads `over` now, when it changed since: a new input starts the source again at once (a `more` asked right after a
+	 * search, in the same turn, is the new input's).
+	 */
+	reconcile(): void {
+		this.#movedOn();
 	}
 
 	/**
@@ -265,7 +407,7 @@ export class OrderedSource {
 	 * attaches nothing: it is idle again at once, so a window opening later starts an attachment of its own. Its calls
 	 * count from then on, only the last one before it resolved.
 	 */
-	#start(reason: "demand" | "retry"): void {
+	#start(reason: "demand" | "retry" | "input"): void {
 		const pending: Pending = { last: undefined, end: undefined, source: this };
 		this.#enter({ kind: "attaching", pending });
 		queueMicrotask(() => {
@@ -277,14 +419,25 @@ export class OrderedSource {
 			this.#owner.metrics.counter("chord.ordered.attaches").add(1, { reason });
 			let attaching: Promise<FollowAttachment<unknown[]> | undefined>;
 			try {
-				attaching = this.#attach(OrderedSource.#observer(pending), this.#owner.context);
+				attaching = this.#attachNow(OrderedSource.#observer(pending));
 			} catch (error) {
-				// An attach that throws at its call fails as one that rejects (follow-over's run: one path for both).
-				this.#rejected(error);
+				// An attach that throws at its call fails as one that rejects (follow-over's run: one path for both),
+				// fenced by its token as a rejection is: one let go of meanwhile (its input moved inside it) counts
+				// nothing.
+				if (pending.source === this) this.#rejected(error);
 				return;
 			}
 			void OrderedSource.#settle(pending, attaching, this.#owner.report);
 		});
+	}
+
+	/** Calls its runtime's attach for its input now. */
+	#attachNow(observer: FollowObserver<unknown>): Promise<FollowAttachment<unknown[]> | undefined> {
+		const attaching = this.#attaching;
+		const context = this.#owner.context;
+		return attaching.kind === "fixed"
+			? attaching.attach(observer, context)
+			: attaching.attach(this.#input, observer, context);
 	}
 
 	/**
@@ -311,8 +464,12 @@ export class OrderedSource {
 		else if (attached !== undefined) cleanUp(attached.detach, report);
 	}
 
-	/** The attachment it attaches rejected (or its attach threw): attached again after the backoff. */
+	/**
+	 * The attachment it attaches rejected (or its attach threw): attached again after the backoff; one of an input
+	 * `over` holds no more is dropped, its source started again for the new one.
+	 */
 	#rejected(error: unknown): void {
+		if (this.#movedOn()) return;
 		this.#fail(error);
 	}
 
@@ -323,6 +480,11 @@ export class OrderedSource {
 	 * resolved fail the attachment: attached again after the backoff.
 	 */
 	#resolved(pending: Pending, attached: FollowAttachment<unknown[]> | undefined): void {
+		if (this.#movedOn()) {
+			// Of an input `over` holds no more: detached now, before the new input's attach starts.
+			if (attached !== undefined) this.#cleanUp(attached.detach);
+			return;
+		}
 		const { last, end } = pending;
 		// What came before it is consumed now: the attachment keeps no call of its own beyond this.
 		release(pending);
@@ -381,9 +543,10 @@ export class OrderedSource {
 	 * batch (after what was queued); outside one, over the owner's values at once in a batch of its own (queued, it
 	 * would be read against the array and the projections of a later call: the owner may splice in place, and a mark
 	 * may change a projection meanwhile), else queued for one batch on the next microtask. Calls of an attachment let go
-	 * of count nothing.
+	 * of count nothing, nor one made after `over` moved to another input in its batch (the source starts again first).
 	 */
 	#advance(pending: Pending, call: WatchCall<unknown[]>): void {
+		if (this.#movedOn()) return;
 		if (this.#current(pending)) {
 			pending.last = call;
 			return;
@@ -409,6 +572,7 @@ export class OrderedSource {
 	 * this attachment (its rows stay while windows read them, what was queued applies first).
 	 */
 	#end(pending: Pending, end: WatchEnd): void {
+		if (this.#movedOn()) return;
 		if (this.#current(pending)) {
 			pending.end ??= end;
 			return;

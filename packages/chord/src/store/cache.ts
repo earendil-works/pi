@@ -168,6 +168,12 @@ export interface CachedRead<R, K, I extends ValuesByName = ValuesByName, O exten
 	ordered<N extends keyof O & string>(name: N): CachedOrdered<R, O[N]>;
 	/** How many rows it holds. */
 	readonly size: number;
+	/**
+	 * Every row it holds, each once, in no stated order, the rows as they are (no copy): O(rows); through a step check's
+	 * group overlay, O(adopted rows + the rows the group changed). Read it now, don't keep it across turns: call `rows`
+	 * again.
+	 */
+	rows(): IterableIterator<R>;
 }
 
 /** A cache as its owner holds it (`self.cache`): its reads and its change feed. */
@@ -484,6 +490,12 @@ export class TableCache implements CachedTable<CachedRow, object> {
 		return this.#rows.size;
 	}
 
+	/** Every adopted row: its rows map's own iterator (no copy). */
+	rows(): IterableIterator<CachedRow> {
+		this.#assertLive();
+		return this.adoptedRows();
+	}
+
 	/**
 	 * The schema of its rows: an `obj(...)` of the cached columns by type, without their defaults, or its records' as
 	 * `map` came with it (what a `cached` member's facts declare for it); `undefined`: a mapped cache without one.
@@ -505,6 +517,16 @@ export class TableCache implements CachedTable<CachedRow, object> {
 	/** The adopted row of `key`. */
 	adopted(key: RowKey): CachedRow | undefined {
 		return this.#rows.get(key);
+	}
+
+	/** Its adopted rows, as a view without a group's overlay reads them: without `rows`'s liveness check. */
+	adoptedRows(): IterableIterator<CachedRow> {
+		return this.#rows.values();
+	}
+
+	/** The row keys of its adopted rows, as a view through a group's overlay walks them. */
+	adoptedKeys(): IterableIterator<RowKey> {
+		return this.#rows.keys();
 	}
 
 	/** Whether row key `key` has an adopted row. */

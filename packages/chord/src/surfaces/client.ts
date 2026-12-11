@@ -214,6 +214,8 @@ function entryOf(script: RegisteredScript, modules: ClientModules): SetEntry {
 	return {
 		name: script.plugin,
 		digest: script.digest,
+		// A registered script binds no plugin directory.
+		dir: undefined,
 		prepare: () => {
 			try {
 				return { kind: "facet", facet: evaluateRegistered(script, modules), digest: script.digest };

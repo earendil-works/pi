@@ -39,7 +39,7 @@ import {
 } from "./doc.ts";
 import { createViewsExtension } from "./tool.ts";
 
-/** The most a selection's data may hold, as JSON: the agent reads it with `view_list`. */
+/** The most a selection's data may hold, as JSON: the agent reads it with `view__list`. */
 const MAX_SELECTION_DATA = 16 * 1024;
 
 export default defineFacet((host) => {

@@ -101,7 +101,7 @@ test(
 
 test(
 	"a linked session's Discord sheet: fixed bot, channel and sandbox; who may wake Pi and resources saved in place",
-	{ skip: !browserTests, timeout: 90_000 },
+	{ skip: !browserTests },
 	async (t) => {
 		const fixture = await startFixture({ web: true });
 		t.after(() => fixture.close());

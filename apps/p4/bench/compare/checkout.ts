@@ -27,7 +27,7 @@ export async function lockCheckouts(paths: readonly string[]): Promise<() => Pro
 		for (const lock of held.splice(0)) await lock.release();
 	};
 	try {
-		// Two paths of one checkout (`--against p3`: the head is the base) take its lock once.
+		// Two paths of one checkout (a head and a base directory both in it) take its lock once.
 		const names = new Map<string, string>();
 		for (const path of paths) names.set(`p4-bench-compare:${await canonical(path)}`, path);
 		for (const [name, path] of names) {

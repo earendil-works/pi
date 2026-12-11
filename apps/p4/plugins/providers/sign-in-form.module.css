@@ -1,0 +1,124 @@
+/*
+ * The sign-in form as rows: the methods' choice rows, then the steps, each numbered in the rows' icon column (a muted
+ * number), notes and progress as muted lines between them. Elanor's tokens only.
+ */
+
+.form {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
+/* A step's number, where a row's icon stands. */
+.number {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+/* A note between the rows, wrapping. */
+.note {
+	list-style: none;
+	overflow-wrap: anywhere;
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.link {
+	margin-inline-start: var(--semantic-dimension-space-gap-x-small);
+	color: var(--semantic-color-text-link);
+}
+
+/* A device code, read aloud and typed elsewhere: large enough to copy by eye. */
+.code {
+	font-size: var(--semantic-dimension-size-icon);
+	letter-spacing: 0.1em;
+}
+
+.error {
+	padding-block: var(--semantic-dimension-space-padding-x-small);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	color: var(--semantic-color-text-negative);
+}
+
+/* An address's arrow: it opens in a new tab. */
+.out {
+	margin-inline-start: var(--semantic-dimension-space-gap-x-small);
+}
+
+/* A question: its number where a row's icon stands, then one block: its message, the field across the width, Continue. */
+.prompt {
+	display: grid;
+	grid-template-columns: var(--semantic-dimension-size-icon) minmax(0, 1fr);
+	column-gap: var(--semantic-dimension-space-gap-medium);
+	padding-block: var(--semantic-dimension-space-padding-small);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	list-style: none;
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.promptNumber {
+	padding-block-start: var(--semantic-dimension-space-padding-xx-small);
+}
+
+.promptBody {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+
+.promptMessage {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
+
+.field {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	align-self: stretch;
+	min-inline-size: 0;
+}
+
+.field > :first-child {
+	flex: 1;
+	min-inline-size: 0;
+}
+
+.wide {
+	align-self: stretch;
+}
+
+/* A step opening an address: its number where a row's icon stands, its words wrapping in the link colour. */
+.stepItem {
+	list-style: none;
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.step {
+	display: grid;
+	grid-template-columns: var(--semantic-dimension-size-icon) minmax(0, 1fr);
+	align-items: center;
+	column-gap: var(--semantic-dimension-space-gap-medium);
+	inline-size: 100%;
+	min-block-size: var(--semantic-dimension-size-x-large);
+	padding-block: var(--semantic-dimension-space-padding-x-small);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	color: var(--semantic-color-text-link);
+	font: var(--semantic-typography-ui-primary);
+	text-decoration: none;
+}
+
+.step:hover {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.step:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+}
+
+.stepLabel {
+	overflow-wrap: anywhere;
+}

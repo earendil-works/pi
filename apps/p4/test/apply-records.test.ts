@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { type ApplyRecord, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { ApplyRecords } from "../src/apply-records.ts";
 import { recording } from "./observer.ts";
 
@@ -28,7 +29,14 @@ const open = () => ApplyRecords.open(dataDir, (error) => void reported.push(erro
 
 /** A clean record numbered `seq`. */
 function recordOf(seq: number): ApplyRecord {
-	return { seq, at: seq, steps: [], stopped: null, restartNeeded: [], comparison: { kind: "compared" } };
+	return {
+		seq,
+		appliedAt: ids.epochMs(seq),
+		steps: [],
+		stopped: null,
+		restartNeeded: [],
+		comparison: { kind: "compared" },
+	};
 }
 
 /** The record the file holds. */

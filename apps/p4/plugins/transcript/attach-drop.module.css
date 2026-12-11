@@ -1,0 +1,55 @@
+/*
+ * A conversation's view as a drop zone (`attach-drop.tsx`, Max's Composer spec "Files dragged over the view"): its
+ * children a column filling the zone; over them, while files are dragged over, a scrim holding a dashed outline in the
+ * information colour with an upload icon and "Drop files to attach", fading in and out. Elanor's tokens only.
+ */
+
+.zone {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	flex: 1;
+	block-size: 100%;
+	min-block-size: 0;
+	min-inline-size: 0;
+}
+
+.scrim {
+	position: absolute;
+	inset: 0;
+	z-index: 1;
+	display: flex;
+	padding: var(--semantic-dimension-space-padding-medium);
+	background: var(--semantic-color-background-backdrop);
+	pointer-events: none;
+	opacity: 0;
+	visibility: hidden;
+	transition:
+		opacity var(--semantic-transition-fade),
+		visibility var(--semantic-transition-fade);
+}
+
+.scrim[data-shown] {
+	opacity: 1;
+	visibility: visible;
+}
+
+.outline {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	border: var(--semantic-dimension-border-width-default) dashed var(--semantic-color-border-information);
+	border-radius: var(--semantic-dimension-radius-large);
+	background: var(--semantic-color-background-fill-secondary-information);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+}
+
+.outline svg {
+	inline-size: var(--semantic-dimension-size-x-large);
+	block-size: var(--semantic-dimension-size-x-large);
+	color: var(--semantic-color-border-information);
+}

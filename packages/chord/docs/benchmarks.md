@@ -2272,3 +2272,108 @@ first line naming the commit and Node; `test/bench/cache.ts 200000 1000 archive`
 - An earlier run without the ordered index (rw-1390 `1f5b88462`, `/tmp/rework/1390/bench/rw-1390-1f5b88462.log`:
   0.67-0.74 s) is superseded: the World's workspaces have that index.
 - Chord's part only: the World's own apply on top of the commit is ERNDL-1379's to measure.
+
+## A read naming many keys (2026-12-02; ERNDL-1403)
+
+Each page of a paged read binds its condition's `inArray` lists again: SQLite parses the JSON array and builds and
+sorts its `IN` list at every run of the statement. `rows()` now reads pages of `max(100, listed)` rows (design §10), so
+a list of n values is bound at most ⌈rows / n⌉ times: at most n + rows values (a bound on binding, not on a page's
+time: a page prefetches up to `max(100, n) + 1` rows). Counted with a SQLite facade that adds up the elements of every
+JSON array bound to a `json_each(?)` placeholder (`test/sqlite/helpers.ts`' `listCounting`; the tests in
+`test/store/table-handle.test.ts` and `test/documents/transaction.test.ts`), `inArray` over the table's leading key
+column, 3 rows a key:
+
+| Read | Pages before → after | Values bound before (n × p) → after |
+| --- | --- | --- |
+| 1,000 keys, 3,000 rows, `rows()` | 30 → 3 | 30,000 → 3,000 |
+| 2,000 keys, 6,000 rows, `rows()` | 60 → 3 | 120,000 → 6,000 |
+| 4,000 keys, 12,000 rows, `rows()` | 120 → 3 | 480,000 → 12,000 |
+| 1,500 keys of one row each, `tx.rows` | 15 → 1 | 22,500 → 1,500 |
+| 10 keys of 30 rows (a short list: pages of 100, unchanged) | 3 → 3 | 30 → 30 |
+
+**`test/bench/store.ts`**, (e) other costs: a list of 10,000 keys of 3 rows each read through `rows()` (3 pages, 30,000
+values bound) against the same read in pages of 100 (300 pages, 3 million values bound); its times come from the first
+daily run on main.
+
+The same probe found a second cost, not about binding: a page continuing within a key its condition fixes re-reads the
+key's rows before the cursor (one key of 3,000 rows in pages of 100: 49,500 rows visited for 3,000 read; a cursor SQLite
+seeks: 3,030). That is [ERNDL-1406 Chord: a paged read seeks to its cursor within a fixed key, not re-reading the
+key's rows on every page](https://linear.app/earendil/issue/ERNDL-1406).
+
+## Bounds SQLite seeks to (2026-12-02; ERNDL-1406)
+
+A page's cursor and a window's end are row values over the order's leading columns. SQLite tested them row by row in
+three cases, re-reading every row of the key before the cursor on every page: an order column fixed by the condition,
+a range of the condition on the bound's column, and a list on it. Design §10 says how the statements are written now.
+Counted with a SQLite facade that calls a counting function first in the `WHERE` of each own-table select, for every
+row its loop reaches (`test/sqlite/helpers.ts`' `visitCounting`; the tests in `test/store/read-plan.test.ts`,
+`test/store/table-handle.test.ts` and `test/store/window.test.ts`). "Before" is main's statement (cdb4803db) for the
+same rows and pages (100 rows a page, 101 fetched), counted the same way (`/tmp/rework/1406/main-shapes-probe.ts`,
+`main-list-probe.ts`, `through-probe.ts`):
+
+| Read | Rows | Rows visited before | After |
+| --- | --- | --- | --- |
+| one key, pages of 100 (`eq(workspace)`, key order), ascending or descending | 3,000 | 46,529 | 3,029 |
+| a window's run through its end within one key | 50 of 3,000 | 3,000 a run | 50 |
+| the World's restore (`eq(archivedAt)`, `prefix(pathText)`, ordered by `pathText`), pages of 100 | 3,000 | 46,529 | 3,058 |
+| a list of 1,000 keys × 3 rows plus one key of 3,000 rows, pages of 100, ascending / descending | 6,000 | 183,059 / 183,059 | 6,087 / 6,059 |
+
+A page reads one row more than it returns (whether more follow): about one visit a page more. A row value is sought by
+its first column and the rest tested, so where the cursor's first column is not unique the cursor's own row is reached
+again: about two a page. A cursor from another `where` lying before the condition's own range tests the rows between
+once (4,900 rows before a `prefix` range of 51 in the test).
+
+The arms bind each list once a statement, in materialized CTEs, one per list term: two lists (2 keys and 13 values)
+over 400 rows in pages of 100 bind 60 values, 15 a page (`test/store/table-handle.test.ts`), as ERNDL-1403 counts.
+
+**`test/bench/store.ts`**, (e) other costs: one key of 10,000 rows through `rows()` (100 pages), and a window's run
+through the key's 50th row; its times come from the first daily run on main.
+
+## A list read whole (2026-12-02; ERNDL-1411)
+
+A list read whole (`self.list(name, source)`, design §11 "Lists") is a window that never has an end: over an ordered
+member it holds a reference to every row of the source and every change reaches it; over a named query its first run
+reads every matching row and it keeps each one stored, keyed and decoded. Its costs per change are a list's (one flat
+copy of its rows per change that reached it, the splices' rows; for a SQL list one keyed statement per written row),
+but over every row of the source.
+
+**`test/bench/ordered-list.ts whole 10000 30`** and **`whole-sql 10000 30`**: 10,000 rows by name, 30 lists (one
+object each) read whole, each watched by a listener that takes every frame, on one host. Measured: each screen's first
+value (from `host.get` to its watch's value), a row put in and taken out in front of every list per affected screen
+(frame delivered), a row put in and taken out after the last row (every list takes it: until the last screen's frame,
+all 30), and the heap one more list object adds. Run from `packages/chord` through `heavy.sh bench`:
+`node --conditions=source --experimental-strip-types --expose-gc test/bench/ordered-list.ts whole 10000 30` (and
+`whole-sql`); its times come from the first daily run on main.
+
+## Answers past the window (2026-12-03; ERNDL-1477)
+
+A hold's first `bound` goes past the flow-control window (design §3, "A hold's first `bound` is its answer"). What
+changes is round trips, not work: no timing bench was run for it (benches run once a day on main).
+
+**Round trips spent waiting for an `ack`**, counted from the frame timelines of perf-open (2026-12-03: p4's page opens
+recorded on main 74d028fd6 at a 100 ms round trip; every wait is the third message of a wave arriving one round trip
+after the first two) and from the tests that send no ack (`test/remote/provider.test.ts`, "a hold's first bound past the
+window"; `hold.test.ts`, "fresh starts and the window"; `relay.test.ts`, "answers through a relay"). The follows' first
+rows still wait under the window when the page sends its follows after the binding; with ERNDL-1476's follow sets in the
+`hold` they ride the first `bound`:
+
+| Open | Waves past two messages | Waits before | Waits after (follows sent later / in the hold) |
+| --- | --- | --- | --- |
+| a workspace from the switcher (6 holds, 4 follows) | bindings: bound at 216, 232, 317 ms; first rows: 335, 421, 437 ms | 2 | 1 / 0 |
+| a cold deep link (11 holds, 5 follows) | the page's holds, the view's holds, the lists' first rows | 3 | 1 / 0 |
+| cold Home (5 holds) | bound at 1,232, 1,239, 1,335 ms | 1 | 0 / 0 |
+| five holds bound in five turns, no ack (test) | 5 bounds | 3 (the 3rd, 4th, 5th each after an ack) | 0 |
+| three boards held with their follows, no ack (test) | 3 bounds, each with its list's rows | 1 | 0 |
+
+At Mario's 35 ms round trip, with the follow sets in the hold, that is about 70 ms off a workspace open and 105 ms off
+a deep link; on mobile data (50 to 100 ms or more) proportionally more.
+
+**What else moves:** a first binding is sent at the end of its turn (a microtask) with the origin's other first
+bindings of that turn, after the origin's waiting state (a message more only while state waits), not synchronously in
+the turn it bound in: `links.ts`, `relay.ts`, `shared-holds.ts` and `state-binding.ts` time holds to live and may show
+that microtask; a burst of holds of live objects is one `bound` and one `ack` instead of one each. A served hold keeps
+one field more (whether its first `bound` went: about 8 B, `hold-heap.ts`); a provider side three (the turn's first
+bindings, whether their microtask is scheduled, and the function it runs); a relayed hold one (whether a `bound` that
+answers it was forwarded downstream). A re-hold's
+`rebind` is a bit of the hold's flags byte: no byte more. Pushes are as before: the throttled tab of `relay.ts` folds
+its commits exactly as it did. Their numbers come from the first daily run on main.

@@ -12,14 +12,6 @@ import { declared, quickRun } from "./quick-run.ts";
 const TIME: Threshold = { kind: "relative", share: 0.1 };
 const MIB: Threshold = { kind: "absolute", amount: 0.5 };
 
-/** The applies' rows of one side. */
-const applies = (side: string) => [
-	[`${side}: a grant change of 1 of 10 kinds, applied`, "ms", TIME, undefined, true, 99],
-	[`${side}: publications per apply`, "count", { kind: "absolute", amount: 0 }, undefined, false, 1],
-	[`${side}: heap after GC, growth per apply`, "bytes/op", { kind: "absolute", amount: 8 }, undefined, false, 1],
-	[`${side}: heap one installed part keeps`, "bytes", TIME, undefined, false, 1],
-];
-
 /** A worker row of the quick run's 3 workers. */
 const worker = (name: string) => [name, "MiB", MIB, undefined, false, 3];
 
@@ -42,8 +34,10 @@ describe("the harness bench", () => {
 		assert.equal(result.bench, "harness");
 		assert.equal(result.quick, true);
 		assert.deepEqual(declared(result), [
-			...applies("p4"),
-			...applies("p3"),
+			["p4: a grant change of 1 of 10 kinds, applied", "ms", TIME, undefined, true, 99],
+			["p4: publications per apply", "count", { kind: "absolute", amount: 0 }, undefined, false, 1],
+			["p4: heap after GC, growth per apply", "bytes/op", { kind: "absolute", amount: 8 }, undefined, false, 1],
+			["p4: heap one installed part keeps", "bytes", TIME, undefined, false, 1],
 			worker("worker, idle, the harness open, nothing held"),
 			worker("worker, idle, the bench plugin, its provider loaded at start"),
 			["worker: start to harness resumed", "ms", TIME, undefined, true, 2],

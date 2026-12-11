@@ -15,10 +15,33 @@
 			"recommended": true,
 			"style": {
 				"noNonNullAssertion": "off"
+			},
+			"correctness": {
+				"useExhaustiveDependencies": {
+					"level": "error",
+					"options": {
+						"hooks": [
+							{
+								"name": "useMakeState",
+								"closureIndex": 1,
+								"dependenciesIndex": 2
+							}
+						]
+					}
+				}
 			}
 		}
 	},
 	"files": {
-		"includes": ["src/**", "plugins/**", "test/**", "bench/**", "scripts/**", "*.json", "!package-lock.json"]
+		"includes": [
+			"src/**",
+			"plugins/**",
+			"test/**",
+			"bench/**",
+			"scripts/**",
+			"docs/recipes/**",
+			"*.json",
+			"!package-lock.json"
+		]
 	}
 }

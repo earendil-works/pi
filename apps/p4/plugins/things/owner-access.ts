@@ -1,7 +1,7 @@
 // The owner check for objects outside the things layer (target §10): `OwnerAccess`, whether a caller has the owner flag
 // now (read live from the things store, as `Me` reads it), and `admitOwner`, the admission of an object only owners
-// hold (the control plugin's `control.plugins`): every other person, a session's agent and the server are denied, and
-// taking the flag cuts a held object off. Promised through `/v1/server`.
+// hold (the control plugin's `pi.control.plugins`): every other person, a session's agent and the
+// server are denied, and taking the flag cuts a held object off. Promised through `/v1/server`.
 
 import {
 	type Admission,
@@ -19,7 +19,7 @@ import { OwnerAccess, ThingsStore } from "./contract.server.ts";
 
 /** Serves `OwnerAccess` on `host`: a person's flag from their row, live (none while the row is gone); nobody else's. */
 export function serveOwnerAccess(host: FacetHost<P4Principal>): void {
-	host.serve(OwnerAccess, ({ caller }, self) => {
+	host.serve(OwnerAccess, ({ callerKey: caller }, self) => {
 		const of = callerOfKey(caller);
 		if (of.kind !== "person") return { owner: constant(false) };
 		const found = self.liveQuery(self.get(ThingsStore, {}).persons.one, { person: of.person }, { first: 1 });
@@ -39,6 +39,6 @@ export function admitOwner(
 	principal: P4Principal,
 	self: AdmitSelf,
 ): Watchable<Admission<Record<string, never>>> {
-	const access = self.get(OwnerAccess, { caller: callerKey(principal) });
+	const access = self.get(OwnerAccess, { callerKey: callerKey(principal) });
 	return self.derive([access.owner], ([owner]) => (owner ? allow({}) : NOT_OWNER));
 }

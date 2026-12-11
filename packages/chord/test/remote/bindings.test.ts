@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { Bindings } from "../../src/remote/bindings.ts";
-import { settledHeap } from "../support.ts";
 
 describe("bindings", () => {
 	it("keep a set's membership and order under random adds, deletes and clears", () => {
@@ -43,21 +42,25 @@ describe("bindings", () => {
 		expect(bindings.list()).toEqual(["b", "c"]);
 	});
 
-	it("with one member keep no set: under half a set's heap", async () => {
-		const kept: Bindings<object>[] = [];
-		const make = (count: number) => {
-			for (let index = 0; index < count; index++) {
-				const bindings = new Bindings<object>();
-				bindings.add({});
-				kept.push(bindings);
+	it("with one member keep no set; a second member makes one", () => {
+		// Counted, not measured (a heap reading failed under the gates' load, ERNDL-1412): a `Set` of one costs 152 B on
+		// its own, the field with its member about 50 B; the sets made are counted.
+		const Native = globalThis.Set;
+		let made = 0;
+		globalThis.Set = class extends Native<unknown> {
+			constructor(values?: Iterable<unknown> | null) {
+				super(values);
+				made++;
 			}
-		};
-		make(2_000);
-		const before = await settledHeap();
-		make(10_000);
-		const per = ((await settledHeap()) - before) / 10_000;
-		// About 50 B with its member (16 B) and the list's slot; a `Set` of one costs 152 B on its own.
-		expect(per).toBeLessThan(110);
-		expect(kept).toHaveLength(12_000);
+		} as SetConstructor;
+		try {
+			const bindings = new Bindings<object>();
+			bindings.add({});
+			expect([bindings.size, made]).toEqual([1, 0]);
+			bindings.add({});
+			expect([bindings.size, made]).toEqual([2, 1]);
+		} finally {
+			globalThis.Set = Native;
+		}
 	});
 });

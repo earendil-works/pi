@@ -2,6 +2,26 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Fixed slow wrapping, truncation and overlay compositing of non-ASCII text: they ran `Intl.Segmenter` on every non-ASCII run instead of splitting characters that always stand alone, and Greek and Cyrillic now count as such. Wrapping a Cyrillic paragraph is about 8 times faster, compositing an overlay over it about 20 times ([#6665](https://github.com/earendil-works/pi/issues/6665))
+- Fixed regular mode processing and comparing every transcript line on every frame (working indicator, typing, streaming): rows above the screen whose line did not change reuse the last frame's result, and lines are kept without their trailing reset. A frame of a 50,000-line transcript takes about 8 ms instead of 57 ms, and the renderer holds about 40 MB less ([#6665](https://github.com/earendil-works/pi/issues/6665))
+
+## [1.9.1] - 2026-12-10
+
+### Fixed
+
+- Fixed slow `visibleWidth` on framed lines (box drawing, block elements) and other non-ASCII text such as Latin, arrows and CJK, which ran `Intl.Segmenter` on every line once the width cache overflowed and stalled resizes of long transcripts ([#12869](https://github.com/earendil-works/pi/issues/12869), [#12883](https://github.com/earendil-works/pi/pull/12883) by [@muyiyr](https://github.com/muyiyr))
+- Fixed `Markdown` parsing a streaming message's whole text on every frame: blocks that did not change keep their parsed inline text, and LaTeX block detection no longer rescans the rest of the text before every paragraph. A frame of a growing 50 KB message renders about 2.5 times faster ([#6665](https://github.com/earendil-works/pi/issues/6665))
+
+## [1.9.0] - 2026-12-09
+
+### Added
+
+- Added an optional `getPenalty` to `fuzzyFilter`, added to each match score to demote items among similar matches without hiding them ([#12926](https://github.com/earendil-works/pi/pull/12926))
+
+## [1.8.0] - 2026-12-03
+
 ### Changed
 
 - `tui.editor.deleteCharBackward` and `tui.editor.deleteCharForward` now include `shift+backspace` and `shift+delete` in their defaults, replacing the `Editor`'s hard-coded handling of those keys, so `Input` deletes with them too

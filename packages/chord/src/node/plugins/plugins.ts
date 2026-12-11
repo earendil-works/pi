@@ -185,7 +185,10 @@ export interface Plugins {
 	 * the rollout ran it never rejects (the base answer waits for the comparisons under way, or the close).
 	 */
 	apply(steps: readonly RolloutStep[], context: Context): Promise<AppliedChanges>;
-	/** Installs plugin `name`'s dependencies (`installDependencies`): its install mark clears, and it is dirty. */
+	/**
+	 * Installs plugin `name`'s dependencies at its package's install top (`installDependencies`): the install marks of
+	 * every plugin sharing that top clear, and they are dirty.
+	 */
 	installDependencies(name: string, context: Context): Promise<void>;
 	/**
 	 * Adds a running base artifact's record (a base bundle's `inputs`, beside `base`): `base` names each of its files
@@ -471,18 +474,26 @@ class PluginsComponent implements Plugins {
 	}
 
 	async installDependencies(name: string, context: Context): Promise<void> {
-		await this.#discoverFirst(context);
-		const plugin = this.#discovery.plugins.find((each) => each.name === name);
+		// A discovery first, so the install counts the bytes on disk as installed (not an older discovery's), and a change
+		// after its reads asks again.
+		await this.#discover(context);
+		const discovery = this.#discovery;
+		const plugin = discovery.plugins.find((each) => each.name === name);
 		if (plugin === undefined) throw new Error(`plugins.installDependencies: no plugin "${name}"`);
 		await installDependencies(plugin, context, this.#options.install);
-		this.#watcher.installed(name);
+		const top = plugin.package?.top;
+		if (top === undefined) return;
+		this.#watcher.installed(
+			top,
+			discovery.plugins.filter((each) => each.package?.top === top),
+		);
 	}
 
 	async installPlugin(source: PluginSource, root: string, context: Context): Promise<readonly string[]> {
 		const roots = this.#options.roots.map((each) => (typeof each === "string" ? each : each.path));
 		if (!roots.includes(root)) throw new Error(`plugins.installPlugin: ${root} is not one of the roots`);
-		const options = { ...this.#options.install, kinds: Object.keys(this.#options.kinds), roots: this.#options.roots };
-		const names = await installPlugin(source, root, context, options);
+		const options = { ...this.#options.install, roots: this.#options.roots };
+		const names = await installPlugin(source, root, Object.keys(this.#options.kinds), context, options);
 		this.#watcher.added();
 		return names;
 	}
@@ -651,7 +662,6 @@ class PluginsComponent implements Plugins {
 		const options = {
 			hostPackages,
 			platform,
-			kinds: Object.keys(kinds),
 			plugins: this.#discovery.plugins,
 			...(api === undefined ? {} : { api }),
 			...(publicPath === undefined ? {} : { publicPath }),

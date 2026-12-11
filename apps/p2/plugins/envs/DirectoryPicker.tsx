@@ -374,15 +374,23 @@ type Machine = {
 	readonly sandbox: boolean;
 };
 
-/** This device, then the SSH environments, then the sandboxes; `env` too when it is not configured (any more). */
+/**
+ * This device, then the SSH environments and Radius machines, then the sandboxes; `env` too when it is not configured
+ * (any more).
+ */
 function machinesOf(
 	envs: readonly { readonly name: string; readonly config: EnvConfig }[] | undefined,
 	env: string | null,
 ): readonly Machine[] {
 	const machines: Machine[] = [{ name: null, label: "This device", title: "This device", sandbox: false }];
 	for (const entry of envs ?? [])
-		if (entry.config.type === "ssh")
-			machines.push({ name: entry.name, label: entry.name, title: `${entry.name} (SSH)`, sandbox: false });
+		if (entry.config.type !== "gondolin")
+			machines.push({
+				name: entry.name,
+				label: entry.name,
+				title: `${entry.name} (${entry.config.type === "ssh" ? "SSH" : "Radius"})`,
+				sandbox: false,
+			});
 	for (const entry of envs ?? [])
 		if (entry.config.type === "gondolin")
 			machines.push({

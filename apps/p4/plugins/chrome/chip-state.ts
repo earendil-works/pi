@@ -1,4 +1,4 @@
-// What the owner's Plugins chip says (target §21 "Super Admin", Plugins), the first that applies: "Apply failed" (a
+// What the owner's Plugins chip says (target §21, "Plugins"), the first that applies: "Apply failed" (a
 // plugin failing now on a running host, by the control plugin's own rule, `failingPlugins` over `failures`), "Restart
 // needed" (base files changed: only a restart loads them, and it rebuilds every changed plugin too), "n plugins
 // changed" (changed or needing install, each once), else no chip.

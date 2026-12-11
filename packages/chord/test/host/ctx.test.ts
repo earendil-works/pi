@@ -60,7 +60,9 @@ describe("ctx", () => {
 		const { desk: ref, seen } = await desk();
 		expect(await ref.use(context)).toBe(1);
 		await ref.leak(context);
-		expect(() => seen.item!.id.value).toThrow("app.item: released");
+		// Released, it keeps its last state (never read by the handler: every member of its binding).
+		expect(seen.item!.state.value).toMatchObject({ kind: "ended", error: { code: "released" } });
+		expect(seen.item!.id.value).toBe(2);
 		// The object ended with its last reference: a new get creates it anew.
 		await ref.use(context);
 		expect(seen.factories).toBe(3);

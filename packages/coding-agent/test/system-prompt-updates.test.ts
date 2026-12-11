@@ -45,9 +45,45 @@ describe("system prompt updates", () => {
 			const head = harness.session.messages[0];
 			if (head?.role !== "system") throw new Error("expected system message");
 			expect(head.content).toBe("");
-			expect(Object.keys(head.sections ?? {})).toEqual(["preamble", "tools", "rules", "docs", "cwd"]);
+			expect(Object.keys(head.sections ?? {})).toEqual(["preamble", "tools", "rules", "docs", "model", "cwd"]);
 			expect(head.toolsAdded?.map((tool) => tool.name)).toEqual(["read", "bash", "edit", "write"]);
 			expect(getSystemMessageText(head)).toBe(harness.session.systemPrompt);
+		} finally {
+			harness.cleanup();
+		}
+	});
+
+	test("names the request's model and patches only that section after a model switch", async () => {
+		const harness = await createHarness({
+			models: [
+				{ id: "faux-1", name: "One" },
+				{ id: "faux-2", name: "Two" },
+			],
+		});
+		try {
+			const requests: TranscriptContext[] = [];
+			harness.setResponses(
+				["first", "second"].map((text) => (providerContext: TranscriptContext) => {
+					requests.push(providerContext);
+					return fauxAssistantMessage(text);
+				}),
+			);
+			const { provider } = harness.getModel("faux-1")!;
+			await harness.session.prompt("one");
+			const head = requests[0]?.messages[0];
+			if (head?.role !== "system") throw new Error("expected system message");
+			expect(head.sections?.model).toBe(
+				`<model>\nYou are powered by the model One (id: faux-1, provider: ${provider}).\n</model>`,
+			);
+
+			await harness.session.setModel(harness.getModel("faux-2")!);
+			expect(harness.session.systemPrompt).toContain("You are powered by the model Two (id: faux-2");
+			await harness.session.prompt("two");
+			const update = requests[1]?.messages.filter((message) => message.role === "system").at(-1);
+			expect(update?.sections).toEqual({
+				model: `<model>\nYou are powered by the model Two (id: faux-2, provider: ${provider}).\n</model>`,
+			});
+			expect(getCurrentSystemPrompt(harness.session.messages)).toBe(harness.session.systemPrompt);
 		} finally {
 			harness.cleanup();
 		}

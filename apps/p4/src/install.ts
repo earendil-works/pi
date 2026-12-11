@@ -12,7 +12,7 @@ export type Files = {
 	readonly root: string;
 	/**
 	 * Whether this is a release (the built package): its plugins and base code change only by an upgrade, which
-	 * restarts, so its plugins root is marked installed and no base is recorded (D26, D210). A checkout is not.
+	 * restarts, so its plugins root is marked installed and no base is recorded. A checkout is not.
 	 */
 	readonly installed: boolean;
 	/** The built-in plugins root: plugins are source in both layouts (the server builds them when it starts). */
@@ -85,6 +85,9 @@ const FILES = filesOf(import.meta.filename);
 
 /** The built-in plugins root. */
 export const PLUGINS = FILES.plugins;
+
+/** p4's root: a checkout's `apps/p4`, or the installed package (what ships as source sits below it). */
+export const ROOT = FILES.root;
 
 /** Whether this install is a release (`Files.installed`). */
 export const INSTALLED = FILES.installed;

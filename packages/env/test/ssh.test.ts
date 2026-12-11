@@ -18,15 +18,20 @@ import { getOrThrow } from "@earendil-works/pi-durable/env";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Connection } from "../src/connection.ts";
 import { LocalExecutionEnv } from "../src/list-files.ts";
+import { remoteToolsDir } from "../src/paths.ts";
 import { RemoteExecutionEnv } from "../src/remote-env.ts";
 import {
 	acceptHostKey,
 	connectSsh,
+	deployDaemon,
+	detectPlatform,
 	forgetHostKey,
 	HostKeyChangedError,
 	HostKeyUnknownError,
+	runDaemon,
 	type SshTarget,
 	scanHostKey,
+	sshArguments,
 	sshConnection,
 } from "../src/ssh.ts";
 import { daemon } from "./daemon.ts";
@@ -74,6 +79,13 @@ async function waitForPort(port: number): Promise<void> {
 describe.skipIf(sshd === undefined)("SSH bootstrap", () => {
 	const root = mkdtempSync(join(tmpdir(), "pi-env-ssh-"));
 	const home = join(root, "home");
+	// An XDG_DATA_HOME the remote sets, which pi-env follows nowhere; macOS's Tools folder's path has a space
+	// (Application Support), which every remote command must quote.
+	const dataHome = join(root, "share");
+	const tools =
+		process.platform === "darwin"
+			? join(home, "Library", "Application Support", "Pi", "Tools")
+			: join(home, ".local", "share", "pi", "tools");
 	let server: ChildProcess | undefined;
 	let target: SshTarget;
 
@@ -94,7 +106,7 @@ describe.skipIf(sshd === undefined)("SSH bootstrap", () => {
 				"PasswordAuthentication no",
 				"KbdInteractiveAuthentication no",
 				"StrictModes no",
-				`SetEnv HOME=${home}`,
+				`SetEnv HOME=${home} XDG_DATA_HOME=${dataHome}`,
 				"",
 			].join("\n"),
 		);
@@ -127,17 +139,21 @@ describe.skipIf(sshd === undefined)("SSH bootstrap", () => {
 		expect(scanned.fingerprints.join("\n")).toContain(expected);
 		await acceptHostKey(target, scanned.lines);
 
-		mkdirSync(join(home, ".pi/mobile/tools"), { recursive: true });
-		writeFileSync(join(home, ".pi/mobile/tools/pi-env-0123456789abcdef0123456789abcdef"), "old");
+		mkdirSync(tools, { recursive: true });
+		writeFileSync(join(tools, "pi-env-0123456789abcdef0123456789abcdef"), "old");
+		// The old layout's Tools folder is left as it is.
+		const oldTools = join(home, ".pi/mobile/tools");
+		mkdirSync(oldTools, { recursive: true });
+		writeFileSync(join(oldTools, "pi-env-0123456789abcdef0123456789abcdef"), "old");
 		const { connection, remote } = await connectSsh({ ...target, binary: daemon });
 		try {
 			expect(remote.home).toBe(home);
-			const deployed = readFileSync(join(home, ".pi/mobile/tools", deployedName));
+			expect(remote.dataHome, "XDG_DATA_HOME is not followed").toBeUndefined();
+			const deployed = readFileSync(join(tools, deployedName));
 			expect(deployed.equals(readFileSync(daemon))).toBe(true);
 			// Daemons of other contents are removed.
-			expect(readdirSync(join(home, ".pi/mobile/tools")).filter((name) => name.startsWith("pi-env-"))).toEqual([
-				deployedName,
-			]);
+			expect(readdirSync(tools).filter((name) => name.startsWith("pi-env-"))).toEqual([deployedName]);
+			expect(readdirSync(oldTools)).toEqual(["pi-env-0123456789abcdef0123456789abcdef"]);
 			const env = new RemoteExecutionEnv({ connection, id: "pi-env:test", cwd: home });
 			getOrThrow(await env.writeFile("over-ssh.txt", "hello", context));
 			expect(getOrThrow(await env.readTextFile("over-ssh.txt", context))).toBe("hello");
@@ -152,8 +168,17 @@ describe.skipIf(sshd === undefined)("SSH bootstrap", () => {
 		}
 	}, 60_000);
 
+	it("runs the deployed daemon once with arguments quoted for the remote shell", async () => {
+		const remote = await detectPlatform(target);
+		const file = await deployDaemon(target, remote, daemon);
+		const state = join(root, "state with 'quotes' and $HOME");
+		const output = await runDaemon(target, remote, file, ["status", "--state", state], { stdin: "unused\n" });
+		expect(JSON.parse(output.trim().split("\n").at(-1) ?? "")).toMatchObject({ enrolled: false, stateDir: state });
+		await expect(runDaemon(target, remote, file, ["no-such-command"])).rejects.toThrow(/exit code/);
+	}, 60_000);
+
 	it("reuses a verified daemon and replaces a tampered one", async () => {
-		const file = join(home, ".pi/mobile/tools", deployedName);
+		const file = join(tools, deployedName);
 		const before = statSync(file).mtimeMs;
 		(await connectSsh({ ...target, binary: daemon })).connection.close();
 		expect(statSync(file).mtimeMs).toBe(before);
@@ -170,7 +195,7 @@ describe.skipIf(sshd === undefined)("SSH bootstrap", () => {
 
 	it("verifies the daemon again before starting it after a lost connection", async () => {
 		const { connection } = await connectSsh({ ...target, binary: daemon });
-		const file = join(home, ".pi/mobile/tools", deployedName);
+		const file = join(tools, deployedName);
 		try {
 			const { pid } = await connection.info();
 			process.kill(pid, "SIGKILL");
@@ -296,4 +321,259 @@ describe.skipIf(sshd === undefined)("SSH bootstrap", () => {
 			HostKeyChangedError,
 		);
 	}, 60_000);
+
+	it("deploys the daemon a function picks for the detected system", async () => {
+		const picked: { platform: string; arch: string }[] = [];
+		const { connection, remote } = sshConnection({
+			...target,
+			binary: (system) => {
+				picked.push({ platform: system.platform, arch: system.arch });
+				return daemon;
+			},
+		});
+		try {
+			const env = new RemoteExecutionEnv({ connection, id: "pi-env:test", cwd: home });
+			const ran = await env.exec(["sh", "-c", "exit 0"], undefined, context);
+			expect(ran.ok ? ran.value.exitCode : ran.error.message).toBe(0);
+			const detected = remote();
+			expect(picked).toEqual([{ platform: detected?.platform, arch: detected?.arch }]);
+		} finally {
+			connection.close();
+		}
+	}, 60_000);
+
+	it("runs over the application's master connection (controlPath), needing no credentials of its own", async () => {
+		// ssh binds `<path>.<16 random characters>` first; under a deep TMPDIR (test.sh's on macOS) that passes the
+		// 104-byte socket path limit and the master never listens, so the socket gets a short directory of its own.
+		const socketDir = mkdtempSync("/tmp/pi-env-");
+		const controlPath = join(socketDir, "m.sock");
+		const master = spawn("ssh", ["-M", "-N", ...sshArguments({ ...target, controlPath })], { stdio: "ignore" });
+		try {
+			for (let attempt = 0; attempt < 200 && !existsSync(controlPath); attempt++) {
+				await new Promise((resolve) => setTimeout(resolve, 20));
+			}
+			expect(existsSync(controlPath), "the master connection's socket").toBe(true);
+			// No key of its own: only the master's session can sign this connection in.
+			const muxed = { ...target, identityFile: join(root, "no-such-key"), controlPath };
+			const { connection } = await connectSsh({ ...muxed, binary: daemon });
+			connection.close();
+			master.kill();
+			await new Promise((resolve) => master.once("exit", resolve));
+			await expect(connectSsh({ ...muxed, binary: daemon })).rejects.toThrow();
+		} finally {
+			master.kill();
+			rmSync(socketDir, { recursive: true, force: true });
+		}
+	}, 60_000);
+
+	it("authenticates with the agent key the public identity file names (IdentityAgent)", async () => {
+		const socket = join(root, "agent.sock");
+		const agent = spawn("ssh-agent", ["-D", "-a", socket], { stdio: "ignore" });
+		try {
+			for (let attempt = 0; attempt < 100 && !existsSync(socket); attempt++) {
+				await new Promise((resolve) => setTimeout(resolve, 20));
+			}
+			// The private key reaches the agent on stdin only.
+			execFileSync("ssh-add", ["-q", "-"], {
+				input: readFileSync(join(root, "client_key")),
+				env: { ...process.env, SSH_AUTH_SOCK: socket },
+			});
+			const agentTarget = { ...target, identityFile: join(root, "client_key.pub"), identityAgent: socket };
+			const { connection } = await connectSsh({ ...agentTarget, binary: daemon });
+			connection.close();
+			// Without the agent the public file alone authenticates nothing.
+			const noAgent = { ...agentTarget, identityAgent: join(root, "no-agent.sock") };
+			await expect(connectSsh({ ...noAgent, binary: daemon })).rejects.toThrow();
+		} finally {
+			agent.kill();
+		}
+	}, 60_000);
+});
+
+describe("closing an SSH connection while it starts", () => {
+	it.skipIf(process.platform === "win32")("stops the detection's ssh and resolves once it exited", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "pi-env-ssh-stop-"));
+		const ready = join(dir, "ready");
+		const exited = join(dir, "exited");
+		// An ssh that never answers and takes a moment to exit when stopped.
+		const ssh = join(dir, "ssh");
+		writeFileSync(
+			ssh,
+			`#!/bin/sh\ntrap 'sleep 0.3; touch ${exited}; kill $!; exit 143' TERM\nsleep 30 &\ntouch ${ready}\nwait\n`,
+			{ mode: 0o755 },
+		);
+		try {
+			const { connection } = sshConnection({
+				host: "example.invalid",
+				knownHostsFile: join(dir, "known_hosts"),
+				hostKeyAlias: "pi-env-stop",
+				ssh,
+			});
+			const starting = connection.info().catch((error: unknown) => error);
+			while (!existsSync(ready)) await new Promise((resolve) => setTimeout(resolve, 10));
+			await connection.close();
+			expect(existsSync(exited)).toBe(true);
+			expect((await starting) as Error).toMatchObject({ message: "Connection closed" });
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+});
+
+// The probe's answer is a trust boundary: a fake `ssh` answers as a remote system would.
+describe.skipIf(process.platform === "win32")("detecting a remote system", () => {
+	type Answer = { posix?: readonly string[]; windows?: readonly string[] };
+
+	/** Run `body` with a target whose `ssh` answers the POSIX probe, else (Windows) the PowerShell probe, with `answer`. */
+	async function withRemote(answer: Answer, body: (target: SshTarget) => Promise<void>): Promise<void> {
+		const dir = mkdtempSync(join(tmpdir(), "pi-env-ssh-probe-"));
+		const lines = (probe: readonly string[] | undefined) =>
+			probe === undefined ? "exit 1" : `printf '%s\\n' ${probe.map((line) => `'${line}'`).join(" ")}`;
+		const ssh = join(dir, "ssh");
+		const script = [
+			"#!/bin/sh",
+			"for last; do :; done",
+			'case "$last" in',
+			'"echo %OS%") echo Windows_NT ;;',
+			`powershell*) ${lines(answer.windows)} ;;`,
+			`"sh -c "*) ${lines(answer.posix)} ;;`,
+			"*) exit 1 ;;",
+			"esac",
+		];
+		writeFileSync(ssh, `${script.join("\n")}\n`, { mode: 0o755 });
+		try {
+			await body({ host: "probe.invalid", knownHostsFile: join(dir, "known_hosts"), hostKeyAlias: "probe", ssh });
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	}
+
+	const linux = (home: string): Answer => ({
+		posix: ["PI-ENV-PROBE", "Linux", "x86_64", "GNU/Linux", home, "-", "-"],
+	});
+	const windows = (home: string, localAppData: string): Answer => ({
+		windows: ["PI-ENV-PROBE", "Windows", "X64", "-", home, "-", "-", localAppData],
+	});
+
+	for (const [name, answer, dataHome] of [
+		["Windows: an absolute LOCALAPPDATA", windows("C:\\Users\\ada", "D:\\Local"), "D:\\Local"],
+		["Windows: a LOCALAPPDATA with &, which cmd.exe interprets", windows("C:\\Users\\ada", "D:\\a&b"), undefined],
+		["Windows: a LOCALAPPDATA with %, which cmd.exe expands", windows("C:\\Users\\ada", "D:\\100%"), undefined],
+		["Windows: a relative LOCALAPPDATA", windows("C:\\Users\\ada", "Local"), undefined],
+	] as const)
+		it(`takes the data folder: ${name}`, () =>
+			withRemote(answer, async (target) => {
+				expect((await detectPlatform(target)).dataHome).toBe(dataHome);
+			}));
+
+	for (const [name, answer] of [
+		["Linux: an empty home", linux("")],
+		["macOS: a relative home", { posix: ["PI-ENV-PROBE", "Darwin", "arm64", "-", "home", "-", "-", "-"] }],
+		["Windows: a relative home", windows("Users\\ada", "-")],
+	] as const)
+		it(`refuses the home: ${name}`, () =>
+			withRemote(answer, async (target) => {
+				await expect(detectPlatform(target)).rejects.toThrow(/no usable home directory/);
+			}));
+
+	it("refuses to start a daemon at a path cmd.exe would interpret", () =>
+		withRemote(windows("C:\\Users\\a&b", "-"), async (target) => {
+			const remote = await detectPlatform(target);
+			expect(remote).toMatchObject({ platform: "windows", shell: "cmd" });
+			await expect(runDaemon(target, remote, `${remoteToolsDir(remote)}\\pi-env-0.exe`, ["status"])).rejects.toThrow(
+				/cmd.exe cannot start pi-env/,
+			);
+		}));
+});
+
+describe("sshArguments", () => {
+	it.skipIf(which("ssh") === undefined)(
+		"win over a configuration that weakens trust or authentication (ssh -G)",
+		() => {
+			const dir = mkdtempSync(join(tmpdir(), "pi-env-ssh-g-"));
+			try {
+				const config = join(dir, "config");
+				writeFileSync(
+					config,
+					[
+						"Host box",
+						"  KnownHostsCommand /bin/echo pin",
+						"  VerifyHostKeyDNS yes",
+						"  UpdateHostKeys yes",
+						"  GlobalKnownHostsFile /etc/ssh/other",
+						"  UserKnownHostsFile /tmp/other",
+						"  StrictHostKeyChecking no",
+						"  IdentityAgent /tmp/user-agent.sock",
+						"  PreferredAuthentications password",
+						"  GSSAPIAuthentication yes",
+						"  HostbasedAuthentication yes",
+						"  PKCS11Provider /lib/p11.so",
+						"  AddKeysToAgent yes",
+						"",
+					].join("\n"),
+				);
+				const target = {
+					host: "box",
+					configFile: config,
+					knownHostsFile: join(dir, "known_hosts"),
+					hostKeyAlias: "pi-env-box",
+					identityFile: join(dir, "key.pub"),
+					identityAgent: join(dir, "agent.sock"),
+				};
+				const args = sshArguments(target);
+				// `-G` prints the options ssh would use and connects nowhere.
+				const printed = execFileSync("ssh", ["-G", ...args], { encoding: "utf8" });
+				const effective = new Map<string, string[]>();
+				for (const line of printed.split("\n")) {
+					const [key, ...value] = line.split(" ");
+					if (key !== undefined && key !== "")
+						effective.set(key, [...(effective.get(key) ?? []), value.join(" ")]);
+				}
+				expect({
+					stricthostkeychecking: effective.get("stricthostkeychecking"),
+					userknownhostsfile: effective.get("userknownhostsfile"),
+					globalknownhostsfile: effective.get("globalknownhostsfile"),
+					knownhostscommand: effective.get("knownhostscommand"),
+					verifyhostkeydns: effective.get("verifyhostkeydns"),
+					updatehostkeys: effective.get("updatehostkeys"),
+					identityagent: effective.get("identityagent"),
+					preferredauthentications: effective.get("preferredauthentications"),
+					gssapiauthentication: effective.get("gssapiauthentication"),
+					hostbasedauthentication: effective.get("hostbasedauthentication"),
+					pkcs11provider: effective.get("pkcs11provider"),
+					addkeystoagent: effective.get("addkeystoagent"),
+				}).toEqual({
+					stricthostkeychecking: ["true"],
+					userknownhostsfile: [target.knownHostsFile],
+					globalknownhostsfile: ["none"],
+					knownhostscommand: undefined,
+					verifyhostkeydns: ["false"],
+					updatehostkeys: ["false"],
+					identityagent: [target.identityAgent],
+					preferredauthentications: ["publickey"],
+					gssapiauthentication: ["no"],
+					hostbasedauthentication: ["no"],
+					pkcs11provider: undefined,
+					addkeystoagent: ["false"],
+				});
+			} finally {
+				rmSync(dir, { recursive: true, force: true });
+			}
+		},
+	);
+
+	it("passes the identity agent quoted, after the identity file", () => {
+		const args = sshArguments({
+			host: "box",
+			knownHostsFile: "/k",
+			hostKeyAlias: "pi-env-box",
+			identityFile: "/keys/box.pub",
+			identityAgent: "/run/agent 100%.sock",
+		});
+		expect(args).toContain('IdentityAgent="/run/agent 100%%.sock"');
+		expect(args.indexOf('IdentityAgent="/run/agent 100%%.sock"')).toBeGreaterThan(args.indexOf("IdentitiesOnly=yes"));
+		expect(() =>
+			sshArguments({ host: "box", knownHostsFile: "/k", hostKeyAlias: "a", identityAgent: '/a"b' }),
+		).toThrow();
+	});
 });

@@ -167,7 +167,7 @@ test("launcher reads pi's files and p2 prefs, validates themes and hot-reloads c
 	// macOS FSEvents can miss a change made right after the watch starts.
 	await new Promise((resolve) => setTimeout(resolve, 200));
 	writeFileSync(join(agentDir, "themes", "mine.json"), theme("#654321"));
-	await poll(() => updates.some((next) => JSON.stringify(next.themes.mine?.colors).includes("#654321")), 5000);
+	await poll(() => updates.some((next) => JSON.stringify(next.themes.mine?.colors).includes("#654321")));
 	const view = await runtime(t);
 	view.appearance.update({ local: loaded, capabilities: { trueColor: true, platform: "linux", windowsKeys: false } });
 	assert.match(view.theme.current.fg("accent", "x"), /38;2;18;52;86/);
@@ -204,7 +204,7 @@ test("terminal color probe consumes replies, never forwards them, and tracks sch
 
 test(
 	"launcher posts capabilities, preferences and terminal colors as data before activation and on change",
-	{ skip: Number(process.versions.node.split(".")[0]) < 26, timeout: 15000 },
+	{ skip: Number(process.versions.node.split(".")[0]) < 26 },
 	async (t) => {
 		const source = `const seen=[];export default ({onMessage})=>onMessage(message=>{
 			if(message.kind==='snapshot')return seen;

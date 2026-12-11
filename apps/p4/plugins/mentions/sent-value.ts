@@ -1,0 +1,32 @@
+// A sent input back as the composer's value (target §18): its said text with each mention as its chip again, by the
+// positions the input stored (`data.mentions`' `at` and `end`), never by reading the text. The inverse of a send:
+// what recalling or resending a message starts from.
+
+import { INPUT_ENTRY, inputMentions, saidParts } from "@earendil-works/p4/v1";
+import type { EntryRecord } from "@earendil-works/p4/v1/web";
+import type { MentionChip } from "./contract.web.ts";
+
+/**
+ * Input entry `entry`'s said text as a composer value: words, and each mention as a new chip; `undefined` for an entry
+ * that is no input with said text. A mention whose stored range no longer holds its words stays words.
+ */
+export function sentValue(entry: EntryRecord): readonly (string | MentionChip)[] | undefined {
+	if (entry.kind !== INPUT_ENTRY) return undefined;
+	const content = entry.model?.[0]?.content;
+	if (content === undefined || typeof content === "string") return undefined;
+	// The first model message of an input entry is its user message: its content text and image parts.
+	const said = saidParts<{ readonly type: string; readonly text?: string }>(content, entry)[0];
+	const text = said?.text;
+	if (text === undefined) return undefined;
+	const value: (string | MentionChip)[] = [];
+	let from = 0;
+	for (const mention of inputMentions(entry)) {
+		if (mention.at < from || text.slice(mention.at, mention.end) !== `@${mention.label}`) continue;
+		if (mention.at > from) value.push(text.slice(from, mention.at));
+		const { label, type, subject } = mention;
+		value.push({ kind: "mention", id: crypto.randomUUID(), label, type, subject });
+		from = mention.end;
+	}
+	if (from < text.length) value.push(text.slice(from));
+	return value;
+}

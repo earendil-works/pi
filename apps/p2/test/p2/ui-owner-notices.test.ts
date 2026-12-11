@@ -14,7 +14,7 @@ for (const [width, height] of [
 ])
 	test(
 		`one themed owner notice lane at ${width}×${height}: clear controls, details, auto-dismiss and persistent failures`,
-		{ skip: !browserTests, timeout: 90_000 },
+		{ skip: !browserTests },
 		async (t) => {
 			const fixture = await startFixture({ web: true });
 			t.after(() => fixture.close());

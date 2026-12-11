@@ -11,6 +11,10 @@
     "lastChangelogVersion": {
       "type": "string"
     },
+    "radiusIntroShown": {
+      "type": "boolean",
+      "description": "The Pi to Radius startup animation has played; remove to play it again."
+    },
     "extensionChangelogVersions": {
       "type": "object",
       "patternProperties": {
@@ -659,7 +663,7 @@
           "type": "number",
           "minimum": 0,
           "description": "Estimated tokens available for inline codemode tool declarations.",
-          "default": 3000
+          "default": 0
         }
       }
     },

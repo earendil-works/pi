@@ -454,12 +454,12 @@ export const CHORD_TELEMETRY_SCHEMA = defineTelemetrySchema({
 		"chord.ordered.attaches": {
 			kind: "counter",
 			description:
-				"Attachments an ordered source made (`self.ordered`, ERNDL-1317): for its first window (`demand`), or again after a failure (`retry`).",
+				"Attachments an ordered source made (`self.ordered`, ERNDL-1317): for its first window (`demand`), again after a failure (`retry`), or for a new input (`input`, `self.ordered(over, attach)`, ERNDL-1399).",
 			attributes: {
 				reason: {
 					type: "string",
 					required: true,
-					values: ["demand", "retry"],
+					values: ["demand", "retry", "input"],
 					description: "Why it attached.",
 				},
 			},

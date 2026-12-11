@@ -1,9 +1,9 @@
 // A thing held through an interface on the page, in a browser (`thing-as-page.ts`, target §7), with the probe plugin
 // (`test/plugins/thing-as-probe/`: the gauge interface, the box implementing its versions 1 and 2, the view showing
-// `useThingAs`'s answer, an interface view) and `Locate` from the things fixtures: a thing `Locate` denies and one
-// whose hold the server denies answer the same; the kind is `Locate`'s, followed live (a kind nobody serves is
-// `uninstalled`, the box then ready with its reading); a mounted page holds once the kind's page facet loads (the
-// crate plugin, copied into the server's user root, applied while the page is open), `interface_version` is told
+// `useThingAs`'s answer, an interface view) and `Locate`, the World's over the real store: a thing `Locate` denies and
+// one it places whose hold the server denies (hidden there, for a Hide holder) answer the same; the kind is
+// `Locate`'s (the box ready with its reading); a mounted page holds once the kind's page facet loads (the
+// crate plugin, copied into the server's user root, applied while the page is open), `INTERFACE_VERSION` is told
 // apart and reported once, and a reinstall of the kind's server facet heals without a remount; an interface view is
 // hosted with its piece, as the thing's order picks it. The page's binding choice itself (`pageBinding`: another
 // build, a changed advertisement, the shared fourth version) is tested in Node (`thing-as.test.ts`). Skipped without
@@ -14,44 +14,21 @@ import { copyFile, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, type LocateAnswer, until } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, type OpenedPage } from "@earendil-works/p4/v1/testing";
+import { BACKGROUND_CONTEXT as context, type KindName, until, type WorkspaceId } from "@earendil-works/p4/v1";
+import { BROWSER_SKIP, ids, type OpenedPage } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { ThingsStore } from "../contract.server.ts";
-import { at, BY, locate, paging } from "./test-app-page.ts";
+import { at, BY, paging } from "./test-app-page.ts";
 
 /** The probe's plugin, and the crate plugin's files a test copies into the user root. */
 const PROBE = "test/plugins/thing-as-probe";
 const CRATE_FILES = fileURLToPath(new URL("../../../test/plugins/thing-as-probe/crate/", import.meta.url));
 
-const BOX = "thing-as-probe.box";
-const CRATE = "thing-as-probe.crate";
-
-/** `Locate`'s answer for thing `thing` of kind `kind`, implementing the gauge, let in. */
-function located(thing: string, kind: string): LocateAnswer {
-	return {
-		kind: "ready",
-		placement: "here",
-		path: [],
-		row: {
-			thing,
-			kind,
-			implements: "thing-as-probe.gauge",
-			name: "Gauge",
-			sort: "gauge",
-			view: null,
-			from: { kind: "here" },
-			hidden: false,
-			available: true,
-			letIn: true,
-			fixed: false,
-			onlyHere: false,
-		},
-	};
-}
+const BOX = "p4-test-thing-as-probe.box";
+const CRATE = "thing-as-crate.crate";
 
 /** Makes a thing of `kind` in `workspace`. */
-function make(page: OpenedPage, kind: string, workspace: string): Promise<string> {
+function make(page: OpenedPage, kind: KindName, workspace: WorkspaceId) {
 	return page.server.host.root(
 		async (ctx) => (await ctx.get(ThingsStore, {})).make({ kind, name: "g", workspace, input: {}, by: BY }, ctx),
 		context,
@@ -76,39 +53,37 @@ describe("useThingAs on the page", { skip: BROWSER_SKIP }, () => {
 	it("a thing Locate denies and one whose hold the server denies answer the same", async () => {
 		await paging(
 			"anna",
-			async (page, { A, secret }) => {
-				await locate(page, A, { thing: "gone" }, { kind: "denied" });
-				await page.open(`/w/${A}/gone/1?view=thing-as-probe.answer`);
+			async (page, { A, pi }, writes) => {
+				await page.open(`/w/${pi}/${A}/-/gone/1?view=p4-test-thing-as-probe.answer`);
 				await answers(page, "denied");
-				// Anna isn't in Secret: Locate's row (seen from A) is let in, the box's server denies the hold.
-				const hidden = await make(page, BOX, secret);
-				await locate(page, A, { thing: hidden }, located(hidden, BOX));
-				await page.open(`/w/${A}/${hidden}/1?view=thing-as-probe.answer`);
+				// A box of Pi hidden in A, where Anna holds Hide: Locate places it (`hidden`), the box's hold in A is
+				// denied (not available there).
+				const hidden = await make(page, ids.kind(BOX), pi);
+				await writes.role({ kind: "person", person: page.as.person }, "editor", { workspace: ids.workspace(A) });
+				await writes.hide({ kind: "thing", thing: hidden });
+				await page.open(`/w/${pi}/${A}/-/${hidden}/1?view=p4-test-thing-as-probe.answer`);
 				await answers(page, "denied");
 			},
-			{ fixtures: true, plugins: [PROBE] },
+			{ plugins: [PROBE] },
 		);
 	});
 
-	it("holds the kind Locate names, followed live: one nobody serves is uninstalled, the box then ready", async () => {
+	it("holds the kind Locate names: the box ready with its reading", async () => {
 		await paging(
 			"anna",
-			async (page, { A }) => {
-				const box = await make(page, BOX, A);
-				await locate(page, A, { thing: box }, located(box, "thing-as-probe.nobody"));
-				await page.open(`/w/${A}/${box}/2?view=thing-as-probe.answer`);
-				await answers(page, "unavailable", "uninstalled");
-				await locate(page, A, { thing: box }, located(box, BOX));
+			async (page, { pi, A }) => {
+				const box = await make(page, ids.kind(BOX), ids.workspace(A));
+				await page.open(`/w/${pi}/${A}/-/${box}/2?view=p4-test-thing-as-probe.answer`);
 				await answers(page, "ready", "", `box ${box}`);
 			},
-			{ fixtures: true, plugins: [PROBE] },
+			{ plugins: [PROBE] },
 		);
 	});
 
-	it("holds once the kind's page facet loads; tells interface_version apart; heals after a reinstall, never remounted", async () => {
+	it("holds once the kind's page facet loads; tells INTERFACE_VERSION apart; heals after a reinstall, never remounted", async () => {
 		await paging(
 			"anna",
-			async (page, { A }) => {
+			async (page, { pi, A }) => {
 				const dir = join(page.server.userRoot, "thing-as-crate");
 				const copy = (file: string) => copyFile(join(CRATE_FILES, file), join(dir, file));
 				// The crate plugin without its web facet.
@@ -118,10 +93,9 @@ describe("useThingAs on the page", { skip: BROWSER_SKIP }, () => {
 					await writeFile(join(dir, "package.json"), JSON.stringify(manifest));
 					for (const file of ["interface.ts", "contract.ts", "server.ts"]) await copy(file);
 				});
-				const crate = await make(page, CRATE, A);
-				await locate(page, A, { thing: crate }, located(crate, CRATE));
-				await page.open(`/w/${A}/${crate}/1?view=thing-as-probe.answer`);
-				await answers(page, "unavailable", "not_on_this_host");
+				const crate = await make(page, ids.kind(CRATE), ids.workspace(A));
+				await page.open(`/w/${pi}/${A}/-/${crate}/1?view=p4-test-thing-as-probe.answer`);
+				await answers(page, "unavailable", "pi.things.not-on-this-host");
 				/** Marks the answer's element: a remount would drop the mark. */
 				const mark = () => page.browser.evaluate(`document.querySelector("[data-answer]").dataset.mark = "kept"`);
 				const marked = () => page.browser.evaluate<string>(`document.querySelector("[data-answer]").dataset.mark`);
@@ -130,8 +104,8 @@ describe("useThingAs on the page", { skip: BROWSER_SKIP }, () => {
 				await answers(page, "ready", "", `crate ${crate}`);
 				assert.equal(await marked(), "kept");
 				// The crate implements the gauge's version 1 only: told apart, and reported once.
-				await page.open(`/w/${A}/${crate}/2?view=thing-as-probe.answer`);
-				await answers(page, "unavailable", "interface_version");
+				await page.open(`/w/${pi}/${A}/-/${crate}/2?view=p4-test-thing-as-probe.answer`);
+				await answers(page, "unavailable", "pi.things.interface-version");
 				const reported = await eventually(
 					() => page.browser.errors.slice(),
 					(errors) => errors.length > 0,
@@ -139,46 +113,46 @@ describe("useThingAs on the page", { skip: BROWSER_SKIP }, () => {
 				assert.equal(reported.length, 1);
 				assert.match(
 					reported[0]!,
-					/as thing-as-probe\.gauge v2: .*implements thing-as-probe\.gauge v1 on this server/,
+					/as p4-test-thing-as-probe\.gauge v2: .*implements p4-test-thing-as-probe\.gauge v1 on this server/,
 				);
 				page.browser.errors.splice(0);
 				// The kind's server facet removed, then restored: uninstalled, then ready, on the same element.
-				await page.open(`/w/${A}/${crate}/1?view=thing-as-probe.answer`);
+				await page.open(`/w/${pi}/${A}/-/${crate}/1?view=p4-test-thing-as-probe.answer`);
 				await answers(page, "ready", "", `crate ${crate}`);
 				await mark();
 				await applied(page, () => rm(join(dir, "server.ts")));
-				await answers(page, "unavailable", "uninstalled");
+				await answers(page, "unavailable", "pi.things.uninstalled");
 				await applied(page, () => copy("server.ts"));
 				await answers(page, "ready", "", `crate ${crate}`);
 				assert.equal(await marked(), "kept");
 			},
-			{ fixtures: true, plugins: [PROBE] },
+			{ plugins: [PROBE] },
 		);
 	});
 
 	it("hosts an interface view with its piece, as the thing's order picks it", async () => {
 		await paging(
 			"anna",
-			async (page, { A }) => {
-				const box = await make(page, BOX, A);
-				await locate(page, A, { thing: box }, located(box, BOX));
+			async (page, { pi, A }) => {
+				const box = await make(page, ids.kind(BOX), ids.workspace(A));
 				// The box has no views of its own: its interface's first view, written into the address.
-				await page.open(`/w/${A}/t/${box}`);
-				await at(page, `/w/${A}/t/${box}?view=thing-as-probe.face`);
-				await page.open(`/w/${A}/t/${box}/first?view=thing-as-probe.face`);
+				// `?view=` asks for no app (A's kind roots the test app); one not offered is the order's pick.
+				await page.open(`/w/${pi}/${A}/t/${box}?view=gone.view`);
+				await at(page, `/w/${pi}/${A}/t/${box}?view=p4-test-thing-as-probe.face`);
+				await page.open(`/w/${pi}/${A}/t/${box}/-/first?view=p4-test-thing-as-probe.face`);
 				const face = (piece: string) =>
 					page.browser.wait(
 						`document.querySelector('[data-face="${piece}"][data-reading="box ${box}"]') !== null`,
 					);
 				await face("first");
 				await page.browser.click("[data-face-go]");
-				await at(page, `/w/${A}/t/${box}/second?view=thing-as-probe.face`);
+				await at(page, `/w/${pi}/${A}/t/${box}/-/second?view=p4-test-thing-as-probe.face`);
 				await face("second");
 				await page.browser.back();
-				await at(page, `/w/${A}/t/${box}/first?view=thing-as-probe.face`);
+				await at(page, `/w/${pi}/${A}/t/${box}/-/first?view=p4-test-thing-as-probe.face`);
 				await face("first");
 			},
-			{ fixtures: true, plugins: [PROBE] },
+			{ plugins: [PROBE] },
 		);
 	});
 });

@@ -371,7 +371,7 @@ describe("the lock", () => {
 		const release = await lockCheckouts([repo]);
 		await assert.rejects(lockCheckouts([repo]), /another compare uses/);
 		await release();
-		// One checkout named twice (`--against p3`: the head is the base) takes its lock once, not against itself.
+		// One checkout named twice (a head and a base directory both in it) takes its lock once, not against itself.
 		await (await lockCheckouts([repo, join(repo, ".")]))();
 	});
 });

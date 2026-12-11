@@ -34,7 +34,6 @@ describe("search (fake provider)", () => {
 				last = await search.search({ query, archived }, BACKGROUND_CONTEXT);
 				return predicate(last);
 			},
-			20_000,
 			`search ${JSON.stringify(query)}`,
 		);
 		assert(last);
@@ -83,7 +82,7 @@ describe("search (fake provider)", () => {
 		// The cursor reached the newest entry: the whole range was acknowledged.
 		const view = await until(chat.view, (value) => Boolean(value?.entries.length));
 		const newest = Math.max(...(view?.entries ?? []).map((entry) => entry.id));
-		await poll(async () => (await cursor(fixture.server, session.id)) >= newest, 10_000, "cursor");
+		await poll(async () => (await cursor(fixture.server, session.id)) >= newest, "cursor");
 	});
 
 	it("matches titles and working directories", async () => {
@@ -253,7 +252,6 @@ describe("search across restarts", () => {
 			const search = owner.hold(Search, {}, BACKGROUND_CONTEXT);
 			await poll(
 				async () => (await search.search({ query: "narwhal" }, BACKGROUND_CONTEXT)).messages.length === 2,
-				20_000,
 				"indexed",
 			);
 			const { dataDir } = fixture;

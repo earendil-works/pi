@@ -38,7 +38,7 @@ describe("phone gestures across a live plugin reload", { skip: !browserTests }, 
 		const chat = await holdWith(owner, Chat, { session, conversation: 1 }, ...CHAT_PARTICIPANT);
 		// Two calls with thinking between them on one wheel: a settled wheel has steps to roll to.
 		await chat.send({ text: "steps", requestId: "steps" }, BACKGROUND_CONTEXT);
-		await until(chat.view, (view) => !live(view)?.run && JSON.stringify(view).includes("Echo: steps"), 30_000);
+		await until(chat.view, (view) => !live(view)?.run && JSON.stringify(view).includes("Echo: steps"));
 		chat.release();
 		browser = await Browser.start();
 		await browser.signIn(fixture.owner);

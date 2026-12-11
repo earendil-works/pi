@@ -119,7 +119,7 @@ describe("the Harness's models while the configuration is withdrawn", () => {
 			],
 			BACKGROUND_CONTEXT,
 		);
-		await poll(() => !config.value.has("default"), 5000, "the configuration withdrawn");
+		await poll(() => !config.value.has("default"), "the configuration withdrawn");
 		const root = await durable.root(BACKGROUND_CONTEXT);
 		const submission = await root.submit({ type: "input", content: "hello" }, BACKGROUND_CONTEXT);
 		// The run reached its model call and waits there.

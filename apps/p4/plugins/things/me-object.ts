@@ -15,12 +15,12 @@ export function serveMe(host: FacetHost<P4Principal>): void {
 			case "server":
 				throw forbidden("things: `Me` is a person's or an agent's");
 			case "person": {
-				const { id, name } = principal;
-				const found = self.liveQuery(self.get(ThingsStore, {}).persons.one, { person: id }, { first: 1 });
+				const { person, name } = principal;
+				const found = self.liveQuery(self.get(ThingsStore, {}).persons.one, { person }, { first: 1 });
 				return {
 					me: self.derive([found], ([{ rows }]) => ({
 						kind: "person" as const,
-						id,
+						person,
 						name: rows[0]?.name ?? name,
 						owner: rows[0]?.owner ?? false,
 					})),

@@ -1,0 +1,4 @@
+/* A session the reader hasn't read since its last answer. */
+.unread {
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+}

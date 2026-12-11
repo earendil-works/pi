@@ -9,7 +9,6 @@ import { declared, quickRun } from "./quick-run.ts";
 
 const TIME = { kind: "relative", share: 0.1 } as const;
 const COUNT = { kind: "absolute", amount: 0 } as const;
-const BYTES = { kind: "absolute", amount: 8 } as const;
 const PER_HOLD = { kind: "absolute", amount: 64 } as const;
 const PER_ROUND = { kind: "absolute", amount: 16_384 } as const;
 
@@ -34,7 +33,7 @@ describe("the things bench", () => {
 			["a leaf change: the index's adopt (recorded)", "ms", TIME, undefined, false, 10],
 			["a worker's first question, cold", "ms", TIME, undefined, false, 100],
 			["a worker's holds starting", "ms", TIME, undefined, false, 100],
-			["a plain workspace made by server code", "ms", TIME, undefined, false, 200],
+			["a workspace made by server code", "ms", TIME, undefined, false, 200],
 			["a removal's first commit", "ms", TIME, undefined, false, 200],
 			["a source's cleanup with the persons it made", "ms", TIME, undefined, false, 100],
 			["a rename: its write", "ms", TIME, undefined, false, 10],
@@ -44,7 +43,6 @@ describe("the things bench", () => {
 			["a link elsewhere: index reads", "count", COUNT, undefined, false, 1],
 			["a checked link from above", "ms", TIME, undefined, false, 10],
 			["a checked link from above: rows read", "count", COUNT, undefined, false, 1],
-			["facts map per thing", "bytes/op", BYTES, undefined, false, 10],
 			["the picker of a person in Pi", "ms", TIME, undefined, false, 100],
 			["the picker of a person in Pi: rows offered", "count", COUNT, undefined, false, 10],
 			["the owner's picker", "ms", TIME, undefined, false, 100],

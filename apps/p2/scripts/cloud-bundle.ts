@@ -1,15 +1,16 @@
-// Builds p2's web UI for Radius Cloud Brain into `<out>/<sha>/`: one script, one stylesheet, their assets, and a
-// manifest.json naming them. Radius serves the `pi-ui` bucket under `/pi/ui/` and puts the Chord URL in the page's
-// `#root` `data-pi-bootstrap`. The page is static (`startPage({ follow: false })`, src/hosts/web/main.tsx): built here
-// with Chord's builders as a p2 page is, its script being Chord's page bootstrap, the plugins' web scripts (registered
-// as the web surface registers them) and the base bundle, in that order, and its stylesheet the base's and the
-// plugins' in order. Assets are named by their content under `/pi/ui/<sha>/assets/`.
+// Builds p2's web UI for Radius Cloud Brain into `<out>/<sha>/`: one script, one stylesheet, their assets, the base
+// bundle's lazy chunks under `lazy/`, and a manifest.json naming them. Radius serves the `pi-ui` bucket under
+// `/pi/ui/` and puts the Chord URL in the page's `#root` `data-pi-bootstrap`. The page is static
+// (`startPage({ follow: false })`, src/hosts/web/main.tsx): built here with Chord's builders as a p2 page is, its
+// script being Chord's page bootstrap, the plugins' web scripts (registered as the web surface registers them) and the
+// base bundle, in that order, and its stylesheet the base's and the plugins' in order. Assets are named by their
+// content under `/pi/ui/<sha>/assets/`.
 //
 //   node --import ./src/source.ts scripts/cloud-bundle.ts <full commit sha> <out dir>
 
 import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { registeredSource } from "@earendil-works/chord";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { buildBase, pageBootstrap } from "@earendil-works/chord/surfaces";
@@ -55,7 +56,12 @@ for (const [path, file] of base.files) {
 	const text = () => new TextDecoder().decode(file.bytes).replace(SOURCE_MAP, "");
 	if (path === base.script) script = text();
 	else if (path === base.style) styles.unshift(text());
-	else await writeFile(join(dir, path.slice(prefix.length)), file.bytes);
+	else {
+		// Its folder (`assets/`, `lazy/`) made as it is needed.
+		const target = join(dir, path.slice(prefix.length));
+		await mkdir(dirname(target), { recursive: true });
+		await writeFile(target, file.bytes);
+	}
 }
 const page = [pageBootstrap(base.hash, { base: base.hash, combined: "", plugins: [] }), ...scripts, script].join("\n");
 const style = styles.join("\n");

@@ -1,0 +1,29 @@
+/*
+ * Share's rows (share-rows.tsx): the parties' list scrolls in a box of its own (dozens of people under the actions above
+ * it), and a person here now has a dot on their initial. Elanor's tokens only.
+ */
+
+.list {
+	max-block-size: min(60dvh, 36rem);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+/* The party's mark, the dot placed on its lower end corner. */
+.mark {
+	position: relative;
+	display: inline-flex;
+	flex: none;
+}
+
+/* "Here now": a green dot ringed in the surface's colour, so it reads over the initial's circle. */
+.here {
+	position: absolute;
+	inset-block-end: 0;
+	inset-inline-end: 0;
+	inline-size: var(--semantic-dimension-size-xx-small);
+	block-size: var(--semantic-dimension-size-xx-small);
+	border-radius: 50%;
+	background: var(--semantic-color-icon-positive);
+	box-shadow: 0 0 0 var(--semantic-dimension-border-width-medium) var(--semantic-color-background-surface);
+}

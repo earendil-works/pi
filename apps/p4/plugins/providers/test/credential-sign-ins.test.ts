@@ -1,0 +1,306 @@
+// The people's sign-ins (`credential-sign-ins.ts`): a key flow and an OAuth flow run to a finished
+// attempt through the person's `CredentialSignIn` (questions, their answers, the flow's notices), the credential in no
+// value the page gets; a cancel ends the attempt; a new start replaces the running one (the old id adopts nothing); a
+// flow of no model provider runs through the same attempts, and adopting it into a model provider is refused; a sign-in
+// for a thing hands the thing to its flow and names it in its attempt; only a person signs in.
+
+import assert from "node:assert/strict";
+import { afterEach, describe, it } from "node:test";
+import {
+	BACKGROUND_CONTEXT as context,
+	defineFacet,
+	type JsonValue,
+	type Provider,
+	until,
+} from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
+import { fauxProvider } from "@earendil-works/p4/v1/worker";
+import { within } from "../../../test/until.ts";
+import { refused } from "../../things/test/kind-server.ts";
+import { CredentialFlows, CredentialSignIns } from "../contract.server.ts";
+import { type Attempt, type AttemptId, BUILT_IN_MODEL_PROVIDERS, flowOf } from "../contract.ts";
+import { own } from "./own-ids.ts";
+import { type ProvidersServer, providersServer } from "./server-world.ts";
+
+const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.anthropic")!;
+
+/** An OAuth provider whose login shows the provider's address and a device code, then asks for a pasted code. */
+const OAUTH: Provider = {
+	...fauxProvider({ provider: "test-oauth" }).provider,
+	auth: {
+		oauth: {
+			name: "Test OAuth",
+			login: async (interaction) => {
+				interaction.notify({ type: "auth_url", url: "https://example.com/sign-in" });
+				interaction.notify({
+					type: "device_code",
+					userCode: "ABCD-1234",
+					verificationUri: "https://example.com/device",
+				});
+				const code = await interaction.prompt({ type: "manual_code", message: "Paste the code" });
+				return { type: "oauth", access: code, refresh: "r", expires: Date.now() + 3_600_000 };
+			},
+			refresh: async (credential) => credential,
+			toAuth: async (credential) => ({ apiKey: credential.access }),
+		},
+	},
+};
+
+/** A flow of no model provider (an MCP server's sign-in, say), through the same registry and attempts. */
+const OTHER = defineFacet((_host, self) =>
+	self.contribute(CredentialFlows, [
+		{
+			flow: own.flow("test.other"),
+			methods: [{ method: "token", label: { namespace: "test", key: "token", params: [] } }],
+			run: async (interaction) =>
+				({ token: await interaction.prompt({ type: "secret", message: "Token" }) }) as JsonValue,
+		},
+	]),
+);
+
+let s: ProvidersServer | undefined;
+
+afterEach(async () => {
+	await s?.close();
+	s = undefined;
+});
+
+/** Whether `value` is attempt `attempt` at `status` (and, working, with a question). */
+const at = (value: Attempt | null, attempt: AttemptId, status: Attempt["status"]) =>
+	value?.attempt === attempt && value.status === status && (value.status !== "working" || value.prompt !== null);
+
+describe("signing in", () => {
+	it("runs a key flow to a finished attempt, the key in no value the page gets", async () => {
+		s = await providersServer();
+		const ann = await s.person("Ann");
+		await s.signInAs(ann, async (sign, ctx) => {
+			const flows = sign.flows.value.map(({ flow }) => flow);
+			assert.ok(flows.includes(flowOf(Anthropic)));
+			const attempt = await sign.start({ flow: flowOf(Anthropic), method: "api_key" }, ctx);
+			const asked = await until(
+				sign.attempt,
+				(value) => at(value, attempt, "working"),
+				within("the question", context),
+			);
+			assert.equal(asked?.status === "working" ? asked.prompt?.type : undefined, "secret");
+			await sign.answer(
+				{ prompt: asked?.status === "working" ? asked.prompt!.prompt : own.prompt(""), value: "sk-hidden" },
+				ctx,
+			);
+			const done = await until(sign.attempt, (value) => at(value, attempt, "done"), within("the end", context));
+			assert.ok(!JSON.stringify(done).includes("sk-hidden"));
+		});
+	});
+
+	it("tells an OAuth flow's address and device code, then takes the pasted code", async () => {
+		s = await providersServer([{ flow: own.flow("test.oauth"), provider: OAUTH }]);
+		const ann = await s.person("Ann");
+		await s.signInAs(ann, async (sign, ctx) => {
+			const attempt = await sign.start({ flow: own.flow("test.oauth"), method: "oauth" }, ctx);
+			const asked = await until(
+				sign.attempt,
+				(value) => at(value, attempt, "working"),
+				within("the question", context),
+			);
+			assert.deepEqual(
+				asked?.notices.map(({ type }) => type),
+				["auth_url", "device_code"],
+			);
+			assert.equal(asked?.status === "working" ? asked.prompt?.type : undefined, "manual_code");
+		});
+		assert.ok(await s.signIn(ann, own.flow("test.oauth"), "oauth", "the-code"));
+	});
+
+	it("ends an attempt on cancel, and a new start replaces the running one, whose id then adopts nothing", async () => {
+		s = await providersServer();
+		const ann = await s.person("Ann");
+		const first = await s.signInAs(ann, async (sign, ctx) => {
+			const attempt = await sign.start({ flow: flowOf(Anthropic), method: "api_key" }, ctx);
+			await until(sign.attempt, (value) => at(value, attempt, "working"), within("the question", context));
+			await sign.cancel({ attempt }, ctx);
+			assert.equal(sign.attempt.value, null);
+			const replaced = await sign.start({ flow: flowOf(Anthropic), method: "api_key" }, ctx);
+			await until(sign.attempt, (value) => at(value, replaced, "working"), within("the question", context));
+			await sign.start({ flow: flowOf(Anthropic), method: "api_key" }, ctx);
+			return replaced;
+		});
+		await refused(
+			s.things.make(
+				{
+					kind: Anthropic.name,
+					name: "M",
+					workspace: s.pi,
+					input: { attempt: first },
+					by: { kind: "person", person: ann.person },
+				},
+				context,
+			),
+			"invalid",
+			"noAttempt",
+		);
+	});
+
+	it("runs a flow of no model provider through the same attempts; a model provider refuses its attempt", async () => {
+		s = await providersServer([], [{ name: "test-other", facet: OTHER }]);
+		const ann = await s.person("Ann");
+		const attempt = await s.signIn(ann, own.flow("test.other"), "token");
+		await refused(
+			s.things.make(
+				{
+					kind: Anthropic.name,
+					name: "M",
+					workspace: s.pi,
+					input: { attempt },
+					by: { kind: "person", person: ann.person },
+				},
+				context,
+			),
+			"invalid",
+			"otherFlow",
+		);
+	});
+
+	it("lets only a person sign in", async () => {
+		s = await providersServer();
+		await refused(
+			s.signInAs({ kind: "worker", session: ids.session("s1") }, async (sign) => sign.flows.value),
+			"forbidden",
+		);
+	});
+
+	it("lets a new sign-in start at once after cancelling one whose flow ignores its abort (Astra)", async () => {
+		const running = Promise.withResolvers<void>();
+		const finish = Promise.withResolvers<void>();
+		const slow = defineFacet((_host, self) =>
+			self.contribute(CredentialFlows, [
+				{
+					flow: own.flow("test.slow"),
+					methods: [{ method: "m", label: { namespace: "test", key: "m", params: [] } }],
+					run: async () => {
+						running.resolve();
+						await finish.promise;
+						return "ok";
+					},
+				},
+			]),
+		);
+		s = await providersServer([], [{ name: "test-slow", facet: slow }]);
+		const ann = await s.person("Ann");
+		try {
+			await s.signInAs(ann, async (sign, ctx) => {
+				const attempt = await sign.start({ flow: own.flow("test.slow"), method: "m" }, ctx);
+				await running.promise;
+				await sign.cancel({ attempt }, ctx);
+				const next = await sign.start({ flow: flowOf(Anthropic), method: "api_key" }, ctx);
+				await until(sign.attempt, (value) => at(value, next, "working"), within("the next sign-in", context));
+				// The cancelled flow ending late shows nothing and keeps nothing.
+				finish.resolve();
+				await until(sign.attempt, (value) => at(value, next, "working"), within("still the next one", context));
+			});
+		} finally {
+			finish.resolve();
+		}
+	});
+
+	it("ends a failed flow's attempt with the flow's own words, else that the sign-in failed", async () => {
+		const failing = defineFacet((_host, self) =>
+			self.contribute(CredentialFlows, [
+				{
+					flow: own.flow("test.failing"),
+					methods: ["worded", "mute"].map((method) => ({
+						method,
+						label: { namespace: "test", key: method, params: [] },
+					})),
+					run: async (interaction, { method }) => {
+						const code = await interaction.prompt({ type: "manual_code", message: "Paste the code" });
+						throw new Error(method === "worded" ? ` That code was wrong: ${code}. ` : "");
+					},
+				},
+			]),
+		);
+		s = await providersServer([], [{ name: "test-failing", facet: failing }]);
+		const ann = await s.person("Ann");
+		await s.signInAs(ann, async (sign, ctx) => {
+			for (const [method, message] of [
+				["worded", { key: "failedWith", params: ["That code was wrong: 42."] }],
+				["mute", { key: "failed", params: [] }],
+			] as const) {
+				const attempt = await sign.start({ flow: own.flow("test.failing"), method }, ctx);
+				const asked = await until(sign.attempt, (value) => at(value, attempt, "working"), within(method, context));
+				await sign.answer(
+					{ prompt: asked?.status === "working" ? asked.prompt!.prompt : own.prompt(""), value: "42" },
+					ctx,
+				);
+				const ended = await until(sign.attempt, (value) => at(value, attempt, "ended"), within("its end", context));
+				const shown = ended?.status === "ended" ? ended.message : undefined;
+				assert.deepEqual([shown?.key, shown?.params], [message.key, message.params], method);
+			}
+		});
+	});
+	it("runs a sign-in its kind started for a thing: the flow gets it, the attempt and the adopt name it", async () => {
+		const seen: (string | null)[] = [];
+		const forThing = defineFacet((_host, self) =>
+			self.contribute(CredentialFlows, [
+				{
+					flow: own.flow("test.thing"),
+					methods: [{ method: "oauth", label: { namespace: "test", key: "oauth", params: [] } }],
+					run: async (_interaction, { thing }) => {
+						seen.push(thing);
+						return {};
+					},
+				},
+			]),
+		);
+		s = await providersServer([], [{ name: "test-thing", facet: forThing }]);
+		const ann = await s.person("Ann");
+		const thing = ids.thing("t1");
+		const other = ids.thing("t2");
+		const flow = own.flow("test.thing");
+		// Server code (a kind, behind its thing's tick) starts it, with the person's own sign-ins.
+		const sign = await s.host.get(CredentialSignIns, { person: ann.person }, context);
+		try {
+			const attempt = await sign.start({ flow, method: "oauth", thing }, context);
+			const done = await until(sign.attempt, (value) => at(value, attempt, "done"), within("done", context));
+			assert.equal(done?.thing, thing);
+			await refused(sign.adopt({ attempt, flow, thing: other }, context), "invalid", "noAttempt");
+			await refused(sign.adopt({ attempt, flow: own.flow("test.other"), thing }, context), "invalid", "noAttempt");
+			assert.deepEqual(await sign.adopt({ attempt, flow, thing }, context), { flow, thing, credential: {} });
+		} finally {
+			sign.release();
+		}
+		assert.deepEqual(seen, [thing]);
+	});
+
+	it("starts no sign-in for a thing from a page: its flow runs for none", async () => {
+		const seen: (string | null)[] = [];
+		const forThing = defineFacet((_host, self) =>
+			self.contribute(CredentialFlows, [
+				{
+					flow: own.flow("test.thing"),
+					methods: [{ method: "oauth", label: { namespace: "test", key: "oauth", params: [] } }],
+					run: async (_interaction, { thing }) => {
+						seen.push(thing);
+						return {};
+					},
+				},
+			]),
+		);
+		s = await providersServer([], [{ name: "test-thing", facet: forThing }]);
+		const ann = await s.person("Ann");
+		const named = { flow: own.flow("test.thing"), method: "oauth", thing: ids.thing("t1") };
+		await s.signInAs(ann, async (sign, ctx) => {
+			const started = await sign.start(named, ctx).then(
+				(attempt) => attempt,
+				() => undefined,
+			);
+			if (started !== undefined) {
+				const done = await until(sign.attempt, (value) => at(value, started, "done"), within("done", context));
+				assert.equal(done?.thing, null);
+			}
+		});
+		assert.ok(
+			seen.every((thing) => thing === null),
+			"a page's start names no thing",
+		);
+	});
+});

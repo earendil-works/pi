@@ -6,11 +6,12 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type Reference } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
 import { THINGS, type World, world } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: "test" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
 let w: World;
 let store: Reference<typeof ThingsStore>;
@@ -46,18 +47,21 @@ describe("persons", () => {
 describe("groups", () => {
 	it("hold a person once per source; another source's row keeps them in; `removeMember` keeps a share's row", async () => {
 		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
-		const kids = await store.makeGroup({ name: "Kids", managedBy: { kind: "people" }, outside: false }, context);
-		const share: Source = { kind: "thing", thing: "share" };
+		const kids = await store.makeGroup({ name: "Kids", managedBy: { kind: "people" } }, context);
+		const share: Source = { kind: "thing", thing: ids.thing("share") };
 		await store.addToGroup({ group: kids, person: ada, source: BY }, context);
 		await store.addToGroup({ group: kids, person: ada, source: share }, context);
 		const rows = async () =>
-			(await store.groupMembers.of.page({ group: kids, person: ada }, 10, context)).items
+			(await store.groupMembers.one.page({ group: kids, person: ada }, 10, context)).items
 				.map(({ source }) => source.kind)
 				.sort();
 		assert.deepEqual(await rows(), ["plugin", "thing"]);
 		await store.removeFromGroup({ group: kids, person: ada, source: BY }, context);
 		assert.deepEqual(await rows(), ["thing"]);
-		await store.addToGroup({ group: kids, person: ada, source: { kind: "person", person: "mario" } }, context);
+		await store.addToGroup(
+			{ group: kids, person: ada, source: { kind: "person", person: ids.person("mario") } },
+			context,
+		);
 		await store.removeMember({ group: kids, person: ada }, context);
 		assert.deepEqual(await rows(), ["thing"]);
 	});
@@ -66,20 +70,26 @@ describe("groups", () => {
 describe("a provider's groups", () => {
 	it("are replaced per person by `setProviderGroups`, made when missing, other sources' rows kept", async () => {
 		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
-		await store.setProviderGroups({ provider: "radius", person: ada, groups: ["staff", "admins"] }, context);
+		await store.setProviderGroups(
+			{ provider: ids.thing("radius"), person: ada, groups: ["staff", "admins"] },
+			context,
+		);
 		const names = async () => {
 			const rows = (await store.groupMembers.ofPerson.page({ person: ada }, 10, context)).items;
 			const groups = (await store.groups.ofIds.page({ groups: rows.map(({ group }) => group) }, 10, context)).items;
 			return groups.map(({ name, managedBy }) => `${name} ${managedBy.kind}`).sort();
 		};
 		assert.deepEqual(await names(), ["admins provider", "staff provider"]);
-		const kids = await store.makeGroup({ name: "Kids", managedBy: { kind: "people" }, outside: false }, context);
+		const kids = await store.makeGroup({ name: "Kids", managedBy: { kind: "people" } }, context);
 		await store.addToGroup({ group: kids, person: ada, source: BY }, context);
-		await store.setProviderGroups({ provider: "radius", person: ada, groups: ["staff"] }, context);
+		await store.setProviderGroups({ provider: ids.thing("radius"), person: ada, groups: ["staff"] }, context);
 		assert.deepEqual(await names(), ["Kids people", "staff provider"]);
 		// The same name again is the same group.
 		const before = w.rows("groups").length;
-		await store.setProviderGroups({ provider: "radius", person: ada, groups: ["staff", "admins"] }, context);
+		await store.setProviderGroups(
+			{ provider: ids.thing("radius"), person: ada, groups: ["staff", "admins"] },
+			context,
+		);
 		assert.equal(w.rows("groups").length, before);
 	});
 });

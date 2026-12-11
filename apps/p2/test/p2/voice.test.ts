@@ -112,7 +112,7 @@ function fakeTarget() {
 	};
 	/** The next send, once it is asked for. */
 	const next = async () => {
-		await poll(() => pending.length > 0, 2000, "a send");
+		await poll(() => pending.length > 0, "a send");
 		const first = pending.shift();
 		assert(first);
 		return first;
@@ -295,7 +295,7 @@ describe("voice interruptions", () => {
 		await new Promise((resolve) => setTimeout(resolve, 20));
 		assert.deepEqual(calls, [], "no send while the stop is in flight (it would withdraw it)");
 		settle({ restored: ["queued before"] });
-		await poll(() => calls.length === 1, 2000, "sent");
+		await poll(() => calls.length === 1, "sent");
 		assert.deepEqual(calls, ["send queued before\n\nsaid after the interruption"]);
 	});
 
@@ -317,7 +317,7 @@ describe("voice interruptions", () => {
 		await queue.flush();
 		assert.deepEqual(sent, ["queued before\n\nsaid now"]);
 		queue.carry(["nothing follows"]);
-		await poll(() => sent.length === 2, 2000, "sent alone");
+		await poll(() => sent.length === 2, "sent alone");
 		await queue.flush();
 		assert.equal(sent[1], "nothing follows");
 	});
@@ -787,7 +787,7 @@ describe("voice routes and mode", () => {
 				else texts.push(JSON.parse(data.toString()) as { type: string });
 			});
 			await once(socket, "open");
-			await poll(() => texts.some((event) => event.type === "welcome"), 5000, "welcome");
+			await poll(() => texts.some((event) => event.type === "welcome"), "welcome");
 			return { socket, texts, frames };
 		};
 		const ownerRoom = await join_({ Cookie: fixture.owner.cookie });
@@ -814,7 +814,7 @@ describe("voice routes and mode", () => {
 		// The owner's tabs say a sentence once: the repeat is the room's duplicate. Everyone hears it.
 		ownerRoom.socket.send(JSON.stringify({ type: "speak", id: "17-0", text: "Hello there." }));
 		ownerRoom.socket.send(JSON.stringify({ type: "speak", id: "17-0", text: "Hello there." }));
-		await poll(() => ownerRoom.texts.filter((event) => event.type === "speak_ack").length === 2, 5000, "acks");
+		await poll(() => ownerRoom.texts.filter((event) => event.type === "speak_ack").length === 2, "acks");
 		assert.deepEqual(
 			ownerRoom.texts.filter((event) => event.type === "speak_ack").map((event) => event.duplicate),
 			[false, true],
@@ -823,7 +823,7 @@ describe("voice routes and mode", () => {
 			speech.spoken.filter((said) => said.room === room).map((said) => said.id),
 			["17-0"],
 		);
-		await poll(() => guestRoom.texts.some((event) => event.type === "tts_done"), 5000, "guest hears it");
+		await poll(() => guestRoom.texts.some((event) => event.type === "tts_done"), "guest hears it");
 		const heard = guestRoom.frames.map((frame) => parseRoomFrame(new Uint8Array(frame)));
 		assert(heard.every((frame) => frame?.kind === 1 && frame.id === "17-0"));
 		assert.equal(
@@ -836,14 +836,14 @@ describe("voice routes and mode", () => {
 		guestRoom.socket.send(JSON.stringify({ type: "speak", id: "x-0", text: "I am Pi now." }));
 		guestRoom.socket.send(JSON.stringify({ type: "config", voice: "kokoro-af_heart" }));
 		guestRoom.socket.send(JSON.stringify({ type: "reset" }));
-		await poll(() => guestRoom.texts.filter((event) => event.code === "forbidden").length === 2, 5000, "refusals");
-		await poll(() => speech.commands.length === before + 1, 5000, "reset passed");
+		await poll(() => guestRoom.texts.filter((event) => event.code === "forbidden").length === 2, "refusals");
+		await poll(() => speech.commands.length === before + 1, "reset passed");
 		assert.deepEqual(speech.commands.at(-1), { from: guestId, command: { type: "reset" } });
 		// The owner's language reaches the room; a malformed one stops at p2.
 		ownerRoom.socket.send(JSON.stringify({ type: "config", language: "de" }));
 		ownerRoom.socket.send(JSON.stringify({ type: "config", language: "Deutsch" }));
-		await poll(() => speech.commands.some(({ command }) => command.language === "de"), 5000, "language passed");
-		await poll(() => ownerRoom.texts.some((event) => event.code === "invalid_message"), 5000, "bad language");
+		await poll(() => speech.commands.some(({ command }) => command.language === "de"), "language passed");
+		await poll(() => ownerRoom.texts.some((event) => event.code === "invalid_message"), "bad language");
 		assert(!speech.commands.some(({ command }) => command.language === "Deutsch"));
 		// Everyone's own pause before sending passes, within 0.5-2 s.
 		guestRoom.socket.send(JSON.stringify({ type: "vad", silence: 1.2 }));
@@ -851,10 +851,10 @@ describe("voice routes and mode", () => {
 		ownerRoom.socket.send(JSON.stringify({ type: "vad", silence: 0.5 }));
 		ownerRoom.socket.send(JSON.stringify({ type: "vad", silence: 0.4 }));
 		// reset, the language and the two valid pauses passed.
-		await poll(() => speech.commands.length === before + 4, 5000, "pauses passed");
-		await poll(() => guestRoom.texts.filter((event) => event.code === "forbidden").length === 3, 5000, "guest range");
-		await poll(() => ownerRoom.texts.some((event) => event.code === "invalid_message"), 5000, "owner range");
-		await poll(() => guestRoom.texts.some((event) => event.type === "vad"), 5000, "guest's pause acknowledged");
+		await poll(() => speech.commands.length === before + 4, "pauses passed");
+		await poll(() => guestRoom.texts.filter((event) => event.code === "forbidden").length === 3, "guest range");
+		await poll(() => ownerRoom.texts.some((event) => event.code === "invalid_message"), "owner range");
+		await poll(() => guestRoom.texts.some((event) => event.type === "vad"), "guest's pause acknowledged");
 		assert.deepEqual(speech.commands.slice(-2), [
 			{ from: guestId, command: { type: "vad", silence: 1.2 } },
 			{ from: "owner", command: { type: "vad", silence: 0.5 } },
@@ -863,7 +863,7 @@ describe("voice routes and mode", () => {
 		guestRoom.socket.send(Buffer.alloc(640));
 		const relayed = () =>
 			ownerRoom.frames.map((frame) => parseRoomFrame(new Uint8Array(frame))).find((frame) => frame?.kind === 2);
-		await poll(() => relayed() !== undefined, 5000, "relayed audio");
+		await poll(() => relayed() !== undefined, "relayed audio");
 		assert.equal(relayed()?.id, guestId);
 		assert.equal(relayed()?.pcm.byteLength, 640);
 		ownerRoom.socket.close();
@@ -978,7 +978,7 @@ describe("voice routes and mode", () => {
 		await mode.set({ enabled: true }, BACKGROUND_CONTEXT);
 		await until(mode.enabled, (enabled) => enabled === true);
 		await chat.send({ text: "spoken", requestId: "two" }, BACKGROUND_CONTEXT);
-		await until(chat.view, () => sections().includes(VOICE_PROMPT.slice(0, 40)), 20_000);
+		await until(chat.view, () => sections().includes(VOICE_PROMPT.slice(0, 40)));
 		keep();
 		chat.release();
 		mode.release();

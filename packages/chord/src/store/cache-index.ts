@@ -2,8 +2,8 @@
 // complete) for its form (`byEq`, `byPrefix` with its `eq` columns, `contracts/cache-forms.ts`), filed and unfiled as
 // rows change and replaced in place when a change leaves a row's entries as they were; an entry of one row is held as
 // a small one-row map (`OneRow`), a `Map` only from its second row (most entries of an index by a thing or a party
-// hold one row); the table index each mirrors, found at declaration; and its SQL read, which loads an entry from disk
-// by that index.
+// hold one row); the table index each mirrors, found at declaration; and its SQL read of an entry by that index (what
+// the exactness tests compare the entry with).
 
 import type { CacheValue, IndexForm, IndexWhere } from "../contracts/index.ts";
 import type { SqliteValue } from "../sqlite/index.ts";

@@ -1,0 +1,47 @@
+// The ssh plugin on a session's worker: the SSH host kind's registration and its `MachineEnvs` entry, so the agent's
+// tools and the programs started for it run on an SSH host the session works on. Each environment and program asks the
+// server for the host's target first (`SshTargets`, admitted while the session's agent has Work there; the server
+// prepares the host's trusted keys and its key in Pi's agent), then runs on the worker's own connection to the host (`host-connections.ts`), which the entry's
+// object owns and closes at its end.
+
+import { contribute, defineFacet } from "@earendil-works/p4/v1";
+import {
+	chord,
+	MachineEnvs,
+	openProcess,
+	piEnvDaemons,
+	RemoteExecutionEnv,
+	sshConnection,
+	thingHarness,
+} from "@earendil-works/p4/v1/worker";
+import { SshHost, type SshHostId, SshTargets } from "./contract.ts";
+import { HostConnections } from "./host-connections.ts";
+import { sshPlugin } from "./plugin.ts";
+
+export default defineFacet((host, self) => {
+	thingHarness(self, SshHost);
+	contribute(host, sshPlugin.id("envs"), (part) => {
+		const connections = part.open(
+			async () =>
+				new HostConnections({
+					lookup: (machine, workspace, context) =>
+						chord(async (ctx) => (await ctx.get(SshTargets, { workspace, machine })).target(ctx), context),
+					sshConnection,
+					piEnvDaemons,
+					RemoteExecutionEnv,
+					openProcess,
+				}),
+			(opened) => opened.close(),
+		);
+		part.contribute(MachineEnvs, [
+			{
+				kind: SshHost.name,
+				// The machine part asks a kind's entry only for machines of its kind.
+				env: (machine, workspace, location, context) =>
+					connections.value.env(machine as SshHostId, workspace, location, context),
+				process: (machine, workspace, location, options, context) =>
+					connections.value.process(machine as SshHostId, workspace, location, options, context),
+			},
+		]);
+	});
+});

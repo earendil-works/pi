@@ -1,25 +1,35 @@
-// The `p4` command as a user runs it: launched from source as processes of its own, on a temporary home (a Pi lives in
-// `~/.pi/p4/<name>/`, the default one is `default`), each case with its own Pi. The command asks the server and its
-// supervisor over their sockets in the data directory; the cases include what a crash leaves behind, a server or a
-// session worker that does not stop (each holder killed right after its own answer), a server or supervisor that does
-// not answer, a stop during a start, the stop's answer on the socket, a held take guard (the supervisor's named in the
-// log), a store that fails, two starts at once and the supervisor's waits (a stop after a crash). The cases run at
-// once: each has its own home, so nothing but the machine is shared.
+// The `p4` command as a user runs it: launched from source as processes of its own, on a temporary home with no `XDG_*`
+// variables (a Pi's files live where this system puts each kind, `piDirsIn`; the default one is `default`; a `--dir`
+// Pi keeps all of it in its directory; `p4 paths` says where), each
+// case with its own Pi. The command asks the server and its supervisor over their sockets in the data directory; the
+// cases include what a crash leaves behind, a server or a session worker that does not stop (each holder killed right
+// after its own answer), a server or supervisor that does not answer, a stop during a start, the stop's answer on the
+// socket, a held take guard (the supervisor's named in the log), a store that fails, two starts at once and the
+// supervisor's waits (a stop after a crash, none after a restart the server asked for). The cases run at once: each has
+// its own home, so nothing but the machine is shared.
 
 import assert from "node:assert/strict";
 import { type ChildProcess, execFile, spawn } from "node:child_process";
-import { access, chmod, cp, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { access, chmod, cp, mkdir, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { createServer, type Socket } from "node:net";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, it, type TestContext } from "node:test";
 import { promisify } from "node:util";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
+import { encodeSnapshot } from "@earendil-works/chord/sync";
 import { processLock } from "@earendil-works/chord/workers/child";
+import { BackupKind, ThisDevice, withTicks } from "@earendil-works/p4/v1";
+import { FileSystemSyncRemote, NodeExecutionEnv, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
+import { testServer } from "@earendil-works/p4/v1/testing";
+import { BackupDevice } from "../plugins/backup/device.ts";
+import { oneOf } from "../plugins/backup/test/backup-world.ts";
+import { storeWithWriter } from "../plugins/backup/test/store-with-writer.ts";
+import { ThingsStore } from "../plugins/things/contract.server.ts";
+import { RESTART_EXIT, serverLog } from "../src/files.ts";
 import { COMMAND, SUPERVISOR } from "../src/install.ts";
-import { exchange, serverSocket, supervisorSocket, takeSocket } from "../src/local-socket.ts";
-import { alive, launch, PROBE, startOf } from "./support.ts";
+import { ASK_MS, askServer, exchange, serverSocket, supervisorSocket, takeSocket } from "../src/local-socket.ts";
+import { alive, envWithHome, launchPi, PROBE, piDirsIn, pisDirsIn, startOf, temporaryHome } from "./support.ts";
 import { eventually } from "./until.ts";
 
 const run = promisify(execFile);
@@ -34,10 +44,10 @@ type Ran = { readonly code: number; readonly out: string };
  * failed (or a mutated server that does not obey `p4 stop`) leaves nothing behind, and no other process is hit.
  */
 async function homeOf(t: TestContext) {
-	const home = await mkdtemp(join(tmpdir(), "p4-home-"));
+	const home = await temporaryHome("p4-home-");
+	const env = envWithHome(home);
 	const p4 = async (...args: string[]): Promise<Ran> => {
 		try {
-			const env = { ...process.env, HOME: home };
 			const { stdout } = await run(process.execPath, [...COMMAND, ...args], { env, timeout: 60_000 });
 			return { code: 0, out: stdout };
 		} catch (error) {
@@ -74,19 +84,31 @@ async function homeOf(t: TestContext) {
 		}
 		return found;
 	};
-	const dataDir = join(home, ".pi", "p4", "default");
+	const { data: dataDir, config: configDir, state } = piDirsIn(home);
+	const log = serverLog(state);
 	/** Puts the probe into the default Pi's user root, before its first start: its commands start a worker, commit. */
 	const withProbe = async () => {
-		await mkdir(join(home, ".pi", "p4"), { recursive: true, mode: 0o700 });
-		await mkdir(dataDir, { mode: 0o700 });
-		await cp(PROBE, join(dataDir, "plugins", "probe"), { recursive: true });
+		await mkdir(configDir, { recursive: true, mode: 0o700 });
+		await cp(PROBE, join(configDir, "plugins", "probe"), { recursive: true });
 	};
-	return { home, p4, pids, withProbe, env: { ...process.env, HOME: home }, dataDir };
+	return { home, p4, pids, withProbe, env, dataDir, configDir, log };
+}
+
+/** Waits until the file `path` is there: the server keeps its config a moment after it answers that it runs. */
+async function keptFile(path: string): Promise<void> {
+	await eventually(
+		() =>
+			access(path).then(
+				() => true,
+				() => false,
+			),
+		(there) => there,
+	);
 }
 
 /** A foreground `p4 server` on the default Pi of `home`, killed after the case `t` (continued first if stopped). */
 async function foreground(t: TestContext, home: { readonly env: NodeJS.ProcessEnv; readonly dataDir: string }) {
-	const launched = await launch(COMMAND, home.dataDir, home.env);
+	const launched = await launchPi(COMMAND, "default", home.dataDir, home.env);
 	t.after(() => {
 		launched.kill("SIGCONT");
 		launched.kill("SIGKILL");
@@ -114,7 +136,7 @@ async function stoppedAfterCrash(t: TestContext, seen: RegExp): Promise<void> {
 		process.send("listening", () => first && process.exit(1));
 		setInterval(() => {}, 1000);`,
 	];
-	const supervisor = spawn(process.execPath, [...SUPERVISOR, dataDir, ...server], { stdio: "ignore" });
+	const supervisor = spawn(process.execPath, [...SUPERVISOR, dataDir, dataDir, ...server], { stdio: "ignore" });
 	t.after(() => supervisor.kill("SIGKILL"));
 	const exited = new Promise<number | null>((resolve) => supervisor.once("exit", resolve));
 	const log = join(dataDir, "logs", "server.log");
@@ -138,6 +160,85 @@ async function stoppedAfterCrash(t: TestContext, seen: RegExp): Promise<void> {
 		assert.deepEqual(await exchange(path, { kind: "status" }), { kind: "none" }, path);
 	}
 }
+
+/** A real Pi backed up to `folder` (its server store: the index), then gone; its backup device. */
+async function backedUpTo(folder: string): Promise<string> {
+	await mkdir(folder, { recursive: true });
+	const old = await testServer({ plugins: [] }, context);
+	try {
+		const device = (await old.host.get(BackupDevice, {}, context)).device.value;
+		const pi = await (await old.host.get(Things, {}, context)).pi({}, context);
+		const machine = await oneOf(old, ThisDevice.name);
+		const { person, name } = await (await old.host.get(ThingsStore, {}, context)).machineOwner({}, context);
+		const client = await old.client({ kind: "person", person, name }, context);
+		let target: string;
+		try {
+			const thing = await oneOf(old, BackupKind.name);
+			const manage = withTicks(await client.get(BackupKind.contract, { workspace: pi, thing }, context), "manage");
+			assert.ok(manage !== undefined, "the owner manages the backup");
+			await manage.setTarget({ type: "folder", settings: { machine, path: folder } }, context);
+			await manage.setEnabled(true, context);
+			target = manage.target.value!.target;
+		} finally {
+			await client.close(context);
+		}
+		const store = (await old.host.registry(ServerRuntime, context)).value.store;
+		const bookmark = join(old.dataDir, "backup", target, `server-${device}.json`);
+		await eventually(
+			async () => JSON.parse(await readFile(bookmark, "utf8").catch(() => "{}")).syncedHead,
+			(head) => head === store.lastSeq,
+		);
+		return device;
+	} finally {
+		await old.close(context);
+	}
+}
+
+/** `p4 ...args` with `env`, `input` written to its stdin: what it printed and its exit code. */
+async function withInput(args: readonly string[], env: NodeJS.ProcessEnv, input: string): Promise<Ran> {
+	const child = spawn(process.execPath, [...COMMAND, ...args], { env, stdio: ["pipe", "pipe", "pipe"] });
+	let out = "";
+	child.stdout.on("data", (chunk: Buffer) => {
+		out += chunk.toString();
+	});
+	child.stderr.on("data", (chunk: Buffer) => {
+		out += chunk.toString();
+	});
+	child.stdin.end(input);
+	const code = await new Promise<number>((done) => child.once("exit", (exit) => done(exit ?? 1)));
+	return { code, out };
+}
+
+describe("the supervisor", () => {
+	it("starts a server that asked to restart again at once, as no crash", async (t) => {
+		const { home } = await homeOf(t);
+		const dataDir = join(home, "restarting");
+		await mkdir(dataDir, { mode: 0o700 });
+		const asked = join(home, "asked");
+		// A stand-in server: it listens, and the first one asks to restart (exits `RESTART_EXIT`); the next one runs.
+		const server = [
+			"-e",
+			`const fs = require("node:fs");
+			const first = !fs.existsSync(${JSON.stringify(asked)});
+			if (first) fs.writeFileSync(${JSON.stringify(asked)}, "");
+			process.on("SIGTERM", () => process.exit(0));
+			process.send("listening", () => first && process.exit(${RESTART_EXIT}));
+			setInterval(() => {}, 1000);`,
+		];
+		const supervisor = spawn(process.execPath, [...SUPERVISOR, dataDir, dataDir, ...server], { stdio: "ignore" });
+		t.after(() => supervisor.kill("SIGKILL"));
+		const exited = new Promise<number | null>((resolve) => supervisor.once("exit", resolve));
+		const text = await eventually(
+			() => readFile(join(dataDir, "logs", "server.log"), "utf8").catch(() => ""),
+			(now) => [...now.matchAll(/the server starts/g)].length === 2,
+		);
+		assert.match(text, /the server restarts/, "the supervisor says the server restarts");
+		// A crash's wait says "starting it again in …": a restart has none.
+		assert.doesNotMatch(text, /starting it again in/, "a restart the server asked for waits for nothing");
+		await exchange(supervisorSocket(dataDir), { kind: "stop" });
+		assert.equal(await exited, 0);
+	});
+});
 
 describe("the p4 command", { concurrency: true }, () => {
 	it("starts a Pi in the background once, says its port and a fresh owner link (the sign-in plugin's), says it runs, and stops it", async (t) => {
@@ -174,7 +275,10 @@ describe("the p4 command", { concurrency: true }, () => {
 		assert.ok(port !== undefined);
 		// The server keeps its port a moment after it answers that it runs.
 		const kept = await eventually(
-			async () => JSON.parse(await readFile(join(home, ".pi", "p4", "two", "pi.json"), "utf8")) as { port?: number },
+			async () =>
+				JSON.parse(await readFile(join(piDirsIn(home, "two").config, "pi.json"), "utf8")) as {
+					port?: number;
+				},
 			({ port }) => port !== undefined,
 		);
 		assert.equal(String(kept.port), port);
@@ -187,12 +291,179 @@ describe("the p4 command", { concurrency: true }, () => {
 		assert.match((await p4("list")).out, new RegExp(`two\\s+stopped\\s+${port}`));
 	});
 
+	it("starts a --dir Pi in the background with all of it in its directory, its log there too, and stops it", async (t) => {
+		const { home, p4 } = await homeOf(t);
+		const dir = join(home, "elsewhere");
+		// Stopped before the home's own cleanup removes the home, which runs first.
+		try {
+			const started = await p4("--dir", dir, "--port", "0");
+			assert.equal(started.code, 0, started.out);
+			assert.match((await p4("status", "--dir", dir)).out, /^running$/m);
+			assert.match(await readFile(join(dir, "logs", "server.log"), "utf8"), /supervisor: the server starts/);
+			await keptFile(join(dir, "pi.json"));
+			await access(join(dir, "server", "store.sqlite"));
+			await assert.rejects(access(pisDirsIn(home).data));
+			assert.equal((await p4("stop", "--dir", dir)).out.trim(), "stopped");
+		} finally {
+			await p4("stop", "--dir", dir, "--wait", "1");
+		}
+	});
+
+	it("restarts a crashed server on the directories its start resolved, also once a link to them leads elsewhere", async (t) => {
+		const { home, p4 } = await homeOf(t);
+		const [first, second] = [join(home, "first"), join(home, "second")];
+		for (const dir of [first, second]) await mkdir(dir, { mode: 0o700 });
+		// The data directories' base (`~/.local/share`, `~/Library/Application Support`), a link.
+		const base = dirname(dirname(pisDirsIn(home).data));
+		const inBase = relative(base, piDirsIn(home).data);
+		await mkdir(dirname(base), { recursive: true });
+		await symlink(first, base);
+		const [dataDir, elsewhere] = [join(first, inBase), join(second, inBase)];
+		/** The pid of the server running on the data directory `dir`, if one does. */
+		const runningOn = async (dir: string) => {
+			const reply = await askServer(dir, { kind: "status" }, ASK_MS);
+			return reply.kind === "answered" && reply.answer.kind === "running" ? reply.answer.pid : undefined;
+		};
+		try {
+			assert.equal((await p4("--port", "0")).code, 0);
+			const pid = await runningOn(dataDir);
+			await rm(base);
+			await symlink(second, base);
+			process.kill(pid!, "SIGKILL");
+			const [here, there] = await eventually(
+				async () => [await runningOn(dataDir), await runningOn(elsewhere)],
+				([here, there]) => (here !== undefined && here !== pid) || there !== undefined,
+			);
+			assert.ok(
+				here !== undefined && there === undefined,
+				"the restarted server opened the directories its start resolved",
+			);
+		} finally {
+			// Stopped by its data directories: the home's own stop follows the link elsewhere by now.
+			for (const dir of [dataDir, elsewhere]) await p4("stop", "--dir", dir, "--wait", "1");
+		}
+	});
+
+	it("lists a Pi that runs also when its config is not where this shell looks", async (t) => {
+		const { p4, configDir } = await homeOf(t);
+		const started = await p4("--port", "0");
+		assert.equal(started.code, 0, started.out);
+		const config = join(configDir, "pi.json");
+		await keptFile(config);
+		await rm(config);
+		assert.match((await p4("list")).out, /^default\s+running\s+\d+/m, "a running Pi is listed without its config");
+		await p4("stop");
+		assert.match((await p4("list")).out, /^no Pi yet/m);
+	});
+
 	it("refuses a command line it does not understand", async (t) => {
 		const { p4 } = await homeOf(t);
 		assert.equal((await p4("bogus")).code, 2);
 		assert.equal((await p4("--pi", "Not A Name")).code, 2);
 		assert.equal((await p4("status", "--port", "1")).code, 2);
 		assert.equal((await p4("status", "--wait", "1")).code, 2);
+		assert.equal((await p4("status", "--json")).code, 2);
+	});
+
+	it("says where a Pi keeps its files, as lines and as JSON, and makes none of them", async (t) => {
+		const { home, p4 } = await homeOf(t);
+		const work = piDirsIn(home, "work");
+		const all = { ...work, log: serverLog(work.state) };
+		const json = await p4("paths", "--pi", "work", "--json");
+		assert.equal(json.code, 0, json.out);
+		assert.deepEqual(JSON.parse(json.out), all);
+		const lines = await p4("paths", "--pi", "work");
+		assert.deepEqual(
+			lines.out.trim().split("\n"),
+			Object.entries(all).map(([kind, path]) => `${kind.padEnd(6)}  ${path}`),
+		);
+		const dir = join(home, "one");
+		const one = JSON.parse((await p4("paths", "--dir", dir, "--json")).out) as unknown;
+		assert.deepEqual(one, {
+			config: dir,
+			data: dir,
+			state: dir,
+			cache: join(dir, "cache"),
+			log: join(dir, "logs", "server.log"),
+		});
+		assert.deepEqual(await readdir(home), [], "paths makes nothing");
+	});
+
+	it("restores names the Pis in a folder when it can't tell which, and refuses a Pi that holds anything", async (t) => {
+		const { p4, home } = await homeOf(t);
+		const folder = join(home, "backups");
+		await mkdir(folder);
+		const writer = await storeWithWriter();
+		try {
+			const remote = new FileSystemSyncRemote(new NodeExecutionEnv({ cwd: folder }), folder);
+			await writer.add(1);
+			// Two Pis' server stores, each with a published history (stand-ins: a restore takes any store).
+			for (const device of ["aaa", "bbb"]) {
+				const body = encodeSnapshot(writer.store.export(context));
+				await remote.putBatch(`server-${device}`, 0, writer.store.lastSeq, device, body, context, {
+					archive: true,
+				});
+			}
+		} finally {
+			await writer.close();
+		}
+		const which = await p4("restore", "--from", folder, "--pi", "two");
+		assert.equal(which.code, 1, which.out);
+		assert.match(which.out, /several Pis' backups here/);
+		assert.match(which.out, /aaa/);
+		assert.match(which.out, /bbb/);
+		// A Pi that holds anything is never written over.
+		const two = piDirsIn(home, "two").data;
+		await mkdir(two, { recursive: true });
+		await writeFile(join(two, "anything"), "");
+		const used = await p4("restore", "--from", folder, "--device", "aaa", "--pi", "two");
+		assert.equal(used.code, 1);
+		assert.match(used.out, /is not empty/);
+		assert.equal((await p4("restore", "--from", folder, "--radius")).code, 2, "a folder or Radius, not both");
+		assert.equal((await p4("status", "--from", folder)).code, 2, "--from is restore's only");
+		assert.equal((await p4("status", "--radius")).code, 2, "--radius is restore's only");
+	});
+
+	it("restores a Pi a folder backed up and starts it: its port and its owner's sign-in link", async (t) => {
+		const { p4, home } = await homeOf(t);
+		const folder = join(home, "backups");
+		const device = await backedUpTo(folder);
+		const restored = await p4("restore", "--from", folder, "--pi", "two", "--port", "0");
+		assert.equal(restored.code, 0, restored.out);
+		assert.match(restored.out, new RegExp(`restored the Pi ${device} into .*two`));
+		assert.match(restored.out, /port \d+\. Open http:\/\/127\.0\.0\.1:\d+\/_p4\/sign-in\/owner\/#\S+$/m);
+		assert.match((await p4("status", "--pi", "two")).out, /running/);
+	});
+
+	it("restores through the new Pi: asks where, restarts as the restored one, its owner's link", async (t) => {
+		const { home, env } = await homeOf(t);
+		const folder = join(home, "backups");
+		await backedUpTo(folder);
+		// The answers: a folder, then its path; one Pi's backup there, so no question whose.
+		const ran = await withInput(["restore", "--pi", "two", "--port", "0"], env, `1\n${folder}\n`);
+		assert.equal(ran.code, 0, ran.out);
+		assert.match(ran.out, /a new Pi on port \d+/);
+		assert.match(ran.out, /restoring… the Pi restarts as the restored one/);
+		assert.match(ran.out, /port \d+\. Open http:\/\/127\.0\.0\.1:\d+\/_p4\/sign-in\/owner\/#\S+$/m);
+		const status = await withInput(["status", "--pi", "two"], env, "");
+		assert.match(status.out, /running/);
+	});
+
+	it("restores from a folder on a machine: the owner's machines, connect another… prints the page's link", async (t) => {
+		const { home, env } = await homeOf(t);
+		const folder = join(home, "backups");
+		await backedUpTo(folder);
+		// The answers: a folder on a machine; no Radius sign-in; connect another…, Enter (none connected); then the first
+		// (a fresh Pi's only one: This device); its path.
+		const input = `3\nn\n2\n\n1\n${folder}\n`;
+		const ran = await withInput(["restore", "--pi", "two", "--port", "0"], env, input);
+		assert.equal(ran.code, 0, ran.out);
+		assert.match(ran.out, /Which machine:\n {2}1\) \S.*\n {2}2\) connect another…/);
+		assert.match(
+			ran.out,
+			/Connect it in the new Pi: open http:\/\/127\.0\.0\.1:\d+\/_p4\/sign-in\/owner\/#\S+, then/,
+		);
+		assert.match(ran.out, /port \d+\. Open http:\/\/127\.0\.0\.1:\d+\/_p4\/sign-in\/owner\/#\S+$/m);
 	});
 
 	it("refuses a second server on a data directory that has one", async (t) => {
@@ -216,7 +487,7 @@ describe("the p4 command", { concurrency: true }, () => {
 	});
 
 	it("clears the sockets a killed server and supervisor left, at the next start", async (t) => {
-		const { home, p4, pids } = await homeOf(t);
+		const { p4, pids, dataDir } = await homeOf(t);
 		assert.equal((await p4("--port", "0")).code, 0);
 		const { pid, supervisor } = await pids();
 		process.kill(supervisor!, "SIGKILL");
@@ -225,7 +496,7 @@ describe("the p4 command", { concurrency: true }, () => {
 			async () => alive(pid) || alive(supervisor!),
 			(lives) => !lives,
 		);
-		await access(join(home, ".pi", "p4", "default", "server.sock"));
+		await access(join(dataDir, "server.sock"));
 		assert.match((await p4("status")).out, /not running/);
 		const again = await p4("--port", "0");
 		assert.equal(again.code, 0, again.out);
@@ -350,9 +621,10 @@ describe("the p4 command", { concurrency: true }, () => {
 
 	// Astra, review round 3 (nit): with no server, a supervisor that did not answer read as "starting".
 	it("says a supervisor that does not answer does not, instead of starting", async (t) => {
-		const { p4, dataDir } = await homeOf(t);
+		const { p4, dataDir, configDir } = await homeOf(t);
 		await mkdir(dataDir, { recursive: true, mode: 0o700 });
-		await writeFile(join(dataDir, "pi.json"), "{}");
+		await mkdir(configDir, { recursive: true, mode: 0o700 });
+		await writeFile(join(configDir, "pi.json"), "{}");
 		// Held, answering nothing: as a hung supervisor.
 		const silent = await takeSocket(supervisorSocket(dataDir), context);
 		t.after(() => (silent.kind === "taken" ? silent.socket.release() : undefined));
@@ -378,15 +650,15 @@ describe("the p4 command", { concurrency: true }, () => {
 	// Astra, review round 4 (S3): a background start whose supervisor could not take its socket said "see the log", and
 	// the log said nothing: the supervisor's stderr goes nowhere.
 	it("fails a background start whose supervisor's take guard stays held, its log naming the guard", async (t) => {
-		const { p4, dataDir } = await homeOf(t);
+		const { p4, dataDir, log } = await homeOf(t);
 		await mkdir(dataDir, { recursive: true, mode: 0o700 });
 		const guard = await processLock(`p4-socket:${supervisorSocket(dataDir)}`, context);
 		t.after(() => guard.release());
 		const failed = await p4("--port", "0");
 		assert.equal(failed.code, 1, failed.out);
-		assert.match(failed.out, /did not start; see .*server\.log/);
+		assert.ok(failed.out.includes(`did not start: it exited; see ${log}`), failed.out);
 		assert.match(
-			await readFile(join(dataDir, "logs", "server.log"), "utf8"),
+			await readFile(log, "utf8"),
 			/supervisor: could not take .*supervisor\.sock: .*take guard of .*supervisor\.sock stayed held for 10 s/,
 		);
 	});
@@ -464,7 +736,7 @@ describe("the p4 command", { concurrency: true }, () => {
 		// Holding the guard of the supervisor's socket keeps it before its socket is in place, listening on its
 		// temporary name (`local-socket.ts`): the stop reaches it there, at the earliest moment it can.
 		const guard = await processLock(`p4-socket:${supervisorSocket(dataDir)}`, context);
-		const supervisor = spawn(process.execPath, [...SUPERVISOR, dataDir, ...server], { stdio: "ignore" });
+		const supervisor = spawn(process.execPath, [...SUPERVISOR, dataDir, dataDir, ...server], { stdio: "ignore" });
 		t.after(() => supervisor.kill("SIGKILL"));
 		const exited = new Promise<number | null>((resolve) => supervisor.once("exit", resolve));
 		try {
@@ -500,15 +772,15 @@ describe("the p4 command", { concurrency: true }, () => {
 	// Opus, review round 2 (B1, M23; N7): the supervisor's wait after a crash, doubled for each crash in a row. Read
 	// from the supervisor's log, whose times are the supervisor's own: the test's polling adds nothing to them.
 	it("waits 1 s before starting a crashed server again, then 2 s after the next crash", async (t) => {
-		const { p4, pids, dataDir } = await homeOf(t);
+		const { p4, pids, log: logFile } = await homeOf(t);
 		assert.equal((await p4("--port", "0")).code, 0);
 		let { pid } = await pids();
 		for (const _ of [1, 2]) {
 			process.kill(pid, "SIGKILL");
 			const old = pid;
-			pid = (await eventually(pids, (found) => found.pid !== old, 30_000)).pid;
+			pid = (await eventually(pids, (found) => found.pid !== old)).pid;
 		}
-		const log = await readFile(join(dataDir, "logs", "server.log"), "utf8");
+		const log = await readFile(logFile, "utf8");
 		const said = [
 			...log.matchAll(
 				/^(\S+) supervisor: (?:the server exited with \d+; starting it again in (\d+) ms|the server starts)/gm,
@@ -529,9 +801,9 @@ describe("the p4 command", { concurrency: true }, () => {
 		}
 	});
 
-	// Sol, review round 2 (S2; D10): a failed store left the server answering "running" on a closed host.
+	// Sol, review round 2 (S2): a failed store left the server answering "running" on a closed host.
 	it("ends a server whose store failed, and its supervisor starts it again", async (t) => {
-		const { p4, pids, withProbe, dataDir } = await homeOf(t);
+		const { p4, pids, withProbe, dataDir, log: logFile } = await homeOf(t);
 		await withProbe();
 		const first = await p4("--port", "0");
 		assert.equal(first.code, 0, first.out);
@@ -546,9 +818,9 @@ describe("the p4 command", { concurrency: true }, () => {
 			blocker.exec("ROLLBACK");
 			blocker.close();
 		}
-		const after = await eventually(pids, (found) => found.pid !== pid, 20_000);
+		const after = await eventually(pids, (found) => found.pid !== pid);
 		assert.equal(after.supervisor, supervisor);
-		const log = await readFile(join(dataDir, "logs", "server.log"), "utf8");
+		const log = await readFile(logFile, "utf8");
 		assert.match(log, /storage_failed/);
 		assert.match(log, /the server exited with 1/);
 	});
@@ -567,7 +839,7 @@ describe("the p4 command", { concurrency: true }, () => {
 		await chmod(dataDir, 0o700);
 	});
 
-	// D11: an apply is the control plugin's command over the socket.
+	// An apply is the control plugin's command over the socket.
 	it("applies the changed plugins with `p4 apply`, and fails on a Pi that does not run", async (t) => {
 		const { p4 } = await homeOf(t);
 		assert.equal((await p4("apply")).code, 1);
@@ -579,12 +851,12 @@ describe("the p4 command", { concurrency: true }, () => {
 
 	// Opus, review round 2 (N12): the server's log kept a looser mode it had.
 	it("keeps the server's log private, also when it existed looser", async (t) => {
-		const { p4, dataDir } = await homeOf(t);
-		await mkdir(join(dataDir, "logs"), { recursive: true });
-		await writeFile(join(dataDir, "logs", "server.log"), "");
-		await chmod(join(dataDir, "logs", "server.log"), 0o644);
+		const { p4, log } = await homeOf(t);
+		await mkdir(dirname(log), { recursive: true });
+		await writeFile(log, "");
+		await chmod(log, 0o644);
 		assert.equal((await p4("--port", "0")).code, 0);
-		assert.equal((await stat(join(dataDir, "logs", "server.log"))).mode & 0o777, 0o600);
+		assert.equal((await stat(log)).mode & 0o777, 0o600);
 	});
 
 	it("fails at once when the server cannot start, without waiting out its start time", async (t) => {
@@ -593,13 +865,11 @@ describe("the p4 command", { concurrency: true }, () => {
 		await new Promise<void>((resolve) => busy.listen(0, "127.0.0.1", resolve));
 		try {
 			const port = (busy.address() as { readonly port: number }).port;
-			const started = Date.now();
 			const failed = await p4("--port", String(port));
 			assert.equal(failed.code, 1);
-			assert.match(failed.out, /did not start/);
-			// The start's own time is 30 s (`bin.ts`): ending before it is the early end this case is about. Half of it, as
-			// before, failed under four suites at once on a busy machine (16 s).
-			assert.ok(Date.now() - started < 30_000, `took ${Date.now() - started} ms`);
+			// The early end names the exit; waiting out the start's 30 s names the time (ERNDL-1412: an upper bound on the
+			// elapsed time, 15 s, then 30 s, failed under four suites at once on a busy machine).
+			assert.match(failed.out, /did not start: it exited; see /);
 		} finally {
 			busy.close();
 		}

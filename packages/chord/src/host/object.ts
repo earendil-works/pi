@@ -424,15 +424,21 @@ export class ChordObject implements Target {
 	}
 
 	/**
-	 * Whether its state members have values for a holder of `version`: once live (a local object stays live until it
-	 * ends), and while a restart's old attempt is open (its consumers check their version through `stateFor`); for a
-	 * version that has a member plain which the instance's has followed, once that member has its first outcome too
-	 * (ERNDL-1242: its holders are told then).
+	 * Whether its state members have values for a holder of `version` and `fingerprint` whose hold declared `declared`:
+	 * once live (a local object stays live until it ends), and while a restart's old attempt is open (its consumers
+	 * check their version through `stateFor`); for a version that has a member plain which the instance's has followed,
+	 * once that member has its first outcome too (ERNDL-1242: its holders are told then); and when the holder binds the
+	 * live instance at the object's own version and fingerprint, once each declared member has one too (ERNDL-1476,
+	 * design §7: elsewhere it binds as without a follow set).
 	 */
-	hydratedFor(version: number): boolean {
+	hydratedFor(version: number, fingerprint: string, declared: readonly string[]): boolean {
 		const instance = this.instance;
 		if (instance === undefined) return false;
-		return this.#extras?.demand?.hydratedFor(version, instance) ?? true;
+		const { contract } = this.served;
+		const promised =
+			this.#state.kind === "live" && version === contract.version && fingerprint === contract.fingerprint;
+		// A holder that declared members follows them (its lease): its demand exists.
+		return this.#extras?.demand?.hydratedFor(version, instance, promised ? declared : NO_ITEMS) ?? true;
 	}
 
 	/**
@@ -445,6 +451,17 @@ export class ChordObject implements Target {
 			return LIVE;
 		}
 		return this.state;
+	}
+
+	/**
+	 * The served type whose instance a holder of `version` and `fingerprint` binds (the `binds` rule, version and
+	 * fingerprint): a restart's open old attempt's while it serves them (`oldServes`: `stateFor` shows them live, its
+	 * `instance` is that attempt), else the object's own when its provider binds them (its live attempt's, or its next
+	 * one's); `undefined` when neither does (such a holder leaves unfit).
+	 */
+	bindingServed(version: number, fingerprint: string): Served | undefined {
+		if (this.oldServes(version, fingerprint)) return this.openOldAttempt!.served;
+		return binds(this.served.provider, version, fingerprint) ? this.served : undefined;
 	}
 
 	/** Whether a restart's open old attempt binds `version` and `fingerprint`: its consumers of that version may use it. */
@@ -686,10 +703,8 @@ export class ChordObject implements Target {
 					? state.shown
 					: undefined;
 		if (failure === undefined) return { kind: "loading", last: shown, instance: exposed };
-		const { kind, error } = failure.cause;
-		// A denial keeps no value (slice 14 §2.2): what the caller may read is withdrawn with its access.
-		if (kind === "denied") return { kind: "denied", error };
-		return { kind: "failed", error, last: shown, instance: exposed };
+		// A denial too: its references keep their last values (sync reads keep the last state), their calls reject.
+		return { kind: "failed", error: failure.cause.error, last: shown, instance: exposed };
 	}
 
 	/**
@@ -708,9 +723,9 @@ export class ChordObject implements Target {
 		return this.#state.kind === "live" ? this.#state.attempt : this.openOldAttempt;
 	}
 
-	/** The live instance's state member `member` as a consumer of `version` follows it (a hold over a link). */
-	liveMember(member: string, version: number): DeriveSource {
-		return this.#live().memberAt(member, version);
+	/** A holder's hydration holds for the instance shown (`instance`). */
+	get hydrationScope(): Attempt | undefined {
+		return this.instance;
 	}
 
 	/** How a consumer of `version` reads keyed member `member`'s documents: mapped back when older (`undefined`: as they are). */
@@ -1136,8 +1151,8 @@ export class ChordObject implements Target {
 	/**
 	 * Seals the object's attempt `attempt` at once, with no drain, and admits afresh: its running calls are rejected
 	 * `forbidden/revoked` for a denial (`denial`, its `forbidden` error) and `unavailable` otherwise, nothing of it is
-	 * published from here on (its holders stop following it in this flush: they keep their last values while it loads,
-	 * none for a denial, which the object shows at once), and it is torn down in the background. A new attempt admits,
+	 * published from here on (its holders stop following it in this flush, keeping their last values, with one failure
+	 * for a denial, which the object shows at once), and it is torn down in the background. A new attempt admits,
 	 * one microtask later, and a call that crossed the seal waits for it at the gate. A lingering object without
 	 * holders ends instead.
 	 */
@@ -1174,8 +1189,8 @@ export class ChordObject implements Target {
 
 	/**
 	 * A failed object follows its last attempt's admission (the factory of `attempt` broke, or it failed live): a
-	 * denial is shown at once, `failed { denied }` in place of its failure, with no value kept and its holders out of
-	 * presence, and the failed factory is not run for it; another allowed value retries the object, as a wake signal
+	 * denial is shown at once, `failed { denied }` in place of its failure, its holders keeping their last values and out
+	 * of presence, and the failed factory is not run for it; another allowed value retries the object, as a wake signal
 	 * does; a source that failed changes nothing.
 	 */
 	#followFailed(attempt: Attempt, verdict: Verdict): void {
@@ -1212,7 +1227,7 @@ export class ChordObject implements Target {
 
 	/**
 	 * Nothing of `attempt` is published from here on: the references that follow it leave it now, taking what the
-	 * object shows (their last values while it loads, none for a denial), and every holder is told.
+	 * object shows (their last values, with one failure for a denial), and every holder is told.
 	 */
 	#cut(attempt: Attempt): void {
 		const exposed = this.#exposed === attempt;

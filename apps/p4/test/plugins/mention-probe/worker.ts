@@ -1,0 +1,20 @@
+// The mention probe on a session's worker: plans read as `plan <id>`, the secret one unavailable; a slow find read
+// as its id.
+
+import { defineFacet } from "@earendil-works/p4/v1";
+import { mentionExpander } from "@earendil-works/p4/v1/worker";
+import { PlanMention, SlowMention } from "./contract.ts";
+
+export default defineFacet((_host, self) => {
+	mentionExpander(self, PlanMention, {
+		available: ({ id }) => ({ kind: id === "secret" ? "unavailable" : "readable" }),
+		expand: async ({ id }) =>
+			id === "secret"
+				? { kind: "unavailable" }
+				: { kind: "expanded", attributes: [["plan", id]], content: [{ type: "text", text: `plan ${id}` }] },
+	});
+	mentionExpander(self, SlowMention, {
+		available: () => ({ kind: "readable" }),
+		expand: async ({ id }) => ({ kind: "expanded", attributes: [["find", id]], content: [] }),
+	});
+});

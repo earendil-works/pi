@@ -159,39 +159,35 @@ test(
 	},
 );
 
-test(
-	"sandbox kills huge V8 allocations and watchdog kills external allocations",
-	{ skip: !supported, timeout: 20000 },
-	async () => {
-		for (const source of [
-			`export default ({onMessage})=>onMessage(()=>{const held=[];while(true)held.push(new Array(100000).fill('heap'));})`,
-			`export default ()=>{const held=[];setInterval(()=>{const b=new Uint8Array(16*1024*1024);b.fill(1);held.push(b)},30)}`,
-		]) {
-			let failure = "";
-			const worker = new TuiSandbox(source, {
-				onMessage: () => {},
-				onFailure: (message) => {
-					failure = message;
-				},
-				rssLimit: process.memoryUsage().rss + 96 * 1024 * 1024,
-				watchdogMs: 10,
-			});
-			try {
-				await worker.ready;
-				worker.post(null);
-				const deadline = Date.now() + 15000;
-				while (!failure && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20));
-				assert.match(failure, /memory|watchdog/);
-			} finally {
-				await worker.terminate();
-			}
+test("sandbox kills huge V8 allocations and watchdog kills external allocations", { skip: !supported }, async () => {
+	for (const source of [
+		`export default ({onMessage})=>onMessage(()=>{const held=[];while(true)held.push(new Array(100000).fill('heap'));})`,
+		`export default ()=>{const held=[];setInterval(()=>{const b=new Uint8Array(16*1024*1024);b.fill(1);held.push(b)},30)}`,
+	]) {
+		let failure = "";
+		const worker = new TuiSandbox(source, {
+			onMessage: () => {},
+			onFailure: (message) => {
+				failure = message;
+			},
+			rssLimit: process.memoryUsage().rss + 96 * 1024 * 1024,
+			watchdogMs: 10,
+		});
+		try {
+			await worker.ready;
+			worker.post(null);
+			const deadline = Date.now() + 15000;
+			while (!failure && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20));
+			assert.match(failure, /memory|watchdog/);
+		} finally {
+			await worker.terminate();
 		}
-	},
-);
+	}
+});
 
 test(
 	"a crash reports its sanitized stack: an uncaught exception and a throwing message handler",
-	{ skip: !supported, timeout: 10000 },
+	{ skip: !supported },
 	async () => {
 		for (const [source, expected] of [
 			[

@@ -1,0 +1,175 @@
+// Radius's MCP server the plugin keeps in Pi (`mcp-sync.ts`), on a real server against a stand-in Radius, signed in
+// through the real plugin: one is made at sign-in with the switch on (named "radius", by the plugin, at the gateway's
+// `/mcp`, signed in through the plugin's source), none with it off; turning it off deletes it and on makes it again;
+// deleted by hand it stays deleted and the switch reads off; signed out it stays; nobody else makes a server with the
+// source, nor changes its address; the switch is an owner's.
+
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import {
+	BACKGROUND_CONTEXT as context,
+	isChordError,
+	sourceKey,
+	type ThingId,
+	until,
+	withTicks,
+} from "@earendil-works/p4/v1";
+import { McpServerKind, RadiusAccess } from "@earendil-works/p4/v1/server";
+import { person } from "@earendil-works/p4/v1/testing";
+import { eventually, within } from "../../../test/until.ts";
+import { McpStore } from "../../mcp/store.ts";
+import { ThingsStore } from "../../things/contract.server.ts";
+import { McpSync } from "../mcp-sync.ts";
+import { radiusPlugin } from "../plugin.ts";
+import { type RadiusWorld, radiusWorld } from "./radius-world.ts";
+
+let w: RadiusWorld;
+
+beforeEach(async () => {
+	w = await radiusWorld();
+});
+
+afterEach(async () => {
+	const errors = [...(w?.t.errors ?? [])];
+	await w?.close();
+	assert.deepEqual(errors, []);
+});
+
+/** An MCP server in Pi: its id and name. */
+type Server = { readonly thing: ThingId; readonly name: string };
+
+/** The MCP servers living in Pi. */
+async function servers(): Promise<readonly Server[]> {
+	const store = await w.t.host.get(ThingsStore, {}, context);
+	const here = (await store.places.here.page({ workspace: w.pi }, 1000, context)).items;
+	return here.filter((place) => place.kind === McpServerKind.name).map(({ thing, name }) => ({ thing, name }));
+}
+
+/** Waits until the MCP servers in Pi pass `done`. */
+function serversUntil(done: (now: readonly Server[]) => boolean): Promise<readonly Server[]> {
+	return eventually(servers, done);
+}
+
+/** Turns the switch as the owner, answered once Pi follows it. */
+function setTools(on: boolean): Promise<null> {
+	return w.managing((account, ctx) => account.setTools({ on }, ctx));
+}
+
+/** A pass of the MCP sync, waited for: the switch set again to what it is. */
+async function settle(): Promise<void> {
+	const sync = await w.t.host.get(McpSync, {}, context);
+	await sync.setOn({ on: sync.on.value }, context);
+}
+
+/** Deletes thing `thing` in Pi by hand, as the owner. */
+function removeByHand(thing: ThingId): Promise<null> {
+	return w.ownerAtPi((pi, ctx) => withTicks(pi, "move")!.removeThing({ thing }, ctx));
+}
+
+/** The message key `promise` was refused with, else its code, else `made`. */
+async function refusal(promise: Promise<unknown>): Promise<string> {
+	try {
+		await promise;
+		return "made";
+	} catch (error) {
+		if (!isChordError(error)) throw error;
+		return (error.details as { message?: { key?: string } } | undefined)?.message?.key ?? error.code;
+	}
+}
+
+describe("Radius's MCP server kept in Pi", () => {
+	it("is made at sign-in with the switch on, named radius, by the plugin, at the gateway's /mcp, through its source", async () => {
+		assert.deepEqual(await servers(), [], "none while signed out");
+		await w.signIn();
+		const [made] = await serversUntil((now) => now.length === 1);
+		assert.equal(made?.name, "radius");
+		const row = await w.t.host.root(async (ctx) => {
+			const store = await ctx.get(ThingsStore, {});
+			return (await store.things.one.page({ thing: made!.thing }, 1, ctx)).items[0];
+		}, context);
+		assert.equal(
+			sourceKey(row!.madeBy),
+			sourceKey({ kind: "plugin", plugin: radiusPlugin.name }),
+			"made by the plugin",
+		);
+		const access = (await w.t.host.registry(RadiusAccess, context)).value!;
+		const stored = await (await w.t.host.get(McpStore, {}, context)).servers.get(made!.thing, context);
+		assert.deepEqual(stored?.transport, { kind: "http", url: `${access.gateway.replace(/\/+$/, "")}/mcp` });
+		assert.equal(stored?.source, "pi.radius");
+		await settle();
+		assert.equal((await servers()).length, 1, "exactly one");
+	});
+
+	it("is not made with the switch off", async () => {
+		await setTools(false);
+		await w.signIn();
+		await settle();
+		assert.deepEqual(await servers(), [], "none with the switch off");
+	});
+
+	it("is deleted when the switch is turned off, and made again when it is turned on", async () => {
+		await w.signIn();
+		const [first] = await serversUntil((now) => now.length === 1);
+		await setTools(false);
+		assert.deepEqual(await servers(), [], "deleted when turned off");
+		await setTools(true);
+		const [again] = await serversUntil((now) => now.length === 1);
+		assert.notEqual(again?.thing, first?.thing, "made again");
+	});
+
+	it("stays deleted once deleted by hand, and the switch reads off", async () => {
+		await w.signIn();
+		const [made] = await serversUntil((now) => now.length === 1);
+		await removeByHand(made!.thing);
+		await w.managing((account, ctx) => until(account.tools, (on) => !on, within("the switch off", ctx)));
+		await settle();
+		assert.deepEqual(await servers(), [], "not made again");
+	});
+
+	it("stays while signed out", async () => {
+		await w.signIn();
+		const [made] = await serversUntil((now) => now.length === 1);
+		await w.managing((account, ctx) => account.signOut({}, ctx));
+		await until(
+			await w.t.host.registry(RadiusAccess, context),
+			(now) => now === undefined,
+			within("signed out", context),
+		);
+		await settle();
+		assert.deepEqual(await servers(), [made], "the server stays");
+	});
+
+	it("is the plugin's alone: nobody else makes one with its source, nor changes its address", async () => {
+		await w.signIn();
+		const [made] = await serversUntil((now) => now.length === 1);
+		const url = (await (await w.t.host.get(McpStore, {}, context)).servers.get(made!.thing, context))?.transport;
+		const input = { transport: url!, source: "pi.radius" };
+		const byOwner = w.ownerAtPi(async (pi, ctx) =>
+			withTicks(pi, "make")!.makeThing({ kind: McpServerKind.name, name: "mine", input }, ctx),
+		);
+		assert.equal(await refusal(byOwner), "sourceFixed", "not even the owner, by hand");
+		const elsewhere = { kind: "http" as const, url: "https://elsewhere.example/mcp" };
+		const moved = w.t.host.root(
+			async (ctx) => {
+				const server = await ctx.get(McpServerKind.contract, { workspace: w.pi, thing: made!.thing });
+				return withTicks(server, "edit")!.setTransport({ transport: elsewhere }, ctx);
+			},
+			context,
+			{ principal: w.owner },
+		);
+		assert.equal(await refusal(moved), "sourceFixed", "its address stays the source's");
+	});
+});
+
+describe("who may turn the tools switch", () => {
+	it("is an owner: an Admin who is no owner reads it and is refused turning it", async () => {
+		const admin = await person(w.t, { name: "Ada", in: [w.pi], role: "admin" }, context);
+		await assert.rejects(
+			w.managing((account, ctx) => account.setTools({ on: false }, ctx), admin),
+			(error: { code?: string; details?: { message?: { key?: string } } }) =>
+				error.code === "forbidden" && error.details?.message?.key === "ownerOnlyTools",
+			"the tools switch is an owner's",
+		);
+		assert.equal(await w.managing(async (account) => account.tools.value, admin), true, "an Admin reads it");
+	});
+});

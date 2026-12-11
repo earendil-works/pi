@@ -1,0 +1,139 @@
+// Where a file mention goes (`file-open.ts`, `file-mention.ts`'s subject, ERNDL-710): a checked subject opens the File
+// pane at its own spot, the piece its machine then its path's names (a folder's chip, its label ending in a slash, the
+// Files pane there); a subject whose path has `.`, `..` or empty names, or whose machine isn't one plain segment of the
+// address, is refused (stored, it shows as its words and opens nothing), so no address normalization moves a click to
+// another machine's pane or another folder; a search's entry becomes a full path that checks; a query is a path when it
+// starts with `/`, `~/` or `../` or holds a `/`, its step the folder it names (from the root, home or the working
+// folder) and the name begun; a path is said relative in the working folder, `~/…` in home, else in full. A folder's
+// chip adds its folder on its machine as a scope in the composer's workspace, a file's none; items are told apart
+// across scopes by machine and path.
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { checkValue, type MachineId } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
+import type { SessionSide } from "@earendil-works/p4/v1/web";
+import { FilePane, FilesPane } from "../contract.web.ts";
+import { FileSubject } from "../file-mention.ts";
+import {
+	fileKey,
+	fileOpenAt,
+	filePath,
+	folderScope,
+	isPathQuery,
+	pathLabel,
+	pathStep,
+	stepLabel,
+} from "../file-open.ts";
+import { filesRoute } from "../spot.ts";
+
+const M1 = "machine-1" as MachineId;
+
+// Opus and Astra, ERNDL-710 review: a stored `..` or a machine id with a `/` went into the pane's address, whose
+// normalization could move the click to another machine.
+describe("a file mention's spot", () => {
+	it("opens the File pane at its own machine and path", () => {
+		const at = fileOpenAt({ machine: M1, path: "/home/anna/deploy.md" }, "deploy.md");
+		assert.equal(at.kind, "side");
+		const opened: unknown[][] = [];
+		if (at.kind === "side") at.show({ open: (...args: unknown[]) => opened.push(args) } as SessionSide);
+		assert.deepEqual(opened, [[FilePane, { machine: M1, path: "/home/anna/deploy.md" }]]);
+		assert.deepEqual(filesRoute.format({ machine: M1, path: "/home/anna/deploy.md" }), [
+			M1,
+			"home",
+			"anna",
+			"deploy.md",
+		]);
+	});
+
+	it("opens a folder's chip, its label ending in a slash, in the Files pane at the folder", () => {
+		const at = fileOpenAt({ machine: M1, path: "/home/anna/notes" }, "~/notes/");
+		const opened: unknown[][] = [];
+		if (at.kind === "side") at.show({ open: (...args: unknown[]) => opened.push(args) } as SessionSide);
+		assert.deepEqual(opened, [[FilesPane, { machine: M1, path: "/home/anna/notes" }]]);
+	});
+
+	it("is refused with dot or empty names, or a machine that isn't one plain segment: a click stays where it names", () => {
+		for (const path of ["/a/../b", "/a/./b", "/a//b", "/a/", "a/b", "/.."])
+			assert.notEqual(checkValue(FileSubject, { machine: M1, path }), undefined, `path ${path} refused`);
+		for (const machine of ["..", ".", "m/1", "m?x", "m#x", "m%2F", "a b"])
+			assert.notEqual(checkValue(FileSubject, { machine, path: "/a" }), undefined, `machine ${machine} refused`);
+		for (const path of ["/", "/a", "/a/b.txt", "/a/.env", "/a/..b"])
+			assert.equal(checkValue(FileSubject, { machine: M1, path }), undefined, `path ${path} taken`);
+	});
+
+	it("of a search's entry is a full path that checks", () => {
+		assert.equal(filePath("/a/b/", "c/d.txt"), "/a/b/c/d.txt");
+		assert.equal(filePath("/", "c.txt"), "/c.txt");
+		assert.equal(checkValue(FileSubject, { machine: M1, path: filePath("/a/./b//", "c.txt") }), undefined);
+	});
+});
+
+describe("the path completion's reading of a query", () => {
+	it("takes a query as a path when it starts with /, ~/ or ../, or holds a /", () => {
+		for (const query of ["/", "/us", "~/", "~/Dev", "../", "src/ap", "a/"])
+			assert.ok(isPathQuery(query), `${query} a path`);
+		for (const query of ["", "app", "~", "..", "dev.md"]) assert.ok(!isPathQuery(query), query);
+	});
+
+	it("splits it at its last / into the folder it names and the name begun", () => {
+		const home = "/Users/anna";
+		const start = "/Users/anna/webshop";
+		assert.deepEqual(pathStep("/", home, start), { folder: "/", prefix: "", typed: "/" });
+		assert.deepEqual(pathStep("/usr/lo", home, start), { folder: "/usr", prefix: "lo", typed: "/usr/" });
+		assert.deepEqual(pathStep("~/Dev", home, start), { folder: home, prefix: "Dev", typed: "~/" });
+		assert.deepEqual(pathStep("../", home, start), { folder: home, prefix: "", typed: "../" });
+		assert.deepEqual(pathStep("src/ap", home, start), { folder: `${start}/src`, prefix: "ap", typed: "src/" });
+		assert.deepEqual(pathStep("../../../../x", home, start), { folder: "/", prefix: "x", typed: "../../../../" });
+	});
+
+	it("says a path relative in the working folder, ~/… in home, else in full", () => {
+		const home = "/Users/anna";
+		const start = "/Users/anna/webshop";
+		assert.equal(pathLabel("/Users/anna/webshop/src/app.ts", start, home), "src/app.ts", "src/app.ts said relative");
+		assert.equal(pathLabel("/Users/anna/webshop", start, home), "~/webshop");
+		assert.equal(pathLabel("/Users/anna/notes.md", start, home), "~/notes.md");
+		assert.equal(pathLabel("/Users/anna", start, home), "~");
+		assert.equal(pathLabel("/etc/hosts", start, home), "/etc/hosts");
+		assert.equal(pathLabel("/", start, home), "/");
+		assert.equal(pathLabel("/Users/anna/notes.md", undefined, home), "~/notes.md");
+	});
+
+	it("says home ~ in a path's step only where the query was typed from ~/", () => {
+		const home = "/Users/anna";
+		const start = "/Users/anna/webshop";
+		assert.equal(stepLabel("/Users/anna", "/Users/", start, home), "/Users/anna", "@/Users/ lists home in full");
+		assert.equal(stepLabel("/Users/anna/notes.md", "../", start, home), "/Users/anna/notes.md");
+		assert.equal(stepLabel("/Users/anna/notes.md", "~/", start, home), "~/notes.md");
+		assert.equal(stepLabel("/Users/anna/webshop/src", "/Users/anna/webshop/", start, home), "src", "relative inside");
+	});
+
+	// Opus and Astra, ERNDL-710 path completion review: the roots weren't normalized, and a home of `/` said `~`.
+	it("normalizes the working folder and home first, and never says ~ for a home at the root", () => {
+		assert.equal(pathLabel("/work/src/app.ts", "/work/", "/Users/anna"), "src/app.ts", "a working folder with a /");
+		assert.equal(pathLabel("/a/b/c.txt", "/a/./b", "/Users/anna"), "c.txt", "a working folder with a .");
+		assert.equal(pathLabel("/", undefined, "/"), "/", "the root with home at the root");
+		assert.equal(pathLabel("/etc/hosts", undefined, "/"), "/etc/hosts");
+	});
+});
+
+describe("a file chip's scope", () => {
+	it("is a folder's folder on its machine in the composer's workspace; a file adds none", () => {
+		const where = { workspace: ids.workspace("w1") };
+		assert.deepEqual(folderScope({ machine: M1, path: "/work/notes" }, "~/notes/", where), {
+			workspace: where.workspace,
+			location: { machine: M1, folder: "/work/notes" },
+		});
+		assert.equal(
+			folderScope({ machine: M1, path: "/work/a.md" }, "a.md", where),
+			undefined,
+			"a file's chip without a scope",
+		);
+	});
+
+	it("keys an item by its machine and path, so one path on two machines is two items", () => {
+		const other = "machine-2" as MachineId;
+		assert.notEqual(fileKey({ machine: M1, path: "/a" }), fileKey({ machine: other, path: "/a" }));
+		assert.equal(fileKey({ machine: M1, path: "/a b" }), fileKey({ machine: M1, path: "/a b" }));
+	});
+});

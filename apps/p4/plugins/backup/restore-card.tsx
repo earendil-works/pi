@@ -1,0 +1,144 @@
+// The owner's restore card (`RestoreBackup`), on a new Pi only (`isNew`): where the backup is, a folder on one of the
+// Pi's machines (the settings' `LocationPicker`) or the owner's Radius account (the Pi signed in to it first: the target
+// refuses otherwise, and the card says why); then whose backup, the Pis found there by the machine each ran on and the
+// start of its device (`backupsIn`); then
+// Restore (`restore`): the server stages that Pi and restarts into it; the card waits for the page's connection to go
+// and come back (`PageConnection`: the server restarted, as the restored Pi) and reloads the page into it. Nothing for
+// anyone else, and nothing once the Pi is in use: a restore replaces the Pi whole.
+
+import { Button, Card, Heading, Stack, Text } from "@earendil-works/elanor-react";
+import { type Location, PI_WORKSPACE, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
+import {
+	ErrorLine,
+	LocationPicker,
+	PageConnection,
+	useAction,
+	useHeld,
+	useLive,
+	useMe,
+	useMessages,
+	useRegistry,
+	useThings,
+	useWatch,
+	useWorkspace,
+} from "@earendil-works/p4/v1/web";
+import { useEffect, useState } from "react";
+import { BackupKind, type PiBackup, type TargetChoice } from "./contract.ts";
+import { messages } from "./messages.ts";
+
+/** The card, for Pi's owner; nothing for anyone else or while Pi loads. */
+export function RestoreCard() {
+	const me = useMe();
+	const held = useWorkspace(PI_WORKSPACE);
+	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	const pi = info?.present === true ? info.workspace : undefined;
+	if (pi === undefined || me?.kind !== "person" || !me.owner) return null;
+	return <RestoreIn pi={pi} />;
+}
+
+/** Where the owner is in the restore: choosing where the backup is, choosing whose, or restored. */
+type Step =
+	| { readonly kind: "where" }
+	| { readonly kind: "whose"; readonly target: TargetChoice; readonly backups: readonly PiBackup[] }
+	| { readonly kind: "restored" };
+
+/** The card for the owner of Pi `pi`, while it is new. */
+function RestoreIn({ pi }: { readonly pi: WorkspaceId }) {
+	const { t } = useMessages(messages);
+	const action = useAction();
+	const listed = useThings(pi, { kind: BackupKind });
+	const backup = listed.kind === "ready" ? listed.rows[0]?.thing : undefined;
+	const ref = useLive(
+		useHeld(BackupKind.contract, backup === undefined ? undefined : { workspace: pi, thing: backup }),
+	);
+	const manage = withTicks(ref, "manage");
+	const [isNew, setIsNew] = useState<boolean>();
+	const [step, setStep] = useState<Step>({ kind: "where" });
+	// Asked once per hold: whether the Pi is new does not change while the card shows (a session made elsewhere is
+	// caught by `restore`, which asks again).
+	useEffect(() => {
+		const asked = ref === undefined ? undefined : withTicks(ref, "manage");
+		if (asked === undefined) return;
+		void action.run(async (ctx) => setIsNew(await asked.isNew({}, ctx)));
+	}, [ref, action.run]);
+	if (manage === undefined || isNew !== true) return null;
+	const look = (target: TargetChoice) =>
+		action.run(async (ctx) => setStep({ kind: "whose", target, backups: await manage.backupsIn(target, ctx) }));
+	const fromFolder = (location: Location) =>
+		look({ type: "folder", settings: { machine: location.machine, path: location.folder } });
+	const restore = (target: TargetChoice, device: string) =>
+		action.run(async (ctx) => {
+			await manage.restore({ target, device }, ctx);
+			setStep({ kind: "restored" });
+		});
+	return (
+		<Card data-backup-restore="">
+			<Stack gap="medium">
+				<Heading level={2} size={4}>
+					{t("restoreTitle")}
+				</Heading>
+				{step.kind === "restored" ? (
+					<ReloadWhenBack />
+				) : step.kind === "where" ? (
+					<>
+						<Text>{t("restoreWhy")}</Text>
+						<Stack align="start" direction="row" gap="small">
+							<LocationPicker
+								empty={messages.message("restoreFolder")}
+								look="pill"
+								onChange={fromFolder}
+								value={null}
+								workspace={pi}
+							/>
+							<Button
+								data-backup-restore-radius=""
+								disabled={action.pending}
+								onClick={() => look({ type: "radius", settings: {} })}
+							>
+								{t("radius")}
+							</Button>
+						</Stack>
+					</>
+				) : step.backups.length === 0 ? (
+					<>
+						<Text data-backup-restore-none="">{t("restoreNone")}</Text>
+						<Button onClick={() => setStep({ kind: "where" })}>{t("restoreBack")}</Button>
+					</>
+				) : (
+					<>
+						<Text>{t("restoreWhose")}</Text>
+						<Stack align="start" gap="small">
+							{step.backups.map(({ device, name }) => (
+								<Button
+									data-backup-restore-device={device}
+									disabled={action.pending}
+									key={device}
+									onClick={() => restore(step.target, device)}
+								>
+									{t("restoreDevice", name ?? t("restoreUnnamed"), device.slice(0, 8))}
+								</Button>
+							))}
+							<Button onClick={() => setStep({ kind: "where" })}>{t("restoreBack")}</Button>
+						</Stack>
+					</>
+				)}
+				<ErrorLine text={action.error} />
+			</Stack>
+		</Card>
+	);
+}
+
+/**
+ * "Restoring" until the server is back as the restored Pi: once the page's connection has dropped (the server
+ * restarting) and is connected again, the page reloads into the restored Pi.
+ */
+function ReloadWhenBack() {
+	const { t } = useMessages(messages);
+	const connection = useRegistry(PageConnection);
+	const [dropped, setDropped] = useState(false);
+	useEffect(() => {
+		if (connection !== "connected") setDropped(true);
+		else if (dropped) window.location.reload();
+	}, [connection, dropped]);
+	return <Text data-backup-restored="">{t("restoreDone")}</Text>;
+}

@@ -234,6 +234,9 @@ export const SettingsSchema = Type.Object(
 	{
 		$schema: Type.Optional(Type.String({ description: "JSON Schema reference." })),
 		lastChangelogVersion: Type.Optional(Type.String()),
+		radiusIntroShown: Type.Optional(
+			Type.Boolean({ description: "The Pi to Radius startup animation has played; remove to play it again." }),
+		),
 		extensionChangelogVersions: Type.Optional(
 			Type.Record(Type.String(), Type.String(), {
 				description: "Last seen changelog version per extension package.",

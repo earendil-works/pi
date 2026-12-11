@@ -1,8 +1,9 @@
 // Tests of `cached` members on a host (ERNDL-1354, design §11 "Cached tables"): the owner implements one with its
 // own `self.cache` handles, checked against the facts' row schemas; a holder reads the owner's caches through a step
-// check's `read` (the whole member or one cache), and nowhere else; the owner's restart moves every reader to its
-// successor's caches; a read while the owner has no live instance refuses the commit `unavailable`; a mapped cache
-// (ERNDL-1380) implements one with its records' schema only; a cache's `where` is the facts' (ERNDL-1390).
+// check's `read` (the whole member or one cache; by key, a declared index or every row, ERNDL-1395), and nowhere
+// else; the owner's restart moves every reader to its successor's caches; a read while the owner has no live instance
+// refuses the commit `unavailable`; a mapped cache (ERNDL-1380) implements one with its records' schema only; a
+// cache's `where` is the facts' (ERNDL-1390).
 
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
@@ -86,11 +87,14 @@ let boardFactories = 0;
 /** The read a board's check keeps, to use after its check (refused). */
 let kept: (() => unknown) | undefined;
 
+/** How `Board` reads the grants: the member whole, one cache, its declared index, or every row of it. */
+type Reads = "whole" | "one" | "index" | "rows";
+
 /**
  * Serves `Board`: `add` checks a grant through the access facts: the person's (the member read whole or one cache),
- * or anyone's in the workspace (through the declared index).
+ * or anyone's in the workspace (through the declared index, or among every row).
  */
-function serveBoard(h: FacetHost, by: "whole" | "one" | "index" = "whole"): void {
+function serveBoard(h: FacetHost, by: Reads = "whole"): void {
 	h.serve(Board, (_, self) => {
 		boardFactories++;
 		const notes = self.table(Notes);
@@ -104,7 +108,9 @@ function serveBoard(h: FacetHost, by: "whole" | "one" | "index" = "whole"): void
 						const granted =
 							by === "index"
 								? grants.index("here").get(workspace).size > 0
-								: grants.get({ workspace, person }) !== undefined;
+								: by === "rows"
+									? [...grants.rows()].some((grant) => grant.workspace === workspace)
+									: grants.get({ workspace, person }) !== undefined;
 						if (!granted) throw new NotGranted(`${person} in ${workspace}`);
 					});
 					tx.put(notes, { id, workspace });
@@ -117,7 +123,7 @@ function serveBoard(h: FacetHost, by: "whole" | "one" | "index" = "whole"): void
 }
 
 /** A host on `store` serving both, and references to both. */
-async function started(store: ChordStore, by: "whole" | "one" | "index" = "whole") {
+async function started(store: ChordStore, by: Reads = "whole") {
 	const { host, errors } = await loaded(
 		(h) => {
 			serveAccess(h);
@@ -187,6 +193,9 @@ describe("reads in a check", () => {
 			>();
 			expectTypeOf(grants.index("here").get).parameters.toEqualTypeOf<[string]>();
 			expectTypeOf(read(access.facts.grants).index("here").get).parameters.toEqualTypeOf<[string]>();
+			expectTypeOf(grants.rows()).toEqualTypeOf<
+				IterableIterator<{ workspace: string; person: string; rank: number }>
+			>();
 			// @ts-expect-error an index the facts don't declare
 			grants.index("byRank");
 			// @ts-expect-error a key the facts don't declare
@@ -197,6 +206,16 @@ describe("reads in a check", () => {
 
 	it("a reader reads a declared index of the owner's cache", async () => {
 		const { host, access, board } = await started(await memoryStore(), "index");
+		await access.grant({ workspace: "w1", person: "leo" }, context);
+		await board.add({ id: "n1", workspace: "w1", person: "mia" }, context);
+		expect(await rejection(board.add({ id: "n2", workspace: "w2", person: "leo" }, context))).toBeInstanceOf(
+			NotGranted,
+		);
+		await host.close(context);
+	});
+
+	it("a reader reads every row of the owner's cache", async () => {
+		const { host, access, board } = await started(await memoryStore(), "rows");
 		await access.grant({ workspace: "w1", person: "leo" }, context);
 		await board.add({ id: "n1", workspace: "w1", person: "mia" }, context);
 		expect(await rejection(board.add({ id: "n2", workspace: "w2", person: "leo" }, context))).toBeInstanceOf(

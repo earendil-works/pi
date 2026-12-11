@@ -8,6 +8,7 @@
 import { defineFacet, type Facet } from "@earendil-works/chord";
 import { Authenticators, type HttpRequest } from "@earendil-works/chord/http";
 import type { P4Principal } from "../../app.ts";
+import type { SignInId } from "./ids.ts";
 import { newToken } from "./server.ts";
 
 /** A test server's sign-ins: the facet it loads, how a test gets a token for a principal, and their end. */
@@ -35,7 +36,9 @@ export function testSignIns(): TestSignIns {
 		issue: (principal) => {
 			if (closed) throw new Error("testServer: the server stopped, it signs nobody in");
 			const token = newToken();
-			issued.set(token, principal.kind === "person" ? { ...principal, signIn: newToken(12) } : principal);
+			// The test authenticator's own sign-ins: their ids are made here, as `SignIns.issue` makes the real ones.
+			const signIn = newToken(12) as SignInId;
+			issued.set(token, principal.kind === "person" ? { ...principal, signIn } : principal);
 			return token;
 		},
 		close: () => {

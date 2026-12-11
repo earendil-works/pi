@@ -2,7 +2,7 @@
 // `lines: …` per change), and answers keys: `p` probes what the sandbox allows (`probes: {…}`), `s` shows its
 // `process` (`process: {…}`), `c` asks the launcher to copy, `o` to open a URL, `q` exits, `x`, `z` and `h` try the
 // prompt, `w` sends the launcher messages meant to break it, `f` floods it with requests, `k` ends the sandbox's
-// process.
+// process; each Ctrl-C it gets is a line `ctrl-c` (it ends nothing).
 
 import * as chord from "../../../../src/index.ts";
 import type { Bridge } from "../../../../src/tui/bridge.ts";
@@ -93,6 +93,7 @@ void startTerminalRuntime({
 			`ready ${runtime.terminal.columns}x${runtime.terminal.rows} ${runtime.theme.fg("accent", "themed")}\r\n`,
 		);
 		runtime.terminal.onInput((data) => {
+			for (const character of data) if (character === "\x03") runtime.terminal.write("ctrl-c\r\n");
 			if (data === "p")
 				void probes().then((found) => runtime.terminal.write(`probes: ${JSON.stringify(found)}\r\n`));
 			if (data === "s") runtime.terminal.write(`process: ${JSON.stringify(processShape())}\r\n`);

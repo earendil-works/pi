@@ -9,7 +9,17 @@
 @import "./reset.css" layer(reset);
 @import "@earendil-works/elanor-react/elanor.min.css";
 
-/* The page signed out (signed-out.tsx): Elanor's empty state kept off the window's edges on a phone. */
-.p4-signed-out {
+/* The page signed out (signed-out.tsx) or in a browser too old for it (too-old.tsx): Elanor's empty state kept off the
+ * window's edges on a phone. */
+.p4-signed-out,
+.p4-too-old {
 	padding-inline: var(--semantic-dimension-space-padding-medium);
+}
+
+/* A deliberate override of the pi brand's UI font token, pending Elanor: the brand sets the UI in its serif (Niphra
+ * Serif); p4's UI is in the brand's sans-serif primitive ("Niphra Sans", "Helvetica Neue", "Arial", sans-serif), as
+ * Radius sets its UI. Prose keeps --semantic-font-family-prose. Unlayered and after the brand's tokens, so it wins
+ * over them. */
+:root {
+	--semantic-font-family-ui: var(--primitive-font-family-sans-serif);
 }

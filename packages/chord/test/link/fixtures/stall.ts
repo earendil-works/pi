@@ -1,8 +1,10 @@
 // The stall test's server (slice 15 §4), run in a forked child so its event loop blocks alone: a host with the
 // heartbeat its parent gives (`serve <socket path> <ping> <close>`) serving `Counter` (one value for every id),
-// accepting socket links on a Unix socket. Its parent steers it over IPC: `{ kind: "stall", stall: ms, value }` blocks
-// the loop for `ms` (as a long commit step does), then sets the value and answers `{ stalled: true }`; `{ kind: "set",
-// set }` sets it; `{ kind: "report" }` answers `{ closed }`, the links its own heartbeat closed so far.
+// accepting socket links on a Unix socket. Its parent steers it over IPC: `{ kind: "stall", until: path, value }` blocks
+// the loop (as a long commit step does) until the file `path` exists, which the parent makes once it saw what the stall
+// does, then sets the value and answers `{ stalled: true }`; `{ kind: "set", set }` sets it; `{ kind: "report" }` answers
+// `{ closed }`, the links its own heartbeat closed so far.
+import { existsSync } from "node:fs";
 import { createServer } from "node:net";
 import process from "node:process";
 import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
@@ -24,7 +26,7 @@ export const Counter = remote("stall.counter", {
 const Shared = local("stall.shared", { version: 1, params: {}, members: { value: int(), set: method(int()) } });
 
 type Command =
-	| { readonly kind: "stall"; readonly stall: number; readonly value: number }
+	| { readonly kind: "stall"; readonly until: string; readonly value: number }
 	| { readonly kind: "set"; readonly set: number }
 	| { readonly kind: "report" };
 
@@ -64,8 +66,7 @@ if (process.argv[2] === "serve") {
 				process.send!({ closed });
 				return;
 			case "stall": {
-				const until = Date.now() + command.stall;
-				while (Date.now() < until) {
+				while (!existsSync(command.until)) {
 					// The loop is blocked: no timer, no I/O.
 				}
 				set(command.value);

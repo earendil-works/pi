@@ -19,7 +19,7 @@ describe.skipIf(CHROMIUM === undefined)("a reload whose new code fails", () => {
 	beforeAll(async () => {
 		browser = await Browser.start();
 		page = new ReloadPage(browser);
-	}, 120_000);
+	});
 
 	afterAll(async () => {
 		await browser?.close();
@@ -44,8 +44,8 @@ describe.skipIf(CHROMIUM === undefined)("a reload whose new code fails", () => {
 
 				const result = await editAndApply(app, "counter", counterPlugin({ code: "v2", placement, broken }));
 				// Reported to the app: the worker kept the plugin's old code, and it stays dirty for the next apply.
-				expect(rolloutFailures(result)).toEqual(["project/project|p1: @test/counter"]);
-				expect(app.app.plugins.state.value.dirty).toContain("@test/counter");
+				expect(rolloutFailures(result)).toEqual(["project/project|p1: counter"]);
+				expect(app.app.plugins.state.value.dirty).toContain("counter");
 
 				// The page: nothing moved, calls answered by the old code, the document as it was.
 				expect(await page.result(await page.call("alpha", "code"))).toEqual(ok("v1"));
@@ -60,7 +60,6 @@ describe.skipIf(CHROMIUM === undefined)("a reload whose new code fails", () => {
 				await app.app.close(context);
 			}
 		},
-		120_000,
 	);
 
 	/** The app with the counter, a web plugin `alpha` showing it and a web plugin `beta`, alpha's inputs typed in. */
@@ -98,15 +97,15 @@ describe.skipIf(CHROMIUM === undefined)("a reload whose new code fails", () => {
 				webPlugin({ name: "alpha", code: "2", counter: COUNTER, broken: "build" }),
 			);
 			// Reported to the app: the web step kept the plugin's old script, and it stays dirty for the next apply.
-			expect(rolloutFailures(result)).toEqual(["web/web: @test/alpha"]);
-			expect(app.app.plugins.state.value.dirty).toContain("@test/alpha");
+			expect(rolloutFailures(result)).toEqual(["web/web: alpha"]);
+			expect(app.app.plugins.state.value.dirty).toContain("alpha");
 			await new Promise((resolve) => setTimeout(resolve, 500));
 			await oldComponentKept(settled);
 			expect(await browser.evaluate("globalThis.page.errors")).toEqual([]);
 		} finally {
 			await app.app.close(context);
 		}
-	}, 120_000);
+	});
 
 	// Open design point (2026-11-04, with the owner): pages don't report kept-old plugins back. The server's web step
 	// publishes the set without waiting for clients, so it marks the plugin applied (no longer dirty) although the page
@@ -122,16 +121,14 @@ describe.skipIf(CHROMIUM === undefined)("a reload whose new code fails", () => {
 			);
 			// The page evaluates the script: it keeps the old one and reports it (`startPage`'s `onError`).
 			await browser.wait("globalThis.page.errors.length > 0");
-			expect(await browser.evaluate("globalThis.page.errors")).toEqual([
-				{ kind: "plugins", plugins: ["@test/alpha"] },
-			]);
+			expect(await browser.evaluate("globalThis.page.errors")).toEqual([{ kind: "plugins", plugins: ["alpha"] }]);
 			await oldComponentKept(settled);
 			// Today's behaviour, the open point above: the server considers it applied.
 			expect(app.app.plugins.state.value.dirty).toEqual([]);
 		} finally {
 			await app.app.close(context);
 		}
-	}, 120_000);
+	});
 
 	// A case the table leaves out (the audit's "new code that fails at activation"): the new code passes staging, so the
 	// commit applies it; its native then fails to open. A runtime state (§21: failed opens stay per object after the
@@ -166,5 +163,5 @@ describe.skipIf(CHROMIUM === undefined)("a reload whose new code fails", () => {
 		} finally {
 			await app.app.close(context);
 		}
-	}, 120_000);
+	});
 });

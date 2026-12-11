@@ -70,13 +70,13 @@ class Browser {
 		return result.result.value;
 	}
 	async wait(expression: string): Promise<void> {
-		await poll(() => this.evaluate<boolean>(expression), 30_000, expression);
+		await poll(() => this.evaluate<boolean>(expression), expression);
 	}
 	async open(url: string): Promise<void> {
 		const navigation = (await this.call("Page.navigate", { url })) as { loaderId?: string; errorText?: string };
 		assert(!navigation.errorText, "browser navigation failed");
 		// Do not let the old document's still-connected DOM satisfy readiness during a reload.
-		if (navigation.loaderId) await poll(() => this.loaded.has(navigation.loaderId!), 30_000, "new document loaded");
+		if (navigation.loaderId) await poll(() => this.loaded.has(navigation.loaderId!), "new document loaded");
 		try {
 			await this.wait(`Boolean(document.querySelector('${COMPOSER}') && !document.querySelector('.offline'))`);
 		} catch (error) {
@@ -131,7 +131,7 @@ describe("Pi Mobile UI regressions", { skip: !browserTests }, () => {
 			],
 			{ stdio: "ignore" },
 		);
-		await poll(() => existsSync(join(profile, "DevToolsActivePort")), 20_000, "Chromium debugging port");
+		await poll(() => existsSync(join(profile, "DevToolsActivePort")), "Chromium debugging port");
 		const port = readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0];
 		const pages = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()) as {
 			type: string;

@@ -26,7 +26,7 @@ const Stats = local("acme.stats", { version: 1, params: { project: str() }, memb
 /** A root with the stats plugin: serves `Stats` over `Notes`, contributes a panel, and a tag cloud over `Tags`. */
 async function statsPlugin(): Promise<string> {
 	const root = await tempRoot();
-	return writePlugin(root, "stats", "@acme/stats", {
+	return writePlugin(root, "stats", {
 		"worker.ts": [
 			'import { constant, defineFacet, int, local, str } from "@acme/app/v3";',
 			'import { Panels } from "@acme/app/v3/worker";',
@@ -86,7 +86,7 @@ describe("testPlugin", () => {
 		const stats = await t.host.get(Stats, { project: "p1" }, context);
 		expect(stats.words.value).toBe(42);
 		expect(t.contributions(Panels).map(({ plugin, value }) => [plugin, value])).toEqual([
-			["@acme/stats", { title: "Word count" }],
+			["stats", { title: "Word count" }],
 		]);
 		expect(t.unserved()).toEqual(["acme.tags"]);
 		expect(await t.root(async (ctx) => ctx.principal, context)).toEqual({ kind: "user", id: "u1" });
@@ -131,37 +131,32 @@ describe("testPlugin", () => {
 
 	it("rejects a build production would refuse, and a setup that throws", async () => {
 		const root = await tempRoot();
-		const old = await writePlugin(root, "old", "@acme/old", {
+		const old = await writePlugin(root, "old", {
 			"worker.ts": 'import { defineFacet } from "@acme/app/v1";\nexport default defineFacet(() => {});',
 		});
 		expect(await rejection(testPlugin(old, { kind: "worker", api: API, modules: MODULES }, context))).toMatchObject({
 			message: expect.stringContaining('"@acme/app/v1": @acme/app/v1 is not available: this app provides v3'),
 		});
-		const throwing = await writePlugin(root, "throwing", "@acme/throwing", {
+		const throwing = await writePlugin(root, "throwing", {
 			"worker.ts":
 				'import { defineFacet } from "@acme/app/v3";\nexport default defineFacet(() => { throw new Error("no"); });',
 		});
 		expect(
 			await rejection(testPlugin(throwing, { kind: "worker", api: API, modules: MODULES }, context)),
-		).toMatchObject({ message: expect.stringMatching(/^testPlugin: setup failed: plugin "@acme\/throwing": no$/) });
+		).toMatchObject({ message: expect.stringMatching(/^testPlugin: setup failed: plugin "throwing": no$/) });
 	});
 
-	it("builds as production by default: the per-kind check active, api required with versioned modules (Opus M5)", async () => {
+	it("builds as production by default: api required with versioned modules (Opus M5)", async () => {
 		const root = await tempRoot();
-		const dir = await writePlugin(root, "peek", "@acme/peek", {
-			"worker.ts":
-				'import { defineFacet } from "@acme/app/v3";\nimport { panel } from "./contract.web.ts";\nexport default defineFacet(() => console.log(panel));',
-			"contract.web.ts": 'export const panel = "panel";',
-		});
-		expect(await rejection(testPlugin(dir, { kind: "worker", api: API, modules: MODULES }, context))).toMatchObject({
-			message: expect.stringContaining('"./contract.web.ts": a web file, imported into a worker facet'),
+		const dir = await writePlugin(root, "peek", {
+			"worker.ts": 'import { defineFacet } from "@acme/app/v3";\nexport default defineFacet(() => {});',
 		});
 		expect(await rejection(testPlugin(dir, { kind: "worker", modules: MODULES }, context))).toMatchObject({
 			message: 'testPlugin: modules hold the app\'s versioned API ("@acme/app/v3"): pass api, as production does',
 		});
 	});
 
-	it("tests a single-file plugin and a plugin in a checkout of several (Opus L4)", async () => {
+	it("tests a single-file plugin and a plugin of a repository of several (Opus L4)", async () => {
 		const root = await tempRoot();
 		await writeFiles(root, {
 			"hello.worker.ts": [
@@ -178,10 +173,10 @@ describe("testPlugin", () => {
 		const Hello = local("acme.hello", { version: 1, params: {}, members: { text: str() } });
 		expect((await single.host.get(Hello, {}, context)).text.value).toBe("hello");
 		await single.close(context);
-		// A checkout of several (its own package.json) beside another plugin of the root it copies from.
-		await writePlugin(root, "words", "@acme/words", { "contract.ts": 'export const WORDS = "words";' });
-		await writeFiles(join(root, "repo"), { "package.json": JSON.stringify({ name: "@bob/repo" }) });
-		const inner = await writePlugin(join(root, "repo"), "counter", "@bob/counter", {
+		// A repository of several (its chord.plugins) beside another repository of the root it copies from.
+		await writePlugin(root, "words", { "contract.ts": 'export const WORDS = "words";' });
+		await writeFiles(join(root, "repo"), { "package.json": JSON.stringify({ chord: { plugins: ["counter"] } }) });
+		const inner = await writePlugin(join(root, "repo"), "counter", {
 			"worker.ts": [
 				'import { constant, defineFacet, local, str } from "@acme/app/v3";',
 				'import { WORDS } from "../../words/contract.ts";',
@@ -197,7 +192,7 @@ describe("testPlugin", () => {
 
 	it("collects until no new registry appears: an object live after the first collection contributes too (Sol)", async () => {
 		const root = await tempRoot();
-		const dir = await writePlugin(root, "chain", "@acme/chain", {
+		const dir = await writePlugin(root, "chain", {
 			"worker.ts": [
 				'import { constant, defineFacet, defineRegistry, local, str } from "@acme/app/v3";',
 				'const A = defineRegistry("acme.a", { version: 1 });',
@@ -217,7 +212,7 @@ describe("testPlugin", () => {
 
 	it("waits for slow activations a collection woke before it looks again (Opus R1)", async () => {
 		const root = await tempRoot();
-		const dir = await writePlugin(root, "slow", "@acme/slow", {
+		const dir = await writePlugin(root, "slow", {
 			"worker.ts": [
 				'import { constant, defineFacet, defineRegistry, local, str } from "@acme/app/v3";',
 				'const A = defineRegistry("acme.a", { version: 1 });',
@@ -242,7 +237,7 @@ describe("testPlugin", () => {
 
 	it("serves a registry contributed at a high version without an adapter per older version (Sol)", async () => {
 		const root = await tempRoot();
-		const dir = await writePlugin(root, "high", "@acme/high", {
+		const dir = await writePlugin(root, "high", {
 			"worker.ts":
 				'import { defineFacet, defineRegistry } from "@acme/app/v3";\nconst R = defineRegistry("acme.high", { version: 2000000 });\nexport default defineFacet((_host, self) => self.contribute(R, 1));',
 		});
@@ -254,7 +249,34 @@ describe("testPlugin", () => {
 		await t.close(context);
 	});
 
-	it("takes no kind from test and declaration files (Opus N6)", async () => {
+	it("tests a scoped plugin in the root above its scope folder: its import of another repository builds as in production", async () => {
+		const root = await tempRoot();
+		await writeFiles(root, {
+			"lib/msg.ts": 'export const WORD = "word";',
+			"@org/reader/worker.ts": [
+				'import { constant, defineFacet, local, str } from "@acme/app/v3";',
+				'import { WORD } from "../../lib/msg.ts";',
+				'const Word = local("org.word", { version: 1, params: {}, members: { text: str() } });',
+				"export default defineFacet((host) => host.serve(Word, () => ({ text: constant(WORD) })));",
+			].join("\n"),
+		});
+		const t = await testPlugin(join(root, "@org", "reader"), { kind: "worker", api: API, modules: MODULES }, context);
+		const Word = local("org.word", { version: 1, params: {}, members: { text: str() } });
+		expect([t.plugin.name, (await t.host.get(Word, {}, context)).text.value]).toEqual(["@org/reader", "word"]);
+		await t.close(context);
+	});
+
+	it("rejects a plugin below a package.json that can't be read, naming it", async () => {
+		const root = await tempRoot();
+		await writeFiles(root, { "suite/package.json": "{", "suite/reader/worker.ts": "" });
+		expect(
+			await rejection(
+				testPlugin(join(root, "suite", "reader"), { kind: "worker", api: API, modules: MODULES }, context),
+			),
+		).toMatchObject({ message: expect.stringMatching(/^testPlugin: .*suite: package\.json: /) });
+	});
+
+	it("discovers the tested kind's facet file by default, `[kind]`, whatever else lies beside it", async () => {
 		const root = await tempRoot();
 		await writeFiles(root, {
 			"hello.worker.ts": 'import { defineFacet } from "@acme/app/v3";\nexport default defineFacet(() => {});',

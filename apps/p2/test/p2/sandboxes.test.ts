@@ -5,12 +5,13 @@
 // pi-env's package.
 
 import assert from "node:assert/strict";
-import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
 import {
 	copyFileSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
 	readFileSync,
 	rmSync,
 	statSync,
@@ -185,6 +186,56 @@ test("sandbox secrets: stored 0600, listed without values, sent only to allowed 
 		rmSync(directory, { recursive: true, force: true });
 	}
 });
+
+// Writable folders must not hold or be inside the host's programs and credentials: ~/.pi and pi-env's folders. The
+// configuration refuses their default places at once; readable ones are fine.
+for (const host of [
+	"~",
+	"/",
+	"~/.pi",
+	"~/.pi/p2",
+	"~/Library",
+	"~/Library/Application Support/Pi/Env",
+	"~/Library/Application Support/Pi/Tools/",
+	"~/.local/share/pi",
+	"~/.local/share/pi/tools",
+	"~/.local/state/pi/env",
+])
+	test(`sandbox configuration: a writable ${host} is refused, a readable one is not`, () => {
+		assert.throws(() => validateEnv({ ...box, mounts: [{ host, guest: "/w" }] }), /must not contain or be inside/);
+		validateEnv({ ...box, mounts: [{ host, guest: "/w", readonly: true }] });
+	});
+
+test("sandbox configuration: a writable folder beside pi-env's is fine", () => {
+	validateEnv({ ...box, mounts: [{ host: "~/.local/share/pi/other", guest: "/w" }] });
+});
+
+// The launcher resolves them on the host, by its home; a temporary home stands in for it, with XDG variables pi-env
+// follows nowhere. Each run loads Gondolin (a few seconds): one folder of each kind.
+for (const host of process.platform === "darwin"
+	? ["Library/Application Support/Pi", "Library/Logs/Pi/Env/logs"]
+	: [".local/share/pi", ".local/state/pi/env"])
+	test(`the launcher refuses a writable ~/${host}`, () => {
+		const home = mkdtempSync(join(tmpdir(), "p2-sandbox-home-"));
+		try {
+			const variables = { XDG_DATA_HOME: join(home, "data"), XDG_STATE_HOME: join(home, "state") };
+			const path = join(home, host);
+			const config = Buffer.from(JSON.stringify({ mounts: [{ host: path, guest: "/w" }] })).toString("base64");
+			const run = spawnSync(
+				process.execPath,
+				[new URL("p2-sandbox.mjs", sandboxDir).pathname, "serve", "x", config],
+				{
+					env: { ...process.env, HOME: home, ...variables },
+					encoding: "utf8",
+				},
+			);
+			assert.notEqual(run.status, 0);
+			assert.match(run.stderr, /A writable folder must not contain or be inside/);
+			assert.deepEqual(readdirSync(home), [], "nothing is made for a refused folder");
+		} finally {
+			rmSync(home, { recursive: true, force: true });
+		}
+	});
 
 test("p2-sandbox.sh check reports the host as the manager expects", () => {
 	const report: unknown = JSON.parse(
@@ -447,7 +498,7 @@ test(
 			.trim()
 			.split("\n");
 		for (const pid of qemu) process.kill(Number(pid), "SIGKILL");
-		await poll(() => launch("status", name).includes('"stopped"'), 30_000, "the supervisor notices the dead VM");
+		await poll(() => launch("status", name).includes('"stopped"'), "the supervisor notices the dead VM");
 		start();
 		connection = new Connection({
 			command: ["sh", join(launcher, "p2-sandbox.sh"), "daemon", name, argument, daemon, "--"],
@@ -532,7 +583,6 @@ test(
 					socket.once("error", () => resolve(false));
 					socket.connect(port, "127.0.0.1");
 				}),
-			10_000,
 			"local sshd",
 		);
 		const key = await envs.generateKey({ name: "host" }, BACKGROUND_CONTEXT);
@@ -579,13 +629,13 @@ test(
 				.join("\n");
 		const script = 'return (await tools.bash({ command: "cat hello.txt; echo made > made.txt; uname -s" })).output;';
 		await chat.send({ text: `codemode ${script}`, requestId: "sandbox-bash" }, BACKGROUND_CONTEXT);
-		await until(chat.view, (view) => /from the host[\s\S]*Linux/.test(output(view)), 120_000);
+		await until(chat.view, (view) => /from the host[\s\S]*Linux/.test(output(view)));
 		assert.equal(readFileSync(join(shared, "made.txt"), "utf8"), "made\n");
 		await chat.send(
 			{ text: `location_move ${JSON.stringify({ location: "host:/tmp" })}`, requestId: "sandbox-leave" },
 			BACKGROUND_CONTEXT,
 		);
-		await until(chat.view, (view) => output(view).includes("sandbox sbx and cannot leave it"), 60_000);
+		await until(chat.view, (view) => output(view).includes("sandbox sbx and cannot leave it"));
 		chat.release();
 
 		// A session outside places a subagent in the sandbox; configure cannot take it out again.
@@ -609,7 +659,6 @@ test(
 			(view) =>
 				(view?.entries ?? []).some((entry) => entry.kind === "p2.agent-message") &&
 				!(view?.docs["pi.live"] as { run?: unknown } | undefined)?.run,
-			60_000,
 		);
 		const results = (view: ConversationView | null | undefined) =>
 			(view?.entries ?? []).flatMap((entry) => entry.model ?? []).filter((message) => message.role === "toolResult");
@@ -623,7 +672,7 @@ test(
 					{ text: `subagent ${configure}`, requestId: `sandbox-configure-${++serial}` },
 					BACKGROUND_CONTEXT,
 				);
-				const view = await until(main.view, (value) => results(value).length > before, 60_000);
+				const view = await until(main.view, (value) => results(value).length > before);
 				const last = output({ ...view, entries: view?.entries.slice(-2) ?? [] } as ConversationView);
 				if (last.includes("boxed works in sandbox sbx and cannot leave it")) break;
 				assert.match(last, /is working/);
@@ -652,12 +701,12 @@ test(
 				socket.once("error", reject);
 			});
 			await terminals.open({ cols: 60, rows: 12, conversation: 1 }, BACKGROUND_CONTEXT);
-			await poll(() => events.some((event) => event.type === "attached" || event.type === "error"), 60_000);
+			await poll(() => events.some((event) => event.type === "attached" || event.type === "error"));
 			const attached = events.find((event) => event.type === "attached");
 			assert(attached?.type === "attached", JSON.stringify(events));
 			assert.equal(attached.terminal.env, "sbx");
 			socket.send(Buffer.from("cat /workspace/made.txt; uname -s\r"));
-			await poll(() => /made[\s\S]*Linux/.test(Buffer.concat(screen).toString("utf8")), 30_000);
+			await poll(() => /made[\s\S]*Linux/.test(Buffer.concat(screen).toString("utf8")));
 			await terminals.close({ force: true }, BACKGROUND_CONTEXT);
 		} finally {
 			socket.close();

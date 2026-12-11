@@ -1,6 +1,6 @@
 // The facet's setup-scoped collector (`collect.ts`, target §19): several helper calls in one setup make one
 // contribution per registry, every call's entries in it; the collector keeps nothing of a setup once its host is gone
-// (testing.md rule 7: its cache is a `WeakMap` by setup); the registries compose the arrays by key, a key taken twice
+// (testing.md rule 8: its cache is a `WeakMap` by setup); the registries compose the arrays by key, a key taken twice
 // reported (by another plugin or the same setup) and the first kept; a workspace kind is served once.
 
 import assert from "node:assert/strict";
@@ -12,17 +12,23 @@ import {
 	type FacetSelf,
 	obj,
 	type P4Principal,
+	plugin,
 } from "@earendil-works/p4/v1";
 import { collected } from "../../../test/until.ts";
 import { collectedByKey } from "../collect.ts";
 import { ThingHarnessParts, thingHarness } from "../thing-harness.ts";
 import { workspaceServer } from "../thing-server.ts";
 import thingsWorker from "../worker.ts";
-import { defineWorkspace } from "../workspace.ts";
 import { Board, Defaults } from "./kinds.ts";
 import { world } from "./world.ts";
 
-const Project = defineWorkspace("test.project", { leaf: false, makers: "people", input: obj({}) });
+const testNames = plugin("test");
+
+const Project = testNames.workspace("project", {
+	leaf: false,
+	make: { atLeast: "editor", for: "people" },
+	input: obj({}),
+});
 
 describe("the collector", () => {
 	it("makes one contribution of every call's entries, and keeps nothing of a setup once its host closed", async () => {
@@ -40,7 +46,7 @@ describe("the collector", () => {
 		try {
 			const loaded = await host.load(
 				[
-					{ name: "@earendil-works/p4-things", facet: thingsWorker },
+					{ name: "pi.things", facet: thingsWorker },
 					{ name: "test-parts", facet },
 				],
 				context,

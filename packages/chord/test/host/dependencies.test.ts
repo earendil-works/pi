@@ -21,6 +21,7 @@ import {
 	type TestPrincipal,
 	transported,
 } from "../support.ts";
+import { waitFor } from "../wait-for.ts";
 
 const View = local("app.view", { version: 1, params: { id: int() }, members: { n: int() } });
 
@@ -275,7 +276,7 @@ describe("parked_long (dependency model §7, audit A11)", () => {
 				{ kind: "parked_long", object: "app.view(1)", waitingFor: "app.keys", state: "loading", since: 0 },
 			]);
 			gate.resolve();
-			await vi.waitFor(() => expect(view.state.value).toEqual({ kind: "live" }));
+			await waitFor(() => expect(view.state.value).toEqual({ kind: "live" }));
 			view.release();
 			await host.close(context);
 		} finally {

@@ -1,0 +1,71 @@
+// "Edit where it lives ›" on a thing from above's Settings face (`thing-settings.tsx`, target §18 `Settings`) in a
+// browser on the real store, at the desktop's and the phone's widths: shown where the reader may see the thing at its
+// place, it opens the thing's Settings face there in one push, and Back returns to the face it left; a reader who may
+// not see the thing's place (an Editor of Team only: Pi is inert to her) isn't offered it. In an app (the coding app
+// keeps the face in its own piece): `plugins/coding/test/back-stack.test.ts`. Skipped without `P4_BROWSER_TESTS=1` and
+// `CHROMIUM_BIN`.
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
+import { pageWorld } from "./page-world.ts";
+import { inPi, press } from "./share-page.ts";
+import { at, historyMoves, recordHistory } from "./test-app-page.ts";
+
+/** The link. */
+const LINK = "[data-things-where-it-lives]";
+
+for (const [form, viewport] of [
+	["desktop", DESKTOP],
+	["phone", PHONE],
+] as const) {
+	describe(`Edit where it lives (${form})`, { skip: BROWSER_SKIP }, () => {
+		it("opens a thing from above's Settings face where it lives in one push; Back returns", async () => {
+			const w = await pageWorld({ viewport });
+			try {
+				// Groceries lives in Pi, where she is an Editor too: she may see it there.
+				await inPi(w);
+				const up = await w.thing("Groceries", { workspace: w.pi });
+				await recordHistory(w.page);
+				await w.probe("settings-thing", { t: up });
+				const face = `/w/${w.team}?probe=settings-thing&w=${w.team}&t=${up}`;
+				await w.shows("[data-things-thing-settings='above']:not([data-drawing])");
+				await w.page.browser.settled(LINK);
+				assert.equal(await w.page.browser.text(LINK), "Edit where it lives ›");
+				const moves = (await historyMoves(w.page)).length;
+				const index = (await w.page.browser.history()).index;
+				await press(w, LINK);
+				await at(w.page, `/w/${w.pi}/t/${up}/settings`);
+				assert.deepEqual((await historyMoves(w.page)).slice(moves), ["pushState"], "one step");
+				assert.equal((await w.page.browser.history()).index, index + 1);
+				await w.page.browser.back();
+				await at(w.page, face);
+				assert.equal((await w.page.browser.history()).index, index, "Back returns");
+				await w.shows(LINK);
+				assert.deepEqual(w.page.browser.errors, []);
+				assert.deepEqual(w.page.server.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
+		it("isn't offered where the reader may not see the thing's place", async () => {
+			const w = await pageWorld({ viewport });
+			try {
+				const up = await w.thing("Groceries", { workspace: w.pi });
+				await w.probe("settings-thing", { t: up });
+				await w.shows(`[data-things-hide="${up}"]`);
+				// A change after the face drew reaches the page after the answer to its hold of the thing in Pi, sent as the
+				// lines over the part showed: that answer is in once the new name shows.
+				await w.rename(up, "Groceries 2");
+				await w.page.browser.wait(
+					`document.querySelector("[data-things-head] [data-things-name]")?.textContent === "Groceries 2"`,
+				);
+				assert.equal(await w.gone(LINK), true, "no link");
+				assert.deepEqual(w.page.browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+	});
+}

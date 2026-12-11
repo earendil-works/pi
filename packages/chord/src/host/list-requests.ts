@@ -23,13 +23,16 @@ export type QueryRead = {
 
 /**
  * What a list over an ordered member reads (ERNDL-1317): the provider object and the reference's member it read it
- * through, and the member's effective order.
+ * through, the member's effective order, and the identity of the input its source's rows are of
+ * (`self.ordered(over, attach)`, ERNDL-1399: a token per input of that source, so a provider's restart opens a first
+ * page; `undefined` for a source of no input, whose kept end a provider's restart keeps).
  */
 export type OrderedRead = {
 	readonly kind: "ordered";
 	readonly provider: string;
 	readonly member: string;
 	readonly order: OrderedData;
+	readonly input: object | undefined;
 };
 
 /** What `target`, read as `query`, is (`QueryRead`). */
@@ -45,7 +48,11 @@ export function sameRead(a: ReadKey, b: ReadKey): boolean {
 			return b.kind === "query" && sameQueryRead(a, b);
 		case "ordered":
 			return (
-				b.kind === "ordered" && a.provider === b.provider && a.member === b.member && sameOrder(a.order, b.order)
+				b.kind === "ordered" &&
+				a.provider === b.provider &&
+				a.member === b.member &&
+				a.input === b.input &&
+				sameOrder(a.order, b.order)
 			);
 	}
 }
@@ -135,10 +142,11 @@ export class ListRequests {
 		for (const call of waiting) call.reject(error);
 	}
 
-	/** The list ended: every request drops, the calls waiting go on. */
+	/** The list ended (or paused): every request drops, the calls waiting go on; it keeps nothing of what it read. */
 	ended(): void {
 		this.#forSuccessor = 0;
 		this.#serve(this.#requested);
+		this.#asking = undefined;
 	}
 
 	#wait(): Promise<void> {

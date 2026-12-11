@@ -1,0 +1,109 @@
+// Opens with (target §18 `Settings`, §21) as a row of a Settings face (`OpensWithRow`, a `PickRow`): Default (its view
+// by the order, or the app that draws it then, as the page host picks it: "As above: Coding"), its views (the page's
+// view choices, Settings aside), and for a workspace the listed apps (an app Opens with holds below: the app draws the
+// workspace and everything below it; an app not listed only while it is the one chosen, so the choice shows as it is).
+// Read only without the writer (the reader holds no Rename there).
+
+import type { OpensWith, ViewId } from "@earendil-works/p4/v1";
+import {
+	type SettingsTarget,
+	useMessages,
+	useMessageText,
+	usePathRows,
+	useRegistry,
+	useViewChoices,
+} from "@earendil-works/p4/v1/web";
+import { pickApp } from "./app-order.ts";
+import { Apps } from "./apps.ts";
+import { page } from "./page-messages.ts";
+import { PickRow } from "./rows.tsx";
+
+/** One choice: its dropdown value (built once per render, a text key: the dropdown's values are text) and its value. */
+type Choice = { readonly key: string; readonly label: string; readonly value: OpensWith };
+
+/** Whether two Opens with values name the same view or app. */
+function sameChoice(a: OpensWith, b: OpensWith): boolean {
+	if (a === null || b === null) return a === b;
+	if (a.kind === "view") return b.kind === "view" && a.view === b.view;
+	return b.kind === "app" && a.app === b.app;
+}
+
+/**
+ * The title of the app that draws a workspace `target` while its own Opens with is Default, by the page host's rule
+ * (`pickApp` over its path with its own Opens with cleared: the deepest app named above); none for a thing, or where no
+ * app would draw it.
+ */
+function useAboveApp(target: SettingsTarget): string | undefined {
+	const text = useMessageText();
+	const rows = usePathRows(
+		target.kind === "workspace" ? { kind: "workspace", workspace: target.workspace } : undefined,
+	);
+	const registered = useRegistry(Apps);
+	if (target.kind !== "workspace" || rows.kind !== "ready") return undefined;
+	const own = rows.rows.at(-1);
+	if (own === undefined) return undefined;
+	const pick = pickApp(DEFAULT_FACE, [...rows.rows.slice(0, -1), { ...own, opensWith: null }], registered);
+	return pick.kind === "app" ? text(pick.app.title) : undefined;
+}
+
+/** An address naming no app or view. */
+const DEFAULT_FACE = { kind: "none" } as const;
+
+/** A view id as an Opens with value (`null`: the default). */
+export function viewOpensWith(view: ViewId | null): OpensWith {
+	return view === null ? null : { kind: "view", view };
+}
+
+/**
+ * Opens with as a row of a Settings face (`PickRow`): a thing's views, a workspace's views and the registered apps;
+ * nothing where there is nothing to choose.
+ */
+export function OpensWithRow({
+	target,
+	opensWith,
+	onChoose,
+}: {
+	readonly target: SettingsTarget;
+	readonly opensWith: OpensWith;
+	readonly onChoose: ((next: OpensWith) => void) | undefined;
+}) {
+	const { t } = useMessages(page);
+	const text = useMessageText();
+	const views: readonly Choice[] = (useViewChoices(target, "page") ?? []).flatMap((choice) =>
+		choice.kind === "view"
+			? [{ key: `view ${choice.view}`, label: text(choice.title), value: { kind: "view", view: choice.view } }]
+			: [],
+	);
+	const registered = useRegistry(Apps);
+	const apps: readonly Choice[] =
+		target.kind !== "workspace" || registered === undefined
+			? []
+			: [...registered.byId.values()]
+					.filter(({ value: app }) => app.listed || (opensWith?.kind === "app" && opensWith.app === app.app))
+					.map(({ value: app }) => ({
+						key: `app ${app.app}`,
+						label: text(app.title),
+						value: { kind: "app", app: app.app },
+					}));
+	const above = useAboveApp(target);
+	const all = [...views, ...apps];
+	if (all.length === 0) return null;
+	const fallback = above === undefined ? t("opensWithDefault") : t("opensWithAbove", above);
+	const chosen = opensWith === null ? "" : (all.find((choice) => sameChoice(choice.value, opensWith))?.key ?? "");
+	return (
+		<PickRow
+			data={{ "data-things-opens-with": "" }}
+			label={t("opensWith")}
+			onPick={
+				onChoose === undefined
+					? undefined
+					: (key) => onChoose(all.find((choice) => choice.key === key)?.value ?? null)
+			}
+			options={[
+				{ value: "", label: fallback },
+				...all.map((choice) => ({ value: choice.key, label: choice.label })),
+			]}
+			value={chosen}
+		/>
+	);
+}

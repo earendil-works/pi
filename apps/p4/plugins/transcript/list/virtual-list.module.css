@@ -1,0 +1,92 @@
+/*
+ * The transcript's virtual list (Max's Transcript spec): a scroller filling its pane, its content a column (the
+ * transcript's reading width, centered), the spacers never chosen as scroll anchors, the fade at the top (rows that
+ * scroll up fade out below it), and the actions over the lower edge: the to-end button, which fades and scales in and
+ * out. Elanor's tokens only.
+ */
+
+.list {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	min-block-size: 0;
+	flex: 1;
+}
+
+.scroller {
+	flex: 1;
+	min-block-size: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+/*
+ * `--column-padding` is the column's room at each side of its rows' text: what reaches past the text (a run's line's
+ * fill, rows.module.css) reaches into it, never past it, so the list never scrolls sideways.
+ */
+.content {
+	--column-padding: var(--semantic-dimension-space-padding-large);
+
+	inline-size: 100%;
+	max-inline-size: var(--semantic-dimension-size-max-width-content-medium);
+	margin-inline: auto;
+	/* The fade's height above the first row, so the start of the conversation is clear of it. */
+	padding-block-start: var(--semantic-dimension-space-padding-xxx-large);
+	padding-inline: var(--column-padding);
+	box-sizing: border-box;
+}
+
+.spacer {
+	overflow-anchor: none;
+}
+
+.row {
+	padding-block: var(--semantic-dimension-space-gap-small);
+}
+
+.fade {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline: 0;
+	z-index: 1;
+	block-size: var(--semantic-dimension-space-padding-xxx-large);
+	background-color: var(--semantic-color-background-canvas);
+	mask-image: linear-gradient(#000, transparent);
+	pointer-events: none;
+}
+
+/* Over the list, letting presses through to it but on its buttons. */
+.actions {
+	position: absolute;
+	inset: 0;
+	z-index: 2;
+	display: flex;
+	flex-direction: column;
+	justify-content: flex-end;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-block-end: var(--semantic-dimension-space-padding-small);
+	pointer-events: none;
+}
+
+.actions > * {
+	pointer-events: auto;
+}
+
+.toEnd {
+	display: flex;
+	opacity: 0;
+	visibility: hidden;
+	transform: scale(var(--semantic-number-scale-popup));
+	transform-origin: 50% 100%;
+	transition:
+		opacity var(--semantic-transition-fade),
+		transform var(--semantic-transition-movement-popup),
+		visibility var(--semantic-transition-fade);
+}
+
+.toEnd[data-shown] {
+	opacity: 1;
+	visibility: visible;
+	transform: none;
+}

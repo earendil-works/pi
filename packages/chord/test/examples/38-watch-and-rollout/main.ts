@@ -83,15 +83,15 @@ console.log("1. loaded:", plugins.discovery.plugins.map(({ name }) => name).join
 
 // 2. Each kind of change and its mark.
 await edit("plugins/notes/label.ts", "notes v1", "notes v2");
-await dirty("@example/notes");
+await dirty("notes");
 console.log("2. a file of notes edited:", marks());
 await edit("plugins/contracts/contract.ts", "one type per plugin", "one type per plugin (edited)");
-await dirty("@example/shared", "@example/tags");
+await dirty("tags");
 console.log("   the shared contract edited:", marks());
 await edit("plugins/tags/package.json", '"private": true', '"private": true,\n\t"description": "tags"');
-await until(() => plugins.state.value.install.includes("@example/tags"));
+await until(() => plugins.state.value.install.includes("tags"));
 console.log("   tags' package.json edited:", marks());
-await plugins.installDependencies("@example/tags", context);
+await plugins.installDependencies("tags", context);
 console.log("   tags installed:", marks());
 await cp(fileURLToPath(new URL("./incoming/extra/", import.meta.url)), join(root, "extra"), { recursive: true });
 await rm(join(root, "old"), { recursive: true });
@@ -122,7 +122,7 @@ const unreachable: RolloutStep = {
 	},
 };
 await edit("plugins/notes/label.ts", "notes v2", "notes v3");
-await dirty("@example/notes");
+await dirty("notes");
 const notes = await plugins.build(plugins.state.value.dirty, context);
 console.log("4. rollout over server, edge, worker:");
 print(await plugins.rollout([steps[0]!, unreachable, steps[1]!], notes, context));
@@ -133,14 +133,14 @@ console.log("   marks after the next rollout:", marks());
 // 5. A failed plugin stays dirty, the others clear: notes gets a syntax error, tags a good edit.
 await edit("plugins/notes/label.ts", '"notes v3"', '"notes v4" +');
 await edit("plugins/tags/server.ts", "tags on the server", "tags v2 on the server");
-await dirty("@example/notes", "@example/tags");
+await dirty("notes", "tags");
 console.log("5. notes broken, tags edited:");
 print(await plugins.rollout(steps, await plugins.build(plugins.state.value.dirty, context), context));
 console.log("   marks:", marks());
 
 // 6. An edit after the build started keeps its mark: the rollout applies the build, but the newer edit is not in it.
 await edit("plugins/notes/label.ts", '"notes v4" +', '"notes v4"');
-await dirty("@example/notes");
+await dirty("notes");
 const early = await plugins.build(plugins.state.value.dirty, context);
 await edit("plugins/notes/label.ts", '"notes v4"', '"notes v5"');
 // The edit's event arrives on its own time (the mark is set already, so no change shows it).

@@ -3,13 +3,15 @@
 // reloads the layout in place; the tree it shows is its host's.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
-import { Components, componentOf } from "@earendil-works/p4/v1/web";
+import { Components, componentOf, DockToRightIcon, pluginTitle } from "@earendil-works/p4/v1/web";
 import { PaneLayout } from "./contract.web.ts";
 import { GridStore, GridStores } from "./grid-store.ts";
 import { messages } from "./messages.ts";
 import { PaneLayout as PaneLayoutImpl } from "./pane-layout.tsx";
+import { layoutPlugin } from "./plugin.ts";
 
 export default defineFacet((host, self) => {
+	pluginTitle(self, { plugin: layoutPlugin.name, title: messages.message("plugin"), Icon: DockToRightIcon });
 	host.serve(GridStores, { compose: ([first]) => first?.value });
 	self.contribute(GridStores, new GridStore(pageStorage(), Date.now));
 	self.contribute(Components, [componentOf(PaneLayout, PaneLayoutImpl)]);

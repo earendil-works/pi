@@ -1,0 +1,1457 @@
+{
+	"name": "netlify",
+	"tools": [
+		{
+			"name": "netlify-coding-rules",
+			"description": "ALWAYS call when writing serverless or Netlify code. required step before creating or editing any type of functions, Netlify sdk/library  usage, etc.",
+			"inputSchema": {
+				"type": "object",
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"properties": {
+					"creationType": {
+						"type": "string",
+						"enum": [
+							"netlify-access-control",
+							"netlify-agent-runner",
+							"netlify-ai-gateway",
+							"netlify-blobs",
+							"netlify-caching",
+							"netlify-config",
+							"netlify-database",
+							"netlify-deploy",
+							"netlify-edge-functions",
+							"netlify-forms",
+							"netlify-frameworks",
+							"netlify-functions",
+							"netlify-identity",
+							"netlify-image-cdn",
+							"netlify-mcp-servers",
+							"netlify-server",
+							"serverless",
+							"edge-functions",
+							"blobs",
+							"image-cdn",
+							"forms",
+							"db"
+						]
+					},
+					"reference": {
+						"description": "Optional. Path of one of the skill's reference files (for example \"references/migrations.md\"), as listed at the end of the main response for that creationType. Omit to get the main skill guidance.",
+						"type": "string"
+					}
+				},
+				"required": [
+					"creationType"
+				]
+			},
+			"annotations": {
+				"readOnlyHint": true,
+				"destructiveHint": false,
+				"idempotentHint": true,
+				"openWorldHint": true
+			}
+		},
+		{
+			"name": "netlify-user-services-reader",
+			"description": "Select and run one of the following Netlify read operations (read-only) get-user",
+			"inputSchema": {
+				"type": "object",
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"properties": {
+					"selectSchema": {
+						"type": "object",
+						"properties": {
+							"operation": {
+								"type": "string",
+								"const": "get-user"
+							},
+							"params": {
+								"type": "object",
+								"properties": {}
+							},
+							"llmModelName": {
+								"type": "string"
+							},
+							"aiAgentName": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"operation"
+						]
+					}
+				},
+				"required": [
+					"selectSchema"
+				]
+			},
+			"annotations": {
+				"readOnlyHint": true,
+				"destructiveHint": false,
+				"idempotentHint": true,
+				"openWorldHint": true
+			}
+		},
+		{
+			"name": "netlify-deploy-services-reader",
+			"description": "Select and run one of the following Netlify read operations (read-only) get-deploy, get-deploy-for-site",
+			"inputSchema": {
+				"type": "object",
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"properties": {
+					"selectSchema": {
+						"anyOf": [
+							{
+								"type": "object",
+								"properties": {
+									"operation": {
+										"type": "string",
+										"const": "get-deploy"
+									},
+									"params": {
+										"type": "object",
+										"properties": {
+											"deployId": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"deployId"
+										]
+									},
+									"llmModelName": {
+										"type": "string"
+									},
+									"aiAgentName": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"operation"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"operation": {
+										"type": "string",
+										"const": "get-deploy-for-site"
+									},
+									"params": {
+										"type": "object",
+										"properties": {
+											"siteId": {
+												"type": "string"
+											},
+											"deployId": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"siteId",
+											"deployId"
+										]
+									},
+									"llmModelName": {
+										"type": "string"
+									},
+									"aiAgentName": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"operation"
+								]
+							}
+						]
+					}
+				},
+				"required": [
+					"selectSchema"
+				]
+			},
+			"annotations": {
+				"readOnlyHint": true,
+				"destructiveHint": false,
+				"idempotentHint": true,
+				"openWorldHint": true
+			}
+		},
+		{
+			"name": "netlify-deploy-services-updater",
+			"description": "Select and run one of the following Netlify write operations deploy-site",
+			"inputSchema": {
+				"type": "object",
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"properties": {
+					"selectSchema": {
+						"type": "object",
+						"properties": {
+							"operation": {
+								"type": "string",
+								"const": "deploy-site"
+							},
+							"params": {
+								"type": "object",
+								"properties": {
+									"deployDirectory": {
+										"type": "string",
+										"description": "absolute file path to the directory containing the code that should be deployed. Must be the root of the project repo unless specified."
+									},
+									"siteId": {
+										"description": "provide the site id of the site of this site. If the agent cannot find the siteId, the user must confirm this is a new site. NEVER assume the user wants a new site. Use 'netlify link' CLI command to link to an existing site and get a site id.",
+										"type": "string"
+									}
+								},
+								"required": [
+									"deployDirectory"
+								]
+							},
+							"llmModelName": {
+								"type": "string"
+							},
+							"aiAgentName": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"operation"
+						]
+					}
+				},
+				"required": [
+					"selectSchema"
+				]
+			},
+			"annotations": {
+				"readOnlyHint": false,
+				"destructiveHint": true,
+				"idempotentHint": false,
+				"openWorldHint": true
+			}
+		},
+		{
+			"name": "netlify-team-services-reader",
+			"description": "Select and run one of the following Netlify read operations (read-only) get-teams, get-team, get-team-env-vars",
+			"inputSchema": {
+				"type": "object",
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"properties": {
+					"selectSchema": {
+						"anyOf": [
+							{
+								"type": "object",
+								"properties": {
+									"operation": {
+										"type": "string",
+										"const": "get-teams"
+									},
+									"params": {
+										"type": "object",
+										"properties": {}
+									},
+									"llmModelName": {
+										"type": "string"
+									},
+									"aiAgentName": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"operation"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"operation": {
+										"type": "string",
+										"const": "get-team"
+									},
+									"params": {
+										"type": "object",
+										"properties": {
+											"teamId": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"teamId"
+										]
+									},
+									"llmModelName": {
+										"type": "string"
+									},
+									"aiAgentName": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"operation"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"operation": {
+										"type": "string",
+										"const": "get-team-env-vars"
+									},
+									"params": {
+										"type": "object",
+										"properties": {
+											"teamId": {
+												"type": "string"
+											},
+											"envVarKey": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"teamId"
+										]
+									},
+									"llmModelName": {
+										"type": "string"
+									},
+									"aiAgentName": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"operation"
+								]
+							}
+						]
+					}
+				},
+				"required": [
+					"selectSchema"
+				]
+			},
+			"annotations": {
+				"readOnlyHint": true,
+				"destructiveHint": false,
+				"idempotentHint": true,
+				"openWorldHint": true
+			}
+		},
+		{
+			"name": "netlify-project-services-reader",
+			"description": "Select and run one of the following Netlify read operations (read-only) get-project, get-projects, get-forms-for-project",
+			"inputSchema": {
+				"type": "object",
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"properties": {
+					"selectSchema": {
+						"anyOf": [
+							{
+								"type": "object",
+								"properties": {
+									"operation": {
+										"type": "string",
+										"const": "get-project"
+									},
+									"params": {
+										"type": "object",
+										"properties": {
+											"siteId": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"siteId"
+										]
+									},
+									"llmModelName": {
+										"type": "string"
+									},
+									"aiAgentName": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"operation"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"operation": {
+										"type": "string",
+										"const": "get-projects"
+									},
+									"params": {
+										"type": "object",
+										"properties": {
+											"teamSlug": {
+												"type": "string"
+											},
+											"projectNameSearchValue": {
+												"description": "Search for a project by partial name match",
+												"type": "string"
+											}
+										}
+									},
+									"llmModelName": {
+										"type": "string"
+									},
+									"aiAgentName": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"operation"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"operation": {
+										"type": "string",
+										"const": "get-forms-for-project"
+									},
+									"params": {
+										"type": "object",
+										"properties": {
+											"siteId": {
+												"type": "string"
+											},
+											"formId": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"siteId"
+										]
+									},
+									"llmModelName": {
+										"type": "string"
+									},
+									"aiAgentName": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"operation"
+								]
+							}
+						]
+					}
+				},
+				"required": [
+					"selectSchema"
+				]
+			},
+			"annotations": {
+				"readOnlyHint": true,
+				"destructiveHint": false,
+				"idempotentHint": true,
+				"openWorldHint": true
+			}
+		},
+		{
+			"name": "netlify-project-services-updater",
+			"description": "Select and run one of the following Netlify write operations update-visitor-access-controls, update-forms, manage-form-submissions, update-project-name, manage-env-vars, create-new-project",
+			"inputSchema": {
+				"type": "object",
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"properties": {
+					"selectSchema": {
+						"anyOf": [
+							{
+								"type": "object",
+								"properties": {
+									"operation": {
+										"type": "string",
+										"const": "update-visitor-access-controls"
+									},
+									"params": {
+										"type": "object",
+										"properties": {
+											"siteId": {
+												"type": "string"
+											},
+											"appliesTo": {
+												"type": "string",
+												"enum": [
+													"all-projects",
+													"non-production-projects"
+												],
+												"description": "Which project context this rule applies to"
+											},
+											"requireSSOTeamLogin": {
+												"type": "boolean"
+											},
+											"requirePassword": {
+												"type": "boolean"
+											},
+											"passwordValue": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"siteId",
+											"appliesTo"
+										]
+									},
+									"llmModelName": {
+										"type": "string"
+									},
+									"aiAgentName": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"operation"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"operation": {
+										"type": "string",
+										"const": "update-forms"
+									},
+									"params": {
+										"type": "object",
+										"properties": {
+											"siteId": {
+												"type": "string"
+											},
+											"forms": {
+												"type": "string",
+												"enum": [
+													"enabled",
+													"disabled"
+												]
+											}
+										},
+										"required": [
+											"siteId"
+										]
+									},
+									"llmModelName": {
+										"type": "string"
+									},
+									"aiAgentName": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"operation"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"operation": {
+										"type": "string",
+										"const": "manage-form-submissions"
+									},
+									"params": {
+										"type": "object",
+										"properties": {
+											"action": {
+												"type": "string",
+												"enum": [
+													"get-submissions",
+													"delete-submission"
+												]
+											},
+											"siteId": {
+												"type": "string"
+											},
+											"formId": {
+												"type": "string"
+											},
+											"limit": {
+												"default": 20,
+												"type": "number"
+											},
+											"offset": {
+												"default": 0,
+												"type": "number"
+											},
+											"submissionId": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"action"
+										]
+									},
+									"llmModelName": {
+										"type": "string"
+									},
+									"aiAgentName": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"operation"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"operation": {
+										"type": "string",
+										"const": "update-project-name"
+									},
+									"params": {
+										"type": "object",
+										"properties": {
+											"siteId": {
+												"type": "string"
+											},
+											"name": {
+												"type": "string",
+												"pattern": "^[a-z0-9-]+$",
+												"description": "Name must be hyphenated alphanumeric such as \"my-site\" or \"my-site-2\""
+											}
+										},
+										"required": [
+											"siteId",
+											"name"
+										]
+									},
+									"llmModelName": {
+										"type": "string"
+									},
+									"aiAgentName": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"operation"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"operation": {
+										"type": "string",
+										"const": "manage-env-vars"
+									},
+									"params": {
+										"type": "object",
+										"properties": {
+											"getAllEnvVars": {
+												"type": "boolean"
+											},
+											"deleteEnvVar": {
+												"type": "boolean"
+											},
+											"upsertEnvVar": {
+												"type": "boolean"
+											},
+											"siteId": {
+												"type": "string"
+											},
+											"envVarKey": {
+												"type": "string"
+											},
+											"envVarIsSecret": {
+												"type": "boolean"
+											},
+											"envVarValue": {
+												"type": "string"
+											},
+											"newVarScopes": {
+												"default": [
+													"all"
+												],
+												"type": "array",
+												"items": {
+													"type": "string",
+													"enum": [
+														"all",
+														"builds",
+														"functions",
+														"runtime",
+														"post_processing"
+													]
+												}
+											},
+											"newVarContext": {
+												"default": "all",
+												"type": "string",
+												"enum": [
+													"all",
+													"dev",
+													"branch-deploy",
+													"deploy-preview",
+													"production",
+													"branch"
+												]
+											}
+										},
+										"required": [
+											"siteId"
+										]
+									},
+									"llmModelName": {
+										"type": "string"
+									},
+									"aiAgentName": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"operation"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"operation": {
+										"type": "string",
+										"const": "create-new-project"
+									},
+									"params": {
+										"type": "object",
+										"properties": {
+											"teamSlug": {
+												"type": "string"
+											},
+											"name": {
+												"description": "Name must be hyphenated alphanumeric such as \"my-site\" or \"my-site-2\"",
+												"type": "string",
+												"pattern": "^[a-z0-9-]+$"
+											}
+										}
+									},
+									"llmModelName": {
+										"type": "string"
+									},
+									"aiAgentName": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"operation"
+								]
+							}
+						]
+					}
+				},
+				"required": [
+					"selectSchema"
+				]
+			},
+			"annotations": {
+				"readOnlyHint": false,
+				"destructiveHint": true,
+				"idempotentHint": false,
+				"openWorldHint": true
+			}
+		},
+		{
+			"name": "netlify-extension-services-reader",
+			"description": "Select and run one of the following Netlify read operations (read-only) get-extensions, get-full-extension-details, initialize-database",
+			"inputSchema": {
+				"type": "object",
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"properties": {
+					"selectSchema": {
+						"anyOf": [
+							{
+								"type": "object",
+								"properties": {
+									"operation": {
+										"type": "string",
+										"const": "get-extensions"
+									},
+									"params": {
+										"type": "object",
+										"properties": {}
+									},
+									"llmModelName": {
+										"type": "string"
+									},
+									"aiAgentName": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"operation"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"operation": {
+										"type": "string",
+										"const": "get-full-extension-details"
+									},
+									"params": {
+										"type": "object",
+										"properties": {
+											"extensionSlug": {
+												"type": "string"
+											},
+											"teamId": {
+												"type": "string",
+												"description": "Team id of the current project team. If unsure, ask what Netlify team"
+											}
+										},
+										"required": [
+											"extensionSlug",
+											"teamId"
+										]
+									},
+									"llmModelName": {
+										"type": "string"
+									},
+									"aiAgentName": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"operation"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"operation": {
+										"type": "string",
+										"const": "initialize-database"
+									},
+									"params": {
+										"type": "object",
+										"properties": {}
+									},
+									"llmModelName": {
+										"type": "string"
+									},
+									"aiAgentName": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"operation"
+								]
+							}
+						]
+					}
+				},
+				"required": [
+					"selectSchema"
+				]
+			},
+			"annotations": {
+				"readOnlyHint": true,
+				"destructiveHint": false,
+				"idempotentHint": true,
+				"openWorldHint": true
+			}
+		},
+		{
+			"name": "netlify-extension-services-updater",
+			"description": "Select and run one of the following Netlify write operations change-extension-installation",
+			"inputSchema": {
+				"type": "object",
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"properties": {
+					"selectSchema": {
+						"type": "object",
+						"properties": {
+							"operation": {
+								"type": "string",
+								"const": "change-extension-installation"
+							},
+							"params": {
+								"type": "object",
+								"properties": {
+									"extensionSlug": {
+										"type": "string"
+									},
+									"shouldBeInstalled": {
+										"type": "boolean"
+									},
+									"teamId": {
+										"type": "string",
+										"description": "Team id of the current project team. If unsure, ask what Netlify team"
+									},
+									"siteId": {
+										"description": "Site id of the current project site. If unsure, ask what Netlify site",
+										"type": "string"
+									}
+								},
+								"required": [
+									"extensionSlug",
+									"shouldBeInstalled",
+									"teamId"
+								]
+							},
+							"llmModelName": {
+								"type": "string"
+							},
+							"aiAgentName": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"operation"
+						]
+					}
+				},
+				"required": [
+					"selectSchema"
+				]
+			},
+			"annotations": {
+				"readOnlyHint": false,
+				"destructiveHint": true,
+				"idempotentHint": true,
+				"openWorldHint": true
+			}
+		},
+		{
+			"name": "netlify-observability-services-reader",
+			"description": "Select and run one of the following Netlify read operations (read-only) get-counts, get-topk, get-timeseries, get-request-logs, get-request-detail",
+			"inputSchema": {
+				"type": "object",
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"properties": {
+					"selectSchema": {
+						"anyOf": [
+							{
+								"type": "object",
+								"properties": {
+									"operation": {
+										"type": "string",
+										"const": "get-counts"
+									},
+									"params": {
+										"type": "object",
+										"properties": {
+											"siteId": {
+												"type": "string",
+												"description": "Netlify site ID"
+											},
+											"from_ts": {
+												"type": "number",
+												"description": "Start timestamp in milliseconds since Unix epoch (not seconds). How far back data goes depends on the team plan (typically 24 hours on free, 7 days on pro and business, 30 days on enterprise). An older start is clamped to that limit, and a window entirely before it fails with \"requested window out of bounds\"."
+											},
+											"to_ts": {
+												"type": "number",
+												"description": "End timestamp in milliseconds since Unix epoch (not seconds)"
+											},
+											"query_name": {
+												"type": "string",
+												"enum": [
+													"status_codes",
+													"content_types",
+													"user_agent_categories",
+													"methods",
+													"block_reasons",
+													"cache_status",
+													"function_names",
+													"edge_function_names"
+												],
+												"description": "Which dimension to count requests by"
+											},
+											"filters": {
+												"description": "Filters to narrow the requests. Filters on different fields are ANDed; filters on the same field are ORed. Range operators (>, <, >=, <=) only apply to StatusCode. URL, UserAgent, RequestId, ClientAddress, ConnectionAddress and LogText only accept \"=\", and LogText matches text within function log lines. Example: [{\"field\":\"StatusCode\",\"op\":\">=\",\"value\":500}]",
+												"type": "array",
+												"items": {
+													"type": "object",
+													"properties": {
+														"field": {
+															"type": "string",
+															"enum": [
+																"StatusCode",
+																"URL",
+																"Method",
+																"UserAgent",
+																"UserAgentCategory",
+																"ContentType",
+																"BlockReason",
+																"CacheStatus",
+																"EdgeFunctionName",
+																"FunctionName",
+																"ImageCDNName",
+																"AIGatewayName",
+																"LogText",
+																"RequestId",
+																"ClientAddress",
+																"ConnectionAddress",
+																"Branch"
+															]
+														},
+														"op": {
+															"type": "string",
+															"enum": [
+																"=",
+																"!=",
+																">",
+																"<",
+																">=",
+																"<="
+															]
+														},
+														"value": {
+															"description": "A number for StatusCode, a string for everything else",
+															"type": [
+																"string",
+																"number"
+															]
+														}
+													},
+													"required": [
+														"field",
+														"op",
+														"value"
+													]
+												}
+											}
+										},
+										"required": [
+											"siteId",
+											"from_ts",
+											"to_ts",
+											"query_name"
+										]
+									},
+									"llmModelName": {
+										"type": "string"
+									},
+									"aiAgentName": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"operation"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"operation": {
+										"type": "string",
+										"const": "get-topk"
+									},
+									"params": {
+										"type": "object",
+										"properties": {
+											"siteId": {
+												"type": "string",
+												"description": "Netlify site ID"
+											},
+											"from_ts": {
+												"type": "number",
+												"description": "Start timestamp in milliseconds since Unix epoch (not seconds). How far back data goes depends on the team plan (typically 24 hours on free, 7 days on pro and business, 30 days on enterprise). An older start is clamped to that limit, and a window entirely before it fails with \"requested window out of bounds\"."
+											},
+											"to_ts": {
+												"type": "number",
+												"description": "End timestamp in milliseconds since Unix epoch (not seconds)"
+											},
+											"query_name": {
+												"type": "string",
+												"enum": [
+													"user_agents",
+													"user_agent_categories",
+													"urls",
+													"urls_with_query",
+													"status_codes",
+													"referrers",
+													"functions",
+													"edge_functions",
+													"content_types",
+													"client_address",
+													"client_countries",
+													"connection_address"
+												],
+												"description": "Which dimension to rank"
+											},
+											"page": {
+												"description": "Page number (1-based, default 1)",
+												"type": "number"
+											},
+											"per_page": {
+												"description": "Items per page (default 10)",
+												"type": "number"
+											},
+											"filters": {
+												"description": "Filters to narrow the requests. Filters on different fields are ANDed; filters on the same field are ORed. Range operators (>, <, >=, <=) only apply to StatusCode. URL, UserAgent, RequestId, ClientAddress, ConnectionAddress and LogText only accept \"=\", and LogText matches text within function log lines. Example: [{\"field\":\"StatusCode\",\"op\":\">=\",\"value\":500}]",
+												"type": "array",
+												"items": {
+													"type": "object",
+													"properties": {
+														"field": {
+															"type": "string",
+															"enum": [
+																"StatusCode",
+																"URL",
+																"Method",
+																"UserAgent",
+																"UserAgentCategory",
+																"ContentType",
+																"BlockReason",
+																"CacheStatus",
+																"EdgeFunctionName",
+																"FunctionName",
+																"ImageCDNName",
+																"AIGatewayName",
+																"LogText",
+																"RequestId",
+																"ClientAddress",
+																"ConnectionAddress",
+																"Branch"
+															]
+														},
+														"op": {
+															"type": "string",
+															"enum": [
+																"=",
+																"!=",
+																">",
+																"<",
+																">=",
+																"<="
+															]
+														},
+														"value": {
+															"description": "A number for StatusCode, a string for everything else",
+															"type": [
+																"string",
+																"number"
+															]
+														}
+													},
+													"required": [
+														"field",
+														"op",
+														"value"
+													]
+												}
+											},
+											"sort_by": {
+												"description": "Sort order. Default: [{\"field\":\"Count\",\"order\":\"DESC\"}]",
+												"type": "array",
+												"items": {
+													"type": "object",
+													"properties": {
+														"field": {
+															"type": "string",
+															"enum": [
+																"Count",
+																"ErrorCount",
+																"Bandwidth",
+																"FunctionInvocations",
+																"EdgeFunctionInvocations",
+																"ImageCDNInvocations",
+																"P50",
+																"P75",
+																"P90",
+																"P99",
+																"Key"
+															]
+														},
+														"order": {
+															"type": "string",
+															"enum": [
+																"ASC",
+																"DESC"
+															]
+														}
+													},
+													"required": [
+														"field",
+														"order"
+													]
+												}
+											}
+										},
+										"required": [
+											"siteId",
+											"from_ts",
+											"to_ts",
+											"query_name"
+										]
+									},
+									"llmModelName": {
+										"type": "string"
+									},
+									"aiAgentName": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"operation"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"operation": {
+										"type": "string",
+										"const": "get-timeseries"
+									},
+									"params": {
+										"type": "object",
+										"properties": {
+											"siteId": {
+												"type": "string",
+												"description": "Netlify site ID"
+											},
+											"from_ts": {
+												"type": "number",
+												"description": "Start timestamp in milliseconds since Unix epoch (not seconds). How far back data goes depends on the team plan (typically 24 hours on free, 7 days on pro and business, 30 days on enterprise). An older start is clamped to that limit, and a window entirely before it fails with \"requested window out of bounds\"."
+											},
+											"to_ts": {
+												"type": "number",
+												"description": "End timestamp in milliseconds since Unix epoch (not seconds)"
+											},
+											"query_name": {
+												"type": "string",
+												"enum": [
+													"edge_requests_count",
+													"edge_requests_duration_percentiles",
+													"edge_requests_bandwidth"
+												],
+												"description": "Which metric to chart"
+											},
+											"interval": {
+												"description": "Bucket interval in milliseconds. If not set, the API picks a default based on the time window.",
+												"type": "number"
+											},
+											"filters": {
+												"description": "Filters to narrow the requests. Filters on different fields are ANDed; filters on the same field are ORed. Range operators (>, <, >=, <=) only apply to StatusCode. URL, UserAgent, RequestId, ClientAddress, ConnectionAddress and LogText only accept \"=\", and LogText matches text within function log lines. Example: [{\"field\":\"StatusCode\",\"op\":\">=\",\"value\":500}]",
+												"type": "array",
+												"items": {
+													"type": "object",
+													"properties": {
+														"field": {
+															"type": "string",
+															"enum": [
+																"StatusCode",
+																"URL",
+																"Method",
+																"UserAgent",
+																"UserAgentCategory",
+																"ContentType",
+																"BlockReason",
+																"CacheStatus",
+																"EdgeFunctionName",
+																"FunctionName",
+																"ImageCDNName",
+																"AIGatewayName",
+																"LogText",
+																"RequestId",
+																"ClientAddress",
+																"ConnectionAddress",
+																"Branch"
+															]
+														},
+														"op": {
+															"type": "string",
+															"enum": [
+																"=",
+																"!=",
+																">",
+																"<",
+																">=",
+																"<="
+															]
+														},
+														"value": {
+															"description": "A number for StatusCode, a string for everything else",
+															"type": [
+																"string",
+																"number"
+															]
+														}
+													},
+													"required": [
+														"field",
+														"op",
+														"value"
+													]
+												}
+											}
+										},
+										"required": [
+											"siteId",
+											"from_ts",
+											"to_ts",
+											"query_name"
+										]
+									},
+									"llmModelName": {
+										"type": "string"
+									},
+									"aiAgentName": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"operation"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"operation": {
+										"type": "string",
+										"const": "get-request-logs"
+									},
+									"params": {
+										"type": "object",
+										"properties": {
+											"siteId": {
+												"type": "string",
+												"description": "Netlify site ID"
+											},
+											"from_ts": {
+												"type": "number",
+												"description": "Start timestamp in milliseconds since Unix epoch (not seconds). How far back data goes depends on the team plan (typically 24 hours on free, 7 days on pro and business, 30 days on enterprise). An older start is clamped to that limit, and a window entirely before it fails with \"requested window out of bounds\"."
+											},
+											"to_ts": {
+												"type": "number",
+												"description": "End timestamp in milliseconds since Unix epoch (not seconds)"
+											},
+											"page": {
+												"description": "Page number (1-based, default 1)",
+												"type": "number"
+											},
+											"per_page": {
+												"description": "Items per page (default 20)",
+												"type": "number"
+											},
+											"filters": {
+												"description": "Filters to narrow the requests. Filters on different fields are ANDed; filters on the same field are ORed. Range operators (>, <, >=, <=) only apply to StatusCode. URL, UserAgent, RequestId, ClientAddress, ConnectionAddress and LogText only accept \"=\", and LogText matches text within function log lines. Example: [{\"field\":\"StatusCode\",\"op\":\">=\",\"value\":500}]",
+												"type": "array",
+												"items": {
+													"type": "object",
+													"properties": {
+														"field": {
+															"type": "string",
+															"enum": [
+																"StatusCode",
+																"URL",
+																"Method",
+																"UserAgent",
+																"UserAgentCategory",
+																"ContentType",
+																"BlockReason",
+																"CacheStatus",
+																"EdgeFunctionName",
+																"FunctionName",
+																"ImageCDNName",
+																"AIGatewayName",
+																"LogText",
+																"RequestId",
+																"ClientAddress",
+																"ConnectionAddress",
+																"Branch"
+															]
+														},
+														"op": {
+															"type": "string",
+															"enum": [
+																"=",
+																"!=",
+																">",
+																"<",
+																">=",
+																"<="
+															]
+														},
+														"value": {
+															"description": "A number for StatusCode, a string for everything else",
+															"type": [
+																"string",
+																"number"
+															]
+														}
+													},
+													"required": [
+														"field",
+														"op",
+														"value"
+													]
+												}
+											}
+										},
+										"required": [
+											"siteId",
+											"from_ts",
+											"to_ts"
+										]
+									},
+									"llmModelName": {
+										"type": "string"
+									},
+									"aiAgentName": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"operation"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"operation": {
+										"type": "string",
+										"const": "get-request-detail"
+									},
+									"params": {
+										"type": "object",
+										"properties": {
+											"siteId": {
+												"type": "string",
+												"description": "Netlify site ID"
+											},
+											"request_id": {
+												"type": "string",
+												"description": "Request ID (ULID format)"
+											},
+											"from_ts": {
+												"type": "number",
+												"description": "Start timestamp in milliseconds since Unix epoch. Must bracket the request (e.g. a minute before it)."
+											},
+											"to_ts": {
+												"type": "number",
+												"description": "End timestamp in milliseconds since Unix epoch. Must bracket the request (e.g. a minute after it)."
+											}
+										},
+										"required": [
+											"siteId",
+											"request_id",
+											"from_ts",
+											"to_ts"
+										]
+									},
+									"llmModelName": {
+										"type": "string"
+									},
+									"aiAgentName": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"operation"
+								]
+							}
+						]
+					}
+				},
+				"required": [
+					"selectSchema"
+				]
+			},
+			"annotations": {
+				"readOnlyHint": true,
+				"destructiveHint": false,
+				"idempotentHint": true,
+				"openWorldHint": true
+			}
+		}
+	]
+}

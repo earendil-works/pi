@@ -43,7 +43,7 @@ export async function resolveCredentialForPrint(
 	} else {
 		const models = modelRuntime.getModels();
 		for (const provider of modelRuntime.getProviders()) {
-			if (!credentialTypes.has(provider.id)) continue;
+			if (!credentialTypes.has(provider.id) && !modelRuntime.hasConfiguredAuth(provider.id)) continue;
 			const resolved = resolveModelReference(
 				{ text: cliModel!, provider: provider.id, thinkingSuffix: "strict", fuzzy: true },
 				models,

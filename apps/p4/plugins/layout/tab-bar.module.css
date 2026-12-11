@@ -1,34 +1,241 @@
-/* A group's tab bar: Elanor's tabs scrolling sideways, "+n" at its end, the drop's insertion mark while dragging. */
-.bar {
-	align-items: center;
-	border-bottom: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+/* A group's band of tabs, as a code editor's view tabs look: a band of its own tone along the group's top (the
+   content's tone with Elanor's neutral ghost fill over it: a little darker in the light scheme, a little lighter in the
+   dark one), each tab its icon, title and × with round upper corners, the others quiet, the tab in use in the content's
+   tone running into the content below, curving out at its lower corners; "+n" and ⋯ at the band's end; the drop's
+   insertion mark while dragging; a new pane's dot. Elanor 0.1.6 has only underlined tabs and no view tabs: this
+   approximates them over Elanor's `Tabs` (its tablist and keyboard kept, its underline and spacing replaced), with
+   semantic tokens only, until Elanor has a view-tabs component, where it moves. The tab in use reads at full strength
+   only in the group holding the focused pane (`data-focused`), as an editor marks its active group. */
+.band {
+	--tab-height: calc(var(--semantic-dimension-size-large) - 2 * var(--semantic-dimension-space-padding-x-small));
+	--tab-radius: var(--semantic-dimension-radius-large);
+
+	align-items: stretch;
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
 	display: flex;
-	gap: var(--semantic-dimension-space-gap-x-small);
-	min-width: 0;
+	flex: none;
+	min-inline-size: 0;
+	user-select: none;
 }
 
-.scroller {
+/* Elanor's tabs' root: the band's room but for "+n" and ⋯ at its end. */
+.tabs {
+	display: flex;
 	flex: 1;
-	min-width: 0;
+	min-inline-size: 0;
+}
+
+/* The tabs scroll sideways when there are more than fit; room at both ends for the first and last tabs' curves. */
+.scroller {
+	align-items: flex-end;
+	display: flex;
+	flex: 1;
+	min-inline-size: 0;
 	overflow-x: auto;
+	padding-block-start: var(--semantic-dimension-space-padding-x-small);
+	padding-inline: var(--tab-radius);
 	scrollbar-width: none;
 }
 
-.list {
-	flex-wrap: nowrap;
+.scroller::-webkit-scrollbar {
+	display: none;
 }
 
+/* Elanor's list without its underline and wide gaps: the tabs stand on the band's lower edge. */
+.list {
+	align-items: flex-end;
+	border-block-end: 0;
+	flex-wrap: nowrap;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+}
+
+/* A tab grows with its title up to six control heights (15rem: about 25 characters), then cuts it with an ellipsis;
+   Elanor has no width token for a tab. */
 .tab {
 	align-items: center;
+	block-size: var(--tab-height);
+	border-start-end-radius: var(--tab-radius);
+	border-start-start-radius: var(--tab-radius);
+	color: var(--semantic-color-text-secondary);
 	display: inline-flex;
 	flex: none;
-	gap: var(--semantic-dimension-space-gap-xx-small);
+	max-inline-size: calc(6 * var(--semantic-dimension-size-large));
+	position: relative;
 	touch-action: none;
+	transition:
+		background-color var(--semantic-transition-feedback),
+		color var(--semantic-transition-feedback);
 }
 
-.insert {
+@media (hover: hover) {
+	.tab:hover:not([data-active]) {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+		color: var(--semantic-color-text-primary);
+	}
+}
+
+.tab[data-active] {
+	background: var(--semantic-color-background-canvas);
+}
+
+.band[data-focused] .tab[data-active] {
+	color: var(--semantic-color-text-primary);
+}
+
+/* Where the tab in use meets the band's lower edge it curves out into the content on both sides: a square of the
+   content's tone at each lower corner with a quarter circle of the band's tone cut out. */
+.tab[data-active]::before,
+.tab[data-active]::after {
+	block-size: var(--tab-radius);
+	content: "";
+	inline-size: var(--tab-radius);
+	inset-block-end: 0;
+	pointer-events: none;
+	position: absolute;
+}
+
+.tab[data-active]::before {
+	background: radial-gradient(
+		circle at 0 0,
+		transparent var(--tab-radius),
+		var(--semantic-color-background-canvas)
+			calc(var(--tab-radius) + var(--semantic-dimension-border-width-default) / 2)
+	);
+	inset-inline-end: 100%;
+}
+
+.tab[data-active]::after {
+	background: radial-gradient(
+		circle at 100% 0,
+		transparent var(--tab-radius),
+		var(--semantic-color-background-canvas)
+			calc(var(--tab-radius) + var(--semantic-dimension-border-width-default) / 2)
+	);
+	inset-inline-start: 100%;
+}
+
+/* The curves mirror in a right-to-left page. */
+.tab[data-active]:dir(rtl)::before {
+	background: radial-gradient(
+		circle at 100% 0,
+		transparent var(--tab-radius),
+		var(--semantic-color-background-canvas)
+			calc(var(--tab-radius) + var(--semantic-dimension-border-width-default) / 2)
+	);
+}
+
+.tab[data-active]:dir(rtl)::after {
+	background: radial-gradient(
+		circle at 0 0,
+		transparent var(--tab-radius),
+		var(--semantic-color-background-canvas)
+			calc(var(--tab-radius) + var(--semantic-dimension-border-width-default) / 2)
+	);
+}
+
+/* Elanor's tab as the tab's press area: its icon and title, no underline, the tab's colour. */
+.tabButton {
+	align-items: center;
 	align-self: stretch;
-	background: var(--semantic-color-border-information);
+	color: inherit;
+	cursor: pointer;
+	display: flex;
+	font: var(--semantic-typography-ui-secondary);
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+	padding-block: 0;
+	padding-inline: var(--semantic-dimension-space-padding-large) var(--semantic-dimension-space-padding-x-small);
+}
+
+.tab:not(:has(.close)) .tabButton {
+	padding-inline-end: var(--semantic-dimension-space-padding-large);
+}
+
+.tabButton::after {
+	content: none;
+}
+
+.tabButton:focus-visible {
+	border-radius: var(--tab-radius) var(--tab-radius) 0 0;
+	margin-inline: 0;
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-ring));
+	padding-inline: var(--semantic-dimension-space-padding-large) var(--semantic-dimension-space-padding-x-small);
+}
+
+.tab:not(:has(.close)) .tabButton:focus-visible {
+	padding-inline-end: var(--semantic-dimension-space-padding-large);
+}
+
+.icon {
+	color: var(--semantic-color-icon-secondary);
+	display: inline-flex;
 	flex: none;
-	width: var(--semantic-dimension-border-width-large);
+}
+
+.icon svg {
+	block-size: var(--semantic-dimension-size-x-small);
+	inline-size: var(--semantic-dimension-size-x-small);
+}
+
+.band[data-focused] .tab[data-active] .icon {
+	color: var(--semantic-color-icon-primary);
+}
+
+.title {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.close {
+	color: inherit;
+	flex: none;
+	margin-inline-end: var(--semantic-dimension-space-padding-x-small);
+}
+
+/* Where a tab dragged over the band will go: a line between two tabs, neutral (what a drag would do is no accent). */
+.insert {
+	align-self: center;
+	background: var(--semantic-color-border-primary);
+	block-size: calc(var(--tab-height) - 2 * var(--semantic-dimension-space-padding-x-small));
+	border-radius: var(--semantic-dimension-radius-full);
+	flex: none;
+	inline-size: var(--semantic-dimension-border-width-medium);
+}
+
+.more,
+.menu {
+	align-self: center;
+	flex: none;
+}
+
+.menu {
+	margin-inline: var(--semantic-dimension-space-padding-x-small);
+}
+
+.unseen {
+	background: var(--semantic-color-icon-information);
+	block-size: var(--semantic-dimension-size-xx-small);
+	border-radius: var(--semantic-dimension-radius-full);
+	flex: none;
+	inline-size: var(--semantic-dimension-size-xx-small);
+}
+
+.tab > .unseen:last-child {
+	margin-inline-end: var(--semantic-dimension-space-padding-small);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.tab {
+		transition: none;
+	}
+}
+
+/* Forced colours drop the tones: the tab in use is outlined instead. */
+@media (forced-colors: active) {
+	.tab[data-active] {
+		outline: var(--semantic-dimension-border-width-default) solid Highlight;
+	}
 }

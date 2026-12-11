@@ -22,8 +22,8 @@ const SCRIPTED: Record<string, () => ReturnType<typeof fauxToolCall>> = {
 	artifact: () =>
 		fauxToolCall("codemode", {
 			code: [
-				'const { id } = await tools.artifact_write({ id: "demo", kind: "html", title: "Demo artifact", content: "<!doctype html><title>Demo</title><h1>Artifact demo</h1>" });',
-				"await tools.artifact_show({ id });",
+				'const { id } = await tools.artifact__write({ id: "demo", kind: "html", title: "Demo artifact", content: "<!doctype html><title>Demo</title><h1>Artifact demo</h1>" });',
+				"await tools.artifact__show({ id });",
 				"return id;",
 			].join("\n"),
 		}),
@@ -61,13 +61,14 @@ const SCRIPTED: Record<string, () => ReturnType<typeof fauxToolCall>> = {
 				"return read;",
 			].join("\n"),
 		}),
-	// Code mode across a worker restart: the slow middle call is interrupted, the script catches it and continues.
+	// Code mode across a worker restart: the middle call runs until its worker is gone (never on its own, however late
+	// a loaded machine restarts it; then it ends without writing), the script catches the interruption and continues.
 	"codemode-restart": () =>
 		fauxToolCall("codemode", {
 			code: [
 				'const one = (await tools.bash({ command: "echo one >> codemode.log; printf one" })).output;',
 				"let two;",
-				'try { two = (await tools.bash({ command: "sleep 5; echo two >> codemode.log; printf two" })).output; }',
+				'try { two = (await tools.bash({ command: "while kill -0 $PPID 2>/dev/null; do sleep 0.1; done; exit 1; echo two >> codemode.log; printf two" })).output; }',
 				'catch (error) { two = "two failed: " + error.message; }',
 				'const three = (await tools.bash({ command: "echo three >> codemode.log; printf three" })).output;',
 				'return [one, two, three].join(" | ");',
@@ -207,8 +208,8 @@ export function createFakeModels(options: CreateModelsOptions = {}) {
 							() =>
 								fauxToolCall("codemode", {
 									code: [
-										'await tools.artifact_write({ id: "steps", kind: "md", title: "Steps", content: "# Between the calls\\n\\nShown where it was made." });',
-										'await tools.artifact_show({ id: "steps" });',
+										'await tools.artifact__write({ id: "steps", kind: "md", title: "Steps", content: "# Between the calls\\n\\nShown where it was made." });',
+										'await tools.artifact__show({ id: "steps" });',
 									].join("\n"),
 								}),
 							() => fauxToolCall("read", { path: "fixture.txt" }),
@@ -257,7 +258,10 @@ export function createFakeModels(options: CreateModelsOptions = {}) {
 								? text.slice("json ".length)
 								: text.startsWith("slow")
 									? `Echo: ${text} ${"streaming ".repeat(300)}`
-									: `Echo: ${text}`,
+									: // `endless …` streams for about 20 minutes: a run that lasts until the test stops it.
+										text.startsWith("endless")
+										? `Echo: ${text} ${"streaming ".repeat(100_000)}`
+										: `Echo: ${text}`,
 						),
 					]);
 				},

@@ -45,12 +45,12 @@ describe("start data", () => {
 	it("serves WorkerInfo on a worker: its address and its start data", async () => {
 		const base = await tempDir();
 		const root = join(base, "plugins");
-		await writePlugin(root, "info", "@test/info", { "worker.ts": WORKER });
+		await writePlugin(root, "info", { "worker.ts": WORKER });
 		const { app } = await testApp({ root, withWorkers: true });
 		const shown = await app.host.get(Shown, { id: "p7" }, context);
 		expect(shown.address.value).toEqual({ kind: "project", key: "project|p7", params: { id: "p7" } });
 		expect(shown.start.value).toEqual({ project: "project|p7" });
 		shown.release();
 		await app.close(context);
-	}, 60_000);
+	});
 });

@@ -23,11 +23,12 @@ export const defaultModelPerProvider: Partial<Record<KnownProvider, string>> = {
 	openai: "gpt-6.2-sol",
 	azure: "gpt-6.2-sol",
 	"openai-codex": "gpt-6.2-sol",
-	radius: "balanced",
+	radius: "deepseek-v4.1-flash",
 	nvidia: "nvidia/nemotron-3.5-super-vl-120b-a12b",
 	deepseek: "deepseek-v4-pro",
 	google: "gemini-4-argon",
 	"google-vertex": "gemini-4-argon",
+	"google-ai-ultra": "gemini-4-hydrogen",
 	"github-copilot": "gpt-6.1-sol",
 	openrouter: "moonshotai/kimi-k2.7-code",
 	"vercel-ai-gateway": "zai/glm-5.3",
@@ -290,8 +291,11 @@ function selectFuzzy(matches: Model<Api>[], usable: (provider: string) => boolea
 
 /** Prefer aliases (`claude-sonnet-4-5`) over dated versions (`claude-sonnet-4-5-20250929`), then the latest. */
 function bestFuzzyMatch(matches: readonly Model<Api>[]): Model<Api> | undefined {
-	const aliases = matches.filter((model) => isAlias(model.id));
-	return [...(aliases.length > 0 ? aliases : matches)].sort((a, b) => b.id.localeCompare(a.id))[0];
+	// A provider's rank goes first: "qwen3.8" must not pick llama.cpp's draft model over the preset using it.
+	const lowestRank = Math.min(...matches.map((model) => model.rank ?? 0));
+	const ranked = matches.filter((model) => (model.rank ?? 0) === lowestRank);
+	const aliases = ranked.filter((model) => isAlias(model.id));
+	return [...(aliases.length > 0 ? aliases : ranked)].sort((a, b) => b.id.localeCompare(a.id))[0];
 }
 
 function isAlias(id: string): boolean {

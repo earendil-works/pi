@@ -1,10 +1,10 @@
 // A list's window (decision "A list is its query's rows through one end", ERNDL-1177; D61, D70): the rows of a query's
 // order from its start through one end position, or all of them while it has none, and its progress (the `more`
-// requests asked and taken, where its last good run left it). Its first run reads a first page; a later run the rows
-// through the end (no limit: every row a commit brought into the range is in), and `first` rows behind it per `more`
-// asked since. A commit follows its written rows instead of running: the query's own statement restricted to the rows
-// each written row pairs with, applied to the rows the window has as splices (`window-rows.ts`). A read of this kind
-// is registered as any other (`read.ts`); this class is its keeper.
+// requests asked and taken, where its last good run left it). Its first run reads a first page (a whole list's: every
+// row, no end, ERNDL-1411); a later run the rows through the end (no limit: every row a commit brought into the range
+// is in), and `first` rows behind it per `more` asked since. A commit follows its written rows instead of running: the
+// query's own statement restricted to the rows each written row pairs with, applied to the rows the window has as
+// splices (`window-rows.ts`). A read of this kind is registered as any other (`read.ts`); this class is its keeper.
 
 import type { Context } from "../context/index.ts";
 import type { SqliteExecutor, SqliteValue } from "../sqlite/index.ts";
@@ -58,8 +58,14 @@ export type WindowFrom =
 	| { readonly kind: "first"; readonly asked: number }
 	| { readonly kind: "end"; readonly end: Position | undefined; readonly asked: number };
 
-/** A window's read: `first` rows per page; its first run reads a first page, or through the end it opens `from`. */
-export type WindowKind = { readonly kind: "window"; readonly first: number; readonly from: WindowFrom };
+/**
+ * How a list loads its rows: pages of `first` rows (a first page, then one per `more`), or the whole list at once (no
+ * end ever, so no `more`).
+ */
+export type WindowPages = { readonly kind: "pages"; readonly first: number } | { readonly kind: "whole" };
+
+/** A window's read: its pages; its first run reads a first page, or through the end it opens `from`. */
+export type WindowKind = { readonly kind: "window"; readonly pages: WindowPages; readonly from: WindowFrom };
 
 /**
  * How a window run's rows came from the rows before it: read whole (`held`: them by key and pair; `ids`: their keys'
@@ -201,11 +207,11 @@ export class Window implements Keeper {
 	 */
 	async fetch(reader: ReadExecutor, metrics: ChordMetrics, at: RunAt): Promise<WindowRun> {
 		const plan = this.#plan;
-		const { first } = this.#what;
+		const { pages } = this.#what;
 		const adopted = this.#rows;
 		if (at.kind === "load" && adopted !== undefined && this.askedUpTo(at.upTo)) {
 			const base = adopted.rows;
-			const { behind, state } = await loadBehind(plan, first, this.#stood!, at.upTo, reader, metrics);
+			const { behind, state } = await loadBehind(plan, pages, this.#stood!, at.upTo, reader, metrics);
 			const ids = identities(plan, behind);
 			const splices =
 				behind.length === 0 ? NO_SPLICES : [{ at: base.length, removed: NO_ROWS, inserted: behind, ids }];
@@ -213,7 +219,7 @@ export class Window implements Keeper {
 			return { kind: "window", rows, state, change: { kind: "spliced", base, splices } };
 		}
 		const before = this.#before(at.kind === "step" ? at.transaction : undefined);
-		const { rows, state } = await runWindow(plan, first, before, this.#takes(at, before), reader, metrics);
+		const { rows, state } = await runWindow(plan, pages, before, this.#takes(at, before), reader, metrics);
 		const ids = identities(plan, rows);
 		return { kind: "window", rows, state, change: { kind: "whole", held: new WindowRows(plan, rows, ids), ids } };
 	}
@@ -364,44 +370,50 @@ const ALL = -1;
 /**
  * One whole run of a window on `reader`: a first page (`before` undefined) and `first` rows more per `more` asked of
  * it, else the rows through `before`'s end and `first` rows behind it per `more` asked since (`mores`); one row more as
- * the witness that the order goes on.
+ * the witness that the order goes on. A whole list's first page is every row, with no end.
  */
 async function runWindow(
 	plan: ReadPlan,
-	first: number,
+	pages: WindowPages,
 	before: WindowState | undefined,
 	mores: number,
 	reader: ReadExecutor,
 	metrics: ChordMetrics,
 ): Promise<{ readonly rows: readonly StoredRead[]; readonly state: WindowState }> {
 	if (before === undefined) {
+		if (pages.kind === "whole") {
+			return { rows: await select(plan, { limit: ALL }, reader, metrics), state: { end: undefined, mores } };
+		}
 		// A first page, and the pages asked of it before it ran (a `more` asked of a window still opening).
-		const pages = (mores + 1) * first;
-		const rows = await select(plan, { limit: pages + 1 }, reader, metrics);
-		if (rows.length <= pages) return { rows, state: { end: undefined, mores } };
-		rows.length = pages;
+		const count = (mores + 1) * pages.first;
+		const rows = await select(plan, { limit: count + 1 }, reader, metrics);
+		if (rows.length <= count) return { rows, state: { end: undefined, mores } };
+		rows.length = count;
 		return { rows, state: { end: positionOf(plan, rows.at(-1)!), mores } };
 	}
 	const range = before.end === undefined ? { limit: ALL } : { through: before.end, limit: ALL };
 	const rows = await select(plan, range, reader, metrics);
-	const { behind, state } = await loadBehind(plan, first, before, mores, reader, metrics);
+	const { behind, state } = await loadBehind(plan, pages, before, mores, reader, metrics);
 	return { rows: behind.length === 0 ? rows : rows.concat(behind), state };
 }
 
 /**
  * The rows behind the end of a window standing at `state`, `first` per `more` asked since (`mores`), and where it
- * stands with them: only the rows behind are read (a load beside no commit, or a run that read through the end).
+ * stands with them: only the rows behind are read (a load beside no commit, or a run that read through the end). A
+ * whole list has no end, so nothing behind it.
  */
 async function loadBehind(
 	plan: ReadPlan,
-	first: number,
+	pages: WindowPages,
 	state: WindowState,
 	mores: number,
 	reader: ReadExecutor,
 	metrics: ChordMetrics,
 ): Promise<{ readonly behind: readonly StoredRead[]; readonly state: WindowState }> {
-	const asked = (mores - state.mores) * first;
-	if (asked === 0 || state.end === undefined) return { behind: NO_ROWS, state: { end: state.end, mores } };
+	if (mores === state.mores || state.end === undefined || pages.kind === "whole") {
+		return { behind: NO_ROWS, state: { end: state.end, mores } };
+	}
+	const asked = (mores - state.mores) * pages.first;
 	const behind = await select(plan, { after: state.end, limit: asked + 1 }, reader, metrics);
 	if (behind.length <= asked) return { behind, state: { end: undefined, mores } };
 	behind.length = asked;

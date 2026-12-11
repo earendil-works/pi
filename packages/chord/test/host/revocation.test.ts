@@ -10,6 +10,7 @@ import { type Link, memoryLinkPair } from "../../src/link/index.ts";
 import { jsonPart } from "../../src/link/internal.ts";
 import { constant } from "../../src/state/index.ts";
 import {
+	boundHolds,
 	expectCollected,
 	forEachCodec,
 	instancesOf,
@@ -96,8 +97,7 @@ describe("revocation keys", () => {
 		const peer = await rawParent(host);
 		holdAs(peer, 0, S1);
 		holdAs(peer, 1, { kind: "guest", session: "S2" });
-		await peer.next("bound");
-		await peer.next("bound");
+		await boundHolds(peer, 2);
 		host.revoke({ a: 1, b: 2 }, context);
 		host.revoke({ a: 1, b: 3 }, context);
 		await transported();
@@ -143,7 +143,7 @@ forEachCodec(() => {
 			holdAs(parent, 0, S1);
 			holdAs(parent, 1, S1);
 			holdAs(parent, 2, { kind: "owner" });
-			for (let i = 0; i < 3; i++) await parent.next("bound");
+			await boundHolds(parent, 3);
 			host.revoke({ session: "S1" }, context);
 			await transported();
 			const gone = [await parent.next("gone"), await parent.next("gone")];

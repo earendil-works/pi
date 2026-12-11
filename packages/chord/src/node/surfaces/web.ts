@@ -13,6 +13,7 @@ import { defineFacet, type Facet } from "../../host/index.ts";
 import { REGISTER, type ScriptSet } from "../../surfaces/index.ts";
 import { Http, type HttpRequest, type HttpResponse, type HttpRouteOptions } from "../http/index.ts";
 import type { Plugins, RolloutStep } from "../plugins/index.ts";
+import type { BuildMemo } from "./build-memo.ts";
 import type { BaseBundle } from "./bundle.ts";
 import { scriptsFacet } from "./current.ts";
 import { SurfaceBuild, type SurfaceBuilt } from "./surface-build.ts";
@@ -31,6 +32,11 @@ export type WebSurfaceOptions = {
 	readonly conditions?: readonly string[];
 	/** A tsconfig.json whose `paths` the base bundle's packages resolve through, as the server's loader does (`BaseResolution`). */
 	readonly tsconfig?: string;
+	/**
+	 * Base bundles kept across the surfaces of the process: a test harness's (decision "A build memo for test
+	 * harnesses").
+	 */
+	readonly memo?: BuildMemo;
 } & (WebRoutesOptions | { readonly routes: false });
 
 /** The surface's routes (`Http` contributions): the page through the app's template, the files, the base hash. */
@@ -47,11 +53,13 @@ export type WebRoutesOptions = {
 /**
  * What a page includes, in this order: `bootstrap` as an inline script with the response's nonce (before the
  * stylesheets: it records how each one's load ends), then the stylesheets `styles` (the base bundle's first, then each
- * plugin's) and the scripts `plugins` and `script` (deferred, in that order). `pageScripts` writes the tags.
+ * plugin's), the chunks the base script imports (`preload`, fetched beside it), and the scripts `plugins` (deferred)
+ * and `script` (the base, an ES module: run after the plugins' script, which it reads). `pageScripts` writes the tags.
  */
 export type PageAssets = {
 	readonly bootstrap: string;
 	readonly script: string;
+	readonly preload: readonly string[];
 	readonly plugins: string;
 	readonly styles: readonly string[];
 };
@@ -92,12 +100,12 @@ export const WEB_PREFIX = "/_chord/web/";
  * the server's lifetime.
  */
 export function webSurface<P extends Principal>(options: WebSurfaceOptions, context: Context): WebSurface<P> {
-	const { kind = "web", entry, conditions, tsconfig, plugins } = options;
+	const { kind = "web", entry, conditions, tsconfig, plugins, memo } = options;
 	const resolution = {
 		...(conditions === undefined ? {} : { conditions }),
 		...(tsconfig === undefined ? {} : { tsconfig }),
 	};
-	const building = new SurfaceBuild("browser", WEB_PREFIX, { kind, entry, resolution, plugins }, context);
+	const building = new SurfaceBuild("browser", WEB_PREFIX, { kind, entry, resolution, plugins, memo }, context);
 	const facet = defineFacet<P>((host, self) => {
 		scriptsFacet<P>("web", building).setup(host, self);
 		if (options.routes === false) return;
@@ -136,6 +144,7 @@ function webRoutes(options: WebRoutesOptions, building: SurfaceBuild): Record<st
 		[`GET ${WEB_PREFIX}:file`]: { ...access, handler: serve },
 		[`GET ${WEB_PREFIX}plugin/:file`]: { ...access, handler: serve },
 		[`GET ${WEB_PREFIX}assets/:file`]: { ...access, handler: serve },
+		[`GET ${WEB_PREFIX}lazy/:file`]: { ...access, handler: serve },
 		// Asked by a page before it reconnects: another base means its code is outdated. Public: an outdated page whose
 		// sign-in ended still learns it should reload.
 		[`GET ${WEB_PREFIX}base`]: {
@@ -161,14 +170,23 @@ function webRoutes(options: WebRoutesOptions, building: SurfaceBuild): Record<st
 	return routes;
 }
 
-/** What the page includes now: the bootstrap, the base script, the current combined file, the stylesheets. */
+/**
+ * What the page includes now: the bootstrap, the base script and its shared chunks, the current combined file, the
+ * stylesheets.
+ */
 function pageAssets(base: BaseBundle, published: { readonly set: ScriptSet }): PageAssets {
 	const { set } = published;
 	const styles = [
 		...(base.style === undefined ? [] : [base.style]),
 		...set.plugins.flatMap(({ css }) => (css === undefined ? [] : [css])),
 	];
-	return { bootstrap: pageBootstrap(base.hash, set), script: base.script, plugins: set.combined, styles };
+	return {
+		bootstrap: pageBootstrap(base.hash, set),
+		script: base.script,
+		preload: base.preload,
+		plugins: set.combined,
+		styles,
+	};
 }
 
 /**
@@ -188,12 +206,17 @@ export function pageBootstrap(hash: string, set: ScriptSet): string {
 	return `globalThis.chordPage=${page};${watching}globalThis.${REGISTER}=function(p,d,f){chordPage.queued.push([p,d,f])};`;
 }
 
-/** The page's tags for `assets`: the inline bootstrap with `nonce`, the stylesheets, then the deferred scripts. */
+/**
+ * The page's tags for `assets`: the inline bootstrap with `nonce`, the stylesheets, the base's chunks preloaded, then
+ * the scripts. A module script runs, as a deferred one does, once the document is parsed, in document order with the
+ * deferred scripts: the plugins' script registers its facets before the base bundle runs.
+ */
 export function pageScripts(assets: PageAssets, nonce: string): string {
 	return [
 		`<script nonce="${nonce}">${assets.bootstrap}</script>`,
 		...assets.styles.map((href) => `<link rel="stylesheet" href="${href}">`),
+		...assets.preload.map((href) => `<link rel="modulepreload" href="${href}">`),
 		`<script defer src="${assets.plugins}"></script>`,
-		`<script defer src="${assets.script}"></script>`,
+		`<script type="module" src="${assets.script}"></script>`,
 	].join("\n");
 }

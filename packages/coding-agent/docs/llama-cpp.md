@@ -99,9 +99,22 @@ Hugging Face search uses `HF_TOKEN` when set, then checks `$HF_TOKEN_PATH`, `$HF
 
 If other models are loaded, Pi asks whether to unload them first or keep them loaded. Pi does not silently unload models and never deletes model files. The router may be shared with other clients, so `/llama` always displays the router's current state.
 
-Loaded and sleeping models appear in `/model`. Sleeping models wake automatically when selected. With router autoload enabled, unloaded preset models also appear and load on demand.
+Loaded and sleeping models appear in `/model`. Sleeping models wake automatically when selected. With router autoload enabled, unloaded models also appear and load on demand.
+
+`/model` and `/llama` label each model with where it comes from: `preset`, `models-dir`, or `hf cache` for downloads in the Hugging Face cache. A preset that loads its files with `hf-repo` or `hf-repo-draft` makes the router list those downloads a second time. Pi labels them `same repo as <preset>` and `draft for <preset>` and lists them last, because selecting them skips the preset's settings, and a draft model only speeds up its main model. Both lists show loaded models first, then presets and `--models-dir` models, other downloads, the preset's second entries, and drafts, each group by ID. Search keeps that order among similar matches.
+
+To hide those second entries, set `dedup-cache-models = true` in the preset file, in the `[*]` section for every preset. The router then leaves out each cache entry whose file a preset loads.
 
 If the router disconnects, `/llama` shows **Retry** and **Close**. Retry reconnects and refreshes model state without replaying the interrupted operation.
+
+## Thinking levels
+
+Pi reads each model's thinking support from its chat template, through the router's `/props`:
+
+- If the template renders distinct reasoning effort levels, `/thinking` offers exactly those levels. Pi sends the choice as `reasoning_effort` in `chat_template_kwargs`, with `enable_thinking: true`, so a level also turns thinking on when the server or preset sets `reasoning = off`. Qwen3.8, for example, offers `low`, `medium`, and `xhigh`. Off sends `enable_thinking: false`, plus `reasoning_effort: "none"` when the template renders `none` as a level of its own. llama.cpp reports these levels in `chat_template_caps.reasoning_effort_levels` since [ggml-org/llama.cpp#31271](https://github.com/ggml-org/llama.cpp/pull/31271).
+- If the template reads only `enable_thinking`, or the server is too old to report levels, `/thinking` offers off and medium, which turn thinking off and on.
+
+Loaded and sleeping models report their template; asking does not wake a sleeping model. An unloaded model keeps the thinking levels Pi found while it last ran. A model that never ran since Pi first connected has no thinking levels until it is loaded and the catalog refreshes.
 
 ## Classification
 

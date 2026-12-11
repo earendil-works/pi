@@ -8,6 +8,8 @@ import {
 	int,
 	local,
 	method,
+	type NamedQuery,
+	type OrderedRows,
 	obj,
 	opt,
 	queries,
@@ -23,9 +25,11 @@ import {
 	createHost,
 	defineFacet,
 	type HostError,
+	type ListHandle,
 	type Reference,
 	type Self,
 	type StoreSelf,
+	type WholeList,
 } from "../../src/host/index.ts";
 import { OwnQuery } from "../../src/host/named-query.ts";
 import { ChordObject } from "../../src/host/object.ts";
@@ -502,6 +506,23 @@ describe("declarations", () => {
 			"app.store: registry app.names is contributed to twice",
 		);
 		await host.close(context);
+	});
+
+	it("type a whole list's handle without more, a paged one's with it (ERNDL-1411)", () => {
+		type Row = { readonly id: string };
+		const whole = (self: Self, rows: OrderedRows<Row>, named: NamedQuery<Row, { group: string }>) =>
+			[self.list("rows", rows), self.list("named", [[named, { group: "a" }]])] as const;
+		const paged = (self: Self, rows: OrderedRows<Row>) => self.list("rows", rows, { first: 3 });
+		expectTypeOf<ReturnType<typeof whole>>().toEqualTypeOf<readonly [WholeList<Row>, WholeList<Row>]>();
+		expectTypeOf<ReturnType<typeof paged>>().toEqualTypeOf<ListHandle<Row>>();
+		expectTypeOf<WholeList<Row>>().not.toHaveProperty("more");
+	});
+
+	// Round 1 (Astra): TypeScript reflects the last overload; the whole forms listed last made `Parameters` and
+	// `ReturnType` of `Self["list"]` give the whole form and broke helpers typed by them.
+	it("keep the paged forms last: helpers typed by Self['list'] see the options and more", () => {
+		expectTypeOf<Parameters<Self["list"]>[2]>().toEqualTypeOf<{ readonly first: number }>();
+		expectTypeOf<ReturnType<Self["list"]>>().toEqualTypeOf<ListHandle<unknown>>();
 	});
 
 	it("refuse a document definition declared twice", async () => {

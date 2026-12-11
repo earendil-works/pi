@@ -1,84 +1,91 @@
 // The corner button (decision 64): a view that takes the whole page (`area: "page"`) keeps one button no view can
-// hide, with the breadcrumb's way up, the View menu's choices and the account's entries: a menu on a wide viewport
-// (`DesktopCorner`), the places sheet on a phone (`PhoneCorner`). The frame mounts one of the two by the viewport, so
-// the sheet's history entry goes with the phone's button when the viewport widens (no sheet stays open unseen). A
-// failed Sign out shows under Sign out, in the menu on a wide viewport (it stays open), in the sheet on a phone.
+// hide, with Home (no π is drawn there), the app switcher's apps and the account's entries: a menu on a wide viewport (`DesktopCorner`),
+// the apps sheet on a phone (`PhoneCorner`). The frame mounts one of the two by the viewport, so the sheet's history
+// entry goes with the phone's button when the viewport widens (no sheet stays open unseen). A failed Sign out shows
+// under Sign out, in the menu on a wide viewport (it stays open), in the sheet on a phone.
 
 import { IconButton, Menu } from "@earendil-works/elanor-react";
-import { MenuIcon, navigate, targetPath, useAction, useMessages, useSheet } from "@earendil-works/p4/v1/web";
+import {
+	CheckIcon,
+	homePath,
+	MenuIcon,
+	navigate,
+	type PageShown,
+	PiMark,
+	useAction,
+	useMessages,
+	useMessageText,
+	usePopup,
+	useSheet,
+} from "@earendil-works/p4/v1/web";
 import { AccountItems } from "./account-menu.tsx";
-import { type Crumbs, ownerName } from "./breadcrumb.tsx";
 import styles from "./corner-button.module.css";
 import { messages } from "./messages.ts";
-import { PlacesSheet } from "./page-sheets.tsx";
-import { ChoiceItems, type ViewMenuChoices } from "./view-menu.tsx";
+import { AppsSheet } from "./page-sheets.tsx";
+import { useSwitcher } from "./switcher.ts";
 
-/** What the corner button offers: the way up (none while unknown) and the View menu (none with fewer than two). */
-export type CornerProps = {
-	readonly crumbs: Crumbs | undefined;
-	readonly menu: ViewMenuChoices | undefined;
-};
-
-/** The corner button on a phone: it opens the places sheet with the View menu's choices and the account's entries. */
-export function PhoneCorner({ crumbs, menu }: CornerProps) {
+/** The corner button on a phone: it opens the apps sheet (Home, the apps, the account's entries). */
+export function PhoneCorner({ page }: { readonly page: PageShown }) {
 	const { t } = useMessages(messages);
 	const sheet = useSheet();
 	return (
 		<>
 			<div className={styles.corner}>
-				<IconButton aria-label={t("menu")} data-corner-button="phone" onClick={() => sheet.open("places")}>
+				<IconButton
+					aria-label={t("menu")}
+					className={styles.touch}
+					data-corner-button="phone"
+					hierarchy="secondary"
+					onClick={() => sheet.open("apps")}
+				>
 					<MenuIcon />
 				</IconButton>
 			</div>
-			{sheet.isOpen("places") ? (
-				<PlacesSheet
-					account
-					crumbs={crumbs}
-					menu={menu}
-					sheet={sheet}
-					title={(crumbs === undefined ? undefined : ownerName(crumbs)) ?? t("menu")}
-				/>
-			) : null}
+			{sheet.isOpen("apps") ? <AppsSheet page={page} sheet={sheet} /> : null}
 		</>
 	);
 }
 
-/** The corner button on a wide viewport: a menu of the crumbs, the View menu's choices and the account's entries. */
-export function DesktopCorner({ crumbs, menu }: CornerProps) {
+/** The corner button on a wide viewport: a menu of Home, the apps (the drawing one ✓) and the account's entries. */
+export function DesktopCorner({ page }: { readonly page: PageShown }) {
 	const { t } = useMessages(messages);
+	const text = useMessageText();
+	const switcher = useSwitcher(page);
 	const action = useAction();
+	const popup = usePopup();
+	const drawing = page.kind === "app" ? page.app.app : undefined;
 	return (
 		<div className={styles.corner}>
-			<Menu.Root>
-				<Menu.Trigger data-corner-button="desktop" render={<IconButton aria-label={t("menu")} />}>
+			<Menu.Root {...popup}>
+				<Menu.Trigger
+					data-corner-button="desktop"
+					render={<IconButton aria-label={t("menu")} hierarchy="secondary" />}
+				>
 					<MenuIcon />
 				</Menu.Trigger>
 				<Menu.Portal>
 					<Menu.Positioner align="end" sideOffset={4}>
 						<Menu.Popup data-corner-popup="">
-							{crumbs === undefined ? null : (
-								<Menu.Group>
-									<Menu.GroupLabel>{t("breadcrumb")}</Menu.GroupLabel>
-									{crumbs.path.map((row) => (
-										<Menu.Item
-											data-crumb={row.workspace}
-											key={row.workspace}
-											onClick={() => navigate(targetPath({ kind: "workspace", workspace: row.workspace }))}
-										>
-											{row.name}
-										</Menu.Item>
-									))}
-								</Menu.Group>
-							)}
-							{menu === undefined ? null : (
-								<>
-									<Menu.Separator />
-									<Menu.Group>
-										<Menu.GroupLabel>{t("view")}</Menu.GroupLabel>
-										<ChoiceItems menu={menu} />
-									</Menu.Group>
-								</>
-							)}
+							<Menu.Group>
+								<Menu.Item
+									data-switcher-home=""
+									icon={<PiMark size={16} />}
+									onClick={() => navigate(homePath([]))}
+								>
+									{t("home")}
+								</Menu.Item>
+								{switcher.entries.map((entry) => (
+									<Menu.Item
+										data-switcher-app={entry.app.app}
+										endAdornment={entry.app.app === drawing ? <CheckIcon /> : undefined}
+										icon={<entry.app.Icon />}
+										key={entry.app.app}
+										onClick={() => navigate(entry.path)}
+									>
+										{text(entry.app.title)}
+									</Menu.Item>
+								))}
+							</Menu.Group>
 							<Menu.Separator />
 							<AccountItems action={action} />
 						</Menu.Popup>

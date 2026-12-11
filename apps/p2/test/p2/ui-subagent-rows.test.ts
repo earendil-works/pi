@@ -65,7 +65,6 @@ describe("subagent rows in the sidebar", { skip: !browserTests }, () => {
 		const listed = await until(
 			agents.children,
 			(value) => value?.[session]?.find((child) => child.name === "failing")?.failure !== undefined,
-			30_000,
 		);
 		children = listed?.[session] ?? [];
 		browser = await Browser.start();

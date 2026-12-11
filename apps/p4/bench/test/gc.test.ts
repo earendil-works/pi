@@ -55,7 +55,6 @@ describe("the gc plugin", () => {
 			await eventually(
 				() => out,
 				(text) => /port \d+/.test(text),
-				60_000,
 			);
 			assert.doesNotMatch(out, ASKED);
 			const first = await collect(dataDir);

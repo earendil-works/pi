@@ -3,7 +3,9 @@
 // told to the windows (reported once per episode) and healed by the next value; an attachment that fails attached
 // again after follow-over's backoff; a runtime's end; the attempt's end; a change's ops read once as splices; neither a
 // pending settlement nor a kept observer holds a source let go of. A source over the owner's values (`project`,
-// ERNDL-1381) applies every call at once, read against the array and the projections as they are at that call.
+// ERNDL-1381) applies every call at once, read against the array and the projections as they are at that call. A
+// source over a changing input (ERNDL-1399) attaches for the value its writable holds, and starts again at each new
+// one.
 
 import { describe, expect, it, vi } from "vitest";
 import { type Context, BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
@@ -26,10 +28,11 @@ import {
 } from "../../src/host/ordered-source.ts";
 import { OrderedWindow } from "../../src/host/ordered-window.ts";
 import type { JsonValue } from "../../src/json.ts";
-import { Batch } from "../../src/state/internal.ts";
+import { Batch, WritableSource } from "../../src/state/internal.ts";
 import { chordMetrics } from "../../src/telemetry.ts";
 import { expectCollected, fakeTimers, flushed, following, metered } from "../support.ts";
 import {
+	fixed,
 	idsOf,
 	type Row,
 	Rows,
@@ -47,7 +50,8 @@ import { projectedPlugins, Records } from "./fixtures/records.ts";
 type Told =
 	| { kind: "rows"; ids: string; splices: readonly SourceSplice[] | undefined }
 	| { kind: "failed"; error: unknown }
-	| { kind: "retired" };
+	| { kind: "retired" }
+	| { kind: "restarted" };
 
 /** A window recording what it is told, and whether each call came inside a batch. */
 function listener(batch: Batch): RowsListener & { readonly told: Told[]; readonly outside: number } {
@@ -70,6 +74,10 @@ function listener(batch: Batch): RowsListener & { readonly told: Told[]; readonl
 			told.push({ kind: "failed", error });
 		},
 		sourceRetired: () => void told.push({ kind: "retired" }),
+		sourceRestarted: () => {
+			check();
+			told.push({ kind: "restarted" });
+		},
 	};
 }
 
@@ -85,7 +93,7 @@ async function sourceOver(runtime: Runtime) {
 		batch,
 		report: (error) => void reports.push(error),
 	};
-	const source = new OrderedSource(runtime.attach as unknown as FollowAttach<JsonValue[]>, owner);
+	const source = new OrderedSource(fixed(runtime.attach as unknown as FollowAttach<JsonValue[]>), owner);
 	return { source, batch, reports, counts };
 }
 
@@ -273,7 +281,7 @@ describe("calls", () => {
 			observer.advance({ kind: "value", value: rowsOf("abcd"), ops: [], retired: false }, context);
 			return { value: rowsOf("abc"), detach: () => {} };
 		};
-		const early = new OrderedSource(attach, quietOwner(batch));
+		const early = new OrderedSource(fixed(attach), quietOwner(batch));
 		const one = listener(batch);
 		early.open(one);
 		await flushed();
@@ -289,7 +297,7 @@ describe("calls", () => {
 			observer.advance({ kind: "failed", error: "broke" }, context);
 			return { value: rowsOf("abc"), detach: () => void detaches++ };
 		};
-		const early = new OrderedSource(attach, quietOwner(batch));
+		const early = new OrderedSource(fixed(attach), quietOwner(batch));
 		const one = listener(batch);
 		early.open(one);
 		await flushed();
@@ -310,7 +318,7 @@ describe("calls", () => {
 			observer.end({ kind: "failed", error: "lost" });
 			return { value: rowsOf("abc"), detach: () => void detaches++ };
 		};
-		const early = new OrderedSource(attach, quietOwner(batch));
+		const early = new OrderedSource(fixed(attach), quietOwner(batch));
 		const one = listener(batch);
 		early.open(one);
 		await flushed();
@@ -330,7 +338,7 @@ describe("calls", () => {
 			observer.advance({ kind: "value", value: rows, ops: [], retired: false }, context);
 			return { value: [], detach: () => {} };
 		};
-		const source = new OrderedSource(attach, quietOwner(batch));
+		const source = new OrderedSource(fixed(attach), quietOwner(batch));
 		source.open(listener(batch));
 		await flushed();
 		const now = rowsOf("def");
@@ -351,7 +359,7 @@ describe("calls", () => {
 			observer.advance({ kind: "value", value: rows, ops: [], retired: false }, context);
 			return gate.promise;
 		};
-		const source = new OrderedSource(attach, quietOwner(batch));
+		const source = new OrderedSource(fixed(attach), quietOwner(batch));
 		const one = listener(batch);
 		source.open(one);
 		await flushed();
@@ -378,7 +386,7 @@ describe("calls", () => {
 			observer.advance({ kind: "value", value: rows, ops: [], retired: false }, context);
 			return gate.promise;
 		};
-		const source = new OrderedSource(attach, quietOwner(batch));
+		const source = new OrderedSource(fixed(attach), quietOwner(batch));
 		source.open(listener(batch));
 		await flushed();
 		gate.reject(new Error("down"));
@@ -465,7 +473,10 @@ describe("failures", () => {
 			if (starts === 1) throw new Error("index unavailable");
 			return Promise.resolve({ value: rowsOf("ab"), detach: () => {} });
 		};
-		const source = new OrderedSource(attach, { ...quietOwner(batch), report: (error) => void reports.push(error) });
+		const source = new OrderedSource(fixed(attach), {
+			...quietOwner(batch),
+			report: (error) => void reports.push(error),
+		});
 		const one = listener(batch);
 		source.open(one);
 		await flushed();
@@ -512,6 +523,287 @@ describe("failures", () => {
 	});
 });
 
+/**
+ * A source over a writable input, each input's rows a runtime of `byInput` (its attaches and detaches recorded in
+ * `log`), with its own batch, metrics and reports.
+ */
+async function sourceOverInput(byInput: Record<string, Runtime>) {
+	const { context: counting, counts } = await metered();
+	const batch = new Batch(() => {}, undefined);
+	const reports: unknown[] = [];
+	const log: string[] = [];
+	const input = new WritableSource<unknown>("", { context, assertUsable: () => {} }, batch);
+	const attach = async (words: unknown, observer: FollowObserver<unknown>, ctx: Context) => {
+		log.push(`attach ${words}`);
+		const attached = await byInput[words as string]!.attach(observer, ctx);
+		return (
+			attached && {
+				value: attached.value,
+				detach: () => {
+					log.push(`detach ${words}`);
+					attached.detach();
+				},
+			}
+		);
+	};
+	const owner: OrderedOwner = {
+		label: "app.source",
+		context,
+		metrics: chordMetrics(counting.telemetry.metrics),
+		batch,
+		report: (error) => void reports.push(error),
+	};
+	const source = new OrderedSource({ kind: "over", over: input, attach }, owner);
+	const set = (words: string) => input.set(words);
+	return { source, batch, reports, counts, log, input, set };
+}
+
+describe("over a changing input (ERNDL-1399)", () => {
+	fakeTimers();
+
+	it("lets go of the attachment, tells its windows they start again, and attaches the new input after the detach", async () => {
+		const byInput = { "": new Runtime(rowsOf("abc")), x: new Runtime(rowsOf("xyz")) };
+		const s = await sourceOverInput(byInput);
+		const one = listener(s.batch);
+		s.source.open(one);
+		await flushed();
+		const key = s.source.inputKey;
+		s.set("x");
+		expect(one.told).toHaveLength(1);
+		await flushed();
+		expect(one.told).toEqual([
+			{ kind: "rows", ids: "abc", splices: undefined },
+			{ kind: "restarted" },
+			{ kind: "rows", ids: "xyz", splices: undefined },
+		]);
+		expect([one.outside, s.log]).toEqual([0, ["attach ", "detach ", "attach x"]]);
+		// Another input, another identity in the lists' reads (a token, not the value).
+		expect(s.source.inputKey).not.toBe(key);
+		expect(s.counts()["chord.ordered.attaches"]).toBe(2);
+		s.source.detach();
+	});
+
+	it("holds nothing of the input before while the new one attaches: a window opening then waits for it", async () => {
+		const byInput = { "": new Runtime(rowsOf("abc")), x: new Runtime(rowsOf("xyz")) };
+		const gate = Promise.withResolvers<void>();
+		byInput.x.gate = gate.promise;
+		const s = await sourceOverInput(byInput);
+		s.source.open(listener(s.batch));
+		await flushed();
+		s.set("x");
+		await flushed();
+		expect([s.source.rows, s.source.open(listener(s.batch))]).toEqual([undefined, { kind: "none" }]);
+		gate.resolve();
+		await flushed();
+		expect(idsOf({ rows: s.source.rows as never })).toBe("xyz");
+		s.source.detach();
+	});
+
+	it("attaches nothing for a new input while no window reads it; the next window attaches the input then", async () => {
+		const byInput = { "": new Runtime(rowsOf("abc")), x: new Runtime(rowsOf("xyz")) };
+		const s = await sourceOverInput(byInput);
+		s.set("x");
+		await flushed();
+		expect(s.log).toEqual([]);
+		const one = listener(s.batch);
+		s.source.open(one);
+		await flushed();
+		expect([s.log, one.told]).toEqual([["attach x"], [{ kind: "rows", ids: "xyz", splices: undefined }]]);
+		s.source.detach();
+	});
+
+	it("counts no call of the attachment made in the batch that changed the input, nor its end", async () => {
+		const byInput = { "": new Runtime(rowsOf("abc")), x: new Runtime(rowsOf("xyz")) };
+		const s = await sourceOverInput(byInput);
+		const one = listener(s.batch);
+		s.source.open(one);
+		await flushed();
+		s.batch.commit(() => {
+			s.set("x");
+			byInput[""].set(rowsOf("abcd"));
+			byInput[""].end({ kind: "failed", error: "late" });
+		}, context);
+		await flushed();
+		expect(one.told.map((each) => (each.kind === "rows" ? each.ids : each.kind))).toEqual([
+			"abc",
+			"restarted",
+			"xyz",
+		]);
+		expect(s.reports).toEqual([]);
+		s.source.detach();
+	});
+
+	it("changes nothing for an input set and set back in one batch", async () => {
+		const byInput = { "": new Runtime(rowsOf("abc")), x: new Runtime(rowsOf("xyz")) };
+		const s = await sourceOverInput(byInput);
+		const one = listener(s.batch);
+		s.source.open(one);
+		await flushed();
+		s.batch.commit(() => {
+			s.set("x");
+			s.set("");
+		}, context);
+		await flushed();
+		expect([one.told.length, s.log]).toEqual([1, ["attach "]]);
+		s.source.detach();
+	});
+
+	it("detaches an attachment overtaken while it attached once it resolves, and drops one that rejects", async () => {
+		const byInput = {
+			"": new Runtime(rowsOf("abc")),
+			x: new Runtime(rowsOf("xyz")),
+			y: new Runtime(rowsOf("mno")),
+			z: new Runtime(rowsOf("pqr")),
+		};
+		const [x, y] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+		byInput.x.gate = x.promise;
+		byInput.y.gate = y.promise;
+		byInput.y.refuse = "reject";
+		const s = await sourceOverInput(byInput);
+		const one = listener(s.batch);
+		s.source.open(one);
+		await flushed();
+		s.set("x");
+		await flushed();
+		s.set("y");
+		await flushed();
+		s.set("z");
+		await flushed();
+		x.resolve();
+		y.resolve();
+		await flushed();
+		expect(one.told.filter((each) => each.kind !== "restarted")).toEqual([
+			{ kind: "rows", ids: "abc", splices: undefined },
+			{ kind: "rows", ids: "pqr", splices: undefined },
+		]);
+		expect([byInput.x.detaches, s.reports]).toEqual([1, []]);
+		s.source.detach();
+	});
+
+	it("attaches a new input at once while it waits to retry a failed one; the backoff starts over", async () => {
+		const byInput = { "": new Runtime(rowsOf("abc")), x: new Runtime(rowsOf("xyz")) };
+		byInput[""].refuse = "reject";
+		const s = await sourceOverInput(byInput);
+		const one = listener(s.batch);
+		s.source.open(one);
+		await flushed();
+		expect(one.told).toEqual([{ kind: "failed", error: new Error("the index is down") }]);
+		s.set("x");
+		await flushed();
+		expect(one.told.at(-1)).toEqual({ kind: "rows", ids: "xyz", splices: undefined });
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(byInput[""].attaches).toBe(1);
+		s.source.detach();
+	});
+
+	it("counts no end of the attachment made in the batch that changed the input", async () => {
+		const byInput = { "": new Runtime(rowsOf("abc")), x: new Runtime(rowsOf("xyz")) };
+		const s = await sourceOverInput(byInput);
+		const one = listener(s.batch);
+		s.source.open(one);
+		await flushed();
+		s.batch.commit(() => {
+			s.set("x");
+			byInput[""].end({ kind: "failed", error: "late" });
+		}, context);
+		await flushed();
+		expect(one.told.map((each) => (each.kind === "rows" ? each.ids : each.kind))).toEqual([
+			"abc",
+			"restarted",
+			"xyz",
+		]);
+		expect(s.reports).toEqual([]);
+		s.source.detach();
+	});
+
+	it("drops an attachment that settles after its input changed, before the reconciliation: resolved or rejected", async () => {
+		for (const outcome of ["resolve", "reject"] as const) {
+			const batch = new Batch(() => {}, undefined);
+			const input = new WritableSource<unknown>("", { context, assertUsable: () => {} }, batch);
+			const log: string[] = [];
+			const gates = new Map<unknown, PromiseWithResolvers<FollowAttachment<JsonValue[]>>>();
+			const attach = (words: unknown) => {
+				log.push(`attach ${words}`);
+				const gate = Promise.withResolvers<FollowAttachment<JsonValue[]>>();
+				gates.set(words, gate);
+				return gate.promise;
+			};
+			const reports: unknown[] = [];
+			const source = new OrderedSource(
+				{ kind: "over", over: input, attach },
+				{ ...quietOwner(batch), report: (error) => void reports.push(error) },
+			);
+			const one = listener(batch);
+			source.open(one);
+			await flushed();
+			// Settled as the input changes: its settlement runs before the reconciliation the change queued.
+			const detach = () => void log.push(`detach ${outcome}`);
+			if (outcome === "resolve") gates.get("")!.resolve({ value: rowsOf("abc"), detach });
+			else gates.get("")!.reject(new Error("down"));
+			input.set("x");
+			await flushed();
+			gates.get("x")!.resolve({ value: rowsOf("xyz"), detach: () => {} });
+			await flushed();
+			expect([one.told, reports]).toEqual([
+				[{ kind: "restarted" }, { kind: "rows", ids: "xyz", splices: undefined }],
+				[],
+			]);
+			expect(log).toEqual(
+				outcome === "resolve" ? ["attach ", "detach resolve", "attach x"] : ["attach ", "attach x"],
+			);
+			source.detach();
+		}
+	});
+
+	it("drops a throw of an attach whose input moved inside it, as a rejection of one let go of", async () => {
+		const batch = new Batch(() => {}, undefined);
+		const input = new WritableSource<unknown>("a", { context, assertUsable: () => {} }, batch);
+		const events: string[] = [];
+		const attach = (words: unknown, observer: FollowObserver<unknown>) => {
+			events.push(`attach ${words}`);
+			if (words !== "a") return Promise.resolve({ value: rowsOf("b"), detach: () => {} });
+			// A search set while the attach runs, then a call (which starts the source again) and a throw at its call.
+			input.set("b");
+			observer.advance({ kind: "value", value: rowsOf("a"), ops: [], retired: false }, context);
+			throw new Error("old a");
+		};
+		const source = new OrderedSource(
+			{ kind: "over", over: input, attach },
+			{ ...quietOwner(batch), report: (error) => void events.push(`report ${(error as Error).message}`) },
+		);
+		const one = listener(batch);
+		source.open(one);
+		await flushed();
+		expect([events, one.told.at(-1)]).toEqual([
+			["attach a", "attach b"],
+			{ kind: "rows", ids: "b", splices: undefined },
+		]);
+		source.detach();
+	});
+
+	it("is no dependent of its input once its attempt ended: the writable keeps no source", async () => {
+		const batch = new Batch(() => {}, undefined);
+		const input = new WritableSource<unknown>("", { context, assertUsable: () => {} }, batch);
+		const runtime = new Runtime(rowsOf("abc"));
+		const attach = (_input: unknown, observer: FollowObserver<unknown>, ctx: Context) =>
+			runtime.attach(observer, ctx);
+		let source: OrderedSource | undefined = new OrderedSource(
+			{ kind: "over", over: input, attach },
+			quietOwner(batch),
+		);
+		source.open(listener(batch));
+		await flushed();
+		source.detach();
+		const ref = new WeakRef(source);
+		source = undefined;
+		vi.useRealTimers();
+		await expectCollected(ref);
+		input.set("x");
+		await flushed();
+		expect(runtime.attaches).toBe(1);
+	});
+});
+
 describe("its attempt's end", () => {
 	it("detaches its runtime and retires its windows; a window opening after it is told it retired", async () => {
 		const runtime = new Runtime(rowsOf("abc"));
@@ -533,7 +825,10 @@ describe("memory", () => {
 	it("lets go of the source while an attachment it let go of is still pending: the late one is detached once", async () => {
 		const batch = new Batch(() => {}, undefined);
 		const gate = Promise.withResolvers<FollowAttachment<JsonValue[]>>();
-		let source: OrderedSource | undefined = new OrderedSource(() => gate.promise, quietOwner(batch));
+		let source: OrderedSource | undefined = new OrderedSource(
+			fixed(() => gate.promise),
+			quietOwner(batch),
+		);
 		const one = listener(batch);
 		source.open(one);
 		await flushed();
@@ -555,7 +850,7 @@ describe("memory", () => {
 			kept = observer;
 			return { value: rowsOf("ab"), detach: () => {} };
 		};
-		let source: OrderedSource | undefined = new OrderedSource(attach, quietOwner(batch));
+		let source: OrderedSource | undefined = new OrderedSource(fixed(attach), quietOwner(batch));
 		source.open(listener(batch));
 		await flushed();
 		source.detach();
@@ -575,11 +870,11 @@ describe("memory", () => {
 		const reports: unknown[] = [];
 		const closed: number[] = [];
 		const source = new OrderedSource(
-			(observer) => {
+			fixed((observer) => {
 				const pending = Promise.withResolvers<FollowAttachment<JsonValue[]>>();
 				attempts.push({ observer, pending });
 				return pending.promise;
-			},
+			}),
 			{ ...quietOwner(batch), report: (error) => void reports.push(error) },
 		);
 		const one = listener(batch);
@@ -616,11 +911,11 @@ describe("memory", () => {
 			pending: PromiseWithResolvers<FollowAttachment<JsonValue[]>>;
 		}[] = [];
 		const source = new OrderedSource(
-			(observer) => {
+			fixed((observer) => {
 				const pending = Promise.withResolvers<FollowAttachment<JsonValue[]>>();
 				attempts.push({ observer, pending });
 				return pending.promise;
-			},
+			}),
 			{ ...quietOwner(batch), report: (error) => void reports.push(error) },
 		);
 		const one = listener(batch);
@@ -659,12 +954,15 @@ describe("memory", () => {
 		const batch = new Batch(() => {}, undefined);
 		const gate = Promise.withResolvers<FollowAttachment<JsonValue[]>>();
 		let early: WeakRef<object> | undefined;
-		const source = new OrderedSource((observer) => {
-			const rows = rowsOf("abc");
-			early = new WeakRef(rows);
-			observer.advance({ kind: "value", value: rows, ops: [], retired: false }, context);
-			return gate.promise;
-		}, quietOwner(batch));
+		const source = new OrderedSource(
+			fixed((observer) => {
+				const rows = rowsOf("abc");
+				early = new WeakRef(rows);
+				observer.advance({ kind: "value", value: rows, ops: [], retired: false }, context);
+				return gate.promise;
+			}),
+			quietOwner(batch),
+		);
 		source.open(listener(batch));
 		await flushed();
 		source.detach();
@@ -703,16 +1001,22 @@ async function projectedOn(values: string[], first: number) {
 		name: marks.get(value as string) ?? (value as string),
 		hidden: false,
 	});
-	const source = new OrderedSource(attach as FollowAttach<unknown[]>, owner, project);
-	const read = { kind: "ordered", provider: "app.source(g)", member: "rows", order: Rows.data } as const;
+	const source = new OrderedSource(fixed(attach as FollowAttach<unknown[]>), owner, project);
+	const read = {
+		kind: "ordered",
+		provider: "app.source(g)",
+		member: "rows",
+		order: Rows.data,
+		input: undefined,
+	} as const;
 	const commits = vi.spyOn(batch, "commit");
 	const window = new OrderedWindow(
 		source,
 		read,
-		first,
+		{ kind: "pages", first },
 		{ kind: "first" },
 		0,
-		{ shown() {}, failed() {}, retired() {} },
+		{ shown() {}, failed() {}, retired() {}, restarted() {} },
 		context,
 	);
 	batch.within(() => window.open(), context);
@@ -806,21 +1110,27 @@ describe("a source over the owner's values (ERNDL-1381)", () => {
 		const w = await projectedOn(values, 5);
 		const plain = new Runtime(rowsOf("bdf"));
 		const batch = new Batch(() => {}, undefined);
-		const plainSource = new OrderedSource(plain.attach as FollowAttach<unknown[]>, {
+		const plainSource = new OrderedSource(fixed(plain.attach as FollowAttach<unknown[]>), {
 			label: "app.plain",
 			context,
 			metrics: chordMetrics(undefined),
 			batch,
 			report: () => {},
 		});
-		const read = { kind: "ordered", provider: "app.plain(g)", member: "rows", order: Rows.data } as const;
+		const read = {
+			kind: "ordered",
+			provider: "app.plain(g)",
+			member: "rows",
+			order: Rows.data,
+			input: undefined,
+		} as const;
 		const plainWindow = new OrderedWindow(
 			plainSource,
 			read,
-			5,
+			{ kind: "pages", first: 5 },
 			{ kind: "first" },
 			0,
-			{ shown() {}, failed() {}, retired() {} },
+			{ shown() {}, failed() {}, retired() {}, restarted() {} },
 			context,
 		);
 		batch.within(() => plainWindow.open(), context);

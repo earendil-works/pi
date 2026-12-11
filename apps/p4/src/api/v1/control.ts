@@ -5,6 +5,7 @@
 
 import type { PluginScript } from "@earendil-works/chord/plugins/runtime";
 import type { CrossedError, CrossedReport, Runs } from "@earendil-works/chord/workers/child";
+import type { SessionId } from "./ids.ts";
 
 export {
 	type CrossedError,
@@ -24,7 +25,7 @@ export {
 export type ToWorker =
 	| {
 			readonly kind: "start";
-			readonly session: string;
+			readonly session: SessionId;
 			/** The worker's private directory: its store lives in it. */
 			readonly dir: string;
 			/** The name of the session's lock (Chord's `processLock`): the worker takes it before it opens its store. */
@@ -39,14 +40,16 @@ export type ToWorker =
 /**
  * What a worker sends the server: `locked` once it holds its session's lock (a previous worker of the session exited);
  * `ready`, `reloaded` and `reload_failed` with what it runs then (`PluginRuntime.runs`) and its report or error crossed
- * as Chord's workers cross them; `closed`: it stops itself (it was idle for its idle time) and exits now, 0 once its
- * host and store closed (a clean exit).
+ * as Chord's workers cross them; `ending`: the answer to a reload while it ends (it takes none: its session's next
+ * worker runs the new code); `closed`: it stops itself (it was idle for its idle time) and exits now, 0 once its host
+ * and store closed (a clean exit).
  */
 export type FromWorker =
 	| { readonly kind: "locked" }
 	| { readonly kind: "ready"; readonly report: CrossedReport; readonly runs: Runs }
 	| { readonly kind: "reloaded"; readonly report: CrossedReport; readonly runs: Runs }
 	| { readonly kind: "reload_failed"; readonly error: CrossedError; readonly runs: Runs }
+	| { readonly kind: "ending" }
 	| { readonly kind: "closed" };
 
 /** A control message in its envelope, as it goes over the IPC channel. */

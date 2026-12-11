@@ -189,7 +189,14 @@ async function signInHost(
 		stubs: [
 			[
 				EnvService,
-				{ configs: constant({}), tests: constant({}), failure: constant(null), test: UNUSED, reload: UNUSED },
+				{
+					configs: constant({}),
+					tests: constant({}),
+					failure: constant(null),
+					test: UNUSED,
+					reload: UNUSED,
+					machines: constant({ kind: "signedOut" }),
+				},
 			],
 			[Catalog, { sessions: constant([SESSION]), get: UNUSED, create: UNUSED, activity: UNUSED, update: UNUSED }],
 			[ChildStore, { children: constant({}), report: UNUSED }],

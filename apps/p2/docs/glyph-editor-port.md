@@ -21,21 +21,21 @@ again.
 The page keeps working unchanged: html artifacts keep the page API `window.p2view` (`onState(fn)` with
 `fn(state, from)`, `from` being `init` or `update`; `state`; `readOnly`; `setState(next | fn)`, saved after a short
 pause; `select(summary, data)`; `clearSelection()`; `onDescribeRegion(fn)`), with the state stored with the artifact
-(every version of the page reads it). Only the agent-side helpers change, from the `view` tool to the `artifact_*`
+(every version of the page reads it). Only the agent-side helpers change, from the `view` tool to the `artifact__*`
 code-mode tools (namespace `artifact`; `describeNamespace("artifact")` gives the whole page API):
 
 | bridge.js today | with artifacts |
 | --- | --- |
-| `tools.view({ action: "open", kind: "custom", id: "glyph", html })` | `const { id } = await tools.artifact_write({ kind: "html", title: "Glyphs", content: html })` (or give `id: "glyph"`), then `tools.artifact_open({ id })` (a pane beside the chat) or `tools.artifact_show({ id })` (in the transcript) |
-| `tools.view({ action: "read", id })`, parsing `State:` out of text, cut at 40,000 characters (hence `edits` before `glyphs`) | `const { state } = await tools.artifact_html_state({ id })`: the whole state as an object, no text parsing, no cut |
-| `tools.view({ action: "update", id, state })` | `await tools.artifact_html_set_state({ id, state })` (the open page gets it at once, `from` = `update`) |
-| `tools.view({ action: "update", id, merge })` | read the state, change the keys, `artifact_html_set_state` (a read-modify-write: a glyph edited in the page in between is overwritten, as with `merge` before) |
-| `tools.view({ action: "update", id, html })` (`reloadPage`) | `await tools.artifact_write({ id, kind: "html", title, content })`, or `artifact_edit({ id, edits: [{ old, new }] })` for small changes: a new version, the open page reloads |
-| "Script errors its page logged" in `view read` | `await tools.artifact_html_errors({ id })` (and `artifact_html_logs` for console lines); new errors also arrive with the person's next message |
-| the selection in `view read` | the selection arrives with the next message (`<views>` block), as before; `view_list` shows it too |
+| `tools.view({ action: "open", kind: "custom", id: "glyph", html })` | `const { id } = await tools.artifact__write({ kind: "html", title: "Glyphs", content: html })` (or give `id: "glyph"`), then `tools.artifact__open({ id })` (a pane beside the chat) or `tools.artifact__show({ id })` (in the transcript) |
+| `tools.view({ action: "read", id })`, parsing `State:` out of text, cut at 40,000 characters (hence `edits` before `glyphs`) | `const { state } = await tools.artifact__html_state({ id })`: the whole state as an object, no text parsing, no cut |
+| `tools.view({ action: "update", id, state })` | `await tools.artifact__html_set_state({ id, state })` (the open page gets it at once, `from` = `update`) |
+| `tools.view({ action: "update", id, merge })` | read the state, change the keys, `artifact__html_set_state` (a read-modify-write: a glyph edited in the page in between is overwritten, as with `merge` before) |
+| `tools.view({ action: "update", id, html })` (`reloadPage`) | `await tools.artifact__write({ id, kind: "html", title, content })`, or `artifact__edit({ id, edits: [{ old, new }] })` for small changes: a new version, the open page reloads |
+| "Script errors its page logged" in `view read` | `await tools.artifact__html_errors({ id })` (and `artifact__html_logs` for console lines); new errors also arrive with the person's next message |
+| the selection in `view read` | the selection arrives with the next message (`<views>` block), as before; `view__list` shows it too |
 
 `readBig` stays only for reading `export.json` from disk (the `read` tool's 50 KB limit); the state no longer needs
-it. `artifact_html_eval({ id, code })` runs code in the open page when a helper needs the page itself. What stays as
+it. `artifact__html_eval({ id, code })` runs code in the open page when a helper needs the page itself. What stays as
 it was: `ge.py` (export, save, diff), the UFO sources, the `edits` overlay over the base `glyphs`, and the state's size
 limit (256 KiB of JSON: one master must fit, as `ge.py`'s docstring says).
 

@@ -1,98 +1,187 @@
 # Names
 
-One name per thing, used the same way in plugins, contracts, pane kinds, code and docs (owner, 2026-11-14). A plugin
-is named after the one thing it owns; its contracts and its pane kind carry that name. Chord's own terms (host, link,
-plugin, facet, contract, object, reference, registry, document, table, derive, native, routine, job) keep their
-meaning from `packages/chord/docs/design.md` §2.
+One name per thing, the same in plugins, contracts, code and docs. A plugin is named after the one thing it owns,
+and everything it owns carries that name. Chord's terms (host, link, facet, contract, object, reference, registry,
+table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new word is Mario's decision.
+
+## The words
 
 | Name | Means | Not |
 | --- | --- | --- |
 | Pi | one installation of p4, with one owner | instance |
-| owner | the person who owns the Pi and installs its plugins: a person with the owner flag | admin |
-| person | anyone who signs in, the owner among them (an invite link makes the others) | user, guest |
-| group | persons put together (a family, a team), managed by its own tick | role, team |
-| workspace | a place that holds things and people (Pi, a project, Family), of a workspace kind; Pi is the root. Not a thing: its own line in `things.workspaces` | folder, space |
-| workspace kind | what a workspace is (`defineWorkspace`: `things.pi`, `things.plain`, `sessions.session`, `coding.project`): data, hooks and a look, no contract of its own (every workspace's is `Workspace`) | workspace type |
-| session | a session workspace: a leaf with one agent, its own worker and store; its id is its workspace's | chat, thread |
-| party | whom a grant names: everyone here, the agents, a person, a group, one session's agent | |
-| thing | one record of a kind a plugin brings (a canvas, a notebook, a login, the coding tools, a session's agent), with one id and a name, linked in one or more workspaces | resource, feature |
-| kind | a plugin's type of thing (`defineThing`): its members, ticks, default ticks and makers; it may implement one interface | type |
-| interface | a contract many kinds implement (`defineInterface`: `environments.machine`, implemented by this device and an SSH host); consumers hold a thing through it without naming its kind | family, trait |
-| implementing kind | a kind that implements an interface (`defineThing(name, { implements })`), the interface's members merged into its contract | family member |
-| kind hooks | a kind's or workspace kind's server hooks (`making`, `made`, `deleted`, `workspaceGone`), in one registry, `KindHooks` (`things.kind-hooks`), for both | thing hooks |
-| tick | a right on a thing, granted to a party where it is linked (Read, Draw, Bash; the workspace ticks Link, Hide, Configure, Manage people, Manage access; Make) | permission, scope |
-| grant | one row giving (or withholding) one tick to one party on one thing in one workspace | |
-| answer | what a caller gets for a thing in a workspace: its ticks (perhaps none), from the things plugin's index | |
-| conversation | one line of talk in a session; branches and subagents are conversations | |
-| transcript | a conversation's entries, and the plugin and pane that own them | chat |
-| entry | one item in a transcript (a message, a tool call, a marker) | |
-| run | the agent's work from an input to its answer | |
-| turn | one assistant answer plus its tool calls; a run has one or more turns | |
-| harness | Durable in the session's worker, which composes what the agent gets | |
-| extension | what a kind's things give the harness: tools, prompt sections, hooks; one per kind and session | |
-| tool | one thing the agent can call | |
-| model | a language model | |
-| provider | who offers models (and signs the owner in to them) | |
-| environment | a machine the agent works on: this device, SSH, a sandbox | env, hands |
-| location | where a conversation works: a machine and a folder | place |
-| org | a company that manages its members' Pis | company |
-| view | one way to look at a target (a thing of a kind, a person, a group): an entry of the things plugin's `Views`; a kind has 0 to n | pane, panel, app |
-| component | a React component a plugin offers others to place (`defineComponent`, `Components`, `useComponent`): the pane layout, the navigator. Its token has no `View` suffix (`PaneLayout`, `Navigator`, `Settings`); `TargetView` is the decided name of the one that draws a target in its view | view |
-| layout | how a view arranges its panes: the layout plugin's pane layout (splits and tabs; chips on a phone) | |
-| slot | a place inside a view where other plugins add parts | |
-| chrome | the page's frame: the top bar (crumbs, person menu, connection), the navigator beside the main area, and the corner button over a view that takes the whole page | workbench |
-| question | something a person is asked: an ask or an approval | |
-| artifact | something a session made to be shown | |
-| identity provider | how a person proves who they are (Radius, this device) | |
+| owner | the person who owns the Pi and installs its plugins | admin |
+| person | anyone who signs in, the owner among them | user, guest |
+| group | persons put together (a family, a team) | role, team |
+| sign-in | one browser or device signed in as someone | session |
 | invite | a link that lets a person join | |
-| sign-in | one browser or device signed in as someone | session (for logins) |
+| workspace | a place holding things, people and (unless a leaf) workspaces; the root is the top one. Not a thing | folder, space |
+| root | the one workspace with no parent (workspace kind `pi.things.pi`, `PI_WORKSPACE` in params): what applies everywhere lives there. Stored as "Root", the name agents and logs read; people read "Global" (below, "The root on the page") | Pi (as a place), home, top |
+| workspace kind | what a workspace is (`<plugin>Plugin.workspace`: `pi.sessions.session`); every workspace's contract is `Workspace` | workspace type |
+| session | a session workspace: a leaf with one agent thing and its own worker | chat, thread |
+| thing | one record of a plugin's kind (a notebook, a login, a session's agent), with an id and a name, linked in one or more workspaces | resource, feature |
+| kind | a plugin's type of thing (`<plugin>Plugin.thing`) | type |
+| interface | a contract many kinds implement (`<plugin>Plugin.interface`: `pi.environments.machine`) | family, trait |
+| kind hooks | a kind's server hooks (`making`, `made`, `deleted`, `workspaceGone`), registry `KindHooks` | thing hooks |
+| fixed thing, starter thing | what a workspace kind's `making` answers (`WorkspaceThing`): fixed stays, a starter may go | seeds |
+| link | a thing's place in a workspace; shown below unless hidden | share, attach |
+| party | whom a role is given to: a person, a group, a session's agents (`agent:S`) | principal, member |
+| role | a party's rung at a place or on a thing; a plugin role is an extra on a row (`plugin().role`) | permission level |
+| rung | Viewer, Participant, Editor, Admin, or None (removed here) | level, tier |
+| row | one party's rung at a place (holding below) or on a thing | grant, ACL entry |
+| Private | a place where rows from above stop (an Admin's still passes) | locked |
+| tick | one right a kind grants, named by the lowest rung that has it (`atLeast`): Read, Write; the workspace's Present, Make, Move, Rename, Hide, Share (and Request with ERNDL-1280, planned) | permission, scope |
+| answer | a caller's ticks on a thing in a workspace, perhaps none: what their rung there gives | |
 | admission | Chord's decision, before an object's factory, whether and at which level a principal gets it | access check |
+| the World | the things plugin's in-memory picture of workspaces, role rows, where each thing lives and the switches: answers, lists, `Locate` | index, cache |
+| row fact | what a list shows of a row besides its name: `touchedAt`, `attention`, a summary | metadata |
+| mark | a per-person value a plugin declares on rows (`<plugin>Plugin.mark`) | tag |
+| agent | a party, not a thing: a session's main agent and subagents, living in its agent thing | bot |
+| agent thing | the thing in a session holding its agents (`AgentKind`, `pi.sessions.agent`) | |
+| conversation | one line of talk in a session; branches and subagents too | |
+| transcript | a conversation's entries, and the plugin and view that show them | chat |
+| mention | a person, a thing or a file an input names with `@`: its type, its `subject` (what it names) and its label; stored with the input, expanded for the agent | reference (Chord's word for a held object) |
+| mention type | what a mention can name, declared once by its owner (`defineMentionType`): `pi.mentions.party`, a thing kind's | |
+| entry | one item in a transcript: a message, a tool call, a marker | |
+| run | the agent's work from an input to its answer | |
+| turn | one assistant answer plus its tool calls; a run has one or more | |
+| harness | Durable in the session's worker | |
+| extension | what a kind gives the harness: tools, prompt sections, hooks | |
+| tool | one thing the agent can call | |
+| model, provider | a language model; who offers models and signs the owner in to them | |
+| machine | a thing implementing `MachineV1`: This device, an SSH host | environment, host |
+| This device | the machine p4's server runs on | local machine, localhost |
+| machine rule | who may use a machine: a person needs Use, an agent Work (`checkMachine`) | access check |
+| environment | where the agent's tools run: Durable's `ExecutionEnv`, from `MachineEnvs` | env, hands |
+| location | where a conversation works: a machine and a full folder path on it | place |
+| view | one way to show a target (thing, workspace, person, group); a kind has 0 to n | pane, panel |
+| app | draws the whole main area (`appView`) where the address names it or a place opens with it; a listed one (the default) is offered by the switcher, the app tiles and Opens with | view |
+| app choice | an app named in the address by `?app=<app>` (a switcher entry, a tile, a row's "Open in <App>"): it draws that page only; the next move goes where moves go (a place in its own app) | override, pick |
+| piece | a view's or app's own part of the address, after `/-/` | route state |
+| view host | the page part that resolves and draws a target's view (`useViewHost`, `HostedView`) | router |
+| component | a React component offered to others (`<plugin>Web.component`), no `View` suffix (`PaneLayout`) | widget |
+| layout | the pane grid: splits, tabs, chips on a phone | |
+| chrome | the page's frame: top bar, app switcher, account, the phone's View sheet | shell |
+
+## The root on the page
+
+People read the root as no workspace at all: the level above every workspace, where what applies everywhere lives. So
+the page never shows its stored name and never offers to rename it:
+
+- **One word, "Global".** It is the root kind's title (the things plugin's message `root`), so every place name on the
+  page goes through `useNames().place(kind, name)`, which answers the title for the root and the name for every other
+  workspace (`plugins/things/names.ts`). A row that carries a place's id and name without its kind (the owners'
+  overviews) goes through `usePlaceAt()`, which compares the id with Pi's. Sentences take the word as a place name:
+  "from Global", "New in Global", "Move to Global", "Editor in Global".
+- **Paths leave it out where every path starts there**: the start screen's Where shows "webshop › api", not "Global ›
+  webshop › api"; Global itself is the list's first entry.
+- **No Rename**: the title is plain text at the root (`PlaceName`), and the coding rail's menu has no Rename for it. The
+  server still takes a `setName` there (Rename gives Opens with too); only agents would read the result.
+- **Agents** read the stored name, "Root", and the `where` section says a session right below it is "in no workspace".
+
+The installation keeps its word: "this Pi" is the server, its owner, its sign-ins and its data ("Back up this Pi").
+
+## Words people read
+
+What the page says for a mechanism whose code name differs (the code keeps its name):
+
+| Mechanism (code) | People read | Not |
+| --- | --- | --- |
+| the root workspace | Global | Pi, Root |
+| a thing or role that comes down from a workspace above (`from` not null) | inherited | from above |
+| a link hidden at a place (`hidden`, `hideThing`, the Hide tick): it stops applying there and below | disabled, Disable here, Enable here | hidden, Hide here |
 
 ## Names inside a plugin
 
-One plugin, one name, carried by everything it owns. The names are p4's; the worked example is p3's notes plugin
-(`apps/p3/plugins/notes/`, package `@earendil-works/p3-notes`, its kind still in `kind.ts`) until p4's notes item builds
-its own, and the paths in the last column are under `apps/p3/`. [ERNDL-1255 p4: Guides follow the new words:
-thing-practices.md and names.md](https://linear.app/earendil/issue/ERNDL-1255) brings this guide to the target API's
-words.
+Examples are from `apps/p4/plugins/notes/` unless named.
+
+Every name a plugin declares, and every name it puts in a space plugins share, is its plugin name, a dot and a short
+name (`pi.notes.notes`), made by its maker in `plugin.ts`, `notesPlugin = plugin("pi.notes")`
+([target-api.md](target-api.md) §2, "Names"). A plugin name is plain: dot-separated parts, its author's to make
+unique (`acme.polls`; dots namespace it); a built-in's is `pi.<folder>`, the base's own names are `pi.<short>`, and no
+plugin is named `pi`. **`pi.` is reserved for pi core** (the base, the built-in plugins and Durable, whose own are
+`pi.user`, `pi.generation`, ...): other plugins never name anything `pi.…`. This is a convention, not checked. No
+`package.json` names a plugin, and nothing checks at registration that a plugin declares only its own names: a clash
+shows as Chord's "served twice" or a registry's duplicate report.
+
+**Kebab case.** Every part of a plugin name and every short name made through `<plugin>Plugin.x(short)` (kinds,
+workspace kinds, interfaces, stores, tables, documents, registries, jobs, marks, Selections, entries, views, apps, ids,
+components) is kebab case starting with a letter, `[a-z][a-z0-9]*(-[a-z0-9]+)*`: lowercase words joined by single
+`-`, no `_`, no `--`, no `-` at either end, no digit first (`this-device`, not `this_device`; `polls-2x`, not `2x`);
+`plugin()` refuses anything else at declaration. Why: agents see a kind's name as a JavaScript identifier, `.` written
+`__` and `-` written `_` (`pi.environments.this-device` as `pi__environments__this_device`), which converts back only
+when no name holds `_` or `--`, and is an identifier only when no part starts with a digit. Names not made through
+`plugin()` keep their own rules: ticks, members, columns, index names (`by_time`), message keys and tool names. The
+table gives the short names; `<name>` is the plugin name.
+
+Chord names a plugin otherwise, by its folder's path in its root (`notes`, `acme-suite/polls`; `PluginPath`): what the
+Plugins tab, marks and reload reports show. It is the host's alone and never stored; stored rows naming a plugin
+(`madeBy`, `managedBy`, a source) hold its plugin name (`PluginName`), taken from a kind's name. Orders across plugins
+(a registry's first contribution winning, a target's views, apps, home's first listed app) follow Chord's plugin
+order, by `PluginPath`.
 
 | What | Its name | Example |
 | --- | --- | --- |
-| the folder and the package | `plugins/<plugin>/`, `@earendil-works/p4-<plugin>` | `plugins/notes/package.json` |
-| the kind | `<plugin>.<kind>`, lower case; with one kind the two may be the same word | `plugins/notes/kind.ts:61` (`notes.notes`); `canvas.board`, `prompt.instructions` |
-| the kind's constant and its contract | `<Thing>Kind`, `<Thing>` | `plugins/notes/kind.ts:92` |
-| an interface and its versions (p4) | `<plugin>.<noun>` (one name space with kinds and workspace kinds); its constants `<Noun>V1`, `<Noun>V2`, ... | `environments.machine`, `MachineV1` (`target-api.md` section 7) |
-| a workspace kind (p4) | `<plugin>.<noun>`; its constant `<Noun>` or `<Noun>Workspace` | `coding.project` (`Project`), `sessions.session` (`SessionWorkspace`) |
-| a tick | a verb, lower case, never a member's name; its label's key is `tick<Name>` | `plugins/notes/kind.ts:84` |
-| what a tick gives, as a constant | `<THING>_<TICK>S` | `plugins/notes/kind.ts:54` |
-| the store and its tables | `<plugin>.store`; `<plugin>.<rows>`, `<plugin>.settings` | `plugins/notes/store.ts:38`, `plugins/notes/store.ts:67`, `plugins/notes/store.ts:75` |
-| an index | `by_<what it orders by>` | `plugins/notes/store.ts:71` |
-| another served object | `<plugin>.<what>` | `plugins/prompt/set.ts:15` |
-| the messages namespace and keys | the plugin's name; keys are names (`noNote`), never English | `plugins/notes/messages.ts:8` |
-| a tool | `<plugin>_<verb>`; in a plugin with several kinds the kind's noun (`skills_read`) | `plugins/notes/worker.ts:52` |
-| files | `kind.ts`, `store.ts`, `server.ts`, `worker.ts`, `web.tsx`, `messages.ts`, `<thing>-view.tsx`; a second concept after what it is | `kind-pattern.md`, section 1 |
-| a view's id | the kind's name while it has one view | `plugins/notes/web.tsx:17` |
-| a test hook | `data-<plugin>…` on the view's root (its mode) and on each control | `plugins/notes/notes-view.tsx:48` |
-| a route | `/<plugin>/<what>` | `plugins/files/kind.ts:94` (`/files/download`) |
-| a contributing object | `<plugin>.<what>` | `plugins/files/transfers.ts:56` (`files.transfers`) |
-| a log or error text | starts with `<plugin>: ` | `plugins/notes/store.ts:178-180` |
-| a test | the `describe` names the mechanism, the `it` the rule; never a review round | `plugins/notes/test/server.test.ts:97` |
+| folder, plugin name | `plugins/<plugin>/` in the built-ins' repository (no `package.json` of its own), `plugin("pi.<plugin>")` | `notes/`, `pi.notes` |
+| maker | `<plugin>Plugin` in `plugin.ts` (`/v1`'s `plugin`); `<plugin>Web` in `contract.web.ts` for component tokens (`/v1/web`'s) | `notesPlugin` |
+| kind | `<name>.<kind>`, lower case; with one kind the two may be the same word | `notesPlugin.thing("notes", …)` (`contract.ts`) |
+| kind constant | `<Thing>Kind` | `NotesKind` |
+| interface | `<name>.<noun>`; constants `<Noun>V1`, `<Noun>V2` | `pi.environments.machine`, `MachineV1` |
+| workspace kind | `<name>.<noun>`; constant `<Noun>` or `<Noun>Workspace` | `pi.coding.project`, `SessionWorkspace` |
+| tick | a verb, lower case, never a member's name; label key `tick<Name>` | `write`, `tickWrite` |
+| store, tables | `<name>.store`; `<name>.<rows>` | `notesPlugin.local("store", …)`, `notesPlugin.table("rows", …)` (`store.ts`) |
+| index | `by_<what it orders by>` | `by_time` |
+| another object, a `contribute` object | `<name>.<what>` | `pi.control.plugins`; `contribute(host, notesPlugin.id("x"), …)` |
+| messages | namespace = the plugin name (`notesPlugin.messages(catalog)`; a second catalog `<name>.<short>`); keys are names, never English | `noNote` (`messages.ts`) |
+| a kind's tool | its verb (kebab case), installed under the kind's (or interface's) agent form, `<agent form>__<verb>`: the declared name with `.` written `__` and `-` written `_` (`agentKind`, `agentTool`; names start with a letter, so two never meet in one script identifier); its namespace is the agent form, so scripts call `tools.<agent form>__<verb>()` or, dotted, `tools.pi.notes.notes.add()` | `pi__notes__notes__add`, `acme__tally__tally__add`; a part's own `pi__providers__model_provider__models` |
+| an MCP server's tool (the one exception) | as pi names MCP tools: `mcp__<server>__<tool>` (pi-mcp's `createMcpToolName`) in a namespace of its own per server, `mcp__<server>`; `<server>` is the server thing's name (letters and digits, one `_` between words, at most 30 characters), the nearest of several with one name keeping it and each other one a short hash of its id after it (so a nearer server of the same name takes the plain name over: a script's `mcp__github__…` then calls it). A part's tool in a namespace of its own is named under that namespace, which must be an MCP server's; a plugin's name never starts with `mcp` (its agent forms would read as MCP tools) | `mcp__github__list_issues`, `mcp__github_3fa9c1__list_issues` |
+| another tool (direct, always installed) | `<noun>__<verb>`: the noun is the plugin's name, or what the tool works on (scripts call `tools.<noun>.<verb>()`); direct tools keep Durable's names | `walk__wait`, `counter__peek`; `read`, `bash` |
+| files | `server.ts`, `worker.ts`, `web.tsx`; `plugin.ts` (the maker), `contract.ts` (shared), `contract.<host>.ts`; `store.ts`, `messages.ts`, `<thing>-view.tsx`; one file per concept | `notes/` |
+| view id, app id | the kind's name while it has one view, else `<name>.<view>`; an app `<name>.app`; made once in `contract.ts` as an exported token, `<What>View` or `<What>App`, that everything naming it imports (its component named apart: `NotesScreen`, `CodingAppView`) | `export const NotesView = notesPlugin.view("notes")`, `SessionView` (`pi.transcript.session`), `CodingApp` (`pi.coding.app`) |
+| test hook | `data-<what>` on what a browser test finds | `data-pane-layout` (`layout/`) |
+| route | under `/x/<name>/`, made by `notesPlugin.route(path)` (sign-in serves under `/_p4/sign-in/`, a base path) | `/x/pi.notes/export` |
+| a name in a shared space | `<name>.<short>` through `<plugin>Plugin.id(short)`: page-state and localStorage keys, list screen ids, Durable extension and signal names, store owners (the harness's Durable storage), telemetry counters, `PluginError` codes; a key of a name and other parts joined by `:` | `thingsPlugin.id("world-computes")`, `pollsPlugin.id("closed")` |
+| short, never prefixed | ticks, members, events, columns, indexes, message keys, summary fields, piece segments (one plugin's object scopes them); direct tools' names (a model API's ~64-character limit) and other always-installed tools' `<noun>__<verb>`; `ServerCommands` names (people type them). Not a kind's tools or namespace: those are its declared name in agent form, prefix included, with no length limit behind code mode (row above) | `write`, `read`, `walk__wait`, `owner-link` |
+| log and error text | starts with `<plugin>: ` | `notes: <id> has no note <id>` (`store.ts`) |
+| test | `describe` the mechanism, `it` the rule; never a review round | `notes/test/server.test.ts` |
 
-In the target API (p4; decisions 172, 173) a kind's file is `contract.ts`, making uses `input`, `making` and
-`makeThing`, and a member is never named like a tick (`target-api.md` wins over this table).
+## Ids, keys and fields
 
-Recorded exceptions (decision 120): the kinds `files.browser` and `terminals.pane` keep their names; the coding tools
-keep Durable's tool names `read`, `write`, `edit`, `bash`; a kind with many actions has one tool with a tagged action
-(`terminal`).
+Every id, key, kind name, time, path and view id is a brand (target §2, "Typed ids"): a type and a schema constant of
+one name from `/v1`, so a value of one where another belongs doesn't compile.
 
-Changed on the branch `skeleton` (2026-11-22, `apps/p3/docs/base.md`): lock, layer and sheet are gone with locks;
-person, group, member, thing, options, view and chrome as above.
-On 2026-11-23 (`apps/p3/docs/base.md`, "Things"): party, content, everywhere, follows and keep are new; thing and
-options changed (a thing is a record with one id and an owner, no longer "added with options").
+| What | Type | Field |
+| --- | --- | --- |
+| a workspace, a session, a person, a group | `WorkspaceId`, `SessionId`, `PersonId`, `GroupId` | `workspace`, `session`, `person`, `group` |
+| any thing; a thing of one kind or interface | `ThingId`; `IdOf<typeof Kind>`, aliased `<KindNoun>Id` beside its kind | `thing`; `agentThing`, `machine`, `notebook` |
+| a key a key function makes | `<Noun>Key`: `PartyKey`, `CallerKey`, `SourceKey`, `ItemKey`, `ManagedByKey`, `ConversationKey` | `partyKey`, `callerKey`, ...; `conversation` (below) |
+| a kind's name | `KindName` | `kind` |
+| a time | `EpochMs` | `<event>At`: `touchedAt`, `expiresAt` |
+| a folder, a workspace's path text, a view's or an app's id | `FolderPath`, `WorkspacePath`, `ViewId` | `folder`, `path`, `view` |
+| a plugin: its declared name; Chord's name of it (its folder's path, never stored) | `PluginName`; `PluginPath` | `plugin` |
+| a plugin's own id | `<Noun>Id` in its contract, `Brand<string, "<name>.<noun>">` | `note` (a row's own id too) |
 
-Names still to choose (docs audit, 2026-11-14): a word for a provider's login (here "sign-in" means a signed-in
-device); a word for the loader refusing a plugin (here "admission" is Chord's pre-factory decision); Durable's
-conversation "view" against the pane "view"; p2's "workspace" (files and diffs) against "session: one agent
-workspace"; groupings (sidebar sections), shares, the org profile, the plugin registries (`ViewKinds`,
-`ArtifactKinds`). Lock ids must follow plugin names (`coding.bash`, `conversations.reach`, `locations.places`,
-`terminals.use` do not yet).
+- A field holding a key is `<noun>Key` where a `<noun>` field would hold the object itself (`partyKey`: `party`
+  holds a `Party`); a key that is its noun's only identifier is named after the noun (`conversation:
+  ConversationKey`: p4 holds no conversation object). Internal code names its variables the same way.
+- A plugin's own brand is named `<name>.<noun>` (`Brand<string, "pi.notes.note">`), as kinds are:
+  brands are told apart by name only, so two plugins' `"device"` ids would pass for each other. A convention: a brand
+  is type-only and `plugin()` makes none.
+- Never a bare `id`, never `of`: a field is named for what it holds. A TypeScript-only tag is `kind`, or the noun it
+  tags where `kind` is taken (`makes: "thing" | "workspace"`). A field that names a role keeps it (`parent`, `madeBy`,
+  `managedBy`, `redeemedBy`, `through`, `from`). Lists are plural.
+- One place makes each brand's values, with one cast and a comment saying why (the make, the people writes, a key
+  function, `plugin(...)`'s methods and the address parser);
+  everything else reads them typed through its schema. Times come from `epochNow()` (the clock), `epochPlus(at, ms)`
+  (a time and a span), `epochOf(ms)` (an outside library's milliseconds, rounded) and `NO_TIME` (no time), all in
+  `/v1`.
+  Tests make theirs with `ids` (`/v1/testing`, testing.md).
+- Tick names have no brand: Chord's `TickName<C>` where the kind is known.
+
+## Exceptions
+
+- The coding tools keep Durable's tool names: `read`, `write`, `edit`, `bash`.
+- A kind with many actions may have one tool with a tagged action.
+- A value that is an external library's own object, used as it is (Elanor's chip, also in stored drafts; Durable's
+  inbox item; pi-ai's tool call), keeps its field names (`id`); a type p4 declares follows the rule, also for a value
+  from Durable or pi-ai (a transcript's `ToolCall.toolCall`, a queued row's `item`).
+- The host bridge's region `id` is a wire format the native hosts share, kept as it is.

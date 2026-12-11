@@ -11,6 +11,7 @@ import {
 	SessionSettings,
 } from "@earendil-works/p4/v1/worker";
 import { onlyContribution, pluginsByName, runSettings } from "./compose.ts";
+import { harnessPlugin } from "./plugin.ts";
 import { harnessRuntime } from "./runtime.ts";
 
 export default defineFacet((host) => {
@@ -20,5 +21,5 @@ export default defineFacet((host) => {
 	host.serve(SessionSettings, { compose: onlyContribution });
 	// The harness object is the one contributor.
 	host.serve(SessionHarness, { compose: (table) => table[0]?.value });
-	contribute(host, "harness.runtime", harnessRuntime);
+	contribute(host, harnessPlugin.id("runtime"), harnessRuntime);
 });

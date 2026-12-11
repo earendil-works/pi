@@ -6,50 +6,68 @@
 // file before `@earendil-works/p4/v1` throws a `ReferenceError` (a name used before the cycle initialized it). Plugin
 // authors import only `/v1`; the things plugin's own tests import `/v1` first (testing.md).
 
-import { defineMessages } from "@earendil-works/p4/v1";
+import { thingsPlugin } from "./plugin.ts";
 
 /** The things plugin's messages, by key. */
-export const messages = defineMessages("things", {
+export const messages = thingsPlugin.messages({
 	en: {
 		notGiven: "You have no access to this here.",
 		// A denied target names nothing: no name, kind or icon of it reaches the page (the hidden-names rule).
 		notAvailable: "Not available",
 		noView: "Nothing here shows this yet.",
+		// A screen names a Selection no plugin registers now (its plugin uninstalled, or not yet loaded).
+		selectionUnknown: "This list isn't available.",
+		selectionOwners: "Only an owner may see this list.",
 		catchingUp: "This was just updated. Try again in a moment.",
-		tickNotFor: (tick: string, party: string) => `${tick} cannot be given to ${party}.`,
-		// No workspace named: the person may not be present where the thing is linked (decision 96).
-		belowLink: "Ticks are given where this is linked; here they can only be taken away.",
+		// A thing an agent's tool can't open by id: gone, of another kind, or no role where it is (one text for all).
+		notReachable: "This can't be reached from here.",
+		tickPresent: "Present",
 		tickMake: "Make",
-		tickLink: "Link",
-		tickHide: "Hide",
+		tickMove: "Move",
+		tickHide: "Disable",
 		tickRename: "Rename",
-		tickManagePeople: "Manage people",
-		tickManageTicks: "Manage ticks",
+		tickShare: "Share",
+		tickSetHome: "Set the home for everyone",
 		tickChange: "Change members",
-		notOffered: "This person can't be added here: put them in a workspace you share first, or invite them.",
+		notOffered: "This person can't be added here: give them a role in a place you share first, or invite them.",
+		markBelow: "A newer value was already saved here.",
 		groupNotManaged: "This group's members are changed by its manager, not here.",
-		mayNotLink: "To link this here you need Link here and where it comes from above.",
-		notLinkedHere: "This is not linked here.",
-		fromAboveOnly: "Only what comes from above can be hidden here; unlink what is linked here.",
+		ownersOnly: "Only an owner can do this.",
+		ownerNotRemoved: "Owners can't be removed or signed out here.",
+		fromAboveOnly: "Only inherited things can be disabled or enabled here.",
+		// Target §11: a session whose agents hold a role outside it stays Private until those rows are gone.
+		staysPrivate: "This stays Private while its agents have a role outside it.",
+		ownerRow: "The owner's role in Pi comes with being an owner: it can't be changed here.",
 		leafHoldsNoWorkspaces: "This holds no workspaces.",
 		mayNotMake: "You may not make this here.",
-		notMadeHere: "This kind of workspace can't be made here.",
-		oneHere: "There is one here already.",
-		lastLink: "This is its last place now: removing it here deletes it.",
-		notWorkspaceBelow: "This is not a workspace right below.",
-		mayNotMove: "To move this you need Link here and where it is now.",
+		makePeopleOnly: "Only people make this: ask a person.",
+		makeAgentsNoUse: "Agents can't use this kind, so they don't make it.",
+		makeOneHere: "This place already has one: edit it.",
+		makeNeedsViewer: "This needs Viewer here.",
+		makeNeedsParticipant: "This needs Participant here.",
+		makeNeedsEditor: "This needs Editor here.",
+		makeNeedsAdmin: "This needs Admin here.",
+		oneHere: "This place already has one: edit it.",
+		notWorkspaceBelow: "This is not a workspace below this one.",
+		stillMaking: "This is still being set up. Try again in a moment.",
+		restoreFromNearest: "Restore this from the nearest workspace above it that isn't archived.",
+		mayNotMove: "To move this you need Move here and where it is now.",
+		mayNotMoveWorkspace: "To move this you need Move where it is now and where it goes.",
+		notMovedHere: "This kind of workspace can't go here.",
+		moveIntoItself: "A workspace can't move into itself or a workspace below it.",
 		makeRefused: "This could not be made: something changed meanwhile. Try again.",
+		fixedStays: "This belongs to its workspace: it can't be removed or moved.",
+		requirementLost: "This could not be made: something it needs is no longer available to you. Try again.",
+		modelNotOffered: "This could not be made: its model is not offered here any more. Choose another.",
 		aThing: "A thing",
 		workspaces: "Workspaces",
-		pi: "Pi",
-		plainWorkspace: "Workspace",
+		// The root workspace as people read it (its stored name is no one's to read, `names.ts` `place`).
+		root: "Global",
 		anAgent: "an agent",
 		groupOutsideSubtree: "This group belongs to another workspace: it can be used only there and below it.",
-		guestsNoCells: "Guests get what each kind gives its guests here; their row can't be changed.",
-		managementToNamed:
-			"Managing people and ticks goes to a person, a group or one session's agent, not to all agents.",
-		ownerManageTicks: "An owner's Manage ticks can't be taken away.",
 		notHere: "This is not here.",
 		close: "Close",
+		// A rename refused (the title renamed in place, `thing-title.tsx`).
+		renameFailed: (why: string) => `That didn't work: ${why}`,
 	},
 });

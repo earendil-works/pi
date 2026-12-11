@@ -22,6 +22,7 @@ import {
 	memoryStore,
 	valuesOf,
 } from "../support.ts";
+import { waitFor } from "../wait-for.ts";
 
 const attempted = instancesOf(ChordObject, "attempt");
 
@@ -175,7 +176,7 @@ describe("re-binding when a new attempt goes live", () => {
 		exposer.retry();
 		(await host.get(Exposer, {}, context)).release();
 		// The key loads from the store after the new instance went live: one frame then.
-		await vi.waitFor(() => expect([viewer.value.value, viewer.double.value]).toEqual([{ n: 10 }, 20]));
+		await waitFor(() => expect([viewer.value.value, viewer.double.value]).toEqual([{ n: 10 }, 20]));
 		await host.close(context);
 		await store.close(context);
 	});
@@ -609,7 +610,7 @@ describe("keys across a restart and a failed re-pin (Astra's coverage note)", ()
 		await delivered();
 		expect([watch.value, valuesOf(calls)]).toEqual([{ n: 5 }, [{ n: 5 }]]);
 		opening.resolve();
-		await vi.waitFor(() => expect(keys.state.value).toEqual({ kind: "live" }));
+		await waitFor(() => expect(keys.state.value).toEqual({ kind: "live" }));
 		expect(watch.value).toEqual({ n: 5 });
 		await host.close(context);
 		await store.close(context);
@@ -697,7 +698,7 @@ describe("keys across a restart and a failed re-pin (Astra's coverage note)", ()
 			],
 			context,
 		);
-		await vi.waitFor(() => expect(watch.value).toEqual({ n: 1 }));
+		await waitFor(() => expect(watch.value).toEqual({ n: 1 }));
 		expect(valuesOf(calls)).toEqual([{ failed: expect.stringContaining("disk") }, { n: 1 }]);
 		await host.close(context);
 		await store.close(context);
@@ -737,7 +738,7 @@ describe("a version refused while its object lives (review round 3, Astra 2)", (
 		const watch = (await older.rows.watch("a", context))!;
 		watch.start(async () => {});
 		await host.reload([{ name: "test", facet: v2 }], context);
-		await vi.waitFor(() => expect(older.state.value).toMatchObject({ kind: "failed", cause: { kind: "waiting" } }));
+		await waitFor(() => expect(older.state.value).toMatchObject({ kind: "failed", cause: { kind: "waiting" } }));
 		await (await host.get(V2, {}, context)).set(2, context);
 		await delivered();
 		expect(watch.value).toEqual({ n: 1 });

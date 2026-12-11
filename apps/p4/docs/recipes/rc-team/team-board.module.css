@@ -1,0 +1,12 @@
+/* The board's notebooks: one column, three where the pane is wide enough (the pane's body is the query container). */
+.grid {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-small);
+	grid-template-columns: 1fr;
+}
+
+@container (width >= 40rem) {
+	.grid {
+		grid-template-columns: repeat(3, 1fr);
+	}
+}

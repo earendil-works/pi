@@ -1,0 +1,209 @@
+// The transcript plugin's texts people see (decision 65): the session's own view, the list's edges and button, the
+// rows' words (markers, notices, the activity's summary and the generic card), the composer's texts and its figures
+// (context, cache hit rate, cost: `figures.tsx`), and when a message was written, in the reader's language.
+
+import { formatNumber, formatTime } from "@earendil-works/p4/v1";
+import { transcriptPlugin } from "./plugin.ts";
+
+// Module constants: `formatTime` caches its formatter per language and options object (Ramiz's, 0aadb2233).
+/** A time of day, 24-hour, as Max's Message spec has it: 14:05. */
+const CLOCK: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
+const WEEKDAY: Intl.DateTimeFormatOptions = { weekday: "long" };
+const DAY: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" };
+const DAY_IN_YEAR: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" };
+// The figures' numbers: tokens short (980, 9.3K, 128K, 1.1M), whole dollars ($12, $1.2K), an exact amount ($12.40,
+// $0.031), a share (99%).
+const TOKENS: Intl.NumberFormatOptions = {
+	notation: "compact",
+	maximumFractionDigits: 1,
+	maximumSignificantDigits: 3,
+	roundingPriority: "lessPrecision",
+};
+const DOLLARS: Intl.NumberFormatOptions = { style: "currency", currency: "USD", maximumFractionDigits: 0 };
+const KILODOLLARS: Intl.NumberFormatOptions = {
+	style: "currency",
+	currency: "USD",
+	notation: "compact",
+	maximumFractionDigits: 1,
+};
+const CENTS: Intl.NumberFormatOptions = { style: "currency", currency: "USD" };
+const FRACTION: Intl.NumberFormatOptions = { style: "currency", currency: "USD", maximumSignificantDigits: 2 };
+const PERCENT: Intl.NumberFormatOptions = { style: "percent" };
+
+/** `why` ending as a sentence does: a reason given as words gets its full stop, one given as a sentence keeps its own. */
+function sentence(why: string): string {
+	return /[.!?]$/.test(why) ? why : `${why}.`;
+}
+
+/** An amount as exact as it is worth reading: "$12.40", "$0.031", "$0.00". */
+function exactDollars(amount: number): string {
+	return formatNumber(amount, amount === 0 || amount >= 1 ? CENTS : FRACTION);
+}
+
+/** The transcript plugin's texts, by key. */
+export const messages = transcriptPlugin.messages({
+	en: {
+		// The plugin's title (its `pluginTitle`: the Plugins page, the add sheet's rows).
+		plugin: "Transcript",
+		sessionView: "Conversation",
+		denied: "You can't read this conversation.",
+		missing: "This conversation isn't here.",
+		loading: "Loading…",
+		loadingConversation: "Loading the conversation",
+		earlier: "Earlier messages",
+		loadingEarlier: "Loading earlier messages…",
+		start: "Start of conversation",
+		gap: "Load more",
+		toEnd: "Scroll to the end",
+		copyAnswer: "Copy answer",
+		copied: "Copied",
+		thought: "Thought",
+		compacted: "Context compacted",
+		handoff: "Context handed off",
+		reset: "New context",
+		compacting: "Compacting context…",
+		stopped: "Stopped",
+		answerFailed: "The answer failed",
+		runFailed: "The run ended without an answer",
+		pickModel: "Pick a model",
+		used: (count: number) => (count === 1 ? "Used a tool" : `Used ${count} tools`),
+		failures: (count: number) => (count === 1 ? "1 failed" : `${count} failed`),
+		/** A run's line: before its first step, a thought being written, the count of its steps, its time. */
+		working: "Working…",
+		thinking: "Thinking…",
+		steps: (count: number) => (count === 1 ? "1 step" : `${count} steps`),
+		elapsed: (seconds: number) =>
+			seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, "0")}s`,
+		/** A summary's parts joined: "Ran 4 commands, edited 2 files". */
+		joined: (parts: readonly string[]) => parts.join(", "),
+		running: (tool: string) => `Running ${tool}`,
+		statusRunning: "Running",
+		statusParked: "Waiting",
+		statusError: "Failed",
+		statusInterrupted: "Interrupted",
+		statusCancelled: "Cancelled",
+		arguments: "Arguments",
+		ranScript: "Ran a script",
+		runningScript: "Running a script",
+		ranScripts: (count: number) => (count === 1 ? "Ran a script" : `Ran ${count} scripts`),
+		scriptCalls: (count: number, failed: number) =>
+			`${count === 1 ? "1 call" : `${count} calls`}${failed === 0 ? "" : `, ${failed} failed`}`,
+		script: "Script",
+		output: "Output",
+		message: "Message",
+		placeholder: "Message the agent…",
+		placeholderTo: (name: string) => `Message ${name}…`,
+		// Above an archived subagent's composer: a send brings it back.
+		restoresSubagent: "Sending restores this subagent",
+		send: "Send",
+		stop: "Stop",
+		close: "Close",
+		draftNotSaved: "This draft can't be saved on this device: the browser's storage is full or turned off.",
+		suggestions: "Suggestions",
+		nothingFound: "Nothing found",
+		searching: "Searching…",
+		// A folder's arrow in the suggestions: a press, or Tab, goes into it instead of mentioning it.
+		goInto: "Go into this folder",
+		more: "More",
+		mentioned: (label: string, what: string) => `${label} · ${what}`,
+		mentionOpens: (label: string, what: string) => `@${label}, ${what}`,
+		mentionOpensWarned: (label: string, what: string, warning: string) => `@${label}, ${what}: ${warning}`,
+		unavailable: "Pi can't read this",
+		notRead: "Pi couldn't read this",
+		pasted: "Pasted",
+		pastedText: "pasted text",
+		lines: (count: number) => `${count} lines`,
+		quoted: "Quoted response:",
+		quotedShort: "Quote:",
+		quotedResponse: "quoted response",
+		chipSelected: (name: string, description: string, key: string) =>
+			`${name}, ${description}, selected. Press ${key} to remove it`,
+		chipRemoved: (name: string) => `Removed ${name}`,
+		quote: "Quote",
+		/** A file attached from this browser (`uploads.ts`): its chip's place, its look while it goes, the notices. */
+		upload: "Upload",
+		uploadedFile: "file",
+		attach: "Attach files",
+		uploading: (name: string) => `Uploading ${name}`,
+		uploadFailedTip: (why: string) => `Upload failed: ${why}`,
+		didntUpload: (failed: readonly { readonly name: string; readonly why: string }[]) =>
+			failed.length === 1
+				? `${failed[0]?.name} didn't upload: ${sentence(failed[0]?.why ?? "")}`
+				: `${failed.length} files didn't upload: ${failed.map(({ name, why }) => `${name} (${why})`).join(", ")}.`,
+		retry: "Retry",
+		leftOut: (names: readonly string[], limit: string) =>
+			`${names.length === 1 ? "1 file wasn't" : `${names.length} files weren't`} attached: ${names
+				.map((name) => `${name} is larger than ${limit}`)
+				.join(", and ")}.`,
+		dropFiles: "Drop files to attach",
+		modelRefused: (name: string, reason: string) => `${name} wasn't chosen: ${reason}`,
+		levelRefused: (level: string, reason: string) => `Thinking level ${level} wasn't set: ${reason}`,
+		/**
+		 * When a message was sent (`message-time.ts`): the time today, Yesterday, the weekday, the day, each with the
+		 * time.
+		 */
+		sentToday: (at: number) => formatTime(at, CLOCK),
+		sentYesterday: (at: number) => `Yesterday ${formatTime(at, CLOCK)}`,
+		sentThisWeek: (at: number) => `${formatTime(at, WEEKDAY)} ${formatTime(at, CLOCK)}`,
+		sentThisYear: (at: number) => `${formatTime(at, DAY)}, ${formatTime(at, CLOCK)}`,
+		sentBefore: (at: number) => `${formatTime(at, DAY_IN_YEAR)}, ${formatTime(at, CLOCK)}`,
+		/** The reader's own message (its `aria-label`). */
+		you: "You",
+		messageRole: "message",
+		someone: "Someone",
+		anAgent: "Agent",
+		subagentFailed: (name: string) => `${name} · failed`,
+		openSubagent: (name: string) => `Open ${name}`,
+		subagentStopped: (name: string) => `${name} · stopped`,
+		showMore: "Show more",
+		showLess: "Show less",
+		imageOf: (index: number, count: number) => `Image ${index} of ${count}`,
+		morePictures: (count: number) => `+${formatNumber(count)}`,
+		queuedSteer: "Queued (steer)",
+		queuedFollowUp: "Queued (follow-up)",
+		/** The reader's own queued message: back into the composer, or dropped; and when it was no longer queued. */
+		editQueued: "Edit",
+		cancelQueued: "Cancel",
+		queuedGone: "That message was no longer queued.",
+		/** The figures below the composer: how full the context is, its size after the tokens used ("9.3K/128K"). */
+		contextSize: (size: number | null) => `/${size === null ? "–" : formatNumber(size, TOKENS)}`,
+		/** The context figure's name for assistive technology. */
+		contextFigureName: (used: number, size: number | null) =>
+			size === null
+				? `Context: ${formatNumber(used)} tokens`
+				: `Context: ${formatNumber(used)} of ${formatNumber(size)} tokens used`,
+		contextName: "Context",
+		contextShare: (share: number) => `${formatNumber(share, PERCENT)} used`,
+		contextUsed: "Used",
+		contextFree: "Free",
+		contextOf: (size: number) => `of ${formatNumber(size, TOKENS)}`,
+		tokenCount: (count: number) => formatNumber(count, TOKENS),
+		/** The newest request's cache hit rate ("CH 99%"; no request yet: "CH –"). */
+		cacheFigure: (rate: number | null) => `CH ${rate === null ? "–" : formatNumber(rate, PERCENT)}`,
+		cacheFigureName: (rate: number | null) =>
+			rate === null ? "Cache hit rate: no request yet" : `Cache hit rate: ${formatNumber(rate, PERCENT)}`,
+		cacheName: "Cache hit rate",
+		cacheTitle: "Cache hit rate, last request",
+		cacheRead: "From the cache",
+		cacheWritten: "Written to it",
+		cacheMissed: "Not cached",
+		cacheConversation: "This conversation",
+		share: (share: number) => formatNumber(share, PERCENT),
+		/** What the conversation cost, whole dollars: "$0", "<$1", "$12", "$1.2K". */
+		costFigure: (amount: number) =>
+			amount > 0 && amount < 1
+				? `<${formatNumber(1, DOLLARS)}`
+				: formatNumber(amount, amount < 1000 ? DOLLARS : KILODOLLARS),
+		costFigureName: (amount: number) => `Cost of this conversation: ${exactDollars(amount)}`,
+		costName: "Cost",
+		costTitle: "Cost, this conversation",
+		costInput: "Input",
+		costOutput: "Output",
+		costCacheRead: "Cache reads",
+		costCacheWrite: "Cache writes",
+		costLast: "Last answer",
+		/** An amount as exact as it is worth reading (`exactDollars`). */
+		money: (amount: number) => exactDollars(amount),
+		noFigure: "–",
+	},
+});

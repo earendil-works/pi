@@ -1,8 +1,9 @@
-// `control.plugins` (`plugins-object.ts`, target §21) on a server host with the things plugin (its owner check) and a
-// base view the test drives: the owner holds it and every other caller is refused; each member follows the base's
-// value live; a held object attaches to each value once and its release detaches every observer, so nothing runs while
-// nobody holds it; its activation starts the bases' recording; `apply()` is the base's apply path and answers the
-// record's number.
+// `pi.control.plugins` (`plugins-object.ts`, target §21) on a server host with the things plugin (its
+// owner check) and a base view the test drives: the owner holds it and every other caller is refused; each member
+// follows the base's value live; a held object attaches to each value once and its release detaches every observer, so
+// nothing runs while nobody holds it; its activation starts the bases' recording; `apply()` is the base's apply path
+// and answers the record's number; `supervised` is the base's, and `restart()` restarts a supervised server after its
+// answer and is refused on one no supervisor would start again; a holder of version 1 (a page from before) binds.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -18,39 +19,39 @@ import {
 	until,
 } from "@earendil-works/p4/v1";
 import { type ApplyResult, type DiscoveryRows, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { ids, owner as machineOwner, person } from "@earendil-works/p4/v1/testing";
 import { FollowedValue } from "../../../src/followed-value.ts";
 import { eventually, within } from "../../../test/until.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
-import type { Source } from "../../things/contract.ts";
 import { type World, world } from "../../things/test/world.ts";
+import { ControlPluginsV1 } from "../contract.ts";
 import controlServer from "../server.ts";
-
-const BY: Source = { kind: "plugin", plugin: "test" };
 
 /** A clean record numbered `seq`. */
 const recordOf = (seq: number): ApplyRecord => ({
 	seq,
-	at: seq,
+	appliedAt: ids.epochMs(seq),
 	steps: [],
 	stopped: null,
 	restartNeeded: [],
 	comparison: { kind: "compared" },
 });
 
-/** The base's view as the test drives it, and what the object asked of the base. */
-function base() {
+/** The base's view as the test drives it (a supervised server's when `supervised`), and what the object asked of it. */
+function base(supervised = false) {
 	const values = {
 		marks: new FollowedValue<PluginMarks>({ dirty: [], install: [], set: false, base: [] }),
 		discovery: new FollowedValue<DiscoveryRows>({
-			plugins: [{ plugin: "a", root: "/r", facets: ["web"] }],
+			plugins: [{ plugin: ids.pluginPath("a"), root: "/r", facets: ["web"] }],
 			problems: [],
 		}),
 		failures: new FollowedValue<HostFailures[]>([{ host: { kind: "server" }, failed: [] }]),
 		lastApply: new FollowedValue<ApplyRecord | null>(null),
 	};
-	const asked = { recordBases: 0, applies: 0 };
+	const asked = { recordBases: 0, applies: 0, restarts: 0 };
 	const runtime = {
 		machine: { user: "ann", hostname: "test" },
+		supervised,
+		restart: () => void asked.restarts++,
 		plugins: {
 			marks: values.marks.attach,
 			discovery: values.discovery.attach,
@@ -66,7 +67,7 @@ function base() {
 		},
 	};
 	const facet = defineFacet((host) =>
-		// The parts of the base's runtime the things plugin and `control.plugins` read.
+		// The parts of the base's runtime the things plugin and `pi.control.plugins` read.
 		host.serve(ServerRuntime, { compose: () => runtime as unknown as ServerRuntime }),
 	);
 	return { values, asked, facet };
@@ -76,15 +77,18 @@ let w: World;
 let b: ReturnType<typeof base>;
 let owner: P4Principal;
 
+/** The world over `b`, and its owner. */
+async function start(): Promise<void> {
+	w = await world(context, [
+		{ name: "pi.server", facet: b.facet },
+		{ name: "pi.control", facet: controlServer },
+	]);
+	owner = await machineOwner(w, context);
+}
+
 beforeEach(async () => {
 	b = base();
-	w = await world(context, [
-		{ name: "p4.server", facet: b.facet },
-		{ name: "@earendil-works/p4-control", facet: controlServer },
-	]);
-	const store = await w.host.get(ThingsStore, {}, context);
-	const { person, name } = await store.machineOwner({}, context);
-	owner = { kind: "person", id: person, name };
+	await start();
 });
 
 afterEach(() => w.close(context));
@@ -94,18 +98,17 @@ function observers(): Record<string, number> {
 	return Object.fromEntries(Object.entries(b.values).map(([name, value]) => [name, value.observers]));
 }
 
-describe("control.plugins", () => {
+describe("pi.control.plugins", () => {
 	it("is the owner's: every other person, an agent and the server are refused", async () => {
-		const store = await w.host.get(ThingsStore, {}, context);
-		const leo = await store.createPerson({ name: "Leo", madeBy: BY }, context);
+		const leo = await person(w, { name: "Leo" }, context);
 		const refused = async (principal: P4Principal) => {
 			await assert.rejects(
 				w.host.root((ctx) => ctx.get(ControlPlugins, {}, { readyTimeout: 500 }), context, { principal }),
 				(error) => isChordError(error) && error.code === "forbidden",
 			);
 		};
-		await refused({ kind: "person", id: leo, name: "Leo" });
-		await refused({ kind: "worker", session: "s1" });
+		await refused(leo);
+		await refused({ kind: "worker", session: ids.session("s1") });
 		await refused({ kind: "server" });
 		await w.host.root(
 			async (ctx) => {
@@ -125,10 +128,12 @@ describe("control.plugins", () => {
 				assert.equal(b.asked.recordBases, 1);
 				(await ref.plugins.watch(ctx)).start(async () => {});
 				assert.deepEqual(ref.plugins.value, [{ plugin: "a", root: "/r", facets: ["web"] }]);
-				b.values.marks.set({ dirty: ["a"], install: [], set: false, base: ["/p4/src/app.ts"] });
-				await until(ref.marks, (marks) => marks.dirty.includes("a"), within("the marks", ctx));
+				b.values.marks.set({ dirty: [ids.pluginPath("a")], install: [], set: false, base: ["/p4/src/app.ts"] });
+				await until(ref.marks, (marks) => marks.dirty.includes(ids.pluginPath("a")), within("the marks", ctx));
 				assert.deepEqual(ref.marks.value.base, ["/p4/src/app.ts"]);
-				b.values.failures.set([{ host: { kind: "server" }, failed: [{ plugin: "a", lines: ["a: broken"] }] }]);
+				b.values.failures.set([
+					{ host: { kind: "server" }, failed: [{ plugin: ids.pluginPath("a"), lines: ["a: broken"] }] },
+				]);
 				await until(ref.failures, (hosts) => hosts[0]?.failed.length === 1, within("the failures", ctx));
 				ref.release();
 			},
@@ -146,6 +151,54 @@ describe("control.plugins", () => {
 				assert.deepEqual(await ref.apply({}, ctx), { seq: 1 });
 				await until(ref.lastApply, (last) => last?.seq === 1, within("the record", ctx));
 				assert.equal(b.asked.applies, 1);
+			},
+			context,
+			{ principal: owner },
+		);
+	});
+
+	it("says the server is not supervised and refuses a restart there, which would only stop it", async () => {
+		await w.host.root(
+			async (ctx) => {
+				const ref = await ctx.get(ControlPlugins, {});
+				assert.equal(ref.supervised.value, false);
+				await assert.rejects(
+					ref.restart({}, ctx),
+					(error) => isChordError(error) && error.code === "unavailable",
+					"a restart refused without a supervisor",
+				);
+			},
+			context,
+			{ principal: owner },
+		);
+		assert.equal(b.asked.restarts, 0);
+	});
+
+	it("restarts a supervised server once its answer is out", async () => {
+		await w.close(context);
+		b = base(true);
+		await start();
+		await w.host.root(
+			async (ctx) => {
+				const ref = await ctx.get(ControlPlugins, {});
+				assert.equal(ref.supervised.value, true);
+				assert.deepEqual(await ref.restart({}, ctx), {});
+			},
+			context,
+			{ principal: owner },
+		);
+		await eventually(
+			() => b.asked.restarts,
+			(restarts) => restarts === 1,
+		);
+	});
+
+	it("binds a holder of version 1, a page from before a restart", async () => {
+		await w.host.root(
+			async (ctx) => {
+				const ref = await ctx.get(ControlPluginsV1, {});
+				assert.deepEqual(ref.failures.value, [{ host: { kind: "server" }, failed: [] }]);
+				assert.deepEqual(await ref.apply({}, ctx), { seq: 1 });
 			},
 			context,
 			{ principal: owner },

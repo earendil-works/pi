@@ -12,20 +12,23 @@ import {
 	isChordError,
 	obj,
 	type P4Principal,
+	plugin,
 	type Reference,
-	remote,
 	Server,
 } from "@earendil-works/p4/v1";
 import { callerKey } from "@earendil-works/p4/v1/server";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { OwnerAccess, ThingsStore } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
 import { admitOwner } from "../owner-access.ts";
 import { type World, world } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: "test" };
+const testNames = plugin("test");
 
-/** An owner-only object, as `control.plugins` is one. */
-const OwnersOnly = remote("test.owners-only", {
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
+
+/** An owner-only object, as `pi.control.plugins` is one. */
+const OwnersOnly = testNames.remote("owners-only", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),
@@ -47,7 +50,7 @@ beforeEach(async () => {
 	w = await world(context, [OWNERS_ONLY]);
 	store = await w.host.get(ThingsStore, {}, context);
 	const { person, name } = await store.machineOwner({}, context);
-	owner = { kind: "person", id: person, name };
+	owner = { kind: "person", person: person, name };
 });
 
 afterEach(() => w.close(context));
@@ -71,24 +74,24 @@ function admitted(principal: P4Principal): Promise<boolean> {
 
 /** `OwnerAccess`' answer for `principal`, as the server's admission asks it. */
 async function ownerFlag(principal: P4Principal): Promise<boolean> {
-	return (await w.host.get(OwnerAccess, { caller: callerKey(principal) }, context)).owner.value;
+	return (await w.host.get(OwnerAccess, { callerKey: callerKey(principal) }, context)).owner.value;
 }
 
 describe("the owner check", () => {
 	it("answers the machine owner's flag, and none for a person made later, an agent or the server", async () => {
 		const id = await store.createPerson({ name: "Leo", madeBy: BY }, context);
 		assert.equal(await ownerFlag(owner), true);
-		assert.equal(await ownerFlag({ kind: "person", id, name: "Leo" }), false);
-		assert.equal(await ownerFlag({ kind: "person", id: "nobody", name: "Nobody" }), false);
-		assert.equal(await ownerFlag({ kind: "worker", session: "s1" }), false);
+		assert.equal(await ownerFlag({ kind: "person", person: id, name: "Leo" }), false);
+		assert.equal(await ownerFlag({ kind: "person", person: ids.person("nobody"), name: "Nobody" }), false);
+		assert.equal(await ownerFlag({ kind: "worker", session: ids.session("s1") }), false);
 		assert.equal(await ownerFlag({ kind: "server" }), false);
 	});
 
 	it("admits an owner-only object for the owner, and refuses every other person, an agent and the server", async () => {
 		const id = await store.createPerson({ name: "Leo", madeBy: BY }, context);
 		assert.equal(await admitted(owner), true);
-		assert.equal(await admitted({ kind: "person", id, name: "Leo" }), false);
-		assert.equal(await admitted({ kind: "worker", session: "s1" }), false);
+		assert.equal(await admitted({ kind: "person", person: id, name: "Leo" }), false);
+		assert.equal(await admitted({ kind: "worker", session: ids.session("s1") }), false);
 		assert.equal(await admitted({ kind: "server" }), false);
 	});
 });

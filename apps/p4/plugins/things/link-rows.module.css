@@ -1,0 +1,25 @@
+/* Share's open invite links (link-rows.tsx): a row's name with its line under it; Revoke's question. Elanor's tokens
+ * only. */
+
+.lines {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+	padding-block: var(--semantic-dimension-space-padding-x-small);
+	white-space: normal;
+}
+
+.name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.line {
+	margin: 0;
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}

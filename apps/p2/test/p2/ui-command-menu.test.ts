@@ -564,7 +564,6 @@ describe("command menu", { skip: !browserTests }, () => {
 					(await menu())!.groups.some(
 						([heading, titles]) => heading === "Sessions" && titles.includes("Change model notes"),
 					),
-				10_000,
 				"the session under Sessions",
 			);
 			const headings = (await menu())!.groups.map(([heading]) => heading);
@@ -783,17 +782,13 @@ describe("command menu", { skip: !browserTests }, () => {
 			assert.ok(!groups.slice(1).some(([, titles]) => titles.includes("Switch session…")), JSON.stringify(groups));
 			// The list filters on the deferred query: wait for the typed one's groups (no Recent group).
 			await type("switch sess");
-			await poll(
-				async () => {
-					const typed = (await menu())!.groups;
-					return (
-						!typed.some(([heading]) => heading === "Recent") &&
-						typed.some(([heading, titles]) => heading === "Session" && titles.includes("Switch session…"))
-					);
-				},
-				10_000,
-				"Switch session… in its group while typing",
-			);
+			await poll(async () => {
+				const typed = (await menu())!.groups;
+				return (
+					!typed.some(([heading]) => heading === "Recent") &&
+					typed.some(([heading, titles]) => heading === "Session" && titles.includes("Switch session…"))
+				);
+			}, "Switch session… in its group while typing");
 			await press("Escape");
 			await browser.wait(CLOSED);
 		});

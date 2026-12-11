@@ -10,5 +10,7 @@ export default defineProvider({
 			// them weeks later, e.g. llama-3.3-70b-versatile: shut down 2026-08-16, marked 2026-10-21.
 			skipDeprecated: true,
 		}),
-	compat: { "openai-completions": { supportsStrictMode: true } },
+	// Groq enforces strict schemas only for response_format, not for tool calls: it validates generated tool arguments
+	// against the schema without constraining them, so strict tools turn omitted optional arguments into 400 errors.
+	compat: { "openai-completions": { supportsStrictMode: false } },
 });

@@ -32,6 +32,13 @@ import {
 const OUTBOX_PAGE = 100;
 /** About how much one outbox page holds: the count of the next page follows the size of the commits read. */
 const PAGE_BYTES = 1024 * 1024;
+
+/**
+ * How many commits an outbox read takes before it knows their size: a turn's few small commits in one read, and at
+ * most this many large ones (a long tool output, a pasted file) at once. 100 at once held about 200 MiB for a moment
+ * while uploading commits of 256 KiB (`apps/p3/bench/backup.ts`).
+ */
+const FIRST_PAGE = 10;
 /**
  * Where an upload ends a batch: once its lines (before compression) reach this size. One commit larger than this is
  * a batch of its own.
@@ -189,7 +196,7 @@ export async function uploadSession(options: {
 			if (range === undefined)
 				return uploaded === undefined ? { type: "idle" } : { type: "uploaded", head: uploaded };
 			to = range.to;
-			body = encodeLogLines(range.lines ?? outboxLines(source, synced, to, context));
+			body = encodeLogLines(range.lines);
 		}
 		const after = synced;
 		let result: PutBatchResult;
@@ -229,47 +236,29 @@ async function fingerprint(commit: OutboxCommit): Promise<string> {
 }
 
 /**
- * Where the next batch after `after` ends: the outbox read a page at a time, holding one page, until the lines reach
- * `BATCH_BYTES` (one commit at least). Undefined when the outbox has nothing after `after`. A batch within the first
- * page comes with its lines, encoded already, so its body needs no second read: the usual case, a few commits.
+ * The next batch after `after`: where it ends and its lines, the outbox read a page at a time until the lines reach
+ * `BATCH_BYTES` (one commit at least). Undefined when the outbox has nothing after `after`. The lines are kept, at most
+ * a batch of them, so the body is the same read: reading the range again for the body held each batch twice.
  */
 async function outboxRange(
 	store: Store,
 	after: Seq,
 	context: Context,
-): Promise<{ readonly to: Seq; readonly lines?: readonly string[] } | undefined> {
+): Promise<{ readonly to: Seq; readonly lines: readonly string[] } | undefined> {
 	let to: Seq | undefined;
 	let bytes = 0;
+	const lines: string[] = [];
 	const pages = new OutboxPages(store, after, context);
-	const first = await pages.next();
-	let onFirst = true;
-	scan: for (let page = first; page.length > 0; page = await pages.next()) {
-		onFirst = page === first;
+	scan: for (let page = await pages.next(); page.length > 0; page = await pages.next()) {
 		for (const { commit, line } of page) {
 			if (to !== undefined && bytes + line.length > BATCH_BYTES) break scan;
 			bytes += line.length;
+			lines.push(line);
 			to = commit.seq;
 		}
 		if (bytes >= BATCH_BYTES) break;
 	}
-	if (to === undefined) return undefined;
-	if (!onFirst) return { to };
-	return { to, lines: first.filter(({ commit }) => commit.seq <= to).map(({ line }) => line) };
-}
-
-/** The log lines of the outbox commits after `after` through `to`, a page at a time, as the body is read. */
-async function* outboxLines(store: Store, after: Seq, to: Seq, context: Context): AsyncGenerator<string> {
-	const pages = new OutboxPages(store, after, context);
-	let at = after;
-	while (at < to) {
-		const page = await pages.next();
-		if (page.length === 0) throw new OutboxUnavailableError(`The outbox ends at ${at}, before ${to}`);
-		for (const { commit, line } of page) {
-			if (commit.seq > to) return;
-			yield line;
-			at = commit.seq;
-		}
-	}
+	return to === undefined ? undefined : { to, lines };
 }
 
 /** An outbox commit with its log line, encoded once: the line's length is the commit's size in a batch. */
@@ -277,14 +266,14 @@ type Line = { readonly commit: OutboxCommit; readonly line: string };
 
 /**
  * Pages of the outbox after a sequence, each about `PAGE_BYTES`, each commit with its line: the outbox reads by count,
- * so the next page's count follows the lines read so far (`OUTBOX_PAGE` to start, one commit at least). A run of large
- * commits reads one at a time instead of `OUTBOX_PAGE` of them at once.
+ * so the next page's count follows the lines read so far (`FIRST_PAGE` to start, up to `OUTBOX_PAGE`, one commit at
+ * least). A run of large commits reads one at a time instead of `OUTBOX_PAGE` of them at once.
  */
 class OutboxPages {
 	readonly #store: Store;
 	readonly #context: Context;
 	#after: Seq;
-	#limit = OUTBOX_PAGE;
+	#limit = FIRST_PAGE;
 	#done = false;
 
 	constructor(store: Store, after: Seq, context: Context) {

@@ -441,10 +441,16 @@ server.accept(webSocketLink(ws), { principal, limits: { part: 16 * MiB, decoded:
   its end for a write it cannot follow. `more` moves the end `first` rows on. The object keeps
   a list's end by its name across attempts (`ChordObject.listMemory`): the same query, order and arguments open
   through it, other arguments a first page. One source for now. The ops of a splice (rows of a key put back sending
-  their own diff) are `list-ops.ts`, shared with lists over an ordered source.
+  their own diff) are `list-ops.ts`, shared with lists over an ordered source. A list read whole (ERNDL-1411):
+  `self.list(name, source)` without options returns `WholeList<T>`, `{ value }`, over a named query or an ordered
+  member; its pages (`WindowPages`, `pagesOf` in `read-declarations.ts`) are `{ kind: "whole" }`, so its window's
+  first run reads every row (`LIMIT -1`) or takes every row of the source, it never has an end, nothing asks it for a
+  page; its object keeps no end for it from its declaration (`ListLifecycle`'s constructor, `keptFor` and `keep`): it
+  always opens whole, and a paged successor opens a first page, also when it never showed a value.
 - Every list's lifecycle (D241; `list-lifecycle.ts`): `ListLifecycle`, the base of both lists, holds a list's name,
-  page size, `more` requests, the end its object keeps, the gap while what it reads stopped serving, and its failure,
-  retirement, pause (which ends the gap, D3), attempt's end and `more`'s wait; each list keeps its windows and `ask`.
+  pages (`first` rows each, or the whole list), `more` requests, the end its object keeps, the gap while what it reads
+  stopped serving, and its failure, retirement, pause (which ends the gap, D3), attempt's end and `more`'s wait; each
+  list keeps its windows and `ask`.
 - Lists over an ordered source (ERNDL-1317, D231, D232; `ordered-source.ts`, `ordered-member.ts`, `ordered-window.ts`,
   `ordered-list.ts`, `sorted-splices.ts`): a local contract's `ordered(Row, { key, order, direction })` member is
   implemented by `self.ordered(attach)`, another runtime's rows in the member's order (its value the whole array, each
@@ -455,9 +461,12 @@ server.accept(webSocketLink(ws), { principal, limits: { part: 16 * MiB, decoded:
   `sortedSplices(before, after, ordered)` gives a provider that recomputes whole its ops. `self.ordered(attach, {
   project })` (ERNDL-1381) holds the owner's values instead, in the order of their rows, each window projecting the
   values it shows; such a source applies every call at once (never queued), so its owner may splice in place. An ordered
-  source's and an ordered list's failures are reported on a microtask, once the failing call is applied. A facade
-  re-exposing an ordered member, and a list over the object's own source, are refused (a list reads an ordered member
-  only through a reference to its provider).
+  source's and an ordered list's failures are reported on a microtask, once the failing call is applied.
+  `self.ordered(over, attach)` (ERNDL-1399) attaches for the value a writable holds: the source is a dependent of it,
+  and each new value lets go of the attachment, starts every window again as a first page (its list moving it to the
+  read of the new input, `OrderedRead.input`, a token per input) and attaches the new input. A facade re-exposing an
+  ordered member, and a list over the object's own source, are refused (a list reads an ordered member only through a
+  reference to its provider).
 - Cached tables (ERNDL-1354; `cached-table.ts`, `cached-member.ts`, the store's `cache*.ts`): `self.cache(table, spec)`
   in the table owner's factory (`AttemptCaches`) checks its spec, loads every row after the tables are prepared, in
   the host data gate and before the object goes live (a failed load is `broken`), and ends with the attempt (its reads
@@ -469,27 +478,28 @@ server.accept(webSocketLink(ws), { principal, limits: { part: 16 * MiB, decoded:
   (`ReferenceCached`) has a read handle per cache with no reads of its own, resolved at a step check's `read` through
   the binding to the serving instance's caches (`resolveCached`), `unavailable` without one. Staging checks the spec
   and the member as the activation does.
-- Admission (slice 14; `admission.ts`, `route-admission.ts`): a remote contract may declare `admission: schema`;
-  its type is served with `host.serve(Type, (params, principal, admitted, self) => …, { admit })`. `admit(params,
-  principal, self)` runs first in every attempt, declares what it reads (`self.get` with `at(key)`,
-  `self.registry`, `self.derive`, `self.liveQuery`) and returns a watchable of `allow(value)` or `deny(reason, message?)`.
-  The attempt parks on those requests, and on a denial showing `failed { denied }` (`forbidden(reason, { message })`,
-  the message as data for the person in `details.message`, part of the decision; one that is no `MessageSchema` breaks; getters
-  reject at once, dependents show the denial and heal with it, no `parked_long`). From its allow on it follows the
-  decision in the flush of the batch that changed it: an equal value (canonical JSON) changes nothing, a source that
-  only loads keeps the last decision, another value seals the attempt (calls `unavailable`) and a new one admits, a
-  denial seals it (calls `forbidden/revoked`, no value kept: reads throw `forbidden`, `ref.granted` is
-  empty), a failed source or a decision that throws seals it and the new attempt parks `failed { waiting }`.
-  A rebuild keeps the admission's requests until the next attempt's bound. A failed admitted object still follows
-  a denial (`failed { denied }` in place of its failure, no value, out of presence, its factory not run) and is
-  retried by another allowed value. `self.job` is refused in an admitted factory. Presence lists a holder from its first allow until a denial; a lingering object whose decision changes
-  ends. A reload's staging runs the new `admit` and rehearses the new factory only with a value of an equal
-  admission fingerprint. `host.route(Kind, { authorize, resolve, admit })`: a route asks one decision per principal
-  key and address with holds before it resolves or forwards anything (a verdict is told only when nothing it
-  reads changed while it was settled); a failed source leaves the holds bound on the address's link alone and
-  forwards none on a new link until it recovers; a denial releases the holds upstream, an allow shows them `loading` and
-  forwards them again behind a `ping`/`pong` fence (which relies on `resolve` returning the link to the
-  final provider of the address); its `admit` reads only contracts the app's API owns.
+- Admission (slice 14; `admission.ts`, `route-admission.ts`): a remote contract may declare `admission: schema`; its
+  type is served with `host.serve(Type, (params, principal, admitted, self) => …, { admit })`.
+  `admit(params, principal, self)` runs first in every attempt, declares what it reads (`self.get` with `at(key)`,
+  `self.registry`, `self.derive`, `self.liveQuery`) and returns a watchable of `allow(value)` or
+  `deny(reason, message?)`. The attempt parks on those requests, and on a denial showing `failed { denied }`
+  (`forbidden(reason, { message })`, the message as data for the person in `details.message`, part of the decision; one
+  that is no `MessageSchema` breaks; getters reject at once, dependents show the denial and heal with it, no
+  `parked_long`). From its allow on it follows the decision in the flush of the batch that changed it: an equal value
+  (canonical JSON) changes nothing, a source that only loads keeps the last decision, another value seals the attempt
+  (calls `unavailable`) and a new one admits, a denial seals it (calls `forbidden/revoked`; its references keep their
+  last state: values, `ref.granted` and its given members), a failed source or a decision that throws seals it and the
+  new attempt parks `failed { waiting }`. A rebuild keeps the admission's requests until the next attempt's bound. A
+  failed admitted object still follows a denial (`failed { denied }` in place of its failure, its last values kept, out
+  of presence, its factory not run) and is retried by another allowed value. `self.job` is refused in an admitted
+  factory. Presence lists a holder from its first allow until a denial; a lingering object whose decision changes ends.
+  A reload's staging runs the new `admit` and rehearses the new factory only with a value of an equal admission
+  fingerprint. `host.route(Kind, { authorize, resolve, admit })`: a route asks one decision per principal key and
+  address with holds before it resolves or forwards anything (a verdict is told only when nothing it reads changed while
+  it was settled); a failed source leaves the holds bound on the address's link alone and forwards none on a new link
+  until it recovers; a denial releases the holds upstream, an allow shows them `loading` and forwards them again behind
+  a `ping`/`pong` fence (which relies on `resolve` returning the link to the final provider of the address); its `admit`
+  reads only contracts the app's API owns.
 - `host.deleteHostData(address, ctx, { plugin })` (slice 14) deletes only what that plugin's objects own of the
   address, in one commit: the documents and tables of the types the plugin serves now.
 - A table or document the code cannot read (a newer version, a history edited in place, a failed `rows` step or
@@ -545,11 +555,11 @@ server.accept(webSocketLink(ws), { principal, limits: { part: 16 * MiB, decoded:
   last reference gone or a failed attempt; close: `host.close`; reload: slice 7) and a context aborted at its
   `closeTimeout`. Throw `broken(error)` from an open when retrying is pointless.
 - A reference has the contract's members, `state`, `retry()` and `release()`. A remote reference has its plain members,
-  the ones its ticks give while its binding granted them (optional in the types) and
-  `granted` (the ticks and the members they give at its version by the last binding it saw live: an older consumer's
-  ticks read back through the history, each only when every member it gives there is granted, and a member removed
-  since through a tick that gave it, `Target.grantedFor`; kept while it loads, waits or fails, emptied by a denial;
-  every given member is there until it was first live or denied). A member it lacks fails: `forbidden` when not granted, else `invalid/member`.
+  the ones its ticks give while its binding granted them (optional in the types) and `granted` (the ticks and the
+  members they give at its version by the last binding it saw live: an older consumer's ticks read back through the
+  history, each only when every member it gives there is granted, and a member removed since through a tick that gave
+  it, `Target.grantedFor`; kept while it loads, waits, fails or is denied and once it ended; every given member is there
+  until it was first live or denied). A member it lacks fails: `forbidden` when not granted, else `invalid/member`.
 - `ref.state` (a `NativeWatchable<RefState>`, made on first access): `{ kind: "loading" } | { kind: "live" } | { kind:
   "failed"; cause; retryAt }` (`retryAt`: when the object's backoff window ends, `undefined` for a `broken` or
   `waiting` cause) `|
@@ -563,7 +573,11 @@ server.accept(webSocketLink(ws), { principal, limits: { part: 16 * MiB, decoded:
   | `loading` | park: sent in the order made once live, each until the reference's `readyTimeout` (`unavailable/park_timeout`) | the last value; before the first binding a read throws `not_ready` and a `watch` waits for the first value |
   | `live` | run | readable |
   | `failed` | reject at once with the cause's error | a local object that went live once (it failed live, or a retry failed): the last values, a new `watch` opens at them, no frames until a new attempt is live; otherwise reads throw the cause's error and existing watches stay open |
-  | `ended` | throw its `error` | reads throw `released`; watches end `ended` |
+  | `ended` | throw its `error` | its last state: what each member's read gave at the end (read before or not, taken once before it lets go; a member with none throws `error`, one failed on its own its failure, also a given member its last live grant lacks), and `granted`; watches end `ended`, a new `watch`, `on` or `followMembers` rejects with `error` |
+
+  A denied reference keeps its last state the same way (with one `failed` call to its watches) until the next allow
+  binds it again. An ended one keeps plain values only (no source, instance, replica or batch); a derive of a live
+  object over a dependency that ended computes on its last value.
 
   Calls made after the reference went live never overtake queued ones (a call a handler makes while they are sent
   queues behind them). A parked call is checked against its deadline when it is about to be sent, and against the

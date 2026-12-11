@@ -1,0 +1,24 @@
+/*
+ * A machine's terminals in its Settings (machine-terminals-part.tsx): a row's label of two lines, the terminal's
+ * number and name, then its session, folder and time, muted, wrapping under it on a phone; Kill a full touch target
+ * on a phone. Elanor's tokens only.
+ */
+
+.lines {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+	padding-block: var(--semantic-dimension-space-padding-x-small);
+	white-space: normal;
+}
+
+.line {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
+
+/* Kill: 48 px tall on a phone. */
+.kill[data-narrow] {
+	min-block-size: var(--semantic-dimension-size-x-large);
+}

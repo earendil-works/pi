@@ -2,7 +2,7 @@
 // (its own `self.cache` handles, one per name of the facts, each with the rows the facts declare), and a holder's read
 // handle. The read handle holds no cache: a read resolves through the reference's binding to the caches of the
 // instance its object serves now, so the owner's restart moves every reader to its successor's caches. It is read only
-// through a step check's `read` (and the queries served from memory): anywhere else it has nothing to read.
+// through a step check's `read`: anywhere else it has nothing to read.
 
 import type { FactData, MembersData } from "../contracts/internal.ts";
 import { snapshotSchema } from "../contracts/internal.ts";

@@ -1,5 +1,5 @@
 import { readFileSync, rmSync } from "node:fs";
-import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
+import { fauxAssistantMessage, fauxToolCall, getCurrentTools, type TranscriptContext } from "@earendil-works/pi-ai";
 import type { SystemMessage, ToolResultMessage } from "@earendil-works/pi-ai/compat";
 import { createMcpToolName, type JsonRpcRequest, LATEST_PROTOCOL_VERSION } from "@earendil-works/pi-mcp";
 import { createInMemoryTransportPair } from "@earendil-works/pi-mcp/testing";
@@ -212,12 +212,12 @@ describe("AgentSession MCP integration", () => {
 			.flatMap((message) => (message.toolsAdded ?? []).map((tool) => tool.name));
 	}
 
-	/** The `mcp_servers` prompt section as the model currently has it. */
-	function serversSection(harness: Harness): string | null | undefined {
+	/** A prompt section as the model currently has it: `mcp_servers` unless `name` says otherwise. */
+	function serversSection(harness: Harness, name = MCP_SERVERS_SECTION): string | null | undefined {
 		let section: string | null | undefined;
 		for (const message of harness.session.messages) {
-			if (message.role === "system" && message.sections && MCP_SERVERS_SECTION in message.sections) {
-				section = message.sections[MCP_SERVERS_SECTION];
+			if (message.role === "system" && message.sections && name in message.sections) {
+				section = message.sections[name];
 			}
 		}
 		return section;
@@ -459,6 +459,36 @@ describe("AgentSession MCP integration", () => {
 		expect(getMessageText(result)).toBe("direct guide\ndirect faq");
 	});
 
+	it("reaches a direct MCP tool whose parameter names providers reject from codemode, and says so", async () => {
+		const tools = [
+			...SERVER_TOOLS,
+			{
+				name: "vector",
+				description: "Vector search.",
+				inputSchema: { type: "object", properties: { $vectorSearch: {} } },
+			},
+		];
+		const { harness, notifications, calls } = await setup("direct", () => tools, { builtInTools: ["tool_search"] });
+		harness.setResponses([
+			fauxAssistantMessage([fauxToolCall("tool_search", { query: "vector" })], { stopReason: "toolUse" }),
+			fauxAssistantMessage([fauxToolCall("codemode", { code: "return await tools.mcp__docs__vector({});" })], {
+				stopReason: "toolUse",
+			}),
+			fauxAssistantMessage("done"),
+		]);
+		await harness.session.prompt("go");
+		// tool_search cannot declare it, and codemode is activated for it.
+		expect(declaredToolNames(harness)).not.toContain("mcp__docs__vector");
+		expect(harness.session.getActiveToolNames()).not.toContain("mcp__docs__vector");
+		expect(harness.session.getActiveToolNames()).toContain("codemode");
+		expect(calls).toContain("vector:{}");
+		await vi.waitFor(() =>
+			expect(notifications.join("\n")).toContain(
+				"docs: vector only reachable from codemode (parameter names providers reject)",
+			),
+		);
+	});
+
 	it.each(["direct", "codemode"] as const)(
 		"withdraws and restores %s MCP tools the server changes",
 		async (exposure) => {
@@ -606,8 +636,9 @@ return { docs, sameForAliases: aliases.every((alias) => JSON.stringify(alias) ==
 			},
 			sameForAliases: true,
 		});
-		// The system prompt lists the server with its configured description rather than its instructions.
-		expect(serversSection(harness)).toContain("- mcp__docs (codemode): Search the product docs");
+		// The codemode section lists the connected server with its configured description rather than its instructions.
+		expect(serversSection(harness, "codemode")).toContain("- mcp__docs: Search the product docs");
+		expect(serversSection(harness)).toBeUndefined();
 	});
 
 	it("lists servers by the first line of their instructions without a configured description", async () => {
@@ -797,11 +828,14 @@ return { docs, sameForAliases: aliases.every((alias) => JSON.stringify(alias) ==
 		const systemMessages = harness.session.messages.filter(
 			(message): message is SystemMessage => message.role === "system",
 		);
-		// The first request lists the server by name; its summary follows as an appended patch.
+		// The first request lists the server by name; once connected, the codemode section lists it with its summary,
+		// as an appended patch.
 		expect(systemMessages).toHaveLength(2);
 		expect(systemMessages[0].sections?.[MCP_SERVERS_SECTION]).toContain("- mcp__slow (codemode)\n");
+		expect(systemMessages[0].sections?.codemode).toBeUndefined();
 		expect(systemMessages[1].sections).toEqual({
-			[MCP_SERVERS_SECTION]: expect.stringContaining("- mcp__slow (codemode): Slow docs."),
+			[MCP_SERVERS_SECTION]: null,
+			codemode: expect.stringContaining("\n- mcp__slow: Slow docs.\n"),
 		});
 		expect(harness.session.messages.indexOf(systemMessages[1])).toBeGreaterThan(
 			harness.session.messages.findIndex((message) => message.role === "assistant"),
@@ -817,7 +851,30 @@ return { docs, sameForAliases: aliases.every((alias) => JSON.stringify(alias) ==
 
 		await harness.session.prompt("start");
 
+		// The servers connected meanwhile stay in the servers section until the next prompt.
 		expect(serversSection(harness)).toContain("- mcp__slow (codemode): Slow docs.");
+		expect(serversSection(harness, "codemode")).toBeUndefined();
+	});
+
+	it("keeps direct tools declared in mode only until a codemode section lists them", async () => {
+		const { harness } = await setupSlow({ exposure: "direct", toolExposure: { shot: "codemode" } }, 30);
+		harness.settingsManager.applyOverrides({ codemode: { mode: "only" } });
+		const requestTools: string[][] = [];
+		const record = (context: TranscriptContext) => {
+			requestTools.push(getCurrentTools(context.messages).map((tool) => tool.name));
+			return fauxAssistantMessage("ok");
+		};
+		harness.setResponses([record, record]);
+
+		// The server connects while the first prompt waits, after the codemode section was written.
+		await harness.session.prompt("first");
+		expect(requestTools[0]).toContain("mcp__slow__search");
+		expect(serversSection(harness, "codemode") ?? "").not.toContain("mcp__slow__search");
+
+		// The next prompt's section lists it, and the request leaves it out.
+		await harness.session.prompt("second");
+		expect(requestTools[1]).not.toContain("mcp__slow__search");
+		expect(serversSection(harness, "codemode")).toContain("### `mcp__slow__search`");
 	});
 
 	it("leaves servers with only direct tools out of the servers section", async () => {
@@ -829,27 +886,30 @@ return { docs, sameForAliases: aliases.every((alias) => JSON.stringify(alias) ==
 		expect(serversSection(harness)).toBeUndefined();
 	});
 
-	it("waits for the servers a codemode script names", async () => {
-		const { harness, calls } = await setupSlow({}, 30);
-		harness.setResponses([
-			fauxAssistantMessage(
-				[
-					fauxToolCall("codemode", {
-						code: `return (await tools.mcp__slow__search({ query: "q" })).structuredContent;`,
-					}),
-				],
-				{ stopReason: "toolUse" },
-			),
-			fauxAssistantMessage("done"),
-		]);
+	it.each(["tools.mcp__slow__search", "tools.mcp.slow.search", "tools.MCP__Slow__Search"])(
+		"waits for the servers a codemode script names (%s)",
+		async (call) => {
+			const { harness, calls } = await setupSlow({}, 30);
+			harness.setResponses([
+				fauxAssistantMessage(
+					[
+						fauxToolCall("codemode", {
+							code: `return (await ${call}({ query: "q" })).structuredContent;`,
+						}),
+					],
+					{ stopReason: "toolUse" },
+				),
+				fauxAssistantMessage("done"),
+			]);
 
-		await harness.session.prompt("go");
+			await harness.session.prompt("go");
 
-		const result = toolResult(harness, "codemode");
-		expect(result.isError).toBe(false);
-		expect(JSON.parse(getMessageText(result).split("\n").at(-1) ?? "")).toEqual({ hits: ["q guide", "q faq"] });
-		expect(calls).toEqual(['search:{"query":"q"}']);
-	});
+			const result = toolResult(harness, "codemode");
+			expect(result.isError).toBe(false);
+			expect(JSON.parse(getMessageText(result).split("\n").at(-1) ?? "")).toEqual({ hits: ["q guide", "q faq"] });
+			expect(calls).toEqual(['search:{"query":"q"}']);
+		},
+	);
 
 	it("waits for servers whose script identifiers differ from their names", async () => {
 		const { harness, calls } = await setupSlow({ name: "slow-docs" }, 30);

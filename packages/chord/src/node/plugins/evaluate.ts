@@ -5,13 +5,13 @@
 // them.
 
 import { createRequire, isBuiltin } from "node:module";
-import { basename, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { Script } from "node:vm";
 import type { Principal } from "../../data/index.ts";
 import type { Facet } from "../../host/index.ts";
 import { interop } from "../../surfaces/registered.ts";
 import type { BuiltFacet } from "./build.ts";
-import type { Plugin } from "./discover.ts";
+import { type Plugin, within } from "./discover.ts";
 import { registerScript } from "./stack.ts";
 
 /**
@@ -98,8 +98,9 @@ function requireFor(
 		if (plugin.layout === "file") {
 			throw new Error(`${where}: "${specifier}": a single-file plugin requires only host packages`);
 		}
-		if (isBuiltin(specifier) || plugin.external.includes(packageName(specifier))) {
-			fromPlugin ??= createRequire(join(plugin.dir, "package.json"));
+		if (isBuiltin(specifier) || plugin.package?.external.includes(packageName(specifier)) === true) {
+			// From the plugin's package: its `chord.external` packages are installed at its install top or below.
+			fromPlugin ??= createRequire(join(plugin.package?.dir ?? plugin.dir, "package.json"));
 			return fromPlugin(specifier);
 		}
 		throw new Error(
@@ -140,8 +141,7 @@ function fileOf(plugin: Plugin, path: string): string {
 		throw new Error(`pluginFile("${path}"): single-file plugin "${plugin.name}" has no directory of its own`);
 	}
 	const file = resolve(plugin.dir, path);
-	const rest = relative(plugin.dir, file);
-	if (rest.startsWith("..") || isAbsolute(rest)) {
+	if (!within(plugin.dir, file)) {
 		throw new Error(`pluginFile("${path}"): outside the directory of plugin "${plugin.name}"`);
 	}
 	return file;

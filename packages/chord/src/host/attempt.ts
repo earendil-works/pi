@@ -99,12 +99,18 @@ import {
 import type { ChordObject, Served, ServedAdmission } from "./object.ts";
 import { OPENING } from "./old-work.ts";
 import type { ResolvedOrdered } from "./ordered-member.ts";
-import { OrderedSource, type OrderedValueAttach } from "./ordered-source.ts";
+import {
+	type OrderedAttaching,
+	type OrderedOverAttach,
+	OrderedSource,
+	type OrderedValueAttach,
+	type OrderedValueOverAttach,
+	orderedOver,
+} from "./ordered-source.ts";
 import { OwnLiveQuery } from "./own-query.ts";
 import { QueryFacade } from "./query-facade.ts";
 import type { Reader } from "./query-reader.ts";
 import {
-	firstOf,
 	listName,
 	listReader,
 	listSource,
@@ -113,6 +119,7 @@ import {
 	openReaders,
 	orderedListReader,
 	orderedSite,
+	pagesOf,
 	type ReaderSite,
 	readerSite,
 	rowsReader,
@@ -236,6 +243,16 @@ export interface Self<P extends Principal = Principal> extends RoutineDeclaratio
 	 */
 	count<T, A>(query: NamedQuery<T, A>, args: A | Watchable<A>): Watchable<number>;
 	/**
+	 * A list read whole (ERNDL-1411): every row of a named query from its first value, with no end, so there is
+	 * no `more` (`moreAfter` stays false); otherwise a list as the paged one below: it backs a followed member, runs
+	 * only while followed, follows each commit by the rows it wrote, and keeps through failures and restarts. The
+	 * whole forms come first: the paged forms stay last, so `Parameters<Self["list"]>` and `ReturnType<Self["list"]>`
+	 * keep reflecting them.
+	 */
+	list<T, A>(name: string, sources: readonly (readonly [NamedQuery<T, A>, A | Watchable<A>])[]): WholeList<T>;
+	/** A list over a reference's ordered member read whole: every row of the member, no end, no `more`. */
+	list<T>(name: string, rows: OrderedRows<T>): WholeList<T>;
+	/**
 	 * A list a screen loads more of (slice 14 §4): the rows of a named query from the start of its order through the
 	 * list's end, `options.first` rows at first and that many more per `more`, all of them once none follows. Loaded
 	 * rows stay live, rows that arrive in front of the end join, and a list that shows everything takes every row that
@@ -259,6 +276,25 @@ export interface Self<P extends Principal = Principal> extends RoutineDeclaratio
 	 * it reads an ordered member through a reference.
 	 */
 	list<T>(name: string, rows: OrderedRows<T>, options: ListOptions): ListHandle<T>;
+	/**
+	 * An ordered member's implementation over a changing input (ERNDL-1399): `attach` runs for the value `over` (a
+	 * writable of this attempt's) holds, as `self.ordered(attach)`'s attach does; each new value (by identity) is
+	 * another input. After each batch that changed `over` (A, B, A in one batch changes nothing) the attachment of the
+	 * input before is let go of (its calls and its late settlement count no more; detached before the next attach
+	 * starts), every list over the member starts its window again as a first page of the new input within the same
+	 * list object (a `more` asked meanwhile is one of its pages, those asked before drop), and the new input attaches
+	 * while a list reads it; each list shows its rows until the new input's first value, then switches in one frame. A
+	 * list's kept end is a position of its input: another input opens a first page. The input is the attempt's: this
+	 * object's restart is another input (its lists open a first page of the writable's initial value). (Listed before
+	 * the forms below, so that a mistake in those is told against theirs.)
+	 */
+	ordered<S, T extends JsonValue>(over: Writable<S>, attach: OrderedOverAttach<S, T>): OrderedRows<T>;
+	/** `self.ordered(over, attach)` over the owner's values (`project`), as `self.ordered(attach, { project })`. */
+	ordered<S, V, T extends JsonValue>(
+		over: Writable<S>,
+		attach: OrderedValueOverAttach<S, V>,
+		options: OrderedSourceOptions<V, T>,
+	): OrderedRows<T>;
 	/**
 	 * The implementation of an ordered member (ERNDL-1317): another runtime's rows in the member's order, attached
 	 * (`attach`, as `self.follow`'s: the whole array as its value, each change a call with the ops on it, top-level
@@ -297,6 +333,12 @@ export type ListHandle<T> = {
 	readonly value: Watchable<{ rows: T[]; moreAfter: boolean }>;
 	/** Loads one more page behind the last one; resolves once its rows are in `value`. */
 	more(context: Context): Promise<null>;
+};
+
+/** What `self.list` returns for a list read whole: its value for a state member; nothing to load, so no `more`. */
+export type WholeList<T> = {
+	/** Every row in order (`moreAfter` is always false). */
+	readonly value: Watchable<{ rows: T[]; moreAfter: boolean }>;
 };
 
 /** What a named query's builder returns: a query of the table (`C`, `K`), joined or not. */
@@ -801,14 +843,22 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		return source as unknown as Watchable<number>;
 	}
 
+	list<T, A>(name: string, sources: readonly (readonly [NamedQuery<T, A>, A | Watchable<A>])[]): WholeList<T>;
+	list<T>(name: string, rows: OrderedRows<T>): WholeList<T>;
+	list<T, A>(
+		name: string,
+		sources: readonly (readonly [NamedQuery<T, A>, A | Watchable<A>])[],
+		options: ListOptions,
+	): ListHandle<T>;
+	list<T>(name: string, rows: OrderedRows<T>, options: ListOptions): ListHandle<T>;
 	list<T, A>(
 		name: string,
 		sources: readonly (readonly [NamedQuery<T, A>, A | Watchable<A>])[] | OrderedRows<T>,
-		options: ListOptions,
-	): ListHandle<T> {
+		options?: ListOptions,
+	): ListHandle<T> | WholeList<T> {
 		this.#assertDeclaring("list");
 		const { host, label } = this.#object;
-		const first = firstOf(label, "list", options);
+		const pages = pagesOf(label, options);
 		const source = listSource(label, sources);
 		// Checked last: a list refused for another reason does not take its name.
 		this.#more().listed ??= new Set();
@@ -821,25 +871,36 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 						orderedSite(host, label, () => this.dependencyMoved()),
 						listed,
 						source.member,
-						first,
+						pages,
 						memory,
 						serving,
 					)
-				: listReader(this.#readerSite(), listed, source.source, first, memory, serving);
+				: listReader(this.#readerSite(), listed, source.source, pages, memory, serving);
 		this.#readers = appended(this.#readers, reader);
 		// Its value is `{ rows, moreAfter }` of the query's items, or of the ordered member's rows.
-		return { value: list as unknown as Watchable<{ rows: T[]; moreAfter: boolean }>, more: (ctx) => list.more(ctx) };
+		const value = list as unknown as Watchable<{ rows: T[]; moreAfter: boolean }>;
+		return pages.kind === "whole" ? { value } : { value, more: (ctx) => list.more(ctx) };
 	}
 
 	ordered<T extends JsonValue>(
-		attach: FollowAttach<unknown[]> | OrderedValueAttach<unknown>,
-		options?: OrderedSourceOptions<unknown, JsonValue>,
+		first: FollowAttach<unknown[]> | OrderedValueAttach<unknown> | Writable<unknown>,
+		second?:
+			| OrderedSourceOptions<unknown, JsonValue>
+			| OrderedOverAttach<unknown, unknown>
+			| OrderedValueOverAttach<unknown, unknown>,
+		third?: OrderedSourceOptions<unknown, JsonValue>,
 	): OrderedRows<T> {
 		this.#assertDeclaring("ordered");
 		const { host, label } = this.#object;
+		// The forms differ by their second argument: an attach after the input, else the options. Either observer's calls
+		// are a value and ops on it: the source reads the ops as splices or takes it whole.
+		const over = typeof second === "function";
+		const attaching: OrderedAttaching = over
+			? { kind: "over", over: orderedOver(first, label), attach: second as OrderedOverAttach<unknown, unknown> }
+			: { kind: "fixed", attach: first as FollowAttach<unknown[]> };
+		const options = over ? third : (second as OrderedSourceOptions<unknown, JsonValue> | undefined);
 		const source = new OrderedSource(
-			// Either observer's calls are a value and ops on it: the source reads the ops as splices or takes it whole.
-			attach as FollowAttach<unknown[]>,
+			attaching,
 			{
 				label,
 				// Its attachments run as the live object's work: no activation span, no opener mark.
@@ -1727,9 +1788,12 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	/**
 	 * Detaches its derives and live queries (once their object no longer needs them: reads throw `released`, their
 	 * watches end; no commit re-runs the queries), its followed sources (their observers detached, their watches ended)
-	 * and its writables (their watches ended).
+	 * and its writables (their watches ended). The one point every path that retires an attempt goes through: from here
+	 * it is no source, so what its object's holders waited on it for ends (`MemberDemand.instanceDetached`).
 	 */
 	detach(): void {
+		// An attempt whose factory never returned has no members: nothing waited on them.
+		if (this.#members !== undefined) this.#object.memberDemand?.instanceDetached(this);
 		const declarations = this.#extras?.registryDeclarations;
 		const adapted = this.#extras?.adapted;
 		// The object's error only for what takes it: an attempt with none of these made one for nothing (0.3 KiB).

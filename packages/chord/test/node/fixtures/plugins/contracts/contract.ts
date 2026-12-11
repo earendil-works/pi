@@ -1,4 +1,4 @@
-// Fixture plugin (slice 7c): contracts only, no facet; the other fixtures import (copy) it.
+// Fixture plugin (slice 7c): contracts, and a server facet serving nothing; the other fixtures import (copy) them.
 
 import { hostKind, int, local, method, remote, str } from "@earendil-works/chord";
 

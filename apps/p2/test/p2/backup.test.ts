@@ -84,7 +84,6 @@ describe("backup to a folder (fake provider)", () => {
 					(value[name]?.syncedHead ?? 0) > 0 &&
 					value.server?.state === "synced" &&
 					(value.server?.syncedHead ?? 0) > 0,
-				20_000,
 			);
 			const head = first?.[name]?.syncedHead ?? 0;
 
@@ -94,7 +93,6 @@ describe("backup to a folder (fake provider)", () => {
 			await until(
 				backup.statuses,
 				(value) => value?.[name]?.state === "synced" && (value[name]?.syncedHead ?? 0) > head,
-				20_000,
 			);
 			assert.ok(
 				performance.now() - sent < 2000,
@@ -110,7 +108,6 @@ describe("backup to a folder (fake provider)", () => {
 			await until(
 				backup.statuses,
 				(value) => value?.server?.state === "synced" && (value.server?.syncedHead ?? 0) > (serverHead ?? 0),
-				20_000,
 			);
 		} finally {
 			backup.release();
@@ -194,7 +191,6 @@ describe("backup across restarts (fake provider)", () => {
 			const statuses = await until(
 				backup.statuses,
 				(value) => value?.[name]?.state === "synced" && value.server?.state === "synced",
-				20_000,
 			);
 			return statuses?.[name]?.syncedHead ?? 0;
 		} finally {
@@ -313,14 +309,10 @@ describe("backup across restarts (fake provider)", () => {
 			const backup = await server.host.get(Backup, {}, BACKGROUND_CONTEXT);
 			try {
 				await send(owner, session, "after the other machine", 2);
-				const stopped = await until(
-					backup.statuses,
-					(value) => {
-						const status = value?.[name];
-						return status?.state === "stopped" && status.reason === "diverged";
-					},
-					20_000,
-				);
+				const stopped = await until(backup.statuses, (value) => {
+					const status = value?.[name];
+					return status?.state === "stopped" && status.reason === "diverged";
+				});
 				// Later commits upload nothing and report nothing.
 				const at = stopped?.[name]?.at;
 				await send(owner, session, "again", 3);

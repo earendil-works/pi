@@ -1,16 +1,17 @@
 // A session worker's bootstrap (the process a runner forks): everything that must exist before plugins can load. It
 // takes the session's lock (Chord's `processLock`, named by the runner) before it opens the session's store, so a
 // previous worker that still closes it (after a server's crash) finishes first, and says `locked`; then it connects its
-// host, serves `WorkerRuntime` (with the worker's one image processor) and `WorkerBusy`, loads the shipped plugins,
-// says `ready` with what it runs and applies reloads, each answered with what it runs then (`PluginRuntime.runs`). It
-// stops on `WorkerRuntime.close` (saying `closed` first: a clean exit), `shutdown`, a disconnect or a signal: it closes
-// its host, then its store (which settles the queued commits), and exits 0, non-zero when a close failed or did not
-// finish in 3 s. Control messages travel beside the link's frames on the same IPC channel (`api/v1/control.ts`).
+// host, serves `WorkerRuntime` (with the worker's one image processor and code mode's thread entry) and `WorkerBusy`,
+// loads the shipped plugins, says `ready` with what it runs and applies reloads, each answered with what it runs then
+// (`PluginRuntime.runs`). It stops on `WorkerRuntime.close` (saying `closed` first: a clean exit) or after
+// `WorkerRuntime.end`'s step (an ending worker takes no reload: it answers `ending` at once), `shutdown`, a disconnect or a signal: it closes its
+// host, then its store (which settles the queued commits), and exits 0, non-zero when a close failed or did not finish
+// in 3 s. Control messages travel beside the link's frames on the same IPC channel (`api/v1/control.ts`).
 
 import { flushCompileCache } from "node:module";
 import { join } from "node:path";
 import { createHost, defineFacet, type Facet, type IpcPort, ipcLink } from "@earendil-works/chord";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
+import { type Context, BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { createPluginRuntime, type PluginScript } from "@earendil-works/chord/plugins/runtime";
 import { crossed, crossedReport, processLock } from "@earendil-works/chord/workers/child";
 import * as v1 from "@earendil-works/p4/v1";
@@ -19,6 +20,7 @@ import * as v1worker from "@earendil-works/p4/v1/worker";
 import { WorkerBusy, WorkerRuntime } from "@earendil-works/p4/v1/worker";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import { type FromWorker, type ToWorker, workerControl, workerMessage } from "./api/v1/control.ts";
+import type { SessionId } from "./api/v1/ids.ts";
 import { callerKey, type P4Principal, SERVER, workerPrincipal } from "./app.ts";
 import { openPrivateStore, privateDirectory } from "./files.ts";
 
@@ -88,7 +90,7 @@ function runWorker(): void {
 			started.host,
 			{
 				kind: "worker",
-				core: [{ name: "p4.worker", facet: workerCoreFacet(started) }],
+				core: [{ name: "pi.worker", facet: workerCoreFacet(started) }],
 				scripts: message.scripts,
 				modules: WORKER_MODULES,
 			},
@@ -108,7 +110,12 @@ function runWorker(): void {
 	};
 	// The runner sends a reload only once the previous one was answered, and the plugin runtime queues a host's reloads.
 	const reload = async (scripts: readonly PluginScript[]): Promise<void> => {
-		if (started === undefined || stopping) return;
+		if (started === undefined) return;
+		// An ending worker takes no reload: it says so at once (its session's next worker runs the new code).
+		if (stopping || started.ending) {
+			void sent({ kind: "ending" });
+			return;
+		}
 		try {
 			const report = await runtime.reload(started.host, scripts, context);
 			void sent({ kind: "reloaded", report: crossedReport(report), runs: runtime.runs(started.host) });
@@ -129,6 +136,12 @@ function runWorker(): void {
 }
 
 /**
+ * The entry of code mode's script threads: in the release the bundle beside this one (`codemode-worker.ts`); from
+ * source pi-codemode's own worker file (`undefined`), which it finds next to its module.
+ */
+const CODEMODE_WORKER = import.meta.url.endsWith(".ts") ? undefined : new URL("./codemode-worker.js", import.meta.url);
+
+/**
  * Opens the session's store (its lock is held) and host, connected to the server over `parent`; `close` is what
  * `WorkerRuntime.close` does.
  */
@@ -137,7 +150,7 @@ async function open(message: Start, parent: ReturnType<typeof ipcLink>, close: (
 	// turned on or off for the session.
 	const store = await openPrivateStore(join(message.dir, "store.sqlite"), context);
 	const host = createHost<P4Principal>({
-		address: Session({ id: message.session }),
+		address: Session({ session: message.session }),
 		principal: workerPrincipal(message.session),
 		// Every host keys principals alike (Chord's rule): as the server does.
 		principalKey: callerKey,
@@ -151,7 +164,64 @@ async function open(message: Start, parent: ReturnType<typeof ipcLink>, close: (
 	// Defined: the worker runs with `--expose-gc` (`WORKER_V8_FLAGS`).
 	const gc = globalThis.gc!;
 	const images = await createNodePiImages({ worker: false, onDropped: () => gc() });
-	return { session: message.session, host, store, dir: message.dir, idleMs: message.idleMs, images, close };
+	return workerRuntime({
+		session: message.session,
+		host,
+		store,
+		dir: message.dir,
+		idleMs: message.idleMs,
+		images,
+		codemode: { worker: CODEMODE_WORKER },
+		close,
+	});
+}
+
+/** A session worker's process values for `values`, with its ending (`workerEnding`) stopping it by `values.close`. */
+export function workerRuntime(values: Omit<WorkerRuntime, "end" | "atEnd" | "ending">): WorkerRuntime {
+	const ending = workerEnding(values.session, values.close);
+	return {
+		...values,
+		end: ending.end,
+		atEnd: ending.atEnd,
+		get ending() {
+			return ending.ending;
+		},
+	};
+}
+
+/**
+ * Session `session`'s worker's ending (`WorkerRuntime.end`, `atEnd` and `ending`) for a worker that stops by `close`:
+ * the latch, the registered steps under the process's own context (no plugin reload or object's end cancels what the
+ * end owes), each once, then the stop.
+ */
+export function workerEnding(session: SessionId, close: () => void): Pick<WorkerRuntime, "end" | "atEnd" | "ending"> {
+	/** The registered steps, each registration its own entry (one step registered twice is two). */
+	const steps = new Set<{ readonly step: (context: Context) => Promise<void> }>();
+	let ending = false;
+	return {
+		end: () => {
+			if (ending) return;
+			ending = true;
+			// An async call: a step that throws at once counts as one that rejects.
+			const runs = [...steps].map(async ({ step }) => step(context));
+			steps.clear();
+			void Promise.allSettled(runs).then((settled) => {
+				for (const each of settled) {
+					if (each.status === "rejected")
+						reportError(`p4 worker ${session}: its end failed`, each.reason, context);
+				}
+				close();
+			});
+		},
+		atEnd: (step) => {
+			const registration = { step };
+			if (!ending) steps.add(registration);
+			return () => void steps.delete(registration);
+		},
+		get ending() {
+			return ending;
+		},
+	};
 }
 
 /** An error nothing handles: printed (the server's log gets it), and the worker exits 1. */

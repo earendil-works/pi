@@ -1259,13 +1259,15 @@ Where the implementation differs from the text above, and why:
   `provider/modelId` or `modelId`, `*`/`?` globs over either, optional `:level`. `Models` version 2 exposes the raw
   patterns, the resolved `scopedModels` (`P2/plugins/models/scope.ts`) and `setEnabledModels` (owner).
 - **`FileIndex`** is its own plugin (`P2/plugins/file-index`) rather than code inside the workspace plugin, which
-  another work stream owns. It consumes `WorkspaceBackend` unchanged: `query({kind:"files"})` (git ls-files or the
-  bounded walk, with their bounds and private-path exclusion) for the index, directories derived from file paths,
-  `query({kind:"list"})` for `list`. The index is cached per conversation (`FileIndexCache`, a worker local) and rebuilt
-  lazily when `changes` advanced, at most once per second. Ranking (`rank.ts`) is pi's `scoreEntry` (name exact 100,
-  name prefix 80, name substring 50, path substring 30, directories +10), then depth, length and name; p2 adds fuzzy
-  matches (pi-tui `fuzzyMatch`) below every substring match, since there is no fd query. `/`, `~` and `..` prefixes
-  complete nothing.
+  another work stream owns. `complete` goes to the environment's pi-env daemon (`openFileSearch`, pi-env's
+  `searchOpen`/`searchQuery`): one search per conversation location (`FileIndexCache`, a worker local), whose walk runs
+  in the daemon into a compact tree, cheapest directories first (hidden ones count deeper; dependencies, caches and
+  macOS bundles are deferred: read only once a query names them, `plugins/file-index/worker.ts` `DEFER`), while each
+  query ranks what it found so far with nucleo; results say `complete` until the walk is over and the composers ask again meanwhile. After `changes`
+  advanced the search is opened again once it is five times as old as its walk took (at least a second). A query
+  naming a directory before its last `/` is answered below it, an empty rest lists it. An environment without a
+  daemon (no build for its system, an older remote agent) has no `@` completion. `list` (Tab) uses
+  `WorkspaceBackend.query({kind:"list"})`. `/`, `~` and `..` prefixes complete nothing.
 
 ### 10.3 As built: P4 (TUI on the contracts)
 

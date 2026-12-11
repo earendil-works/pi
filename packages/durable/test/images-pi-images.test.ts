@@ -336,7 +336,7 @@ describe("in a thread", () => {
 		await new Promise((resolve) => setTimeout(resolve, 1200));
 		const second = await images.prepare(png(), "image/png", LIMITS);
 		expect([first?.data, second?.data]).toEqual(["1", "1"]);
-	}, 30_000);
+	});
 });
 
 describe("one idle clock for a thread", () => {
@@ -350,7 +350,7 @@ describe("one idle clock for a thread", () => {
 		Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 350);
 		const second = images.prepare(png(), "image/png", LIMITS);
 		expect([(await first)?.data, (await second)?.data]).toEqual(["1", "1"]);
-	}, 30_000);
+	});
 });
 
 describe("createPiImages", () => {
@@ -399,6 +399,6 @@ describe("the same sizes as Photon's processor", () => {
 				resized: theirs?.resized,
 				mimeType: theirs?.mimeType,
 			});
-		}, 30_000);
+		});
 	}
 });

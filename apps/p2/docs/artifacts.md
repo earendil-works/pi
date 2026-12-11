@@ -3,21 +3,22 @@
 Artifacts are pages and documents the agent writes for the person: an html page (a chart, a tool, a game, an editor
 such as Max's glyph editor) or a Markdown document. They belong to the session, keep every version, show in the
 transcript where the agent shows them, open as views beside the chat (docs/views.md), and are listed in the artifacts
-side panel. Plugin: `plugins/artifacts`. Decision: "Artifacts and views" in `apps/p3/docs/decisions.md`.
+side panel. Plugin: `plugins/artifacts`. Decision: "Artifacts and views" in `apps/p3/docs/decisions.md` (in git at
+`075bf7226`).
 
 ## What it does
 
 - **The agent** works with them through code-mode tools in the namespace `artifact` (`tool.ts`, extension
-  `p2-artifacts`): `artifact_list`, `artifact_read` (a version, default the newest), `artifact_write` (a new artifact,
-  its ID made from the title unless given, or the next version of `id`), `artifact_edit` (exact replacements, each
-  `old` once), `artifact_show` (in the transcript, right after the call), `artifact_open` (a view of its kind),
-  `artifact_delete`, and for html pages `artifact_html_errors`, `artifact_html_logs`, `artifact_html_eval` (code run
-  in a page open on some device), `artifact_html_state` (the whole state as an object) and
-  `artifact_html_set_state`. Each returns a structured value. The prompt lists the namespace's description;
+  `p2-artifacts`): `artifact__list`, `artifact__read` (a version, default the newest), `artifact__write` (a new artifact,
+  its ID made from the title unless given, or the next version of `id`), `artifact__edit` (exact replacements, each
+  `old` once), `artifact__show` (in the transcript, right after the call), `artifact__open` (a view of its kind),
+  `artifact__delete`, and for html pages `artifact__html_errors`, `artifact__html_logs`, `artifact__html_eval` (code run
+  in a page open on some device), `artifact__html_state` (the whole state as an object) and
+  `artifact__html_set_state`. Each returns a structured value. The prompt lists the namespace's description;
   `describeNamespace("artifact")` gives the instructions and the page API.
 - **New page errors ride along**: errors the open pages report and no message carried yet go with the person's next
   message as an `<artifact-errors>` block (the views plugin's `MessageContexts`), once.
-- **In the transcript** (`activity.tsx`): `artifact_show`, called from a script, places the artifact's pane in place
+- **In the transcript** (`activity.tsx`): `artifact__show`, called from a script, places the artifact's pane in place
   after the script (`hasResult` "inline"; nested code-mode calls place results as top-level calls do,
   `src/web/activity/model.ts`). It works as beside the chat: people who may send change it (an html page saves its
   state) and select in it (the selection goes with their next message through `Views.selectInline`); viewers read it. The pane mounts only near the screen, with hysteresis so a card at the edge never

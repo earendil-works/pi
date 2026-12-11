@@ -4,7 +4,8 @@
 // window copies nothing and sends nothing; `more` reads the source's current rows; `moreAfter` is exact. The window
 // is driven here by a stub source; the list over a real one: `ordered-list.test.ts`. Over a source of the owner's
 // values (ERNDL-1381) it projects only the values it shows, the first past its end and a search's probes, each counted
-// as it is made, and keeps no other projection.
+// as it is made, and keeps no other projection. Its source's new input (ERNDL-1399) starts it again as a first page.
+// A whole list's window (ERNDL-1411) is every row from its first value, with no end.
 
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
@@ -29,7 +30,7 @@ import type { JsonValue } from "../../src/json.ts";
 import { Batch } from "../../src/state/internal.ts";
 import { chordMetrics } from "../../src/telemetry.ts";
 import { expectCollected, flushed, following, metered } from "../support.ts";
-import { idsOf, type Row, Rows, Runtime, row, rowsOf, Screen, sorted } from "./fixtures/ordered.ts";
+import { fixed, idsOf, type Row, Rows, Runtime, row, rowsOf, Screen, sorted } from "./fixtures/ordered.ts";
 import { projectedWorld, Records } from "./fixtures/records.ts";
 
 /** A stub source: rows given by the test, a start it answers. */
@@ -71,8 +72,11 @@ class StubSource {
 	}
 }
 
-/** A window of pages of `first` over `source`, its list's value kept by the changes it is told (checked by its ops). */
-async function windowOn(source: StubSource, first: number, from: OrderedFrom = { kind: "first" }, asked = 0) {
+/**
+ * A window of pages of `first` (or of the whole list) over `source`, its list's value kept by the changes it is told
+ * (checked by its ops).
+ */
+async function windowOn(source: StubSource, first: number | "whole", from: OrderedFrom = { kind: "first" }, asked = 0) {
 	const { context, counts } = await metered();
 	const told: OrderedChange[] = [];
 	let value: { rows: Row[]; moreAfter: boolean } | undefined;
@@ -80,8 +84,8 @@ async function windowOn(source: StubSource, first: number, from: OrderedFrom = {
 	let retired = 0;
 	const window: OrderedWindow = new OrderedWindow(
 		source as unknown as OrderedSource,
-		{ kind: "ordered", provider: "app.source(g)", member: "rows", order: Rows.data },
-		first,
+		{ kind: "ordered", provider: "app.source(g)", member: "rows", order: Rows.data, input: undefined },
+		first === "whole" ? { kind: "whole" } : { kind: "pages", first },
 		from,
 		asked,
 		{
@@ -94,6 +98,7 @@ async function windowOn(source: StubSource, first: number, from: OrderedFrom = {
 			},
 			failed: (_window, { error }) => void failures.push(error),
 			retired: () => void retired++,
+			restarted: () => {},
 		},
 		context,
 	);
@@ -397,6 +402,34 @@ describe("a change of the source", () => {
 	});
 });
 
+describe("a whole list's window (ERNDL-1411)", () => {
+	it("is every row from its first value, with no end, whatever pages were asked", async () => {
+		const w = await windowOn(new StubSource(rowsOf("abcdefg")), "whole");
+		expect([w.value, w.window.end]).toEqual([{ rows: rowsOf("abcdefg"), moreAfter: false }, undefined]);
+		const asked = await windowOn(new StubSource(rowsOf("abcdefg")), "whole", { kind: "first" }, 2);
+		expect([asked.value, asked.window.end]).toEqual([{ rows: rowsOf("abcdefg"), moreAfter: false }, undefined]);
+	});
+
+	it("takes every row a change brings, in front, between and behind, and a row taken out anywhere", async () => {
+		const source = new StubSource(rowsOf("bdf"));
+		const w = await windowOn(source, "whole");
+		source.set([...source.rows, row("a"), row("c"), row("z")]);
+		expect(w.value).toEqual({ rows: rowsOf("abcdfz"), moreAfter: false });
+		source.set(source.rows.filter((each) => each.id !== "z"));
+		expect(w.value).toEqual({ rows: rowsOf("abcdf"), moreAfter: false });
+		expect(w.window.end).toBeUndefined();
+	});
+
+	it("takes every row of the value after a failure", async () => {
+		const source = new StubSource(rowsOf("ab"));
+		const w = await windowOn(source, "whole");
+		w.window.sourceFailed("down");
+		expect(w.failures).toEqual(["down"]);
+		source.set(rowsOf("abcdefgh"));
+		expect(w.value).toEqual({ rows: rowsOf("abcdefgh"), moreAfter: false });
+	});
+});
+
 describe("more", () => {
 	it("reads the next page from the source's rows now, the end moved or gone", async () => {
 		const source = new StubSource(rowsOf("abcdefg"));
@@ -473,6 +506,43 @@ describe("more", () => {
 	});
 });
 
+describe("a new input (ERNDL-1399)", () => {
+	it("starts again as a first page of the new read: no rows, no end, the pages asked meanwhile read with it", async () => {
+		const source = new StubSource(rowsOf("abcdefgh"));
+		const w = await windowOn(source, 2, { kind: "end", end: endOf(Rows.data, row("f")) });
+		expect(idsOf(w.value)).toBe("abcdef");
+		const read = { ...w.window.read, input: {} };
+		w.window.restart(read, 0);
+		expect([w.window.read, w.window.rows, w.window.end, w.window.opening, w.window.current]).toEqual([
+			read,
+			undefined,
+			undefined,
+			true,
+			false,
+		]);
+		w.window.ask();
+		source.rows = rowsOf("stuvwxyz");
+		w.window.sourceChanged(source.rows, undefined);
+		expect([idsOf(w.value), w.value.moreAfter, w.window.took, w.told.at(-1)]).toEqual([
+			"stuv",
+			true,
+			1,
+			{ kind: "whole" },
+		]);
+	});
+
+	it("starts again after a failure with no failure of its own: the new input's first value is its value", async () => {
+		const source = new StubSource(rowsOf("abcd"));
+		const w = await windowOn(source, 2);
+		w.window.sourceFailed("down");
+		expect(w.window.opening).toBe(false);
+		w.window.restart({ ...w.window.read, input: {} }, 0);
+		expect(w.window.opening).toBe(true);
+		w.window.sourceChanged(rowsOf("xyz"), undefined);
+		expect([idsOf(w.value), w.window.current]).toEqual(["xy", true]);
+	});
+});
+
 describe("closing", () => {
 	it("lets its source go of it", async () => {
 		const source = new StubSource(rowsOf("ab"));
@@ -494,7 +564,7 @@ describe("cost: the splices a window visits, of a change a real source read", ()
 		const runtime = new Runtime(before);
 		const { context } = await metered();
 		const owner = { label: "app.source", context, metrics: chordMetrics(undefined), report: () => {} };
-		const source = new OrderedSource(runtime.attach, { ...owner, batch: new Batch(() => {}, undefined) });
+		const source = new OrderedSource(fixed(runtime.attach), { ...owner, batch: new Batch(() => {}, undefined) });
 		let visits = 0;
 		const windows: OrderedWindow[] = [];
 		for (let at = 0; at < 10; at++) {
@@ -515,6 +585,7 @@ describe("cost: the splices a window visits, of a change a real source read", ()
 							),
 						sourceFailed: (error) => window.sourceFailed(error),
 						sourceRetired: () => window.sourceRetired(),
+						sourceRestarted: () => window.sourceRestarted(),
 					}),
 				get rows() {
 					return source.rows;
@@ -522,11 +593,11 @@ describe("cost: the splices a window visits, of a change a real source read", ()
 			};
 			const window = new OrderedWindow(
 				counting as unknown as OrderedSource,
-				{ kind: "ordered", provider: "app.source(g)", member: "rows", order: Rows.data },
-				2,
+				{ kind: "ordered", provider: "app.source(g)", member: "rows", order: Rows.data, input: undefined },
+				{ kind: "pages", first: 2 },
 				{ kind: "first" },
 				0,
-				{ shown: () => {}, failed: () => {}, retired: () => {} },
+				{ shown: () => {}, failed: () => {}, retired: () => {}, restarted: () => {} },
 				context,
 			);
 			window.open();
@@ -699,17 +770,27 @@ describe("projections of a source over the owner's values (ERNDL-1381)", () => {
 		records.refused.add("d");
 		const batch = new Batch(() => {}, undefined);
 		const owner = { label: "app.source", context, metrics: chordMetrics(undefined), report: () => {}, batch };
-		const source = new OrderedSource(records.attach as FollowAttach<unknown[]>, owner, records.project as Projection);
-		const read = { kind: "ordered", provider: "app.source(g)", member: "rows", order: Rows.data } as const;
+		const source = new OrderedSource(
+			fixed(records.attach as FollowAttach<unknown[]>),
+			owner,
+			records.project as Projection,
+		);
+		const read = {
+			kind: "ordered",
+			provider: "app.source(g)",
+			member: "rows",
+			order: Rows.data,
+			input: undefined,
+		} as const;
 		const failures: string[] = [];
 		const failed = (_window: OrderedWindow, { error }: WindowFailure) => void failures.push((error as Error).message);
 		const window = new OrderedWindow(
 			source,
 			read,
-			2,
+			{ kind: "pages", first: 2 },
 			{ kind: "first" },
 			0,
-			{ shown() {}, failed, retired() {} },
+			{ shown() {}, failed, retired() {}, restarted() {} },
 			context,
 		);
 		batch.within(() => window.open(), context);

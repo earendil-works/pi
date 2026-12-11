@@ -1,0 +1,297 @@
+// The sync of the owner's machines at Radius into Pi (`sync.ts`), on a real server against a stand-in Radius, signed in
+// through the real plugin: a machine Radius lists is made in Pi once signed in (named as Radius names it, by the owner);
+// one removed at Radius goes; a rename at Radius follows unless the thing was renamed in Pi since; signed out, or with
+// the sync off, nothing in Pi changes (the things made stay); a machine deleted by hand isn't made again until an owner
+// adds it back; an enrollment syncs at once; a sign-in to another organization deletes none of the first one's; the
+// switch and adding back are an owner's, the machines Manage's only; and what the sync knows survives a reload of the
+// plugin.
+
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import {
+	BACKGROUND_CONTEXT as context,
+	sourceKey,
+	type ThingId,
+	until,
+	Workspace,
+	withTicks,
+} from "@earendil-works/p4/v1";
+import { RadiusAccess, ServerCommands } from "@earendil-works/p4/v1/server";
+import { ids, person } from "@earendil-works/p4/v1/testing";
+import { within } from "../../../test/until.ts";
+import { ThingsStore } from "../../things/contract.server.ts";
+import { kindE2E } from "../../things/test/kind-e2e.ts";
+import { type MachineListing, RadiusMachines } from "../contract.ts";
+import { signInRadius } from "./oauth-stand-in.ts";
+import { type StandInRadius, startRadius } from "./radius.ts";
+import { machinesIn, type RadiusWorld, radiusWorld, syncNow } from "./radius-world.ts";
+
+let w: RadiusWorld;
+
+/** A server and the stand-in per case; the case's own errors (not closing's) must be none. */
+function eachCase(): void {
+	beforeEach(async () => {
+		w = await radiusWorld();
+	});
+	afterEach(async () => {
+		const errors = [...(w?.t.errors ?? [])];
+		await w?.close();
+		assert.deepEqual(errors, []);
+	});
+}
+
+/** The Radius machines in Pi as `[name, server]`, by name. */
+async function names(): Promise<[string, string][]> {
+	return (await w.inPi()).map(({ name, server }) => [name, server]);
+}
+
+/** Waits until the Radius thing's machines, as the owner sees them, pass `done`. */
+function listingUntil(done: (listing: MachineListing) => boolean, what: string): Promise<MachineListing> {
+	return w.managing((account, ctx) => until(account.machines, done, within(what, ctx)));
+}
+
+/** Where machine `server` is in Pi as the Radius thing shows it, once listed. */
+async function inPiOf(server: string): Promise<string | undefined> {
+	const listing = await listingUntil((now) => now.kind === "listed", "the listing");
+	return listing.kind === "listed" ? listing.machines.find((one) => one.server === server)?.inPi : undefined;
+}
+
+describe("the sync of the owner's machines into Pi", () => {
+	eachCase();
+
+	it("makes a machine Radius lists in Pi once signed in, named as Radius names it, by the owner", async () => {
+		const box = w.radius.add("Build box");
+		await w.sync();
+		assert.deepEqual(await names(), [], "nothing while signed out");
+		await w.signIn();
+		await w.sync();
+		assert.deepEqual(await names(), [["Build box", box]], "the machine in Pi");
+		const [made] = await w.inPi();
+		const row = await w.t.host.root(async (ctx) => {
+			const store = await ctx.get(ThingsStore, {});
+			return (await store.things.one.page({ thing: made!.thing }, 1, ctx)).items[0];
+		}, context);
+		assert.equal(sourceKey(row!.madeBy), sourceKey({ kind: "person", person: w.owner.person }), "made by the owner");
+		assert.equal(await inPiOf(box), "made");
+	});
+
+	it("deletes the thing of a machine removed at Radius", async () => {
+		const box = w.radius.add("Build box");
+		await w.signIn();
+		const thing = await w.machineOf(box);
+		w.radius.machines.splice(0, 1);
+		await w.sync();
+		assert.deepEqual(await names(), [], "the thing went with the machine");
+		await assertGone(thing);
+	});
+
+	it("follows a rename at Radius, unless the thing was renamed in Pi since", async () => {
+		const laptop = w.radius.add("Laptop");
+		const desk = w.radius.add("Desk");
+		await w.signIn();
+		const named = await w.machineOf(desk);
+		await w.ownerAtPi((pi, ctx) => withTicks(pi, "rename")!.renameThing({ thing: named, name: "My desk" }, ctx));
+		w.radius.machines[0]!.name = "Old laptop";
+		w.radius.machines[1]!.name = "Office desk";
+		await w.sync();
+		assert.deepEqual(
+			await names(),
+			[
+				["My desk", desk],
+				["Old laptop", laptop],
+			],
+			"a rename at Radius follows unless renamed in Pi",
+		);
+		w.radius.machines[1]!.name = "Office desk 2";
+		await w.sync();
+		assert.equal((await names()).find(([, server]) => server === desk)?.[0], "My desk", "renamed in Pi stays");
+	});
+
+	it("changes nothing in Pi while signed out: the things stay, Radius isn't asked", async () => {
+		const box = w.radius.add("Build box");
+		await w.signIn();
+		await w.machineOf(box);
+		await w.managing((account, ctx) => account.signOut({}, ctx));
+		await until(
+			await w.t.host.registry(RadiusAccess, context),
+			(now) => now === undefined,
+			within("signed out", context),
+		);
+		await w.sync();
+		const asked = w.radius.listings();
+		w.radius.machines.splice(0, 1);
+		w.radius.add("New box");
+		await w.sync();
+		assert.deepEqual(await names(), [["Build box", box]], "nothing synced while signed out");
+		assert.equal(w.radius.listings(), asked, "Radius not asked while signed out");
+		assert.deepEqual(await listingUntil(() => true, "the listing"), { kind: "none" });
+	});
+
+	it("changes nothing in Pi with the sync off, keeping what it made; on again, it syncs at once", async () => {
+		const box = w.radius.add("Build box");
+		await w.signIn();
+		await w.machineOf(box);
+		await w.managing((account, ctx) => account.setSync({ on: false }, ctx));
+		w.radius.machines.splice(0, 1);
+		const next = w.radius.add("New box");
+		await w.sync();
+		assert.deepEqual(await names(), [["Build box", box]], "nothing synced with the sync off");
+		assert.equal(await inPiOf(next), "none", "listed, not in Pi");
+		await w.managing((account, ctx) => account.setSync({ on: true }, ctx));
+		assert.deepEqual(await names(), [["New box", next]], "synced once on");
+	});
+
+	it("remembers a machine deleted by hand: not made again until an owner adds it back", async () => {
+		const box = w.radius.add("Build box");
+		await w.signIn();
+		const thing = await w.machineOf(box);
+		await w.ownerAtPi((pi, ctx) => withTicks(pi, "move")!.removeThing({ thing }, ctx));
+		await listingUntil(
+			(now) => now.kind === "listed" && now.machines[0]?.inPi === "deleted",
+			"shown as deleted in Pi",
+		);
+		await w.sync();
+		assert.deepEqual(await names(), [], "a machine deleted by hand stays deleted");
+		await w.managing((account, ctx) => account.addMachine({ server: box }, ctx));
+		assert.deepEqual(await names(), [["Build box", box]], "added back");
+		assert.equal(await inPiOf(box), "made");
+		await assert.rejects(
+			w.managing((account, ctx) => account.addMachine({ server: "00000000-0000-4000-8000-000000000000" }, ctx)),
+			(error: { details?: { message?: { key?: string } } }) => error.details?.message?.key === "notListed",
+			"only a machine Radius lists now is added",
+		);
+	});
+
+	it("syncs right after an enrollment", async () => {
+		await w.signIn();
+		await w.sync();
+		const box = w.radius.add("Enrolled box");
+		await w.t.host.root(async (ctx) => (await ctx.get(RadiusMachines, {})).enroll({}, ctx), context, {
+			principal: w.owner,
+		});
+		assert.deepEqual(await names(), [["Enrolled box", box]], "made by the enrollment's sync");
+	});
+
+	it("deletes none of the machines of the organization signed in before", async () => {
+		const box = w.radius.add("Build box");
+		await w.signIn();
+		await w.machineOf(box);
+		const first = (await w.t.host.registry(RadiusAccess, context)).value;
+		w.radius.oauth.organization = "org-2";
+		w.radius.machines.splice(0, 1);
+		const commands = (await w.t.host.registry(ServerCommands, context)).value;
+		await commands.get("radius-login")?.run(context);
+		await until(
+			await w.t.host.registry(RadiusAccess, context),
+			(now) => now !== undefined && now !== first,
+			within("signed in to org-2", context),
+		);
+		await w.sync();
+		assert.deepEqual(await names(), [["Build box", box]], "another organization's machine stays");
+	});
+});
+
+describe("who may change the machines in Pi", () => {
+	eachCase();
+
+	it("is an owner: an Admin who is no owner is refused the switch and adding back", async () => {
+		const box = w.radius.add("Build box");
+		await w.signIn();
+		await w.machineOf(box);
+		const admin = await person(w.t, { name: "Ada", in: [w.pi], role: "admin" }, context);
+		const refused = (error: { code?: string; details?: { message?: { key?: string } } }) =>
+			error.code === "forbidden" && error.details?.message?.key === "ownerOnlyMachines";
+		await assert.rejects(
+			w.managing((account, ctx) => account.setSync({ on: false }, ctx), admin),
+			refused,
+			"the switch is an owner's",
+		);
+		await assert.rejects(
+			w.managing((account, ctx) => account.addMachine({ server: box }, ctx), admin),
+			refused,
+			"adding back is an owner's",
+		);
+		assert.equal(await w.managing(async (account) => account.sync.value, admin), true, "an Admin reads the switch");
+		await assert.rejects(
+			w.t.host.root(async (ctx) => (await ctx.get(RadiusMachines, {})).list(ctx), context, { principal: admin }),
+			"the owner's machines at Radius are an owner's",
+		);
+	});
+
+	it("shows the machines to Manage only: an Editor and a session's agents are denied, an Admin's taken away while held", async () => {
+		await w.signIn();
+		const ed = await person(w.t, { name: "Ed", in: [w.pi] }, context);
+		const session = ids.session("s1");
+		await w.workspace(session);
+		for (const principal of [ed, { kind: "worker", session } as const]) {
+			await assert.rejects(
+				w.managing(async (account) => account.machines.value, principal),
+				`${principal.kind} has no Manage on the Radius thing`,
+			);
+		}
+		const admin = await person(w.t, { name: "Ada", in: [w.pi], role: "admin" }, context);
+		await w.managing(async (account, ctx) => {
+			await w.role(w.pi, { kind: "person", person: admin.person }, "editor");
+			await until(
+				account.state,
+				(state) => state.kind === "failed" && state.cause.kind === "denied",
+				within("Manage taken away", ctx),
+			);
+		}, admin);
+	});
+});
+
+describe("a reload of the Radius plugin", () => {
+	let radius: StandInRadius;
+
+	beforeEach(async () => {
+		radius = await startRadius();
+		process.env.P4_RADIUS_GATEWAY = radius.gateway;
+	});
+
+	afterEach(async () => {
+		await radius?.close();
+		delete process.env.P4_RADIUS_GATEWAY;
+	});
+
+	it("keeps what the sync knows: a machine deleted by hand stays deleted, a new one is made", async () => {
+		const e = await kindE2E(context);
+		try {
+			radius.add("Build box");
+			await signInRadius(e.t.host, context);
+			await syncNow(e.t.host);
+			const [made] = await machinesIn(e.t.host, e.pi);
+			assert.equal(made?.name, "Build box");
+			const { person: owner, name } = await (await e.t.host.get(ThingsStore, {}, context)).machineOwner({}, context);
+			await e.t.host.root(
+				async (ctx) => {
+					const pi = withTicks(await ctx.get(Workspace, { workspace: e.pi }), "move")!;
+					await pi.removeThing({ thing: made!.thing }, ctx);
+				},
+				context,
+				{ principal: { kind: "person", person: owner, name } },
+			);
+			const reloaded = await e.reload("radius");
+			assert.equal(reloaded.stopped, undefined, "the reload applied");
+			radius.add("New box");
+			await syncNow(e.t.host);
+			assert.deepEqual(
+				(await machinesIn(e.t.host, e.pi)).map((one) => one.name),
+				["New box"],
+				"the deleted one stays deleted after the reload, the new one is made",
+			);
+			assert.deepEqual(e.t.errors, []);
+		} finally {
+			await e.close();
+		}
+	});
+});
+
+/** Asserts thing `thing` is gone from the things layer. */
+async function assertGone(thing: ThingId): Promise<void> {
+	const row = await w.t.host.root(async (ctx) => {
+		const store = await ctx.get(ThingsStore, {});
+		return (await store.things.one.page({ thing }, 1, ctx)).items[0];
+	}, context);
+	assert.equal(row, undefined, "the thing is gone");
+}

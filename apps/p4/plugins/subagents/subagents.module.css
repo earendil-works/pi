@@ -1,0 +1,292 @@
+/* The subagents on the page (subagents-bar.tsx, agent-list.tsx, subagent-title.tsx, card.tsx): the bar, one quiet line
+ * in the composer's column (its width and inset, so it starts where the field starts) in the composer footer's type and
+ * muted colour: a pill per subagent (cut on a desktop, "+N" after them opening the list; scrolling sideways on a
+ * phone); the list in its popover above the bar (as high as the room above, its rows scrolling under the filter), a compact row per conversation (the open button over the mark, the name, the model, the state and the
+ * last activity; ⋯ after it), the archived fold; a subagent's breadcrumb (‹, the session › the subagent, ⋯); a card's
+ * subagent name. Rows are at least the phone's touch height. Elanor's tokens only. */
+
+.bar {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	box-sizing: border-box;
+	inline-size: 100%;
+	max-inline-size: var(--semantic-dimension-size-max-width-content-medium);
+	margin-inline: auto;
+	padding-inline: var(--semantic-dimension-space-padding-large);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.chips {
+	position: relative;
+	display: flex;
+	flex: 1 1 auto;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+	overflow: hidden;
+}
+
+.chip {
+	flex: none;
+	max-inline-size: 12rem;
+	font: var(--semantic-typography-ui-secondary);
+}
+
+/* Out of the flow ("+N" follows the last shown pill), still measured. */
+.chip[data-cut] {
+	position: absolute;
+	visibility: hidden;
+}
+
+.more {
+	flex: none;
+	margin: 0;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	padding: 0 var(--semantic-dimension-space-padding-x-small);
+	min-block-size: var(--semantic-dimension-size-small);
+	background: none;
+	color: inherit;
+	font: inherit;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.more:hover {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	color: var(--semantic-color-text-primary);
+}
+
+.more:focus-visible,
+.open:focus-visible,
+.fold:focus-visible,
+.cardName:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	outline-offset: var(--semantic-dimension-border-width-focus-ring);
+}
+
+.popup {
+	display: flex;
+	flex-direction: column;
+	box-sizing: border-box;
+	inline-size: min(34rem, var(--available-width));
+	max-block-size: var(--available-height);
+	padding: var(--semantic-dimension-space-padding-x-small);
+}
+
+.list {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-block-size: 0;
+}
+
+.cut {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.rows {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.popup .rows {
+	flex: 0 1 auto;
+	min-block-size: 0;
+	overflow-y: auto;
+}
+
+.row {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.open {
+	display: grid;
+	flex: 1;
+	grid-template-columns: auto minmax(4rem, 1fr) minmax(0, 9rem) minmax(0, 10rem) auto;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+	min-block-size: var(--semantic-dimension-size-large);
+	margin: 0;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	padding: 0 var(--semantic-dimension-space-padding-x-small);
+	background: none;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	text-align: start;
+	cursor: pointer;
+}
+
+.open:hover {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.name {
+	display: flex;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	min-inline-size: 0;
+	font-weight: var(--semantic-font-weight-ui-selected);
+	white-space: nowrap;
+}
+
+.forked {
+	color: var(--semantic-color-text-secondary);
+}
+
+.meta,
+.state,
+.ago {
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.fold {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-block-size: var(--semantic-dimension-size-large);
+	margin: 0;
+	border: 0;
+	padding: 0 var(--semantic-dimension-space-padding-x-small);
+	background: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	cursor: pointer;
+}
+
+.chevron {
+	inline-size: var(--semantic-dimension-size-icon-small);
+	block-size: var(--semantic-dimension-size-icon-small);
+}
+
+.fold[data-panel-open] .chevron {
+	transform: rotate(90deg);
+}
+
+.restore {
+	flex: none;
+	min-block-size: var(--semantic-dimension-size-large);
+	border: 0;
+	padding: 0 var(--semantic-dimension-space-padding-small);
+	background: none;
+	color: var(--semantic-color-text-link);
+	font: var(--semantic-typography-ui-secondary);
+	cursor: pointer;
+}
+
+.empty {
+	margin: 0;
+	padding: var(--semantic-dimension-space-padding-x-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.crumb {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
+.title {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	min-inline-size: 0;
+	white-space: nowrap;
+}
+
+.crumbLink {
+	min-inline-size: 0;
+	margin: 0;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	padding: 0;
+	background: none;
+	font: inherit;
+	cursor: pointer;
+}
+
+.crumbLink:hover {
+	color: var(--semantic-color-text-primary);
+}
+
+.crumbLink:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	outline-offset: var(--semantic-dimension-border-width-focus-ring);
+}
+
+.sessionName {
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	text-overflow: ellipsis;
+}
+
+.separator {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-icon-small);
+	block-size: var(--semantic-dimension-size-icon-small);
+	color: var(--semantic-color-icon-secondary);
+}
+
+.agentName {
+	overflow: hidden;
+	color: var(--semantic-color-text-primary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+	text-overflow: ellipsis;
+}
+
+.cardName {
+	border: 0;
+	padding: 0;
+	background: none;
+	color: var(--semantic-color-text-link);
+	font: inherit;
+	cursor: pointer;
+}
+
+span.cardName {
+	color: inherit;
+	cursor: auto;
+}
+
+.refused {
+	color: var(--semantic-color-text-negative);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+@media (width < 48rem) {
+	/* One line that scrolls sideways under a finger, no scrollbar. */
+	.chips {
+		overflow-x: auto;
+		scrollbar-width: none;
+	}
+
+	.open {
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		min-block-size: var(--semantic-dimension-size-x-large);
+	}
+
+	.open .meta,
+	.open .ago {
+		display: none;
+	}
+
+	.fold,
+	.restore {
+		min-block-size: var(--semantic-dimension-size-x-large);
+	}
+}

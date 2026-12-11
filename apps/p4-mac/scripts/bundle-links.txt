@@ -1,0 +1,11 @@
+# The links Pi.app may hold (ERNDL-1383), read by scripts/sign-app.sh: Sparkle 2.10.1's framework layout, which a macOS
+# framework must keep (codesign refuses a shallow one). Its path in the app and its target, exactly as Sparkle ships it
+# (relative, inside the framework); tab-separated. The bundle holds exactly these, each pointing where it says: any other
+# link (the payload in Contents/Resources/runtime holds none), a missing one or one pointing elsewhere fails the script.
+# A Sparkle version with another layout changes this list, and scripts/sparkle-code.txt and sparkle-files.txt with it.
+Contents/Frameworks/Sparkle.framework/Autoupdate	Versions/Current/Autoupdate
+Contents/Frameworks/Sparkle.framework/Resources	Versions/Current/Resources
+Contents/Frameworks/Sparkle.framework/Sparkle	Versions/Current/Sparkle
+Contents/Frameworks/Sparkle.framework/Updater.app	Versions/Current/Updater.app
+Contents/Frameworks/Sparkle.framework/Versions/Current	B
+Contents/Frameworks/Sparkle.framework/XPCServices	Versions/Current/XPCServices

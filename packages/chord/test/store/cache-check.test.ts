@@ -1,8 +1,8 @@
 // Tests of step checks (ERNDL-1354, design §6, §10 "Cached tables"): a check runs in the commit step before its
-// transaction's writes, against the caches as adopted plus its group's earlier steps; any throw refuses the commit with
-// that error (nothing written, nothing adopted); a revocation committed before the check's step is seen, with no queue
-// of the plugin's own; `read` and the views it gave are refused once the check returned; a mapped cache (ERNDL-1380)
-// is read through the overlay as its records.
+// transaction's writes, against the caches as adopted plus its group's earlier steps (every row too, ERNDL-1395); any
+// throw refuses the commit with that error (nothing written, nothing adopted); a revocation committed before the
+// check's step is seen, with no queue of the plugin's own; `read` and the views it gave are refused once the check
+// returned; a mapped cache (ERNDL-1380) is read through the overlay as its records.
 
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
@@ -62,6 +62,7 @@ describe("a check in the commit step", () => {
 				pending = cache.get({ workspace: "w1", thing: "b" });
 				seen.push(pending?.thing, cache.size);
 				seen.push([...cache.index("here").get("w1").values()].map((row) => row.thing).sort());
+				seen.push([...cache.rows()].map((row) => row.thing).sort());
 				seen.push(
 					cache
 						.ordered("sorted")
@@ -75,7 +76,7 @@ describe("a check in the commit step", () => {
 		});
 		held.release();
 		await Promise.all([opening, first, second]);
-		expect(seen).toEqual(["b", 2, ["a", "b"], ["b", "a"], undefined]);
+		expect(seen).toEqual(["b", 2, ["a", "b"], ["a", "b"], ["b", "a"], undefined]);
 		// What the check read through the overlay is the row (or record) memory adopted after.
 		expect(pending).toEqual(world.cache.get({ workspace: "w1", thing: "b" }));
 	});
@@ -148,5 +149,6 @@ describe("a check in the commit step", () => {
 		expect(() => kept!.view.get({ workspace: "w1", thing: "a" })).toThrow(/after the check/);
 		expect(() => kept!.view.index("here").get("w1")).toThrow(/after the check/);
 		expect(() => kept!.view.size).toThrow(/after the check/);
+		expect(() => kept!.view.rows()).toThrow(/after the check/);
 	});
 });

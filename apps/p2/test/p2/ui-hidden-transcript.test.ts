@@ -132,7 +132,7 @@ describe("a transcript in a hidden pane", { skip: !browserTests, timeout: 180_00
 	};
 	/** The agent opens view `id` of notes.md. */
 	const open = (id: string) =>
-		agent(`await tools.view_open({ kind: "markdown", title: "Plan ${id}", item: "notes.md", id: "${id}" });`, id);
+		agent(`await tools.view__open({ kind: "markdown", title: "Plan ${id}", item: "notes.md", id: "${id}" });`, id);
 	/** The phone's (and a narrow window's) strip shows the chat again. */
 	const phoneChat = () =>
 		browser.evaluate<void>(
@@ -154,7 +154,7 @@ describe("a transcript in a hidden pane", { skip: !browserTests, timeout: 180_00
 			async () => {
 				await open("wide");
 				await agent(
-					`await tools.view_arrange({ layout: { tabs: ["transcript", "wide"], active: "wide" } });`,
+					`await tools.view__arrange({ layout: { tabs: ["transcript", "wide"], active: "wide" } });`,
 					"arrange",
 				);
 			},

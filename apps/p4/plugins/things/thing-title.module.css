@@ -1,0 +1,81 @@
+/* A thing's or a workspace's name as the title (thing-title.tsx, workspace-settings.tsx): a heading, or the type of a
+ * host's header it sits in; a button where it can be renamed, a field in place while renamed. Elanor's tokens only. */
+
+.title {
+	margin: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* The name as a button where it can be renamed: it reads as the title, a press makes it a field. */
+.titleButton {
+	display: block;
+	min-inline-size: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	text-align: start;
+	cursor: text;
+}
+
+/* Renamed in place: the title's own type and size, no field's box; one thin line in the accent colour under it
+ * (a shadow: it takes no room), so nothing moves when the press makes it a field. */
+.titleInput,
+.inlineInput {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	outline: none;
+	background: none;
+	box-shadow: inset 0 calc(-1 * var(--semantic-dimension-border-width-small)) 0 var(--semantic-color-focus-ring);
+	color: inherit;
+}
+
+.titleInput {
+	display: block;
+	inline-size: 100%;
+	font: var(--semantic-typography-heading-app-6);
+}
+
+/* The title in a host's header: the header's type (`ThingTitle`). */
+.inlineTitle {
+	display: inline-block;
+	max-inline-size: 100%;
+	overflow: hidden;
+	vertical-align: bottom;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* In a host's header: inline in its title line, in the header's type, as wide as the name (cut short with the line). */
+.inlineButton {
+	display: inline-block;
+	max-inline-size: 100%;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	vertical-align: bottom;
+	cursor: text;
+}
+
+/* In a host's header: as wide as the name, in the header's type. */
+.inlineInput {
+	display: inline-block;
+	field-sizing: content;
+	min-inline-size: 4ch;
+	max-inline-size: 100%;
+	font: inherit;
+	vertical-align: bottom;
+}
+
+.error {
+	margin: 0;
+	color: var(--semantic-color-text-negative);
+	font: var(--semantic-typography-ui-secondary);
+}

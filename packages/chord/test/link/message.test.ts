@@ -86,6 +86,30 @@ const EVERY_KIND: Message[] = [
 		limit: 9,
 		follows: { members: [1], n: 300 },
 	},
+	// A relay's re-hold of a hold that had its first bound (ERNDL-1477), alone and after the other optional fields.
+	{
+		kind: "hold",
+		hold: 5,
+		type: "app.notes",
+		version: 1,
+		fingerprint: "0123456789abcdef",
+		params: "{}",
+		address: server,
+		rebind: true,
+	},
+	{
+		kind: "hold",
+		hold: 6,
+		type: "app.notes",
+		version: 1,
+		fingerprint: "0123456789abcdef",
+		params: "{}",
+		address: server,
+		incarnation,
+		limit: 9,
+		follows: { members: [1], n: 300 },
+		rebind: true,
+	},
 	{ kind: "follow", hold: 3, members: [0, 1], n: 2 },
 	{ kind: "follow", hold: 3, members: [], n: 3 },
 	{ kind: "release", hold: 0 },
@@ -605,7 +629,7 @@ describe("the binary codec", () => {
 			address: server,
 		});
 		const forged = hold.slice();
-		forged[forged.length - 1] = 32;
+		forged[forged.length - 1] = 64;
 		expect(() => binaryCodec.decode(forged)).toThrow("unknown hold flags");
 	});
 
@@ -1077,28 +1101,34 @@ describe("the binary codec's medium strings", () => {
 		}
 	});
 
-	it("cost no more than a long one's per byte: 4,095 ASCII bytes take less than twice as long as 4,096", () => {
-		const encode = (bytes: number) => {
-			const message: Message = { kind: "result", call: 0, value: "a".repeat(bytes) };
-			const start = performance.now();
-			for (let index = 0; index < 2_000; index++) binaryCodec.encode(message);
-			return performance.now() - start;
+	it("are encoded once, straight into the buffer, as a long one is: one encodeInto and no copy of their own", () => {
+		// Counted, not timed (a ratio of timings failed under the gates' load, ERNDL-1412). Unit by unit (a loop over the
+		// text) this was 3 times as long as a long string's; with an encoded copy 1.3 times.
+		const { encode, encodeInto } = TextEncoder.prototype;
+		const calls = { encode: 0, encodeInto: 0 };
+		TextEncoder.prototype.encode = function (this: TextEncoder, input?: string) {
+			calls.encode++;
+			return encode.call(this, input);
 		};
-		// Warmed up first: while the encoder is still being compiled the two paths tier up at different times, and the
-		// ratio then says when, not what they cost (2.0 to 2.2 cold, 1.1 warm).
-		for (let round = 0; round < 10; round++) {
-			encode(4_095);
-			encode(4_096);
+		TextEncoder.prototype.encodeInto = function (this: TextEncoder, source: string, destination: Uint8Array) {
+			calls.encodeInto++;
+			return encodeInto.call(this, source, destination);
+		};
+		try {
+			const counted = (bytes: number) => {
+				calls.encode = 0;
+				calls.encodeInto = 0;
+				binaryCodec.encode({ kind: "result", call: 0, value: "a".repeat(bytes) });
+				return { ...calls };
+			};
+			expect([counted(4_095), counted(4_096)]).toEqual([
+				{ encode: 0, encodeInto: 1 },
+				{ encode: 0, encodeInto: 1 },
+			]);
+		} finally {
+			TextEncoder.prototype.encode = encode;
+			TextEncoder.prototype.encodeInto = encodeInto;
 		}
-		const medium: number[] = [];
-		const long: number[] = [];
-		for (let round = 0; round < 11; round++) {
-			medium.push(encode(4_095));
-			long.push(encode(4_096));
-		}
-		const median = (list: number[]) => list.sort((a, b) => a - b)[5]!;
-		// Unit by unit (a loop over the text) this was 3 times as long; with an encoded copy 1.3 times.
-		expect(median(medium) / median(long)).toBeLessThan(2);
 	});
 });
 

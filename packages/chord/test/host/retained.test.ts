@@ -363,7 +363,7 @@ describe("what a host retains after work came and went", () => {
 		let grown = grownKinds(before, await objectCounts());
 		for (let again = 0; again < 5 && grown.length > 0; again++) grown = grownKinds(before, await objectCounts());
 		expect(grown).toEqual([]);
-	}, 60_000);
+	});
 
 	it("collects a round's server objects (with their attempts), decisions, served holds and lists", async () => {
 		const refs = await round(next++, hosts);

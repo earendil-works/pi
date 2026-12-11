@@ -1,14 +1,11 @@
 // `npm run bench:compare` (ERNDL-1288): p4's benches run A/B, a base against this checkout, alternating in the same run
-// on the same machine (`performance.md`, "How to measure"), and judged metric by metric through the rounds' pairs
+// on the same machine (`performance.md`), and judged metric by metric through the rounds' pairs
 // (`verdict.ts`).
 //
-//   npm run bench:compare -- [--base <ref or directory> | --against p3] [--head <directory>] [--quick] [--prepare]
-//                            [bench ...]
+//   npm run bench:compare -- [--base <ref or directory>] [--head <directory>] [--quick] [--prepare] [bench ...]
 //
 // - `--base`: a git ref (default `origin/main`; fetch first), checked out and built in the scratch worktree beside this
 //   checkout (`checkout.ts`); or an `apps/p4` directory (one with a `bench` folder), run as it is.
-// - `--against p3`: the base is p3, run by the head's own benches (`--app p3`, `support/p3-side.ts`); bench names
-//   required, as only some benches have a p3 side.
 // - `--head`: an `apps/p4` directory, run as it is; default this checkout, built first when its commit or a file
 //   changed.
 // - `--quick`: 4 rounds instead of 5, and each bench's quick counts (`P4_BENCH_QUICK=1`): for iterations.
@@ -46,12 +43,11 @@ import { onEnd, runProcess, stopping } from "./process.ts";
 import { formatRows, outcomeOf } from "./report.ts";
 import { compareBench, type Round, type Row } from "./verdict.ts";
 
-/** One side of the compare: which it is, what it is, the `apps/p4` directory it runs and its benches' arguments. */
+/** One side of the compare: which it is, what it is, and the `apps/p4` directory it runs. */
 type Side = {
 	readonly name: "base" | "head";
 	readonly label: string;
 	readonly dir: string;
-	readonly args: readonly string[];
 };
 
 /** What one run of a bench gave. */
@@ -80,18 +76,11 @@ const { values, positionals } = parseArgs({
 	allowPositionals: true,
 	options: {
 		base: { type: "string" },
-		against: { type: "string" },
 		head: { type: "string" },
 		quick: { type: "boolean", default: false },
 		prepare: { type: "boolean", default: false },
 	},
 });
-if (values.against !== undefined && values.against !== "p3") {
-	fail(`bench: --against takes only p3, not ${values.against}`);
-}
-if (values.against !== undefined && (values.base !== undefined || positionals.length === 0)) {
-	fail("bench: --against p3 names its benches and takes no --base");
-}
 const quick = values.quick;
 const baseDir =
 	values.base !== undefined && (await exists(join(values.base, "bench"))) ? resolve(values.base) : undefined;
@@ -101,23 +90,16 @@ const ownRepo = () => {
 	ownRepoAsked ??= repositoryOf(OWN);
 	return ownRepoAsked;
 };
-// Every checkout and directory this compare uses: the head's, and the base's (the head's with `--against p3`); a side
-// directory that is a checkout's `apps/p4` is that checkout, so every spelling of a side locks the same.
+// Every checkout and directory this compare uses: the head's and the base's; a side directory that is a checkout's
+// `apps/p4` is that checkout, so every spelling of a side locks the same.
 const headPath = values.head === undefined ? await ownRepo() : await checkoutOf(resolve(values.head));
-const basePath =
-	values.against !== undefined
-		? headPath
-		: baseDir !== undefined
-			? await checkoutOf(baseDir)
-			: scratchOf(await ownRepo());
+const basePath = baseDir !== undefined ? await checkoutOf(baseDir) : scratchOf(await ownRepo());
 const release = await lockCheckouts([headPath, basePath]).catch((error: Error) => fail(error.message));
 const head = await headSide(values.head);
 const base =
-	values.against === "p3"
-		? { name: "base" as const, label: `p3 of ${head.label}`, dir: head.dir, args: ["--app", "p3"] }
-		: baseDir !== undefined
-			? { name: "base" as const, label: baseDir, dir: baseDir, args: [] }
-			: await baseSide(values.base ?? "origin/main");
+	baseDir !== undefined
+		? { name: "base" as const, label: baseDir, dir: baseDir }
+		: await baseSide(values.base ?? "origin/main");
 if (values.prepare) {
 	console.log(`prepared: base ${base.label}, head ${head.label}`);
 	await release();
@@ -136,7 +118,7 @@ console.log(
 	`machine: ${hostname()}, ${cpus().length} cores, CPUs allowed ${await allowedCpus()}, Node ${process.versions.node}`,
 );
 console.log(`every run's results: ${kept}`);
-console.log(`base: ${base.label}${base.args.length === 0 ? "" : ` (${base.args.join(" ")})`}\nhead: ${head.label}`);
+console.log(`base: ${base.label}\nhead: ${head.label}`);
 const planned = quick ? ROUNDS.quick : ROUNDS.full;
 console.log(
 	`${planned} rounds${quick ? " (quick)" : ""}, the side going first alternating; benches: ${benches.join(", ")}`,
@@ -191,16 +173,16 @@ function exists(path: string): Promise<boolean> {
 
 /** The head: `dir` as it is, else this checkout, built when its commit or a file changed. */
 async function headSide(dir: string | undefined): Promise<Side> {
-	if (dir !== undefined) return { name: "head", label: resolve(dir), dir: resolve(dir), args: [] };
+	if (dir !== undefined) return { name: "head", label: resolve(dir), dir: resolve(dir) };
 	const repo = await ownRepo();
 	await prepareHead(repo, (line) => console.log(line));
-	return { name: "head", label: `${repo} at ${await describeHead(repo)}`, dir: OWN, args: [] };
+	return { name: "head", label: `${repo} at ${await describeHead(repo)}`, dir: OWN };
 }
 
 /** The base: `ref` checked out and built in this checkout's scratch worktree. */
 async function baseSide(ref: string): Promise<Side> {
 	const checkout = await prepareBase(await ownRepo(), ref, (line) => console.log(line));
-	return { name: "base", label: `${ref} at ${checkout.sha}`, dir: checkout.dir, args: [] };
+	return { name: "base", label: `${ref} at ${checkout.sha}`, dir: checkout.dir };
 }
 
 /** The benches of the `apps/p4` directory `dir`: every `bench/*.ts` file (the folder holds benches only). */
@@ -273,7 +255,7 @@ async function runBench(side: Side, name: string, keep: string): Promise<Run> {
 	const began = performance.now();
 	try {
 		const flags = ["--conditions=source", "--disable-warning=ExperimentalWarning"];
-		const finished = await runProcess(process.execPath, [...flags, benchFile(side.dir, name), ...side.args], {
+		const finished = await runProcess(process.execPath, [...flags, benchFile(side.dir, name)], {
 			cwd: side.dir,
 			env: { ...process.env, TMPDIR: run, P4_BENCH_JSON: json, P4_BENCH_QUICK: quick ? "1" : "0" },
 			limitMs: RUN_LIMIT_MS,

@@ -7,9 +7,10 @@ import { readdirSync, readFileSync } from "node:fs";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context, withAbortSignal } from "../../../src/context/index.ts";
 import { inBaseChild } from "../../../src/node/surfaces/base-process.ts";
+import { waitFor } from "../../wait-for.ts";
 import { holdPipe, readerHolds, untilHeld } from "../pipes.ts";
 
 /** A directory with a one-line valid entry. */
@@ -29,7 +30,7 @@ describe("the answer", () => {
 			while (Date.now() < until) {}
 			expect(await scanning).toMatchObject({ kind: "scanned" });
 		}
-	}, 60_000);
+	});
 
 	it("carries esbuild's failure as data", async () => {
 		const file = await entry("export const broken = ;\n");
@@ -48,7 +49,7 @@ describe.skipIf(process.platform !== "linux")("a child without an answer", () =>
 		for (const pid of baseChildren()) process.kill(pid, "SIGKILL");
 		await expect(scanning).rejects.toThrow(/ended without an answer/);
 		held.close();
-	}, 20_000);
+	});
 });
 
 /** The base children of this process (Linux: their `/proc` entries). */
@@ -94,9 +95,8 @@ describe("the context", () => {
 			await untilHeld(join(dir, "held.mjs"));
 			controller.abort(new Error("cancel Apply"));
 			await expect(scanning).rejects.toThrow("cancel Apply");
-			await vi.waitFor(() => expect(readerHolds(join(dir, "held.mjs"))).toBe(false), { timeout: 5_000 });
+			await waitFor(() => expect(readerHolds(join(dir, "held.mjs"))).toBe(false));
 			held.close();
 		},
-		20_000,
 	);
 });

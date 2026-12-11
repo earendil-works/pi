@@ -1,33 +1,33 @@
 // The sign-outs of removed persons, a persisted job of the things store: a commit that removes persons (the cleanup of
-// a source) starts `things.sign-out` with them; its run waits for the sign-in plugin's `SignOuts` (none: nothing to end
-// yet) and ends their sign-ins through it, tried again with backoff when it throws (`retrying`). A crash or a reload
-// resumes it (`rerun`: ending sign-ins is safe to repeat); a run cut off by crashes waits for another `SignOuts` (new
-// code) before it runs again (`jobs.ts`).
+// a source) starts `pi.things.sign-out` with them; its run waits for the sign-in plugin's `SignOuts`
+// (none: nothing to end yet) and ends their sign-ins through it, tried again with backoff when it throws (`retrying`).
+// A crash or a reload resumes it (`rerun`: ending sign-ins is safe to repeat); a run cut off by crashes waits for
+// another `SignOuts` (new code) before it runs again (`jobs.ts`).
 
 import {
 	arr,
-	defineJob,
 	type JobHandle,
 	obj,
 	type P4Principal,
+	PersonId,
 	type RegistryValue,
 	type Static,
 	type StoreSelf,
-	str,
 	type Tx,
 	until,
 } from "@earendil-works/p4/v1";
 import type { SignOut } from "./contract.server.ts";
 import { CHAINED, chainOnRestartLimit, passCrashGate, RetryState, retrying } from "./jobs.ts";
+import { thingsPlugin } from "./plugin.ts";
 
 /** The persons a commit removed, whose sign-ins end. */
-export const SignOutArgs = obj({ persons: arr(str()), ...CHAINED });
+export const SignOutArgs = obj({ persons: arr(PersonId), ...CHAINED });
 
-/** What a `things.sign-out` run ends (see `SignOutArgs`). */
+/** What a `pi.things.sign-out` run ends (see `SignOutArgs`). */
 export type SignOutArgs = Static<typeof SignOutArgs>;
 
 /** The sign-ins of removed persons ended (see the file's head). */
-export const SignOutJob = defineJob("things.sign-out", {
+export const SignOutJob = thingsPlugin.job("sign-out", {
 	version: 1,
 	args: SignOutArgs,
 	result: obj({}),
@@ -45,10 +45,10 @@ export type SignOutStore = {
 /** Starts the ending of removed persons' sign-ins in a transaction, with its commit. */
 export type SignOutRuns = {
 	/** In `tx`: the sign-ins of `persons`, whom `tx` removes, end after the commit. */
-	endIn(tx: Tx, persons: readonly string[]): void;
+	endIn(tx: Tx, persons: readonly PersonId[]): void;
 };
 
-/** Declares the things store's `things.sign-out` job on `self` (see the file's head). */
+/** Declares the things store's `pi.things.sign-out` job on `self` (see the file's head). */
 export function serveSignOuts(self: StoreSelf<P4Principal>, store: SignOutStore): SignOutRuns {
 	const { signOuts } = store;
 	const job: JobHandle<SignOutArgs, unknown, unknown> = self.job(SignOutJob, {

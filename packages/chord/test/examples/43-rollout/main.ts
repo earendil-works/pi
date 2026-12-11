@@ -64,7 +64,7 @@ console.log(`1. ${banner.text.value} | ${s1.text.value} | ${s2.text.value}`);
 
 // 2. An edit: the watcher marks the plugin; one build serves both kinds.
 await writeFile(join(root, "notes", "label.ts"), 'export const label = "v2";\n');
-await waitUntil(() => plugins.state.value.dirty.includes("@example/notes"));
+await waitUntil(() => plugins.state.value.dirty.includes("notes"));
 const built = await plugins.build(plugins.state.value.dirty, context);
 
 // 3. The rollout: the server, then the workers (each running one reloads in parallel).

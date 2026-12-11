@@ -76,7 +76,6 @@ describe("a launched server", () => {
 		await eventually(
 			() => alive(pid),
 			(living) => !living,
-			20_000,
 		);
 	});
 
@@ -88,7 +87,6 @@ describe("a launched server", () => {
 		await eventually(
 			() => alive(pid),
 			(living) => !living,
-			20_000,
 		);
 	});
 

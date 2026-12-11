@@ -70,7 +70,7 @@ describe("conversations to a restarted worker (fake provider)", () => {
 		}
 	};
 	// A released Chat lingers 30 s on the worker, which keeps it alive (Chord's activity counts lingering objects).
-	const stopped = () => until(status.statuses, (value) => value?.[beta]?.running === false, 45_000);
+	const stopped = () => until(status.statuses, (value) => value?.[beta]?.running === false);
 
 	it("delivers before and after beta's worker is SIGKILLed", async () => {
 		await sendAndRun("first");

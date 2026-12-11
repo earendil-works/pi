@@ -1,0 +1,201 @@
+// The coding app's default `RailRowView` (target §20, "The rail"): one line over the rail's model. A workspace row: its
+// icon (its kind's `CodingRailRows` look: a session's status mark; else the kind's own, a place's folder), its name as
+// a link (`linkOf`, the rail's `useLinkHref()` of `hrefOf`: the base's listener follows a plain click, a modified or
+// middle click is the browser's), in the link after the name the other app it opens in, if any (that app's icon,
+// small, "Opens in <App>": the name keeps its place, truncating first, and a tap on the mark is the link's), after it
+// the fold (a present place, or with things on a present session), its line (a session's last activity), and for a
+// place where the reader may make anything "+" (the add sheet there at Recommended, what it made opening in the app;
+// no "+" on a session); an inert row is its name alone. A thing row: its icon, its name as a link, greyed when it comes
+// from above (no mark of a fixed one or of where it comes from: its menu and its Settings face say so). Every row has
+// its menu (`rail-menu.tsx`). The model's derived values go to a memoized line, so a model computed again for another
+// row's change renders this row's line only for its own.
+import { IconButton, SideNavigation, Tooltip } from "@earendil-works/elanor-react";
+import { type MessageData, SessionWorkspace } from "@earendil-works/p4/v1";
+import {
+	AddIcon,
+	AddThing,
+	ExpandLessIcon,
+	ExpandMoreIcon,
+	useMessages,
+	useMessageText,
+	useNarrowViewport,
+} from "@earendil-works/p4/v1/web";
+import { type ComponentType, memo, useMemo, useState } from "react";
+import type { RailRow } from "./contract.web.ts";
+import { messages } from "./messages.ts";
+import styles from "./rail.module.css";
+import { RowActions, RowMenuModel } from "./rail-menu.tsx";
+import type { RailModel, RowLook } from "./rail-model.ts";
+import { useNewSession } from "./start.tsx";
+
+/** One rail row over `model` (see the file's head). */
+export function RailRowViewImpl({ row, model }: { readonly row: RailRow; readonly model: RailModel }) {
+	const key = row.kind === "workspace" ? row.workspace : row.thing;
+	const opens = model.opensIn(row);
+	const look = model.look(row);
+	return (
+		<RowMenuModel model={model}>
+			<RowLine
+				Line={look.Line}
+				appIcon={opens?.Icon}
+				appTitle={opens?.title}
+				folds={model.folds(row)}
+				href={model.linkOf(row)}
+				// The look's parts, not the look object (new per call): the line stays memoized.
+				kindIcon={look.icon.kind === "kind" ? look.icon.Icon : undefined}
+				rowIcon={look.icon.kind === "row" ? look.icon.Icon : undefined}
+				newIn={row.kind === "workspace" && row.workspaceKind !== SessionWorkspace.name && model.newIn(row)}
+				open={row.kind === "workspace" && model.expanded(row.workspace)}
+				row={row}
+				selected={model.selected === key}
+				toggle={model.toggle}
+			/>
+		</RowMenuModel>
+	);
+}
+
+/** A row's line, given what the model derived for it: rendered again only when one of them changes. */
+const RowLine = memo(function RowLine({
+	row,
+	href,
+	rowIcon,
+	kindIcon,
+	Line,
+	appIcon: AppIcon,
+	appTitle,
+	folds,
+	open,
+	selected,
+	newIn,
+	toggle,
+}: {
+	readonly row: RailRow;
+	readonly href: string | undefined;
+	readonly rowIcon: ComponentType<{ readonly row: RailRow }> | undefined;
+	readonly kindIcon: ComponentType | undefined;
+	readonly Line: RowLook["Line"];
+	readonly appIcon: ComponentType | undefined;
+	readonly appTitle: MessageData | undefined;
+	readonly folds: boolean;
+	readonly open: boolean;
+	readonly selected: boolean;
+	readonly newIn: boolean;
+	readonly toggle: RailModel["toggle"];
+}) {
+	const { t } = useMessages(messages);
+	const text = useMessageText();
+	const narrow = useNarrowViewport();
+	const [adding, setAdding] = useState(false);
+	const newSession = useNewSession();
+	// The row's icon as a component of its own, for its menu's sheet: one per row and look.
+	const SheetIcon = useMemo(
+		() =>
+			function SheetIcon() {
+				return <RowIcon kindIcon={kindIcon} row={row} rowIcon={rowIcon} />;
+			},
+		[row, kindIcon, rowIcon],
+	);
+	if (row.kind === "workspace" && row.presence.kind === "inert")
+		return (
+			<span className={styles.inert} data-coding-inert={row.workspace}>
+				{row.name}
+			</span>
+		);
+	const marker = row.kind === "workspace" ? { "data-coding-row": row.workspace } : { "data-coding-thing": row.thing };
+	const opensIn = AppIcon === undefined || appTitle === undefined ? undefined : t("opensIn", text(appTitle));
+	return (
+		<>
+			<RowActions Icon={SheetIcon} name={row.name} narrow={narrow} row={row}>
+				<SideNavigation.Link
+					active={selected}
+					className={row.kind === "thing" && row.from !== null ? styles.fromAbove : styles.link}
+					// No link while the app it opens in isn't known (`linkOf`): one given before would name the wrong app.
+					data-coding-link-pending={href === undefined ? "" : undefined}
+					href={href}
+					iconStart={<RowIcon kindIcon={kindIcon} row={row} rowIcon={rowIcon} />}
+					// The mark's span is hidden from assistive technology: the link says where it opens.
+					aria-description={opensIn}
+					iconEnd={
+						AppIcon === undefined || opensIn === undefined ? undefined : (
+							<OpensIn Icon={AppIcon} label={opensIn} />
+						)
+					}
+					{...marker}
+				>
+					<span className={styles.name} data-coding-row-name="">
+						{row.name}
+					</span>
+				</SideNavigation.Link>
+				{folds && row.kind === "workspace" ? (
+					<IconButton
+						aria-expanded={open}
+						aria-label={open ? t("collapse", row.name) : t("expand", row.name)}
+						className={narrow ? styles.touch : undefined}
+						data-coding-fold={row.workspace}
+						density="compact"
+						hierarchy="tertiary"
+						onClick={() => toggle(row.workspace, !open)}
+					>
+						{open ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+					</IconButton>
+				) : null}
+				<span className={styles.fill} />
+				{Line === undefined ? null : <Line row={row} />}
+				{newIn && row.kind === "workspace" ? (
+					<IconButton
+						aria-label={t("newInPlace", row.name)}
+						className={narrow ? styles.touch : undefined}
+						data-coding-row-new={row.workspace}
+						density="compact"
+						hierarchy="tertiary"
+						onClick={() => setAdding(true)}
+					>
+						<AddIcon />
+					</IconButton>
+				) : null}
+			</RowActions>
+			{/* The sheet sits beside the row, not in it: its events never reach the row's menu triggers. */}
+			{adding && row.kind === "workspace" ? (
+				<AddThing
+					instead={newSession}
+					onAdded={() => setAdding(false)}
+					onClose={() => setAdding(false)}
+					opens
+					workspace={row.workspace}
+				/>
+			) : null}
+		</>
+	);
+});
+
+/** A row's icon: its kind's `CodingRailRows` one, given the row, else the kind's own. */
+function RowIcon({
+	row,
+	rowIcon: RowOwn,
+	kindIcon: KindOwn,
+}: {
+	readonly row: RailRow;
+	readonly rowIcon: ComponentType<{ readonly row: RailRow }> | undefined;
+	readonly kindIcon: ComponentType | undefined;
+}) {
+	if (RowOwn !== undefined) return <RowOwn row={row} />;
+	return KindOwn === undefined ? null : <KindOwn />;
+}
+
+/** The other app a row opens in: its icon, small, with the tooltip "Opens in <App>". */
+function OpensIn({ Icon, label }: { readonly Icon: ComponentType; readonly label: string }) {
+	return (
+		<Tooltip.Root>
+			<Tooltip.Trigger
+				render={<span aria-label={label} className={styles.opensIn} data-coding-opens-in="" role="img" />}
+			>
+				<Icon />
+			</Tooltip.Trigger>
+			<Tooltip.Portal>
+				<Tooltip.Positioner>
+					<Tooltip.Popup>{label}</Tooltip.Popup>
+				</Tooltip.Positioner>
+			</Tooltip.Portal>
+		</Tooltip.Root>
+	);
+}

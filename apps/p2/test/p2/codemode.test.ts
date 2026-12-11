@@ -98,7 +98,7 @@ describe("code mode (fake provider)", () => {
 		const running = await until(chat.view, (value) =>
 			Boolean(
 				live(value)?.nestedTools?.some(
-					(slot) => slot.status === "running" && String(slot.arguments.command).startsWith("sleep"),
+					(slot) => slot.status === "running" && String(slot.arguments.command).startsWith("while kill -0"),
 				),
 			),
 		);
@@ -112,7 +112,9 @@ describe("code mode (fake provider)", () => {
 			],
 		);
 		// A compatible reload of code mode (and chat) keeps the sandbox: the script keeps waiting on its call.
-		const sleeping = live(running)?.nestedTools?.find((slot) => String(slot.arguments.command).startsWith("sleep"));
+		const sleeping = live(running)?.nestedTools?.find((slot) =>
+			String(slot.arguments.command).startsWith("while kill -0"),
+		);
 		const report = await fixture.server.reload(["codemode", "chat"]);
 		assert.equal(report.stopped, undefined);
 		// The same nested call is still running after the commit (the view resets, then follows Durable again).
@@ -125,7 +127,8 @@ describe("code mode (fake provider)", () => {
 	});
 
 	it("resumes the script after the worker is killed mid-call; finished calls do not run again", async () => {
-		// The previous test left the script waiting in `sleep 5`: kill the worker process there.
+		// The previous test left the script waiting in its middle call (it runs until its worker is gone): kill the worker
+		// process there.
 		const hosts = fixture.server.host.hold(Hosts, {}, BACKGROUND_CONTEXT);
 		const workers = await until(hosts.workers, (value) => Boolean(value?.[session]?.running && value[session]?.pid));
 		const pid = workers![session]!.pid!;
@@ -134,7 +137,7 @@ describe("code mode (fake provider)", () => {
 		chat.release();
 		// Opening the session again starts a worker; Durable resumes the replay-safe codemode call from its journal.
 		chat = await holdWith(owner, Chat, { session, conversation: 1 }, ...CHAT_PARTICIPANT);
-		const view = await until(chat.view, (value) => codemodeResults(value).length === 2 && !live(value)?.run, 30_000);
+		const view = await until(chat.view, (value) => codemodeResults(value).length === 2 && !live(value)?.run);
 		const result = codemodeResults(view)[1]!;
 		assert.equal(result.isError, false, text(result));
 		assert.match(scriptOutput(text(result)), /^one \| two failed: .+ \| three$/);
@@ -157,7 +160,7 @@ describe("code mode (fake provider)", () => {
 		await until(chat.view, (value) =>
 			Boolean(
 				live(value)?.nestedTools?.some(
-					(slot) => slot.status === "running" && String(slot.arguments.command).startsWith("sleep"),
+					(slot) => slot.status === "running" && String(slot.arguments.command).startsWith("while kill -0"),
 				),
 			),
 		);
@@ -175,11 +178,7 @@ describe("code mode (fake provider)", () => {
 		const client = clientHost(await localOwner(restarted));
 		try {
 			const again = await holdWith(client, Chat, { session, conversation: 1 }, ...CHAT_PARTICIPANT);
-			const view = await until(
-				again.view,
-				(value) => codemodeResults(value).length === 3 && !live(value)?.run,
-				30_000,
-			);
+			const view = await until(again.view, (value) => codemodeResults(value).length === 3 && !live(value)?.run);
 			const result = codemodeResults(view)[2]!;
 			assert.equal(result.isError, false, text(result));
 			assert.match(scriptOutput(text(result)), /^one \| two failed: .+ \| three$/);

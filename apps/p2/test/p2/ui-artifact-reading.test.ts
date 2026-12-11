@@ -46,19 +46,15 @@ describe("a Markdown artifact beside the transcript", { skip: !browserTests, tim
 	const script = async (code: string) => {
 		calls++;
 		await chat.send({ text: `codemode ${code}`, requestId: `script-${calls}` }, BACKGROUND_CONTEXT);
-		const results = await until(
-			chat.view,
-			(value) => {
-				const done = (value?.entries ?? []).flatMap((entry) =>
-					(entry.model ?? []).filter(
-						(message): message is ToolResultMessage =>
-							message.role === "toolResult" && message.toolName === "codemode",
-					),
-				);
-				return done.length === calls && !(value?.docs["pi.live"] as { run?: unknown })?.run;
-			},
-			60_000,
-		);
+		const results = await until(chat.view, (value) => {
+			const done = (value?.entries ?? []).flatMap((entry) =>
+				(entry.model ?? []).filter(
+					(message): message is ToolResultMessage =>
+						message.role === "toolResult" && message.toolName === "codemode",
+				),
+			);
+			return done.length === calls && !(value?.docs["pi.live"] as { run?: unknown })?.run;
+		});
 		const result = (results?.entries ?? [])
 			.flatMap((entry) => entry.model ?? [])
 			.filter((message): message is ToolResultMessage => message.role === "toolResult")
@@ -67,7 +63,7 @@ describe("a Markdown artifact beside the transcript", { skip: !browserTests, tim
 	};
 	const write = (version: number, before: number) =>
 		script(
-			`await tools.artifact_write({ id: "core-model", kind: "md", title: "Core model", content: ${JSON.stringify(doc(version, before))} });`,
+			`await tools.artifact__write({ id: "core-model", kind: "md", title: "Core model", content: ${JSON.stringify(doc(version, before))} });`,
 		);
 
 	before(async () => {
@@ -77,7 +73,7 @@ describe("a Markdown artifact beside the transcript", { skip: !browserTests, tim
 		session = (await sessions.create({ cwd: fixture.workspace, title: "Reading" }, BACKGROUND_CONTEXT)).id;
 		chat = await holdWith(owner, Chat, { session, conversation: 1 }, ...CHAT_PARTICIPANT);
 		await write(1, 0);
-		await script(`await tools.view_open({ kind: "md", item: "core-model", title: "Core model", id: "core" });`);
+		await script(`await tools.view__open({ kind: "md", item: "core-model", title: "Core model", id: "core" });`);
 		browser = await Browser.start();
 		await browser.signIn(fixture.owner);
 	});

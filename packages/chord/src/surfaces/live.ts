@@ -21,7 +21,6 @@ export type LiveRef = {
 export function liveGrant(ref: LiveRef | undefined): ReadonlySet<string> | undefined {
 	if (ref === undefined) return undefined;
 	const { kind } = ref.state.value;
-	// `granted` throws on a released reference: read only while live or loading.
 	if (kind === "live" || (kind === "loading" && ref[WAS_LIVE] === true)) return ref.granted;
 	return undefined;
 }

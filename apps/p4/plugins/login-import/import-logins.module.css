@@ -1,0 +1,18 @@
+.rows {
+	padding-block: var(--semantic-dimension-space-gap-small);
+}
+
+.detail {
+	padding-inline-start: var(--semantic-dimension-space-gap-large);
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.also {
+	color: var(--semantic-color-text-secondary);
+}
+
+.warning {
+	color: var(--semantic-color-text-warning);
+}

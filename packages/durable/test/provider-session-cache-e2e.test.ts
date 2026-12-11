@@ -14,7 +14,9 @@ import { streamSimple as streamSimpleOpenAICodexResponses } from "../../ai/src/a
 import { resolveApiKey } from "../../ai/test/oauth.ts";
 import { context } from "./session-support.ts";
 
-const codexToken = await resolveApiKey("openai-codex");
+// A live, paid call: only when asked (PI_LIVE_E2E=1), never because credentials happen to be in ~/.pi/agent/auth.json
+// (a suite run on a machine with them called the provider; ERNDL-1412).
+const codexToken = process.env.PI_LIVE_E2E === "1" ? await resolveApiKey("openai-codex") : undefined;
 
 function cacheProbe(nonce: string): string {
 	const lines = [
@@ -44,7 +46,7 @@ function cacheHitRate(usage: AssistantMessage["usage"]): number {
 }
 
 describe("Durable provider session cache e2e", () => {
-	// Live regression coverage for #10424; skipped without ~/.pi/agent/auth.json credentials.
+	// Live regression coverage for #10424; runs with PI_LIVE_E2E=1 and credentials in ~/.pi/agent/auth.json.
 	it.skipIf(!codexToken)(
 		"reuses the Codex prompt cache across Durable turns",
 		{ retry: 2, timeout: 120_000 },

@@ -1,21 +1,38 @@
-// The page's sheets in the history (target §21 "Back, reload, links"): a modal sheet or dialog is a history entry with
-// the same address and a marker in the history's state, so the browser's and the phone's Back close the topmost sheet
-// first. `useSheet` is the only code that pushes, pops or reads such entries: each hook's ids are its own (two
-// components may both use "new-session" and only the one asked opens), `close()` goes back over its sheet, `finish`
-// pops every sheet entry before it navigates, and landing on a sheet entry whose sheet isn't open (Forward, a reload,
-// a restored tab) goes back to the deepest live entry, so a reload never shows a stale dialog. Browser only; the
-// coordinator takes the history and the window it works on, so its tests give it a recorded one.
+// The page's sheets in the history (target §21 "Back, reload, links"): the open sheets, a modal stack, are one history
+// entry with the same address as the page under them and a marker in the history's state, so the browser's and the
+// phone's Back close the whole stack. `useSheet` is the only code that pushes, leaves or reads that entry, through the
+// page's history owner (`page-history.ts`): each hook's ids are its own (two components may both use "new-session" and
+// only the one asked opens); the first sheet pushes the stack's entry and shows once that push was made; a sheet opened
+// above it, or an inner sheet's `close()`, changes only what is open; the last sheet's close hides it and goes back to
+// the entry below; a navigation with sheets open replaces the stack's entry with its page, the sheets closing as that
+// write lands; and a stack's entry with no stack open is passed in the person's direction: reached by Forward or a
+// forward jump (also one that loads a new document), on to the entry after it when the page can see one (the last
+// entry, or one followed by another site's page: below it); by Back, a reload or a restored tab, back to the entry
+// below it, so a reload never shows a stale dialog. Its callbacks (an opener's `ended`, its subscribers) follow the
+// owner's rule: called once the operation that produced them ended (`page-history.ts`). Browser only; the coordinator
+// takes the window it works on, so its tests give it a recorded one.
 
 import { useEffect, useId, useSyncExternalStore } from "react";
+import {
+	type EntryChange,
+	type HistoryWindow,
+	historyOf,
+	type NavigationStep,
+	type PageHistory,
+} from "./page-history.ts";
 
 /** One component's sheets: its ids are its own. */
 export type Sheet = {
-	/** Opens sheet `id`: a history entry with the same address. An open one stays as it is. */
-	open(id: string): void;
-	/** Closes this hook's topmost sheet, and any sheet above it, by going back over their entries. */
+	/**
+	 * Opens sheet `id` on top of the open ones. The first pushes the stack's history entry (the same address) and shows
+	 * once it was made (while a stack's close is on its way, once that landed); one above shows at once and pushes
+	 * nothing. `ended` runs once when this open's sheet ends: closed (`close()`, Back, a navigation, the component
+	 * gone), cancelled before it showed, its open ignored (another first sheet was waiting to open) or never made (the
+	 * person's Back while it waited, the browser refusing it). An id already open or opening changes nothing.
+	 */
+	open(id: string, options?: { readonly ended?: () => void }): void;
+	/** Closes this hook's topmost sheet and any sheet above it; the last one open leaves the stack's entry. */
 	close(): void;
-	/** Pops every sheet entry, then, once the history is back on the base entry, runs `then` (a navigation). */
-	finish(then: () => void): void;
 	/** Whether this hook's sheet `id` is open: what the component renders from. */
 	isOpen(id: string): boolean;
 };
@@ -25,49 +42,57 @@ export function useSheet(): Sheet {
 	const owner = useId();
 	const sheets = sheetsOf(window);
 	useSyncExternalStore(sheets.subscribe, sheets.version);
-	// A component gone while its sheet is open takes the sheet's entry with it: no entry outlives its sheet.
-	useEffect(() => () => sheets.close(owner), [sheets, owner]);
+	// A component gone while its sheets are open or opening takes them with it.
+	useEffect(() => () => sheets.release(owner), [sheets, owner]);
 	return {
-		open: (id) => sheets.open(`${owner}:${id}`),
+		open: (id, options) => sheets.open(`${owner}:${id}`, options?.ended),
 		close: () => sheets.close(owner),
-		finish: (then) => sheets.finish(then),
 		isOpen: (id) => sheets.isOpen(`${owner}:${id}`),
 	};
 }
 
-/** What the coordinator uses of the page's history. */
-export type SheetHistory = Pick<History, "state" | "pushState" | "go">;
-
-/** What the coordinator uses of the page's window: its history and the popstate events. */
-export type SheetWindow = {
-	readonly history: SheetHistory;
-	addEventListener(type: "popstate", listener: () => void): void;
-};
-
-/** The marker a sheet entry carries in `history.state`, beside what the base entry's state had. */
+/** The marker a stack's entry carries in `history.state`, beside what the entry under it had. */
 export const SHEET_STATE = "p4sheet";
 
-/** A sheet entry's marker: whose sheet it is and how deep in the stack. */
-type Marker = { readonly key: string; readonly depth: number };
+/** A stack's entry marker: the key of the entry under it. */
+type Marker = { readonly base: string };
+
+/** An open sheet: its key and what runs when it ends. */
+type Open = { readonly key: string; readonly ended: (() => void) | undefined };
 
 /**
- * The page's open sheets, bottom first, and their history entries: the entry of the sheet at stack index `i` has
- * depth `i + 1`; the base entry has none (depth 0). One `go` at a time: what asks for another while one is pending is
- * queued (an open) or ignored (a close, a finish), and the queue runs on that go's popstate.
+ * The first sheet of a stack, asked to open and not shown yet: its push waits behind a stack's close on its way (or
+ * was just refused, its result on its way); `cancel` takes the push out while it waits.
+ */
+type Opening = { readonly key: string; readonly ended: (() => void) | undefined; cancel: (() => void) | undefined };
+
+/**
+ * The page's open sheets, bottom first, all in one history entry while any is open: `#entry`, the Navigation API's key
+ * of that entry, over `#base`, the entry under it. One first sheet opens at a time: an open asked while another's push
+ * waits is ignored (a second tap).
  */
 export class SheetCoordinator {
-	readonly #window: SheetWindow;
-	#stack: readonly string[] = [];
-	#pending: { readonly after: (() => void) | undefined } | undefined;
-	#queued: string[] = [];
+	readonly #window: HistoryWindow;
+	readonly #history: PageHistory;
+	#stack: readonly Open[] = [];
+	#entry = "";
+	#base = "";
+	#opening: Opening | undefined;
 	#version = 0;
 	readonly #listeners = new Set<() => void>();
 
-	constructor(window: SheetWindow) {
+	constructor(window: HistoryWindow) {
 		this.#window = window;
-		window.addEventListener("popstate", () => this.#landed());
-		// A page loaded on a sheet entry (a reload, a restored tab) has no sheet open: back to its base entry.
-		if (markerOf(window.history.state) !== undefined) this.#landed();
+		this.#history = historyOf(window);
+		window.navigation.addEventListener("currententrychange", (event) =>
+			this.#history.operation(() => this.#landed(event)),
+		);
+		this.#history.onNavigate((here) => this.#leave(here));
+		// A page loaded on a stack's entry has no sheet open: passed as a landing is, from the entry the document was
+		// loaded from (a forward jump from another document goes on; a reload, from the entry itself, goes back).
+		const marker = markerOf(window.history.state);
+		if (marker !== undefined)
+			this.#history.operation(() => this.#pass(marker, window.navigation.activation?.from ?? null));
 	}
 
 	/** Subscribes `changed` to every change of the open sheets (React's external store). */
@@ -81,88 +106,156 @@ export class SheetCoordinator {
 
 	/** The open sheets' keys, bottom first. */
 	get stack(): readonly string[] {
-		return this.#stack;
+		return this.#stack.map(({ key }) => key);
 	}
 
-	/** Opens the sheet `key` on top: one entry with the same address. An open key stays as it is. */
-	open(key: string): void {
-		if (this.#pending !== undefined) {
-			this.#queued.push(key);
-			return;
-		}
-		if (this.#stack.includes(key)) return;
-		const history = this.#window.history;
-		const marker: Marker = { key, depth: this.#stack.length + 1 };
-		history.pushState({ ...baseState(history.state), [SHEET_STATE]: marker }, "");
-		this.#set([...this.#stack, key]);
+	/**
+	 * Opens the sheet `key` on top (see `Sheet.open`): above an open stack at once, in memory; as the first, by pushing
+	 * the stack's entry, shown once the owner tells it was made.
+	 */
+	open(key: string, ended?: () => void): void {
+		this.#history.operation(() => {
+			if (this.#opening?.key === key || this.isOpen(key)) return;
+			if (this.#stack.length > 0) {
+				this.#set([...this.#stack, { key, ended }]);
+				return;
+			}
+			if (this.#opening !== undefined) {
+				if (ended !== undefined) this.#history.later(ended);
+				return;
+			}
+			this.#first(key, ended);
+		});
 	}
 
-	/** Closes `owner`'s topmost sheet and every sheet above it (Back over their entries); none open: nothing. */
+	/** Pushes a new stack's entry for its first sheet, `key`, which shows once that push was made. */
+	#first(key: string, ended: (() => void) | undefined): void {
+		const { navigation } = this.#window;
+		const opening: Opening = { key, ended, cancel: undefined };
+		this.#opening = opening;
+		const cancel = this.#history.pushStack(
+			(state) => {
+				// Read when the push is made, which may be later, behind a close's traversal: the entry it is made from.
+				this.#base = navigation.currentEntry!.key;
+				const marker: Marker = { base: this.#base };
+				return { ...baseState(state), [SHEET_STATE]: marker };
+			},
+			{
+				made: () =>
+					this.#history.operation(() => {
+						if (this.#opening !== opening) return;
+						this.#opening = undefined;
+						this.#entry = navigation.currentEntry!.key;
+						this.#set([{ key, ended }]);
+					}),
+				notMade: () => this.#history.operation(() => this.#endOpening(opening)),
+			},
+		);
+		// Made or refused at once, its result is on its way and the cancel has nothing left to take out.
+		opening.cancel = cancel;
+	}
+
+	/** Closes `owner`'s topmost sheet (one still opening, else its topmost open one) and every sheet above it. */
 	close(owner: string): void {
-		if (this.#pending !== undefined) return;
-		const at = this.#stack.findLastIndex((key) => key.startsWith(`${owner}:`));
-		if (at === -1) return;
-		this.#go(at - this.#stack.length, undefined);
+		this.#history.operation(() => {
+			if (this.#opening?.key.startsWith(`${owner}:`)) {
+				this.#endOpening(this.#opening);
+				return;
+			}
+			const at = this.#stack.findLastIndex(({ key }) => key.startsWith(`${owner}:`));
+			if (at !== -1) this.#close(at);
+		});
 	}
 
-	/** Pops every sheet entry, then runs `then` on the base entry; with no sheet open, at once. */
-	finish(then: () => void): void {
-		if (this.#pending !== undefined) return;
-		if (this.#stack.length === 0) {
-			then();
-			return;
-		}
-		this.#go(-this.#stack.length, then);
+	/** Closes all of `owner`'s sheets, from its lowest open one up, and one still opening: its component went. */
+	release(owner: string): void {
+		this.#history.operation(() => {
+			if (this.#opening?.key.startsWith(`${owner}:`)) this.#endOpening(this.#opening);
+			const at = this.#stack.findIndex(({ key }) => key.startsWith(`${owner}:`));
+			if (at !== -1) this.#close(at);
+		});
 	}
 
 	/** Whether the sheet `key` is open. */
 	isOpen(key: string): boolean {
-		return this.#stack.includes(key);
+		return this.#stack.some((open) => open.key === key);
 	}
 
-	/** Goes `delta` entries back; `then` runs on its popstate. */
-	#go(delta: number, then: (() => void) | undefined): void {
-		this.#pending = { after: then };
-		this.#window.history.go(delta);
+	/** Closes the sheets from stack index `to` up; with none left, the page goes back to the entry under the stack. */
+	#close(to: number): void {
+		this.#set(this.#stack.slice(0, to));
+		if (to === 0) this.#history.traverse(this.#base);
+	}
+
+	/** Ends `opening`, if it is still the one: its push taken out while it waits, its opener told. */
+	#endOpening(opening: Opening): void {
+		if (this.#opening !== opening) return;
+		this.#opening = undefined;
+		opening.cancel?.();
+		if (opening.ended !== undefined) this.#history.later(opening.ended);
 	}
 
 	/**
-	 * The history landed on an entry (Back, Forward, a reload's restored entry, our own `go`): a live sheet entry or
-	 * the base entry closes the sheets above it; a dead one (deeper than the open sheets, or another sheet's at its
-	 * depth) goes back to the deepest live entry below it.
+	 * A navigation leaves the sheets: one still opening ends; with a stack open, the navigation replaces the stack's
+	 * entry, and the stack closes when that write lands (an entry without the marker); refused, it stays with its entry.
+	 * One going where the page is (`here`: the stack's entry has the address of the entry under it) makes no entry: an
+	 * open stack closes, back to the entry under it.
 	 */
-	#landed(): void {
-		const marker = markerOf(this.#window.history.state);
-		const depth = marker?.depth ?? 0;
-		const live = marker === undefined || (depth <= this.#stack.length && this.#stack[depth - 1] === marker.key);
-		if (!live) {
-			const below = Math.min(this.#stack.length, depth - 1);
-			this.#set(this.#stack.slice(0, below));
-			this.#pending = { after: this.#pending?.after };
-			this.#window.history.go(below - depth);
-			return;
-		}
-		const pending = this.#pending;
-		this.#pending = undefined;
-		this.#set(this.#stack.slice(0, depth));
-		pending?.after?.();
-		for (const key of this.#queued.splice(0)) this.open(key);
+	#leave(here: boolean): NavigationStep {
+		if (this.#opening !== undefined) this.#endOpening(this.#opening);
+		if (this.#stack.length === 0) return here ? "renew" : "push";
+		if (!here) return "replace";
+		this.#close(0);
+		return "stay";
 	}
 
-	/** Sets the open sheets and tells the subscribers. */
-	#set(stack: readonly string[]): void {
-		if (stack.length === this.#stack.length && stack.every((key, i) => key === this.#stack[i])) return;
+	/**
+	 * The page is on another entry, or its entry changed in place. The open stack's own entry, still marked, keeps the
+	 * stack (an address replaced in place, a state updated); anything else closes it (Back or Forward off it, a
+	 * navigation's replace of it). A stack's entry with no stack open on it, landed on by a traversal (the person's Back
+	 * or Forward: the owner's own traversals go to a base or past a stack's entry, never onto one), is passed.
+	 */
+	#landed(event: EntryChange): void {
+		const marker = markerOf(this.#window.history.state);
+		if (marker !== undefined && this.#stack.length > 0 && this.#window.navigation.currentEntry!.key === this.#entry)
+			return;
+		this.#set([]);
+		if (marker !== undefined && event.navigationType === "traverse") this.#pass(marker, event.from);
+	}
+
+	/**
+	 * Leaves a stack's entry with no stack open in the direction the person went: reached forward from `from` (the entry
+	 * left; `null` from another site or a fresh load), on to the entry after it, the page the person was going to; else
+	 * (reached back or from the entry itself, or no entry after it the page can see: the last one, or another site's
+	 * page) to its base.
+	 */
+	#pass(marker: Marker, from: { readonly index: number } | null): void {
+		const { navigation } = this.#window;
+		const at = navigation.currentEntry!.index;
+		const next = from !== null && at > from.index ? navigation.entries()[at + 1] : undefined;
+		this.#history.traverse(next?.key ?? marker.base);
+	}
+
+	/**
+	 * Sets the open sheets and, once the operation has ended, tells each subscriber and the openers of the sheets it
+	 * closed (`ended`), each on its own. Every update keeps a prefix of the stack or appends to it, so one of the same
+	 * length is the same stack and the sheets closed are the old stack's rest.
+	 */
+	#set(stack: readonly Open[]): void {
+		if (stack.length === this.#stack.length) return;
+		const gone = this.#stack.slice(stack.length);
 		this.#stack = stack;
 		this.#version += 1;
-		for (const changed of this.#listeners) changed();
+		for (const changed of this.#listeners) this.#history.later(changed);
+		for (const { ended } of gone) if (ended !== undefined) this.#history.later(ended);
 	}
 }
 
 /** Each window's coordinator, gone with its window. */
-const coordinators = new WeakMap<SheetWindow, SheetCoordinator>();
+const coordinators = new WeakMap<HistoryWindow, SheetCoordinator>();
 
-/** `window`'s coordinator, made at its first use. */
-export function sheetsOf(window: SheetWindow): SheetCoordinator {
+/** `window`'s coordinator, made at its first use (the page's at its start: `startPageHistory`). */
+export function sheetsOf(window: HistoryWindow): SheetCoordinator {
 	let sheets = coordinators.get(window);
 	if (sheets === undefined) {
 		sheets = new SheetCoordinator(window);
@@ -171,16 +264,16 @@ export function sheetsOf(window: SheetWindow): SheetCoordinator {
 	return sheets;
 }
 
-/** The marker in an entry's state, if it is a sheet entry (the history's state is any page code's: a trust boundary). */
+/** The marker in an entry's state, if a stack's entry (the history's state is any page code's: a trust boundary). */
 function markerOf(state: unknown): Marker | undefined {
 	if (typeof state !== "object" || state === null || !(SHEET_STATE in state)) return undefined;
 	const marker = (state as Record<typeof SHEET_STATE, unknown>)[SHEET_STATE];
 	if (typeof marker !== "object" || marker === null) return undefined;
-	const { key, depth } = marker as Record<string, unknown>;
-	return typeof key === "string" && typeof depth === "number" ? { key, depth } : undefined;
+	const { base } = marker as Record<string, unknown>;
+	return typeof base === "string" ? { base } : undefined;
 }
 
-/** An entry's own state without a sheet marker: what a sheet entry above it keeps beside its marker. */
+/** An entry's own state without a stack's marker: what a stack's entry keeps beside its marker. */
 function baseState(state: unknown): object {
 	if (typeof state !== "object" || state === null) return {};
 	const { [SHEET_STATE]: _marker, ...rest } = state as Record<string, unknown>;
