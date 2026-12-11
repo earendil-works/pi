@@ -14,7 +14,9 @@ import {
 // accounts: GPT-5.5 and GPT-5.3 Codex Spark are rejected with "not supported
 // when using Codex with a ChatGPT account".
 const MODELS = [
-	// Context windows are the defaults /backend-api/codex/models returns (checked November 2026).
+	// Context windows are the defaults /backend-api/codex/models returns (checked November 2026; GPT-6.3
+	// Astra December 2026).
+	{ id: "gpt-6.3-astra", name: "GPT-6.3 Astra", contextWindow: 272000 },
 	{ id: "gpt-6.2-astra", name: "GPT-6.2 Astra", contextWindow: 272000 },
 	{ id: "gpt-6.2-sol", name: "GPT-6.2 Sol", contextWindow: 500000 },
 	{ id: "gpt-6.1-sol", name: "GPT-6.1 Sol", contextWindow: 500000 },
@@ -39,6 +41,7 @@ const ADDITIONAL_TOOLS_MODEL_IDS = new Set([
 	"gpt-6.1-terra",
 	"gpt-6.2-astra",
 	"gpt-6.2-sol",
+	"gpt-6.3-astra",
 ]);
 
 export default defineProvider({
