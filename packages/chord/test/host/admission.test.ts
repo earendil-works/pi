@@ -2784,6 +2784,58 @@ describe("a call a readmission spared", () => {
 		await h.close(context);
 	});
 
+	for (const wire of [false, true]) {
+		for (const live of [false, true]) {
+			it(`answers through its successor's failure ${live ? "after it went live" : "in its factory"}${wire ? ", over a link" : ", on its host"}`, async () => {
+				const server = createHost<TestPrincipal>({
+					address: Server(),
+					principal: { kind: "server" },
+					closeTimeout: 1,
+					onError: () => {},
+				});
+				const client = createHost<TestPrincipal>({ onError: () => {} });
+				const gate = Promise.withResolvers<void>();
+				const entered = Promise.withResolvers<void>();
+				const selves: Self<TestPrincipal>[] = [];
+				const declare = (self: Self<TestPrincipal>, mode: string) => {
+					selves.push(self);
+					if (!live && mode === "read") throw new Error("the new factory broke");
+				};
+				const after = async () => {
+					entered.resolve();
+					await gate.promise;
+				};
+				await server.load(
+					[
+						{ name: "@test/access", facet: accessFacet() },
+						{ name: "@test/doc", facet: docFacet({ built: [], declare, after }) },
+					],
+					context,
+				);
+				await client.load([], context);
+				const [a, b] = memoryLinkPair();
+				server.accept(a, { principal: { kind: "owner" } }, context);
+				client.connect(b, { principal: { kind: "server" } }, context);
+				const access = await server.get(Access, {}, context);
+				const set = (mode: string) => access.set({ who: wire ? "owner" : "server", mode }, context);
+				await set("write");
+				const doc = await (wire ? client : server).get(Doc, { id: "a" }, context);
+				const answer = doc.write!("x", context);
+				await entered.promise;
+				await set("read");
+				if (live) {
+					await waitFor(() => expect(role(doc)).toBe("reader"));
+					failLive(objects, selves[1]!, new ChordError({ code: "unavailable", message: "the successor stopped" }));
+				}
+				await waitFor(() => expect(doc.state.value).toMatchObject({ kind: "failed", cause: { kind: "broken" } }));
+				gate.resolve();
+				expect(await answer).toBe("write:x");
+				await client.close(context);
+				await server.close(context);
+			});
+		}
+	}
+
 	it("answers through a source that fails, here and over a link", async () => {
 		for (const wire of [false, true]) {
 			const gate = Promise.withResolvers<void>();

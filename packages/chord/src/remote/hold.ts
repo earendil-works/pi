@@ -458,7 +458,8 @@ export class Hold implements Holder, UnboundRequest {
 	 * Its object no longer shows it live (a restart, a live failure): no longer subscribed or waiting to send its `bound`,
 	 * pending again. With `cause` (a failure, sent by `#pending`, which a consumer applies to a bound hold as a rebinding
 	 * too, model §5) its calls in flight are rejected with its error, `forbidden/revoked` for a denial (slice 14 §2.2:
-	 * access withdrawn under a running call). Without (`loading`, which tells the consumer it rebinds) they stay, and
+	 * access withdrawn under a running call); for any other failure a call that committed answers from the instance it
+	 * runs on (`unboundByFailure`, §6 "A call that committed answers"). Without (`loading`, which tells the consumer it rebinds) they stay, and
 	 * calls by the names it was bound with keep arriving (sent before its consumer learnt of the `loading`): each gets
 	 * exactly one answer from what it waits on, the instance it already runs on (its result, or `released` at the seal) or
 	 * its object's gate (the new instance's result, its failure, `park_timeout`, its end), design §22.
@@ -472,7 +473,8 @@ export class Hold implements Holder, UnboundRequest {
 		this.#touched = false;
 		if (cause !== undefined) {
 			const { error } = cause;
-			this.#provider.unbound(this, cause.kind === "denied" ? revoked(object.label, error) : error);
+			if (cause.kind === "denied") this.#provider.unbound(this, revoked(object.label, error));
+			else this.#provider.unboundByFailure(this, error);
 			this.#state = PENDING;
 			return;
 		}

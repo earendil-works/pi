@@ -5147,7 +5147,11 @@ denial").
   shown (`#disallow`,
   which every denial passes: a rebuild's, a parked successor's, one met in a successor's admission parking, a failed
   object's that follows its admission). A failure of the successor (its factory, a live failure) retires none of
-  the call's code, so it answers. A seal after an earlier one ends them from a signal its
+  the call's code, so it answers, over a link too (Astra's second recheck: a provider's unbind rejected every call
+  of the hold, also a committed one on the previous instance): a served call is a node of the call chain
+  (`ServedCall`), so a commit under it marks it, and an unbind for a failure that is no denial
+  (`Provider.unboundByFailure`) leaves a committed call to answer from its instance; a denial, a removal and a link's
+  end still reject them all. A seal after an earlier one ends them from a signal its
   token knows as its own end, so a transaction it cancels is not reported. The link to the caller is released when
   the answer settles, not at the drain's cleanup: a caller can still cancel a spared call whose handler outlasts the
   drain. An abort's first cause stays final (`abortFrom` does nothing on an aborted signal): a caller letting go

@@ -1204,13 +1204,16 @@ host.serve(Transcript, (params, principal, { mode, granted }, self) => ({ title,
     caller can still cancel it past that drain. Over a link nothing more is needed: the hold goes `loading` and keeps
     its calls in flight, each answered by the instance it runs on.
   - **Until its answer settles, three transitions end it**, as they end the current attempt's calls; the exception
-    is that readmission's alone, and the object keeps the sealed attempt until then. The object's end (`released`).
+    is that readmission's alone, and the object keeps the sealed attempt until then. The object's end (`released` on
+    its host; over a link a removal of its type answers the call `unavailable` "… is not served here", §21).
     A reload's commit (`released`, at once: new code replaces the call's; also while its sealed attempt still drains,
     its successor parked or waiting for that drain, so a call that would still have answered then answers
     `released`; a call a readmission spares on a restart's draining old attempt drains with it and ends at its
     seal). A denial shown, whichever path shows it (the rebuild's, a parked successor's, its admission parking's
     included, or a failed object's that follows its admission: `forbidden/revoked`). A failure of the successor (its
-    factory, a live failure) retires nothing of the call's code: the call answers.
+    factory, a live failure) retires nothing of the call's code: the call answers, also over a link, where the
+    provider's unbind for a failure that is no denial leaves a committed call to its instance (`unboundByFailure`: a
+    served call is a node of the call chain, so a commit under it marks it).
   - **A denial** still rejects a committed call `forbidden/revoked`, here and through the provider over a link
     (decisions.md, "every call made before a denial is `forbidden/revoked`").
   - **A limit:** a spared call that waits on its own object (calls it, `ctx.get`s it and waits for it live, or waits
@@ -3801,7 +3804,7 @@ worker (the reload suite), not only by unit tests. "The page" is any client over
 | pure code (no natives) on the server or a worker (a restart) | `live` with the last values (and what the old code still commits) while the old code drains, up to `reloadDrainTimeout`; then `loading` briefly; then a fresh snapshot from the new code | running calls, and the calls they cause on any host, finish on the old code (up to `reloadDrainTimeout`, then `released`); calls arriving meanwhile wait (the provider host's `readyTimeout`) and run on the new code; never `not_ready` | documents and tables unchanged; `self.writable` values start over; in-memory job runs end `aborted { reload }`, their `finish` on the new code |
 | code holding natives (a restart) | as pure code; the old code's natives close (`reload`) at the seal, the new code's open before the fresh snapshot | as pure code | as pure code; natives reopened |
 | a contract change the new code still `accepts` | the old page keeps working through the mapping | answered through the mapping | unchanged |
-| code that serves an admission source (slice 14) | nothing while the source only reloads (the last decision is kept); a successor that fails or parks, or a contract the readers' version does not fit, seals the objects that read it until it heals | rejected `unavailable` on a seal | unchanged |
+| code that serves an admission source (slice 14) | nothing while the source only reloads (the last decision is kept); a successor that fails or parks, or a contract the readers' version does not fit, seals the objects that read it until it heals | rejected `unavailable` on a seal, except a call that committed (§6, "A call that committed answers") | unchanged |
 | a contract change not accepted, or a type removed | the reference waits with its last values (`failed { waiting }`) until the page's code updates or the type returns | calls fail at once with the cause (`contract_mismatch`, `unavailable` not served; §7) | unchanged |
 | a web or terminal plugin | the other plugins untouched, scroll kept; the reloaded plugin's components remount; a page fetches the plugin's new stylesheet inactive before the reload (beside its old one, at most 10 s), applies it with the new code and retires the old one a frame after the reload (a plugin whose new script failed keeps its old stylesheet with its old code, the new one never applied); a remounted reference is live at once if it joins an already live eligible remote object (§7), otherwise it sees that object's loading or failure, or makes a fresh hold; limitation: UI an object contributes stays until its successor is live and can show unstyled during that restart | the reloaded plugin's calls as above | component state starts over; `usePageState`/`scope.pageState` survive |
 | base code (the app's client and worker entries, Chord, React) | applied by restarting the server: an apply answers "restart needed" with the changed files (the kit's `applyChanges`, `restartNeeded`) and rebuilds nothing (the kit builds the base bundles and each worker kind's worker base right after the server listens; no reload applies them, and a worker forked meanwhile runs the server's boot code); the page reconnects to a new base and reloads (the terminal restarts its sandbox): the only case losing what is on screen | calls in flight end with the link | page state lost; in-memory server and worker state lost; stores unchanged |
@@ -4206,7 +4209,8 @@ validation, no clone of snapshots or ops.
   instance's values). A version the instance does not accept gives no member: the reference waits unbound with its
   last values.
 - **A `failed` on a bound hold unbinds it** (slice 7b, model §5): the consumer applies it as a start-over plus the
-  failure (its calls waiting for a slot reject with it; the provider rejects its calls in flight once); the provider
+  failure (its calls waiting for a slot reject with it; the provider rejects its calls in flight once, except, for a
+  failure that is no denial, a call that committed: its instance answers it, §6 "A call that committed answers"); the provider
   detaches the hold's sources, drops its unsent pending ops and a queued `bound`, and keeps the ack slots of `bound`
   and `state` messages already sent until their `ack` or the link's loss. A reload sends it when the object's type is
   removed (`not_served`), its version is no longer accepted (`version`), or a restart's successor parks on a failed
@@ -5219,7 +5223,7 @@ before/after per hop: `apps/p2/docs/p3-reviews/v2-cost-model.md`.
 | send | one encode per touched hold member per commit at its origin (the member's Delta encoder); while the window is full, per op one path key and one map lookup (leaf index), and one encode per waiting member per freed slot |
 | relay, per message | decode the envelope, swap the origin (one shallow copy), encode the envelope; parts copied once into the outgoing buffer, never parsed; per `bound`/`state` one FIFO entry; two bytes of origin per message upstream |
 | relay, per hold | the address's params checked once (route admission, `authorize`) |
-| receive | the compiled `MESSAGE` check on untrusted links; arguments validated once at the provider (compiled closed schema), params checked; one `ack` per `bound`/`state` message |
+| receive | the compiled `MESSAGE` check on untrusted links; arguments validated once at the provider (compiled closed schema), params checked; one `ack` per `bound`/`state` message; per served call its record, also its call-chain node, and one context over its scope |
 | heartbeat | one timestamp write per received message; one timer per host |
 | apply | `applyImmutable`, structure shared |
 | new hold | the value encoded once (unavoidable) |

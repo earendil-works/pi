@@ -10,8 +10,11 @@ import type { ChordObject } from "./object.ts";
 
 /** One link of a call chain: the attempt a method call runs on, and the chain of the call that made it (`up`). */
 export type CallNode = {
-	/** The attempt the call runs on: old work while that attempt drains for a restart. */
-	readonly on: OldWorkSource;
+	/**
+	 * The attempt the call runs on: old work while that attempt drains for a restart. None for a call a provider serves
+	 * to a link: its record, above the handler's ctx, runs on no attempt of this host.
+	 */
+	readonly on: OldWorkSource | undefined;
 	up(): CallNode | undefined;
 	/** A commit under the call passed the seal fence: the call and the calls above it are committed (§6, "Admission"). */
 	commit(): void;
@@ -48,7 +51,7 @@ export class OldWork {
 	of(context: Context): boolean {
 		if (this.#count === 0) return false;
 		for (let node = context.value(CALL_CHAIN); node !== undefined; node = node.up()) {
-			if (node.on.draining) return true;
+			if (node.on?.draining === true) return true;
 		}
 		return false;
 	}
@@ -73,7 +76,7 @@ export function asRemoteOldWork(context: Context): Context {
 export function chainAttempts(context: Context): ReadonlySet<OldWorkSource> {
 	const attempts = new Set<OldWorkSource>();
 	for (let node = context.value(CALL_CHAIN); node !== undefined; node = node.up()) {
-		if (node !== REMOTE_OLD_WORK) attempts.add(node.on);
+		if (node !== REMOTE_OLD_WORK && node.on !== undefined) attempts.add(node.on);
 	}
 	return attempts;
 }
