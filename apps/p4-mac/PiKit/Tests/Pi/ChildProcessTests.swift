@@ -7,6 +7,7 @@
 // anything: each waits for its program's own signs (files it writes) and asserts effects.
 import Foundation
 import Testing
+
 @testable import PiKit
 
 // The hang guard: a minute is generous for every case but the no-spin one, which compiles a program first.
@@ -41,7 +42,9 @@ import Testing
 			shell, ["-c", #"echo "$MARK $(pwd)""#], environment: ["MARK": "given"], directory: folder, keepOutput: true,
 			deadline: .seconds(30))
 		let path = folder.path(percentEncoded: false)
-		#expect(String(decoding: outcome.output, as: UTF8.self) == "given \(path.hasSuffix("/") ? String(path.dropLast()) : path)\n")
+		#expect(
+			String(decoding: outcome.output, as: UTF8.self)
+				== "given \(path.hasSuffix("/") ? String(path.dropLast()) : path)\n")
 	}
 
 	@Test func pastItsDeadlineItIsEnded() async throws {
@@ -196,7 +199,8 @@ import Testing
 			wait
 			"""
 		let main = folder.appending(path: "main.swift")
-		try Data(#"""
+		try Data(
+			#"""
 			import Foundation
 			let ready = CommandLine.arguments[1], script = CommandLine.arguments[2]
 			let running = Task.detached {
@@ -212,12 +216,16 @@ import Testing
 			let cpu = Double(after.ru_utime.tv_sec - before.ru_utime.tv_sec + after.ru_stime.tv_sec - before.ru_stime.tv_sec)
 				+ Double(after.ru_utime.tv_usec - before.ru_utime.tv_usec + after.ru_stime.tv_usec - before.ru_stime.tv_usec) / 1e6
 			print(outcome.end == .timedOut ? "timedOut" : "\(outcome.end)", cpu)
-			"""#.utf8).write(to: main)
+			"""#.utf8
+		).write(to: main)
 		let program = folder.appending(path: "program")
 		let source = Checkout.appFolder.appending(path: "PiKit/Sources/Pi/ChildProcess.swift")
 		let swiftc = try await ChildProcess.run(
 			URL(filePath: "/usr/bin/xcrun"),
-			["swiftc", main.path(percentEncoded: false), source.path(percentEncoded: false), "-o", program.path(percentEncoded: false)],
+			[
+				"swiftc", main.path(percentEncoded: false), source.path(percentEncoded: false), "-o",
+				program.path(percentEncoded: false),
+			],
 			deadline: .seconds(240))
 		try #require(swiftc.end == .exited(0), "compiled: \(swiftc.lastErrorLine ?? "")")
 		let run = try await ChildProcess.run(program, [ready, script], keepOutput: true, deadline: .seconds(60))
@@ -226,7 +234,8 @@ import Testing
 		#expect(FileManager.default.fileExists(atPath: done), "the member finished its handler")
 		// A spin through the grace costs its whole 1.5 s in CPU; a wait, almost nothing.
 		let cpu = said.count == 2 ? Double(said[1].trimmingCharacters(in: .whitespacesAndNewlines)) : nil
-		#expect((cpu ?? 9) < 0.5, "no spin while the group has its grace: \(cpu.map { "\($0)" } ?? "no answer") s of CPU")
+		#expect(
+			(cpu ?? 9) < 0.5, "no spin while the group has its grace: \(cpu.map { "\($0)" } ?? "no answer") s of CPU")
 	}
 
 	@Test func itRunsWithTheSignalsAFreshProcessHas() async throws {

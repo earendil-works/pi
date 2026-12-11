@@ -12,6 +12,7 @@
 import CryptoKit
 import Foundation
 import Testing
+
 @testable import PiKit
 
 @Suite(.timeLimit(.minutes(1))) struct RuntimeTests {
@@ -51,7 +52,8 @@ import Testing
 
 		func write(_ content: String, at path: String) throws {
 			let url = payload.appending(path: path)
-			try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+			try FileManager.default.createDirectory(
+				at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
 			try Data(content.utf8).write(to: url)
 		}
 
@@ -63,8 +65,10 @@ import Testing
 
 		/// The names in the root, the lock aside.
 		func copies() throws -> [String] {
-			try FileManager.default.contentsOfDirectory(atPath: root.path(percentEncoded: false)).filter { $0 != ".lock" }
-				.sorted()
+			try FileManager.default.contentsOfDirectory(atPath: root.path(percentEncoded: false)).filter {
+				$0 != ".lock"
+			}
+			.sorted()
 		}
 
 		func copy() throws -> RuntimeCopy {
@@ -207,7 +211,8 @@ import Testing
 		try Data("kept".utf8).write(to: first.directory.appending(path: "kept"))
 		let second = try fixture.copy()
 		#expect(second == first)
-		#expect(FileManager.default.fileExists(atPath: first.directory.appending(path: "kept").path(percentEncoded: false)))
+		#expect(
+			FileManager.default.fileExists(atPath: first.directory.appending(path: "kept").path(percentEncoded: false)))
 	}
 
 	@Test func aNewPayloadsCopyLeavesTheOtherCopiesAndTheUpdatersFilesAlone() throws {
@@ -238,7 +243,9 @@ import Testing
 		#expect(try fixture.copies() == [])
 		let again = try fixture.copy()
 		#expect(again == first)
-		#expect(!FileManager.default.fileExists(atPath: again.directory.appending(path: "kept").path(percentEncoded: false)))
+		#expect(
+			!FileManager.default.fileExists(atPath: again.directory.appending(path: "kept").path(percentEncoded: false))
+		)
 	}
 
 	@Test func aCopyWaitsForTheLockTheUpdaterHolds() throws {
@@ -280,7 +287,8 @@ import Testing
 		try bounded {
 			try withRuntimeLock(fixture.root) { removeCopy in
 				try FileManager.default.createSymbolicLink(
-					atPath: fixture.root.appending(path: "Current").path(percentEncoded: false), withDestinationPath: new.key)
+					atPath: fixture.root.appending(path: "Current").path(percentEncoded: false),
+					withDestinationPath: new.key)
 				try removeCopy(old.key)
 			}
 		}
@@ -294,7 +302,9 @@ import Testing
 		let outside = fixture.root.deletingLastPathComponent().appending(path: "outside", directoryHint: .isDirectory)
 		try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
 		_ = try fixture.copy()
-		#expect(throws: RuntimeCopyError.notAKey(key)) { try bounded { try removeRuntimeCopy(key, from: fixture.root) } }
+		#expect(throws: RuntimeCopyError.notAKey(key)) {
+			try bounded { try removeRuntimeCopy(key, from: fixture.root) }
+		}
 		#expect(FileManager.default.fileExists(atPath: outside.path(percentEncoded: false)))
 		let none = fixture.folder.appending(path: "no-root", directoryHint: .isDirectory)
 		#expect(throws: RuntimeCopyError.notAKey(key), "also without a root") {
@@ -332,7 +342,8 @@ import Testing
 		defer { fixture.done() }
 		let path = "p4/node_modules/with space/a file.js"
 		try FileManager.default.removeItem(at: fixture.payload.appending(path: path))
-		try FileManager.default.createDirectory(at: fixture.payload.appending(path: path), withIntermediateDirectories: true)
+		try FileManager.default.createDirectory(
+			at: fixture.payload.appending(path: path), withIntermediateDirectories: true)
 		#expect(throws: RuntimeCopyError.missing(path)) { try fixture.copy() }
 		#expect(try fixture.copies() == [])
 	}
@@ -405,7 +416,8 @@ import Testing
 		try #require(chmod(outside.path(percentEncoded: false), 0o555) == 0)
 		try FileManager.default.createDirectory(at: fixture.root, withIntermediateDirectories: true)
 		let link = fixture.root.appending(path: ".staging-link").path(percentEncoded: false)
-		try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: outside.path(percentEncoded: false))
+		try FileManager.default.createSymbolicLink(
+			atPath: link, withDestinationPath: outside.path(percentEncoded: false))
 		try #require(lchflags(link, UInt32(UF_IMMUTABLE)) == 0)
 		_ = try fixture.copy()
 		var status = stat()

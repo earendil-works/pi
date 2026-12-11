@@ -39,7 +39,9 @@ final class PageNavigation: WebPage.NavigationDeciding {
 				if Self.sameOrigin(url, origin) { return Self.isSignInDocument(url, of: origin) ? .cancel : .allow }
 				if url.scheme == "about" { return .allow }
 			}
-			if action.navigationType == .linkActivated, ["http", "https", "mailto"].contains(url.scheme ?? "") { open(url) }
+			if action.navigationType == .linkActivated, ["http", "https", "mailto"].contains(url.scheme ?? "") {
+				open(url)
+			}
 			return .cancel
 		}
 	}

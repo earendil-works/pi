@@ -24,8 +24,8 @@
 // Updates Sparkle shows itself on schedule (one that needs attention before downloading) come as gentle reminders, in
 // front only when the app was just launched or the Mac was idle.
 import AppKit
-import Observation
 import OSLog
+import Observation
 import Sparkle
 
 /// What the updater has for the person now.
@@ -96,7 +96,8 @@ public final class Updater {
 		userDriver = SPUStandardUserDriver(hostBundle: bundle, delegate: delegate)
 		sparkle = SPUUpdater(hostBundle: bundle, applicationBundle: bundle, userDriver: userDriver, delegate: delegate)
 		delegate.owner = self
-		canCheckObservation = sparkle.observe(\.canCheckForUpdates, options: [.initial, .new]) { [weak self] sparkle, _ in
+		canCheckObservation = sparkle.observe(\.canCheckForUpdates, options: [.initial, .new]) {
+			[weak self] sparkle, _ in
 			// Sparkle changes it on the main thread (SPUUpdater.m: every update cycle runs there).
 			MainActor.assumeIsolated { self?.canCheckForUpdates = sparkle.canCheckForUpdates }
 		}
@@ -108,7 +109,8 @@ public final class Updater {
 	public func start() {
 		// Sparkle takes any feed it can make a URL of, and then stops scheduling checks for good: a feed it cannot use
 		// would look like an updater with nothing to do.
-		guard let url = URL(string: feed), ["http", "https"].contains(url.scheme?.lowercased()), url.host?.isEmpty == false
+		guard let url = URL(string: feed), ["http", "https"].contains(url.scheme?.lowercased()),
+			url.host?.isEmpty == false
 		else {
 			Logger.updater.error(
 				"the updater did not start: the feed \(self.feed, privacy: .public) is no http(s) URL with a host")

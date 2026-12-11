@@ -52,7 +52,9 @@ enum LoginEnvironment {
 	/// `environment` with Homebrew's folders and `~/.local/bin` (in `home`) before its `PATH`.
 	static func fallback(_ environment: [String: String], home: URL) -> [String: String] {
 		var environment = environment
-		let extra = ["/opt/homebrew/bin", "/usr/local/bin", home.appending(path: ".local/bin").path(percentEncoded: false)]
+		let extra = [
+			"/opt/homebrew/bin", "/usr/local/bin", home.appending(path: ".local/bin").path(percentEncoded: false),
+		]
 		environment["PATH"] = (extra + [environment["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"]).joined(separator: ":")
 		return environment
 	}

@@ -128,10 +128,11 @@ enum ChildProcess {
 		var attributes: posix_spawnattr_t?
 		posix_spawnattr_init(&attributes)
 		defer { posix_spawnattr_destroy(&attributes) }
-		let lead = switch leading {
-		case .group: POSIX_SPAWN_SETPGROUP
-		case .session: POSIX_SPAWN_SETSID
-		}
+		let lead =
+			switch leading {
+			case .group: POSIX_SPAWN_SETPGROUP
+			case .session: POSIX_SPAWN_SETSID
+			}
 		posix_spawnattr_setflags(
 			&attributes, Int16(lead | POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK))
 		if case .group = leading { posix_spawnattr_setpgroup(&attributes, 0) }
@@ -159,7 +160,8 @@ enum ChildProcess {
 		let envp = environment.map { $0.map { strdup("\($0.key)=\($0.value)") } + [nil] }
 		defer { for entry in envp ?? [] { free(entry) } }
 		var pid = pid_t()
-		let result = envp.map { posix_spawn(&pid, path, &actions, &attributes, argv, $0) }
+		let result =
+			envp.map { posix_spawn(&pid, path, &actions, &attributes, argv, $0) }
 			?? posix_spawn(&pid, path, &actions, &attributes, argv, environ)
 		guard result == 0 else { throw ChildStartError(code: result) }
 		return pid
@@ -206,7 +208,9 @@ private final class Collected: @unchecked Sendable {
 			return
 		}
 		lock.withLock {
-			if data.count < ChildProcess.outputLimit { data.append(piece.prefix(ChildProcess.outputLimit - data.count)) }
+			if data.count < ChildProcess.outputLimit {
+				data.append(piece.prefix(ChildProcess.outputLimit - data.count))
+			}
 		}
 	}
 

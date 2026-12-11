@@ -7,6 +7,7 @@
 import CoreGraphics
 import Foundation
 import Testing
+
 @testable import PiKit
 
 @Suite struct SafeAreasTests {
@@ -28,7 +29,8 @@ import Testing
 	@Test func windowedTheTitlebarAreaStartsAfterTheButtons() {
 		let buttons = CGRect(x: 9, y: 9, width: 54, height: 14)
 		let areas = SafeAreas.measured(
-			viewport: CGSize(width: 1100, height: 720), bar: CGRect(x: 0, y: 0, width: 1100, height: 32), buttons: buttons, shown: 1)
+			viewport: CGSize(width: 1100, height: 720), bar: CGRect(x: 0, y: 0, width: 1100, height: 32),
+			buttons: buttons, shown: 1)
 		#expect(areas.insets.top == 32)
 		#expect(areas.titlebarArea == CGRect(x: 71, y: 0, width: 1029, height: 32))
 		#expect(areas.regions == [.init(id: "window-controls", rect: buttons)])
@@ -72,7 +74,9 @@ import Testing
 		let bar = CGRect(x: 0, y: 0, width: 1470, height: 52)
 		let buttons = CGRect(x: 20, y: 19, width: 52, height: 14)
 		let viewport = CGSize(width: 1470, height: 956)
-		let leading = [0, 0.5, 1].map { SafeAreas.measured(viewport: viewport, bar: bar, buttons: buttons, shown: $0).titlebarArea.minX }
+		let leading = [0, 0.5, 1].map {
+			SafeAreas.measured(viewport: viewport, bar: bar, buttons: buttons, shown: $0).titlebarArea.minX
+		}
 		#expect(leading == [0, 40, 80])
 		let half = SafeAreas.measured(viewport: viewport, bar: bar, buttons: buttons, shown: 0.5)
 		#expect(half.titlebarArea.width == 1430)
@@ -84,14 +88,17 @@ import Testing
 		let buttons = CGRect(x: 411, y: 9, width: 60, height: 14)
 		for (shown, width) in [(CGFloat(0), CGFloat(480)), (0.5, 441.5), (1, 403)] {
 			let areas = SafeAreas.measured(
-				viewport: CGSize(width: 480, height: 360), bar: CGRect(x: 0, y: 0, width: 480, height: 32), buttons: buttons,
+				viewport: CGSize(width: 480, height: 360), bar: CGRect(x: 0, y: 0, width: 480, height: 32),
+				buttons: buttons,
 				shown: shown)
 			#expect(areas.titlebarArea == CGRect(x: 0, y: 0, width: width, height: 32), "\(shown)")
 		}
 	}
 
 	@Test func rectsAreQuantizedToQuarterPoints() {
-		#expect(CGRect(x: 10.13, y: 0.6, width: 99.9, height: 36.01).quantized == CGRect(x: 10.25, y: 0.5, width: 100, height: 36))
+		#expect(
+			CGRect(x: 10.13, y: 0.6, width: 99.9, height: 36.01).quantized
+				== CGRect(x: 10.25, y: 0.5, width: 100, height: 36))
 	}
 
 	@Test func fullWidthTitlebarAreasAreQuarterRoundedToo() {
@@ -99,7 +106,8 @@ import Testing
 		// section 3).
 		let viewport = CGSize(width: 900.2, height: 720)
 		#expect(SafeAreas.measured(viewport: viewport, bar: nil, buttons: nil, shown: 0).titlebarArea.width == 900.25)
-		let shown = SafeAreas.measured(viewport: viewport, bar: CGRect(x: 0, y: 24, width: 900.2, height: 52), buttons: nil, shown: 1)
+		let shown = SafeAreas.measured(
+			viewport: viewport, bar: CGRect(x: 0, y: 24, width: 900.2, height: 52), buttons: nil, shown: 1)
 		#expect(shown.underOpaqueBar(width: viewport.width).titlebarArea.width == 900.25)
 	}
 }

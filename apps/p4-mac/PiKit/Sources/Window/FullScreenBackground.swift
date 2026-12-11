@@ -1,13 +1,11 @@
 import AppKit
 
-/**
- The background the full-screen bar's window paints over the page's top bar, hidden in the transparent mode. It paints
- one even with a transparent title bar (measured: alpha 1), and no public API turns it off, so the view is found by its
- class name, `NSTitlebarBackgroundView`, in the window that holds the window buttons: the one private-structure
- dependency (ERNDL-1084). A macOS that renames it leaves the bar opaque in the transparent mode, nothing worse. AppKit
- shows it again each time the bar comes on screen, maybe as a new view (measured in the spike), so the bar window's
- small tree is walked on every update while in full screen.
- */
+/// The background the full-screen bar's window paints over the page's top bar, hidden in the transparent mode. It paints
+/// one even with a transparent title bar (measured: alpha 1), and no public API turns it off, so the view is found by its
+/// class name, `NSTitlebarBackgroundView`, in the window that holds the window buttons: the one private-structure
+/// dependency (ERNDL-1084). A macOS that renames it leaves the bar opaque in the transparent mode, nothing worse. AppKit
+/// shows it again each time the bar comes on screen, maybe as a new view (measured in the spike), so the bar window's
+/// small tree is walked on every update while in full screen.
 @MainActor
 final class FullScreenBackground {
 	/// The views hidden, shown again when the mode changes to opaque.

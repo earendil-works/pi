@@ -4,6 +4,7 @@
 // settled state, and is the same start while one runs; every other event in every state changes nothing.
 import Foundation
 import Testing
+
 @testable import PiKit
 
 @Suite struct LocalPiStateTests {
@@ -11,9 +12,11 @@ import Testing
 	private static let copy = RuntimeCopy(
 		key: String(repeating: "a", count: 64), directory: URL(filePath: "/tmp/runtime/aaaa"),
 		build: try! JSONDecoder.iso8601.decode(
-			RuntimeBuild.self, from: Data(#"{"commit":"c","committedAt":"2026-12-09T00:00:00Z","node":"v26.13.1"}"#.utf8)))
+			RuntimeBuild.self,
+			from: Data(#"{"commit":"c","committedAt":"2026-12-09T00:00:00Z","node":"v26.13.1"}"#.utf8)))
 
-	private static let payload = URL(filePath: "/Applications/Pi.app/Contents/Resources/runtime", directoryHint: .isDirectory)
+	private static let payload = URL(
+		filePath: "/Applications/Pi.app/Contents/Resources/runtime", directoryHint: .isDirectory)
 
 	private static let environment = ["PATH": "/opt/tools/bin:/usr/bin"]
 
@@ -34,9 +37,16 @@ import Testing
 		(.attached, [.startAsked, .asked(answered: true)], payload),
 		(.unavailable, [.startAsked, .asked(answered: false)], nil),
 		(.copying, [.startAsked, .asked(answered: false)], payload),
-		(.warming(copy, environment: environment), [.startAsked, .asked(answered: false), .copied(copy, environment: environment)], payload),
+		(
+			.warming(copy, environment: environment),
+			[.startAsked, .asked(answered: false), .copied(copy, environment: environment)], payload
+		),
 		(.starting, [.startAsked, .asked(answered: false), .copied(copy, environment: environment), .warmed], payload),
-		(.started, [.startAsked, .asked(answered: false), .copied(copy, environment: environment), .warmed, .startEnded], payload),
+		(
+			.started,
+			[.startAsked, .asked(answered: false), .copied(copy, environment: environment), .warmed, .startEnded],
+			payload
+		),
 		(.failed(.copy), [.startAsked, .asked(answered: false), .failed(.copy)], payload),
 	]
 
@@ -84,7 +94,8 @@ import Testing
 
 	@Test func eachStepsFailureEndsTheStartWithIt() {
 		let failures: [LocalPiFailure] = [
-			.copy, .node, .timedOut, .p4(line: "p4: it exited; see /tmp/server.log", log: URL(filePath: "/tmp/server.log")),
+			.copy, .node, .timedOut,
+			.p4(line: "p4: it exited; see /tmp/server.log", log: URL(filePath: "/tmp/server.log")),
 		]
 		for (state, events, payload) in Self.states where state.isStarting && state != .checking {
 			for failure in failures {

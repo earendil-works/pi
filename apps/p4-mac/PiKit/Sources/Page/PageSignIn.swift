@@ -67,19 +67,19 @@ private func check(_ token: String?, on origin: URL, in page: WebPage) async -> 
 	arguments["token"] = token ?? NSNull()
 	let answer = try? await page.callJavaScript(
 		documentCheck + """
-		const kept = token ?? localStorage.getItem(key);
-		if (kept === null) return "none";
-		try {
-			const answer = await fetch(origin + path, {
-				headers: { authorization: "Bearer " + kept }, cache: "no-store", redirect: "error",
-				signal: AbortSignal.timeout(timeout),
-			});
-			if (answer.status === 200) return { valid: kept };
-			return answer.status === 401 ? { refused: kept } : "failed";
-		} catch {
-			return "failed";
-		}
-		""", arguments: arguments)
+			const kept = token ?? localStorage.getItem(key);
+			if (kept === null) return "none";
+			try {
+				const answer = await fetch(origin + path, {
+					headers: { authorization: "Bearer " + kept }, cache: "no-store", redirect: "error",
+					signal: AbortSignal.timeout(timeout),
+				});
+				if (answer.status === 200) return { valid: kept };
+				return answer.status === 401 ? { refused: kept } : "failed";
+			} catch {
+				return "failed";
+			}
+			""", arguments: arguments)
 	let found = answer as? [String: Any]
 	if let valid = found?["valid"] as? String { return .valid(valid) }
 	if let refused = found?["refused"] as? String { return .refused(refused) }
@@ -97,21 +97,21 @@ func redeem(_ link: URL, on origin: URL, in page: WebPage) async -> Redemption {
 	arguments["token"] = link.fragment(percentEncoded: true) ?? ""
 	let answer = try? await page.callJavaScript(
 		documentCheck + """
-		try {
-			const answer = await fetch(origin + link, {
-				method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token }),
-				cache: "no-store", redirect: "error", signal: AbortSignal.timeout(timeout),
-			});
-			if (answer.status === 403) return "refused";
-			if (answer.status !== 200) return "failed";
-			const signIn = (await answer.json())?.token;
-			if (typeof signIn !== "string" || signIn === "") return "failed";
-			localStorage.setItem(key, signIn);
-			return { kept: signIn };
-		} catch {
-			return "failed";
-		}
-		""", arguments: arguments)
+			try {
+				const answer = await fetch(origin + link, {
+					method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token }),
+					cache: "no-store", redirect: "error", signal: AbortSignal.timeout(timeout),
+				});
+				if (answer.status === 403) return "refused";
+				if (answer.status !== 200) return "failed";
+				const signIn = (await answer.json())?.token;
+				if (typeof signIn !== "string" || signIn === "") return "failed";
+				localStorage.setItem(key, signIn);
+				return { kept: signIn };
+			} catch {
+				return "failed";
+			}
+			""", arguments: arguments)
 	if let kept = (answer as? [String: Any])?["kept"] as? String { return .kept(kept) }
 	return answer as? String == "refused" ? .refused : .failed
 }
@@ -137,10 +137,10 @@ func keep(_ token: String, over: String?, on origin: URL, in page: WebPage) asyn
 	arguments["over"] = over ?? NSNull()
 	let answer = try? await page.callJavaScript(
 		documentCheck + """
-		if (localStorage.getItem(key) !== over) return "other";
-		localStorage.setItem(key, token);
-		return "kept";
-		""", arguments: arguments)
+			if (localStorage.getItem(key) !== over) return "other";
+			localStorage.setItem(key, token);
+			return "kept";
+			""", arguments: arguments)
 	switch answer as? String {
 	case "kept": return .kept
 	case "other": return .other

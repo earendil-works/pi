@@ -19,11 +19,11 @@ let package = Package(
 	defaultLocalization: "en",
 	platforms: [.macOS("26.2")],
 	products: [
-		.library(name: "PiKit", targets: ["PiKit"]),
+		.library(name: "PiKit", targets: ["PiKit"])
 	],
 	dependencies: [
 		// The app's updates (Updater.swift). Pinned exactly: it installs code on people's Macs.
-		.package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.1"),
+		.package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.1")
 	],
 	targets: [
 		// One target, its files in folders by area (Window, Page, Pi, Installation); the tests mirror them.

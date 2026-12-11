@@ -3,6 +3,7 @@
 // (`aFollowedLinkOpensOutside…`).
 import Foundation
 import Testing
+
 @testable import PiKit
 
 @Suite struct PageNavigationTests {

@@ -62,7 +62,8 @@ public final class LocalPi {
 	public static func forApp() -> LocalPi {
 		let runtime = Bundle.main.resourceURL?.appending(path: "runtime", directoryHint: .isDirectory)
 		let payload = runtime.flatMap {
-			FileManager.default.fileExists(atPath: $0.appending(path: "MANIFEST").path(percentEncoded: false)) ? $0 : nil
+			FileManager.default.fileExists(atPath: $0.appending(path: "MANIFEST").path(percentEncoded: false))
+				? $0 : nil
 		}
 		let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
 		return LocalPi(
@@ -139,7 +140,8 @@ public final class LocalPi {
 				let outcome: ChildOutcome
 				do {
 					outcome = try await ChildProcess.run(
-						copy.node, arguments, environment: environment, directory: .homeDirectory, deadline: startDeadline)
+						copy.node, arguments, environment: environment, directory: .homeDirectory,
+						deadline: startDeadline)
 				} catch {
 					Logger.localPi.error("local Pi: p4 did not start: \(String(describing: error), privacy: .public)")
 					return apply(.failed(.node))

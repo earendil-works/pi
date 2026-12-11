@@ -250,8 +250,9 @@ private func check(_ copy: URL, against entries: [String: ManifestEntry]) throws
 	// The URL enumerator with its keys prefetched: 0.3 s for p4's 28,000 files, where the path enumerator's attributes
 	// took 4 s.
 	let keys: Set<URLResourceKey> = [.isRegularFileKey, .isDirectoryKey, .fileSizeKey, .isExecutableKey]
-	guard let walk = FileManager.default.enumerator(
-		at: copy, includingPropertiesForKeys: Array(keys), options: [.producesRelativePathURLs])
+	guard
+		let walk = FileManager.default.enumerator(
+			at: copy, includingPropertiesForKeys: Array(keys), options: [.producesRelativePathURLs])
 	else { throw RuntimeCopyError.missing(".") }
 	var unseen = Set(entries.keys)
 	var executables: [String] = []
@@ -330,7 +331,8 @@ private func removeStagingFolder(_ folder: URL) {
 	guard makeWritable(folder.standardizedFileURL.path) else { return }
 	// A folder is made writable as the walk reaches it, before the walk reads it.
 	if let walk = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isDirectoryKey]) {
-		for case let url as URL in walk where (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
+		for case let url as URL in walk where (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+		{
 			_ = makeWritable(url.standardizedFileURL.path)
 		}
 	}

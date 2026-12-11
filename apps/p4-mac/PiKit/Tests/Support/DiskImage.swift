@@ -3,6 +3,7 @@
 import Darwin
 import Foundation
 import Testing
+
 @testable import PiKit
 
 /// A disk image in `folder`, attached at `mount` in the same folder: a writable 8 MB HFS+ volume, or a read-only image
@@ -24,11 +25,12 @@ struct DiskImage {
 	/// attaches one is in a suite whose time limit fits its three steps. No `-quiet`: hdiutil says why it failed, and
 	/// its last line goes into the failure.
 	func attach() async throws {
-		let create = if let source {
-			["create", "-srcfolder", source.path(percentEncoded: false), "-format", "UDZO", image]
-		} else {
-			["create", "-size", "8m", "-fs", "HFS+", "-volname", "disk-image-test", image]
-		}
+		let create =
+			if let source {
+				["create", "-srcfolder", source.path(percentEncoded: false), "-format", "UDZO", image]
+			} else {
+				["create", "-size", "8m", "-fs", "HFS+", "-volname", "disk-image-test", image]
+			}
 		try Self.check(await ChildProcess.run(Self.hdiutil, create, deadline: Self.step), create)
 		let attach = ["attach", "-nobrowse", "-mountpoint", mount.path(percentEncoded: false), image]
 		try Self.check(await ChildProcess.run(Self.hdiutil, attach, deadline: Self.step), attach)
@@ -51,7 +53,8 @@ struct DiskImage {
 		var point = stat()
 		var folder = stat()
 		guard stat(mount.path(percentEncoded: false), &point) == 0,
-			stat(mount.deletingLastPathComponent().path(percentEncoded: false), &folder) == 0, point.st_dev != folder.st_dev
+			stat(mount.deletingLastPathComponent().path(percentEncoded: false), &folder) == 0,
+			point.st_dev != folder.st_dev
 		else { return }
 		let detach = ["detach", "-force", mount.path(percentEncoded: false)]
 		// In a task of its own: a cancelled caller ends its program at once.
@@ -67,7 +70,8 @@ struct DiskImage {
 	private static func check(_ outcome: ChildOutcome, _ arguments: [String]) throws {
 		guard outcome.end == .exited(0) else {
 			throw Failed(
-				description: "hdiutil \(arguments.joined(separator: " ")) ended \(outcome.end): \(outcome.lastErrorLine ?? "")")
+				description:
+					"hdiutil \(arguments.joined(separator: " ")) ended \(outcome.end): \(outcome.lastErrorLine ?? "")")
 		}
 	}
 

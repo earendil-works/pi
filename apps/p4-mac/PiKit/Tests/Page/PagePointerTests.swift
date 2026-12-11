@@ -5,6 +5,7 @@
 // asked to, `nil` too.
 import CoreGraphics
 import Testing
+
 @testable import PiKit
 
 @Suite @MainActor struct PagePointerTests {

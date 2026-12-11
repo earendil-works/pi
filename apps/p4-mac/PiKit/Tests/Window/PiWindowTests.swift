@@ -12,6 +12,7 @@ import Foundation
 import SwiftUI
 import Testing
 import WebKit
+
 @testable import PiKit
 
 extension OnScreen {
@@ -59,10 +60,12 @@ extension OnScreen {
 		}
 
 		/// A `hello` in another version: the cover comes up.
-		private let otherVersion = "window.webkit.messageHandlers.piHost.postMessage({ kind: 'hello', version: 2 }); true;"
+		private let otherVersion =
+			"window.webkit.messageHandlers.piHost.postMessage({ kind: 'hello', version: 2 }); true;"
 
 		/// A `hello` in the app's version: the app answers it, and the stand-in's bridge says `ready`.
-		private let appsVersion = "window.webkit.messageHandlers.piHost.postMessage({ kind: 'hello', version: 1, appearance: 'system' }); true;"
+		private let appsVersion =
+			"window.webkit.messageHandlers.piHost.postMessage({ kind: 'hello', version: 1, appearance: 'system' }); true;"
 
 		@Test func aCoveredPageLeavesTheAccessibilityTreeUntilShownAgain() async throws {
 			// Astra, review round 19: a screen reader was offered a document the window did not show.
@@ -77,7 +80,9 @@ extension OnScreen {
 			// The window's accessibility children, asked as an accessibility client does (no screen reader, no other
 			// process).
 			try await showing { _, host, page in
-				@MainActor func accessible() -> Bool { host.accessibilityChildren()?.contains { ($0 as AnyObject) === page } == true }
+				@MainActor func accessible() -> Bool {
+					host.accessibilityChildren()?.contains { ($0 as AnyObject) === page } == true
+				}
 				_ = try await page.evaluateJavaScript("document.body.innerHTML = '<button>Send</button>'; true;")
 				try await until("shown and accessible") { hit(host, page) && accessible() }
 				_ = try await page.evaluateJavaScript(otherVersion)
@@ -99,14 +104,21 @@ extension OnScreen {
 				let other = WKWebView(frame: CGRect(x: 0, y: 0, width: 10, height: 10))
 				host.addSubview(other, positioned: .below, relativeTo: nil)
 				try #require(host.anyWebView === other)
-				@MainActor func type(_ key: String, code: UInt16, kind: NSEvent.EventType = .keyDown, flags: NSEvent.ModifierFlags = []) throws {
-					NSApp.sendEvent(try #require(NSEvent.keyEvent(
-						with: kind, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
-						windowNumber: window.windowNumber, context: nil, characters: key, charactersIgnoringModifiers: key,
-						isARepeat: false, keyCode: code)))
+				@MainActor func type(
+					_ key: String, code: UInt16, kind: NSEvent.EventType = .keyDown, flags: NSEvent.ModifierFlags = []
+				) throws {
+					NSApp.sendEvent(
+						try #require(
+							NSEvent.keyEvent(
+								with: kind, location: .zero, modifierFlags: flags,
+								timestamp: ProcessInfo.processInfo.systemUptime,
+								windowNumber: window.windowNumber, context: nil, characters: key,
+								charactersIgnoringModifiers: key,
+								isARepeat: false, keyCode: code)))
 				}
 				window.makeKey()
-				_ = try await page.evaluateJavaScript("""
+				_ = try await page.evaluateJavaScript(
+					"""
 					document.body.innerHTML = '<input id="field">';
 					document.getElementById('field').focus();
 					window.typed = '';
@@ -117,7 +129,9 @@ extension OnScreen {
 				try await until("the page shown") { hit(host, page) }
 				try #require(window.makeFirstResponder(page))
 				try type("a", code: 0)
-				try await until("a typed") { try await page.evaluateJavaScript("window.typed === 'a'") as? Bool == true }
+				try await until("a typed") {
+					try await page.evaluateJavaScript("window.typed === 'a'") as? Bool == true
+				}
 				_ = try await page.evaluateJavaScript(otherVersion)
 				try await until("the page covered") { !hit(host, page) }
 				try type("b", code: 11)
@@ -129,7 +143,9 @@ extension OnScreen {
 				_ = try await page.evaluateJavaScript(appsVersion)
 				try await until("the page shown again") { hit(host, page) }
 				try type("c", code: 8)
-				try await until("c typed") { try await page.evaluateJavaScript("window.typed.includes('c')") as? Bool == true }
+				try await until("c typed") {
+					try await page.evaluateJavaScript("window.typed.includes('c')") as? Bool == true
+				}
 				#expect(try await page.evaluateJavaScript("window.typed") as? String == "ac")
 			}
 		}
@@ -150,7 +166,8 @@ extension OnScreen {
 				// `piPageBackground`'s light and dark.
 				for (preference, expected) in [("light", 0.9717), ("dark", 0.087)] {
 					_ = try await page.evaluateJavaScript(
-						"window.webkit.messageHandlers.piHost.postMessage({ kind: 'appearance', version: 1, preference: '\(preference)' }); true;")
+						"window.webkit.messageHandlers.piHost.postMessage({ kind: 'appearance', version: 1, preference: '\(preference)' }); true;"
+					)
 					try await until("the cover drawn \(preference)") { abs(try red() - expected) < 0.04 }
 				}
 			}

@@ -6,6 +6,7 @@
 // sheet takes here too.
 import AppKit
 import Testing
+
 @testable import PiKit
 
 extension OnScreen {
@@ -16,17 +17,24 @@ extension OnScreen {
 			let other = Origin(URL(string: "https://example.com")!)
 			#expect(PageDialogs.heading(isMainFrame: true, origin: pi, pi: pi) == nil)
 			#expect(PageDialogs.heading(isMainFrame: false, origin: pi, pi: pi) == nil, "a frame of the Pi's own")
-			#expect(PageDialogs.heading(isMainFrame: false, origin: other, pi: pi) == "An embedded page at https://example.com says:")
-			#expect(PageDialogs.heading(isMainFrame: false, origin: nil, pi: pi) == "An embedded page says:", "an opaque origin")
+			#expect(
+				PageDialogs.heading(isMainFrame: false, origin: other, pi: pi)
+					== "An embedded page at https://example.com says:")
+			#expect(
+				PageDialogs.heading(isMainFrame: false, origin: nil, pi: pi) == "An embedded page says:",
+				"an opaque origin")
 			// Before the app connected too (Opus and Astra, review round 34).
 			#expect(PageDialogs.heading(isMainFrame: false, origin: nil, pi: nil) == "An embedded page says:")
-			#expect(PageDialogs.heading(isMainFrame: false, origin: other, pi: nil) == "An embedded page at https://example.com says:")
+			#expect(
+				PageDialogs.heading(isMainFrame: false, origin: other, pi: nil)
+					== "An embedded page at https://example.com says:")
 		}
 
 		@Test func everyDialogOpenOnTheWindowIsAnsweredWithCancelOnceThePageLeavesIt() async throws {
 			_ = NSApplication.shared
 			let window = NSWindow(
-				contentRect: CGRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
+				contentRect: CGRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled], backing: .buffered,
+				defer: false)
 			window.isReleasedWhenClosed = false
 			window.orderBack(nil)
 			defer {

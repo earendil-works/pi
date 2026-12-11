@@ -108,7 +108,8 @@ struct WindowMachine: Equatable {
 	/// retry's) is the latest too (Astra and Opus, review round 58).
 	private mutating func keepLatestHello(after event: WindowState.Event) {
 		switch (event, state) {
-		case (.said(let hello), .loading), (.said(let hello), .shown), (.said(let hello), .fallback): latestHello = hello
+		case (.said(let hello), .loading), (.said(let hello), .shown), (.said(let hello), .fallback):
+			latestHello = hello
 		case (.bye, _), (.foreignHello, _), (.committed, _), (.crashed, _): latestHello = nil
 		case (_, .loading), (_, .shown), (_, .fallback): break
 		default: latestHello = nil
@@ -288,7 +289,9 @@ struct WindowMachine: Equatable {
 	}
 
 	/// The Pi could not be reached: wait for it and sign in again once, else the fallback.
-	private mutating func unreachable(_ origin: URL, document: Bool, before: [WindowState.Effect]) -> [WindowState.Effect] {
+	private mutating func unreachable(_ origin: URL, document: Bool, before: [WindowState.Effect]) -> [WindowState
+		.Effect]
+	{
 		guard !recovered else { return before + fallback(origin, .unreachable, document: document) }
 		recovered = true
 		state = .waitingForPi
@@ -301,12 +304,14 @@ struct WindowMachine: Equatable {
 		guard !recovered else { return [.giveAgain] + fallback(page.origin, .crashed, document: false) }
 		recovered = true
 		// A `signedOut` kept meanwhile dies with its document (Astra, review round 48: a failed reload applied it).
-		state = .loading(WindowState.Loading(origin: page.origin, document: false, navigation: WindowState.Navigation()))
+		state = .loading(
+			WindowState.Loading(origin: page.origin, document: false, navigation: WindowState.Navigation()))
 		return [.giveAgain, .reload(origin: page.origin, route: route ?? "/")]
 	}
 
 	/// The fallback, keeping a page's navigation under way and its retry for Show anyway (none from a sign-in step).
-	private mutating func fallback(_ origin: URL, _ reason: WindowState.Reason, document: Bool) -> [WindowState.Effect] {
+	private mutating func fallback(_ origin: URL, _ reason: WindowState.Reason, document: Bool) -> [WindowState.Effect]
+	{
 		var fallback = WindowState.Fallback(origin: origin, reason: reason, document: document)
 		switch state {
 		case .loading(let loading):
@@ -495,13 +500,16 @@ struct WindowMachine: Equatable {
 		switch state {
 		case .loading(var loading):
 			loading.asked = nil
-			loading.navigation = loading.navigation.map { WindowState.Navigation(signedOutMeanwhile: $0.signedOutMeanwhile) }
+			loading.navigation = loading.navigation.map {
+				WindowState.Navigation(signedOutMeanwhile: $0.signedOutMeanwhile)
+			}
 			// The page's `hello` ends the silence of Show anyway; a `bye` does not (Astra, review round 39).
 			loading.silent = loading.silent && !asking
 			state = .loading(loading)
 		case .shown(let shown):
 			// The document on screen stays the window's: its dialogs still come.
-			let navigation = shown.navigating ? WindowState.Navigation(signedOutMeanwhile: shown.signedOutMeanwhile) : nil
+			let navigation =
+				shown.navigating ? WindowState.Navigation(signedOutMeanwhile: shown.signedOutMeanwhile) : nil
 			state = .loading(
 				WindowState.Loading(
 					origin: shown.origin, document: true, navigation: navigation, retry: shown.retry,

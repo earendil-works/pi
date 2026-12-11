@@ -4,6 +4,7 @@
 // Nothing here reads or makes the Mac's own folders.
 import Foundation
 import Testing
+
 @testable import PiKit
 
 /// A case of the fixture, as far as the app reads it.
@@ -26,7 +27,9 @@ struct PathsCase: Decodable, Sendable, CustomTestStringConvertible {
 private func macOSCases() throws -> [PathsCase] {
 	struct Fixture: Decodable { let cases: [PathsCase] }
 	let file = Checkout.root.appending(path: "packages/env/docs/platform-paths.json")
-	let cases = try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: file)).cases.filter { $0.platform == "darwin" }
+	let cases = try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: file)).cases.filter {
+		$0.platform == "darwin"
+	}
 	guard !cases.isEmpty else { throw NoMacOSCases(file: file) }
 	return cases
 }
@@ -51,7 +54,10 @@ private func folder(_ path: String) -> URL { URL(filePath: path, directoryHint: 
 
 	/// Without the user default `PiDataDirectory`, as the app runs unless a person set it.
 	@Test func theAppShowsTheDefaultPiUnderTheHomeFolderItSees() throws {
-		try #require(UserDefaults.standard.string(forKey: "PiDataDirectory") == nil, "a person set PiDataDirectory for xctest")
-		#expect(PiWindowModel.dataDirectory == URL.homeDirectory.appending(path: "Library/Application Support/Pi/Pis/default/"))
+		try #require(
+			UserDefaults.standard.string(forKey: "PiDataDirectory") == nil, "a person set PiDataDirectory for xctest")
+		#expect(
+			PiWindowModel.dataDirectory
+				== URL.homeDirectory.appending(path: "Library/Application Support/Pi/Pis/default/"))
 	}
 }

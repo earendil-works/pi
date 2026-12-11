@@ -10,6 +10,7 @@ import Foundation
 import JavaScriptCore
 import Testing
 import WebKit
+
 @testable import PiKit
 
 @Suite @MainActor struct ConformanceTests {
@@ -74,12 +75,17 @@ import WebKit
 				let event = try #require(step["event"] as? [String: Any])
 				let sent = try host.take(event)
 				let expected = try #require(step["sends"] as? [[String: Any]]).map { send in
-					Host.Sent(kind: try #require(send["kind"] as? String), sequence: try #require(send["sequence"] as? Int))
+					Host.Sent(
+						kind: try #require(send["kind"] as? String), sequence: try #require(send["sequence"] as? Int))
 				}
 				#expect(sent == expected, "\(name), step \(index + 1): sent")
-				#expect(host.state.isShown == !(try #require(step["covered"] as? Bool)), "\(name), step \(index + 1): \(host.state)")
+				#expect(
+					host.state.isShown == !(try #require(step["covered"] as? Bool)),
+					"\(name), step \(index + 1): \(host.state)")
 				let signedOut = if case .signedOut = host.state { true } else { false }
-				#expect(signedOut == (try #require(step["signedOut"] as? Bool)), "\(name), step \(index + 1): \(host.state)")
+				#expect(
+					signedOut == (try #require(step["signedOut"] as? Bool)), "\(name), step \(index + 1): \(host.state)"
+				)
 			}
 			run += 1
 		}
@@ -131,7 +137,8 @@ import WebKit
 		case "measured": return .measured
 		case "navigationStarted": return .navigationStarted
 		case "committed":
-			return .committed(document: try #require(event["document"] as? Bool), settled: try #require(event["settled"] as? Bool))
+			return .committed(
+				document: try #require(event["document"] as? Bool), settled: try #require(event["settled"] as? Bool))
 		case "navigationEnded": return .navigationEnded(settled: try #require(event["settled"] as? Bool))
 		case "checked":
 			let measured = try #require(event["measured"] as? Bool)
@@ -240,7 +247,8 @@ import WebKit
 		}
 
 		private var machine = WindowMachine(
-			WindowState.loading(WindowState.Loading(origin: URL(string: "http://127.0.0.1:8789")!, document: true)), recovered: false)
+			WindowState.loading(WindowState.Loading(origin: URL(string: "http://127.0.0.1:8789")!, document: true)),
+			recovered: false)
 		var state: WindowState { machine.state }
 		private let bridge: HostBridge
 		/// The values measured last: each change makes the next.

@@ -34,11 +34,16 @@ final class HeldSocket: @unchecked Sendable {
 	var requests: [String] { lock.withLock { received } }
 
 	/// Answers `status` to a status request and `command` to anything else.
-	convenience init(status: String?, command: String?, in directory: URL? = nil, boundThrough link: URL? = nil) throws {
-		try self.init(in: directory, boundThrough: link) { request in request == #"{"kind":"status"}"# ? status : command }
+	convenience init(status: String?, command: String?, in directory: URL? = nil, boundThrough link: URL? = nil) throws
+	{
+		try self.init(in: directory, boundThrough: link) { request in
+			request == #"{"kind":"status"}"# ? status : command
+		}
 	}
 
-	init(in directory: URL? = nil, boundThrough link: URL? = nil, answer: @escaping @Sendable (String) -> String?) throws {
+	init(in directory: URL? = nil, boundThrough link: URL? = nil, answer: @escaping @Sendable (String) -> String?)
+		throws
+	{
 		self.directory = try directory ?? temporaryDirectory()
 		let fd: Int32
 		do {
@@ -57,10 +62,12 @@ final class HeldSocket: @unchecked Sendable {
 				guard poll(&entry, 1, 20) > 0 else { continue }
 				let client = accept(fd, nil, nil)
 				guard client >= 0 else { continue }
-				guard lock.withLock({ () -> Bool in
-					if listening { serving = client }
-					return listening
-				}) else {
+				guard
+					lock.withLock({ () -> Bool in
+						if listening { serving = client }
+						return listening
+					})
+				else {
 					Darwin.close(client)
 					break
 				}
@@ -71,13 +78,15 @@ final class HeldSocket: @unchecked Sendable {
 				var byte: UInt8 = 0
 				while read(client, &byte, 1) == 1, byte != UInt8(ascii: "\n") { line.append(byte) }
 				// A stop shut the connection down: the request read is dropped.
-				guard lock.withLock({ () -> Bool in
-					if !listening {
-						serving = nil
-						Darwin.close(client)
-					}
-					return listening
-				}) else { break }
+				guard
+					lock.withLock({ () -> Bool in
+						if !listening {
+							serving = nil
+							Darwin.close(client)
+						}
+						return listening
+					})
+				else { break }
 				let request = String(decoding: line, as: UTF8.self)
 				lock.withLock { received.append(request) }
 				guard let text = answer(request) else {
@@ -114,7 +123,9 @@ final class HeldSocket: @unchecked Sendable {
 			buffer[bytes.count] = 0
 		}
 		let bound = withUnsafePointer(to: &address) {
-			$0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
+			$0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+				bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
+			}
 		}
 		guard bound == 0, listen(fd, 8) == 0 else {
 			let code = POSIXErrorCode(rawValue: errno) ?? .EIO
@@ -137,11 +148,13 @@ final class HeldSocket: @unchecked Sendable {
 	/// Stops accepting and leaves the socket file behind, as a killed holder does; a connection being served is shut down
 	/// (its client sends no line, or reads no answer).
 	func stopListening() {
-		guard lock.withLock({ () -> Bool in
-			defer { listening = false }
-			if let serving { shutdown(serving, SHUT_RDWR) }
-			return listening
-		}) else { return }
+		guard
+			lock.withLock({ () -> Bool in
+				defer { listening = false }
+				if let serving { shutdown(serving, SHUT_RDWR) }
+				return listening
+			})
+		else { return }
 		// A wait that blocks a thread has a deadline of its own (README, "How the tests are written").
 		if stopped.wait(timeout: .now() + 10) == .timedOut { Issue.record("the held socket's listener did not stop") }
 	}

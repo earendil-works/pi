@@ -13,6 +13,7 @@ import Darwin
 import Foundation
 import Testing
 import WebKit
+
 @testable import PiKit
 
 @Suite(.serialized, .timeLimit(.minutes(1))) @MainActor struct PageSignInTests {
@@ -32,9 +33,10 @@ import WebKit
 		// Opus, review round 1.
 		let elsewhere = try RecordingServer { _ in Self.answer(#"{"token":"stolen","open":"/"}"#) }
 		defer { elsewhere.close() }
-		let pi = try RecordingServer(Self.p4 { _ in
-			"HTTP/1.1 307 Temporary Redirect\r\nLocation: http://127.0.0.1:\(elsewhere.port)/_p4/sign-in/owner/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-		})
+		let pi = try RecordingServer(
+			Self.p4 { _ in
+				"HTTP/1.1 307 Temporary Redirect\r\nLocation: http://127.0.0.1:\(elsewhere.port)/_p4/sign-in/owner/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+			})
 		defer { pi.close() }
 		let page = try await Self.signInDocument(of: pi)
 		#expect(await redeem(Self.link(pi), on: Self.origin(pi), in: page) == .failed)
@@ -44,7 +46,8 @@ import WebKit
 	}
 
 	@Test func aRefusalIsRefused() async throws {
-		let pi = try RecordingServer(Self.p4 { _ in "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n" })
+		let pi = try RecordingServer(
+			Self.p4 { _ in "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n" })
 		defer { pi.close() }
 		let page = try await Self.signInDocument(of: pi)
 		#expect(await redeem(Self.link(pi), on: Self.origin(pi), in: page) == .refused)
@@ -69,11 +72,13 @@ import WebKit
 
 	@Test func theKeptSignInIsAskedAsBearerAndA200IsValidA401RefusedAnythingElseFailed() async throws {
 		let cases: [(status: String, found: KeptSignIn)] = [
-			("200 OK", .valid("kept-token")), ("401 Unauthorized", .refused("kept-token")), ("500 Internal Server Error", .failed),
+			("200 OK", .valid("kept-token")), ("401 Unauthorized", .refused("kept-token")),
+			("500 Internal Server Error", .failed),
 			("302 Found\r\nLocation: /elsewhere", .failed),
 		]
 		for (status, found) in cases {
-			let pi = try RecordingServer(Self.p4 { _ in "HTTP/1.1 \(status)\r\nContent-Length: 4\r\nConnection: close\r\n\r\nnull" })
+			let pi = try RecordingServer(
+				Self.p4 { _ in "HTTP/1.1 \(status)\r\nContent-Length: 4\r\nConnection: close\r\n\r\nnull" })
 			defer { pi.close() }
 			let page = try await Self.signInDocument(of: pi)
 			_ = try await page.callJavaScript("localStorage.setItem('pi.sign-in', 'kept-token')")
@@ -101,23 +106,28 @@ import WebKit
 	}
 
 	@Test(arguments: [("200 OK", KeptSignIn.valid("kept-token")), ("401 Unauthorized", .refused("kept-token"))])
-	func aCheckTellsOfTheSignInItAskedAboutAndLeavesTheOneKeptMeanwhile(_ status: String, _ found: KeptSignIn) async throws {
+	func aCheckTellsOfTheSignInItAskedAboutAndLeavesTheOneKeptMeanwhile(_ status: String, _ found: KeptSignIn)
+		async throws
+	{
 		// Astra, review rounds 37 to 40: another window of the Pi may keep a newer one while the check is under way.
 		// The answer goes out only once the newer one is kept (Astra, review round 38: a sleep did not order them).
 		let newerKept = DispatchSemaphore(value: 0)
-		let pi = try RecordingServer(Self.p4 { _ in
-			// Bounded, below the suite's time limit (README, "How the tests are written"); an answer that goes out early
-			// fails the checks below.
-			_ = newerKept.wait(timeout: .now() + 30)
-			return "HTTP/1.1 \(status)\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-		})
+		let pi = try RecordingServer(
+			Self.p4 { _ in
+				// Bounded, below the suite's time limit (README, "How the tests are written"); an answer that goes out early
+				// fails the checks below.
+				_ = newerKept.wait(timeout: .now() + 30)
+				return "HTTP/1.1 \(status)\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+			})
 		defer { pi.close() }
 		// Released on every exit, a failed step's too: the server's worker waits on it (Astra, review round 39).
 		defer { newerKept.signal() }
 		let page = try await Self.signInDocument(of: pi)
 		_ = try await page.callJavaScript("localStorage.setItem('pi.sign-in', 'kept-token')")
 		let check = Task { await checkKeptSignIn(on: Self.origin(pi), in: page) }
-		try await until("the check asked") { pi.requests.contains { $0.hasPrefix("GET /_p4/signed-in ") && Self.header("authorization", of: $0) != nil } }
+		try await until("the check asked") {
+			pi.requests.contains { $0.hasPrefix("GET /_p4/signed-in ") && Self.header("authorization", of: $0) != nil }
+		}
 		_ = try await page.callJavaScript("localStorage.setItem('pi.sign-in', 'newer-token')")
 		newerKept.signal()
 		#expect(await check.value == found)
@@ -125,11 +135,12 @@ import WebKit
 	}
 
 	@Test func anotherWindowsSignInIsCheckedWithoutKeepingItThenKept() async throws {
-		let pi = try RecordingServer(Self.p4 { request in
-			Self.header("authorization", of: request) == "Bearer good-token"
-				? "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-				: "HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-		})
+		let pi = try RecordingServer(
+			Self.p4 { request in
+				Self.header("authorization", of: request) == "Bearer good-token"
+					? "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+					: "HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+			})
 		defer { pi.close() }
 		let page = try await Self.signInDocument(of: pi)
 		#expect(await checkSignIn("good-token", on: Self.origin(pi), in: page) == .valid("good-token"))
@@ -191,15 +202,18 @@ import WebKit
 
 	/// What p4 answers: `/_p4/signed-in` as a document (no sign-in: 401), any other document empty, and every
 	/// request the page's scripts make with `answer`.
-	private nonisolated static func p4(_ answer: @escaping @Sendable (String) -> String) -> @Sendable (String) -> String {
+	private nonisolated static func p4(_ answer: @escaping @Sendable (String) -> String) -> @Sendable (String) -> String
+	{
 		{ request in
 			let document = request.hasPrefix("GET ") && header("authorization", of: request) == nil
 			guard document else { return answer(request) }
 			if request.hasPrefix("GET /_p4/signed-in ") {
-				return "HTTP/1.1 401 Unauthorized\r\nContent-Type: text/plain\r\nContent-Length: 12\r\nConnection: close\r\n\r\nUnauthorized"
+				return
+					"HTTP/1.1 401 Unauthorized\r\nContent-Type: text/plain\r\nContent-Length: 12\r\nConnection: close\r\n\r\nUnauthorized"
 			}
 			let body = "<!doctype html><title>Pi</title>"
-			return "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
+			return
+				"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
 		}
 	}
 
@@ -236,7 +250,9 @@ private final class RecordingServer: @unchecked Sendable {
 		address.sin_addr.s_addr = inet_addr("127.0.0.1")
 		var size = socklen_t(MemoryLayout<sockaddr_in>.size)
 		let bound = withUnsafeMutablePointer(to: &address) {
-			$0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, size) == 0 && getsockname(fd, $0, &size) == 0 }
+			$0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+				bind(fd, $0, size) == 0 && getsockname(fd, $0, &size) == 0
+			}
 		}
 		guard bound, listen(fd, 4) == 0 else {
 			let code = POSIXErrorCode(rawValue: errno) ?? .EIO
@@ -273,7 +289,8 @@ private final class RecordingServer: @unchecked Sendable {
 		var data = Data()
 		var byte: UInt8 = 0
 		while !data.suffix(4).elementsEqual("\r\n\r\n".utf8), read(client, &byte, 1) == 1 { data.append(byte) }
-		let length = String(decoding: data, as: UTF8.self).split(separator: "\r\n")
+		let length =
+			String(decoding: data, as: UTF8.self).split(separator: "\r\n")
 			.first { $0.lowercased().hasPrefix("content-length:") }
 			.flatMap { Int($0.dropFirst("content-length:".count).trimmingCharacters(in: .whitespaces)) } ?? 0
 		var body = [UInt8](repeating: 0, count: length)

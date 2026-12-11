@@ -57,7 +57,8 @@ final class TitlebarDrag {
 	/// releases, the entries (with no move after them, Astra, review round 9) and the exits; and the keys, whose
 	/// shortcuts may be Window menu commands.
 	static let events: NSEvent.EventTypeMask = [
-		.leftMouseDown, .mouseMoved, .leftMouseDragged, .leftMouseUp, .rightMouseDragged, .rightMouseUp, .otherMouseDragged,
+		.leftMouseDown, .mouseMoved, .leftMouseDragged, .leftMouseUp, .rightMouseDragged, .rightMouseUp,
+		.otherMouseDragged,
 		.otherMouseUp, .mouseEntered, .mouseExited, .keyDown,
 	]
 
@@ -78,7 +79,8 @@ final class TitlebarDrag {
 			return self.handle(event)
 		}
 		let tracking = NSTrackingArea(
-			rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: trackingOwner,
+			rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+			owner: trackingOwner,
 			userInfo: nil)
 		window.contentView?.addTrackingArea(tracking)
 		self.tracking = tracking

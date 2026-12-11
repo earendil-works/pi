@@ -11,6 +11,7 @@ import CryptoKit
 import Darwin
 import Foundation
 import Testing
+
 @testable import PiKit
 
 @Suite(.serialized, .timeLimit(.minutes(1))) @MainActor struct LocalPiTests {
@@ -34,7 +35,8 @@ import Testing
 		let fixture = try StandInRuntime()
 		defer { fixture.done() }
 		let held = try HeldSocket(
-			status: #"{"kind":"running","pid":4242,"workers":[],"port":8789,"version":"0.0.1","startedAt":1}"#, command: nil)
+			status: #"{"kind":"running","pid":4242,"workers":[],"port":8789,"version":"0.0.1","startedAt":1}"#,
+			command: nil)
 		defer { held.close() }
 		let pi = fixture.localPi(.directory(held.directory))
 		pi.startAsked()
@@ -161,7 +163,11 @@ import Testing
 		pi.unfollow(first)
 		pi.startAsked()
 		try await settled(pi)
-		#expect(told == ["first checking", "second checking", "first unavailable", "second unavailable", "second checking", "second unavailable"])
+		#expect(
+			told == [
+				"first checking", "second checking", "first unavailable", "second unavailable", "second checking",
+				"second unavailable",
+			])
 	}
 }
 
@@ -208,7 +214,8 @@ struct StandInRuntime {
 		for path in files.keys.sorted() {
 			let data = Data(files[path]!.utf8)
 			let url = payload.appending(path: path)
-			try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+			try FileManager.default.createDirectory(
+				at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
 			try data.write(to: url)
 			let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
 			manifest += "\(hash) \(differing && path == "build.json" ? data.count + 1 : data.count) \(path)\n"

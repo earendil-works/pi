@@ -9,14 +9,17 @@
 import Darwin
 import Foundation
 import Testing
+
 @testable import PiKit
 
 @Suite(.serialized, .timeLimit(.minutes(5))) struct StartTestScriptTests {
 	/// start-test.swift compiled once for the suite, in a folder of its own.
 	private static let compiled = Task {
 		try await compile(
-			["swiftc", Checkout.appFolder.appending(path: "scripts/start-test.swift").path(percentEncoded: false),
-			 Checkout.appFolder.appending(path: "PiKit/Sources/Pi/Runtime.swift").path(percentEncoded: false)],
+			[
+				"swiftc", Checkout.appFolder.appending(path: "scripts/start-test.swift").path(percentEncoded: false),
+				Checkout.appFolder.appending(path: "PiKit/Sources/Pi/Runtime.swift").path(percentEncoded: false),
+			],
 			to: "start-test")
 	}
 
@@ -50,7 +53,9 @@ import Testing
 		var app: URL { folder.appending(path: "Pi.app", directoryHint: .isDirectory) }
 		var data: URL { folder.appending(path: "pi", directoryHint: .isDirectory) }
 		var state: URL { folder.appending(path: "state", directoryHint: .isDirectory) }
-		var copy: URL { folder.appending(path: "Runtime/\(String(repeating: "c", count: 64))", directoryHint: .isDirectory) }
+		var copy: URL {
+			folder.appending(path: "Runtime/\(String(repeating: "c", count: 64))", directoryHint: .isDirectory)
+		}
 		private(set) var instances: [Started] = []
 
 		init(stopAnswer: String = "stopped", stopStatus: Int32 = 0, madeCopy: Bool = true) async throws {
@@ -63,14 +68,17 @@ import Testing
 			try FileManager.default.createDirectory(at: runtime, withIntermediateDirectories: true)
 			try Data(UUID().uuidString.utf8).write(to: runtime.appending(path: "MANIFEST"))
 			let node = copy.appending(path: "node/bin/node")
-			try FileManager.default.createDirectory(at: node.deletingLastPathComponent(), withIntermediateDirectories: true)
+			try FileManager.default.createDirectory(
+				at: node.deletingLastPathComponent(), withIntermediateDirectories: true)
 			try Data("#!/bin/sh\necho '\(stopAnswer)'\nexit \(stopStatus)\n".utf8).write(to: node)
 			try #require(chmod(node.path(percentEncoded: false), 0o755) == 0)
 			try FileManager.default.createDirectory(at: state, withIntermediateDirectories: true)
 			try #require(
 				FileManager.default.createFile(
 					atPath: state.appending(path: "launches").path(percentEncoded: false), contents: nil))
-			if madeCopy { try Data(copy.path(percentEncoded: false).utf8).write(to: state.appending(path: "made-copy")) }
+			if madeCopy {
+				try Data(copy.path(percentEncoded: false).utf8).write(to: state.appending(path: "made-copy"))
+			}
 		}
 
 		/// Starts an instance of the stand-in app on the data directory `on` (the run's by default), as Launch Services
@@ -79,7 +87,8 @@ import Testing
 			let instance = Process()
 			instance.executableURL = app.appending(path: "Contents/MacOS/Pi")
 			instance.arguments = [
-				"-PiDataDirectory", (directory ?? data).path(percentEncoded: false), "-ApplePersistenceIgnoreState", "YES",
+				"-PiDataDirectory", (directory ?? data).path(percentEncoded: false), "-ApplePersistenceIgnoreState",
+				"YES",
 			]
 			let started = try Started(instance)
 			instances.append(started)
@@ -115,7 +124,8 @@ import Testing
 			clean.standardError = try FileHandle(forWritingTo: cleanErrors)
 			clean.executableURL = try await StartTestScriptTests.compiled.value
 			clean.arguments = [
-				"clean", app.path(percentEncoded: false), data.path(percentEncoded: false), state.path(percentEncoded: false),
+				"clean", app.path(percentEncoded: false), data.path(percentEncoded: false),
+				state.path(percentEncoded: false),
 			]
 			let started = try Started(clean)
 			instances.append(started)
@@ -203,8 +213,10 @@ import Testing
 		try Data().write(to: state)
 		let outcome = try await ChildProcess.run(
 			try await Self.compiled.value,
-			["run", fixture.app.path(percentEncoded: false), fixture.data.path(percentEncoded: false),
-			 state.path(percentEncoded: false)],
+			[
+				"run", fixture.app.path(percentEncoded: false), fixture.data.path(percentEncoded: false),
+				state.path(percentEncoded: false),
+			],
 			deadline: .seconds(240))
 		#expect(outcome.end == .exited(1))
 		let said = String(decoding: outcome.errors, as: UTF8.self)

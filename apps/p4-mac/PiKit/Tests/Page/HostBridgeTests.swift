@@ -10,6 +10,7 @@
 import Foundation
 import Testing
 import WebKit
+
 @testable import PiKit
 
 @Suite(.timeLimit(.minutes(1))) struct HostBridgeTests {
@@ -17,17 +18,31 @@ import WebKit
 
 	/// Whether a main frame of `scheme`, `host` and `port` (as WebKit gives them) is on the origin of `url`.
 	private func accepts(_ scheme: String, _ host: String, _ port: Int, _ url: String) -> Bool {
-		HostBridge.accepts(isMainFrame: true, origin: Origin(scheme: scheme, host: host, port: port), from: Origin(URL(string: url)!))
+		HostBridge.accepts(
+			isMainFrame: true, origin: Origin(scheme: scheme, host: host, port: port), from: Origin(URL(string: url)!))
 	}
 
 	@Test func acceptsOnlyTheMainFrameOnThePisOrigin() {
-		#expect(HostBridge.accepts(isMainFrame: true, origin: Origin(scheme: "http", host: "127.0.0.1", port: 8789), from: pi))
-		#expect(!HostBridge.accepts(isMainFrame: false, origin: Origin(scheme: "http", host: "127.0.0.1", port: 8789), from: pi))
-		#expect(!HostBridge.accepts(isMainFrame: true, origin: Origin(scheme: "http", host: "127.0.0.1", port: 8790), from: pi))
-		#expect(!HostBridge.accepts(isMainFrame: true, origin: Origin(scheme: "http", host: "localhost", port: 8789), from: pi))
-		#expect(!HostBridge.accepts(isMainFrame: true, origin: Origin(scheme: "https", host: "127.0.0.1", port: 8789), from: pi))
-		#expect(!HostBridge.accepts(isMainFrame: true, origin: Origin(scheme: "http", host: "127.0.0.1", port: 8789), from: nil))
-		#expect(!HostBridge.accepts(isMainFrame: true, origin: nil, from: nil), "an opaque frame, before the app connected")
+		#expect(
+			HostBridge.accepts(
+				isMainFrame: true, origin: Origin(scheme: "http", host: "127.0.0.1", port: 8789), from: pi))
+		#expect(
+			!HostBridge.accepts(
+				isMainFrame: false, origin: Origin(scheme: "http", host: "127.0.0.1", port: 8789), from: pi))
+		#expect(
+			!HostBridge.accepts(
+				isMainFrame: true, origin: Origin(scheme: "http", host: "127.0.0.1", port: 8790), from: pi))
+		#expect(
+			!HostBridge.accepts(
+				isMainFrame: true, origin: Origin(scheme: "http", host: "localhost", port: 8789), from: pi))
+		#expect(
+			!HostBridge.accepts(
+				isMainFrame: true, origin: Origin(scheme: "https", host: "127.0.0.1", port: 8789), from: pi))
+		#expect(
+			!HostBridge.accepts(
+				isMainFrame: true, origin: Origin(scheme: "http", host: "127.0.0.1", port: 8789), from: nil))
+		#expect(
+			!HostBridge.accepts(isMainFrame: true, origin: nil, from: nil), "an opaque frame, before the app connected")
 	}
 
 	@Test func aMissingPortIsTheSchemesDefaultOnBothSides() {
@@ -52,20 +67,29 @@ import WebKit
 
 	@Test func readsThePagesMessages() {
 		#expect(PageMessage.read(["kind": "hello", "version": 1, "appearance": "dark"]) == .message(.hello(.dark)))
-		#expect(PageMessage.read(["kind": "appearance", "version": 1, "preference": "system"]) == .message(.appearance(.system)))
+		#expect(
+			PageMessage.read(["kind": "appearance", "version": 1, "preference": "system"])
+				== .message(.appearance(.system)))
 		#expect(PageMessage.read(["kind": "bye", "version": 1]) == .message(.bye))
 		#expect(PageMessage.read(["kind": "ready", "version": 1, "sequence": 7]) == .message(.ready(sequence: 7)))
 		let answer: [String: Any] = [
-			"kind": "pointer", "version": 1, "sequence": 7, "ask": 12, "control": ["x": 1000, "y": 4, "width": 120.5, "height": 24],
+			"kind": "pointer", "version": 1, "sequence": 7, "ask": 12,
+			"control": ["x": 1000, "y": 4, "width": 120.5, "height": 24],
 		]
-		#expect(PageMessage.read(answer) == .message(.pointer(sequence: 7, ask: 12, control: CGRect(x: 1000, y: 4, width: 120.5, height: 24))))
-		#expect(PageMessage.read(answer.merging(["control": NSNull()]) { $1 }) == .message(.pointer(sequence: 7, ask: 12, control: nil)))
+		#expect(
+			PageMessage.read(answer)
+				== .message(.pointer(sequence: 7, ask: 12, control: CGRect(x: 1000, y: 4, width: 120.5, height: 24))))
+		#expect(
+			PageMessage.read(answer.merging(["control": NSNull()]) { $1 })
+				== .message(.pointer(sequence: 7, ask: 12, control: nil)))
 		// Another version: only hello, whatever else it holds (its shape is that version's).
 		#expect(PageMessage.read(["kind": "hello", "version": 2, "more": true]) == .message(.foreignHello(version: 2)))
 		#expect(PageMessage.read(["kind": "hello", "version": -1]) == .message(.foreignHello(version: -1)))
 		// Lengths in code points, as JSON Schema counts them: 129 characters outside the BMP are 258 UTF-16 units
 		// (Astra, review round 29).
-		let route = { (key: String, title: String) in PageMessage.read(["kind": "route", "version": 1, "key": key, "title": title, "entry": "push"]) }
+		let route = { (key: String, title: String) in
+			PageMessage.read(["kind": "route", "version": 1, "key": key, "title": title, "entry": "push"])
+		}
 		#expect(route("/", String(repeating: "\u{1D11E}", count: 129)) == .message(.route))
 		#expect(route("/" + String(repeating: "\u{1D11E}", count: 2_047), "") == .message(.route))
 		// Code points, not characters as Swift counts them (Astra, review round 30): e and a combining accent are two.
@@ -128,7 +152,8 @@ import WebKit
 		values.insets.top = 52
 		values.titlebarArea = CGRect(x: 80, y: 0, width: 920, height: 52)
 		values.regions = [SafeAreas.Region(id: "window-controls", rect: CGRect(x: 19, y: 19, width: 52, height: 14))]
-		let wire = #"{"insets":{"top":52,"right":0,"bottom":0,"left":0},"titlebarArea":{"x":80,"y":0,"width":920,"height":52},"regions":[{"id":"window-controls","x":19,"y":19,"width":52,"height":14}]}"#
+		let wire =
+			#"{"insets":{"top":52,"right":0,"bottom":0,"left":0},"titlebarArea":{"x":80,"y":0,"width":920,"height":52},"regions":[{"id":"window-controls","x":19,"y":19,"width":52,"height":14}]}"#
 		let expected = try object(wire)
 		let hello = try object(HostMessage.hello(sequence: 3, values: values).json)
 		#expect(Set(hello.keys) == ["kind", "version", "sequence", "values", "capabilities"])
@@ -190,7 +215,8 @@ import WebKit
 		// Astra, review round 32: against WebKit's own frame origins and `location.origin`, both ways.
 		_ = NSApplication.shared
 		let spellings = [
-			"http://127.0.0.1:8080", "https://Pi.Example:443", "http://[::1]:8080", "https://[2001:0db8:0:0:0:0:0:1]:8443/",
+			"http://127.0.0.1:8080", "https://Pi.Example:443", "http://[::1]:8080",
+			"https://[2001:0db8:0:0:0:0:0:1]:8443/",
 			"http://127.1:8080", "http://127.0.0.1.:8080", "http://[::ffff:192.0.2.128]:8080", "https://pi+dev.example",
 			"https://bücher.example",
 		]
@@ -204,8 +230,10 @@ import WebKit
 			bridge.origin = origin
 			var heard: PageMessage?
 			bridge.onMessage = { heard = $0 }
-			for try await _ in page.load(simulatedRequest: URLRequest(url: origin), responseHTML: "<title>Pi</title>") {}
-			_ = try await page.callJavaScript("""
+			for try await _ in page.load(simulatedRequest: URLRequest(url: origin), responseHTML: "<title>Pi</title>") {
+			}
+			_ = try await page.callJavaScript(
+				"""
 				window.answered = false;
 				addEventListener('pi-host', (event) => { if (event.detail.kind === 'hello') window.answered = true });
 				window.webkit.messageHandlers.piHost.postMessage({ kind: 'hello', version: 1, appearance: 'light' });
@@ -240,13 +268,17 @@ import WebKit
 		// The app's hello after the sign-in goes out; the pointers given before it go nowhere.
 		let hello = try #require(bridge.hello())
 		try await until("the hello after the sign-in came") {
-			try await page.callJavaScript("return seen.some((m) => m.kind === 'hello' && m.sequence === \(hello))") as? Bool == true
+			try await page.callJavaScript("return seen.some((m) => m.kind === 'hello' && m.sequence === \(hello))")
+				as? Bool == true
 		}
 		let fresh = bridge.pointer(CGPoint(x: 30, y: 8))
 		try await until("the pointer after the sign-in came") {
-			try await page.callJavaScript("return seen.some((m) => m.kind === 'pointer' && m.ask === \(fresh))") as? Bool == true
+			try await page.callJavaScript("return seen.some((m) => m.kind === 'pointer' && m.ask === \(fresh))")
+				as? Bool == true
 		}
-		#expect(try await page.callJavaScript("return seen.filter((m) => m.kind === 'pointer').map((m) => m.ask)") as? [Int] == [fresh])
+		#expect(
+			try await page.callJavaScript("return seen.filter((m) => m.kind === 'pointer').map((m) => m.ask)") as? [Int]
+				== [fresh])
 	}
 
 	@Test @MainActor func aScriptsOutcomeCountsOnlyWhileNoLaterHelloWentOutAndShownAnywayNothingGoes() async throws {
@@ -282,7 +314,8 @@ import WebKit
 		// Silent (shown anyway): nothing goes out, also what was queued before, and no hello is said; speaking again,
 		// only what is sent then (Astra, review rounds 38 and 39).
 		_ = try await page.callJavaScript(
-			"JSON.parse = window.parse; window.seen = []; addEventListener('pi-host', (e) => { seen.push(e.detail.kind); window.helloTop = e.detail.values?.insets?.top })")
+			"JSON.parse = window.parse; window.seen = []; addEventListener('pi-host', (e) => { seen.push(e.detail.kind); window.helloTop = e.detail.values?.insets?.top })"
+		)
 		_ = bridge.hello()
 		// Two pointers: the second waits behind the first (Astra, review round 40).
 		_ = bridge.pointer(CGPoint(x: 20, y: 8))
@@ -303,7 +336,8 @@ import WebKit
 		}
 		try await Task.sleep(for: .milliseconds(200))
 		#expect(try await page.callJavaScript("return seen") as? [String] == ["hello"], "only hello \(resumed)")
-		#expect(try await page.callJavaScript("return window.helloTop") as? Double == 2, "the values changed while silent")
+		#expect(
+			try await page.callJavaScript("return window.helloTop") as? Double == 2, "the values changed while silent")
 		// The hello on its way as the app fell silent, delivered then; the resumed one, delivered as it ran.
 		#expect(outcomes == [.delivered, .failed, .failed, .delivered, .delivered], "\(outcomes)")
 	}
@@ -335,7 +369,8 @@ import WebKit
 		bridge.speaks = true
 		pi.hold(true)
 		defer { pi.hold(false) }
-		_ = try await page.callJavaScript("""
+		_ = try await page.callJavaScript(
+			"""
 			JSON.parse = () => {
 				const held = new XMLHttpRequest();
 				held.open("GET", "/held-in-script", false);
@@ -350,7 +385,8 @@ import WebKit
 		pi.hold(false)
 		// Drained with a message that is no `hello` (a new one would drop the old outcome by itself).
 		_ = try await page.callJavaScript(
-			"JSON.parse = window.parse; window.kinds = []; addEventListener('pi-host', (e) => kinds.push(e.detail.kind))")
+			"JSON.parse = window.parse; window.kinds = []; addEventListener('pi-host', (e) => kinds.push(e.detail.kind))"
+		)
 		bridge.speaks = true
 		var changed = SafeAreas()
 		changed.insets.top = 7
@@ -378,14 +414,17 @@ import WebKit
 		bridge.origin = pi.origin
 		for try await _ in page.load(pi.origin) {}
 		_ = try await page.callJavaScript(
-			"window.seen = []; addEventListener('pi-host', (event) => { if (event.detail.kind === 'hello') seen.push(event.detail.sequence) })")
+			"window.seen = []; addEventListener('pi-host', (event) => { if (event.detail.kind === 'hello') seen.push(event.detail.sequence) })"
+		)
 		bridge.update(SafeAreas())
 		_ = bridge.hello()
 		// Signed in anew to the same Pi before the message went out.
 		bridge.origin = nil
 		bridge.origin = pi.origin
 		let next = try #require(bridge.hello())
-		try await until("the hello after the sign-in came") { try await page.callJavaScript("return seen.includes(\(next))") as? Bool == true }
+		try await until("the hello after the sign-in came") {
+			try await page.callJavaScript("return seen.includes(\(next))") as? Bool == true
+		}
 		#expect(try await page.callJavaScript("return seen") as? [Int] == [next])
 	}
 }

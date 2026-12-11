@@ -9,6 +9,7 @@
 import Darwin
 import Foundation
 import Testing
+
 @testable import PiKit
 
 @Suite(.timeLimit(.minutes(1))) struct AppLocationTests {
@@ -26,7 +27,8 @@ import Testing
 
 		init() throws {
 			let binary = app.appending(path: "Contents/MacOS/Pi")
-			try FileManager.default.createDirectory(at: binary.deletingLastPathComponent(), withIntermediateDirectories: true)
+			try FileManager.default.createDirectory(
+				at: binary.deletingLastPathComponent(), withIntermediateDirectories: true)
 			try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
 			try Data("the app".utf8).write(to: binary)
 			try Self.info(at: app, bundleID: Self.bundleID)
@@ -57,7 +59,9 @@ import Testing
 		/// Marks `url` as downloaded, as Safari does.
 		func quarantine(_ url: URL) -> Bool {
 			let value = "0083;00000000;Safari;"
-			return setxattr(url.path(percentEncoded: false), "com.apple.quarantine", value, value.utf8.count, 0, XATTR_NOFOLLOW) == 0
+			return setxattr(
+				url.path(percentEncoded: false), "com.apple.quarantine", value, value.utf8.count, 0, XATTR_NOFOLLOW)
+				== 0
 		}
 
 		/// The names in the destination folder.
@@ -82,25 +86,32 @@ import Testing
 	}
 
 	@Test func anAppOnAReadOnlyVolumeIsOfferedTheMoveOneOnAWritableVolumeIsNot() throws {
-		#expect(AppLocation.isReadOnly(URL(filePath: "/System/Applications/Calculator.app", directoryHint: .isDirectory)))
+		#expect(
+			AppLocation.isReadOnly(URL(filePath: "/System/Applications/Calculator.app", directoryHint: .isDirectory)))
 		let fixture = try Fixture()
 		defer { fixture.done() }
 		#expect(!AppLocation.isReadOnly(fixture.app))
 	}
 
 	@Test func theSystemVolumeIsNoDiskImageToEject() {
-		#expect(AppLocation.diskImage(of: URL(filePath: "/System/Applications/Calculator.app", directoryHint: .isDirectory)) == nil)
+		#expect(
+			AppLocation.diskImage(of: URL(filePath: "/System/Applications/Calculator.app", directoryHint: .isDirectory))
+				== nil)
 	}
 
 	@Test func theMoveGoesToTheSystemsApplicationsWhenWritableElseThePersonsOwn() throws {
 		let fixture = try Fixture()
 		defer { fixture.done() }
-		#expect(try AppLocation.applicationsFolder(system: fixture.destination, home: fixture.folder) == fixture.destination)
+		#expect(
+			try AppLocation.applicationsFolder(system: fixture.destination, home: fixture.folder) == fixture.destination
+		)
 		let own = try AppLocation.applicationsFolder(
 			system: URL(filePath: "/System/Applications", directoryHint: .isDirectory), home: fixture.folder)
 		#expect(own == fixture.folder.appending(path: "Applications", directoryHint: .isDirectory))
 		var isFolder: ObjCBool = false
-		#expect(FileManager.default.fileExists(atPath: own.path(percentEncoded: false), isDirectory: &isFolder) && isFolder.boolValue)
+		#expect(
+			FileManager.default.fileExists(atPath: own.path(percentEncoded: false), isDirectory: &isFolder)
+				&& isFolder.boolValue)
 	}
 
 	@Test func theMovedCopyCarriesNoQuarantineAndLandsWholeUnderTheAppsName() async throws {
@@ -127,12 +138,19 @@ import Testing
 		try #require(chmod(folder.path(percentEncoded: false), 0o555) == 0)
 		// The fixture's removal needs the folder writable again, and its copy, if the move made one.
 		defer {
-			for url in [folder, fixture.moved.appending(path: "Contents/MacOS")] { chmod(url.path(percentEncoded: false), 0o755) }
+			for url in [folder, fixture.moved.appending(path: "Contents/MacOS")] {
+				chmod(url.path(percentEncoded: false), 0o755)
+			}
 		}
 		let moved = try await AppLocation.move(fixture.app, into: fixture.destination, isRunning: { _ in false })
-		let copies = [moved.appending(path: "Contents/locked"), moved.appending(path: "Contents/MacOS", directoryHint: .isDirectory)]
+		let copies = [
+			moved.appending(path: "Contents/locked"),
+			moved.appending(path: "Contents/MacOS", directoryHint: .isDirectory),
+		]
 		#expect(copies.map(quarantined) == [false, false])
-		let modes = try copies.map { try FileManager.default.attributesOfItem(atPath: $0.path(percentEncoded: false))[.posixPermissions] as? Int }
+		let modes = try copies.map {
+			try FileManager.default.attributesOfItem(atPath: $0.path(percentEncoded: false))[.posixPermissions] as? Int
+		}
 		#expect(modes == [0o444, 0o555])
 	}
 
@@ -194,10 +212,12 @@ import Testing
 		try fixture.occupied(marker: "running")
 		var asked = 0
 		await #expect(throws: AppMoveError.running(fixture.moved)) {
-			try await AppLocation.move(fixture.app, into: fixture.destination, isRunning: { _ in
-				asked += 1
-				return asked > 1
-			})
+			try await AppLocation.move(
+				fixture.app, into: fixture.destination,
+				isRunning: { _ in
+					asked += 1
+					return asked > 1
+				})
 		}
 		#expect(asked == 2, "asked before the copy and again before the replacement")
 		#expect(fixture.destinationNames == [fixture.name], "the running app stays, the copy is gone")

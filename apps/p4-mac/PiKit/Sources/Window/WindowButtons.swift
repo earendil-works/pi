@@ -46,7 +46,9 @@ extension NSView {
 	var isFading: Bool {
 		var node: NSView? = self
 		while let current = node {
-			if let layer = current.layer, let drawn = layer.presentation(), drawn.opacity != layer.opacity { return true }
+			if let layer = current.layer, let drawn = layer.presentation(), drawn.opacity != layer.opacity {
+				return true
+			}
 			node = current.superview
 		}
 		return false

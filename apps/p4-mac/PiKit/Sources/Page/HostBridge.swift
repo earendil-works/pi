@@ -86,13 +86,17 @@ extension PageMessage {
 		guard Set(message.keys) == fields else { return .report("\(kind): its fields are \(fields.sorted())") }
 		switch kind {
 		case "hello":
-			guard let appearance = Wire.appearance(message["appearance"]) else { return .report("hello: no appearance") }
+			guard let appearance = Wire.appearance(message["appearance"]) else {
+				return .report("hello: no appearance")
+			}
 			return .message(.hello(appearance))
 		case "ready":
 			guard let sequence = Wire.sequence(message["sequence"]) else { return .report("ready: no sequence") }
 			return .message(.ready(sequence: sequence))
 		case "appearance":
-			guard let preference = Wire.appearance(message["preference"]) else { return .report("appearance: no preference") }
+			guard let preference = Wire.appearance(message["preference"]) else {
+				return .report("appearance: no preference")
+			}
 			return .message(.appearance(preference))
 		case "bye":
 			return .message(.bye)
@@ -399,7 +403,9 @@ final class HostBridge {
 
 	private func received(_ message: WKScriptMessage) {
 		let frame = message.frameInfo
-		guard Self.accepts(isMainFrame: frame.isMainFrame, origin: Origin(frame.securityOrigin), from: piOrigin) else { return }
+		guard Self.accepts(isMainFrame: frame.isMainFrame, origin: Origin(frame.securityOrigin), from: piOrigin) else {
+			return
+		}
 		switch PageMessage.read(message.body) {
 		case .message(let parsed):
 			onMessage?(parsed)

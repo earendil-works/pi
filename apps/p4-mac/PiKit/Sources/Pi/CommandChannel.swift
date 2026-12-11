@@ -54,7 +54,8 @@ struct CommandChannel {
 		let answer = try await ask(#"{"kind":"command","name":"owner-link"}"#)
 		// A command asked while the Pi's plugins load is answered with its status again (p4's `server.ts`).
 		if answer["kind"] as? String == "starting" { throw CommandChannelError.starting }
-		guard answer["kind"] as? String == "answer", let text = answer["value"] as? String, let link = URL(string: text) else {
+		guard answer["kind"] as? String == "answer", let text = answer["value"] as? String, let link = URL(string: text)
+		else {
 			throw CommandChannelError.unexpected("owner-link answered \(answer["kind"] ?? "nothing")")
 		}
 		// The owner link's page on the Pi's own origin, with its token: the app redeems it there, from the Pi's
@@ -95,7 +96,8 @@ struct CommandChannel {
 		let socket = URL(filePath: directory, directoryHint: .isDirectory).appending(path: "server.sock")
 		let fd = try connected(to: socket.path(percentEncoded: false))
 		defer { close(fd) }
-		var peer = uid_t(), group = gid_t()
+		var peer = uid_t()
+		var group = gid_t()
 		guard getpeereid(fd, &peer, &group) == 0, peer == getuid() else { throw CommandChannelError.notOwners }
 		try line.withUnsafeBytes { buffer in
 			var sent = 0

@@ -5,6 +5,7 @@
 // another app at its place (p2's `Pi.app`), which is left as it is.
 import Foundation
 import Testing
+
 @testable import PiKit
 
 @Suite(.timeLimit(.minutes(1))) @MainActor struct AppMoveTests {
@@ -19,7 +20,8 @@ import Testing
 		var accepts = true
 
 		init() throws {
-			try FileManager.default.createDirectory(at: app.appending(path: "Contents"), withIntermediateDirectories: true)
+			try FileManager.default.createDirectory(
+				at: app.appending(path: "Contents"), withIntermediateDirectories: true)
 			try FileManager.default.createDirectory(at: applications, withIntermediateDirectories: true)
 		}
 
@@ -31,8 +33,9 @@ import Testing
 				},
 				tellFailed: { [self] in happened.append("told: \($0)") },
 				relaunch: { [self] app, diskImage in
-					happened.append("relaunch \(app.lastPathComponent) from \(app.deletingLastPathComponent().lastPathComponent)"
-						+ (diskImage.map { ", ejecting \($0.path)" } ?? ""))
+					happened.append(
+						"relaunch \(app.lastPathComponent) from \(app.deletingLastPathComponent().lastPathComponent)"
+							+ (diskImage.map { ", ejecting \($0.path)" } ?? ""))
 				},
 				quit: { [self] in happened.append("quit") })
 			return AppMove(actions: actions, folder: { [applications] in applications })
@@ -66,7 +69,9 @@ import Testing
 		#expect(move.moving, "the covers say it moves")
 		try await until("the app quit") { fixture.happened.last == "quit" }
 		#expect(fixture.happened == ["offered", "relaunch Pi.app from Applications", "quit"])
-		#expect(FileManager.default.fileExists(atPath: fixture.applications.appending(path: "Pi.app").path(percentEncoded: false)))
+		#expect(
+			FileManager.default.fileExists(
+				atPath: fixture.applications.appending(path: "Pi.app").path(percentEncoded: false)))
 	}
 
 	@Test func aMoveThatFailsIsToldAndTheStartGoesOn() async throws {

@@ -4,6 +4,7 @@
 // app's own environment with the usual tool folders before its `PATH`.
 import Foundation
 import Testing
+
 @testable import PiKit
 
 @Suite(.timeLimit(.minutes(1))) struct LoginEnvironmentTests {
@@ -25,7 +26,8 @@ import Testing
 
 	@Test func theShellsEnvironmentBetweenTheMarkersAsALoginAndInteractiveShell() async throws {
 		// It prints what a profile might around the environment, and the flags it was given.
-		let shell = try Shell(#"""
+		let shell = try Shell(
+			#"""
 			echo "a profile's greeting"
 			printf '__PI_LOGIN_ENVIRONMENT__'
 			printf 'PATH=/opt/tools/bin:/usr/bin\0FLAGS=%s %s %s\0SHLVL=2\0PWD=/x\0OLDPWD=/y\0_=/usr/bin/env\0MULTI=a\nb\0' "$1" "$2" "$3"

@@ -27,6 +27,7 @@
 import Foundation
 import Sparkle
 import Testing
+
 @testable import PiKit
 
 /// A bundle with `info` added to an Info.plist as the app's (an identifier of its own, a version), given to `body`.
@@ -37,13 +38,15 @@ import Testing
 /// are written out before the folder is removed: no write comes after to make it again (`aFixtureLeavesNothingBehind`).
 @MainActor private func bundle(_ info: [String: Any], _ body: (Bundle) async throws -> Void) async throws {
 	let id = UUID().uuidString
-	let folder = FileManager.default.temporaryDirectory.appending(path: "updater-test-\(id)", directoryHint: .isDirectory)
+	let folder = FileManager.default.temporaryDirectory.appending(
+		path: "updater-test-\(id)", directoryHint: .isDirectory)
 	let contents = folder.appending(path: "Pi.app/Contents", directoryHint: .isDirectory)
 	let defaults = folder.appending(path: "defaults").path
 	try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
 	defer { try? FileManager.default.removeItem(at: folder) }
 	let plist: [String: Any] = [
-		"CFBundleIdentifier": "com.earendil.pi.dev.updater-test.\(id)", "CFBundleName": "Pi", "CFBundlePackageType": "APPL",
+		"CFBundleIdentifier": "com.earendil.pi.dev.updater-test.\(id)", "CFBundleName": "Pi",
+		"CFBundlePackageType": "APPL",
 		"CFBundleVersion": "1", "CFBundleShortVersionString": "0.1", "SUDefaultsDomain": defaults,
 		// No scheduled check while the test runs: each check is the test's.
 		"SUEnableAutomaticChecks": false,
@@ -124,7 +127,8 @@ import Testing
 	@Test func theFeedIsTheBundlesNotOneInTheUserDefaults() async throws {
 		// Astra, review round 1: Sparkle reads a feed left in the user defaults before the Info.plist's.
 		try await bundle(["SUFeedURL": Self.feed, "SUPublicEDKey": Self.key]) { bundle in
-			let defaults = try #require(UserDefaults(suiteName: bundle.object(forInfoDictionaryKey: "SUDefaultsDomain") as? String))
+			let defaults = try #require(
+				UserDefaults(suiteName: bundle.object(forInfoDictionaryKey: "SUDefaultsDomain") as? String))
 			defaults.set("http://127.0.0.1:9/old-appcast.xml", forKey: "SUFeedURL")
 			let updater = try started(Updater(bundle: bundle))
 			#expect(updater.sparkle.feedURL?.absoluteString == Self.feed)
@@ -220,12 +224,15 @@ import Testing
 		#expect(info["SUFeedURL"] as? String == "$(PI_FEED_URL)")
 		#expect(info["SUPublicEDKey"] as? String == "$(PI_SPARKLE_PUBLIC_KEY)")
 		#expect(info["SUScheduledCheckInterval"] as? Int == 14400)
-		for key in ["SUEnableAutomaticChecks", "SUAutomaticallyUpdate", "SUVerifyUpdateBeforeExtraction", "SURequireSignedFeed"] {
+		for key in [
+			"SUEnableAutomaticChecks", "SUAutomaticallyUpdate", "SUVerifyUpdateBeforeExtraction", "SURequireSignedFeed",
+		] {
 			#expect(info[key] as? Bool == true, "\(key)")
 		}
 		// Owner, 2026-12-08: Sparkle's default (20 days), so a channel that lost its key can still update; setting it
 		// is a decision, not an edit.
-		#expect(info["SUSignedFeedFailureExpirationInterval"] == nil, "the signed feed's failure expiration is Sparkle's")
+		#expect(
+			info["SUSignedFeedFailureExpirationInterval"] == nil, "the signed feed's failure expiration is Sparkle's")
 	}
 }
 
@@ -233,7 +240,8 @@ import Testing
 /// item, the one way to make an item with a version that is not deprecated.
 @MainActor func update(_ version: String) throws -> SUAppcastItem {
 	NSKeyedArchiver.setClassName("SUAppcastItem", for: ArchivedUpdate.self)
-	let data = try NSKeyedArchiver.archivedData(withRootObject: ArchivedUpdate(version: version), requiringSecureCoding: false)
+	let data = try NSKeyedArchiver.archivedData(
+		withRootObject: ArchivedUpdate(version: version), requiringSecureCoding: false)
 	return try #require(try NSKeyedUnarchiver.unarchivedObject(ofClass: SUAppcastItem.self, from: data))
 }
 
@@ -339,7 +347,8 @@ import Testing
 		_ body: (Updater) async throws -> Void
 	) async throws {
 		let plist: [String: Any] = [
-			"SUFeedURL": "http://127.0.0.1:9/appcast.xml", "SUPublicEDKey": Data(repeating: 7, count: 32).base64EncodedString(),
+			"SUFeedURL": "http://127.0.0.1:9/appcast.xml",
+			"SUPublicEDKey": Data(repeating: 7, count: 32).base64EncodedString(),
 		].merging(info) { $1 }
 		try await bundle(plist) {
 			try await body(try started(Updater(bundle: $0, clock: clock, question: question, activation: activation)))
@@ -361,7 +370,10 @@ import Testing
 	private func ended(_ reminder: Task<Void, Never>?) async throws {
 		let ending = Task { await reminder?.value }
 		var done = false
-		Task { await ending.value; done = true }
+		Task {
+			await ending.value
+			done = true
+		}
 		try await until("the reminder ended") { done }
 	}
 

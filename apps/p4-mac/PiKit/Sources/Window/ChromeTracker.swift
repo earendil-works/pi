@@ -88,7 +88,9 @@ final class ChromeTracker: NSObject {
 			background.follow(mode, bar: bar)
 		}
 		let buttonViews = window.windowButtons
-		let buttons = buttonViews.compactMap { local($0, in: window, content: content) }.reduce(CGRect.null) { $0.union($1) }
+		let buttons = buttonViews.compactMap { local($0, in: window, content: content) }.reduce(CGRect.null) {
+			$0.union($1)
+		}
 		// The bar the buttons sit in: their container, the title bar view.
 		let bar = local(buttonViews.first?.superview, in: window, content: content)
 		let shown = buttonViews.first?.drawnOpacity ?? 0

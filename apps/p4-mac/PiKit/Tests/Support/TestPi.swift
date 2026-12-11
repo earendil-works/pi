@@ -1,3 +1,4 @@
+import AppKit
 // A stand-in Pi for the model's tests: the command channel (a HeldSocket answering a running Pi and a fresh owner link
 // on its port, which uses up the one before) and a server on 127.0.0.1. It takes the owner link's post as p4 does (a
 // sign-in token for the current link's, a 403 for any other), answers `/_p4/signed-in` as p4 does (200 to a sign-in it
@@ -15,10 +16,10 @@
 // pages made unreachable (`resetPages`, all but the sign-in's document), and its status said as a starting Pi's
 // (`answerStarting`).
 import Darwin
-import AppKit
 import Foundation
 import Testing
 import WebKit
+
 @testable import PiKit
 
 final class TestPi: @unchecked Sendable {
@@ -111,7 +112,9 @@ final class TestPi: @unchecked Sendable {
 		address.sin_port = 0
 		var size = socklen_t(MemoryLayout<sockaddr_in>.size)
 		let bound = withUnsafeMutablePointer(to: &address) {
-			$0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, size) == 0 && getsockname(fd, $0, &size) == 0 }
+			$0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+				bind(fd, $0, size) == 0 && getsockname(fd, $0, &size) == 0
+			}
 		}
 		guard bound, listen(fd, 16) == 0 else {
 			let code = POSIXErrorCode(rawValue: errno) ?? .EIO
@@ -172,13 +175,17 @@ final class TestPi: @unchecked Sendable {
 				resetConnection(client)
 				return
 			}
-			while lock.withLock({ (path == Self.signedIn ? holdingSignInDocument : holding) && serving }) { usleep(10_000) }
+			while lock.withLock({ (path == Self.signedIn ? holdingSignInDocument : holding) && serving }) {
+				usleep(10_000)
+			}
 			// The one cut of `/cut-once` claimed at once: requests come on threads of their own (Astra, review round
 			// 38).
-			let firstCut = path == "/cut-once" && lock.withLock { () -> Bool in
-				defer { cutOnce = true }
-				return !cutOnce
-			}
+			let firstCut =
+				path == "/cut-once"
+				&& lock.withLock { () -> Bool in
+					defer { cutOnce = true }
+					return !cutOnce
+				}
 			if path == "/cut" || path == "/stall" || firstCut {
 				start(client, reset: path != "/stall")
 				return
@@ -196,12 +203,20 @@ final class TestPi: @unchecked Sendable {
 			}
 			if path == Self.signedIn {
 				let body = "Unauthorized"
-				response = Data("HTTP/1.1 401 Unauthorized\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)".utf8)
+				response = Data(
+					"HTTP/1.1 401 Unauthorized\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
+						.utf8)
 			} else if path == "/redirect-loop" {
-				response = Data("HTTP/1.1 302 Found\r\nLocation: /redirect-loop\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".utf8)
+				response = Data(
+					"HTTP/1.1 302 Found\r\nLocation: /redirect-loop\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+						.utf8)
 			} else if path == "/alert" {
-				response = Self.ok("text/html", Data("<!doctype html><title>Frame</title><script>alert('from the frame')</script>".utf8))
-			} else if let file = Self.standIn[path == "/" && standInRoot ? "/stand-in.html" : path], let body = try? Data(contentsOf: hostBridgeFixture.appending(path: file.name)) {
+				response = Self.ok(
+					"text/html",
+					Data("<!doctype html><title>Frame</title><script>alert('from the frame')</script>".utf8))
+			} else if let file = Self.standIn[path == "/" && standInRoot ? "/stand-in.html" : path],
+				let body = try? Data(contentsOf: hostBridgeFixture.appending(path: file.name))
+			{
 				response = Self.ok(file.type, body)
 			} else {
 				response = Self.ok("text/html", Data(Self.emptyDocument.utf8))
@@ -263,7 +278,9 @@ final class TestPi: @unchecked Sendable {
 
 	/// `/_p4/signed-in` asked about `bearer`: 200 for a sign-in this Pi gave and did not revoke, else 401.
 	private func checked(_ bearer: String) -> String {
-		let valid = links.redeemedTokens.contains { Self.signIn(for: $0) == bearer } && !lock.withLock { revoked.contains(bearer) }
+		let valid =
+			links.redeemedTokens.contains { Self.signIn(for: $0) == bearer }
+			&& !lock.withLock { revoked.contains(bearer) }
 		return valid
 			? "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 4\r\nConnection: close\r\n\r\nnull"
 			: "HTTP/1.1 401 Unauthorized\r\nContent-Type: text/plain\r\nContent-Length: 12\r\nConnection: close\r\n\r\nUnauthorized"
@@ -277,7 +294,8 @@ final class TestPi: @unchecked Sendable {
 
 	/// An answer with `body` of `type`.
 	private static func ok(_ type: String, _ body: Data) -> Data {
-		let head = "HTTP/1.1 200 OK\r\nContent-Type: \(type); charset=utf-8\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n"
+		let head =
+			"HTTP/1.1 200 OK\r\nContent-Type: \(type); charset=utf-8\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n"
 		return Data(head.utf8) + body
 	}
 
@@ -287,7 +305,8 @@ final class TestPi: @unchecked Sendable {
 	/// The owner link's post: reads its body, answers the sign-in token for the current link's token (`signIn(for:)`)
 	/// as p4 does, 403 for any other.
 	private func signIn(_ head: String, _ client: Int32) -> String {
-		let length = head.split(separator: "\r\n").first { $0.lowercased().hasPrefix("content-length:") }
+		let length =
+			head.split(separator: "\r\n").first { $0.lowercased().hasPrefix("content-length:") }
 			.flatMap { Int($0.split(separator: ":")[1].trimmingCharacters(in: .whitespaces)) } ?? 0
 		var posted = [UInt8](repeating: 0, count: length)
 		var got = 0
@@ -297,9 +316,12 @@ final class TestPi: @unchecked Sendable {
 			got += n
 		}
 		let token = (try? JSONSerialization.jsonObject(with: Data(posted)) as? [String: String])?["token"]
-		guard let token, links.redeem(token) else { return "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n" }
+		guard let token, links.redeem(token) else {
+			return "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+		}
 		let body = #"{"token":"\#(Self.signIn(for: token))","open":"/"}"#
-		return "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
+		return
+			"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
 	}
 
 	/// The sign-in token the owner link with `token` gives.
@@ -373,9 +395,16 @@ final class TestPi: @unchecked Sendable {
 
 	/// Stops the page server and the channel: the Pi went away.
 	func stop() {
-		guard lock.withLock({ () -> Bool in defer { serving = false }; return serving }) else { return }
+		guard
+			lock.withLock({ () -> Bool in
+				defer { serving = false }
+				return serving
+			})
+		else { return }
 		// A wait that blocks a thread has a deadline of its own (README, "How the tests are written").
-		if listeners.wait(timeout: .now() + 10) == .timedOut { Issue.record("the stand-in Pi's listeners did not stop") }
+		if listeners.wait(timeout: .now() + 10) == .timedOut {
+			Issue.record("the stand-in Pi's listeners did not stop")
+		}
 		channel.stopListening()
 	}
 

@@ -5,6 +5,7 @@
 import AppKit
 import QuartzCore
 import Testing
+
 @testable import PiKit
 
 extension OnScreen {
@@ -22,7 +23,8 @@ extension OnScreen {
 		/// A titled window whose content view counts its display links.
 		private func window() -> (NSWindow, CountingView) {
 			let window = NSWindow(
-				contentRect: CGRect(x: 0, y: 0, width: 480, height: 360), styleMask: [.titled], backing: .buffered, defer: false)
+				contentRect: CGRect(x: 0, y: 0, width: 480, height: 360), styleMask: [.titled], backing: .buffered,
+				defer: false)
 			let view = CountingView(frame: window.contentView!.bounds)
 			window.contentView = view
 			return (window, view)
@@ -48,7 +50,8 @@ extension OnScreen {
 			_ = NSApplication.shared
 			let window = NSWindow(
 				contentRect: CGRect(x: 0, y: 0, width: 480, height: 360),
-				styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+				styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered,
+				defer: false)
 			let tracker = ChromeTracker()
 			defer {
 				tracker.detach()
@@ -70,7 +73,8 @@ extension OnScreen {
 			_ = NSApplication.shared
 			let window = NSWindow(
 				contentRect: CGRect(x: 0, y: 0, width: 480, height: 360),
-				styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+				styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered,
+				defer: false)
 			window.titlebarAppearsTransparent = true
 			let view = CountingView(frame: try #require(window.contentView).bounds)
 			window.contentView = view

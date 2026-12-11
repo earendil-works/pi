@@ -7,6 +7,7 @@ import AppKit
 import Foundation
 import Testing
 import WebKit
+
 @testable import PiKit
 
 extension OnScreen {
@@ -28,7 +29,8 @@ extension OnScreen {
 		) rethrows {
 			_ = NSApplication.shared
 			let window = CountingWindow(
-				contentRect: CGRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
+				contentRect: CGRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled], backing: .buffered,
+				defer: false)
 			let page = WKWebView(frame: CGRect(x: 0, y: 40, width: 600, height: 360))
 			let button = NSButton(frame: CGRect(x: 0, y: 0, width: 80, height: 30))
 			// Another web view before the page's, as a docked Web Inspector's (Opus, review round 19).
@@ -57,9 +59,13 @@ extension OnScreen {
 				keyboard.follow(shown: false)
 				#expect(!inPage(window, page))
 				#expect(window.firstResponder !== window, "a responder of the cover's has it")
-				window.sendEvent(try #require(NSEvent.keyEvent(
-					with: .keyDown, location: .zero, modifierFlags: [], timestamp: 1, windowNumber: window.windowNumber,
-					context: nil, characters: "b", charactersIgnoringModifiers: "b", isARepeat: false, keyCode: 11)))
+				window.sendEvent(
+					try #require(
+						NSEvent.keyEvent(
+							with: .keyDown, location: .zero, modifierFlags: [], timestamp: 1,
+							windowNumber: window.windowNumber,
+							context: nil, characters: "b", charactersIgnoringModifiers: "b", isARepeat: false,
+							keyCode: 11)))
 				#expect(window.unanswered == 0, "no beep")
 				// The page focuses a field while covered.
 				window.makeFirstResponder(page)
@@ -106,7 +112,8 @@ extension OnScreen {
 				#expect(seen.allSatisfy(own), "\(seen)")
 				window.makeFirstResponder(page)
 				window.selectKeyView(following: page)
-				#expect((window.firstResponder as? NSView).map(own) ?? true, "\(String(describing: window.firstResponder))")
+				#expect(
+					(window.firstResponder as? NSView).map(own) ?? true, "\(String(describing: window.firstResponder))")
 			}
 		}
 

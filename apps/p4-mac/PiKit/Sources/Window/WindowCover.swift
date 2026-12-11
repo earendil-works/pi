@@ -3,16 +3,14 @@
 import AppKit
 import SwiftUI
 
-/**
- What the window shows while the page is not on screen: the page's background colour, so nothing flashes, with the
- window's state as a plain debug line and a loading indicator while it is on its way to the page. Signed out, it says
- so and offers Sign in (owner, 2026-12-04). The fallback, and a page slow to say `ready`, say what happened and offer
- Reload, plus Show anyway where a document of the Pi is there (ERNDL-1185, "Recovery"; the words proposed there).
- While the window waits for the Pi, it says where the app's start of it is (ERNDL-1198, decision 4, owner 2026-12-09;
- the words proposals until ERNDL-1213): the app's move to Applications, the runtime's copy, the start, and a failed
- start with its reason, Try Again and Show Log; a Pi that does not answer after a start or with none under way gets
- Start Pi; a build that carries no runtime says how to start one.
- */
+/// What the window shows while the page is not on screen: the page's background colour, so nothing flashes, with the
+/// window's state as a plain debug line and a loading indicator while it is on its way to the page. Signed out, it says
+/// so and offers Sign in (owner, 2026-12-04). The fallback, and a page slow to say `ready`, say what happened and offer
+/// Reload, plus Show anyway where a document of the Pi is there (ERNDL-1185, "Recovery"; the words proposed there).
+/// While the window waits for the Pi, it says where the app's start of it is (ERNDL-1198, decision 4, owner 2026-12-09;
+/// the words proposals until ERNDL-1213): the app's move to Applications, the runtime's copy, the start, and a failed
+/// start with its reason, Try Again and Show Log; a Pi that does not answer after a start or with none under way gets
+/// Start Pi; a build that carries no runtime says how to start one.
 struct Cover: View {
 	let state: WindowState
 	/// Whether the app is moving itself to Applications.

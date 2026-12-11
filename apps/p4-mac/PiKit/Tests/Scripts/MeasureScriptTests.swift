@@ -6,6 +6,7 @@
 // executable, and one while the frames are taken away launches nothing (Astra, review rounds 27 and 28).
 import Foundation
 import Testing
+
 @testable import PiKit
 
 @Suite struct MeasureScriptTests {
@@ -37,7 +38,8 @@ import Testing
 		defer { try? files.removeItem(at: scratch) }
 		// The blank Pi's is named first: a store named before the one that cannot be is kept too.
 		let other = p4 == .unnamed ? "return 1" : #"[ -d "$1" ] && echo "$SCRATCH/p4-store""#
-		let lookup = #"pi_store() { if [ "$1" = "$blank" ]; then echo "$SCRATCH/blank-store"; else "# + other + "; fi; }"
+		let lookup =
+			#"pi_store() { if [ "$1" = "$blank" ]; then echo "$SCRATCH/blank-store"; else "# + other + "; fi; }"
 		let shell = try await ChildProcess.run(
 			URL(filePath: "/bin/sh"),
 			[

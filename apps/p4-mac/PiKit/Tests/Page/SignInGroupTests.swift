@@ -4,6 +4,7 @@
 // in and no turn runs, a window that joins starts a new group, with nothing kept; groups of other Pis are apart.
 import Foundation
 import Testing
+
 @testable import PiKit
 
 @Suite(.timeLimit(.minutes(1))) @MainActor struct SignInGroupTests {

@@ -28,6 +28,7 @@
 // says and offers, trusted origin and the navigations it allows.
 import Foundation
 import Testing
+
 @testable import PiKit
 
 @Suite struct WindowStateTests {
@@ -35,13 +36,15 @@ import Testing
 
 	/// A covered state.
 	private func loading(
-		document: Bool = true, cutOff: Bool = false, asked: Int?, navigating: Bool = false, readyMeanwhile: Bool = false,
+		document: Bool = true, cutOff: Bool = false, asked: Int?, navigating: Bool = false,
+		readyMeanwhile: Bool = false,
 		retry: WindowState.Retry = .clear, slow: Bool = false, silent: Bool = false
 	) -> WindowState {
 		let navigation = navigating ? WindowState.Navigation(readyMeanwhile: readyMeanwhile) : nil
 		return .loading(
 			WindowState.Loading(
-				origin: origin, document: document, cutOff: cutOff, asked: asked, navigation: navigation, retry: retry, slow: slow,
+				origin: origin, document: document, cutOff: cutOff, asked: asked, navigation: navigation, retry: retry,
+				slow: slow,
 				silent: silent))
 	}
 
@@ -52,9 +55,12 @@ import Testing
 
 	/// The fallback, with the page's navigation and retry it keeps.
 	private func fallback(
-		_ reason: WindowState.Reason, document: Bool = false, navigating: Bool = false, retry: WindowState.Retry = .clear
+		_ reason: WindowState.Reason, document: Bool = false, navigating: Bool = false,
+		retry: WindowState.Retry = .clear
 	) -> WindowState {
-		.fallback(WindowState.Fallback(origin: origin, reason: reason, document: document, navigating: navigating, retry: retry))
+		.fallback(
+			WindowState.Fallback(
+				origin: origin, reason: reason, document: document, navigating: navigating, retry: retry))
 	}
 
 	/// Whether `state`, a page's, has a navigation under way.
@@ -69,8 +75,10 @@ import Testing
 	/// The states that sign in.
 	private var signingIn: [WindowState] {
 		[
-			.connecting, .waitingForPi, .opening(origin: origin, document: false), .opening(origin: origin, document: true),
-			.checking(origin: origin), .redeeming(origin: origin, refusedOnce: false), .redeeming(origin: origin, refusedOnce: true),
+			.connecting, .waitingForPi, .opening(origin: origin, document: false),
+			.opening(origin: origin, document: true),
+			.checking(origin: origin), .redeeming(origin: origin, refusedOnce: false),
+			.redeeming(origin: origin, refusedOnce: true),
 		]
 	}
 
@@ -112,13 +120,19 @@ import Testing
 			(loading(asked: 6), false, "loading: document, asked 6", true),
 			(loading(asked: 5, navigating: true), true, "loading: document, asked 5, navigating", true),
 			(loading(cutOff: true, asked: 5), true, "loading: document, cut off, asked 5", true),
-			(loading(asked: 5, navigating: true, readyMeanwhile: true), true, "loading: document, asked 5, navigating, ready meanwhile", true),
+			(
+				loading(asked: 5, navigating: true, readyMeanwhile: true), true,
+				"loading: document, asked 5, navigating, ready meanwhile", true
+			),
 			(shown(5), true, "shown", false),
 			(shown(4, navigating: true), true, "shown, navigating", false),
 			(shown(6), false, "shown", false),
 			(shown(nil), false, "shown", false),
 			(loading(asked: 5, retry: .owed, slow: true), true, "loading: document, asked 5, slow", true),
-			(loading(document: false, asked: nil, retry: .asking, slow: true), false, "loading: no document, slow", true),
+			(
+				loading(document: false, asked: nil, retry: .asking, slow: true), false, "loading: no document, slow",
+				true
+			),
 			(shown(5, retry: .asking), true, "shown", false),
 			(fallback(.crashed), false, "fallback: crashed", false),
 			(fallback(.unreachable, document: true), false, "fallback: unreachable", false),
@@ -168,7 +182,9 @@ import Testing
 	@Test func signedInTheLastKnownRouteLoadsTheRootWhenThereIsNoneNeverOneUnderP4() {
 		let checking = WindowState.checking(origin: origin)
 		let loads = loading(document: false, asked: nil, navigating: true)
-		for (route, address) in [("/w/pi/s/1?tab=2#end", "/w/pi/s/1?tab=2#end"), (nil, "/"), ("/_p4/sign-in/owner/x", "/")] {
+		for (route, address) in [
+			("/w/pi/s/1?tab=2#end", "/w/pi/s/1?tab=2#end"), (nil, "/"), ("/_p4/sign-in/owner/x", "/"),
+		] {
 			var machine = WindowMachine(checking, recovered: false, route: route)
 			#expect(machine.take(.checked(.valid(measured: true))) == [.load(origin: origin, route: address)])
 			#expect(machine.state == loads)
@@ -182,15 +198,21 @@ import Testing
 			_ = machine.take(.lost(route: learned))
 			#expect(machine.route == route, "\(learned ?? "none")")
 		}
-		#expect(PiWindowModel.address(of: "/w/pi?x=1#y", on: origin).absoluteString == "http://127.0.0.1:8789/w/pi?x=1#y")
-		#expect(PiWindowModel.address(of: "//notes/today", on: origin).absoluteString == "http://127.0.0.1:8789//notes/today", "a path, not a host")
+		#expect(
+			PiWindowModel.address(of: "/w/pi?x=1#y", on: origin).absoluteString == "http://127.0.0.1:8789/w/pi?x=1#y")
+		#expect(
+			PiWindowModel.address(of: "//notes/today", on: origin).absoluteString
+				== "http://127.0.0.1:8789//notes/today", "a path, not a host")
 		#expect(PiWindowModel.route(of: URL(string: "http://127.0.0.1:8789/w/pi?x=1#y")!) == "/w/pi?x=1#y")
 		#expect(PiWindowModel.route(of: URL(string: "http://127.0.0.1:8789")!) == "/")
 		#expect(PiWindowModel.route(of: URL(string: "http://127.0.0.1:8789/_p4/signed-in")!) == nil)
 	}
 
 	@Test func theChannelsOriginOpensTheSignInAndNoPiWaits() {
-		#expect(WindowState.connecting.after(.connected(origin: origin)) == (.opening(origin: origin, document: false), [.open(origin: origin)]))
+		#expect(
+			WindowState.connecting.after(.connected(origin: origin)) == (
+				.opening(origin: origin, document: false), [.open(origin: origin)]
+			))
 		#expect(WindowState.connecting.after(.noPi) == (.waitingForPi, [.wait]))
 		#expect(WindowState.waitingForPi.after(.waited) == (.connecting, [.ask]))
 		// Each result moves only the state that asked for it.
@@ -220,11 +242,16 @@ import Testing
 		#expect(checking.after(.checked(.valid(measured: true))) == rootLoads)
 		#expect(checking.after(.checked(.valid(measured: false))) == (.measuring(origin: origin), []))
 		for found in [WindowState.Checked.none, .refused] {
-			#expect(checking.after(.checked(found)) == (.redeeming(origin: origin, refusedOnce: false), [.redeem(origin: origin)]), "\(found)")
+			#expect(
+				checking.after(.checked(found)) == (
+					.redeeming(origin: origin, refusedOnce: false), [.redeem(origin: origin)]
+				), "\(found)")
 		}
 		#expect(checking.after(.checked(.failed)) == (.waitingForPi, [.wait]))
 		#expect(checking.taking(.checked(.failed)).0.recovered, "a recovery")
-		for state in every where state != checking { #expect(state.after(.checked(.valid(measured: true))) == (state, []), "\(state)") }
+		for state in every where state != checking {
+			#expect(state.after(.checked(.valid(measured: true))) == (state, []), "\(state)")
+		}
 	}
 
 	@Test func aRedeemedLinkSignsInARefusedOneIsTriedOnceMoreThenTheFallback() {
@@ -256,7 +283,9 @@ import Testing
 		#expect(owing.after(.bye) == (measuring, []))
 		#expect(owing.after(.foreignHello) == (measuring, []))
 		// A measurement anywhere else loads nothing.
-		for state in every where ![measuring, owing].contains(state) { #expect(state.after(.measured) == (state, []), "\(state)") }
+		for state in every where ![measuring, owing].contains(state) {
+			#expect(state.after(.measured) == (state, []), "\(state)")
+		}
 	}
 
 	@Test func aPageThatShowsItselfSignedOutSignsTheWindowOutWhichTakesNothingButASignIn() {
@@ -296,7 +325,8 @@ import Testing
 		#expect(lost.then(.showAnyway, .signedOut(sequence: 5)).state == signedOut)
 		// A retry's hello said under the fallback is the latest (Astra and Opus, review round 58): an older one, late
 		// after Show anyway, counts for nothing; the retry's own counts, also after a commit under the fallback.
-		var retrying = WindowMachine(loading(asked: 4, navigating: true), recovered: true).then(.scriptFailed, .lost(route: nil))
+		var retrying = WindowMachine(loading(asked: 4, navigating: true), recovered: true).then(
+			.scriptFailed, .lost(route: nil))
 		#expect(retrying.state.trouble == .unreachable)
 		#expect(retrying.take(.navigationEnded(settled: true)) == [.hello])
 		let retried = retrying.then(.said(hello: 7))
@@ -316,9 +346,13 @@ import Testing
 		var heard = WindowState.Navigation(readyMeanwhile: true)
 		heard.signedOutMeanwhile = true
 		let loadingHeard = WindowState.loading(.init(origin: origin, document: true, asked: 4, navigation: heard))
-		#expect(loading(asked: 4, navigating: true, readyMeanwhile: true).after(.signedOut(sequence: 4)) == (loadingHeard, []))
+		#expect(
+			loading(asked: 4, navigating: true, readyMeanwhile: true).after(.signedOut(sequence: 4)) == (
+				loadingHeard, []
+			))
 		#expect(loadingHeard.after(.navigationEnded(settled: true)) == (signedOut, []))
-		#expect(loadingHeard.after(.navigationEnded(settled: false)).0 == loadingHeard, "another navigation is under way")
+		#expect(
+			loadingHeard.after(.navigationEnded(settled: false)).0 == loadingHeard, "another navigation is under way")
 		#expect(loadingHeard.after(.committed(document: true, settled: true)) == (loading(asked: nil), [.hello]))
 		let shownHeard = WindowState.shown(.init(origin: origin, asked: 4, navigating: true, signedOutMeanwhile: true))
 		#expect(shown(4, navigating: true).after(.signedOut(sequence: 4)) == (shownHeard, []))
@@ -343,7 +377,8 @@ import Testing
 		#expect(lost.state.after(.navigationEnded(settled: true)).0 == signedOut)
 		#expect(lost.state.after(.showAnyway).0.after(.navigationEnded(settled: true)).0 == signedOut)
 		let committed = lost.state.after(.committed(document: true, settled: true)).0
-		#expect(committed.after(.showAnyway).0.after(.navigationStarted).0.after(.navigationEnded(settled: true)).0.isShown)
+		#expect(
+			committed.after(.showAnyway).0.after(.navigationStarted).0.after(.navigationEnded(settled: true)).0.isShown)
 		// A crash under the fallback: its document and what it said are gone; the unreachable fallback stays.
 		let crashedUnder = lost.state.after(.crashed).0
 		#expect(crashedUnder.after(.navigationEnded(settled: true)).0.trouble == .unreachable)
@@ -353,7 +388,8 @@ import Testing
 
 	@Test func signedOutAndTheFallbackTakeNothingButASignInAndShowAnywayOverADocument() {
 		let events: [WindowState.Event] = [
-			.connected(origin: origin), .noPi, .waited, .checked(.valid(measured: true)), .redeemed(.kept(measured: true)),
+			.connected(origin: origin), .noPi, .waited, .checked(.valid(measured: true)),
+			.redeemed(.kept(measured: true)),
 			.signedOut(sequence: 5), .measured, .navigationEnded(settled: true), .cutOff,
 			.lost(route: "/w/pi"), .hello, .foreignHello, .bye,
 			.ready(sequence: 9), .said(hello: 9), .delivered, .slow,
@@ -378,11 +414,15 @@ import Testing
 		#expect(signedOut.after(.committed(document: true, settled: true)) == (signedOut, []))
 		#expect(signedOut.after(.scriptFailed) == (signedOut, []))
 		for (from, to) in [(true, false), (false, true), (true, true)] {
-			let (machine, effects) = fallback(.unreachable, document: from).taking(.committed(document: to, settled: true), recovered: true)
+			let (machine, effects) = fallback(.unreachable, document: from).taking(
+				.committed(document: to, settled: true), recovered: true)
 			#expect(machine == WindowMachine(fallback(.unreachable, document: to), recovered: true) && effects.isEmpty)
 		}
 		// A crash: signed out stays so; the fallback's document is gone, so no Show anyway over it.
-		#expect(WindowState.signedOut(origin: origin).taking(.crashed, recovered: true) == (WindowMachine(.signedOut(origin: origin), recovered: true), []))
+		#expect(
+			WindowState.signedOut(origin: origin).taking(.crashed, recovered: true) == (
+				WindowMachine(.signedOut(origin: origin), recovered: true), []
+			))
 		for document in [false, true] {
 			let (machine, effects) = fallback(.notReady, document: document).taking(.crashed, recovered: true)
 			#expect(machine == WindowMachine(fallback(.notReady), recovered: true) && effects.isEmpty)
@@ -393,7 +433,8 @@ import Testing
 		// Astra, review round 40, as the reference: a navigation under way and an owed retry come back with Show
 		// anyway.
 		let (lost, _) = loading(asked: 4, navigating: true, retry: .owed).taking(.lost(route: nil), recovered: true)
-		let expected = WindowState.Fallback(origin: origin, reason: .unreachable, document: true, navigating: true, retry: .owed)
+		let expected = WindowState.Fallback(
+			origin: origin, reason: .unreachable, document: true, navigating: true, retry: .owed)
 		#expect(lost.state == .fallback(expected))
 		let (shownAgain, _) = lost.state.taking(.showAnyway, recovered: true)
 		#expect(shownAgain.state == shown(nil, navigating: true, retry: .owed))
@@ -405,7 +446,10 @@ import Testing
 		#expect(signIn.state == fallback(.unreachable))
 		// Navigations under the cover are followed for Show anyway, a retry owed asked at a settled end (Astra and
 		// Opus, review round 41; the audit session).
-		#expect(lost.state.after(.navigationEnded(settled: true)) == (fallback(.unreachable, document: true, retry: .asking), [.hello]))
+		#expect(
+			lost.state.after(.navigationEnded(settled: true)) == (
+				fallback(.unreachable, document: true, retry: .asking), [.hello]
+			))
 		#expect(lost.state.after(.navigationEnded(settled: false)).0 == lost.state)
 		let started = fallback(.unreachable, document: true).after(.navigationStarted)
 		#expect(started == (fallback(.unreachable, document: true, navigating: true), []))
@@ -415,19 +459,30 @@ import Testing
 		#expect(asked.after(.delivered) == (fallback(.unreachable, document: true), []))
 		// A failed script there follows the page too: owed under a navigation, else one fresh hello, whose failure
 		// ends the retry where a covered page would get the fallback (Astra, review round 44).
-		#expect(fallback(.unreachable, document: true, navigating: true).after(.scriptFailed) == (fallback(.unreachable, document: true, navigating: true, retry: .owed), []))
+		#expect(
+			fallback(.unreachable, document: true, navigating: true).after(.scriptFailed) == (
+				fallback(.unreachable, document: true, navigating: true, retry: .owed), []
+			))
 		#expect(fallback(.unreachable, document: true).after(.scriptFailed) == (asked, [.hello]))
 		#expect(asked.after(.scriptFailed) == (fallback(.unreachable, document: true), []))
-		#expect(fallback(.unreachable, document: true).after(.navigationEnded(settled: false)).0 == fallback(.unreachable, document: true, navigating: true))
+		#expect(
+			fallback(.unreachable, document: true).after(.navigationEnded(settled: false)).0
+				== fallback(.unreachable, document: true, navigating: true))
 	}
 
 	@Test func aPagesProcessEndedReloadsItInPlaceOnceThenTheFallback() {
 		for state in pages {
 			let (machine, effects) = state.taking(.crashed, route: "/w/pi")
-			#expect(machine == WindowMachine(loading(document: false, asked: nil, navigating: true), recovered: true, route: "/w/pi"), "\(state)")
+			#expect(
+				machine
+					== WindowMachine(
+						loading(document: false, asked: nil, navigating: true), recovered: true, route: "/w/pi"),
+				"\(state)")
 			#expect(effects == [.giveAgain, .reload(origin: origin, route: "/w/pi")], "\(state)")
 			let expected = fallback(.crashed, navigating: navigating(state))
-			#expect(state.taking(.crashed, recovered: true) == (WindowMachine(expected, recovered: true), [.giveAgain]), "\(state)")
+			#expect(
+				state.taking(.crashed, recovered: true) == (WindowMachine(expected, recovered: true), [.giveAgain]),
+				"\(state)")
 		}
 		// Never a sign-in: a sign-in step reaches it as its effect's failure; nothing is loaded while measuring.
 		for state in before {
@@ -446,26 +501,42 @@ import Testing
 			// The fallback keeps the document's latest hello (aSignedOutCountsWithTheNumberOfTheLatestHello…).
 			#expect(lost.state == expected && lost.recovered && giving == [.giveAgain], "\(state)")
 		}
-		for state in before { #expect(state.taking(.lost(route: "/w/pi")) == (WindowMachine(state, recovered: false), []), "\(state)") }
+		for state in before {
+			#expect(state.taking(.lost(route: "/w/pi")) == (WindowMachine(state, recovered: false), []), "\(state)")
+		}
 		// A sign-in step that could not reach the Pi, the second time.
 		let steps: [(WindowState, WindowState.Event)] = [
-			(.opening(origin: origin, document: false), .navigationEnded(settled: true)), (.checking(origin: origin), .checked(.failed)),
-			(.redeeming(origin: origin, refusedOnce: false), .redeemed(.failed)), (.redeeming(origin: origin, refusedOnce: true), .redeemed(.failed)),
+			(.opening(origin: origin, document: false), .navigationEnded(settled: true)),
+			(.checking(origin: origin), .checked(.failed)),
+			(.redeeming(origin: origin, refusedOnce: false), .redeemed(.failed)),
+			(.redeeming(origin: origin, refusedOnce: true), .redeemed(.failed)),
 		]
 		for (state, event) in steps {
-			#expect(state.taking(event, recovered: true) == (WindowMachine(fallback(.unreachable), recovered: true), []), "\(state)")
+			#expect(
+				state.taking(event, recovered: true) == (WindowMachine(fallback(.unreachable), recovered: true), []),
+				"\(state)")
 		}
 		// Waiting for the local Pi's socket is no recovery: it spends and sets nothing.
 		for recovered in [false, true] {
-			#expect(WindowState.connecting.taking(.noPi, recovered: recovered) == (WindowMachine(.waitingForPi, recovered: recovered), [.wait]))
-			#expect(WindowState.waitingForPi.taking(.waited, recovered: recovered) == (WindowMachine(.connecting, recovered: recovered), [.ask]))
+			#expect(
+				WindowState.connecting.taking(.noPi, recovered: recovered) == (
+					WindowMachine(.waitingForPi, recovered: recovered), [.wait]
+				))
+			#expect(
+				WindowState.waitingForPi.taking(.waited, recovered: recovered) == (
+					WindowMachine(.connecting, recovered: recovered), [.ask]
+				))
 		}
 	}
 
 	@Test func aPageShownGivesTheRecoveryBack() {
-		#expect(loading(asked: 4).taking(.ready(sequence: 4), recovered: true).0 == WindowMachine(shown(4), recovered: false))
+		#expect(
+			loading(asked: 4).taking(.ready(sequence: 4), recovered: true).0
+				== WindowMachine(shown(4), recovered: false))
 		let kept = loading(asked: 4, navigating: true, readyMeanwhile: true)
-		#expect(kept.taking(.navigationEnded(settled: true), recovered: true).0 == WindowMachine(shown(4), recovered: false))
+		#expect(
+			kept.taking(.navigationEnded(settled: true), recovered: true).0 == WindowMachine(shown(4), recovered: false)
+		)
 		let anyway = loading(asked: 4, slow: true).taking(.showAnyway, recovered: true).0
 		#expect(anyway.state == shown(nil) && !anyway.recovered)
 		// Covered, it keeps it.
@@ -475,19 +546,39 @@ import Testing
 
 	@Test func aFailedScriptIsOwedToANavigationsEndElseOneFreshHelloWhoseFailureEndsIt() {
 		// A navigation under way: owed, asked at its end, settled.
-		#expect(loading(asked: 4, navigating: true).after(.scriptFailed) == (loading(asked: 4, navigating: true, retry: .owed), []))
+		#expect(
+			loading(asked: 4, navigating: true).after(.scriptFailed) == (
+				loading(asked: 4, navigating: true, retry: .owed), []
+			))
 		#expect(shown(4, navigating: true).after(.scriptFailed) == (shown(4, navigating: true, retry: .owed), []))
-		#expect(loading(asked: 4, navigating: true, retry: .owed).after(.navigationEnded(settled: true)) == (loading(asked: 4, retry: .asking), [.hello]))
-		#expect(shown(4, navigating: true, retry: .owed).after(.navigationEnded(settled: true)) == (shown(4, retry: .asking), [.hello]))
-		#expect(loading(asked: 4, navigating: true, readyMeanwhile: true, retry: .owed).after(.navigationEnded(settled: true)) == (shown(4, retry: .asking), [.hello]))
-		#expect(shown(4, navigating: true, retry: .owed).after(.navigationEnded(settled: false)) == (shown(4, navigating: true, retry: .owed), []))
+		#expect(
+			loading(asked: 4, navigating: true, retry: .owed).after(.navigationEnded(settled: true)) == (
+				loading(asked: 4, retry: .asking), [.hello]
+			))
+		#expect(
+			shown(4, navigating: true, retry: .owed).after(.navigationEnded(settled: true)) == (
+				shown(4, retry: .asking), [.hello]
+			))
+		#expect(
+			loading(asked: 4, navigating: true, readyMeanwhile: true, retry: .owed).after(
+				.navigationEnded(settled: true)) == (shown(4, retry: .asking), [.hello]))
+		#expect(
+			shown(4, navigating: true, retry: .owed).after(.navigationEnded(settled: false)) == (
+				shown(4, navigating: true, retry: .owed), []
+			))
 		// A commit's hello carries it.
-		#expect(shown(4, navigating: true, retry: .owed).after(.committed(document: true, settled: true)) == (loading(asked: nil), [.hello]))
+		#expect(
+			shown(4, navigating: true, retry: .owed).after(.committed(document: true, settled: true)) == (
+				loading(asked: nil), [.hello]
+			))
 		// None under way: one fresh hello; its run ends it (not its number: Event.said is the send).
 		#expect(loading(asked: 4).after(.scriptFailed) == (loading(asked: 4, retry: .asking), [.hello]))
 		#expect(loading(asked: 4, retry: .owed).after(.scriptFailed) == (loading(asked: 4, retry: .asking), [.hello]))
 		#expect(shown(4).after(.scriptFailed) == (shown(4, retry: .asking), [.hello]))
-		#expect(loading(asked: 4, retry: .asking).after(.said(hello: 5)) == (loading(asked: 5, retry: .asking), [.giveAgain]))
+		#expect(
+			loading(asked: 4, retry: .asking).after(.said(hello: 5)) == (
+				loading(asked: 5, retry: .asking), [.giveAgain]
+			))
 		#expect(loading(asked: 4, retry: .asking).after(.delivered) == (loading(asked: 4), []))
 		#expect(shown(4, retry: .asking).after(.delivered) == (shown(4), []))
 		#expect(shown(4, retry: .owed).after(.delivered) == (shown(4, retry: .owed), []))
@@ -496,7 +587,8 @@ import Testing
 		// gets the fallback.
 		#expect(shown(4, retry: .asking).after(.scriptFailed) == (shown(4, retry: .asking), []))
 		#expect(shown(4, retry: .asking).after(.scriptFailed).0.after(.scriptFailed) == (shown(4, retry: .asking), []))
-		#expect(shown(4, retry: .asking).after(.delivered).0.after(.scriptFailed) == (shown(4, retry: .asking), [.hello]))
+		#expect(
+			shown(4, retry: .asking).after(.delivered).0.after(.scriptFailed) == (shown(4, retry: .asking), [.hello]))
 		// The retry ends there: shown anyway, the next failure is owed one fresh hello (Opus and Astra, review round
 		// 41).
 		#expect(loading(asked: 4, retry: .asking).after(.scriptFailed) == (fallback(.notReady, document: true), []))
@@ -505,7 +597,9 @@ import Testing
 		#expect(shownAnyway.after(.scriptFailed) == (shown(nil, retry: .asking), [.hello]))
 		// A page hello or a bye covers, the retry kept.
 		#expect(shown(4, retry: .asking).after(.bye) == (loading(asked: nil, retry: .asking), [.giveAgain]))
-		for state in before { #expect(state.after(.scriptFailed) == (state, []) && state.after(.delivered) == (state, []), "\(state)") }
+		for state in before {
+			#expect(state.after(.scriptFailed) == (state, []) && state.after(.delivered) == (state, []), "\(state)")
+		}
 	}
 
 	@Test func the8SecondsOfferShowAnywayOverADocumentAndLastWhileTheWindowStaysLoading() {
@@ -518,7 +612,10 @@ import Testing
 		// Entering it again starts anew.
 		#expect(shown(4).after(.committed(document: true, settled: true)).0 == loading(asked: nil))
 		#expect(slow.after(.ready(sequence: 4)).0.after(.bye).0 == loading(asked: nil))
-		#expect(loading(document: false, asked: nil, slow: true).after(.showAnyway) == (loading(document: false, asked: nil, slow: true), []), "no document")
+		#expect(
+			loading(document: false, asked: nil, slow: true).after(.showAnyway) == (
+				loading(document: false, asked: nil, slow: true), []
+			), "no document")
 		#expect(loading(asked: 4).after(.showAnyway) == (loading(asked: 4), []), "not slow")
 		#expect(slow.after(.showAnyway) == (shown(nil), []))
 		// Shown anyway, without the bridge until the page's next hello, which covers it and is answered; a navigation
@@ -545,21 +642,36 @@ import Testing
 	}
 
 	@Test func aCommitCoversHasTheAppSayHelloAndWaitsForItsNumber() {
-		for state in [loading(document: false, asked: nil, navigating: true), loading(asked: 3, navigating: true, readyMeanwhile: true), shown(3), shown(3, navigating: true)] {
-			#expect(state.after(.committed(document: true, settled: true)) == (loading(asked: nil), [.hello]), "\(state)")
+		for state in [
+			loading(document: false, asked: nil, navigating: true),
+			loading(asked: 3, navigating: true, readyMeanwhile: true), shown(3), shown(3, navigating: true),
+		] {
+			#expect(
+				state.after(.committed(document: true, settled: true)) == (loading(asked: nil), [.hello]), "\(state)")
 			// No document of the Pi (an about: page): nothing of it counts.
-			#expect(state.after(.committed(document: false, settled: true)) == (loading(document: false, asked: nil), [.hello]), "\(state)")
+			#expect(
+				state.after(.committed(document: false, settled: true)) == (
+					loading(document: false, asked: nil), [.hello]
+				), "\(state)")
 		}
 		// Another navigation may still commit (WebView2's; never on macOS): it stays under way, if one was.
 		for state in [loading(document: false, asked: nil, navigating: true), shown(3, navigating: true)] {
-			#expect(state.after(.committed(document: true, settled: false)) == (loading(asked: nil, navigating: true), [.hello]), "\(state)")
+			#expect(
+				state.after(.committed(document: true, settled: false)) == (
+					loading(asked: nil, navigating: true), [.hello]
+				), "\(state)")
 		}
 		for state in [loading(asked: 3), shown(3)] {
-			#expect(state.after(.committed(document: true, settled: false)) == (loading(asked: nil), [.hello]), "none was under way: \(state)")
+			#expect(
+				state.after(.committed(document: true, settled: false)) == (loading(asked: nil), [.hello]),
+				"none was under way: \(state)")
 		}
-		#expect(loading(asked: nil).after(.said(hello: 4)) == (loading(asked: 4), [.giveAgain]), "the pointer given again after it")
+		#expect(
+			loading(asked: nil).after(.said(hello: 4)) == (loading(asked: 4), [.giveAgain]),
+			"the pointer given again after it")
 		// The document before the sign-in, or of a sign-in given up: it counts for nothing.
-		for state in signingIn where state != .opening(origin: origin, document: false) && state != .opening(origin: origin, document: true) {
+		for state in signingIn
+		where state != .opening(origin: origin, document: false) && state != .opening(origin: origin, document: true) {
 			#expect(state.after(.committed(document: true, settled: true)) == (state, []), "\(state)")
 		}
 		for state in before { #expect(state.after(.said(hello: 4)) == (state, []), "\(state)") }
@@ -577,7 +689,10 @@ import Testing
 		for state in [loading(document: false, asked: 7), loading(document: false, asked: 7, navigating: true)] {
 			#expect(state.after(.ready(sequence: 9)) == (state, []), "\(state)")
 		}
-		#expect(loading(asked: 4, navigating: true).after(.ready(sequence: 4)) == (loading(asked: 4, navigating: true, readyMeanwhile: true), []))
+		#expect(
+			loading(asked: 4, navigating: true).after(.ready(sequence: 4)) == (
+				loading(asked: 4, navigating: true, readyMeanwhile: true), []
+			))
 		#expect(shown(4, navigating: true).after(.ready(sequence: 5)) == (shown(4, navigating: true), []))
 		for state in before { #expect(state.after(.ready(sequence: 9)) == (state, []), "\(state)") }
 	}
@@ -586,18 +701,34 @@ import Testing
 		// ERNDL-1474, section 4: one path for an apply of the plugin and a document whose hello beat its commit.
 		#expect(shown(4).after(.hello) == (loading(asked: nil), [.hello]))
 		#expect(shown(4, navigating: true).after(.hello) == (loading(asked: nil, navigating: true), [.hello]))
-		#expect(loading(asked: 4, navigating: true, readyMeanwhile: true).after(.hello) == (loading(asked: nil, navigating: true), [.hello]))
-		#expect(loading(document: false, asked: nil, navigating: true).after(.hello) == (loading(document: false, asked: nil, navigating: true), [.hello]))
-		#expect(loading(asked: nil, navigating: true).after(.said(hello: 5)) == (loading(asked: 5, navigating: true), [.giveAgain]))
-		for state in signingIn + [.signedOut(origin: origin)] { #expect(state.after(.hello) == (state, []), "\(state)") }
+		#expect(
+			loading(asked: 4, navigating: true, readyMeanwhile: true).after(.hello) == (
+				loading(asked: nil, navigating: true), [.hello]
+			))
+		#expect(
+			loading(document: false, asked: nil, navigating: true).after(.hello) == (
+				loading(document: false, asked: nil, navigating: true), [.hello]
+			))
+		#expect(
+			loading(asked: nil, navigating: true).after(.said(hello: 5)) == (
+				loading(asked: 5, navigating: true), [.giveAgain]
+			))
+		for state in signingIn + [.signedOut(origin: origin)] {
+			#expect(state.after(.hello) == (state, []), "\(state)")
+		}
 	}
 
 	@Test func aHelloInAnotherVersionAndAByeCoverDropWhatIsAwaitedAndGiveThePointerAgain() {
 		for event in [WindowState.Event.foreignHello, .bye] {
 			#expect(shown(4).after(event) == (loading(asked: nil), [.giveAgain]), "\(event)")
-			#expect(shown(4, navigating: true).after(event) == (loading(asked: nil, navigating: true), [.giveAgain]), "\(event)")
+			#expect(
+				shown(4, navigating: true).after(event) == (loading(asked: nil, navigating: true), [.giveAgain]),
+				"\(event)")
 			#expect(loading(asked: 4).after(event) == (loading(asked: nil), [.giveAgain]), "\(event)")
-			#expect(loading(asked: 4, navigating: true, readyMeanwhile: true).after(event) == (loading(asked: nil, navigating: true), [.giveAgain]), "\(event)")
+			#expect(
+				loading(asked: 4, navigating: true, readyMeanwhile: true).after(event) == (
+					loading(asked: nil, navigating: true), [.giveAgain]
+				), "\(event)")
 			for state in signingIn + [.signedOut(origin: origin), .measuring(origin: origin)] {
 				#expect(state.after(event) == (state, []), "\(event), \(state)")
 			}
@@ -617,12 +748,18 @@ import Testing
 		// A navigation replacing the one under way keeps it: the page says ready once per hello.
 		#expect(kept.after(.navigationStarted) == (kept, []))
 		#expect(loading(asked: 4, navigating: true).after(.navigationEnded(settled: true)) == (loading(asked: 4), []))
-		#expect(loading(document: false, asked: nil, navigating: true).after(.navigationEnded(settled: true)) == (loading(document: false, asked: nil), []), "the root's load failed")
+		#expect(
+			loading(document: false, asked: nil, navigating: true).after(.navigationEnded(settled: true)) == (
+				loading(document: false, asked: nil), []
+			), "the root's load failed")
 		#expect(shown(4, navigating: true).after(.navigationEnded(settled: true)) == (shown(4), []))
 		for state in signingIn + [.signedOut(origin: origin), .measuring(origin: origin)] {
 			#expect(state.after(.navigationStarted) == (state, []), "\(state)")
 		}
-		for state in [WindowState.connecting, .waitingForPi, .checking(origin: origin), .redeeming(origin: origin, refusedOnce: false), .measuring(origin: origin)] {
+		for state in [
+			WindowState.connecting, .waitingForPi, .checking(origin: origin),
+			.redeeming(origin: origin, refusedOnce: false), .measuring(origin: origin),
+		] {
 			#expect(state.after(.navigationEnded(settled: true)) == (state, []), "\(state)")
 		}
 	}
@@ -633,7 +770,9 @@ import Testing
 		#expect(cut.lostThePi)
 		#expect(!loading(asked: 5).lostThePi)
 		#expect(!loading(cutOff: true, asked: 5, navigating: true).lostThePi, "a navigation is under way")
-		#expect(loading(document: false, asked: nil).after(.cutOff) == (loading(document: false, asked: nil), []), "no document of the Pi")
+		#expect(
+			loading(document: false, asked: nil).after(.cutOff) == (loading(document: false, asked: nil), []),
+			"no document of the Pi")
 		#expect(shown(5).after(.cutOff) == (shown(5), []), "it said ready meanwhile")
 		for state in before { #expect(state.after(.cutOff) == (state, []) && !state.lostThePi, "\(state)") }
 		// The document's, not its handshakes' (Astra, review round 29): its bridge's bye or hello keeps it.
@@ -655,7 +794,9 @@ import Testing
 
 	@Test func theCoverSaysWhatHappenedAndOffersShowAnywayOverADocument() {
 		#expect(fallback(.crashed).trouble == .crashed && !fallback(.crashed).offersShowAnyway)
-		#expect(fallback(.unreachable, document: true).trouble == .unreachable && fallback(.unreachable, document: true).offersShowAnyway)
+		#expect(
+			fallback(.unreachable, document: true).trouble == .unreachable
+				&& fallback(.unreachable, document: true).offersShowAnyway)
 		#expect(loading(asked: 4, slow: true).trouble == .notReady && loading(asked: 4, slow: true).offersShowAnyway)
 		#expect(loading(document: false, asked: nil, slow: true).trouble == .notReady)
 		#expect(!loading(document: false, asked: nil, slow: true).offersShowAnyway)
@@ -668,7 +809,10 @@ import Testing
 		for state in [WindowState.connecting, .waitingForPi] {
 			#expect(state.trustedOrigin == nil && state.navigations == .none, "\(state)")
 		}
-		for state in [WindowState.opening(origin: origin, document: true), .checking(origin: origin), .redeeming(origin: origin, refusedOnce: false)] {
+		for state in [
+			WindowState.opening(origin: origin, document: true), .checking(origin: origin),
+			.redeeming(origin: origin, refusedOnce: false),
+		] {
 			#expect(state.trustedOrigin == nil, "the document before the sign-in, or the sign-in's: \(state)")
 		}
 		#expect(WindowState.opening(origin: origin, document: false).navigations == .signInDocument(origin: origin))

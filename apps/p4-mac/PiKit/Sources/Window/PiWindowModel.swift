@@ -56,8 +56,8 @@
 // - The Pi's windows signing in at the same time redeem owner links one at a time, and a window whose turn comes
 //   reuses a sign-in another kept meanwhile (SignInGroup.swift).
 import AppKit
-import Observation
 import OSLog
+import Observation
 import WebKit
 
 @MainActor
@@ -188,7 +188,9 @@ final class PiWindowModel {
 		// Its first measurement comes as a change (`measured`).
 		tracker.attach(window)
 		followCover()
-		closing = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) {
+		closing = NotificationCenter.default.addObserver(
+			forName: NSWindow.willCloseNotification, object: window, queue: .main
+		) {
 			[weak self] _ in MainActor.assumeIsolated { self?.detach() }
 		}
 	}
@@ -340,7 +342,11 @@ final class PiWindowModel {
 		// Joined while signing in (`follow`): always there.
 		guard let group else { return .failed }
 		let turn = group.turn { [weak self] () -> Turn in await self?.redeemInTurn(origin, signIn, group) ?? .failed }
-		let outcome = await withTaskCancellationHandler { await turn.value } onCancel: { turn.cancel() }
+		let outcome = await withTaskCancellationHandler {
+			await turn.value
+		} onCancel: {
+			turn.cancel()
+		}
 		// Measured as the result is applied: a measurement while redeeming went to no state (Astra, review round 38).
 		switch outcome {
 		case .kept: return .kept(measured: tracker.current != nil)
@@ -418,7 +424,8 @@ final class PiWindowModel {
 	/// still counts: a turn given up meanwhile writes nothing (Astra, review round 41). Another one there by then is
 	/// checked: a valid one is kept; else `token` is kept over it, at most a few times (another page may remove or
 	/// refuse what it holds meanwhile: Opus and Astra, review round 42).
-	private func reuse(_ token: String, over: String?, _ origin: URL, _ signIn: Int, _ group: SignInGroup) async -> Turn {
+	private func reuse(_ token: String, over: String?, _ origin: URL, _ signIn: Int, _ group: SignInGroup) async -> Turn
+	{
 		var over = over
 		for _ in 0..<Self.keepTries {
 			guard !Task.isCancelled, signIn == signIns else { return .failed }
@@ -510,7 +517,9 @@ final class PiWindowModel {
 		deferredLoad = nil
 		switch effect {
 		case .open(let origin):
-			_ = page.load(URLRequest(url: origin.appending(path: signedInPath), timeoutInterval: CommandChannel.timeout / .seconds(1)))
+			_ = page.load(
+				URLRequest(
+					url: origin.appending(path: signedInPath), timeoutInterval: CommandChannel.timeout / .seconds(1)))
 		case .load(let origin, let route):
 			_ = page.load(Self.address(of: route, on: origin))
 		case .reload(let origin, let route):

@@ -12,6 +12,7 @@
 // ignoring other apps), it stays inactive (measured, 20 s). The UI tests run Debug builds, which have no updater.
 import AppKit
 import Testing
+
 @testable import PiKit
 
 extension OnScreen {
@@ -46,7 +47,9 @@ extension OnScreen {
 		}
 
 		@Test(arguments: [(0, ReminderAnswer.restart), (1, .later)])
-		func itAsksWithoutBlockingTheMainActorAndItsButtonsAnswer(_ button: Int, _ expected: ReminderAnswer) async throws {
+		func itAsksWithoutBlockingTheMainActorAndItsButtonsAnswer(_ button: Int, _ expected: ReminderAnswer)
+			async throws
+		{
 			try await asking(ReminderAlert()) { alert, answer in
 				#expect(alert.window.isVisible)
 				#expect(alert.window.level == .floating, "over Pi's windows")
@@ -61,10 +64,12 @@ extension OnScreen {
 		@Test(arguments: [("\r", ReminderAnswer.restart), ("\u{1b}", .later)])
 		func returnAndEscapeAnswer(_ key: String, _ expected: ReminderAnswer) async throws {
 			try await asking(ReminderAlert()) { alert, answer in
-				let press = try #require(NSEvent.keyEvent(
-					with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: alert.window.windowNumber,
-					context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false,
-					keyCode: key == "\r" ? 36 : 53))
+				let press = try #require(
+					NSEvent.keyEvent(
+						with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+						windowNumber: alert.window.windowNumber,
+						context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false,
+						keyCode: key == "\r" ? 36 : 53))
 				#expect(alert.window.performKeyEquivalent(with: press))
 				#expect(answer() == expected)
 			}

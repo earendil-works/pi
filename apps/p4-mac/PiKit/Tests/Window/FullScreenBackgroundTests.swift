@@ -4,13 +4,15 @@
 // spike); a bar without it is left alone.
 import AppKit
 import Testing
+
 @testable import PiKit
 
 @Suite @MainActor struct FullScreenBackgroundTests {
 	/// A window standing in for the bar's, with AppKit's background view in it.
 	private func bar() throws -> (NSWindow, NSView) {
 		let viewClass = try #require(NSClassFromString("NSTitlebarBackgroundView") as? NSView.Type)
-		let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 32), styleMask: [], backing: .buffered, defer: true)
+		let window = NSWindow(
+			contentRect: CGRect(x: 0, y: 0, width: 400, height: 32), styleMask: [], backing: .buffered, defer: true)
 		let background = viewClass.init(frame: CGRect(x: 0, y: 0, width: 400, height: 32))
 		window.contentView?.addSubview(background)
 		return (window, background)
@@ -41,7 +43,8 @@ import Testing
 	}
 
 	@Test func aBarWithoutItIsLeftAlone() throws {
-		let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 32), styleMask: [], backing: .buffered, defer: true)
+		let window = NSWindow(
+			contentRect: CGRect(x: 0, y: 0, width: 400, height: 32), styleMask: [], backing: .buffered, defer: true)
 		let content = try #require(window.contentView)
 		// Views of other classes, the bar's own effect view among them: none is the background, so neither mode changes
 		// one, shown or hidden.

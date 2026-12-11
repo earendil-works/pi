@@ -4,6 +4,7 @@
 // output of more than the hash (Astra, review round 24).
 import Foundation
 import Testing
+
 @testable import PiKit
 
 @Suite struct PiStoreScriptTests {
@@ -12,7 +13,9 @@ import Testing
 
 	/// What `pi_store` prints for `directory` and how it ended, with `prelude` run first (after the script is
 	/// sourced) and `home` as the home directory.
-	private func piStore(_ directory: URL, home: URL, prelude: String = "") async throws -> (path: String, end: ChildEnd) {
+	private func piStore(_ directory: URL, home: URL, prelude: String = "") async throws -> (
+		path: String, end: ChildEnd
+	) {
 		let shell = try await ChildProcess.run(
 			URL(filePath: "/bin/sh"), ["-c", ". \"$0\"; \(prelude) pi_store \"$1\"", script.path, directory.path],
 			environment: ["HOME": home.path, "PATH": "/usr/bin:/bin"], keepOutput: true, deadline: .seconds(30))

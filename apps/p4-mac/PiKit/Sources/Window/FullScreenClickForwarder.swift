@@ -95,18 +95,25 @@ extension NSEvent {
 	@MainActor fileprivate func made(for window: NSWindow, at location: NSPoint) -> NSEvent? {
 		let scroll = type == .scrollWheel
 		// A scroll has no event number, click count or pressure (AppKit raises when asked for them).
-		guard let made = NSEvent.mouseEvent(
-			with: scroll ? .mouseMoved : type, location: location, modifierFlags: modifierFlags, timestamp: timestamp,
-			windowNumber: window.windowNumber, context: nil, eventNumber: scroll ? 0 : eventNumber,
-			clickCount: scroll ? 0 : clickCount, pressure: scroll ? 0 : pressure),
+		guard
+			let made = NSEvent.mouseEvent(
+				with: scroll ? .mouseMoved : type, location: location, modifierFlags: modifierFlags,
+				timestamp: timestamp,
+				windowNumber: window.windowNumber, context: nil, eventNumber: scroll ? 0 : eventNumber,
+				clickCount: scroll ? 0 : clickCount, pressure: scroll ? 0 : pressure),
 			let original = cgEvent, let copy = made.cgEvent?.copy()
 		else { return nil }
 		if scroll {
 			copy.type = .scrollWheel
-			for field in Self.scrollFields { copy.setIntegerValueField(field, value: original.getIntegerValueField(field)) }
-			for field in Self.fixedScrollFields { copy.setDoubleValueField(field, value: original.getDoubleValueField(field)) }
+			for field in Self.scrollFields {
+				copy.setIntegerValueField(field, value: original.getIntegerValueField(field))
+			}
+			for field in Self.fixedScrollFields {
+				copy.setDoubleValueField(field, value: original.getDoubleValueField(field))
+			}
 		} else {
-			copy.setIntegerValueField(.mouseEventButtonNumber, value: original.getIntegerValueField(.mouseEventButtonNumber))
+			copy.setIntegerValueField(
+				.mouseEventButtonNumber, value: original.getIntegerValueField(.mouseEventButtonNumber))
 			// A drag's movement, which the page reads as `movementX` and `movementY`.
 			for field in [CGEventField.mouseEventDeltaX, .mouseEventDeltaY] {
 				copy.setDoubleValueField(field, value: original.getDoubleValueField(field))

@@ -32,7 +32,9 @@ final class PageDialogs: WebPage.DialogPresenting {
 		_ = await sheet(alert(message, from: frame, buttons: [String(localized: "OK", bundle: .module)]))
 	}
 
-	func handleJavaScriptConfirm(message: String, initiatedBy frame: WebPage.FrameInfo) async -> WebPage.JavaScriptConfirmResult {
+	func handleJavaScriptConfirm(message: String, initiatedBy frame: WebPage.FrameInfo) async
+		-> WebPage.JavaScriptConfirmResult
+	{
 		let buttons = [String(localized: "OK", bundle: .module), String(localized: "Cancel", bundle: .module)]
 		return await sheet(alert(message, from: frame, buttons: buttons)) == .alertFirstButtonReturn ? .ok : .cancel
 	}
@@ -65,7 +67,9 @@ final class PageDialogs: WebPage.DialogPresenting {
 	/// embedded from another one.
 	private func alert(_ message: String, from frame: WebPage.FrameInfo, buttons: [String]) -> NSAlert {
 		let alert = NSAlert()
-		if let heading = Self.heading(isMainFrame: frame.isMainFrame, origin: Origin(frame.securityOrigin), pi: piOrigin) {
+		if let heading = Self.heading(
+			isMainFrame: frame.isMainFrame, origin: Origin(frame.securityOrigin), pi: piOrigin)
+		{
 			alert.messageText = heading
 			alert.informativeText = message
 		} else {

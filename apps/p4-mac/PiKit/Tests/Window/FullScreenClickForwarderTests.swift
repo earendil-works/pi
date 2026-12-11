@@ -8,6 +8,7 @@
 // full screen, also one left by keyboard; nothing in the opaque mode.
 import AppKit
 import Testing
+
 @testable import PiKit
 
 extension OnScreen {
@@ -60,13 +61,16 @@ extension OnScreen {
 			defer { bar.orderOut(nil) }
 			let defaults = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
 			UserDefaults.standard.setVolatileDomain(
-				defaults.merging([FullScreenBar.key: FullScreenBar.transparent.rawValue]) { $1 }, forName: UserDefaults.argumentDomain)
+				defaults.merging([FullScreenBar.key: FullScreenBar.transparent.rawValue]) { $1 },
+				forName: UserDefaults.argumentDomain)
 			defer { UserDefaults.standard.setVolatileDomain(defaults, forName: UserDefaults.argumentDomain) }
 			let forwarder = FullScreenClickForwarder(window: page)
 			defer { forwarder.stop() }
-			forwarder.area = SafeAreas.measured(
-				viewport: viewport, bar: CGRect(x: 0, y: 0, width: viewport.width, height: 52), buttons: buttons, shown: 0.5
-			).titlebarArea
+			forwarder.area =
+				SafeAreas.measured(
+					viewport: viewport, bar: CGRect(x: 0, y: 0, width: viewport.width, height: 52), buttons: buttons,
+					shown: 0.5
+				).titlebarArea
 			try body(page, bar, forwarder)
 		}
 
@@ -76,14 +80,17 @@ extension OnScreen {
 		/// A mouse event of `type` at `point` of the page's viewport in `window`, as the forwarder's monitor sees it, with
 		/// `button`'s number and the movement `delta`; what the monitor lets through goes to `window`.
 		private func send(
-			_ type: NSEvent.EventType, at point: CGPoint, to window: NSWindow, through forwarder: FullScreenClickForwarder,
+			_ type: NSEvent.EventType, at point: CGPoint, to window: NSWindow,
+			through forwarder: FullScreenClickForwarder,
 			button: Int64 = 0, delta: CGVector = .zero
 		) throws {
 			// The monitor's own events: the tests give them to `handle` (Astra, review round 19).
 			try #require(FullScreenClickForwarder.events.contains(NSEvent.EventTypeMask(type: type)))
-			let made = try #require(NSEvent.mouseEvent(
-				with: type, location: local(point), modifierFlags: [], timestamp: 1, windowNumber: window.windowNumber,
-				context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+			let made = try #require(
+				NSEvent.mouseEvent(
+					with: type, location: local(point), modifierFlags: [], timestamp: 1,
+					windowNumber: window.windowNumber,
+					context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
 			let event = try #require(made.cgEvent)
 			event.setIntegerValueField(.mouseEventButtonNumber, value: button)
 			event.setDoubleValueField(.mouseEventDeltaX, value: delta.dx)
@@ -93,18 +100,22 @@ extension OnScreen {
 
 		/// A trackpad's scroll at `point` of the page's viewport in `window`, as the forwarder's monitor sees it: shift
 		/// held, 7 points down and 1.25 lines across, changing, in its momentum.
-		private func scroll(at point: CGPoint, to window: NSWindow, through forwarder: FullScreenClickForwarder) throws {
+		private func scroll(at point: CGPoint, to window: NSWindow, through forwarder: FullScreenClickForwarder) throws
+		{
 			try #require(FullScreenClickForwarder.events.contains(.scrollWheel))
-			let base = try #require(NSEvent.mouseEvent(
-				with: .mouseMoved, location: local(point), modifierFlags: [.shift], timestamp: 1, windowNumber: window.windowNumber,
-				context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
+			let base = try #require(
+				NSEvent.mouseEvent(
+					with: .mouseMoved, location: local(point), modifierFlags: [.shift], timestamp: 1,
+					windowNumber: window.windowNumber,
+					context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
 			let scroll = try #require(base.cgEvent)
 			scroll.type = .scrollWheel
 			scroll.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
 			scroll.setIntegerValueField(.scrollWheelEventPointDeltaAxis1, value: -7)
 			scroll.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2, value: 1.25)
 			scroll.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(CGScrollPhase.changed.rawValue))
-			scroll.setIntegerValueField(.scrollWheelEventMomentumPhase, value: Int64(CGMomentumScrollPhase.continuous.rawValue))
+			scroll.setIntegerValueField(
+				.scrollWheelEventMomentumPhase, value: Int64(CGMomentumScrollPhase.continuous.rawValue))
 			forwarder.handle(try #require(NSEvent(cgEvent: scroll))).map(window.sendEvent)
 		}
 
@@ -119,7 +130,10 @@ extension OnScreen {
 					try send(.leftMouseUp, at: onButton, to: bar, through: forwarder)
 					try scroll(at: onButton, to: bar, through: forwarder)
 				}
-				#expect(bar.received.map(\.type) == [.leftMouseDown, .leftMouseUp, .scrollWheel, .leftMouseDown, .leftMouseUp, .scrollWheel])
+				#expect(
+					bar.received.map(\.type) == [
+						.leftMouseDown, .leftMouseUp, .scrollWheel, .leftMouseDown, .leftMouseUp, .scrollWheel,
+					])
 				#expect(page.received.isEmpty)
 			}
 		}
@@ -130,7 +144,9 @@ extension OnScreen {
 			try forwarding { page, bar, forwarder in
 				try scroll(at: onPage, to: bar, through: forwarder)
 				try send(.otherMouseDown, at: onPage, to: bar, through: forwarder, button: 2)
-				try send(.otherMouseDragged, at: onPage, to: bar, through: forwarder, button: 2, delta: CGVector(dx: 5, dy: 3))
+				try send(
+					.otherMouseDragged, at: onPage, to: bar, through: forwarder, button: 2,
+					delta: CGVector(dx: 5, dy: 3))
 				try send(.otherMouseUp, at: onPage, to: bar, through: forwarder, button: 2)
 				#expect(bar.received.isEmpty)
 				let got = page.received
@@ -164,9 +180,10 @@ extension OnScreen {
 				try send(.rightMouseDragged, at: onPage, to: bar, through: forwarder, button: 1)
 				try send(.rightMouseUp, at: onPage, to: bar, through: forwarder, button: 1)
 				try send(.leftMouseUp, at: onPage, to: bar, through: forwarder)
-				#expect(page.received.dropFirst(2).map(\.type) == [
-					.leftMouseDown, .rightMouseDown, .rightMouseDragged, .rightMouseUp, .leftMouseUp,
-				])
+				#expect(
+					page.received.dropFirst(2).map(\.type) == [
+						.leftMouseDown, .rightMouseDown, .rightMouseDragged, .rightMouseUp, .leftMouseUp,
+					])
 			}
 		}
 
@@ -229,7 +246,8 @@ extension OnScreen {
 			try forwarding { page, bar, forwarder in
 				let defaults = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
 				UserDefaults.standard.setVolatileDomain(
-					defaults.merging([FullScreenBar.key: FullScreenBar.opaque.rawValue]) { $1 }, forName: UserDefaults.argumentDomain)
+					defaults.merging([FullScreenBar.key: FullScreenBar.opaque.rawValue]) { $1 },
+					forName: UserDefaults.argumentDomain)
 				defer { UserDefaults.standard.setVolatileDomain(defaults, forName: UserDefaults.argumentDomain) }
 				try send(.leftMouseDown, at: onPage, to: bar, through: forwarder)
 				try send(.leftMouseUp, at: onPage, to: bar, through: forwarder)
