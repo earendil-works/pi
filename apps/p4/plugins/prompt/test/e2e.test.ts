@@ -38,8 +38,6 @@ import { fauxAssistantMessage, ROOT_CONVERSATION_ID } from "@earendil-works/p4/v
 import type { OpenHarness } from "@earendil-works/p4/v1/worker/harness";
 import { type HeldThing, interfaceSlot } from "@earendil-works/p4/v1/worker/harness";
 import { type MentionExpanderEntry, MentionExpanders } from "@earendil-works/p4/v1/worker/mentions";
-import { eventually } from "../../../test/until.ts";
-import environmentsWorker from "../../environments/worker.ts";
 import {
 	FAUX,
 	type HarnessWorld,
@@ -49,7 +47,9 @@ import {
 	PROVIDER,
 	SENDER,
 	SETTINGS,
-} from "../../harness/test/world.ts";
+} from "../../../test/harness-world.ts";
+import { eventually } from "../../../test/until.ts";
+import environmentsWorker from "../../environments/worker.ts";
 import { AgentsFilesKind, InstructionsKind } from "../contract.ts";
 import promptWorker from "../worker.ts";
 

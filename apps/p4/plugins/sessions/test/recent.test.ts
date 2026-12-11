@@ -24,13 +24,13 @@ import { type Person, refusalKey } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
 import { AgentKind, SessionWorkspace } from "../contract.ts";
 import { RecentFolders } from "../own.ts";
-import { type SessionsServer, sessionsServer, WITH_MACHINES, WITH_MODELS } from "./sessions.ts";
+import { type SessionsServer, sessionsServer, withMachines, withModels } from "./sessions.ts";
 
 let s: SessionsServer;
 let device: MachineId;
 
 beforeEach(async () => {
-	s = await sessionsServer(context, [...WITH_MACHINES, ...WITH_MODELS]);
+	s = await sessionsServer(context, [...(await withMachines(context)), ...(await withModels(context))]);
 	const one = await s.n.host.get(OneThing, { kind: ThisDevice.name }, context);
 	device = ids.thing(await until(one.thing, (id) => id !== "", within("This device", context)), MachineV1);
 	one.release();

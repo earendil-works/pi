@@ -15,9 +15,9 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { talked } from "../../../test/program.ts";
 import { eventually } from "../../../test/until.ts";
 import { NodeProcesses } from "../node-process.ts";
-import { talked } from "./program.ts";
 
 let dir: string;
 let programs: NodeProcesses;

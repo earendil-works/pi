@@ -38,8 +38,6 @@ import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
 import { type EntryRecord, type ExecutionEnv, fauxAssistantMessage } from "@earendil-works/p4/v1/worker";
 import type { OpenHarness, SessionObjects } from "@earendil-works/p4/v1/worker/harness";
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
-import { eventually } from "../../../test/until.ts";
-import { READY_MS } from "../../harness/runtime.ts";
 import {
 	FAUX,
 	type HarnessWorld,
@@ -48,9 +46,11 @@ import {
 	ModelProviderKind,
 	PROVIDER,
 	SETTINGS,
-} from "../../harness/test/world.ts";
+} from "../../../test/harness-world.ts";
+import { type SessionsServer, sessionsServer } from "../../../test/sessions-server.ts";
+import { eventually } from "../../../test/until.ts";
+import { READY_MS } from "../../harness/runtime.ts";
 import { serveAgentConversation } from "../../sessions/agent-conversation.ts";
-import { type SessionsServer, sessionsServer } from "../../sessions/test/sessions.ts";
 import { defineMentionType, MENTIONS_MAX, type MentionPart, Mentions, PartyMention } from "../contract.ts";
 import { mentionExpander } from "../contract.worker.ts";
 import { cutText, expandAt, INPUT_BUDGET, MENTION_BUDGET } from "../expansion.ts";

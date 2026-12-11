@@ -38,7 +38,7 @@ import {
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import fauxWorker from "../../../src/api/v1/testing/faux-model-provider/worker.ts";
 import { workerRuntime } from "../../../src/worker.ts";
-import { HARNESS, type Held, pairOf } from "../../harness/test/world.ts";
+import { type Held, harnessFacet, pairOf } from "../../../test/harness-world.ts";
 import providersWorker from "../worker.ts";
 
 /** A session's worker linked to a test server, and what the test sets. */
@@ -98,7 +98,7 @@ export async function workerWorld(
 	);
 	let facets: readonly PluginFacet<P4Principal>[] = [
 		{ name: "pi.worker", facet: base },
-		HARNESS,
+		await harnessFacet(context),
 		{ name: "pi.providers", facet: providersWorker },
 		{ name: "pi.test-model-provider", facet: fauxWorker },
 		{ name: "test.session", facet: fixture },
@@ -106,7 +106,7 @@ export async function workerWorld(
 	const loaded = await host.load(facets, context);
 	if (loaded.failed.length > 0) throw new Error("worker world: plugins failed", { cause: loaded.failed[0]!.error });
 	// The session's objects, live before anything is published (as the holding publishes only then).
-	const pair = await pairOf(host, session, context);
+	const pair = await pairOf(host, server, session, context);
 	return {
 		host,
 		hold: (held) => writables.holding?.set({ ...pair, things: held.things }),

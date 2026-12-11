@@ -17,18 +17,18 @@ import { type MachineId, MachineV1 } from "@earendil-works/p4/v1/environments";
 import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
 import type { Subtree } from "@earendil-works/p4/v1/server";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
+import { TestBox } from "../../../test/test-machine.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { TestArea } from "../../../test/things/kinds.ts";
-import { TestBox } from "../../environments/test/test-machine.ts";
 import { AgentKind, type AgentThingId, type SessionDefaults, SessionDefaultsKind } from "../contract.ts";
 import { DefaultsStore } from "../defaults.ts";
 import { defaultsChoices, sessionChoices } from "../references.ts";
-import { type SessionsServer, sessionsServer, WITH_MACHINES } from "./sessions.ts";
+import { type SessionsServer, sessionsServer, withMachines } from "./sessions.ts";
 
 let s: SessionsServer;
 
 beforeEach(async () => {
-	s = await sessionsServer(context, WITH_MACHINES);
+	s = await sessionsServer(context, await withMachines(context));
 });
 
 afterEach(() => s.close());

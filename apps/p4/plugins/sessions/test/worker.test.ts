@@ -51,9 +51,6 @@ import {
 	SessionSettings,
 	thingHarness,
 } from "@earendil-works/p4/v1/worker/harness";
-import { DEVICES, Device, Local } from "../../../test/things/devices.ts";
-import { eventually, within } from "../../../test/until.ts";
-import { AgentParts } from "../../harness/agent-parts.ts";
 import {
 	FAUX,
 	type HarnessWorld,
@@ -65,14 +62,17 @@ import {
 	SENDER,
 	SETTINGS,
 	type WorldOptions,
-} from "../../harness/test/world.ts";
+} from "../../../test/harness-world.ts";
+import { DEVICES, Device, Local } from "../../../test/things/devices.ts";
+import { eventually, within } from "../../../test/until.ts";
+import { AgentParts } from "../../harness/agent-parts.ts";
 import runnerWorker from "../../runner/worker.ts";
 import { ReadAt, SessionStart, type SessionSummary } from "../contract.ts";
 import { OwnAgent, type Report } from "../own.ts";
 import { serveReporter } from "../reporter.ts";
 import { markOf } from "../status.ts";
 import sessionsWorker from "../worker.ts";
-import { SESSIONS, type SessionsServer, sessionsServer, WITH_MACHINES } from "./sessions.ts";
+import { SESSIONS, type SessionsServer, sessionsServer, withMachines } from "./sessions.ts";
 
 /** `value` once known (the settings of a session whose work may have ended before any were). */
 function known(value: SessionSettings | undefined | null) {
@@ -85,7 +85,7 @@ let w: HarnessWorld | undefined;
 let stopped: HarnessWorld[] = [];
 
 beforeEach(async () => {
-	s = await sessionsServer(context, [DEVICES, ...WITH_MACHINES]);
+	s = await sessionsServer(context, [DEVICES, ...(await withMachines(context))]);
 });
 
 afterEach(async () => {

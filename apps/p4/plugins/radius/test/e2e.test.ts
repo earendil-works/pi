@@ -28,8 +28,8 @@ import {
 } from "@earendil-works/p4/v1/testing";
 import { withChordHost } from "@earendil-works/p4/v1/worker";
 import { MachineEnvs } from "@earendil-works/p4/v1/worker/environments";
+import { talked } from "../../../test/program.ts";
 import { eventually, within } from "../../../test/until.ts";
-import { talked } from "../../environments/test/program.ts";
 import { RadiusMachine, type RadiusMachineId } from "../contract.ts";
 import { RadiusMachines, RadiusTargets } from "../own.ts";
 import { signInRadius } from "./oauth-stand-in.ts";

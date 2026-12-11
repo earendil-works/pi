@@ -32,10 +32,10 @@ import {
 	thingHarness,
 	thingTools,
 } from "@earendil-works/p4/v1/worker/harness";
+import { type HarnessWorld, harnessWorld } from "../../../test/harness-world.ts";
 import { DEVICES, Local } from "../../../test/things/devices.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { collected, within } from "../../../test/until.ts";
-import { type HarnessWorld, harnessWorld } from "../../harness/test/world.ts";
 import { AgentThings } from "../own.ts";
 import sessionsWorker from "../worker.ts";
 import { SESSIONS, type SessionsServer, sessionsServer } from "./sessions.ts";

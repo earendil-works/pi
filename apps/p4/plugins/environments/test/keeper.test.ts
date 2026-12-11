@@ -23,6 +23,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { makeThing, OneThing, Things } from "@earendil-works/p4/v1/server";
 import { ids, thingsStore } from "@earendil-works/p4/v1/testing";
+import { BOX_HOME, BoxConnects, connectedBoxes, TestBox } from "../../../test/test-machine.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { type World, world } from "../../../test/things/world.ts";
 import { collected, eventually, within } from "../../../test/until.ts";
@@ -38,7 +39,6 @@ import {
 } from "../contract.server.ts";
 import { type MachineId, MachineV1, ThisDevice } from "../contract.ts";
 import environmentsServer from "../server.ts";
-import { BOX_HOME, BoxConnects, connectedBoxes, TestBox } from "./test-machine.ts";
 
 /** The environments plugin as a test host loads it. */
 const ENVIRONMENTS = { name: "pi.environments", facet: environmentsServer };

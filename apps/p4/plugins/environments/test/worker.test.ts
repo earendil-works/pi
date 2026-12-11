@@ -53,14 +53,14 @@ import {
 	type SessionObjects,
 	ThingHarnessParts,
 } from "@earendil-works/p4/v1/worker/harness";
+import { talked } from "../../../test/program.ts";
+import { BOX_ENVS, BOXES, type BoxEnv, boxEnvs, TestBox } from "../../../test/test-machine.ts";
 import { BY, workerObjects } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
 import { serveThingParts } from "../../harness/thing-parts.ts";
 import { MachineV1, ThisDevice } from "../contract.ts";
 import { MachineEnvs, MachineProcesses, type MachineProcessOptions } from "../contract.worker.ts";
 import environmentsServer from "../server.ts";
-import { talked } from "./program.ts";
-import { BOX_ENVS, BOXES, type BoxEnv, boxEnvs, TestBox } from "./test-machine.ts";
 
 /** The environments plugin's root. */
 const ROOT = fileURLToPath(new URL("../", import.meta.url));

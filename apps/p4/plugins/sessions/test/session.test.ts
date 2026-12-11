@@ -38,10 +38,10 @@ import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
 import { callerKey, OneThing } from "@earendil-works/p4/v1/server";
 import { MachineHosts } from "@earendil-works/p4/v1/server/environments";
 import { ids, refused, testModelProvider } from "@earendil-works/p4/v1/testing";
+import { TestBox } from "../../../test/test-machine.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { TestArea } from "../../../test/things/kinds.ts";
 import { eventually, within } from "../../../test/until.ts";
-import { TestBox } from "../../environments/test/test-machine.ts";
 import notesServer from "../../notes/server.ts";
 import {
 	FIRST_DEFAULTS,
@@ -57,8 +57,8 @@ import {
 	onWorkspace,
 	type SessionsServer,
 	sessionsServer,
-	WITH_MACHINES,
-	WITH_MODELS,
+	withMachines,
+	withModels,
 	workspaceMethods,
 } from "./sessions.ts";
 
@@ -81,7 +81,11 @@ const UNREACHABLE_DEVICE: PluginFacet<P4Principal> = {
 };
 
 beforeEach(async () => {
-	s = await sessionsServer(context, [...WITH_MACHINES, ...WITH_MODELS, { name: "pi.notes", facet: notesServer }]);
+	s = await sessionsServer(context, [
+		...(await withMachines(context)),
+		...(await withModels(context)),
+		{ name: "pi.notes", facet: notesServer },
+	]);
 });
 
 afterEach(() => s.close());
@@ -390,7 +394,11 @@ describe("where a session starts (R41)", () => {
 	});
 	it("This device's home not reached (its connect failed): the make is refused, never a session nowhere", async () => {
 		await s.close();
-		s = await sessionsServer(context, [UNREACHABLE_DEVICE, ...WITH_MACHINES, ...WITH_MODELS]);
+		s = await sessionsServer(context, [
+			UNREACHABLE_DEVICE,
+			...(await withMachines(context)),
+			...(await withModels(context)),
+		]);
 		const { byAnn } = await machines();
 		await assert.rejects(byAnn("Home", {}), /This device can't be reached/, "the make refused");
 		assert.deepEqual(

@@ -40,17 +40,17 @@ import {
 	type SubmissionId,
 } from "@earendil-works/p4/v1/worker";
 import type { OpenHarness } from "@earendil-works/p4/v1/worker/harness";
-import { within } from "../../../test/until.ts";
 import {
 	FAUX,
-	HARNESS,
 	type HarnessWorld,
+	harnessFacet,
 	harnessWorld,
 	holdingOf,
 	ModelProviderKind,
 	PROVIDER,
 	SETTINGS,
-} from "../../harness/test/world.ts";
+} from "../../../test/harness-world.ts";
+import { within } from "../../../test/until.ts";
 import { serveAgentConversation } from "../agent-conversation.ts";
 import {
 	AgentConversation,
@@ -205,7 +205,7 @@ describe("one follow per conversation", () => {
 		await feeding(ann, async (feed, ctx) => {
 			await feed.submit({ parts: ["first"], requestId: "r1" }, ctx);
 			await viewWith(feed, 2, ctx);
-			await w.reload(HARNESS.name, ctx);
+			await w.reload((await harnessFacet(ctx)).name, ctx);
 			await feed.submit({ parts: ["second"], requestId: "r2" }, ctx);
 			const view = (await until(
 				feed.view,

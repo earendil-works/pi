@@ -25,7 +25,6 @@ import {
 } from "@earendil-works/p4/v1/worker";
 import type { OpenHarness } from "@earendil-works/p4/v1/worker/harness";
 import { type HeldThing, interfaceSlot } from "@earendil-works/p4/v1/worker/harness";
-import { eventually, within } from "../../../test/until.ts";
 import {
 	FAUX,
 	type HarnessWorld,
@@ -36,7 +35,8 @@ import {
 	partFacet,
 	SENDER,
 	SETTINGS,
-} from "../../harness/test/world.ts";
+} from "../../../test/harness-world.ts";
+import { eventually, within } from "../../../test/until.ts";
 import { MachineV1, ThisDevice } from "../contract.ts";
 import { MachineEnvs } from "../contract.worker.ts";
 import environmentsWorker from "../worker.ts";

@@ -1,4 +1,4 @@
-// The environments tests' second machine kind: `test.box`, implementing `pi.environments.machine` from
+// The environments and sessions tests' second machine kind: `test.box`, implementing `pi.environments.machine` from
 // a plugin of its own, made by people, with an Edit tick of its own (giving its `label`, no member of the interface),
 // as an SSH host would; its server facet (`BOXES`), a worker facet contributing a stand-in environment and programs for
 // it to `MachineEnvs` (`BOX_ENVS`; `boxEnvs` records the programs' starts), what the machine part hands on unchanged,
@@ -16,9 +16,8 @@ import {
 	str,
 	type Writable,
 } from "@earendil-works/p4/v1";
+import { type MachineId, MachineV1 } from "@earendil-works/p4/v1/environments";
 import { thingServer } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
-import type { ExecutionEnv } from "@earendil-works/p4/v1/worker";
 import {
 	type MachineConnection,
 	type MachineConnector,
@@ -26,9 +25,10 @@ import {
 	MachineHosts,
 	machineGone,
 	machineStatus,
-} from "../contract.server.ts";
-import { type MachineId, MachineV1 } from "../contract.ts";
-import { MachineEnvs } from "../contract.worker.ts";
+} from "@earendil-works/p4/v1/server/environments";
+import { ids } from "@earendil-works/p4/v1/testing";
+import type { ExecutionEnv } from "@earendil-works/p4/v1/worker";
+import { MachineEnvs } from "@earendil-works/p4/v1/worker/environments";
 
 const testNames = plugin("test");
 

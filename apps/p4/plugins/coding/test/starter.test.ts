@@ -13,10 +13,18 @@ import {
 	type OpensWith,
 	type P4Principal,
 } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, ids, openPage, PHONE, thingsStore } from "@earendil-works/p4/v1/testing";
+import {
+	BROWSER_SKIP,
+	builtInPlugin,
+	DESKTOP,
+	ids,
+	openPage,
+	PHONE,
+	pluginFacet,
+	thingsStore,
+} from "@earendil-works/p4/v1/testing";
+import { type SessionsServer, sessionsServer, withMachines, withModels } from "../../../test/sessions-server.ts";
 import { eventually } from "../../../test/until.ts";
-import { type SessionsServer, sessionsServer, WITH_MACHINES, WITH_MODELS } from "../../sessions/test/sessions.ts";
-import toolsServer from "../../tools/server.ts";
 import { serveProject } from "../project.ts";
 import codingServer from "../server.ts";
 import { StarterStore, starterPass } from "../starter.ts";
@@ -24,9 +32,6 @@ import { opensWithOf, starterOpensWith } from "./starter-coding.ts";
 
 /** The coding plugin's name. */
 const NAME = ids.plugin("pi.coding");
-
-/** The tools plugin: Pi's seeded coding tools are its kind. */
-const TOOLS = { name: "pi.tools", facet: toolsServer };
 
 /** The coding plugin's facet without its starter: its kind alone, as before the plugin first started in this Pi. */
 const KINDS_ONLY: Facet<P4Principal> = defineFacet((host) => serveProject(host));
@@ -40,7 +45,12 @@ afterEach(() => s?.close());
 
 /** A test server with the coding plugin's facet `facet`. */
 async function serverWith(facet: Facet<P4Principal>): Promise<SessionsServer> {
-	s = await sessionsServer(context, [...WITH_MACHINES, ...WITH_MODELS, TOOLS, { name: NAME, facet }]);
+	s = await sessionsServer(context, [
+		...(await withMachines(context)),
+		...(await withModels(context)),
+		await pluginFacet(builtInPlugin("tools"), "server", context),
+		{ name: NAME, facet },
+	]);
 	return s;
 }
 

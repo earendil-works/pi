@@ -17,7 +17,6 @@ import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
 import { type EntryRecord, fauxAssistantMessage } from "@earendil-works/p4/v1/worker";
 import { type HeldThing, interfaceSlot } from "@earendil-works/p4/v1/worker/harness";
 import { Expansion } from "@earendil-works/p4/v1/worker/mentions";
-import environmentsWorker from "../../environments/worker.ts";
 import {
 	FAUX,
 	type HarnessWorld,
@@ -27,7 +26,8 @@ import {
 	PROVIDER,
 	SENDER,
 	SETTINGS,
-} from "../../harness/test/world.ts";
+} from "../../../test/harness-world.ts";
+import environmentsWorker from "../../environments/worker.ts";
 import mentionsWorker from "../../mentions/worker.ts";
 import { FileMention } from "../file-mention.ts";
 import filesWorker from "../worker.ts";

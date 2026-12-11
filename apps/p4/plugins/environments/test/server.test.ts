@@ -28,12 +28,12 @@ import {
 import { callerKey, OneThing, Things, thingAs } from "@earendil-works/p4/v1/server";
 import { ids, type KindServer, kindServer, refused } from "@earendil-works/p4/v1/testing";
 import { UNINSTALLED } from "../../../src/things/binding.ts";
+import { BOXES, TestBox } from "../../../test/test-machine.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { world } from "../../../test/things/world.ts";
 import { within } from "../../../test/until.ts";
 import { type MachineId, MachineV1, ThisDevice } from "../contract.ts";
 import environmentsServer from "../server.ts";
-import { BOXES, TestBox } from "./test-machine.ts";
 
 const testNames = plugin("test");
 

@@ -25,7 +25,8 @@ export function builtInPlugin(name: string): string {
 /**
  * The facet of `kind` of the plugin in `dir` (a relative one from the working directory), built and evaluated as a Pi
  * builds it, with the API modules that kind's process has, named as a Pi names it (its folder's name), to load on a
- * test's host. Rejects naming the problem when `dir` holds no one plugin or its build fails.
+ * test's host. Built once per test process and folder (a test process never edits a plugin it loads: a test edits a
+ * copy), the same facet for every host. Rejects naming the problem when `dir` holds no one plugin or its build fails.
  */
 export async function pluginFacet(
 	dir: string,
@@ -33,6 +34,25 @@ export async function pluginFacet(
 	context: Context,
 ): Promise<PluginFacet<P4Principal>> {
 	const real = await realpath(dir);
+	const key = `${kind} ${real}`;
+	let built = BUILT.get(key);
+	if (built === undefined) {
+		built = build(real, kind, context);
+		BUILT.set(key, built);
+		// A failed build is not kept: the next call builds again.
+		built.catch(() => BUILT.delete(key));
+	}
+	return built;
+}
+
+/**
+ * The facets built in this test process, by kind and folder. Module-level by design: tests never reload this module,
+ * and a test process loads each plugin it runs from the one build.
+ */
+const BUILT = new Map<string, Promise<PluginFacet<P4Principal>>>();
+
+/** Builds and evaluates the facet of `kind` of the plugin in `real` (see `pluginFacet`). */
+async function build(real: string, kind: "server" | "worker", context: Context): Promise<PluginFacet<P4Principal>> {
 	// A root of its own, the plugin's folder linked into it as a repository: discovered as `testServer` discovers it.
 	const root = await mkdtemp(join(tmpdir(), "p4-plugin-facet-"));
 	try {
@@ -40,7 +60,7 @@ export async function pluginFacet(
 		const { plugins, problems } = await discoverPlugins([root], { kinds: Object.keys(KINDS) }, context);
 		if (plugins.length !== 1) {
 			const why = problems.map(({ path, error }) => `${path}: ${error}`).join("; ");
-			throw new Error(`pluginFacet: ${dir} holds ${plugins.length} plugins${why === "" ? "" : `: ${why}`}`);
+			throw new Error(`pluginFacet: ${real} holds ${plugins.length} plugins${why === "" ? "" : `: ${why}`}`);
 		}
 		const plugin = plugins[0]!;
 		const modules = MODULES[kind];
@@ -50,7 +70,7 @@ export async function pluginFacet(
 			{ hostPackages: Object.keys(modules), platform: KINDS[kind].platform, plugins, api: PLUGIN_API },
 			context,
 		);
-		if (built.kind === "failed") throw new Error(`pluginFacet: ${dir} failed to build:\n${built.errors.join("\n")}`);
+		if (built.kind === "failed") throw new Error(`pluginFacet: ${real} failed to build:\n${built.errors.join("\n")}`);
 		return { name: plugin.name, facet: evaluateFacet<P4Principal>(built, { hostPackages: modules, plugin }) };
 	} finally {
 		await rm(root, { recursive: true, force: true });

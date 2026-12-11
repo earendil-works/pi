@@ -15,18 +15,18 @@ import type { MentionTypeName } from "@earendil-works/p4/v1/mentions";
 import { BROWSER_SKIP, DESKTOP, ids, ROOT_CONVERSATION, testModelProvider } from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage } from "@earendil-works/p4/v1/worker";
 import { type OpenHarness, SessionSettings } from "@earendil-works/p4/v1/worker/harness";
-import { eventually, within } from "../../../test/until.ts";
-import { codingWorld } from "../../coding/test/world.ts";
 import {
 	FAUX,
-	HARNESS,
 	type HarnessWorld,
+	harnessFacet,
 	harnessWorld,
 	holdingOf,
 	ModelProviderKind,
 	PROVIDER,
 	SETTINGS,
-} from "../../harness/test/world.ts";
+} from "../../../test/harness-world.ts";
+import { eventually, within } from "../../../test/until.ts";
+import { codingWorld } from "../../coding/test/world.ts";
 import { serveAgentConversation } from "../agent-conversation.ts";
 import { FIRST_MESSAGE_NAME_MAX, nameFrom, serveNaming } from "../naming.ts";
 import { type SessionsServer, sessionsServer } from "./sessions.ts";
@@ -170,7 +170,7 @@ describe("the first input", () => {
 		const session = await s.session("Session", { nameFromFirstMessage: true });
 		w = await worker(session);
 		const before = await w.harness(context);
-		await w.reload(HARNESS.name, context);
+		await w.reload((await harnessFacet(context)).name, context);
 		const after = await eventually(
 			() => w!.harness(context),
 			(open) => open !== before && !open.closing,

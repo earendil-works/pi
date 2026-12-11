@@ -23,12 +23,12 @@ import {
 } from "@earendil-works/p4/v1";
 import { OneThing } from "@earendil-works/p4/v1/server";
 import { ids, type KindServer, kindServer, refused } from "@earendil-works/p4/v1/testing";
+import { BOXES, TestBox } from "../../../test/test-machine.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { Board } from "../../../test/things/kinds.ts";
 import { within } from "../../../test/until.ts";
 import { type MachineRow, Machines, ThisDevice } from "../contract.ts";
 import environmentsServer from "../server.ts";
-import { BOXES, TestBox } from "./test-machine.ts";
 
 /** The environments plugin's root. */
 const ROOT = fileURLToPath(new URL("../", import.meta.url));

@@ -22,8 +22,8 @@ import { type HeldThing, interfaceSlot, thingHarness } from "@earendil-works/p4/
 import { FAUX_MODELS, FauxModelProvider } from "../../../src/api/v1/testing/faux-model-provider/contract.ts";
 import fauxServer from "../../../src/api/v1/testing/faux-model-provider/server.ts";
 import { scripted } from "../../../src/api/v1/testing/faux-model-provider/worker.ts";
+import { SENDER } from "../../../test/harness-world.ts";
 import { within } from "../../../test/until.ts";
-import { SENDER } from "../../harness/test/world.ts";
 import { ModelDefinitions } from "../contract.server.ts";
 import { type ModelId, ModelProviderV1, type ProviderId } from "../contract.ts";
 import { ModelProviderCode } from "../contract.worker.ts";
