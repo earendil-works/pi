@@ -4,9 +4,11 @@
 // (where each conversation works, and the environment at a location, none once Work is withdrawn). Each start of the
 // fake server leaves a file named by its process id, so a case counts the programs alive. Lifecycle: the machine file's
 // server starts at a location and answers a call, in the location's folder or its `cwd`, with the file's variables and
-// the machine's inherited one; an edit of its entry restarts it (one program alive after), an edit of another entry
+// the machine's inherited one; readiness waits for a server slow to start at most a second, its tools coming once
+// it lists them; an edit of its entry restarts it (one program alive after), an edit of another entry
 // leaves it running; the file removed, or its entry disabled, stops it; the project's file runs only with its switch
-// on, and can turn a machine's server off; the location left stops its servers, a location again starts them anew,
+// on (shown as there but unread while it is off), and can turn a machine's server off; the location left stops its
+// servers, a location again starts them anew,
 // never twice at once; a program that ends is started again after a pause, its failure shown meanwhile; a program that
 // fails at its start shows its error output, a call to it refused with that output, and is tried again; the machine's
 // programs lost (their end rejects, as a lost daemon connection does) start again; Work withdrawn stops every server,
@@ -196,6 +198,22 @@ describe("a server of the machine's mcp.json", () => {
 		assert.equal((await running(1)).length, 1);
 	});
 
+	it("is ready while a server slow to start still connects, which lists its tools once it answers", async () => {
+		const hold = join(folder, "hold");
+		await machineFile({ slow: fake(["--hold", hold]) });
+		files.sync(locations);
+		await files.ready(context);
+		const [run] = files.runsAt(work);
+		assert.equal(run?.status.kind, "connecting");
+		assert.equal(run.listing, undefined);
+		await writeFile(hold, "");
+		const slow = await connected("slow");
+		assert.deepEqual(
+			slow.listing?.tools.map(({ name }) => name),
+			["echo"],
+		);
+	});
+
 	it("runs in the location's folder, or its cwd; with the file's variables and the machine's own", async () => {
 		await mkdir(join(work.folder, "sub"));
 		process.env.P4_MCP_INHERITED = "from the machine";
@@ -261,7 +279,7 @@ describe("a server of the machine's mcp.json", () => {
 			read?.problems.map(({ server }) => server),
 			["web"],
 		);
-		assert.match(read?.problems[0]?.reason ?? "", /added in Settings/);
+		assert.match(read?.problems[0]?.reason ?? "", /aren't loaded from mcp.json yet; add https:\/\/example.com\/mcp/);
 		await writeFile(join(folder, "home/.pi/p4/mcp.json"), "{ not json");
 		const broken = await placeState(
 			work,
@@ -283,6 +301,15 @@ describe("the project's mcp.json", () => {
 			files.runsAt(work).map((run) => run.server.name),
 			["fake"],
 			"the project's file is off by default",
+		);
+		const off = await placeState(work, (now) => now.kind === "read");
+		assert.deepEqual(
+			off.kind === "read" ? off.files.map(({ source, off }) => [source, off]) : [],
+			[
+				["machine", false],
+				["project", true],
+			],
+			"the project's file shown there, unread",
 		);
 		files.want({ machineFile: true, projectFile: true });
 		await connected("local");

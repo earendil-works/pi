@@ -74,7 +74,7 @@ describe("a machine's mcp.json", () => {
 			["kept"],
 		);
 		const why = reasons(config.problems);
-		assert.match(why.web ?? "", /HTTP servers are added in Settings/);
+		assert.match(why.web ?? "", /HTTP servers aren't loaded from mcp.json yet/);
 		for (const name of ["authed", "oauthed", "headed"]) assert.match(why[name] ?? "", /credentials/, name);
 		assert.match(why.placed ?? "", /"runOn" is refused/);
 		assert.match(why.shared ?? "", /"shared" is refused/);

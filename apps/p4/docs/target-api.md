@@ -1639,8 +1639,8 @@ which a watchdog kills when the worker dies without its close; on Windows only w
   gave (`OpenHarness.env`, asked just before), runs, while its machine's reference is live with Work; an environment the
   part did not give, or a machine that lost Work, is refused, so no other plugin checks the machine rule or names a
   kind.
-- **The MCP files** (`pi.mcp.files`, the mcp plugin; an `override` kind seeded in Pi): while the agents hold one with
-  Read, the stdio servers of two `mcp.json` files run as programs at each location the session's conversations work
+- **mcp.json** (`pi.mcp.files`, the mcp plugin; an `override` kind seeded in Pi, its title and the seeded thing
+  "mcp.json"): while the agents hold one with Read, the stdio servers of two `mcp.json` files run as programs at each location the session's conversations work
   at, started through `MachineProcesses` on the session's worker: the machine's own `~/.pi/p4/mcp.json` (`machineFile`,
   on unless set) and the project's `.pi/mcp.json` in the working folder (`projectFile`, off unless set: a folder's file
   starts programs as soon as a session works there). The files are untrusted: HTTP servers, credentials (`auth`,
@@ -1650,7 +1650,8 @@ which a watchdog kills when the worker dies without its close; on Windows only w
   is left, the thing is no longer held or the machine gives no environment there (Work withdrawn), and starts again
   after a pause when its program ends (1 s doubling to 60 s). Read (Viewer) gives the switches; Edit (`set`), a
   person's at Editor, the agents' at Admin. A session's `pi.mcp.file-status` (on its worker, admitted like the prompt
-  context) shows each location's files, the entries they left out and each server's status and tools.
+  context) shows each location's files (one that is there while its switch is off too), the entries they left out
+  ("Not loaded", with the reason: an HTTP server isn't loaded from a file yet) and each server's status and tools.
 - **The SSH host** (`pi.ssh.host`, the ssh plugin; version 2, version 1's holders refused): its address (`{ host, port?,
   user? }`) and its sign-in in its own store, given with the trusted keys' fingerprints, the last connection problem,
   `setAddress` and `setSignIn` by its Edit tick (people). A sign-in is a password, Pi's key, a pasted private key

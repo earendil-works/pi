@@ -11,3 +11,14 @@
 	overflow-wrap: anywhere;
 	min-inline-size: 0;
 }
+
+/* Why an entry was left out: the file's own words, wrapped anywhere (a long URL). */
+.reason {
+	overflow-wrap: anywhere;
+}
+
+.muted {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}

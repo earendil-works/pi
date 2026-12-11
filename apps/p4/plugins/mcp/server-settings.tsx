@@ -56,10 +56,15 @@ export function StatusLine({ status, count }: { readonly status: McpStatus; read
 	const { t } = useMessages(messages);
 	return (
 		<Text data-mcp-status={status.kind}>
-			<span className={styles.dot} data-status={status.kind} />
+			<StatusDot status={status.kind} />
 			{status.kind === "connected" ? t("connectedTools", count) : t(status.kind)}
 		</Text>
 	);
+}
+
+/** A status's dot: green when connected, muted while connecting, the warning colour otherwise. */
+export function StatusDot({ status }: { readonly status: McpStatus["kind"] }) {
+	return <span className={styles.dot} data-status={status} />;
 }
 
 /** The Settings part: see the file's head. */

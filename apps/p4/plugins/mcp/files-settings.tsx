@@ -1,18 +1,20 @@
-// The MCP files kind's page parts: its make form (`McpFilesMake`: the note and the two switches, starting from the MCP
-// files it overrides when the sheet gives one ("Override here", or "+ New" where one applies from above), else the
-// machine's file on and the project's off; always ready) and its Settings part (`McpFilesSettings`: the note and the
-// switches, shown to a reader and turned by a caller with Edit, each turn saved at once, unless the host shows the part
-// read-only). Seen from a session (the place the part is shown at is a session workspace, as its path says), the
-// servers below the switches, for each location the session's conversations work at: its folder, each server with its
-// status line (`StatusLine`), a press opening a sheet with what went wrong (`ProblemLines`, the end of the program's
-// error output in the details) and the tools it lists, then each entry a file left out with its reason, or one line
-// saying none run there or why (no machine there, no MCP files thing held). It says instead "Reading…" before the
-// worker knew its locations, or that another MCP files thing applies there (a nearer one overrides this one); Not
-// available when the session's worker object can't be held. It holds `McpFileStatus` for that, which wakes the
-// session's worker, as the transcript does. Elsewhere (Global, a project) only the note and the switches. One column,
-// desktop and phone alike.
+// The MCP files kind's page parts (people see it as "mcp.json"): its make form (`McpFilesMake`: the note and the two
+// switches, starting from the MCP files it overrides when the sheet gives one ("Override here", or "+ New" where one
+// applies from above), else the machine's file on and the project's off; always ready) and its Settings part
+// (`McpFilesSettings`: the note and the switches, shown to a reader and turned by a caller with Edit, each turn saved
+// at once, unless the host shows the part read-only). Seen from a session (the place the part is shown at is a session
+// workspace, as its path says), the servers below the switches, for each location the session's conversations work at:
+// its folder; each server with its status line (`StatusLine`), a press opening a sheet with what went wrong
+// (`ProblemLines`, the end of the program's error output in the details) and the tools it lists; each entry a file left
+// out (an HTTP server, a credential) as a row of its own, "Not loaded", a press opening its reason and its file; a file
+// that couldn't be read, with why; a file that is there but whose switch is off, saying so (the project's with how to
+// turn it on); or one line saying none run there or why (no machine there, no MCP files thing held). It says instead
+// "Reading…" before the worker knew its locations, or that another MCP files thing applies there (a nearer one
+// overrides this one); Not available when the session's worker object can't be held. It holds `McpFileStatus` for that,
+// which wakes the session's worker, as the transcript does. Elsewhere (Global, a project) only the note and the
+// switches. One column, desktop and phone alike.
 
-import { Stack } from "@earendil-works/elanor-react";
+import { Stack, Text } from "@earendil-works/elanor-react";
 import {
 	type SessionId,
 	SessionWorkspace,
@@ -49,7 +51,7 @@ import { McpFileStatus, type PlaceStatus } from "./file-status.ts";
 import { FIRST_SWITCHES, type McpFilesId, McpFilesKind, type McpFilesSwitches } from "./files-kind.ts";
 import styles from "./files-settings.module.css";
 import { messages } from "./messages.ts";
-import { ProblemLines, StatusLine, ToolList } from "./server-settings.tsx";
+import { ProblemLines, StatusDot, StatusLine, ToolList } from "./server-settings.tsx";
 
 /** What the make form hands over. */
 type Props = MakeProps<McpFilesSwitches>;
@@ -162,16 +164,21 @@ function Line({ line }: { readonly line: LineKey }) {
 
 /** One location's servers: its folder, each server's row, each entry left out; or why none run there. */
 function Place({ place }: { readonly place: PlaceStatus }) {
+	const { t } = useMessages(messages);
 	const sheet = useSheet();
 	const { state, servers } = place;
 	const files = state.kind === "read" ? state.files : [];
 	const problems = files.flatMap((file) => file.problems.map((problem) => ({ path: file.path, ...problem })));
+	// An entry left out is a row of its own, beside the servers that run: its reason a press away.
+	const refused = problems.flatMap(({ server, path, reason }) => (server === null ? [] : [{ server, path, reason }]));
+	const unreadable = problems.filter(({ server }) => server === null);
+	const off = files.filter((file) => file.off);
 	const line: LineKey | undefined =
 		state.kind === "noMachine"
 			? "filesNoMachine"
 			: state.kind === "reading"
 				? "filesReading"
-				: servers.length === 0 && problems.length === 0
+				: servers.length === 0 && problems.length === 0 && off.length === 0
 					? "filesNone"
 					: undefined;
 	return (
@@ -180,7 +187,7 @@ function Place({ place }: { readonly place: PlaceStatus }) {
 				{place.folder}
 			</h3>
 			{line === undefined ? null : <Line line={line} />}
-			{servers.length === 0 ? null : (
+			{servers.length === 0 && refused.length === 0 ? null : (
 				<RowList>
 					{servers.map((server) => (
 						<ValueRow
@@ -191,13 +198,40 @@ function Place({ place }: { readonly place: PlaceStatus }) {
 							onChoose={() => sheet.open(server.name)}
 						/>
 					))}
+					{refused.map(({ server, path }) => (
+						<ValueRow
+							control={<NotLoaded />}
+							data={{ "data-mcp-file-refused": server }}
+							key={`${path}\n${server}`}
+							label={server}
+							onChoose={() => sheet.open(`${REFUSED}${server}`)}
+						/>
+					))}
 				</RowList>
 			)}
-			{problems.map(({ path, server, reason }) => (
-				<RowNote data={{ "data-mcp-file-problem": server ?? path }} key={`${path}\n${server}`}>
-					{`${server ?? path}: ${reason}`}
+			{unreadable.map(({ path, reason }) => (
+				<RowNote data={{ "data-mcp-file-problem": path }} key={path}>
+					{`${path}: ${reason}`}
 				</RowNote>
 			))}
+			{off.map(({ source, path }) => (
+				<RowNote data={{ "data-mcp-file-off": source }} key={path}>
+					{source === "project" ? t("projectFileOff", path) : t("fileOff", path)}
+				</RowNote>
+			))}
+			{refused.map(({ server, path, reason }) =>
+				sheet.isOpen(`${REFUSED}${server}`) ? (
+					<SheetFrame key={`${path}\n${server}`} onClose={sheet.close} title={server}>
+						<Stack align="stretch" gap="small">
+							<NotLoaded />
+							<Text className={styles.reason} data-mcp-file-reason="">
+								{reason}
+							</Text>
+							<Text className={styles.muted}>{path}</Text>
+						</Stack>
+					</SheetFrame>
+				) : null,
+			)}
 			{servers.map((server) => {
 				if (!sheet.isOpen(server.name)) return null;
 				const problem = statusProblem(server.status);
@@ -214,6 +248,20 @@ function Place({ place }: { readonly place: PlaceStatus }) {
 				);
 			})}
 		</Stack>
+	);
+}
+
+/** The sheet ids of the entries left out start with it: a server's own id is its name. */
+const REFUSED = "refused:";
+
+/** An entry a file left out, in one line: its dot and "Not loaded". */
+function NotLoaded() {
+	const { t } = useMessages(messages);
+	return (
+		<Text data-mcp-status="notLoaded">
+			<StatusDot status="failed" />
+			{t("notLoaded")}
+		</Text>
 	);
 }
 

@@ -2,7 +2,8 @@
 // phone's and the desktop's widths: opened from the session's Settings, Pi's MCP files show their two switches (the
 // machine's file on, the project's off) and below them the session's folder with the machine's file's server, its
 // status line Connected with its tool, a press opening its sheet with the tool it lists; an entry the file left out
-// shows with its reason; a server whose program fails shows Can't connect, and its sheet the program's error output in
+// (an HTTP server) is a row "Not loaded", a press opening its reason; a project's file that is there while its switch
+// is off says so; a server whose program fails shows Can't connect, and its sheet the program's error output in
 // the details. Opened from a project's Settings it shows only the note and the switches. The session works on This
 // device in a folder of the case's own, the machine's home in a short folder of its own with its `mcp.json`. Skipped
 // without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
@@ -174,7 +175,8 @@ describe("the MCP files seen from a session", { skip: BROWSER_SKIP }, () => {
 				const row = '[data-mcp-file-server="fake"]';
 				await shows(w, `${row} [data-mcp-status="connected"]`);
 				assert.match(await textOf(w, row), /Connected · 1 tool/);
-				assert.match(await textOf(w, '[data-mcp-file-problem="web"]'), /web: HTTP servers are added in Settings/);
+				const refused = '[data-mcp-file-refused="web"]';
+				assert.match(await textOf(w, refused), /web.*Not loaded/);
 				assert.equal(
 					await w.page.browser.evaluate<boolean>(
 						`document.querySelector('[data-mcp-files-folder]').scrollWidth <= document.querySelector('[data-mcp-files-folder]').clientWidth && document.querySelector('${row} [data-mcp-status]').getBoundingClientRect().right <= document.querySelector('${row}').getBoundingClientRect().right + 0.5`,
@@ -186,6 +188,15 @@ describe("the MCP files seen from a session", { skip: BROWSER_SKIP }, () => {
 				await press({ page: w.page }, row);
 				await shows(w, '[data-mcp-tool="echo"]');
 				await w.page.browser.screenshot(join(SHOTS, `mcp-files-session-server-${form}.png`));
+				await w.page.browser.evaluate(`history.back()`);
+				await shows(w, refused);
+				await press({ page: w.page }, refused);
+				await shows(w, "[data-mcp-file-reason]");
+				assert.match(
+					await textOf(w, "[data-mcp-file-reason]"),
+					/HTTP servers aren't loaded from mcp.json yet; add https:\/\/example.com\/mcp as an MCP server/,
+				);
+				await w.page.browser.screenshot(join(SHOTS, `mcp-files-session-refused-${form}.png`));
 				noErrors(w);
 			} finally {
 				await w.close();
@@ -202,6 +213,23 @@ describe("the MCP files seen from a session", { skip: BROWSER_SKIP }, () => {
 				await press({ page: w.page }, "[data-mcp-details-toggle]");
 				await shows(w, "[data-mcp-details]");
 				assert.match(await textOf(w, "[data-mcp-details]"), /fake: no configuration/);
+				noErrors(w);
+			} finally {
+				await w.close();
+			}
+		});
+
+		it(`says the project's file is there but unread while its switch is off (${form})`, async () => {
+			const w = await filesWorld(viewport, { fake: fake() });
+			try {
+				await mkdir(join(w.work, ".pi"));
+				await writeFile(join(w.work, ".pi/mcp.json"), JSON.stringify({ mcpServers: { local: fake() } }));
+				await openFromSettings(w, 2);
+				await shows(w, '[data-mcp-file-off="project"]');
+				assert.match(
+					await textOf(w, '[data-mcp-file-off="project"]'),
+					/\.pi\/mcp\.json is there but isn't read here: turn on "The project's file"/,
+				);
 				noErrors(w);
 			} finally {
 				await w.close();

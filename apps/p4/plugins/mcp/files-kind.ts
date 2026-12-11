@@ -1,12 +1,12 @@
-// The MCP files kind (`pi.mcp.files`): while the agents hold one with Read, the stdio servers of `mcp.json` files run
-// where the agents work, on the machine and in the folder of each conversation of the session (the worker's
-// `file-servers.ts`), their tools in code mode beside those of the MCP server things. Two switches choose the files:
-// the machine's own file (`machineFile`, `~/.pi/p4/mcp.json` on the session's machine, on unless set) and the project's
-// (`projectFile`, `.pi/mcp.json` in the working folder, off unless set: a folder's file starts programs as soon as a
-// session works there, so it is turned on per place, with Override here on a project). Read (people and agents,
-// Viewer) gives the switches; Edit changes them (`set`), a person's at Editor, the agents' only at Admin (it changes
-// what programs start). The plugin seeds one in Pi; a nearer one, made as Edit says, replaces it for its subtree
-// (`override`). Data only: every facet imports it.
+// The MCP files kind (`pi.mcp.files`, "mcp.json" to people: its title and its seeded thing's name): while the agents
+// hold one with Read, the stdio servers of `mcp.json` files run where the agents work, on the machine and in the folder
+// of each conversation of the session (the worker's `file-servers.ts`), their tools in code mode beside those of the
+// MCP server things. Two switches choose the files: the machine's own file (`machineFile`, `~/.pi/p4/mcp.json` on the
+// session's machine, on unless set) and the project's (`projectFile`, `.pi/mcp.json` in the working folder, off unless
+// set: a folder's file starts programs as soon as a session works there, so it is turned on per place, with Override
+// here on a project). Read (people and agents, Viewer) gives the switches; Edit changes them (`set`), a person's at
+// Editor, the agents' only at Admin (it changes what programs start). The plugin seeds one in Pi; a nearer one, made as
+// Edit says, replaces it for its subtree (`override`). Data only: every facet imports it.
 
 import { admin, bool, editor, type IdOf, method, obj, opt, type Static, str, viewer } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
@@ -53,7 +53,7 @@ export const McpFilesKind = mcpPlugin.thing("files", {
 	},
 	/** The switches to start with: each left out as `FIRST_SWITCHES` has it. */
 	input: SomeFilesSwitches,
-	seed: { name: "MCP files", input: {} },
+	seed: { name: "mcp.json", input: {} },
 });
 
 /** An MCP files thing's id. */

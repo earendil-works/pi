@@ -48,13 +48,15 @@ type FileChange = Parameters<Parameters<ExecutionEnv["watch"]>[1]>[0];
 export type FileSource = "machine" | "project";
 
 /**
- * A file a place read: which one, its full path on the machine, whether it was there, and the entries it left out (or
- * why it couldn't be read: `server` undefined).
+ * A file a place read: which one, its full path on the machine, whether it was there, whether it was left unread
+ * because its switch is off (`off`: there, but not read, so the person sees why its servers don't run), and the
+ * entries it left out (or why it couldn't be read: `server` undefined).
  */
 export type FileRead = {
 	readonly source: FileSource;
 	readonly path: string;
 	readonly found: boolean;
+	readonly off: boolean;
 	readonly problems: readonly FileProblem[];
 };
 
@@ -77,6 +79,9 @@ export type PlaceView = {
 	readonly state: PlaceState;
 	readonly runs: readonly FileServerRun[];
 };
+
+/** How long readiness waits for the servers' first connects (see `FileServers.ready`). */
+const CONNECT_WAIT_MS = 1_000;
 
 /** A starter refusing every start. */
 const REFUSING: MachineProcessStarter = {
@@ -152,15 +157,27 @@ export class FileServers {
 	}
 
 	/**
-	 * Resolves once the locations and the switches were known once, every place then reconciled once and each of its
-	 * servers' first attempt connected or failed: the part's readiness, so the first request has their tools; rejects
-	 * when `context` ends.
+	 * Resolves once the locations and the switches were known once, every place then reconciled once (its files read,
+	 * its servers started), and each of its servers' first attempt connected or failed or `CONNECT_WAIT_MS` passed: the
+	 * part's readiness. A quick server's tools are in the first request; one slow to start (a program that launches an
+	 * app first) gives them at a later request, as they are behind code mode, instead of holding up the session's
+	 * resume and sends for the harness's whole bound. Rejects when `context` ends.
 	 */
 	async ready(context: Context): Promise<void> {
 		await awaitWithContext(Promise.all([this.#synced.promise, this.#wanted.promise]), context);
 		const places = [...this.#places.values()];
 		await awaitWithContext(Promise.all(places.map((place) => place.reconciled)), context);
-		await Promise.all(places.flatMap((place) => [...place.runs.values()].map((run) => run.settled(context))));
+		const { context: bounded, cancel } = withCancel(context);
+		const timer = setTimeout(() => cancel(new Error("mcp: still connecting")), CONNECT_WAIT_MS);
+		try {
+			await Promise.all(places.flatMap((place) => [...place.runs.values()].map((run) => run.settled(bounded))));
+		} catch (error) {
+			// Past the bound the servers still connecting give their tools once listed; only the caller's end rejects.
+			if (context.abortSignal?.aborted === true) throw error;
+		} finally {
+			clearTimeout(timer);
+			cancel();
+		}
 	}
 
 	/** Every server running now, at its location. */
@@ -377,10 +394,12 @@ class Place {
 		const binding = await this.#bound(env);
 		if (this.#closed) return;
 		if (this.#read === undefined) {
-			const machine = switches.machineFile ? await readMachine(env, binding.paths.machine, own) : NOT_READ;
+			const machine = switches.machineFile
+				? await readMachine(env, binding.paths.machine, own)
+				: await notRead(env, "machine", binding.paths.machine, own);
 			const project = switches.projectFile
 				? await readProject(env, binding.paths.project, machine.config?.servers ?? [], own)
-				: NOT_READ;
+				: await notRead(env, "project", binding.paths.project, own);
 			this.#read = { machine, project };
 		}
 		if (this.#closed) return;
@@ -473,18 +492,22 @@ const MACHINE_FILE = "~/.pi/p4/mcp.json";
 /** The largest file read: an `mcp.json` file is a few entries; a larger one is refused, never read whole. */
 const MAX_FILE_BYTES = 256 * 1024;
 
-/** A file read and checked: what the person sees of it (`undefined`: not read, its switch off) and its config. */
+/** A file read and checked: what the person sees of it (`undefined`: nothing, its switch off and no file) and its config. */
 type Parsed<C> = { readonly read: FileRead | undefined; readonly config: C | undefined };
 
-/** A file whose switch is off. */
-const NOT_READ = { read: undefined, config: undefined } as const;
+/** A file whose switch is off at `path` through `env`: not read; shown as off when it is there. */
+async function notRead(env: ExecutionEnv, source: FileSource, path: string, context: Context): Promise<Parsed<never>> {
+	const info = path === "" ? undefined : await env.fileInfo(path, context);
+	const there = info?.ok === true && info.value.kind !== "directory";
+	return { read: there ? { source, path, found: true, off: true, problems: [] } : undefined, config: undefined };
+}
 
 /** The machine's file at `path` through `env`, checked. */
 async function readMachine(env: ExecutionEnv, path: string, context: Context): Promise<Parsed<FileConfig>> {
 	const text = await readText(env, path, context);
 	if (text.kind !== "text") return unread("machine", path, text);
 	const config = parseMachineFile(text.text);
-	return { read: { source: "machine", path, found: true, problems: config.problems }, config };
+	return { read: { source: "machine", path, found: true, off: false, problems: config.problems }, config };
 }
 
 /** The project's file at `path` through `env`, checked beside the machine's servers `machine`. */
@@ -497,13 +520,13 @@ async function readProject(
 	const text = await readText(env, path, context);
 	if (text.kind !== "text") return unread("project", path, text);
 	const config = parseProjectFile(text.text, machine);
-	return { read: { source: "project", path, found: true, problems: config.problems }, config };
+	return { read: { source: "project", path, found: true, off: false, problems: config.problems }, config };
 }
 
 /** A file that gave no text: missing (no servers), or unreadable (its reason, no servers). */
 function unread(source: FileSource, path: string, text: Exclude<Text, { kind: "text" }>): Parsed<never> {
 	const problems = text.kind === "missing" ? [] : [{ server: undefined, reason: text.reason }];
-	return { read: { source, path, found: text.kind !== "missing", problems }, config: undefined };
+	return { read: { source, path, found: text.kind !== "missing", off: false, problems }, config: undefined };
 }
 
 /** A file's text, or that it is missing, or why it can't be read. */

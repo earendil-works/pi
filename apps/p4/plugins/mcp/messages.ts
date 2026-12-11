@@ -61,7 +61,7 @@ export const messages = mcpPlugin.messages({
 		sourceGoneLabel: "a sign-in no longer here",
 		sourceGoneProblem: "The sign-in this server uses is no longer in Pi.",
 		signedInThrough: (label: string) => `Signed in through ${label}`,
-		filesTitle: "MCP files",
+		filesTitle: "mcp.json",
 		filesTickRead: "See which files' servers run",
 		filesTickEdit: "Change which files' servers run",
 		filesNote: "Runs the MCP servers of mcp.json files where the agents work, as programs on the session's machine.",
@@ -71,7 +71,11 @@ export const messages = mcpPlugin.messages({
 		noMachine: "The agents can't work on this machine here, so its program can't start.",
 		filesReading: "Reading…",
 		filesNone: "No mcp.json servers run here.",
-		filesOther: "A nearer MCP files setting applies in this session.",
+		filesOther: "A nearer mcp.json setting applies in this session.",
+		notLoaded: "Not loaded",
+		fileOff: (path: string) => `${path} is there but isn't read here: its switch is off.`,
+		projectFileOff: (path: string) =>
+			`${path} is there but isn't read here: turn on "The project's file" above (Override here on the project first).`,
 		filesNoMachine: "The agents can't work on the session's machine, so no mcp.json servers run.",
 	},
 });

@@ -27,11 +27,15 @@ import { mcpPlugin } from "./plugin.ts";
 /** An entry a file left out (`server`: its name, `null`: the whole file), and why, in English. */
 const FileProblem = obj({ server: union([str(), nul()]), reason: str() });
 
-/** A file read at a location: which one, its full path there, whether it was there, and the entries it left out. */
+/**
+ * A file at a location: which one, its full path there, whether it was there, whether it was left unread because its
+ * switch is off there (`off`), and the entries it left out.
+ */
 const FileRead = obj({
 	source: union([lit("machine"), lit("project")]),
 	path: str(),
 	found: bool(),
+	off: bool(),
 	problems: arr(FileProblem),
 });
 

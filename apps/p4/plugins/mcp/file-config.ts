@@ -2,7 +2,8 @@
 // on the session's machine) and the project's (`.pi/mcp.json` in the working folder). Both are untrusted (whoever can
 // write the machine's files wrote them, and the agents can edit them), so they may only start programs where the
 // agents already run commands: stdio servers only, run at the location with the machine's own environment. Refused,
-// each with its reason: HTTP servers (Pi's server would make the requests: they are added in Settings), credentials
+// each with its reason: HTTP servers (not loaded from a file yet: where their requests run and where their sign-in goes
+// is open; they are added in Settings as MCP servers), credentials
 // (`auth`, `oauth`, `headers`: a file does not choose where a credential goes), placement (`runOn`, `shared`), and
 // `${NAME}` anywhere but as an environment value naming its own variable (`"TOKEN": "${TOKEN}"`, left out: the program
 // inherits the machine's `TOKEN`), since Pi expands no variables. The project's file may also turn a server of the
@@ -162,8 +163,11 @@ function serverOf(
 	const invalid = (reason: string) => ({ kind: "invalid" as const, reason });
 	const result = validateMcpServerConfig(name, raw);
 	if (result.kind === "invalid") return invalid(result.error);
-	if (result.kind === "http")
-		return invalid("HTTP servers are added in Settings (Pi's server would make the requests)");
+	if (result.kind === "http") {
+		return invalid(
+			`HTTP servers aren't loaded from mcp.json yet; add ${result.config.url} as an MCP server in Settings instead`,
+		);
+	}
 	const config = result.config;
 	for (const [field, why] of REFUSED_FIELDS)
 		if (config[field] !== undefined) return invalid(`"${field}" is refused: ${why}`);
