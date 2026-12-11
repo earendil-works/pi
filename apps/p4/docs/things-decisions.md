@@ -3089,10 +3089,10 @@ builds it.
      named: a registry by Chord, a React context by `namedContext(name, fallback)` (`/v1/web`). `test/api-surface.test.ts`
      holds the boundaries (the entry points reach only `src/`, the base imports no plugin but in `/v1/testing`'s helpers,
      no plugin's production code imports by path outside its folder); a plugin's test imports its own files, `/v1*`
-     (`/v1/testing` among them) and the shared helpers under `test/`, which import no plugin's file. Why (Mario): reloads stay leak-free with no module maps
-     to keep by hand, and what we ship in `/v1*` is what we support. Supersedes 172's built-in kinds through `/v1` and
-     its cost, 174's base input of the built-in kinds' contracts, 120 addendum 2's `/v1/server` re-exports and 135's
-     `/v1/worker` export of the things plugin's worker contract.
+     (`/v1/testing` among them) and the shared helpers under `test/`, which import no plugin's file. Why (Mario):
+     reloads stay leak-free with no module maps to keep by hand, and what we ship in `/v1*` is what we support.
+     Supersedes 172's built-in kinds through `/v1` and its cost, 174's base input of the built-in kinds' contracts, 120
+     addendum 2's `/v1/server` re-exports and 135's `/v1/worker` export of the things plugin's worker contract.
 249. DECIDED (Mario, ERNDL-1704): **the things layer is the base's** (`apps/p4/src/things`, served by the core facets
      `pi.things` on the server and the page): the definitions behind `plugin()` (kinds, interfaces, workspaces, roles
      and ticks, marks, selections), the runtime plugins call (`thingServer`, `thingPage`, hooks, lists) and its server

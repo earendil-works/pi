@@ -1,4 +1,4 @@
-// Waiting in tests: `eventually` (`src/api/v1/testing/waits.ts`; a named deadline is `/v1/testing`'s `within`).
+// Waiting in tests: `eventually` (`src/api/v1/testing/waits.ts`; a named wait is `/v1/testing`'s `within`).
 // `collected(refs)` collects garbage until weakly held values are gone (a cache's GC test). `deadlines(t)` hands a case
 // the deadlines code arms (`AbortSignal.timeout`), each passed when the case says.
 
