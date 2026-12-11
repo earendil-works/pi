@@ -94,9 +94,10 @@ import Testing
 		let move = fixture.move()
 		move.atLaunch(fixture.app, readOnly: true) { fixture.happened.append("start") }
 		try await until("the start") { fixture.happened.last == "start" }
-		#expect(fixture.happened == [
-			"offered", "told: Another app is at \(p2.path(percentEncoded: false)). It was left as it is.", "start",
-		])
+		#expect(
+			fixture.happened == [
+				"offered", "told: Another app is at \(p2.path(percentEncoded: false)). It was left as it is.", "start",
+			])
 		#expect(AppLocation.bundleID(of: p2) == "com.earendil.pi", "left as it is")
 	}
 
@@ -104,7 +105,8 @@ import Testing
 	private static func info(at app: URL, bundleID: String) throws {
 		let contents = app.appending(path: "Contents", directoryHint: .isDirectory)
 		try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
-		let plist = try PropertyListSerialization.data(fromPropertyList: ["CFBundleIdentifier": bundleID], format: .xml, options: 0)
+		let plist = try PropertyListSerialization.data(
+			fromPropertyList: ["CFBundleIdentifier": bundleID], format: .xml, options: 0)
 		try plist.write(to: contents.appending(path: "Info.plist"))
 	}
 }

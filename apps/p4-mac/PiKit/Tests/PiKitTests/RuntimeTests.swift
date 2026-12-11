@@ -14,11 +14,9 @@ import Foundation
 import Testing
 @testable import PiKit
 
-// Three minutes for the test with a disk image, whose three `hdiutil` steps have 45 s each (DiskImage.swift): a limit of
-// its own would not count, as the shortest limit wins.
-@Suite(.timeLimit(.minutes(3))) struct RuntimeTests {
+@Suite(.timeLimit(.minutes(1))) struct RuntimeTests {
 	/// A temporary folder with a payload (`payload/`) and a root for its copies (`copies/`), removed by `done`.
-	private struct Fixture {
+	fileprivate struct Fixture {
 		let folder: URL
 		var payload: URL { folder.appending(path: "payload", directoryHint: .isDirectory) }
 		var root: URL { folder.appending(path: "copies", directoryHint: .isDirectory) }
@@ -329,25 +327,6 @@ import Testing
 		#expect(try fixture.copy().build.commit == "def456", "the next copy is the payload as it is then")
 	}
 
-	@Test func aCopyAcrossVolumesIsCheckedByEveryHash() async throws {
-		let fixture = try Fixture()
-		// A payload on a volume of its own (a disk image), the copies on the temporary folder's: no clone, a copy file
-		// by file. A file changed after the manifest, at the same size, is found by its hash.
-		let volume = DiskImage(in: fixture.folder)
-		defer { await volume.detach(then: fixture.done) }
-		try await volume.attach()
-		let payload = volume.mount.appending(path: "payload", directoryHint: .isDirectory)
-		try FileManager.default.copyItem(at: fixture.payload, to: payload)
-		try Data("b node".utf8).write(to: payload.appending(path: "node/bin/node"))
-		#expect(throws: RuntimeCopyError.differs("node/bin/node")) {
-			try bounded { try copyRuntime(from: payload, into: fixture.root) }
-		}
-		#expect(try fixture.copies() == [])
-		try Data("a node".utf8).write(to: payload.appending(path: "node/bin/node"))
-		let copy = try bounded { try copyRuntime(from: payload, into: fixture.root) }
-		#expect(try String(contentsOf: copy.node, encoding: .utf8) == "a node")
-	}
-
 	@Test func aListedFileThatIsAFolderInTheCopyIsMissing() throws {
 		let fixture = try Fixture()
 		defer { fixture.done() }
@@ -511,6 +490,30 @@ import Testing
 		}
 
 		var all: [Result<RuntimeCopy, any Error>] { lock.withLock { results } }
+	}
+}
+
+// The disk image's test apart, with a time limit over its three `hdiutil` steps of 240 s each (DiskImage.swift) and a
+// margin: in RuntimeTests, whose cases take seconds, it would hold their limit at 13 minutes (the shortest limit
+// wins).
+@Suite(.timeLimit(.minutes(13))) struct RuntimeDiskImageTests {
+	@Test func aCopyAcrossVolumesIsCheckedByEveryHash() async throws {
+		let fixture = try RuntimeTests.Fixture()
+		// A payload on a volume of its own (a disk image), the copies on the temporary folder's: no clone, a copy file
+		// by file. A file changed after the manifest, at the same size, is found by its hash.
+		let volume = DiskImage(in: fixture.folder)
+		defer { await volume.detach(then: fixture.done) }
+		try await volume.attach()
+		let payload = volume.mount.appending(path: "payload", directoryHint: .isDirectory)
+		try FileManager.default.copyItem(at: fixture.payload, to: payload)
+		try Data("b node".utf8).write(to: payload.appending(path: "node/bin/node"))
+		#expect(throws: RuntimeCopyError.differs("node/bin/node")) {
+			try bounded { try copyRuntime(from: payload, into: fixture.root) }
+		}
+		#expect(try fixture.copies() == [])
+		try Data("a node".utf8).write(to: payload.appending(path: "node/bin/node"))
+		let copy = try bounded { try copyRuntime(from: payload, into: fixture.root) }
+		#expect(try String(contentsOf: copy.node, encoding: .utf8) == "a node")
 	}
 }
 

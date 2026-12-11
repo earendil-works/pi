@@ -104,8 +104,9 @@ enum AppLocation {
 		return destination
 	}
 
-	/// The bundle id in the app at `app`'s `Contents/Info.plist`, read from the file (`Bundle` keeps what it read once,
-	/// also of an app since replaced); nil when it has none.
+	/// The bundle id in the app at `app`'s `Contents/Info.plist`, read from the file; nil when it has none.
+	///
+	/// From the file, not `Bundle`: it keeps what it read once, also of an app since replaced.
 	static func bundleID(of app: URL) -> String? {
 		let plist = app.appending(path: "Contents/Info.plist")
 		guard let data = try? Data(contentsOf: plist),

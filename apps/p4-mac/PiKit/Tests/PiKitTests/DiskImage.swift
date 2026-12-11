@@ -18,9 +18,11 @@ struct DiskImage {
 		self.source = source
 	}
 
-	/// Makes the image and attaches it at `mount`. Each `hdiutil` step has 45 s, what a loaded runner can take; a test
-	/// that attaches one has a time limit that fits its three steps. No `-quiet`: hdiutil says why it failed (a busy image
-	/// service, a slow machine), and its last line goes into the failure.
+	/// Makes the image and attaches it at `mount`.
+	///
+	/// Each `hdiutil` step has 240 s, as ERNDL-1220 set it for a busy image service or a slow machine; a test that
+	/// attaches one is in a suite whose time limit fits its three steps. No `-quiet`: hdiutil says why it failed, and
+	/// its last line goes into the failure.
 	func attach() async throws {
 		let create = if let source {
 			["create", "-srcfolder", source.path(percentEncoded: false), "-format", "UDZO", image]
@@ -59,7 +61,7 @@ struct DiskImage {
 
 	private static let hdiutil = URL(filePath: "/usr/bin/hdiutil")
 
-	private static let step = Duration.seconds(45)
+	private static let step = Duration.seconds(240)
 
 	/// Throws unless `hdiutil` with `arguments` exited 0.
 	private static func check(_ outcome: ChildOutcome, _ arguments: [String]) throws {

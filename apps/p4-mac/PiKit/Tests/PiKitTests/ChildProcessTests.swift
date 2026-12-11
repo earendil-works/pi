@@ -99,12 +99,16 @@ import Testing
 		#expect(FileManager.default.fileExists(atPath: done), "the member finished its handler")
 	}
 
-	/// Runs the shell with `arguments`, ends it (its caller gives up, as at a deadline: the same end) once every file of
-	/// `files` is there, and gives its outcome. No timing: the end comes when the program is ready for it.
+	/// Runs the shell with `arguments`, ends it once every file of `files` is there, and gives its outcome.
+	///
+	/// Ended as its caller giving up ends it, the same end as at a deadline. No timing: the end comes when the program is
+	/// ready for it.
 	private func ended(_ arguments: [String], once files: [String]) async throws -> ChildOutcome {
 		let shell = self.shell
 		let running = Task.detached { try await ChildProcess.run(shell, arguments, deadline: .seconds(3600)) }
-		try await until("the program ready: \(files)") { files.allSatisfy { FileManager.default.fileExists(atPath: $0) } }
+		try await until("the program ready: \(files)") {
+			files.allSatisfy { FileManager.default.fileExists(atPath: $0) }
+		}
 		running.cancel()
 		return try await awaited(running, "the program ended: SIGTERM, the group's grace, SIGKILL, reaped")
 	}
@@ -127,7 +131,8 @@ import Testing
 
 	/// The pid written in the file at `path`.
 	private static func pid(in path: String) throws -> pid_t {
-		try #require(pid_t(try String(contentsOfFile: path, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)))
+		try #require(
+			pid_t(try String(contentsOfFile: path, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)))
 	}
 
 	@Test func aCallerThatGivesUpEndsTheGroupWithItsGraceAndWaitsForItWithoutSpinning() async throws {

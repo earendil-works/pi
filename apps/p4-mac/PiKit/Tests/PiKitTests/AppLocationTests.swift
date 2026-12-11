@@ -11,11 +11,9 @@ import Foundation
 import Testing
 @testable import PiKit
 
-// Three minutes for the test with a disk image, whose three `hdiutil` steps have 45 s each (DiskImage.swift): a limit of
-// its own would not count, as the shortest limit wins.
-@Suite(.timeLimit(.minutes(3))) struct AppLocationTests {
+@Suite(.timeLimit(.minutes(1))) struct AppLocationTests {
 	/// A temporary folder with an app (`Pi-<id>.app`, quarantined) and a destination folder, removed by `done`.
-	private struct Fixture {
+	fileprivate struct Fixture {
 		let folder = FileManager.default.temporaryDirectory.appending(path: "app-location-\(UUID().uuidString)")
 			.resolvingSymlinksInPath()
 		let name = "Pi-\(UUID().uuidString).app"
@@ -88,16 +86,6 @@ import Testing
 		let fixture = try Fixture()
 		defer { fixture.done() }
 		#expect(!AppLocation.isReadOnly(fixture.app))
-	}
-
-	@Test func anAppOnAMountedDiskImageIsOnAReadOnlyVolumeThatIsEjectedAfterTheMove() async throws {
-		let fixture = try Fixture()
-		let volume = DiskImage(in: fixture.folder, of: fixture.app.deletingLastPathComponent())
-		defer { await volume.detach(then: fixture.done) }
-		try await volume.attach()
-		let mounted = volume.mount.appending(path: fixture.name, directoryHint: .isDirectory)
-		#expect(AppLocation.isReadOnly(mounted))
-		#expect(AppLocation.diskImage(of: mounted)?.standardizedFileURL.path == volume.mount.standardizedFileURL.path)
 	}
 
 	@Test func theSystemVolumeIsNoDiskImageToEject() {
@@ -231,5 +219,20 @@ import Testing
 		case .running, .otherApp, .quarantineKept: Issue.record("the move failed otherwise than by the copy: \(error)")
 		}
 		#expect(fixture.destinationNames == [])
+	}
+}
+
+// The disk image's test apart, with a time limit over its three `hdiutil` steps of 240 s each (DiskImage.swift) and a
+// margin: in AppLocationTests, whose cases take seconds, it would hold their limit at 13 minutes (the shortest limit
+// wins).
+@Suite(.timeLimit(.minutes(13))) struct AppLocationDiskImageTests {
+	@Test func anAppOnAMountedDiskImageIsOnAReadOnlyVolumeThatIsEjectedAfterTheMove() async throws {
+		let fixture = try AppLocationTests.Fixture()
+		let volume = DiskImage(in: fixture.folder, of: fixture.app.deletingLastPathComponent())
+		defer { await volume.detach(then: fixture.done) }
+		try await volume.attach()
+		let mounted = volume.mount.appending(path: fixture.name, directoryHint: .isDirectory)
+		#expect(AppLocation.isReadOnly(mounted))
+		#expect(AppLocation.diskImage(of: mounted)?.standardizedFileURL.path == volume.mount.standardizedFileURL.path)
 	}
 }

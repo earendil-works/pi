@@ -78,7 +78,8 @@ public final class AppMove {
 				bundle: .module)
 		case AppMoveError.otherApp(let app, _):
 			String(
-				localized: "Another app is at \(app.path(percentEncoded: false)). It was left as it is.", bundle: .module)
+				localized: "Another app is at \(app.path(percentEncoded: false)). It was left as it is.",
+				bundle: .module)
 		case AppMoveError.copyFailed(let line), AppMoveError.quarantineKept(let line): line
 		default: error.localizedDescription
 		}
