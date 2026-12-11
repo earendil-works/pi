@@ -2660,6 +2660,44 @@ describe("a call a readmission spared", () => {
 		});
 	}
 
+	it("is ended when a routine's abort listener ends its object during a reload's restart, which starts nothing", async () => {
+		// The readmitted (`read`) attempt has a routine whose abort listener releases the object's last hold.
+		let release = () => {};
+		const routineRuns = Promise.withResolvers<void>();
+		const releasesOnStop = (self: Self<TestPrincipal>, mode: string) => {
+			if (mode !== "read") return;
+			self.onLive(async (routine) => {
+				await new Promise<void>((resolve) => {
+					routine.abortSignal!.addEventListener(
+						"abort",
+						() => {
+							release();
+							resolve();
+						},
+						{ once: true },
+					);
+					routineRuns.resolve();
+				});
+			});
+		};
+		const { h, gate, entered, set, doc, access } = await sparing({ closeTimeout: 1 }, releasesOnStop);
+		release = () => doc.release();
+		const answer = rejection(doc.write!("x", context));
+		await entered.promise;
+		await set("read");
+		await routineRuns.promise;
+		const natives: string[] = [];
+		const next = docFacet({ built: [], opened: Promise.resolve(), natives });
+		const report = await h.reload([access, { name: "@test/doc", facet: next }], context);
+		// The spared call ends at the reload, before its fate; the fate finds the object ended by the listener.
+		expect(told(await answer)).toMatchObject({ code: "released" });
+		expect(report.objects).toEqual([{ object: "test.doc(a)", kind: "ended" }]);
+		await delivered();
+		expect(natives).toEqual([]);
+		gate.resolve();
+		await h.close(context);
+	});
+
 	/** A factory that breaks for the mode `read`: the successor a readmission to `read` admits fails. */
 	const breaksOnRead = (_self: Self<TestPrincipal>, mode: string) => {
 		if (mode === "read") throw new Error("the new factory broke");
