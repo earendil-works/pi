@@ -83,20 +83,20 @@
 	},
 	"dependencies": {
 		"@base-ui/react": "1.9.0",
-		"@earendil-works/chord": "1.9.1",
+		"@earendil-works/chord": "1.10.0",
 		"@earendil-works/design-tokens": "0.2.0",
 		"@earendil-works/elanor-code-themes": "0.1.1",
 		"@earendil-works/elanor-fonts": "0.2.1",
 		"@earendil-works/elanor-icons-react": "0.1.0",
 		"@earendil-works/elanor-markdown": "0.1.0",
 		"@earendil-works/elanor-react": "0.2.0",
-		"@earendil-works/pi-ai": "1.9.1",
-		"@earendil-works/pi-codemode": "1.9.1",
-		"@earendil-works/pi-durable": "1.9.1",
-		"@earendil-works/pi-env": "1.9.1",
+		"@earendil-works/pi-ai": "1.10.0",
+		"@earendil-works/pi-codemode": "1.10.0",
+		"@earendil-works/pi-durable": "1.10.0",
+		"@earendil-works/pi-env": "1.10.0",
 		"@earendil-works/pi-images": "0.1.1",
-		"@earendil-works/pi-mcp": "1.9.1",
-		"@earendil-works/pi-schema": "1.9.1",
+		"@earendil-works/pi-mcp": "1.10.0",
+		"@earendil-works/pi-schema": "1.10.0",
 		"@types/react": "19.2.14",
 		"@types/react-dom": "19.2.3",
 		"esbuild": "0.28.2",
@@ -110,7 +110,7 @@
 		"ws": "8.21.0"
 	},
 	"devDependencies": {
-		"@earendil-works/pi-telemetry": "1.9.1",
+		"@earendil-works/pi-telemetry": "1.10.0",
 		"rolldown": "1.2.14"
 	}
 }
