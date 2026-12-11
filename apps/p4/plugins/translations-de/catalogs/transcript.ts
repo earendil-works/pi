@@ -94,6 +94,7 @@ export const catalog = {
 		suggestions: "Vorschläge",
 		nothingFound: "Nichts gefunden",
 		searching: "Suche läuft…",
+		goInto: "In diesen Ordner wechseln",
 		more: "Mehr",
 		mentioned: (label: string, what: string) => `${label} · ${what}`,
 		mentionOpens: (label: string, what: string) => `@${label}, ${what}`,
