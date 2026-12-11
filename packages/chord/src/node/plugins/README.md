@@ -85,7 +85,7 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   in `copied` and `inputs`, with the files it imports by relative path, so an edit rebuilds every importer, whichever
   root it lies in; it counts as that version's import, and its own bare imports must be host packages. A plugin's root may lie under a `node_modules` (an app
   installed from npm with its plugins): only the path below the root counts. A single-file plugin imports host packages
-  only. External: host packages, `@earendil-works/chord/plugins`, the plugin's `chord.external` packages and Node
+  only (and the API's published files, whose own relative imports are the API's). External: host packages, `@earendil-works/chord/plugins`, the plugin's `chord.external` packages and Node
   builtins (Node builds; a browser build refuses both). Browser builds collect CSS into one stylesheet (`css`; a
   `*.module.css` file scoped to its plugin and file: its classes renamed `chord_<hash>_<file>_<class>`, its import
   esbuild's mapping, `composes` and escaped names included, `css-modules.ts`; a stylesheet's `url()` is an asset, an

@@ -634,6 +634,18 @@ describe("building a facet: files the app's API publishes (ERNDL-1704)", () => {
 		expect(web.copied).toEqual([contract, join(dir, "plugins/notes/contract.web.ts"), names]);
 	});
 
+	it("inlines a published contract's relative imports for a single-file plugin too: they are the API's", async () => {
+		const dir = await apiPackage();
+		const root = await tempRoot();
+		await writeFiles(root, {
+			"solo.worker.ts": 'import { Notes } from "@acme/app/v3/notes";\nexport default { setup: () => Notes };',
+		});
+		const { plugins } = await discoverPlugins([root], { kinds: KINDS }, context);
+		const solo = plugins.find((each) => each.name === "solo")!;
+		const worker = script(await buildFacet(solo, "worker", publishing("worker", dir), context));
+		expect(worker.copied).toEqual([join(dir, "plugins/notes/contract.ts"), join(dir, "plugins/notes/names.ts")]);
+	});
+
 	it("never copies the API's own modules, refuses a published file's packages, and counts its version", async () => {
 		const dir = await apiPackage();
 		const root = await tempRoot();
@@ -647,14 +659,18 @@ describe("building a facet: files the app's API publishes (ERNDL-1704)", () => {
 		});
 		const { plugin } = await discovered(root, "bad");
 		const failed = errors(await buildFacet(plugin, "worker", publishing("worker", dir), context));
-		expect(failed).toEqual([
-			'worker.ts:1:19: "@acme/app/v3/web": not available to worker facets',
-			'worker.ts:2:19: Could not resolve "@acme/app/v3/missing"',
-			// A published file imports host packages and the API only: it lies in no repository of the plugin's root.
-			expect.stringMatching(
-				/plugins\/pkgs\/contract\.ts:1:23: "lodash": neither a host package nor in the dependencies/,
-			),
-		]);
+		// esbuild reports in the order its resolutions finish: the set is what counts.
+		expect(failed).toHaveLength(3);
+		expect(failed).toEqual(
+			expect.arrayContaining([
+				'worker.ts:1:19: "@acme/app/v3/web": not available to worker facets',
+				'worker.ts:2:19: Could not resolve "@acme/app/v3/missing"',
+				// A published file imports host packages and the API only: it lies in no repository of the plugin's root.
+				expect.stringMatching(
+					/plugins\/pkgs\/contract\.ts:1:23: "lodash": neither a host package nor in the dependencies/,
+				),
+			]),
+		);
 		await writePlugin(root, "mixed", {
 			"worker.ts":
 				'import { a } from "@acme/app/v2";\nimport { Notes } from "@acme/app/v3/notes";\nexport default { setup: () => [a, Notes] };',

@@ -583,7 +583,9 @@ class ImportRules {
 				text: `"${specifier}": not a host package; the app shares ${shared.join(", ")} (another path can be shared on request)`,
 			};
 		}
-		if (this.#own.layout === "file") {
+		// A copied API file's own imports are the API's (its contract's files), whatever the importing plugin's layout.
+		const files = this.#options.api?.files;
+		if (this.#own.layout === "file" && !(files !== undefined && inside(files.dir, importer))) {
 			const directory = `${this.#own.name}/`;
 			return {
 				kind: "error",
