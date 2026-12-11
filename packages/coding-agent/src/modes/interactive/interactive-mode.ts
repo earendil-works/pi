@@ -433,6 +433,8 @@ type LoginProviderCompletionOption = {
 };
 
 const RADIUS_LOGIN_INTRO = "Radius is a service crafted for Pi by the builders of Pi, Earendil Works";
+// The Pi to Radius intro (easter-egg-radius.ts) is off: it plays neither on startup nor through /radius.
+const RADIUS_INTRO_ENABLED = false;
 
 const AUTH_TYPE_ORDER = { oauth: 0, api_key: 1 } satisfies Record<AuthSelectorProvider["authType"], number>;
 
@@ -1282,7 +1284,9 @@ export class InteractiveMode {
 		// Flush the completed startup state before loading the remaining syntax grammars.
 		this.ui.renderNow();
 		// The Pi to Radius morph plays once. It needs fullscreen mode, so other modes leave it for a later start.
-		if (!this.settingsManager.getRadiusIntroShown() && this.playRadius()) this.settingsManager.setRadiusIntroShown();
+		if (RADIUS_INTRO_ENABLED && !this.settingsManager.getRadiusIntroShown() && this.playRadius()) {
+			this.settingsManager.setRadiusIntroShown();
+		}
 		void loadAllHighlightLanguages().then(() => {
 			if (!this.isInitialized) return;
 			this.ui.invalidate();
@@ -3568,7 +3572,7 @@ export class InteractiveMode {
 				this.editor.setText("");
 				return;
 			}
-			if (text === "/radius") {
+			if (RADIUS_INTRO_ENABLED && text === "/radius") {
 				this.playRadius();
 				this.editor.setText("");
 				return;
