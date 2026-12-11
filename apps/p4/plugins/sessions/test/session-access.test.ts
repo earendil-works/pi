@@ -217,6 +217,39 @@ describe("ERNDL-1503's own case: a group's Editor row on a project", () => {
 	});
 });
 
+describe("a make that takes the maker's last Make", () => {
+	it("answers with its thing; the next call meets the workspace without Make", async () => {
+		// Nothing beside: a session offers its Editors only Session defaults, one per place.
+		const t = await sessionsServer(context);
+		try {
+			const session = await t.session("S");
+			const kim = await t.n.person("Kim", session);
+			await holding(
+				t,
+				kim,
+				session,
+				async (ref, ctx) => {
+					assert.ok(workspaceMethods(ref).includes("makeThing"));
+					// Her make commits and takes her Make: the call answers with its thing all the same.
+					const { thing } = await ref.makeThing!(
+						{ kind: SessionDefaultsKind.name, name: "Kim's", input: NO_PRESET },
+						ctx,
+					);
+					assert.ok(thing);
+					await until(
+						ref.state,
+						(state) => state.kind === "live" && ref.makeThing === undefined,
+						within("no Make", ctx),
+					);
+				},
+				context,
+			);
+		} finally {
+			await t.close();
+		}
+	});
+});
+
 describe("cost and memory", () => {
 	it("costs a second caller's hold of one session no read; a released hold is collected", async () => {
 		const session = await s.session("Robot");
