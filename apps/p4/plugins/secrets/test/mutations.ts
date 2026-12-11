@@ -154,7 +154,7 @@ await mutate([
 		find: "if (state.primaryVault?.vault !== vault) return false;",
 		replace: "",
 		tests: ["plugins/secrets/test/vault-migration.test.ts"],
-		fails: "refresh wrote with the source key after cutover",
+		fails: "the replacement wrote with the target's key after cutover",
 	},
 	{
 		rule: "completion authenticates destination values",

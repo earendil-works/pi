@@ -420,7 +420,7 @@ const MUTATIONS: readonly Mutation[] = [
 		// biome-ignore lint/suspicious/noTemplateCurlyInString: the source text searched for, a template literal there.
 		find: "key: `${item.plugin}:${place}`",
 		replace: "key: item.plugin",
-		tests: ["plugins/things/test/page-holds.test.ts"],
+		tests: ["test/things/page-holds.test.ts"],
 	},
 	{
 		rule: "leaveOut leaves the named built-in plugins out",

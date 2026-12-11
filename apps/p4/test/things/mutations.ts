@@ -10,9 +10,9 @@ const WORKSPACE_OBJECT = "test/things/workspace-object.test.ts";
 
 /** The page hooks' browser tests (ERNDL-1271, moved there from ERNDL-1244): run with `P4_BROWSER_TESTS=1`. */
 const HOOKS = {
-	page: "plugins/things/test/thing-page.test.ts",
+	page: "test/things/thing-page.test.ts",
 	names: "plugins/things/test/names.test.ts",
-	texts: "plugins/things/test/texts.test.ts",
+	texts: "test/things/texts.test.ts",
 	action: "plugins/things/test/contract.web.test.ts",
 	events: "test/web.test.ts",
 	signedOut: "test/page-storage.test.ts",
@@ -462,14 +462,14 @@ const APPS: readonly Mutation[] = [
 		find: "const byId = collectedByKey(table, (entry) => entry.app, report);",
 		replace:
 			"const byId = new Map(table.flatMap(({ value, plugin }) => value.map((entry) => [entry.app, { value: entry, plugin }] as const)));",
-		tests: ["plugins/things/test/thing-page.test.ts"],
+		tests: ["test/things/thing-page.test.ts"],
 	},
 	{
 		rule: "ERNDL-1550 the registry's first app is the first by plugin name",
 		file: "src/things/apps.ts",
 		find: "first: [...byId.values()].find(({ value }) => value.listed)?.value",
 		replace: "first: [...byId.values()].at(-1)?.value",
-		tests: ["plugins/things/test/thing-page.test.ts"],
+		tests: ["test/things/thing-page.test.ts"],
 	},
 	{
 		rule: "ERNDL-1409 the view order: a `kinds` view only on its kinds",
@@ -1406,14 +1406,14 @@ const MAKING_4A: readonly Mutation[] = [
 		file: "src/things/apps.ts",
 		find: "listed: app.listed ?? true,",
 		replace: "listed: true,",
-		tests: ["plugins/things/test/thing-page.test.ts"],
+		tests: ["test/things/thing-page.test.ts"],
 	},
 	{
 		rule: "ERNDL-1550 home's first app is the first listed one",
 		file: "src/things/apps.ts",
 		find: "first: [...byId.values()].find(({ value }) => value.listed)?.value",
 		replace: "first: byId.values().next().value?.value",
-		tests: ["plugins/things/test/thing-page.test.ts"],
+		tests: ["test/things/thing-page.test.ts"],
 	},
 	{
 		rule: "ERNDL-1550 Opens with offers only the listed apps (in a browser)",
@@ -3389,7 +3389,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/things/texts.ts",
 		find: "language === undefined ? message.key : renderMessage(message, language)",
 		replace: "message.key",
-		tests: ["plugins/things/test/texts.test.ts"],
+		tests: ["test/things/texts.test.ts"],
 	},
 	{
 		rule: "abortWhen leaves the controller be when its context ends first",
@@ -3816,7 +3816,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/things/kind.ts",
 		find: 'export type AnyKind = Pick<ThingKind, "kind" | "name" | "contract" | "info" | "~input" | "~views">;',
 		replace: "export type AnyKind = ThingKind;",
-		tests: ["plugins/harness/test/thing-harness.test.ts", "plugins/things/test/thing-page.test.ts"],
+		tests: ["plugins/harness/test/thing-harness.test.ts", "test/things/thing-page.test.ts"],
 		types: true,
 	},
 	// ERNDL-1244, T1 polish round 2.
@@ -4851,7 +4851,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/things/thing-page.ts",
 		find: "return headings.get(name)?.find(({ plugin }) => plugin === owner)?.value;",
 		replace: "return headings.get(name)?.[0]?.value;",
-		tests: ["plugins/things/test/thing-page.test.ts"],
+		tests: ["test/things/thing-page.test.ts"],
 	},
 	{
 		rule: "ERNDL-1346 s4: a kind registers on the worker without a part",
@@ -4865,7 +4865,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/things/thing-page.ts",
 		find: "collect(self, ThingPages, [\n\t\t\t{ kind: Kind.name, info: Kind.info, contract: Kind.contract, follows: NO_FOLLOWS, views: [] },\n\t\t]);",
 		replace: "",
-		tests: ["plugins/things/test/thing-page.test.ts"],
+		tests: ["test/things/thing-page.test.ts"],
 	},
 	{
 		rule: "ERNDL-1346 s4: withTicks narrows a thing held as an interface by its interface's ticks (types)",
