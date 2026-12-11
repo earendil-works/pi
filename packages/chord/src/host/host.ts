@@ -599,9 +599,6 @@ const NO_CHAIN: readonly string[] = [];
 /** The params of a type with empty params, as checked: nothing, and the empty key. */
 const EMPTY_PARAMS: CheckedParams = { params: {}, key: "" };
 
-/** What a contained step of a reload fate returns when it threw (`#contained`). */
-const CONTAINED = Symbol("contained");
-
 /** What a span records for no principal. */
 const NO_ATTRIBUTES: Readonly<SpanAttributes> = Object.freeze({});
 
@@ -1055,55 +1052,77 @@ export class ChordHost<P extends Principal = Principal, R extends JsonValue = Js
 	 */
 	#startFates(fates: readonly PlannedFate[]): StartedFate[] {
 		const started = new Map<PlannedFate, StartedFate>();
-		for (const fate of fates) if (fate.kind === "end") started.set(fate, this.#startFate(fate));
-		for (const fate of fates) if (fate.kind !== "end") started.set(fate, this.#startFate(fate));
+		const start = (fate: PlannedFate) =>
+			started.set(
+				fate,
+				this.#contained(fate, () => this.#startFate(fate)),
+			);
+		for (const fate of fates) if (fate.kind === "end") start(fate);
+		for (const fate of fates) if (fate.kind !== "end") start(fate);
 		for (const [fate, each] of started) {
 			if (each.kind !== "restarted") continue;
-			const { target } = each;
-			if (this.#contained(target, () => target.startSuccessor()) === CONTAINED)
-				started.set(fate, { object: each.object, kind: "ended" });
+			const successor = () => {
+				each.target.startSuccessor();
+				return each;
+			};
+			started.set(fate, this.#contained(fate, successor));
 		}
 		// Every fate started above.
 		return fates.map((fate) => started.get(fate)!);
 	}
 
 	/**
-	 * Starts one object's fate after the commit, contained: a removed type's object ends, its holders waiting
-	 * `not_served`; any other restarts or retries on its new served type, as it stands now (`ChordObject.reload`), or
-	 * reports `ended` when it ended meanwhile.
+	 * Starts one object's fate after the commit: a removed type's object ends, its holders waiting `not_served`; any
+	 * other restarts or retries on its new served type, as it stands now (`ChordObject.reload`), or reports `ended` when
+	 * it ended meanwhile.
 	 */
 	#startFate(fate: PlannedFate): StartedFate {
 		const { object } = fate;
-		const ended: StartedFate = { object: object.label, kind: "ended" };
 		if (fate.kind === "end") {
 			const error = new ChordError({
 				code: "unavailable",
 				message: `${object.served.contract.name} is not served here`,
 			});
-			this.#contained(object, () => object.remove({ kind: "waiting", error }));
-			return ended;
+			object.remove({ kind: "waiting", error });
+			return { object: object.label, kind: "ended" };
 		}
-		const start = this.#contained(object, () => object.reload(fate.served, fate.requests));
-		if (start === CONTAINED || start.kind === "ended") return ended;
+		const start = object.reload(fate.served, fate.requests);
+		if (start.kind === "ended") return { object: object.label, kind: "ended" };
 		return { object: object.label, kind: start.kind, target: object, attempt: start.attempt };
 	}
 
 	/**
-	 * Runs `step` of `object`'s reload fate. A throw there is a fault in Chord, not in the app's code (no factory or
-	 * setup runs in it), and it must not stop the steps after it: the commit stands, and a restart that began without
-	 * its successor would hold its new calls until the process restarts. So the throw is reported (`object_failed`,
-	 * broken) and the object is removed, its holders binding the next object of its identity on the new code (the
-	 * commit's wake places them); `CONTAINED` then.
+	 * Runs `step` of `fate`. A throw that reaches it is a fault in Chord (the app code that runs inside, an admission's
+	 * derive, an abort listener, a holder told, is behind Chord's own catch), and it must not stop the steps after it:
+	 * the commit stands, and a restart that began without its successor would hold its new calls until the process
+	 * restarts. So the throw is reported (`object_failed`, broken) and the fate reported `ended`. A restarted or retried
+	 * object is removed, its holders binding the next object of its identity on the new code (the commit's wake places
+	 * them); an end fate's removal is the step that threw, so it is not run again. What the throw left half done on the
+	 * object is not undone, and a throw in that removal is reported too: the guarantee is the other fates and their
+	 * successors, not a clean failing object.
 	 */
-	#contained<T>(object: ChordObject, step: () => T): T | typeof CONTAINED {
+	#contained(fate: PlannedFate, step: () => StartedFate): StartedFate {
+		const { object } = fate;
 		try {
 			return step();
 		} catch (thrown) {
-			const error = asChordError(thrown, object.label);
-			this.report({ kind: "object_failed", object: object.label, failure: { kind: "broken", error } });
-			object.remove({ kind: "waiting", error });
-			return CONTAINED;
+			const error = this.#fault(object, thrown);
+			if (fate.kind === "reload") {
+				try {
+					object.remove({ kind: "waiting", error });
+				} catch (again) {
+					this.#fault(object, again);
+				}
+			}
+			return { object: object.label, kind: "ended" };
 		}
+	}
+
+	/** Reports `thrown`, a fault in Chord while a reload fate of `object` started (`object_failed`, broken). */
+	#fault(object: ChordObject, thrown: unknown): ChordError {
+		const error = asChordError(thrown, object.label);
+		this.report({ kind: "object_failed", object: object.label, failure: { kind: "broken", error } });
+		return error;
 	}
 
 	/**

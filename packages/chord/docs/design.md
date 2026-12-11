@@ -286,7 +286,7 @@ background, as a tagged `HostError`: `listener_error` (a watch listener threw), 
 threw), `activation_failed { object, failure }`, `close_failed { object, native, error }`, `close_timeout { object,
 native }`, `drain_timeout { object }`, `protocol_error { error }`, `link_closed { reason: "heartbeat", role }` (slice 15
 §4), `resolve_failed { address, error }`; later routine
-errors (slice 5), `derive_failed { object, member?, error }` (a derive's compute threw, once per failure episode, slice 6a), the registries' `registry_conflict { registry, message, plugins }`, `registry_failed { registry, error }`, `contribution_failed { registry, plugin, type?, error }` and `contribution_refused { registry, plugin, type?, version }` (each once per episode, slice 8), `object_failed { object, failure }` (a live object failing, slice 6a, `broken`; `transient` when a `self.follow` source failed, slice 6b R4; `failure` where the value is a `FailureCause`, `error` otherwise, 2026-10-27), `follow_failed { object, error }` (a `self.follow(over, attach)` source failed while live: the member is failed, the object live; once per failure episode, ERNDL-1191; also an ordered source's failure, once per episode for the source while its lists fail quietly, ERNDL-1317, reported on a microtask once the failing call is applied, ERNDL-1381), `query_failed { object, query, error }` (a live read's run failed after its object went live, once per episode; for a list over an ordered member a failure of its path or a `project` that threw, `query` the member's label, reported on a microtask once the failing call is applied), `job_interrupted { object, job, id, restarts }` (a persisted run ended at the restart limit, slice 6b D6), `parked_long { object, waitingFor, state, since }` (an attempt parked longer than its `readyTimeout`, whatever its blocker, once per parking episode: a diagnostic of a ring across hosts started at the same moment or a long wait, slice 7a, audit A11, §6), the reports of mistakes that would otherwise look like slowness (decision "Mistakes that wait are reported at once", 2026-11-03): `registry_undeclared { registry, plugins }` (at a publication, or when a host-lifetime object's contributions enter, a registry with contributions and no provider here, naming its contributing plugins; again only once they change), `unbound_long { waitingFor, error, since }` (a request waiting unbound after the publication, below) and `transaction_cancelled { object, error }` (§8), and `storage_failed { error }`
+errors (slice 5), `derive_failed { object, member?, error }` (a derive's compute threw, once per failure episode, slice 6a), the registries' `registry_conflict { registry, message, plugins }`, `registry_failed { registry, error }`, `contribution_failed { registry, plugin, type?, error }` and `contribution_refused { registry, plugin, type?, version }` (each once per episode, slice 8), `object_failed { object, failure }` (a live object failing, slice 6a, `broken`; a reload fate whose start threw, `broken`, the object removed and the reload going on; `transient` when a `self.follow` source failed, slice 6b R4; `failure` where the value is a `FailureCause`, `error` otherwise, 2026-10-27), `follow_failed { object, error }` (a `self.follow(over, attach)` source failed while live: the member is failed, the object live; once per failure episode, ERNDL-1191; also an ordered source's failure, once per episode for the source while its lists fail quietly, ERNDL-1317, reported on a microtask once the failing call is applied, ERNDL-1381), `query_failed { object, query, error }` (a live read's run failed after its object went live, once per episode; for a list over an ordered member a failure of its path or a `project` that threw, `query` the member's label, reported on a microtask once the failing call is applied), `job_interrupted { object, job, id, restarts }` (a persisted run ended at the restart limit, slice 6b D6), `parked_long { object, waitingFor, state, since }` (an attempt parked longer than its `readyTimeout`, whatever its blocker, once per parking episode: a diagnostic of a ring across hosts started at the same moment or a long wait, slice 7a, audit A11, §6), the reports of mistakes that would otherwise look like slowness (decision "Mistakes that wait are reported at once", 2026-11-03): `registry_undeclared { registry, plugins }` (at a publication, or when a host-lifetime object's contributions enter, a registry with contributions and no provider here, naming its contributing plugins; again only once they change), `unbound_long { waitingFor, error, since }` (a request waiting unbound after the publication, below) and `transaction_cancelled { object, error }` (§8), and `storage_failed { error }`
 (slice 6a), which every app must handle: Chord never ends the process,
 the app exits with its own code for its supervisor or reopens.
 
@@ -3593,7 +3593,7 @@ type ReloadReport = {
   readonly failed: readonly { readonly plugin: string; readonly error: unknown }[];   // new code failed: old code kept, an added one left out
   readonly objects: readonly ({ readonly object: string } & (
     | { readonly kind: "restarted" } | { readonly kind: "ended" } | { readonly kind: "retried" }
-    | { readonly kind: "parked"; readonly cause: FailureCause }))[];   // ended: its type removed, or it ended before its fate started
+    | { readonly kind: "parked"; readonly cause: FailureCause }))[];   // ended: its type removed, it ended before its fate started, or its fate's start threw (removed)
 };
 ```
 
@@ -3677,14 +3677,23 @@ type ReloadReport = {
   started, so the requests they bind meet the new served types only. **Each fate is decided when it starts**:
   the fates before it may have moved its object since staging. An `end` fate that removes the source an
   admitted object's admission reads rebuilds that object (`activating`: retried) or, while it lingers, ends it
-  (`ended`); an object that is live when its fate starts restarts, any other is retried.
-- **One fate never stops another:** a throw in a fate's start or in a restart's successor start is a fault in Chord
-  (no factory or setup runs there), and the commit stands; a restart that began has closed its gate to new calls, so a
-  throw that skipped the successors after it would hold their calls until the process restarts. Each step is
-  contained: the throw is reported to `onError` (`object_failed`, `broken`), its object is removed (its holders wait
-  and bind the next object of its identity on the new code at the commit's wake) and reported `ended`; every other
-  fate starts, every restart that began gets its successor. A readiness released before it started (its object ended
-  first) waits for nothing, so the old attempt's end goes on at once.
+  (`ended`); an object that is live when its fate starts restarts, any other is retried. App code runs inside a
+  fate's start too: a routine's abort listener when a restart stops the routines, an opener's when a retry seals the
+  activating attempt, a holder's when it is told. When it ends the object (it released the last hold) or fails it,
+  the fate is taken again from where the object stands, never over it: an ended object starts nothing, and its end
+  closes what it had. A restart owns its old attempt's end, and the release of the old attempt's references (once
+  it ended and the successor bound, or the successor was abandoned unrun), before any holder is told; so each old
+  native closes exactly once, whatever a holder's callback does.
+- **One fate never stops another:** a throw that reaches a fate's start or a restart's successor start is a fault in
+  Chord (no factory or setup runs there, and the app code that does is behind Chord's own catch), and the commit
+  stands; a restart that began has closed its gate to new calls, so a throw that skipped the successors after it would
+  hold their calls until the process restarts. Each step is contained: the throw is reported to `onError`
+  (`object_failed`, `broken`) and the fate reported `ended`; a restarted or retried object is removed (its holders
+  wait and bind the next object of its identity on the new code at the commit's wake), while an end fate's removal,
+  the step that threw, is not run again; every other fate starts, every restart that began gets its successor. What
+  the throw left half done on that object is not undone, and a throw in its removal is reported too: the guarantee is
+  the other fates and their successors, not a clean failing object. A readiness released before it started (its
+  object ended first) waits for nothing, so the old attempt's end goes on at once.
 - **Old work** (decision "Reload restarts every affected object; old work finishes on old code", rule 2): the calls
   running on an object at the commit and every call they cause. On one host they are found through `ctx`: a method's
   `ctx` is a node of its call chain (the attempt it runs on, then the chain of the call that made it), so a call,

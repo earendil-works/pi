@@ -1377,8 +1377,12 @@ export class ChordObject implements Target {
 	 */
 	remove(cause: FailureCause): void {
 		const teardown = this.#seal({ kind: "removed", error: this.ended(), cause });
-		this.unbindSets();
-		if (teardown.kind !== "none") this.host.ending(this.identity, this.#reported(this.#tearDown(teardown, END)));
+		// Sealed, it owns its teardown whatever dropping its column sets does.
+		try {
+			this.unbindSets();
+		} finally {
+			if (teardown.kind !== "none") this.host.ending(this.identity, this.#reported(this.#tearDown(teardown, END)));
+		}
 	}
 
 	/**
@@ -1403,8 +1407,7 @@ export class ChordObject implements Target {
 	 * retry's).
 	 */
 	reload(served: Served, requests: readonly Request[]): ReloadStart {
-		const state = this.#state;
-		if (state.kind === "ended") return ENDED_START;
+		if (this.#state.kind === "ended") return ENDED_START;
 		// Its members per version stay: the previous version's are mapped once the new attempt goes live.
 		this.served = served;
 		this.#reloadDemand();
@@ -1413,27 +1416,46 @@ export class ChordObject implements Target {
 		// answered then answers `released`: a narrow window. A call a readmission spares on a restart's old attempt
 		// later drains with it and ends at its seal (`#endOld`).
 		if (this.#extras?.spared !== undefined) this.#endSpared(this.#reloaded());
-		const start: ReloadStart =
-			state.kind === "live"
-				? { kind: "restarted", attempt: this.#restart(state.attempt, requests) }
-				: { kind: "retried", attempt: this.#retryReloaded() };
-		start.attempt.startedByReload();
+		const start = this.#takeFate(requests);
+		if (start.kind !== "ended") start.attempt.startedByReload();
 		return start;
 	}
 
 	/**
-	 * A restart (decision "Reload restarts every affected object; old work finishes on old code"): its routines stop,
-	 * new calls wait at the gate, old work runs on the old attempt, and consumers whose version it binds see it live; its
-	 * contributions stay (until its seal with natives, F-b; until its successor is live without, F-c). It is sealed once
-	 * its successor's recorded requests are ready and its calls, routed old work included, drained, bounded by the
-	 * reload drain bound; then its natives close with reason `reload` and the successor, a new instance (D4), runs its
-	 * factory. Readiness and successor start once every fate of the reload started (`startSuccessor`). `old` is its live
-	 * attempt.
+	 * Restarts or retries it as it stands now. App code runs inside (a routine's abort listener when the routines stop,
+	 * an opener's when an attempt is sealed, a holder's when it is told): it may release the last hold, which ends the
+	 * object, or fail it. The fate is then taken again from where it stands, never over it: an ended object starts
+	 * nothing (its end closes what it had).
 	 */
-	#restart(old: Attempt, requests: readonly Request[]): Attempt {
+	#takeFate(requests: readonly Request[]): ReloadStart {
+		const state = this.#state;
+		if (state.kind === "ended") return ENDED_START;
+		if (state.kind !== "live") {
+			const attempt = this.#retryReloaded();
+			return attempt === undefined ? ENDED_START : { kind: "retried", attempt };
+		}
+		const old = state.attempt;
 		this.#more().old = { kind: "old", attempt: old };
 		old.beginDrain();
 		old.stopRoutines();
+		// Moved by a routine's abort listener: its end or failure sealed the old attempt and owns its close.
+		if (this.#state !== state) return this.#takeFate(requests);
+		const attempt = this.#restart(old, requests);
+		return attempt === undefined ? ENDED_START : { kind: "restarted", attempt };
+	}
+
+	/**
+	 * A restart (decision "Reload restarts every affected object; old work finishes on old code") of its live attempt
+	 * `old`, whose routines stopped and whose drain began: new calls wait at the gate, old work runs on the old attempt,
+	 * and consumers whose version it binds see it live; its contributions stay (until its seal with natives, F-b; until
+	 * its successor is live without, F-c). It is sealed once its successor's recorded requests are ready and its calls,
+	 * routed old work included, drained, bounded by the reload drain bound; then its natives close with reason `reload`
+	 * and the successor, a new instance (D4), runs its factory. Readiness and successor start once every fate of the
+	 * reload started (`startSuccessor`). The old attempt's end and the release of its references are owned before any
+	 * holder is told (their callbacks may end the object, and a successor may never start): `undefined` when a holder's
+	 * callback ended it.
+	 */
+	#restart(old: Attempt, requests: readonly Request[]): Attempt | undefined {
 		if (!old.opensNatives) this.#more().kept = old;
 		this.#instance = uuidv7();
 		const attempt = this.#replace();
@@ -1444,8 +1466,24 @@ export class ChordObject implements Target {
 		const ended = this.#endOld(old, readiness, due);
 		this.host.ending(this.identity, this.#reported(ended));
 		const ending = this.host.endingOf(this.identity);
-		this.#more().startSuccessor = () => this.#startRestarted(attempt, old, readiness, ended, ending);
-		return attempt;
+		// F-a: the old attempt's references and the readiness bindings go once it ended and the successor's own requests
+		// bound, or the successor was abandoned unrun (its object ended first; an abandoned attempt settles its check).
+		void Promise.all([ended, attempt.checked]).then(() => {
+			old.releaseReferences();
+			readiness.release();
+			if (this.#extras?.readiness === readiness) this.#extras.readiness = undefined;
+		});
+		this.#more().startSuccessor = () => this.#startRestarted(attempt, readiness, ended, ending);
+		this.#notify();
+		return this.#endedByApp() ? undefined : attempt;
+	}
+
+	/**
+	 * Whether it ended in app code a reload's fate just ran (an abort listener, a holder told): read again after each, as
+	 * the state then is not the one read before (TypeScript keeps a narrowing across the call).
+	 */
+	#endedByApp(): boolean {
+		return this.#state.kind === "ended";
 	}
 
 	/**
@@ -1481,14 +1519,11 @@ export class ChordObject implements Target {
 	}
 
 	/**
-	 * Binds the readiness, whose failures the successor shows until the old attempt ended (`#readinessShown`). The
-	 * successor runs after `ending`; once the old attempt ended (`ended`) and the successor's own requests bound, the old
-	 * attempt's references and the readiness bindings are released (F-a: a dependency held only by them never ends; a
-	 * successor a later reload replaces never releases them early).
+	 * Binds the readiness, whose failures the successor shows until the old attempt ended (`#readinessShown`), and runs
+	 * the successor after `ending` (the old attempt's references are released by the restart: `#restart`).
 	 */
 	#startRestarted(
 		attempt: Attempt,
-		old: Attempt,
 		readiness: Readiness,
 		ended: Promise<unknown>,
 		ending: Promise<void> | undefined,
@@ -1500,11 +1535,6 @@ export class ChordObject implements Target {
 		});
 		readiness.start();
 		void this.#run(attempt, ending);
-		void Promise.all([ended, attempt.checked]).then(() => {
-			old.releaseReferences();
-			readiness.release();
-			if (this.#extras?.readiness === readiness) this.#extras.readiness = undefined;
-		});
 	}
 
 	/** What a restart's readiness finds now: a failed request the successor waits for, if any (the report's). */
@@ -1541,7 +1571,7 @@ export class ChordObject implements Target {
 	 * in its own steps is sealed, its natives close with reason `reload`, and the new one activates after that teardown;
 	 * a failed or waiting one gets an attempt now, its backoff skipped.
 	 */
-	#retryReloaded(): Attempt {
+	#retryReloaded(): Attempt | undefined {
 		const state = this.#state;
 		if (state.kind === "activating") {
 			const { attempt: old } = state;
@@ -1549,8 +1579,10 @@ export class ChordObject implements Target {
 			// A parked attempt's successor waits for no teardown of it (its references are released after it bound).
 			const ending = this.host.endingOf(this.identity);
 			old.seal(this.#reloaded(), "reload");
+			// An opener's abort listener ended it: its end closes `old`.
+			if (this.#endedByApp()) return undefined;
 			const attempt = this.#replace();
-			if (parked) void this.#run(attempt, ending);
+			// Owned before any holder is told: a successor abandoned unrun (its object ended) settles its check too.
 			const after = parked ? attempt.checked : Promise.resolve();
 			const closing = after
 				.then(() => old.close(RELOAD))
@@ -1560,19 +1592,25 @@ export class ChordObject implements Target {
 					return failures;
 				});
 			this.host.ending(this.identity, this.#reported(closing));
-			if (!parked) void this.#run(attempt, this.host.endingOf(this.identity));
+			const before = parked ? ending : this.host.endingOf(this.identity);
+			this.#notify();
+			// A holder's callback ended it: its end abandoned `attempt`, which runs nothing.
+			if (this.#endedByApp()) return undefined;
+			void this.#run(attempt, before);
 			return attempt;
 		}
 		this.host.backoff.skip(this.identity);
-		// Waiting or failed (`reload`): an attempt starts.
-		return this.attempt()!;
+		// Waiting or failed (`#takeFate`): an attempt starts.
+		return this.attempt();
 	}
 
-	/** A new attempt replacing the current one, holders told; its caller starts it (`#run`) after what it waits for. */
+	/**
+	 * A new attempt replacing the current one, its holders not told yet: its caller owns the old attempt's end first,
+	 * then tells them (`#notify`), then starts it (`#run`) after what it waits for.
+	 */
 	#replace(): Attempt {
 		const attempt = this.#newAttempt();
 		this.#state = { kind: "activating", attempt, shown: LOADING };
-		this.#notify();
 		return attempt;
 	}
 

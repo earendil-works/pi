@@ -17,8 +17,10 @@ import { broken } from "../../src/data/index.ts";
 import { type Ctx, createHost, defineFacet, type FacetHost, type HostError, type Self } from "../../src/host/index.ts";
 import type { ChordHost } from "../../src/host/internal.ts";
 import { ChordObject } from "../../src/host/object.ts";
+import { Binding } from "../../src/host/reference.ts";
 import { memoryLinkPair } from "../../src/link/index.ts";
 import { jsonPart } from "../../src/link/internal.ts";
+import { crossedReport, uncrossedReport } from "../../src/node/workers/control.ts";
 import { defineRegistry } from "../../src/registries/index.ts";
 import { openNodeSqliteDatabase } from "../../src/sqlite/node.ts";
 import { constant } from "../../src/state/index.ts";
@@ -1616,23 +1618,37 @@ function trioFacet(code: string) {
 	});
 }
 
+/** The `ChordObject` methods a test injects a fault into. */
+type Faulty = "reload" | "startSuccessor" | "unbindSets";
+
 /**
- * Loads the trio at `v1`, holds each, and reloads it to `v2` while `method` of `ChordObject` throws for `app.second`
- * (a fault in Chord itself): the report, the host's errors and the references.
+ * Makes `method` of `ChordObject` throw `message` for the object labelled `label` (a fault in Chord itself), every
+ * time or `once`; the other objects run it as they are. Restore it with the returned spy.
+ */
+function injectFault(method: Faulty, label: string, message: string, options: { readonly once?: boolean } = {}) {
+	const original = ChordObject.prototype[method] as (this: ChordObject, ...args: unknown[]) => unknown;
+	let thrown = false;
+	// The spy's signature is the method's; the fault stands in for all three, so it is typed generically and cast back.
+	const fault = function (this: ChordObject, ...args: unknown[]) {
+		if (this.label === label && !(options.once === true && thrown)) {
+			thrown = true;
+			throw new Error(message);
+		}
+		return original.apply(this, args);
+	} as ChordObject[Faulty];
+	return vi.spyOn(ChordObject.prototype, method).mockImplementation(fault);
+}
+
+/**
+ * Loads the trio at `v1`, holds each, and reloads it to `v2` while `method` of `ChordObject` throws for `app.second`:
+ * the report, the host's errors and the references.
  */
 async function reloadWithFault(method: "reload" | "startSuccessor") {
 	const errors: HostError[] = [];
 	const host = createHost({ onError: (error) => errors.push(error) });
 	await host.load([{ name: "@app/trio", facet: trioFacet("v1") }], context);
 	const refs = await Promise.all(Trio.map((Type) => host.get(Type, {}, context)));
-	const original = ChordObject.prototype[method] as (this: ChordObject, ...args: unknown[]) => unknown;
-	const fault = vi.spyOn(ChordObject.prototype, method).mockImplementation(function (
-		this: ChordObject,
-		...args: unknown[]
-	) {
-		if (this.label === "app.second") throw new Error("a fault in Chord");
-		return original.apply(this, args);
-	} as never);
+	const fault = injectFault(method, "app.second", "a fault in Chord");
 	try {
 		const report = await host.reload([{ name: "@app/trio", facet: trioFacet("v2") }], context);
 		return { host, errors, refs, report };
@@ -1665,6 +1681,149 @@ describe("reload: a fate's start is contained", () => {
 			await host.close(context);
 		});
 	}
+
+	it("a throw in an end fate is reported, not run again: the other fates start", async () => {
+		const Kept = local("app.kept", { version: 1, params: {}, members: { code: str() } });
+		const Gone = local("app.gone", { version: 1, params: {}, members: { code: str() } });
+		const plugin = (code: string) =>
+			defineFacet((h) => {
+				h.serve(Kept, () => ({ code: constant(code) }));
+				if (code === "v1") h.serve(Gone, () => ({ code: constant(code) }));
+			});
+		const errors: HostError[] = [];
+		const host = createHost({ onError: (error) => errors.push(error) });
+		await host.load([{ name: "@app/x", facet: plugin("v1") }], context);
+		const kept = await host.get(Kept, {}, context);
+		// Every time: a removal run again would throw outside any containment.
+		const fault = injectFault("unbindSets", "app.gone", "failed unbinding app.gone");
+		try {
+			const report = await host.reload([{ name: "@app/x", facet: plugin("v2") }], context);
+			expect(report.objects).toEqual([
+				{ object: "app.kept", kind: "restarted" },
+				{ object: "app.gone", kind: "ended" },
+			]);
+			await flushed();
+			expect(kept.code.value).toBe("v2");
+			expect(errors.map(({ kind }) => kind)).toEqual(["object_failed"]);
+		} finally {
+			fault.mockRestore();
+		}
+		await host.close(context);
+	});
+
+	it("a throw telling a restart's holders still closes the old native once, before the new one opens", async () => {
+		const Native = local("app.native", { version: 1, params: {}, members: { code: str() } });
+		const trace: string[] = [];
+		const plugin = (code: string) =>
+			defineFacet((h) =>
+				h.serve(Native, (_, self) => {
+					self.open(
+						async () => void trace.push(`open ${code}`),
+						() => void trace.push(`close ${code}`),
+					);
+					return { code: constant(code) };
+				}),
+			);
+		const errors: HostError[] = [];
+		const host = createHost({ onError: (error) => errors.push(error) });
+		await host.load([{ name: "@app/x", facet: plugin("v1") }], context);
+		const native = await host.get(Native, {}, context);
+		const fault = vi.spyOn(Binding.prototype, "moved").mockImplementationOnce(() => {
+			throw new Error("a fault telling a holder");
+		});
+		try {
+			const report = await host.reload([{ name: "@app/x", facet: plugin("v2") }], context);
+			expect(report.objects).toEqual([{ object: "app.native", kind: "ended" }]);
+			expect(errors.map(({ kind }) => kind)).toEqual(["object_failed"]);
+			await flushed();
+			expect(native.code.value).toBe("v2");
+			expect(trace).toEqual(["open v1", "close v1", "open v2"]);
+		} finally {
+			fault.mockRestore();
+		}
+		await host.close(context);
+	});
+
+	it("a restart removed before its successor started lets go of the old attempt's references", async () => {
+		const Dep = local("app.dep", { version: 1, params: { id: str() }, members: { code: str() } });
+		const Consumer = local("app.consumer", { version: 1, params: {}, members: { code: str() } });
+		const trace: string[] = [];
+		const dep = defineFacet((h) =>
+			h.serve(Dep, ({ id }, self) => {
+				self.open(
+					async () => void trace.push("open"),
+					() => void trace.push("close"),
+				);
+				return { code: constant(id) };
+			}),
+		);
+		// Only `v1` holds the dependency: its last holder is the old attempt.
+		const consumer = (code: string) =>
+			defineFacet((h) =>
+				h.serve(Consumer, (_, self) => {
+					if (code === "v1") self.get(Dep, { id: "only" });
+					return { code: constant(code) };
+				}),
+			);
+		const errors: HostError[] = [];
+		const host = createHost({ onError: (error) => errors.push(error) });
+		await host.load(
+			[
+				{ name: "@app/dep", facet: dep },
+				{ name: "@app/consumer", facet: consumer("v1") },
+			],
+			context,
+		);
+		const ref = await host.get(Consumer, {}, context);
+		const fault = injectFault("startSuccessor", "app.consumer", "a fault in Chord", { once: true });
+		try {
+			const report = await host.reload(
+				[
+					{ name: "@app/dep", facet: dep },
+					{ name: "@app/consumer", facet: consumer("v2") },
+				],
+				context,
+			);
+			expect(report.objects).toEqual([{ object: "app.consumer", kind: "ended" }]);
+			expect(errors.map(({ kind }) => kind)).toEqual(["object_failed"]);
+			await flushed();
+			expect(ref.code.value).toBe("v2");
+			expect(trace).toEqual(["open", "close"]);
+		} finally {
+			fault.mockRestore();
+		}
+		await host.close(context);
+	});
+
+	it("a hold over a link rebinds the next object after a contained throw; the report crosses to the workers", async () => {
+		const Linked = remote("app.linked", {
+			version: 1,
+			params: { id: str() },
+			hostAddress: () => Server(),
+			state: { code: str() },
+		});
+		const serve = (code: string) => (h: FacetHost<TestPrincipal>) =>
+			h.serve(Linked, () => ({ code: constant(code) }));
+		const { server, client, errors } = await linked(serve("one"));
+		const ref = await client.get(Linked, { id: "x" }, context);
+		const fault = injectFault("startSuccessor", "app.linked(x)", "a fault in Chord", { once: true });
+		try {
+			const report = await server.reload(
+				[{ name: "@test/app", facet: defineFacet<TestPrincipal>(serve("two")) }],
+				context,
+			);
+			expect(report.objects).toMatchObject([{ kind: "ended" }]);
+			expect(uncrossedReport(structuredClone(crossedReport(report)))).toEqual(report);
+			await transported();
+			expect(ref.state.value).toEqual({ kind: "live" });
+			expect(ref.code.value).toBe("two");
+			expect(errors.server.map(({ kind }) => kind)).toContain("object_failed");
+		} finally {
+			fault.mockRestore();
+		}
+		await client.close(context);
+		await server.close(context);
+	});
 });
 
 describe("reload: registries' older readers (slice 7b §3)", () => {

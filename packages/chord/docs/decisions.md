@@ -5186,13 +5186,23 @@ restart of a rebuilt one treated its fresh attempt as the old one.
 - **Decided when it starts:** staging plans an end (type removed) or a reload (with the new factory's recorded
   requests); `ChordObject.reload` decides from the state it finds: live restarts, ended starts nothing (reported
   `ended`; the next object of the identity starts on the new code), anything else is retried. The cast is gone.
-- **Contained:** each fate's start and each restart's successor start runs in its own `try`. A throw there is a fault
-  in Chord (no app code runs there), and the commit stands, so it must not skip what follows: it is reported
-  (`object_failed`, `broken`), its object removed (holders bind its next object at the commit's wake) and reported
-  `ended`; every restart that began gets its successor. A readiness released before it started resolves `ready`, so a
+- **App code inside the start:** a restart stops the old attempt's routines, a retry seals an activating attempt, and
+  both tell the holders; abort listeners and holders are app code, and one may release the last hold, which ends the
+  object. The fate is taken again after them, from where the object stands (ended: nothing starts). A restart
+  registers its old attempt's end, and the release of the old attempt's references (after that end and the
+  successor's bind, or once the successor was abandoned unrun: an abandoned attempt settles its first check), before
+  any holder is told, so each old native closes exactly once.
+- **Contained:** each fate's start and each restart's successor start runs in its own `try`. A throw that reaches it
+  is a fault in Chord (no factory or setup runs there; the app code that does is behind Chord's own catch), and the
+  commit stands, so it must not skip what follows: it is reported (`object_failed`, `broken`) and the fate reported
+  `ended`; a restarted or retried object is removed (holders bind its next object at the commit's wake), an end
+  fate's removal, the step that threw, is not run again; a throw in that removal is reported too. The guarantee is
+  that the other fates and their successors start, not that the failing object is clean. A removal schedules its
+  teardown whatever dropping its column sets does. A readiness released before it started resolves `ready`, so a
   removed half-restarted object's old attempt ends at once instead of at the drain bound.
 - **Rejected:** keeping the staged fate and checking it at the start only (the rebuilt object would still be drained
-  as if live); no containment, relying on the first fix alone (the repo's rule against defensive code; but a fault in
-  this one place takes objects down until a restart, the owner's call); a `failed` kind in the report (another
-  member every consumer of the report and the workers' crossed report would handle).
-
+  as if live); deciding by reference counts whether a callback ended the object (host-lifetime objects, job runs and
+  linger have their own rules: the state says it); no containment, relying on the first fix alone (the repo's rule
+  against defensive code; but a fault in this one place takes objects down until a restart, the owner's call); a
+  `failed` kind in the report (another member every consumer of the report and the workers' crossed report would
+  handle).

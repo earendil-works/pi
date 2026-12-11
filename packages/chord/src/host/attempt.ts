@@ -1310,7 +1310,8 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	/**
 	 * Abandons the activation with `outcome` (once): its waits stop and the openers' and calls' contexts are aborted,
 	 * their signal remembered by its token first: a transaction its own end cancels is not reported. A facade stops
-	 * serving its re-exposed named queries (`#endFacade`).
+	 * serving its re-exposed named queries (`#endFacade`). Its first dependency check is settled (`checked`): one
+	 * abandoned before it ran (its object ended first) never runs it, and what waits for it goes on.
 	 */
 	abandon(outcome: NotLive): void {
 		this.#abandon(outcome, EVERY_CALL);
@@ -1320,6 +1321,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	#abandon(outcome: NotLive, ends: (call: CallContext) => boolean): void {
 		if (this.#abandoned !== undefined) return;
 		this.#abandoned = outcome;
+		this.#settleCheck(undefined);
 		const reason = outcome.kind === "ended" ? outcome.error : outcome.cause.error;
 		this.#token.endsWith(this.#abort.signal);
 		this.#abort.abort(reason);

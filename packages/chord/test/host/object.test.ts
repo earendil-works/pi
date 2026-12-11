@@ -14,7 +14,7 @@ import {
 	type Static,
 	str,
 } from "../../src/contracts/index.ts";
-import { broken, ChordError } from "../../src/data/index.ts";
+import { broken, ChordError, type Principal } from "../../src/data/index.ts";
 import { defineDocument, type SingletonHandle } from "../../src/documents/index.ts";
 import { Attempt } from "../../src/host/attempt.ts";
 import {
@@ -24,6 +24,7 @@ import {
 	createHost,
 	defineFacet,
 	deny,
+	type Facet,
 	type FacetHost,
 	type FacetSelf,
 	type FollowObserver,
@@ -1291,7 +1292,7 @@ const Pure = local("app.pure", {
 });
 
 /** Serves `Pure` labelled `label`; `bump` adds `by`, first awaiting `gates.shift()` when one is queued. */
-function servePure(h: FacetHost, label: string, by: number, gates: Promise<void>[] = []): void {
+function servePure<P extends Principal>(h: FacetHost<P>, label: string, by: number, gates: Promise<void>[] = []): void {
 	h.serve(Pure, (_, self) => {
 		const doc = self.document(defineDocument("pure", COUNTER));
 		return {
@@ -1520,7 +1521,7 @@ function guardedPlugin(code: string, built: string[], linger?: number) {
 				linger,
 			},
 		);
-		servePure(h as unknown as FacetHost, code, 1);
+		servePure(h, code, 1);
 	});
 }
 
@@ -1535,12 +1536,12 @@ async function guardedServer(built: string[], linger?: number) {
 		principal: { kind: "server" },
 		onError: (error) => errors.push(error),
 	});
-	const plugins = (door: typeof doorPlugin | undefined, guarded: typeof doorPlugin) => [
+	const plugins = (door: Facet<TestPrincipal> | undefined, guarded: Facet<TestPrincipal>) => [
 		...(door === undefined ? [] : [{ name: "@test/door", facet: door }]),
 		{ name: "@test/guarded", facet: guarded },
 	];
 	await host.load(plugins(doorPlugin, guardedPlugin("v1", built, linger)), context);
-	const reload = (door: typeof doorPlugin | undefined, guarded: typeof doorPlugin) =>
+	const reload = (door: Facet<TestPrincipal> | undefined, guarded: Facet<TestPrincipal>) =>
 		host.reload(plugins(door, guarded), context);
 	return { host, errors, reload };
 }
@@ -1580,9 +1581,13 @@ describe("reload: a fate is decided when it starts", () => {
 		const v2 = guardedPlugin("v2", built);
 		const pure = await host.get(Pure, {}, context);
 		const guarded = await host.get(Guarded, { id: "a" }, context);
+		const objects = instancesOf(ChordObject, "reload");
 		// The end of `Door` rebuilds `Guarded` (its admission's source went) before its fate starts: a retry, which parks
 		// on the missing source.
 		const report = await reload(undefined, v2);
+		// No old attempt drains: a restart here drained the rebuild's fresh attempt as if it were the live one.
+		const object = objects.map((each) => each.deref()).find((each) => each?.label === "app.guarded(a)");
+		expect(object?.openOldAttempt).toBeUndefined();
 		expect(report.objects).toEqual([
 			{ object: "app.door", kind: "ended" },
 			{ object: "app.pure", kind: "restarted" },
@@ -1606,6 +1611,95 @@ describe("reload: a fate is decided when it starts", () => {
 		// The new factory's rehearsal in staging, then its run.
 		expect(built).toEqual(["a v1", "a v2", "a v2"]);
 		expect(failures(errors)).toEqual([]);
+		await host.close(context);
+	});
+});
+
+describe("reload: app code inside a fate's start", () => {
+	/** A type with params: it ends with its last reference. */
+	const Session = local("app.session", { version: 1, params: { id: str() }, members: { code: str() } });
+
+	it("a routine's abort listener that releases the last hold ends the object: its restart starts nothing", async () => {
+		const opened: string[] = [];
+		const routineRuns = Promise.withResolvers<void>();
+		let release = () => {};
+		const plugin = (code: string) =>
+			defineFacet((h) =>
+				h.serve(Session, (_, self) => {
+					self.open(
+						async () => void opened.push(code),
+						() => {},
+					);
+					if (code === "v1") {
+						// The routine stops at the restart: its abort listener releases the object's last hold.
+						self.onLive(async (routine) => {
+							await new Promise<void>((resolve) => {
+								routine.abortSignal!.addEventListener(
+									"abort",
+									() => {
+										release();
+										resolve();
+									},
+									{ once: true },
+								);
+								routineRuns.resolve();
+							});
+						});
+					}
+					return { code: constant(code) };
+				}),
+			);
+		const host = createHost({ onError: () => {} });
+		await host.load([{ name: "@test/app", facet: plugin("v1") }], context);
+		const session = await host.get(Session, { id: "only" }, context);
+		release = () => session.release();
+		await routineRuns.promise;
+		const report = await host.reload([{ name: "@test/app", facet: plugin("v2") }], context);
+		await flushed();
+		expect(report.objects).toEqual([{ object: "app.session(only)", kind: "ended" }]);
+		expect(opened).toEqual(["v1"]);
+		await host.close(context);
+	});
+
+	it("an opener's abort listener that releases the last hold ends the object: its retry starts nothing", async () => {
+		const opened: string[] = [];
+		const opening = Promise.withResolvers<void>();
+		let release = () => {};
+		const plugin = (code: string) =>
+			defineFacet((h) =>
+				h.serve(Session, (_, self) => {
+					self.open(
+						async (opener) => {
+							opened.push(code);
+							// The retry seals the activating attempt: the open's abort listener releases the last hold.
+							if (code === "v1") {
+								await new Promise<void>((resolve) => {
+									opener.abortSignal!.addEventListener(
+										"abort",
+										() => {
+											release();
+											resolve();
+										},
+										{ once: true },
+									);
+									opening.resolve();
+								});
+							}
+						},
+						() => {},
+					);
+					return { code: constant(code) };
+				}),
+			);
+		const host = createHost({ onError: () => {} });
+		await host.load([{ name: "@test/app", facet: plugin("v1") }], context);
+		const hold = host.hold(Session, { id: "only" }, context);
+		release = () => hold.release();
+		await opening.promise;
+		const report = await host.reload([{ name: "@test/app", facet: plugin("v2") }], context);
+		await flushed();
+		expect(report.objects).toEqual([{ object: "app.session(only)", kind: "ended" }]);
+		expect(opened).toEqual(["v1"]);
 		await host.close(context);
 	});
 });
