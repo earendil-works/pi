@@ -1,0 +1,58 @@
+/*
+ * A labelled block of code in a step or a call's card: the label's row with the copy button at its end, the code
+ * wrapped (no sideways scrolling), cut to its first 12 lines with its end faded out until opened; a failure's error with
+ * its label and an edge at its start in the negative colour. Elanor's tokens only.
+ */
+
+.section {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
+.head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.label {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+/* The code's font, so `lh` is a line of code; the snippet's padding counted in. */
+.box {
+	min-inline-size: 0;
+	font: var(--semantic-typography-code-primary);
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.box:not([data-step-code="open"]) {
+	max-block-size: calc(12lh + 2 * var(--semantic-dimension-space-padding-medium));
+	overflow: hidden;
+}
+
+.box[data-step-code="cut"] {
+	mask-image: linear-gradient(to bottom, black calc(100% - 3lh), transparent);
+}
+
+/* Elanor's snippet keeps each line whole and scrolls it sideways; here a line wraps, anywhere it must. */
+.box code {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.section[data-step-error] .label {
+	color: var(--semantic-color-text-negative);
+}
+
+.section[data-step-error] .box {
+	border-inline-start: var(--semantic-dimension-border-width-medium) solid var(--semantic-color-border-negative);
+}
+
+.toggle {
+	align-self: flex-start;
+}

@@ -1,7 +1,6 @@
 /*
- * The steps view's layout (the timeline's look is its stand-in's): the run's steps with room around them in the pane,
- * a step's code no taller than half the window (longer code scrolls in its place, long lines sideways as Elanor's
- * snippet does), a thought's text as written.
+ * The steps view's layout (the timeline's look is its stand-in's, a step's code `step-code.module.css`'s): the run's
+ * steps with room around them in the pane, a thought's text as written.
  * Elanor's tokens only.
  */
 
@@ -31,9 +30,4 @@
 	font: var(--semantic-typography-ui-secondary);
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
-}
-
-.code {
-	max-block-size: 50vh;
-	overflow-y: auto;
 }

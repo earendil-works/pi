@@ -3,12 +3,13 @@
 // detail may show too), also for a missing plugin. Its fields live from the call's slot while it runs, settled from
 // its result; it re-renders at the frames that change its own slot.
 
-import { CodeSnippet, Text } from "@earendil-works/elanor-react";
+import { Text } from "@earendil-works/elanor-react";
 import { useMessages, useMessageText, useRegistry } from "@earendil-works/p4/v1/web";
 import { callLabel, callStatus, cardWords, toolCallOf } from "../cards.ts";
 import { type CallStatus, type ToolCall, type ToolCard, ToolCards } from "../contract.web.ts";
 import { messages } from "../messages.ts";
 import type { CallRef } from "../rows.ts";
+import { CodeSection } from "../step-code.tsx";
 import { useLiveSlice, useTranscript } from "../transcript-context.ts";
 import { Images } from "./images.tsx";
 import styles from "./rows.module.css";
@@ -67,8 +68,7 @@ function GenericDetail({ call }: { readonly call: ToolCall }) {
 	const args = call.args.kind === "object" ? JSON.stringify(call.args.value, null, 2) : call.args.text;
 	return (
 		<div className={styles.cardDetail}>
-			<Text className={styles.cardCaption}>{t("arguments")}</Text>
-			<CodeSnippet>{args}</CodeSnippet>
+			<CodeSection label={t("arguments")} code={{ code: args }} />
 			<CallResult call={call} />
 		</div>
 	);
@@ -79,12 +79,7 @@ export function CallResult({ call }: { readonly call: ToolCall }) {
 	const { t } = useMessages(messages);
 	return (
 		<>
-			{call.output === "" ? null : (
-				<>
-					<Text className={styles.cardCaption}>{t("output")}</Text>
-					<CodeSnippet>{call.output}</CodeSnippet>
-				</>
-			)}
+			{call.output === "" ? null : <CodeSection label={t("output")} code={{ code: call.output }} />}
 			<Images images={call.images} />
 		</>
 	);

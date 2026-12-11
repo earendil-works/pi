@@ -4,14 +4,14 @@
 // failure's output or of its card's input; a thought's title "Thought" ("Thinking…" while it is written), its
 // description its first line. Pressed, a step opens: a thought in full; a call its input (its card's, else its
 // arguments as JSON) and its output (its card's `Detail` in its place, else its card's output, else its text; an image
-// result as its images), each as code with a copy button. It holds the conversation's feed through `useHeld` (the
+// result as its images), each as code (`CodeSection`). It holds the conversation's feed through `useHeld` (the
 // transcript's reference, its model the transcript's) and finds the run in the committed rows, built as at detail 2 (at
 // 1 as at 1: a turn's one run), by one of its steps (`stepId`), with the streaming answer's steps while it is the run
 // going on; a note's step (detail 1) opens to its text. It opens at the step the pressed line showed, opened, else at
 // its end, and stays at its end as steps come; while it shows a run, the run's line keeps its pressed look
 // (`useShownRun`).
 
-import { CodeSnippet, CopyButton, Text } from "@earendil-works/elanor-react";
+import { Text } from "@earendil-works/elanor-react";
 import { type SessionId, withTicks } from "@earendil-works/p4/v1";
 import { AgentConversation } from "@earendil-works/p4/v1/sessions";
 import {
@@ -40,6 +40,7 @@ import { Images } from "./rows/images.tsx";
 import { CallCache, type CallRef, committedRows, goingIndex, type Row, type Step, stepId } from "./rows.ts";
 import { ShownTracker } from "./shown.ts";
 import * as Timeline from "./stand-ins/timeline.tsx";
+import { CodeSection } from "./step-code.tsx";
 import { useShownRun } from "./steps-shown.ts";
 import styles from "./steps-view.module.css";
 import { type StreamingStep, streamingId, useStreamingSteps } from "./streaming-steps.ts";
@@ -297,11 +298,7 @@ function CallItem(props: {
 				)}
 			</Timeline.Trigger>
 			<Timeline.Panel>
-				{input === null ? null : (
-					<Timeline.Section label={t("input")}>
-						<Code code={input} />
-					</Timeline.Section>
-				)}
+				{input === null ? null : <CodeSection label={t("input")} code={input} />}
 				{Detail !== undefined ? (
 					<Detail call={tool} />
 				) : (
@@ -313,9 +310,7 @@ function CallItem(props: {
 						)}
 						{/* A result that is an image is the image: its text only says so. */}
 						{tool.images.length > 0 && !failed ? null : output !== null ? (
-							<Timeline.Section label={failed ? t("error") : t("output")}>
-								<Code code={output} />
-							</Timeline.Section>
+							<CodeSection label={failed ? t("error") : t("output")} code={output} error={failed} />
 						) : (
 							<Text className={styles.muted}>
 								{call.status === "pending" || call.status === "running" ? t("runningNow") : t("noOutput")}
@@ -371,20 +366,6 @@ function StreamingThoughtStep({ step }: { readonly step: Extract<StreamingStep, 
 	const answer = useLiveSlice("answer");
 	const text = answer?.timestamp === step.at ? answerOf(answer as unknown as AssistantMessage).thinking : "";
 	return <ThoughtStep id={streamingId(step)} text={text} streaming={step.streaming} />;
-}
-
-/** Code in a step, with a button that copies it; long code scrolls in its place. */
-function Code({ code }: { readonly code: StepCode }) {
-	const { t } = useMessages(messages);
-	return (
-		<CodeSnippet
-			className={styles.code}
-			data-language={code.language}
-			actions={<CopyButton value={code.code} aria-label={t("copy")} />}
-		>
-			{code.code}
-		</CodeSnippet>
-	);
 }
 
 /** A call's input: its card's, else its arguments as JSON (none without any). */

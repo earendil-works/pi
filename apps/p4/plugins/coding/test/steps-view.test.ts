@@ -5,8 +5,9 @@
 // `~side/pi.transcript.steps/<conversation>/<run>` (the run named by its first step's id), its steps in order, none
 // opened; the line keeps `aria-expanded` while the view shows its run, and drops it once the view closes; a line turned
 // back to a step opens the view at that step, opened (`/<step>` in the address); a step opens to its Input and Output as
-// code, a failed one marked failed and opening to its Error, each described by its output's last line or its failure's
-// first; while the run goes on, its new steps come into the open view. Skipped without `P4_BROWSER_TESTS=1` and
+// code, a failed one marked failed and opening to its Error (marked as one), each described by its output's last line
+// or its failure's first; a long output wraps its lines, cut to its first ones until Show more opens it, nothing in it
+// scrolling; while the run goes on, its new steps come into the open view. Skipped without `P4_BROWSER_TESTS=1` and
 // `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -247,6 +248,51 @@ for (const { name, viewport, phone } of LOOKS) {
 				await page.browser.wait(
 					`${sections(failed!)}.some((text) => text.startsWith("Error") && text.includes("lint: 3 problems"))`,
 				);
+				// The error is marked as one, the passed step's output not.
+				const marked = (id: string) =>
+					page.browser.evaluate<number>(
+						`document.querySelectorAll('${item(id)} section[data-step-error]').length`,
+					);
+				assert.equal(await marked(failed!), 1, "its error marked");
+				assert.equal(await marked(passed!), 0, "an output unmarked");
+				noErrors(w);
+			} finally {
+				await w.close();
+			}
+		});
+
+		it("a long output wraps its lines and shows its first ones until Show more, scrolling nowhere", async () => {
+			const { w } = await areaWorld(viewport);
+			try {
+				const { page } = w;
+				const lines = Array.from({ length: 40 }, (_, index) => `line ${index + 1}`);
+				const result = [`${"wide ".repeat(80)}end`, ...lines].join("\n");
+				await write(w, [{ tool: "bash", args: { command: "cat log" }, result }], "Looked.");
+				await page.browser.click(LINE);
+				await page.browser.wait(`${SHOWN_STEPS}.length === 1`);
+				const [step] = (await shownSteps(page)).map((each) => each.id);
+				const item = `[data-transcript-steps] [data-step="${step}"]`;
+				await page.browser.click(`${item} button`);
+				const output = `${item} section:last-of-type`;
+				await page.browser.wait(`document.querySelector('${output} [data-step-code="cut"]') !== null`);
+				// Nothing in the output scrolls, sideways or down: the long line wraps, the rest is cut.
+				const scrolls = `[...document.querySelectorAll('${output} *')].some((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== "visible" && getComputedStyle(e).overflowX !== "hidden" || e.scrollHeight > e.clientHeight + 1 && getComputedStyle(e).overflowY !== "visible" && getComputedStyle(e).overflowY !== "hidden")`;
+				assert.equal(await page.browser.evaluate(scrolls), false, "nothing scrolls in the output");
+				const box = `document.querySelector('${output} [data-step-code]')`;
+				const cutHeight = await page.browser.evaluate<number>(`${box}.clientHeight`);
+				assert.ok(cutHeight < (await page.browser.evaluate<number>(`${box}.scrollHeight`)), "its first lines only");
+				const toggle = `${output} button[aria-expanded]`;
+				assert.equal(await page.browser.text(toggle), "Show more");
+				await page.browser.click(toggle);
+				await page.browser.wait(`${box}.dataset.stepCode === "open"`);
+				assert.equal(
+					await page.browser.evaluate(`${box}.clientHeight === ${box}.scrollHeight`),
+					true,
+					"opened, all of it",
+				);
+				assert.equal(await page.browser.text(toggle), "Show less");
+				await page.browser.click(toggle);
+				await page.browser.wait(`${box}.dataset.stepCode === "cut"`);
 				noErrors(w);
 			} finally {
 				await w.close();
