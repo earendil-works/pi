@@ -99,7 +99,7 @@ describe("web composer file completion", { skip: !browserTests }, () => {
 		await clear();
 	});
 
-	// pi #12758: models copy a leading `@` into tool paths, so an accepted directory loses its `@` too.
+	// pi #12758: models copy a leading `@` into tool paths, so an applied item loses its `@`, a directory too.
 	it("an accepted directory loses its @ and the popover lists what is inside", async () => {
 		await browser.call("Input.insertText", { text: "see @sr" });
 		await browser.wait(`document.querySelector('.file-completion .selected')?.textContent.startsWith('src/')`);
