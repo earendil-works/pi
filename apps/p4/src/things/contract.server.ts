@@ -303,8 +303,8 @@ export type WorldFacts = Static<typeof WorldFacts>;
 export const ThingsStore = thingsPlugin.local("store", {
 	// 6: `makeWorkspace` takes no starter things. 7: a group member row says whether `removeMember` takes it. 8: the
 	// records plugins bind to things (`records`, `*Record`), each with its owner, for the secrets' own; no `endSignIns`
-	// (the sign-in plugin's `PeopleSignIns.endSignIns`).
-	version: 8,
+	// (the sign-in plugin's `PeopleSignIns.endSignIns`). 9: `checkRecordThing` (named for what it checks).
+	version: 9,
 	params: {},
 	members: {
 		things: queries(ThingRow, {
@@ -620,7 +620,8 @@ export const ThingsStore = thingsPlugin.local("store", {
  * names its owner; a plugin reads and writes its own records only by convention (server code is trusted).
  */
 export const ThingRecords = thingsPlugin.local("thing-records", {
-	version: 1,
+	// 2: `checkThing` (named for what it checks).
+	version: 2,
 	params: {},
 	members: {
 		/** The committed records: `one` (an owner's by token on a thing), `ofThing` (an owner's on a thing, by token). */
