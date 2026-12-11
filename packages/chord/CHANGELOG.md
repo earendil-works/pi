@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- A call on an admitted object whose write went through answers with its result when that write (or another at the same moment) changes the caller's admission to another value or makes its source fail: a commit under the call that passed the seal fence (into the store's step, or adopted in memory; also one of a call it made on the same host) marks it committed, and the seal passes it by. Before, it was rejected `unavailable` ("its admission changed") and a retry wrote again. A call that did not commit is rejected as before, and a denial still rejects every running call `forbidden/revoked`; a later end, reload or denial still ends a spared call whose answer is owed, and its caller can cancel it until then; a failure of the object's next instance does not, also for a caller over a link. A linked abort's first cause stays its cause (`abortFrom`) ([ERNDL-1721 A make that commits answers "its admission changed" when it removes the caller's own make tick](https://linear.app/earendil/issue/ERNDL-1721)).
+
 ## [1.10.0] - 2026-12-11
 
 ### Breaking Changes
@@ -11,10 +15,6 @@
 ### Added
 
 - Files an app's API publishes (`AppApi.files`: the API package's directory, its own modules, the build's conditions): an import of a subpath of a listed API version that is none of its modules (`@acme/app/v3/notes`, `@acme/app/v3/web/notes`) resolves from the API package through its `package.json` `exports` and is inlined as a copy, recorded in `copied` and `inputs` like a file of the plugin's root, so an edit of it rebuilds every importer, a plugin of another root or a single-file plugin too (the copied files' own relative imports are the API's). The version rules hold for it (one version per facet); a module of the API another kind hosts is still refused ([ERNDL-1704 Plugins' public API: list everything p4 exports in /v1*, trim what shouldn't be public](https://linear.app/earendil/issue/ERNDL-1704)).
-
-### Fixed
-
-- A call on an admitted object whose write went through answers with its result when that write (or another at the same moment) changes the caller's admission to another value or makes its source fail: a commit under the call that passed the seal fence (into the store's step, or adopted in memory; also one of a call it made on the same host) marks it committed, and the seal passes it by. Before, it was rejected `unavailable` ("its admission changed") and a retry wrote again. A call that did not commit is rejected as before, and a denial still rejects every running call `forbidden/revoked`; a later end, reload or denial still ends a spared call whose answer is owed, and its caller can cancel it until then; a failure of the object's next instance does not, also for a caller over a link. A linked abort's first cause stays its cause (`abortFrom`) ([ERNDL-1721 A make that commits answers "its admission changed" when it removes the caller's own make tick](https://linear.app/earendil/issue/ERNDL-1721)).
 
 ## [1.9.1] - 2026-12-10
 
