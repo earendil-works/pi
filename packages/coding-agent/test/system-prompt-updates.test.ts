@@ -89,6 +89,49 @@ describe("system prompt updates", () => {
 		}
 	});
 
+	test("before_agent_start sees the model of the request after a model switch", async () => {
+		const seen: { prompt: string; options: string | undefined; ctx: string }[] = [];
+		const extension: ExtensionFactory = (pi) => {
+			pi.on("before_agent_start", (event, ctx) => {
+				seen.push({
+					prompt: event.systemPrompt,
+					options: event.systemPromptOptions.model?.id,
+					ctx: ctx.getSystemPrompt(),
+				});
+				// Extensions that extend the prompt send the text they were given.
+				return { systemPrompt: `${event.systemPrompt}\nextended` };
+			});
+		};
+		const harness = await createHarness({
+			models: [
+				{ id: "faux-1", name: "One" },
+				{ id: "faux-2", name: "Two" },
+			],
+			extensionFactories: [extension],
+		});
+		try {
+			const requests: TranscriptContext[] = [];
+			harness.setResponses([
+				(providerContext: TranscriptContext) => {
+					requests.push(providerContext);
+					return fauxAssistantMessage("ok");
+				},
+			]);
+			await harness.session.setModel(harness.getModel("faux-2")!);
+			await harness.session.prompt("which model?");
+			const named = "You are powered by the model Two (id: faux-2";
+			expect(seen[0]?.prompt).toContain(named);
+			expect(seen[0]?.options).toBe("faux-2");
+			expect(seen[0]?.ctx).toContain(named);
+			const head = requests[0]?.messages[0];
+			if (head?.role !== "system") throw new Error("expected system message");
+			expect(head.content).toContain(named);
+			expect(head.content).not.toContain("model One");
+		} finally {
+			harness.cleanup();
+		}
+	});
+
 	// #11495
 	test("does not patch the prompt when the active tools are only reordered", async () => {
 		const harness = await createHarness();
