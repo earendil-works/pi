@@ -101,12 +101,6 @@ pub fn follow(
             first.json["message"].as_str().unwrap_or(""),
         ));
     }
-    let event = match kept {
-        Some(kept) => json!({ "kind": "started", "pid": first.json["pid"], "kept": kept }),
-        None => first.json,
-    };
-    output.control(Frame::new(EVENT, id, event));
-
     // Cancelling (either mode) detaches: shutting the socket down ends the reads below. The thread ends with the
     // request's control.
     let stop = Arc::new(AtomicBool::new(false));
@@ -125,6 +119,8 @@ pub fn follow(
             })
             .map_err(failed)?;
     }
+    // Reachable by `ptyWrite` and the rest before the client learns of it (as `pty` does): input sent right after
+    // `started` or `attached` would otherwise find no terminal and be dropped.
     let (to_holder, frames) = mpsc::channel::<Frame>();
     thread::Builder::new()
         .spawn(move || {
@@ -145,6 +141,11 @@ pub fn follow(
             asking: asking.clone(),
         })),
     );
+    let event = match kept {
+        Some(kept) => json!({ "kind": "started", "pid": first.json["pid"], "kept": kept }),
+        None => first.json,
+    };
+    output.control(Frame::new(EVENT, id, event));
 
     // Like a full pipe: reading from the holder waits while the link is behind; the holder skips ahead if it must.
     let gate = Gate::new(output);

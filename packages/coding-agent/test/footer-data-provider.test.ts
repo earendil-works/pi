@@ -235,12 +235,16 @@ describe("FooterDataProvider reftable branch detection", () => {
 			const onBranchChange = vi.fn();
 			provider.onBranchChange(onBranchChange);
 
-			writeFileSync(join(reftableDir, "tables.list"), "1\n");
-			// Real fs watcher events can arrive late under full-suite load.
-			await waitFor(() => vi.mocked(execFile).mock.calls.length === 1, 10_000);
+			// Real fs watcher events can arrive late under full-suite load, and macOS FSEvents drops a change made
+			// before its stream runs (it starts asynchronously after fs.watch returns): change the file again until a
+			// refresh starts.
+			for (let change = 1; vi.mocked(execFile).mock.calls.length === 0; change++) {
+				expect(change, "no refresh after 10 changes of tables.list").toBeLessThanOrEqual(10);
+				writeFileSync(join(reftableDir, "tables.list"), `${change}\n`);
+				await waitFor(() => vi.mocked(execFile).mock.calls.length > 0, 2_000).catch(() => {});
+			}
 			await waitFor(() => provider.getGitBranch() === "foo", 10_000);
 
-			expect(vi.mocked(execFile)).toHaveBeenCalledTimes(1);
 			expect(provider.getGitBranch()).toBe("foo");
 			expect(onBranchChange).toHaveBeenCalledTimes(1);
 		} finally {
