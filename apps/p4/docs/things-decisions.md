@@ -3076,7 +3076,6 @@ builds it.
        keeper's next change or a later holder after the linger, with no retry timer; a stalled remote may hold up a
        reload until its connection is declared lost.
 
-
 ## The plugin API: contracts as entry points, the things layer in the base (ERNDL-1704, 2026-12-10)
 
 248. DECIDED (Mario, ERNDL-1704): **a plugin's public API is its contract files; built-ins and third-party plugins use
@@ -3136,3 +3135,31 @@ builds it.
 256. DECIDED (Mario, ERNDL-1704): **host packages:** `react-dom/client` is one; any other path of a host package
      (`@base-ui/react/menu`) is refused by Chord's build instead of bundled as a second copy, and offered on request (a
      base change).
+
+## Skills (ERNDL-1702)
+
+257. DECIDED (David, ERNDL-1702, from Mario 2026-12-07 and the call with Mario and Armin 2026-12-10): **skills work as
+     the AGENTS.md files do: a kind with switches, found on the session's machine by the server, listed in the prompt,
+     read with `read`, named with `@`.**
+     - **The kind:** `pi.prompt.skills` (`SkillsKind`, in the prompt plugin's contract, `/v1/prompt`, beside
+       `AgentsFilesKind`), an `override` kind seeded in Pi, as AGENTS.md files: two switches, user skills and project
+       skills, each on by default. It replaces the planned kind with one `folder` per thing.
+     - **From the session's machine only** (Mario, 2026-12-07: skills come from the env): `~/.pi/p4/skills` and
+       `~/.agents/skills` there; the working folder's `.pi/skills` and `.agents/skills` from it up to the git root. pi's
+       own `~/.pi/agent/skills`, other agents' folders, settings' paths and packages are not read, and no trust is
+       asked. pi's discovery and frontmatter rules; project skills win a name, as in pi.
+     - **From the server, never the worker** (the call, 2026-12-10: completion and UI data come from the server, so they
+       work before a session exists): `SkillsList { workspace, machine, folder }`, admitted by the machine rule for people
+       (Use) and a session's agents (Work), over one `SkillsAt` per location that follows it as `AgentsFilesAt` does
+       (`location-lists.ts`, shared). The worker holds the list for each place its conversations work at and renders
+       the section from it; the composer's `@` holds it at the place it starts at, the start screen's too; Settings
+       lists it at every place. The server reads each `SKILL.md`'s frontmatter (name and description need it); the
+       plugins have no YAML library, so `skill-file.ts` reads the part of YAML skill files use.
+     - **The read tool for now:** the section is pi's own text with the read tool, the agent reading a skill's file
+       itself; no tool of its own (Mario may ask for one later). A skill mention (`pi.prompt.skill`, subject `{ name }`)
+       expands on the worker to pi's skill block, read through the conversation's tools' environment, whatever the
+       switches say (a person naming one asks for it); a skill kept from the model's list
+       (`disable-model-invocation`) is offered by `@` too.
+     - **Simple over rare cases:** ignore files are not read, and a skill reached twice through a link counts twice (the
+       second as a name taken); a `.git` made above the working folder later moves the walk's end only at the next
+       look a watcher's report or the keeper starts.

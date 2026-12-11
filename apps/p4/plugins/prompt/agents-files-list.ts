@@ -4,20 +4,8 @@
 // file created, emptied or removed changes the list. Every file each switch could give is listed with its switch; the
 // holder keeps those its switches turn on. Plugin-internal, data only: the server and the page import it.
 
-import {
-	arr,
-	type FolderPath,
-	KindName,
-	lit,
-	obj,
-	oneOf,
-	Server,
-	type Static,
-	str,
-	union,
-	WorkspaceId,
-} from "@earendil-works/p4/v1";
-import type { MachineId } from "@earendil-works/p4/v1/environments";
+import { arr, KindName, lit, obj, oneOf, Server, type Static, str, union, WorkspaceId } from "@earendil-works/p4/v1";
+import { ListedFolder, ListedMachine } from "./listed-location.ts";
 import { promptPlugin } from "./plugin.ts";
 
 /** The switch a file comes by (`AgentsFilesSwitches`' names). */
@@ -39,19 +27,13 @@ export const AgentsFilesFound = union([
 /** The files found at a location (see `AgentsFilesFound`). */
 export type AgentsFilesFound = Static<typeof AgentsFilesFound>;
 
-/** A location's folder in params: a full path, or `""` for the machine's home (where a new session starts there). */
-export const ListedFolder = str<FolderPath | "">({ max: 4096, pattern: "^(/|$)" });
-
-/** The machine's home as a `ListedFolder`. */
-export const HOME_FOLDER = "";
-
 /**
  * The AGENTS.md files at `machine`'s `folder` (`HOME_FOLDER`: the machine's home), for a person with Use on the machine
  * at `workspace`, else denied with the machine rule's message.
  */
 export const AgentsFilesList = promptPlugin.remote("agents-files-list", {
 	version: 1,
-	params: { workspace: WorkspaceId, machine: str<MachineId>({ min: 1, max: 200 }), folder: ListedFolder },
+	params: { workspace: WorkspaceId, machine: ListedMachine, folder: ListedFolder },
 	hostAddress: () => Server(),
 	// The machine's kind, from the server's answer: which connector reaches it, and whether it is the server's own.
 	admission: obj({ kind: KindName }),

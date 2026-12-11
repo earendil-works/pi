@@ -30,7 +30,8 @@ import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { NO_PARENT } from "../../../src/things/tables.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
-import { type AgentsFilesFound, AgentsFilesList, HOME_FOLDER } from "../agents-files-list.ts";
+import { type AgentsFilesFound, AgentsFilesList } from "../agents-files-list.ts";
+import { HOME_FOLDER } from "../listed-location.ts";
 
 /** One case's world: the server, the project, This device, the owner and the folders. */
 type World = {

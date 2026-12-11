@@ -120,8 +120,9 @@ first apply; a release records none, its code changes by an upgrade).
   restart: `Terminals` and the attach socket on the server, the agents' `terminal__*` tools, the Terminals pane below
   the chat, the running terminals in a machine's Settings);
   `prompt` (instructions: a text people write that reaches the agents' prompt; AGENTS.md files: `AGENTS.md` files from
-  the server's and the session's machine in the agents' prompt, by three switches, one seeded in Pi; a session's
-  Settings lists the files its agent reads);
+  the server's and the session's machine in the agents' prompt, by three switches, one seeded in Pi; skills: the
+  skills on the session's machine listed in the agents' prompt and offered by `@`, by two switches, one seeded in Pi;
+  Settings lists the files and the skills an agent at the place gets);
   `environments` (the machine interface, This device, the machine rule, the keeper of machine connections); `ssh` (the
   SSH host machine kind: its connections, keys, the owners' ssh aliases); `mcp` (the MCP server kind: a Model Context
   Protocol server Pi's server connects to over HTTP or as a program on This device, its status and tools, an HTTP

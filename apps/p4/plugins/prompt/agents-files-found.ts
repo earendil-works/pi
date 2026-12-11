@@ -6,12 +6,13 @@
 // its folder nothing, and a folder reached twice on one machine counts once. This answers as the prompt's read does but
 // for two files nobody writes on purpose: one that can't be read, and one holding only a byte-order mark, both listed
 // here and left out of the prompt. Only an absence (not found, no folder, no permission) means "no file": any other
-// failure (a lost connection) fails the whole look, so a machine that can't answer never shows as one with fewer files.
-// Each path is full, as the prompt names the file.
+// failure (a lost connection) fails the whole look (`machine-paths.ts`), so a machine that can't answer never shows as
+// one with fewer files. Each path is full, as the prompt names the file.
 
 import type { Context } from "@earendil-works/p4/v1";
-import type { ExecutionEnv, FileError, Result } from "@earendil-works/p4/v1/server";
+import type { ExecutionEnv } from "@earendil-works/p4/v1/server";
 import type { AgentsFileSource } from "./agents-files-list.ts";
+import { answered, fromRoot, present } from "./machine-paths.ts";
 import { GLOBAL_FOLDER, NAMES, type WatchTarget } from "./project-context.ts";
 
 /** Where to look: the server's machine and the location's, and the location's folder. */
@@ -75,16 +76,6 @@ async function candidateFolders(at: Where, context: Context): Promise<readonly F
 	];
 }
 
-/** `folder` and every folder above it, from the root down to `folder`, each a full path as the machine writes it. */
-async function fromRoot(fs: ExecutionEnv, folder: string, context: Context): Promise<readonly string[]> {
-	const folders = [folder];
-	for (;;) {
-		const parent = answered(await fs.joinPath([folders[0]!, ".."], context));
-		if (parent === folders[0]) return folders;
-		folders.unshift(parent);
-	}
-}
-
 /**
  * The folders of `folders` that exist, each once: the first of those that are one folder on one machine (the global
  * folder reached again by the walk, or through a link), keeping its path as shown.
@@ -121,20 +112,4 @@ async function fileSize(fs: ExecutionEnv, path: string, context: Context): Promi
 	const real = present(await fs.canonicalPath(path, context));
 	const info = real === undefined ? undefined : present(await fs.fileInfo(real, context));
 	return info?.kind === "file" ? info.size : undefined;
-}
-
-/** What says a path isn't there to look at: every other failure is the machine's. */
-const ABSENT: ReadonlySet<FileError["code"]> = new Set(["not_found", "not_directory", "permission_denied"]);
-
-/** `result`'s value; `undefined` for an absence (`ABSENT`); any other failure thrown. */
-function present<T>(result: Result<T, FileError>): T | undefined {
-	if (result.ok) return result.value;
-	if (ABSENT.has(result.error.code)) return undefined;
-	throw result.error;
-}
-
-/** `result`'s value; any failure thrown (a path that can't even be formed means the machine can't answer). */
-function answered<T>(result: Result<T, FileError>): T {
-	if (result.ok) return result.value;
-	throw result.error;
 }

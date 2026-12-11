@@ -54,17 +54,24 @@
 	block-size: var(--semantic-dimension-size-icon);
 }
 
+/* The label keeps its whole width (cut only where it alone is wider than the row): the hint gives way. */
 .suggestionLabel {
-	min-inline-size: 0;
+	flex: none;
+	max-inline-size: 100%;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
+/* A short hint sits at the row's end; a long one (a skill's description) is cut where the row ends. */
 .suggestionHint {
-	flex: none;
+	flex: 0 1 auto;
+	min-inline-size: 0;
 	margin-inline-start: auto;
 	padding-inline-start: var(--semantic-dimension-space-gap-small);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 	color: var(--semantic-color-text-secondary);
 }
 

@@ -23,7 +23,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, ThingsList } from "@earendil-works/p4/v1";
+import { collectedByKey, BACKGROUND_CONTEXT as context, defineFacet, ThingsList } from "@earendil-works/p4/v1";
 import { MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
 import {
 	ids,
@@ -36,6 +36,7 @@ import {
 import { fauxAssistantMessage, ROOT_CONVERSATION_ID } from "@earendil-works/p4/v1/worker";
 import type { OpenHarness } from "@earendil-works/p4/v1/worker/harness";
 import { type HeldThing, interfaceSlot } from "@earendil-works/p4/v1/worker/harness";
+import { type MentionExpanderEntry, MentionExpanders } from "@earendil-works/p4/v1/worker/mentions";
 import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { eventually } from "../../../test/until.ts";
 import environmentsWorker from "../../environments/worker.ts";
@@ -51,6 +52,20 @@ import {
 } from "../../harness/test/world.ts";
 import { AgentsFilesKind, InstructionsKind } from "../contract.ts";
 import promptWorker from "../worker.ts";
+
+/** The prompt plugin's worker facet. */
+const PROMPT_WORKER = { name: "pi.prompt", facet: promptWorker };
+
+/** A stand-in for the mentions plugin's worker facet: the registry the skill mention's expander joins, served. */
+const MENTIONS_WORKER = {
+	name: "pi.mentions",
+	facet: defineFacet((host) => {
+		host.serve(MentionExpanders, {
+			compose: (table, { report }) =>
+				collectedByKey<MentionExpanderEntry>(table, (entry) => entry.type.name, report),
+		});
+	}),
+};
 
 /** A stand-in reference's text, which the test changes between requests. */
 type Value = { text: { value: string } };
@@ -137,7 +152,7 @@ describe("instructions in the harness", () => {
 		const project: Value = { text: { value: "Use pnpm." } };
 		world = await harnessWorld(context, {
 			settings: SETTINGS,
-			facets: [{ name: "pi.prompt", facet: promptWorker }],
+			facets: [PROMPT_WORKER, MENTIONS_WORKER],
 		});
 		world.hold(
 			holdingOf({
@@ -195,10 +210,7 @@ describe("AGENTS.md files in the harness", () => {
 		await writeFile(join(work, "AGENTS.md"), "Use npm.");
 		world = await harnessWorld(context, {
 			settings: { ...SETTINGS, location: { machine: DEVICE, folder: ids.folder(work) } },
-			facets: [
-				{ name: "pi.environments", facet: environmentsWorker },
-				{ name: "pi.prompt", facet: promptWorker },
-			],
+			facets: [{ name: "pi.environments", facet: environmentsWorker }, PROMPT_WORKER, MENTIONS_WORKER],
 		});
 		const holding = (agentsFiles: readonly HeldThing[]) =>
 			holdingOf({
@@ -273,10 +285,7 @@ describe("AGENTS.md files in the harness", () => {
 		await writeFile(join(deep, "AGENTS.md"), "Use pnpm.");
 		world = await harnessWorld(context, {
 			settings: { ...SETTINGS, location: { machine: DEVICE, folder: ids.folder(deep) } },
-			facets: [
-				{ name: "pi.environments", facet: environmentsWorker },
-				{ name: "pi.prompt", facet: promptWorker },
-			],
+			facets: [{ name: "pi.environments", facet: environmentsWorker }, PROMPT_WORKER, MENTIONS_WORKER],
 		});
 		world.hold(
 			holdingOf({
@@ -315,10 +324,7 @@ describe("AGENTS.md files in the harness", () => {
 		const at = (path: string) => ({ ...SETTINGS, location: { machine: DEVICE, folder: ids.folder(path) } });
 		world = await harnessWorld(context, {
 			settings: at(work),
-			facets: [
-				{ name: "pi.environments", facet: environmentsWorker },
-				{ name: "pi.prompt", facet: promptWorker },
-			],
+			facets: [{ name: "pi.environments", facet: environmentsWorker }, PROMPT_WORKER, MENTIONS_WORKER],
 		});
 		world.hold(
 			holdingOf({
@@ -350,8 +356,9 @@ describe("AGENTS.md files in the harness", () => {
 	});
 });
 
-/** The prompt plugin's folder: its worker facet is the session's. */
+/** The prompt plugin's folder and the mentions plugin's: their worker facets are the session's. */
 const PROMPT = fileURLToPath(new URL("../", import.meta.url));
+const MENTIONS = fileURLToPath(new URL("../../mentions/", import.meta.url));
 
 // Mario, 2026-12-08 (things-decisions 235): hiding the AGENTS.md files from above means none are read there.
 describe("AGENTS.md files hidden in a session", () => {
@@ -368,7 +375,7 @@ describe("AGENTS.md files hidden in a session", () => {
 		await mkdir(join(homeFolder, ".pi/p4"), { recursive: true });
 		await writeFile(join(homeFolder, ".pi/p4/AGENTS.md"), "Answer briefly.");
 		t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
-		h = await testHarness(t, { plugins: [PROMPT] }, context);
+		h = await testHarness(t, { plugins: [PROMPT, MENTIONS] }, context);
 	});
 
 	after(async () => {

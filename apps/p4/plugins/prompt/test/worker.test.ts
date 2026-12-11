@@ -22,7 +22,7 @@ import { type HarnessPart, type HeldThing, ThingHarnessParts } from "@earendil-w
 import { BY, type KindServer, kindServer, refused } from "../../../test/things/kind-server.ts";
 import { TestArea } from "../../../test/things/kinds.ts";
 import { within } from "../../../test/until.ts";
-import { AgentsFilesKind, type InstructionsId, InstructionsKind } from "../contract.ts";
+import { AgentsFilesKind, type InstructionsId, InstructionsKind, SkillsKind } from "../contract.ts";
 import promptServer from "../server.ts";
 
 /** The prompt plugin's root. */
@@ -63,7 +63,7 @@ describe("the instructions kind's harness part", () => {
 		const contributed = (await n.worker(S1)).contributions(ThingHarnessParts);
 		assert.deepEqual(
 			contributed.flatMap(({ value }) => value.map(({ kind }) => kind)),
-			[AgentsFilesKind.name, InstructionsKind.name],
+			[AgentsFilesKind.name, InstructionsKind.name, SkillsKind.name],
 		);
 		await giving([], async (part) => {
 			assert.deepEqual([part.tools, part.description], [undefined, undefined]);

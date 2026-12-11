@@ -1,17 +1,23 @@
-// The prompt plugin on a session's worker: the harness parts of its two kinds. The AGENTS.md files kind's: the nearest
-// one the agent holds gives the `project_context` heading section and one section per AGENTS.md file, keyed by its path (on another machine, by its name and path),
-// by its switches (`project-context.ts`), as the worker's loads keep them per location (`loads.ts`: watched, read again after a change), following where the
-// conversations work (the open harness's `locations`, across a reload of the harness); the server's machine is read
-// through an environment of its own, this worker running there.
-// The instructions kind's: the instructions things the agent holds (held means Read, for people and agents alike) give
-// one prompt section: a heading line, then each thing's text, tagged with the thing's id and name, in held order
-// (nearest last). The section reads the things' references at each request, so a text changed with Edit, or a thing
-// renamed, reaches the next request without the part being called again; a thing with an empty text is left out, and
-// with none left (none held too) the section is left out, as pi sends nothing without instructions. A thing that goes away (deleted, moved out of reach, the agents taken out by a
+// The prompt plugin on a session's worker: the harness parts of its three kinds, in the order their sections reach the
+// prompt (AGENTS.md files, instructions, skills), and the skill mention's expansion. The AGENTS.md files kind's: the
+// nearest one the agent holds gives the `project_context` heading section and one section per AGENTS.md file, keyed by
+// its path (on another machine, by its name and path), by its switches (`project-context.ts`), as the worker's loads
+// keep them per location (`loads.ts`: watched, read again after a change); the server's machine is read through an
+// environment of its own, this worker running there. The instructions kind's: the instructions things the agent holds
+// (held means Read, for people and agents alike) give one prompt section: a heading line, then each thing's text,
+// tagged with the thing's id and name, in held order (nearest last). The section reads the things' references at each
+// request, so a text changed with Edit, or a thing renamed, reaches the next request without the part being called
+// again; a thing with an empty text is left out, and with none left (none held too) the section is left out, as pi
+// sends nothing without instructions. A thing that goes away (deleted, moved out of reach, the agents taken out by a
 // None row or a hide) keeps its last text here until the harness gives the part again without it (a reference keeps
-// its last state, plugins.md §7).
+// its last state, plugins.md §7). The skills kind's: the nearest one the agent holds gives the `skills` section
+// (`skills-section.ts`) from the skills lists the worker holds per location (`skills-held.ts`: the server finds them),
+// held in the part's effect context, ready once each had its first look. The loads and the skills lists follow where
+// the conversations work (the open harness's `locations`, across a reload of the harness) through one object of the
+// facet's.
 
 import { contribute, defineFacet, untilAborted, withTicks } from "@earendil-works/p4/v1";
+import type { ConversationKey, Location } from "@earendil-works/p4/v1/harness";
 import { NodeExecutionEnv, type PromptSection } from "@earendil-works/p4/v1/worker";
 import {
 	type HeldThing,
@@ -20,16 +26,20 @@ import {
 	SessionHarness,
 	thingHarness,
 } from "@earendil-works/p4/v1/worker/harness";
-import { AgentsFilesKind, InstructionsKind } from "./contract.ts";
+import { AgentsFilesKind, InstructionsKind, SkillsKind } from "./contract.ts";
 import { AgentsLoads } from "./loads.ts";
 import { promptPlugin } from "./plugin.ts";
 import { projectContextSections } from "./project-context.ts";
+import { skillMentionWorker } from "./skill-expansion.ts";
+import { SkillsHeld } from "./skills-held.ts";
+import { skillsSection } from "./skills-section.ts";
 
 export default defineFacet((host, self) => {
 	// The facet's loads (a reload's facet has its own): the part reads them, an object of their own follows the open
 	// harness for them (a registry is read from an object's `self`).
 	// Reads only files by their full paths: its working folder is never used.
 	const loads = new AgentsLoads(new NodeExecutionEnv({ cwd: "/" }));
+	const skills = new SkillsHeld();
 	thingHarness(self, AgentsFilesKind, (things) => ({
 		// An `override` kind: the nearest held applies (held nearest last), the ones above it don't; none held, no
 		// section renders.
@@ -39,7 +49,21 @@ export default defineFacet((host, self) => {
 		// Ready once the places' files are read: the first request has a section for each of its files.
 		ready: (context) => loads.ready(context),
 	}));
-	contribute(host, promptPlugin.id("agents-files"), (part) => {
+	thingHarness(self, InstructionsKind, (things) => ({ prompt: instructionsSection(things) }));
+	thingHarness(self, SkillsKind, (things, objects) => ({
+		// An `override` kind: the nearest held applies; none held, no section renders.
+		prompt: skillsSection(things.at(-1), skills),
+		effect: async (_h, context) => skills.hold(objects, context),
+		// Ready once the places' lists had their first look: the first request lists its skills.
+		ready: (context) => skills.ready(context),
+	}));
+	skillMentionWorker(self, skills);
+	/** Both followers of the conversations' locations take `locations`. */
+	const sync = (locations: Readonly<Record<ConversationKey, Location>>) => {
+		loads.sync(locations);
+		skills.sync(locations);
+	};
+	contribute(host, promptPlugin.id("locations"), (part) => {
 		const harnesses = part.registry(SessionHarness);
 		// The machines the agents hold name the files read on them (a machine's thing is held to work on it).
 		loads.attachHolding(part.registry(HeldThings));
@@ -50,12 +74,13 @@ export default defineFacet((host, self) => {
 				await stop?.();
 				stop = undefined;
 				loads.attach(open);
-				if (open === undefined) return loads.sync({});
+				skills.attach(open);
+				if (open === undefined) return sync({});
 				const watch = await open.locations.watch(ctx);
 				stop = () => watch.stop();
-				loads.sync(watch.value);
+				sync(watch.value);
 				watch.start(async (call) => {
-					if (call.kind === "value") loads.sync(call.value);
+					if (call.kind === "value") sync(call.value);
 				});
 			};
 			const opened = await harnesses.watch(ctx);
@@ -67,10 +92,10 @@ export default defineFacet((host, self) => {
 				await opened.stop();
 				await stop?.();
 				await loads.close();
+				skills.attach(undefined);
 			}
 		});
 	});
-	thingHarness(self, InstructionsKind, (things) => ({ prompt: instructionsSection(things) }));
 });
 
 /** What the agent reads before the texts. */

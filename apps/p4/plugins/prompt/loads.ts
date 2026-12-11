@@ -35,6 +35,7 @@ import { type ConversationKey, conversationKey, type Location } from "@earendil-
 import type { ConversationId, ExecutionEnv } from "@earendil-works/p4/v1/worker";
 import type { Holding, InterfaceHeld, OpenHarness } from "@earendil-works/p4/v1/worker/harness";
 import type { AgentsFilesSwitches } from "./contract.ts";
+import { locationKey } from "./listed-location.ts";
 import { type ContextFile, projectContextFiles, type WatchTarget, watchTargets } from "./project-context.ts";
 
 /** A running watcher (Durable's `FileWatcher`). */
@@ -80,7 +81,7 @@ export class AgentsLoads {
 	/** Opens a load for each location of `locations` without one, closes those no conversation works at any more. */
 	sync(locations: Readonly<Record<ConversationKey, Location>>): void {
 		const wanted = new Map<string, Location>();
-		for (const location of Object.values(locations)) wanted.set(keyOf(location), location);
+		for (const location of Object.values(locations)) wanted.set(locationKey(location), location);
 		for (const [key, load] of this.#loads) {
 			if (wanted.has(key)) continue;
 			this.#loads.delete(key);
@@ -148,7 +149,7 @@ export class AgentsLoads {
 			this.#learn();
 			return files;
 		}
-		const key = keyOf(location);
+		const key = locationKey(location);
 		// A location the loads haven't heard of yet (`locations` comes after a run's pin): opened now, kept by the next sync.
 		const load = this.#loads.get(key) ?? this.#open(key, location);
 		return load.files(switches, env, context);
@@ -281,11 +282,6 @@ function sameKeys(a: readonly string[], b: readonly string[]): boolean {
 	if (a.length !== b.length) return false;
 	const inB = new Set(b);
 	return a.every((key) => inB.has(key));
-}
-
-/** A location's key in the loads' map: its machine and folder. */
-function keyOf({ machine, folder }: Location): string {
-	return `${machine}\n${folder}`;
 }
 
 /** What a load read last: its files (each tagged) and the switches it read with. */

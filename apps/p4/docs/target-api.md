@@ -189,7 +189,7 @@ The contracts' names now (each described in its section):
 | mentions | `defineMentionType`, `LABEL_MAX`, `MentionAvailability`, `MentionPart`, `Mentions`, `MENTIONS_MAX`, `MentionScope`, `MentionType`, `MentionTypeName`, `MentionWhere`, `messages`, `PartyMention`, `PartySubject`, `rankLabel`, `WorkspaceMention`, `WorkspaceSubject` |  | `Availability`, `Budget`, `ExpandAt`, `Expanded`, `Expansion`, `mentionExpander`, `MentionExpanderEntry`, `MentionExpanders`, `MentionTypeWorker`, `thingMention`, `ThingMentionWorker`, `ToolsAt` | `byRank`, `ChipProps`, `ChipTooltipProps`, `Found`, `MentionChip`, `MentionGroup`, `MentionOutcome`, `mentionType`, `MentionTypeEntry`, `MentionTypePage`, `MentionTypes`, `OpenAt`, `PathRead`, `PathReaderProps`, `SourceItem`, `SourceProps`, `thingMention`, `ThingMentionPage`, `useMentionSearch` |
 | notes | `Author`, `messages`, `Note`, `NotebookId`, `NoteId`, `NotesKind`, `NotesOrder`, `NotesPage`, `NotesView`, `NoteText` |  |  |  |
 | preferences | `messages`, `MyPreferences`, `PreferenceKey`, `readPreferenceValue` | `Preferences` |  | `PreferenceView`, `preferenceView`, `PreferenceViews`, `usePreference` |
-| prompt | `AgentsFilesId`, `AgentsFilesKind`, `AgentsFilesSwitches`, `InstructionsId`, `InstructionsKind`, `InstructionsText`, `messages`, `SomeSwitches` |  |  |  |
+| prompt | `AgentsFilesId`, `AgentsFilesKind`, `AgentsFilesSwitches`, `InstructionsId`, `InstructionsKind`, `InstructionsText`, `messages`, `SkillsId`, `SkillsKind`, `SkillsSwitches`, `SomeSkillsSwitches`, `SomeSwitches` |  |  |  |
 | providers | `Attempt`, `AttemptId`, `BUILT_IN_MODEL_PROVIDERS`, `BUILT_IN_PROVIDERS`, `FlowName`, `flowOf`, `messages`, `ModelCost`, `ModelId`, `ModelInfo`, `ModelProviderInfo`, `ModelProviderInput`, `ModelProviderV1`, `Notice`, `Prompt`, `PromptId`, `ProviderId`, `ProviderRows`, `ProviderTypeId`, `providerTypeOf`, `RequestAuth`, `SessionModels`, `SignInMethod` | `Adopted`, `CredentialFlow`, `CredentialFlows`, `CredentialInteraction`, `CredentialMethod`, `CredentialSignIns`, `listOffers`, `ModelDefinitions`, `ModelDefinitionSource`, `ModelProviderType`, `ModelProviderTypes` | `ModelProviderCode`, `ModelProviderRequests` | `ModelPicker`, `ModelPickerHandle`, `ModelPickerProps`, `ModelPickerVariant`, `SignInForm`, `SignInFormProps`, `SignInForThing`, `useModelNotice`, `useSessionModels` |
 | radius | `AccountMachine`, `AccountState`, `InPi`, `ListedMachine`, `MachineFacts`, `MachineListing`, `messages`, `RadiusAccount`, `RadiusAccountId`, `RadiusMachine`, `RadiusMachineId`, `RadiusMachineInput`, `RadiusModelProvider`, `RadiusModelProviderId`, `RadiusServerId` | `RadiusAccess`, `RadiusAccessValue` |  |  |
 | secrets | `FileVaultKind`, `messages`, `VaultV1` | `MAX_SECRET_VALUE_BYTES`, `SECRET_KEY_BYTES`, `secretError`, `Secrets`, `VaultBackend`, `VaultBackends`, `withSecret` |  |  |
@@ -548,7 +548,7 @@ Rules:
   (`drop: { label, gives: ["add"] }`) at its own rung.
 - **Names are unique.** A name is one member or one tick, never both, over the kind's whole history (a tick is never
   named like a member ever declared, and the reverse), because one `granted` set holds both. Ticks are verbs; a
-  method that would collide takes another name (skills' `readSkill`, polls' `castVote`, the workspace's `moveThing`,
+  method that would collide takes another name (polls' `castVote`, the workspace's `moveThing`,
   section 8).
 - **Decide what each tick gives in version 1.** Whether a member is given by a tick or plain is fixed over a history:
   making a plain member given, or removing the last tick that gives one, starts a new history base (section 23).
@@ -969,7 +969,7 @@ What a part may return (all optional):
 | `hooks` | Durable hooks (`hook(ToolTask, { beforeTool })`, ...), in the kind's extension only while a thing of the kind is held (a part called with none installs none), compared by identity like the tools: approvals and policies, section 12 |
 | `tasks` *(reference)* | Durable task definitions, always installed |
 | `effect(h: HarnessEffects, ctx)` *(reference)* | runs once after install, before work resumes and before the part's new tasks are installed; `h` commits and reads, never submits or waits. Real use: moving a plugin's stored data once (the subagents plugin's stored subagents after its rename) |
-| `again(refresh)` | follows live state that isn't a grant; `refresh` calls the part again; answers the stop. Real uses: the coding tools' switches (below), an MCP server's tool list, a skills folder's files. Written with `againWhen` (below), never by hand |
+| `again(refresh)` | follows live state that isn't a grant; `refresh` calls the part again; answers the stop. Real uses: the coding tools' switches (below), an MCP server's tool list. Written with `againWhen` (below), never by hand |
 | `env(location, ctx)` | the execution environment at a location (the machine kinds'); the first installed kind that gives one wins, asked in order among the parts given when the lookup started |
 | `providers` | model providers, one per thing, each registered under its thing's id, the id a `ModelChoice`'s `provider` names (the model provider kinds) |
 | `ready(ctx)` | resolves once what it gives is complete (the session's models): called once per give, in a context that ends with the give, and shared by every resume and submit that waits for it, each waiting at most 10 s in all (`READY_MS`: a part that never gets ready can't stop the agent) |
@@ -979,10 +979,9 @@ What a part may return (all optional):
 `agent(id: ConversationId, ctx): Promise<Agent | undefined>`; nothing that asks for progress (`wait`, `submit`).
 
 `againWhen(watchables, decides)` (`/v1/worker/harness`) builds `again`: it watches each watchable, calls `decides` on each
-value, and calls `refresh` when one of those results changes (compared with `===`); it answers the stop. The skills
-part: `again: againWhen(usable.map(({ ref }) => ref.skills), (skills) => skills.length > 0)`, so a set turning empty or
-non-empty gives the part again, and an edited description doesn't. The coding tools part follows its switches, the
-thing's state (section 3, "A switch is no tick"):
+value, and calls `refresh` when one of those results changes (compared with `===`); it answers the stop, so a change
+the part's answer doesn't depend on gives nothing again. The coding tools part follows its switches, the thing's
+state (section 3, "A switch is no tick"):
 
 ```ts
 // tools/worker.ts
@@ -1378,6 +1377,14 @@ places the expansions after the said text; pages draw chips from the data, never
   that a person can give them a model provider that offers it). A level is always readable (the harness clamps it to the
   model): `<mention n type="pi.providers.thinking" level label/>`. A mention switches nothing: the agent's own
   `pi__sessions__session__edit` does, when asked (section 9, "Models and locations: one writer").
+- **Skills** (the prompt plugin's `skill` type, `pi.prompt.skill`): a skill by its name, as the skills found where the
+  agent works name it, so a message asks for one ("@commit the staged files"). Its source looks in the composer's own
+  place only (`base`; cmd+K opens none) and lists the skills an agent there gets (section 18, the skills paragraph after
+  the built-in kinds' table): whole, from the server's `SkillsList`, ranked by name and by a description's word or
+  part, never letters merely in order. On the worker it is readable while the conversation has a machine for its tools
+  and a skill of that name is found there: `<mention n type="pi.prompt.skill" name path label>` around pi's skill
+  block (`<skill name location>`, the folder its references are relative to, the file's text without frontmatter),
+  read through the tools' environment; else unavailable, saying why.
 - **What a send carries:** `Send.parts`, words and `MentionPart`s (`{ kind: "mention", type, subject, label }`); the
   said text is the words with each mention as `@<label>` (what Copy gives and a page without the type shows).
   `AgentConversation.submit` builds it, asks `Expansion` (only when there are mentions), then `SessionHarness.submit`.
@@ -2090,7 +2097,7 @@ export const Project = codingPlugin.workspace("project", {          // "pi.codin
 });
 
 // coding/server.ts: what a project comes with, made in its own make commit: its Session defaults, fixed, and nothing
-// else. Instructions, skills and other defaults are made in Settings (people at Editor, a setup agent at Admin); the
+// else. Instructions and other defaults are made in Settings (people at Editor, a setup agent at Admin); the
 // coding tools are seeded in Pi (section 18). A thing whose kind isn't registered refuses the make, so each entry comes
 // with its kind.
 // a project's make input becomes its fixed Defaults, the start folder of every session made in it (ERNDL-1275,
@@ -3270,7 +3277,7 @@ persons, guests and agents. "Different here" is Override here: make a nearer one
 hiding one thing of an `override` kind hides its kind from above at the place and below (none of it applies there, no
 fallback to one further up), a quiet place (`showsThings: false`) hides it with everything from above, and showing a
 chosen one brings it back (the nearest shown applies); other things from above are hidden at the place one by one
-(Hide). Instructions and skills add up (`override: false`): a session's own rules come beside the project's. An agent
+(Hide). Instructions add up (`override: false`): a session's own rules come beside the project's. An agent
 may `request` at a place above its session (section 13). The rule lives in one function of the things layer.
 
 ### What a rung gives
@@ -4192,7 +4199,7 @@ Imported from their plugin's contract (`@earendil-works/p4/v1/<plugin>`, section
 |---|---|---|---|---|---|
 | `InstructionsKind` (ids `InstructionsId`) | `pi.prompt.instructions` | `{ people: editor, agents: admin }` | `{ text?: str() }` (default `""`; no limit) | Read (people and agents: `text`, so an agent's prompt section), Viewer; Edit (people and agents: Read and `set({ text })`), `{ people: editor, agents: admin }` | adds up, one per place (`onePerPlace`) |
 | `AgentsFilesKind` (the prompt plugin's, `/v1/prompt`) | `pi.prompt.agents-files` | `{ people: editor, agents: admin }` (Override here) | `{ serverGlobal?: bool(), machineGlobal?: bool(), workingFolder?: bool() }` (each left out: on) | Read (people and agents: the three switches, so an agent's prompt section), Viewer; Edit (people and agents: Read and `set` of some switches, the others staying), `{ people: editor, agents: admin }` | `override`, seeded in Pi ("AGENTS.md files", every switch on) |
-| `SkillsKind` ([ERNDL-1259 Prompt: instructions, skills, AGENTS.md and templates, the system prompt](https://linear.app/earendil/issue/ERNDL-1259), planned: not built yet) | `pi.prompt.skills` | `{ people: editor, agents: admin }` | `{ folder?: str() }` (none: no skills) | Read (people: `skills`, `folder`), Use (agents: `skills`, `folder` and the method `readSkill`, a skill's text, behind the tool `skills__read`), Edit (people and agents: `skills`, `folder`, `setFolder`); Read and Use Viewer, Edit `{ people: editor, agents: admin }` (as instructions: it changes what agents do) | adds up |
+| `SkillsKind` (the prompt plugin's, `/v1/prompt`) | `pi.prompt.skills` | `{ people: editor, agents: admin }` (Override here) | `{ user?: bool(), project?: bool() }` (each left out: on) | Read (people and agents: the two switches, so an agent's prompt section), Viewer; Edit (people and agents: Read and `set` of some switches, the other staying), `{ people: editor, agents: admin }` | `override`, seeded in Pi ("Skills", both switches on) |
 | `SubagentToolsKind` | `pi.subagents.tools` | none (its plugin) | `{}` | Use (agents: the `subagent` tool), Viewer | `override`, seeded in Pi |
 | `CodingToolsKind` | `pi.tools.coding` | `{ people: editor, agents: admin }` (Override here) | `{ disabled }` | Read (all: `disabled`), Viewer; Use (agents: the tools not in `disabled`), Viewer; Edit (all: Read and `switchTool`: one switch, in the store's commit, the Settings switches and the agents' `switch` alike; no whole-list setter), `{ people: editor, agents: admin }` | `override`, seeded in Pi (every tool on) |
 | `SessionDefaultsKind` | `pi.sessions.defaults` | `{ people: editor, agents: admin }` | `{ defaults }` | Read (people and agents: `defaults`), Viewer; Edit (people and agents: Read and `setFields`: only the fields given, in the store's commit, the Settings form's save (the fields the person changed) and the agents' `edit` alike; no whole-value setter), `{ people: editor, agents: admin }` (section 20) | `override`, seeded in Pi |
@@ -4251,10 +4258,46 @@ its last holder. It never reads a file: a folder's file is the first of the name
 counted when its size is above zero; it differs from the prompt's read only for a file that can't be read and one
 holding only a byte-order mark, both listed. Only an absence (not found, no folder, no permission) means no file: any
 other failure (a lost connection) shows the list as "could not be read", never as fewer files. Nothing is stored, and holding it wakes no worker (things-decisions 247).
-Skills' `skills`, `folder` are given by each of their three ticks, so people present see them through Read and agents
-through Use. A skill's text is the method `readSkill`, which only Use gives; it isn't named `read`, so that name means
-only the people tick in `withTicks`. Coding tools, subagents and AGENTS.md files `override`; instructions and skills add
-up. Which coding tools are on is the coding tools thing's state (`disabled`, the tool names switched off; absent: on),
+Skills' two switches (`user`, `project`) are given by their Read tick, as AGENTS.md files' are: people see them in the
+kind's Settings part (a note and the switches, each turn saved at once with Edit; no views), and the nearest one an
+agent holds gives one untagged section, `skills`, listing the skills found where the request's conversation works that
+its switches turn on, less those whose file says `disable-model-invocation: true`; with none it is left out, as pi
+sends nothing. The text is pi's (`formatSkillsForPrompt` with the read tool): "The following skills provide specialized
+instructions for specific tasks.", "Use the read tool to load a skill's file when the task matches its description.",
+the line on relative paths, then `<available_skills>` with each skill's `name`, `description` and `location` (its
+`SKILL.md`'s full path); the agent loads a skill with `read`, no tool of its own. Skills come only from the machine the
+conversation works on (never the server's, unless that is the machine): user skills from `~/.pi/p4/skills` and
+`~/.agents/skills` there; project skills from the working folder's `.pi/skills`, and `.agents/skills` in the working
+folder and each folder above it up to the git root (the nearest folder holding `.git`), else up to `/` (the home's
+`.agents/skills` counting as the user's only); in pi's order, project ones first, the first skill of a name winning (a
+later one left out, its name taken by the winner's file). In each folder pi's discovery: a folder holding a `SKILL.md`
+is a skill (nothing below it looked at); others are looked into, entries starting with `.` and `node_modules` skipped,
+links followed; a loose `.md` file counts right in a `.pi` skills folder and below the top of an `.agents` one. The
+frontmatter gives `name` (else the folder's name), `description` (a `SKILL.md` without one is left out, saying so) and
+`disable-model-invocation`. Not read: pi's `~/.pi/agent/skills`, settings' paths, packages, ignore files; no trust is
+asked. The list comes from the server (things-decisions 248): the worker holds the prompt plugin's `SkillsList {
+workspace, machine, folder }` (`pi.prompt.skills-list`, not in `/v1`; `folder` `""` for the machine's home) for each
+place a conversation works at now (`OpenHarness.locations`), as the session's agents, in the part's effect context. It
+is admitted by the machine rule (a person with Use, a session's agents with Work on the machine at `workspace`), with
+the machine's kind as its admission, and answers `reading`, `failed`, or `found` with each skill (name, description,
+full path, source `user` or `project`, `disableModelInvocation`) and each file left out (path, source, why: no
+description, or a name taken, with the taker's path). Behind it one server-local `SkillsAt { machine, kind, folder }`
+per location serves every holder, as `AgentsFilesAt` does: the machine reached through the keeper, its skills folders
+watched whole (where the machine can) before a look, a look again at each report and each change of the keeper's
+machines, lingering a minute after its last holder; only an absence means nothing there. The part is ready once each
+place's list had its first look. At every place the skills' Settings part lists under the switches the skills an agent
+there gets, as the AGENTS.md files' part does (in a session its main conversation's agent, "This session's agent
+gets:"; at a project or Global a new session's, "New sessions here get:"; the same one-line states): one row per skill,
+its name, description and file, then "Left out:" with each file left out and why. A mention type `pi.prompt.skill`
+(subject `{ name }`) names a skill in a message: the composer's `@` lists, in its own place only, the skills where that
+place's agent works (in a session where the composer's conversation works; before one, on the start screen, where the
+scope says: its location, `null` This device's home, none the nearest Session defaults' location, else This device's
+home), from `SkillsList` held as the person and kept by the switches of the skills thing in effect there, those kept
+from the model's list too, ranked by name and by a description's words. The session's worker expands it as the agents
+to pi's skill block (`<skill name="…" location="…">`, "References are relative to <folder>.", the file's text without
+its frontmatter, `</skill>`), read through the environment the conversation's tools get; a name not found there is
+unavailable, saying so. Coding tools, subagents, AGENTS.md files and skills `override`; instructions add up. Which
+coding tools are on is the coding tools thing's state (`disabled`, the tool names switched off; absent: on),
 switched with Edit (people at Editor, agents at Admin): a tool Durable adds later is on until someone switches it off.
 The kind knows its tools' names (`CODING_TOOLS`, pinned to Durable's by a test) and has no view: its Settings part shows
 one switch per tool, switching it at once for an Edit holder, read only without Edit or from above, and opening one
@@ -4424,8 +4467,8 @@ which path an answer wrote names one of its subjects.
   for the composer's own) and shows an item two places found once, by its key (so a type keys items by what they
   name). It is the same in a running session and on the start screen before a session exists: "work in @webshop, look
   at @" lists webshop's models and files beside the composer's own. A chip naming another place moves nothing: the
-  agent moves itself when asked. People and agents, thinking levels and workspaces look only in the composer's own
-  place (`base`).
+  agent moves itself when asked. People and agents, thinking levels, workspaces and skills look only in the composer's
+  own place (`base`).
 - **A source is a component that reports per query,** never returns: one over a whole list (people, things here) holds
   it once (`useHeld`) and filters at each keystroke, no request, and reports nothing while the page's list loads (a
   moment), so its group takes its fixed place; one over a server search uses
