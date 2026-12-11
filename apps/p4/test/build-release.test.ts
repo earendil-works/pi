@@ -1,19 +1,27 @@
 // The release build's guards (`scripts/build-release.ts`), each seen to refuse, and its bundle options keeping what an
-// entry imports lazily out of the entry. The whole build into `dist/`, installed, is tested by `test/release/`.
+// entry imports lazily out of the entry; and the page's base bundle built from what the package ships (the files
+// `npm pack` lists, with a fresh `dist/`), as an install builds it. The whole build into `dist/`, installed, is tested
+// by `test/release/`.
 
 import assert from "node:assert/strict";
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { cp, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
 import { describe, it } from "node:test";
+import { promisify } from "node:util";
+import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
+import { buildBase, WEB_PREFIX } from "@earendil-works/chord/surfaces";
 import { build } from "esbuild";
 import {
+	buildRelease,
 	bundleOptions,
 	checkExternals,
 	checkLean,
 	checkPlacement,
 	checkSharedPins,
 	checkVersions,
+	P4,
 } from "../scripts/build-release.ts";
 
 describe("the build's guards", () => {
@@ -176,5 +184,49 @@ describe("the build's guards", () => {
 	it("check only workspace packages: a registry dependency is installed as pinned, whatever the root holds", () => {
 		const manifest = { version: "0.0.1", dependencies: { "@earendil-works/chord": "1.5.2", react: "19.3.0" } };
 		checkVersions(manifest, { "@earendil-works/chord": "1.5.2" });
+	});
+});
+
+describe("the packed release's page", () => {
+	// An install has no TypeScript source of the base's but the API's and the page's folder: the page's entry is the
+	// compiled one, which imports the compiled API modules, so the page holds one history owner and one sheets'
+	// coordinator, and nothing of `src/things`.
+	it("builds from the package's files alone, with one copy of the route's and the sheets' modules", async () => {
+		// Inside the checkout, so the package's dependencies resolve from the repository's node_modules, as from an
+		// install's; the package's own name resolves to itself (its `package.json`'s exports).
+		const dir = await mkdtemp(join(P4, ".packed-page-"));
+		try {
+			const pkg = join(dir, "package");
+			await buildRelease(join(pkg, "dist"));
+			const packed = await promisify(execFile)("npm", ["pack", "--dry-run", "--json", "--ignore-scripts"], {
+				cwd: P4,
+				timeout: 120_000,
+			});
+			const [{ files }] = JSON.parse(packed.stdout) as [{ files: readonly { readonly path: string }[] }];
+			for (const { path } of files) {
+				if (path.split("/")[0] !== "dist") await cp(join(P4, path), join(pkg, path));
+			}
+			const base = await buildBase(
+				join(pkg, "dist", "src", "web", "page.js"),
+				"browser",
+				WEB_PREFIX,
+				{ conditions: [] },
+				BACKGROUND_CONTEXT,
+			);
+			const inputs = [...base.inputs.keys()].map((file) => relative(pkg, file).split(sep).join("/"));
+			for (const module of ["route", "sheet"]) {
+				const copies = inputs.filter(
+					(file) => file.endsWith(`/api/v1/${module}.js`) || file.endsWith(`/api/v1/${module}.ts`),
+				);
+				assert.deepEqual(copies, [`dist/src/api/v1/${module}.js`], module);
+			}
+			assert.deepEqual(
+				inputs.filter((file) => file.startsWith("src/")),
+				[],
+				"no TypeScript source of the base's in the page",
+			);
+		} finally {
+			await rm(dir, { recursive: true, force: true });
+		}
 	});
 });

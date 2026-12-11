@@ -21,7 +21,10 @@ export type Files = {
 	readonly plugins: string;
 	/** How a session's worker starts: the source entry, or the built one; with the V8 flags for its memory. */
 	readonly worker: { readonly entry: string; readonly execArgv: readonly string[] };
-	/** The page's entry: the web surface builds the page's base bundle from it (source in both layouts). */
+	/**
+	 * The page's entry, which the web surface builds the page's base bundle from: a checkout's source, a release's
+	 * compiled `dist/src/web/page.js` (it imports the compiled API modules, so the page holds one copy of each).
+	 */
 	readonly web: string;
 	/** Node's arguments that run the `p4` command. */
 	readonly command: readonly string[];
@@ -50,7 +53,7 @@ export function filesOf(file: string): Files {
 		installed: true,
 		plugins: join(root, "plugins"),
 		worker: { entry: join(dist, "worker.js"), execArgv: [BUILT_FLAG, ...WORKER_V8_FLAGS] },
-		web: join(root, "src", "web", "page.tsx"),
+		web: join(dist, "src", "web", "page.js"),
 		command: [join(dist, "p4.js")],
 		supervisor: [join(dist, "supervisor.js")],
 	};
