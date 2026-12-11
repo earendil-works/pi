@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Fixed llama.cpp thinking levels: models whose chat template reports reasoning effort levels (llama.cpp's `chat_template_caps.reasoning_effort_levels`, such as Qwen3.8 with `low`, `medium`, `xhigh`) now offer exactly those levels and send them as `reasoning_effort`, instead of only off and medium with the template's default effort; sleeping models keep their thinking levels, and unloaded models keep the levels a refresh found while they ran ([#10702](https://github.com/earendil-works/pi/issues/10702))
+
 ## [1.9.1] - 2026-12-10
 
 ### New Features
