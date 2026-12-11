@@ -556,6 +556,9 @@ class Chromium {
 				"--remote-debugging-address=127.0.0.1",
 				"--remote-debugging-port=0",
 				`--user-data-dir=${profile}`,
+				// No system keychain: a test that points HOME elsewhere would otherwise make macOS ask for a missing one.
+				"--use-mock-keychain",
+				"--password-store=basic",
 				"about:blank",
 			],
 			{ stdio: "ignore" },
