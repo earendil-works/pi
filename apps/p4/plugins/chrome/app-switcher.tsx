@@ -1,8 +1,8 @@
-// `AppSwitcher` (the token is the chrome's contract's, `/v1/web/chrome`): the chrome's one switcher, the same wherever it is drawn
-// (the chrome's bar, an app's drawer): π, a link Home (the Pi mark, named "Home": the one way Home), then Elanor's
-// project switcher as the app switcher (`switcher.ts`): its trigger the app drawing the page with ▾, its menu only the
-// apps, every listed one with its icon, in plugin order, each a link to its destination, the drawing one ✓. It draws
-// the page the chrome's frame draws (`ShownPage`); nothing outside it. An app places it in its own bar
+// `AppSwitcher` (the token is the chrome's contract's, `/v1/web/chrome`): the chrome's one switcher, the same wherever
+// it is drawn (the chrome's bar, an app's drawer): π, a link Home (the Pi mark, named "Home": the one way Home), then
+// Elanor's project switcher as the app switcher (`switcher.ts`): its trigger the app drawing the page with ▾, its menu
+// only the apps, every listed one with its icon, in plugin order, each a link to its destination, the drawing one ✓. It
+// draws the page the chrome's frame draws (`ShownPage`); nothing outside it. An app places it in its own bar
 // (`PlacedSwitcher`), drawn only while the frame draws that bar (`OwnBar`). Everything it reads is a page-wide hold, so
 // opening it fetches nothing.
 
@@ -56,7 +56,7 @@ function Switcher({ page }: { readonly page: PageShown }) {
 				data-switcher-pi=""
 				hierarchy="tertiary"
 				nativeButton={false}
-				// biome-ignore lint/a11y/useAnchorContent: Elanor's IconButton renders the mark inside it, named by its label.
+				// biome-ignore lint/a11y/useAnchorContent: Elanor's IconButton renders the mark inside, named by its label.
 				render={<a href={href(HOME)} />}
 			>
 				<PiMark size={22} />

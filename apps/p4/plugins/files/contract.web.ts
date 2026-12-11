@@ -47,8 +47,10 @@ export const FilePreview = filesWeb.component<{ readonly session: SessionId; rea
 /** Where a file shows: in its own pane (the File pane: the whole file), or `inline` in a card (cut, Show more). */
 export type FilePlace = "pane" | "inline";
 
-/** A file as a viewer gets it: its name, full path and size, and how its bytes are read (as the reader, its `Files`).
- * */
+/**
+ * A file as a viewer gets it: its name, full path and size, and how its bytes are read (as the reader, its `Files`).
+ *
+ */
 export type ViewedFile = {
 	readonly name: string;
 	readonly path: string;

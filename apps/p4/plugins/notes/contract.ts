@@ -82,8 +82,10 @@ export const NotesKind = notesPlugin.thing("notes", {
 	state: {
 		/** The notebook's order: its stored one, `newest` while none was set; live for every reader, watched or not. */
 		order: NotesOrder,
-		/** The pages of notes the caller loaded, in the order, with their authors' names; followed only while watched.
-		 * */
+		/**
+		 * The pages of notes the caller loaded, in the order, with their authors' names; followed only while watched.
+		 *
+		 */
 		list: listOf(Note),
 	},
 	methods: {

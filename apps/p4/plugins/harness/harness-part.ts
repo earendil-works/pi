@@ -1,9 +1,9 @@
 // The harness's API for the things a session's agent gets (target §6, `/v1/worker/harness`). Every harness part and
 // every kind's tool builder gets the session's own objects (`SessionObjects`: its `Workspace` and its agent thing, held
-// as the session's worker). Shaping kinds (coding tools, machines, model providers) give a part over the things the agent
-// holds (`thingHarness`, `thing-harness.ts`): called with every held thing of its kind (`HeldThing`), it answers what
-// it gives (`HarnessPart`): tools (`HarnessTool`, made with `defineTool`), prompt sections, Durable hooks, tasks, a
-// one-time effect, how it follows live state, an execution environment, model providers, and when it is complete.
+// as the session's worker). Shaping kinds (coding tools, machines, model providers) give a part over the things the
+// agent holds (`thingHarness`, `thing-harness.ts`): called with every held thing of its kind (`HeldThing`), it answers
+// what it gives (`HarnessPart`): tools (`HarnessTool`, made with `defineTool`), prompt sections, Durable hooks, tasks,
+// a one-time effect, how it follows live state, an execution environment, model providers, and when it is complete.
 // Acting kinds (notes, sessions) give tools and the hooks guarding them with `thingTools` / `workspaceTools`
 // (`thing-tools.ts`), never held: their tools open a thing for one call. This file holds the types a part and a tool
 // are made of, and `defineTool` and `answered`; the contract (`contract.worker.ts`) exports them with the rest.
@@ -48,8 +48,8 @@ export type SessionObjects = {
 	 * installed for the kind (the agent's next request has it), saying where `thing` is in that list: `"last"` (the
 	 * nearest: in effect) or `"not-last"` (a nearer one comes after it); `"not-given"` when the harness's bound
 	 * (`READY_MS`) passes, the holding is withdrawn, the harness closes, or `context` ends first (also before the call).
-	 * A give whose extension Durable refused (it waits out of the registry), or whose part threw, is no give. A reload of
-	 * the kind's plugin meanwhile changes nothing for the waiter: it takes the successor part's give the same way.
+	 * A give whose extension Durable refused (it waits out of the registry), or whose part threw, is no give. A reload
+	 * of the kind's plugin meanwhile changes nothing for the waiter: it takes the successor part's give the same way.
 	 */
 	given(Kind: AnyKind, thing: ThingId, context: Context): Promise<GivenAnswer>;
 };

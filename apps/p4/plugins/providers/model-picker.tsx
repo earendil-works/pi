@@ -1,14 +1,14 @@
-// The model picker (target §18; its token `ModelPicker` in `/v1/web/providers`), the one wherever a model is chosen, on Elanor's
-// `SearchableDropdown` and `Dropdown` as they are: two triggers named for themselves, the model ("Claude Sonnet
-// (Anthropic)") and, for a reasoning model or one not offered, the thinking level. In a form, field triggers in a group
-// named "Model"; in a toolbar (the composer's footer, Max's Composer spec), compact ghost triggers in the toolbar's
-// secondary text, laid out by the toolbar itself. The model's list is a search over the models grouped by model
-// provider (`model-list.ts`), a check at the end of the chosen one. Both lists are popovers at every width; the search
-// takes the focus as the model's opens, except on a touch screen, where it would raise the keyboard. A model picked
-// keeps the level, a level keeps the model; picking the choice there is changes nothing. Without `onChange` the choice
-// is plain text; while `models` is `undefined`, both triggers with skeletons; a `value` no longer offered shows marked
-// in a form and plain in a toolbar, whose composer says why above its field (with no models at all, as plain text);
-// no models and no choice: the no-models line in a form, nothing in a toolbar (`modelOffer` decides both), but a
+// The model picker (target §18; its token `ModelPicker` in `/v1/web/providers`), the one wherever a model is chosen, on
+// Elanor's `SearchableDropdown` and `Dropdown` as they are: two triggers named for themselves, the model ("Claude
+// Sonnet (Anthropic)") and, for a reasoning model or one not offered, the thinking level. In a form, field triggers in
+// a group named "Model"; in a toolbar (the composer's footer, Max's Composer spec), compact ghost triggers in the
+// toolbar's secondary text, laid out by the toolbar itself. The model's list is a search over the models grouped by
+// model provider (`model-list.ts`), a check at the end of the chosen one. Both lists are popovers at every width; the
+// search takes the focus as the model's opens, except on a touch screen, where it would raise the keyboard. A model
+// picked keeps the level, a level keeps the model; picking the choice there is changes nothing. Without `onChange` the
+// choice is plain text; while `models` is `undefined`, both triggers with skeletons; a `value` no longer offered shows
+// marked in a form and plain in a toolbar, whose composer says why above its field (with no models at all, as plain
+// text); no models and no choice: the no-models line in a form, nothing in a toolbar (`modelOffer` decides both), but a
 // picker that can change the choice opens all the same, its list saying there are none, with the way to add a model
 // provider (`addProvidersAt`). As settings rows (`"rows"`), the two are a "Model" row and a "Thinking" row, each value
 // at the row's end with a ›, a press anywhere on the row opening its list. With `onNone` the model's list offers "No
@@ -210,7 +210,10 @@ function Group({
 	);
 }
 
-/** A part's classes: the model's or the thinking level's and its look's (`field`, `ghost`), or a settings row's value. */
+/**
+ * A part's classes: the model's or the thinking level's and its look's (`field`, `ghost`), or a settings row's value.
+ *
+ */
 function partClass(part: "model" | "thinking", variant: ModelPickerVariant): string {
 	return variant === "rows" ? styles.row : `${styles[part]} ${styles[variant]}`;
 }

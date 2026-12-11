@@ -240,8 +240,10 @@ export const TerminalTools = terminalsPlugin.remote("terminal-tools", {
 			obj({}),
 			obj({ windows: arr(obj({ ...WINDOW, name: str(), location: Location, opener: oneOf("person", "agent") })) }),
 		),
-		/** A new terminal at `location`, `command` typed into its shell once its prompt is out; then a read from its
-		 * start. */
+		/**
+		 * A new terminal at `location`, `command` typed into its shell once its prompt is out; then a read from its
+		 * start.
+		 */
 		open: method(
 			obj({
 				key: CallKey,
@@ -348,8 +350,10 @@ export const TOOL_OUTPUT_CHARS = 16 * 1024;
 /** The attach socket's path: below it, the terminal's session and id. */
 export const ATTACH_PATH = terminalsPlugin.route("attach");
 
-/** The attach socket's address of `terminal` in `session`: both in the path, so a single-use sign-in is for it alone.
- * */
+/**
+ * The attach socket's address of `terminal` in `session`: both in the path, so a single-use sign-in is for it alone.
+ *
+ */
 export function attachPath(session: SessionId, terminal: TerminalId): string {
 	return `${ATTACH_PATH}/${encodeURIComponent(session)}/${encodeURIComponent(terminal)}`;
 }

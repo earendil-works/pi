@@ -62,8 +62,10 @@ const Fragile = testNames.thing("fragile", { version: 1, ticks: { use: { label: 
 
 /** What the hooks do now: hang until their run is cut off, take a while whatever happens, throw, or clear. */
 let behaviour: "hang" | "slow" | "throw" | "clear" = "clear";
-/** The things `deleted` was called for, the workspaces `workspaceGone` was, the persons a `PersonsRemoved` step was asked about.
- * */
+/**
+ * The things `deleted` was called for, the workspaces `workspaceGone` was, the persons a `PersonsRemoved` step was asked about.
+ *
+ */
 const calls: string[] = [];
 const told: string[] = [];
 const signedOut: string[] = [];

@@ -491,8 +491,8 @@ export {
 // `defineJob`, `defineMessages`, `defineColumns`, `hostKind`): a plugin names what it declares through `plugin()`
 // ("Names", target §2); the base declares its own `pi.` names with Chord's definers directly. `defineFacet` is this
 // module's own.
-// pi-schema's root whole, tied to the version p4 pins (Chord's schema language is built on it; Chord's own names, listed
-// below, win where both have one).
+// pi-schema's root whole, tied to the version p4 pins (Chord's schema language is built on it; Chord's own names,
+// listed below, win where both have one).
 export * from "@earendil-works/pi-schema";
 export {
 	forgetSignIn,

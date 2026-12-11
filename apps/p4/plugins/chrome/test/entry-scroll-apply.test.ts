@@ -1,7 +1,7 @@
 // The main area's position over an apply of the chrome (`entry-scroll.ts`): the frame the apply mounts puts the main
 // area where the frame it replaced left it, also for content wrapping with the width in a window narrower than the
-// page's least width. Apart from `entry-scroll.test.ts`: the apply builds the chrome in a copy of the built-in plugins (`BUILDS`). Skipped
-// without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// page's least width. Apart from `entry-scroll.test.ts`: the apply builds the chrome in a copy of the built-in plugins
+// (`BUILDS`). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -20,7 +20,8 @@ import { MAIN, PLUGINS } from "./tall-page.ts";
 const BUILDS = { timeout: 600_000 };
 
 describe("the main area's position over an apply of the chrome", { skip: BROWSER_SKIP }, () => {
-	// Astra, review round 3: the frame an apply of the chrome mounted read the positions before the old one took its own.
+	// Astra, review round 3: the frame an apply of the chrome mounted read the positions before the old one took its
+	// own.
 	it("keeps the main area's position over an apply of the chrome", BUILDS, async () => {
 		await overApply(DESKTOP, async (browser) => {
 			await browser.evaluate(`void (${MAIN}.scrollTop = 950)`);

@@ -1,8 +1,9 @@
 // The harness plugin as a whole (`worker.ts` and the core it loads; target §6): the core names no kind. It knows
 // extensions, parts and their fields only: none of its sources says a kind's name (every kind the plugins on this
 // checkout define) or imports another plugin's code but through its contract (the agents' things tools and their cards
-// read the sessions plugin's agent kind and the transcript's cards), so a kind comes and goes without a change here. It knows one
-// convention: an MCP server's namespace (`mcp__<server>`, names.md), the one a tool in a namespace of its own takes.
+// read the sessions plugin's agent kind and the transcript's cards), so a kind comes and goes without a change here. It
+// knows one convention: an MCP server's namespace (`mcp__<server>`, names.md), the one a tool in a namespace of its own
+// takes.
 
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";

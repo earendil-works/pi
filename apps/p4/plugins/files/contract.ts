@@ -143,8 +143,10 @@ export const Files = filesPlugin.remote("files", {
 		home: method(obj({}), FolderPath),
 		/** What `path` names, resolved through links (never `symlink`). */
 		info: method(obj({ path: FilePath }), FileEntry),
-		/** Folder `path`'s entries after `after` (else from the start), `FILES_PAGE` at most, folders first, by name.
-		 * */
+		/**
+		 * Folder `path`'s entries after `after` (else from the start), `FILES_PAGE` at most, folders first, by name.
+		 *
+		 */
 		entries: method(obj({ path: FilePath, after: opt(FilesCursor) }), FilesPage),
 		/**
 		 * The files and folders below folder `folder` best matching `query` on their paths relative to it (the

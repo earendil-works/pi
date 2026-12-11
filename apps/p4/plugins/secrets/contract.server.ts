@@ -42,8 +42,10 @@ export const Secrets = secretsPlugin.local("secrets", {
 	},
 });
 
-/** Temporarily provides secret bytes to a callback, then clears the provided bytes whether the callback succeeds or
- * fails. */
+/**
+ * Temporarily provides secret bytes to a callback, then clears the provided bytes whether the callback succeeds or
+ * fails.
+ */
 export async function withSecret<T>(
 	secrets: Reference<typeof Secrets>,
 	request: { readonly thing: ThingId; readonly token: string },

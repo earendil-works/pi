@@ -1,10 +1,10 @@
-// The transcript plugin's web facet: the components behind its contract's tokens (`/v1/web/transcript`) (`Transcript`, `SessionComposer`,
-// `Composer`, `SenderLine`, `AttachDrop`), code mode's tool card, the registries of its extension points (`EntryRenderers`,
-// `ToolCards`, `ComposerParts`: one entry per entry kind, tool name and part, the first by plugin name, a second
-// reported), the registry of what plugins add to a session view (`SessionParts`, in plugin order, each part once), the
-// session's own view (`pi.transcript.session`, on sessions only), and its texts. What its parts share for the page's
-// life lives here, in the facet (a reload of the plugin starts it over): the models of the held conversations, the
-// measured heights of the 8 conversations shown last, the rows' estimator.
+// The transcript plugin's web facet: the components behind its contract's tokens (`/v1/web/transcript`) (`Transcript`,
+// `SessionComposer`, `Composer`, `SenderLine`, `AttachDrop`), code mode's tool card, the registries of its extension
+// points (`EntryRenderers`, `ToolCards`, `ComposerParts`: one entry per entry kind, tool name and part, the first by
+// plugin name, a second reported), the registry of what plugins add to a session view (`SessionParts`, in plugin order,
+// each part once), the session's own view (`pi.transcript.session`, on sessions only), and its texts. What its parts
+// share for the page's life lives here, in the facet (a reload of the plugin starts it over): the models of the held
+// conversations, the measured heights of the 8 conversations shown last, the rows' estimator.
 
 import { collectedByKey, defineFacet, Translations } from "@earendil-works/p4/v1";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";

@@ -3,9 +3,9 @@
 // `PersonActs`; the page lists their groups itself). Their roles by place (from `AllPeople`'s row), each
 // opening a question that removes that role through the place's Share (they stay in the Pi); their groups, each
 // opening the group's page; their sign-ins in a few words (`PeopleSignIns`); then, for a person who is no owner, End
-// sign-ins (`PeopleSignIns`' method) and Remove from this Pi last in the danger colour (`AllPeople`'s method: a call over
-// the person's own `Person` could not answer once the removal ends every hold of them), each through a question saying
-// what it does.
+// sign-ins (`PeopleSignIns`' method) and Remove from this Pi last in the danger colour (`AllPeople`'s method: a call
+// over the person's own `Person` could not answer once the removal ends every hold of them), each through a question
+// saying what it does.
 // An owner's rows show the same, without the acts.
 
 import { AllPeople, type PersonId, PI_WORKSPACE, type PiPersonRow, withTicks } from "@earendil-works/p4/v1";

@@ -1,8 +1,8 @@
 // The coding app's frame (ERNDL-1277, "The frame"): on a desktop (from 48rem of the viewport) the rail is a fixed
 // sidebar beside the main area; on a phone it is a left drawer behind ☰, opened through `useSheet` so Back closes it
 // first, and a pick inside it navigates while it is open, which takes the sheet's history entry; the app's start too
-// (its start composer in the main area). The app draws its one bar itself at both widths (`frame: "own"`), so the chrome
-// draws none over it: the rail's head (`RailHead`) is the chrome's app switcher (`AppSwitcher`: π Home and
+// (its start composer in the main area). The app draws its one bar itself at both widths (`frame: "own"`), so the
+// chrome draws none over it: the rail's head (`RailHead`) is the chrome's app switcher (`AppSwitcher`: π Home and
 // "Coding ▾"), as the chrome's bar has it elsewhere, at the sidebar's top on a desktop with the chrome's statuses after
 // it (`ChromeMenu`: the Plugins chip, the connection while not connected), at the drawer's top on a phone (there the
 // statuses are the main area's header's, `main-header.tsx`). Under the rail, which scrolls, its foot in both forms

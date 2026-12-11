@@ -1,4 +1,5 @@
-// Every built-in plugin catalog and the base's are covered; report all missing keys together rather than stopping at the first.
+// Every built-in plugin catalog and the base's are covered; report all missing keys together rather than stopping at
+// the first.
 
 import assert from "node:assert/strict";
 import { globSync } from "node:fs";

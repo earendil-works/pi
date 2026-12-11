@@ -145,8 +145,10 @@ export type ChipProps<R extends JsonValue> = {
 	readonly WithTooltip: ComponentType<ChipTooltipProps>;
 };
 
-/** What `ChipProps.WithTooltip` takes: the element it renders as the tooltip's trigger, the tooltip's text, children.
- * */
+/**
+ * What `ChipProps.WithTooltip` takes: the element it renders as the tooltip's trigger, the tooltip's text, children.
+ *
+ */
 export type ChipTooltipProps = {
 	readonly render: ReactElement;
 	readonly tooltip: string;

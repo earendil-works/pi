@@ -166,7 +166,10 @@ async function giving<T>(
 	);
 }
 
-/** The prompt section of `part`, rendered for a request in `conversation` with `env`, the sections `shown` in effect. */
+/**
+ * The prompt section of `part`, rendered for a request in `conversation` with `env`, the sections `shown` in effect.
+ *
+ */
 function rendered(
 	part: HarnessPart,
 	conversation: number,
@@ -180,8 +183,8 @@ function rendered(
 }
 
 /**
- * The harness plugin's kinds' parts' registries and its `SessionHarness`: with `location`, an open harness whose every conversation works there; none
- * open without.
+ * The harness plugin's kinds' parts' registries and its `SessionHarness`: with `location`, an open harness whose every
+ * conversation works there; none open without.
  */
 function harnessAt(location: HarnessLocation | undefined): PluginFacet<P4Principal> {
 	return {

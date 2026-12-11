@@ -30,8 +30,8 @@ export type { JsonObject } from "@earendil-works/pi-ai";
 export * from "@earendil-works/pi-ai";
 export { CodemodeSandbox, type CodemodeSandboxBase, toCodemodeIdentifier } from "@earendil-works/pi-codemode";
 export * from "@earendil-works/pi-durable";
-// `namespacesOf`: the namespace of each tool an agent's extensions bring, what `api()` lists a tool under (the harness's
-// lookup says which kinds have tools in the calling conversation).
+// `namespacesOf`: the namespace of each tool an agent's extensions bring, what `api()` lists a tool under (the
+// harness's lookup says which kinds have tools in the calling conversation).
 export { CODEMODE_TOOL_NAME, createCodemodeExtension, namespacesOf } from "@earendil-works/pi-durable/codemode";
 export type { ExecutionEnv } from "@earendil-works/pi-durable/env";
 export { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
@@ -109,7 +109,10 @@ export type WorkerRuntime = {
 	 * between always waits for it.
 	 */
 	atEnd(step: (context: Context) => Promise<void>): () => void;
-	/** Whether the worker is ending (`end` was called): it starts nothing new, and its next session runs on a new one. */
+	/**
+	 * Whether the worker is ending (`end` was called): it starts nothing new, and its next session runs on a new one.
+	 *
+	 */
 	readonly ending: boolean;
 };
 

@@ -57,8 +57,10 @@ export const AttemptId = str<AttemptId>();
 export type FlowName = Brand<string, "pi.providers.flow">;
 export const FlowName = str<FlowName>();
 
-/** The sign-in flow of kind `Kind` (a model provider kind, the MCP server): named as the kind (the name is made here).
- * */
+/**
+ * The sign-in flow of kind `Kind` (a model provider kind, the MCP server): named as the kind (the name is made here).
+ *
+ */
 export function flowOf(Kind: { readonly name: KindName }): FlowName {
 	return Kind.name as string as FlowName;
 }

@@ -117,11 +117,15 @@ const RadiusAccountV1 = radiusPlugin.thing("account", {
 		signOut: method(obj({})),
 		/** Turns adding the owner's machines at Radius to Pi by themselves on or off; on, they sync at once. */
 		setSync: method(obj({ on: bool() })),
-		/** Adds machine `server`, one Radius lists now, to Pi: one deleted by hand comes back, and syncs from then on.
-		 * */
+		/**
+		 * Adds machine `server`, one Radius lists now, to Pi: one deleted by hand comes back, and syncs from then on.
+		 *
+		 */
 		addMachine: method(obj({ server: RadiusServerId })),
-		/** Turns keeping a Radius model provider in Pi on or off: on, one is made while signed in; off, it is deleted.
-		 * */
+		/**
+		 * Turns keeping a Radius model provider in Pi on or off: on, one is made while signed in; off, it is deleted.
+		 *
+		 */
 		setModels: method(obj({ on: bool() })),
 	},
 	ticks: {

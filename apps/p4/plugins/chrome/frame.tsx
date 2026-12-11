@@ -47,9 +47,10 @@ import { ViewBoundary } from "./view-boundary.tsx";
 export function Frame() {
 	const holds = useRegistry(PageHolds) ?? [];
 	const [slot, setSlot] = useState<HTMLElement | null>(null);
-	// The document as wide as the window, however narrow (frame.module.css's `.document`). Kept when the frame goes: at an
-	// apply of the chrome the main area's position is taken after this frame's effects end, and a wider document would
-	// rewrap the content first (the frame mounted next puts its own on); with the chrome gone, so is its style sheet.
+	// The document as wide as the window, however narrow (frame.module.css's `.document`). Kept when the frame goes: at
+	// an apply of the chrome the main area's position is taken after this frame's effects end, and a wider document
+	// would rewrap the content first (the frame mounted next puts its own on); with the chrome gone, so is its style
+	// sheet.
 	useLayoutEffect(() => document.documentElement.classList.add(styles.document), []);
 	return (
 		<SlotProvider target={slot}>
@@ -79,8 +80,8 @@ function Chrome({ onSlot }: { readonly onSlot: (element: HTMLElement | null) => 
 	const bare = page.kind === "loading" || (page.kind === "app" && page.app.frame === "app" && said !== true);
 	const whole = (page.kind === "target" && page.area === "page") || bare;
 	useEntryScroll(main, next.kind === "loading" ? "loading" : whole ? "page" : "main");
-	// Whether the page's view failed (`ViewBoundary`): an app that draws the page's top bar and account drew them in that
-	// view, so the frame draws its bar with the account while the failure shows.
+	// Whether the page's view failed (`ViewBoundary`): an app that draws the page's top bar and account drew them in
+	// that view, so the frame draws its bar with the account while the failure shows.
 	const [failed, setFailed] = useState(false);
 	const own = !whole && !failed && page.kind === "app" && page.app.frame === "own";
 	// What an app's own bar gets: one object while the chip's state is the same, so its menu renders only for a change.

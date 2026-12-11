@@ -1,7 +1,7 @@
 // Apps (target §20, §21): an app draws the whole main area under the chrome for a path and a focus, its own way.
-// `appView(self, { app, title, Icon, View, route?, settings?, listed?, frame? })` registers one; every app is global: it draws
-// wherever the address names it (`?app=`) or a place on the path opens with it (its Opens with, holding below), and at
-// home as the install's default or the first app (`app-order.ts`); the page
+// `appView(self, { app, title, Icon, View, route?, settings?, listed?, frame? })` registers one; every app is global:
+// it draws wherever the address names it (`?app=`) or a place on the path opens with it (its Opens with, holding
+// below), and at home as the install's default or the first app (`app-order.ts`); the page
 // host hands it `AppProps` (`page-view.tsx`). An app shows what it handles and says so for anything else
 // (`AppCannotShow`). Page data only: the server never reads the apps (a page reads `Apps` with `useRegistry`). Tokens
 // and data, in the base's page code (`/v1/web`).
@@ -50,8 +50,8 @@ export type AppView<R = undefined> = {
 	readonly View: ComponentType<AppProps<R>>;
 	readonly route?: RouteShape<R>;
 	/**
-	 * The value of its piece that shows the focus's Settings face (a place's or a thing's) in the app. With it, a Settings
-	 * face opened while the app draws the page (`openTarget(target, { kind: "settings" })`) shows there, and a
+	 * The value of its piece that shows the focus's Settings face (a place's or a thing's) in the app. With it, a
+	 * Settings face opened while the app draws the page (`openTarget(target, { kind: "settings" })`) shows there, and a
 	 * `/settings` address of a target whose path picks the app is replaced by it in place; without it, the base's
 	 * Settings face shows with no app.
 	 */
@@ -60,9 +60,9 @@ export type AppView<R = undefined> = {
 	/**
 	 * How the page's frame (the top bar with the app switcher and the account, on a phone its bar) goes with the app:
 	 * `"own"`, the app draws the page's top bar and the account itself at both widths, and the frame draws none over it
-	 * (while the app's view has failed, the frame draws its own in its place); `"app"`, the app decides whether the frame
-	 * shows, with `useChrome(visible)` (`/v1/web/chrome`) while it renders, and until its first call the frame stays hidden
-	 * (a reader the app keeps in never sees it flash). Without it the frame shows above the app as always.
+	 * (while the app's view has failed, the frame draws its own in its place); `"app"`, the app decides whether the
+	 * frame shows, with `useChrome(visible)` (`/v1/web/chrome`) while it renders, and until its first call the frame
+	 * stays hidden (a reader the app keeps in never sees it flash). Without it the frame shows above the app as always.
 	 */
 	readonly frame?: "own" | "app";
 };

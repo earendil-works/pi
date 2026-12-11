@@ -7,8 +7,8 @@
 // paged one (`PagedHold`: the agents picker's read-now pages; a Selection and the archive list, one object per screen,
 // `useScreenId` or the `screen` a page-wide caller names) with the rows loaded so far, whether more follow and `more`
 // (a window told with no row while more follow asks its next page itself). The page sorts and filters whole lists
-// itself (`compareNames`, `matchesWords`). Filters take tokens and the hook sends their names. Hooks only, in the base's
-// page code (`/v1/web`).
+// itself (`compareNames`, `matchesWords`). Filters take tokens and the hook sends their names. Hooks only, in the
+// base's page code (`/v1/web`).
 
 import {
 	BACKGROUND_CONTEXT,
@@ -79,7 +79,10 @@ export type PagedHold<R> =
 			readonly more: (context: Context) => Promise<null>;
 	  };
 
-/** What a list filter's `kind` takes: a thing kind, a workspace kind or an interface (one name space); its name is sent. */
+/**
+ * What a list filter's `kind` takes: a thing kind, a workspace kind or an interface (one name space); its name is
+ * sent.
+ */
 export type ListKind =
 	| Pick<AnyKind, "kind" | "name">
 	| Pick<ThingInterface, "kind" | "name">

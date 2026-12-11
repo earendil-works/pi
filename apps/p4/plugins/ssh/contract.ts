@@ -143,8 +143,10 @@ export const SshHost = SshHostV1.evolve(
 			 * connection starts over.
 			 */
 			.method("setAddress", obj({ address: SshAddress, hostKeys: SshHostKeys, signIn: opt(SignInChoice) }), nul())
-			/** Changes the sign-in (a staged secret's handle, or the machine's own setup). The connection starts over.
-			 * */
+			/**
+			 * Changes the sign-in (a staged secret's handle, or the machine's own setup). The connection starts over.
+			 *
+			 */
 			.addMethod("setSignIn", obj({ signIn: SignInChoice }), nul())
 			.changeTick("edit", {
 				gives: ["address", "signIn", "hostKey", "problem", "setAddress", "setSignIn"],

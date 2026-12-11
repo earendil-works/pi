@@ -1,6 +1,6 @@
 // Which app the page host would draw a workspace with while its own Opens with is Default (target §18 `Settings`,
-// §21): its Settings' Opens with row says "As above: <app>". Asked of the base: the host's own pick (`pickApp`) over the
-// workspace's path, its own Opens with cleared, so a page never recomputes the rule.
+// §21): its Settings' Opens with row says "As above: <app>". Asked of the base: the host's own pick (`pickApp`) over
+// the workspace's path, its own Opens with cleared, so a page never recomputes the rule.
 
 import type { WorkspaceId } from "@earendil-works/p4/v1";
 import { useRegistry } from "@earendil-works/p4/v1/web";

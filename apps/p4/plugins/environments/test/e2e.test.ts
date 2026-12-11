@@ -88,8 +88,10 @@ async function settled(harness: OpenHarness, id: SubmissionId) {
 	return (await (await harness.durable.submission(id, context))!.wait(context)).status;
 }
 
-/** Submits one turn whose model calls `bash` with `command`, then answers: its tool result, and the system text the
- * model saw at the turn's first request (the machine section in effect, as the system messages replay it). */
+/**
+ * Submits one turn whose model calls `bash` with `command`, then answers: its tool result, and the system text the
+ * model saw at the turn's first request (the machine section in effect, as the system messages replay it).
+ */
 async function bashTurn(harness: OpenHarness, command: string, requestId: string) {
 	let system = "";
 	FAUX.setResponses([

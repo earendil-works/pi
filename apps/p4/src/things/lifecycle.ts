@@ -4,10 +4,10 @@
 // owner of a record bound to the thing, waited for until its plugin contributes its step; the secrets plugin retires
 // the secrets) in the same retrying attempt; the kind is kept even after an uninstall. A failure retries the whole
 // retirement with backoff, and a run cut off by crashes waits for new code of what it runs before it runs again (the
-// kind's hooks or a participating owner's cleanup, by value: `jobs.ts`). A crash or
-// reload resumes the run (`rerun`: every step is safe to repeat). A new thing's `making` runs before the commit that
-// makes it (`make.ts`); what it prepared for an id that does not stand is cleared by the same retirement. Deletion R's
-// run again after calls under way is ERNDL-1251's.
+// kind's hooks or a participating owner's cleanup, by value: `jobs.ts`). A crash or reload resumes the run (`rerun`:
+// every step is safe to repeat). A new thing's `making` runs before the commit that makes it (`make.ts`); what it
+// prepared for an id that does not stand is cleared by the same retirement. Deletion R's run again after calls under
+// way is ERNDL-1251's.
 
 import {
 	type Ctx,

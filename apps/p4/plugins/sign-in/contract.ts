@@ -92,8 +92,10 @@ export const PeopleSignIns = signInPlugin.remote("people", {
 	},
 });
 
-/** The id of the sign-in a token `<id>.<secret>` names (`SignIns.issue`), or `undefined` for a text that is no token.
- * */
+/**
+ * The id of the sign-in a token `<id>.<secret>` names (`SignIns.issue`), or `undefined` for a text that is no token.
+ *
+ */
 export function signInOf(token: string): SignInId | undefined {
 	const dot = token.indexOf(".");
 	// The parse of a token `issue` made: its id is the text before the dot.

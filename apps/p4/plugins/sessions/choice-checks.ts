@@ -46,7 +46,8 @@ export async function checkModel(
 /**
  * The `check` requirement of a make whose new session's agents in `workspace` run `model` (target §8): just before the
  * commit, as the server, it refuses the make (`forbidden`, `modelNotOfferedHere`) unless `SessionModels` of a new
- * session's agents there lists its model provider and that offers the model; the thinking level is not checked (the harness clamps it at use).
+ * session's agents there lists its model provider and that offers the model; the thinking level is not checked (the
+ * harness clamps it at use).
  */
 export function modelOfferedCheck(workspace: WorkspaceId, model: ModelChoice): Requirement {
 	return {
