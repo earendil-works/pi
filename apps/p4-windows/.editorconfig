@@ -1,6 +1,7 @@
 # The Windows app's C# formatting, which `dotnet format` applies (tools/vm format): tabs three columns wide and lines up
 # to 120 columns, as the repo's Biome configuration; LF line ends. dotnet format does not wrap long lines: wrap by hand.
-# Only C#: the other files keep their own (the PowerShell scripts CRLF through .gitattributes, the projects 2 spaces).
+# C# and CI's shell scripts (below): the other files keep their own (the PowerShell scripts CRLF through
+# .gitattributes, the projects 2 spaces).
 root = true
 
 [*.cs]

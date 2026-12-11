@@ -69,7 +69,9 @@ function ExpectAttributes(
   $actual = @($Element.Attributes | Where-Object { $_.Name -ne 'xmlns' -and $_.Prefix -ne 'xmlns' })
   Expect "${What}'s attributes" (($actual | ForEach-Object Name | Sort-Object) -join ', ') `
     (($Expected.Keys | Sort-Object) -join ', ')
-  foreach ($name in $Expected.Keys) { Expect "${What}'s $name" $Element.GetAttribute($name) $Expected[$name] }
+  foreach ($attribute in $Expected.Keys) {
+    Expect "${What}'s $attribute" $Element.GetAttribute($attribute) $Expected[$attribute]
+  }
 }
 
 # The entry Entry of the zip archive at Path, extracted to Destination.

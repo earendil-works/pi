@@ -4,8 +4,9 @@
 #   publish-zip.ps1 -Pack <root> -Zip <file>                       prints the zip's SHA-256
 #   publish-zip.ps1 -Unpack <file> -Sha256 <hex> -Destination <folder>
 # Unpack checks the SHA-256 the build job printed, then every entry (under win-x64\ or win-arm64\, no rooted path, no
-# empty, '.' or '..' part, no name twice in any case) and their count and size against budgets far above a publish's
-# (about 250 files and 80 MB a folder), then extracts into Destination, which must not exist.
+# empty, '.' or '..' part, no name twice in any case) and their count against a budget far above a publish's (about
+# 250 files and 80 MB a folder), then extracts into Destination, which must not exist, failing once the bytes written
+# pass 1 GB.
 [CmdletBinding()]
 param(
   [Parameter(Mandatory, ParameterSetName = 'Pack')] [string]$Pack,
@@ -41,11 +42,10 @@ $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $Unpack).Hash.ToLowerInva
 if ($actual -cne $Sha256) { throw "$Unpack is $actual, not the build's $Sha256" }
 $Destination = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Destination)
 if (Test-Path -LiteralPath $Destination) { throw "$Destination exists" }
+$limit = 1GB
 $archive = [IO.Compression.ZipFile]::OpenRead($Unpack)
 try {
   if ($archive.Entries.Count -gt 5000) { throw "$Unpack holds $($archive.Entries.Count) entries" }
-  $size = ($archive.Entries | Measure-Object -Property Length -Sum).Sum
-  if ($size -gt 1GB) { throw "$Unpack unpacks to $size bytes" }
   $seen = New-Object 'Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
   foreach ($entry in $archive.Entries) {
     # A folder's entry ends with a separator.
@@ -57,7 +57,30 @@ try {
     }
     if (-not $seen.Add(($parts -join '\'))) { throw "$Unpack holds $($entry.FullName) twice" }
   }
+  # Each entry to the path its checked parts name, the bytes counted as they are written: an entry's declared size
+  # is the archive's word, not a bound.
+  $written = 0
+  $buffer = New-Object byte[] 1MB
+  foreach ($entry in $archive.Entries) {
+    $path = Join-Path $Destination ($entry.FullName.TrimEnd('/', '\') -replace '/', '\')
+    if ($entry.FullName.EndsWith('/') -or $entry.FullName.EndsWith('\')) {
+      New-Item -ItemType Directory -Force $path | Out-Null
+      continue
+    }
+    New-Item -ItemType Directory -Force (Split-Path -Parent $path) | Out-Null
+    $source = $entry.Open()
+    $target = [IO.File]::Open($path, 'CreateNew', 'Write')
+    try {
+      while (($read = $source.Read($buffer, 0, $buffer.Length)) -gt 0) {
+        $written += $read
+        if ($written -gt $limit) { throw "$Unpack unpacks to more than $limit bytes" }
+        $target.Write($buffer, 0, $read)
+      }
+    } finally {
+      $target.Dispose()
+      $source.Dispose()
+    }
+  }
 } finally {
   $archive.Dispose()
 }
-[IO.Compression.ZipFile]::ExtractToDirectory($Unpack, $Destination)

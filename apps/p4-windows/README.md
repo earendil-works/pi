@@ -243,10 +243,9 @@ folder.
   templates' comments out of what it writes.
 - `Package/sign.ps1`: signs files with signtool, timestamped by Microsoft's service
   (`http://timestamp.acs.microsoft.com`, which takes a test certificate's signatures too): each `Pi.exe` before
-  packing, then the bundle (ERNDL-1327). With a
-  certificate in the user's store (`-Thumbprint`: the test certificates) or Earendil Inc.'s through Azure Artifact
-  Signing (`-Metadata`, `-Dlib`: signtool's plugin from NuGet `Microsoft.ArtifactSigning.Client`, which runs on .NET 10;
-  CI's release job, below "CI").
+  packing, then the bundle (ERNDL-1327). With a certificate in the user's store (`-Thumbprint`: the test certificates)
+  or Earendil Inc.'s through Azure Artifact Signing (`-Metadata`, `-Dlib`: signtool's plugin from NuGet
+  `Microsoft.ArtifactSigning.Client`, which runs on .NET 10; CI's release job, below "CI").
 - `Package/code.ps1`: every program (PE file, `pe.ps1`) in a publish folder or package but `Pi.exe` is Microsoft's,
   validly signed and timestamped (the Windows App SDK's and WebView2's: Microsoft Corporation and Microsoft Windows), so
   Earendil Inc. signs only its own `Pi.exe` and nothing unsigned ships; a new dependency's program fails it until looked
@@ -271,8 +270,8 @@ folder.
   list's at every target size, plated, unplated and light unplated, as Microsoft's app icon guide asks (without the
   unplated ones the taskbar puts the icon on an accent-coloured plate).
 - The version is `YYYY.MMDD.HHMM.0`, the commit's UTC minute, its parts written as numbers (09:05 on 8 January 2027
-  is `2027.108.905.0`). `tools/vm package` takes HEAD's commit's minute, or now's when the app's files differ from
-  HEAD's.
+  is `2027.108.905.0`). CI takes it from GitHub's record of the commit (`ci/version.sh`); `tools/vm package` takes
+  HEAD's commit's minute, or now's when the app's files differ from HEAD's.
 - `tools/vm package` signs with the VM's test certificate (`CN=Earendil Inc., O=Earendil Inc. (test signing), C=US`),
   made at the first run and trusted by that VM only (Trusted People). Its CN is the real one's, because App Installer
   names the publisher by the signer's CN; its O keeps its packages a different identity from the real ones.
@@ -340,13 +339,15 @@ reliable.
   entry before anything is written.
 - `ci/sign-pack.ps1`: the signing job's work, with either certificate: `code.ps1`, each `Pi.exe` signed, `pack.ps1`,
   the bundle signed.
+- `ci/version.sh`: a commit's version, from the committer time GitHub records.
 - `ci/channel.sh`: how a commit stands to the channel (newer, published by this run, older), by git's history, the
   version and dl's run order.
 - `ci/publish.sh`: the bundle, then the channel's file, each request with an OIDC token of its own; then the channel and
   the served file checked.
 - `ci/previous-contents.sh`: the newest signed nightly's contents report, for the diff.
-- `ci/test.sh`: the tests of `channel.sh` and `publish.sh`, against a stand-in of dl (`ci/test/stand-in-dl.py`), run by
-  CI on Linux after shellcheck and `shfmt -d ci` (`.shellcheckrc`, `.editorconfig`); on a Mac too.
+- `ci/test.sh`: the tests of `version.sh`, `channel.sh` and `publish.sh`, against a stand-in of dl
+  (`ci/test/stand-in-dl.py`), run by CI on Linux after shellcheck and `shfmt -d ci` (`.shellcheckrc`, `.editorconfig`);
+  on a Mac too.
 
 ## Known limits
 

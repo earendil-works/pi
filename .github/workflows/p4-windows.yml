@@ -16,8 +16,9 @@
 #             set below, pick refuses it.
 #
 # Each job runs on a fresh runner and gets only the environment it names:
-#   pick      the commit every other job checks out (on the signed path: still on main), its version (ci/version.sh,
-#             from GitHub's record of the commit), the path, the channel's addresses and the publisher
+#   pick      the commit the jobs build and check (on the signed path: still on main), its version (ci/version.sh,
+#             from GitHub's record of the commit), the path, the channel's addresses and the publisher. release and
+#             publish check out this workflow's own revision instead (below).
 #   scripts   the publishing scripts linted (shellcheck, shfmt) and tested (ci/test.sh); release waits for it
 #   test      Pi.Core's tests and `dotnet format --verify-no-changes`
 #   build     `dotnet publish` (Release, Native AOT) for win-x64 and win-arm64 on x64, both folders in one zip
@@ -117,11 +118,12 @@ defaults:
     working-directory: apps/p4-windows
 
 jobs:
-  # The commit this run builds, by its SHA, which every checkout takes. The signed path's is the newest commit whose
-  # ci.yml run for a push to main succeeded, or the dispatch's input if such a run succeeded for it, and only one newer
-  # than the channel's (ci/channel.sh); the unsigned path's is this run's. Also its version (ci/version.sh, from
-  # GitHub's record of the commit, never from a build runner), the channel's addresses (the feed's
-  # folder's address, ending in /) and the publisher the build is packed for.
+  # The commit this run builds, by its SHA, which the jobs that build and check take (release and publish check out
+  # this workflow's revision). The signed path's is the newest commit whose ci.yml run for a push to main succeeded, or
+  # the dispatch's input if such a run succeeded for it, still on main, and only one newer than the channel's
+  # (ci/channel.sh); the unsigned path's is this run's. Also its version (ci/version.sh, from GitHub's record of the
+  # commit, never from a build runner), the channel's address (its folder, ending in /) and the publisher the build is
+  # packed for.
   pick:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -171,16 +173,21 @@ jobs:
           fi
           [ -n "$RELEASE_PUBLISHER" ] && [ -n "$ARTIFACT_SIGNING_PROFILE" ] ||
             { echo "::error::No certificate profile yet (ERNDL-1353): RELEASE_PUBLISHER and ARTIFACT_SIGNING_PROFILE are empty"; exit 1; }
-          runs="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1"
+          # The newest green commit still on main (a CI run once green says nothing about a commit main's history no
+          # longer holds): of the newest 30 green runs, or of the dispatch's commit's.
+          runs="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=30"
           if [ -n "$INPUT_SHA" ]; then
             [[ "$INPUT_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Not a full commit SHA: $INPUT_SHA"; exit 1; }
             runs="$runs&head_sha=$INPUT_SHA"
           fi
-          sha="$(gh api "$runs" --jq '.workflow_runs[0].head_sha // empty')"
-          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::No commit ${INPUT_SHA:-on main} whose CI succeeded on main"; exit 1; }
-          # Still on main: a CI run once green says nothing about a commit main's history no longer holds.
-          on_main="$(gh api "repos/$GITHUB_REPOSITORY/compare/$sha...main" --jq .status)"
-          [[ "$on_main" =~ ^(ahead|identical)$ ]] || { echo "::error::$sha is not on main ($on_main)"; exit 1; }
+          sha=""
+          for candidate in $(gh api "$runs" --jq '.workflow_runs[].head_sha'); do
+            [[ "$candidate" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Not a commit SHA from GitHub: $candidate"; exit 1; }
+            on_main="$(gh api "repos/$GITHUB_REPOSITORY/compare/$candidate...main" --jq .status)" || on_main=unknown
+            if [[ "$on_main" =~ ^(ahead|identical)$ ]]; then sha="$candidate" && break; fi
+            echo "::warning::$candidate's CI succeeded on main, but main no longer holds it ($on_main)"
+          done
+          [ -n "$sha" ] || { echo "::error::No commit ${INPUT_SHA:-on main} whose CI succeeded on main and that main holds"; exit 1; }
           version="$(apps/p4-windows/ci/version.sh "$sha")"
           channel=nightly
           state="$(apps/p4-windows/ci/channel.sh "$DL_APP/$channel" "$sha")"
@@ -431,8 +438,9 @@ jobs:
           sparse-checkout: apps/p4-windows
           persist-credentials: false
 
-      # What it packs (the manifest, the logos, the channel file's template) and how must be the picked commit's: an
-      # older green commit is signed only when its Package and ci folders are this revision's.
+      # It packs this revision's manifest, logos and channel file template with this revision's scripts, which must be
+      # the same as the picked commit's: an older green commit is signed only when its Package, ci and global.json are
+      # this revision's.
       - name: Check the picked commit's packaging
         shell: bash
         env:
@@ -655,7 +663,9 @@ jobs:
     needs: [pick, release, verify]
     # verify ran despite sign being skipped (its own `if`); publish names each result, as a skipped job among the
     # needs would otherwise skip it too.
-    if: ${{ !cancelled() && needs.pick.result == 'success' && needs.pick.outputs.signed == 'true' && needs.release.result == 'success' && needs.verify.result == 'success' }}
+    if: >-
+      ${{ !cancelled() && needs.pick.outputs.signed == 'true' && needs.release.result == 'success'
+      && needs.verify.result == 'success' }}
     runs-on: ubuntu-latest
     environment: pi-windows-nightly-publish
     concurrency:
