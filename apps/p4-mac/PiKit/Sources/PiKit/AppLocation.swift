@@ -7,8 +7,10 @@
 // The move copies the bundle with `ditto` (25 to 27 s out of the mounted DMG, measured 2026-12-09) into a staging name
 // beside the destination, takes the quarantine off every file of the copy (it would have macOS translocate the copy
 // again: the person did not move it in the Finder; `ditto --noqtn` keeps it, measured on macOS 27.2), then renames it
-// into place: no half-copied app is ever there. An app already there goes to the Trash first, unless it runs, asked
-// again once the copy is ready (the copy takes half a minute, in which the person may open it). Then the moved app is
+// into place: no half-copied app is ever there. A copy of this app already there (the same bundle id) goes to the
+// Trash first, unless it runs; any other app there is never touched, and stops the move: p2's `Pi.app`
+// (`com.earendil.pi`) has this app's name. Both are asked again once the copy is ready (the copy takes half a minute,
+// in which the person may open or replace what is there). Then the moved app is
 // started once this one quit, and the disk image is ejected; a translocated original stays where it is (finding it
 // needs a private Security call).
 import AppKit
@@ -19,6 +21,9 @@ import Foundation
 enum AppMoveError: Error, Equatable {
 	/// An app at the destination runs: the person quits it first.
 	case running(URL)
+	/// Another app is at the destination (another bundle id, or none: no app this one may replace): it is left as it is.
+	/// p2's `Pi.app` (`com.earendil.pi`) is one, at the same path as this app's.
+	case otherApp(URL, bundleID: String?)
 	/// `ditto` did not copy the app: its last line, or how it ended.
 	case copyFailed(String)
 	/// A file of the copy kept its quarantine: its path and why.
@@ -57,15 +62,25 @@ enum AppLocation {
 	/// How long the move's copy may take: 25 to 27 s out of the mounted DMG on an M2.
 	static let copyDeadline = Duration.seconds(600)
 
-	/// Copies the app at `bundle` into `folder`, under its own name, without its quarantine: a staging copy first, then
-	/// the app already there (if any) to the Trash, then the rename. `isRunning` says whether an app at a path runs.
+	/// Copies the app at `bundle` into `folder`, under `name` (its own by default), without its quarantine: a staging
+	/// copy first, then a copy of itself already there (if any) to the Trash, then the rename. Only a copy of itself is
+	/// replaced, an app of the same bundle id, and not while it runs (`isRunning` says whether an app at a path runs);
+	/// anything else there stops the move, untouched (`otherApp`).
 	static func move(
-		_ bundle: URL, into folder: URL, isRunning: (URL) -> Bool = AppLocation.isRunning
+		_ bundle: URL, into folder: URL, named name: String? = nil, isRunning: (URL) -> Bool = AppLocation.isRunning
 	) async throws -> URL {
-		let destination = folder.appending(path: bundle.lastPathComponent, directoryHint: .isDirectory)
-		let there = { FileManager.default.fileExists(atPath: destination.path(percentEncoded: false)) }
-		// Asked before the copy too: an app that runs there stops the move before half a minute is spent on it.
-		if there(), isRunning(destination) { throw AppMoveError.running(destination) }
+		let destination = folder.appending(path: name ?? bundle.lastPathComponent, directoryHint: .isDirectory)
+		let own = bundleID(of: bundle)
+		// Whether something is at the destination, once it is shown to be a copy of this app that does not run.
+		func replaceable() throws -> Bool {
+			guard FileManager.default.fileExists(atPath: destination.path(percentEncoded: false)) else { return false }
+			let there = bundleID(of: destination)
+			guard let own, there == own else { throw AppMoveError.otherApp(destination, bundleID: there) }
+			if isRunning(destination) { throw AppMoveError.running(destination) }
+			return true
+		}
+		// Asked before the copy too: what stops the move stops it before half a minute is spent on it.
+		_ = try replaceable()
 		let staging = folder.appending(
 			path: ".\(bundle.lastPathComponent)-\(UUID().uuidString)", directoryHint: .isDirectory)
 		let outcome = try await ChildProcess.run(
@@ -77,16 +92,24 @@ enum AppLocation {
 		}
 		do {
 			try await Task.detached { try unquarantine(staging) }.value
-			if there() {
-				if isRunning(destination) { throw AppMoveError.running(destination) }
-				try FileManager.default.trashItem(at: destination, resultingItemURL: nil)
-			}
+			// Asked again: the copy took half a minute, in which the person may have opened or replaced what is there.
+			if try replaceable() { try FileManager.default.trashItem(at: destination, resultingItemURL: nil) }
 			try FileManager.default.moveItem(at: staging, to: destination)
 		} catch {
 			try? FileManager.default.removeItem(at: staging)
 			throw error
 		}
 		return destination
+	}
+
+	/// The bundle id in the app at `app`'s `Contents/Info.plist`, read from the file (`Bundle` keeps what it read once,
+	/// also of an app since replaced); nil when it has none.
+	static func bundleID(of app: URL) -> String? {
+		let plist = app.appending(path: "Contents/Info.plist")
+		guard let data = try? Data(contentsOf: plist),
+			let info = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+		else { return nil }
+		return info["CFBundleIdentifier"] as? String
 	}
 
 	/// Takes the quarantine off `folder` and everything in it, links aside (the attribute is the link's own, and a

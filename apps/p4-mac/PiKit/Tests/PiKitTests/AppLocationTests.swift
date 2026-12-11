@@ -2,8 +2,10 @@
 // image or a translocation is) is offered the move, one on a writable volume is not; the system volume is no disk image
 // to eject; the move goes to the system's Applications folder when the person may write there, else to their own; the
 // moved copy carries no quarantine, also on a file or folder without its write bit, and lands whole under the app's
-// name, an app already there going to the Trash, but not one that runs, also one opened during the copy; a copy that
-// fails halfway leaves nothing there; an app on a mounted disk image is on a read-only volume, ejected after the move.
+// name, a copy of itself already there (the same bundle id) going to the Trash, but not one that runs, also one opened
+// during the copy; another app there (another bundle id, as p2's `Pi.app`, or none) is never touched and stops the move,
+// and a move under another name lands beside it; a copy that fails halfway leaves nothing there; an app on a mounted
+// disk image is on a read-only volume, ejected after the move.
 import Darwin
 import Foundation
 import Testing
@@ -19,12 +21,37 @@ import Testing
 		var destination: URL { folder.appending(path: "Applications", directoryHint: .isDirectory) }
 		var moved: URL { destination.appending(path: name, directoryHint: .isDirectory) }
 
+		/// The app's bundle id, as this app's (`com.earendil.pi.dev`) is: its own copies have it.
+		static let bundleID = "com.earendil.pi.dev"
+
 		init() throws {
 			let binary = app.appending(path: "Contents/MacOS/Pi")
 			try FileManager.default.createDirectory(at: binary.deletingLastPathComponent(), withIntermediateDirectories: true)
 			try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
 			try Data("the app".utf8).write(to: binary)
+			try Self.info(at: app, bundleID: Self.bundleID)
 			for url in [app, binary] { #expect(quarantine(url)) }
+		}
+
+		/// Writes an app's `Contents/Info.plist` at `app`, naming `bundleID`.
+		static func info(at app: URL, bundleID: String) throws {
+			let contents = app.appending(path: "Contents", directoryHint: .isDirectory)
+			try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+			let plist = try PropertyListSerialization.data(
+				fromPropertyList: ["CFBundleIdentifier": bundleID], format: .xml, options: 0)
+			try plist.write(to: contents.appending(path: "Info.plist"))
+		}
+
+		/// An app at the destination under this app's name: a copy of this app (`bundleID`, by default) or another,
+		/// holding a file `marker`.
+		func occupied(bundleID: String = Fixture.bundleID, marker: String) throws {
+			try Self.info(at: moved, bundleID: bundleID)
+			try Data(marker.utf8).write(to: moved.appending(path: marker))
+		}
+
+		/// Whether the app at the destination still holds its file `marker`.
+		func stillThere(_ marker: String) -> Bool {
+			FileManager.default.fileExists(atPath: moved.appending(path: marker).path(percentEncoded: false))
 		}
 
 		/// Marks `url` as downloaded, as Safari does.
@@ -133,32 +160,62 @@ import Testing
 		for url in [folder, copies[1]] { chmod(url.path(percentEncoded: false), 0o755) }
 	}
 
-	@Test func anAppAlreadyThereGoesToTheTrash() async throws {
+	@Test func aCopyOfItselfAlreadyThereGoesToTheTrash() async throws {
 		let fixture = try Fixture()
 		defer { fixture.done() }
-		try FileManager.default.createDirectory(at: fixture.moved, withIntermediateDirectories: true)
-		try Data("older".utf8).write(to: fixture.moved.appending(path: "older"))
+		try fixture.occupied(marker: "older")
 		_ = try await AppLocation.move(fixture.app, into: fixture.destination, isRunning: { _ in false })
-		#expect(!FileManager.default.fileExists(atPath: fixture.moved.appending(path: "older").path(percentEncoded: false)))
+		#expect(!fixture.stillThere("older"))
 		#expect(fixture.destinationNames == [fixture.name])
 	}
 
-	@Test func anAppAlreadyThereThatRunsStopsTheMove() async throws {
+	@Test func anotherAppThereIsLeftAsItIsAndStopsTheMove() async throws {
+		// p2's Pi.app (com.earendil.pi) went to the Trash: it has this app's name (session cf681da5).
+		for bundleID in ["com.earendil.pi", nil] as [String?] {
+			let fixture = try Fixture()
+			defer { fixture.done() }
+			if let bundleID {
+				try fixture.occupied(bundleID: bundleID, marker: "p2")
+			} else {
+				// A folder of that name that is no app: no Info.plist, no bundle id.
+				try FileManager.default.createDirectory(at: fixture.moved, withIntermediateDirectories: true)
+				try Data("p2".utf8).write(to: fixture.moved.appending(path: "p2"))
+			}
+			await #expect(throws: AppMoveError.otherApp(fixture.moved, bundleID: bundleID)) {
+				try await AppLocation.move(fixture.app, into: fixture.destination, isRunning: { _ in false })
+			}
+			#expect(fixture.stillThere("p2"), "untouched")
+			#expect(fixture.destinationNames == [fixture.name], "and nothing else came")
+		}
+	}
+
+	@Test func aMoveUnderAnotherNameLandsBesideAnotherApp() async throws {
 		let fixture = try Fixture()
 		defer { fixture.done() }
-		try FileManager.default.createDirectory(at: fixture.moved, withIntermediateDirectories: true)
+		try fixture.occupied(bundleID: "com.earendil.pi", marker: "p2")
+		let moved = try await AppLocation.move(
+			fixture.app, into: fixture.destination, named: "Pi Next.app", isRunning: { _ in false })
+		#expect(moved.lastPathComponent == "Pi Next.app")
+		#expect(AppLocation.bundleID(of: moved) == Fixture.bundleID)
+		#expect(fixture.stillThere("p2"))
+		#expect(Set(fixture.destinationNames) == [fixture.name, "Pi Next.app"])
+	}
+
+	@Test func aCopyOfItselfThatRunsStopsTheMove() async throws {
+		let fixture = try Fixture()
+		defer { fixture.done() }
+		try fixture.occupied(marker: "running")
 		await #expect(throws: AppMoveError.running(fixture.moved)) {
 			try await AppLocation.move(fixture.app, into: fixture.destination, isRunning: { $0 == fixture.moved })
 		}
 		#expect(fixture.destinationNames == [fixture.name], "the running app stays, and nothing else came")
 	}
 
-	@Test func anAppThereThatWasOpenedDuringTheCopyStopsTheMove() async throws {
+	@Test func aCopyOfItselfThereThatWasOpenedDuringTheCopyStopsTheMove() async throws {
 		// Astra, review round 1: asked only before the half minute of the copy, it was trashed while it ran.
 		let fixture = try Fixture()
 		defer { fixture.done() }
-		try FileManager.default.createDirectory(at: fixture.moved, withIntermediateDirectories: true)
-		try Data("running".utf8).write(to: fixture.moved.appending(path: "running"))
+		try fixture.occupied(marker: "running")
 		var asked = 0
 		await #expect(throws: AppMoveError.running(fixture.moved)) {
 			try await AppLocation.move(fixture.app, into: fixture.destination, isRunning: { _ in
@@ -168,7 +225,7 @@ import Testing
 		}
 		#expect(asked == 2, "asked before the copy and again before the replacement")
 		#expect(fixture.destinationNames == [fixture.name], "the running app stays, the copy is gone")
-		#expect(FileManager.default.fileExists(atPath: fixture.moved.appending(path: "running").path(percentEncoded: false)))
+		#expect(fixture.stillThere("running"))
 	}
 
 	@Test func aCopyThatFailsHalfwayLeavesNothingThere() async throws {

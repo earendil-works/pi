@@ -172,9 +172,10 @@ the Windows app, and a start is the Pi's, which all its windows share.
   Applications (`/Applications`, else `~/Applications`) and relaunch from there (owner, 2026-12-05): from the DMG the
   runtime is copied across volumes, file by file with every hash checked, where from Applications it is one APFS clone
   (the figures: `AppLocation.swift`). The move copies the app with `ditto`, takes the quarantine off every file (else
-  macOS translocates it again), renames it into place (an older app there goes to the Trash, unless it runs, asked
-  again once the copy is ready), starts it once this one quit and ejects the disk image. Not Now, or a move that
-  failed, goes on with the start from where the app is.
+  macOS translocates it again), renames it into place (a copy of itself there, the same bundle id, goes to the
+  Trash unless it runs; any other app there, as p2's `Pi.app`, is left as it is and stops the move; both asked again
+  once the copy is ready), starts it once this one quit and ejects the disk image. Not Now, or a move that failed or
+  stopped, goes on with the start from where the app is.
 - **When.** At launch, and when the person asks (the cover's Start Pi or Try Again); never by itself later (owner,
   2026-12-09: over the socket a stop looks like a crash, and a stop must stay a stop). One at a time.
 - **How.** A running Pi is used as it is. Otherwise the app copies its own payload (`copyRuntime` into

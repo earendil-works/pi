@@ -156,6 +156,10 @@
     "Pi stopped while starting, without saying why.": {
       "comment": "Says on the window's cover why Pi didn't start: starting it ended without a reason from Pi",
       "extractionState": "manual"
+    },
+    "Another app is at %@. It was left as it is.": {
+      "comment": "Says in the alert why Pi couldn't be moved to Applications: another app (not a copy of this one) has its name there; %@ is its path, as /Applications/Pi.app",
+      "extractionState": "manual"
     }
   },
   "version": "1.0"

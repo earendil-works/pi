@@ -65,6 +65,9 @@ public final class AppMove {
 			String(
 				localized: "Quit the Pi in \(app.deletingLastPathComponent().path(percentEncoded: false)) first.",
 				bundle: .module)
+		case AppMoveError.otherApp(let app, _):
+			String(
+				localized: "Another app is at \(app.path(percentEncoded: false)). It was left as it is.", bundle: .module)
 		case AppMoveError.copyFailed(let line), AppMoveError.quarantineKept(let line): line
 		default: error.localizedDescription
 		}
