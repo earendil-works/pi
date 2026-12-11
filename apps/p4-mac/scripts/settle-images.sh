@@ -8,9 +8,15 @@
 #   ./scripts/settle-images.sh <folder> [<seconds>]
 set -euo pipefail
 usage="usage: settle-images.sh <folder> [<seconds>]"
-[ $# -ge 1 ] && [ $# -le 2 ] || { echo "$usage" >&2; exit 1; }
+[ $# -ge 1 ] && [ $# -le 2 ] || {
+	echo "$usage" >&2
+	exit 1
+}
 seconds="${2:-120}"
-[[ "$seconds" =~ ^[0-9]+$ ]] || { echo "$usage" >&2; exit 1; }
+[[ "$seconds" =~ ^[0-9]+$ ]] || {
+	echo "$usage" >&2
+	exit 1
+}
 # hdiutil names an image by the path it was attached with, as given (/var/folders/…/T//x.dmg, or /private/var/…):
 # paths are compared with repeated slashes collapsed and macOS's /private prefix dropped.
 plain() { sed -e 's|//*|/|g' -e 's|^/private/|/|'; }
@@ -19,6 +25,9 @@ folder="$(cd "$1" && pwd -P | plain)"
 attached() { hdiutil info | sed -n 's/^image-path *: //p' | plain | { grep -F "$folder/" || true; }; }
 deadline=$((SECONDS + seconds))
 while found="$(attached)" && [ -n "$found" ]; do
-	[ "$SECONDS" -lt "$deadline" ] || { echo "settle-images: still attached after $seconds s:"$'\n'"$found" >&2; exit 1; }
+	[ "$SECONDS" -lt "$deadline" ] || {
+		echo "settle-images: still attached after $seconds s:"$'\n'"$found" >&2
+		exit 1
+	}
 	sleep 0.5
 done

@@ -1,3 +1,5 @@
+# shellcheck shell=bash
+# shellcheck disable=SC2154 # lib.sh's variables ($scratch, $feed, $key, $dl): test-scripts.sh sources it first
 # scripts/settle-images.sh (ERNDL-1384): it waits while a disk image in the folder is attached and returns once it is
 # not, fails naming it at its deadline, and does not wait for images attached from elsewhere.
 
