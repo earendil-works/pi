@@ -3681,9 +3681,26 @@ type ReloadReport = {
   fate's start too: a routine's abort listener when a restart stops the routines, an opener's when a retry seals the
   activating attempt, a holder's when it is told. When it ends the object (it released the last hold) or fails it,
   the fate is taken again from where the object stands, never over it: an ended object starts nothing, and its end
-  closes what it had. A restart owns its old attempt's end, and the release of the old attempt's references (once
-  it ended and the successor bound, or the successor was abandoned unrun), before any holder is told; so each old
-  native closes exactly once, whatever a holder's callback does.
+  closes what it had. Each teardown has one owner at each step (below), taken over by whatever moves the object;
+  after every step that runs app code the fate checks the object still has the attempt it acted on before it
+  replaces it or registers a teardown.
+- **Who owns the old attempt across a fate** (the drain: waiting for its calls; the close: its seal and its natives'
+  close; its references and the restart's readiness bindings: held for the successor, the *handover*):
+
+  | Step (app code it runs) | Drain | Close | References, readiness | If the app code moves the object |
+  | --- | --- | --- | --- | --- |
+  | restart: its routines stop (their abort listeners) | the live object's | the live object's | the live object's | an end or failure owns all of it, as for any live object (its end's drain waits for the running calls, then closes the natives); the fate is taken again (ended: nothing; failed: retried) |
+  | restart: drain begins (old work routes to it), successor installed, `#endOld` and the handover registered | `#endOld` (`drainCalls`, bounded by the reload drain bound; only then does its close skip the calls) | `#endOld` (seal, `close(reload)`) | the handover | none: no app code runs here |
+  | restart: holders told (their callbacks) | `#endOld` | `#endOld` | the handover | an end seals the old attempt (callers rejected), releases the readiness (so `#endOld` goes on), closes the successor (never run), and marks the handover taken; nothing starts |
+  | restart: readiness and successor start (after every fate) | `#endOld` | `#endOld` | the handover | |
+  | retry: the activating attempt is sealed (its openers' abort listeners) | the attempt's end | the moved state's: an end's teardown, or a readmission's rebuild (`close(end)`) | likewise | the fate is taken again: an attempt the rebuild made runs on the new code and is the retry; nothing is registered twice |
+  | retry: new attempt installed, close registered, holders told (their callbacks) | the close | the retry: at once for an attempt in its own steps (the new one runs after), at the handover's release for a parked one (it opened nothing; the new one runs at once) | the close, after the handover for a parked one | an end abandons the new attempt, which never runs; the retry's close stays |
+
+  **The handover** is released once what it belongs to ended (the old attempt's end, the parked attempt at once) and
+  the object's *current* attempt took its own requests (its first dependency check), or the object ended: a
+  successor replaced before it bound (a second reload while the first one's old attempt still drains) passes it on to
+  the next, so a dependency held only by the old attempt never ends between them (F-a, M§3.9). An attempt abandoned
+  before it ran settles its first check for whoever waits on it (a reload's report), but takes nothing.
 - **One fate never stops another:** a throw that reaches a fate's start or a restart's successor start is a fault in
   Chord (no factory or setup runs there, and the app code that does is behind Chord's own catch), and the commit
   stands; a restart that began has closed its gate to new calls, so a throw that skipped the successors after it would

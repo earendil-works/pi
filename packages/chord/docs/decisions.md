@@ -5192,6 +5192,18 @@ restart of a rebuilt one treated its fresh attempt as the old one.
   registers its old attempt's end, and the release of the old attempt's references (after that end and the
   successor's bind, or once the successor was abandoned unrun: an abandoned attempt settles its first check), before
   any holder is told, so each old native closes exactly once.
+- **One owner per teardown** (review round 2): design §21's table names, for each step of a restart and a retry, who
+  owns the old attempt's drain, its close, and its references and readiness bindings, and what an app callback that
+  moves the object takes over. The fate re-checks after each callback that the object still has the attempt it acted
+  on (not merely that it is not ended) before it replaces it or registers a teardown: a readmission's rebuild during a
+  retry's seal owns the old attempt's close, and its new attempt (on the new code) is the retry. A restart stops the
+  routines before it takes the old attempt over, and `beginDrain` only routes old work: an attempt's close skips its
+  running calls only once `drainCalls` waited for them, so an end that takes the attempt over drains them first.
+- **The handover:** a restart's old references and readiness bindings, and a replaced parked attempt's references,
+  are released once what they belong to ended and the object's current attempt took its own requests (or the object
+  ended), not when the first successor settles: a successor replaced before it bound (two reloads while the first
+  one's old attempt drains) passes them on, so the dependency they hold never ends in between. This was already wrong
+  before this item; it is the same ownership rule.
 - **Contained:** each fate's start and each restart's successor start runs in its own `try`. A throw that reaches it
   is a fault in Chord (no factory or setup runs there; the app code that does is behind Chord's own catch), and the
   commit stands, so it must not skip what follows: it is reported (`object_failed`, `broken`) and the fate reported

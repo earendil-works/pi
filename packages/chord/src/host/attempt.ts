@@ -468,11 +468,11 @@ type Work = Map<Promise<unknown>, (() => void) | undefined>;
 type RoutineRun = { readonly abort: AbortController; readonly calls: Work };
 
 /**
- * What a reload did to an attempt: `started` (a reload started it), `callsDrained` (a restart drains its calls: old
- * work runs on it until its seal, and its end's drain does not wait for them again), `routinesStopped` (its routines
- * stopped, and do not start late).
+ * What a reload did to an attempt: `started` (a reload started it), `draining` (a restart routes old work to it until
+ * its seal), `callsDrained` (the restart's drain waited for its calls, or for its bound: its end's drain does not wait
+ * for them again), `routinesStopped` (its routines stopped, and do not start late).
  */
-type Reloaded = { started: boolean; callsDrained: boolean; routinesStopped: boolean };
+type Reloaded = { started: boolean; draining: boolean; callsDrained: boolean; routinesStopped: boolean };
 
 /** A first dependency check that did not park: the shared answer. */
 const NOT_PARKED = { done: true, cause: undefined } as const;
@@ -1399,33 +1399,35 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 
 	/**
 	 * A restart drains it: from now on it serves old work (calls caused by calls on old attempts, routed by its object)
-	 * until its seal, counted as the host's old work.
+	 * until its seal, counted as the host's old work. Its calls are waited for by `drainCalls`, or by its end's drain.
 	 */
 	beginDrain(): void {
-		this.#reload().callsDrained = true;
+		this.#reload().draining = true;
 		this.#object.host.oldWork.open();
 	}
 
 	/** Whether a restart drains it and it is not sealed yet: old work runs on it. */
 	get draining(): boolean {
-		return this.#extras?.reloaded?.callsDrained === true && this.#abandoned === undefined;
+		return this.#extras?.reloaded?.draining === true && this.#abandoned === undefined;
 	}
 
 	/**
 	 * Waits until no call or routine call runs on it, routed old work included (it joins while the drain runs), or until
-	 * `due` (`Date.now()` time; `drain_timeout` reported). Its end's drain then waits for them no more.
+	 * `due` (`Date.now()` time; `drain_timeout` reported). Its end's drain then waits for them no more (a call still
+	 * running past `due` was cut).
 	 */
 	async drainCalls(due: number): Promise<void> {
 		const { host, label } = this.#object;
 		for (;;) {
 			const calls = [...(this.#running ?? NO_WORK).keys(), ...(this.#extras?.routineRun?.calls ?? NO_WORK).keys()];
-			if (calls.length === 0) return;
+			if (calls.length === 0) break;
 			const left = due - Date.now();
 			if (left <= 0 || (await drained(calls, calls.length, left)) === "timeout") {
 				host.report({ kind: "drain_timeout", object: label });
-				return;
+				break;
 			}
 		}
+		this.#reload().callsDrained = true;
 	}
 
 	/** The type it was made with: its contract and provider (old work and its consumers use it by that contract). */
@@ -1446,7 +1448,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	/** What a reload did to it, made by the first such step. */
 	#reload(): Reloaded {
 		const more = this.#more();
-		more.reloaded ??= { started: false, callsDrained: false, routinesStopped: false };
+		more.reloaded ??= { started: false, draining: false, callsDrained: false, routinesStopped: false };
 		return more.reloaded;
 	}
 
@@ -1462,7 +1464,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 
 	/**
 	 * Its first dependency check: why it parked (`parkedCause`), `undefined` when it went on (its dependencies live) or
-	 * its activation ended before (its predecessor's references are released once it is done).
+	 * its activation ended before, or it was abandoned (the report of the reload that started it waits for it).
 	 */
 	get checked(): Promise<FailureCause | undefined> {
 		const check = this.#check;
@@ -1480,6 +1482,8 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		// Not parked (most attempts): the shared answer, nothing made.
 		this.#check = cause === undefined ? NOT_PARKED : { done: true, cause };
 		check?.waiting.resolve(cause);
+		// Its own requests bound (an abandoned attempt took nothing): the holds kept for it across a reload may go.
+		if (this.#abandoned === undefined) this.#object.dependenciesTaken(this);
 	}
 
 	/** Whether it is parked on its dependencies (the dependency check runs). */

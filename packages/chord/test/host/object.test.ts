@@ -1704,6 +1704,193 @@ describe("reload: app code inside a fate's start", () => {
 	});
 });
 
+describe("reload: who owns an attempt's teardown when app code moves the object", () => {
+	it("an object ended by a routine's abort listener drains its running method before closing its native", async () => {
+		const Gated = local("app.gated", { version: 1, params: { id: str() }, members: { run: method() } });
+		const trace: string[] = [];
+		const entered = Promise.withResolvers<void>();
+		const finish = Promise.withResolvers<void>();
+		const routineRuns = Promise.withResolvers<void>();
+		let release = () => {};
+		const plugin = (code: string) =>
+			defineFacet((h) =>
+				h.serve(Gated, (_, self) => {
+					self.open(
+						async () => void trace.push("open"),
+						() => void trace.push("close"),
+					);
+					if (code === "v1") {
+						// The routine stops at the restart: its abort listener releases the last hold.
+						self.onLive(async (routine) => {
+							await new Promise<void>((resolve) => {
+								routine.abortSignal!.addEventListener(
+									"abort",
+									() => {
+										release();
+										resolve();
+									},
+									{ once: true },
+								);
+								routineRuns.resolve();
+							});
+						});
+					}
+					return {
+						run: async () => {
+							entered.resolve();
+							await finish.promise;
+							trace.push("handler finished");
+							return null;
+						},
+					};
+				}),
+			);
+		const host = createHost({ onError: () => {} });
+		await host.load([{ name: "@test/app", facet: plugin("v1") }], context);
+		const gated = await host.get(Gated, { id: "x" }, context);
+		release = () => gated.release();
+		await routineRuns.promise;
+		const answered = gated.run(context).catch(() => {});
+		await entered.promise;
+		const report = await host.reload([{ name: "@test/app", facet: plugin("v2") }], context);
+		expect(report.objects).toEqual([{ object: "app.gated(x)", kind: "ended" }]);
+		await flushed();
+		finish.resolve();
+		await answered;
+		await flushed();
+		// Its end owns the old attempt: the native closes once the handler unwound.
+		expect(trace).toEqual(["open", "handler finished", "close"]);
+		await host.close(context);
+	});
+
+	it("an opener's abort listener that readmits the object hands the old attempt's teardown to the rebuild: its late native closes once", async () => {
+		const Gate = local("app.gate", { version: 1, params: {}, members: { v: str() } });
+		const Session = remote("app.session", {
+			version: 1,
+			params: { id: str() },
+			hostAddress: () => Server(),
+			admission: obj({}),
+			state: { v: str() },
+		});
+		const entered = Promise.withResolvers<void>();
+		const native = Promise.withResolvers<string>();
+		const closed: string[] = [];
+		let gateObserver: FollowObserver<unknown> | undefined;
+		const gate = defineFacet<TestPrincipal>((h) =>
+			h.serve(Gate, (_, self) => ({
+				v: self.follow(async (observer) => {
+					gateObserver = observer;
+					return { value: "allow", detach() {} };
+				}),
+			})),
+		);
+		const plugin = (code: string) =>
+			defineFacet<TestPrincipal>((h) =>
+				h.serve(
+					Session,
+					(_params, _principal, _admitted, self) => {
+						if (code === "v1") {
+							self.open(
+								async (opener) => {
+									// The retry seals this attempt: the abort fails the admission's source, which readmits it.
+									opener.abortSignal!.addEventListener(
+										"abort",
+										() => gateObserver!.end({ kind: "failed", error: new Error("source stopped") }),
+										{ once: true },
+									);
+									entered.resolve();
+									return await native.promise;
+								},
+								(value) => void closed.push(value),
+							);
+						}
+						return { v: constant(code) };
+					},
+					{ admit: (_params, _principal, self) => self.derive([self.get(Gate, {}).v], () => allow({})) },
+				),
+			);
+		const host = createHost<TestPrincipal>({ address: Server(), principal: { kind: "server" }, onError: () => {} });
+		await host.load(
+			[
+				{ name: "@test/gate", facet: gate },
+				{ name: "@test/app", facet: plugin("v1") },
+			],
+			context,
+		);
+		const session = host.hold(Session, { id: "x" }, context);
+		await entered.promise;
+		const report = await host.reload(
+			[
+				{ name: "@test/gate", facet: gate },
+				{ name: "@test/app", facet: plugin("v2") },
+			],
+			context,
+		);
+		// The rebuild's attempt, on the new code, is the retry: it parks on the failed source.
+		expect(report.objects[0]!.kind).toBe("parked");
+		await flushed();
+		native.resolve("old native");
+		await flushed();
+		expect(closed).toEqual(["old native"]);
+		session.release();
+		await host.close(context);
+	});
+
+	it("a successor replaced before it bound passes the old attempt's holds on: the dependency stays until the last successor binds", async () => {
+		const Resource = local("app.resource", { version: 1, params: { id: str() }, members: { v: str() } });
+		const Consumer = local("app.consumer", { version: 1, params: {}, members: { run: method(), v: str() } });
+		const trace: string[] = [];
+		const entered = Promise.withResolvers<void>();
+		const finish = Promise.withResolvers<void>();
+		const resource = defineFacet((h) =>
+			h.serve(Resource, (_, self) => {
+				self.open(
+					async () => void trace.push("open"),
+					() => void trace.push("close"),
+				);
+				return { v: constant("r") };
+			}),
+		);
+		// Every version holds the one resource, which nothing else holds.
+		const consumer = (code: string) =>
+			defineFacet((h) =>
+				h.serve(Consumer, (_, self) => {
+					self.get(Resource, { id: "only" });
+					return {
+						v: constant(code),
+						run: async () => {
+							entered.resolve();
+							await finish.promise;
+							return null;
+						},
+					};
+				}),
+			);
+		const plugins = (code: string) => [
+			{ name: "@test/resource", facet: resource },
+			{ name: "@test/app", facet: consumer(code) },
+		];
+		const host = createHost({ onError: () => {} });
+		await host.load(plugins("v1"), context);
+		const ref = await host.get(Consumer, {}, context);
+		const call = ref.run(context);
+		await entered.promise;
+		// v2's restart waits for the v1 call to drain; v3 then replaces v2's successor before it ran.
+		expect((await host.reload(plugins("v2"), context)).objects).toEqual([
+			{ object: "app.consumer", kind: "restarted" },
+		]);
+		expect((await host.reload(plugins("v3"), context)).objects).toEqual([
+			{ object: "app.consumer", kind: "retried" },
+		]);
+		finish.resolve();
+		await call;
+		await flushed();
+		expect(ref.v.value).toBe("v3");
+		expect(trace).toEqual(["open"]);
+		await host.close(context);
+	});
+});
+
 describe("reload: a restart's readiness while the old attempt drains", () => {
 	it("shows a failed request while it lasts: a request that recovers shows the object live again, new calls wait", async () => {
 		const Flaky = local("app.flaky", { version: 1, params: { id: int() }, members: { name: str() } });

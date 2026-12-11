@@ -1622,16 +1622,16 @@ function trioFacet(code: string) {
 type Faulty = "reload" | "startSuccessor" | "unbindSets";
 
 /**
- * Makes `method` of `ChordObject` throw `message` for the object labelled `label` (a fault in Chord itself), every
- * time or `once`; the other objects run it as they are. Restore it with the returned spy.
+ * Makes `method` of `ChordObject` throw `message` for the object labelled `label` (a fault in Chord itself), the first
+ * `times` times; the other objects run it as they are. Restore it with the returned spy.
  */
-function injectFault(method: Faulty, label: string, message: string, options: { readonly once?: boolean } = {}) {
+function injectFault(method: Faulty, label: string, message: string, times = Number.POSITIVE_INFINITY) {
 	const original = ChordObject.prototype[method] as (this: ChordObject, ...args: unknown[]) => unknown;
-	let thrown = false;
+	let left = times;
 	// The spy's signature is the method's; the fault stands in for all three, so it is typed generically and cast back.
 	const fault = function (this: ChordObject, ...args: unknown[]) {
-		if (this.label === label && !(options.once === true && thrown)) {
-			thrown = true;
+		if (this.label === label && left > 0) {
+			left -= 1;
 			throw new Error(message);
 		}
 		return original.apply(this, args);
@@ -1775,7 +1775,7 @@ describe("reload: a fate's start is contained", () => {
 			context,
 		);
 		const ref = await host.get(Consumer, {}, context);
-		const fault = injectFault("startSuccessor", "app.consumer", "a fault in Chord", { once: true });
+		const fault = injectFault("startSuccessor", "app.consumer", "a fault in Chord", 1);
 		try {
 			const report = await host.reload(
 				[
@@ -1806,7 +1806,7 @@ describe("reload: a fate's start is contained", () => {
 			h.serve(Linked, () => ({ code: constant(code) }));
 		const { server, client, errors } = await linked(serve("one"));
 		const ref = await client.get(Linked, { id: "x" }, context);
-		const fault = injectFault("startSuccessor", "app.linked(x)", "a fault in Chord", { once: true });
+		const fault = injectFault("startSuccessor", "app.linked(x)", "a fault in Chord", 1);
 		try {
 			const report = await server.reload(
 				[{ name: "@test/app", facet: defineFacet<TestPrincipal>(serve("two")) }],
