@@ -115,7 +115,7 @@ for (const [look, viewport] of [
 					await w.page.browser.evaluate(
 						`document.querySelector("[data-things-group-delete-confirm]").textContent`,
 					),
-					/Its member stays in this Pi/,
+					/Its member leaves Kids and stays in this Pi/,
 					"Delete asks with the members it read",
 				);
 				await press(w, "[data-things-group-delete-confirm] [data-things-confirm-go]");
