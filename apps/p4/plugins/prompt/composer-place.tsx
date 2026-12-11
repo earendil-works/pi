@@ -10,7 +10,8 @@ import { type Contract, idOf, type WorkspaceId, withTicks } from "@earendil-work
 import type { MentionScope, MentionWhere } from "@earendil-works/p4/v1/mentions";
 import { type HeldOutcome, useHeld, useLive, useRefState } from "@earendil-works/p4/v1/web";
 import { type ComponentType, type ReactNode, useEffect } from "react";
-import type { SkillsKind, SkillsSwitches, TemplatesKind, TemplatesSwitches } from "./contract.ts";
+import type { SkillsKind, TemplatesKind } from "./contract.ts";
+import type { Switches } from "./offered.ts";
 import {
 	type PlaceLocation,
 	useConversationHere,
@@ -19,9 +20,6 @@ import {
 	useNewSessionHere,
 } from "./place-location.tsx";
 import { useSwitches } from "./switches-form.tsx";
-
-/** A thing's user and project switches (the skills' and the templates': the same shape). */
-type Switches = SkillsSwitches | TemplatesSwitches;
 
 /** A location known: a machine and a folder on it. */
 export type At = Extract<PlaceLocation, { readonly kind: "at" }>;

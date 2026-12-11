@@ -11,13 +11,7 @@ import { ListedFolder, ListedMachine } from "./listed-location.ts";
 import { admitPartiesByMachineRule, followLocation, LINGER_MS, type Look, READING, watchOn } from "./location-lists.ts";
 import { promptPlugin } from "./plugin.ts";
 import { foundTemplates, templatesWatchTargets } from "./templates-found.ts";
-import {
-	type FoundTemplates,
-	type LeftOutTemplate,
-	type Template,
-	TemplatesFound,
-	TemplatesList,
-} from "./templates-list.ts";
+import { type FoundTemplates, type Template, TemplatesFound, TemplatesList } from "./templates-list.ts";
 
 /** The prompt templates at one location, found once for every holder (see the file's head). Server only. */
 export const TemplatesAt = promptPlugin.local("templates-at", {
@@ -61,9 +55,7 @@ const TEMPLATES_LOOK: Look<FoundTemplates> = {
 	look: (host, folder, context) => foundTemplates({ env: host.env, home: host.home, folder }, context),
 	same: (a, b) =>
 		a.templates.length === b.templates.length &&
-		a.skipped.length === b.skipped.length &&
-		a.templates.every((template, i) => sameTemplate(template, b.templates[i]!)) &&
-		a.skipped.every((skipped, i) => sameLeftOut(skipped, b.skipped[i]!)),
+		a.templates.every((template, i) => sameTemplate(template, b.templates[i]!)),
 };
 
 /** Whether two templates are the same, field by field. */
@@ -75,11 +67,6 @@ function sameTemplate(a: Template, b: Template): boolean {
 		a.path === b.path &&
 		a.source === b.source
 	);
-}
-
-/** Whether two template files left out are the same, field by field. */
-function sameLeftOut(a: LeftOutTemplate, b: LeftOutTemplate): boolean {
-	return a.path === b.path && a.source === b.source && a.by === b.by;
 }
 
 /** The denial of the server itself: the list is for people and agents, by the machine rule. */

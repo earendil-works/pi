@@ -50,6 +50,7 @@ import {
 	useReducer,
 	useState,
 } from "react";
+import type { Scopes } from "./chip-scopes.ts";
 import type { MessageChip } from "./chips.tsx";
 import styles from "./composer.module.css";
 import { type ComposerPart, ComposerParts, type TextItem, type TextSourceProps } from "./contract.web.ts";
@@ -77,7 +78,7 @@ export type TriggerNamed = { readonly at: TriggerText; readonly chip: MessageChi
  */
 export function MessageSuggestions(props: {
 	readonly where: MentionWhere;
-	readonly scopes: readonly MentionScope[];
+	readonly scopes: Scopes;
 	readonly named: RefObject<TriggerNamed | undefined>;
 }) {
 	const parts = useRegistry(ComposerParts);
@@ -206,7 +207,7 @@ function Matching(props: {
 	readonly match: ComposerSuggestionMatch;
 	readonly parts: readonly TableItem<SuggestionPart>[];
 	readonly where: MentionWhere;
-	readonly scopes: readonly MentionScope[];
+	readonly scopes: Scopes;
 	readonly named: RefObject<TriggerNamed | undefined>;
 	readonly onClosed: (at: number, reason: ComposerSuggestionsChangeReason) => void;
 }) {
@@ -462,7 +463,7 @@ function groupsOf(
 	parts: readonly TableItem<SuggestionPart>[],
 	types: ReadonlyMap<string, TableItem<MentionTypeEntry>> | undefined,
 	text: (message: MentionTypeEntry["page"]["title"]) => string,
-	scopes: readonly MentionScope[],
+	scopes: Scopes,
 ): readonly Group[] {
 	const groups = new Map<string, { key: string; title: string; rank: number; plugin: string; sources: Source[] }>();
 	const add = (key: string, rank: number, title: string, plugin: string, source: Source) => {
@@ -473,13 +474,11 @@ function groupsOf(
 	for (const { value: part, plugin } of parts) {
 		const completes = part.completes;
 		if (completes.kind === "text") {
-			// The composer's own place is always the first.
-			const scope = scopes[0]!;
 			add(part.part, 2, text(completes.title), plugin, {
 				kind: "text",
 				key: part.part,
 				Source: completes.Source,
-				scope,
+				scope: scopes[0],
 			});
 			continue;
 		}

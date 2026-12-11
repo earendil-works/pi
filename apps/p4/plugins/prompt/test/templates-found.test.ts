@@ -1,7 +1,7 @@
 // `foundTemplates` (`templates-found.ts`) on this machine's files, through an environment of the test's own, a home and
 // a working folder in a folder of the case's own. Pins: where templates are looked for, project ones first; only a
 // folder's direct `.md` files count, links to files followed; a template's name is its file's; its description and
-// argument hint from its file; a name taken by a project template leaves the user's out, naming the project's file; no
+// argument hint from its file; a project and a user template of one name are both listed, the project's first; no
 // templates folder is no template; a machine that fails a look otherwise than with an absence fails it whole.
 
 import assert from "node:assert/strict";
@@ -103,21 +103,23 @@ describe("what a prompt template says", () => {
 		);
 	});
 
-	it("a project template takes a name before a user one: the user's is left out, naming the project's", async () => {
+	it("lists a project and a user template of one name both, the project's first", async () => {
 		const project = await put("work/.pi/prompts/commit.md", "The project's.\n");
 		const user = await put("home/.pi/p4/prompts/commit.md", "The user's.\n");
 		const found = await foundTemplates(where(), context);
 		assert.deepEqual(
 			found.templates.map(({ description, path }) => [description, path]),
-			[["The project's.", project]],
+			[
+				["The project's.", project],
+				["The user's.", user],
+			],
 		);
-		assert.deepEqual(found.skipped, [{ path: user, source: "user", by: project }]);
 	});
 });
 
 describe("a machine that can't answer", () => {
 	it("finds nothing where no templates folder is, without failing", async () => {
-		assert.deepEqual(await foundTemplates(where(), context), { kind: "found", templates: [], skipped: [] });
+		assert.deepEqual(await foundTemplates(where(), context), { kind: "found", templates: [] });
 	});
 
 	it("fails the whole look when a folder can't be listed for another reason than its absence", async () => {

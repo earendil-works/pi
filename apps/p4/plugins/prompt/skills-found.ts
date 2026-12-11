@@ -1,18 +1,19 @@
 // Which skills there are for one location, found on the server through the location's machine (`SkillsList`'s source,
 // `skills-object.ts`): only on that machine, never the server's own unless it is that machine. Where, in pi's order
-// (the first skill of a name wins, so project skills beat user ones): the working folder's `.pi/skills`, then
-// `.agents/skills` in the working folder and each folder above it up to the git root (the nearest folder holding a
-// `.git`), or up to `/` without one (project skills); then the home's `.pi/p4/skills` and `.agents/skills` (user skills;
-// the walk's `.agents/skills` in the home counts as a user one only). In each of these skills folders, pi's discovery:
-// a folder holding a `SKILL.md` is a skill (nothing below it is looked at); any other folder is looked into, entries
-// starting with `.` and `node_modules` skipped, links followed; a loose `.md` file counts too, as pi counts one: right
-// in a `.pi` skills folder, below the top of an `.agents` one (a `SKILL.md` always). Each file's frontmatter
-// (`skill-file.ts`) gives the skill's name (else its folder's name), its description and whether the model may invoke
-// it; a `SKILL.md` without a description, or with a name a skill found before has, is listed as skipped with why (a
-// loose file without a description isn't a skill at all). Entries are taken by name, so the same files give the same
-// list. Not done as pi does: ignore files (`.gitignore` and the like) are not read, and a skill reached twice through a
-// link counts twice (the second as a name taken). Only an absence means "nothing there": any other failure fails the
-// look (`machine-paths.ts`). Each path is full, as the agent reads the file.
+// (project skills first): the working folder's `.pi/skills`, then `.agents/skills` in the working folder and each
+// folder above it up to the git root (the nearest folder holding a `.git`), or up to `/` without one (project skills);
+// then the home's `.pi/p4/skills` and `.agents/skills` (user skills; the walk's `.agents/skills` in the home counts as
+// a user one only). In each of these skills folders, pi's discovery: a folder holding a `SKILL.md` is a skill (nothing
+// below it is looked at); any other folder is looked into, entries starting with `.` and `node_modules` skipped, links
+// followed; a loose `.md` file counts too, as pi counts one: right in a `.pi` skills folder, below the top of an
+// `.agents` one (a `SKILL.md` always). Each file's frontmatter (`skill-file.ts`) gives the skill's name (else its
+// folder's name), its description and whether the model may invoke it; a `SKILL.md` without a description is listed as
+// skipped (a loose file without a description isn't a skill at all). Every skill is listed, also one whose name an
+// earlier one has: the holder settles a name clash after the switches (`offered.ts`). Entries are taken by name, so
+// the same files give the same list. Not done as pi does: ignore files (`.gitignore` and the like) are not read, and a
+// skill reached twice through a link counts twice (the holder leaves the second out as a name taken). Only an absence
+// means "nothing there": any other failure fails the look (`machine-paths.ts`). Each path is full, as the agent reads
+// the file.
 
 import type { Context } from "@earendil-works/p4/v1";
 import type { ExecutionEnv } from "@earendil-works/p4/v1/server";
@@ -21,7 +22,7 @@ import type { WatchTarget } from "./project-context.ts";
 import { skillFile } from "./skill-file.ts";
 import type { FoundSkills, Skill, SkillSource, Skipped } from "./skills-list.ts";
 
-/** The skills at `at`, in pi's order, and the skill files left out (see the file's head). */
+/** The skills at `at`, in pi's order, and the skill files without a description (see the file's head). */
 export async function foundSkills(at: Where, context: Context): Promise<FoundSkills> {
 	const roots = await rootsOf(at, context);
 	const files = (await Promise.all(roots.map((root) => filesIn(at.env, root.path, root, true, context)))).flatMap(
@@ -30,26 +31,16 @@ export async function foundSkills(at: Where, context: Context): Promise<FoundSki
 	const texts = await Promise.all(files.map(({ path }) => at.env.readTextFile(path, context)));
 	const skills: Skill[] = [];
 	const skipped: Skipped[] = [];
-	const named = new Map<string, string>();
 	for (const [i, { path, source }] of files.entries()) {
 		const text = present(texts[i]!);
 		// Gone since the folder was listed: the next look (its watcher's report) sees it gone.
 		if (text === undefined) continue;
-		const file = skillFile(text);
-		const declared = isSkillFile(path);
-		if (file.description === undefined) {
-			if (declared) skipped.push({ path, source, reason: { kind: "no-description" } });
+		const { name, description, disableModelInvocation } = skillFile(text);
+		if (description === undefined) {
+			if (isSkillFile(path)) skipped.push({ path, source });
 			continue;
 		}
-		const name = file.name ?? folderName(path);
-		const by = named.get(name);
-		if (by !== undefined) {
-			skipped.push({ path, source, reason: { kind: "name-taken", by } });
-			continue;
-		}
-		named.set(name, path);
-		const { description, disableModelInvocation } = file;
-		skills.push({ name, description, path, source, disableModelInvocation });
+		skills.push({ name: name ?? folderName(path), description, path, source, disableModelInvocation });
 	}
 	return { kind: "found", skills, skipped };
 }

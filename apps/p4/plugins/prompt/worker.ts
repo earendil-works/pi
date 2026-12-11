@@ -13,9 +13,10 @@
 // None row or a hide) keeps its last text here until the harness gives the part again without it (a reference keeps
 // its last state, plugins.md §7). The skills kind's: the nearest one the agent holds gives the `skills` section
 // (`skills-section.ts`) from the skills lists the worker holds per location (`skills-held.ts`: the server finds them),
-// held in the part's effect context, ready once each had its first look. The prompt templates kind's: an empty part,
-// so that the agents hold its things (no section: only a person uses a template); a send starting with `/` reads the
-// nearest one from the holding and holds the list it needs for that send only. The loads and the skills lists follow
+// held in the part's effect context, ready once each had its first look; a skill mention's expansion reads the nearest
+// one from the holding at the send (`skill-expansion.ts`). The prompt templates kind's: an empty part, so that the
+// agents hold its things (no section: only a person uses a template); a send starting with `/` reads the nearest one
+// from the holding and holds the list it needs for that send only. The loads and the skills lists follow
 // where the conversations work (the open harness's `locations`, across a reload of the harness) through one object of
 // the facet's.
 
@@ -62,11 +63,13 @@ export default defineFacet((host, self) => {
 		// Ready once the places' lists had their first look: the first request lists its skills.
 		ready: (context) => skills.ready(context),
 	}));
-	skillMentionWorker(self, skills);
 	thingHarness(self, TemplatesKind, () => ({}));
-	// The rewrite reads the holding: a registry is read from an object's `self`.
-	contribute(host, promptPlugin.id("templates"), (part) => {
-		part.contribute(SlashRewrites, templateRewrite(part.registry(HeldThings)));
+	// The skill mention's expansion and the template rewrite read the switches from the holding: a registry is read
+	// from an object's `self`.
+	contribute(host, promptPlugin.id("at-send"), (part) => {
+		const holding = part.registry(HeldThings);
+		skillMentionWorker(part, skills, holding);
+		part.contribute(SlashRewrites, templateRewrite(holding));
 	});
 	/** Both followers of the conversations' locations take `locations`. */
 	const sync = (locations: Readonly<Record<ConversationKey, Location>>) => {

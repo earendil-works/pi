@@ -288,8 +288,8 @@ mentions (`MentionPart`; more refuse the send, `invalid`). They are expanded on 
 the mentions plugin's `Expansion`: `AgentConversation.submit` hands `SessionHarness.submit` a callback (only when there
 are mentions, or the text starts with `/`), which the harness calls after its one `ready` with the send's deadline. A
 text starting with `/` may first be rewritten whole (a prompt template filled in, target §6, "Mentions": the slash
-rewrite), its mentions moved into the new text; the model, the transcript, ArrowUp's recall and a session named from
-its first message take the text as sent. The expansions are placed after the said text; the input stores each mention's place in
+rewrite), its mentions moved into the new text; the model, the transcript and a session named from its first
+message take the text as sent. The expansions are placed after the said text; the input stores each mention's place in
 the said text, block count and outcome. The feed empties the expansion blocks in place (a window of inputs carries none of a file's text; every
 block keeps its index), each saying what it held, never the text (`emptied`: a text's characters, or an image), so the
 composer's context figure counts what the model was sent; the user row draws a chip per stored mention from its place,

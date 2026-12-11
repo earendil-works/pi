@@ -73,8 +73,7 @@ function sameSkill(a: Skill, b: Skill): boolean {
 
 /** Whether two skipped files are the same, field by field. */
 function sameSkipped(a: Skipped, b: Skipped): boolean {
-	const by = (skipped: typeof a) => (skipped.reason.kind === "name-taken" ? skipped.reason.by : undefined);
-	return a.path === b.path && a.source === b.source && a.reason.kind === b.reason.kind && by(a) === by(b);
+	return a.path === b.path && a.source === b.source;
 }
 
 /** The denial of the server itself: the list is for people and agents, by the machine rule. */

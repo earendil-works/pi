@@ -1,6 +1,7 @@
 // The prompt templates' `/` completion on the page (`template-completion.tsx`). Its ranking (`matchingTemplates`): a
 // bare query lists every template the switches turn on, each hinted by its argument hint and description and inserting
-// `/<name> `; a switch off leaves its templates out. In a browser, in the coding app at the phone's and the desktop's
+// `/<name> `; a switch off leaves its templates out; of a name both folders have, the project's, or the user's while the
+// project switch is off. In a browser, in the coding app at the phone's and the desktop's
 // widths, a project's session working in a folder of the case's own holding the project template `review` (argument
 // hint `[focus]`), the user's template `revise` in This device's home: `/` at the very start of a message lists it with
 // its hint and description; `/` after text, or after a leading space, offers nothing; a pick inserts `/review ` as plain
@@ -53,7 +54,7 @@ const template = (name: string, description: string, argumentHint?: string, sour
 	}) satisfies Template;
 
 /** A look that found `templates`. */
-const found = (...templates: Template[]): FoundTemplates => ({ kind: "found", templates, skipped: [] });
+const found = (...templates: Template[]): FoundTemplates => ({ kind: "found", templates });
 
 describe("which templates `/` lists", () => {
 	const templates = found(
@@ -78,6 +79,24 @@ describe("which templates `/` lists", () => {
 	it("leaves out the templates of a switch that is off", () => {
 		const labels = matchingTemplates(templates, { user: false, project: true }, "").map((item) => item.label);
 		assert.deepEqual(labels, ["review"]);
+	});
+
+	it("offers the user's template of a name the project has too while the project switch is off", () => {
+		const both = found(template("review", "The project's review"), {
+			...template("review", "The user's review", undefined, "user"),
+			path: "/home/.pi/p4/prompts/review.md",
+		});
+		const hints = matchingTemplates(both, { user: true, project: false }, "").map(({ label, hint }) => [label, hint]);
+		assert.deepEqual(hints, [["review", "The user's review"]]);
+	});
+
+	it("offers only the project's template of a name the user has too while both switches are on", () => {
+		const both = found(template("review", "The project's review"), {
+			...template("review", "The user's review", undefined, "user"),
+			path: "/home/.pi/p4/prompts/review.md",
+		});
+		const hints = matchingTemplates(both, { user: true, project: true }, "").map(({ label, hint }) => [label, hint]);
+		assert.deepEqual(hints, [["review", "The project's review"]]);
 	});
 });
 

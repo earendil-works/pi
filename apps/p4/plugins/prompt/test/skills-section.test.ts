@@ -2,7 +2,8 @@
 // session (`testHarness`), working on This device in a folder of This device's home, its lists held from the server as
 // the session's agents. Pins: the `skills` section lists the skills found where the conversation works in pi's words
 // and format, from the first request; a skill created later reaches a later request; a switch of Pi's skills thing
-// turned off drops its skills; a skill whose file keeps it from the model is left out; with no skill the section is
+// turned off drops its skills; of a name both the project and the user have, the project's, or the user's while the
+// project switch is off; a skill whose file keeps it from the model is left out; with no skill the section is
 // left out; the section comes after the AGENTS.md files' and the instructions'.
 
 import assert from "node:assert/strict";
@@ -133,6 +134,26 @@ describe("the skills in the agent's prompt", () => {
 		);
 		const after = await sections((now) => now.get("skills")?.includes("<name>commit</name>") === false);
 		assert.match(after.get("skills") ?? "", /<name>review<\/name>/, "the project's skill stays");
+	});
+
+	it("lists only the project's skill of a name the user has too", async () => {
+		const project = await putSkill(work, ".pi/skills", "review", "description: Reviews as the project does.");
+		await putSkill(t!.home, ".pi/p4/skills", "review", "description: Reviews as the user does.");
+		const now = await sections((value) => value.get("skills") !== undefined);
+		assert.ok(now.get("skills")!.includes(`<location>${project}</location>`), "the project's file");
+		assert.doesNotMatch(now.get("skills")!, /Reviews as the user does/);
+	});
+
+	it("lists the user's skill of a name the project has too while the project switch is off", async () => {
+		await putSkill(work, ".pi/skills", "review", "description: Reviews as the project does.");
+		const user = await putSkill(t!.home, ".pi/p4/skills", "review", "description: Reviews as the user does.");
+		await (await t!.host.get(SkillsStore, {}, context)).set(
+			{ thing: await pis(), switches: { project: false } },
+			context,
+		);
+		const now = await sections((value) => value.get("skills")?.includes("Reviews as the user does.") === true);
+		assert.ok(now.get("skills")!.includes(`<location>${user}</location>`), "the user's file");
+		assert.doesNotMatch(now.get("skills")!, /Reviews as the project does/);
 	});
 
 	it("leaves out a skill whose file keeps it from the model", async () => {

@@ -15,6 +15,9 @@ import { useCallback, useRef, useSyncExternalStore } from "react";
 import type { Message } from "./chips.tsx";
 import type { DraftStore } from "./draft.ts";
 
+/** The places the composer's sources look in: the composer's own first, so there is always one. */
+export type Scopes = readonly [MentionScope, ...MentionScope[]];
+
 /** The mention types by name, as `MentionTypes` composes them. */
 type Types = ReadonlyMap<string, TableItem<MentionTypeEntry>> | undefined;
 
@@ -24,33 +27,27 @@ type Read = {
 	readonly types: Types;
 	readonly where: MentionWhere | undefined;
 	readonly location: Location | null | undefined;
-	readonly scopes: readonly MentionScope[];
+	readonly scopes: Scopes;
 };
 
-const NONE: readonly MentionScope[] = [];
-
 /** The places the composer's sources look in, for `store`'s draft (see the file's head). */
-export function useChipScopes(
-	store: DraftStore,
-	where: MentionWhere,
-	location: Location | null | undefined,
-): readonly MentionScope[] {
+export function useChipScopes(store: DraftStore, where: MentionWhere, location: Location | null | undefined): Scopes {
 	const types = useRegistry(MentionTypes);
-	const last = useRef<Read>({
-		value: undefined,
-		types: undefined,
-		where: undefined,
-		location: undefined,
-		scopes: NONE,
-	});
+	const last = useRef<Read | undefined>(undefined);
 	const read = useCallback(() => {
 		const value = store.read().value;
 		const before = last.current;
-		if (before.value === value && before.types === types && before.where === where && before.location === location)
+		if (
+			before !== undefined &&
+			before.value === value &&
+			before.types === types &&
+			before.where === where &&
+			before.location === location
+		)
 			return before.scopes;
 		const found = chipScopes(value, types, where, location);
 		// The same places keep their array: the sources keep their searches.
-		const scopes = sameScopes(before.scopes, found) ? before.scopes : found;
+		const scopes = before !== undefined && sameScopes(before.scopes, found) ? before.scopes : found;
 		last.current = { value, types, where, location, scopes };
 		return scopes;
 	}, [store, types, where, location]);
@@ -63,8 +60,8 @@ export function chipScopes(
 	types: Types,
 	where: MentionWhere,
 	location: Location | null | undefined,
-): readonly MentionScope[] {
-	const scopes: MentionScope[] = [{ workspace: where.workspace, location }];
+): Scopes {
+	const scopes: [MentionScope, ...MentionScope[]] = [{ workspace: where.workspace, location }];
 	for (const segment of value) {
 		if (!Composer.isChip(segment) || segment.kind !== "mention") continue;
 		const entry = types?.get(segment.type)?.value;

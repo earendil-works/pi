@@ -1,6 +1,7 @@
 // The skills kind's prompt section (`skills`, untagged: the text is pi's own): the skills found where the request's
-// conversation works (`SkillsHeld`), those the nearest skills thing the agent holds turns on by its switches, less those
-// whose file says `disable-model-invocation: true`, in the order they were found (project ones first). The text is pi's
+// conversation works (`SkillsHeld`), those the nearest skills thing the agent holds offers by its switches
+// (`offered.ts`: one per name, a name clash settled after the switches), less those whose file says
+// `disable-model-invocation: true`, in the order they were found (project ones first). The text is pi's
 // `formatSkillsForPrompt` with the read tool: a few lines on how to use them, then `<available_skills>` with each one's
 // name, description and file (`location`). No skill, or no skills thing held: the section is left out, as pi sends
 // nothing. The text changes only when what it lists does (the list keeps its order between looks). A thing that goes
@@ -11,6 +12,7 @@ import { conversationKey } from "@earendil-works/p4/v1/harness";
 import type { PromptSection } from "@earendil-works/p4/v1/worker";
 import type { HeldThing } from "@earendil-works/p4/v1/worker/harness";
 import type { SkillsKind } from "./contract.ts";
+import { offered } from "./offered.ts";
 import type { SkillsHeld } from "./skills-held.ts";
 import type { Skill } from "./skills-list.ts";
 
@@ -25,9 +27,7 @@ export function skillsSection(nearest: HeldThing<typeof SkillsKind> | undefined,
 			const location = await held.location(conversationKey(conversationId), context);
 			const found = location === undefined ? undefined : await held.at(location, context);
 			const switches = { user: read.user.value, project: read.project.value };
-			const listed = (found?.skills ?? []).filter(
-				(skill) => switches[skill.source] && !skill.disableModelInvocation,
-			);
+			const listed = offered(found?.skills ?? [], switches).offered.filter((skill) => !skill.disableModelInvocation);
 			return listed.length === 0 ? undefined : skillsText(listed);
 		},
 	};

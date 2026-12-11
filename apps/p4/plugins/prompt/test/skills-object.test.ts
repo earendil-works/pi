@@ -138,7 +138,7 @@ describe("the skills a location gives", () => {
 		await mkdir(dirname(bare), { recursive: true });
 		await writeFile(bare, "# No frontmatter\n");
 		const found = await listed(held(), (value) => value.skipped.length > 0, "the file left out");
-		assert.deepEqual(found.skipped, [{ path: bare, source: "project", reason: { kind: "no-description" } }]);
+		assert.deepEqual(found.skipped, [{ path: bare, source: "project" }]);
 	});
 
 	it("shows a skill created later", async () => {

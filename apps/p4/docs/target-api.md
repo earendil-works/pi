@@ -1388,12 +1388,14 @@ places the expansions after the said text; pages draw chips from the data, never
   place only (`base`; cmd+K opens none) and lists the skills an agent there gets (section 18, the skills paragraph after
   the built-in kinds' table): whole, from the server's `SkillsList`, ranked by name and by a description's word or
   part, never letters merely in order. On the worker it is readable while the conversation has a machine for its tools
-  and a skill of that name is found there: `<mention n type="pi.prompt.skill" name path label>` around pi's skill
+  and the skills thing the agents hold offers a skill of that name there (its switches, one per name, as `@` offered
+  it): `<mention n type="pi.prompt.skill" name path label>` around pi's skill
   block (`<skill name location>`, the folder its references are relative to, the file's text without frontmatter),
   read through the tools' environment; else unavailable, saying why.
 - **What a send carries:** `Send.parts`, words and `MentionPart`s (`{ kind: "mention", type, subject, label }`); the
   said text is the words with each mention as `@<label>` (what Copy gives and a page without the type shows).
-  `AgentConversation.submit` builds it, asks `Expansion` (only when there are mentions), then `SessionHarness.submit`.
+  `AgentConversation.submit` builds it, asks `Expansion` (only when there are mentions, or its text starts with `/`),
+  then `SessionHarness.submit`.
 - **A slash rewrite** (prompt templates, section 18): a said text starting with `/` at its very first character may be
   replaced whole before the mentions expand. One plugin gives it (`SlashRewrites`, the mentions plugin's registry, a
   second reported): `SlashRewrite(said, at, ctx)` (`Said`: the text and its mentions at their places), run as the
@@ -4333,8 +4335,10 @@ the line on relative paths, then `<available_skills>` with each skill's `name`, 
 conversation works on (never the server's, unless that is the machine): user skills from `~/.pi/p4/skills` and
 `~/.agents/skills` there; project skills from the working folder's `.pi/skills`, and `.agents/skills` in the working
 folder and each folder above it up to the git root (the nearest folder holding `.git`), else up to `/` (the home's
-`.agents/skills` counting as the user's only); in pi's order, project ones first, the first skill of a name winning (a
-later one left out, its name taken by the winner's file). In each folder pi's discovery: a folder holding a `SKILL.md`
+`.agents/skills` counting as the user's only); in pi's order, project ones first. The server lists every one, also
+several of one name; whoever holds the list applies the switches first, then keeps the first of each name, a later one
+left out, its name taken by the kept one's file (`offered.ts`): so with the project switch off a user skill of a
+project skill's name is offered. In each folder pi's discovery: a folder holding a `SKILL.md`
 is a skill (nothing below it looked at); others are looked into, entries starting with `.` and `node_modules` skipped,
 links followed; a loose `.md` file counts right in a `.pi` skills folder and below the top of an `.agents` one. The
 frontmatter gives `name` (else the folder's name), `description` (a `SKILL.md` without one is left out, saying so) and
@@ -4344,8 +4348,8 @@ workspace, machine, folder }` (`pi.prompt.skills-list`, not in `/v1`; `folder` `
 place a conversation works at now (`OpenHarness.locations`), as the session's agents, in the part's effect context. It
 is admitted by the machine rule (a person with Use, a session's agents with Work on the machine at `workspace`), with
 the machine's kind as its admission, and answers `reading`, `failed`, or `found` with each skill (name, description,
-full path, source `user` or `project`, `disableModelInvocation`) and each file left out (path, source, why: no
-description, or a name taken, with the taker's path). Behind it one server-local `SkillsAt { machine, kind, folder }`
+full path, source `user` or `project`, `disableModelInvocation`) and each `SKILL.md` left out for having no
+description (path, source). Behind it one server-local `SkillsAt { machine, kind, folder }`
 per location serves every holder, as `AgentsFilesAt` does: the machine reached through the keeper, its skills folders
 watched whole (where the machine can) before a look, a look again at each report and each change of the keeper's
 machines, lingering a minute after its last holder; only an absence means nothing there. The part is ready once each
@@ -4359,19 +4363,20 @@ scope says: its location, `null` This device's home, none the nearest Session de
 home), from `SkillsList` held as the person and kept by the switches of the skills thing in effect there, those kept
 from the model's list too, ranked by name and by a description's words. The session's worker expands it as the agents
 to pi's skill block (`<skill name="…" location="…">`, "References are relative to <folder>.", the file's text without
-its frontmatter, `</skill>`), read through the environment the conversation's tools get; a name not found there is
-unavailable, saying so. Prompt templates' two switches (`user`, `project`) are given by their Read tick, as skills'
+its frontmatter, `</skill>`), read through the environment the conversation's tools get; the name is looked up in what
+the skills thing the agents hold offers there (its switches, one per name: the skill `@` offered); a name not offered
+there (no skills thing held too) is unavailable, saying so. Prompt templates' two switches (`user`, `project`) are given by their Read tick, as skills'
 are, and turned in their Settings part the same way; a template is a person's to pick, so no section reaches the
 agents' prompt. Templates come only from the machine the conversation works on: user templates from `~/.pi/p4/prompts`
 there, project templates from the working folder's `.pi/prompts`; in each only the folder's direct `.md` files (pi's
 rule), links followed; the name is the file's less `.md`, the frontmatter gives `description` (else the body's first
 non-empty line, cut to 60 characters with `...`, as pi) and `argument-hint`, read by the frontmatter reader skills share
-(`frontmatter.ts`). Project ones come first and take a name before a user one (the user's left out, naming the
-project's file). pi's `~/.pi/agent/prompts`, settings' paths and packages are not read. The list comes from the server
+(`frontmatter.ts`). Project ones come first; a name clash is settled after the switches, as for skills (the
+project's kept, the user's left out naming its file; with the project switch off the user's is offered). pi's `~/.pi/agent/prompts`, settings' paths and packages are not read. The list comes from the server
 as the skills' does: `TemplatesList { workspace, machine, folder }` (`pi.prompt.templates-list`, not in `/v1`), admitted
 by the machine rule for people (Use) and a session's agents (Work), answering `reading`, `failed`, or `found` with each
-template (name, description, argument hint when given, full path, source) and each file left out (path, source, the
-path of the template that has its name); never a template's text, which is read from its file when a send fills it in.
+template (name, description, argument hint when given, full path, source), several of one name too; never a
+template's text, which is read from its file when a send fills it in.
 Behind it one server-local `TemplatesAt { machine, kind, folder }` per location, following it as `SkillsAt` does, the
 two folders watched (their entries, not below). The session's worker holds no list of templates; a send holds the
 one it needs (below). At
@@ -4388,10 +4393,10 @@ template in as the agents (`template-fill.ts`, the slash rewrite of section 6, "
 `expandPromptTemplate`: `/name` and the arguments after it. The templates thing in effect (the nearest the agents
 hold; none, or none they may read: no templates) and its switches decide. The worker holds the `TemplatesList` of the
 location the conversation's tools work at for that send only (its first look awaited, released when the send's call
-settles; the page's menu has usually warmed the server's look), keeps the templates the switches turn on and looks up
-the name. The file is read through the conversation's tools' environment at every send (a change on disk reaches the
+settles; the page's menu has usually warmed the server's look) and looks the name up in what the switches offer (one
+per name, after them). The file is read through the conversation's tools' environment at every send (a change on disk reaches the
 next one) and its body filled in by pi's argument rules (`template-args.ts`), replacing the whole text; the model, the
-transcript, ArrowUp's recall and a session named from its first message take the filled text. Beyond pi, the
+transcript and a session named from its first message take the filled text. Beyond pi, the
 arguments no placeholder uses (`$N`, `${N:-…}`, `$@`, `$ARGUMENTS`, `${@:N}`, `${@:N:L}` use theirs) follow on a line
 of their own, in the order typed, joined by spaces, where pi drops them; and a chip in the arguments is its `@label`
 words inside one argument, never split or read for quotes, and moves with its argument to where it first lands (a

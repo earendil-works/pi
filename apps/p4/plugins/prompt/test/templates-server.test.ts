@@ -79,10 +79,14 @@ async function pis(): Promise<TemplatesId> {
 }
 
 describe("the prompt templates kind", () => {
-	it("an Editor makes prompt templates, a session's own agents can't: they'd need Admin", async () => {
+	it("an Editor can make prompt templates", async () => {
 		const s1 = await n.workspace(ids.session("s1"));
 		const ann = await n.person("Ann", s1);
 		assert.ok(!(await makeAs(ann, s1)).startsWith("refused"), "an Editor makes prompt templates");
+	});
+
+	it("a session's own agents can't make prompt templates: that needs Admin", async () => {
+		const s1 = await n.workspace(ids.session("s1"));
 		assert.equal(await makeAs(AGENT, s1), "refused makeNeedsAdmin", "own agents make prompt templates only at Admin");
 	});
 

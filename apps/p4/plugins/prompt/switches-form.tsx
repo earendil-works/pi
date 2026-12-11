@@ -17,14 +17,12 @@ import {
 	useWatch,
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
-import type { SkillsKind, SkillsSwitches, TemplatesKind } from "./contract.ts";
+import type { SkillsKind, TemplatesKind } from "./contract.ts";
 import { messages } from "./messages.ts";
+import type { Switches } from "./offered.ts";
 
 /** A kind with the two switches. */
 type SwitchesKind = typeof SkillsKind | typeof TemplatesKind;
-
-/** A thing's two switches (`SkillsSwitches`, `TemplatesSwitches`: the same shape). */
-type Switches = SkillsSwitches;
 
 /** A kind's texts and the prefix of its data attributes (`data-<prefix>-switch`, `data-<prefix>-make`). */
 export type SwitchesLook = {

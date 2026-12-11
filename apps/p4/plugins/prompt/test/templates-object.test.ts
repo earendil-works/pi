@@ -1,6 +1,6 @@
 // `TemplatesList` (`templates-object.ts`) on a real server, This device the location's machine, a project's folder in
 // the case's own folder the working folder, This device's home the server's. Pins: the templates found there, each with
-// its source, argument hint and file's full path, and the files left out; a template created, changed or removed
+// its source, argument hint and file's full path, both of one name; a template created, changed or removed
 // changes the list without anyone asking again; the machine's home when no folder is given; a person the machine isn't
 // given to is denied; a session's agents with Work on the machine are let in.
 
@@ -131,11 +131,17 @@ describe("the prompt templates a location gives", () => {
 		assert.deepEqual(w!.t.errors, []);
 	});
 
-	it("lists a template file left out with the file whose template has its name", async () => {
+	it("lists a project and a user template of one name both, for the holder to choose by its switches", async () => {
 		const project = await putTemplate(w!.work, "commit");
 		const user = await putTemplate(w!.t.home, "commit", undefined, ".pi/p4/prompts");
-		const found = await listed(held(), (value) => value.skipped.length > 0, "the file left out");
-		assert.deepEqual(found.skipped, [{ path: user, source: "user", by: project }]);
+		const found = await listed(held(), (value) => value.templates.length === 2, "both files");
+		assert.deepEqual(
+			found.templates.map(({ path, source }) => [path, source]),
+			[
+				[project, "project"],
+				[user, "user"],
+			],
+		);
 	});
 
 	it("shows a template created later", async () => {

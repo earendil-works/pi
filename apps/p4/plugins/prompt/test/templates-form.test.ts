@@ -2,10 +2,10 @@
 // desktop's widths, Pi's prompt templates opened from a place's Settings. From a session: the templates offered where
 // it works, under the switches, under "This session offers:", each its name, description, argument hint and file's
 // full path, project ones first; a template file whose name a project template has listed as left out, naming that
-// template's file. From a project: those new sessions there offer, where its defaults start them. From Global: those of
-// This device's home, and a switch turned off there takes its templates out. The session works on This device in a
-// folder of the case's own, the user's templates in This device's home. Skipped without `P4_BROWSER_TESTS=1` and
-// `CHROMIUM_BIN`.
+// template's file, and offered once the project switch is off. From a project: those new sessions there offer,
+// where its defaults start them. From Global: those of This device's home, and a switch turned off there takes its
+// templates out. The session works on This device in a folder of the case's own, the user's templates in This
+// device's home. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -31,6 +31,7 @@ import {
 import { BY } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
 import { type TemplatesId, TemplatesKind } from "../contract.ts";
+import { TemplatesStore } from "../switches-store.ts";
 
 /** A page on a Pi whose project's session works in `work`, with a project template there and user ones in the home. */
 type TemplatesWorld = {
@@ -212,6 +213,28 @@ describe("the prompt templates a place's Settings list", { skip: BROWSER_SKIP },
 				);
 				assert.deepEqual(order, ["review", "commit"], "project templates first");
 				await w.page.browser.screenshot(join(SHOTS, `prompt-templates-session-${form}.png`));
+				noErrors(w);
+			} finally {
+				await w.close();
+			}
+		});
+
+		it(`lists the user's template of a name the project has too once the project switch is off (${form})`, async () => {
+			const w = await templatesWorld(viewport);
+			try {
+				await openFromSettings(w, 2);
+				await rowLines(w, `[data-templates-skipped="${w.taken}"]`);
+				// Pi's thing is read only from the session: turned as server code.
+				await (await w.page.server.host.get(TemplatesStore, {}, context)).set(
+					{ thing: w.thing, switches: { project: false } },
+					context,
+				);
+				await w.page.browser.wait(`document.querySelector("[data-templates-skipped]") === null`);
+				assert.deepEqual(await rowLines(w, `[data-templates-template="review"]`), [
+					"review",
+					"The user's review.",
+					w.taken,
+				]);
 				noErrors(w);
 			} finally {
 				await w.close();

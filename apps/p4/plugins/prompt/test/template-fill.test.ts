@@ -3,7 +3,8 @@
 // a message starting with `/name` is replaced by template `name`'s text with its arguments filled in (all used; a
 // default; the unused ones on a line after it); chips in the arguments move to where their words landed, each stored
 // once and expanded; a name no template has, a `/` that is not the first character, no templates thing in effect, or
-// a switch turned off leaves the message as typed; a template changed on disk is read again at the next send; the first
+// a switch turned off leaves the message as typed; of a name both the project and the user have, the project's, or the
+// user's once the project switch is off; a template changed on disk is read again at the next send; the first
 // message of a new session can use a template.
 
 // biome-ignore-all lint/suspicious/noTemplateCurlyInString: `${…}` here is a template's placeholder, not JavaScript's.
@@ -80,10 +81,10 @@ async function startSession(): Promise<void> {
 	);
 }
 
-/** Writes project template `name` in the working folder's `.pi/prompts` with `text`. */
-async function putTemplate(name: string, text: string): Promise<void> {
-	await mkdir(join(work, ".pi/prompts"), { recursive: true });
-	await writeFile(join(work, ".pi/prompts", `${name}.md`), text);
+/** Writes template `name` with `text` in `folder`: the working folder's `.pi/prompts` unless given. */
+async function putTemplate(name: string, text: string, folder = join(work, ".pi/prompts")): Promise<void> {
+	await mkdir(folder, { recursive: true });
+	await writeFile(join(folder, `${name}.md`), text);
 }
 
 /** Writes project skill `name` in the working folder's `.pi/skills` with `body`. */
@@ -230,6 +231,18 @@ describe("which templates a send may use", () => {
 		await eventually(
 			async () => said(await send(["/review auth.ts"])),
 			(text) => text === "/review auth.ts",
+		);
+	});
+
+	it("the user's template of a name the project has too, once the project switch is off", async () => {
+		await putTemplate("review", "The project's review of $1.");
+		await putTemplate("review", "The user's review of $1.", join(t!.home, ".pi/p4/prompts"));
+		assert.equal(said(await send(["/review auth.ts"])), "The project's review of auth.ts.", "the project's first");
+		const thing = await pis();
+		await (await t!.host.get(TemplatesStore, {}, context)).set({ thing, switches: { project: false } }, context);
+		await eventually(
+			async () => said(await send(["/review auth.ts"])),
+			(text) => text === "The user's review of auth.ts.",
 		);
 	});
 });

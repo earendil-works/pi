@@ -3147,7 +3147,11 @@ builds it.
      - **From the session's machine only** (Mario, 2026-12-07: skills come from the env): `~/.pi/p4/skills` and
        `~/.agents/skills` there; the working folder's `.pi/skills` and `.agents/skills` from it up to the git root. pi's
        own `~/.pi/agent/skills`, other agents' folders, settings' paths and packages are not read, and no trust is
-       asked. pi's discovery and frontmatter rules; project skills win a name, as in pi.
+       asked. pi's discovery and frontmatter rules; project skills win a name, as in pi, but only among those the
+       switches turn on: the server lists every skill either switch could give, several of one name too, and whoever
+       holds the list (the page's `@` and Settings, the worker's section and mention) applies the switches first, then
+       keeps the first of each name (`offered.ts`). Picked on the server before the switches, a project skill switched
+       off would still hide the user's of its name, and nothing of that name would be offered.
      - **From the server, never the worker** (the call, 2026-12-10: completion and UI data come from the server, so they
        work before a session exists): `SkillsList { workspace, machine, folder }`, admitted by the machine rule for people
        (Use) and a session's agents (Work), over one `SkillsAt` per location that follows it as `AgentsFilesAt` does
@@ -3157,9 +3161,9 @@ builds it.
        plugins have no YAML library, so `skill-file.ts` reads the part of YAML skill files use.
      - **The read tool for now:** the section is pi's own text with the read tool, the agent reading a skill's file
        itself; no tool of its own (Mario may ask for one later). A skill mention (`pi.prompt.skill`, subject `{ name }`)
-       expands on the worker to pi's skill block, read through the conversation's tools' environment, whatever the
-       switches say (a person naming one asks for it); a skill kept from the model's list
-       (`disable-model-invocation`) is offered by `@` too.
+       expands on the worker to pi's skill block, read through the conversation's tools' environment: the skill of
+       its name the skills thing the agents hold offers, so a mention names the file `@` offered; a skill kept from
+       the model's list (`disable-model-invocation`) is offered by `@` too.
      - **Simple over rare cases:** ignore files are not read, and a skill reached twice through a link counts twice (the
        second as a name taken); a `.git` made above the working folder later moves the walk's end only at the next
        look a watcher's report or the keeper starts.
@@ -3174,7 +3178,8 @@ builds it.
        (`switches-store.ts`: one store per kind, both kinds served by the same function).
      - **From the session's machine only:** `~/.pi/p4/prompts` and the working folder's `.pi/prompts`; pi's rules
        (direct `.md` children, the file's name, `description` else the first line, `argument-hint`); project templates
-       win a name. Other agents' command folders are not read.
+       win a name among those the switches turn on, settled by the holder after the switches, as for skills (257).
+       Other agents' command folders are not read.
      - **From the server:** `TemplatesList` over `TemplatesAt`, as skills (`location-lists.ts`); the list carries no
        template text: the worker reads the file when it fills a template in, so a list frame never carries bodies.
      - **At the send (option 1):** a text starting with `/` at its first character goes through the mentions plugin's

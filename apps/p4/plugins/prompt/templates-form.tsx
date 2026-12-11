@@ -4,11 +4,11 @@
 // host shows the part read-only). Under the switches, at every place, the templates a person there may pick
 // (`PlaceList`, as the skills' part): in a session where its main conversation works now ("This session offers:"); at a
 // project or Global where new sessions there start ("New sessions here offer:"). As the server finds them there
-// (`TemplatesList`, held as the person: the machine rule decides), kept by the switches shown: one row per template,
-// its name, its description, its argument hint and its file's full path; then the template files left out, each its
-// path and the file whose template has its name. One line instead for "Reading…", a machine that can't be reached, a
-// reader the machine isn't given to, a session working nowhere, a nearer prompt templates thing in effect, and none
-// found. One column, desktop and phone alike.
+// (`TemplatesList`, held as the person: the machine rule decides), offered by the switches shown (`offered.ts`): one
+// row per template, its name, its description, its argument hint and its file's full path; then the template files
+// left out, each its path and the file whose template has its name. One line instead for "Reading…", a machine that
+// can't be reached, a reader the machine isn't given to, a session working nowhere, a nearer prompt templates thing in
+// effect, and none found. One column, desktop and phone alike.
 
 import { Stack } from "@earendil-works/elanor-react";
 import { withTicks } from "@earendil-works/p4/v1";
@@ -28,6 +28,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { TemplatesKind, type TemplatesSwitches } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { offered } from "./offered.ts";
 import { type ListAt, type PlaceLine, PlaceList } from "./place-location.tsx";
 import { type SwitchesLook, SwitchesMake, SwitchRows, useSwitches } from "./switches-form.tsx";
 import { type Template, TemplatesList } from "./templates-list.ts";
@@ -76,7 +77,7 @@ export function TemplatesSettings({ workspace, thing, ref, readOnly }: ThingSett
 	);
 }
 
-/** The templates the server finds at the location, kept by the switches shown, and the files left out. */
+/** The templates the switches shown offer at the location, and the files left out. */
 function Templates({
 	workspace,
 	machine,
@@ -91,8 +92,7 @@ function Templates({
 	if (state?.kind === "failed" && state.cause.kind === "denied") return <Line line="denied" />;
 	if (found === undefined || found.kind === "reading") return <Line line="reading" />;
 	if (found.kind === "failed") return <Line line="failed" />;
-	const templates = found.templates.filter((template) => switches[template.source]);
-	const skipped = found.skipped.filter((file) => switches[file.source]);
+	const { offered: templates, taken: skipped } = offered(found.templates, switches);
 	return (
 		<>
 			{templates.length === 0 ? (

@@ -3,7 +3,8 @@
 // mention's expansion) and the page (the Settings part, the `@` source, also before a session exists). Served on the
 // server (`skills-object.ts`), admitted by the machine rule (a person with Use on the machine at `workspace`, a
 // session's agents with Work), live: a skill created, changed or removed changes the list. Every skill either switch
-// could give is listed with its source; the holder keeps those the switches of the skills thing in effect turn on.
+// could give is listed with its source, also several of one name; the holder keeps those the switches of the skills
+// thing in effect turn on and settles a name clash after them (`offered.ts`).
 // Plugin-internal, data only: the server, the worker and the page import it.
 
 import {
@@ -41,21 +42,15 @@ export const Skill = obj({
 /** A skill (see `Skill`). */
 export type Skill = Static<typeof Skill>;
 
-/** Why a skill file was left out: it has no description, or a skill found before it has its name (`by`: its path). */
-export const SkippedReason = union([obj({ kind: lit("no-description") }), obj({ kind: lit("name-taken"), by: str() })]);
-
-/** Why a skill file was left out (see `SkippedReason`). */
-export type SkippedReason = Static<typeof SkippedReason>;
-
-/** A skill file left out: its full path, its switch, and why. */
-export const Skipped = obj({ path: str(), source: SkillSource, reason: SkippedReason });
+/** A `SKILL.md` left out for having no description: its full path, its switch. */
+export const Skipped = obj({ path: str(), source: SkillSource });
 
 /** A skill file left out (see `Skipped`). */
 export type Skipped = Static<typeof Skipped>;
 
 /**
  * The skills found at a location: `reading` until the first look; `failed` when the machine can't be reached now;
- * `found` with the skills in the order they were found (project ones first) and the files left out.
+ * `found` with the skills in the order they were found (project ones first) and the files without a description.
  */
 export const SkillsFound = union([
 	obj({ kind: lit("reading") }),

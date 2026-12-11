@@ -1,12 +1,13 @@
 // The prompt templates at a send on the session's worker (target §6, "Mentions"; §18, the prompt templates paragraph):
 // the slash rewrite (`SlashRewrites`) of a said text starting with `/name`, as pi's `expandPromptTemplate`. The
-// templates thing in effect (the nearest the agents hold) and its switches decide: with none, or none it may read, no
-// template is used. The list of the location the conversation's tools work at (`TemplatesList`) is held for this send
-// only, as the agents (its first look awaited, released when the call settles), kept to what the switches turn on,
-// and the name looked up there; the template's file is read through the conversation's tools' environment at every
-// send (a change on disk reaches the next one) and filled in (`template-args.ts`), replacing the whole text. A chip
-// in the arguments moves to where the fill put it. No template of that name, no machine for the tools, a list the
-// agents may not hold, or a file that can't be read: the text is sent as typed, as pi sends a name it doesn't know.
+// templates thing in effect (the nearest the agents hold, `held-switches.ts`) and its switches decide: with none, or
+// none it may read, no template is used. The list of the location the conversation's tools work at (`TemplatesList`)
+// is held for this send only, as the agents (its first look awaited, released when the call settles), and the name
+// looked up in what the switches offer there (`offered.ts`: a name clash settled after the switches); the template's
+// file is read through the conversation's tools' environment at every send (a change on disk reaches the next one) and
+// filled in (`template-args.ts`), replacing the whole text. A chip in the arguments moves to where the fill put it. No
+// template of that name, no machine for the tools, a list the agents may not hold, or a file that can't be read: the
+// text is sent as typed, as pi sends a name it doesn't know.
 
 import {
 	type Ctx,
@@ -15,15 +16,16 @@ import {
 	type P4Principal,
 	type Reference,
 	until,
-	withTicks,
 } from "@earendil-works/p4/v1";
 import type { PlacedMention } from "@earendil-works/p4/v1/harness";
 import type { Holding } from "@earendil-works/p4/v1/worker/harness";
 import type { ExpandAt, Said, SlashRewrite, ToolsAt } from "@earendil-works/p4/v1/worker/mentions";
 import { TemplatesKind } from "./contract.ts";
+import { heldSwitches } from "./held-switches.ts";
+import { offered } from "./offered.ts";
 import { fillTemplate } from "./template-args.ts";
 import { templateFile } from "./template-file.ts";
-import { type Template, TemplatesList } from "./templates-list.ts";
+import { TemplatesList } from "./templates-list.ts";
 
 /** A said text naming a template: `/`, the name, whitespace, then the arguments to the end (pi's pattern). */
 const COMMAND = /^\/(\S+)(?:\s+([\s\S]*))?$/;
@@ -45,21 +47,18 @@ export function templateRewrite(held: NativeWatchable<Holding | undefined | null
 	};
 }
 
-/** Template `name` as the session's agents may use it where the conversation of `at` works, with its tools' env. */
+/**
+ * The file of template `name` as the session's agents may use it where the conversation of `at` works, with its tools'
+ * environment to read it through.
+ */
 async function templateAt(
 	name: string,
 	held: NativeWatchable<Holding | undefined | null>,
 	at: ExpandAt,
 	ctx: Ctx<P4Principal>,
-): Promise<(Template & { readonly env: ToolsAt["env"] }) | undefined> {
-	// An `override` kind: the nearest held applies (held nearest last). The holding gives a kind's slot only things of
-	// that kind: of its contract.
-	const nearest = held.value?.things.get(TemplatesKind.name)?.at(-1)?.ref as
-		| Reference<typeof TemplatesKind.contract>
-		| undefined;
-	const read = nearest === undefined ? undefined : withTicks(nearest, "read");
-	if (read === undefined) return undefined;
-	const switches = { user: read.user.value, project: read.project.value };
+): Promise<{ readonly path: string; readonly env: ToolsAt["env"] } | undefined> {
+	const switches = heldSwitches(held, TemplatesKind);
+	if (switches === undefined) return undefined;
 	const tools = await at.tools(ctx);
 	if (tools === undefined) return undefined;
 	const { machine, folder } = tools.location;
@@ -74,8 +73,8 @@ async function templateAt(
 	}
 	const found = await until(list.templates, (value) => value.kind !== "reading", ctx);
 	if (found.kind !== "found") return undefined;
-	const template = found.templates.find((one) => one.name === name && switches[one.source]);
-	return template === undefined ? undefined : { ...template, env: tools.env };
+	const template = offered(found.templates, switches).offered.find((one) => one.name === name);
+	return template === undefined ? undefined : { path: template.path, env: tools.env };
 }
 
 /**

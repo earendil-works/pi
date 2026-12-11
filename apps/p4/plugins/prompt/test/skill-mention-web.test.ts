@@ -1,6 +1,7 @@
 // The skill mention type on the page (`skill-mention-web.tsx`). Its ranking (`matchingSkills`): a bare `@` lists every
 // skill the switches turn on, in the order found; a query matches a name, or a description by a word or a part of it,
-// not by letters merely in order; a switch off leaves its skills out. In a browser, in the coding app at the phone's and
+// not by letters merely in order; a switch off leaves its skills out; of a name both folders have, the user's while the
+// project switch is off. In a browser, in the coding app at the phone's and
 // the desktop's widths, a project's session working in a folder of the case's own holding a project skill: `@` in the
 // session's composer lists it, a pick is a chip of the skill type, and sent, the transcript shows it; on the project's
 // start screen, before any session, `@` lists it too. Browser cases skipped without `P4_BROWSER_TESTS=1` and
@@ -72,6 +73,15 @@ describe("which skills `@` lists", () => {
 
 	it("leaves out the skills of a switch that is off", () => {
 		assert.deepEqual(labels(skills, "", { user: false, project: true }), ["review", "deploy"]);
+	});
+
+	it("offers the user's skill of a name the project has too while the project switch is off", () => {
+		const both = found(skill("review", "The project's review."), {
+			...skill("review", "The user's review.", "user"),
+			path: "/home/.pi/p4/skills/review/SKILL.md",
+		});
+		const hints = matchingSkills(both, { user: true, project: false }, "").map(({ label, hint }) => [label, hint]);
+		assert.deepEqual(hints, [["review", "The user's review."]]);
 	});
 });
 

@@ -4,10 +4,11 @@
 // the part read-only). Under the switches, at every place, the skills an agent there gets (`PlaceList`, as the
 // AGENTS.md files' part): in a session its main conversation's agent, where it works now ("This session's agent
 // gets:"); at a project or Global a new session's, where new sessions there start ("New sessions here get:"). As the
-// server finds them there (`SkillsList`, held as the person: the machine rule decides), kept by the switches shown: one
-// row per skill, its name, its description and its file's full path; then the skill files left out, each its path and
-// why. One line instead for "Reading…", a machine that can't be reached, a reader the machine isn't given to, a session
-// working nowhere, a nearer skills thing in effect, and none found. One column, desktop and phone alike.
+// server finds them there (`SkillsList`, held as the person: the machine rule decides), offered by the switches shown
+// (`offered.ts`): one row per skill, its name, its description and its file's full path; then the skill files left
+// out, each its path and why (no description, or its name taken by a skill before it). One line instead for
+// "Reading…", a machine that can't be reached, a reader the machine isn't given to, a session working nowhere, a nearer
+// skills thing in effect, and none found. One column, desktop and phone alike.
 
 import { Stack } from "@earendil-works/elanor-react";
 import { withTicks } from "@earendil-works/p4/v1";
@@ -27,6 +28,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { SkillsKind, type SkillsSwitches } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { offered } from "./offered.ts";
 import { type ListAt, type PlaceLine, PlaceList } from "./place-location.tsx";
 import { SkillsList } from "./skills-list.ts";
 import { type SwitchesLook, SwitchesMake, SwitchRows, useSwitches } from "./switches-form.tsx";
@@ -71,7 +73,7 @@ export function SkillsSettings({ workspace, thing, ref, readOnly }: ThingSetting
 	);
 }
 
-/** The skills the server finds at the location, kept by the switches shown, and the files left out. */
+/** The skills the switches shown offer at the location, and the files left out. */
 function Skills({ workspace, machine, folder, switches, heading }: ListAt & { readonly switches: SkillsSwitches }) {
 	const { t } = useMessages(messages);
 	const held = useHeld(SkillsList, { workspace, machine, folder });
@@ -80,8 +82,13 @@ function Skills({ workspace, machine, folder, switches, heading }: ListAt & { re
 	if (state?.kind === "failed" && state.cause.kind === "denied") return <Line line="denied" />;
 	if (found === undefined || found.kind === "reading") return <Line line="reading" />;
 	if (found.kind === "failed") return <Line line="failed" />;
-	const skills = found.skills.filter((skill) => switches[skill.source]);
-	const skipped = found.skipped.filter((file) => switches[file.source]);
+	const { offered: skills, taken } = offered(found.skills, switches);
+	const skipped = [
+		...found.skipped
+			.filter((file) => switches[file.source])
+			.map((file) => ({ path: file.path, why: t("noDescription") })),
+		...taken.map((file) => ({ path: file.path, why: t("nameTaken", file.by) })),
+	];
 	return (
 		<>
 			{skills.length === 0 ? (
@@ -111,7 +118,7 @@ function Skills({ workspace, machine, folder, switches, heading }: ListAt & { re
 								data={{ "data-skills-skipped": file.path }}
 								empty=""
 								key={file.path}
-								text={`${file.path}\n${file.reason.kind === "no-description" ? t("noDescription") : t("nameTaken", file.reason.by)}`}
+								text={`${file.path}\n${file.why}`}
 								whole
 							/>
 						))}

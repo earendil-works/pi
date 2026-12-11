@@ -48,8 +48,12 @@ describe("placeholders", () => {
 		assert.equal(filled("<$1><$@><$ARGUMENTS><${@:2}>", ""), "<><><><>");
 	});
 
-	it("$0 is empty and two digits are one position", () => {
-		assert.equal(filled("<$0><$10>", "1 2 3 4 5 6 7 8 9 ten"), "<><ten>\n1 2 3 4 5 6 7 8 9");
+	it("$0 is filled in with nothing", () => {
+		assert.equal(filled("<$0>", "a"), "<>\na");
+	});
+
+	it("$10 is the tenth argument, not the first followed by a 0", () => {
+		assert.equal(filled("<$10>", "1 2 3 4 5 6 7 8 9 ten"), "<ten>\n1 2 3 4 5 6 7 8 9");
 	});
 
 	it("a placeholder inside a word is filled in, and other names are left as written", () => {
