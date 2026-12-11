@@ -3157,9 +3157,12 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   The registry keeps all available contributions in plugin order, with the contributing plugin and object type
   (if any) on each entry. It gives an empty list when no source is available. A plugin may contribute a watchable,
   replace its value when the source changes, and withdraw it with `undefined` without affecting other sources.
-  Candidate keys from different sources are independent. Reading the registry fetches no rows; listing creates no
-  people, groups or grants. `PickerList` still lists existing Pi people and groups independently. Exposing candidates
-  to the owner and verifying selections before granting access are separate from serving the registry.
+  Candidate keys from different sources are independent. Reading the registry fetches no rows. The things plugin's
+  own `PartyPickerDiscovery.people()` is admitted with `admitOwner` and calls the people sources active at the start
+  of the call in parallel. The reply stays in source order. Each result is `{ source, rows }`: `[]` means the source
+  offered no candidates; `null` means its listing failed. Discovery neither reads group candidates nor creates any
+  people, groups, sign-ins or grants. `PickerList` still lists existing Pi people and groups independently.
+  Discovery does not verify that a selection is still current; confirmation must do that before granting access.
   The Radius plugin contributes a source while Pi has a usable Radius sign-in. It uses the sign-in's organization and
   fresh bearer for each listing. People come from the organization's active members, excluding the signed-in Radius
   user by ID; groups come from the organization group list, including empty and built-in groups. The listing methods

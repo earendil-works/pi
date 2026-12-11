@@ -11,6 +11,7 @@ import {
 	type HostError,
 	type P4Principal,
 	type PluginFacet,
+	Server,
 	until,
 	type Writable,
 } from "@earendil-works/p4/v1";
@@ -39,7 +40,11 @@ function source(name: string, value: PartyPickerSource | undefined): PluginFacet
 /** A bare host serving the picker registry with the given contributors. */
 async function start(t: TestContext, ...contributors: PluginFacet<P4Principal>[]) {
 	const errors: HostError[] = [];
-	const host = createHost<P4Principal>({ onError: (error) => errors.push(error) });
+	const host = createHost<P4Principal>({
+		address: Server(),
+		principal: { kind: "server" },
+		onError: (error) => errors.push(error),
+	});
 	t.after(() => host.close(context));
 	const loaded = await host.load([THINGS, ...contributors], context);
 	assert.deepEqual(loaded.failed, []);
