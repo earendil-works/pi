@@ -13,8 +13,8 @@
 // its place's name where it is another workspace (`fileSearch`, `FileScope`). A place with no machine to search, or
 // where the person may not use the machine, finds nothing. A folder's chip adds its folder as a place (`scope`: a
 // folder's label ends in a slash), so "@~/notes/ @todo" finds `todo.md` there. Its chip is the generic one; a click on
-// a sent one opens the File pane beside the conversation at the file (`OpenAt`'s `side`, where the session shows with
-// a side pane).
+// a sent one opens the File pane beside the conversation at the file, a folder's the Files pane at the folder
+// (`OpenAt`'s `side`, where the session shows with a side pane).
 // The paths a conversation's answers write are read where it works (`PathReader`, once per conversation: its start,
 // its machine's `Files`): a path is a file mention once the machine says it names a file or a folder (`filePathRead`);
 // until then, and outside a session, it shows as written.
@@ -52,7 +52,7 @@ import { type FileScope, fileSearch, homeLookup } from "./file-source.ts";
 import { messages } from "./messages.ts";
 import { type FilesStart, useConversationStart, useFilesStart, useHomeStart, usePlaceStart } from "./start.ts";
 
-/** Registers the `file` mention type's page side: its source, a folder chip's scope, the File pane for a click. */
+/** Registers the `file` mention type's page side: its source, a folder chip's scope, the pane a click opens. */
 export function fileMentionPage(self: FacetSelf): void {
 	mentionType(self, FileMention, {
 		title: messages.message("title"),

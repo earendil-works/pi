@@ -38,8 +38,11 @@ export type MentionTypePage<R extends JsonValue> = {
 	readonly Source?: ComponentType<SourceProps<R>>;
 	/** How a mention of it shows; none: the generic chip (its icon and label, its title as the tooltip). */
 	readonly Chip?: ComponentType<ChipProps<R>>;
-	/** Where a click on a sent mention goes; none, or `undefined` for a subject: the chip opens nothing. */
-	readonly open?: (subject: R, where: MentionWhere) => OpenAt | undefined;
+	/**
+	 * Where a click on a sent mention of `subject` (labelled `label`) goes; `where` is the chip's. None, or `undefined`
+	 * for a subject: the chip opens nothing.
+	 */
+	readonly open?: (subject: R, label: string, where: MentionWhere) => OpenAt | undefined;
 	/** What a screen reader says a chip of `subject` is ("person"); none: the title. */
 	readonly describe?: (subject: R) => MessageData;
 	/**

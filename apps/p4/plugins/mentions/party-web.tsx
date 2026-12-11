@@ -30,7 +30,7 @@ export function partyPage(self: FacetSelf): void {
 			Icon: PersonIcon,
 			Source: PartySource,
 			Chip: PartyChip,
-			open: (subject, where) =>
+			open: (subject, _label, where) =>
 				subject.kind === "person"
 					? { kind: "target", target: { kind: "person", workspace: where.workspace, person: subject.person } }
 					: undefined,
