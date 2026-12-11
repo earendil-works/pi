@@ -97,7 +97,7 @@ import Testing
 	}
 
 	@Test func itsGroupHasTheGraceAlsoWhenItsLeaderExitsAtOnce() async throws {
-		// Astra, review round 1, recheck: the 2 s ended with the leader, and its members were killed in their handlers.
+		// The 2 s are the group's: ended with the leader, they would kill its members in their handlers.
 		let folder = try Self.folder()
 		defer { try? FileManager.default.removeItem(at: folder) }
 		let done = folder.appending(path: "done").path(percentEncoded: false)
@@ -183,9 +183,9 @@ import Testing
 	}
 
 	@Test func aCallerThatGivesUpEndsTheGroupWithItsGraceAndWaitsForItWithoutSpinning() async throws {
-		// Astra, review round 2: the grace's waits spun once the caller was cancelled. Measured in a process of its own
-		// (ChildProcess.swift compiled with a small program that runs, cancels and says its CPU time): this process's
-		// other tests would count too.
+		// In the cancelled caller's task, the grace's waits would return at once and spin. Measured in a process of its
+		// own (ChildProcess.swift compiled with a small program that runs, cancels and says its CPU time): this
+		// process's other tests would count too.
 		let folder = FileManager.default.temporaryDirectory.appending(path: "child-\(UUID().uuidString)")
 		try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 		defer { try? FileManager.default.removeItem(at: folder) }

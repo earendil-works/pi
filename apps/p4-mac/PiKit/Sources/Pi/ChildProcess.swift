@@ -11,6 +11,7 @@
 
 import Darwin
 import Foundation
+import Synchronization
 
 /// How a program ended, and what it wrote.
 struct ChildOutcome: Sendable {
@@ -92,7 +93,7 @@ enum ChildProcess {
 			end = ended
 		} else {
 			// Past the deadline, or given up (the caller's task cancelled): ended in a task of its own, which no
-			// cancellation cuts short (Astra, review round 2: the grace's waits spun once the caller was cancelled).
+			// cancellation cuts short (in the cancelled task, the grace's waits would return at once and spin).
 			await Task.detached { await endGroup(pid, exited) }.value
 			end = .timedOut
 		}
@@ -106,7 +107,7 @@ enum ChildProcess {
 		// The group by its leader's pid: no other group can have that id while one of its members lives.
 		kill(-pid, SIGTERM)
 		// The 2 s are the group's, not the leader's: a leader that exits at once leaves its members their SIGTERM's
-		// handlers (Astra, review round 1, recheck).
+		// handlers.
 		let grace = ContinuousClock.now + .seconds(2)
 		while kill(-pid, 0) == 0, ContinuousClock.now < grace { try? await Task.sleep(for: .milliseconds(20)) }
 		kill(-pid, SIGKILL)
@@ -171,12 +172,11 @@ enum ChildProcess {
 }
 
 /// A pipe's data as it comes, at most `ChildProcess.outputLimit`.
-private final class Collected: @unchecked Sendable {
+private final class Collected: Sendable {
 	/// The end the program writes to, until it is closed here.
-	private(set) var writer: Int32
+	let writer: Int32
 	private let reader: FileHandle
-	private let lock = NSLock()
-	private var data = Data()
+	private let data = Mutex(Data())
 	private let closed = Latch<Void>()
 
 	init() throws {
@@ -194,7 +194,6 @@ private final class Collected: @unchecked Sendable {
 	/// theirs.
 	func closeWriter() {
 		close(writer)
-		writer = -1
 	}
 
 	/// The program never started: both ends go.
@@ -209,7 +208,7 @@ private final class Collected: @unchecked Sendable {
 			closed.set(())
 			return
 		}
-		lock.withLock {
+		data.withLock { data in
 			if data.count < ChildProcess.outputLimit {
 				data.append(piece.prefix(ChildProcess.outputLimit - data.count))
 			}
@@ -220,29 +219,30 @@ private final class Collected: @unchecked Sendable {
 	func taken(within grace: Duration) async -> Data {
 		_ = await closed.value(within: grace)
 		reader.readabilityHandler = nil
-		return lock.withLock { data }
+		return data.withLock { $0 }
 	}
 }
 
 /// A value set once, which waiters get as it comes.
-final class Latch<Value: Sendable>: @unchecked Sendable {
-	private let lock = NSLock()
-	private var stored: Value?
-	private var waiters: [UUID: CheckedContinuation<Value?, Never>] = [:]
-	/// Waits given up before they registered.
-	private var gaveUp: Set<UUID> = []
+final class Latch<Value: Sendable>: Sendable {
+	private struct State {
+		var stored: Value?
+		var waiters: [UUID: CheckedContinuation<Value?, Never>] = [:]
+		/// Waits given up before they registered.
+		var gaveUp: Set<UUID> = []
+	}
+
+	private let state = Mutex(State())
 
 	/// Sets the value, once: a later one is dropped.
 	func set(_ value: Value) {
-		lock.lock()
-		guard stored == nil else {
-			lock.unlock()
-			return
+		let waiting = state.withLock { state -> [CheckedContinuation<Value?, Never>] in
+			guard state.stored == nil else { return [] }
+			state.stored = value
+			let waiting = Array(state.waiters.values)
+			state.waiters = [:]
+			return waiting
 		}
-		stored = value
-		let waiting = waiters.values
-		waiters = [:]
-		lock.unlock()
 		for waiter in waiting { waiter.resume(returning: value) }
 	}
 
@@ -266,23 +266,21 @@ final class Latch<Value: Sendable>: @unchecked Sendable {
 		let id = UUID()
 		return await withTaskCancellationHandler {
 			await withCheckedContinuation { continuation in
-				lock.lock()
-				if let stored {
-					lock.unlock()
-					continuation.resume(returning: stored)
-				} else if gaveUp.remove(id) != nil {
-					lock.unlock()
-					continuation.resume(returning: nil)
-				} else {
-					waiters[id] = continuation
-					lock.unlock()
+				// The answer now, if there is one (the value, or nil for a wait given up); none: registered.
+				let now: Value?? = state.withLock { state in
+					if let stored = state.stored { return .some(stored) }
+					if state.gaveUp.remove(id) != nil { return .some(nil) }
+					state.waiters[id] = continuation
+					return .none
 				}
+				if let now { continuation.resume(returning: now) }
 			}
 		} onCancel: {
-			lock.lock()
-			let waiter = waiters.removeValue(forKey: id)
-			if waiter == nil, stored == nil { gaveUp.insert(id) }
-			lock.unlock()
+			let waiter = state.withLock { state in
+				let waiter = state.waiters.removeValue(forKey: id)
+				if waiter == nil, state.stored == nil { state.gaveUp.insert(id) }
+				return waiter
+			}
 			waiter?.resume(returning: nil)
 		}
 	}

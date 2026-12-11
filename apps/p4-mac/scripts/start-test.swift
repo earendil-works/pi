@@ -1,5 +1,5 @@
 // The packaged app starting its own Pi, end to end (ERNDL-1198, part A), for scripts/start-test.sh, which compiles it
-// with PiKit's Runtime.swift.
+// with PiKit's Runtime.swift and the Quarantine.swift it uses.
 //
 //   start-test run <Pi.app> <new data directory> <state folder>
 //     The app, launched through Launch Services (as a person launches it: a launchd job, launchd's environment, its own

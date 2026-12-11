@@ -166,7 +166,7 @@ import Testing
 	}
 
 	@Test func anotherAppThereIsLeftAsItIsAndStopsTheMove() async throws {
-		// p2's Pi.app (com.earendil.pi) went to the Trash: it has this app's name (session cf681da5).
+		// p2's Pi.app (com.earendil.pi) has this app's name, and never goes to the Trash.
 		for bundleID in ["com.earendil.pi", nil] as [String?] {
 			let fixture = try Fixture()
 			defer { fixture.done() }
@@ -208,7 +208,7 @@ import Testing
 	}
 
 	@Test func aCopyOfItselfThereThatWasOpenedDuringTheCopyStopsTheMove() async throws {
-		// Astra, review round 1: asked only before the half minute of the copy, it was trashed while it ran.
+		// Asked only before the half minute of the copy, a copy opened meanwhile would go to the Trash while it runs.
 		let fixture = try Fixture()
 		defer { fixture.done() }
 		try fixture.occupied(marker: "running")

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # The packaged app starts its own Pi, end to end (ERNDL-1198, part A): scripts/start-test.swift, compiled with PiKit's
-# Runtime.swift, launches the app on a new data directory with no Pi and checks that it copies its runtime, starts p4
-# from the copy and shows the page, that the Pi outlives the app's quit, and that the next launch uses it. Takes the
-# screen briefly: a window opens and closes twice.
+# Runtime.swift and Quarantine.swift, launches the app on a new data directory with no Pi and checks that it copies its
+# runtime, starts p4 from the copy and shows the page, that the Pi outlives the app's quit, and that the next launch
+# uses it. Takes the screen briefly: a window opens and closes twice.
 #
 # On every way out, also an interrupt or the run's deadline, `start-test clean` quits the instances the run launched,
 # stops its Pi and, once it is stopped, removes the runtime's copy if the run made it; then the run's data directory and
@@ -41,6 +41,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-scripts/bounded 600 swiftc -O scripts/start-test.swift PiKit/Sources/Pi/Runtime.swift -o "$work/start-test"
+scripts/bounded 600 swiftc -O scripts/start-test.swift PiKit/Sources/Pi/Runtime.swift \
+	PiKit/Sources/Pi/Quarantine.swift -o "$work/start-test"
 compiled=yes
 scripts/bounded 900 "$work/start-test" run "$app" "$data" "$state"

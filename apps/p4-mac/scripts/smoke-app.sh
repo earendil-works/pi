@@ -160,7 +160,8 @@ done <"$work/code"
 echo "smoke: the payload's $(wc -l <"$work/code" | tr -d ' ') Mach-O files are signed as the app is"
 
 # 1. The copy, made by the app's code, then checked against every hash of the manifest.
-bounded 600 swiftc -O scripts/copy-runtime.swift PiKit/Sources/Pi/Runtime.swift -o "$work/copy-runtime"
+bounded 600 swiftc -O scripts/copy-runtime.swift PiKit/Sources/Pi/Runtime.swift PiKit/Sources/Pi/Quarantine.swift \
+	-o "$work/copy-runtime"
 copied="$(bounded 300 "$work/copy-runtime" "$runtime" "$work/Runtime")"
 copy="$(echo "$copied" | sed -n 2p)"
 copy="${copy%/}"

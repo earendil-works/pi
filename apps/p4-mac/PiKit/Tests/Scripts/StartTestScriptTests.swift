@@ -20,6 +20,7 @@ import Testing
 			[
 				"swiftc", Checkout.appFolder.appending(path: "scripts/start-test.swift").path(percentEncoded: false),
 				Checkout.appFolder.appending(path: "PiKit/Sources/Pi/Runtime.swift").path(percentEncoded: false),
+				Checkout.appFolder.appending(path: "PiKit/Sources/Pi/Quarantine.swift").path(percentEncoded: false),
 			],
 			to: "start-test")
 	}

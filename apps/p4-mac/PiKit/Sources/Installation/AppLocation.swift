@@ -137,29 +137,17 @@ enum AppLocation {
 		return info["CFBundleIdentifier"] as? String
 	}
 
-	/// Takes the quarantine off `folder` and everything in it, links aside (the attribute is the link's own, and a
-	/// link is never followed).
-	///
-	/// A file or folder without its owner's write bit keeps its attributes: it is made writable for the removal, then
-	/// given its mode back.
+	/// Takes the quarantine off `folder` and everything in it, links aside (`Quarantine.remove(at:)`).
 	private static func unquarantine(_ folder: URL) throws {
 		var paths = [folder.standardizedFileURL.path]
 		if let walk = FileManager.default.enumerator(atPath: paths[0]) {
 			for case let path as String in walk { paths.append(paths[0] + "/" + path) }
 		}
 		for path in paths {
-			var status = stat()
-			guard lstat(path, &status) == 0 else {
-				throw AppMoveError.quarantineKept("\(path): \(String(cString: strerror(errno)))")
-			}
-			if status.st_mode & S_IFMT == S_IFLNK { continue }
-			if removexattr(path, "com.apple.quarantine", XATTR_NOFOLLOW) == 0 || errno == ENOATTR { continue }
-			guard errno == EACCES || errno == EPERM, chmod(path, (status.st_mode & 0o7777) | S_IWUSR) == 0 else {
-				throw AppMoveError.quarantineKept("\(path): \(String(cString: strerror(errno)))")
-			}
-			let removed = removexattr(path, "com.apple.quarantine", XATTR_NOFOLLOW) == 0 || errno == ENOATTR
-			guard chmod(path, status.st_mode & 0o7777) == 0, removed else {
-				throw AppMoveError.quarantineKept("\(path): \(String(cString: strerror(errno)))")
+			do {
+				try Quarantine.remove(at: path)
+			} catch {
+				throw AppMoveError.quarantineKept("\(path): \(error.reason)")
 			}
 		}
 	}

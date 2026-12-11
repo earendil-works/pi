@@ -207,14 +207,14 @@ the Windows app, and a start is the Pi's, which all its windows share.
 - **When.** At launch, and when the person asks (the cover's Start Pi or Try Again); never by itself later (owner,
   2026-12-09: over the socket a stop looks like a crash, and a stop must stay a stop). One at a time.
 - **How.** A running Pi is used as it is. Otherwise the app copies its own payload (`copyRuntime` into
-  `~/Library/Application Support/Pi/Runtime/<key>/`, reused while the build is the same; `Current`, backups and
-  pruning are the updater's, ERNDL-1385), runs the copy's Node once (macOS checks a new executable at its first run),
+  `~/Library/Application Support/Pi/Runtime/<key>/`, reused while the build is the same; `Current`, backups and pruning
+  are the copies' lifecycle, ERNDL-1385), runs the copy's Node once (macOS checks a new executable at its first run),
   and runs the copy's `p4 start`: without `--dir` for the default Pi, as a person's `p4` starts it, with it for a
-  `PiDataDirectory`. It runs in the login shell's environment (`LoginEnvironment.swift`: the agent's tools find what
-  the person's Terminal finds), read while the runtime is copied, from the home folder; its output, which carries an
-  owner link, is never read. `p4 start` waits for a Pi that is starting and leaves a supervisor that runs in charge.
-  The supervisor has a session of its own, so the Pi outlives the app's quit. Every program it runs is bounded, in a
-  process group of its own that a deadline ends whole (`ChildProcess.swift`).
+  `PiDataDirectory`. It runs in the login shell's environment (`LoginEnvironment.swift`: the agent's tools find what the
+  person's Terminal finds), read while the runtime is copied, from the home folder; its output, which carries an owner
+  link, is never read. `p4 start` waits for a Pi that is starting and leaves a supervisor that runs in charge. The
+  supervisor has a session of its own, so the Pi outlives the app's quit. Every program it runs is bounded, in a process
+  group of its own that a deadline ends whole (`ChildProcess.swift`).
 - **What the window shows.** While it waits for the Pi, its cover says the step (moving, setting up, starting); a failed
   start says why (the app's own reasons in its words, details in its log; p4's last line as p4 said it), with Try
   Again, and Show Log for the log p4's line names (the app hardcodes no path of the Pi's files); a Pi that does not
@@ -383,7 +383,8 @@ extended attribute holding a code signature makes no delta at all (only Mach-O f
   `Support/` (helpers several test files share) and `Scripts/` (tests of `scripts/`). The files that need no UI
   (`SafeAreas.swift`, `WindowState.swift`, `HostBridgeWire.swift`, `BridgeOutbox.swift`, `PagePointer.swift`,
   `ChildProcess.swift`, `CommandChannel.swift`, `LocalPiState.swift`, `LoginEnvironment.swift`, `PiChoice.swift`,
-  `PiDataStore.swift`, `Runtime.swift`, `UpdateMachine.swift`, `Logger+Pi.swift`) import no AppKit, WebKit, SwiftUI or
+  `PiDataStore.swift`, `Quarantine.swift`, `Runtime.swift`, `UpdateMachine.swift`, `Logger+Pi.swift`) import no AppKit,
+  WebKit, SwiftUI or
   Sparkle and stay nonisolated, a rule reviews hold. What the code does: the window (`PiWindow.swift`, its cover in
   `WindowCover.swift`, `PiWindowModel.swift`, its states in `WindowState.swift`: ERNDL-1474's "The window's states" with
   ERNDL-1185's recovery, shared with the Windows app and checked against `reference-window.ts`'s traces), the Pi's
@@ -399,10 +400,11 @@ extended attribute holding a code signature makes no delta at all (only Mach-O f
   in `PagePointer.swift`), the full-screen bar's two modes and the Debug menu (`FullScreenBar.swift`,
   `FullScreenBackground.swift`, `FullScreenClickForwarder.swift`), links (`PageNavigation.swift`), dialogs
   (`PageDialogs.swift`), the keyboard held from a covered page (`PageKeyboard.swift`), the copy of the payload the Pi
-  runs from (`Runtime.swift`), the Pi the app shows (`PiChoice.swift`), the start of the Pi (`LocalPiState.swift`,
-  `LocalPi.swift`, `LoginEnvironment.swift`, `AppMove.swift`, `AppLocation.swift`, `ChildProcess.swift`,
-  `PiAppDelegate.swift`), and the app's updates (`Updater.swift`, on Sparkle, running its state machine in
-  `UpdateMachine.swift`; its menu items in `UpdateCommands.swift`, its reminder in `UpdateReminder.swift`).
+  runs from (`Runtime.swift`, its executables' quarantine taken off by `Quarantine.swift`, as the move's copy's), the Pi
+  the app shows (`PiChoice.swift`), the start of the Pi (`LocalPiState.swift`, `LocalPi.swift`,
+  `LoginEnvironment.swift`, `AppMove.swift`, `AppLocation.swift`, `ChildProcess.swift`, `PiAppDelegate.swift`), and the
+  app's updates (`Updater.swift`, on Sparkle, running its state machine in `UpdateMachine.swift`; its menu items in
+  `UpdateCommands.swift`, its reminder in `UpdateReminder.swift`).
 - `Pi.xcodeproj`: a thin project with the app target (`App/`: the entry point, the icon and the asset catalog) and the
   UI tests (`UITests/`). Swift Package Manager alone builds no app bundle and runs no UI tests. Its build settings are
   all in `Config/*.xcconfig`, its folders are synchronized with the disk, so adding a file never changes the project

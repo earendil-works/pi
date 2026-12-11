@@ -2,16 +2,19 @@
 // build, Node's and p4's paths; a payload that differs from its manifest (a size, a file more or less, a link) leaves
 // nothing under the key; a manifest line that is malformed, repeated or names a path outside the payload is refused, as
 // is a manifest without the build, Node or p4, and a payload without a manifest or a readable build; a copy already
-// there is used as it is; a new payload's copy leaves the other copies and the updater's files alone; a removed copy is
-// gone at once and its key copied anew, also with a read-only folder in it, and a key that is no key is refused; a
+// there is used as it is; a new payload's copy leaves the other copies and the lifecycle's files alone; a removed copy
+// is gone at once and its key copied anew, also with a read-only folder in it, and a key that is no key is refused; a
 // payload replaced while it is copied lands nothing, nor does one whose Node is not executable; a copy across volumes
 // is checked by every hash; what a crash left is cleared, also when the copy asked for is there, a staging folder made
 // read-only never stops a copy, and clearing one changes no mode outside it; copies at once make one folder, a copy
-// waits for the lock the updater holds, and the updater removes a copy and writes `Current` under one lock; the copy's
-// executables carry no quarantine; the root is kept out of Time Machine.
+// waits for the lock the lifecycle holds, and the lifecycle removes a copy and writes `Current` under one lock; the
+// copy's executables carry no quarantine; the root is kept out of Time Machine. The lifecycle (ERNDL-1385: `Current`,
+// backups, pruning) is not built yet: its cases here are the contract of `withRuntimeLock`, `removeRuntimeCopy` and
+// `RuntimeCopy.build`, which it will use.
 
 import CryptoKit
 import Foundation
+import Synchronization
 import Testing
 
 @testable import PiKit
@@ -216,7 +219,7 @@ import Testing
 			FileManager.default.fileExists(atPath: first.directory.appending(path: "kept").path(percentEncoded: false)))
 	}
 
-	@Test func aNewPayloadsCopyLeavesTheOtherCopiesAndTheUpdatersFilesAlone() throws {
+	@Test func aNewPayloadsCopyLeavesTheOtherCopiesAndTheLifecyclesFilesAlone() throws {
 		let fixture = try Fixture()
 		defer { fixture.done() }
 		let old = try fixture.copy()
@@ -249,13 +252,13 @@ import Testing
 		)
 	}
 
-	@Test func aCopyWaitsForTheLockTheUpdaterHolds() throws {
+	@Test func aCopyWaitsForTheLockTheLifecycleHolds() throws {
 		let fixture = try Fixture()
 		defer { fixture.done() }
 		let (payload, root) = (fixture.payload, fixture.root)
-		let order = Order()
+		let order = Recorded<String>()
 		let copied = DispatchSemaphore(value: 0)
-		let result = Results()
+		let result = Recorded<Result<RuntimeCopy, any Error>>()
 		try bounded {
 			try withRuntimeLock(root) { _ in
 				DispatchQueue.global().async {
@@ -276,7 +279,7 @@ import Testing
 		#expect(try fixture.copies() == [copy.key])
 	}
 
-	@Test func theUpdaterRemovesACopyAndWritesCurrentUnderOneLock() throws {
+	@Test func theLifecycleRemovesACopyAndWritesCurrentUnderOneLock() throws {
 		let fixture = try Fixture()
 		defer { fixture.done() }
 		let old = try fixture.copy()
@@ -433,7 +436,7 @@ import Testing
 		let fixture = try Fixture(files)
 		defer { fixture.done() }
 		let (payload, root) = (fixture.payload, fixture.root)
-		let results = Results()
+		let results = Recorded<Result<RuntimeCopy, any Error>>()
 		let copying = DispatchGroup()
 		for _ in 0..<8 {
 			DispatchQueue.global().async(group: copying) {
@@ -481,28 +484,15 @@ import Testing
 		#expect(try fixture.root.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
 	}
 
-	/// What happened, in order, across threads.
-	private final class Order: @unchecked Sendable {
-		private let lock = NSLock()
-		private var events: [String] = []
+	/// What threads recorded, in order.
+	private final class Recorded<Element: Sendable>: Sendable {
+		private let elements = Mutex<[Element]>([])
 
-		func add(_ event: String) {
-			lock.withLock { events.append(event) }
+		func add(_ element: Element) {
+			elements.withLock { $0.append(element) }
 		}
 
-		var all: [String] { lock.withLock { events } }
-	}
-
-	/// The results of concurrent copies, collected under a lock.
-	private final class Results: @unchecked Sendable {
-		private let lock = NSLock()
-		private var results: [Result<RuntimeCopy, any Error>] = []
-
-		func add(_ result: Result<RuntimeCopy, any Error>) {
-			lock.withLock { results.append(result) }
-		}
-
-		var all: [Result<RuntimeCopy, any Error>] { lock.withLock { results } }
+		var all: [Element] { elements.withLock { $0 } }
 	}
 }
 
@@ -550,14 +540,13 @@ private func bounded<T: Sendable>(
 	return try #require(outcome.value, sourceLocation: sourceLocation).get()
 }
 
-/// What a call on another thread gave, kept under a lock.
-private final class Outcome<T: Sendable>: @unchecked Sendable {
-	private let lock = NSLock()
-	private var result: Result<T, any Error>?
+/// What a call on another thread gave.
+private final class Outcome<T: Sendable>: Sendable {
+	private let result = Mutex<Result<T, any Error>?>(nil)
 
 	func set(_ result: Result<T, any Error>) {
-		lock.withLock { self.result = result }
+		self.result.withLock { $0 = result }
 	}
 
-	var value: Result<T, any Error>? { lock.withLock { result } }
+	var value: Result<T, any Error>? { result.withLock { $0 } }
 }
