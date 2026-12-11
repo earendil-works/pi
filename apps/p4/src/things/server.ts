@@ -5,7 +5,8 @@
 // installed interface's owner and history), and the registries kinds and admissions meet in: `ThingKinds` (each kind's
 // data), `WorkspaceKinds` (each workspace kind's), `KindHooks` (their hooks), `ThingInterfaces` (each interface's owner
 // registration), `AccessHandles` (the store's index, decision 84), `PersonsRemoved` (the plugins' steps for removed
-// persons) and `ThingCleanups` (the records' owners' steps for a deleted thing); and the things layer's workspace kind
+// persons), `ThingCleanups` (the records' owners' steps for a deleted thing) and `ThingValueWriters` (each thing
+// value's owner's writer, `thing-value.ts`); and the things layer's workspace kind
 // `pi.things.pi`, the root.
 
 import { defineFacet, type KindName, keyedEntries, type TableItem } from "@earendil-works/p4/v1";
@@ -39,6 +40,7 @@ import { serveInterfaceReports } from "./thing-interface.ts";
 import { serveThingRecords } from "./thing-records.ts";
 import { ThingReferencesRegistry } from "./thing-references.ts";
 import { workspaceServer } from "./thing-server.ts";
+import { ThingValueWriters } from "./thing-value.ts";
 import { serveThingsObjects } from "./things-object.ts";
 import { Pi } from "./workspace.ts";
 import { serveWorkspace } from "./workspace-object.ts";
@@ -67,6 +69,9 @@ export default defineFacet((host) => {
 	host.serve(PersonsRemoved, { compose: stepsByContributor });
 	host.serve(ThingCleanups, {
 		compose: (table, { report }) => keyedEntries(table, (cleanup) => ({ [cleanup.owner]: cleanup }), report),
+	});
+	host.serve(ThingValueWriters, {
+		compose: (table, { report }) => keyedEntries(table, (writer) => ({ [writer.name]: writer }), report),
 	});
 	host.serve(ThingReferencesRegistry, { compose: (table) => table.map(({ value }) => value) });
 	// Every kind's and workspace kind's data for workers and pages, following the registries.

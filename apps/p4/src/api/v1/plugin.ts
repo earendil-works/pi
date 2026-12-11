@@ -49,6 +49,7 @@ import {
 import { defineMark, type Mark, type MarkOptions, type MarkValue } from "../../things/marks.ts";
 import { type PluginRole, pluginRole } from "../../things/rungs.ts";
 import { defineSelection, type Selection, type SelectionDefinition } from "../../things/selection-spec.ts";
+import { defineThingValue, type ThingValue, type ThingValueOptions } from "../../things/thing-value.ts";
 import { defineWorkspace, type WorkspaceDeclaration, type WorkspaceKind } from "../../things/workspace.ts";
 import { type PluginName, VIEW_ID_PATTERN, type ViewId } from "./ids.ts";
 
@@ -94,6 +95,15 @@ export type Plugin<P extends string> = {
 		short: S,
 		declaration: Declaration<`${P}.${S}`, V, St, M, E, T, I, F, W>,
 	): ThingKind<MergedContract<`${P}.${S}`, V, St, M, E, T, F>, Static<I>, F, W>;
+	/**
+	 * A value per thing of `Kind`, one of the plugin's own kinds (target §4, "A value per thing"): stored, versioned and
+	 * retired with its thing by the base; `thingServer(host, Kind, { values })` serves it.
+	 */
+	thingValue<K extends ThingKind, T extends JsonValue>(
+		Kind: K,
+		short: string,
+		options: ThingValueOptions<T>,
+	): ThingValue<K, T>;
 	/** A workspace kind (target §8). */
 	workspace<const I extends Schema, const W extends readonly ViewId[] = readonly []>(
 		short: string,
@@ -202,6 +212,12 @@ export function plugin<const P extends string>(name: P): Plugin<P> {
 		name: name as string as PluginName,
 		id,
 		thing: (short, declaration) => thingsKind(id(short), declaration, remote),
+		thingValue: (Kind, short, options) => {
+			// Declaration policy: another plugin's kind is another bundle's object, which this plugin never serves.
+			if (Kind.name.slice(0, Kind.name.lastIndexOf(".")) !== name)
+				throw new Error(`plugin "${name}": thing value "${short}" is of kind ${Kind.name}, another plugin's`);
+			return defineThingValue(id(short), Kind, options, { local, document: defineDocument });
+		},
 		workspace: (short, declaration) => defineWorkspace(id(short), declaration),
 		interface: (short, declaration) => thingsInterface(id(short), declaration, remote),
 		// The declaration is `local`'s (`remote`'s) own for the full name, which TypeScript can't infer again through the
@@ -241,6 +257,12 @@ export function plugin<const P extends string>(name: P): Plugin<P> {
  * a kind's or an interface's contract with it (`/v1` exports no `remote` the things layer could import).
  */
 export type Remote = typeof remote;
+
+/** Chord's `local` as a type: what `plugin()` hands `defineThingValue` to make a value's owner with. */
+export type Local = typeof local;
+
+/** Chord's `defineDocument` as a type: what `plugin()` hands `defineThingValue` to make a value's document with. */
+export type DocumentDefiner = typeof defineDocument;
 
 /** The declaration Chord's `remote` takes for a kind or an interface of these members (the things layer's params). */
 export type ThingRemoteInput<

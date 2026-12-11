@@ -295,6 +295,7 @@ pollsPlugin.id("poll");                                              // "acme.po
 | Method | Makes |
 |---|---|
 | `thing`, `workspace`, `interface` | a kind, a workspace kind, an interface (sections 3, 8, 7) |
+| `thingValue(Kind, name, { version, schema, empty, migrate? })` | a value per thing of one of the plugin's own kinds, stored, versioned and retired with its thing by the base (section 4, "A value per thing") |
 | `local`, `remote`, `registry`, `table`, `document`, `job`, `columns`, `hostKind` | Chord's contracts, registries, tables, documents, jobs, column sets (other plugins' conditions and joins read them), host kinds |
 | `messages(catalog)`, `messages(catalog, short)` | the plugin's catalog, its namespace the plugin name; a second catalog of its own, `<plugin>.<short>` (the things layer keeps its page components' texts apart from those its base files read) |
 | `mark`, `selection` | a mark, a Selection (section 14) |
@@ -563,7 +564,8 @@ Rules:
 ## 4. A thing's server side: `thingServer` and the plugin's store
 
 The plugin's **store object** (a `local` with empty params) owns its tables, declares named queries with schemas, and
-does each write in its own transaction. `thingServer` serves the kind's object for one caller on top of it.
+does each write in its own transaction. `thingServer` serves the kind's object for one caller on top of it. A kind
+whose data is one value per thing needs no store: a thing value (below, "A value per thing").
 
 ```ts
 // notes/store.ts
@@ -609,6 +611,7 @@ thingServer(host, NotesKind, {
 | `workspaceGone` *(reference)* | `workspace`, `ctx` | clears what the kind kept per workspace; retried |
 | `exported`, `imported` | section 17 | both or neither; to be decided |
 | `accepts` | Chord's `accepts` over the kind's contract, keyed by older version | how holders of an older version are served (below) |
+| `values` | the kind's thing values (`<plugin>Plugin.thingValue`) | serves each value's owner; a thing's values are retired with it, after `deleted` (below, "A value per thing") |
 
 - **Older holders through `accepts`.** A kind's older versions stay served for holders built against them: for each
   older version, `accepts` maps what changed since (state, results and changed events current to old, method arguments
@@ -669,6 +672,48 @@ thingServer(host, NotesKind, {
   `self.events<Vote>()` and emits with `.emit(value)`; each caller's object hands out that reference's member
   (`voted: shared.voted`), so admission still decides who gets it. A method that changes state emits after its write
   committed.
+
+### A value per thing
+
+A kind whose data is one value per thing (a counter's count, a switch, a text) needs no store object, table, query or
+write method of its own: `<plugin>Plugin.thingValue` declares the value, `thingServer`'s `values` serves it, and the
+base retires it with its thing.
+
+```ts
+// counter/server.ts
+const Count = counterPlugin.thingValue(CounterKind, "count", { version: 1, schema: int(), empty: 0 }); // "acme.counter.count"
+
+thingServer(host, CounterKind, {
+  values: [Count],                                     // its owner served here; retired with the thing
+  implement: ({ thing, self }) => {
+    const count = Count.at(self, thing);               // in the factory: pinned, loaded before the object goes live
+    return {
+      count: () => count.value,                        // live; `empty` until the first update
+      increment: (ctx) => count.update((n) => n + 1, ctx),
+    };
+  },
+});
+```
+
+- **The owner.** Each value has its owner, a host-lifetime `local` named after it (`acme.counter.count`) that
+  `thingServer` serves: one persisted keyed document, its key the thing's id, its root `{ value }`. The owner checks
+  no caller: who reaches `update` is decided by the kind's ticks, as for a store. `Value.at(self, thing)` is
+  factory-only, as `self.get` and Chord's `at(key)` are: it pins the thing's key through the owner's keyed member, so the
+  value is loaded before the object goes live and stays loaded while it lives.
+- **`update(fn, ctx)`** runs `fn` in one transaction of the owner, on its line, and answers `null`: concurrent updates
+  run one after another, each on the value the one before left. `fn` is pure: it gets the current value (an object
+  value as the transaction's draft) and returns the new one. A contract can't carry a function, so the owner hands its
+  writer to the kind's objects through a registry of the things layer that no plugin reads.
+- **Deletion.** When a thing goes (section 22), its kind's own `deleted` runs first (a kind may have one beside its
+  values), then each value's key of the thing is retired, in the same retried retirement. A kind with only values
+  writes no `deleted`.
+- **Versions.** `version` is the stored value's: a schema change is a higher version with `migrate(old, from)`
+  ([data.md](data.md)); the owner's contract takes the same version.
+- **Own kinds only.** A value is declared for one of the plugin's own kinds (another plugin's kind is refused at
+  declaration) and served only by that kind's `thingServer` (another kind's refuses it at load). Two values of one kind
+  have two short names.
+- **A store instead** for anything that reads across things (a list, an order, a sum, a search), several rows per
+  thing, or a write that commits with another table: a value is read by its thing's key only.
 
 ---
 
@@ -5874,7 +5919,7 @@ planned); normally one hook run per delete. The kinds' own gone tables (notes, c
   build (ERNDL-1503) is the second: the things store's access tables change in place (tick rows and put-ins become role
   rows) and its landing starts from fresh data.
 - **A thing's data lives as long as its thing:** `deleted` clears it, and runs again after calls still running at the
-  delete have ended (section 22).
+  delete have ended (section 22); a thing value is retired by the base after it (section 4, "A value per thing").
 
 **A kind's next version.** A kind has one version, its Chord contract's. Its next version is written with
 `Prev.evolve((e) => edits, data?)`, which returns the next kind: the edits are Chord's `evolve` edits on `Prev.contract`

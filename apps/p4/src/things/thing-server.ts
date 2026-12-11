@@ -4,9 +4,10 @@
 // kind, workspace kind or interface shares a name). Its object, one per thing and caller, is served with the one
 // admission (`admitThing`) and the older versions it serves (`accepts`: its own mappings, and for a kind implementing an
 // interface the interface's composed in, `interface-accepts.ts`, checked at the load). The kind writes only
-// `implement`, its hooks and its own mappings: no admission, no table of who may. `name` is on every reference, served
-// from the admission's value. `workspaceServer` registers a workspace kind's data and hooks the same way (target §8);
-// its workspaces are held through the one `Workspace` object.
+// `implement`, its hooks and its own mappings: no admission, no table of who may. Its thing values (`values`,
+// `thing-value.ts`) are served here, each retired with its thing after the kind's own `deleted`. `name` is on every
+// reference, served from the admission's value. `workspaceServer` registers a workspace kind's data and hooks the same
+// way (target §8); its workspaces are held through the one `Workspace` object.
 
 import {
 	type AcceptsTable,
@@ -30,6 +31,7 @@ import type { RegisteredHooks, ServerHooks, WorkspaceHooks } from "./hooks.ts";
 import type { ThingInterface } from "./interface.ts";
 import { kindAccepts, type OwnAccepts, servedOf } from "./interface-accepts.ts";
 import type { IdOf, ThingKind } from "./kind.ts";
+import { type AnyThingValue, retireThingValue, serveThingValue, type ThingValueOwner } from "./thing-value.ts";
 import type { WorkspaceKind } from "./workspace.ts";
 
 /** What `implement` gets: the thing, where the caller holds it, who calls, what they were granted, and `self`. */
@@ -49,6 +51,11 @@ export type ThingImplementArgs<C extends Contract, T extends ThingId = ThingId> 
 export type ThingImplementation<C extends Contract, I, F = undefined> = ServerHooks<I, KindId<C, F>> & {
 	/** The members of one thing for one caller; members a tick gives as builders, run only for a granted caller. */
 	readonly implement: (args: ThingImplementArgs<C, KindId<C, F>>) => Omit<Implementation<C, Ctx<P4Principal>>, "name">;
+	/**
+	 * Its values (`<plugin>Plugin.thingValue` of this kind, target §4 "A value per thing"): each owner served here, and a
+	 * thing's value retired with it, after the kind's own `deleted`.
+	 */
+	readonly values?: readonly AnyThingValue[];
 	/**
 	 * The older versions it still serves, with the mappings Chord requires of each (target §7): its own members changed
 	 * since; for a kind implementing an interface, also what the interface's mappings leave to each kind (a removed
@@ -82,7 +89,7 @@ type NamesOf<H> = H extends {
 export function thingServer<C extends Contract, I, F = undefined>(
 	host: FacetHost<P4Principal>,
 	Kind: ThingKind<C, I, F>,
-	{ implement, accepts, ...hooks }: ThingImplementation<C, I, F>,
+	{ implement, accepts, values = [], ...hooks }: ThingImplementation<C, I, F>,
 ): void {
 	// Its older versions with their mappings, checked here: a kind whose mappings don't fit fails to load.
 	// `ThingAccepts` is Chord's `accepts` shape, its interface's members left optional.
@@ -92,11 +99,22 @@ export function thingServer<C extends Contract, I, F = undefined>(
 		...Kind.info,
 		served: servedOf(served.bindable),
 	};
+	const owners = values.map((value) => value["~owner"]);
+	for (const owner of owners) {
+		// Declaration policy: a value is served only with its own kind, whose `deleted` retires it.
+		if (owner.kind !== Kind.name) throw new Error(`${Kind.name}: thing value ${owner.name} is of kind ${owner.kind}`);
+		serveThingValue(host, owner);
+	}
 	contribute(host, `${Kind.name}.kind`, (self) => {
 		self.contribute(ThingKinds, registered);
 		// The store hands `making` an input checked against `Kind.info.input`: the registry's hooks take any.
-		const { making, ...rest } = hooks as ServerHooks<unknown>;
-		self.contribute(KindHooks, { kind: Kind.name, ...(rest as RegisteredHooks), makingThing: making });
+		const { making, deleted, ...rest } = hooks as ServerHooks<unknown>;
+		self.contribute(KindHooks, {
+			kind: Kind.name,
+			...(rest as RegisteredHooks),
+			makingThing: making,
+			deleted: owners.length === 0 ? deleted : deletedWithValues(deleted, owners),
+		});
 	});
 	// The admission lets a caller in only on a thing of this kind: its id is one of the kind's things'.
 	const factory = (
@@ -127,6 +145,14 @@ export function workspaceServer<I>(
 		const { making, ...rest } = hooks as WorkspaceHooks<unknown>;
 		self.contribute(KindHooks, { kind: Kind.name, ...(rest as RegisteredHooks), makingWorkspace: making });
 	});
+}
+
+/** A kind's `deleted` (if any), then the retirement of the thing's value of each of `owners`: safe to repeat. */
+function deletedWithValues(deleted: ServerHooks<unknown>["deleted"], owners: readonly ThingValueOwner[]) {
+	return async (thing: ThingId, ctx: Ctx<P4Principal>) => {
+		await deleted?.(thing, ctx);
+		for (const owner of owners) await retireThingValue(owner, thing, ctx);
+	};
 }
 
 /** A kind's object's params (`THING_PARAMS`). */

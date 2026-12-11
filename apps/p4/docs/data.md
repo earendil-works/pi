@@ -12,6 +12,7 @@ owning object fails `broken`, its data unread. For the things store that stops t
 | a table (`<plugin>Plugin.table`) | `version`; columns, key and indexes are in its fingerprint | `evolveTable(previous, (t) => …)` |
 | a `json(...)` column | its own `version` | `t.json(name, json(schema, { version, migrate }))` in `evolveTable` |
 | a document (`<plugin>Plugin.document`) | `version`; its schema is in the fingerprint | a higher `version` with `migrate(old, from)` |
+| a thing value (`<plugin>Plugin.thingValue`) | `version`; its schema is in the fingerprint (a document's) | a higher `version` with `migrate(old, from)` |
 | pending makes' input | the kind's `version` | `Prev.evolve(…)`, `accepts` for older holders |
 | a contract (`local`, `remote`) | the wire's `version` | `evolve`: nothing stored migrates with it |
 
@@ -88,6 +89,20 @@ export const Prefs = notesPlugin.document("prefs", {
 	version: 2,
 	initial: () => ({ newestFirst: true }),
 	migrate: (old) => ({ newestFirst: old.order === "newest" }),
+});
+```
+
+A thing value (target-api §4, "A value per thing") is a keyed document of the base's: its next version is declared the
+same way, `migrate` getting the stored value itself. Keep the old declaration only for the test that opens the old
+store (`test/things/thing-value.test.ts`, "migrates a value the old version stored when its new owner reads it"):
+
+```ts
+/** Version 2: the count and who counted last. */
+const Count = counterPlugin.thingValue(CounterKind, "count", {
+	version: 2,
+	schema: obj({ n: int(), by: str() }),
+	empty: { n: 0, by: "" },
+	migrate: (old) => ({ n: old as number, by: "" }), // version 1 stored an int
 });
 ```
 

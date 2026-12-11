@@ -225,6 +225,23 @@ export const NotesKind = notesPlugin.thing("notes", {
 
 ## 3. Serving it: the store and `thingServer`
 
+**A value per thing needs no store.** A kind whose data is one value per thing (a counter's count, a switch, a text)
+declares it with `<plugin>Plugin.thingValue` and serves it through `thingServer`'s `values`: the base keeps it (a keyed
+document of its own, one per thing), runs each `update` in one transaction, versions it and retires it with its thing
+(target-api §4, "A value per thing"; the recipe `rc-counter`). A store as below once anything reads across things (a
+list, an order, a sum), keeps several rows per thing, or commits with another table.
+
+```ts
+const Count = counterPlugin.thingValue(CounterKind, "count", { version: 1, schema: int(), empty: 0 });
+thingServer(host, CounterKind, {
+	values: [Count], // served, and retired with the thing: no `deleted`
+	implement: ({ thing, self }) => {
+		const count = Count.at(self, thing); // in the factory only
+		return { count: () => count.value, increment: (ctx) => count.update((n) => n + 1, ctx) };
+	},
+});
+```
+
 **The store** is a `local` with empty params, `<plugin>Plugin.local("store", …)` (`NotesStore`, `serveStore` in
 `notes/store.ts`): it owns the tables, keys rows by thing id, reads through named queries, writes one transaction each,
 and checks no caller. An id, a key, a time or a kind name is its brand's schema from `/v1` (`ThingId`, `WorkspaceId`,

@@ -617,6 +617,7 @@ export {
 	type SummaryFieldRef,
 } from "../../things/summary.ts";
 export { ThingPlace } from "../../things/thing-place.ts";
+export type { ThingValue, ThingValueAt, ThingValueOptions } from "../../things/thing-value.ts";
 export { NAME_MAX, Pi, Workspace, type WorkspaceKind } from "../../things/workspace.ts";
 export { agentKind, agentTool, kindOfAgent, toolOfAgent } from "./agent-names.ts";
 export { checkValue } from "./check-value.ts";
