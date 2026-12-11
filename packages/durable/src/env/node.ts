@@ -367,11 +367,13 @@ function waitForChildProcess(
 		let exitCode: number | null = null;
 		let exitSignal: NodeJS.Signals | null = null;
 		let postExitTimer: ReturnType<typeof setTimeout> | undefined;
+		let postExitImmediate: ReturnType<typeof setImmediate> | undefined;
 		let stdoutEnded = child.stdout === null;
 		let stderrEnded = child.stderr === null;
 
 		const cleanup = (): void => {
 			if (postExitTimer) clearTimeout(postExitTimer);
+			if (postExitImmediate) clearImmediate(postExitImmediate);
 			child.removeListener("error", onError);
 			child.removeListener("exit", onExit);
 			child.removeListener("close", onClose);
@@ -393,9 +395,15 @@ function waitForChildProcess(
 		};
 		const armIdleTimer = (): void => {
 			if (postExitTimer) clearTimeout(postExitTimer);
+			if (postExitImmediate) clearImmediate(postExitImmediate);
+			postExitImmediate = undefined;
 			postExitTimer = setTimeout(() => {
-				if (spillIsDraining()) armIdleTimer();
-				else finalize();
+				// Defer past the poll phase so a busy event loop cannot destroy pipes with unread output.
+				postExitImmediate = setImmediate(() => {
+					postExitImmediate = undefined;
+					if (spillIsDraining()) armIdleTimer();
+					else finalize();
+				});
 			}, EXIT_STDIO_GRACE_MS);
 		};
 		const onData = (): void => {

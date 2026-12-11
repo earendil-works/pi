@@ -811,6 +811,45 @@ describe("NodeExecutionEnv shell", () => {
 		},
 	);
 
+	// #12157: a busy event loop after child exit must not let the grace timer destroy pipes with unread output.
+	it("drains unread pipe output before the post-exit grace timer destroys stdio", async () => {
+		const root = createTempDir();
+		const env = new NodeExecutionEnv({ cwd: root });
+		let output = "";
+		let stallTimer: ReturnType<typeof setTimeout> | undefined;
+		let stallImmediate: ReturnType<typeof setImmediate> | undefined;
+		let stalled = false;
+		try {
+			const result = await env.exec(
+				"(sleep 0.05; printf late) & printf early",
+				{
+					onOutput: (text) => {
+						output += text;
+						if (!stalled && output.includes("early")) {
+							stalled = true;
+							stallTimer = setTimeout(() => {
+								// Stall during the check phase so the next turn starts in timers with the grace timer expired.
+								stallImmediate = setImmediate(() => {
+									const until = Date.now() + 160;
+									while (Date.now() < until) {
+										// Block the event loop past EXIT_STDIO_GRACE_MS while output sits unread in the pipe.
+									}
+								});
+							}, 25);
+						}
+					},
+				},
+				BACKGROUND_CONTEXT,
+			);
+			expect(getOrThrow(result)).toEqual({ exitCode: 0 });
+			expect(output).toContain("early");
+			expect(output).toContain("late");
+		} finally {
+			if (stallTimer) clearTimeout(stallTimer);
+			if (stallImmediate) clearImmediate(stallImmediate);
+		}
+	});
+
 	it("cleanup terminates active shell processes", async () => {
 		const root = createTempDir();
 		const env = new NodeExecutionEnv({ cwd: root });
