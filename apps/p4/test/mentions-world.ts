@@ -1,12 +1,12 @@
 // A page world for the composer's parts and mentions in a browser (`composer-buttons.test.ts`, `mention-chip.test.ts`,
-// the mentions plugin's `web.test.ts`): Anna signed in as a member of Team with Leo beside her, a session there, a card
-// in Team (the mention kind probe's: "Things here"), and the transcript probe's page on the session, with the mention
-// probes (`test/plugins/mention-probe`, and a second repository after it in plugin order, `mention-probe-2`). One per
-// case (testing.md rule 1).
+// the mentions plugin's `web.test.ts`; `answerWorld`: an answer's Markdown's, `answer-markdown.test.ts`): Anna signed
+// in as a member of Team with Leo beside her, a session there, a card in Team (the mention kind probe's: "Things
+// here"), and the transcript probe's page on the session, with the mention probes (`test/plugins/mention-probe`, and a
+// second repository after it in plugin order, `mention-probe-2`). One per case (testing.md rule 1).
 
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { type Source, sessionOf } from "@earendil-works/p4/v1";
+import { type SessionId, type Source, sessionOf } from "@earendil-works/p4/v1";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	DESKTOP,
@@ -23,6 +23,7 @@ const TRANSCRIPT_PROBE = fileURLToPath(new URL("./plugins/transcript-probe/", im
 const MENTION_PROBE = fileURLToPath(new URL("./plugins/mention-probe/", import.meta.url));
 const MENTION_PROBE_2 = fileURLToPath(new URL("./plugins/mention-probe-2/", import.meta.url));
 const MENTION_KIND = fileURLToPath(new URL("./plugins/mention-kind/", import.meta.url));
+const ANSWER_PATHS = fileURLToPath(new URL("./plugins/answer-paths/", import.meta.url));
 
 /** Who makes the session: the test. */
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
@@ -82,6 +83,36 @@ export async function mentionsWorld(look: Look) {
 			await world.shows("[data-composer] [data-message]");
 		},
 	};
+}
+
+/**
+ * The world of one case of an answer's Markdown (`answer-markdown.test.ts`): Anna's page in `look` on a session in Team,
+ * Mia Rose beside her there, the answer paths probe (`test/plugins/answer-paths`) reading paths.
+ */
+export async function answerWorld(look: Look): Promise<{ readonly world: PageWorld; readonly session: SessionId }> {
+	const world = await pageWorld({
+		plugins: [TRANSCRIPT_PROBE, ANSWER_PATHS],
+		viewport: look.viewport,
+		colorScheme: look.scheme,
+		as: "participant",
+		name: "Anna",
+	});
+	await world.person("Mia Rose", world.team);
+	const session = sessionOf(
+		await world.store((store, ctx) =>
+			store.makeWorkspace(
+				{
+					kind: SessionWorkspace.name,
+					workspace: world.team,
+					name: "Answers",
+					input: {},
+					by: BY,
+				},
+				ctx,
+			),
+		),
+	);
+	return { world, session };
 }
 
 /** Closes `w`'s world once its page and server reported no error. */

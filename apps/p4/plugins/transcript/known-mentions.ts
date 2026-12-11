@@ -1,7 +1,8 @@
 // A shown conversation's mentions known by label, live (`KnownLabels`: the session's people and the inputs' mentions),
-// for its answers (`answer-mentions.ts`). A store the answers' blocks follow with `useSyncExternalStore`, one per shown
+// for its answers (`answer-mentions.ts`). A store the answers' parts follow with `useSyncExternalStore`, one per shown
 // conversation and the same object for its life, so a change of the labels (the people list arriving, an input with a
-// new mention) draws again only the blocks that may name a mention by label (`namesByLabel`), never every answer.
+// new mention) draws again only the parts that may name a mention by label (a text with an `@`, a code span:
+// `answer-markdown.tsx`), never every answer.
 
 import type { SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";

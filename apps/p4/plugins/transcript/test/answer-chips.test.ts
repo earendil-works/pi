@@ -85,11 +85,13 @@ describe("an answer's mentions", { skip: BROWSER_SKIP }, () => {
 
 			it("show the block still being written as written, a settled one's as chips", async () => {
 				await w.show();
-				await answer(w, "Ask @Leo.\n\nThen @Leo", { commit: false });
+				// The open block goes on past the mention: Elanor's Markdown holds back a mention still being typed at the
+				// very end of a text being written (`@Leo`, `@Leo.`), so it shows, as written, once a word follows.
+				await answer(w, "Ask @Leo.\n\nThen @Leo now", { commit: false });
 				const settled = `${NOTE} [data-mention-type="pi.mentions.party"]`;
 				await w.world.shows(settled);
 				assert.deepEqual(await texts(w, settled), ["@Leo"], "only the settled block's");
-				assert.match(await w.world.page.browser.text(NOTE), /Then @Leo$/);
+				assert.match(await w.world.page.browser.text(NOTE), /Then @Leo now$/);
 			});
 		});
 	}

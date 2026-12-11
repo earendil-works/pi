@@ -89,7 +89,7 @@ acme-tools/                          apps/p4/plugins/      (the root is one repo
   the shared names from the one, the facet's from the other (`import { MachineV1 } from
   "@earendil-works/p4/v1/environments"`, `import { checkMachine } from "@earendil-works/p4/v1/server/environments"`). Your own files; other files of your root by relative path (copies); your
   npm dependencies (bundled). A web facet also gets the host packages (React, React DOM with `react-dom/client`,
-  Elanor, Marked, Elanor's Base UI parts), never as dependencies; any other path of a host package
+  Elanor, Marked, Elanor's Markdown, Elanor's Base UI parts), never as dependencies; any other path of a host package
   (`@base-ui/react/menu`) is refused by the build (a second copy), a base change to ask for.
   No facet imports Chord directly or uses `import()`, but for one name: a server or worker facet reads a file it ships
   (a `.wasm`, which only a page's build makes an asset) through `pluginFile(path)` from `@earendil-works/chord/plugins`,

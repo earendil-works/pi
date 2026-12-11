@@ -6,8 +6,8 @@
 
 import { InlineCode } from "@earendil-works/elanor-react";
 import type { MentionWhere } from "@earendil-works/p4/v1/mentions";
-import { createContext, Fragment, type ReactNode, use, useCallback, useSyncExternalStore } from "react";
-import { codeMention, type Known, type KnownLabels, runsOf } from "./answer-mentions.ts";
+import { createContext, type ReactNode, use, useCallback, useSyncExternalStore } from "react";
+import { codeMention, type Known, type KnownLabels, type Run } from "./answer-mentions.ts";
 import type { KnownMentions } from "./known-mentions.ts";
 import { MentionChipView } from "./mention-chip.tsx";
 import { PathMentionsContext } from "./path-mentions.ts";
@@ -18,22 +18,16 @@ export const KnownMentionsContext = createContext<KnownMentions | undefined>(und
 /** What an answer's mentions are read against and shown at: where the conversation shows, and the labels known. */
 export type AnswerMentions = { readonly where: MentionWhere; readonly labels: KnownLabels };
 
-/** `text`, a run of an answer's words, with each mention `mentions` finds in it drawn. */
-export function wordsOf(text: string, mentions: AnswerMentions): ReactNode {
-	const runs = runsOf(text, mentions.labels);
-	if (runs.length === 1 && runs[0]!.kind === "words") return text;
-	return runs.map((run, index) => (
-		// biome-ignore lint/suspicious/noArrayIndexKey: one text's runs keep their places.
-		<Fragment key={index}>
-			{run.kind === "words" ? (
-				run.text
-			) : run.kind === "mention" ? (
-				<KnownChip known={run.known} where={mentions.where} />
-			) : (
-				<PathChip path={run.path} label={run.label} written={run.text} where={mentions.where} />
-			)}
-		</Fragment>
-	));
+/** Run `run` of an answer's words: its words as written, or the chip of the mention it names. */
+export function runView(run: Run, mentions: AnswerMentions): ReactNode {
+	switch (run.kind) {
+		case "words":
+			return run.text;
+		case "mention":
+			return <KnownChip known={run.known} where={mentions.where} />;
+		case "path":
+			return <PathChip path={run.path} label={run.label} written={run.text} where={mentions.where} />;
+	}
 }
 
 /** Code span `code`: a known mention's chip, a path through its type, else the code as written. */

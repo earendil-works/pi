@@ -331,6 +331,21 @@ describe("the live tail", () => {
 			assert.deepEqual(keys(tailRows(slices(undefined), new Set(), last, NONE, [])), [], last.key);
 	});
 
+	// An answer opening with a code fence moved the list up by an empty row's padding before its code came.
+	it("draws the streaming answer once its words show; until then the run's line stands for the run", () => {
+		const line = afterKey("act", ASKED.key);
+		const key = answerKey({ timestamp: 5 });
+		const tail = (text: string, previous: readonly TailRow[] = []) =>
+			tailRows(slices(streaming([{ type: "text", text }])), new Set(), ASKED, NONE, previous);
+		for (const held of ["```", "```ty", "```typescript", "| a | b |"])
+			assert.deepEqual(keys(tail(held)), [line], `held back: ${JSON.stringify(held)}`);
+		assert.deepEqual(keys(tail("```ts\nconst a = 1;")), [key], "a line of code");
+		const drawn = tail("Here");
+		assert.deepEqual(keys(drawn), [key], "words");
+		// Drawn once, it stays, also while its text shows nothing new (no row comes and goes).
+		assert.deepEqual(keys(tail("```", drawn)), [key]);
+	});
+
 	it("puts a streaming answer's calls after its words on a line of their own, keyed after the answer", () => {
 		const note = streaming([
 			{ type: "text", text: "Looking." },

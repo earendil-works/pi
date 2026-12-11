@@ -175,18 +175,19 @@ change, never per token; the streaming answer and queued
 inputs are a live tail. Another plugin draws its own entry kind with `entryRenderer(self, Entry, Render)` and its tool's
 card with `toolCard(self, name, card)`.
 
-**The rows** (`rows.ts`): an answer's text is an `answer` row (Markdown, its foot once final; the files, people and
-things it names drawn as their chips, target-api §18 "An answer's mentions"); a run of the agent's work
-between two texts, its tool calls and every answer's thinking, is one `activity` row, the run's line on Elanor's
-`Ticker` (`rows/activity-row.tsx`, p3's activity wheel): while the agent works each step rolls in as it happens, the
-newest in the present tense from its card (`running`, else `describe`), the newest thought below the line
+**The rows** (`rows.ts`): an answer's text is an `answer` row (Elanor's Markdown, `answer-markdown.tsx`, its foot once
+final; the files, people and things it names drawn as their chips, target-api §18 "An answer's mentions"); a run of the
+agent's work between two texts, its tool calls and every answer's thinking, is one `activity` row, the run's line on
+Elanor's `Ticker` (`rows/activity-row.tsx`, p3's activity wheel): while the agent works each step rolls in as it
+happens, the newest in the present tense from its card (`running`, else `describe`), the newest thought below the line
 (`Ticker.Detail`); once over, a summary from the cards' `summary` ("Thought" for a run of only thinking) with its step
 count, the run's time and a chevron at its end. Pressed, the line opens the run's steps (`call` and `thought` rows)
 below it; an opened run is kept by its first step (`stepId`), never by its row's key, which follows the row before it.
-The streaming answer's row comes with its first words. An answer of only thinking has no answer row: its run's line
-reports it shown (`answeredAt`), as the read mark counts it an answer. Where the conversation changed, a `marker` row
-(Elanor's `Marker`): between rules for the context (compacted, handed off, begun anew), at the start for a stop.
-
+The streaming answer's row comes with its first words that show: a code fence's opening line or a table's header row,
+which the Markdown holds back while it is written, adds no empty row (`tailRows`). An answer of only thinking has no
+answer row: its run's line reports it shown (`answeredAt`), as the read mark counts it an answer. Where the conversation
+changed, a `marker` row (Elanor's `Marker`): between rules for the context (compacted, handed off, begun anew), at the
+start for a stop.
 A run's line and a compaction's marker are each one element from their live start to their committed end (Elanor: else
 the line doesn't roll and the end isn't announced): both are keyed by the row before them, an open run's step rows left
 out (`afterKey`, `lastIndex`: opening a run re-keys nothing after it), so the live tail's `working` row ("Working…"
@@ -432,7 +433,7 @@ Paths under `apps/p4/plugins/`.
 
 - `sessions/reporter.ts` (`modelOf`): `pi.agent` read through a structural cast; use Durable's `AgentDoc`.
 - `sessions/holding.ts`, `transcript/list/virtual-list.tsx`: correct but dense; read to
-  understand, don't imitate. `transcript/stand-ins/markdown.tsx` waits for Elanor's Markdown.
+  understand, don't imitate.
 
 ## Planned (target-api §9, §20)
 

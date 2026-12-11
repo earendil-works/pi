@@ -9,11 +9,12 @@
 // keyed alike so the list keeps their place). Each call carries the author of the input that began its turn, when the
 // loaded entries show it. Every row comes from the row cache: an unchanged row is the same object.
 
+import { repairOpenEnd } from "@earendil-works/elanor-markdown/core";
 import { type EpochMs, epochOf, type JsonObject } from "@earendil-works/p4/v1";
 import { INPUT_ENTRY, type InputAuthor, inputAuthor } from "@earendil-works/p4/v1/harness";
 import type { AssistantMessage, EntryRecord, TranscriptItem } from "@earendil-works/p4/v1/web";
 import { CODEMODE_TOOL } from "./cards.ts";
-import { entryTime } from "./content.ts";
+import { answerOf, entryTime } from "./content.ts";
 import type { LiveSlices } from "./live-store.ts";
 import type { RowCache } from "./row-cache.ts";
 
@@ -519,9 +520,9 @@ export function goingRow(row: Row, busy: boolean, answering: boolean): Row {
 /**
  * The live tail's rows: running scripts' calls of `standalone` tools (keyed as their settled rows will be), a
  * compaction running (the first keyed as its marker will be), the run's line while no committed activity stands for it
- * (`working`), the streaming answer from its first words (keyed as its committed answer will be, so the list keeps its
- * height), the line of its calls after its text, queued inputs, a failed run. `last` is the last committed row but an
- * open run's steps (`lastIndex`); `previous` is kept when its rows draw the same.
+ * (`working`), the streaming answer from its first words that show (keyed as its committed answer will be, so the list
+ * keeps its height; `showsWords`), the line of its calls after its text, queued inputs, a failed run. `last` is the
+ * last committed row but an open run's steps (`lastIndex`); `previous` is kept when its rows draw the same.
  */
 export function tailRows(
 	slices: Pick<LiveSlices, "answer" | "busy" | "failure" | "compactions" | "queued" | "nested">,
@@ -552,19 +553,20 @@ export function tailRows(
 	// Committed already when the last row is its own (the slices lag the entries by a frame).
 	const fresh = answer !== undefined && responseOf(last) !== answer.timestamp;
 	const parts = answer === undefined || !fresh ? undefined : streamingParts(answer);
+	const words = answer !== undefined && showsWords(answer, previous);
 	// An answer that begins with its words stands where the run's line waited (p3's), with no line before it.
-	if (slices.busy && goesOn(last, fresh) && (parts === undefined || !parts.text || parts.thinking))
+	if (slices.busy && goesOn(last, fresh) && (parts === undefined || !words || parts.thinking))
 		rows.push({
 			kind: "working",
 			key: afterKey("act", last.key),
 			after: false,
-			state: parts?.text === true ? "answered" : "going",
+			state: parts !== undefined && words ? "answered" : "going",
 		});
 	// The answer's row comes with its first words: its thinking is the run's line's.
-	if (answer !== undefined && !committed.has(answerKey(answer)) && streamingParts(answer).text)
+	if (answer !== undefined && !committed.has(answerKey(answer)) && words)
 		rows.push({ kind: "streaming", key: answerKey(answer) });
 	const after = answer === undefined ? undefined : afterKey("act", answerKey(answer));
-	if (slices.busy && parts?.text === true && parts.calls > 0 && after !== undefined && !committed.has(after))
+	if (slices.busy && parts !== undefined && words && parts.calls > 0 && after !== undefined && !committed.has(after))
 		rows.push({ kind: "working", key: after, after: true, state: "going" });
 	// Queued inputs show; a queued write is an entry waiting for a boundary, drawn once it is committed.
 	for (const input of slices.queued) {
@@ -574,6 +576,20 @@ export function tailRows(
 	if (slices.failure !== undefined && slices.failure.reason !== "aborted" && !slices.busy)
 		rows.push({ kind: "run-failed", key: `rf:${slices.failure.taskId}` });
 	return rows.length === previous.length && rows.every((row, i) => sameTail(row, previous[i]!)) ? previous : rows;
+}
+
+/**
+ * Whether streaming `answer` shows words: drawn already (in `previous`), or text its Markdown does not hold back while
+ * it is written (all of it held: a code fence's opening line, a table's header row). An empty row would still take its
+ * padding, and the list, following the end, would move up for it before the first block came. Once drawn it stays, so
+ * the text is read only until then.
+ */
+function showsWords(answer: NonNullable<LiveSlices["answer"]>, previous: readonly TailRow[]): boolean {
+	if (!streamingParts(answer).text) return false;
+	const key = answerKey(answer);
+	if (previous.some((row) => row.key === key)) return true;
+	// SAFETY: the live answer is the JSON form of an assistant message; its text parts are the same strings.
+	return repairOpenEnd(answerOf(answer as unknown as AssistantMessage).text).text.trim() !== "";
 }
 
 /** Whether two tail rows draw the same: the same key, and a run's line in the same state. */

@@ -25,14 +25,6 @@ export type KnownLabels = {
 /** No mention known by label. */
 export const NO_LABELS: KnownLabels = { byLabel: new Map(), labels: [] };
 
-/**
- * Whether Markdown source `raw` may name a mention by label: only with an `@` or a code span (`deploy.md` in
- * backticks), so a block without either draws nothing new when the labels change.
- */
-export function namesByLabel(raw: string): boolean {
-	return raw.includes("@") || raw.includes("`");
-}
-
 /** A person of the session as its people list gives them: the party and the name. */
 export type Person = { readonly person: PersonId; readonly name: string };
 

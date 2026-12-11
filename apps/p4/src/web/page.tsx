@@ -1,19 +1,19 @@
 // The page's entry (the base bundle the web surface builds from it at the first page request): Chord's page host with
 // p4's web modules (the icons p4 offers among them), the host packages web facets import (`KINDS.web` in app.ts: React,
-// React DOM, Elanor, the Base UI parts Elanor is built on, Marked) and the base's page facet, which serves the
-// registries every page has (`PageRoot`, `PageConnection`, `Components`, `LinkBase`) and follows a plain click on a
-// link to an address of the page's own in place (`followLinks`). It renders the one slot, `PageRoot`, which the chrome
-// plugin fills; everything else on the page is a plugin. Light and dark follow the system through Elanor's tokens, so
-// Chord's own themes are off. Signing in: the page connects with the token a sign-in provider's route left in
-// `localStorage`, as its link's second subprotocol (the server answers the first, so the token is never echoed); no
+// React DOM, Elanor, Marked, Elanor's Markdown, the Base UI parts Elanor is built on) and the base's page facet, which
+// serves the registries every page has (`PageRoot`, `PageConnection`, `Components`, `LinkBase`) and follows a plain
+// click on a link to an address of the page's own in place (`followLinks`). It renders the one slot, `PageRoot`, which
+// the chrome plugin fills; everything else on the page is a plugin. Light and dark follow the system through Elanor's
+// tokens, so Chord's own themes are off. Signing in: the page connects with the token a sign-in provider's route left
+// in `localStorage`, as its link's second subprotocol (the server answers the first, so the token is never echoed); no
 // cookie. The token read at the start is the page's for its life: its link, its reconnects and its Sign out use it
 // (Sign out reads it from this tab's `PAGE_SIGN_IN_STORAGE`). Without a token it shows itself signed out, in its one
 // React root, and runs no plugin: the plugins' scripts for a page with no sign-in speak for it (`SignedOutPageScripts`,
 // put into the page's HTML by the server, run by the head's own read of the token, which the entry follows). Once the
 // server refuses its token (asked before each reconnect), it forgets the token only while it is still the one kept
 // (another tab may have kept a new one) and loads again, as Sign out does: every signed-out page is one started without
-// a token. It registers the service worker (`public/sw.js`), which keeps the page and its code so the app starts without
-// the network.
+// a token. It registers the service worker (`public/sw.js`), which keeps the page and its code so the app starts
+// without the network.
 
 import "./page.css";
 import * as BaseUiAccordion from "@base-ui/react/accordion";
@@ -23,6 +23,8 @@ import * as BaseUiContextMenu from "@base-ui/react/context-menu";
 import * as BaseUiPopover from "@base-ui/react/popover";
 import * as BaseUiTooltip from "@base-ui/react/tooltip";
 import { startPage } from "@earendil-works/chord/web";
+import * as ElanorMarkdownCore from "@earendil-works/elanor-markdown/core";
+import * as ElanorMarkdown from "@earendil-works/elanor-markdown/react";
 import * as Elanor from "@earendil-works/elanor-react";
 import * as v1 from "@earendil-works/p4/v1";
 import { type ConnectionState, contribute, defineFacet, type P4Principal } from "@earendil-works/p4/v1";
@@ -172,6 +174,8 @@ function start(token: string): void {
 			"react-dom/client": ReactDomClient,
 			"@earendil-works/elanor-react": Elanor,
 			marked: Marked,
+			"@earendil-works/elanor-markdown/core": ElanorMarkdownCore,
+			"@earendil-works/elanor-markdown/react": ElanorMarkdown,
 			"@base-ui/react/accordion": BaseUiAccordion,
 			"@base-ui/react/button": BaseUiButton,
 			"@base-ui/react/collapsible": BaseUiCollapsible,

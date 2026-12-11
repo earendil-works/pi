@@ -464,7 +464,9 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					await w.shows('[data-transcript-answer="final"] [data-transcript-quote]');
 					const foot = await read<{ label: string | null; box: number[]; hit: string | null | undefined }[]>(
 						w,
+						// The foot's buttons, not a code block's Copy in the answer above it.
 						`[...[...document.querySelectorAll('[data-transcript-answer="final"]')].at(-1).querySelectorAll("button")]
+							.filter((button) => button.closest("[data-code-snippet]") === null)
 							.map((button) => {
 								button.scrollIntoView({ block: "center" });
 								const r = button.getBoundingClientRect();

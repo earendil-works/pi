@@ -1,5 +1,5 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the transcript's rules (ERNDL-1267): the rows' identity
-// cache, the live slices notified per key once per frame, the open block's lex, the DOM bound, anchoring by hand, the
+// cache, the live slices notified per key once per frame, the DOM bound, anchoring by hand, the
 // kept heights' bound, a row measured as it is drawn, a row leaving the DOM unobserved, following only the reader's
 // input, the end holding only measured room, and rows memoized; a run's line per step, never per token, a compaction's
 // one marker, an answer of only thinking shown; who sent a message (ERNDL-1485); the session view's
@@ -36,13 +36,6 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "if (this.#dirty.size > 0) this.#flush();",
 		tests: [`${T}/test/live-store.test.ts`],
 		fails: "nothing before the frame",
-	},
-	{
-		rule: "a streaming text lexes only its open block again",
-		file: `${T}/blocks.ts`,
-		find: "\t\t\tconsumed > 0 &&\n",
-		replace: "\t\t\tfalse &&\n",
-		tests: [`${T}/test/blocks.test.ts`],
 	},
 	{
 		rule: "the kept heights are bounded to the 8 conversations shown last",
@@ -582,7 +575,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "a Markdown link to the page's own origin goes under the host's link base",
-		file: `${T}/stand-ins/markdown.tsx`,
+		file: `${T}/answer-markdown.tsx`,
 		find: "if (url?.origin !== location.origin) return address;",
 		replace: "return address;",
 		tests: [`${T}/test/markdown.test.ts`],

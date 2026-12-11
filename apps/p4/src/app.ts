@@ -31,8 +31,10 @@ export const API = { name: "@earendil-works/p4", versions: ["v1"] } as const;
  * Elanor is built on (Elanor's own copy, the version p4 pins with it) come from the page too: a plugin's own copy of
  * either has its own React contexts, which Elanor's components around it cannot reach (a Base UI part from a second
  * copy inside an Elanor collapsible or dropdown finds no root). Marked, the markdown lexer, too: a built-in plugin has
- * no packages of its own. A further Base UI part or React DOM entry point is never a plugin's own dependency (bundled,
- * it is a second copy; Chord's build refuses it): it is added here, a base change.
+ * no packages of its own. Elanor's Markdown too (its components and its parser, which take the page's Marked as their
+ * peer), which holds Elanor's components and React's contexts the same way. A further Base UI part or React DOM entry
+ * point is never a plugin's own dependency (bundled, it is a second copy; Chord's build refuses it): it is added here, a
+ * base change.
  */
 export const KINDS = {
 	server: { platform: "node", hostPackages: ["@earendil-works/p4/v1", "@earendil-works/p4/v1/server"] },
@@ -48,6 +50,8 @@ export const KINDS = {
 			"react-dom/client",
 			"@earendil-works/elanor-react",
 			"marked",
+			"@earendil-works/elanor-markdown/core",
+			"@earendil-works/elanor-markdown/react",
 			"@base-ui/react/accordion",
 			"@base-ui/react/button",
 			"@base-ui/react/collapsible",

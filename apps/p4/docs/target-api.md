@@ -204,8 +204,10 @@ The contracts' names now (each described in its section):
 
 **Host packages.** Besides the API's entry points, a facet imports the packages its kind's process hands it (`KINDS` in
 `apps/p4/src/app.ts`), one instance each; its build leaves them out. Server and worker facets get the API alone. A web
-facet also gets React (`react`, `react/jsx-runtime`), React DOM (`react-dom`, `react-dom/client`), Elanor (`@earendil-works/elanor-react`),
-Marked (`marked`, the markdown lexer) and the Base UI parts Elanor is built on, Elanor's own copy:
+facet also gets React (`react`, `react/jsx-runtime`), React DOM (`react-dom`, `react-dom/client`), Elanor
+(`@earendil-works/elanor-react`), Marked (`marked`, the markdown lexer), Elanor's Markdown
+(`@earendil-works/elanor-markdown/react`, its components, and `/core`, its parser) and the Base UI parts Elanor is built
+on, Elanor's own copy:
 `@base-ui/react/accordion`, `button`, `collapsible`, `context-menu`, `popover` and `tooltip`. Base UI's `mergeProps`,
 `useRender`, `CSPProvider` and `DirectionProvider` come from Elanor, which exports them from that copy. A plugin's own
 copy of React DOM or Base UI would hold its own React contexts, which Elanor's components around it cannot reach (a Base
@@ -4632,9 +4634,12 @@ which path an answer wrote names one of its subjects.
   it stays the reader, each chip following its own path's answer alone (`transcript/path-mentions.ts`). The files
   plugin's places a path where the conversation works (relative in its folder, `~/` in the machine's home) and asks
   `Files.info` as the reader: a path naming nothing, or on a machine the reader may not use, stays as written.
-  Everything else stays as written. The block still being written in a streaming answer shows its mentions as written
-  until it settles; a settled block follows the known labels only when it holds an `@` or a code span, so the people
-  list arriving draws no other block again.
+  Everything else stays as written. The answer is Elanor's Markdown: each of its parts that holds text reads its text
+  as one run (the `@` names Elanor reads included, so a label goes on past them), a code span and a link's target their
+  own (`transcript/answer-markdown.tsx`). The block still being written in a streaming answer shows its mentions as
+  written until it settles (a mention still being typed at the text's very end shows with the next character: Elanor's
+  Markdown holds it back); a part follows the known labels only when its text holds an `@`, and a code span always, so
+  the people list arriving draws no other part again.
 
 ---
 
