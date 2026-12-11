@@ -9,13 +9,14 @@ import { builtInPlugin, pluginFacet, within } from "@earendil-works/p4/v1/testin
 import { ROOT_CONVERSATION_ID } from "@earendil-works/p4/v1/worker";
 import { HeldThings, interfaceSlot, thingHarness } from "@earendil-works/p4/v1/worker/harness";
 import { type SessionsServer, sessionsServer, withMachines } from "../../../test/sessions-server.ts";
-import { DEVICES, Device } from "../../../test/things/devices.ts";
+import { DEVICES, Device, Local } from "../../../test/things/devices.ts";
 import { eventually } from "../../../test/until.ts";
 import { AgentParts } from "../agent-parts.ts";
 import { type HarnessWorld, harnessWorld } from "./world.ts";
 
-/** The test's worker facet: a part over the device interface, giving nothing. */
+/** The test's worker facet: the device kind registered and a part over the device interface, giving nothing. */
 const parts = defineFacet((_host, self) => {
+	thingHarness(self, Local);
 	thingHarness(self, Device, () => ({}));
 });
 
