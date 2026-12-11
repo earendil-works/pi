@@ -9,6 +9,13 @@
 	box-sizing: border-box;
 }
 
+/* The document is the window's height (the chrome's frame) and never scrolls, yet WebKit (the macOS app's web view,
+ * Safari) rubber-bands it on a trackpad or touch drag: the whole UI bounced. A view's own scrollers contain theirs. */
+html,
+body {
+	overscroll-behavior: none;
+}
+
 html {
 	min-width: 20rem;
 	height: 100%;
