@@ -99,6 +99,18 @@ describe("web composer file completion", { skip: !browserTests }, () => {
 		await clear();
 	});
 
+	// pi #12758: models copy a leading `@` into tool paths, so an accepted directory loses its `@` too.
+	it("an accepted directory loses its @ and the popover lists what is inside", async () => {
+		await browser.call("Input.insertText", { text: "see @sr" });
+		await browser.wait(`document.querySelector('.file-completion .selected')?.textContent.startsWith('src/')`);
+		await enter(browser);
+		await browser.wait(`${composerText}==='see src/'`);
+		await browser.wait(`document.querySelector('.file-completion')?.textContent.includes('parser.ts')`);
+		await enter(browser);
+		await browser.wait(`${composerText}==='see src/parser.ts '`);
+		await clear();
+	});
+
 	it("never completes @pi as a file; out-of-scope prefixes show the hint", async () => {
 		await browser.call("Input.insertText", { text: "ask @pi" });
 		await new Promise((resolve) => setTimeout(resolve, 400));

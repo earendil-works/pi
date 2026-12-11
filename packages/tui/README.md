@@ -714,7 +714,7 @@ editor.setAutocompleteProvider(provider);
 - Type `/` to see slash commands
 - Press `Tab` for file path completion
 - Works with `~/`, `./`, `../`, and `@` prefix
-- `@` starts a fuzzy file search (needs `fd`). Selecting a file inserts its plain path without the `@`; selecting a directory keeps the `@` so the search continues inside it
+- `@` starts a fuzzy file search (needs `fd`). Selecting a file or directory inserts its plain path without the `@`; after a directory, the `Editor` keeps searching inside it while the cursor stays in that path
 
 ## Key Detection
 

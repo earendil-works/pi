@@ -23,7 +23,7 @@
 - The one-time Pi to Radius intro no longer plays on startup.
 - Made regular-mode rendering of long transcripts faster: rows above the screen whose line did not change reuse the last frame's result. A frame of a 50,000-line transcript takes about 8 ms instead of 57 ms, and the renderer holds about 40 MB less ([#6665](https://github.com/earendil-works/pi/issues/6665))
 - Made wrapping, truncation and overlay compositing of non-ASCII text faster by skipping `Intl.Segmenter` for characters that always stand alone, including Greek and Cyrillic ([#6665](https://github.com/earendil-works/pi/issues/6665))
-- `@` file completion in the editor inserts a selected file as its plain path, without the `@` ([#12758](https://github.com/earendil-works/pi/issues/12758))
+- `@` file completion in the editor inserts selected files and folders as plain paths, without the `@` ([#12758](https://github.com/earendil-works/pi/issues/12758))
 
 ### Fixed
 

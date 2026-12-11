@@ -131,8 +131,9 @@ function buildCompletionValue(
 	options: { isDirectory: boolean; isAtPrefix: boolean; isQuotedPrefix: boolean },
 ): string {
 	const needsQuotes = options.isQuotedPrefix || autocompleteSeparatorRegex.test(path);
-	// `@` only opens fuzzy completion. A directory keeps it so completion continues inside the directory; a file is
-	// inserted as its plain path, because models copy a leading `@` into tool paths (#12758).
+	// `@` only opens fuzzy completion, and models copy a leading `@` into tool paths (#12758): a file is inserted as its
+	// plain path. A directory keeps the `@` so the search continues inside it; the Editor then removes it from the text
+	// and puts it back only for the provider (Editor.insertCompletion).
 	const prefix = options.isAtPrefix && options.isDirectory ? "@" : "";
 
 	if (!needsQuotes) {

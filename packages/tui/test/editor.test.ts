@@ -2429,7 +2429,7 @@ describe("Editor component", () => {
 				const quoted = directory !== "文档";
 				const initial = quoted ? `@"${directory.slice(0, 2)}` : "@文";
 				const directoryValue = quoted ? `@"${directory}/"` : `@${directory}/`;
-				const fileValue = quoted ? `@"${directory}/说明.md"` : `@${directory}/说明.md`;
+				const fileValue = quoted ? `"${directory}/说明.md"` : `${directory}/说明.md`;
 				const filePrefix = quoted ? `@"${directory}/说` : `@${directory}/说`;
 				const editor = new Editor(createTestTUI(), defaultEditorTheme);
 				editor.setAutocompleteProvider({
@@ -2446,7 +2446,8 @@ describe("Editor component", () => {
 				editor.setText(`查看：${initial}`);
 				editor.handleInput("\t");
 				await flushAutocomplete();
-				assert.strictEqual(editor.getText(), `查看：${directoryValue}`);
+				// #12758: the accepted directory loses its `@`, and the search still continues inside it
+				assert.strictEqual(editor.getText(), `查看：${directoryValue.slice(1)}`);
 				assert.strictEqual(editor.isShowingAutocomplete(), false);
 
 				editor.handleInput("说");
@@ -2470,6 +2471,72 @@ describe("Editor component", () => {
 				assert.strictEqual(editor.getText(), `查看：${fileValue} `);
 				assert.deepStrictEqual(editor.getCursor(), { line: 0, col: editor.getText().length });
 			}
+		});
+
+		// #12758: models copy a leading `@` into tool paths, so an accepted directory loses the `@` that opened the search
+		it("removes the @ of an accepted directory and continues the search inside it", async (t) => {
+			t.mock.timers.enable({ apis: ["setTimeout"] });
+			const provider = new CombinedAutocompleteProvider([], process.cwd());
+			for (const [initial, directory, file] of [
+				["@sr", "src/", "main.ts"],
+				["@ty", "@types/", "global.d.ts"],
+			] as const) {
+				const editor = new Editor(createTestTUI(), defaultEditorTheme);
+				const requests: string[] = [];
+				editor.setAutocompleteProvider({
+					getSuggestions: async (lines, cursorLine, cursorCol) => {
+						const before = lines[cursorLine]!.slice(0, cursorCol);
+						requests.push(before);
+						const prefix = before.slice(before.indexOf("@"));
+						if (prefix === initial) return { prefix, items: [{ value: `@${directory}`, label: directory }] };
+						if (prefix === `@${directory}${file[0]}`) {
+							return { prefix, items: [{ value: `${directory}${file}`, label: file }] };
+						}
+						return null;
+					},
+					applyCompletion: (...args) => provider.applyCompletion(...args),
+				});
+				editor.setText(`see ${initial}`);
+				editor.handleInput("\t");
+				await flushAutocomplete();
+				assert.strictEqual(editor.getText(), `see ${directory}`);
+
+				editor.handleInput(file[0]!);
+				t.mock.timers.tick(20);
+				await flushAutocomplete();
+				assert.strictEqual(requests.at(-1), `see @${directory}${file[0]}`, "the provider sees the @ again");
+				assert.strictEqual(editor.isShowingAutocomplete(), true);
+				editor.handleInput("\r");
+				assert.strictEqual(editor.getText(), `see ${directory}${file} `);
+			}
+		});
+
+		it("forgets a removed @ once the text before its token changes", async (t) => {
+			t.mock.timers.enable({ apis: ["setTimeout"] });
+			const provider = new CombinedAutocompleteProvider([], process.cwd());
+			const editor = new Editor(createTestTUI(), defaultEditorTheme);
+			const requests: string[] = [];
+			editor.setAutocompleteProvider({
+				getSuggestions: async (lines, cursorLine, cursorCol) => {
+					const before = lines[cursorLine]!.slice(0, cursorCol);
+					requests.push(before);
+					return before === "see @sr" ? { prefix: "@sr", items: [{ value: "@src/", label: "src/" }] } : null;
+				},
+				applyCompletion: (...args) => provider.applyCompletion(...args),
+			});
+			editor.setText("see @sr");
+			editor.handleInput("\t");
+			await flushAutocomplete();
+			assert.strictEqual(editor.getText(), "see src/");
+
+			editor.handleInput("\x01");
+			editor.handleInput("I");
+			editor.handleInput("\x05");
+			editor.handleInput("m");
+			t.mock.timers.tick(20);
+			await flushAutocomplete();
+			assert.deepStrictEqual(requests, ["see @sr"]);
+			assert.strictEqual(editor.getText(), "Isee src/m");
 		});
 
 		it("auto-applies single force-file suggestion without showing menu", async () => {

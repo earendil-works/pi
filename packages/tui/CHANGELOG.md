@@ -4,7 +4,7 @@
 
 ### Changed
 
-- `@` file completion inserts a selected file as its plain path, without the `@`: models copied the `@` into tool paths. A selected directory keeps the `@` so the search continues inside it, and an `@` that is part of the name stays (`@types/global.d.ts`) ([#12758](https://github.com/earendil-works/pi/issues/12758))
+- `@` file completion inserts selected files and directories as plain paths, without the `@`: models copied the `@` into tool paths. After a directory, `Editor` keeps the search going inside it while the cursor stays in that path; `CombinedAutocompleteProvider` still returns directories with the `@`, which `Editor` removes. An `@` that is part of the name stays (`@types/global.d.ts`) ([#12758](https://github.com/earendil-works/pi/issues/12758))
 
 ### Fixed
 

@@ -1,4 +1,4 @@
-import type { AutocompleteProvider, AutocompleteSuggestions } from "../autocomplete.ts";
+import type { AutocompleteItem, AutocompleteProvider, AutocompleteSuggestions } from "../autocomplete.ts";
 import { getKeybindings } from "../keybindings.ts";
 import { decodePrintableKey, matchesKey } from "../keys.ts";
 import { KillRing } from "../kill-ring.ts";
@@ -276,6 +276,16 @@ function buildDebouncePattern(triggerCharacters: string[]): RegExp {
 	);
 }
 
+/**
+ * Where an accepted directory's `@` was removed: `line` and `col` of the `@`, the line's text before it, and the token
+ * inserted there. Models copy a leading `@` into tool paths (#12758), so the editor keeps it out of the text and puts
+ * it back only for the provider while the cursor stays in that token.
+ */
+type RemovedTrigger = { line: number; col: number; before: string; inserted: string };
+
+// The text from a removed `@` to the cursor while the search continues: an unquoted path or an open quoted one.
+const removedTriggerTokenRegex = new RegExp(`^(?:"[^"]*|${unquotedAutocompleteSuffixRegex.source})$`, "u");
+
 function createScrollBorder(direction: "↑" | "↓", hiddenLineCount: number, width: number): string {
 	const availableWidth = Math.max(0, width);
 	const label = ` ${direction} ${hiddenLineCount} more `;
@@ -338,6 +348,8 @@ export class Editor implements Component, Focusable {
 	private autocompleteRequestTask: Promise<void> = Promise.resolve();
 	private autocompleteStartToken: number = 0;
 	private autocompleteRequestId: number = 0;
+	// The `@` that opened a file search, removed when a directory was accepted (see insertCompletion).
+	private removedTrigger?: RemovedTrigger;
 
 	// Paste tracking for large pastes
 	private pastes: Map<number, string> = new Map();
@@ -1223,7 +1235,7 @@ export class Editor implements Component, Focusable {
 					this.tryTriggerAutocomplete();
 				}
 				// Check if we're in a symbol-based completion context like @, #, or provider triggers
-				else if (this.autocompleteTriggerPattern.test(textBeforeCursor)) {
+				else if (this.isInTriggerContext()) {
 					this.tryTriggerAutocomplete();
 				}
 			}
@@ -1431,7 +1443,7 @@ export class Editor implements Component, Focusable {
 				this.tryTriggerAutocomplete();
 			}
 			// Symbol-based completion context like @, #, or provider triggers
-			else if (this.autocompleteTriggerPattern.test(textBeforeCursor)) {
+			else if (this.isInTriggerContext()) {
 				this.tryTriggerAutocomplete();
 			}
 		}
@@ -1795,7 +1807,7 @@ export class Editor implements Component, Focusable {
 				this.tryTriggerAutocomplete();
 			}
 			// Symbol-based completion context like @, #, or provider triggers
-			else if (this.autocompleteTriggerPattern.test(textBeforeCursor)) {
+			else if (this.isInTriggerContext()) {
 				this.tryTriggerAutocomplete();
 			}
 		}
@@ -2221,18 +2233,7 @@ export class Editor implements Component, Focusable {
 		const list = new SelectList(items, this.autocompleteMaxVisible, this.theme.selectList, layout);
 		list.onSelect = (selected) => {
 			if (!this.autocompleteProvider) return;
-			this.pushUndoSnapshot();
-			this.lastAction = null;
-			const result = this.autocompleteProvider.applyCompletion(
-				this.state.lines,
-				this.state.cursorLine,
-				this.state.cursorCol,
-				selected,
-				this.autocompletePrefix,
-			);
-			this.state.lines = result.lines;
-			this.state.cursorLine = result.cursorLine;
-			this.setCursorCol(result.cursorCol);
+			this.insertCompletion(selected, this.autocompletePrefix);
 			this.cancelAutocomplete();
 			this.onChange?.(this.getText());
 		};
@@ -2336,9 +2337,77 @@ export class Editor implements Component, Focusable {
 			return 0;
 		}
 
-		const currentLine = this.state.lines[this.state.cursorLine] || "";
-		const textBeforeCursor = currentLine.slice(0, this.state.cursorCol);
+		const view = this.completionView();
+		const textBeforeCursor = (view.lines[this.state.cursorLine] ?? "").slice(0, view.cursorCol);
 		return this.autocompleteDebouncePattern.test(textBeforeCursor) ? ATTACHMENT_AUTOCOMPLETE_DEBOUNCE_MS : 0;
+	}
+
+	/** True when the text before the cursor, with a removed `@` back in place, continues a symbol-based completion. */
+	private isInTriggerContext(): boolean {
+		const view = this.completionView();
+		return this.autocompleteTriggerPattern.test((view.lines[this.state.cursorLine] ?? "").slice(0, view.cursorCol));
+	}
+
+	/**
+	 * The lines and cursor column the provider sees: the editor's own, or, while the cursor is still in the token of a
+	 * removed `@`, with that `@` back in place so the file search continues. Forgets the removed `@` once the token
+	 * changed (an edit before it, the inserted path shortened, the cursor elsewhere).
+	 */
+	private completionView(): { lines: string[]; cursorCol: number } {
+		const { lines, cursorLine, cursorCol } = this.state;
+		const trigger = this.removedTrigger;
+		if (!trigger) return { lines, cursorCol };
+		const line = lines[cursorLine] ?? "";
+		const token = line.slice(trigger.col, cursorCol);
+		if (
+			trigger.line !== cursorLine ||
+			cursorCol < trigger.col ||
+			!line.startsWith(trigger.before) ||
+			!token.startsWith(trigger.inserted) ||
+			!removedTriggerTokenRegex.test(token)
+		) {
+			this.removedTrigger = undefined;
+			return { lines, cursorCol };
+		}
+		const viewLines = [...lines];
+		viewLines[cursorLine] = `${trigger.before}@${line.slice(trigger.col)}`;
+		return { lines: viewLines, cursorCol: cursorCol + 1 };
+	}
+
+	/**
+	 * Applies a completion item to the editor's text. When the item is a directory of a file search opened by `@`, the
+	 * `@` is removed from the text and remembered, so the inserted path is plain and the search still continues inside
+	 * the directory (completionView).
+	 */
+	private insertCompletion(item: AutocompleteItem, prefix: string): void {
+		if (!this.autocompleteProvider) return;
+		this.pushUndoSnapshot();
+		this.lastAction = null;
+		const view = this.completionView();
+		const result = this.autocompleteProvider.applyCompletion(
+			view.lines,
+			this.state.cursorLine,
+			view.cursorCol,
+			item,
+			prefix,
+		);
+		this.state.lines = result.lines;
+		this.state.cursorLine = result.cursorLine;
+		this.setCursorCol(result.cursorCol);
+		this.removedTrigger = undefined;
+
+		const col = view.cursorCol - prefix.length;
+		const line = result.lines[result.cursorLine] ?? "";
+		if (!prefix.startsWith("@") || !item.label.endsWith("/") || line[col] !== "@" || result.cursorCol <= col) return;
+		const before = line.slice(0, col);
+		this.state.lines[result.cursorLine] = before + line.slice(col + 1);
+		this.setCursorCol(result.cursorCol - 1);
+		this.removedTrigger = {
+			line: result.cursorLine,
+			col,
+			before,
+			inserted: line.slice(col + 1, result.cursorCol),
+		};
 	}
 
 	private async runAutocompleteRequest(
@@ -2351,11 +2420,15 @@ export class Editor implements Component, Focusable {
 	): Promise<void> {
 		if (!this.autocompleteProvider) return;
 
+		const view = this.completionView();
 		const suggestions = await this.autocompleteProvider.getSuggestions(
-			this.state.lines,
+			view.lines,
 			this.state.cursorLine,
-			this.state.cursorCol,
-			{ signal: controller.signal, force: options.force },
+			view.cursorCol,
+			{
+				signal: controller.signal,
+				force: options.force,
+			},
 		);
 
 		if (!this.isAutocompleteRequestCurrent(requestId, controller, snapshotText, snapshotLine, snapshotCol)) {
@@ -2371,19 +2444,7 @@ export class Editor implements Component, Focusable {
 		}
 
 		if (options.force && options.explicitTab && suggestions.items.length === 1) {
-			const item = suggestions.items[0]!;
-			this.pushUndoSnapshot();
-			this.lastAction = null;
-			const result = this.autocompleteProvider.applyCompletion(
-				this.state.lines,
-				this.state.cursorLine,
-				this.state.cursorCol,
-				item,
-				suggestions.prefix,
-			);
-			this.state.lines = result.lines;
-			this.state.cursorLine = result.cursorLine;
-			this.setCursorCol(result.cursorCol);
+			this.insertCompletion(suggestions.items[0]!, suggestions.prefix);
 			if (this.onChange) this.onChange(this.getText());
 			this.tui.requestRender();
 			return;
@@ -2474,18 +2535,7 @@ export class Editor implements Component, Focusable {
 			return false;
 		}
 
-		this.pushUndoSnapshot();
-		this.lastAction = null;
-		const result = this.autocompleteProvider.applyCompletion(
-			this.state.lines,
-			this.state.cursorLine,
-			this.state.cursorCol,
-			selected,
-			this.autocompletePrefix,
-		);
-		this.state.lines = result.lines;
-		this.state.cursorLine = result.cursorLine;
-		this.setCursorCol(result.cursorCol);
+		this.insertCompletion(selected, this.autocompletePrefix);
 		this.cancelAutocomplete();
 		return true;
 	}
