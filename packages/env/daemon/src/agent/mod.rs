@@ -51,6 +51,12 @@ pub fn main(command: &str, args: &[String]) -> i32 {
             return 2;
         }
     };
+    // The agent logs them instead: a service's stderr goes nowhere one looks.
+    if command != "agent" {
+        for warning in ignored_variables(&options.state) {
+            eprintln!("pi-env: warning: {warning}");
+        }
+    }
     let result = match command {
         "agent" => run_agent(&options),
         "install" => install(&options),
@@ -454,6 +460,9 @@ fn run_agent(options: &Options) -> Result<(), String> {
         agent.config.server_id,
         agent.config.gateway
     ));
+    for warning in ignored_variables(&state) {
+        log::line(&format!("warning: {warning}"));
+    }
     #[cfg(unix)]
     match login {
         Ok(count) => log::line(&format!(
@@ -462,6 +471,16 @@ fn run_agent(options: &Options) -> Result<(), String> {
         Err(error) => log::line(&format!("keeping the service environment: {error}")),
     }
     relay::run(agent)
+}
+
+/// The warnings for `XDG_*` variables pi-env does not follow (`paths::ignored_variables`), when `state` is the
+/// platform's directories: with `--state` or `~/.pi/env` no variable would have placed them.
+fn ignored_variables(state: &State) -> Vec<String> {
+    if state.one {
+        Vec::new()
+    } else {
+        crate::paths::this_machine_warnings()
+    }
 }
 
 /// `paths`: the agent's directories and this machine's Tools folder, as lines or (`--json`) one JSON object.

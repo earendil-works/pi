@@ -103,20 +103,11 @@ pub fn skipped_notes(state: &State) -> Vec<String> {
     )]
 }
 
-/// The command line that starts the agent as the service does: through `env` with the variables a service is given.
+/// The command line that starts the agent as the service does.
 fn agent_command(state: &State) -> String {
-    let variables: Vec<String> = variables(state)
-        .iter()
-        .map(|(name, value)| quote(&format!("{name}={value}")))
-        .collect();
-    let env = if variables.is_empty() {
-        String::new()
-    } else {
-        format!("env {} ", variables.join(" "))
-    };
     let args: Vec<String> = agent_args(state).iter().map(|arg| quote(arg)).collect();
     format!(
-        "{env}{} {}",
+        "{} {}",
         quote(&state.binary().to_string_lossy()),
         args.join(" ")
     )
@@ -132,16 +123,6 @@ fn agent_args(state: &State) -> Vec<String> {
         ]
     } else {
         vec!["agent".into()]
-    }
-}
-
-/// The variables that place the agent's directories (`paths::this_machine_variables`), which the service is given: a
-/// service manager starts the agent with an environment of its own. None when every file is in one directory.
-fn variables(state: &State) -> Vec<(&'static str, String)> {
-    if state.one {
-        Vec::new()
-    } else {
-        crate::paths::this_machine_variables()
     }
 }
 
@@ -366,18 +347,9 @@ mod platform {
             .chain(agent_args(state))
             .map(|word| systemd_quote(&word))
             .collect();
-        let environment: String = variables(state)
-            .iter()
-            .map(|(name, value)| {
-                format!(
-                    "Environment={}\n",
-                    systemd_quote(&format!("{name}={value}"))
-                )
-            })
-            .collect();
         let text = format!(
             "[Unit]\nDescription=pi-env agent (Radius)\nAfter=network-online.target\nWants=network-online.target\n\n\
-             [Service]\n{environment}ExecStart={}\nRestart=always\nRestartSec=2\n\n\
+             [Service]\nExecStart={}\nRestart=always\nRestartSec=2\n\n\
              [Install]\nWantedBy=default.target\n",
             command.join(" ")
         );

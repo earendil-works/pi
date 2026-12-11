@@ -48,8 +48,8 @@ const listing = await env.listFiles(".", { exclude: ["node_modules"] }, context)
 ```
 
 The deployed daemon goes to the remote's Tools folder, where its system keeps such files
-([docs/paths.md](docs/paths.md)): `~/Library/Application Support/Pi/Tools` on macOS, `$XDG_DATA_HOME/pi/tools`
-(`~/.local/share/pi/tools`) on Linux and Android, `%LOCALAPPDATA%\Pi\Tools` on Windows. `remoteToolsDir(remote)` names
+([docs/paths.md](docs/paths.md)): `~/Library/Application Support/Pi/Tools` on macOS, `~/.local/share/pi/tools` on Linux and Android (pi-env
+follows no `XDG_*` variable), `%LOCALAPPDATA%\Pi\Tools` on Windows. `remoteToolsDir(remote)` names
 it for a detected system; `envPathsOn(platform, env, home)` gives pi-env's folders (data, state, Tools) on any
 platform, and `pi-env paths` prints them on a machine.
 

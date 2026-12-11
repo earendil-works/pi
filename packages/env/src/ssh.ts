@@ -15,9 +15,8 @@ export type RemotePlatform = {
 	/** The remote home directory, in the remote system's own spelling. */
 	home: string;
 	/**
-	 * The folder the remote system keeps the user's data in when a variable moves it: `XDG_DATA_HOME` on Linux and
-	 * Android, `LOCALAPPDATA` on Windows, only when an absolute path; never on macOS. `remoteToolsDir` places the
-	 * daemon by it.
+	 * Windows: the folder the user's local data is in (`LOCALAPPDATA`), when an absolute path. `remoteToolsDir` places
+	 * the daemon by it. Other systems report none: pi-env follows no `XDG_*` variable (docs/paths.md).
 	 */
 	dataHome?: string;
 	/** Windows: the shell `sshd` runs commands with (`DefaultShell`). */
@@ -354,7 +353,7 @@ export async function forgetHostKey(target: SshTarget): Promise<void> {
 }
 
 /** POSIX detection, run by the remote login shell; a Windows host answers through PowerShell instead. */
-const POSIX_PROBE = `sh -c 'echo PI-ENV-PROBE; uname -s; uname -m; uname -o 2>/dev/null || echo -; printf "%s\\n" "$HOME" "\${TMPDIR:--}" "\${LD_PRELOAD:--}" "\${XDG_DATA_HOME:--}"'`;
+const POSIX_PROBE = `sh -c 'echo PI-ENV-PROBE; uname -s; uname -m; uname -o 2>/dev/null || echo -; printf "%s\\n" "$HOME" "\${TMPDIR:--}" "\${LD_PRELOAD:--}"'`;
 
 function powershell(script: string): string {
 	return `powershell -NoProfile -NonInteractive -EncodedCommand ${Buffer.from(script, "utf16le").toString("base64")}`;
@@ -371,7 +370,7 @@ function normalizeArch(machine: string): RemotePlatform["arch"] {
 	throw new Error(`Unsupported remote architecture: ${machine}`);
 }
 
-/** What a probe reports; `dataHome` is `XDG_DATA_HOME` (POSIX) or `LOCALAPPDATA` (Windows), `-` when unset. */
+/** What a probe reports; `dataHome` is `LOCALAPPDATA` (Windows only), `-` when unset. */
 type Probe = {
 	system: string;
 	machine: string;
@@ -404,12 +403,12 @@ const CONTROL = /[\x00-\x1f\x7f]/;
 const CMD_SPECIAL = /[&<>()@^|%!"\x00-\x1f\x7f]/;
 
 /**
- * The probe's data folder, when it is an absolute path of the remote system without characters it refuses (`refused`):
- * the daemon goes below it, and a value it cannot use counts as unset.
+ * The Windows probe's `LOCALAPPDATA`, when it is an absolute path cmd.exe can take literally (`CMD_SPECIAL`): the
+ * daemon goes below it, and a value it cannot use counts as unset.
  */
-function dataHomeOf(probe: Probe, paths: typeof posix, refused: RegExp): { dataHome?: string } {
+function dataHomeOf(probe: Probe): { dataHome?: string } {
 	const { dataHome } = probe;
-	return dataHome !== "-" && paths.isAbsolute(dataHome) && !refused.test(dataHome) ? { dataHome } : {};
+	return dataHome !== "-" && win32.isAbsolute(dataHome) && !CMD_SPECIAL.test(dataHome) ? { dataHome } : {};
 }
 
 /** The probe's home: an absolute path of the remote system, which every path of pi-env there derives from. */
@@ -454,7 +453,7 @@ export async function detectPlatform(target: SshTarget, signal?: AbortSignal): P
 		const home = homeOf(target, probe, win32);
 		// cmd.exe expands %OS%; PowerShell prints it as is.
 		const shell = (await runSsh(target, "echo %OS%", { signal })).includes("Windows_NT") ? "cmd" : "powershell";
-		return { platform: "windows", arch, home, ...dataHomeOf(probe, win32, CMD_SPECIAL), shell, warnings: [] };
+		return { platform: "windows", arch, home, ...dataHomeOf(probe), shell, warnings: [] };
 	}
 	if (system === "Darwin") return { platform: "darwin", arch, home: homeOf(target, probe, posix), warnings: [] };
 	if (system === "Linux") {
@@ -463,7 +462,6 @@ export async function detectPlatform(target: SshTarget, signal?: AbortSignal): P
 			platform: android ? "android" : "linux",
 			arch,
 			home: homeOf(target, probe, posix),
-			...dataHomeOf(probe, posix, CONTROL),
 			warnings: android ? termuxWarnings(probe) : [],
 		};
 	}

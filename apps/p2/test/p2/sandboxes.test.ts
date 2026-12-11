@@ -210,16 +210,16 @@ test("sandbox configuration: a writable folder beside pi-env's is fine", () => {
 	validateEnv({ ...box, mounts: [{ host: "~/.local/share/pi/other", guest: "/w" }] });
 });
 
-// The launcher resolves them on the host, by its home and its XDG variables; a temporary home stands in for it. Each
-// run loads Gondolin (a few seconds): one folder of each kind.
+// The launcher resolves them on the host, by its home; a temporary home stands in for it, with XDG variables pi-env
+// follows nowhere. Each run loads Gondolin (a few seconds): one folder of each kind.
 for (const host of process.platform === "darwin"
-	? ["~/Library/Application Support/Pi", "~/Library/Logs/Pi/Env/logs"]
-	: ["$XDG_DATA_HOME/pi", "$XDG_STATE_HOME/pi/env"])
-	test(`the launcher refuses a writable ${host}`, () => {
+	? ["Library/Application Support/Pi", "Library/Logs/Pi/Env/logs"]
+	: [".local/share/pi", ".local/state/pi/env"])
+	test(`the launcher refuses a writable ~/${host}`, () => {
 		const home = mkdtempSync(join(tmpdir(), "p2-sandbox-home-"));
 		try {
 			const variables = { XDG_DATA_HOME: join(home, "data"), XDG_STATE_HOME: join(home, "state") };
-			const path = host.replace(/^\$(\w+)/, (_, name: keyof typeof variables) => variables[name]);
+			const path = join(home, host);
 			const config = Buffer.from(JSON.stringify({ mounts: [{ host: path, guest: "/w" }] })).toString("base64");
 			const run = spawnSync(
 				process.execPath,

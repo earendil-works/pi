@@ -80,8 +80,8 @@ Where they go is the platform's convention, as for every Pi tool ([paths.md](pat
 
 | directory | macOS | Linux, Android | Windows |
 |---|---|---|---|
-| data | `~/Library/Application Support/Pi/Env` | `$XDG_DATA_HOME/pi/env` (`~/.local/share/pi/env`) | `%LOCALAPPDATA%\Pi\Env` |
-| state | `~/Library/Logs/Pi/Env` | `$XDG_STATE_HOME/pi/env` (`~/.local/state/pi/env`) | `%LOCALAPPDATA%\Pi\Logs\Env` |
+| data | `~/Library/Application Support/Pi/Env` | `~/.local/share/pi/env` | `%LOCALAPPDATA%\Pi\Env` |
+| state | `~/Library/Logs/Pi/Env` | `~/.local/state/pi/env` | `%LOCALAPPDATA%\Pi\Logs\Env` |
 
 `--state DIR` puts both in `DIR`, and the service then runs the agent with `--state DIR`. Both directories have mode
 0700. Every file is written atomically (a temporary file renamed over it).
@@ -96,11 +96,12 @@ Where they go is the platform's convention, as for every Pi tool ([paths.md](pat
 | `status.json` | state | the relay state the running agent reports (see `status`) |
 | `agent.log` | state | the agent's log, moved to `agent.log.1` at 1 MiB (one generation kept) |
 
-A service manager starts the agent with an environment of its own (systemd's may set `XDG_DATA_HOME` through
-`environment.d`), not the installer's. On Linux and Android the service is therefore given both `XDG_DATA_HOME` and
-`XDG_STATE_HOME` with the values the installer used, its defaults included (`Environment=` lines of the systemd unit,
-`env` in the Termux:Boot script and in the commands the notes give), so its agent opens the directories the installer
-did. macOS reads no variable, and Windows' `%LOCALAPPDATA%` is the user's own.
+On Linux and Android pi-env reads no `XDG_*` variable: every command must find the enrollment, whether it runs from
+a login shell, a plain `ssh host command` (how p2 runs `status` and `install`), cron or a service manager, and each of
+those sets the variables differently, if at all. Following them would let one shell enroll the machine a second time
+and another's `uninstall` remove nothing. An `XDG_DATA_HOME` or `XDG_STATE_HOME` that would put the directories
+elsewhere is named in a warning (stderr; the agent's log for the agent). macOS reads no variable, and Windows'
+`%LOCALAPPDATA%` is the user's own, the same in every process.
 
 A machine enrolled before these directories, with `~/.pi/env/agent.json` (Windows `%USERPROFILE%\.pi\env`), keeps
 that place: without `--state` pi-env uses `~/.pi/env` as if `--state ~/.pi/env` were given (every file in it, and

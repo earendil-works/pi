@@ -2,6 +2,10 @@
 //! its data (enrollment, credentials, the installed binary), its state (`agent.log`, `status.json`) and the Tools
 //! folder a deployment over SSH puts the binary in. The function is pure, of the platform, the home and the
 //! environment, so the tests check every platform's case of the shared fixture on any host.
+//!
+//! On Linux and Android pi-env reads no `XDG_*` variable: its files are found by every command from every shell,
+//! service manager and `ssh` command, whose variables differ, so they are where the defaults put them. A variable that
+//! would put them elsewhere is named in a warning (`ignored_variables`).
 
 /// The systems whose conventions differ: macOS (Apple's folders), Windows (`%LOCALAPPDATA%`), and every other POSIX
 /// system (the XDG base directories), Linux and Android among them.
@@ -36,8 +40,8 @@ pub struct Dirs {
     pub tools: String,
 }
 
-/// pi-env's folders on `platform` for the user whose home is `home`; `var` reads the environment. macOS reads no
-/// variable; elsewhere a variable counts only when it is an absolute path.
+/// pi-env's folders on `platform` for the user whose home is `home`; `var` reads the environment. Only Windows reads a
+/// variable (`LOCALAPPDATA`, when it is an absolute path): it is the user's own, the same in every process.
 pub fn dirs(platform: Platform, home: &str, var: &dyn Fn(&str) -> Option<String>) -> Dirs {
     let home = trim(platform, home);
     let (data, logs, env, tools) = match platform {
@@ -59,7 +63,7 @@ pub fn dirs(platform: Platform, home: &str, var: &dyn Fn(&str) -> Option<String>
             )
         }
         Platform::Posix => {
-            let [(_, data), (_, state)] = xdg_bases(home, var);
+            let [(_, data), (_, state)] = defaults(home);
             (format!("{data}/pi"), format!("{state}/pi"), "env", "tools")
         }
     };
@@ -78,38 +82,43 @@ pub fn this_machine() -> Dirs {
     })
 }
 
-/// The variables that place pi-env's folders on this machine, with the values in effect here: on POSIX systems but
-/// macOS `XDG_DATA_HOME` and `XDG_STATE_HOME` (their defaults when unset); none elsewhere. A service manager starts
-/// the agent with an environment of its own (systemd's `environment.d` may set either), so a service is given both
-/// and its agent finds the folders the installer used.
-pub fn this_machine_variables() -> Vec<(&'static str, String)> {
-    if Platform::current() != Platform::Posix {
-        return Vec::new();
-    }
-    let home = crate::sys::home();
-    xdg_bases(trim(Platform::Posix, &home), &|name| {
+/// Warnings for this machine's `XDG_*` variables pi-env does not follow (`ignored_variables`).
+pub fn this_machine_warnings() -> Vec<String> {
+    ignored_variables(Platform::current(), &crate::sys::home(), &|name| {
         std::env::var(name).ok()
     })
-    .to_vec()
 }
 
-/// The base directories of pi-env's data and state on POSIX systems but macOS: `XDG_DATA_HOME` and
-/// `XDG_STATE_HOME` when absolute, else `~/.local/share` and `~/.local/state`.
-fn xdg_bases(home: &str, var: &dyn Fn(&str) -> Option<String>) -> [(&'static str, String); 2] {
-    let platform = Platform::Posix;
+/// A warning for each `XDG_*` variable on `platform` that would move a folder of pi-env's away from where it is (an
+/// absolute path other than its default): on POSIX systems but macOS, where the XDG base directories apply to every
+/// other Pi tool. pi-env reads none, so a variable set in one shell but not another never splits its files.
+pub fn ignored_variables(
+    platform: Platform,
+    home: &str,
+    var: &dyn Fn(&str) -> Option<String>,
+) -> Vec<String> {
+    if platform != Platform::Posix {
+        return Vec::new();
+    }
+    defaults(trim(platform, home))
+        .into_iter()
+        .filter_map(|(name, default)| {
+            let value = base(platform, var(name), || default.clone());
+            (value != default).then(|| {
+                format!(
+                    "{name} is {value}, but pi-env keeps its files below {default} whatever it says, so that every shell and service finds them"
+                )
+            })
+        })
+        .collect()
+}
+
+/// The XDG base directories of pi-env's data and state on POSIX systems but macOS, as their variables' defaults:
+/// `~/.local/share` (`XDG_DATA_HOME`) and `~/.local/state` (`XDG_STATE_HOME`).
+fn defaults(home: &str) -> [(&'static str, String); 2] {
     [
-        (
-            "XDG_DATA_HOME",
-            base(platform, var("XDG_DATA_HOME"), || {
-                format!("{home}/.local/share")
-            }),
-        ),
-        (
-            "XDG_STATE_HOME",
-            base(platform, var("XDG_STATE_HOME"), || {
-                format!("{home}/.local/state")
-            }),
-        ),
+        ("XDG_DATA_HOME", format!("{home}/.local/share")),
+        ("XDG_STATE_HOME", format!("{home}/.local/state")),
     ]
 }
 
@@ -195,7 +204,7 @@ mod tests {
     #[test]
     fn ignores_trailing_separators() {
         let windows = |key: &str| (key == "LOCALAPPDATA").then(|| "D:\\Local\\".to_string());
-        let linux = |key: &str| (key == "XDG_DATA_HOME").then(|| "/srv/share/".to_string());
+        let none = |_: &str| None;
         for (name, folder, expected) in [
             (
                 "Windows: LOCALAPPDATA",
@@ -203,17 +212,55 @@ mod tests {
                 "D:\\Local\\Pi\\Env",
             ),
             (
-                "Linux: XDG_DATA_HOME",
-                dirs(Platform::Posix, "/home/ada/", &linux).data,
-                "/srv/share/pi/env",
-            ),
-            (
                 "Linux: the home",
-                dirs(Platform::Posix, "/home/ada/", &linux).state,
+                dirs(Platform::Posix, "/home/ada/", &none).state,
                 "/home/ada/.local/state/pi/env",
             ),
         ] {
             assert_eq!(folder, expected, "{name}");
+        }
+    }
+
+    #[test]
+    fn warns_of_each_xdg_variable_that_would_move_a_folder() {
+        let env = |pairs: &'static [(&'static str, &'static str)]| {
+            move |key: &str| {
+                pairs
+                    .iter()
+                    .find(|(name, _)| *name == key)
+                    .map(|(_, value)| value.to_string())
+            }
+        };
+        let moved = env(&[
+            ("XDG_DATA_HOME", "/srv/share/"),
+            ("XDG_STATE_HOME", "/srv/state"),
+        ]);
+        let named: Vec<String> = ignored_variables(Platform::Posix, "/home/ada", &moved);
+        assert_eq!(named.len(), 2, "{named:?}");
+        assert!(named[0].starts_with(
+            "XDG_DATA_HOME is /srv/share, but pi-env keeps its files below /home/ada/.local/share"
+        ));
+        assert!(named[1].starts_with("XDG_STATE_HOME is /srv/state, "));
+        for (name, platform, var) in [
+            (
+                "the defaults themselves",
+                Platform::Posix,
+                env(&[
+                    ("XDG_DATA_HOME", "/home/ada/.local/share/"),
+                    ("XDG_STATE_HOME", "/home/ada/.local/state"),
+                ]),
+            ),
+            (
+                "relative and empty values, which the spec ignores",
+                Platform::Posix,
+                env(&[("XDG_DATA_HOME", "share"), ("XDG_STATE_HOME", "")]),
+            ),
+            ("macOS, which reads no variable", Platform::MacOs, moved),
+        ] {
+            assert!(
+                ignored_variables(platform, "/home/ada", &var).is_empty(),
+                "{name}"
+            );
         }
     }
 }

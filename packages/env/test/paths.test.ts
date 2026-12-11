@@ -43,7 +43,7 @@ describe("remoteToolsDir", () => {
 	it.each<[string, Parameters<typeof remoteToolsDir>[0], string]>([
 		["macOS", { platform: "darwin", home: "/Users/ada" }, "/Users/ada/Library/Application Support/Pi/Tools"],
 		["Linux", { platform: "linux", home: "/home/ada" }, "/home/ada/.local/share/pi/tools"],
-		["Android, XDG_DATA_HOME", { platform: "android", home: "/h", dataHome: "/srv/share" }, "/srv/share/pi/tools"],
+		["Android", { platform: "android", home: "/h" }, "/h/.local/share/pi/tools"],
 		["Windows", { platform: "windows", home: "C:\\Users\\ada" }, "C:\\Users\\ada\\AppData\\Local\\Pi\\Tools"],
 		[
 			"Windows, LOCALAPPDATA",

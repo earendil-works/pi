@@ -22,9 +22,9 @@ lower case on Linux.
 | A Pi's data (stores, sign-ins, sockets) | `~/Library/Application Support/Pi/Pis/<name>` | `$XDG_DATA_HOME/pi/pis/<name>` | `%LOCALAPPDATA%\Pi\Pis\<name>` |
 | A Pi's state (its log, `logs/server.log`) | `~/Library/Logs/Pi/Pis/<name>` | `$XDG_STATE_HOME/pi/pis/<name>` | `%LOCALAPPDATA%\Pi\Logs\Pis\<name>` |
 | A Pi's cache (Node's compile cache) | `~/Library/Caches/Pi/Pis/<name>` | `$XDG_CACHE_HOME/pi/pis/<name>` | `%LOCALAPPDATA%\Pi\Cache\Pis\<name>` |
-| pi-env's data (enrollment, credentials, installed binary) | `~/Library/Application Support/Pi/Env` | `$XDG_DATA_HOME/pi/env` | `%LOCALAPPDATA%\Pi\Env` |
-| pi-env's state (`agent.log`, `status.json`) | `~/Library/Logs/Pi/Env` | `$XDG_STATE_HOME/pi/env` | `%LOCALAPPDATA%\Pi\Logs\Env` |
-| The pi-env binary deployed over SSH | `~/Library/Application Support/Pi/Tools` | `$XDG_DATA_HOME/pi/tools` | `%LOCALAPPDATA%\Pi\Tools` |
+| pi-env's data (enrollment, credentials, installed binary) | `~/Library/Application Support/Pi/Env` | `~/.local/share/pi/env` | `%LOCALAPPDATA%\Pi\Env` |
+| pi-env's state (`agent.log`, `status.json`) | `~/Library/Logs/Pi/Env` | `~/.local/state/pi/env` | `%LOCALAPPDATA%\Pi\Logs\Env` |
+| The pi-env binary deployed over SSH | `~/Library/Application Support/Pi/Tools` | `~/.local/share/pi/tools` | `%LOCALAPPDATA%\Pi\Tools` |
 | The Mac app's own files | `~/Library/Application Support/Pi/Runtime`, `…/Backups` | no app | no app yet |
 
 - **The variables.** On Linux and Android each `XDG_*_HOME` that is an absolute path moves its kind; unset, empty or
@@ -32,6 +32,11 @@ lower case on Linux.
   holds for `APPDATA` and `LOCALAPPDATA` (defaults `<home>\AppData\Roaming`, `<home>\AppData\Local`). macOS reads no
   variable: an app started from Finder does not see a shell's variables, and the Mac app and `p4` in Terminal must find
   one Pi in one place. Every other POSIX system follows Linux.
+- **pi-env reads no `XDG_*` variable.** Its folders are the Linux defaults, whatever the variables say: its commands
+  run from login shells, plain `ssh host command`s, cron and service managers, which set the variables differently or
+  not at all, and each must find the one enrollment (one shell's install would otherwise enroll the machine again,
+  another's uninstall remove nothing). A variable that would move them is named in a warning
+  ([agent.md](agent.md)). `%LOCALAPPDATA%` is the same in every process of a Windows user, so it counts.
 - **The home** is the user's home folder (`HOME`; on Windows the profile folder), and every path derives from it: a
   test that sets `HOME` moves them all.
 - **One folder.** `p4 --dir <path>` keeps all of a Pi's kinds in that folder (its log in `logs/`, its cache in
@@ -41,8 +46,7 @@ lower case on Linux.
 - **The `Pis` and `Env` levels** keep each tool's folders apart under the family folder: a Pi may be named `env` or
   `tools`.
 - **pi-env deployed over SSH** to another machine goes where that machine's system puts it: pi-env's probe reports
-  the remote system, its home and (POSIX) `XDG_DATA_HOME` or (Windows) `LOCALAPPDATA`, and the column of that system
-  applies. The binary is `pi-env-<content hash>` (`.exe` on Windows) in the Tools folder.
+  the remote system, its home and (Windows) `LOCALAPPDATA`, and the column of that system applies. The binary is `pi-env-<content hash>` (`.exe` on Windows) in the Tools folder.
 - **Not in the layout yet:** the coding agent's `~/.pi/agent` and p4's global instructions file `~/.pi/p4/AGENTS.md`
   (read by p4's prompt plugin) move later, under the same rules.
 - On macOS everything but the settings, logs and caches is one tree, `~/Library/Application Support/Pi/`. Time

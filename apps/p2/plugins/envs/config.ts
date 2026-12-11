@@ -96,8 +96,8 @@ export function validateEnv(value: unknown): EnvConfig {
 				)
 			)
 				throw new Error(`${mount.guest} is used by p2 in the sandbox (${RESERVED.join(", ")})`);
-			// The launcher refuses these too, after resolving the path on the host (where the XDG variables may move
-			// pi-env's folders); this is the form's early answer for the default places.
+			// The launcher refuses these too, after resolving the path on the host (its home, links); this is the form's
+			// early answer.
 			const folder = mount.readonly ? undefined : protectedFolder(mount.host);
 			if (folder !== undefined)
 				throw new Error(`A writable folder must not contain or be inside ${folder}: ${mount.host}`);

@@ -79,13 +79,13 @@ async function waitForPort(port: number): Promise<void> {
 describe.skipIf(sshd === undefined)("SSH bootstrap", () => {
 	const root = mkdtempSync(join(tmpdir(), "pi-env-ssh-"));
 	const home = join(root, "home");
-	// The remote's data folder by its variable: Linux follows it; macOS reads none, and its Tools folder's path has a
-	// space (Application Support), which every remote command must quote.
+	// An XDG_DATA_HOME the remote sets, which pi-env follows nowhere; macOS's Tools folder's path has a space
+	// (Application Support), which every remote command must quote.
 	const dataHome = join(root, "share");
 	const tools =
 		process.platform === "darwin"
 			? join(home, "Library", "Application Support", "Pi", "Tools")
-			: join(dataHome, "pi", "tools");
+			: join(home, ".local", "share", "pi", "tools");
 	let server: ChildProcess | undefined;
 	let target: SshTarget;
 
@@ -148,7 +148,7 @@ describe.skipIf(sshd === undefined)("SSH bootstrap", () => {
 		const { connection, remote } = await connectSsh({ ...target, binary: daemon });
 		try {
 			expect(remote.home).toBe(home);
-			expect(remote.dataHome).toBe(process.platform === "darwin" ? undefined : dataHome);
+			expect(remote.dataHome, "XDG_DATA_HOME is not followed").toBeUndefined();
 			const deployed = readFileSync(join(tools, deployedName));
 			expect(deployed.equals(readFileSync(daemon))).toBe(true);
 			// Daemons of other contents are removed.
@@ -448,8 +448,8 @@ describe.skipIf(process.platform === "win32")("detecting a remote system", () =>
 		}
 	}
 
-	const linux = (home: string, dataHome: string): Answer => ({
-		posix: ["PI-ENV-PROBE", "Linux", "x86_64", "GNU/Linux", home, "-", "-", dataHome],
+	const linux = (home: string): Answer => ({
+		posix: ["PI-ENV-PROBE", "Linux", "x86_64", "GNU/Linux", home, "-", "-"],
 	});
 	const windows = (home: string, localAppData: string): Answer => ({
 		windows: ["PI-ENV-PROBE", "Windows", "X64", "-", home, "-", "-", localAppData],
@@ -460,8 +460,6 @@ describe.skipIf(process.platform === "win32")("detecting a remote system", () =>
 		["Windows: a LOCALAPPDATA with &, which cmd.exe interprets", windows("C:\\Users\\ada", "D:\\a&b"), undefined],
 		["Windows: a LOCALAPPDATA with %, which cmd.exe expands", windows("C:\\Users\\ada", "D:\\100%"), undefined],
 		["Windows: a relative LOCALAPPDATA", windows("C:\\Users\\ada", "Local"), undefined],
-		["Linux: an absolute XDG_DATA_HOME", linux("/home/ada", "/srv/share"), "/srv/share"],
-		["Linux: a relative XDG_DATA_HOME", linux("/home/ada", "share"), undefined],
 	] as const)
 		it(`takes the data folder: ${name}`, () =>
 			withRemote(answer, async (target) => {
@@ -469,7 +467,7 @@ describe.skipIf(process.platform === "win32")("detecting a remote system", () =>
 			}));
 
 	for (const [name, answer] of [
-		["Linux: an empty home", linux("", "-")],
+		["Linux: an empty home", linux("")],
 		["macOS: a relative home", { posix: ["PI-ENV-PROBE", "Darwin", "arm64", "-", "home", "-", "-", "-"] }],
 		["Windows: a relative home", windows("Users\\ada", "-")],
 	] as const)

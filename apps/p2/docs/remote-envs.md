@@ -62,7 +62,7 @@ starts, stops and deletes sandboxes, in the Envs sheet; plugins pick an existing
 - **What the VM sees:** its own disk and the listed host folders; nothing else of the host. A writable folder must not
   contain or be inside `~/.pi` (p2's launcher runs from there on the host) or pi-env's folders on the host (its
   installed agent, credentials and deployed daemons: `~/Library/Application Support/Pi` and `~/Library/Logs/Pi/Env` on
-  macOS, `$XDG_DATA_HOME/pi/env`, `$XDG_DATA_HOME/pi/tools` and `$XDG_STATE_HOME/pi/env` elsewhere; pi-env's
+  macOS, `~/.local/share/pi/env`, `~/.local/share/pi/tools` and `~/.local/state/pi/env` elsewhere; pi-env's
   `docs/paths.md`). `/opt/pi-env` (the daemon) and `/.p2-vfs` (Gondolin's own mount point) are reserved in the VM.
 - **Disk:** each sandbox has its own disk, `~/.pi/p2/sandbox/disks/<key>.qcow2` on the host: a qcow2 layer over the
   guest image it was created from, so it takes only the space written. It holds the whole root file system, home and
@@ -201,7 +201,7 @@ The env worker contributes a lazy machine per environment through `HarnessEnviro
 does not select a local default for a remote location. Connection failures belong to the operation that needed the host;
 a later operation retries. SSH bootstrap/deployment and host-key handling use the workspace `pi-env` package,
 which verifies its content-addressed daemon before each start. The package deploys daemons to the remote system's
-Tools folder (`~/Library/Application Support/Pi/Tools` on macOS, `$XDG_DATA_HOME/pi/tools` on Linux and Android,
+Tools folder (`~/Library/Application Support/Pi/Tools` on macOS, `~/.local/share/pi/tools` on Linux and Android,
 `%LOCALAPPDATA%\Pi\Tools` on Windows; pi-env's `docs/paths.md`).
 
 Attachments are copied to remote `~/.pi/p2/uploads/<session>/` on the machine of the receiving conversation before

@@ -65,9 +65,13 @@ export function piFoldersOn(platform: NodeJS.Platform, env: NodeJS.ProcessEnv, h
 	};
 }
 
-/** pi-env's folders on `platform` (`piFoldersOn`): `Env` and `Tools` on macOS and Windows, `env` and `tools` elsewhere. */
+/**
+ * pi-env's folders on `platform` (`piFoldersOn`): `Env` and `Tools` on macOS and Windows, `env` and `tools` elsewhere.
+ * On Linux and Android no `XDG_*` variable counts: pi-env's files are found from every shell, service manager and `ssh`
+ * command, whose variables differ, so they are where the defaults put them (docs/paths.md).
+ */
 export function envPathsOn(platform: NodeJS.Platform, env: NodeJS.ProcessEnv, home: string): EnvPaths {
-	const folders = piFoldersOn(platform, env, home);
+	const folders = piFoldersOn(platform, platform === "win32" ? env : {}, home);
 	const titled = platform === "darwin" || platform === "win32";
 	const { join } = platform === "win32" ? win32 : posix;
 	return {
@@ -79,12 +83,11 @@ export function envPathsOn(platform: NodeJS.Platform, env: NodeJS.ProcessEnv, ho
 
 /**
  * The Tools folder on the remote system `remote` (`detectPlatform`), where `deployDaemon` puts `pi-env-<hash>`: from
- * its home and the `XDG_DATA_HOME` (POSIX) or `LOCALAPPDATA` (Windows) its probe reported.
+ * its home and, on Windows, the `LOCALAPPDATA` its probe reported.
  */
 export function remoteToolsDir(remote: Pick<RemotePlatform, "platform" | "home" | "dataHome">): string {
 	const platform = remote.platform === "windows" ? "win32" : remote.platform;
-	const variable = remote.platform === "windows" ? "LOCALAPPDATA" : "XDG_DATA_HOME";
-	const env = remote.dataHome === undefined ? {} : { [variable]: remote.dataHome };
+	const env = remote.dataHome === undefined ? {} : { LOCALAPPDATA: remote.dataHome };
 	return envPathsOn(platform, env, remote.home).tools;
 }
 

@@ -49,7 +49,7 @@
 			}
 		},
 		{
-			"name": "Linux: absolute XDG variables move their kinds",
+			"name": "Linux: absolute XDG variables move a Pi's kinds; pi-env follows none",
 			"platform": "linux",
 			"home": "/home/ada",
 			"env": {
@@ -68,10 +68,10 @@
 					"cache": "/srv/ada/cache/pi/pis/work"
 				},
 				"env": {
-					"data": "/srv/ada/share/pi/env",
-					"state": "/srv/ada/state/pi/env"
+					"data": "/home/ada/.local/share/pi/env",
+					"state": "/home/ada/.local/state/pi/env"
 				},
-				"tools": "/srv/ada/share/pi/tools"
+				"tools": "/home/ada/.local/share/pi/tools"
 			}
 		},
 		{
@@ -115,10 +115,10 @@
 					"cache": "/data/data/com.termux/files/home/.cache/pi/pis/default"
 				},
 				"env": {
-					"data": "/data/data/com.termux/files/usr/share/pi/env",
+					"data": "/data/data/com.termux/files/home/.local/share/pi/env",
 					"state": "/data/data/com.termux/files/home/.local/state/pi/env"
 				},
-				"tools": "/data/data/com.termux/files/usr/share/pi/tools"
+				"tools": "/data/data/com.termux/files/home/.local/share/pi/tools"
 			}
 		},
 		{

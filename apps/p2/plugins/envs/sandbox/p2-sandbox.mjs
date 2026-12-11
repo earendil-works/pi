@@ -217,18 +217,9 @@ function protectedFolders(home) {
 		const library = join(home, "Library");
 		return [join(home, ".pi"), join(library, "Application Support", "Pi"), join(library, "Logs", "Pi", "Env")];
 	}
-	// An XDG variable counts only when it is an absolute path, as pi-env decides.
-	const base = (variable, fallback) => {
-		const value = process.env[variable];
-		return value !== undefined && isAbsolute(value) ? value : join(home, fallback);
-	};
-	const data = join(base("XDG_DATA_HOME", ".local/share"), "pi");
-	return [
-		join(home, ".pi"),
-		join(data, "env"),
-		join(data, "tools"),
-		join(base("XDG_STATE_HOME", ".local/state"), "pi", "env"),
-	];
+	// pi-env follows no XDG variable: its folders are the defaults below the home.
+	const data = join(home, ".local", "share", "pi");
+	return [join(home, ".pi"), join(data, "env"), join(data, "tools"), join(home, ".local", "state", "pi", "env")];
 }
 
 // --- Clients ---------------------------------------------------------------------------------------------------------

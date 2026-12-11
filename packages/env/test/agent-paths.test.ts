@@ -13,7 +13,10 @@ import { daemon } from "./daemon.ts";
 const home = mkdtempSync(join(tmpdir(), "pi-env-paths-"));
 afterAll(() => rmSync(home, { recursive: true, force: true }));
 
-/** The environment of every run: the temporary home, and the variables that place files pointing into it. */
+/**
+ * The environment of every run: the temporary home, and XDG variables pointing into it, which pi-env follows nowhere
+ * (docs/paths.md): its folders are the defaults below the home.
+ */
 const env = {
 	...process.env,
 	HOME: home,
@@ -87,5 +90,21 @@ describe.skipIf(process.platform === "win32")("where the agent keeps its files",
 	it("prints one line per directory without --json", () => {
 		const run = spawnSync(daemon, ["paths"], { env, encoding: "utf8" });
 		expect(run.stdout).toBe(`data   ${platform.data}\nstate  ${platform.state}\ntools  ${platform.tools}\n`);
+	});
+
+	it("warns of each XDG variable it does not follow, on Linux and Android only, and not with --state", () => {
+		const warned = (args: string[]) => spawnSync(daemon, args, { env, encoding: "utf8" }).stderr;
+		if (process.platform === "darwin") {
+			expect(warned(["paths"]), "macOS reads no variable").toBe("");
+			return;
+		}
+		expect(warned(["paths"])).toBe(
+			[
+				`pi-env: warning: XDG_DATA_HOME is ${env.XDG_DATA_HOME}, but pi-env keeps its files below ${join(home, ".local", "share")} whatever it says, so that every shell and service finds them`,
+				`pi-env: warning: XDG_STATE_HOME is ${env.XDG_STATE_HOME}, but pi-env keeps its files below ${join(home, ".local", "state")} whatever it says, so that every shell and service finds them`,
+				"",
+			].join("\n"),
+		);
+		expect(warned(["paths", "--state", join(home, "one")]), "no variable places a --state directory").toBe("");
 	});
 });
