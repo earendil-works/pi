@@ -4210,13 +4210,13 @@ validation, no clone of snapshots or ops.
   last values.
 - **A `failed` on a bound hold unbinds it** (slice 7b, model §5): the consumer applies it as a start-over plus the
   failure (its calls waiting for a slot reject with it; the provider rejects its calls in flight once, except, for a
-  failure that is no denial, a call that committed: its instance answers it, §6 "A call that committed answers"); the provider
-  detaches the hold's sources, drops its unsent pending ops and a queued `bound`, and keeps the ack slots of `bound`
-  and `state` messages already sent until their `ack` or the link's loss. A reload sends it when the object's type is
-  removed (`not_served`), its version is no longer accepted (`version`), or a restart's successor parks on a failed
-  dependency; a restart (once its old attempt no longer serves the hold's version) or a live failure already retrying
-  sends `loading`; both are followed by a fresh `bound` when the object is live again (applied as a re-binding; a
-  tab's watchers may get a frame for an unchanged member).
+  failure that is no denial, a call that committed: its instance answers it, §6 "A call that committed answers"); the
+  provider detaches the hold's sources, drops its unsent pending ops and a queued `bound`, and keeps the ack slots of
+  `bound` and `state` messages already sent until their `ack` or the link's loss. A reload sends it when the object's
+  type is removed (`not_served`), its version is no longer accepted (`version`), or a restart's successor parks on a
+  failed dependency; a restart (once its old attempt no longer serves the hold's version) or a live failure already
+  retrying sends `loading`; both are followed by a fresh `bound` when the object is live again (applied as a
+  re-binding; a tab's watchers may get a frame for an unchanged member).
 - **A `loading` unbind keeps the calls in flight** (decision "Calls in flight survive a `loading` unbind"): the
   provider unbinds the hold as above but rejects none of its calls, and the consumer keeps them (only its calls still
   waiting for a slot reject `unavailable`). Each kept call gets exactly one answer from what it already waits on: the
@@ -5223,7 +5223,7 @@ before/after per hop: `apps/p2/docs/p3-reviews/v2-cost-model.md`.
 | send | one encode per touched hold member per commit at its origin (the member's Delta encoder); while the window is full, per op one path key and one map lookup (leaf index), and one encode per waiting member per freed slot |
 | relay, per message | decode the envelope, swap the origin (one shallow copy), encode the envelope; parts copied once into the outgoing buffer, never parsed; per `bound`/`state` one FIFO entry; two bytes of origin per message upstream |
 | relay, per hold | the address's params checked once (route admission, `authorize`) |
-| receive | the compiled `MESSAGE` check on untrusted links; arguments validated once at the provider (compiled closed schema), params checked; one `ack` per `bound`/`state` message; per served call its record, also its call-chain node, and one context over its scope |
+| receive | the compiled `MESSAGE` check on untrusted links; arguments validated once at the provider (compiled closed schema), params checked; one `ack` per `bound`/`state` message; per served call its record, which is also its call-chain node and its handler's context |
 | heartbeat | one timestamp write per received message; one timer per host |
 | apply | `applyImmutable`, structure shared |
 | new hold | the value encoded once (unavoidable) |

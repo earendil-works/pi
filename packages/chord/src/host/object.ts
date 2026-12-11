@@ -34,6 +34,7 @@ import { refusal } from "./adapted.ts";
 import { type AdmitSelf, type AdmittedValue, type Allowed, revoked, type Verdict } from "./admission.ts";
 import { Attempt, type PinnedKey, type Self } from "./attempt.ts";
 import type { ResolvedCached } from "./cached-member.ts";
+import { CALL_CHAIN } from "./call-chain.ts";
 import type { Caller } from "./ctx.ts";
 import type { Dependency } from "./dependencies.ts";
 import type { AnyHost } from "./host.ts";
@@ -41,7 +42,7 @@ import type { ListMemory } from "./list-lifecycle.ts";
 import { impliedMembers, MemberDemand } from "./member-demand.ts";
 import type { MembersChange, ResolvedQuery, Unserved } from "./named-query.ts";
 import type { CloseFailed, NativeCloseReason } from "./native.ts";
-import { CALL_CHAIN, OPENING } from "./old-work.ts";
+import { OPENING } from "./old-work.ts";
 import type { ResolvedOrdered } from "./ordered-member.ts";
 import { Readiness } from "./readiness.ts";
 import { type Ended, type Failed, LIVE, LOADING, type RefState } from "./ref-state.ts";
@@ -1439,9 +1440,9 @@ export class ChordObject implements Target {
 
 	/**
 	 * Ends a restart's old attempt: once its successor's requests are ready and its calls drained (routed old work joins
-	 * while the drain runs; a call a readmission spared on it drains with them and ends at its seal), by `due`; sealed (in-memory job runs end `aborted { reload }`), its references take their
-	 * last values once its admitted commits published (a store write is not a running call's promise), its natives
-	 * close with reason `reload`.
+	 * while the drain runs; a call a readmission spared on it drains with them and ends at its seal), by `due`; sealed
+	 * (in-memory job runs end `aborted { reload }`), its references take their last values once its admitted commits
+	 * published (a store write is not a running call's promise), its natives close with reason `reload`.
 	 */
 	async #endOld(old: Attempt, readiness: Readiness, due: number): Promise<CloseFailed[]> {
 		await readiness.ready(due);

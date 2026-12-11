@@ -9,7 +9,7 @@
 // the call's carrier (slice 9).
 
 import type { TelemetryContext } from "@earendil-works/pi-telemetry";
-import { type Context, withAbortSignal, withContextValue } from "../context/index.ts";
+import { type Context, type ContextKey, withAbortSignal } from "../context/index.ts";
 import { ChordError, type FailureCause, isChordError, type Principal } from "../data/index.ts";
 import { asChordError, stackless } from "../data/internal.ts";
 import {
@@ -52,41 +52,61 @@ import { endAll, RelayedCall, type RelayedHold } from "./relay.ts";
 type RunningCall = ServedCall | RelayedCall;
 
 /**
- * A call on a hold served here: whether its result carries byte segments, the abort of its handler's context, and its
- * node of the call chain under its scope's, which a commit under the call marks (`committed`): an unbind for a failure
- * that withdraws no access leaves such a call to answer from the instance it runs on (`unboundByFailure`).
+ * A call on a hold served here: whether its result carries byte segments, the abort of its handler's context, and
+ * that context itself, which is its node of the call chain (no allocation per call, as a method's ctx): a commit under
+ * the call marks it (`committed`), so an unbind for a failure that withdraws no access leaves it to answer from the
+ * instance it runs on (`unboundByFailure`).
  */
-class ServedCall implements CallNode {
+class ServedCall implements CallNode, Context {
 	readonly kind = "served";
 	readonly hold: Hold;
 	readonly bytes: boolean;
 	readonly abort = new AbortController();
 	/** It runs on no attempt here: its handler's ctx does (`CallNode.on`). */
 	readonly on = undefined;
+	/** Its handler's context below the chain: its scope under its abort. */
+	readonly #context: Context;
 	/** Set once a commit under it passed the seal fence. */
-	committed = false;
-	/** The chain of its scope: another host's old work, or none. */
-	readonly #up: CallNode | undefined;
+	#committed = false;
 
 	constructor(hold: Hold, bytes: boolean, scope: Context) {
 		this.hold = hold;
 		this.bytes = bytes;
-		this.#up = scope.value(CALL_CHAIN);
+		this.#context = withAbortSignal(this.abort.signal, scope);
 	}
 
-	/** Its handler's context: aborted by its abort, its chain node itself. */
-	context(scope: Context): Context {
-		return withContextValue(CALL_CHAIN, this, withAbortSignal(this.abort.signal, scope));
+	get abortSignal(): AbortSignal | undefined {
+		return this.#context.abortSignal;
 	}
 
+	get telemetry(): Context["telemetry"] {
+		return this.#context.telemetry;
+	}
+
+	value<T>(key: ContextKey<T>): T | undefined {
+		// Its own chain node: the key's type is `CallNode`, which this is.
+		if (key.token === CALL_CHAIN.token) return this as unknown as T;
+		return this.#context.value(key);
+	}
+
+	toString(): string {
+		return `${this.#context}.Served`;
+	}
+
+	/** The chain of its scope: another host's old work, or none. */
 	up(): CallNode | undefined {
-		return this.#up;
+		return this.#context.value(CALL_CHAIN);
+	}
+
+	/** Whether a commit under it passed the seal fence. */
+	get committed(): boolean {
+		return this.#committed;
 	}
 
 	commit(): void {
-		if (this.committed) return;
-		this.committed = true;
-		this.#up?.commit();
+		if (this.#committed) return;
+		this.#committed = true;
+		this.up()?.commit();
 	}
 }
 
@@ -752,29 +772,22 @@ export class ProviderSide implements EventSender {
 			const { oldWork } = this.link.host;
 			oldWork.open();
 			const close = (): void => oldWork.close();
-			this.#run(message.call, call, method.name, args, parent, scope).then(close, close);
+			this.#run(message.call, call, method.name, args, parent).then(close, close);
 			return;
 		}
-		this.#run(message.call, call, method.name, args, parent, scope);
+		this.#run(message.call, call, method.name, args, parent);
 	}
 
 	/**
-	 * Runs a call under `scope` (the link's context, marked when it is another host's old work) and sends its result
+	 * Runs a call under its own context (its scope, the link's context marked when it is another host's old work, under
+	 * its abort) and sends its result
 	 * (absent when `null`) or error, unless it was aborted, released or gone meanwhile. A result that cannot be encoded
 	 * is sent as its error. Returns the handler's settling.
 	 */
-	#run(
-		id: number,
-		call: ServedCall,
-		method: string,
-		args: unknown,
-		parent: TelemetryContext,
-		scope: Context,
-	): Promise<unknown> {
-		const context = call.context(scope);
+	#run(id: number, call: ServedCall, method: string, args: unknown, parent: TelemetryContext): Promise<unknown> {
 		let running: Promise<unknown>;
 		try {
-			running = call.hold.call(method, args, parent, context);
+			running = call.hold.call(method, args, parent, call);
 		} catch (error) {
 			running = Promise.reject(error);
 		}

@@ -9,8 +9,8 @@ import { type Context, type ContextKey, withAbortSignal, withoutAbortSignal, wit
 import type { Contract, ParamsOf } from "../contracts/index.ts";
 import { ChordError, type Principal } from "../data/index.ts";
 import { ended, untraced } from "../telemetry.ts";
+import { CALL_CHAIN, type CallNode, type OldWorkSource } from "./call-chain.ts";
 import type { AnyHost, GetOptions } from "./host.ts";
-import { CALL_CHAIN, type CallNode, type OldWorkSource } from "./old-work.ts";
 import type { Binding, Reference } from "./reference.ts";
 
 /** A handler's context. */

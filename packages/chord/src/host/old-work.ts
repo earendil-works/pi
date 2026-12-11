@@ -2,29 +2,11 @@
 // running on a restart's open old attempt and every call they cause. A call is old work when its call chain (the method
 // ctxs it runs under, found through its context) holds an attempt that a restart drains, or when it arrived as old work
 // from another host (`call.old` on a trusted link). The host counts its open old attempts and the old calls it runs
-// for other hosts, so outside reloads no chain is walked. The same chain carries a commit up to the calls it runs under
-// (`CallNode.commit`), which a change of their objects' admission then answers with their results.
+// for other hosts, so outside reloads no chain is walked.
 
 import { type Context, type ContextKey, createContextKey, withContextValue } from "../context/index.ts";
+import { CALL_CHAIN, type CallNode, type OldWorkSource } from "./call-chain.ts";
 import type { ChordObject } from "./object.ts";
-
-/** One link of a call chain: the attempt a method call runs on, and the chain of the call that made it (`up`). */
-export type CallNode = {
-	/**
-	 * The attempt the call runs on: old work while that attempt drains for a restart. None for a call a provider serves
-	 * to a link: its record, above the handler's ctx, runs on no attempt of this host.
-	 */
-	readonly on: OldWorkSource | undefined;
-	up(): CallNode | undefined;
-	/** A commit under the call passed the seal fence: the call and the calls above it are committed (§6, "Admission"). */
-	commit(): void;
-};
-
-/** What a call chain's node runs on: an attempt, or another host's old work. */
-export type OldWorkSource = { readonly draining: boolean };
-
-/** The key under which a context carries its call chain (a method ctx is its own node: no allocation per call). */
-export const CALL_CHAIN: ContextKey<CallNode> = createContextKey<CallNode>("chord.callChain");
 
 /**
  * The key under which an attempt's activation context carries its object: a call its opener makes is known as that

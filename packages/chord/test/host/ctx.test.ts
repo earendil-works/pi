@@ -3,10 +3,10 @@ import { describe, expect, it, vi } from "vitest";
 import { abortOrigin } from "../../src/context/abort-origin.ts";
 import { BACKGROUND_CONTEXT as context, withAbortSignal, withTelemetry } from "../../src/context/index.ts";
 import { int, local, method, remote, str } from "../../src/contracts/index.ts";
+import { CALL_CHAIN } from "../../src/host/call-chain.ts";
 import { type CallContext, withLinkedAbortSignal, withOwnAbortSignal } from "../../src/host/ctx.ts";
 import type { ChordHost } from "../../src/host/host.ts";
 import type { Ctx, Host, Reference } from "../../src/host/index.ts";
-import { CALL_CHAIN } from "../../src/host/old-work.ts";
 import { constant } from "../../src/state/index.ts";
 import {
 	flushed,
