@@ -5173,7 +5173,7 @@ denial").
   one attempt-wide signal with committed calls unlinked from it later (a call's nested contexts captured the signal
   already). (Design §6, "Admission", "The seal fence".)
 
-## A reload fate is decided when it starts; one fate never stops another (ERNDL-1725, 2026-12-11; built on a branch for the owner's yes)
+## A reload fate is decided when it starts; one fate never stops another (ERNDL-1725; approved by the owner, 2026-12-11)
 
 An apply on a p4 server stopped at its server step with `Cannot read properties of undefined (reading 'beginDrain')`,
 and every object restarted before the throw in that commit stayed draining with its gate closed and no successor
@@ -5221,6 +5221,10 @@ restart of a rebuilt one treated its fresh attempt as the old one.
 - **Rejected:** keeping the staged fate and checking it at the start only (the rebuilt object would still be drained
   as if live); deciding by reference counts whether a callback ended the object (host-lifetime objects, job runs and
   linger have their own rules: the state says it); no containment, relying on the first fix alone (the repo's rule
-  against defensive code; but a fault in this one place takes objects down until a restart, the owner's call); a
-  `failed` kind in the report (another member every consumer of the report and the workers' crossed report would
-  handle).
+  against defensive code; but a fault in this one place takes objects down until a restart: the owner chose
+  containment, 2026-12-11); a `failed` kind in the report (another member every consumer of the report and the
+  workers' crossed report would handle; the owner kept `ended` with `object_failed`, 2026-12-11).
+- **Deferred:** a throw after the commit began outside the fates (the undeclared-registry report, starting
+  host-lifetime objects of new types, the unbound wake) still rejects the reload plainly; making it reject with
+  `details.committed` so that p4's apply says "restart needed" went to the backlog (the owner, 2026-12-11):
+  [ERNDL-1726 Chord + p4: say "restart needed" when a reload throws after its commit began](https://linear.app/earendil/issue/ERNDL-1726).
