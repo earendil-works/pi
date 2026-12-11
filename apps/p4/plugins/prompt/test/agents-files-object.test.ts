@@ -15,22 +15,21 @@ import {
 	type FolderPath,
 	type Host,
 	type KindName,
-	type MachineId,
 	type P4Principal,
 	participant,
 	type Reference,
-	ThisDevice,
 	until,
 	viewer,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { Project } from "@earendil-works/p4/v1/coding";
+import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { OneThing } from "@earendil-works/p4/v1/server";
 import { owner, type PagePerson, person, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { NO_PARENT } from "../../../src/things/tables.ts";
+import { BY } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
-import { Project } from "../../coding/contract.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
-import { NO_PARENT } from "../../things/tables.ts";
-import { BY } from "../../things/test/kind-server.ts";
 import { type AgentsFilesFound, AgentsFilesList, HOME_FOLDER } from "../agents-files-list.ts";
 
 /** One case's world: the server, the project, This device, the owner and the folders. */

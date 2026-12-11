@@ -23,25 +23,21 @@ import {
 	type FacetHost,
 	type FolderPath,
 	KindName,
-	type MachineId,
-	MachineV1,
 	type NativeWatchable,
 	type P4Principal,
 	str,
-	ThisDevice,
 	type Watchable,
 	type WorkspaceId,
 	type Writable,
 } from "@earendil-works/p4/v1";
+import { type MachineId, MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
+import { callerOfPrincipal, type ExecutionEnv, givesTo } from "@earendil-works/p4/v1/server";
 import {
-	callerOfPrincipal,
-	type ExecutionEnv,
-	givesTo,
 	MachineConnections,
 	type MachineHost,
 	type MachineKeep,
 	machineDenial,
-} from "@earendil-works/p4/v1/server";
+} from "@earendil-works/p4/v1/server/environments";
 import { foundFiles, type Where, watchTargets } from "./agents-files-found.ts";
 import { AgentsFilesFound, AgentsFilesList, HOME_FOLDER, ListedFolder } from "./agents-files-list.ts";
 import { promptPlugin } from "./plugin.ts";

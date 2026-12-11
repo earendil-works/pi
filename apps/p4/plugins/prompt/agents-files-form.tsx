@@ -17,15 +17,14 @@ import { Stack } from "@earendil-works/elanor-react";
 import {
 	type FolderPath,
 	type KindName,
-	type MachineId,
 	type SessionId,
-	SessionWorkspace,
 	sessionOf,
 	type ThingId,
-	ThisDevice,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
+import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	ErrorLine,
 	type MakeProps,
@@ -37,19 +36,17 @@ import {
 	TextRow,
 	type ThingSettingsProps,
 	useAction,
-	useConversationLocation,
 	useHeld,
 	useLive,
 	useLocate,
 	useMakeState,
 	useMessages,
-	useNearestDefaults,
 	useOverriddenStart,
 	useRefState,
 	useThings,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
-import { useMainConversation } from "@earendil-works/p4/v1/web/sessions";
+import { useConversationLocation, useNearestDefaults } from "@earendil-works/p4/v1/web/sessions";
 import { useState } from "react";
 import { AgentsFilesList, HOME_FOLDER } from "./agents-files-list.ts";
 import { type AgentsFilesId, AgentsFilesKind, type AgentsFilesSwitches } from "./contract.ts";

@@ -9,7 +9,6 @@ import {
 	type FolderPath,
 	KindName,
 	lit,
-	type MachineId,
 	obj,
 	oneOf,
 	Server,
@@ -18,6 +17,7 @@ import {
 	union,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
 import { promptPlugin } from "./plugin.ts";
 
 /** The switch a file comes by (`AgentsFilesSwitches`' names). */
