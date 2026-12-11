@@ -306,6 +306,11 @@ type ObjectExtras = {
 	lists: Map<string, { memory: ListMemory }> | undefined;
 	/** Its holders' demand of its followed members (ERNDL-1242), made by the first holder with some. */
 	demand: MemberDemand | undefined;
+	/**
+	 * Its sealed attempts whose calls a readmission spared (they committed) and whose answers have not settled: its end,
+	 * a reload and a denial end those calls as they end the ones on its current attempt (`#endSpared`).
+	 */
+	spared: Set<Attempt> | undefined;
 };
 
 /**
@@ -1213,11 +1218,37 @@ export class ChordObject implements Target {
 	 * Seals `attempt` for a change of its admission. A denial (`denial`, its `forbidden` error) rejects every running call
 	 * `forbidden/revoked`, as a provider rejects the denied hold's calls over a link. Another value or no decision
 	 * rejects `unavailable` only the calls that did not commit: one whose write passed the seal fence answers with its
-	 * result, and the new admission holds from the next call on.
+	 * result, and the new admission holds from the next call on. The attempt stays with the object while such answers
+	 * are owed, so a later terminal seal (`#endSpared`) still reaches them.
 	 */
 	#sealAdmission(attempt: Attempt, denial: ChordError | undefined): void {
-		if (denial !== undefined) attempt.seal(revoked(this.label, denial));
-		else attempt.sealReadmitted(stackless({ code: "unavailable", message: `${this.label}: its admission changed` }));
+		if (denial !== undefined) {
+			const error = revoked(this.label, denial);
+			attempt.seal(error);
+			this.#endSpared(error);
+			return;
+		}
+		attempt.sealReadmitted(stackless({ code: "unavailable", message: `${this.label}: its admission changed` }));
+		if (!attempt.answering) return;
+		const more = this.#more();
+		more.spared ??= new Set();
+		more.spared.add(attempt);
+	}
+
+	/**
+	 * A terminal seal (its end, a reload, a denial) reaches the calls a readmission spared on its earlier attempts: those
+	 * still unanswered end with `error`, as the ones on its current attempt do.
+	 */
+	#endSpared(error: ChordError): void {
+		const spared = this.#extras?.spared;
+		if (spared === undefined) return;
+		this.#extras!.spared = undefined;
+		for (const attempt of spared) attempt.seal(error);
+	}
+
+	/** The last answer that sealed `attempt` still owed settled: a later seal has nothing of it to end. */
+	answered(attempt: Attempt): void {
+		this.#extras?.spared?.delete(attempt);
 	}
 
 	/**
@@ -1410,7 +1441,9 @@ export class ChordObject implements Target {
 		// With natives its contributions leave at the seal (F-b); without, they stay for its successor (F-c), unless a
 		// failure dropped them already.
 		if (old.opensNatives) this.#withdraw(old);
-		old.seal(this.#reloaded(), "reload");
+		const reloaded = this.#reloaded();
+		old.seal(reloaded, "reload");
+		this.#endSpared(reloaded);
 		this.#releaseSuperseded();
 		// Sealed, it is no longer the instance its holders bind (`instance`, `stateFor`): a hold waiting for a window
 		// slot unbinds now, before an `ack` could bind it to nothing; bound holds and references follow it on until it
@@ -1498,7 +1531,9 @@ export class ChordObject implements Target {
 			const parked = old.isParked;
 			// A parked attempt's successor waits for no teardown of it (its references are released after it bound).
 			const ending = this.host.endingOf(this.identity);
-			old.seal(this.#reloaded(), "reload");
+			const reloaded = this.#reloaded();
+			old.seal(reloaded, "reload");
+			this.#endSpared(reloaded);
 			const attempt = this.#replace();
 			if (parked) void this.#run(attempt, ending);
 			const after = parked ? attempt.checked : Promise.resolve();
@@ -1552,6 +1587,7 @@ export class ChordObject implements Target {
 			changed: undefined,
 			lists: undefined,
 			demand: undefined,
+			spared: undefined,
 		};
 		return this.#extras;
 	}
@@ -1816,8 +1852,10 @@ export class ChordObject implements Target {
 		if (state.kind === "ended") return { kind: "none" };
 		// A restart's teardown (its old attempt's end) finishes before this one (they share its documents).
 		const previous = this.host.endingOf(this.identity);
-		// Its ending rejects the callers of a restart's old attempt too, at once; that attempt's end closes it.
+		// Its ending rejects the callers of a restart's old attempt too, at once, and of calls a readmission spared; that
+		// attempt's end closes it.
 		this.#extras?.old?.attempt.seal(error);
+		this.#endSpared(error);
 		this.#dropKept();
 		this.#extras?.readiness?.release();
 		if (this.#extras !== undefined) this.#extras.readiness = undefined;

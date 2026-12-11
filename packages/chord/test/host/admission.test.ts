@@ -1254,9 +1254,23 @@ describe("the watch table (2.2)", () => {
 		await h.close(context);
 	});
 
-	it("a transaction that changed nothing is no commit: its call is still rejected unavailable", async () => {
-		const after = () => new Promise<void>(() => {});
+	it("a call whose own change committed answers through someone else's change of its admission", async () => {
+		const gate = Promise.withResolvers<void>();
+		const after = (ctx: Ctx<TestPrincipal>) => awaitWithContext(gate.promise, ctx);
 		const { h, set } = await served({ built: [], after }, { mode: "write" });
+		const doc = await h.get(Doc, { id: "a" }, context);
+		const writing = doc.write!("x", context);
+		await delivered();
+		await set("read");
+		gate.resolve();
+		expect(await writing).toBe("write:x");
+		await h.close(context);
+	});
+
+	it("a transaction that changed nothing is no commit: its call is still rejected unavailable", async () => {
+		// It waits as a handler does: the seal's abort of its call ends the wait.
+		const after = (ctx: Ctx<TestPrincipal>) => awaitWithContext(new Promise<void>(() => {}), ctx);
+		const { h, set, errors } = await served({ built: [], after }, { mode: "write" });
 		const doc = await h.get(Doc, { id: "a" }, context);
 		// The text it has: its transaction adopts nothing.
 		const writing = rejection(doc.write!("t", context));
@@ -1264,6 +1278,7 @@ describe("the watch table (2.2)", () => {
 		await set("read");
 		expect(told(await writing)).toEqual({ code: "unavailable", message: "test.doc(a): its admission changed" });
 		await h.close(context);
+		expect(errors).toEqual([]);
 	});
 
 	it("keeps no call that settled: its ctx is collected while the object lives", async () => {
@@ -2556,6 +2571,152 @@ describe("a commit in its step at another allowed value", () => {
 		expect(await journal.has("kept", context)).toBe(1);
 		await h.close(context);
 		await store.close(context);
+	});
+});
+
+describe("a call a readmission spared", () => {
+	/** A host serving `Access` and a `Doc` whose `write` waits for `gate` after its own commit (`entered` then). */
+	async function sparing(options: { closeTimeout?: number; reloadDrainTimeout?: number } = {}) {
+		const gate = Promise.withResolvers<void>();
+		const entered = Promise.withResolvers<void>();
+		const errors: HostError[] = [];
+		const h = createHost<TestPrincipal>({
+			address: Server(),
+			principal: { kind: "server" },
+			...options,
+			onError: (error) => errors.push(error),
+		});
+		const access = { name: "@test/access", facet: accessFacet() };
+		const after = async () => {
+			entered.resolve();
+			await gate.promise;
+		};
+		await h.load([access, { name: "@test/doc", facet: docFacet({ built: [], after }) }], context);
+		const store = await h.get(Access, {}, context);
+		const set = (mode: string) => store.set({ who: "server", mode }, context);
+		await set("write");
+		const doc = await h.get(Doc, { id: "a" }, context);
+		return { h, errors, gate, entered, set, doc, access };
+	}
+
+	it("can still be cancelled by its caller after its attempt's drain timed out", async () => {
+		const { h, gate, entered, set, doc } = await sparing({ closeTimeout: 1 });
+		const stop = withCancel(context);
+		const answer = rejection(doc.write!("x", stop.context));
+		await entered.promise;
+		await set("read");
+		// The successor goes live once the sealed attempt's drain gave up on the handler.
+		await waitFor(() => expect([doc.state.value.kind, role(doc)]).toEqual(["live", "reader"]));
+		stop.cancel(new Error("caller stopped"));
+		expect(((await answer) as Error).message).toBe("caller stopped");
+		gate.resolve();
+		await h.close(context);
+	});
+
+	it("is ended by its object's end while its answer is still owed", async () => {
+		const { h, gate, entered, set, doc, access } = await sparing();
+		const answer = rejection(doc.write!("x", context));
+		await entered.promise;
+		await set("read");
+		await delivered();
+		// Its type removed: the object ends, its references wait (they do not end the call).
+		const reloading = h.reload([access], context);
+		expect(told(await answer)).toMatchObject({ code: "released" });
+		gate.resolve();
+		await reloading;
+		await h.close(context);
+	});
+
+	it("is ended forbidden/revoked by a later denial, which seals the attempt after it", async () => {
+		// The successor waits for the sealed attempt's drain, which the spared handler holds up to `closeTimeout`.
+		const { h, gate, entered, set, doc } = await sparing({ closeTimeout: 1 });
+		const answer = rejection(doc.write!("x", context));
+		await entered.promise;
+		await set("read");
+		await waitFor(() => expect(role(doc)).toBe("reader"));
+		await set("none");
+		expect(told(await answer)).toMatchObject({ code: "forbidden", reason: "revoked" });
+		gate.resolve();
+		await h.close(context);
+	});
+
+	for (const readmitted of [false, true]) {
+		it(`is ended by a reload's seal past the drain timeout as any old work${readmitted ? ", also spared by a readmission while it drained" : ""}`, async () => {
+			const { h, errors, gate, entered, set, doc, access } = await sparing({ reloadDrainTimeout: 250 });
+			const answer = rejection(doc.write!("x", context));
+			await entered.promise;
+			await h.reload([access, { name: "@test/doc", facet: docFacet({ built: [] }) }], context);
+			if (readmitted) await set("read");
+			await waitFor(() => {
+				expect(errors.map((error) => error.kind)).toContain("drain_timeout");
+				expect(doc.state.value.kind).toBe("live");
+			});
+			expect(told(await answer)).toMatchObject({ code: "released" });
+			gate.resolve();
+			await h.close(context);
+		});
+	}
+
+	it("answers through a source that fails, here and over a link", async () => {
+		for (const wire of [false, true]) {
+			const gate = Promise.withResolvers<void>();
+			const entered = Promise.withResolvers<void>();
+			const selves: Self<TestPrincipal>[] = [];
+			const after = async () => {
+				entered.resolve();
+				await gate.promise;
+			};
+			const hosts = await linked((facet) => {
+				accessFacet({ selves }).setup(facet, { contribute: () => {} });
+				docFacet({ built: [], after }).setup(facet, { contribute: () => {} });
+			});
+			const access = await hosts.server.get(Access, {}, context);
+			await access.set({ who: wire ? "owner" : "server", mode: "write" }, context);
+			const doc = await (wire ? hosts.client : hosts.server).get(Doc, { id: "a" }, context);
+			const answer = doc.write!("x", context);
+			await entered.promise;
+			failLive(objects, selves[0]!, new ChordError({ code: "unavailable", message: "store offline" }));
+			await waitFor(() => expect(doc.state.value).toMatchObject({ kind: "failed", cause: { kind: "waiting" } }));
+			gate.resolve();
+			expect(await answer).toBe("write:x");
+			await hosts.client.close(context);
+			await hosts.server.close(context);
+		}
+	});
+});
+
+describe("an abort's first cause", () => {
+	it("stays its cause: a transaction its own seal cut is not reported when its caller lets go later", async () => {
+		let own: Self<TestPrincipal> | undefined;
+		const entered = Promise.withResolvers<void>();
+		const gate = Promise.withResolvers<void>();
+		const finished = Promise.withResolvers<void>();
+		const after = async (ctx: Ctx<TestPrincipal>) => {
+			try {
+				await own!.tx(async () => {
+					entered.resolve();
+					await gate.promise;
+				}, ctx);
+			} finally {
+				finished.resolve();
+			}
+		};
+		const declare = (self: Self<TestPrincipal>) => {
+			own = self;
+		};
+		const { h, errors, set } = await served({ built: [], declare, after }, { mode: "write" });
+		const doc = await h.get(Doc, { id: "a" }, context);
+		// The text it has: no commit, so the readmission cuts the call and its open transaction.
+		const answer = rejection(doc.write!("t", context));
+		await entered.promise;
+		await set("read");
+		expect(told(await answer)).toMatchObject({ code: "unavailable" });
+		// The caller lets go of the reference: its signal aborts after the seal's.
+		doc.release();
+		gate.resolve();
+		await finished.promise;
+		expect(errors.map((error) => error.kind)).not.toContain("transaction_cancelled");
+		await h.close(context);
 	});
 });
 

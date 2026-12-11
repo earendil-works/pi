@@ -1038,8 +1038,10 @@ host.serve(Notes, ({ session }, principal, admitted, self) => ({
 - **Ending** (slice 1, 2): new calls are rejected; every caller of a running call gets `released` at once; the
   handler keeps running in the background under an aborted context and its `self.tx` throws `released` (a running
   method can change nothing after the end). Each call runs under a context aborted by its caller and by the object's
-  end (one controller per attempt, linked until the call settles; a caller's cancellation aborts only its own call); a
-  call whose caller context is already aborted is rejected before its handler runs. Then the **drain** waits for the
+  end (linked until the call settles: to the attempt's one controller, or on an admitted attempt through an abort of
+  its own that the attempt aborts, so a change of its admission can pass by a call that committed; a caller's
+  cancellation aborts only its own call); a call whose caller context is already aborted is rejected before its
+  handler runs. Then the **drain** waits for the
   handlers' own promises, bounded by `closeTimeout` (`drain_timeout` reported), natives close in reverse order,
   documents are dropped, derives detached, and references released last (closes may use them). Routines stop and jobs
   follow their rules (slice 5).
@@ -1183,24 +1185,27 @@ host.serve(Transcript, (params, principal, { mode, granted }, self) => ({ title,
   nothing more (a commit admitted before the cut stays durable). Its teardown runs in the background, as any
   ending's; the next factory waits for it. A call that crossed a seal on the wire waits at the gate and runs on the
   next attempt under its value.
-- **A call that committed answers** (ERNDL-1721). Problem: a caller whose own write takes a tick it was admitted with
-  (the last thing of a kind it may make, a lower role of its own) was rejected `unavailable` for a write that went
-  through, and a retry made a second thing. A call is committed once a commit under it passed the seal fence: it
-  entered the store's step, or it adopted in memory (a transaction that changed nothing commits nothing). A commit of
-  a call it made on this host counts as its own: the call chain carries it up (`CallNode.commit`, through
-  `DocumentsOwner.committed`); one made for it on another host does not (the chain stops at the link). Another value
-  or no decision does not cut a committed call: its caller gets what its handler returns, and the new admission
-  holds from the next call on. Its ctx stays unaborted, so the calls it waits on answer; its own object's
-  transactions after the seal are refused `released`, as on any sealed attempt; the teardown's drain waits for it.
-  Over a link nothing more is needed: the hold goes `loading` and keeps its calls in flight, each answered by the
-  instance it runs on. A denial still rejects it `forbidden/revoked`, here and through the provider over a link
-  (decisions.md, "every call made before a denial is `forbidden/revoked`"). Cost: on an admitted attempt each call
-  has an abort of its own (`withOwnAbortSignal`: one `AbortController`, linked to its caller's signal), which the
-  attempt aborts at its end; a commit past the fence walks its call chain up to the first call marked already.
   **Two limits, accepted:** a source whose successor fails or parks after a reload seals every object that reads
   it; a source whose new contract the readers' version does not fit (`contract_mismatch`) is failed, not loading,
   so in a rollout, server first, every admitted object on a worker is sealed until that worker's step. **Admission
   sources `accept` their previous version.**
+- **A call that committed answers** (ERNDL-1721). Problem: a caller whose own write takes a tick it was admitted with
+  (the last thing of a kind it may make, a lower role of its own) was rejected `unavailable` for a write that went
+  through, and a retry made a second thing. A call is committed once a commit under it passed the seal fence: it
+  entered the store's step, or it adopted in memory (a transaction that changed nothing commits nothing). A commit
+  that entered the step counts even when its step check then refuses it: the call answers with that refusal, as it
+  would without the seal. A commit of a call it made on this host counts as its own: the call chain carries it up
+  (`CallNode.commit`, through `DocumentsOwner.committed`); one made for it on another host does not (the chain stops
+  at the link). Another value or no decision does not cut a committed call: its caller gets what its handler returns,
+  and the new admission holds from the next call on. Its ctx stays unaborted, so the calls it waits on answer; its
+  own object's transactions after the seal are refused `released`, as on any sealed attempt; the teardown's drain
+  waits for it (so the next attempt's factory waits for it too, up to `closeTimeout`), and its caller can still cancel
+  it past that drain. The exception is that seal's alone: until its answer settles, a later terminal seal reaches it
+  as it reaches the current attempt's calls, its object's end or a reload's seal (`released`) and a denial
+  (`forbidden/revoked`). Over a link nothing more is needed: the hold goes `loading` and keeps its calls in flight,
+  each answered by the instance it runs on. A denial still rejects a committed call `forbidden/revoked`, here and
+  through the provider over a link (decisions.md, "every call made before a denial is `forbidden/revoked`"). Cost: §30
+  ("an admitted object", "a commit past the seal fence").
 - **A rebuild keeps the admission's requests** until a later attempt's admission bound its own: a source held only
   by admissions never ends across a rebuild.
 - **What a denial keeps** (ERNDL-1536; decisions.md, "A reference that goes away keeps its last state"; it
@@ -5218,7 +5223,7 @@ before/after per hop: `apps/p2/docs/p3-reviews/v2-cost-model.md`.
 | `exists` | one index probe per row tested |
 | a join | the own rows the own condition admits, one key lookup each, a sort when the order uses a partner column (a team page of 300: 0.3 ms a run) |
 | a count | every row matching its condition, on each run |
-| an admitted object (slice 14) | its admission's references and derives; per change of a source one read of the decision (canonical JSON of an allowed value); one more attempt per changed value; per call one `AbortController` and one map entry of its own ("A call that committed answers") |
+| an admitted object (slice 14) | its admission's references and derives; per change of a source one read of the decision (canonical JSON of an allowed value); one more attempt per changed value; per call one `AbortController` and one map entry of its own until its answer settles, its link to its caller released then ("A call that committed answers"); per sealed attempt with spared calls one entry on its object until their answers settled |
 | a commit past the seal fence | one context lookup of its call chain; the walk up stops at the first call marked already (most commits run under no call or under one call) |
 | a route admission (slice 14) | one decision per (principal key, address) with holds; per denial a `release`, per allow after it one `ping` |
 | memory | one authoritative value per document per host; replicas and derived values share structure; one cached value per adapted member, object instance and version (while a reference of the version holds it); events: the host's list until the flush, per link and origin the ticket FIFO (one entry per `event` message in flight), per mapped version one mapping while bound |

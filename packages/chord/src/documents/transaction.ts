@@ -401,7 +401,8 @@ export class Transaction implements Tx {
 		const writes = this.#writes;
 		this.#adoptions = adoptions;
 		if (writes === undefined) {
-			// In memory it passes the seal fence as it adopts, at once; one that changed nothing committed nothing.
+			// Marked before the adoption: its flush may seal the attempt (a change of the caller's admission), and the call
+			// has passed the fence by then. One that changed nothing commits nothing.
 			if (adoptions.length > 0 || this.#staged !== undefined) this.#documents.committed(this.#context);
 			this.#adopt(adoptions);
 			this.#state = "committed";

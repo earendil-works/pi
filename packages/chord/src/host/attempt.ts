@@ -483,6 +483,15 @@ const NO_DOCUMENTS: ReadonlyMap<string, AnyDefinition> = new Map();
 /** No running work: the shared empty map. */
 const NO_WORK: ReadonlyMap<Promise<unknown>, (() => void) | undefined> = new Map();
 
+/** No admitted calls: the shared empty map. */
+const NO_CALLS: ReadonlyMap<CallContext, AbortController> = new Map();
+
+/** Every admitted call: what any seal but a readmission's ends. */
+const EVERY_CALL = (): boolean => true;
+
+/** The admitted calls that did not commit: what a readmission's seal ends (`sealReadmitted`). */
+const UNCOMMITTED = (call: CallContext): boolean => !call.committed;
+
 /** Runs the bookkeeping of the work still in `work` (stuck past the drain) and forgets it. */
 function cleanUp(work: Work | undefined): void {
 	if (work === undefined) return;
@@ -592,8 +601,9 @@ type AttemptExtras = {
 	/** Its caches' commit listeners (`self.subscribeCommit`); made by the first cache or listener, ended with it. */
 	commits: CommitFeed | undefined;
 	/**
-	 * An admitted attempt's running calls, each with the abort it ends them with (`withOwnAbortSignal`): its end aborts
-	 * them all, a change of its admission only the ones that did not commit (`sealReadmitted`). Made by the first.
+	 * An admitted attempt's calls whose answers have not settled, each with the abort it ends them with
+	 * (`withOwnAbortSignal`): its end aborts them all, a change of its admission only the ones that did not commit
+	 * (`sealReadmitted`), and a later seal the ones that change spared. Made by the first.
 	 */
 	calls: Map<CallContext, AbortController> | undefined;
 };
@@ -1303,12 +1313,17 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	 * serving its re-exposed named queries (`#endFacade`).
 	 */
 	abandon(outcome: NotLive): void {
+		this.#abandon(outcome, EVERY_CALL);
+	}
+
+	/** `abandon`, ending the admitted calls `ends` selects. */
+	#abandon(outcome: NotLive, ends: (call: CallContext) => boolean): void {
 		if (this.#abandoned !== undefined) return;
 		this.#abandoned = outcome;
 		const reason = outcome.kind === "ended" ? outcome.error : outcome.cause.error;
 		this.#token.endsWith(this.#abort.signal);
 		this.#abort.abort(reason);
-		for (const abort of this.#extras?.calls?.values() ?? NO_ITEMS) this.#endCall(abort);
+		this.#endCalls(this.#abort.signal, ends);
 		this.#stopRoutines(reason);
 		this.#endFacade();
 	}
@@ -1533,8 +1548,8 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 			return Promise.reject(error);
 		}
 		const { host, served } = this.#object;
-		const own = this.#decision === undefined ? undefined : withOwnAbortSignal(context);
-		const linked = own ?? withLinkedAbortSignal(this.#abort.signal, context);
+		const ownAbort = this.#decision === undefined ? undefined : withOwnAbortSignal(context);
+		const linked = ownAbort ?? withLinkedAbortSignal(this.#abort.signal, context);
 		const callContext = linked.context;
 		// A local object's handlers act as the host, its principal and its incarnation (§4); a remote one's as their
 		// caller. The caller stays the reference's (presence, §19).
@@ -1551,14 +1566,15 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		const running = Promise.withResolvers<unknown>();
 		host.count("calls", 1);
 		host.metrics.upDownCounter("chord.calls.in_flight").add(1);
-		if (own !== undefined) this.#trackCall(ctx, own.abort);
+		if (ownAbort !== undefined) this.#trackCall(ctx, ownAbort.abort);
 		this.#running ??= new Map();
 		this.#admit(this.#running, running.promise, () => {
 			host.count("calls", -1);
 			host.metrics.upDownCounter("chord.calls.in_flight").add(-1);
-			linked.release();
+			// An admitted call's link to its caller goes with its answer (below): its caller can still cancel a call a
+			// readmission spared whose handler outlasts the drain.
+			if (ownAbort === undefined) linked.release();
 			ctx.settle();
-			if (own !== undefined) this.#extras!.calls!.delete(ctx);
 		});
 		span?.endWhen(running.promise, "method_failed", callContext.abortSignal);
 		// Plugin code, not type-checked: a synchronous throw or a plain value becomes the promise. Constants: the closure
@@ -1566,7 +1582,8 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		const run = handler;
 		const runArgs = checked.args;
 		(async () => run(runArgs, ctx))().then(running.resolve, running.reject);
-		const settled = awaitWithContext(running.promise, callContext);
+		const answer = awaitWithContext(running.promise, callContext);
+		const settled = ownAbort === undefined ? answer : answer.finally(() => this.#answered(ctx, ownAbort.release));
 		if (checked.kind === "call" || checked.result === undefined) return settled;
 		// The handler's result is the current version's: its mapping back is the provider's (results are not validated).
 		const back = checked.result;
@@ -1739,26 +1756,53 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	 * stay readable.
 	 */
 	seal(error: ChordError, runs: CutReason = "restart"): void {
-		// A drained old attempt stops counting as old work at its seal (once: an abandoned attempt is not draining).
-		if (this.draining) this.#object.host.oldWork.close();
-		this.abandon({ kind: "ended", error });
-		const { documents } = this.#object;
-		documents.fence(this.#token);
-		for (const job of this.#extras?.jobs?.values() ?? NO_ITEMS) job.seal(error, runs);
+		this.#seal(error, runs, EVERY_CALL);
 	}
 
 	/**
 	 * Seals it for a change of its admission to another allowed value or to no decision (`error`, `unavailable`): as
 	 * `seal`, but a call that committed (a commit under it passed the seal fence) is not cut. Its write stands, so it
-	 * answers with what its handler returns, under its caller's signal alone; its own transactions are refused from here
-	 * on, as any on a sealed attempt, and the drain at its end waits for it.
+	 * answers with what its handler returns, under its caller's signal; its own transactions are refused from here on,
+	 * as any on a sealed attempt, and the drain at its end waits for it. The exception is this seal's alone: a later
+	 * one (`seal` again: its object's end, a reload, a denial) ends such a call while its answer has not settled.
 	 */
 	sealReadmitted(error: ChordError): void {
-		const calls = this.#extras?.calls;
-		if (calls !== undefined) {
-			for (const ctx of calls.keys()) if (ctx.committed) calls.delete(ctx);
-		}
-		this.seal(error);
+		this.#seal(error, "restart", UNCOMMITTED);
+	}
+
+	/**
+	 * `seal`, ending the admitted calls `ends` selects. Sealed again (after a readmission spared some calls), it ends
+	 * those still unanswered with `error`.
+	 */
+	#seal(error: ChordError, runs: CutReason, ends: (call: CallContext) => boolean): void {
+		// A drained old attempt stops counting as old work at its seal (once: an abandoned attempt is not draining).
+		if (this.draining) this.#object.host.oldWork.close();
+		if (this.#abandoned === undefined) this.#abandon({ kind: "ended", error }, ends);
+		else if (this.answering) this.#endCalls(this.#endedWith(error), ends);
+		const { documents } = this.#object;
+		documents.fence(this.#token);
+		for (const job of this.#extras?.jobs?.values() ?? NO_ITEMS) job.seal(error, runs);
+	}
+
+	/** Whether admitted calls of its have answers still to settle (a sealed one's: spared by a readmission). */
+	get answering(): boolean {
+		return (this.#extras?.calls?.size ?? 0) > 0;
+	}
+
+	/**
+	 * A signal aborted with `error` that its token knows as its own end: the origin a later seal ends its calls from,
+	 * so a transaction that end cancels is not reported (`transaction_cancelled`).
+	 */
+	#endedWith(error: ChordError): AbortSignal {
+		const end = new AbortController();
+		this.#token.endsWith(end.signal);
+		end.abort(error);
+		return end.signal;
+	}
+
+	/** Aborts the admitted calls `ends` selects from `source` (its reason, named as their abort's origin). */
+	#endCalls(source: AbortSignal, ends: (call: CallContext) => boolean): void {
+		for (const [call, abort] of this.#extras?.calls ?? NO_CALLS) if (ends(call)) abortFrom(abort, source);
 	}
 
 	/**
@@ -2463,19 +2507,24 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	}
 
 	/**
-	 * Admitted call `ctx` is ended through `abort` by this attempt (`abandon`, `sealReadmitted`); at once when it was
-	 * abandoned already, as a call linked to its aborted signal would be.
+	 * Admitted call `ctx` is ended through `abort` by this attempt's seals until its answer settles. A call reaches only
+	 * an attempt that is not sealed (`callAs`: the live one, or a restart's open old one), so none arrives ended.
 	 */
 	#trackCall(ctx: CallContext, abort: AbortController): void {
 		const more = this.#more();
 		more.calls ??= new Map();
 		more.calls.set(ctx, abort);
-		if (this.#abort.signal.aborted) this.#endCall(abort);
 	}
 
-	/** Ends an admitted call with this attempt's abort reason, its signal named as the origin (`abortOrigin`). */
-	#endCall(abort: AbortController): void {
-		if (!abort.signal.aborted) abortFrom(abort, this.#abort.signal);
+	/**
+	 * The answer of admitted call `ctx` settled: its link to its caller is released (`release`) and no seal reaches it
+	 * any more. A sealed attempt's last such answer tells its object, which keeps it for its later seals until then.
+	 */
+	#answered(ctx: CallContext, release: () => void): void {
+		release();
+		const calls = this.#extras!.calls!;
+		calls.delete(ctx);
+		if (calls.size === 0 && this.#token.sealed) this.#object.answered(this);
 	}
 
 	/** Whom this object's own work acts for: a remote object as its principal, a local one as the host; from this host. */

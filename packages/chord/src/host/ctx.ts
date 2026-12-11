@@ -259,29 +259,17 @@ export function withLinkedAbortSignal(
 ): { readonly context: Context; release(): void } {
 	const caller = context.abortSignal;
 	if (caller === undefined) return { context: withAbortSignal(signal, context), release: NOTHING };
-	const linked = new AbortController();
-	const listeners = [caller, signal].map((source) => {
-		const forward = (): void => {
-			release();
-			abortFrom(linked, source);
-		};
-		return [source, forward] as const;
-	});
-	const release = (): void => {
-		for (const [source, forward] of listeners) source.removeEventListener("abort", forward);
-	};
-	const aborted = listeners.find(([source]) => source.aborted);
-	if (aborted !== undefined) abortFrom(linked, aborted[0]);
-	else for (const [source, forward] of listeners) source.addEventListener("abort", forward, { once: true });
-	return { context: withAbortSignal(linked.signal, withoutAbortSignal(context)), release };
+	return linkTo(new AbortController(), [caller, signal], context);
 }
 
 const NOTHING = (): void => {};
 
 /**
- * A child of `context` aborted by its own `abort` and by the caller's signal until `release()`; it remembers which
- * aborted it (`abortOrigin`). A call on an admitted attempt: the attempt aborts each such call itself, so a change of
- * its admission can pass by the calls that committed.
+ * A child of `context` aborted by its own `abort` and by the caller's signal until `release()`, which the call runs
+ * when its answer settles; it remembers which aborted it (`abortOrigin`). A call on an admitted attempt: the attempt
+ * aborts each such call itself, so a change of its admission can pass by the calls that committed. Its own abort
+ * leaves the caller's link until the answer settles, at once after it; a caller's abort meanwhile changes nothing
+ * (`abortFrom`: the first cause stays).
  */
 export function withOwnAbortSignal(context: Context): {
 	readonly context: Context;
@@ -289,11 +277,33 @@ export function withOwnAbortSignal(context: Context): {
 	release(): void;
 } {
 	const abort = new AbortController();
-	const own = withAbortSignal(abort.signal, withoutAbortSignal(context));
 	const caller = context.abortSignal;
-	if (caller === undefined) return { context: own, abort, release: NOTHING };
-	const forward = (): void => abortFrom(abort, caller);
-	if (caller.aborted) forward();
-	else caller.addEventListener("abort", forward, { once: true });
-	return { context: own, abort, release: () => caller.removeEventListener("abort", forward) };
+	if (caller === undefined) return { context: withAbortSignal(abort.signal, context), abort, release: NOTHING };
+	const { context: linked, release } = linkTo(abort, [caller], context);
+	return { context: linked, abort, release };
+}
+
+/**
+ * `context` under `controller`'s signal, aborted by the first of `sources` to abort (with its reason, named as the
+ * origin), which detaches the others; `release()` detaches them all.
+ */
+function linkTo(
+	controller: AbortController,
+	sources: readonly AbortSignal[],
+	context: Context,
+): { readonly context: Context; release(): void } {
+	const listeners = sources.map((source) => {
+		const forward = (): void => {
+			release();
+			abortFrom(controller, source);
+		};
+		return [source, forward] as const;
+	});
+	const release = (): void => {
+		for (const [source, forward] of listeners) source.removeEventListener("abort", forward);
+	};
+	const aborted = listeners.find(([source]) => source.aborted);
+	if (aborted !== undefined) abortFrom(controller, aborted[0]);
+	else for (const [source, forward] of listeners) source.addEventListener("abort", forward, { once: true });
+	return { context: withAbortSignal(controller.signal, withoutAbortSignal(context)), release };
 }

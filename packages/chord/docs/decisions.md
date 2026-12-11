@@ -5114,7 +5114,7 @@ a page's base code is a chunk of its own, fetched at the first call.
   IIFE, but a second module system for the base, and each lazy module's shared imports wired by hand); a route of the
   app's own serving engine files (its own CSP, caching, restart and release handling).
 
-## A call that committed answers through a change of its admission (ERNDL-1721, 2026-12-11; the owner: "fix ... overnight")
+## A call that committed answers through a change of its admission (ERNDL-1721, 2026-12-11; approved by the owner for another allowed value and a failed source; the denial path is his open question)
 
 Refines slice 14's seal ("Slice 14, second part" (3): "calls rejected `unavailable`, or `forbidden/revoked` for a
 denial").
@@ -5136,6 +5136,15 @@ denial").
   transactions after the seal are refused `released` (the fence); the teardown's drain waits for it. Attempts without
   an admission are unchanged. Over a link nothing changes: a rebuild shows `loading`, which keeps the hold's calls in
   flight, each answered by the instance it runs on.
+- **The exception is the readmission's alone** (code review round 1, Astra): an admitted call stays on its attempt's
+  list until its answer settles, and a later terminal seal ends it as it ends the current attempt's calls: its
+  object's end, a reload's seal past its drain (also when the readmission sealed a restart's draining old attempt),
+  and a denial (`forbidden/revoked`, also for a call spared on an earlier attempt: the object keeps its sealed
+  attempts with spared calls until their answers settled). A seal after an earlier one ends them from a signal its
+  token knows as its own end, so a transaction it cancels is not reported. The link to the caller is released when
+  the answer settles, not at the drain's cleanup: a caller can still cancel a spared call whose handler outlasts the
+  drain. An abort's first cause stays final (`abortFrom` does nothing on an aborted signal): a caller letting go
+  after the seal no longer made a transaction the seal cut look cancelled by its caller (`transaction_cancelled`).
 - **The point is the seal fence, not the adoption:** a commit in its SQL step when the admission changed for someone
   else's reason is durable all the same; its call now answers too (with the step's own refusal, if a step check
   refuses it).
