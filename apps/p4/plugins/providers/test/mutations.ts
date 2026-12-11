@@ -127,7 +127,7 @@ const MUTATIONS: readonly Mutation[] = [
 		rule: "activation removes unselected credentials (the secrets plugin's keepOnly)",
 		file: "plugins/secrets/server.ts",
 		find: "if (token !== kept) await removeValue(things, values, { token, thing }, context);",
-		replace: "if (token === kept) await removeValue(things, values, { token, thing }, context);",
+		replace: "void kept;",
 		tests: [`${P}/test/model-provider-store.test.ts`],
 		fails: "activation retained an unused credential",
 	},
