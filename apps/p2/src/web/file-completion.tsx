@@ -18,7 +18,10 @@ import {
 	parsePathPrefix,
 	pathCompletion,
 	pathItems,
+	type RemovedTrigger,
+	removeDirectoryTrigger,
 	shouldTriggerFileCompletion,
+	withRemovedTrigger,
 } from "../runtime/completion.ts";
 import { FileIndex } from "../runtime/file-index.ts";
 import { useObject, useStatus } from "../runtime/web.tsx";
@@ -66,6 +69,8 @@ export function useFileCompletion(
 	const composing = useRef(false);
 	const request = useRef(0);
 	const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+	// The `@` an accepted directory lost: completion puts it back while the caret stays in that token.
+	const removed = useRef<RemovedTrigger>(undefined);
 	// Re-renders when the index becomes live (or goes), so the arrival below can ask again.
 	const status = useStatus(index);
 	const live = status === "live" ? index : undefined;
@@ -80,7 +85,9 @@ export function useFileCompletion(
 	const query = (force: boolean): boolean => {
 		const element = textarea.current;
 		if (!element || composing.current) return false;
-		const before = element.value.slice(0, element.selectionStart);
+		const view = withRemovedTrigger(element.value, element.selectionStart, removed.current);
+		removed.current = view.trigger;
+		const before = view.text.slice(0, view.cursor);
 		const at = extractAtPrefix(before);
 		const id = ++request.current;
 		clearTimeout(timer.current);
@@ -159,15 +166,22 @@ export function useFileCompletion(
 	const apply = (item: CompletionItem, prefix: string): void => {
 		const element = textarea.current;
 		if (!element) return;
-		const cursor = element.selectionStart;
-		const lineStart = element.value.lastIndexOf("\n", cursor - 1) + 1;
-		const lineEnd = element.value.indexOf("\n", cursor);
-		const end = lineEnd === -1 ? element.value.length : lineEnd;
-		const result = applyFileCompletion(element.value.slice(lineStart, end), cursor - lineStart, item, prefix);
-		const text = element.value.slice(0, lineStart) + result.line + element.value.slice(end);
-		setDraft(text);
+		const { text: value, cursor } = withRemovedTrigger(element.value, element.selectionStart, removed.current);
+		const lineStart = value.lastIndexOf("\n", cursor - 1) + 1;
+		const lineEnd = value.indexOf("\n", cursor);
+		const end = lineEnd === -1 ? value.length : lineEnd;
+		const result = applyFileCompletion(value.slice(lineStart, end), cursor - lineStart, item, prefix);
+		const applied = removeDirectoryTrigger(
+			value.slice(0, lineStart) + result.line + value.slice(end),
+			lineStart + result.cursorCol,
+			cursor - prefix.length,
+			item,
+			prefix,
+		);
+		removed.current = applied.trigger;
+		setDraft(applied.text);
 		setPopover(undefined);
-		const caret = lineStart + result.cursorCol;
+		const caret = applied.cursor;
 		requestAnimationFrame(() => {
 			element.setSelectionRange(caret, caret);
 			// A directory continues: list what is inside.

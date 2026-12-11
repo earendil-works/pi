@@ -99,8 +99,9 @@ export function buildCompletionValue(
 	options: { isDirectory: boolean; isAtPrefix: boolean; isQuotedPrefix: boolean },
 ): string {
 	const needsQuotes = options.isQuotedPrefix || separator.test(path);
-	// `@` only opens completion: a directory keeps it so completion continues inside it, a file is inserted as its
-	// plain path, because models copy a leading `@` into tool paths (pi #12758).
+	// `@` only opens completion, and models copy a leading `@` into tool paths (pi #12758): a file is inserted as its
+	// plain path. A directory keeps the `@` so the search continues inside it; the editor then removes it from the text
+	// (`removeDirectoryTrigger`) and puts it back for completion only (`withRemovedTrigger`).
 	const prefix = options.isAtPrefix && options.isDirectory ? "@" : "";
 	if (!needsQuotes) return `${prefix}${path}`;
 	return `${prefix}"${path}"`;
@@ -195,6 +196,60 @@ export function pathItems(
 			}),
 			label: entry.name + (entry.dir ? "/" : ""),
 		}));
+}
+
+/**
+ * Where an accepted directory's `@` was removed (pi-tui Editor's `RemovedTrigger`, over the whole text): `at` is its
+ * offset, `before` the text before it, `inserted` the token inserted there. Models copy a leading `@` into tool paths
+ * (pi #12758), so the text keeps the plain path and completion puts the `@` back while the caret stays in that token.
+ */
+export type RemovedTrigger = { at: number; before: string; inserted: string };
+
+// The text from a removed `@` to the caret while the search continues: an unquoted path or an open quoted one.
+const removedTriggerToken = new RegExp(`^(?:"[^"]*|(?:(?!${separator.source}).)*)$`, "u");
+
+/**
+ * The text and caret completion sees: with the removed `@` back in place while the caret is still in its token, else
+ * `text` itself and no trigger (it is forgotten once the token changed).
+ */
+export function withRemovedTrigger(
+	text: string,
+	cursor: number,
+	trigger: RemovedTrigger | undefined,
+): { text: string; cursor: number; trigger: RemovedTrigger | undefined } {
+	if (!trigger) return { text, cursor, trigger };
+	const token = text.slice(trigger.at, cursor);
+	if (
+		cursor < trigger.at ||
+		!text.startsWith(trigger.before) ||
+		!token.startsWith(trigger.inserted) ||
+		!removedTriggerToken.test(token)
+	) {
+		return { text, cursor, trigger: undefined };
+	}
+	return { text: `${trigger.before}@${text.slice(trigger.at)}`, cursor: cursor + 1, trigger };
+}
+
+/**
+ * After `applyFileCompletion` replaced `prefix` at `start`: removes the `@` that opened the search when the item is a
+ * directory, and returns where it was so the search continues (`withRemovedTrigger`).
+ */
+export function removeDirectoryTrigger(
+	text: string,
+	cursor: number,
+	start: number,
+	item: CompletionItem,
+	prefix: string,
+): { text: string; cursor: number; trigger: RemovedTrigger | undefined } {
+	if (!prefix.startsWith("@") || !item.label.endsWith("/") || text[start] !== "@" || cursor <= start) {
+		return { text, cursor, trigger: undefined };
+	}
+	const before = text.slice(0, start);
+	return {
+		text: before + text.slice(start + 1),
+		cursor: cursor - 1,
+		trigger: { at: start, before, inserted: text.slice(start + 1, cursor) },
+	};
 }
 
 /**

@@ -18,6 +18,8 @@ import {
 	extractPathPrefix,
 	outOfScope,
 	pathItems,
+	removeDirectoryTrigger,
+	withRemovedTrigger,
 } from "../../src/runtime/completion.ts";
 import { FileIndex } from "../../src/runtime/file-index.ts";
 import { FileCompletionProvider, type FileSource, OUT_OF_SCOPE_HINT } from "../../src/tui/completion.ts";
@@ -80,6 +82,37 @@ test("prefix extraction, quoting and insertion follow pi-tui", () => {
 		line: "@src/",
 		cursorCol: 5,
 	});
+});
+
+// pi #12758: models copy a leading `@` into tool paths, so an accepted directory loses the `@` that opened the search.
+test("an accepted directory loses its @ and the search continues inside it until its token changes", () => {
+	const item = { value: "@src/", label: "src/" };
+	const applied = applyFileCompletion("see @sr", 7, item, "@sr");
+	const removed = removeDirectoryTrigger(applied.line, applied.cursorCol, 4, item, "@sr");
+	assert.deepEqual(removed, { text: "see src/", cursor: 8, trigger: { at: 4, before: "see ", inserted: "src/" } });
+	assert.deepEqual(withRemovedTrigger("see src/ma", 10, removed.trigger), {
+		text: "see @src/ma",
+		cursor: 11,
+		trigger: removed.trigger,
+	});
+	// An `@` that is part of the name stays: `@ty` accepts `@@types/`, the text keeps `@types/`.
+	assert.equal(
+		removeDirectoryTrigger("@@types/", 8, 0, { value: "@@types/", label: "@types/" }, "@ty").text,
+		"@types/",
+	);
+	// A file keeps no trigger; the token changed (an edit before it, the path shortened, the caret left) forgets it.
+	assert.equal(
+		removeDirectoryTrigger("see src/a.ts ", 13, 4, { value: "src/a.ts", label: "a.ts" }, "@src/a").trigger,
+		undefined,
+	);
+	for (const [text, cursor] of [
+		["Isee src/ma", 11],
+		["see src", 7],
+		["see src/ma", 3],
+		["see src/ma x", 12],
+	] as const) {
+		assert.deepEqual(withRemovedTrigger(text, cursor, removed.trigger), { text, cursor, trigger: undefined }, text);
+	}
 });
 
 test("the TUI provider: @ asks the index, Tab lists the directory, / goes to commands, outside the cwd hints", async () => {
