@@ -3694,13 +3694,17 @@ type ReloadReport = {
   | restart: holders told (their callbacks) | `#endOld` | `#endOld` | the handover | an end seals the old attempt (callers rejected), releases the readiness (so `#endOld` goes on), closes the successor (never run), and marks the handover taken; nothing starts |
   | restart: readiness and successor start (after every fate) | `#endOld` | `#endOld` | the handover | |
   | retry: the activating attempt is sealed (its openers' abort listeners) | the attempt's end | the moved state's: an end's teardown, or a readmission's rebuild (`close(end)`) | likewise | the fate is taken again: an attempt the rebuild made runs on the new code and is the retry; nothing is registered twice |
-  | retry: new attempt installed, close registered, holders told (their callbacks) | the close | the retry: at once for an attempt in its own steps (the new one runs after), at the handover's release for a parked one (it opened nothing; the new one runs at once) | the close, after the handover for a parked one | an end abandons the new attempt, which never runs; the retry's close stays |
+  | retry: new attempt installed, close registered, holders told (their callbacks) | the close | the retry, at once (`close(reload)`, then detach): the identity's ending; an attempt in its own steps is waited for by the new one, a parked one (it opened nothing) is not | with the close for an attempt in its own steps; the handover for a parked one (after its close) | an end abandons the new attempt, which never runs; the retry's close stays |
 
   **The handover** is released once what it belongs to ended (the old attempt's end, the parked attempt at once) and
   the object's *current* attempt took its own requests (its first dependency check), or the object ended: a
   successor replaced before it bound (a second reload while the first one's old attempt still drains) passes it on to
   the next, so a dependency held only by the old attempt never ends between them (F-a, M§3.9). An attempt abandoned
-  before it ran settles its first check for whoever waits on it (a reload's report), but takes nothing.
+  before it ran settles its first check for whoever waits on it (a reload's report), but takes nothing. **No identity
+  ending waits for a handover or a successor**: an attempt waits for its identity's endings before its factory, so an
+  ending that needed an attempt to take its requests would wait for itself. A handover waits for the endings, never
+  the other way round; the endings (`#endOld`, a replaced attempt's close, an end's or failure's teardown) wait only
+  for the old attempt's own drain, documents and natives, each bounded (the reload drain bound, `closeTimeout`).
 - **One fate never stops another:** a throw that reaches a fate's start or a restart's successor start is a fault in
   Chord (no factory or setup runs there, and the app code that does is behind Chord's own catch), and the commit
   stands; a restart that began has closed its gate to new calls, so a throw that skipped the successors after it would

@@ -5204,6 +5204,10 @@ restart of a rebuilt one treated its fresh attempt as the old one.
   ended), not when the first successor settles: a successor replaced before it bound (two reloads while the first
   one's old attempt drains) passes them on, so the dependency they hold never ends in between. This was already wrong
   before this item; it is the same ownership rule.
+  A handover waits for the identity's endings, never the other way round: an attempt waits for those endings before
+  its factory, so an ending that waited for the handover would wait for itself (a parked attempt replaced twice while
+  the first restart's old attempt drained left its successor failing at `readyTimeout`). A replaced parked attempt's
+  close and detach are its ending; only its references wait for the handover.
 - **Contained:** each fate's start and each restart's successor start runs in its own `try`. A throw that reaches it
   is a fault in Chord (no factory or setup runs there; the app code that does is behind Chord's own catch), and the
   commit stands, so it must not skip what follows: it is reported (`object_failed`, `broken`) and the fate reported

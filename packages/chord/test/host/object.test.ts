@@ -1891,6 +1891,68 @@ describe("reload: who owns an attempt's teardown when app code moves the object"
 	});
 });
 
+describe("reload: a replaced parked attempt's close never waits for its successor", () => {
+	fakeTimers();
+
+	it("a parked successor replaced twice while its predecessor drains goes live: its close does not wait on its own handover", async () => {
+		const Held = remote("app.held", {
+			version: 1,
+			params: {},
+			hostAddress: () => Server(),
+			admission: obj({}),
+			state: { v: str() },
+			methods: { run: method() },
+		});
+		const running = Promise.withResolvers<void>();
+		const drained = Promise.withResolvers<void>();
+		// v2's admission denies: its attempt parks; the others admit.
+		const plugins = (code: string) => [
+			{
+				name: "@test/app",
+				facet: defineFacet<TestPrincipal>((h) =>
+					h.serve(
+						Held,
+						() => ({
+							v: constant(code),
+							run: async () => {
+								running.resolve();
+								await drained.promise;
+								return null;
+							},
+						}),
+						{ admit: () => constant(code === "v2" ? deny("paused") : allow({})) },
+					),
+				),
+			},
+		];
+		const host = createHost<TestPrincipal>({
+			address: Server(),
+			principal: { kind: "server" },
+			onError: () => {},
+			readyTimeout: 50,
+			reloadDrainTimeout: 2_000,
+		});
+		await host.load(plugins("v1"), context);
+		const held = await host.get(Held, {}, context);
+		const call = held.run(context).catch(() => {});
+		await running.promise;
+		// v2 restarts (its successor parks denied), v3 replaces that parked attempt, v4 replaces v3 before v1's call ends.
+		for (const code of ["v2", "v3", "v4"]) {
+			await host.reload(plugins(code), context);
+			await flushed();
+		}
+		drained.resolve();
+		await call;
+		await flushed();
+		// Past the ready timeout: v4 waited for no ending that needed v4 itself.
+		await vi.advanceTimersByTimeAsync(51);
+		await flushed();
+		expect(held.state.value).toEqual({ kind: "live" });
+		expect(held.v.value).toBe("v4");
+		await host.close(context);
+	});
+});
+
 describe("reload: a restart's readiness while the old attempt drains", () => {
 	it("shows a failed request while it lasts: a request that recovers shows the object live again, new calls wait", async () => {
 		const Flaky = local("app.flaky", { version: 1, params: { id: int() }, members: { name: str() } });
