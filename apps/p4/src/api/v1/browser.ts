@@ -553,6 +553,9 @@ class Chromium {
 				"--disable-gpu",
 				"--disable-dev-shm-usage",
 				"--hide-scrollbars",
+				// No OS keychain for the throwaway profile: on macOS it would prompt "Keychain Not Found".
+				"--use-mock-keychain",
+				"--password-store=basic",
 				"--remote-debugging-address=127.0.0.1",
 				"--remote-debugging-port=0",
 				`--user-data-dir=${profile}`,
