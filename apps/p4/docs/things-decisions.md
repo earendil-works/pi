@@ -2355,7 +2355,7 @@ builds it.
      - **The trust boundary is the invite route:** the posted name must be a text, 1 to 200 characters once trimmed,
        else 400 and nothing written; the store's schema bounds it again.
      - **The link page stays plain HTML** (it runs before any sign-in, without the page's bundle; the CSP allows
-       stylesheets from the origin only): its name form links the page's own stylesheets (Inter, the brand's tokens)
+       stylesheets from the origin only): its name form links the page's own stylesheets (Niphra Sans, the brand's tokens)
        and a stylesheet the sign-in plugin serves beside each provider's page (`link.css`), setting it in Elanor's
        tokens as Elanor's Field, Input and primary Button do. Rejected: drawing the link page through the React page
        (a base change for one form).

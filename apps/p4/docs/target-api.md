@@ -1286,13 +1286,15 @@ places the expansions after the said text; pages draw chips from the data, never
   or the working folder), read once on the server (`Files.complete({ folder, prefix })`: at most 5,000 entries and a
   2 s deadline, which also bounds entries the machine skips itself; the best links resolved, one to a folder offered
   as a folder, one leading nowhere left out), its
-  entries matching the name begun (`rankLabel`), dotted names last unless the name begun is dotted, then folders
-  first, the best 20, then "Mention this folder" (the folder listed, last, so Enter and Tab go into the first entry;
-  the up arrow wraps to it; other sources find nothing for a query holding a `/`); a step's group shows 12 (6 on a
-  phone). A folder picked, from a step or a search, goes on inside it (`SourceItem.continueWith`: the query becomes its
-  path and a `/`, no chip yet) unless its name holds what ends the `@` match (a space, `,;:!?"`): then it is mentioned.
-  A file picked is mentioned. The folder a step lists is also mentioned by a space typed after its text (`@../notes/ `:
-  each step item's `typed` is its text as typed). Labels are relative in the working folder, `~/…` in home (never for a
+  entries matching the name begun (`rankLabel`), dotted names last unless the name begun is dotted, then by rank,
+  folders first among equals, the best 20, and "Mention this folder" (the folder listed: first where nothing is typed
+  after its `/`, so Enter mentions the folder just gone into and the arrows reach its entries; else last; other
+  sources find nothing for a query holding a `/`); a step's group shows 12 (6 on a phone). Tab on a folder, from a step
+  or a search, or a press on its row's arrow, goes on inside it (`SourceItem.continueWith`: the query becomes its path
+  and a `/`, no chip yet) unless its name holds what ends the `@` match (a space, `,;:!?"`): then it is mentioned.
+  Enter or a press on the row mentions what it names, a folder too. The folder a step lists is also mentioned by a
+  space typed after its text (`@../notes/ `: each step item's `typed` is its text as typed), and a folder by its text
+  without the slash (`@../notes `). Labels are relative in the working folder, `~/…` in home (never for a
   home at the root), else full; a folder's ends in a slash. That is the composer's own place's; another scope's items
   are said `~/…` or full, never relative to the composer's folder, beside the scope's place's name when it is another
   workspace, a folder found there mentioned rather than gone into, and a path-shaped query finds nothing there (a path
@@ -4329,7 +4331,8 @@ which path an answer wrote names one of its subjects.
 // SourceProps<R>: { query, where, scope, base, purpose: "insert" | "open", report(found: { query, items, done }) }
 //                 scope: the place this rendering looks in (MentionScope); base: it is the composer's own
 // SourceItem<R>:  { key, subject, label, hint?, Icon?, score, continueWith?, typed? }   // score on rankLabel's scale;
-//                 continueWith: a pick replaces the query with it, the list kept open, no chip (a folder gone into);
+//                 continueWith: Tab, or a press on its row's arrow, replaces the query with it, the list kept open,
+//                 no chip (a folder gone into); Enter or a press on the row inserts its chip;
 //                 typed: the text naming it where that is not its label (a path typed `../x/`, said in full)
 // Found<R>:       { query, items, done, step?, error? }   // step: a path's step, its group shown longer (12, 6 on a
 //                 phone); error: why a search failed, said instead of "Nothing found" (useMentionSearch's on a refusal)
@@ -4362,11 +4365,13 @@ which path an answer wrote names one of its subjects.
   searches, "Nothing found" once all are done. Groups in a fixed order: people and agents, things here (every kind
   opted in with `thingMention`, one group), then each other type in plugin order; a group arriving late joins below
   the groups shown, so it never moves what Enter picks. Within a group by score, then label (`byRank`); 5 per group, 3
-  on a phone. Enter and Tab pick alike.
-- **Text becomes its chip:** a mention left as words becomes its chip once a space is typed right after them, when
-  exactly one mention item reported for the words is named by them (its label, `@Leo`, or its `typed` text) and no
-  reported item goes on past the space (`@Anna` stays words while "Anna Smith" is offered); the chip and the space
-  replace the words, the caret after them. Words typed in one go, past a space no list answered, stay words.
+  on a phone. Enter and Tab pick alike, but on an item that goes on (`continueWith`): Tab goes on, Enter inserts it.
+- **Text becomes its chip:** a mention left as words becomes its chip once a space is typed right after them, and at a
+  send while they are still the words at the open trigger, when exactly one mention item reported while the trigger
+  was typed (for any query, late answers too) is named by them (its label, `@Leo`, its `typed` text, or a folder's
+  either without its slash) and, at a space, no item goes on past it (`@Anna` stays words while "Anna Smith" is
+  offered); at a space the chip and the space replace the words, the caret after them. Words typed in one go, past a
+  space no list answered, stay words. A caret moved away leaves them words: Elanor's insert would move it back.
 - **`rankLabel(query, label)`:** exact 100, prefix 80, every query word starting a word (`matchesWords`) 60 (only for a
   query with a letter or digit), substring 50, characters in order 1 to 20, else 0 (left out); folded; lengths in
   UTF-16 code units; a query holding a `/` (a path) matches only labels holding one. A server ranks on the same
@@ -5751,10 +5756,11 @@ chrome knows nothing of apps beyond the routes and views above.
   reported and renders nothing more. The chrome's own: `Me`, Pi (an app drawn at home, with no path, reads it there) and
   the owner's `pi.control.plugins`; the things plugin's: `DefaultApp`, so home reads the install's default without a
   fetch.
-- **The type:** for now the page sets Elanor's UI font token (`--semantic-font-family-ui`) to Inter, served by the
-  base at `/fonts/inter/` (a pinned package), a deliberate override of the pi brand's serif UI token until Elanor brings
-  a sans; prose keeps the serif (`--semantic-font-family-prose`). A plugin's text set in the UI token, Elanor's
-  components among it, is in Inter.
+- **The type:** Elanor's Niphra fonts (Sans, Serif, Mono), served by the base at `/fonts/elanor/` from the pinned
+  `elanor-fonts` package. For now the page sets Elanor's UI font token (`--semantic-font-family-ui`) to the brand's
+  sans (`--primitive-font-family-sans-serif`, Niphra Sans), a deliberate override of the pi brand's serif UI token, as
+  Radius does; prose keeps the serif (`--semantic-font-family-prose`, Niphra Serif), code the mono (Niphra Mono). A
+  plugin's text set in the UI token, Elanor's components among it, is in Niphra Sans.
 - **Installable, and starting offline:** the base makes the page an app a phone or a desktop adds to its home screen: a
   web manifest (`/manifest.webmanifest`: "Pi", standalone, the Pi mark at 192 and 512 px, one maskable), the icons
   and iOS's touch icon, served to anyone (a home screen fetches them without the page's sign-in), named in the page's

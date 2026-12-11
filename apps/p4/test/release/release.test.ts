@@ -264,12 +264,13 @@ describe("the installed release", () => {
 				copies.sheets += code.match(/["']p4sheet["']/g)?.length ?? 0;
 			}
 			assert.deepEqual(copies, { history: 1, sheets: 1 }, `each module once in ${scripts.join(", ")}`);
-			// The fonts the page links, read from the installed packages at the start (Opus, ERNDL-1271 polish round 2:
-			// Inter's package is a dependency of the release).
+			// The fonts the page links, read from the installed packages at the start (Elanor's fonts package is a
+			// dependency of the release).
 			for (const path of [
-				"/fonts/elanor/mallos-serif.css",
-				"/fonts/inter/index.css",
-				"/fonts/inter/files/inter-latin-wght-normal.woff2",
+				"/fonts/elanor/niphra-sans.css",
+				"/fonts/elanor/niphra-serif.css",
+				"/fonts/elanor/niphra-mono.css",
+				"/fonts/elanor/files/NiphraSans-latin.woff2",
 			]) {
 				const served = await fetch(`http://127.0.0.1:${server.port}${path}`);
 				assert.equal(served.status, 200, path);
