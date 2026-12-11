@@ -17,7 +17,7 @@ In `plugins/harness/`: `contract.ts` (`ConversationKey`, `Location`, `ModelChoic
 `inputDraft`, `InputData` with its `SentMention`s, `saidParts`),
 `contract.worker.ts` (the registries `HarnessPlugins`, `HarnessSettings`, `HeldThings`, `SessionSettings`,
 `SessionHarness`; `SessionSettings.main`, the main conversation A names, target §9 "Who is main"; and what a kind gives
-the agent, from `things-worker.ts`: `thingHarness` and its parts' registries (`thing-harness.ts`), `thingTools` and
+the agent, from `harness-part.ts` (what a part and a tool are made of): `thingHarness` and its parts' registries (`thing-harness.ts`), `thingTools` and
 `KindTools` (`thing-tools.ts`), `SessionObjects`, `defineTool`, `getThing`, `makeAsAgents`), the agents' things tools
 (`agent-tools.ts`, `open-tool.ts`, `rename-tool.ts`, `remove-tool.ts`: the extension `pi.harness.things`, its cards in
 `web.tsx`), `tool-allowlist.ts`
@@ -517,7 +517,7 @@ Paths under `apps/p4/plugins/`.
   outlives a restart: `control/worker.ts` (the agents' apply and restart, [developing.md](developing.md)).
 - Testing a part over real references: `environments/test/worker.test.ts` (`giving`); testing a kind's tools:
   `notes/test/worker.test.ts` (scripts through `testHarness`).
-- The part's types: `harness/things-worker.ts` (`HeldThing`, `HarnessTool`, `HarnessPart`), through the harness's
+- The part's types: `harness/harness-part.ts` (`HeldThing`, `HarnessTool`, `HarnessPart`), through the harness's
   `contract.worker.ts`.
 - Harness code that shows a pattern to copy: `harness/again-when.ts` (`againWhen`), `harness/waits.ts` (`Completion`: a
   shared wait callers can leave), `harness/installed-tool.ts` (`installedTool`), `harness/compose.ts` (registry compose
