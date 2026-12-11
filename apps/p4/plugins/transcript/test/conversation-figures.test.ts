@@ -4,15 +4,13 @@
 // its own messages and the entries it keeps estimated, an earlier page or a gap ends what is held, a mention's
 // expansion the feed emptied counts as what it held; the newest request is found across a compaction and its usage
 // gives the cache hit rate; the ledger's buckets sum to what the conversation spent. The page's copies of
-// Durable's and pi-ai's measures give the originals' numbers for the same transcripts.
+// Durable's and pi-ai's measures give the originals' numbers for the same transcripts (Durable's `estimateContext`, which
+// Durable does not export, read once for each and pinned here).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ids } from "@earendil-works/p4/v1/testing";
 import type { EntryRecord, TranscriptItem } from "@earendil-works/p4/v1/web";
-import type { ContextView } from "@earendil-works/pi-durable";
-// Durable's measure itself: not exported by Durable, so read from its source (the copy's original, pinned below).
-import { estimateContext } from "../../../../../packages/durable/src/harness/compaction.ts";
 import { cacheHitRate, conversationFigures, promptOf, type Usage, type UsageLedger } from "../conversation-figures.ts";
 
 let id = 0;
@@ -182,88 +180,85 @@ describe("what the conversation spent", () => {
 });
 
 describe("the copies of Durable's and pi-ai's measures", () => {
-	/** Transcripts of every kind the copies count, each built from entry 1 on. */
-	const transcripts: Record<string, () => TranscriptItem[]> = {
-		"inputs only": () => [user(7), user(8)],
-		"a measured answer and results after it": () => [user(70), answer(usage(900, 50, 10, 40)), result(35), result(7)],
-		"a measure without totalTokens": () => [answer({ ...usage(300, 20, 5, 9), totalTokens: 0 }), user(10)],
-		"an aborted answer, left out": () => [answer(usage(500, 0, 0)), user(7), answer(usage(900, 0, 0), 70, "aborted")],
-		"a head marker and the entries it keeps": () => [
-			user(7),
-			answer(usage(5000, 0, 0), 35),
-			entry("pi.compaction", [{ role: "user", content: text(70), timestamp: 3 }], 1),
-			user(14),
+	/**
+	 * Transcripts of every kind the copies count, each built from entry 1 on, with what Durable's `estimateContext`
+	 * answers for its context view (`readContext`'s selection: the newest head marker, then the entries from its head on
+	 * but markers, the excluded answers left out), read from Durable's source and pinned.
+	 */
+	const transcripts: Record<string, readonly [() => TranscriptItem[], number]> = {
+		"inputs only": [() => [user(7), user(8)], 5],
+		"a measured answer and results after it": [
+			() => [user(70), answer(usage(900, 50, 10, 40)), result(35), result(7)],
+			1012,
 		],
-		"thinking, a tool call, an image": () => [
-			entry("pi.assistant", [
-				{
-					role: "assistant",
-					content: [
-						{ type: "thinking", thinking: text(7) },
-						{ type: "text", text: text(3) },
-						{ type: "toolCall", id: "c", name: "read", arguments: { path: "src/index.ts" } },
-					],
-					usage: NONE,
-					stopReason: "toolUse",
-					timestamp: 1,
-				},
-			]),
-			entry("pi.tool-result", [
-				{
-					role: "toolResult",
-					toolCallId: "c",
-					toolName: "read",
-					content: [
-						{ type: "text", text: text(11) },
-						{ type: "image", data: "", mimeType: "image/png" },
-					],
-				},
-			]),
+		"a measure without totalTokens": [() => [answer({ ...usage(300, 20, 5, 9), totalTokens: 0 }), user(10)], 337],
+		"an aborted answer, left out": [
+			() => [answer(usage(500, 0, 0)), user(7), answer(usage(900, 0, 0), 70, "aborted")],
+			502,
 		],
-		"a system message: texts, sections, tools": () => [
-			entry("pi.system", [
-				{
-					role: "system",
-					content: [
-						{ type: "text", text: text(5) },
-						{ type: "text", text: text(6) },
-					],
-					sections: { a: text(9), gone: null, empty: "" },
-					toolsAdded: [{ name: "read", description: "Reads a file.", parameters: { type: "object" } }],
-					toolsRemoved: [],
-					timestamp: 1,
-				},
-			]),
-			user(4),
+		"a head marker and the entries it keeps": [
+			() => [
+				user(7),
+				answer(usage(5000, 0, 0), 35),
+				entry("pi.compaction", [{ role: "user", content: text(70), timestamp: 3 }], 1),
+				user(14),
+			],
+			36,
+		],
+		"thinking, a tool call, an image": [
+			() => [
+				entry("pi.assistant", [
+					{
+						role: "assistant",
+						content: [
+							{ type: "thinking", thinking: text(7) },
+							{ type: "text", text: text(3) },
+							{ type: "toolCall", id: "c", name: "read", arguments: { path: "src/index.ts" } },
+						],
+						usage: NONE,
+						stopReason: "toolUse",
+						timestamp: 1,
+					},
+				]),
+				entry("pi.tool-result", [
+					{
+						role: "toolResult",
+						toolCallId: "c",
+						toolName: "read",
+						content: [
+							{ type: "text", text: text(11) },
+							{ type: "image", data: "", mimeType: "image/png" },
+						],
+					},
+				]),
+			],
+			1386,
+		],
+		"a system message: texts, sections, tools": [
+			() => [
+				entry("pi.system", [
+					{
+						role: "system",
+						content: [
+							{ type: "text", text: text(5) },
+							{ type: "text", text: text(6) },
+						],
+						sections: { a: text(9), gone: null, empty: "" },
+						toolsAdded: [{ name: "read", description: "Reads a file.", parameters: { type: "object" } }],
+						toolsRemoved: [],
+						timestamp: 1,
+					},
+				]),
+				user(4),
+			],
+			32,
 		],
 	};
 
-	for (const [name, transcript] of Object.entries(transcripts)) {
+	for (const [name, [transcript, estimated]] of Object.entries(transcripts)) {
 		it(`matches Durable's estimateContext: ${name}`, () => {
 			id = 0;
-			const items = transcript();
-			assert.equal(conversationFigures(items, undefined).context, estimateContext(contextView(items), []));
+			assert.equal(conversationFigures(transcript(), undefined).context, estimated);
 		});
 	}
 });
-
-/** Answers Durable leaves out of the model's context (its `EXCLUDED_STOP_REASONS`). */
-const EXCLUDED: ReadonlySet<string> = new Set(["aborted", "error", "deferred"]);
-
-/**
- * Durable's context view of `items` as `readContext` selects it for a transcript without edits, its tool results in
- * order: the newest head marker, then the entries from its head on but markers, each with its messages but the
- * excluded answers.
- */
-function contextView(items: readonly TranscriptItem[]): ContextView {
-	const entries = items.flatMap((item) => (item.kind === "entry" ? [item.entry] : []));
-	const head = entries.findLast((entry) => entry.head !== undefined);
-	const active =
-		head?.head === undefined
-			? entries
-			: [head, ...entries.filter((entry) => entry.head === undefined && entry.id >= head.head!)];
-	const contributions = active.map((entry) =>
-		(entry.model ?? []).filter((message) => message.role !== "assistant" || !EXCLUDED.has(message.stopReason)),
-	);
-	return { head, entries: active, contributions, messages: contributions.flat() };
-}
