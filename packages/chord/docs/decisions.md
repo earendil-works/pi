@@ -5258,13 +5258,15 @@ never started, and p4's apply showed the server step as plainly stopped while th
   and sends `gone` once), so presence lists it on neither side. A registry's missed report is a missed diagnostic
   only. A throw in that recovery is reported too.
 - **No object waits without an attempt:** `#object` removes the exact instance it made when its first attempt throws,
-  then rethrows (load and bind propagate as before). A new host-lifetime object can be first made by a restart's
+  then rethrows that fault (load and bind propagate as before); a throw in that removal is reported apart
+  (`object_failed`), never in place of the first attempt's fault. A new host-lifetime object can be first made by a restart's
   readiness, before the eager start: the removal is where it is made, not only around the eager start.
 - **A close from `onError`:** an `onError` may close the host during the steps; the eager start stops then, so no
   object starts that the close would not tear down. A reload asked for from `onError` queues behind this one.
 - **Each wake on its own:** a woken request's wait leaves the clock right before its own wake, inside its step
   (`UnboundIndex.wakeTaken`): a throw there ends that request only, and a wait its check starts again stays on the
-  clock.
+  clock. A request that ends because its wake threw (`UnboundIndex.endTaken`) has its wait taken off the clock
+  whatever happened before, so an ended request is never reported `unbound_long`.
 - **The waking:** `UnboundIndex.wake(names)` became `take(names)`, which takes the requests out of the index with the
   names they waited for; the host wakes each, contained.
 - **Not contained:** the commit's batch itself (the served types switching, registries and contributions replaced)

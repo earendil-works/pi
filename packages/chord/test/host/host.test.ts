@@ -2023,6 +2023,31 @@ describe("reload: what a contained step after its commit leaves", () => {
 		}
 	});
 
+	it("a request whose wait could not leave the clock ends, and is never reported unbound_long after", async () => {
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], now: 0 });
+		const errors: HostError[] = [];
+		const host = createHost({ onError: (error) => errors.push(error) });
+		await host.load([], context);
+		const a = host.hold(A, {}, context);
+		const fault = vi.spyOn(UnboundClock.prototype, "stop").mockImplementationOnce(() => {
+			throw new Error("a fault taking the wait off the clock");
+		});
+		try {
+			await host.reload(bundle, context);
+			expect(a.state.value).toMatchObject({
+				kind: "ended",
+				error: { message: "test.a: a fault taking the wait off the clock" },
+			});
+			// Past the 5 s after which a wait is reported: the ended request's wait left the clock.
+			await vi.advanceTimersByTimeAsync(5_000);
+			expect(errors.map(({ kind }) => kind)).toEqual(["reload_step_failed"]);
+		} finally {
+			fault.mockRestore();
+			await host.close(context);
+			vi.useRealTimers();
+		}
+	});
+
 	it("a local reference whose wake threw after it bound lets go of its object: it ends, and presence lists it no more", async () => {
 		const host = createHost({ onError: () => {} });
 		await host.load([], context);
@@ -2082,6 +2107,31 @@ describe("reload: what a contained step after its commit leaves", () => {
 			fault.mockRestore();
 			await client.close(context);
 			await server.close(context);
+		}
+	});
+
+	it("a throw removing an object whose first attempt threw is reported apart: the first attempt's fault still reaches the caller", async () => {
+		const errors: HostError[] = [];
+		const host = createHost({ onError: (error) => errors.push(error) });
+		await host.load([], context);
+		const faults = [
+			vi.spyOn(ChordObject.prototype, "attempt").mockImplementationOnce(() => {
+				throw new Error("a fault in its first attempt");
+			}),
+			vi.spyOn(ChordObject.prototype, "unbindSets").mockImplementationOnce(() => {
+				throw new Error("a fault removing it");
+			}),
+		];
+		try {
+			await host.reload(bundle, context);
+			const failed = errors.flatMap((error) =>
+				error.kind === "object_failed" ? [error.failure.error.message] : [],
+			);
+			// The removal's fault first, then the first attempt's, which the eager start reports as its own.
+			expect(failed).toEqual(["test.a: a fault removing it", "test.a: a fault in its first attempt"]);
+		} finally {
+			for (const fault of faults) fault.mockRestore();
+			await host.close(context);
 		}
 	});
 

@@ -3654,8 +3654,10 @@ type ReloadReport = {
   attempt), and since nothing requests a host-lifetime object, its contributions and routines stay absent until a
   request starts it afresh, the next reload starts it, or the process restarts; a request whose wake threw lets go of
   any object it took and ends with the error (out of the index, it would wait for no one; a hold sends `gone` once);
-  a registry's missed report is only a missed diagnostic. Any object whose first attempt throws leaves at once (the
-  instance made, before the caller gets the fault), so no object waits without an attempt, however it was first asked
+  a registry's missed report is only a missed diagnostic, and an ended request's wait leaves the clock, so it is never
+  reported `unbound_long`. Any object whose first attempt throws leaves at once (the instance made, before the caller
+  gets the fault; a throw in that removal is reported apart, never in place of it), so no object waits without an
+  attempt, however it was first asked
   for (a restart's readiness binds a new host-lifetime object before its eager start). An `onError` may close the host
   meanwhile: the reload then starts no further object.
   **`load` is not contained:** a throw after its publication rejects `load` and leaves the host unloaded (`reload`

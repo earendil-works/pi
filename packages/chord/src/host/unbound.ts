@@ -97,6 +97,19 @@ export class UnboundIndex {
 		request.wake();
 	}
 
+	/**
+	 * Ends `request`, which `take` took out and whose wake threw, with `error` (`wakeFailed`). Its wait leaves the
+	 * clock whatever happened before (a stop that threw): its own end finds it out of the index and stops nothing, and
+	 * an ended request is never reported `unbound_long`.
+	 */
+	endTaken(request: UnboundRequest, error: ChordError): void {
+		try {
+			request.wakeFailed(error);
+		} finally {
+			this.#clock.stop(request);
+		}
+	}
+
 	/** Every indexed request acting for a principal `revoked` names ends with `error`. */
 	revoke(revoked: (principal: Principal) => boolean, error: ChordError): void {
 		for (const requests of [...this.#byName.values()]) {

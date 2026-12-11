@@ -1065,7 +1065,7 @@ export class ChordHost<P extends Principal = Principal, R extends JsonValue = Js
 				name,
 				stepFailed("wake", name),
 				() => this.#unbound.wakeTaken(request),
-				(error) => request.wakeFailed(error),
+				(error) => this.#unbound.endTaken(request, error),
 			);
 		}
 		return started;
@@ -2043,7 +2043,12 @@ export class ChordHost<P extends Principal = Principal, R extends JsonValue = Js
 			} catch (fault) {
 				// Its first attempt threw (a fault in Chord): this instance leaves, so no object waits without an attempt
 				// and the next request for the identity starts afresh; the caller gets the fault as before.
-				object.remove({ kind: "waiting", error: asChordError(fault, object.label) });
+				try {
+					object.remove({ kind: "waiting", error: asChordError(fault, object.label) });
+				} catch (again) {
+					// Reported apart: the caller gets the first attempt's fault, the reason it was removed.
+					this.#fault(object, again);
+				}
 				throw fault;
 			}
 		}
