@@ -3,9 +3,9 @@
 // through Family, where Kids has a row; Kids' row removed there turns his hold denied, live); anyone else is denied; a
 // workspace-managed group's members, name and existence are changed by an Admin (Share) in the managing workspace, a
 // people-managed one's by owners only, a provider's or a plugin's by nobody here; an added member must be one the
-// picker offers the caller; a rename reaches every holder's info live and re-admits nobody; a removal (on the managing
-// workspace, `Workspace.removeGroup`) takes the group's memberships, role rows and invite links, keeps its members,
-// and denies its holders; both are refused at the
+// picker offers the caller; a rename reaches every holder's info live and re-admits nobody; a holder's info keeps its
+// last row until a removal's denial; a removal (`Workspace.removeGroup`, Share there and the manager check) takes the
+// group's memberships, role rows and invite links, keeps its members, and denies its holders; both are refused at the
 // write's turn for a caller no longer its manager; the members come whole; a group view goes with its last holder (no
 // growth, GC).
 

@@ -3060,15 +3060,14 @@ const rename = leoHeld && withTicks(leoHeld, "rename");             // Leo's own
 action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
 ```
 
-- **`Workspace.invite({ target?, role, uses, expires?, note?, group? })`** (Share) answers `{ url }`, the base's
-  invite address (`INVITE_PATH`, `/_p4/invite/`, `/v1`) with the link's secret after `#` (kept only hashed; the page
-  adds its origin); `target` is `{ thing }`
-  for a role on one thing living or coming down here (left out: this workspace); `role` a rung (`"viewer"`,
-  `"participant"`, `"editor"`, `"admin"`: an Admin link may be used more than once too, and everyone who opens it
-  becomes an Admin there, so such a link is shared with care); `uses` a count (1 by default) or `"unlimited"`; `expires`
-  in ms (7 days when left out; between a minute and 90 days, the wire's bound); `note` is the inviter's own ("for Kim",
-  1 to 200 characters): the newcomer picks their name on the link's page, which offers the note.
-  **`Workspace.invitePreview({ target?, role, group?, agentsOn? })`** (Share, checked as `invite` is, the group's
+- **`Workspace.invite({ target?, role, uses, expires?, note?, group? })`** (Share) answers `{ url }`, the base's invite
+  address (`INVITE_PATH`, `/_p4/invite/`, `/v1`) with the link's secret after `#` (kept only hashed; the page adds its
+  origin); `target` is `{ thing }` for a role on one thing living or coming down here (left out: this workspace); `role`
+  a rung (`"viewer"`, `"participant"`, `"editor"`, `"admin"`: an Admin link may be used more than once too, and everyone
+  who opens it becomes an Admin there, so such a link is shared with care); `uses` a count (1 by default) or
+  `"unlimited"`; `expires` in ms (7 days when left out; between a minute and 90 days, the wire's bound); `note` is the
+  inviter's own ("for Kim", 1 to 200 characters): the newcomer picks their name on the link's page, which offers the
+  note. **`Workspace.invitePreview({ target?, role, group?, agentsOn? })`** (Share, checked as `invite` is, the group's
   manager check included; nothing written) answers `{ things, agents }` before a link is made: `things` what a newcomer
   coming in by such a link would get, `{ thing, ticks }` per thing (the people tick names), by the same who-wins walk
   and rule (c) as their answers once they come in, over the link's row and the rows of the group it joins (a link to one
@@ -3080,24 +3079,24 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   })` (Share) ends a link at once (its newcomer mid-sign-in included) and, with `removePeople`, takes back the rows it
   wrote and the memberships it added. Making a group is `Workspace.makeGroup({ name })` (Share), managed by that
   workspace; removing one is `Workspace.removeGroup({ group })` (Share), checked at the write's turn: Share there and
-  the group's manager check (a workspace-managed group through its managing workspace, a people-managed one by an
-  owner through any). The removal takes the group's memberships, every role row naming it and the invite links joining
-  it with its row, in one commit; its members stay persons, and every hold of the group is denied. It is on `Workspace`,
-  not `Group`, for the reason `removePerson` is on `AllPeople`: a removal ends every hold of the group, so a call over
-  one could not answer.
+  the group's manager check (Share at a workspace-managed group's managing workspace, an owner for a people-managed
+  one). The removal takes the group's memberships, every role row naming it and the invite links joining it with its
+  row, in one commit; its members stay persons, and every hold of the group is denied. It is on `Workspace`, not
+  `Group`, for the reason `removePerson` is on `AllPeople`: a removal ends every hold of the group, so a call over one
+  could not answer.
 - **`Group`** has `info` (`{ group, name, managedBy }`), `members` (a list of `{ person, name, source }` in the one row
-  shape, one row per source that put the person in, whole: a group is at most an organization's
-  size) for those who may see them, and for its manager, each given by the tick `change`: `addMember({ person })`,
-  `removeMember({ person })` and `renameGroup({ name })` (1 to 200 characters as sent; the page trims);
-  `removeMember` takes every row of the person's but a provider's (`takenByRemoveMember`, the same rule the group page
-  offers Remove by). A group goes with its manager too (a workspace-managed group with its workspace). Its admission
-  follows the World's group view (`GroupAccess`), one judgement for every principal (`AccessRules.groupAccess`, which `Locate`'s route through a group uses too, section
-  14): `change` for the server and its manager, `see` for a member, an owner or one it is present for (looked for only
-  where the group's lines and the caller's meet, the deeper of each pair on one path) who sees people there, else
-  nothing (an agent that doesn't manage it included), live as roles are set and unset, while the group's row
-  exists; `info` is that row read live (its manager never changes), from the row the first admission read, keeping
-  the last row read until a removal's denial lands (never info no row had), so a group removed while held denies its
-  holders and fails nothing. A rename decides nobody's access: as a person's, the World patches the group's label by key in
+  shape, one row per source that put the person in, whole: a group is at most an organization's size) for those who may
+  see them, and for its manager, each given by the tick `change`: `addMember({ person })`, `removeMember({ person })`
+  and `renameGroup({ name })` (1 to 200 characters as sent; the page trims); `removeMember` takes every row of the
+  person's but a provider's (`takenByRemoveMember`, the same rule the group page offers Remove by). A group goes with
+  its manager too (a workspace-managed group with its workspace). Its admission follows the World's group view
+  (`GroupAccess`), one judgement for every principal (`AccessRules.groupAccess`, which `Locate`'s route through a group
+  uses too, section 14): `change` for the server and its manager, `see` for a member, an owner or one it is present for
+  (looked for only where the group's lines and the caller's meet, the deeper of each pair on one path) who sees people
+  there, else nothing (an agent that doesn't manage it included), live as roles are set and unset, while the group's row
+  exists; `info` is that row read live (its manager never changes), from the row the first admission read, keeping the
+  last row read until a removal's denial lands (never info no row had), so a group removed while held denies its holders
+  and fails nothing. A rename decides nobody's access: as a person's, the World patches the group's label by key in
   every list and `Locate` showing it, and `Person.groups` follows the row as live queries do.
 - **`Person { person }`** (`/v1`, `usePerson` on the page) is what the person themself and the owners hold of a person:
   `info` (`{ person, name, owner }`, the row read live) and `groups` (a list of `{ group, name, managedBy, source }`,
@@ -3111,21 +3110,19 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   `Group.members` and `People`'s `persons.ofIds` follow the row as live queries do. What anyone else sees of a person is
   their row in the people lists (`usePeople`, `Locate`); an owner's row says they are an owner, to everyone who reads
   the list (section 14).
-- **The person and group pages** are the things plugin's views `pi.things.person` and
-  `pi.things.group` (`personView`, `groupView`; another plugin's view of persons or groups registered
-  first in plugin order comes first). A person's page: their row from the workspace (name, their role and where it
-  comes from, the group they are here through, "Owner" for an owner, "You" on their own), then
-  `PersonDetails { person }` (`/v1/web`) for themself and the owners (their name with Rename for themself, their groups
-  with who manages each and how they came in), on their own page a link to `/me`. A group's page: its row (name, from,
-  who manages it), its members (one row per person, each name opening their page through the view host), Remove and Add
-  member (the people picker's persons, one pick at a time) for its manager; for its manager too, its name renamed in
-  place, Invite link (Share's invite sheet at the place that invites into it, the managing workspace or, for a
-  people-managed group, the place it is seen from, with the group and its role there chosen to begin with) with that
-  place's open links joining the group under it (each with Revoke), and Delete… asking first, then the Settings of the
-  place it was seen from; a reader the group's row shows to but its
-  admission refuses reads that they can't see its members. `/me` shows
-  `PersonDetails` above the sign-ins, its heading marked "Owner" for an owner. Share's person and group names open
-  their pages.
+- **The person and group pages** are the things plugin's views `pi.things.person` and `pi.things.group` (`personView`,
+  `groupView`; another plugin's view of persons or groups registered first in plugin order comes first). A person's
+  page: their row from the workspace (name, their role and where it comes from, the group they are here through, "Owner"
+  for an owner, "You" on their own), then `PersonDetails { person }` (`/v1/web`) for themself and the owners (their name
+  with Rename for themself, their groups with who manages each and how they came in), on their own page a link to `/me`.
+  A group's page: its row (name, from, who manages it), its members (one row per person, each name opening their page
+  through the view host), Remove and Add member (the people picker's persons, one pick at a time) for its manager; for
+  its manager too, its name renamed in place, Invite link (Share's invite sheet at the place that invites into it, the
+  managing workspace or, for a people-managed group, the place it is seen from, with the group and its role there chosen
+  to begin with) with that place's open links joining the group under it (each with Revoke), and Delete… under Manage,
+  asking first, then the Settings of the place it was seen from; a reader the group's row shows to but its admission
+  refuses reads that they can't see its members. `/me` shows `PersonDetails` above the sign-ins, its heading marked
+  "Owner" for an owner. Share's person and group names open their pages.
 - **Groups** are managed by `people` (the owners), a workspace, a sign-in provider or a plugin. One manager check
   decides every change of members, direct or through an invite: for a workspace-managed group, Share (Admin) in that
   managing workspace (a person, or a setup agent holding it), not where the group is merely used; for a

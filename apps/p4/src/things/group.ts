@@ -1,8 +1,8 @@
 // A group as people see it (target §10): `Group`, one object per group and caller, with its info (`name`, who manages
 // it), its members whole (one row per source that put a person in), and the calls of its manager, `addMember`,
 // `removeMember` and `renameGroup`, given by its one tick `change`. Its removal is `Workspace.removeGroup`'s: a removal
-// ends every hold of the group, so a call over one could not answer. Who sees a group and who passes the manager check is
-// `group-object.ts`'s. Data only: every host imports it, and `/v1` promises `Group`.
+// ends every hold of the group, so a call over one could not answer. Who sees a group and who passes the manager check
+// is `group-object.ts`'s. Data only: every host imports it, and `/v1` promises `Group`.
 
 import { bool, GroupId, listOf, method, obj, PersonId, Server, type Static, str } from "@earendil-works/p4/v1";
 import { ManagedBy, Source } from "./contract.ts";

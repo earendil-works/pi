@@ -506,8 +506,8 @@ export const ThingsStore = thingsPlugin.local("store", {
 		 */
 		removeMember: method(obj({ group: GroupId, person: PersonId })),
 		/**
-		 * Renames group `group` (`Group.renameGroup`); with `caller`, its manager, checked at the write's turn; refused for
-		 * none.
+		 * Renames group `group` (`Group.renameGroup`); with `caller`, its manager, checked at the write's turn; refused
+		 * for none.
 		 */
 		renameGroup: method(obj({ group: GroupId, name: str({ min: 1, max: 200 }), caller: opt(Caller) })),
 		/**

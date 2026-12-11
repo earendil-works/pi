@@ -1,13 +1,14 @@
-// Share's open invite links as rows (target §10, §18, §20), for its Share holders: `InviteLinks { workspace }` (whole and
-// live; a thing's Share only the links to that thing, a group's page only the links joining that group), soonest to expire first, under "Open invite links", nothing
-// while there are none. A row: the inviter's note (else the thing it points at, else "Invite link"), and under it its
-// role, uses and expiry ("Participant · 1 of 1 · expires in 6 days"); pressing it opens its sheet (`LinkSheet`, the
-// row's sheet of the one rule): where it points, the role, uses, expiry, who made it, the group it joins, the people
-// who came through it (each opening their page where it admits the reader, `opens`), a line saying the link itself
-// was shown once, when it was made (the server keeps only its secret's hash), and Revoke… last. Revoke asks first
-// (`RevokeConfirm`, from the live row: people who came through it meanwhile join the question; a link gone closes it),
-// with people whether to remove them too (their role rows and the memberships the link added: `removePeople`), naming
-// those it removes from the Pi as well (the people the link made whom nothing else names: `goes`).
+// Share's open invite links as rows (target §10, §18, §20), for its Share holders: `InviteLinks { workspace }` (whole
+// and live; a thing's Share only the links to that thing, a group's page only the links joining that group), soonest to
+// expire first, under "Open invite links", nothing while there are none. A row: the inviter's note (else the thing it
+// points at, else "Invite link"), and under it its role, uses and expiry ("Participant · 1 of 1 · expires in 6 days");
+// pressing it opens its sheet (`LinkSheet`, the row's sheet of the one rule): where it points, the role, uses, expiry,
+// who made it, the group it joins, the people who came through it (each opening their page where it admits the reader,
+// `opens`), a line saying the link itself was shown once, when it was made (the server keeps only its secret's hash),
+// and Revoke… last. Revoke asks first (`RevokeConfirm`, from the live row: people who came through it meanwhile join
+// the question; a link gone closes it), with people whether to remove them too (their role rows and the memberships the
+// link added: `removePeople`), naming those it removes from the Pi as well (the people the link made whom nothing else
+// names: `goes`).
 
 import type { GroupId, LinkRow, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import {

@@ -722,8 +722,8 @@ export class Views implements WorldReads {
 	}
 
 	/**
-	 * A viewer's groups or owner flag changed (or a group was made or gone): their parties read again, their views built
-	 * again.
+	 * A viewer's groups or owner flag changed (or a group was made or gone): their parties read again, their views
+	 * built again.
 	 */
 	#viewersChanged(b: ViewsCommit, rebuild: (view: View) => void): void {
 		const keys = new Set<string>();
