@@ -7,7 +7,8 @@
 // the main conversation's model for a holder of Configure, a refused pick says why beside it, and a narrow composer
 // leaves the model's provider out and cuts the model's name before the level, and no model to answer (none offered, or
 // the choice no longer offered) is said above the field; the reader's own queued messages taken back (Cancel drops one,
-// Edit puts one back in the composer, the rest of the queue runs); no composer for a reader without Send (Kim, a guest:
+// Edit puts one back in the composer, the rest of the queue runs); earlier messages recalled (ArrowUp in an
+// empty field), mentions as chips; no composer for a reader without Send (Kim, a guest:
 // Read only); Leo, given Send alone, writes and reads.
 
 import assert from "node:assert/strict";
@@ -166,6 +167,18 @@ async function backspace(world: PageWorld): Promise<void> {
 			key: "Backspace",
 			code: "Backspace",
 			windowsVirtualKeyCode: 8,
+		});
+	}
+}
+
+/** Presses `key` (`ArrowUp`, `ArrowDown`) in the focused element. */
+async function arrow(world: PageWorld, key: "ArrowUp" | "ArrowDown"): Promise<void> {
+	for (const type of ["rawKeyDown", "keyUp"] as const) {
+		await world.page.browser.call("Input.dispatchKeyEvent", {
+			type,
+			key,
+			code: key,
+			windowsVirtualKeyCode: key === "ArrowUp" ? 38 : 40,
 		});
 	}
 }
@@ -347,6 +360,51 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				await w.world.shows('[data-message] [data-chip-kind="mention"]');
 				await w.world.page.browser.click("[data-composer-send]");
 				await w.world.page.browser.wait(`document.body.textContent.includes("ask @Anna")`);
+			});
+
+			it("ArrowUp in an empty field brings back earlier messages, mentions as chips; a draft keeps the arrows", async () => {
+				// A phone has no arrow keys.
+				if (look.viewport.phone === true) return;
+				// A session of its own: the other cases' messages are not in its history.
+				const recalling = sessionOf(
+					await w.world.store((store, ctx) =>
+						store.makeWorkspace(
+							{ kind: SessionWorkspace.name, workspace: w.world.team, name: "Recall", input: {}, by: BY },
+							ctx,
+						),
+					),
+				);
+				const b = w.world.page.browser;
+				await w.world.page.open(`/probe?session=${recalling}`);
+				await w.world.shows("[data-composer] [data-message]");
+				await b.type("[data-message]", "ask ");
+				await b.type("[data-message]", "@An");
+				await w.world.shows('[data-suggestions] [data-suggestion="Anna"]');
+				await frames(b, 3);
+				await b.click('[data-suggestion="Anna"]');
+				await w.world.shows('[data-message] [data-chip-kind="mention"]');
+				await b.click("[data-composer-send]");
+				await b.wait(answered("ask @Anna"));
+				await b.type("[data-message]", "second");
+				await b.click("[data-composer-send]");
+				await b.wait(answered("second"));
+				const text = () => b.evaluate<string>(`document.querySelector("[data-message]").innerText.trim()`);
+				await arrow(w.world, "ArrowUp");
+				await b.wait(`document.querySelector("[data-message]").innerText.trim() === "second"`);
+				await arrow(w.world, "ArrowUp");
+				await w.world.shows('[data-message] [data-chip-kind="mention"]');
+				assert.equal(await text(), "ask @Anna");
+				// The oldest: ArrowUp leaves it shown.
+				await arrow(w.world, "ArrowUp");
+				assert.equal(await text(), "ask @Anna");
+				await arrow(w.world, "ArrowDown");
+				await b.wait(`document.querySelector("[data-message]").innerText.trim() === "second"`);
+				await arrow(w.world, "ArrowDown");
+				await b.wait(`document.querySelector("[data-message]").innerText.trim() === ""`);
+				// With a draft the arrows only move the caret.
+				await b.type("[data-message]", "draft");
+				await arrow(w.world, "ArrowUp");
+				assert.equal(await text(), "draft");
 			});
 
 			it("an answer's Quote quotes it into the composer: a short one in the text, a long one as a chip", async () => {

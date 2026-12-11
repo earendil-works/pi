@@ -199,10 +199,13 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 			footer !== undefined || (footers && [...(parts?.values() ?? [])].some(({ value }) => value.slot === "footer")),
 		[footer, footers, parts],
 	);
+	const { recall } = props;
+	// New chips once per change of `recall`: the field is memoized on it.
+	const recalled = useMemo(() => recall?.map((parts) => partsValue(parts)) ?? [], [recall]);
 	const field = useMemo(
 		() => (
 			<Composer.InputGroup data-composer-field="">
-				<Composer.Prompt aria-label={t("message")} data-message="" placeholder={placeholder ?? t("placeholder")} />
+				<ComposerPrompt label={t("message")} placeholder={placeholder ?? t("placeholder")} recall={recalled} />
 				<Composer.Controls className={styles.controls}>
 					{attachable ? (
 						<Composer.Attach
@@ -217,7 +220,7 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 				</Composer.Controls>
 			</Composer.InputGroup>
 		),
-		[t, stoppable, stop, where, controls, placeholder, attachable],
+		[t, stoppable, stop, where, controls, placeholder, attachable, recalled],
 	);
 	// The completions look in the composer's place and in the places the draft's chips add.
 	const scopes = useChipScopes(store, where, props.location);
@@ -349,6 +352,7 @@ const DraftRoot = memo(function DraftRoot(props: {
 		// Not on a touch screen: the focus would raise the keyboard unasked.
 		if (!props.touch) actions.current?.focus({ at: "end" });
 	}, []);
+
 	// Around the root: Elanor renders the chips beside its children, inside its own contexts only.
 	return (
 		<ChipPlaceContext value={place}>
@@ -377,6 +381,21 @@ const DraftRoot = memo(function DraftRoot(props: {
 		</ChipPlaceContext>
 	);
 });
+
+/**
+ * The text field, where ArrowUp in an empty field brings back `recall`'s messages and ArrowDown goes forward (Elanor's
+ * `useRecall`); with a draft the arrows only move the caret.
+ */
+function ComposerPrompt(props: {
+	readonly label: string;
+	readonly placeholder: string;
+	readonly recall: readonly Message[];
+}) {
+	const onKeyDown = Composer.useRecall(props.recall, { from: "empty" });
+	return (
+		<Composer.Prompt aria-label={props.label} data-message="" onKeyDown={onKeyDown} placeholder={props.placeholder} />
+	);
+}
 
 /**
  * The composer's panel, where Escape stops the run under Stop's own rule: only when `stop` is given (the agent works,
