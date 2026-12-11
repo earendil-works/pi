@@ -9,10 +9,10 @@ import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type ThingId, until } from "@earendil-works/p4/v1";
 import { OneThing } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, SHOTS } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, type PageWorld, pageWorld, SHOTS } from "@earendil-works/p4/v1/testing";
+import { LOOKS, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
-import { LOOKS, type PageWorld, pageWorld } from "../../things/test/page-world.ts";
 import { RadiusAccount } from "../contract.ts";
 import { type FakeRelay, SHELL, startRelay } from "./fake-relay.ts";
 import { ORGANIZATION, signInRadius } from "./oauth-stand-in.ts";
@@ -50,7 +50,7 @@ describe("the Radius thing's remote access", { skip: BROWSER_SKIP }, () => {
 		const look = `${viewport.phone ? "phone" : "desktop"}-${colorScheme}`;
 		it(`the owner registers the Pi with Radius, sees it connected, and turns it off (${look})`, async () => {
 			relay.refusing = undefined;
-			const w = await pageWorld({ as: "owner", viewport, colorScheme });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner", viewport, colorScheme });
 			try {
 				await signInRadius(w.page.server.host, context);
 				await w.probe("settings-thing", { w: w.pi, t: await account(w) });
@@ -80,7 +80,12 @@ describe("the Radius thing's remote access", { skip: BROWSER_SKIP }, () => {
 
 	it("shows why Radius refused the link while it retries", async () => {
 		relay.refusing = { status: 403 };
-		const w = await pageWorld({ as: "owner", viewport: LOOKS[0]!.viewport, colorScheme: "light" });
+		const w = await pageWorld({
+			plugins: [THINGS_PROBE],
+			as: "owner",
+			viewport: LOOKS[0]!.viewport,
+			colorScheme: "light",
+		});
 		try {
 			await signInRadius(w.page.server.host, context);
 			await w.probe("settings-thing", { w: w.pi, t: await account(w) });
@@ -97,7 +102,7 @@ describe("the Radius thing's remote access", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("shows an Admin who is no owner the switch and the link, and lets them not turn it", async () => {
-		const w = await pageWorld({ viewport: LOOKS[0]!.viewport, colorScheme: "light" });
+		const w = await pageWorld({ plugins: [THINGS_PROBE], viewport: LOOKS[0]!.viewport, colorScheme: "light" });
 		try {
 			await w.store((store, ctx) =>
 				store.setRole({ workspace: w.pi, party: w.party, role: "admin", source: BY, by: BY }, ctx),

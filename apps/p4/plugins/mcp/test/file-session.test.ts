@@ -27,9 +27,9 @@ import {
 	type TestServer,
 	testHarness,
 	testServer,
+	thingsStore,
 } from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { eventually, within } from "../../../test/until.ts";
 import { McpServerKind } from "../contract.ts";
 import { type McpFilesId, McpFilesKind } from "../files-kind.ts";
@@ -221,7 +221,7 @@ describe("an mcp.json server in a session", () => {
 	it("stops where the agents hold no Work, and refuses a call there", async () => {
 		await echo();
 		await running(1);
-		const store = await t.host.get(ThingsStore, {}, context);
+		const store = await thingsStore(t.host, context);
 		await store.setSwitch(
 			{ workspace: h.workspace, item: { kind: "thing", thing: location.machine }, shown: false },
 			context,

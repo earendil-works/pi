@@ -1,6 +1,6 @@
 // The servers of `mcp.json` files per location (`file-servers.ts`, `file-server.ts`), over This device's real
-// environments in a temporary folder (a home of its own there) and real programs (the fake MCP server, started on Node
-// as the environments plugin starts them without a daemon, `node-process.ts`), with a stand-in for the open harness
+// environments in a temporary folder (a home of its own there) and real programs (the fake MCP server, started as the
+// environments plugin starts them on This device: `test/this-device.ts`), with a stand-in for the open harness
 // (where each conversation works, and the environment at a location, none once Work is withdrawn). Each start of the
 // fake server leaves a file named by its process id, so a case counts the programs alive. Lifecycle: the machine file's
 // server starts at a location and answers a call, in the location's folder or its `cwd`, with the file's variables and
@@ -27,10 +27,9 @@ import { MachineV1 } from "@earendil-works/p4/v1/environments";
 import type { ConversationKey, Location } from "@earendil-works/p4/v1/harness";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
 import { type ExecutionEnv, NodeExecutionEnv } from "@earendil-works/p4/v1/worker";
-import type { MachineProcessStarter } from "@earendil-works/p4/v1/worker/environments";
 import type { OpenHarness } from "@earendil-works/p4/v1/worker/harness";
+import { type ThisDevicePrograms, thisDevicePrograms } from "../../../test/this-device.ts";
 import { eventually } from "../../../test/until.ts";
-import { NodeProcesses } from "../../environments/node-process.ts";
 import type { FileServerRun } from "../file-server.ts";
 import { FileServers, type PlaceState } from "../file-servers.ts";
 
@@ -50,8 +49,8 @@ let work: Location;
 let locations: Record<ConversationKey, Location>;
 /** Whether the machine gives no environment now (Work withdrawn). */
 let withdrawn: boolean;
-/** The programs started, as the environments plugin starts them without a daemon; replaced after a loss. */
-let programs: NodeProcesses;
+/** This device's programs, as the environments plugin starts them (renewed for a loss). */
+let programs: ThisDevicePrograms;
 /** Watchers running now. */
 let watching: number;
 let files: FileServers;
@@ -67,7 +66,7 @@ beforeEach(async () => {
 	work = await workIn("work");
 	locations = { [ROOT_CONVERSATION]: work };
 	withdrawn = false;
-	programs = new NodeProcesses();
+	programs = await thisDevicePrograms(context);
 	watching = 0;
 	files = new FileServers();
 	files.attach({
@@ -75,14 +74,13 @@ beforeEach(async () => {
 		env: async (location: Location) =>
 			withdrawn ? undefined : counted(new NodeExecutionEnv({ cwd: location.folder })),
 	} as unknown as OpenHarness);
-	const starter: MachineProcessStarter = { start: (env, options) => programs.start(env.cwd, options) };
-	files.attachStarter(() => starter);
+	files.attachStarter(() => programs.starter);
 	files.want({ machineFile: true, projectFile: false });
 });
 
 afterEach(async () => {
 	await files.close();
-	programs.close();
+	await programs.close(context);
 	if (home === undefined) delete process.env.HOME;
 	else process.env.HOME = home;
 	await rm(folder, { recursive: true, force: true });
@@ -378,9 +376,7 @@ describe("a place's servers", () => {
 		files.sync(locations);
 		const run = await connected("fake");
 		const [first] = await running(1);
-		const lost = programs;
-		programs = new NodeProcesses();
-		lost.close();
+		await programs.reload(context);
 		await eventually(
 			() => run.status,
 			(status) => status.kind !== "connected",

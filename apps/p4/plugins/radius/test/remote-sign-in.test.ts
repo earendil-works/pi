@@ -8,6 +8,8 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	createHost,
+	LINK_PROTOCOL,
+	Me,
 	type P4Principal,
 	TOKEN_PROTOCOL,
 	until,
@@ -15,8 +17,6 @@ import {
 	webSocketLink,
 } from "@earendil-works/p4/v1";
 import { owner as machineOwner } from "@earendil-works/p4/v1/testing";
-import { LINK_PROTOCOL } from "../../../src/app.ts";
-import { Me } from "../../../src/things/me.ts";
 import { within } from "../../../test/until.ts";
 import { named, OWNER, PUBLIC_ORIGIN, SHELL } from "./fake-relay.ts";
 import { ORGANIZATION } from "./oauth-stand-in.ts";
