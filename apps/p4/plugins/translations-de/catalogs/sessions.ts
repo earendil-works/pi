@@ -36,6 +36,10 @@ export const catalog = {
 		noModelYet: "Noch kein Modell: Melde dich bei einem Modellanbieter an, um eine Sitzung zu starten.",
 		noModelMember: "Noch kein Modellanbieter: Der Eigentümer dieses Pi meldet sich bei einem an.",
 		signIn: "Anmelden",
+		loginTitle: "Bei einem Anbieter anmelden",
+		waySignIn: "Anmelden",
+		waySignInWhy:
+			"Mit einem Abo-Konto (ChatGPT, Claude, GitHub Copilot…) oder einem API-Schlüssel: Wähle den Anbieter, dann wie.",
 		save: "Speichern",
 		noModel: "Kein Modell",
 		defaultsNote: "Womit neue Sitzungen hier beginnen.",

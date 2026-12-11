@@ -88,6 +88,11 @@ export async function providersServer(
 	return startProvidersServer(root, providers, more);
 }
 
+/** Starts it as `providersServer` does on the data directory under `root` (`root/data`: an old store put there). */
+export function providersServerIn(root: string): Promise<ProvidersServer> {
+	return startProvidersServer(root, [], []);
+}
+
 async function startProvidersServer(
 	root: string,
 	providers: readonly TestProvider[],

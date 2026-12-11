@@ -1,10 +1,10 @@
 // The providers plugin on the server (target §7, §14, §15): the model provider interface's owner, one kind per pi-ai
 // built-in provider (`model-provider.ts`) over the model providers' store (`model-provider-store.ts`), the sign-in
-// flows (one per built-in kind, `credential-flows.ts`) and the people's attempts (`credential-sign-ins.ts`), each model
-// provider's account and models (`model-provider-account.ts`, `model-provider-models.ts`), and which model providers
-// reach a session's agent or a new session's agents (`session-models.ts`). pi-ai's providers are declared from the
-// built-in list and each loaded at its first use (a sign-in, a request's auth, an account read): the server holds only
-// the providers of its model providers.
+// flows (one per built-in kind, `credential-flows.ts`) and the people's attempts (`credential-sign-ins.ts`), the logins
+// following an environment variable (`env-logins.ts`), each model provider's account and models
+// (`model-provider-account.ts`, `model-provider-models.ts`), and which model providers reach a session's agent or a new
+// session's agents (`session-models.ts`). pi-ai's providers are declared from the built-in list and each loaded at its
+// first use (a sign-in, a request's auth, an account read): the server holds only the providers of its model providers.
 
 import { defineFacet, type Provider } from "@earendil-works/p4/v1";
 import { loadProvider, thingInterface } from "@earendil-works/p4/v1/server";
@@ -18,6 +18,7 @@ import {
 import { BUILT_IN_MODEL_PROVIDERS, flowOf, ModelProviderV1, type ProviderTypeId } from "./contract.ts";
 import { modelProviderFlow, serveCredentialFlows } from "./credential-flows.ts";
 import { serveCredentialSignIns } from "./credential-sign-ins.ts";
+import { serveEnvLogins } from "./env-logins.ts";
 import { BUILT_IN_PROVIDERS, type BuiltInProvider, providerTypeOf } from "./kinds.ts";
 import { serveBuiltInKind } from "./model-provider.ts";
 import { accountDefinition, serveModelProviderAccount } from "./model-provider-account.ts";
@@ -33,6 +34,7 @@ export default defineFacet((host, self) => {
 	serveCredentialFlows(host);
 	serveModelProviderStore(host);
 	serveCredentialSignIns(host);
+	serveEnvLogins(host);
 	serveModelProviderAccount(host);
 	serveModelProviderModels(host);
 	serveSessionModels(host);

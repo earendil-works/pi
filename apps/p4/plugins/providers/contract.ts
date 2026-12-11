@@ -75,6 +75,29 @@ export const SignInMethod = oneOf("api_key", "oauth");
 /** How a model provider signs in (see `SignInMethod`). */
 export type SignInMethod = Static<typeof SignInMethod>;
 
+/**
+ * Where a model provider's credential comes from: `stored`, the one its sign-in stored (an OAuth sign-in, a key typed
+ * or copied), used as it is; `env`, an API key copied from environment variable `variable` of the login shell on the
+ * server's machine, which the server keeps following (a change there replaces the stored copy).
+ */
+export const LoginSource = union([obj({ kind: lit("stored") }), obj({ kind: lit("env"), variable: str() })]);
+
+/** Where a model provider's credential comes from (see `LoginSource`). */
+export type LoginSource = Static<typeof LoginSource>;
+
+/**
+ * Where a model provider's credential comes from, as everyone let in on it sees it: `LoginSource`, and for a key from
+ * a variable whether the server follows it now (`followed` false: its watch of the login shell failed, so changes there
+ * are not picked up until the server starts again; the login keeps its last key).
+ */
+export const LoginSourceInfo = union([
+	obj({ kind: lit("stored") }),
+	obj({ kind: lit("env"), variable: str(), followed: bool() }),
+]);
+
+/** Where a model provider's credential comes from, as everyone let in on it sees it (see `LoginSourceInfo`). */
+export type LoginSourceInfo = Static<typeof LoginSourceInfo>;
+
 /** A model's prices per million tokens: input, output, cache reads and writes. */
 export const ModelCost = obj({ input: num(), output: num(), cacheRead: num(), cacheWrite: num() });
 
@@ -151,17 +174,21 @@ export const ModelProviderInput = obj({ attempt: AttemptId });
 
 /**
  * The kind of pi-ai's built-in provider `providerType`, `<plugin>.<id>`: a model provider people make by signing in.
+ * Version 2 adds `source` (where its credential comes from, `LoginSourceInfo`), plain: everyone let in sees it, as
+ * `info`.
  */
 function builtInModelProvider(providerType: string) {
-	return providersPlugin.thing(providerType, {
-		implements: ModelProviderV1,
-		version: 1,
-		// A person signs in; an agent asks.
-		make: { atLeast: editor, for: "people" },
-		// The interface's ticks only (target §7: a built-in kind adds none now).
-		ticks: {},
-		input: ModelProviderInput,
-	});
+	return providersPlugin
+		.thing(providerType, {
+			implements: ModelProviderV1,
+			version: 1,
+			// A person signs in; an agent asks.
+			make: { atLeast: editor, for: "people" },
+			// The interface's ticks only (target §7: a built-in kind adds none now).
+			ticks: {},
+			input: ModelProviderInput,
+		})
+		.evolve((e) => e.addState("source", LoginSourceInfo));
 }
 
 /** One kind per pi-ai built-in provider, in `BUILT_IN_PROVIDERS`' order (pinned to pi-ai by a test). */

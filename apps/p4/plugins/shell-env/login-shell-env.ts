@@ -1,0 +1,345 @@
+// Reading the environment of the login shell on the server's machine (`readLoginShell`): the values of some variables
+// as a terminal the person opens would have them, and the startup files that made them (what `env-watch.ts` watches).
+// The shell runs as an interactive login shell (`$SHELL -l -i -c`), else as a login shell (`-l -c`), started with the
+// server's environment (nothing is written to it), its input closed, killed after five seconds; it prints a marker
+// then `env -0`. zsh traces the files it sources (`SOURCE_TRACE`), bash every command with its file (`-x`,
+// `BASH_SOURCE`); fish's files are known. Its output holds every secret of the
+// person's environment, the trace too (bash's shows each command expanded): both are parsed in memory, only the
+// variables asked for kept, and nothing of them is logged, thrown or kept. nushell is not read. Windows has no login
+// shell: the user's and the system's variables come from the registry (`reg query`), the user's first.
+
+import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { homedir, userInfo } from "node:os";
+import { basename, isAbsolute, join } from "node:path";
+
+/** What a program run printed: its exit code (`null`: killed), its output and its errors. */
+export type ShellOutput = { readonly code: number | null; readonly stdout: Buffer; readonly stderr: Buffer };
+
+/**
+ * Runs program `file` with `args` in `cwd` with environment `env`, its input closed; rejects (with a fixed text) when
+ * it can't start, prints too much or runs too long, killed then.
+ */
+export type RunShell = (
+	file: string,
+	args: readonly string[],
+	options: { readonly env: Readonly<Record<string, string | undefined>>; readonly cwd: string },
+) => Promise<ShellOutput>;
+
+/** The machine a read runs on: its platform, the person's shell, home and environment, and how a program runs. */
+export type ShellSetup = {
+	readonly platform: NodeJS.Platform;
+	readonly shell: string;
+	readonly home: string;
+	readonly env: Readonly<Record<string, string | undefined>>;
+	readonly run: RunShell;
+};
+
+/**
+ * What a read found: from a login shell, the variables asked for that are set and the startup files (`files`) and
+ * folders of startup files (`folders`) to watch; from Windows' registry, the variables only; nothing from a shell that
+ * is not read (`skipped`, nushell).
+ */
+export type ShellRead =
+	| {
+			readonly kind: "shell";
+			readonly values: ReadonlyMap<string, string>;
+			readonly files: readonly string[];
+			readonly folders: readonly string[];
+	  }
+	| { readonly kind: "registry"; readonly values: ReadonlyMap<string, string> }
+	| { readonly kind: "skipped"; readonly shell: string };
+
+/** The values of `names` set in the login shell `setup` describes now (none from a shell that is not read). */
+export async function shellValues(names: ReadonlySet<string>, setup: ShellSetup): Promise<ReadonlyMap<string, string>> {
+	const read = await readLoginShell(names, setup);
+	return read.kind === "skipped" ? new Map() : read.values;
+}
+
+/** Reads `names` from the login shell `setup` describes (Windows: its registry), with the files to watch. */
+export async function readLoginShell(names: ReadonlySet<string>, setup: ShellSetup): Promise<ShellRead> {
+	if (setup.platform === "win32") return { kind: "registry", values: await readRegistry(names, setup) };
+	const kind = shellKind(setup.shell);
+	if (kind === "nu") return { kind: "skipped", shell: basename(setup.shell) };
+	const marker = `__pi_env_${randomUUID()}__`;
+	const command = `printf '%s' '${marker}'; env -0`;
+	const output =
+		(await shellOutput(setup, kind, ["-l", "-i", "-c", command], marker)) ??
+		(await shellOutput(setup, kind, ["-l", "-c", command], marker));
+	if (output === undefined) throw new Error("shell-env: the login shell could not be read");
+	const values = envValues(output.stdout, marker, names);
+	const traced = kind === "zsh" ? zshSourced(output.stderr.toString("utf8")) : [];
+	if (kind === "bash") traced.push(...bashSourced(output.stderr.toString("utf8"), setup.home));
+	const known = knownFiles(kind, setup);
+	return { kind: "shell", values, files: [...new Set([...traced, ...known.files])], folders: known.folders };
+}
+
+/** The machine the server runs on: the person's shell (`$SHELL`, else their account's, else `/bin/sh`). */
+export function systemShellSetup(): ShellSetup {
+	return {
+		platform: process.platform,
+		shell: process.env.SHELL || accountShell() || "/bin/sh",
+		home: homedir(),
+		env: process.env,
+		run: runShell,
+	};
+}
+
+/** The shell of the server's OS account, if it has one. */
+function accountShell(): string | undefined {
+	try {
+		return userInfo().shell ?? undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+/** The shells told apart: those whose files are traced or known, nushell (not read), and the rest (`sh`, `ksh`). */
+type ShellKind = "zsh" | "bash" | "fish" | "nu" | "other";
+
+/** The kind of shell `shell` (a path) is, by its file's name. */
+function shellKind(shell: string): ShellKind {
+	const name = basename(shell);
+	if (name === "zsh" || name === "bash" || name === "fish" || name === "nu") return name;
+	return name === "nushell" ? "nu" : "other";
+}
+
+/** How each kind of shell traces the files it sources: its extra arguments and the trace prompt it is given. */
+const TRACE: Readonly<
+	Record<Exclude<ShellKind, "nu">, { readonly args: readonly string[]; readonly ps4: string | undefined }>
+> = {
+	zsh: { args: ["-o", "SOURCE_TRACE"], ps4: "+%N:%i> " },
+	// biome-ignore lint/suspicious/noTemplateCurlyInString: bash expands it in each trace line, not JavaScript.
+	bash: { args: ["-x"], ps4: "+${BASH_SOURCE}:${LINENO}> " },
+	fish: { args: [], ps4: undefined },
+	other: { args: [], ps4: undefined },
+};
+
+/**
+ * The output of shell `setup.shell` (of kind `kind`, traced as it traces) run with `args`, when it printed `marker`;
+ * `undefined` when it failed or ran too long.
+ */
+async function shellOutput(
+	setup: ShellSetup,
+	kind: Exclude<ShellKind, "nu">,
+	args: readonly string[],
+	marker: string,
+): Promise<ShellOutput | undefined> {
+	const { args: trace, ps4 } = TRACE[kind];
+	try {
+		const output = await setup.run(setup.shell, [...trace, ...args], {
+			env: ps4 === undefined ? setup.env : { ...setup.env, PS4: ps4 },
+			cwd: setup.home,
+		});
+		return output.stdout.includes(marker) ? output : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+/** The values of `names` in `env -0`'s output after `marker` (what the startup files printed before it is skipped). */
+export function envValues(stdout: Buffer, marker: string, names: ReadonlySet<string>): Map<string, string> {
+	const values = new Map<string, string>();
+	const start = stdout.indexOf(marker);
+	if (start < 0) return values;
+	for (const entry of stdout
+		.subarray(start + Buffer.byteLength(marker))
+		.toString("utf8")
+		.split("\0")) {
+		const at = entry.indexOf("=");
+		if (at <= 0) continue;
+		const name = entry.slice(0, at);
+		if (names.has(name)) values.set(name, entry.slice(at + 1));
+	}
+	return values;
+}
+
+/** The files zsh's `SOURCE_TRACE` named in `stderr` (`+<file>:<line>> <sourcetrace>`), in order. */
+export function zshSourced(stderr: string): string[] {
+	const files: string[] = [];
+	for (const line of stderr.split("\n")) {
+		const found = /^\+(.+):\d+> <sourcetrace>$/.exec(line);
+		if (found?.[1] !== undefined && isAbsolute(found[1])) files.push(found[1]);
+	}
+	return [...new Set(files)];
+}
+
+/**
+ * The files bash's trace named in `stderr` (`+<BASH_SOURCE>:<line>> <command>`, one `+` per nesting level), each once,
+ * in order; a relative one is the home's (where the shell ran). Each line's command, which holds expanded values, is
+ * never read.
+ */
+export function bashSourced(stderr: string, home: string): string[] {
+	const files: string[] = [];
+	for (const line of stderr.split("\n")) {
+		const found = /^\++([^\n]*?):\d+> /.exec(line);
+		const file = found?.[1];
+		if (file === undefined || file === "") continue;
+		files.push(isAbsolute(file) ? file : join(home, file));
+	}
+	return [...new Set(files)];
+}
+
+/**
+ * The startup files and folders of shell kind `kind` that are watched whether or not this read sourced them (one made
+ * later counts too): zsh's and bash's own, fish's (it has no trace), `sh`'s profile; on Linux also the session's
+ * environment (`/etc/environment`, `environment.d`).
+ */
+function knownFiles(
+	kind: Exclude<ShellKind, "nu">,
+	setup: ShellSetup,
+): { readonly files: readonly string[]; readonly folders: readonly string[] } {
+	const config = setup.env.XDG_CONFIG_HOME || join(setup.home, ".config");
+	const linux = setup.platform === "linux";
+	const files = linux ? ["/etc/environment"] : [];
+	const folders = linux ? [join(config, "environment.d")] : [];
+	switch (kind) {
+		case "zsh": {
+			const zdot = setup.env.ZDOTDIR || setup.home;
+			files.push(
+				...[".zshenv", ".zprofile", ".zshrc", ".zlogin"].map((name) => join(zdot, name)),
+				...["zshenv", "zprofile", "zshrc", "zlogin"].map((name) => join("/etc", name)),
+			);
+			break;
+		}
+		case "bash":
+			files.push(
+				...[".bash_profile", ".bash_login", ".profile", ".bashrc"].map((name) => join(setup.home, name)),
+				"/etc/profile",
+				"/etc/bashrc",
+			);
+			break;
+		case "fish":
+			files.push(
+				join(config, "fish", "config.fish"),
+				join(config, "fish", "fish_variables"),
+				"/etc/fish/config.fish",
+			);
+			folders.push(join(config, "fish", "conf.d"), "/etc/fish/conf.d");
+			break;
+		case "other":
+			files.push(join(setup.home, ".profile"), "/etc/profile");
+			break;
+	}
+	return { files, folders };
+}
+
+/** The registry keys of Windows' environment: the user's, then the system's. */
+const REGISTRY_KEYS = [
+	"HKCU\\Environment",
+	"HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment",
+] as const;
+
+/** The values of `names` in Windows' registry, the user's over the system's, `%VAR%` expanded where the type says. */
+async function readRegistry(names: ReadonlySet<string>, setup: ShellSetup): Promise<Map<string, string>> {
+	const [user, system] = await Promise.all(
+		REGISTRY_KEYS.map(async (key) => {
+			try {
+				const output = await setup.run("reg", ["query", key], { env: setup.env, cwd: setup.home });
+				return parseRegistry(output.stdout.toString("utf8"));
+			} catch {
+				// A key that can't be read (none for the user yet) holds no variable.
+				return new Map<string, RegistryValue>();
+			}
+		}),
+	);
+	return registryValues(names, user!, system!, setup.env);
+}
+
+/** One registry value: its type (`REG_SZ`, `REG_EXPAND_SZ`) and its text. */
+export type RegistryValue = { readonly type: string; readonly value: string };
+
+/** `reg query`'s values (`    <name>    <type>    <value>`) by name, upper-cased (Windows' names ignore case). */
+export function parseRegistry(stdout: string): Map<string, RegistryValue & { readonly name: string }> {
+	const values = new Map<string, RegistryValue & { readonly name: string }>();
+	for (const line of stdout.split(/\r?\n/)) {
+		const found = /^ {4}(.+?) {4}(REG_[A-Z_]+)(?: {4}(.*))?$/.exec(line);
+		if (found?.[1] === undefined || found[2] === undefined) continue;
+		values.set(found[1].toUpperCase(), { name: found[1], type: found[2], value: found[3] ?? "" });
+	}
+	return values;
+}
+
+/**
+ * The values of `names` from the user's registry values over the system's, each `REG_EXPAND_SZ` with its `%VAR%`
+ * expanded from those values, then the server's environment (an unknown one left as written).
+ */
+export function registryValues(
+	names: ReadonlySet<string>,
+	user: ReadonlyMap<string, RegistryValue>,
+	system: ReadonlyMap<string, RegistryValue>,
+	env: Readonly<Record<string, string | undefined>>,
+): Map<string, string> {
+	const lookup = (name: string): string | undefined => {
+		const upper = name.toUpperCase();
+		const found = user.get(upper) ?? system.get(upper);
+		if (found !== undefined) return found.value;
+		const key = Object.keys(env).find((other) => other.toUpperCase() === upper);
+		return key === undefined ? undefined : env[key];
+	};
+	const values = new Map<string, string>();
+	for (const name of names) {
+		const found = user.get(name.toUpperCase()) ?? system.get(name.toUpperCase());
+		if (found === undefined) continue;
+		const value =
+			found.type === "REG_EXPAND_SZ"
+				? found.value.replace(/%([^%]+)%/g, (whole, inner: string) => lookup(inner) ?? whole)
+				: found.value;
+		values.set(name, value);
+	}
+	return values;
+}
+
+/** How long a shell may run. */
+const READ_TIMEOUT_MS = 5_000;
+
+/** How much a shell may print, output and errors each (bash's trace of a long startup is long). */
+const MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
+
+/**
+ * Runs a program as `RunShell` says: in a process group of its own on POSIX, so the timeout kills what its startup files
+ * started too.
+ */
+export const runShell: RunShell = (file, args, { env, cwd }) =>
+	new Promise((resolve, reject) => {
+		const posix = process.platform !== "win32";
+		const child = spawn(file, args, {
+			env,
+			cwd,
+			stdio: ["ignore", "pipe", "pipe"],
+			detached: posix,
+			windowsHide: true,
+		});
+		const out: Buffer[] = [];
+		const err: Buffer[] = [];
+		const sizes = { out: 0, err: 0 };
+		const kill = () => {
+			try {
+				if (posix && child.pid !== undefined) process.kill(-child.pid, "SIGKILL");
+				else child.kill("SIGKILL");
+			} catch {
+				// Gone already.
+			}
+		};
+		const fail = (text: string) => {
+			clearTimeout(timer);
+			kill();
+			reject(new Error(text));
+		};
+		const timer = setTimeout(() => fail("shell-env: the login shell took too long"), READ_TIMEOUT_MS);
+		child.stdout.on("data", (chunk: Buffer) => {
+			sizes.out += chunk.length;
+			if (sizes.out > MAX_OUTPUT_BYTES) fail("shell-env: the login shell printed too much");
+			else out.push(chunk);
+		});
+		child.stderr.on("data", (chunk: Buffer) => {
+			sizes.err += chunk.length;
+			if (sizes.err > MAX_OUTPUT_BYTES) fail("shell-env: the login shell printed too much");
+			else err.push(chunk);
+		});
+		child.on("error", () => fail("shell-env: the login shell could not start"));
+		child.on("close", (code) => {
+			clearTimeout(timer);
+			resolve({ code, stdout: Buffer.concat(out), stderr: Buffer.concat(err) });
+		});
+	});

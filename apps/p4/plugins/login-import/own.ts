@@ -5,32 +5,28 @@ import { arr, lit, method, obj, oneOf, Server, type Static, str, union } from "@
 import { AttemptId, ProviderTypeId } from "@earendil-works/p4/v1/providers";
 import { loginImportPlugin } from "./plugin.ts";
 
-/** Where a credential was found: the server's environment variable, or pi's `auth.json`. */
+/**
+ * Where a key was found: an environment variable of the login shell (its login follows it), or pi's `auth.json` (its
+ * login is a copy).
+ */
 export const FoundSource = union([obj({ kind: lit("env"), variable: str() }), obj({ kind: lit("pi") })]);
 
 /** Where a credential was found (see `FoundSource`). */
 export type FoundSource = Static<typeof FoundSource>;
 
-/** A login's kind of credential: an API key, or a subscription's OAuth tokens (from pi's `auth.json` only). */
-export const LoginMethod = oneOf("api_key", "oauth");
-
-/** A login's kind of credential (see `LoginMethod`). */
-export type LoginMethod = Static<typeof LoginMethod>;
-
 /**
- * One credential found: its provider, its kind, the last four characters of its secret (an API key, a refresh
- * token), and every place it was found, an environment variable before `auth.json`. Two different keys of one
- * provider are two rows.
+ * One key found: its provider, its last four characters, and every place it was found, an environment variable before
+ * `auth.json` (the first is what its login is: following the variable, or a copy). Two different keys of one provider
+ * are two rows.
  */
 export const FoundRow = obj({
 	row: str(),
 	providerType: ProviderTypeId,
-	method: LoginMethod,
 	last4: str(),
 	sources: arr(FoundSource),
 });
 
-/** One API key found (see `FoundRow`). */
+/** One key found (see `FoundRow`). */
 export type FoundRow = Static<typeof FoundRow>;
 
 /**
@@ -49,10 +45,12 @@ export type Held = Static<typeof Held>;
  * The owner's login import. `find` reads the server's machine and answers rows without credentials, keeping the
  * credentials in this object's memory while the caller holds it (the card on screen). `hold` turns the picked rows
  * into the caller's finished sign-ins (one attempt each), the credentials then dropped; a pick of nothing `find` kept
- * answers a refusal.
+ * answers a refusal. `made`: the page made the logins of the sign-ins held, so the ones following a variable are
+ * followed from now on.
  */
 export const LoginImport = loginImportPlugin.remote("import", {
-	version: 1,
+	// 2: rows are keys only (no subscriptions, no `method`); a page from before reloads.
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	// An owner-only object's admission carries no data.
@@ -60,5 +58,6 @@ export const LoginImport = loginImportPlugin.remote("import", {
 	methods: {
 		find: method(obj({}), arr(FoundRow)),
 		hold: method(obj({ rows: arr(str()) }), arr(Held)),
+		made: method(obj({})),
 	},
 });

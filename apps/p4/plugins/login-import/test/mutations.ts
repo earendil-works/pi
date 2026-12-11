@@ -10,9 +10,9 @@ const L = "plugins/login-import";
 const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1564: Anthropic's ANTHROPIC_AUTH_TOKEN is no API key",
-		file: `${L}/sources.ts`,
-		find: '!(providerType === "anthropic" && name === "ANTHROPIC_AUTH_TOKEN")',
-		replace: "true",
+		file: `${L}/env-variables.ts`,
+		find: 'providerType === "anthropic" ? names.filter((name) => name !== "ANTHROPIC_AUTH_TOKEN") : names',
+		replace: "names",
 		tests: [`${L}/test/sources.test.ts`],
 		fails: "ANTHROPIC_AUTH_TOKEN alone gives no Anthropic key",
 	},
@@ -43,10 +43,10 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1564: a pick held is the owner's finished sign-in of its provider's flow, with the key found",
 		file: `${L}/server.ts`,
-		find: "const flow = flowOf(kindOf(providerType));",
+		find: "const flow = flowOf(kindOf(picked.providerType));",
 		replace: 'const flow = flowOf(kindOf("openai"));',
 		tests: [`${L}/test/server.test.ts`],
-		fails: "the owner's sign-in of Anthropic's flow, its credential the key found",
+		fails: "the owner's sign-in of Anthropic's flow, its credential the key found, its source the variable",
 	},
 ];
 

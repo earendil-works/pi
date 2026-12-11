@@ -1,143 +1,138 @@
-// The login import on the server (`server.ts`): its facet beside the things layer and the providers plugin, on
-// SQLite, the server's environment a stand-in (`environment.ts`). The owner finds rows naming where each login was,
-// none carrying a secret; holding a pick makes the owner's finished sign-in of that provider's flow, whose credential
-// is the one found; what `find` read is used once, and gone after a reload; anyone but the owner (a person, a
+// The login import on the server (`server.ts`), on a real server with every built-in plugin, the server's machine a
+// stand-in (`environment.ts`: a temporary home whose `/bin/sh` startup file exports Anthropic's key, pi's auth.json
+// with OpenAI's key and Anthropic's subscription). The owner finds rows naming where each key was, none carrying a
+// secret, and no subscription; holding a pick makes the owner's finished sign-in of that provider's flow, whose
+// credential is pi-ai's API key found, a variable's with that variable as its source; once the page says it made the
+// logins, the one made from a variable follows it: a new value in the startup file replaces its key (the log names the
+// variable, never a value); what `find` read is used once, and gone after a restart; anyone but the owner (a person, a
 // session's agent) is refused.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type P4Principal } from "@earendil-works/p4/v1";
+import { afterEach, beforeEach, describe, it, mock } from "node:test";
+import { type Ctx, BACKGROUND_CONTEXT as context, type P4Principal } from "@earendil-works/p4/v1";
 import { BUILT_IN_MODEL_PROVIDERS, BUILT_IN_PROVIDERS, flowOf } from "@earendil-works/p4/v1/providers";
-import { CredentialSignIns } from "@earendil-works/p4/v1/server/providers";
-import {
-	builtInPlugin,
-	ids,
-	owner as machineOwner,
-	pluginFacet,
-	refused,
-	thingsStore,
-} from "@earendil-works/p4/v1/testing";
-import { BY } from "../../../test/things/kind-server.ts";
-import { type World, world } from "../../../test/things/world.ts";
+import { makeThing, Things } from "@earendil-works/p4/v1/server";
+import { CredentialSignIns, EnvLogins } from "@earendil-works/p4/v1/server/providers";
+import { ids, owner, person, refused, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { eventually } from "../../../test/until.ts";
 import { LoginImport } from "../own.ts";
-import loginImportServer from "../server.ts";
 import { standIn } from "./environment.ts";
 
-/** The plugin's name, as the world loads it (and reloads it). */
-const NAME = "pi.login-import";
-
 let dir: string;
-/** pi's subscription of Anthropic in its auth.json, as pi stores it. */
+let home: string;
+/** pi's subscription of Anthropic in its auth.json, as pi stores it: never offered. */
 const SUBSCRIPTION = { type: "oauth", access: "access", refresh: "refresh-7777", expires: 1 };
 
 let restore: () => void;
-let w: World;
-let owner: Extract<P4Principal, { kind: "person" }>;
+let t: TestServer;
+let theOwner: Extract<P4Principal, { kind: "person" }>;
 
 beforeEach(async () => {
 	dir = await mkdtemp(join(tmpdir(), "p4-login-import-server-"));
-	const home = join(dir, "home");
+	home = join(dir, "home");
 	await mkdir(join(home, ".pi", "agent"), { recursive: true });
 	await writeFile(
 		join(home, ".pi", "agent", "auth.json"),
 		JSON.stringify({ openai: { type: "api_key", key: "sk-openai-5678" }, anthropic: SUBSCRIPTION }),
 	);
-	// The server's environment: the home and one key.
-	restore = standIn({ HOME: home, ANTHROPIC_API_KEY: "sk-ant-env-1234" });
-	w = await world(context, [
-		await pluginFacet(builtInPlugin("providers"), "server", context),
-		{ name: NAME, facet: loginImportServer },
-	]);
-	const { person, name } = await machineOwner(w, context);
-	owner = { kind: "person", person, name };
+	// The login shell's startup file: Anthropic's key, in no environment of the server's own.
+	await writeFile(join(home, ".profile"), "export ANTHROPIC_API_KEY=sk-ant-env-1234\n");
+	restore = standIn({ HOME: home });
+	t = await testServer({ plugins: [] }, context);
+	theOwner = await owner(t, context);
 });
 
 afterEach(async () => {
-	await w.close(context);
+	mock.restoreAll();
+	await t.close(context);
 	restore();
 	await rm(dir, { recursive: true, force: true });
 });
 
-/** Runs `fn` with the import held as `principal`. */
-function asCaller<T>(principal: P4Principal, fn: (i: Awaited<ReturnType<typeof getImport>>) => Promise<T>) {
-	return w.host.root(async (ctx) => fn(await getImport(ctx)), context, { principal });
+/** Runs `fn` with the import held as `principal` on server `server`. */
+function asCaller<T>(
+	principal: P4Principal,
+	fn: (i: Awaited<ReturnType<typeof getImport>>, ctx: Ctx<P4Principal>) => Promise<T>,
+	server: TestServer = t,
+) {
+	return server.host.root(async (ctx) => fn(await getImport(ctx), ctx), context, { principal });
 }
 
 /** The import, held in `ctx`. */
-const getImport = (ctx: Parameters<Parameters<World["host"]["root"]>[0]>[0]) => ctx.get(LoginImport, {});
+const getImport = (ctx: Ctx<P4Principal>) => ctx.get(LoginImport, {});
 
-/** The flow of pi-ai provider `providerType`'s kind. */
-function flowOfProvider(providerType: string) {
+/** The kind of pi-ai provider `providerType`. */
+function kindOf(providerType: string) {
 	const kind = BUILT_IN_MODEL_PROVIDERS[BUILT_IN_PROVIDERS.findIndex((p) => p.providerType === providerType)];
 	assert.ok(kind !== undefined, providerType);
-	return flowOf(kind);
+	return kind;
 }
 
 describe("finding logins", () => {
-	it("names where each key was, never the key", async () => {
-		const found = await asCaller(owner, (i) => i.find({}, context));
+	it("names where each key was, never the key, and offers no subscription", async () => {
+		const found = await asCaller(theOwner, (i, ctx) => i.find({}, ctx));
 		assert.deepEqual(
-			found.map(({ providerType, method, last4, sources }) => [providerType, method, last4, sources]),
+			found.map(({ providerType, last4, sources }) => [providerType, last4, sources]),
 			[
-				["anthropic", "api_key", "1234", [{ kind: "env", variable: "ANTHROPIC_API_KEY" }]],
-				["openai", "api_key", "5678", [{ kind: "pi" }]],
-				["anthropic", "oauth", "7777", [{ kind: "pi" }]],
+				["anthropic", "1234", [{ kind: "env", variable: "ANTHROPIC_API_KEY" }]],
+				["openai", "5678", [{ kind: "pi" }]],
 			],
-			"the environment's key, then pi's key and subscription, each with where it was",
+			"the login shell's key, then pi's key, each with where it was; pi's subscription not offered",
 		);
 		const text = JSON.stringify(found);
-		assert.equal(
-			text.includes("sk-ant-env-1234") || text.includes("refresh-7777"),
-			false,
-			"no secret in find's answer",
-		);
+		assert.equal(text.includes("sk-ant-env-1234") || text.includes("refresh-7777"), false, "no secret");
 	});
 });
 
 describe("holding picks", () => {
-	it("makes the owner's finished sign-in of the provider's flow, holding the key found", async () => {
-		const held = await asCaller(owner, async (i) => {
-			const rows = await i.find({}, context);
+	it("makes a variable's key the owner's sign-in with the variable as its source", async () => {
+		const held = await asCaller(theOwner, async (i, ctx) => {
+			const rows = await i.find({}, ctx);
 			const anthropic = rows.find((row) => row.providerType === "anthropic");
 			assert.ok(anthropic !== undefined, "anthropic found");
-			return i.hold({ rows: [anthropic.row] }, context);
+			return i.hold({ rows: [anthropic.row] }, ctx);
 		});
 		const first = held[0];
 		assert.ok(first?.kind === "held", "a pick held gives an attempt");
-		const signIns = await w.host.get(CredentialSignIns, { person: owner.person }, context);
+		const signIns = await t.host.get(CredentialSignIns, { person: theOwner.person }, context);
 		assert.deepEqual(
 			await signIns.adopt({ attempt: first.attempt }, context),
-			{ flow: flowOfProvider("anthropic"), credential: { type: "api_key", key: "sk-ant-env-1234" } },
-			"the owner's sign-in of Anthropic's flow, its credential the key found",
+			{
+				flow: flowOf(kindOf("anthropic")),
+				thing: null,
+				credential: { type: "api_key", key: "sk-ant-env-1234" },
+				source: { kind: "env", variable: "ANTHROPIC_API_KEY" },
+			},
+			"the owner's sign-in of Anthropic's flow, its credential the key found, its source the variable",
 		);
 	});
 
-	it("makes a subscription the owner's finished sign-in, holding pi's tokens whole", async () => {
-		const held = await asCaller(owner, async (i) => {
-			const rows = await i.find({}, context);
-			const subscription = rows.find((row) => row.method === "oauth");
-			assert.ok(subscription !== undefined, "the subscription found");
-			return i.hold({ rows: [subscription.row] }, context);
+	it("makes a key from auth.json the owner's sign-in, a copy with no source", async () => {
+		const held = await asCaller(theOwner, async (i, ctx) => {
+			const rows = await i.find({}, ctx);
+			const openai = rows.find((row) => row.providerType === "openai");
+			assert.ok(openai !== undefined, "openai found");
+			return i.hold({ rows: [openai.row] }, ctx);
 		});
 		const first = held[0];
-		assert.ok(first?.kind === "held", "a pick held gives an attempt");
-		const signIns = await w.host.get(CredentialSignIns, { person: owner.person }, context);
-		assert.deepEqual(
-			await signIns.adopt({ attempt: first.attempt }, context),
-			{ flow: flowOfProvider("anthropic"), credential: SUBSCRIPTION },
-			"the owner's sign-in of Anthropic's flow, its credential pi's subscription",
-		);
+		assert.ok(first?.kind === "held");
+		const signIns = await t.host.get(CredentialSignIns, { person: theOwner.person }, context);
+		assert.deepEqual(await signIns.adopt({ attempt: first.attempt }, context), {
+			flow: flowOf(kindOf("openai")),
+			thing: null,
+			credential: { type: "api_key", key: "sk-openai-5678" },
+		});
 	});
 
 	it("uses what find read once", async () => {
-		const second = await asCaller(owner, async (i) => {
-			const rows = await i.find({}, context);
+		const second = await asCaller(theOwner, async (i, ctx) => {
+			const rows = await i.find({}, ctx);
 			const pick = rows[0]?.row ?? "";
-			await i.hold({ rows: [pick] }, context);
-			return i.hold({ rows: [pick] }, context);
+			await i.hold({ rows: [pick] }, ctx);
+			return i.hold({ rows: [pick] }, ctx);
 		});
 		assert.deepEqual(
 			second,
@@ -146,24 +141,52 @@ describe("holding picks", () => {
 		);
 	});
 
-	it("finds nothing kept after a reload: what find read lives in memory only", async () => {
-		const rows = await asCaller(owner, (i) => i.find({}, context));
-		await w.reload(NAME, context);
+	it("finds nothing kept after a restart: what find read lives in memory only", async () => {
+		const rows = await asCaller(theOwner, (i, ctx) => i.find({}, ctx));
+		t = await t.restart(context);
 		const pick = rows[0]?.row ?? "";
-		const after = await asCaller(owner, (i) => i.hold({ rows: [pick] }, context));
-		assert.deepEqual(after, [{ kind: "refused", row: "0", reason: "gone" }], "a hold after a reload finds nothing");
+		const after = await asCaller(theOwner, (i, ctx) => i.hold({ rows: [pick] }, ctx));
+		assert.deepEqual(after, [{ kind: "refused", row: "0", reason: "gone" }], "a hold after a restart finds nothing");
+	});
+});
+
+describe("a login made from a variable", () => {
+	it("follows it: a new value in the startup file replaces its key, the log naming the variable only", async () => {
+		const logged: string[] = [];
+		mock.method(console, "info", (line: string) => logged.push(line));
+		const attempt = await asCaller(theOwner, async (i, ctx) => {
+			const rows = await i.find({}, ctx);
+			const anthropic = rows.find((row) => row.providerType === "anthropic");
+			const held = await i.hold({ rows: [anthropic?.row ?? ""] }, ctx);
+			assert.ok(held[0]?.kind === "held");
+			return held[0].attempt;
+		});
+		await t.host.root(async (ctx) => {
+			const things = await ctx.get(Things, {});
+			const by = { kind: "person", person: theOwner.person } as const;
+			const workspace = await things.pi({}, ctx);
+			await makeThing(things, kindOf("anthropic"), { workspace, name: "Anthropic", input: { attempt }, by }, ctx);
+		}, context);
+		await asCaller(theOwner, (i, ctx) => i.made({}, ctx));
+		const logins = await t.host.get(EnvLogins, {}, context);
+		assert.deepEqual(await logins.variables({}, context), ["ANTHROPIC_API_KEY"]);
+		await writeFile(join(home, ".profile"), "export ANTHROPIC_API_KEY=sk-ant-env-9999\n");
+		await eventually(
+			async () => logged,
+			(lines) => lines.some((line) => line.endsWith("providers: ANTHROPIC_API_KEY changed")),
+		);
+		assert.equal(logged.join("\n").includes("sk-ant-env"), false, "no value logged");
 	});
 });
 
 describe("who may", () => {
 	it("refuses a person who is not the owner", async () => {
-		const store = await thingsStore(w.host, context);
-		const ann = await store.createPerson({ name: "Ann", madeBy: BY }, context);
-		await refused(asCaller({ kind: "person", person: ann, name: "Ann" }, (i) => i.find({}, context)));
+		const ann = await person(t, { name: "Ann" }, context);
+		await refused(asCaller(ann, (i, ctx) => i.find({}, ctx)));
 	});
 
 	it("refuses a session's agent", async () => {
 		const agent: P4Principal = { kind: "worker", session: ids.session("s1") };
-		await refused(asCaller(agent, (i) => i.find({}, context)));
+		await refused(asCaller(agent, (i, ctx) => i.find({}, ctx)));
 	});
 });

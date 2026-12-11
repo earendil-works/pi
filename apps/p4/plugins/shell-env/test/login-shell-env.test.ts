@@ -1,0 +1,266 @@
+// Reading the login shell's environment (`login-shell-env.ts`): each shell run as it must be (zsh with its source
+// trace, bash with its command trace and trace prompt, an interactive login shell first, a login shell when that
+// fails), only the variables asked for kept and what the startup files print before the marker skipped; the files to
+// watch from zsh's and bash's traces (never a traced command, which holds expanded values) and each shell's own, fish's
+// and Linux's session files and folders; nushell not run; Windows' registry, the user's over the system's, with
+// `%VAR%` expanded; and a real `/bin/sh` reading a startup file, killed when it runs too long.
+
+import assert from "node:assert/strict";
+import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import {
+	bashSourced,
+	parseRegistry,
+	type RunShell,
+	readLoginShell,
+	registryValues,
+	runShell,
+	type ShellOutput,
+	type ShellSetup,
+	zshSourced,
+} from "../login-shell-env.ts";
+
+/** One run the stand-in shell saw. */
+type Run = { readonly file: string; readonly args: readonly string[]; readonly ps4: string | undefined };
+
+/** The marker a run's command prints (`printf '%s' '<marker>'; env -0`). */
+function markerOf(args: readonly string[]): string {
+	const found = /'(__pi_env_[^']+__)'/.exec(args.at(-1) ?? "");
+	assert.ok(found?.[1] !== undefined, "the command prints a marker");
+	return found[1];
+}
+
+/** A stand-in shell: records each run and answers what `answer` makes of it. */
+function standIn(answer: (run: Run, marker: string) => ShellOutput | Error): { run: RunShell; runs: Run[] } {
+	const runs: Run[] = [];
+	return {
+		runs,
+		run: async (file, args, { env }) => {
+			const run = { file, args, ps4: env.PS4 };
+			runs.push(run);
+			const out = answer(run, markerOf(args));
+			if (out instanceof Error) throw out;
+			return out;
+		},
+	};
+}
+
+/** What a shell prints: `noise`, the marker, then `env -0` of `variables`; `stderr` as given. */
+function printed(marker: string, variables: Record<string, string>, stderr = "", noise = "Welcome!\n"): ShellOutput {
+	const env = Object.entries(variables)
+		.map(([name, value]) => `${name}=${value}\0`)
+		.join("");
+	return { code: 0, stdout: Buffer.from(`${noise}${marker}${env}`), stderr: Buffer.from(stderr) };
+}
+
+/** A macOS machine with shell `shell` and home `/Users/ann`, its programs `run`. */
+function mac(shell: string, run: RunShell, platform: NodeJS.Platform = "darwin"): ShellSetup {
+	return { platform, shell, home: "/Users/ann", env: { PATH: "/usr/bin" }, run };
+}
+
+const ASKED = new Set(["OPENAI_API_KEY", "ANTHROPIC_API_KEY"]);
+
+describe("a login shell's read", () => {
+	it("runs zsh as an interactive login shell tracing what it sources, keeping only the variables asked", async () => {
+		const shell = standIn((_run, marker) =>
+			printed(
+				marker,
+				{ OPENAI_API_KEY: "sk-one", UNASKED: "secret-other", PATH: "/bin" },
+				"+/Users/ann/.zshenv:1> <sourcetrace>\n+/Users/ann/.config/secrets.zsh:1> <sourcetrace>\nsome error\n",
+			),
+		);
+		const read = await readLoginShell(ASKED, mac("/bin/zsh", shell.run));
+		assert.deepEqual(shell.runs[0]?.args.slice(0, 5), ["-o", "SOURCE_TRACE", "-l", "-i", "-c"]);
+		assert.equal(shell.runs[0]?.ps4, "+%N:%i> ", "the trace prompt names each file");
+		assert.ok(read.kind === "shell");
+		assert.deepEqual([...read.values], [["OPENAI_API_KEY", "sk-one"]], "the variable asked and set, nothing else");
+		assert.ok(read.files.includes("/Users/ann/.config/secrets.zsh"), "a file the trace named");
+		assert.ok(read.files.includes("/Users/ann/.zshrc"), "zsh's own file, sourced or not");
+		assert.equal(JSON.stringify([...read.files, ...read.folders]).includes("secret-other"), false);
+	});
+
+	it("runs a login shell when the interactive one fails, and fails with a fixed text when both do", async () => {
+		const fallback = standIn((run, marker) =>
+			run.args.includes("-i") ? new Error("timed out") : printed(marker, { ANTHROPIC_API_KEY: "sk-ant" }),
+		);
+		const read = await readLoginShell(ASKED, mac("/bin/zsh", fallback.run));
+		assert.deepEqual(
+			fallback.runs.map(({ args }) => args.includes("-i")),
+			[true, false],
+			"interactive, then not",
+		);
+		assert.ok(read.kind === "shell" && read.values.get("ANTHROPIC_API_KEY") === "sk-ant");
+		const broken = standIn(() => ({
+			code: 1,
+			stdout: Buffer.from("OPENAI_API_KEY=sk-leak"),
+			stderr: Buffer.from(""),
+		}));
+		await assert.rejects(readLoginShell(ASKED, mac("/bin/zsh", broken.run)), (error: Error) => {
+			assert.equal(error.message, "shell-env: the login shell could not be read");
+			return true;
+		});
+	});
+
+	it("runs bash with its command trace and keeps the files it names, never a command", async () => {
+		const shell = standIn((_run, marker) =>
+			printed(
+				marker,
+				{},
+				"+/Users/ann/.bash_profile:2> source .keys\n++.keys:1> export OPENAI_API_KEY=sk-traced-secret\n+:1> env -0\n",
+			),
+		);
+		const read = await readLoginShell(ASKED, mac("/opt/homebrew/bin/bash", shell.run));
+		assert.equal(shell.runs[0]?.args[0], "-x");
+		// biome-ignore lint/suspicious/noTemplateCurlyInString: the trace prompt bash expands, not JavaScript.
+		assert.equal(shell.runs[0]?.ps4, "+${BASH_SOURCE}:${LINENO}> ");
+		assert.ok(read.kind === "shell");
+		assert.ok(read.files.includes("/Users/ann/.bash_profile") && read.files.includes("/Users/ann/.keys"));
+		assert.equal(JSON.stringify(read).includes("sk-traced-secret"), false, "a traced command is never kept");
+	});
+
+	it("watches fish's files, which it doesn't trace, and Linux's session environment", async () => {
+		const shell = standIn((_run, marker) => printed(marker, {}));
+		const read = await readLoginShell(ASKED, mac("/usr/bin/fish", shell.run, "linux"));
+		assert.deepEqual(shell.runs[0]?.args.slice(0, 3), ["-l", "-i", "-c"]);
+		assert.ok(read.kind === "shell");
+		assert.ok(read.files.includes("/Users/ann/.config/fish/config.fish"));
+		assert.ok(read.files.includes("/Users/ann/.config/fish/fish_variables"));
+		assert.ok(read.files.includes("/etc/environment"));
+		assert.ok(read.folders.includes("/Users/ann/.config/fish/conf.d"));
+		assert.ok(read.folders.includes("/Users/ann/.config/environment.d"));
+	});
+
+	it("doesn't run nushell", async () => {
+		const shell = standIn((_run, marker) => printed(marker, {}));
+		assert.deepEqual(await readLoginShell(ASKED, mac("/opt/homebrew/bin/nu", shell.run)), {
+			kind: "skipped",
+			shell: "nu",
+		});
+		assert.equal(shell.runs.length, 0);
+	});
+});
+
+describe("the traces", () => {
+	it("reads zsh's sourced files once each, absolute only", () => {
+		assert.deepEqual(
+			zshSourced("+/a/.zshenv:1> <sourcetrace>\n+/a/b:c.zsh:1> <sourcetrace>\n+/a/.zshenv:1> <sourcetrace>\nx\n"),
+			["/a/.zshenv", "/a/b:c.zsh"],
+		);
+	});
+
+	it("reads bash's files at any nesting, a relative one the home's", () => {
+		assert.deepEqual(bashSourced("+/etc/profile:3> x=1\n+++rc:2> y\n+:1> env -0\nno trace\n", "/h"), [
+			"/etc/profile",
+			"/h/rc",
+		]);
+	});
+});
+
+describe("Windows' registry", () => {
+	const USER = [
+		"",
+		"HKEY_CURRENT_USER\\Environment",
+		"    OPENAI_API_KEY    REG_SZ    sk-user",
+		"    Path    REG_EXPAND_SZ    %USERPROFILE%\\bin",
+		"    KEY_HOME    REG_EXPAND_SZ    %USERPROFILE%\\keys;%UNKNOWN%",
+		"    EMPTY    REG_SZ    ",
+		"",
+	].join("\r\n");
+	const SYSTEM = [
+		"",
+		"HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment",
+		"    OPENAI_API_KEY    REG_SZ    sk-system",
+		"    ANTHROPIC_API_KEY    REG_SZ    sk-ant-system",
+		"",
+	].join("\r\n");
+
+	it("parses reg query's values by name, an empty one too", () => {
+		const values = parseRegistry(USER);
+		assert.deepEqual(values.get("OPENAI_API_KEY"), { name: "OPENAI_API_KEY", type: "REG_SZ", value: "sk-user" });
+		assert.equal(values.get("EMPTY")?.value, "");
+		assert.equal(values.get("PATH")?.type, "REG_EXPAND_SZ", "names ignore case");
+	});
+
+	it("takes the user's over the system's, expanding %VAR% where the type says, names in any case", () => {
+		assert.deepEqual(
+			[
+				...registryValues(
+					new Set(["OPENAI_API_KEY", "anthropic_api_key", "KEY_HOME"]),
+					parseRegistry(USER),
+					parseRegistry(SYSTEM),
+					{ USERPROFILE: "C:\\Users\\ann" },
+				),
+			],
+			[
+				["OPENAI_API_KEY", "sk-user"],
+				["anthropic_api_key", "sk-ant-system"],
+				["KEY_HOME", "C:\\Users\\ann\\keys;%UNKNOWN%"],
+			],
+		);
+	});
+
+	it("reads both keys through reg, and no shell", async () => {
+		const runs: string[][] = [];
+		const run: RunShell = async (file, args) => {
+			runs.push([file, ...args]);
+			return { code: 0, stdout: Buffer.from(args[1]?.startsWith("HKCU") ? USER : SYSTEM), stderr: Buffer.from("") };
+		};
+		const read = await readLoginShell(ASKED, { ...mac("C:\\Windows\\cmd.exe", run), platform: "win32" });
+		assert.deepEqual(
+			runs.map((args) => args.slice(0, 2)),
+			[
+				["reg", "query"],
+				["reg", "query"],
+			],
+		);
+		assert.ok(read.kind === "registry");
+		assert.deepEqual(Object.fromEntries(read.values), {
+			OPENAI_API_KEY: "sk-user",
+			ANTHROPIC_API_KEY: "sk-ant-system",
+		});
+	});
+});
+
+describe("on this machine", { skip: process.platform === "win32" }, () => {
+	let home: string;
+
+	beforeEach(async () => {
+		home = await mkdtemp(join(tmpdir(), "p4-shell-env-"));
+	});
+
+	afterEach(async () => {
+		await rm(home, { recursive: true, force: true });
+	});
+
+	it("reads what /bin/sh's startup file exports, a value with a newline whole", async () => {
+		await writeFile(
+			join(home, ".profile"),
+			"echo 'hello from .profile'\nexport OPENAI_API_KEY=sk-profile\nexport ANTHROPIC_API_KEY='two\nlines'\n",
+		);
+		const read = await readLoginShell(ASKED, {
+			platform: process.platform,
+			shell: "/bin/sh",
+			home,
+			env: { PATH: process.env.PATH, HOME: home },
+			run: runShell,
+		});
+		assert.ok(read.kind === "shell");
+		assert.deepEqual(Object.fromEntries(read.values), {
+			OPENAI_API_KEY: "sk-profile",
+			ANTHROPIC_API_KEY: "two\nlines",
+		});
+		assert.ok(read.files.includes(join(home, ".profile")));
+	});
+
+	it("kills a shell that runs too long, with a fixed text", async () => {
+		const slow = join(home, "slow.sh");
+		await writeFile(slow, "#!/bin/sh\necho OPENAI_API_KEY=sk-slow\nsleep 30\n");
+		await chmod(slow, 0o755);
+		await assert.rejects(runShell(slow, [], { env: { PATH: process.env.PATH }, cwd: home }), (error: Error) => {
+			assert.equal(error.message, "shell-env: the login shell took too long");
+			return true;
+		});
+	});
+});

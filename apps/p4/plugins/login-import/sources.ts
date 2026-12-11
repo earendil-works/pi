@@ -1,33 +1,53 @@
-// Reading the logins of the machine the server runs on (`readLogins`): the API keys in its own environment
-// (`process.env`), each provider's key as pi takes it (pi-ai's variable names per provider, `findEnvKeys`), and pi's
-// logins in its `auth.json` (in `$PI_CODING_AGENT_DIR`, else `~/.pi/agent`, as pi finds it): API keys and
-// subscriptions. Every other variable is never read. Nothing is logged: a file that can't be read gives no
-// candidates, never an error with its content.
+// Reading the logins of the machine the server runs on (`readLogins`): each provider's API key in an environment
+// variable, pi-ai's names per provider as pi takes them (`apiKeyVariables`), from the login shell there (the shell
+// environment plugin's read: what a terminal the owner opens has, so a Pi started as an app finds them too), then
+// from the server's own `process.env`; and pi's API keys in its `auth.json` (in `$PI_CODING_AGENT_DIR`, else
+// `~/.pi/agent`, as pi finds it). Each is pi-ai's API key; where it was says what its login is: one from a variable
+// follows the variable in the login shell, one from `auth.json` is a copy. Only API keys are read: a subscription in
+// `auth.json` is left where it is. Every other variable is never kept. Nothing is logged: a shell or a file that can't
+// be read gives no candidates, never an error with its content.
 
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, sep } from "node:path";
-import type { JsonValue } from "@earendil-works/p4/v1";
 import type { ProviderTypeId } from "@earendil-works/p4/v1/providers";
-import { findEnvKeys } from "@earendil-works/p4/v1/server";
+import { apiKeyVariables } from "./env-variables.ts";
 import type { Candidate } from "./found.ts";
 
-/** The credentials of the providers `providerTypes` on the server's machine: its environment's first, then pi's. */
-export async function readLogins(providerTypes: readonly ProviderTypeId[]): Promise<Candidate[]> {
+/** Reads `names` in the login shell: the values of those set, by name. */
+export type ReadShell = (names: string[]) => Promise<Readonly<Record<string, string>>>;
+
+/**
+ * The API keys of the providers `providerTypes` on the server's machine: the login shell's (read with `readShell`),
+ * the server's own environment's, then pi's.
+ */
+export async function readLogins(providerTypes: readonly ProviderTypeId[], readShell: ReadShell): Promise<Candidate[]> {
+	const variables = new Map(providerTypes.map((providerType) => [providerType, apiKeyVariables(providerType)]));
+	const shell = await shellValues([...new Set([...variables.values()].flat())], readShell);
 	const found: Candidate[] = [];
-	for (const providerType of providerTypes) {
-		// pi's rule: Anthropic's ANTHROPIC_AUTH_TOKEN is a proxy's bearer, never an API key.
-		const variable = findEnvKeys(providerType)?.find(
-			(name) => !(providerType === "anthropic" && name === "ANTHROPIC_AUTH_TOKEN"),
-		);
-		const key = variable === undefined ? undefined : process.env[variable];
-		if (variable === undefined || key === undefined || key === "") continue;
-		// The credential as pi-ai stores an API key.
-		const credential = { type: "api_key", key };
-		found.push({ providerType, method: "api_key", source: { kind: "env", variable }, secret: key, credential });
+	for (const values of [shell, process.env]) {
+		for (const [providerType, names] of variables) {
+			const variable = names.find((name) => Object.hasOwn(values, name) && values[name] !== "");
+			const key = variable === undefined ? undefined : values[variable];
+			if (variable === undefined || key === undefined) continue;
+			const credential = { type: "api_key", key };
+			found.push({ providerType, source: { kind: "env", variable }, secret: key, credential });
+		}
 	}
 	found.push(...(await piLogins(join(agentDir(), "auth.json"), providerTypes)));
 	return found;
+}
+
+/** The values of `names` in the login shell; none when it can't be read. */
+async function shellValues(
+	names: string[],
+	readShell: ReadShell,
+): Promise<Readonly<Record<string, string | undefined>>> {
+	try {
+		return await readShell(names);
+	} catch {
+		return {};
+	}
 }
 
 /**
@@ -42,9 +62,9 @@ function agentDir(): string {
 }
 
 /**
- * pi's logins in `auth.json` at `path`, for the providers `providerTypes`: its API keys, and its subscriptions (OAuth
- * tokens, whole, as pi stores them; told apart by their refresh token). An entry naming only environment variables
- * holds no key: left out. A file that is missing or not pi's shape gives none.
+ * pi's API keys in `auth.json` at `path`, for the providers `providerTypes`, as pi-ai's credentials. An entry naming
+ * only environment variables holds no key, and one that is no API key (a subscription) is not read: both left out. A
+ * file that is missing or not pi's shape gives none.
  */
 async function piLogins(path: string, providerTypes: readonly ProviderTypeId[]): Promise<Candidate[]> {
 	let parsed: unknown;
@@ -61,19 +81,9 @@ async function piLogins(path: string, providerTypes: readonly ProviderTypeId[]):
 		const providerType = providerTypes.find((known) => known === name);
 		if (providerType === undefined || typeof entry !== "object" || entry === null) continue;
 		const value = entry as Record<string, unknown>;
-		if (value.type === "api_key" && typeof value.key === "string" && value.key !== "") {
-			const credential = { type: "api_key", key: value.key };
-			found.push({ providerType, method: "api_key", source: { kind: "pi" }, secret: value.key, credential });
-		} else if (
-			value.type === "oauth" &&
-			typeof value.refresh === "string" &&
-			typeof value.access === "string" &&
-			typeof value.expires === "number"
-		) {
-			// Parsed from JSON: the entry is a JSON value already.
-			const credential = value as JsonValue;
-			found.push({ providerType, method: "oauth", source: { kind: "pi" }, secret: value.refresh, credential });
-		}
+		if (value.type !== "api_key" || typeof value.key !== "string" || value.key === "") continue;
+		const credential = { type: "api_key", key: value.key };
+		found.push({ providerType, source: { kind: "pi" }, secret: value.key, credential });
 	}
 	return found;
 }

@@ -9,6 +9,7 @@
 import type { MessageData, SessionId, WorkspaceId } from "@earendil-works/p4/v1";
 import type { ConversationKey, Location } from "@earendil-works/p4/v1/harness";
 import { plugin } from "@earendil-works/p4/v1/web";
+import type { ReactNode } from "react";
 import type { RowStatus } from "./status.ts";
 
 /** Where a session's conversation works, on the page (`conversation-location.ts`). */
@@ -34,11 +35,14 @@ export type SessionMarkProps = { readonly row: RowStatus };
 export const SessionMark = sessionsWeb.component<SessionMarkProps>("session-mark");
 
 /**
- * The first-login ask at `workspace`: while no model provider reaches a new session's agents there, a notice with
- * Sign in (the add sheet over the kinds implementing `ModelProviderV1`); nothing otherwise. Wherever a session is
- * about to be made (the coding app's start, a project's view).
+ * The first-login ask at `workspace`: while no model provider reaches a new session's agents there, "Log in to a
+ * provider" with a card per way in: signing in (the add sheet over the kinds implementing `ModelProviderV1`; a
+ * subscription or an API key, chosen in the provider's form), and `importCard` when given (Home: the login import's card); once one does, `importCard` alone.
+ * Wherever a session is about to be made (the coding app's start, a project's view, Home).
  */
-export const FirstLogin = sessionsWeb.component<{ readonly workspace: WorkspaceId }>("first-login");
+export const FirstLogin = sessionsWeb.component<{ readonly workspace: WorkspaceId; readonly importCard?: ReactNode }>(
+	"first-login",
+);
 
 /** What `LocationPicker` takes. */
 export type LocationPickerProps = {

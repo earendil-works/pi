@@ -1,0 +1,557 @@
+// Following variables (`env-watch.ts`) on a stand-in machine (its reads, folder watches, registry helpers, stamps,
+// links and settle timer all the test's): the first read tells every followed variable, a new one is read at once; a
+// watched file's event waits for the settle time, compares, and reads again only when a stamp changed, telling only
+// what changed; a file that changed while the shell ran reads again; another file's event in the folder (a history
+// file's, after every command) costs a name compare only; a linked dotfile's target folder is watched too; a missing
+// folder is watched through its nearest existing parent, and watched itself once made; a watched folder that went
+// traces again. Nothing runs on a clock: no interval anywhere in the plugin, no timer or stamp without an event.
+// Failures: a folder's watch that can't start or breaks starts over once (every watch closed, read and watched anew),
+// and a second failure stops following, told once with why, logged in one line (folder and code, never a value); a
+// first read that fails starts over the same way; a shell that is not read stops at once. Windows' registry: a helper
+// starts after the first read, each line it prints reads once, its end starts over once, a second end stops; it is
+// stopped with the watch. Close ends the watches, the helper and the timer, and a read under way tells nothing after it.
+// On this machine, a folder's real watch (`fs.watch`) tells an entry's change, a missing folder as missing, and its
+// folder removed as gone.
+
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import {
+	EnvWatch,
+	type FolderEvent,
+	SETTLE_MS,
+	type StopReason,
+	systemWatchDeps,
+	type WatchDeps,
+} from "../env-watch.ts";
+import type { ShellRead } from "../login-shell-env.ts";
+import type { RegistryHandlers } from "../registry-watch.ts";
+
+/** A timer of the stand-in clock. */
+type Timer = { readonly fn: () => void; readonly ms: number; cleared: boolean };
+
+/** A folder watch the stand-in started. */
+type Folder = { readonly onEvent: (event: FolderEvent) => void; closed: boolean };
+
+/** A registry helper the stand-in started. */
+type Helper = { readonly handlers: RegistryHandlers; stopped: boolean };
+
+/**
+ * The stand-in machine: what each read answers, stamps, links, folders missing or failing to watch (by folder, its
+ * code), watched folders (the latest watch of each, and every one made), helpers, timers, the log and what was told.
+ */
+type Machine = {
+	readonly deps: WatchDeps;
+	answer: () => ShellRead | Error;
+	readonly stamps: Map<string, string>;
+	readonly links: Map<string, string>;
+	readonly missing: Set<string>;
+	readonly failing: Map<string, string>;
+	readonly folders: Map<string, Folder>;
+	readonly made: Folder[];
+	readonly helpers: Helper[];
+	readonly timers: Timer[];
+	readonly log: string[];
+	readonly told: [string, string | undefined][];
+	readonly stopped: StopReason[];
+	reads: number;
+	/** How many stamps were taken. */
+	stamped: number;
+	/** What a read waits for before it answers, when set. */
+	gate: Promise<void> | undefined;
+};
+
+/** What a shell read answers: `values`, files `files`, folders `folders`. */
+const shell = (
+	values: Record<string, string>,
+	files: readonly string[] = ["/home/ann/.zshrc"],
+	folders: readonly string[] = [],
+): ShellRead => ({ kind: "shell", values: new Map(Object.entries(values)), files, folders });
+
+/** What a registry read answers: `values`. */
+const registry = (values: Record<string, string>): ShellRead => ({
+	kind: "registry",
+	values: new Map(Object.entries(values)),
+});
+
+let m: Machine;
+
+beforeEach(() => {
+	const machine: Machine = {
+		answer: () => shell({}),
+		stamps: new Map(),
+		links: new Map(),
+		missing: new Set(),
+		failing: new Map(),
+		folders: new Map(),
+		made: [],
+		helpers: [],
+		timers: [],
+		log: [],
+		told: [],
+		stopped: [],
+		reads: 0,
+		stamped: 0,
+		gate: undefined,
+		deps: {
+			read: async () => {
+				machine.reads++;
+				await machine.gate;
+				const answer = machine.answer();
+				if (answer instanceof Error) throw answer;
+				return answer;
+			},
+			watchFolder: (folder, onEvent) => {
+				if (machine.missing.has(folder)) return { kind: "missing" };
+				const code = machine.failing.get(folder);
+				if (code !== undefined) return { kind: "failed", code };
+				const watched = { onEvent, closed: false };
+				machine.folders.set(folder, watched);
+				machine.made.push(watched);
+				return {
+					kind: "watching",
+					watch: {
+						close: () => {
+							watched.closed = true;
+						},
+					},
+				};
+			},
+			watchRegistry: (handlers) => {
+				const helper = { handlers, stopped: false };
+				machine.helpers.push(helper);
+				return {
+					stop: () => {
+						helper.stopped = true;
+					},
+				};
+			},
+			stamp: async (path) => {
+				machine.stamped++;
+				return machine.stamps.get(path) ?? "";
+			},
+			target: async (path) => machine.links.get(path) ?? path,
+			timers: {
+				setTimeout: (fn, ms) => {
+					const timer = { fn, ms, cleared: false };
+					machine.timers.push(timer);
+					return timer;
+				},
+				clearTimeout: (handle) => {
+					if (handle !== undefined) (handle as Timer).cleared = true;
+				},
+			},
+			log: (line) => machine.log.push(line),
+		},
+	};
+	m = machine;
+});
+
+/** Runs the pending settle timers. */
+function settle(): void {
+	for (const timer of m.timers.filter((one) => !one.cleared)) {
+		timer.cleared = true;
+		timer.fn();
+	}
+}
+
+/** The live timers. */
+const pending = () => m.timers.filter((timer) => !timer.cleared).length;
+
+/** Lets the watch's promise chains run out (its reads, stamps and folder setup are the stand-in's, all immediate). */
+async function drained(): Promise<void> {
+	for (let turn = 0; turn < 20; turn++) await new Promise((resolve) => setImmediate(resolve));
+}
+
+/** A watch on the stand-in machine, recording what it tells. */
+function watching(): EnvWatch {
+	return new EnvWatch(m.deps, {
+		changed: (name, value) => m.told.push([name, value]),
+		stopped: (reason) => m.stopped.push(reason),
+	});
+}
+
+/** The folders watched now (not closed). */
+const open = () => [...m.folders].filter(([, { closed }]) => !closed).map(([folder]) => folder);
+
+describe("reading", () => {
+	it("tells every followed variable at the first read, a newly followed one read at once", async () => {
+		m.answer = () => shell({ OPENAI_API_KEY: "sk-1" });
+		const watch = watching();
+		watch.follow(new Set(["OPENAI_API_KEY", "ANTHROPIC_API_KEY"]));
+		await drained();
+		assert.deepEqual(m.told, [
+			["OPENAI_API_KEY", "sk-1"],
+			["ANTHROPIC_API_KEY", undefined],
+		]);
+		watch.follow(new Set(["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY"]));
+		await drained();
+		assert.equal(m.reads, 2, "a new variable is read at once");
+		assert.deepEqual(m.told.at(-1), ["GEMINI_API_KEY", undefined], "only the new one told");
+		watch.follow(new Set(["OPENAI_API_KEY"]));
+		await drained();
+		assert.equal(m.reads, 2, "following fewer reads nothing");
+		watch.close();
+	});
+});
+
+describe("no clock", () => {
+	it("has no interval anywhere in the plugin's code", async () => {
+		const folder = join(import.meta.dirname, "..");
+		const sources = (await readdir(folder)).filter((name) => /\.tsx?$/.test(name));
+		assert.ok(sources.includes("env-watch.ts"));
+		for (const name of sources) {
+			assert.equal((await readFile(join(folder, name), "utf8")).includes("setInterval"), false, name);
+		}
+	});
+
+	it("sets no timer, takes no stamp and reads nothing without an event", async () => {
+		m.stamps.set("/home/ann/.zshrc", "1");
+		const watch = watching();
+		watch.follow(new Set(["OPENAI_API_KEY"]));
+		await drained();
+		const stamped = m.stamped;
+		await drained();
+		await drained();
+		assert.equal(pending(), 0, "no timer");
+		assert.equal(m.timers.length, 0, "none ever set");
+		assert.equal(m.stamped, stamped, "no stamp taken");
+		assert.equal(m.reads, 1);
+		watch.close();
+	});
+});
+
+describe("watching the startup files", () => {
+	it("after a file's event and the settle time, compares and reads again, telling only what changed", async () => {
+		m.answer = () => shell({ OPENAI_API_KEY: "sk-1", ANTHROPIC_API_KEY: "sk-a" });
+		m.stamps.set("/home/ann/.zshrc", "1");
+		const watch = watching();
+		watch.follow(new Set(["OPENAI_API_KEY", "ANTHROPIC_API_KEY"]));
+		await drained();
+		m.told.length = 0;
+		assert.ok(m.folders.has("/home/ann"), "the file's folder is watched");
+		m.answer = () => shell({ OPENAI_API_KEY: "sk-2", ANTHROPIC_API_KEY: "sk-a" });
+		m.stamps.set("/home/ann/.zshrc", "2");
+		m.folders.get("/home/ann")?.onEvent({ kind: "change", name: ".zshrc" });
+		m.folders.get("/home/ann")?.onEvent({ kind: "change", name: ".zshrc" });
+		assert.equal(pending(), 1, "events wait for the settle time, as one");
+		assert.equal(m.timers[0]?.ms, SETTLE_MS);
+		assert.equal(m.reads, 1, "nothing read before it");
+		settle();
+		await drained();
+		assert.equal(m.reads, 2, "read again: the file changed");
+		assert.deepEqual(m.told, [["OPENAI_API_KEY", "sk-2"]], "only what changed");
+		watch.close();
+	});
+
+	it("reads again when a file changed while the shell ran: it may have read the file before", async () => {
+		m.stamps.set("/home/ann/.zshrc", "1");
+		const watch = watching();
+		watch.follow(new Set(["OPENAI_API_KEY"]));
+		await drained();
+		const gate = Promise.withResolvers<void>();
+		m.gate = gate.promise;
+		watch.follow(new Set(["OPENAI_API_KEY", "GEMINI_API_KEY"]));
+		await drained();
+		m.stamps.set("/home/ann/.zshrc", "2");
+		m.gate = undefined;
+		gate.resolve();
+		await drained();
+		assert.equal(m.reads, 3, "the read under the change, then one more");
+		watch.close();
+	});
+
+	it("reads nothing when the file's content is unchanged, and ignores another file of the folder", async () => {
+		m.stamps.set("/home/ann/.zshrc", "1");
+		const watch = watching();
+		watch.follow(new Set(["OPENAI_API_KEY"]));
+		await drained();
+		m.folders.get("/home/ann")?.onEvent({ kind: "change", name: ".bash_history" });
+		assert.equal(pending(), 0, "another file's event sets no timer");
+		m.folders.get("/home/ann")?.onEvent({ kind: "change", name: ".zshrc" });
+		settle();
+		await drained();
+		assert.equal(m.reads, 1, "the same stamp: no read");
+		watch.close();
+	});
+
+	it("takes a history file's events, written after every command, by their name alone: no stamp, timer or read", async () => {
+		const watch = watching();
+		watch.follow(new Set(["OPENAI_API_KEY"]));
+		await drained();
+		const stamped = m.stamped;
+		for (let command = 0; command < 100; command++) {
+			m.folders.get("/home/ann")?.onEvent({ kind: "change", name: ".zsh_history" });
+		}
+		await drained();
+		assert.equal(pending(), 0, "no settle timer");
+		assert.equal(m.stamped, stamped, "no stamp taken");
+		assert.equal(m.reads, 1, "no read");
+		watch.close();
+	});
+
+	it("watches a linked dotfile's target folder too", async () => {
+		m.links.set("/home/ann/.zshrc", "/home/ann/dotfiles/zshrc");
+		m.stamps.set("/home/ann/dotfiles/zshrc", "1");
+		const watch = watching();
+		watch.follow(new Set(["OPENAI_API_KEY"]));
+		await drained();
+		assert.ok(m.folders.has("/home/ann") && m.folders.has("/home/ann/dotfiles"));
+		m.stamps.set("/home/ann/dotfiles/zshrc", "2");
+		m.folders.get("/home/ann/dotfiles")?.onEvent({ kind: "change", name: "zshrc" });
+		settle();
+		await drained();
+		assert.equal(m.reads, 2, "the target's change reads again");
+		watch.close();
+	});
+
+	it("watches a missing folder through its nearest existing parent, and the folder itself once it is made", async () => {
+		m.answer = () => shell({}, ["/home/ann/.config/fish/config.fish"]);
+		m.missing.add("/home/ann/.config/fish");
+		m.missing.add("/home/ann/.config");
+		const watch = watching();
+		watch.follow(new Set(["OPENAI_API_KEY"]));
+		await drained();
+		assert.deepEqual(open(), ["/home/ann"], "the nearest parent there");
+		m.folders.get("/home/ann")?.onEvent({ kind: "change", name: ".zsh_history" });
+		assert.equal(pending(), 0, "another entry of the parent: nothing");
+		m.missing.delete("/home/ann/.config");
+		m.missing.delete("/home/ann/.config/fish");
+		m.folders.get("/home/ann")?.onEvent({ kind: "change", name: ".config" });
+		settle();
+		await drained();
+		assert.deepEqual(open(), ["/home/ann/.config/fish"], "the folder made is watched, the parent no more");
+		assert.equal(m.reads, 1, "no file yet: nothing read");
+		m.stamps.set("/home/ann/.config/fish/config.fish", "1");
+		m.folders.get("/home/ann/.config/fish")?.onEvent({ kind: "change", name: "config.fish" });
+		settle();
+		await drained();
+		assert.equal(m.reads, 2, "the new file reads again");
+		watch.close();
+	});
+
+	it("traces again when a watched folder went, then watches its nearest existing parent", async () => {
+		m.answer = () => shell({}, ["/home/ann/.config/fish/config.fish"], ["/home/ann/.config/fish/conf.d"]);
+		const watch = watching();
+		watch.follow(new Set(["OPENAI_API_KEY"]));
+		await drained();
+		assert.deepEqual(open().toSorted(), ["/home/ann/.config/fish", "/home/ann/.config/fish/conf.d"]);
+		m.missing.add("/home/ann/.config/fish/conf.d");
+		m.folders.get("/home/ann/.config/fish/conf.d")?.onEvent({ kind: "gone" });
+		settle();
+		await drained();
+		assert.equal(m.reads, 2, "traced again, though no stamp changed");
+		assert.deepEqual(open(), ["/home/ann/.config/fish"], "the parent watches for it");
+		assert.deepEqual(m.stopped, [], "a folder gone is no failure");
+		watch.close();
+	});
+});
+
+describe("a folder's watch failing", () => {
+	it("starts over once when a watch breaks: every watch closed, the shell read again and everything watched anew", async () => {
+		m.answer = () => shell({ OPENAI_API_KEY: "sk-1" });
+		const watch = watching();
+		watch.follow(new Set(["OPENAI_API_KEY"]));
+		await drained();
+		const first = m.folders.get("/home/ann");
+		first?.onEvent({ kind: "failed", code: "EMFILE" });
+		await drained();
+		assert.equal(first?.closed, true, "the broken watch closed");
+		assert.equal(m.reads, 2, "traced again");
+		assert.notEqual(m.folders.get("/home/ann"), first, "watched anew");
+		assert.deepEqual(open(), ["/home/ann"]);
+		assert.deepEqual(m.stopped, [], "still following");
+		assert.deepEqual(m.log, []);
+		watch.close();
+	});
+
+	it("stops after a second failure: told once with the folder and code, one log line with no value", async () => {
+		m.answer = () => shell({ OPENAI_API_KEY: "sk-secret" });
+		const watch = watching();
+		watch.follow(new Set(["OPENAI_API_KEY"]));
+		await drained();
+		m.failing.set("/home/ann", "ENOSPC");
+		m.folders.get("/home/ann")?.onEvent({ kind: "failed", code: "ENOSPC" });
+		await drained();
+		assert.equal(m.reads, 2, "started over once");
+		assert.deepEqual(m.stopped, [{ kind: "folder", folder: "/home/ann", code: "ENOSPC" }]);
+		assert.deepEqual(m.log, [
+			"shell-env: the watch of /home/ann failed (ENOSPC); changes of the followed variables are not picked up until the server starts again",
+		]);
+		assert.equal(m.log.join("\n").includes("sk-"), false, "no value logged");
+		assert.deepEqual(open(), [], "nothing watched");
+		watch.follow(new Set(["OPENAI_API_KEY", "GEMINI_API_KEY"]));
+		await drained();
+		assert.equal(m.reads, 2, "nothing read after");
+		assert.equal(m.stopped.length, 1, "told once");
+		watch.close();
+	});
+
+	it("starts over once when a watch can't start, then stops", async () => {
+		m.failing.set("/home/ann", "EACCES");
+		const watch = watching();
+		watch.follow(new Set(["OPENAI_API_KEY"]));
+		await drained();
+		assert.equal(m.reads, 2, "the first read, then the start over's");
+		assert.deepEqual(m.stopped, [{ kind: "folder", folder: "/home/ann", code: "EACCES" }]);
+		assert.equal(m.log.length, 1);
+		watch.close();
+	});
+
+	it("starts over once when the first read fails, then stops", async () => {
+		m.answer = () => new Error("OPENAI_API_KEY=sk-in-an-error");
+		const watch = watching();
+		watch.follow(new Set(["OPENAI_API_KEY"]));
+		await drained();
+		assert.equal(m.reads, 2);
+		assert.deepEqual(m.stopped, [{ kind: "unread" }]);
+		assert.deepEqual(m.log, [
+			"shell-env: the login shell could not be read; changes of the followed variables are not picked up until the server starts again",
+		]);
+		watch.close();
+	});
+
+	it("keeps following when a later read fails while watched, said once with a fixed text", async () => {
+		m.stamps.set("/home/ann/.zshrc", "1");
+		const watch = watching();
+		watch.follow(new Set(["OPENAI_API_KEY"]));
+		await drained();
+		m.answer = () => new Error("OPENAI_API_KEY=sk-in-an-error");
+		watch.follow(new Set(["OPENAI_API_KEY", "GEMINI_API_KEY"]));
+		await drained();
+		watch.follow(new Set(["OPENAI_API_KEY", "GEMINI_API_KEY", "XAI_API_KEY"]));
+		await drained();
+		assert.deepEqual(m.log, ["shell-env: the login shell could not be read"], "once, a fixed text");
+		assert.deepEqual(m.stopped, []);
+		assert.deepEqual(open(), ["/home/ann"], "still watched: a change reads again");
+		watch.close();
+	});
+
+	it("stops at once for a shell that is not read", async () => {
+		m.answer = () => ({ kind: "skipped", shell: "nu" });
+		const watch = watching();
+		watch.follow(new Set(["OPENAI_API_KEY"]));
+		await drained();
+		assert.equal(m.reads, 1);
+		assert.deepEqual(m.stopped, [{ kind: "skipped", shell: "nu" }]);
+		assert.deepEqual(m.log, [
+			"shell-env: the login shell nu is not read; changes of the followed variables are not picked up until the server starts again",
+		]);
+		watch.close();
+	});
+});
+
+describe("Windows' registry", () => {
+	it("starts its helper after the first read, and reads once at each line it prints", async () => {
+		m.answer = () => registry({ OPENAI_API_KEY: "sk-1" });
+		const watch = watching();
+		watch.follow(new Set(["OPENAI_API_KEY"]));
+		await drained();
+		assert.equal(m.helpers.length, 1, "one helper");
+		assert.equal(m.folders.size, 0, "no folder watched");
+		m.answer = () => registry({ OPENAI_API_KEY: "sk-2" });
+		m.helpers[0]?.handlers.line();
+		await drained();
+		assert.equal(m.reads, 2, "one read for the line");
+		assert.deepEqual(m.told, [
+			["OPENAI_API_KEY", "sk-1"],
+			["OPENAI_API_KEY", "sk-2"],
+		]);
+		assert.equal(m.helpers.length, 1, "the same helper");
+		assert.equal(pending(), 0, "no timer");
+		watch.close();
+		assert.equal(m.helpers[0]?.stopped, true, "stopped with the watch");
+	});
+
+	it("starts the helper again once when it ends, then stops: told and logged with its code", async () => {
+		m.answer = () => registry({ OPENAI_API_KEY: "sk-1" });
+		const watch = watching();
+		watch.follow(new Set(["OPENAI_API_KEY"]));
+		await drained();
+		m.helpers[0]?.handlers.end("exit 1");
+		await drained();
+		assert.equal(m.reads, 2, "read again");
+		assert.equal(m.helpers.length, 2, "a new helper");
+		assert.deepEqual(m.stopped, []);
+		m.helpers[1]?.handlers.end("ENOENT");
+		await drained();
+		assert.equal(m.helpers.length, 2, "no third");
+		assert.deepEqual(m.stopped, [{ kind: "registry", code: "ENOENT" }]);
+		assert.deepEqual(m.log, [
+			"shell-env: the registry's watch failed (ENOENT); changes of the followed variables are not picked up until the server starts again",
+		]);
+		m.helpers[1]?.handlers.line();
+		await drained();
+		assert.equal(m.reads, 2, "an ended helper's line reads nothing");
+		watch.close();
+	});
+});
+
+describe("closing", () => {
+	it("ends the folder watches and the timer, and tells nothing of a read under way", async () => {
+		m.stamps.set("/home/ann/.zshrc", "1");
+		const watch = watching();
+		watch.follow(new Set(["OPENAI_API_KEY"]));
+		await drained();
+		m.folders.get("/home/ann")?.onEvent({ kind: "change", name: ".zshrc" });
+		const gate = Promise.withResolvers<void>();
+		m.gate = gate.promise;
+		m.answer = () => shell({ OPENAI_API_KEY: "sk-late", GEMINI_API_KEY: "sk-g" });
+		watch.follow(new Set(["OPENAI_API_KEY", "GEMINI_API_KEY"]));
+		await drained();
+		assert.equal(m.reads, 2, "a read under way");
+		watch.close();
+		assert.ok(
+			m.made.every(({ closed }) => closed),
+			"every folder watch closed",
+		);
+		assert.equal(pending(), 0, "no timer left");
+		m.told.length = 0;
+		gate.resolve();
+		await drained();
+		assert.deepEqual(m.told, [], "nothing told after the close");
+		assert.deepEqual(m.stopped, [], "a close is no failure");
+	});
+});
+
+describe("a folder's watch on this machine", () => {
+	let root: string;
+
+	beforeEach(async () => {
+		root = await mkdtemp(join(tmpdir(), "p4-shell-env-watch-"));
+	});
+
+	afterEach(() => rm(root, { recursive: true, force: true }));
+
+	/** Watches `folder` with the machine's watch: its start, and the next event it tells that passes `wanted`. */
+	const watched = (folder: string, wanted: (event: FolderEvent) => boolean) => {
+		const next = Promise.withResolvers<FolderEvent>();
+		const start = systemWatchDeps().watchFolder(folder, (event) => {
+			if (wanted(event)) next.resolve(event);
+		});
+		return { start, next: next.promise };
+	};
+
+	it("tells an entry's change by its name", async () => {
+		const { start, next } = watched(root, (event) => event.kind === "change" && event.name === ".zshrc");
+		assert.equal(start.kind, "watching");
+		await writeFile(join(root, ".zshrc"), "export A=1\n");
+		assert.deepEqual(await next, { kind: "change", name: ".zshrc" });
+		if (start.kind === "watching") start.watch.close();
+	});
+
+	it("says a missing folder is missing", () => {
+		assert.deepEqual(watched(join(root, "none"), () => false).start, { kind: "missing" });
+	});
+
+	it("tells its folder removed as gone, no failure", async () => {
+		const folder = join(root, "conf.d");
+		await mkdir(folder);
+		const { start, next } = watched(folder, (event) => event.kind !== "change");
+		assert.equal(start.kind, "watching");
+		await rm(folder, { recursive: true });
+		assert.deepEqual(await next, { kind: "gone" });
+	});
+});

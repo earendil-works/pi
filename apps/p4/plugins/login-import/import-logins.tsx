@@ -1,9 +1,11 @@
 // The owner's login import card (`ImportLogins`): "Look for logins" asks the server to read the logins where it runs
-// (`LoginImport.find`); it answers rows naming where each was, never a secret. The owner ticks the ones to use (API
-// keys come ticked; subscriptions not, with their warning: the existing Pi loses the one moved; each look the same);
-// "Import selected" holds the picks as the owner's finished sign-ins (`hold`) and makes each login with its attempt,
-// as the add dialog does after a sign-in. A login imported before is offered again (the card can't tell a credential
-// in Pi's vault without opening it): importing it twice makes a second login. Nothing for anyone else.
+// (`LoginImport.find`); it answers rows naming where each was, never a secret: a key in an environment variable named
+// by its variable ("Anthropic · From ANTHROPIC_OAUTH_TOKEN": it may hold a long-lived token, not only an API key), its
+// login following the variable; a key in pi's auth.json as an API key, its login a copy. Every row comes ticked (each
+// look the same); the owner unticks what not to use; "Import selected" holds the picks as the owner's finished sign-ins
+// (`hold`) and makes each login with its attempt, as the add dialog does after a sign-in. A login imported before is
+// offered again (the card can't tell a credential in Pi's vault without opening it): importing it twice makes a second
+// login. Nothing for anyone else.
 
 import { Button, Card, Checkbox, Heading, SelectionControlAndLabel, Stack, Text } from "@earendil-works/elanor-react";
 import { PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
@@ -34,12 +36,12 @@ function ImportCard({ pi }: { readonly pi: WorkspaceId }) {
 	const importer = useHeld(LoginImport, {});
 	const makeIn = useMakeIn();
 	const [found, setFound] = useState<readonly FoundRow[]>();
-	// The owner's changes to each row's tick, by row: an API key comes ticked, a subscription not.
+	// The owner's changes to each row's tick, by row: every row comes ticked.
 	const [changed, setChanged] = useState<ReadonlyMap<string, boolean>>(new Map());
 	const [outcome, setOutcome] = useState<Outcome>();
 	const place = useCallback((source: FoundSource) => (source.kind === "env" ? source.variable : t("fromPi")), [t]);
 	const onTick = useCallback((row: string, ticked: boolean) => setChanged((now) => new Map(now).set(row, ticked)), []);
-	const tickedOf = (row: FoundRow) => changed.get(row.row) ?? row.method === "api_key";
+	const tickedOf = (row: FoundRow) => changed.get(row.row) ?? true;
 	const picked = (found ?? []).filter(tickedOf);
 	const look = () =>
 		action.run(async (ctx) => {
@@ -61,13 +63,15 @@ function ImportCard({ pi }: { readonly pi: WorkspaceId }) {
 				await makeIn(pi, provider.kind, { name, input: { attempt: result.attempt } }, ctx);
 				made += 1;
 			}
+			// The logins made from a variable follow it from now on.
+			if (made > 0) await importer.made({}, ctx);
 			setFound(undefined);
 			setOutcome({ made, gone: held.some((result) => result.kind === "refused") });
 		});
 	return (
 		<Card data-login-import="">
 			<Stack gap="medium">
-				<Heading level={2} size={4}>
+				<Heading level={3} size={5}>
 					{t("title")}
 				</Heading>
 				<Text>{t("why")}</Text>
@@ -119,7 +123,10 @@ function loginName(
 	return twin && first !== undefined ? `${name} · ${place(first)}` : name;
 }
 
-/** One row: a tick, the provider and its kind, where it was and its last characters; a subscription's warning. */
+/**
+ * One row: a tick, the provider and where its login comes from (a variable, or an API key from auth.json), its last
+ * characters and whether its login follows the place or is a copy, and the other places it was found.
+ */
 const FoundRowView = memo(function FoundRowView(props: {
 	readonly row: FoundRow;
 	readonly ticked: boolean;
@@ -138,16 +145,17 @@ const FoundRowView = memo(function FoundRowView(props: {
 					</Checkbox.Root>
 				}
 			>
-				{`${providerOf(row)?.name ?? row.providerType} · ${row.method === "api_key" ? t("apiKey") : t("subscription")}`}
+				{`${providerOf(row)?.name ?? row.providerType} · ${first?.kind === "env" ? t("fromVariable", first.variable) : t("apiKey")}`}
 			</SelectionControlAndLabel>
 			<div className={styles.detail}>
-				{first === undefined ? null : <Text>{`${place(first)} · ${t("keyEnding", row.last4)}`}</Text>}
-				{also.length > 0 ? <Text className={styles.also}>{t("alsoIn", also.map(place).join(", "))}</Text> : null}
-				{row.method === "oauth" ? (
-					<Text className={styles.warning} data-login-import-warning="">
-						{t("subscriptionWarning")}
+				{first === undefined ? null : (
+					<Text data-login-import-follows={first.kind === "env" ? "" : undefined}>
+						{first.kind === "env"
+							? `${t("keyEnding", row.last4)} · ${t("follows")}`
+							: `${place(first)} · ${t("keyEnding", row.last4)} · ${t("copy")}`}
 					</Text>
-				) : null}
+				)}
+				{also.length > 0 ? <Text className={styles.also}>{t("alsoIn", also.map(place).join(", "))}</Text> : null}
 			</div>
 		</Stack>
 	);

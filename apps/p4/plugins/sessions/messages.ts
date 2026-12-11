@@ -38,6 +38,10 @@ export const messages = sessionsPlugin.messages({
 		noModelYet: "No model yet: sign in to a model provider to start a session.",
 		noModelMember: "No model provider yet: the owner of this Pi signs in to one.",
 		signIn: "Sign in",
+		loginTitle: "Log in to a provider",
+		waySignIn: "Sign in",
+		waySignInWhy:
+			"With a subscription account (ChatGPT, Claude, GitHub Copilot…) or an API key: pick the provider, then how.",
 		save: "Save",
 		noModel: "No model",
 		defaultsNote: "What new sessions here start with.",
