@@ -493,8 +493,8 @@ export const ThingsStore = thingsPlugin.local("store", {
 			GroupId,
 		),
 		/**
-		 * Puts a person into a group as `source` did (a second source: a second row); with `caller` (`Group.addMember`),
-		 * its manager whom the picker offers the person, checked at the write's turn.
+		 * Puts a person into a group as `source` did (a second source: a second row); with `caller` (`Group.addMember`):
+		 * the group's manager, to whom the picker offers the person, checked at the write's turn.
 		 */
 		addToGroup: method(obj({ group: GroupId, person: PersonId, source: Source, caller: opt(Caller) })),
 		/**

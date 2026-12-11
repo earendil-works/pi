@@ -73,7 +73,15 @@ import {
 	WorkspaceKinds,
 	type WorldFacts,
 } from "./contract.server.ts";
-import { type Attention, asThing, asWorkspace, managedByOf, takenByRemoveMember, WORKSPACE_KIND } from "./contract.ts";
+import {
+	type Attention,
+	asThing,
+	asWorkspace,
+	type Caller,
+	managedByOf,
+	takenByRemoveMember,
+	WORKSPACE_KIND,
+} from "./contract.ts";
 import { SYSTEM_CLOCK } from "./expiries.ts";
 import type { OwnerHistories } from "./interface.ts";
 import { InviteWrites, inviteRefusal, makeCheck, redeemerOf, refusedRedemption, revokeRefusal } from "./invites.ts";
@@ -758,25 +766,9 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			setProviderGroups: (args, ctx) => write((tx) => people.setProviderGroups(tx, args), ctx),
 			removeFromGroup: (args, ctx) => write((tx) => people.removeFromGroup(tx, args), ctx),
 			removeMember: ({ caller, ...args }, ctx) =>
-				write(
-					(tx) => people.removeMember(tx, args),
-					ctx,
-					guarded(
-						caller,
-						(c) => managerCheck(args.group, c),
-						(asks) => groupRefusal(asks.reads, args),
-					),
-				),
+				write((tx) => people.removeMember(tx, args), ctx, managerChecked(caller, args.group)),
 			renameGroup: ({ caller, ...args }, ctx) =>
-				write(
-					async (tx) => people.renameGroup(tx, args),
-					ctx,
-					guarded(
-						caller,
-						(c) => managerCheck(args.group, c),
-						(asks) => groupRefusal(asks.reads, args),
-					),
-				),
+				write(async (tx) => people.renameGroup(tx, args), ctx, managerChecked(caller, args.group)),
 			removeGroup: ({ caller, workspace, group }, ctx) =>
 				write(
 					(tx, changes) => cleanup.removeGroup(tx, changes, group),
@@ -923,6 +915,18 @@ function renameChecked(thing: ThingId, from: Static<typeof CheckedFrom> | undefi
 		from.caller,
 		(c) => tickCheck(from.workspace, "rename", c),
 		(asks) => livesHereRefusal(asks.reads, from.workspace, thing),
+	);
+}
+
+/**
+ * A change of group `group` by its manager (`Group.removeMember`, `renameGroup`): the manager check for its caller, then
+ * the group's row, at the write's turn.
+ */
+function managerChecked(caller: Caller | undefined, group: GroupId): Checked {
+	return guarded(
+		caller,
+		(c) => managerCheck(group, c),
+		(asks) => groupRefusal(asks.reads, { group }),
 	);
 }
 

@@ -5694,22 +5694,21 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "a rename needs the group's manager",
 	},
 	{
-		rule: "a member's removal needs the group's manager at the write's turn",
+		rule: "a member's removal and a rename need the group's manager at the write's turn",
 		file: "src/things/store.ts",
-		find: "(tx) => people.removeMember(tx, args),\n\t\t\t\t\tctx,\n\t\t\t\t\tguarded(\n\t\t\t\t\t\tcaller,\n\t\t\t\t\t\t(c) => managerCheck(args.group, c),",
-		replace:
-			"(tx) => people.removeMember(tx, args),\n\t\t\t\t\tctx,\n\t\t\t\t\tguarded(\n\t\t\t\t\t\tcaller,\n\t\t\t\t\t\t() => ({ allowed: () => true, refusal: () => new Error() }),",
+		find: "(c) => managerCheck(group, c),",
+		replace: "() => ({ allowed: () => true, refusal: () => new Error() }),",
 		tests: ["test/things/group-object.test.ts"],
 		fails: "a member's removal needs the group's manager at the write's turn",
 	},
 	{
-		rule: "a member's removal is refused for a group that doesn't exist",
+		rule: "a member's removal and a rename are refused for a group that doesn't exist",
 		file: "src/things/store.ts",
-		find: "(tx) => people.removeMember(tx, args),\n\t\t\t\t\tctx,\n\t\t\t\t\tguarded(\n\t\t\t\t\t\tcaller,\n\t\t\t\t\t\t(c) => managerCheck(args.group, c),\n\t\t\t\t\t\t(asks) => groupRefusal(asks.reads, args),",
-		replace:
-			"(tx) => people.removeMember(tx, args),\n\t\t\t\t\tctx,\n\t\t\t\t\tguarded(\n\t\t\t\t\t\tcaller,\n\t\t\t\t\t\t(c) => managerCheck(args.group, c),\n\t\t\t\t\t\t() => {},",
+		find: "(asks) => groupRefusal(asks.reads, { group }),",
+		replace: "() => {},",
 		tests: ["test/things/group-object.test.ts"],
-		fails: "a member's removal is refused for a group that doesn't exist",
+		// Both cases' `refused` (a missing group's removal and rename) fail only as a rejection that never came.
+		fails: "Missing expected rejection",
 	},
 	{
 		rule: "a member's addition needs the group's manager at the write's turn",
@@ -5718,6 +5717,22 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "\t\t\t\t\t\t\t\tofferCheck(",
 		tests: ["test/things/group-object.test.ts"],
 		fails: "a member's addition needs the group's manager at the write's turn",
+	},
+	{
+		rule: "Group hands its holder to removeMember's write check",
+		file: "src/things/group-object.ts",
+		find: "store.removeMember({ group, person, caller }, ctx)",
+		replace: "store.removeMember({ group, person }, ctx)",
+		tests: ["test/things/group-object.test.ts"],
+		fails: "Group hands its holder to the write's manager check",
+	},
+	{
+		rule: "Group hands its holder to addMember's write check",
+		file: "src/things/group-object.ts",
+		find: "store.addToGroup({ group, person, source: by, caller }, ctx)",
+		replace: "store.addToGroup({ group, person, source: by }, ctx)",
+		tests: ["test/things/group-object.test.ts"],
+		fails: "Group hands its holder to the write's manager check",
 	},
 	{
 		rule: "a group's removal needs Share where it is asked",

@@ -240,10 +240,7 @@ export class PeopleWrites {
 		return null;
 	}
 
-	/**
-	 * Takes `person` out of `group`: every row of theirs there but a provider's and a thing's (theirs to rewrite).
-	 * Decided by the write's check (`groupRefusal`): the group exists.
-	 */
+	/** Takes `person` out of `group`: every row of theirs there but a provider's and a thing's (theirs to rewrite). */
 	async removeMember(tx: Tx, { group, person }: { group: GroupId; person: PersonId }): Promise<null> {
 		const rows = query(GroupMembers).where((m) => and(eq(m.group, group), eq(m.person, person)));
 		for await (const row of tx.rows(this.#t.groupMembers, rows)) {
