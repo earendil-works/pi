@@ -38,14 +38,14 @@ const EXPORTS = JSON.parse(readFileSync(join(APP, "package.json"), "utf8")).expo
 	Record<string, { readonly source: string }>
 >;
 
-/** Every `.ts` and `.tsx` file under `dir` (relative to `apps/p4`), `node_modules` and `dist` left out. */
+/** Every `.ts`, `.tsx` and `.d.ts` file under `dir` (relative to `apps/p4`), `node_modules` and `dist` left out. */
 function sources(dir: string): string[] {
 	const out: string[] = [];
 	for (const entry of readdirSync(join(APP, dir), { withFileTypes: true })) {
 		const path = join(dir, entry.name);
 		if (entry.isDirectory()) {
 			if (entry.name !== "node_modules" && entry.name !== "dist") out.push(...sources(path));
-		} else if (/\.tsx?$/.test(entry.name) && !entry.name.endsWith(".d.ts")) out.push(path);
+		} else if (/\.tsx?$/.test(entry.name)) out.push(path);
 	}
 	return out;
 }
@@ -55,8 +55,12 @@ function isTest(path: string): boolean {
 	return /(^|\/)test\//.test(path) || /\.test\.tsx?$/.test(path) || /(^|\/)spec\/fixture\//.test(path);
 }
 
-/** `text` without its comments, strings and template literals kept whole (an import written in a comment is none). */
-function withoutComments(text: string): string {
+/**
+ * `text` as code to look for imports in: its comments dropped, a string kept only where a module specifier stands (after
+ * `from`, `import` or `import(`), any other string and every template literal emptied. An import written in a comment, a
+ * string or a template (a fixture's source) is none.
+ */
+function importCode(text: string): string {
 	let out = "";
 	let i = 0;
 	while (i < text.length) {
@@ -67,10 +71,13 @@ function withoutComments(text: string): string {
 		} else if (c === "/" && next === "*") {
 			const end = text.indexOf("*/", i + 2);
 			i = end === -1 ? text.length : end + 2;
-		} else if (c === '"' || c === "'" || c === "`") {
-			const start = i++;
-			while (i < text.length && text[i] !== c) i += text[i] === "\\" ? 2 : 1;
-			out += text.slice(start, ++i);
+		} else if (c === '"' || c === "'") {
+			const start = i;
+			i = stringEnd(text, i);
+			out += /\b(?:from|import)\s*$|\bimport\s*\(\s*$/.test(out.slice(-16)) ? text.slice(start, i) : '""';
+		} else if (c === "`") {
+			i = templateEnd(text, i);
+			out += "``";
 		} else {
 			out += c;
 			i++;
@@ -79,9 +86,41 @@ function withoutComments(text: string): string {
 	return out;
 }
 
+/** The index past the string literal opening at `i` (its quote `text[i]`). */
+function stringEnd(text: string, i: number): number {
+	const quote = text[i];
+	i++;
+	while (i < text.length && text[i] !== quote) i += text[i] === "\\" ? 2 : 1;
+	return i + 1;
+}
+
+/** The index past the template literal opening at `i`, its `${…}` parts with their own strings and templates skipped. */
+function templateEnd(text: string, i: number): number {
+	i++;
+	while (i < text.length) {
+		const c = text[i]!;
+		if (c === "\\") i += 2;
+		else if (c === "`") return i + 1;
+		else if (c === "$" && text[i + 1] === "{") {
+			i += 2;
+			for (let depth = 1; i < text.length && depth > 0; ) {
+				const inner = text[i]!;
+				if (inner === '"' || inner === "'") i = stringEnd(text, i);
+				else if (inner === "`") i = templateEnd(text, i);
+				else {
+					if (inner === "{") depth++;
+					else if (inner === "}") depth--;
+					i++;
+				}
+			}
+		} else i++;
+	}
+	return i;
+}
+
 /** The module specifiers `text` imports or re-exports from (static, side-effect and dynamic imports). */
 function specifiers(text: string): string[] {
-	const code = withoutComments(text);
+	const code = importCode(text);
 	const found: string[] = [];
 	for (const match of code.matchAll(/\b(?:import|export)\b[^;"'`]*?\bfrom\s*["']([^"']+)["']/g)) found.push(match[1]!);
 	for (const match of code.matchAll(/\bimport\s*["']([^"']+)["']/g)) found.push(match[1]!);
@@ -166,6 +205,27 @@ function pluginOf(path: string): string | undefined {
 }
 
 describe("p4's public API", () => {
+	it("reads imports as code: a type-only re-export counts, an import written in a string or template is none", () => {
+		assert.deepEqual(specifiers('export type { PlaceRow } from "../../src/things/contract.server.ts";'), [
+			"../../src/things/contract.server.ts",
+		]);
+		assert.deepEqual(
+			specifiers('import type { A } from "./a.ts";\nconst b = await import("./b.ts");\nimport "./c.ts";').sort(),
+			["./a.ts", "./b.ts", "./c.ts"],
+		);
+		assert.deepEqual(
+			specifiers(
+				'export const source = `import { NotesKind } from "../../notes/contract.ts";`;\n' +
+					"const line = \"import { x } from '../x.ts'\";\n" +
+					// biome-ignore lint/suspicious/noTemplateCurlyInString: a template's source, as text
+					'const nested = `${`import y from "../y.ts"`} ${"from \'../z.ts\'"}`;',
+			),
+			[],
+		);
+		// A declaration file is scanned as any other.
+		assert.ok(sources("src").some((file) => file.endsWith(".d.ts")));
+	});
+
 	it("the base's entry points export the base's own files and packages, never a plugin's file", () => {
 		const outside = ENTRIES.flatMap((entry) =>
 			targets(entry)
@@ -279,9 +339,7 @@ describe("p4's public API", () => {
 	it("a facet's contract re-exports nothing of the plugin's shared contract: importers take those from /v1/<plugin>", () => {
 		const facets = sources("plugins").filter((file) => /^plugins\/[^/]+\/contract\.[a-z]+\.ts$/.test(file));
 		const reexporting = facets.filter((file) =>
-			/\bexport\b[^;]*?\bfrom\s*["']\.\/contract\.ts["']/.test(
-				withoutComments(readFileSync(join(APP, file), "utf8")),
-			),
+			/\bexport\b[^;]*?\bfrom\s*["']\.\/contract\.ts["']/.test(importCode(readFileSync(join(APP, file), "utf8"))),
 		);
 		assert.deepEqual(reexporting, []);
 	});
