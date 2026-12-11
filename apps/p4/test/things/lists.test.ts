@@ -174,7 +174,8 @@ describe("the rows", () => {
 // A workspace's make took starter things until a make request stopped naming any: `Workspace` version 2, the store's
 // version 6. The store's version 7 says on a group member row whether `removeMember` takes it; version 8 binds records
 // of any plugin to things (the secrets plugin's before) and ends no sign-ins (the sign-in plugin's); version 9 names
-// `checkRecordThing` for what it checks.
+// `checkRecordThing` for what it checks. A group's manager removes it through `Workspace` (version 3) and renames it
+// through `Group`: the store's `removeGroup` and `renameGroup` at version 10; no stored member changed.
 describe("the lists' contracts", () => {
 	it("change their declaration only with their version", () => {
 		const pinned = [ThingsList, ManagedThingsList, ShareList, Locate, Workspace, ThingsStore, ArchivedList].map(
@@ -185,8 +186,8 @@ describe("the lists' contracts", () => {
 			["pi.things.managed-things-list", 2, "1d1cbd22f9c92cfd"],
 			["pi.things.share-list", 1, "a281b3ed9aaf5b46"],
 			["pi.things.locate", 2, "164876e45567700f"],
-			["pi.things.workspace", 2, "e4266f3698729fcf"],
-			["pi.things.store", 9, "7f052d2858bcc213"],
+			["pi.things.workspace", 3, "0b4ac44e2357bc19"],
+			["pi.things.store", 10, "3327769503ae08ae"],
 			["pi.things.archived-list", 2, "24f9a72bd0638b38"],
 		]);
 	});

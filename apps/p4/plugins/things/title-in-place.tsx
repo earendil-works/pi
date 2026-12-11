@@ -2,7 +2,7 @@
 // of a host's header it sits in); with `onRename`, pressing it makes it a text field in the title's own type; Enter or
 // leaving it saves a changed name (trimmed; a blank or unchanged one saves nothing), Escape cancels; a refusal shows
 // under it with the text kept. A thing's and a place's face and their host's header (`ThingTitle`, `WorkspaceTitle`)
-// and the person pages draw it.
+// and the person and group pages draw it.
 
 import { Heading, Stack } from "@earendil-works/elanor-react";
 import type { Context } from "@earendil-works/p4/v1";

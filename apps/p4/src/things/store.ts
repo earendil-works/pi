@@ -47,6 +47,7 @@ import {
 	Checks,
 	guarded,
 	letInCheck,
+	managerCheck,
 	moveCheck,
 	moveWorkspaceCheck,
 	offerCheck,
@@ -93,6 +94,7 @@ import {
 	GroupColumns,
 	GroupMembers,
 	Groups,
+	groupRefusal,
 	openPeopleTables,
 	PeopleWrites,
 	PersonColumns,
@@ -752,6 +754,29 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			setProviderGroups: (args, ctx) => write((tx) => people.setProviderGroups(tx, args), ctx),
 			removeFromGroup: (args, ctx) => write((tx) => people.removeFromGroup(tx, args), ctx),
 			removeMember: (args, ctx) => write((tx) => people.removeMember(tx, args), ctx),
+			renameGroup: ({ caller, ...args }, ctx) =>
+				write(
+					async (tx) => people.renameGroup(tx, args),
+					ctx,
+					guarded(
+						caller,
+						(c) => managerCheck(args.group, c),
+						(asks) => groupRefusal(asks.reads, args),
+					),
+				),
+			removeGroup: ({ caller, workspace, group }, ctx) =>
+				write(
+					(tx, changes) => cleanup.removeGroup(tx, changes, group),
+					ctx,
+					guarded(
+						caller,
+						(c) => allOf(shareCheck({ workspace }, c), managerCheck(group, c)),
+						(asks) => {
+							liveRefusal(asks.reads, workspace);
+							groupRefusal(asks.reads, { group });
+						},
+					),
+				),
 			machineOwner: async (_args, ctx) => {
 				const marked = (await t.owner.get({ mark: "owner" }, ctx))?.person;
 				const [owner] = marked === undefined ? [] : (await q.persons.one.page({ person: marked }, 1, ctx)).items;

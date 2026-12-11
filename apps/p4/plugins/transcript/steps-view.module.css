@@ -1,0 +1,39 @@
+/*
+ * The steps view's layout (the timeline's look is its stand-in's): the run's steps with room around them in the pane,
+ * a step's code no taller than half the window (longer code scrolls in its place, long lines sideways as Elanor's
+ * snippet does), a thought's text as written.
+ * Elanor's tokens only.
+ */
+
+.steps {
+	padding: var(--semantic-dimension-space-padding-medium);
+	min-inline-size: 0;
+}
+
+.empty {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-block-size: 100%;
+	padding: var(--semantic-dimension-space-padding-large);
+	text-align: center;
+}
+
+.muted {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.thought {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.code {
+	max-block-size: 50vh;
+	overflow-y: auto;
+}

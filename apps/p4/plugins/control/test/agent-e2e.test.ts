@@ -123,7 +123,7 @@ async function restartedAgain(pi: SupervisedPi, before: number, settled: AbortSi
 /**
  * Waits for the tool's own row to settle (the call is `standalone`): its card's words for a success (`card`) or for a
  * failure (`failed`), failing at once on the failure, with the row's lines; then for the model's `last` answer after
- * it. Answers the script's calls as its card counts them.
+ * it. Answers the script's calls as its card counts them in the steps view.
  */
 async function ranThrough(
 	browser: Browser,
@@ -139,7 +139,9 @@ async function ranThrough(
 	assert.equal(await browser.evaluate(shown(failed)), false, `the tool's call failed: ${row}`);
 	await browser.wait(shown(last));
 	await browser.screenshot(join(SHOTS, shot));
+	// The run's line opens its steps beside the conversation; the script's step opens to its calls.
 	await browser.click("[data-transcript-activity]");
+	await browser.click('[data-transcript-steps] [data-transcript-step="codemode"] button');
 	await browser.wait(present("[data-transcript-script-calls]"));
 	return browser.evaluate<string>(`document.querySelector("[data-transcript-script-calls]").textContent`);
 }

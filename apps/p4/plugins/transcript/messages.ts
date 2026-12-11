@@ -58,6 +58,8 @@ export const messages = transcriptPlugin.messages({
 		copyAnswer: "Copy answer",
 		copied: "Copied",
 		thought: "Thought",
+		/** At detail 1, an answer's text that calls follow, a step of its run. */
+		note: "Note",
 		compacted: "Context compacted",
 		handoff: "Context handed off",
 		reset: "New context",
@@ -66,7 +68,8 @@ export const messages = transcriptPlugin.messages({
 		answerFailed: "The answer failed",
 		runFailed: "The run ended without an answer",
 		pickModel: "Pick a model",
-		used: (count: number) => (count === 1 ? "Used a tool" : `Used ${count} tools`),
+		/** A run's summary for a tool without its own: its name and count ("used web_fetch 3 times"). */
+		used: (tool: string, count: number) => (count === 1 ? `used ${tool}` : `used ${tool} ${count} times`),
 		failures: (count: number) => (count === 1 ? "1 failed" : `${count} failed`),
 		/** A run's line: before its first step, a thought being written, the count of its steps, its time. */
 		working: "Working…",
@@ -74,8 +77,14 @@ export const messages = transcriptPlugin.messages({
 		steps: (count: number) => (count === 1 ? "1 step" : `${count} steps`),
 		elapsed: (seconds: number) =>
 			seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, "0")}s`,
-		/** A summary's parts joined: "Ran 4 commands, edited 2 files". */
-		joined: (parts: readonly string[]) => parts.join(", "),
+		/** A summary's parts joined, the first capitalized and the rest not: "Ran 4 commands, edited 2 files". */
+		joined: (parts: readonly string[]) =>
+			parts
+				.map(
+					(part, index) =>
+						(index === 0 ? part.charAt(0).toUpperCase() : part.charAt(0).toLowerCase()) + part.slice(1),
+				)
+				.join(", "),
 		running: (tool: string) => `Running ${tool}`,
 		statusRunning: "Running",
 		statusParked: "Waiting",
@@ -90,6 +99,19 @@ export const messages = transcriptPlugin.messages({
 			`${count === 1 ? "1 call" : `${count} calls`}${failed === 0 ? "" : `, ${failed} failed`}`,
 		script: "Script",
 		output: "Output",
+		/** The steps view: its title, what it says without a run, a step's sections. */
+		stepsTitle: "Steps",
+		stepsEmpty: "Press a run of the agent's work in the transcript to see its steps.",
+		input: "Input",
+		error: "Error",
+		images: (count: number): string => (count === 1 ? "Image" : "Images"),
+		noOutput: "No output.",
+		runningNow: "Running…",
+		copy: "Copy",
+		/** The detail level on /me: its title and each level's name. */
+		detail: "Transcript detail",
+		detailLevel: (level: number): string =>
+			level === 1 ? "Answers only" : level === 2 ? "Standard" : level === 3 ? "With thinking" : "Every step",
 		message: "Message",
 		placeholder: "Message the agent…",
 		placeholderTo: (name: string) => `Message ${name}…`,

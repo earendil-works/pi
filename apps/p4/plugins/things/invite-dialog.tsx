@@ -1,13 +1,13 @@
 // `Invite { workspace, thing?, onClose }` (target §10, §18): the invite sheet, for a Share holder, on the settings rows
-// (`rows.tsx`) like every Settings face. The inviter's note ("for Leo": the newcomer names themself) typed in place;
-// Their role, a pick of the four rungs (an Admin link may be used more than once, so the sheet says what it hands
-// out); To, this place or one thing living or coming down here the reader may share and whose kind's face shows Share
-// (no login or machine), in a sheet of its own (one that leaves the list holds the link until the person chooses
-// again, never this place in its stead); Uses, one, a number
-// (its field inline) or unlimited; Valid for, an hour to 90 days, 7 days by default; Also into a group, None or one of
-// the groups an invite from here may join (`usePicker`'s `inviteGroup`), in a sheet; then What they will see, a muted
-// summary in words per thing (`invitePreview`), and one Create link. Then the link to copy (`Workspace.invite`): its
-// secret is only in its fragment and the server keeps only its hash, so it shows this once.
+// (`rows.tsx`) like every Settings face; the group page opens it with its role and group chosen to begin with. The
+// inviter's note ("for Leo": the newcomer names themself) typed in place; Their role, a pick of the four rungs (an
+// Admin link may be used more than once, so the sheet says what it hands out); To, this place or one thing living or
+// coming down here the reader may share and whose kind's face shows Share (no login or machine), in a sheet of its own
+// (one that leaves the list holds the link until the person chooses again, never this place in its stead); Uses, one, a
+// number (its field inline) or unlimited; Valid for, an hour to 90 days, 7 days by default; Also into a group, None or
+// one of the groups an invite from here may join (`usePicker`'s `inviteGroup`), in a sheet; then What they will see, a
+// muted summary in words per thing (`invitePreview`), and one Create link. Then the link to copy (`Workspace.invite`):
+// its secret is only in its fragment and the server keeps only its hash, so it shows this once.
 
 import { Button, CopyButton, Input, Stack, Text } from "@earendil-works/elanor-react";
 import {
@@ -79,14 +79,21 @@ type Joins = { readonly group: GroupId; readonly name: string };
 const TO = "to";
 const GROUP = "group";
 
-/** The invite sheet of `workspace`, its target `thing` there to begin with when given. */
+/**
+ * The invite sheet of `workspace`, to begin with: its target `thing` there, the role `role` (Participant when not
+ * given), joining group `group` (none when not given); the person may change each.
+ */
 export function Invite({
 	workspace,
 	thing,
+	role: initialRole = "participant",
+	group: initialGroup,
 	onClose,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly thing?: ThingId;
+	readonly role?: Rung;
+	readonly group?: Joins;
 	readonly onClose: () => void;
 }) {
 	const { t } = useMessages(page);
@@ -97,13 +104,13 @@ export function Invite({
 	const share = withTicks(held.kind === "ready" ? held.ref : undefined, "share");
 	const targets = useTargets(workspace);
 	const [note, setNote] = useState("");
-	const [role, setRole] = useState<Rung>("participant");
+	const [role, setRole] = useState<Rung>(initialRole);
 	// The person's choice: a thing, or this place (`undefined`); kept as chosen, whatever the list does meanwhile.
 	const [chosen, setTarget] = useState<ThingId | undefined>(thing);
 	const target = linkTarget(chosen, targets);
 	const [uses, setUses] = useState<Uses>({ kind: "one" });
 	const [valid, setValid] = useState<string>(SEVEN_DAYS);
-	const [group, setGroup] = useState<Joins | undefined>(undefined);
+	const [group, setGroup] = useState<Joins | undefined>(initialGroup);
 	// The link made, and the note it was made with.
 	const [made, setMade] = useState<{ readonly url: string; readonly note: string } | undefined>(undefined);
 	const action = useAction();
@@ -289,7 +296,11 @@ function UsesRows({ uses, onUses }: { readonly uses: Uses; readonly onUses: (use
 	);
 }
 
-/** Also into a group: None, or one of the groups an invite from here may join (`usePicker`'s `inviteGroup`). */
+/**
+ * Also into a group: None, or one of the groups an invite from here may join (`usePicker`'s `inviteGroup`). The chosen
+ * group is named as the rows held name it now (renamed while the sheet is open), by the name it was chosen with while
+ * they load or once it left them: the pick stays.
+ */
 function GroupRow({
 	workspace,
 	group,
@@ -317,7 +328,11 @@ function GroupRow({
 				data={{ "data-things-invite-group": group?.group ?? "" }}
 				label={t("inviteGroup")}
 				onChoose={() => sheet.open(GROUP)}
-				value={group === undefined ? t("groupNone") : group.name}
+				value={
+					group === undefined
+						? t("groupNone")
+						: (groups.find((each) => each.group === group.group)?.name ?? group.name)
+				}
 			/>
 			{sheet.isOpen(GROUP) ? (
 				<PickSheet

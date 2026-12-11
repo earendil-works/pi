@@ -177,29 +177,66 @@ card with `toolCard(self, name, card)`.
 
 **The rows** (`rows.ts`): an answer's text is an `answer` row (Elanor's Markdown, `answer-markdown.tsx`, its foot once
 final; the files, people and things it names drawn as their chips, target-api §18 "An answer's mentions"); a run of the
-agent's work between two texts, its tool calls and every answer's thinking, is one `activity` row, the run's line on
-Elanor's `Ticker` (`rows/activity-row.tsx`, p3's activity wheel): while the agent works each step rolls in as it
-happens, the newest in the present tense from its card (`running`, else `describe`), the newest thought below the line
-(`Ticker.Detail`); once over, a summary from the cards' `summary` ("Thought" for a run of only thinking) with its step
-count, the run's time and a chevron at its end. Pressed, the line opens the run's steps (`call` and `thought` rows)
-below it; an opened run is kept by its first step (`stepId`), never by its row's key, which follows the row before it.
+agent's work between two texts, its tool calls and every answer's thinking, is one `activity` row, the run's line on Elanor's
+`Ticker` (`rows/activity-row.tsx`, Max's [Ticker](https://radius.earendil.com/artifact/01m8rx7vrqfsrsr1tawmy7khx1)
+spec): while the agent works each step rolls in as it happens, the newest in the present tense from its card
+(`running`, else `describe`; `call-words.tsx`), the newest thought below the line (`Ticker.Detail`); once over, a
+summary from the cards' `summary` ("Thought" for a run of only thinking, "used web_fetch 3 times" for a tool without a
+summary) with its step count and the run's time. Its steps are never rows: inside a session area (`useSessionSide`)
+the line is a button with a chevron that shows the run in the steps view (`StepsPane`, `steps-view.tsx` on the Timeline
+stand-in, `stand-ins/timeline.tsx`) at the step in front, the run named by its first step (`stepId`), never by its
+row's key, which follows the row before it; the line keeps its pressed look while the view shows its run
+(`steps-shown.ts`, page state the view writes). The view finds the run in the rows it builds as the transcript does,
+from the same model (`ConversationModels`), with the streaming answer's steps while the run goes on
+(`streaming-steps.ts`); a run the loaded entries don't hold shows what to press. What a turn's calls made for the reader
+is a `results` row (each card's `Result`, `rows/results-row.tsx`): after the turn's answer once the turn is over, or in
+place right after its call, the run's line split around it, live while the call runs (the line before it goes on
+until the call is over, `goingIndex`; target-api §18, "Tool cards").
 The streaming answer's row comes with its first words that show: a code fence's opening line or a table's header row,
-which the Markdown holds back while it is written, adds no empty row (`tailRows`). A code block in the block still being
-written stays plain to avoid running the highlighter on each delta. A closed fence takes its colors once the block settles;
-if the answer ends without a closing fence, the last line can remain plain. An answer of only thinking has no answer row: its
-run's line reports it shown (`answeredAt`), as the read mark counts it an answer. Where the conversation changed, a
-`marker` row (Elanor's `Marker`): between rules for the context (compacted, handed off, begun anew), at the start for a
-stop.
+which the Markdown holds back while it is written, adds no empty row (`tailRows`). A code block in the block still
+being written stays plain to avoid running the highlighter on each delta. A closed fence takes its colors once the
+block settles; if the answer ends without a closing fence, the last line can remain plain. An answer of only thinking
+has no answer row: its run's line reports it shown (`answeredAt`), as the read mark counts it an answer. Where the conversation changed, a `marker` row
+(Elanor's `Marker`): between rules for the context (compacted, handed off, begun anew), at the start for a stop.
+
+**How much of a turn shows is the reader's** (p3's `detail`, carried over as a personal preference, owner decision):
+`DetailLevel` (`transcript/detail.ts`, `pi.transcript.detail`, 1 to 4, default 2), declared by the transcript's server
+facet and edited on /me (`detail-picker.tsx`); `committedRows` and `tailRows` take it. 1: only the turn's answer and its
+results (in-place ones join those after the answer); its notes (texts calls follow: `note` steps), thinking and calls
+on one line per turn, and the answer being written has no row (it may still turn out to be a note) until it is
+committed. 2: as described above. 3: each answer's thinking a closed `thought` row of its own
+(`rows/thought-row.tsx`), only runs of calls on lines. 4: thinking open, and each call a `step` row of its own
+(`rows/step-row.tsx`, a one-item Ticker, pressed it shows the call in the steps view); no lines but the one waiting
+for a run's first step. The steps view builds its rows as at 2 (at 1 as at 1) and finds the run holding the step it
+was given, so a run shows whole, its thinking among its calls, at every level. Live thinking stays on the run's line at every level until its answer is committed.
+
 A run's line and a compaction's marker are each one element from their live start to their committed end (Elanor: else
-the line doesn't roll and the end isn't announced): both are keyed by the row before them, an open run's step rows left
-out (`afterKey`, `lastIndex`: opening a run re-keys nothing after it), so the live tail's `working` row ("Working…"
-before the first step, a thought streaming) and `compacting` row ("Compacting context…") carry the key their committed
-row takes. While the agent works, the last committed activity (its step rows left out) is its run's line (`goingRow`,
+the line doesn't roll and the end isn't announced): both are keyed by the row before them (`afterKey`), so the live
+tail's `working` row ("Working…" before the first step, a thought streaming) and `compacting` row ("Compacting
+context…") carry the key their committed row takes. While the agent works, the last committed activity is its run's
+line (`goingRow`,
 `RunState`): `going`, showing the streaming answer's steps before its text itself, until that answer has words, which
 end the run (`answered`: quiet, its summary); a run ended by an answer of only thinking stays settled. The line rolls
 only for what its element saw happen: a conversation opened again mounts every line at its newest item. Ticker and
 Marker announce themselves (a run's line as it starts and ends, a compaction as it starts and ends), so the transcript
 is a named region, never a live region (`role="log"` would have them read twice).
+
+**Written in, kept room, an answer in its place** (Max's [Text reveal](https://radius.earendil.com/artifact/01m8rftzv7f6y8d4qr0y7sg74s)
+and Ticker specs): text that arrives while the reader watches, the streaming answer, an answer committed whole at the
+end, the newest thought below a running line (plain words: `thoughtWords` takes Markdown's markers and blank lines
+out), is written in letter by letter by Elanor's `TextReveal` (`written-in.tsx`), which paints over what React
+rendered and never renders, so a token still renders only the component showing its text. Each text's handle is kept
+by its key for the shown conversation (`reveals.ts`, `Reveals`: `answerKey`, `thoughtId`), so a row drawn again goes
+on where it was; texts there as the transcript opened (`openedTexts`) start from what shows, and history has no
+handle: it shows at once. Reduced motion is Elanor's: nothing while it streams, then whole. An answer's foot waits for
+its last letter. Until the agent is done and the last letter on screen shows (`Reveals.anyWriting`), the turn goes on:
+the list's `holding` keeps its end's measured room (`[data-transcript-room]`, below the rows), so a shorter thought
+after a longer one, or the thought going as the answer comes, moves nothing below; once over, the room closes in
+`movement.disclosure`'s time, the end coming down with it. A turn's answer with nothing before it (`alone`, the key of
+the line it replaces: `tailRows`, `inPlaceOf` in `committedRows`) stands where its "Working…" line waited, at least
+its 40 px with its first line in their middle; arriving while that line was on screen it fades in over a copy of the
+line fading out (`in-place.ts`, `WaitingLines`: the line shows itself there, the answer copies its element as it
+mounts).
 
 **The list** (`list/virtual-list.tsx`, Max's [Transcript](https://radius.earendil.com/artifact/01m987bf1afxj88zqbbexn6k25)
 spec): a fade at its top (rows scrolling up fade out under it; the column starts its height lower), and over its lower
@@ -423,7 +460,9 @@ Paths under `apps/p4/plugins/`.
   `sessions/agent-conversation.ts` (`Followed`, `serveAgentConversation`).
 - The page model and rows: `transcript/conversation-model.ts` (`ConversationModel`), `transcript/live-store.ts`
   (`LiveStore`), `transcript/rows.ts` (`committedRows`, `Activity`, `tailRows`), `transcript/row-cache.ts`
-  (`RowCache`); a run's line, `transcript/rows/activity-row.tsx`.
+  (`RowCache`); a run's line, `transcript/rows/activity-row.tsx`; a step's words, `transcript/call-words.tsx`; the
+  steps view, `transcript/steps-view.tsx` (`StepsPane` in `contract.web.ts`); a personal preference declared and
+  edited by its plugin, `transcript/detail.ts`, `transcript/server.ts`, `transcript/detail-picker.tsx`.
 - Figures from committed state: `transcript/conversation-figures.ts` (`conversationFigures`), drawn by
   `transcript/figures.tsx` (`ConversationFigures`).
 - Extension points: `transcript/contract.web.ts` (`entryRenderer`, `toolCard`, `SessionParts`, `composerPart`); the

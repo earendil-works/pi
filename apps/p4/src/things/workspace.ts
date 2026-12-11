@@ -110,12 +110,12 @@ const MakeArgs = obj({ kind: KindName, name: Name, input: unknown() });
  * differ from tick names (decision 173): Move gives `removeThing`, `moveThing` (things), `archiveWorkspace`,
  * `removeWorkspace`, `moveWorkspace` and `moveReport` (a workspace right below); Rename `setName` and `setOpensWith`
  * (the workspace itself), `renameThing` and `setView` (things here); Hide `hideThing` and `setShowsThings`; Share the
- * people calls (`setRole`, `unsetRole`, `setPrivate`, `invite`, `revokeInvite`, `makeGroup`; whom to give a role is
- * `PickerList`'s); the internal tick `make` gives `makeThing` and `makeWorkspace`.
+ * people calls (`setRole`, `unsetRole`, `setPrivate`, `invite`, `revokeInvite`, `makeGroup`, `removeGroup`; whom to
+ * give a role is `PickerList`'s); the internal tick `make` gives `makeThing` and `makeWorkspace`.
  */
 export const Workspace = thingsPlugin.remote("workspace", {
-	// 2: `makeWorkspace` takes no starter things.
-	version: 2,
+	// 2: `makeWorkspace` takes no starter things. 3: `removeGroup`.
+	version: 3,
 	// `""` is Pi, resolved on the server: a page starts a reader's tree at `useWorkspace(PI_WORKSPACE)` without naming
 	// Pi's id (a param can't be optional: Chord's params are required scalars).
 	params: { workspace: WorkspaceId },
@@ -229,6 +229,13 @@ export const Workspace = thingsPlugin.remote("workspace", {
 		revokeInvite: method(obj({ invite: str<InviteId>(), removePeople: bool() })),
 		/** Makes a group this workspace manages; answers its id (no row: Share gives it one). */
 		makeGroup: method(obj({ name: Name }), GroupId),
+		/**
+		 * Removes group `group`, which the caller manages (Share at its managing workspace, or an owner for one the
+		 * people manage), asked through any workspace where the caller has Share: its memberships, every role row
+		 * naming it and the invite links joining it go with its row; its members stay persons, and every hold of it is
+		 * denied. Here, not on `Group`: a removal ends every hold of the group, so a call over one could not answer.
+		 */
+		removeGroup: method(obj({ group: GroupId })),
 	},
 	ticks: {
 		present: { label: messages.message("tickPresent"), gives: ["makes"] },
@@ -241,7 +248,16 @@ export const Workspace = thingsPlugin.remote("workspace", {
 		hide: { label: messages.message("tickHide"), gives: ["hideThing", "setShowsThings"] },
 		share: {
 			label: messages.message("tickShare"),
-			gives: ["setRole", "unsetRole", "setPrivate", "invite", "invitePreview", "revokeInvite", "makeGroup"],
+			gives: [
+				"setRole",
+				"unsetRole",
+				"setPrivate",
+				"invite",
+				"invitePreview",
+				"revokeInvite",
+				"makeGroup",
+				"removeGroup",
+			],
 		},
 	},
 });

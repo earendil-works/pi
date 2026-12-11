@@ -2,16 +2,17 @@
 // components' tokens (`Transcript`, the rows only; `SessionComposer`, the composer wired to send and stop; `Composer`,
 // the field; `AttachDrop`, a conversation's view as a drop zone for files), so an app swaps each alone; the
 // transcript's extension points: entry renderers (`entryRenderer`, another plugin's entry kind drawn by its own
-// component, its data typed by Durable's `defineEntry`, never checked), tool cards (`toolCard`, a tool's card, with the
-// call's types the card reads; `standalone` for calls shown as rows of their own, `arrived` for calls that end while a
-// transcript watches) and the composer's parts (`composerPart`: buttons beside Send and in the row below, completions
-// at a typed trigger: mentions, or plain text; and how files attach), one entry per entry kind, tool name and part: the
-// first by plugin name wins, a second is reported; and what any plugin adds to a session view (`SessionParts`: header
-// items and side entries, each side entry with its own piece of the address, made by `sidePart` over its token), with
-// the session area's opener a session frame provides to what it shows (`useSessionSide`, a tool card's "open beside",
-// the agent's open). Tokens, types and registrations only (and the few lines by which `sidePart` hosts an entry over
-// its piece): each importing plugin bundles a copy (its contexts shared through `namedContext`); the components behind
-// the tokens are the transcript plugin's web facet's (`web.tsx`).
+// component, its data typed by Durable's `defineEntry`, never checked), tool cards (`toolCard`, a tool's card: its
+// words on a run's line, its step in the steps view, its result for the reader, with the call's types the card reads;
+// `standalone` for calls shown as rows of their own, `arrived` for calls that end while a transcript watches) and the
+// composer's parts (`composerPart`: buttons beside Send and in the row below, completions at a typed trigger: mentions,
+// or plain text; and how files attach), one entry per entry kind, tool name and part: the first by plugin name wins, a
+// second is reported; and what any plugin adds to a session view (`SessionParts`: header items and side entries, each
+// side entry with its own piece of the address, made by `sidePart` over its token; the transcript's own, the steps view
+// `StepsPane`), with the session area's opener a session frame provides to what it shows (`useSessionSide`, a tool
+// card's "open beside", the agent's open). Tokens, types and registrations only (and the few lines by which `sidePart`
+// hosts an entry over its piece): each importing plugin bundles a copy (its contexts shared through `namedContext`);
+// the components behind the tokens are the transcript plugin's web facet's (`web.tsx`).
 
 import type { ComposerSuggestionTrigger } from "@earendil-works/elanor-react";
 import type {
@@ -361,23 +362,54 @@ export type ToolCall = CardCall & {
 	readonly durationMs?: number;
 };
 
-/** A card's words for a call: what kind of action, its verb and its object. */
+/**
+ * A card's words for a call: what kind of action (its icon), its verb, what it acts on (a command or a search in the code
+ * typeface, else words) and a quiet extra after a middle dot ("12 calls").
+ */
 export type Label = {
 	readonly kind: "command" | "search" | "read" | "edit" | "script" | "agent" | "file" | "tool";
 	readonly verb: MessageData;
 	readonly object?: string;
+	readonly extra?: MessageData;
 };
 
-/** A tool's card in the transcript: its words, its result and its detail, each optional. */
+/** Code in a step's detail: its text, and the language it is in (`bash`, `javascript`, `json`) when it is one. */
+export type StepCode = { readonly code: string; readonly language?: string };
+
+/**
+ * A tool's card in the transcript: its words on a run's line and in the steps view, its result for the reader, and what
+ * its step shows opened in the steps view, each optional.
+ */
 export type ToolCard = {
-	describe?(call: CardCall): { label: Label; description?: string };
+	/** The call's words in the past tense ("Ran npm test"). */
+	describe?(call: CardCall): { label: Label };
+	/** Its words while it runs ("Running npm test"); left out: `describe`'s. */
 	running?(call: CardCall): Label;
-	/** A short word: "exit 1". */
-	failure?(call: CardCall): string | undefined;
+	/**
+	 * Its step's second line in the steps view: what came of it (a command's last line, why it failed) or what it was
+	 * given (a file's path). A string shows as it is (a path, an output line), a message in the reader's language
+	 * ("Image", "Lines 3–20"). Left out: why it failed, else its input's first line when the card gives the input.
+	 */
+	description?(call: ToolCall): MessageData | string | undefined;
+	/** A short word for how it failed: "exit 1". */
+	failure?(call: ToolCall): MessageData | undefined;
 	/** "Wrote 2 notes". */
 	summary?(count: number): { message: MessageData; count: number };
+	/**
+	 * Whether the call made something for the reader, shown by `Result`, and where: after its turn's answer (a file
+	 * written, an artifact), or in place, right after the call (the run's line splits around it); `false` or left out:
+	 * nothing.
+	 */
 	hasResult?(call: ToolCall): "after" | "inline" | false;
 	Result?: ComponentType<{ call: ToolCall; inline: boolean }>;
+	/**
+	 * What the call was given, as code, in its step in the steps view (a command, a script, a file's new content);
+	 * `null`: nothing worth showing (a read, whose path is its description). Left out: its arguments as JSON.
+	 */
+	input?(call: ToolCall): StepCode | null;
+	/** What the call gave back, as code, in its step; `null`: nothing. Left out: its text output. */
+	output?(call: ToolCall): StepCode | null;
+	/** What its step shows below its input in place of its output (a script's calls). */
 	Detail?: ComponentType<{ call: ToolCall }>;
 	/** When a script calls it. */
 	CallInput?: ComponentType<{ call: NestedCall }>;
@@ -527,6 +559,20 @@ export function sidePart<V>(entry: SideEntry<V> & { readonly route?: RouteShape<
 		opens: entry.opens ?? "toggle",
 	};
 }
+
+/**
+ * A run of a conversation's work in the steps view: the conversation, the run by one of its steps' ids (its first, or
+ * the call pressed where calls are rows of their own; a tool call's id, or `t:<time>` for a thought), and the step
+ * opened in it (none: the view at the run's end).
+ */
+export type StepsSpot = { readonly conversation: ConversationKey; readonly run: string; readonly step?: string };
+
+/**
+ * The steps view, the transcript's own side entry of `SessionParts`: one run of the agent's work step by step on a
+ * timeline, each step opening to its input and output. A press on the run's line opens it there (Elanor's Ticker spec,
+ * "Opening the steps").
+ */
+export const StepsPane = transcriptWeb.sidePart<StepsSpot | undefined>("steps");
 
 /**
  * Every plugin's session parts, in plugin order (by plugin name); a `part` contributed twice keeps the first, the

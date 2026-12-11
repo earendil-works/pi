@@ -418,10 +418,11 @@ describe("one card per tool name, one renderer per entry kind", { skip: BROWSER_
 				const probe = await ctx.get(TranscriptProbe, { session });
 				await probe.note({ from: "Leo", text: "hi" }, ctx);
 				await probe.call({ tool: "probe_tool", what: "it", result: "ok" }, ctx);
+				// The turn's answer: the call's result shows after it.
+				await probe.stream({ text: "Probed.", deltas: 1 }, ctx);
 			}, context);
 			await world.page.open(`/probe?session=${session}`);
 			await world.shows("[data-probe-note]");
-			await world.page.browser.click(`[data-transcript-activity]`);
 			await world.shows("[data-probe-result]");
 			assert.equal(await world.gone("[data-second-note]"), true);
 			assert.equal(await world.gone("[data-second-result]"), true);

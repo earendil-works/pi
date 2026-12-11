@@ -1913,7 +1913,7 @@ removes and renames in every session below P.
 | **Move** (`move`) | Editor | `removeThing({ thing })` (a thing living here: removing deletes it), `moveThing` (below), and for a workspace right below `removeWorkspace({ workspace })` (removes it with its subtree), `archiveWorkspace({ workspace, archived })` (archives it with its subtree, or restores one: below), and `moveWorkspace({ workspace, to })` with `moveReport({ workspace, to })` (moves it with its subtree, Move here and at `to`: "Moving a workspace", below). Linking is dropped: every thing lives in one place |
 | **Rename** (`rename`) | Editor | `setName({ name })` and `setOpensWith({ opensWith })` of the workspace itself (its "Opens with": a view, or an app, holding below), `renameThing({ thing, name })` and `setView({ thing, view })` (a thing's "Opens with") for things living here |
 | **Hide** (`hide`) | `{ people: editor, agents: admin }` (a session's own agents don't hide what comes down to it) | `hideThing({ thing, shown })` for things from above (one that doesn't come down here from the workspace above, living here, gone or of another place, is refused with one message, `fromAboveOnly`): hiding (`shown: false`) a thing of an `override` kind hides every one of its kind from above there and below, but one shown there by its own switch (none falls back to one further up; things-decisions 235), showing one brings it back (in a quiet place, or one hidden with its kind: among the override things shown there the nearest applies); `setShowsThings` (the default for things from above: shown, or all hidden, override kinds' too, until switched; Settings' "Inherit things" switch); hidden rows in lists |
-| **Share** (`share`) | Admin | `setRole`, `unsetRole`, `setPrivate`, `invite`, `invitePreview` (what a link would give, per thing), `revokeInvite`, `makeGroup` (section 10); the picker (`usePicker`, section 14) |
+| **Share** (`share`) | Admin | `setRole`, `unsetRole`, `setPrivate`, `invite`, `invitePreview` (what a link would give, per thing), `revokeInvite`, `makeGroup`, `removeGroup` (section 10); the picker (`usePicker`, section 14) |
 
 - **`info`, `children` and `makes`** are for everyone present. `info` (`WorkspaceInfo`) is tagged by `present`:
   present, `{ present: true, workspace, name, kind, parent, opensWith, private, showsThings, touchedAt, attention,
@@ -3050,6 +3050,8 @@ action.run((ctx) => share.setRole({ party: { kind: "person", person: kim }, role
 const group = useGroup(kids, { follow: ["members"] });          // its members come with the hold
 const change = group && withTicks(group, "change");
 action.run((ctx) => change.addMember({ person: leo }, ctx));
+action.run((ctx) => change.renameGroup({ name: "Children" }, ctx));
+action.run((ctx) => share.removeGroup({ group: kids }, ctx));    // on the managing workspace (Family's Share)
 
 // a person as themself and the owners hold them: info { person, name, owner }, groups listOf({ group, name,
 // managedBy, source })
@@ -3058,15 +3060,14 @@ const rename = leoHeld && withTicks(leoHeld, "rename");             // Leo's own
 action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
 ```
 
-- **`Workspace.invite({ target?, role, uses, expires?, note?, group? })`** (Share) answers `{ url }`, the base's
-  invite address (`INVITE_PATH`, `/_p4/invite/`, `/v1`) with the link's secret after `#` (kept only hashed; the page
-  adds its origin); `target` is `{ thing }`
-  for a role on one thing living or coming down here (left out: this workspace); `role` a rung (`"viewer"`,
-  `"participant"`, `"editor"`, `"admin"`: an Admin link may be used more than once too, and everyone who opens it
-  becomes an Admin there, so such a link is shared with care); `uses` a count (1 by default) or `"unlimited"`; `expires`
-  in ms (7 days when left out; between a minute and 90 days, the wire's bound); `note` is the inviter's own ("for Kim",
-  1 to 200 characters): the newcomer picks their name on the link's page, which offers the note.
-  **`Workspace.invitePreview({ target?, role, group?, agentsOn? })`** (Share, checked as `invite` is, the group's
+- **`Workspace.invite({ target?, role, uses, expires?, note?, group? })`** (Share) answers `{ url }`, the base's invite
+  address (`INVITE_PATH`, `/_p4/invite/`, `/v1`) with the link's secret after `#` (kept only hashed; the page adds its
+  origin); `target` is `{ thing }` for a role on one thing living or coming down here (left out: this workspace); `role`
+  a rung (`"viewer"`, `"participant"`, `"editor"`, `"admin"`: an Admin link may be used more than once too, and everyone
+  who opens it becomes an Admin there, so such a link is shared with care); `uses` a count (1 by default) or
+  `"unlimited"`; `expires` in ms (7 days when left out; between a minute and 90 days, the wire's bound); `note` is the
+  inviter's own ("for Kim", 1 to 200 characters): the newcomer picks their name on the link's page, which offers the
+  note. **`Workspace.invitePreview({ target?, role, group?, agentsOn? })`** (Share, checked as `invite` is, the group's
   manager check included; nothing written) answers `{ things, agents }` before a link is made: `things` what a newcomer
   coming in by such a link would get, `{ thing, ticks }` per thing (the people tick names), by the same who-wins walk
   and rule (c) as their answers once they come in, over the link's row and the rows of the group it joins (a link to one
@@ -3077,19 +3078,26 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   `agentsOn`; it doesn't depend on the link, so a page asks for it once. `Workspace.revokeInvite({ invite, removePeople
   })` (Share) ends a link at once (its newcomer mid-sign-in included) and, with `removePeople`, takes back the rows it
   wrote and the memberships it added. Making a group is `Workspace.makeGroup({ name })` (Share), managed by that
-  workspace.
+  workspace; removing one is `Workspace.removeGroup({ group })` (Share), checked at the write's turn: Share there and
+  the group's manager check (Share at a workspace-managed group's managing workspace, an owner for a people-managed
+  one). The removal takes the group's memberships, every role row naming it and the invite links joining it with its
+  row, in one commit; its members stay persons, and every hold of the group is denied. It is on `Workspace`, not
+  `Group`, for the reason `removePerson` is on `AllPeople`: a removal ends every hold of the group, so a call over one
+  could not answer.
 - **`Group`** has `info` (`{ group, name, managedBy }`), `members` (a list of `{ person, name, source }` in the one row
-  shape, one row per source that put the person in, whole: a group is at most an organization's
-  size) for those who may see them, and `addMember({ person })`, `removeMember({ person })` (the tick `change`) for its
-  manager; `removeMember` takes every row of the person's but a provider's (`takenByRemoveMember`, the same rule the
-  group page offers Remove by). No group removal in this rework, as on main: a group goes with its manager
-  (a workspace-managed group with its workspace). Its admission follows the World's group view (`GroupAccess`), one
-  judgement for every principal (`AccessRules.groupAccess`, which `Locate`'s route through a group uses too, section
-  14): `change` for the server and its manager, `see` for a member, an owner or one it is present for (looked for only
-  where the group's lines and the caller's meet, the deeper of each pair on one path) who sees people there, else
-  nothing (an agent that doesn't manage it included), live as roles are set and unset, while the group's row
-  exists; `info` is that row as the admission read it (a group's name and manager never change), so a group removed
-  while held denies its holders and fails nothing.
+  shape, one row per source that put the person in, whole: a group is at most an organization's size) for those who may
+  see them, and for its manager, each given by the tick `change`: `addMember({ person })`, `removeMember({ person })`
+  and `renameGroup({ name })` (1 to 200 characters as sent; the page trims); `removeMember` takes every row of the
+  person's but a provider's (`takenByRemoveMember`, the same rule the group page offers Remove by). A group goes with
+  its manager too (a workspace-managed group with its workspace). Its admission follows the World's group view
+  (`GroupAccess`), one judgement for every principal (`AccessRules.groupAccess`, which `Locate`'s route through a group
+  uses too, section 14): `change` for the server and its manager, `see` for a member, an owner or one it is present for
+  (looked for only where the group's lines and the caller's meet, the deeper of each pair on one path) who sees people
+  there, else nothing (an agent that doesn't manage it included), live as roles are set and unset, while the group's row
+  exists; `info` is that row read live (its manager never changes), from the row the first admission read, keeping the
+  last row read until a removal's denial lands (never info no row had), so a group removed while held denies its holders
+  and fails nothing. A rename decides nobody's access: as a person's, the World patches the group's label by key in
+  every list and `Locate` showing it, and `Person.groups` follows the row as live queries do.
 - **`Person { person }`** (`/v1`, `usePerson` on the page) is what the person themself and the owners hold of a person:
   `info` (`{ person, name, owner }`, the row read live) and `groups` (a list of `{ group, name, managedBy, source }`,
   the group's id, name and manager, one row per source, whole), and `renamePerson({ name })` (1 to 200 characters as
@@ -3102,24 +3110,26 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   `Group.members` and `People`'s `persons.ofIds` follow the row as live queries do. What anyone else sees of a person is
   their row in the people lists (`usePeople`, `Locate`); an owner's row says they are an owner, to everyone who reads
   the list (section 14).
-- **The person and group pages** are the things plugin's views `pi.things.person` and
-  `pi.things.group` (`personView`, `groupView`; another plugin's view of persons or groups registered
-  first in plugin order comes first). A person's page: their row from the workspace (name, their role and where it
-  comes from, the group they are here through, "Owner" for an owner, "You" on their own), then
-  `PersonDetails { person }` (`/v1/web`) for themself and the owners (their name with Rename for themself, their groups
-  with who manages each and how they came in), on their own page a link to `/me`. A group's page: its row (name, from,
-  who manages it), its members (one row per person, each name opening their page through the view host), Remove and Add
-  member (the people picker's persons, one pick at a time) for its manager; a reader the group's row shows to but its
-  admission refuses reads that they can't see its members. `/me` shows
-  `PersonDetails` above the sign-ins, its heading marked "Owner" for an owner. Share's person and group names open
-  their pages.
+- **The person and group pages** are the things plugin's views `pi.things.person` and `pi.things.group` (`personView`,
+  `groupView`; another plugin's view of persons or groups registered first in plugin order comes first). A person's
+  page: their row from the workspace (name, their role and where it comes from, the group they are here through, "Owner"
+  for an owner, "You" on their own), then `PersonDetails { person }` (`/v1/web`) for themself and the owners (their name
+  with Rename for themself, their groups with who manages each and how they came in), on their own page a link to `/me`.
+  A group's page: its row (name, from, who manages it), its members (one row per person, each name opening their page
+  through the view host), Remove and Add member (the people picker's persons, one pick at a time) for its manager; for
+  its manager too, its name renamed in place, Invite link (Share's invite sheet at the place that invites into it, the
+  managing workspace or, for a people-managed group, the place it is seen from, with the group and its role there chosen
+  to begin with) with that place's open links joining the group under it (each with Revoke), and Delete… under Manage,
+  asking first, then the Settings of the place it was seen from; a reader the group's row shows to but its admission
+  refuses reads that they can't see its members. `/me` shows `PersonDetails` above the sign-ins, its heading marked
+  "Owner" for an owner. Share's person and group names open their pages.
 - **Groups** are managed by `people` (the owners), a workspace, a sign-in provider or a plugin. One manager check
   decides every change of members, direct or through an invite: for a workspace-managed group, Share (Admin) in that
   managing workspace (a person, or a setup agent holding it), not where the group is merely used; for a
   people-managed group, the owners (until manager edits are designed, decision 178); a sign-in provider's group
   changes only through the provider (company groups from SAML or Radius, built with [ERNDL-706 Sign-in and
-  identity](https://linear.app/earendil/issue/ERNDL-706)). Workspace managers change members only, not the group's
-  name, managers or existence.
+  identity](https://linear.app/earendil/issue/ERNDL-706)). The manager renames and removes the group too; its
+  managers never change.
 - **Sources, and what a cleanup takes back** (decision 182): every row a write puts records its source: `manual` for a
   role set by hand (a person or a session's agents: no one's to take back), the system (a maker's, the owner's, a
   session's own agents'), or the invite link it came through. Beside it, `by` names who set the row, for Share's "Why?"
@@ -4455,10 +4465,11 @@ once, the notebook opens its view, the instructions their Settings face with the
 
 ### Tool cards
 
-A tool call shows in the transcript as a card. The registry (`ToolCards`, `toolCard`), the types below and the generic
+A tool call shows in the transcript as a step of its run's line, as a step of the steps view, and with what it made
+for the reader as a result; its card says how. The registry (`ToolCards`, `toolCard`), the types below and the generic
 card are the transcript plugin's; each tool's card is its own plugin's. Without a card of its own a call gets the
-generic card (the tool's name, its first short string argument; detail: arguments and output), also when the plugin is
-missing. A result whose call lies outside the loaded window gets the generic card too, never its tool's card (which
+generic card (the tool's name and its first short string argument, that in the code typeface; input: its arguments as
+JSON; output: its text), also when the plugin is missing. A result whose call lies outside the loaded window gets the generic card too, never its tool's card (which
 would get no arguments), and counts in the activity row's generic words, until a page brings the call. A plugin gives
 its tools cards from its page facet:
 
@@ -4499,16 +4510,25 @@ type NestedCall = CardCall & {
   details?: JsonValue;                  // live details() while its script runs; a settled script keeps none
 };
 
-type Label = { kind: "command" | "search" | "read" | "edit" | "script" | "agent" | "file" | "tool"; verb: MessageData; object?: string };
+// kind: its icon; object: a command or a search in the code typeface, else words; extra: quiet, after a middle dot
+type Label = {
+  kind: "command" | "search" | "read" | "edit" | "script" | "agent" | "file" | "tool";
+  verb: MessageData; object?: string; extra?: MessageData;
+};
+type StepCode = { code: string; language?: string };                 // `bash`, `javascript`, `json`, ...
 
 type ToolCard = {
-  describe?(call: CardCall): { label: Label; description?: string };
-  running?(call: CardCall): Label;
-  failure?(call: CardCall): string | undefined;                     // a short word: "exit 1"
+  describe?(call: CardCall): { label: Label };                      // "Ran npm test"
+  running?(call: CardCall): Label;                                  // "Running npm test"
+  description?(call: ToolCall): MessageData | string | undefined;  // its step's second line: what came of it (a
+                                                                    // string as it is, a message translated)
+  failure?(call: ToolCall): MessageData | undefined;                // a short word: "exit 1"
   summary?(count: number): { message: MessageData; count: number }; // "Wrote 2 notes"
   hasResult?(call: ToolCall): "after" | "inline" | false;
   Result?: ComponentType<{ call: ToolCall; inline: boolean }>;
-  Detail?: ComponentType<{ call: ToolCall }>;
+  input?(call: ToolCall): StepCode | null;                          // its step's input; null: none to show
+  output?(call: ToolCall): StepCode | null;                         // its step's output; null: none
+  Detail?: ComponentType<{ call: ToolCall }>;                       // its step's part in place of the output
   CallInput?: ComponentType<{ call: NestedCall }>;                  // when a script calls it
   CallDetail?: ComponentType<{ call: NestedCall }>;
   standalone?: true;                                                // its calls are rows of their own
@@ -4526,13 +4546,25 @@ type ArrivedCall = { name: string; session: SessionId; args: JsonObject; details
   settled call's state is its result's: its last diagnostic's code (`interrupted`; `aborted` and `abandoned` as
   `cancelled`), else its error flag; a call with neither result nor slot is `pending` while its run goes on and
   `interrupted` after.
-- **A turn's calls are one row:** consecutive calls with no text between them show as one activity row with each tool's
-  `summary` for its calls ("Ran 4 commands, edited 2 files"; a summary message without parameters is given the count
-  as its one), tools without a card counted in the generic words ("Used 3 tools"); opened, its calls follow as card
-  rows of their own.
+- **A turn's calls are one row:** consecutive calls with no text between them show as one activity row (a run's line,
+  Max's Ticker spec) with each tool's `summary` for its calls in the order the tools came ("Ran 4 commands, edited 2
+  files"; a summary message without parameters is given the count as its one), a tool without a summary by its name
+  and count ("used web_fetch 3 times"). Its steps are never rows of the transcript: pressed, the line shows the run in
+  the steps view.
+- **The steps view** (`StepsPane`, the transcript plugin's own side entry of `SessionParts`): one run on a timeline,
+  each step its words (`running` while it runs, else `describe`) and its `description` (left out: why it failed, else
+  the first line of the card's `input`), opening to its `input` (left out: the arguments as JSON) and its `output`
+  (left out: its text; `Detail` in its place where the card has one; an image result as its images), as code with a
+  copy button. Its piece names the conversation, the run by its first step's id and the step opened; a press on the
+  line opens it at the step in front, at its end from the newest step or the summary, and the line keeps its pressed
+  look while the view shows its run. Where a session shows without an area (its own view) the line only turns.
+- **Results** (Max's Transcript spec, "Result"): a call whose card's `hasResult` says `after` shows its `Result` after
+  its turn's answer (once the turn is over), the turn's results one below the other; `inline` right after the call, the
+  run's line split around it. A card with a `Result` and no `hasResult` is `after`. Never inside the run's line.
 - **Code mode's card** (the transcript plugin's): "Ran a script" ("Running a script" while it runs), summary "Ran 2
-  scripts"; its detail the calls' count and failures ("4 calls, 1 failed"), the script, and each nested call described
-  by its own tool's card (`describe`, `CallInput`, `CallDetail`), the generic words for a tool without one.
+  scripts", its description the script's first line when it is a comment, its input the script (JavaScript); its
+  detail the calls' count and failures ("4 calls, 1 failed") and each nested call described by its own tool's card
+  (`describe`, `CallInput`, `CallDetail`), the generic words for a tool without one, then the script's result.
 - **Built-in cards:** code mode's; read, write, edit and bash come with their tools' plugin
   ([ERNDL-1268 Coding Tools](https://linear.app/earendil/issue/ERNDL-1268), planned); the terminal tools' with the terminals plugin
   and subagent (the subagents plugin's: its words by action, the subagent's name opening its transcript).

@@ -28,7 +28,7 @@ export const messages = thingsPlugin.messages({
 		tickRename: "Rename",
 		tickShare: "Share",
 		tickSetHome: "Set the home for everyone",
-		tickChange: "Change members",
+		tickChange: "Manage the group",
 		notOffered: "This person can't be added here: give them a role in a place you share first, or invite them.",
 		markBelow: "A newer value was already saved here.",
 		groupNotManaged: "This group's members are changed by its manager, not here.",

@@ -8,12 +8,12 @@
 // where the browser has none; an HTML file shows as its page, its styles drawn and its script not run, its source a
 // tab; a folder in the File pane opens in the Files pane; the crumbs go up a step; the pieces are `<machine>/<path…>`,
 // so a reload lands on the file and Back returns; a refused path says so; without a location it starts at This device's
-// home, or says no machine is there; a read tool card's path opens the file beside the conversation, and a picture it
-// read shows in place (a text file doesn't); on a phone the file is a view of its own. Uploads: a file picked or
-// dropped on the tree's free space lands in its folder, a name already there (a dangling link too) asked first; Cancel
-// during the name's check or the upload's address lands nothing. The tree's More, a drop on a folder's row and Retry
-// are `files-tree.test.ts`'s; "Upload here…" on a phone `files-rows.test.ts`'s. Screenshots go to `SHOTS`. Skipped
-// without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// home, or says no machine is there; a write tool card's result after the turn's answer: its path opens the file beside
+// the conversation, and a picture it wrote shows in place (a text file doesn't); on a phone the file is a view of its
+// own. Uploads: a file picked or dropped on the tree's free space lands in its folder, a name already there (a dangling
+// link too) asked first; Cancel during the name's check or the upload's address lands nothing. The tree's More, a drop
+// on a folder's row and Retry are `files-tree.test.ts`'s; "Upload here…" on a phone `files-rows.test.ts`'s. Screenshots
+// go to `SHOTS`. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { lstat, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
@@ -332,17 +332,17 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("opens a read tool card's file beside the conversation", async () => {
+	it("opens a written file beside the conversation from its result after the answer", async () => {
 		const w = await filesWorld(DESKTOP);
 		try {
 			const { page } = w;
 			await page.server.host.root(async (ctx) => {
 				const answer = await ctx.get(TranscriptAnswer, { session: w.session });
 				// A tool's own spelling: `@` before a path relative to the location.
-				await answer.call({ tool: "read", what: "a", path: "@a.txt", result: "first line" }, ctx);
+				await answer.call({ tool: "write", what: "a", path: "@a.txt", result: "Wrote a.txt" }, ctx);
+				await answer.answer({ text: "Done." }, ctx);
 			}, context);
 			await page.open(address(w.path));
-			await page.browser.click("[data-transcript-activity]");
 			await page.browser.click(`[data-files-link=${JSON.stringify(join(w.dir, "a.txt"))}]`);
 			await at(page, address(w.path, piece(w, join(w.dir, "a.txt"), FILE)));
 			await text(w, "first line");
@@ -352,18 +352,18 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("shows a tool card's picture in place, and no text file", async () => {
+	it("shows a written picture in place in the results, and no text file", async () => {
 		const w = await filesWorld(DESKTOP);
 		try {
 			const { page } = w;
 			await writeFile(join(w.dir, "pixel.gif"), ONE_PIXEL_GIF);
 			await page.server.host.root(async (ctx) => {
 				const answer = await ctx.get(TranscriptAnswer, { session: w.session });
-				await answer.call({ tool: "read", what: "a", path: "a.txt", result: "first line" }, ctx);
-				await answer.call({ tool: "read", what: "b", path: "pixel.gif", result: "" }, ctx);
+				await answer.call({ tool: "write", what: "a", path: "a.txt", result: "Wrote a.txt" }, ctx);
+				await answer.call({ tool: "write", what: "b", path: "pixel.gif", result: "Wrote pixel.gif" }, ctx);
+				await answer.answer({ text: "Done." }, ctx);
 			}, context);
 			await page.open(address(w.path));
-			await page.browser.click("[data-transcript-activity]");
 			await page.browser.wait(
 				`(() => { const image = document.querySelector('[data-files-place="inline"] [data-files-image]'); return image?.complete === true && image.naturalWidth === 1; })()`,
 			);

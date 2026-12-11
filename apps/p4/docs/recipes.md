@@ -1212,10 +1212,11 @@ See: target [§8](target-api.md#makes-and-make), [§18](target-api.md#18-reusing
 
 ### I want to give a person a role, invite, and remove them
 
-Share (Admin) on a workspace gives `setRole`, `unsetRole`, `setPrivate`, `invite`, `revokeInvite` and `makeGroup` on
-its `Workspace`: a party (a person, a group, or one session's agents) given a rung here or on one thing here
-(`"none"` takes them out here and below), its row removed ("Use inherited"), and an invite link giving a rung, whose
-secret is only in its fragment. Hold the workspace as the person doing it and narrow by the tick.
+Share (Admin) on a workspace gives `setRole`, `unsetRole`, `setPrivate`, `invite`, `revokeInvite`, `makeGroup` and
+`removeGroup` (a group the caller manages) on its `Workspace`: a party (a person, a group, or one session's agents)
+given a rung here or on one thing here (`"none"` takes them out here and below), its row removed ("Use inherited"), and
+an invite link giving a rung, whose secret is only in its fragment. Hold the workspace as the person doing it and narrow
+by the tick.
 
 ```ts
 // rc-ops/test/ops.test.ts

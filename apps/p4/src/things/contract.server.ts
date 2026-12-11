@@ -303,8 +303,9 @@ export type WorldFacts = Static<typeof WorldFacts>;
 export const ThingsStore = thingsPlugin.local("store", {
 	// 6: `makeWorkspace` takes no starter things. 7: a group member row says whether `removeMember` takes it. 8: the
 	// records plugins bind to things (`records`, `*Record`), each with its owner, for the secrets' own; no `endSignIns`
-	// (the sign-in plugin's `PeopleSignIns.endSignIns`). 9: `checkRecordThing` (named for what it checks).
-	version: 9,
+	// (the sign-in plugin's `PeopleSignIns.endSignIns`). 9: `checkRecordThing` (named for what it checks). 10:
+	// `renameGroup` and `removeGroup`.
+	version: 10,
 	params: {},
 	members: {
 		things: queries(ThingRow, {
@@ -504,6 +505,17 @@ export const ThingsStore = thingsPlugin.local("store", {
 		 * Takes `person` out of `group`: every row of theirs there but a provider's and a thing's (theirs to rewrite).
 		 */
 		removeMember: method(obj({ group: GroupId, person: PersonId })),
+		/**
+		 * Renames group `group` (`Group.renameGroup`); with `caller`, its manager, checked at the write's turn; refused
+		 * for none.
+		 */
+		renameGroup: method(obj({ group: GroupId, name: str({ min: 1, max: 200 }), caller: opt(Caller) })),
+		/**
+		 * Removes group `group` (`Workspace.removeGroup` at `workspace`) in one commit: its memberships, every role row
+		 * naming it, the invite links joining it and its row; its members stay persons. With `caller`, Share at
+		 * `workspace` and the group's manager check, asked at the write's turn; refused for none.
+		 */
+		removeGroup: method(obj({ workspace: WorkspaceId, group: GroupId, caller: opt(Caller) })),
 		/**
 		 * What a newcomer coming in by an invite like this would get on each thing at `workspace` the caller is let in on
 		 * (Share's invite preview; see `Workspace.invitePreview`): the link's rung at `workspace` or on `target`, with the

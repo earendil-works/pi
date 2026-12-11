@@ -2,7 +2,15 @@
 // call, an input by an author, a run started or ended, or a script calling `open` step by step, through the session's open harness as Durable
 // would.
 
-import { AssistantEntry, type Context, defineFacet, ToolResultEntry, until } from "@earendil-works/p4/v1";
+import {
+	AssistantEntry,
+	type Context,
+	defineFacet,
+	type JsonObject,
+	type JsonValue,
+	ToolResultEntry,
+	until,
+} from "@earendil-works/p4/v1";
 import { conversationId, conversationKey, type InputAuthor, inputDraft } from "@earendil-works/p4/v1/harness";
 import { LiveDoc, ROOT_CONVERSATION_ID } from "@earendil-works/p4/v1/worker";
 import { SessionHarness } from "@earendil-works/p4/v1/worker/harness";
@@ -30,6 +38,8 @@ export default defineFacet((host) => {
 		(_params, _principal, _admitted, self) => {
 			const harness = self.registry(SessionHarness);
 			const open = async (ctx: Context) => (await until(harness, (value) => value !== undefined, ctx))!;
+			// Calls written within one millisecond still get ids of their own.
+			let written = 0;
 			return {
 				answer: async ({ text, thinking, at, conversation }, ctx) => {
 					await (await open(ctx)).durable.commit(
@@ -85,7 +95,7 @@ export default defineFacet((host) => {
 										role: "assistant",
 										content: [
 											{ type: "text", text },
-											{ type: "toolCall", id: `step-${Date.now()}`, name: tool, arguments: {} },
+											{ type: "toolCall", id: `step-${Date.now()}-${++written}`, name: tool, arguments: {} },
 										],
 										api: "faux",
 										provider: "faux",
@@ -100,8 +110,11 @@ export default defineFacet((host) => {
 					);
 					return null;
 				},
-				call: async ({ tool, what, result, path }, ctx) => {
-					const id = `call-${Date.now()}`;
+				call: async ({ tool, what, result, path, args, isError, details }, ctx) => {
+					const id = `call-${Date.now()}-${++written}`;
+					// The test's own arguments and details, as JSON text: an object and a value by construction.
+					const given = args === undefined ? undefined : (JSON.parse(args) as JsonObject);
+					const kept = details === undefined ? undefined : (JSON.parse(details) as JsonValue);
 					await (await open(ctx)).durable.commit(async (tx) => {
 						await tx.appendEntry(AssistantEntry, ROOT, {
 							model: [
@@ -112,7 +125,7 @@ export default defineFacet((host) => {
 											type: "toolCall",
 											id,
 											name: tool,
-											arguments: path === undefined ? { what } : { what, path },
+											arguments: given ?? (path === undefined ? { what } : { what, path }),
 										},
 									],
 									api: "faux",
@@ -131,7 +144,8 @@ export default defineFacet((host) => {
 									toolCallId: id,
 									toolName: tool,
 									content: [{ type: "text", text: result }],
-									isError: false,
+									...(kept === undefined ? {} : { details: kept }),
+									isError: isError ?? false,
 									timestamp: Date.now(),
 								},
 							],

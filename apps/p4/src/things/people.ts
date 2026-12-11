@@ -226,6 +226,12 @@ export class PeopleWrites {
 		return group;
 	}
 
+	/** Renames group `group` (`Group.renameGroup`; decided by the write's check, `groupRefusal`: it exists). */
+	renameGroup(tx: Tx, { group, name }: { group: GroupId; name: string }): null {
+		tx.update(this.#t.groups, { group }, { name });
+		return null;
+	}
+
 	/** Puts `person` into `group` as `source` did (a second source: a second row). */
 	addToGroup(tx: Tx, { group, person, source }: { group: GroupId; person: PersonId; source: Source }): null {
 		// Decided by the write's check (`addToGroupRefusal`): both exist.
@@ -303,6 +309,11 @@ export class PeopleWrites {
 		if ((await tx.get(this.#t.persons, { person })) === undefined)
 			throw invalid("args", `things: no person ${person}`);
 	}
+}
+
+/** Throws unless group `group` exists in `c` (a rename's and a removal's check, after the manager's). */
+export function groupRefusal(c: Pick<Reads, "groups">, { group }: { readonly group: GroupId }): void {
+	if (c.groups.get({ group }) === undefined) throw invalid("args", `things: no group ${group}`);
 }
 
 /** Throws unless group `group` and person `person` exist in `c` (`PeopleWrites.addToGroup`'s check). */

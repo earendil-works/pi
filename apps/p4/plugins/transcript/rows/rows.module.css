@@ -1,8 +1,8 @@
 /*
  * The rows' own looks beyond Elanor's parts: the top edge and a gap (one height), a run's line around Elanor's Ticker
  * (its words' parts, as Elanor's agent-activity example sets them), an answer's prose and its foot (Ramiz's 4d05188c9,
- * max-roam's `chat.module.css`), a thought and a tool call's card in an open run (its line, its detail). Elanor's
- * tokens only.
+ * max-roam's `chat.module.css`; in its run's line's place when alone), a thought as a row of its own, a standalone
+ * tool call's card (its line, its detail). Elanor's tokens only.
  */
 
 .edge {
@@ -53,6 +53,21 @@
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
 	white-space: pre-wrap;
+}
+
+/* A thought as a row of its own (detail 3 and 4): its line, then the whole of it while open; the chevron points up. */
+.thoughtRow {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.fold {
+	transition: transform var(--semantic-transition-movement-disclosure);
+}
+
+[data-panel-open] .fold {
+	transform: rotate(180deg);
 }
 
 .card {
@@ -133,8 +148,50 @@
 }
 
 /*
+ * A turn's answer with nothing before it, where its run's line waited (Max's Ticker spec, "An answer in its place"): at
+ * least the line's height, so nothing below moves when the one takes the other's place, its first line in the middle
+ * of that height, where the line's words were (`1lh`: the first block's own line height).
+ */
+.alone {
+	position: relative;
+	min-block-size: var(--semantic-dimension-size-large);
+}
+
+.alone [data-transcript-markdown] > :first-child {
+	padding-block-start: calc((var(--semantic-dimension-size-large) - 1lh) / 2);
+}
+
+/* Arriving while its line was on screen, it fades in over a copy of the line fading out (`Handover`). */
+.alone[data-handover] > :not(.handover) {
+	animation: arrive var(--semantic-transition-fade-content-duration)
+		var(--semantic-transition-fade-content-timing-function) backwards;
+}
+
+.handover {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline: 0;
+	pointer-events: none;
+	animation: leave var(--semantic-transition-fade-content-duration)
+		var(--semantic-transition-fade-content-timing-function) forwards;
+}
+
+@keyframes arrive {
+	from {
+		opacity: 0;
+	}
+}
+
+@keyframes leave {
+	to {
+		opacity: 0;
+	}
+}
+
+/*
  * Below a finished answer: actions at the start, time at the end. 16px above to the icons, so the line reads as the
- * answer's foot, not its last line (the button is 4px taller than its icon at either end).
+ * answer's foot, not its last line (the button is 4px taller than its icon at either end). After an answer written in,
+ * it fades in once the last letter shows (`data-arrived`).
  */
 .answerFoot {
 	display: flex;
@@ -143,6 +200,11 @@
 	gap: var(--semantic-dimension-space-gap-small);
 	margin-block-start: var(--semantic-dimension-space-padding-large);
 	color: var(--semantic-color-icon-secondary);
+}
+
+.answerFoot[data-arrived] {
+	animation: arrive var(--semantic-transition-fade-content-duration)
+		var(--semantic-transition-fade-content-timing-function) backwards;
 }
 
 /* Icons 8px apart, one small group: the gap subtracts what each button adds around its icon, so the buttons touch. */
@@ -205,4 +267,13 @@
 
 .agentText[data-truncated]:not([data-expanded]) {
 	max-block-size: 4lh;
+}
+
+/* What calls made for the reader: one below the other, at the start side, as wide as a bubble at most (the spec's). */
+.results {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--semantic-dimension-space-gap-small);
+	max-inline-size: min(100%, 32rem);
 }

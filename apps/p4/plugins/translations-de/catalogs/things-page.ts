@@ -271,6 +271,8 @@ export const catalog = {
 		membersHidden: "Du kannst nicht sehen, wer in dieser Gruppe ist.",
 		addMember: "Mitglied hinzufügen",
 		removeMember: "Entfernen",
+		deleteGroupText: (name: string, members: number) =>
+			`${members === 0 ? `Niemand ist in ${name}.` : members === 1 ? "Das Mitglied bleibt in diesem Pi und verlässt die Gruppe." : `Die ${members} Mitglieder bleiben in diesem Pi und verlassen die Gruppe.`} Die Rollen und offenen Einladungslinks von ${name} entfallen. Das lässt sich nicht rückgängig machen.`,
 		account: "Konto",
 		yourSignIns: "Deine Anmeldungen",
 		managedByNamed: (name: string) => `Verwaltet von ${name}`,

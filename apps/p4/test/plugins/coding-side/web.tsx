@@ -3,7 +3,8 @@
 // `notes` has a piece of one segment, a page's name (none: its start, `start`), and buttons that move it: `go` to a
 // page (a history step on a desktop), `replace` with another; `other` has no piece. The tool card of `side_open`
 // (written by `test/plugins/transcript-answer`'s `call`) opens `notes` at the call's `what` through `useSessionSide`,
-// and says so when there is no side pane to open (a session's own view). Both entries count their mounts on the page.
+// and says so when there is no side pane to open (a session's own view). Both cards' results show in place, right after
+// their call: the tests write calls with no answer after them. Both entries count their mounts on the page.
 
 import { defineFacet, type SessionId, type ThingId, Translations } from "@earendil-works/p4/v1";
 import { DescriptionIcon, plugin, type RouteShape } from "@earendil-works/p4/v1/web";
@@ -124,7 +125,7 @@ export default defineFacet((_host, self) => {
 				object: call.args.kind === "object" ? String(call.args.value.what) : undefined,
 			},
 		}),
-		hasResult: () => "after",
+		hasResult: () => "inline",
 		Result: ({ call }) => <OpenResult what={call.args.kind === "object" ? String(call.args.value.what) : ""} />,
 	});
 	toolCard(self, "thing_open", {
@@ -135,7 +136,7 @@ export default defineFacet((_host, self) => {
 				object: call.args.kind === "object" ? String(call.args.value.what) : undefined,
 			},
 		}),
-		hasResult: () => "after",
+		hasResult: () => "inline",
 		Result: ({ call }) => <ThingResult what={call.args.kind === "object" ? String(call.args.value.what) : ""} />,
 	});
 	self.contribute(Translations, messages.translations);

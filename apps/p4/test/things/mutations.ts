@@ -5685,6 +5685,30 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "",
 		tests: ["test/things/requires.test.ts"],
 	},
+	{
+		rule: "a group's rename and removal need its manager at the write's turn",
+		file: "src/things/checks.ts",
+		find: "allowed: (asks) => asks.mayChange(group, caller),",
+		replace: "allowed: () => true,",
+		tests: ["test/things/group-object.test.ts"],
+		fails: "a rename needs the group's manager",
+	},
+	{
+		rule: "a group's removal needs Share where it is asked",
+		file: "src/things/store.ts",
+		find: "(c) => allOf(shareCheck({ workspace }, c), managerCheck(group, c)),",
+		replace: "(c) => managerCheck(group, c),",
+		tests: ["test/things/group-object.test.ts"],
+		fails: "a removal needs Share where it is asked",
+	},
+	{
+		rule: "a group's rename is a label: patched by key, no list or group view asked",
+		file: "src/things/world.ts",
+		find: "			if (before !== undefined && after !== undefined) continue;\n			pending.parties.add(key);",
+		replace: "			pending.parties.add(key);",
+		tests: ["test/things/list-objects.test.ts"],
+		fails: "a group's rename patches its row alone",
+	},
 	...WHERE_THEY_ARE,
 ];
 

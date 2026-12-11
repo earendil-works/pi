@@ -20,7 +20,7 @@ export const catalog = {
 		tickRename: "Umbenennen",
 		tickShare: "Teilen",
 		tickSetHome: "Startseite für alle festlegen",
-		tickChange: "Mitglieder ändern",
+		tickChange: "Gruppe verwalten",
 		notOffered:
 			"Diese Person kann hier nicht hinzugefügt werden: Weise ihr zuerst eine Rolle an einem gemeinsamen Ort zu oder lade sie ein.",
 		markBelow: "Hier wurde bereits ein neuerer Wert gespeichert.",

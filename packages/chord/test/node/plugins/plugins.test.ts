@@ -2696,6 +2696,8 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 			"VALUE_NEW_WORKER",
 		]);
 		expect(plugins.state.value.dirty).toEqual(["reader"]);
+		// macOS FSEvents may deliver the worker's edit again, later: during the apply it would keep the mark.
+		await settleFileEvents();
 		await plugins.apply(steps, context);
 		expect(plugins.state.value.dirty).toEqual([]);
 		plugins.close();

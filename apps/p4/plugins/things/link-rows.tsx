@@ -1,15 +1,16 @@
-// Share's open invite links as rows (target §10, §18, §20), for its Share holders: `InviteLinks { workspace }` (whole and
-// live; a thing's Share only the links to that thing), soonest to expire first, under "Open invite links", nothing
-// while there are none. A row: the inviter's note (else the thing it points at, else "Invite link"), and under it its
-// role, uses and expiry ("Participant · 1 of 1 · expires in 6 days"); pressing it opens its sheet (`LinkSheet`, the
-// row's sheet of the one rule): where it points, the role, uses, expiry, who made it, the group it joins, the people
-// who came through it (each opening their page where it admits the reader, `opens`), a line saying the link itself
-// was shown once, when it was made (the server keeps only its secret's hash), and Revoke… last. Revoke asks first
-// (`RevokeConfirm`, from the live row: people who came through it meanwhile join the question; a link gone closes it),
-// with people whether to remove them too (their role rows and the memberships the link added: `removePeople`), naming
-// those it removes from the Pi as well (the people the link made whom nothing else names: `goes`).
+// Share's open invite links as rows (target §10, §18, §20), for its Share holders: `InviteLinks { workspace }` (whole
+// and live; a thing's Share only the links to that thing, a group's page only the links joining that group), soonest to
+// expire first, under "Open invite links", nothing while there are none. A row: the inviter's note (else the thing it
+// points at, else "Invite link"), and under it its role, uses and expiry ("Participant · 1 of 1 · expires in 6 days");
+// pressing it opens its sheet (`LinkSheet`, the row's sheet of the one rule): where it points, the role, uses, expiry,
+// who made it, the group it joins, the people who came through it (each opening their page where it admits the reader,
+// `opens`), a line saying the link itself was shown once, when it was made (the server keeps only its secret's hash),
+// and Revoke… last. Revoke asks first (`RevokeConfirm`, from the live row: people who came through it meanwhile join
+// the question; a link gone closes it), with people whether to remove them too (their role rows and the memberships the
+// link added: `removePeople`), naming those it removes from the Pi as well (the people the link made whom nothing else
+// names: `goes`).
 
-import type { LinkRow, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
+import type { GroupId, LinkRow, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	CheckRow,
@@ -32,14 +33,18 @@ import { ConfirmSheet } from "./row-sheet.tsx";
 import type { ShareTicks } from "./share-ticks.ts";
 import { useSetterText } from "./share-why.tsx";
 
-/** The open links of `workspace` (to `thing` only, when given), for Share holder `share`, as rows. */
+/**
+ * The open links of `workspace` (to `thing` only, joining `group` only, when given), for Share holder `share`, as rows.
+ */
 export function LinkRows({
 	workspace,
 	thing,
+	group,
 	share,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly thing: ThingId | undefined;
+	readonly group?: GroupId;
 	readonly share: ShareTicks;
 }) {
 	const { t } = useMessages(page);
@@ -48,9 +53,13 @@ export function LinkRows({
 	const shown = useMemo(
 		() =>
 			rows
-				?.filter((row) => thing === undefined || row.target?.thing === thing)
+				?.filter(
+					(row) =>
+						(thing === undefined || row.target?.thing === thing) &&
+						(group === undefined || row.group?.group === group),
+				)
 				.sort((a, b) => a.expiresAt - b.expiresAt || a.invite.localeCompare(b.invite)),
-		[rows, thing],
+		[rows, thing, group],
 	);
 	// The link whose sheet is open, by its id (its row read live from the list).
 	const [open, setOpen] = useState<LinkRow["invite"] | undefined>(undefined);

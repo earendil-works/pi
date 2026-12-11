@@ -19,7 +19,10 @@ import {
 import { useHeld, useLocate, useThingHold, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";
 
-/** The reference's methods Share holders call (setRole, unsetRole, setPrivate, invite, revokeInvite, makeGroup). */
+/**
+ * The reference's methods Share holders call (setRole, unsetRole, setPrivate, invite, revokeInvite, makeGroup,
+ * removeGroup).
+ */
 export type ShareTicks = WithTicks<typeof Workspace, ["share"]>;
 
 /**
