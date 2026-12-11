@@ -29,7 +29,7 @@ import type { Role } from "./rungs.ts";
 import { pathOf } from "./tables.ts";
 import { RowsSource } from "./world-rows.ts";
 
-/** The telemetry names this module counts under, the things plugin's (target §2, "Names"). */
+/** The telemetry names this module counts under, the things layer's (target §2, "Names"). */
 export const ROLE_PLACES_GRANTS = thingsPlugin.id("role-places-grants");
 export const ROLE_PLACES_LINES = thingsPlugin.id("role-places-lines");
 export const ROLE_PLACES_PATHS = thingsPlugin.id("role-places-paths");

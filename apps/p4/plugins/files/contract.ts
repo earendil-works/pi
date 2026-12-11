@@ -127,10 +127,10 @@ export const FILES_PAGE = 200;
 /**
  * One machine's files as a person reaches them from `workspace`: for a person with Use on `machine` there, live (Use
  * withdrawn ends the hold), else denied with the machine rule's message. Every path is placed first: full, resolved
- * through links. `/v1` re-exports it.
+ * through links.
  */
 export const Files = filesPlugin.remote("files", {
-	// 2: `search` (ERNDL-710); 3: `complete`; 4: `page`; 5: `attach`. An older holder gets `contract_mismatch` (a page
+	// 2: `search`; 3: `complete`; 4: `page`; 5: `attach`. An older holder gets `contract_mismatch` (a page
 	// from before reloads).
 	version: 5,
 	params: { workspace: WorkspaceId, machine: MachineId },
@@ -143,7 +143,8 @@ export const Files = filesPlugin.remote("files", {
 		home: method(obj({}), FolderPath),
 		/** What `path` names, resolved through links (never `symlink`). */
 		info: method(obj({ path: FilePath }), FileEntry),
-		/** Folder `path`'s entries after `after` (else from the start), `FILES_PAGE` at most, folders first, by name. */
+		/** Folder `path`'s entries after `after` (else from the start), `FILES_PAGE` at most, folders first, by name.
+		 * */
 		entries: method(obj({ path: FilePath, after: opt(FilesCursor) }), FilesPage),
 		/**
 		 * The files and folders below folder `folder` best matching `query` on their paths relative to it (the
@@ -180,8 +181,8 @@ export const Files = filesPlugin.remote("files", {
 		/**
 		 * Where a browser sends a file attached to a message in the workspace (a composer's upload): the workspace's
 		 * uploads folder on the machine, `UPLOADS_FOLDER/<workspace>` in its home, made when missing; the file's full
-		 * path there, under a name no other upload takes (a random prefix before `name`, `<8 hex>-<name>`, `name` cut to
-		 * fit the machine's longest), and its upload address as `upload` answers it.
+		 * path there, under a name no other upload takes (a random prefix before `name`, `<8 hex>-<name>`, `name` cut
+		 * to fit the machine's longest), and its upload address as `upload` answers it.
 		 */
 		attach: method(obj({ name: FileName }), obj({ url: str(), path: FilePath })),
 		/** What `name` in folder `folder` is, its last component not followed: absent only when the machine says so. */

@@ -1,11 +1,11 @@
-// The providers plugin's page contract (target §14, §18; `/v1/web` re-exports it): the model picker's token (its
-// component is the web facet's, `model-picker.tsx`, so a live apply changes it on every open page), the sign-in form's
-// (`sign-in-form.tsx`: another plugin's sign-in shows it, an MCP server's), the hooks that feed the picker, and whether
-// a model can answer (`modelOffer`, which the picker draws by) with what a host says above its field when none can
-// (`useModelNotice`). `useSessionModels(workspace, agents)` holds the provider list of some agents in a workspace (a
-// session's own, or a new session's there) and each listed provider's `ModelProviderModels` through the page's held
-// objects (one hold per provider for the page, shared across sessions and components), and answers the rows in the
-// list's order, `undefined` while loading or denied.
+// The providers plugin's page contract (`@earendil-works/p4/v1/web/providers`, target §14, §18): the model picker's
+// token (its component is the web facet's, `model-picker.tsx`, so a live apply changes it on every open page), the
+// sign-in form's (`sign-in-form.tsx`: another plugin's sign-in shows it, an MCP server's), the hooks that feed the
+// picker, and whether a model can answer (`modelOffer`, which the picker draws by) with what a host says above its
+// field when none can (`useModelNotice`). `useSessionModels(workspace, agents)` holds the provider list of some agents
+// in a workspace (a session's own, or a new session's there) and each listed provider's `ModelProviderModels` through
+// the page's held objects (one hold per provider for the page, shared across sessions and components), and answers the
+// rows in the list's order, `undefined` while loading or denied.
 
 import type { Context, Reference, ThingId, Watchable } from "@earendil-works/p4/v1";
 import { BACKGROUND_CONTEXT, type WorkspaceId, withCancel } from "@earendil-works/p4/v1";
@@ -29,8 +29,8 @@ const providersWeb = plugin("pi.providers");
 
 /**
  * The model picker's look: `"field"`, Elanor's field triggers in a group, for a form; `"ghost"`, compact ghost triggers
- * as the toolbar's own parts (no group: the toolbar, a flex row such as the composer's footer, lays them out); `"rows"`,
- * settings rows ("Model" and "Thinking", each a row of a `RowList` whose press opens its list).
+ * as the toolbar's own parts (no group: the toolbar, a flex row such as the composer's footer, lays them out);
+ * `"rows"`, settings rows ("Model" and "Thinking", each a row of a `RowList` whose press opens its list).
  */
 export type ModelPickerVariant = "field" | "ghost" | "rows";
 

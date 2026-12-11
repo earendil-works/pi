@@ -6,7 +6,7 @@
 // Forward and a switch between tabs or screens within that time reopen what was shown with no message; at most
 // `HELD_LINGER_CAP` references linger at once, the oldest released first, so a person paging through many screens
 // leaves a bounded number of objects followed. References in use never count toward the cap and are never released.
-// Browser only: `/v1/web` re-exports it; Chord's `useHold` stays for a reference a component must own alone.
+// Browser only, exported from `/v1/web`; Chord's `useHold` stays for a reference a component must own alone.
 
 import { useHost } from "@earendil-works/chord/react";
 import { useEffect, useRef, useState } from "react";

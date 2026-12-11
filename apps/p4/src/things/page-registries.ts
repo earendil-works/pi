@@ -46,7 +46,7 @@ function DefaultAppHold(): null {
 	return null;
 }
 
-/** Serves the page registries on `host` and contributes the things plugin's own entries and texts through `self`. */
+/** Serves the page registries on `host` and contributes the things layer's own entries and texts through `self`. */
 export function servePageRegistries(host: FacetHost<P4Principal>, self: FacetSelf): void {
 	host.serve(ThingPages, {
 		compose: (table, { report }) => collectedByKey(table, (page) => page.kind, report),

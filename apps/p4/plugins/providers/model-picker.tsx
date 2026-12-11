@@ -1,4 +1,4 @@
-// The model picker (target §18; its token `ModelPicker` in `/v1/web`), the one wherever a model is chosen, on Elanor's
+// The model picker (target §18; its token `ModelPicker` in `/v1/web/providers`), the one wherever a model is chosen, on Elanor's
 // `SearchableDropdown` and `Dropdown` as they are: two triggers named for themselves, the model ("Claude Sonnet
 // (Anthropic)") and, for a reasoning model or one not offered, the thinking level. In a form, field triggers in a group
 // named "Model"; in a toolbar (the composer's footer, Max's Composer spec), compact ghost triggers in the toolbar's

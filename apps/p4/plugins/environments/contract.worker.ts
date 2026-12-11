@@ -1,9 +1,9 @@
-// The machine interface's registries on session workers (target §7, §19), for worker facets of any plugin through
-// `/v1/worker`: each machine kind's execution environment and programs, keyed by kind (`MachineEnvs`), and starting a
-// program where an environment the owner's part gave runs (`MachineProcesses`). The owner's interface-wide harness part
-// (`worker.ts`) asks the entry of a held machine's kind for the environment at a location on it, so the part never names
-// a kind; a kind with no entry on this worker gives no environment. The first by plugin name keeps a kind contributed
-// twice; the second is reported.
+// The environments plugin's contract for worker facets (`@earendil-works/p4/v1/worker/environments`, target §7, §19):
+// the machine interface's registries on session workers, for worker facets of any plugin: each machine kind's execution
+// environment and programs, keyed by kind (`MachineEnvs`), and starting a program where an environment the owner's part
+// gave runs (`MachineProcesses`). The owner's interface-wide harness part (`worker.ts`) asks the entry of a held
+// machine's kind for the environment at a location on it, so the part never names a kind; a kind with no entry on this
+// worker gives no environment. The first by plugin name keeps a kind contributed twice; the second is reported.
 
 import type { Context, KindName, WorkspaceId } from "@earendil-works/p4/v1";
 import type { ExecutionEnv } from "@earendil-works/p4/v1/worker";

@@ -1,6 +1,6 @@
 // A session row's status (target §20, "Sessions in lists"): the one rule every sidebar draws, `markOf`, over any row's
 // facts, summary and marks (a Selection's row as it is, a level's child by its presence when present). Plain data, no
-// page code: `/v1/web` re-exports it beside the status mark's component token (`contract.web.ts`).
+// page code: the page contract (`/v1/web/sessions`) exports it beside the status mark's component token.
 
 import type { SelectionRow } from "@earendil-works/p4/v1";
 import { ReadAt } from "./contract.ts";

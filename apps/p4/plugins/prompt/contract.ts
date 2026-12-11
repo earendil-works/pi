@@ -5,8 +5,8 @@
 // (`set`). Edit and making one are a person's at Editor, the agents' only at Admin (it changes what agents do: a setup
 // agent writes them, a session's own agents, Editors of their session, don't). The AGENTS.md files kind
 // (`pi.prompt.agents-files`): while the agents hold one, `AGENTS.md` files reach their prompt, by its three switches;
-// the plugin seeds one in Pi, and a nearer one replaces it for its subtree (`override`). Data only: every facet imports
-// it, and `/v1` promises `InstructionsKind`.
+// the plugin seeds one in Pi, and a nearer one replaces it for its subtree (`override`). Data only
+// (`@earendil-works/p4/v1/prompt`): every facet imports it.
 
 import { admin, bool, editor, type IdOf, method, obj, opt, type Static, str, viewer } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
@@ -45,7 +45,7 @@ export const InstructionsId = str<InstructionsId>();
 const SWITCHES = {
 	/** The global file on the server's machine. */
 	serverGlobal: bool(),
-	/** The global file on the machine the session works on (its hands), when that is another machine than the server's. */
+	/** The global file on the machine the session works on, when that is another machine than the server's. */
 	machineGlobal: bool(),
 	/** The files from `/` down to the working folder. */
 	workingFolder: bool(),

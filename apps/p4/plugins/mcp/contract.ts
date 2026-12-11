@@ -149,14 +149,14 @@ const McpServerV3 = McpServerV2.evolve((e) =>
 
 /**
  * An MCP server (see the file's head): version 4. Its state: how it is reached (`transport`, Edit's), the connection's
- * `status` and the tools the server listed last (`tools`, kept while it reconnects, emptied by a new transport; Read's),
- * the sign-in source it reaches its address with (`source`: what it is signed in through, `null`: none; Read's), their
- * input and output JSON Schemas by tool name and what the server says of itself and its tools (`inputSchemas`,
- * `outputSchemas`, `instructions` from `initialize`, `""`: none; Use's: what a caller needs), whether a sign-in is
- * kept (`signedIn`, Edit's). Its methods: `setTransport`, `reconnect`, the sign-in (`startSignIn` starts the caller's,
- * its attempt their page follows; `signIn` keeps their finished one, started for this server at its address now;
- * `signOut` drops it) under Edit, `call` under Use; a server with a source refuses a new transport and a sign-in.
- * Version 4 added `source` (state and input); older holders are refused (a page from before reloads).
+ * `status` and the tools the server listed last (`tools`, kept while it reconnects, emptied by a new transport;
+ * Read's), the sign-in source it reaches its address with (`source`: what it is signed in through, `null`: none;
+ * Read's), their input and output JSON Schemas by tool name and what the server says of itself and its tools
+ * (`inputSchemas`, `outputSchemas`, `instructions` from `initialize`, `""`: none; Use's: what a caller needs), whether
+ * a sign-in is kept (`signedIn`, Edit's). Its methods: `setTransport`, `reconnect`, the sign-in (`startSignIn` starts
+ * the caller's, its attempt their page follows; `signIn` keeps their finished one, started for this server at its
+ * address now; `signOut` drops it) under Edit, `call` under Use; a server with a source refuses a new transport and a
+ * sign-in. Version 4 added `source` (state and input); older holders are refused (a page from before reloads).
  */
 export const McpServerKind = McpServerV3.evolve(
 	(e) =>

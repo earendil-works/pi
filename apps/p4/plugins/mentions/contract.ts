@@ -1,9 +1,9 @@
-// The mentions plugin's shared names (target §6, §18; promised by `/v1`): a mention type, declared once as data by
-// its owner (`defineMentionType`: its name and the schema of what a mention of it names, its `subject`); where a
-// mention is looked for and shown (`MentionWhere`, and the places a source looks in, `MentionScope`); a mention as the
-// composer holds it (`MentionChip`) and as a send carries it (`MentionPart`); the session worker's `Mentions` object,
-// whose `check` says which mentions the agent may read; and the plugin's own types, people and agents (`PartyMention`)
-// and workspaces (`WorkspaceMention`). Data only; every facet imports it.
+// The mentions plugin's contract (`@earendil-works/p4/v1/mentions`, target §6, §18): a mention type, declared once as
+// data by its owner (`defineMentionType`: its name and the schema of what a mention of it names, its `subject`); where
+// a mention is looked for and shown (`MentionWhere`, and the places a source looks in, `MentionScope`); a mention as
+// the composer holds it (`MentionChip`) and as a send carries it (`MentionPart`); the session worker's `Mentions`
+// object, whose `check` says which mentions the agent may read; and the plugin's own types, people and agents
+// (`PartyMention`) and workspaces (`WorkspaceMention`). Data only; every facet imports it.
 
 import {
 	arr,
@@ -58,7 +58,7 @@ export type MentionType<R extends JsonValue> = {
  */
 export function defineMentionType<R extends JsonValue>(name: string, subject: Schema<R>): MentionType<R> {
 	// Declaration policy the types can't express: a name no send could carry is a plugin's bug, found at its load.
-	// `MentionTypeName`'s bounds by hand: `checkValue` is not loaded yet when `/v1` declares the plugin's own type.
+	// `MentionTypeName`'s bounds by hand, so the error names the type and its plugin's bug.
 	if (name.length === 0 || name.length > TYPE_NAME_MAX)
 		throw new Error(`mentions: mention type "${name.slice(0, 50)}" must have 1 to ${TYPE_NAME_MAX} characters`);
 	// The one place a mention type's name is made: its owner's name for it.
@@ -118,7 +118,7 @@ export type MentionAvailability = Static<typeof MentionAvailability>;
  * One conversation's mentions on the session's worker: `check` answers, per mention and in order, whether the
  * session's agent may read it now (each type's cheap `available`, run as the agent; a type the worker doesn't have, or
  * a subject its schema refuses, is `unavailable`). Reads no content. For a person with Send on the session's agent
- * thing (`admitBySessionAccess`; its tick named like the agent thing's); `/v1` re-exports it.
+ * thing (`admitBySessionAccess`; its tick named like the agent thing's).
  */
 export const Mentions = mentionsPlugin.remote("mentions", {
 	version: 1,

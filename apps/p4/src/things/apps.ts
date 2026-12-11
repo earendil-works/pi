@@ -4,7 +4,7 @@
 // home as the install's default or the first app (`app-order.ts`); the page
 // host hands it `AppProps` (`page-view.tsx`). An app shows what it handles and says so for anything else
 // (`AppCannotShow`). Page data only: the server never reads the apps (a page reads `Apps` with `useRegistry`). Tokens
-// and data: the base bundle carries this file through `/v1/web`.
+// and data, in the base's page code (`/v1/web`).
 
 import type {
 	FacetHost,
@@ -110,7 +110,7 @@ export function appView<R = undefined>(self: FacetSelf, app: AppView<R>): void {
 	]);
 }
 
-/** Serves `Apps` on the page (the things plugin's web facet). */
+/** Serves `Apps` on the page (the things layer's web facet). */
 export function serveApps(host: FacetHost<P4Principal>): void {
 	host.serve(Apps, {
 		compose: (table, { report }) => {

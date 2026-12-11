@@ -30,7 +30,7 @@ export default defineFacet((host, self) => {
 	);
 	contribute(host, providersPlugin.id("worker"), (object) => {
 		const code = object.registry(ModelProviderCode);
-		// The models chosen: the registry the harness follows (base-internal; the sessions plugin contributes it).
+		// The models chosen: the harness's registry, which the sessions plugin contributes.
 		const settings = object.registry(SessionSettings);
 		const inUse = new ModelsInUse(
 			() => settings.value,

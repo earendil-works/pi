@@ -10,7 +10,7 @@
 // they aren't present themselves, is held inert: `info` without facts, `children` toward their presence, nothing else
 // (target §8, "Inert ancestors"). Two ticks are internal, granted by the admission, never by rung (decision 173):
 // `present`, which gives `makes`, to everyone present (an inert holder has no `makes`), and `make`, which gives
-// `makeThing` and `makeWorkspace`, while `makes` offers anything (each kind's `make` decides). The things plugin
+// `makeThing` and `makeWorkspace`, while `makes` offers anything (each kind's `make` decides). The things layer
 // declares one workspace kind itself, `pi.things.pi`, the root; every other workspace kind is a plugin's (target §8,
 // "The built-in workspace kinds").
 
@@ -353,7 +353,7 @@ export const WorkspaceContractKind = kindOf<typeof Workspace, Record<never, neve
 
 /**
  * The `Workspace` contract's entry where the World and the tick writes look kinds up (`store.ts`): beside the
- * registered kinds, never in `ThingKinds` (a workspace is no thing; nobody makes one of it), the things plugin's.
+ * registered kinds, never in `ThingKinds` (a workspace is no thing; nobody makes one of it), the things layer's.
  */
 export const WORKSPACE_ITEM: TableItem<KindInfo> = { value: WorkspaceContractKind.info, plugin: THINGS_PLUGIN };
 

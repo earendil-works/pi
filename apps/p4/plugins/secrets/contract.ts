@@ -1,4 +1,5 @@
-// The vault interface and Pi's built-in file-vault kind.
+// The secrets plugin's contract (`@earendil-works/p4/v1/secrets`): the vault interface and Pi's built-in file-vault
+// kind.
 
 import { obj } from "@earendil-works/p4/v1";
 import { secretsPlugin } from "./plugin.ts";

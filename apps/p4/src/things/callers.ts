@@ -41,12 +41,12 @@ export function callerOfPrincipal(principal: P4Principal): Caller {
 	}
 }
 
-/** The source of what the things plugin itself writes: Pi, the first start's owner. */
+/** The source of what the things layer itself writes: Pi, the first start's owner. */
 export const THINGS: Source = { kind: "plugin", plugin: THINGS_PLUGIN };
 
 /**
  * The source of what `principal` does by hand (a role set, a member added, a group made): `manual` for a person or a
- * session's agent (their acts for others stay when they go: no cleanup reaches them), the things plugin (`THINGS`) for
+ * session's agent (their acts for others stay when they go: no cleanup reaches them), the things layer (`THINGS`) for
  * the server. Not who made a thing: that is `actorOfPrincipal`.
  */
 export function sourceOfPrincipal(principal: P4Principal): Source {
@@ -66,7 +66,7 @@ export function actsAs(by: Source): Source {
 
 /**
  * Who acts as `principal`, kept as history (a thing's or a workspace's `madeBy`): a person, a session's agent, or (the
- * server) the things plugin (`THINGS`).
+ * server) the things layer (`THINGS`).
  */
 export function actorOfPrincipal(principal: P4Principal): Source {
 	switch (principal.kind) {

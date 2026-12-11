@@ -24,13 +24,13 @@
 //   link (the base's listener follows a plain click on the page, a modified one is the browser's), `current` marks
 //   where the person is, `depth` indents it a step per level (a path), `disabled` holds a button, `more` adds a ⋯ of
 //   its own at the end (its one sheet).
-// Tokens only: the base bundle carries this file (`contract.web.ts` re-exports it); the rows behind them are the things
-// plugin's web facet's (`rows.tsx`), so a live apply of the plugin changes them on every open page.
+// Tokens only, in the base's page code (`/v1/web`); the rows behind them are the things plugin's
+// (`plugins/things/rows.tsx`), so a live apply of that plugin changes them on every open page.
 
 import { type ComponentToken, plugin } from "@earendil-works/p4/v1/web";
 import type { ComponentType, ReactNode } from "react";
 
-/** The things plugin's names on the page: its row tokens. */
+/** The things layer's names on the page: its row tokens. */
 const thingsWeb = plugin("pi.things");
 
 /** Test and probe hooks a row carries. */

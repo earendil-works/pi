@@ -4,7 +4,7 @@
 // live reference as the person (`ThingViewProps`): `thingPage` holds it and draws loading and denied itself, so a view
 // always has a held reference. Every call of a facet's setup goes into the facet's one contribution to
 // `pi.things.pages` (the collector, target §19); the first by plugin name wins a kind, a second is
-// reported. Tokens, data and hooks: the base bundle carries this file through `/v1/web`.
+// reported. Tokens, data and hooks, in the base's page code (`/v1/web`).
 
 import type {
 	Contract,

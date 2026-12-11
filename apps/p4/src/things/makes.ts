@@ -120,7 +120,7 @@ export function mayMakeKind(kind: CatalogKind, role: Role, audience: Audience, h
 }
 
 /**
- * Why a caller may not make a kind, as a refused make names it (the things plugin's message key; the rung it needs
+ * Why a caller may not make a kind, as a refused make names it (the things layer's message key; the rung it needs
  * for `makeNeedsRung`).
  */
 export type MakeRefusal =

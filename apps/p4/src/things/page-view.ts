@@ -12,7 +12,7 @@
 // `?app=` or `?view=`, one not valid for this reader, a stray piece on the Settings face) is replaced in place (no
 // history step) with the address it resolves to, and nothing shows until it has: every history entry and every copied
 // link names its screen. What shows, on every page (the chrome's own too), is what the page's view host navigates
-// from, bound by one owner (`PageHostBinding`, the things plugin's page hold); a target that host found denied shows as
+// from, bound by one owner (`PageHostBinding`, the things layer's page hold); a target that host found denied shows as
 // "Not available" until the next move to another screen. A target the page already showed at the address's path
 // follows its live path when that differs (it moved; `shown-targets.ts`, ERNDL-1343): the address is replaced with its
 // new path, `?view=`, a registered app's `?app=` and the piece kept (nobody moved the page). That holds for the open
@@ -21,7 +21,7 @@
 // the reader still sees, in place (no history step, so Back never returns to it): tried from its own workspace for a
 // thing, person or group, the parent for a workspace, up to Pi, the address's app kept; a cold link to it stays "Not
 // available". Hooks
-// only: the base bundle carries this file through `/v1/web`.
+// only, in the base's page code (`/v1/web`).
 
 import type { Contract, ParamsOf, PathRow, ViewId, WorkspaceId } from "@earendil-works/p4/v1";
 import {
@@ -121,9 +121,8 @@ export function usePageView(): PageShown {
 }
 
 /**
- * The page's view host bound to what the page shows, on every page (the chrome's own too): the things plugin's page
- * hold, so one owner binds it however many components read the page (base-internal, through `/v1/web`: the one copy
- * of the host).
+ * The page's view host bound to what the page shows, on every page (the chrome's own too): the things layer's page
+ * hold, so one owner binds it however many components read the page (the base's page code: the one copy of the host).
  */
 export function PageHostBinding() {
 	useBindPageHost(shownOf(useDecided()));

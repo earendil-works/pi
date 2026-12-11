@@ -52,7 +52,7 @@ import { NO_PARENT } from "./tables.ts";
 import { homeWalkOf, type ThingSide, thingRole, thingSideOf } from "./thing-rung.ts";
 import { isInternalTick, WORKSPACE_ITEM } from "./workspace.ts";
 
-/** The telemetry names this module counts under, the things plugin's (target §2, "Names"). */
+/** The telemetry names this module counts under, the things layer's (target §2, "Names"). */
 const WORLD_MAKES = thingsPlugin.id("world-makes");
 
 /** Each walk computing a caller's role at a workspace (a memo's miss): what the roles cost test counts. */

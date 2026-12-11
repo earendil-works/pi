@@ -1,8 +1,8 @@
 // Whether a component renders inside a hosted view (`HostedView`: an app's session pane) or
 // in the page's top view: what the page's own parts that belong to the top view alone ask, as the top bar's slot does
 // (only the top view's controls fill the phone's "This tab"; a hosted view's own never join it). `HostedView` marks
-// what it renders with `InHostedView`; a replacement of it does the same. Tokens and hooks only: the base bundle
-// carries this file, so the page and every facet share its one context.
+// what it renders with `InHostedView`; a replacement of it does the same. Tokens and hooks only, in the base's page
+// code (`/v1/web`), so the page and every facet share its one context.
 
 import { createContext, createElement, type ReactNode, useContext } from "react";
 

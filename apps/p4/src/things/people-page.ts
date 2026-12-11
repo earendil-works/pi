@@ -1,6 +1,6 @@
 // People on the page (target §10, §18): a group held by id (`useGroup`: its reference while live, `undefined` while it
 // loads or for someone it is nothing to), a person held by id (`usePerson`: the same, for the person themself and the
-// owners) and who the caller is (`useMe`). Hooks only: the base bundle carries this file through `/v1/web`.
+// owners) and who the caller is (`useMe`). Hooks only, in the base's page code (`/v1/web`).
 
 import type { GroupId, PersonId, Reference } from "@earendil-works/p4/v1";
 import { type FollowOptions, useHeld, useLive, useWatch } from "@earendil-works/p4/v1/web";

@@ -1,17 +1,16 @@
-// The transcript plugin's contract for web facets (target §18, §19; `/v1/web` re-exports it): the page components'
-// tokens (`Transcript`, the rows only; `SessionComposer`, the composer wired to send and stop; `Composer`, the field;
-// `AttachDrop`, a conversation's view as a drop zone for files), so an app swaps each alone; the transcript's extension
-// points: entry renderers (`entryRenderer`, another plugin's
-// entry kind drawn by its own component, its data typed by Durable's `defineEntry`, never checked), tool cards
-// (`toolCard`, a tool's card, with the call's types the card reads; `standalone` for calls shown as rows of their own,
-// `arrived` for calls that end while a transcript watches) and the composer's parts (`composerPart`: buttons
-// beside Send and in the row below, completions at a typed trigger: mentions, or plain text; and how files attach),
-// one entry per entry
-// kind, tool name and part: the first by plugin name wins, a second is reported; and what any plugin adds to a session
-// view (`SessionParts`: header items and side entries, each side entry with its own piece of the address, made by
-// `sidePart` over its token), with the session area's opener a session frame provides to what it shows
-// (`useSessionSide`, a tool card's "open beside", the agent's open). Tokens, types and registrations only (and the few
-// lines by which `sidePart` hosts an entry over its piece): the base bundle carries this file; the components behind
+// The transcript plugin's contract for web facets (`@earendil-works/p4/v1/web/transcript`, target §18, §19): the page
+// components' tokens (`Transcript`, the rows only; `SessionComposer`, the composer wired to send and stop; `Composer`,
+// the field; `AttachDrop`, a conversation's view as a drop zone for files), so an app swaps each alone; the
+// transcript's extension points: entry renderers (`entryRenderer`, another plugin's entry kind drawn by its own
+// component, its data typed by Durable's `defineEntry`, never checked), tool cards (`toolCard`, a tool's card, with the
+// call's types the card reads; `standalone` for calls shown as rows of their own, `arrived` for calls that end while a
+// transcript watches) and the composer's parts (`composerPart`: buttons beside Send and in the row below, completions
+// at a typed trigger: mentions, or plain text; and how files attach), one entry per entry kind, tool name and part: the
+// first by plugin name wins, a second is reported; and what any plugin adds to a session view (`SessionParts`: header
+// items and side entries, each side entry with its own piece of the address, made by `sidePart` over its token), with
+// the session area's opener a session frame provides to what it shows (`useSessionSide`, a tool card's "open beside",
+// the agent's open). Tokens, types and registrations only (and the few lines by which `sidePart` hosts an entry over
+// its piece): each importing plugin bundles a copy (its contexts shared through `namedContext`); the components behind
 // the tokens are the transcript plugin's web facet's (`web.tsx`).
 
 import type { ComposerSuggestionTrigger } from "@earendil-works/elanor-react";
@@ -46,6 +45,7 @@ import type { MentionChip } from "@earendil-works/p4/v1/web/mentions";
 import { type ComponentType, createElement, type ReactNode, type Ref, type RefObject, useContext } from "react";
 import { transcriptPlugin } from "./plugin.ts";
 
+// A session marked read up to the newest answer a view shows (the reader's `ReadAt`; the mark only rises).
 export { markRead } from "./mark-read.ts";
 
 /** The plugin's names on the page: its component tokens. */
@@ -61,7 +61,8 @@ const transcriptWeb = plugin("pi.transcript");
  */
 export type TranscriptProps = {
 	readonly session: SessionId;
-	/** The conversation shown; `undefined` while it is not known yet (a session's main one before A answers): loading. */
+	/** The conversation shown; `undefined` while it is not known yet (a session's main one before A answers): loading.
+	 * */
 	readonly conversation: ConversationKey | undefined;
 	readonly onShown?: (answeredAt: EpochMs) => void;
 	readonly onQuote?: (quote: Quote) => void;
@@ -95,7 +96,7 @@ export type SessionComposerHandle = ComposerHandle & {
 export const SessionComposer = transcriptWeb.component<SessionComposerProps>("session-composer");
 
 /**
- * What the composer is placed with. Layout for the placing view (p3's notes): the field fills its place. Set
+ * What the composer is placed with. Layout for the placing view: the field fills its place. Set
  * `--transcript-composer-hang: 1` (inherited) on a place with room at its sides: the field then hangs out of it by its
  * text inset (Elanor's `--composer-text-inset`), so its text lines up with the content around it; unset (0), it stays
  * inside. Attributes for the placing view's own rules: `data-composer` on the panel, `data-composer-field` on the
@@ -142,8 +143,8 @@ export type ComposerProps = {
 	/**
 	 * Whether the session's agent may read each mention now (`Mentions.check`): given where a session's worker is held
 	 * already (the session's composer), so asking never starts one. The composer asks 300 ms after its set of mentions
-	 * changes (about the subjects in the draft it has no answer for yet), on focus and when `check` arrives or changes (about every
-	 * one), and marks a chip the agent can't read. Read when asked, as `send`.
+	 * changes (about the subjects in the draft it has no answer for yet), on focus and when `check` arrives or changes
+	 * (about every one), and marks a chip the agent can't read. Read when asked, as `send`.
 	 */
 	readonly check?:
 		| ((
@@ -163,9 +164,10 @@ export type ComposerProps = {
 	 */
 	readonly notice?: { readonly text: string; readonly onClose: () => void } | undefined;
 	/**
-	 * A state from the placing view (no model to answer here), shown above the field first, a warning without a ×, while
-	 * it is given; `live` when it started while the person watched (it is announced then), not when it was there as the
-	 * placing view's data arrived. Keep the same object while it shows: a new one renders the composer's root again.
+	 * A state from the placing view (no model to answer here), shown above the field first, a warning without a ×,
+	 * while it is given; `live` when it started while the person watched (it is announced then), not when it was there
+	 * as the placing view's data arrived. Keep the same object while it shows: a new one renders the composer's root
+	 * again.
 	 */
 	readonly state?: { readonly text: string; readonly live: boolean } | undefined;
 	/**
@@ -186,9 +188,9 @@ export type ComposerHandle = {
 	 */
 	readonly quote: (quote: Quote) => void;
 	/**
-	 * Attaches `files` at the caret (after any selected text), as a paste of them would: each uploaded at once, its chip
-	 * there meanwhile. `undefined` while the composer can't attach here (no `attach` part, or none that reports one for
-	 * its place): a drop zone around it (`AttachDrop`) then shows nothing.
+	 * Attaches `files` at the caret (after any selected text), as a paste of them would: each uploaded at once, its
+	 * chip there meanwhile. `undefined` while the composer can't attach here (no `attach` part, or none that reports
+	 * one for its place): a drop zone around it (`AttachDrop`) then shows nothing.
 	 */
 	readonly attach?: ((files: readonly File[]) => void) | undefined;
 };
@@ -230,7 +232,6 @@ export const Composer = transcriptWeb.component<ComposerProps>("composer");
  * Who sent a message that is not the reader's: a person (`name` `undefined` for one a transcript doesn't know: another
  * plugin's message without a renderer), a subagent with what its message is, or another agent (another session's agent
  * by its session's name; the session's own, which a transcript names no further: a `pi.user` input is Durable's own).
- * Ramiz's, p3 c6fedb0e8.
  */
 export type MessageSender =
 	| { readonly kind: "person"; readonly name: string | undefined }
@@ -240,8 +241,9 @@ export type MessageSender =
 			/** Its conversation: what a press on the sender line opens, where the host opens conversations. */
 			readonly conversation: ConversationKey;
 			/**
-			 * A report's outcome (its answer, its failure, a person's Stop); absent for a message an agent of this session
-			 * sent while it works (the main agent's to a subagent, a subagent's to the main agent or a sibling).
+			 * A report's outcome (its answer, its failure, a person's Stop); absent for a message an agent of this
+			 * session sent while it works (the main agent's to a subagent, a subagent's to the main agent or a
+			 * sibling).
 			 */
 			readonly outcome?: "answered" | "failed" | "stopped";
 	  }
@@ -284,8 +286,8 @@ export function entryRenderer<D extends JsonValue>(
 	entry: Entry<D>,
 	Render: ComponentType<EntryRendererProps<D>>,
 ): void {
-	// A renderer is picked by its entry's kind, which types its data (Durable's `defineEntry<D>`): the registry keeps it
-	// erased.
+	// A renderer is picked by its entry's kind, which types its data (Durable's `defineEntry<D>`): the registry keeps
+	// it erased.
 	collect(self, EntryRenderers, [{ kind: entry.kind, Render: Render as EntryRendererEntry["Render"] }]);
 }
 
@@ -494,8 +496,8 @@ type SideEntry<V> = {
 };
 
 /**
- * A side entry of `SessionParts`: its token, and a component with the shape of its piece (`route`, a `RouteShape` of the
- * token's value); with no shape (no segments of its own), a token of `undefined`.
+ * A side entry of `SessionParts`: its token, and a component with the shape of its piece (`route`, a `RouteShape` of
+ * the token's value); with no shape (no segments of its own), a token of `undefined`.
  */
 export function sidePart<V>(entry: SideEntry<V> & { readonly route: RouteShape<V> }): SessionPart;
 export function sidePart(entry: SideEntry<undefined> & { readonly route?: undefined }): SessionPart;
@@ -535,8 +537,8 @@ export type SideOpenOptions = { readonly focus?: boolean };
 
 /**
  * What a session area offers what it shows: open a view in it, a side entry by its token at `value` (none: where it
- * was, else its start), or a thing by its id (where it lives is resolved, `ThingPlace`). A view open already stays where
- * it is; else it goes as a tab into the pane that last took a view other than the transcript, else beside the
+ * was, else its start), or a thing by its id (where it lives is resolved, `ThingPlace`). A view open already stays
+ * where it is; else it goes as a tab into the pane that last took a view other than the transcript, else beside the
  * transcript (a split to its right the first time).
  */
 export type SessionSide = {
@@ -648,9 +650,9 @@ export type TextItem = {
  * below the field (`footer`), completions at a typed trigger (`suggestions`): mention chips of every mention type or
  * of the named ones, or plain text from a source of its own; or how files from the browser attach (`attach`: pasted,
  * dropped or picked with the composer's Attach button, uploaded at once, the first part in plugin order that reports
- * an `Attach` taking them). Every entry of a slot is used, in plugin order; a composer takes the slots it has room for. The entries of one trigger character merge into one list (its
- * groups in plugin order); one whose character an earlier entry took with another `position` or `spaces` is
- * reported and left out.
+ * an `Attach` taking them). Every entry of a slot is used, in plugin order; a composer takes the slots it has room for.
+ * The entries of one trigger character merge into one list (its groups in plugin order); one whose character an earlier
+ * entry took with another `position` or `spaces` is reported and left out.
  */
 export type ComposerPart =
 	| { readonly slot: "controls"; readonly part: string; readonly Button: ComponentType<ComposerButtonProps> }

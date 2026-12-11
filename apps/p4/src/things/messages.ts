@@ -1,14 +1,14 @@
-// The things plugin's texts people see (decision 65: everything that reaches the UI is a message): the workspace
+// The things layer's texts people see (decision 65: everything that reaches the UI is a message): the workspace
 // ticks' labels, what a denial says to the person denied, and what a refused write says to whoever made it. The server
 // builds them as data (`messages.message("notGiven")`) for `deny` and `invalid`; pages render them.
 //
 // Import order: `/v1` is the entry. It re-exports this module, and this module imports `/v1`, so importing this
 // file before `@earendil-works/p4/v1` throws a `ReferenceError` (a name used before the cycle initialized it). Plugin
-// authors import only `/v1`; the things plugin's own tests import `/v1` first (testing.md).
+// authors import only `/v1`; the things layer's tests (`test/things/`) import `/v1` first (testing.md).
 
 import { thingsPlugin } from "./plugin.ts";
 
-/** The things plugin's messages, by key. */
+/** The things layer's messages, by key. */
 export const messages = thingsPlugin.messages({
 	en: {
 		notGiven: "You have no access to this here.",

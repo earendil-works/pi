@@ -1,4 +1,5 @@
-// Personal preference bindings on the page and the registry of their /me editors.
+// The preferences plugin's page contract (`@earendil-works/p4/v1/web/preferences`): personal preference bindings on the
+// page and the registry of their /me editors.
 
 import {
 	type Context,

@@ -5,8 +5,8 @@
 // draw the whole main area for a path, with `appView` (`apps.ts`).
 // Every view gets its piece of the address through its host as a `ViewRoute` over the `RouteShape` it registered (none:
 // no segments of its own). An entry is kept with its route erased (`HostedEntry`): the host parses the piece with the
-// entry's own shape and hands the view that shape's value. Tokens and data: the base bundle carries this file through
-// `/v1/web`.
+// entry's own shape and hands the view that shape's value. Tokens and data, in the base's page code
+// (`/v1/web`).
 
 import type {
 	FacetHost,
@@ -155,7 +155,7 @@ export function hostedEntry<P extends { readonly route: ViewRoute<R> }, R>(
 /** Props `P` with their route's value erased (what a host hands every view of one registry). */
 export type WithRoute<P> = Omit<P, "route"> & { readonly route: ViewRoute<unknown> };
 
-/** Serves the view registries of this file on the page (the things plugin's web facet). */
+/** Serves the view registries of this file on the page (the things layer's web facet). */
 export function serveViewRegistries(host: FacetHost<P4Principal>): void {
 	host.serve(WorkspaceViews, {
 		compose: (table, { report }) => registeredWorkspaceViews(collectedByKey(table, (entry) => entry.view, report)),

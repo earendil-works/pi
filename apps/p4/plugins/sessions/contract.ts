@@ -128,9 +128,9 @@ export const ReplySchema = map(unknown());
 
 /**
  * One conversation's own choices: each absent when never set, `null` when cleared (it follows its owner, or the run
- * settings, again); `tools` a subagent's allowlist the main agent set (`null`: everything again); `name` (with `forkedAt`, the
- * entry of the main conversation a fork reads up to, and `reply`, a one-shot subagent's reply schema) a subagent the
- * main agent spawned: these rows are the session's registry of subagents.
+ * settings, again); `tools` a subagent's allowlist the main agent set (`null`: everything again); `name` (with
+ * `forkedAt`, the entry of the main conversation a fork reads up to, and `reply`, a one-shot subagent's reply schema) a
+ * subagent the main agent spawned: these rows are the session's registry of subagents.
  */
 export const ConversationSetting = obj({
 	conversation: ConversationKey,
@@ -195,9 +195,9 @@ export const AgentKindV1 = sessionsPlugin.thing("agent", {
 	},
 	ticks: {
 		read: { label: messages.message("tickRead"), for: "all", atLeast: viewer },
-		// An editing tick gives the reading one (target §3): nobody writes to or configures agents whose transcripts they
-		// can't see.
-		// People's until agents may reach other sessions (ERNDL-726).
+		// An editing tick gives the reading one (target §3): nobody writes to or configures agents whose transcripts
+		// they can't see.
+		// People's until agents may reach other sessions.
 		send: { label: messages.message("tickSend"), for: "people", gives: ["read"], atLeast: participant },
 		stop: { label: messages.message("tickStop"), for: "people", gives: ["read"], atLeast: participant },
 		configure: {
@@ -249,10 +249,11 @@ export type AddAgent = Static<typeof AddAgent>;
 /**
  * Version 4 (target §9, "Who is main", "Subagents"): `main`, the session's main conversation (Durable's root for a new
  * session; `setMain` moves it, a switch of the session's tree; `null` while A's row is not read);
- * `addAgent`, a subagent spawned on the worker registered with its first choices (agents only); the archived subagents (`archivedConversations`, the fold,
- * followed only while watched; `conversations` keeps the others); `setTools`, a subagent's tools allowlist (Configure,
- * agents only: the main agent sets it, people are refused); `archiveAgent` (the tick Archive, Participant and above,
- * Stop's level: archiving stops work; never the main conversation). Older holders read the members they know.
+ * `addAgent`, a subagent spawned on the worker registered with its first choices (agents only); the archived subagents
+ * (`archivedConversations`, the fold, followed only while watched; `conversations` keeps the others); `setTools`, a
+ * subagent's tools allowlist (Configure, agents only: the main agent sets it, people are refused); `archiveAgent` (the
+ * tick Archive, Participant and above, Stop's level: archiving stops work; never the main conversation). Older holders
+ * read the members they know.
  */
 export const AgentKind = AgentKindV3.evolve(
 	(e) =>
@@ -437,8 +438,8 @@ export type EntriesPage = Static<typeof EntriesPage>;
 
 /**
  * What `entries` takes: Durable's entry query (`minEntry` and `maxEntry` its `minEntryId` and `maxEntryId`: bounds
- * inclusive, ids from the entries a view holds) and how many: 100 at most, one page as p2 measured it (about 1 MB with
- * long tool outputs, images aside).
+ * inclusive, ids from the entries a view holds) and how many: 100 at most: about 1 MB with long tool outputs, images
+ * aside.
  */
 export const EntriesQuery = obj({
 	minEntry: opt(int<EntryId>({ min: 1 })),
@@ -482,7 +483,7 @@ export const Withdrawal = oneOf("withdrawn", "gone");
  * sender) and `abort` (Stop). Its ticks are named like the agent thing's, so `admitBySessionAccess` grants each one the
  * caller's answer on A carries (Send and Stop include Read).
  * Images travel as references (`ImageReference`), never as bytes: a window of screenshots would weigh megabytes. The
- * transcript plugin draws it; `/v1` re-exports it.
+ * transcript plugin draws it.
  */
 export const AgentConversation = sessionsPlugin.remote("agent-conversation", {
 	// 2: `submit` takes the message's parts (words and mentions), not its text. 3: `withdraw`. An older holder waits

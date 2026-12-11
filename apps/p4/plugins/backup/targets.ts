@@ -2,8 +2,8 @@
 // names itself, the schema of its settings and how to open a target with them; the backup store keeps the owner's
 // choice as `{ type, settings }` (`TargetChoice`), the settings opaque to it, and opens it through `openChoice`. A
 // folder on one of the Pi's machines is the first target type, Radius the next (ERNDL-1161: then revisited as kinds,
-// a credential being a thing's secret, target §15); any storage after it. Here while only this plugin reads it: it
-// moves to `contract.server.ts`, promised through `/v1/server`, with the first other plugin that contributes one.
+// a credential being a thing's secret, target §15); any storage after it. Here while only this plugin contributes: it
+// moves to the plugin's `contract.server.ts` (`/v1/server/backup`) with the first other plugin that contributes one.
 
 import {
 	type Context,

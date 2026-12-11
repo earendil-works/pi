@@ -1,14 +1,11 @@
-// The mentions plugin's contract for web facets (target §18, §19; `/v1/web` re-exports it): how the page finds, shows
-// and opens a mention type. A type's page side (`mentionType`) gives its group's heading and icon, a `Source` (a
-// component the composer's `@` and cmd+K render while a query is typed, which reports what it found per query, never
-// returns it), the chip a sent or composed mention of it shows, where a click on that chip goes, how a path an
-// answer wrote is read as a mention of it (`PathReader`), and the place a chip of it adds to where the composer's
-// sources look (`scope`: a workspace, a folder). `MentionTypes`
-// holds them by type name, each with its group: people and agents, things here (every kind opted in with
-// `thingMention`, one group), or a group of its own. A mention as the composer holds it (`MentionChip`, in drafts).
-// Types, schemas and registrations only: the base bundle carries this file. `collect` is the things layer's
-// setup-scoped collector, imported from its file as `/v1` doesn't export it (the same rule for every collected
-// registry; exporting it is Mario's to decide).
+// The mentions plugin's contract for web facets (`@earendil-works/p4/v1/web/mentions`, target §18, §19): how the page
+// finds, shows and opens a mention type. A type's page side (`mentionType`) gives its group's heading and icon, a
+// `Source` (a component the composer's `@` and cmd+K render while a query is typed, which reports what it found per
+// query, never returns it), the chip a sent or composed mention of it shows, where a click on that chip goes, how a
+// path an answer wrote is read as a mention of it (`PathReader`), and the place a chip of it adds to where the
+// composer's sources look (`scope`: a workspace, a folder). `MentionTypes` holds them by type name, each with its
+// group: people and agents, things here (every kind opted in with `thingMention`, one group), or a group of its own. A
+// mention as the composer holds it (`MentionChip`, in drafts). Types, schemas and registrations only.
 
 import {
 	collect,
@@ -50,15 +47,15 @@ export type MentionTypePage<R extends JsonValue> = {
 	/** What a screen reader says a chip of `subject` is ("person"); none: the title. */
 	readonly describe?: (subject: R) => MessageData;
 	/**
-	 * The place a chip of `subject` (labelled `label`) adds to where the composer's sources look (a workspace, a folder);
-	 * `where` is the composer's own. None, or `undefined` for a subject: the chip adds none.
+	 * The place a chip of `subject` (labelled `label`) adds to where the composer's sources look (a workspace, a
+	 * folder); `where` is the composer's own. None, or `undefined` for a subject: the chip adds none.
 	 */
 	readonly scope?: (subject: R, label: string, where: MentionWhere) => MentionScope | undefined;
 	/**
-	 * How the paths the agent writes in answers (a code span, a link's target, a `file://` address) are read as mentions
-	 * of it: rendered once per shown conversation, it reports a `read` (again whenever what it reads with changes;
-	 * `undefined` while it can't read). None: the type takes no path. The first type in plugin order with one reads
-	 * every path.
+	 * How the paths the agent writes in answers (a code span, a link's target, a `file://` address) are read as
+	 * mentions of it: rendered once per shown conversation, it reports a `read` (again whenever what it reads with
+	 * changes; `undefined` while it can't read). None: the type takes no path. The first type in plugin order with one
+	 * reads every path.
 	 */
 	readonly PathReader?: ComponentType<PathReaderProps<R>>;
 };
@@ -148,7 +145,8 @@ export type ChipProps<R extends JsonValue> = {
 	readonly WithTooltip: ComponentType<ChipTooltipProps>;
 };
 
-/** What `ChipProps.WithTooltip` takes: the element it renders as the tooltip's trigger, the tooltip's text, children. */
+/** What `ChipProps.WithTooltip` takes: the element it renders as the tooltip's trigger, the tooltip's text, children.
+ * */
 export type ChipTooltipProps = {
 	readonly render: ReactElement;
 	readonly tooltip: string;

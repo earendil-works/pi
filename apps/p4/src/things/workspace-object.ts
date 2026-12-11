@@ -9,7 +9,7 @@
 // `unsetRole`, `setPrivate`, `invite`, `revokeInvite`, `makeGroup`), and the internal tick `make` (`makeThing`,
 // `makeWorkspace`) is granted while `makes` offers anything (decision 173). Every change is one write of the things
 // store; a role a person or an agent sets is by hand (source `manual`, no one's to take back) and records who set it
-// (`by`), the server's the things plugin's; a make keeps who did it (the person, the agent or the plugin) as history.
+// (`by`), the server's the things layer's; a make keeps who did it (the person, the agent or the plugin) as history.
 // What the design checks at the commit (a make's kind, a move's two ends, an archive's Move, Share for a role) is
 // checked in the write's own operation. An archived workspace is held by nobody: its line is no workspace of the
 // World's until restored (target §8).

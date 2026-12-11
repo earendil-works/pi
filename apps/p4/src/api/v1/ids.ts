@@ -2,7 +2,7 @@
 // `Brand`, a type-only name: the same JSON, check and fingerprint as the plain schema), each a type and a schema
 // constant of one name. Each brand's values are made in one place (named on each), with its one cast; everything read
 // back comes typed through these schemas. A thing of one kind is `IdOf<typeof Kind>` (the things layer's `kind.ts`).
-// The base declares them, as its principals and the page's address hold them; `/v1` re-exports this module.
+// The base declares them, as its principals and the page's address hold them; `/v1` exports this module's names.
 
 import { type Brand, int, str } from "@earendil-works/chord";
 

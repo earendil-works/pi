@@ -1,6 +1,6 @@
 // The home plugin's app token (target §21, "Home"): what the page registers the home app under, what the server offers
-// as the install's default, and what other plugins name it by. Data only: every facet imports it, and `/v1` promises
-// it (`HomeApp`).
+// as the install's default, and what other plugins name it by. Data only (`@earendil-works/p4/v1/home`): every facet
+// imports it.
 
 import { homePlugin } from "./plugin.ts";
 

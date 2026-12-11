@@ -97,8 +97,8 @@ export type FollowedSettings = Static<typeof FollowedSettings>;
  * names it so, renaming it while it still has its stand-in, and then it waits no more.
  */
 export const OwnAgent = sessionsPlugin.remote("own-agent", {
-	// 2: `naming` and `name`; 3: the settings' `main` and the `archived` list. The worker and the server restart together (an older holder
-	// waits `contract_mismatch`).
+	// 2: `naming` and `name`; 3: the settings' `main` and the `archived` list. The worker and the server restart
+	// together (an older holder waits `contract_mismatch`).
 	version: 3,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
@@ -111,8 +111,8 @@ export const OwnAgent = sessionsPlugin.remote("own-agent", {
 	},
 	methods: {
 		report: method(Report, ReportAnswer),
-		// The name the first message gives: at most 100 characters (`nameFrom`), within a name's bounds; `""`: none (the
-		// session keeps its stand-in).
+		// The name the first message gives: at most 100 characters (`nameFrom`), within a name's bounds; `""`: none
+		// (the session keeps its stand-in).
 		name: method(obj({ name: str({ max: 200 }) })),
 	},
 });

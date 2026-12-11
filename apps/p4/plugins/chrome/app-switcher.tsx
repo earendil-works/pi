@@ -1,4 +1,4 @@
-// `AppSwitcher` (the token is `/v1/web`'s, `contract.web.ts`): the chrome's one switcher, the same wherever it is drawn
+// `AppSwitcher` (the token is the chrome's contract's, `/v1/web/chrome`): the chrome's one switcher, the same wherever it is drawn
 // (the chrome's bar, an app's drawer): π, a link Home (the Pi mark, named "Home": the one way Home), then Elanor's
 // project switcher as the app switcher (`switcher.ts`): its trigger the app drawing the page with ▾, its menu only the
 // apps, every listed one with its icon, in plugin order, each a link to its destination, the drawing one ✓. It draws

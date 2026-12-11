@@ -1,7 +1,7 @@
-// The login import's web contract (`/v1/web`, target §18): the component it offers others, a token the base bundle
-// carries; its implementation comes with the plugin's web facet (`Components`). `ImportLogins`: the owner's card that
-// finds the logins where the server runs (its environment's API keys, pi's auth.json) and imports the ones they pick
-// (the home app shows it beside its first-login card; a first-run screen embeds it).
+// The login import's web contract (`@earendil-works/p4/v1/web/login-import`, target §18): the component it offers
+// others, as a token; its implementation comes with the plugin's web facet (`Components`). `ImportLogins`: the owner's
+// card that finds the logins where the server runs (its environment's API keys, pi's auth.json) and imports the ones
+// they pick (the home app shows it beside its first-login card; a first-run screen embeds it).
 
 import { plugin } from "@earendil-works/p4/v1/web";
 

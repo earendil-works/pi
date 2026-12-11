@@ -1,4 +1,4 @@
-// The transcript plugin's web facet: the components behind `/v1/web`'s tokens (`Transcript`, `SessionComposer`,
+// The transcript plugin's web facet: the components behind its contract's tokens (`/v1/web/transcript`) (`Transcript`, `SessionComposer`,
 // `Composer`, `SenderLine`, `AttachDrop`), code mode's tool card, the registries of its extension points (`EntryRenderers`,
 // `ToolCards`, `ComposerParts`: one entry per entry kind, tool name and part, the first by plugin name, a second
 // reported), the registry of what plugins add to a session view (`SessionParts`, in plugin order, each part once), the

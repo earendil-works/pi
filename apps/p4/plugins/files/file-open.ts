@@ -5,7 +5,7 @@
 // (`fileKey`); the full path of a search's entry, built so its subject checks; and the `@` path completion's reading of
 // a query (whether it names a path, the folder of its step) and how a path is said (relative in the working folder,
 // `~/…` in home, else full; in a path's step `~/…` only after `~/`).
-// Page only (the base bundle's `/v1/web` types).
+// Page only (`/v1/web`'s and the mentions plugin's page types).
 
 import type { FolderPath } from "@earendil-works/p4/v1";
 import type { MentionScope, MentionWhere } from "@earendil-works/p4/v1/mentions";

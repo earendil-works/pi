@@ -22,7 +22,7 @@ import type { ListWatches } from "./list-watches.ts";
 import { thingsPlugin } from "./plugin.ts";
 import { NO_PARENT } from "./tables.ts";
 
-/** The telemetry names this module counts under, the things plugin's (target §2, "Names"). */
+/** The telemetry names this module counts under, the things layer's (target §2, "Names"). */
 const WORLD_PATHS = thingsPlugin.id("world-paths");
 
 /** Whose paths: a person, or a session's agent (its party: the session's agent is present where it is put in). */

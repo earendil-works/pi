@@ -1,8 +1,8 @@
 // Reading and making a move from the page (target §8, "Moving a workspace"): a move's report and the kinds' options'
 // offers for one destination, read through the parent's `Workspace` held for the call; the move itself the same way;
 // the parent's reference with its Link members; whether a report takes nothing; and where a workspace may go, the one
-// rule the dialog's picker and the drag helper share. No component: the base bundle carries this file through
-// `/v1/web`'s `useMoveDrop` and `useWorkspaceDrag`.
+// rule the dialog's picker and the drag helper share. No component, in the base's page code
+// (`/v1/web`'s `useMoveDrop` and `useWorkspaceDrag`).
 
 import {
 	type Context,

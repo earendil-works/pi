@@ -5,7 +5,7 @@
 // their own copies of an interface; the owner's history is what they are compared with: as the owner or a kind
 // registers, a kind whose implemented version the owner declares otherwise is reported (and isn't listed as
 // implementing, `implementedName`), and so is one implementing only an older version than the owner's newest
-// (`serveInterfaceReports`, the things plugin's).
+// (`serveInterfaceReports`, the things layer's).
 
 import {
 	type Context,
@@ -82,7 +82,7 @@ export function interfaceReports(
 }
 
 /**
- * Tells, from a host-lifetime object of the things plugin, each of `interfaceReports` once per pair of registrations.
+ * Tells, from a host-lifetime object of the things layer, each of `interfaceReports` once per pair of registrations.
  */
 export function serveInterfaceReports(host: FacetHost<P4Principal>): void {
 	contribute(host, thingsPlugin.id("interface-reports"), (self) => {

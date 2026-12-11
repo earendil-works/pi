@@ -1,7 +1,7 @@
-// The files plugin's web contract (`/v1/web`, target §18): what it offers other plugins' pages, as tokens the base
-// bundle carries; their implementations come with its web facet (`Components`). `FileLink`: a path a tool card (or any
-// part of a session view) names, opening it in the File pane beside the conversation; `FilePreview`: a file shown in
-// place by its viewers; `FileViewers`: the ways files show, which any plugin adds to (`fileViewer`).
+// The files plugin's web contract (`@earendil-works/p4/v1/web/files`, target §18): what it offers other plugins' pages,
+// as tokens; their implementations come with its web facet (`Components`). `FileLink`: a path a tool card (or any part
+// of a session view) names, opening it in the File pane beside the conversation; `FilePreview`: a file shown in place
+// by its viewers; `FileViewers`: the ways files show, which any plugin adds to (`fileViewer`).
 
 import {
 	type Context,
@@ -47,7 +47,8 @@ export const FilePreview = filesWeb.component<{ readonly session: SessionId; rea
 /** Where a file shows: in its own pane (the File pane: the whole file), or `inline` in a card (cut, Show more). */
 export type FilePlace = "pane" | "inline";
 
-/** A file as a viewer gets it: its name, full path and size, and how its bytes are read (as the reader, its `Files`). */
+/** A file as a viewer gets it: its name, full path and size, and how its bytes are read (as the reader, its `Files`).
+ * */
 export type ViewedFile = {
 	readonly name: string;
 	readonly path: string;
@@ -120,17 +121,17 @@ export type PickerProps = {
 	readonly frame?: "sheet" | "inline";
 };
 
-/** The folder picker (`picker.tsx`, ERNDL-1438): a machine's folders, one at a time; "Use ~/code" picks the one shown. */
+/** The folder picker (`picker.tsx`): a machine's folders, one at a time; "Use ~/code" picks the one shown. */
 export const FolderPicker = filesWeb.component<PickerProps>("folder-picker");
 
-/** The file picker (`picker.tsx`, ERNDL-1438): a machine's folders and files; a tap on a file picks it. */
+/** The file picker (`picker.tsx`): a machine's folders and files; a tap on a file picks it. */
 export const FilePicker = filesWeb.component<PickerProps>("file-picker");
 
 /** What Browse takes: as the folder picker, less its close and frame (Browse owns its sheet). */
 export type BrowseProps = Omit<PickerProps, "onClose" | "frame">;
 
 /**
- * Browse (`picker.tsx`, ERNDL-1438): a button beside a form's folder field that opens the folder picker over the form's
+ * Browse (`picker.tsx`): a button beside a form's folder field that opens the folder picker over the form's
  * sheet, the pick handed to `onPick`; nothing while the files plugin isn't installed (the token has no implementation).
  */
 export const FolderBrowse = filesWeb.component<BrowseProps>("folder-browse");

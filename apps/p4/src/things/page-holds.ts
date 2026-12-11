@@ -1,7 +1,7 @@
 // The page's holds (`pageHold`, `/v1/web`): components a plugin contributes to hold objects for the page's life, so
 // screens and pickers open without a fetch (the person's roots for the switcher, `Me`, the model providers' lists).
 // Each holds through `useHeld` and renders nothing; the chrome's frame renders every one, outside every view. Tokens
-// and data: the base bundle carries this file through `/v1/web`.
+// and data, in the base's page code (`/v1/web`).
 
 import type { FacetHost, FacetSelf, P4Principal, PluginPath } from "@earendil-works/p4/v1";
 import type { ComponentType } from "react";

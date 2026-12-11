@@ -4,7 +4,7 @@
 // menu's list from the same facts, Settings last for a workspace or a thing. Every input is followed live, so a view
 // registered or gone, an Opens with changed or a revoke re-decides at once. From a thing's row the same order picks the
 // view its opener names (`useOpenThing`), and the page host holds the view an address names while `Locate` decides
-// (`useAskedThingHold`). Hooks only: the base bundle carries this file through `/v1/web`.
+// (`useAskedThingHold`). Hooks only, in the base's page code (`/v1/web`).
 
 import type { Contract, KindName, MessageData, TableItem, ThingId, ViewId, WorkspaceId } from "@earendil-works/p4/v1";
 import { type Follow, type Target, useRegistry, useViewHost, useWatch } from "@earendil-works/p4/v1/web";

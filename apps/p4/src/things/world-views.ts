@@ -65,7 +65,7 @@ import {
 	type WorldReads,
 } from "./world-view.ts";
 
-/** The telemetry names this module counts under, the things plugin's (target §2, "Names"). */
+/** The telemetry names this module counts under, the things layer's (target §2, "Names"). */
 const WORLD_AGED = thingsPlugin.id("world-aged");
 
 /** What the views read of the World besides `WorldReads`: the kinds a spec selects, the declared marks, summaries. */

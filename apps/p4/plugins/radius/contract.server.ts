@@ -7,8 +7,8 @@ import { radiusPlugin } from "./plugin.ts";
 export * from "./contract.ts";
 
 /**
- * This Pi's Radius sign-in as server code uses it, the owner's: the gateway it is signed in to (an `https:` origin), the
- * organization the owner's machines are listed and enrolled in, and a bearer for Radius's API and client channels,
+ * This Pi's Radius sign-in as server code uses it, the owner's: the gateway it is signed in to (an `https:` origin),
+ * the organization the owner's machines are listed and enrolled in, and a bearer for Radius's API and client channels,
  * fresh at each call (the contributor refreshes it before it expires). Never sent to a worker or a page.
  */
 export type RadiusAccessValue = {

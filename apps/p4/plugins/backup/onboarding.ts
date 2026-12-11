@@ -1,7 +1,7 @@
 // Restoring a new Pi from a backup, the onboarding's "Restore from a backup": the owner chooses a target (a folder) and
 // whose backup in it, and this Pi becomes that one. Offered at the very start of a Pi's first use, and done only on a new
 // Pi (`isNew`: no session anywhere, archived ones too), since a restore replaces the Pi whole. The session is the
-// workspace kind `/v1` promises that people make: a project with no session in it isn't seen.
+// workspace kind people make (the sessions plugin's `SessionWorkspace`): a project with no session in it isn't seen.
 // The server cannot replace its own open stores: the restore writes the Pi into the data directory's staging folder
 // (`stagedDir`), marks it complete (`completeStaged`), and restarts the server (`ServerRuntime.restart`), which takes the
 // staged data before it opens anything. A restore cut off leaves no mark: its staged data is dropped at the next start,

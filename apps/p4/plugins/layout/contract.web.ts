@@ -1,9 +1,9 @@
-// The layout plugin's contract for web facets (target §18, §21, "The pane grid"): the pane layout every view places
-// (`PaneLayout`: its panes, and a tree of splits and tab groups the host keeps as JSON), what a host does with that
-// tree itself (plain data and pure functions: make one, open, activate, move, split or close panes, keep only known
-// ones, read one back from storage), how a component outside a layout starts a drag a layout may accept (`startPaneDrag`), and each
-// grid's storage, per person, device and host (`useStoredGrid`). Dragging and resizing are the component's; which panes
-// close, and what the history does then, is the host's (`onClose`). `/v1/web` re-exports this file.
+// The layout plugin's contract for web facets (`@earendil-works/p4/v1/web/layout`, target §18, §21, "The pane grid"):
+// the pane layout every view places (`PaneLayout`: its panes, and a tree of splits and tab groups the host keeps as
+// JSON), what a host does with that tree itself (plain data and pure functions: make one, open, activate, move, split
+// or close panes, keep only known ones, read one back from storage), how a component outside a layout starts a drag a
+// layout may accept (`startPaneDrag`), and each grid's storage, per person, device and host (`useStoredGrid`). Dragging
+// and resizing are the component's; which panes close, and what the history does then, is the host's (`onClose`).
 
 import { plugin } from "@earendil-works/p4/v1/web";
 import type { ComponentType, ReactNode } from "react";

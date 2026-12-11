@@ -184,9 +184,9 @@ export function redirect(path: string): void {
 }
 
 /**
- * Starts the page's history, once, from the page's entry before it renders (base-internal: no plugin calls it). Through
- * `/v1/web`, so the page has one history owner and one sheets' coordinator, the plugins' (in a release the entry is
- * built from source beside the compiled API: a path import would be a second copy). The coordinator starts first, so a
+ * Starts the page's history, once, from the page's entry before it renders (no plugin calls it). The entry and `/v1/web`
+ * import this one module, so the page has one history owner and one sheets' coordinator (a release compiles the entry
+ * with the API, so both import the same compiled file). The coordinator starts first, so a
  * page loaded on a stack of sheets' entry asks its way back to the entry under it; then the entry the document loaded
  * on, or the one the way back reaches, gets a key of its own (`useScreenId`) where it has none, in place, keeping what
  * its state holds: a reload or Back to it keeps the key, and two documents (two browser tabs, a link opened cold) are

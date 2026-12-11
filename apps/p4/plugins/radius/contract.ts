@@ -71,9 +71,9 @@ export const ListedMachine = obj(Listed);
 export type ListedMachine = Static<typeof ListedMachine>;
 
 /**
- * Where a machine Radius lists is in Pi: `made` (a Radius machine of it is in Pi, wherever it lives now), `deleted` (one
- * was deleted by hand: the sync makes none again until an owner adds it back), `none` (not yet: the sync is off, or
- * hasn't run since Radius listed it).
+ * Where a machine Radius lists is in Pi: `made` (a Radius machine of it is in Pi, wherever it lives now), `deleted`
+ * (one was deleted by hand: the sync makes none again until an owner adds it back), `none` (not yet: the sync is off,
+ * or hasn't run since Radius listed it).
  */
 export const InPi = oneOf("made", "deleted", "none");
 
@@ -97,11 +97,11 @@ export const MachineListing = union([
 export type MachineListing = Static<typeof MachineListing>;
 
 /**
- * Version 1 of the Pi's Radius sign-in: one in Pi, seeded, fixed there. Manage (people, an Admin's) shows it, whether the owner's
- * machines at Radius are added to Pi by themselves (`sync`, on until an owner turns it off), and those machines with
- * where each is in Pi, and whether a Radius model provider is kept in Pi while signed in (`models`, on until an owner
- * turns it off or deletes that provider); only an owner signs in, cancels, signs out, turns either switch on or off and
- * adds a machine (back) to Pi, as the sign-in is the owner's (`account.ts`).
+ * Version 1 of the Pi's Radius sign-in: one in Pi, seeded, fixed there. Manage (people, an Admin's) shows it, whether
+ * the owner's machines at Radius are added to Pi by themselves (`sync`, on until an owner turns it off), and those
+ * machines with where each is in Pi, and whether a Radius model provider is kept in Pi while signed in (`models`, on
+ * until an owner turns it off or deletes that provider); only an owner signs in, cancels, signs out, turns either
+ * switch on or off and adds a machine (back) to Pi, as the sign-in is the owner's (`account.ts`).
  */
 const RadiusAccountV1 = radiusPlugin.thing("account", {
 	version: 1,
@@ -117,9 +117,11 @@ const RadiusAccountV1 = radiusPlugin.thing("account", {
 		signOut: method(obj({})),
 		/** Turns adding the owner's machines at Radius to Pi by themselves on or off; on, they sync at once. */
 		setSync: method(obj({ on: bool() })),
-		/** Adds machine `server`, one Radius lists now, to Pi: one deleted by hand comes back, and syncs from then on. */
+		/** Adds machine `server`, one Radius lists now, to Pi: one deleted by hand comes back, and syncs from then on.
+		 * */
 		addMachine: method(obj({ server: RadiusServerId })),
-		/** Turns keeping a Radius model provider in Pi on or off: on, one is made while signed in; off, it is deleted. */
+		/** Turns keeping a Radius model provider in Pi on or off: on, one is made while signed in; off, it is deleted.
+		 * */
 		setModels: method(obj({ on: bool() })),
 	},
 	ticks: {

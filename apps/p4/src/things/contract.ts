@@ -1,4 +1,4 @@
-// The things plugin's shared contract data, which every kind and every host imports through `/v1`: the typed values
+// The things layer's shared contract data, which every kind and every host imports through `/v1`: the typed values
 // its tables hold (who wrote something, whom a grant names, what a switch is about, who manages a group, where
 // something comes from), the one function per value that makes its key column, and who calls a thing's object, as its
 // admission hands the factory. A kind's own contract comes from `defineThing` (`kind.ts`); the workspace's from
@@ -6,7 +6,7 @@
 //
 // Import order: `/v1` is the entry. It re-exports this module, and this module imports `/v1`, so importing this
 // file before `@earendil-works/p4/v1` throws a `ReferenceError` (a name used before the cycle initialized it). Plugin
-// authors import only `/v1`; the things plugin's own tests import `/v1` first (testing.md).
+// authors import only `/v1`; the things layer's tests (`test/things/`) import `/v1` first (testing.md).
 
 import {
 	bool,
@@ -41,7 +41,7 @@ import {
 import type { InviteId } from "./people.ts";
 import { thingsPlugin } from "./plugin.ts";
 
-/** The things plugin's name: the source of what it writes itself (Pi, the owner's person). */
+/** The things layer's name: the source of what it writes itself (Pi, the owner's person). */
 export const THINGS_PLUGIN: PluginName = thingsPlugin.name;
 
 /** The `Workspace` contract's name: what a workspace's own ticks are the ticks of (a workspace is no thing). */

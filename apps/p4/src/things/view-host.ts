@@ -17,8 +17,8 @@
 // naming no choice. Leaving for a workspace's own
 // address (`useOpenWorkspace`) is the same resolution naming no choice. A target `Locate` denies moves nothing: the
 // page shows "Not available" in place until the next move. Named apart from Chord React's `useHost`/`HostProvider`,
-// which `/v1/web` re-exports and which mean a Chord host (where code runs). Browser only: the base bundle carries this
-// file through `/v1/web`, the one copy the page's view and every part share.
+// which `/v1/web` exports too and which mean a Chord host (where code runs). Browser only, in the base's page code
+// (`/v1/web`): the one copy the page's view and every part share.
 
 import {
 	BACKGROUND_CONTEXT,
@@ -61,7 +61,7 @@ export function useViewHost(): ViewHost {
 
 /**
  * Binds the page's view host to `page`, what the page shows on this screen, whatever it is (an app, a target, the
- * chrome's own pages). One owner only: `PageHostBinding`, the things plugin's page hold.
+ * chrome's own pages). One owner only: `PageHostBinding`, the things layer's page hold.
  */
 export function useBindPageHost(page: PageShown): void {
 	const host = pageHostOf(useHost());

@@ -7,8 +7,8 @@
 // paged one (`PagedHold`: the agents picker's read-now pages; a Selection and the archive list, one object per screen,
 // `useScreenId` or the `screen` a page-wide caller names) with the rows loaded so far, whether more follow and `more`
 // (a window told with no row while more follow asks its next page itself). The page sorts and filters whole lists
-// itself (`compareNames`, `matchesWords`). Filters take tokens and the hook sends their names. Hooks only: the base
-// bundle carries this file through `/v1/web`.
+// itself (`compareNames`, `matchesWords`). Filters take tokens and the hook sends their names. Hooks only, in the base's
+// page code (`/v1/web`).
 
 import {
 	BACKGROUND_CONTEXT,

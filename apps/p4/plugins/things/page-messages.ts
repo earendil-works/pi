@@ -1,5 +1,5 @@
 // The texts of the things plugin's page components (Settings, Share, Add, Invite, Move): the
-// plugin's own catalog, apart from the base's `messages.ts` (which `/v1` re-exports), so a live apply of the things
+// plugin's own catalog, apart from the base's `messages.ts` (which `/v1` exports), so a live apply of the things
 // plugin changes them with the components.
 
 import { formatTime, type Rung } from "@earendil-works/p4/v1";

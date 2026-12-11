@@ -1,13 +1,11 @@
-// The mentions plugin's contract for worker facets (target §6, §19; `/v1/worker` re-exports it): how a mention type
-// expands for the session's agents. A type's worker side (`mentionExpander`) answers whether the agents may read a
-// subject now (`available`: no content read; the composer's marks) and what the model reads of it within a budget
-// (`expand`), both run as the agents: in a call scope of the session's worker of their own (`ctx`, its references
-// released when the call settles), with the session's objects (`ExpandAt.objects`), never as the person who sent it.
-// `MentionExpanders` holds them by type name (the first by plugin name wins a name, a second is reported). `Expansion`
-// is the worker's local object that turns a send's mentions into the blocks the harness places after the said text,
-// within the input's budget. Types and registrations only. `collect` is the things layer's setup-scoped collector,
-// imported from its file as `/v1` doesn't export it (the same rule for every collected registry; exporting it is
-// Mario's to decide).
+// The mentions plugin's contract for worker facets (`@earendil-works/p4/v1/worker/mentions`, target §6, §19): how a
+// mention type expands for the session's agents. A type's worker side (`mentionExpander`) answers whether the agents
+// may read a subject now (`available`: no content read; the composer's marks) and what the model reads of it within a
+// budget (`expand`), both run as the agents: in a call scope of the session's worker of their own (`ctx`, its
+// references released when the call settles), with the session's objects (`ExpandAt.objects`), never as the person who
+// sent it. `MentionExpanders` holds them by type name (the first by plugin name wins a name, a second is reported).
+// `Expansion` is the worker's local object that turns a send's mentions into the blocks the harness places after the
+// said text, within the input's budget. Types and registrations only.
 
 import {
 	arr,
@@ -63,8 +61,8 @@ export type Expanded =
 	| {
 			readonly kind: "expanded";
 			/**
-			 * Attribute names and values for the `<mention>` block: the ids with their kind (`thing`, `kind`, `path`), and
-			 * fixed words the model needs to use them (`note`: a file read on another machine than its tools').
+			 * Attribute names and values for the `<mention>` block: the ids with their kind (`thing`, `kind`, `path`),
+			 * and fixed words the model needs to use them (`note`: a file read on another machine than its tools').
 			 */
 			readonly attributes: readonly (readonly [string, string])[];
 			readonly content: readonly (TextContent | ImageContent)[];

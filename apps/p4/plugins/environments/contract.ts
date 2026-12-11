@@ -1,11 +1,11 @@
-// The machines (target §7, §14): the interface `pi.environments.machine` (`MachineV1`), which every
-// machine kind implements, and this plugin's own kind, This device (`pi.environments.this-device`), the
-// machine p4 runs on. A machine has a plain `status`; people use it with Use (start sessions there, later reach its
-// files and terminals), the agents run commands there with Work, neither giving a member. A new link starts with Use
-// for everyone there and Work for the agents; a share's guests get nothing (things-decisions 126). This device has no
-// data and no tick of its own: the things layer makes its one thing in Pi. `Machines { workspace }` is the machine
-// picker's projection: the machines a caller is let in on there, whole, each with whether the machine rule lets them
-// use it and whether the agents may work there. Data only: every facet imports it, and `/v1` promises it.
+// The machines (target §7, §14): the interface `pi.environments.machine` (`MachineV1`), which every machine kind
+// implements, and this plugin's own kind, This device (`pi.environments.this-device`), the machine p4 runs on. A
+// machine has a plain `status`; people use it with Use (start sessions there, later reach its files and terminals), the
+// agents run commands there with Work, neither giving a member. A new link starts with Use for everyone there and Work
+// for the agents; a share's guests get nothing (things-decisions 126). This device has no data and no tick of its own:
+// the things layer makes its one thing in Pi. `Machines { workspace }` is the machine picker's projection: the machines
+// a caller is let in on there, whole, each with whether the machine rule lets them use it and whether the agents may
+// work there. Data only (`@earendil-works/p4/v1/environments`): every facet imports it.
 
 import { arr, bool, type IdOf, obj, oneOf, participant, Server, str, viewer, WorkspaceId } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";

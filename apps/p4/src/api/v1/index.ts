@@ -490,7 +490,7 @@ export {
 // Chord's root, less its definers of names (`local`, `remote`, `defineRegistry`, `defineTable`, `defineDocument`,
 // `defineJob`, `defineMessages`, `defineColumns`, `hostKind`): a plugin names what it declares through `plugin()`
 // ("Names", target §2); the base declares its own `pi.` names with Chord's definers directly. `defineFacet` is this
-// module's own, `RunState` the sessions plugin's.
+// module's own.
 // pi-schema's root whole, tied to the version p4 pins (Chord's schema language is built on it; Chord's own names, listed
 // below, win where both have one).
 export * from "@earendil-works/pi-schema";
@@ -515,7 +515,7 @@ export {
 export { collect, collectedByKey, collectedByPlugin } from "../../things/collect.ts";
 // The things layer's shared names. Its modules import this one in turn, so this module is the entry: importing
 // one of them (`contract.ts`, `interface.ts`, `messages.ts`) before this module throws a `ReferenceError`; plugins
-// import only this module, the things plugin's tests import it first (testing.md). The built-in kinds come last
+// import only this module, the things layer's tests import it first (testing.md). The built-in kinds come last
 // (below).
 export {
 	ATTENTION,

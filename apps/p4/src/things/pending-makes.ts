@@ -3,7 +3,7 @@
 // - `pi.things.making`, one per part with a `making` hook and something to clear if the make doesn't stand (its kind
 // has a `deleted`, or it is a thing, whose `making` may write secrets; a workspace part whose kind's `making` has no
 // `deleted` has none, `make.ts`), started in a commit of its own before that part's `making` runs, settles when the
-// make commits or is undone. Cut off by a crash or a stop of the store (a reload of the things plugin past its drain)
+// make commits or is undone. Cut off by a crash or a stop of the store (a reload of the things layer past its drain)
 // it is abandoned (`resume: "abandon"`), and its `finish` cleans up a make that did not commit: in its own transaction
 // it starts the lifecycle's `pi.things.retire` job for its kind (a `deleted` is safe to repeat, also where `making`
 // prepared nothing).
@@ -50,7 +50,7 @@ import {
 import type { RetireArgs } from "./lifecycle.ts";
 import { thingsPlugin } from "./plugin.ts";
 
-/** The telemetry names this module counts under, the things plugin's (target §2, "Names"). */
+/** The telemetry names this module counts under, the things layer's (target §2, "Names"). */
 const MAKING_ABANDONED = thingsPlugin.id("making-abandoned");
 const MADE_TRIES = thingsPlugin.id("made-tries");
 const MADE_WAITS = thingsPlugin.id("made-waits");

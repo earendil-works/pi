@@ -1,4 +1,5 @@
-// Personal preferences: a plugin's declaration and the signed-in person's object for one key.
+// The preferences plugin's contract (`@earendil-works/p4/v1/preferences`): a plugin's personal preference, declared,
+// and the signed-in person's object for one key.
 
 import {
 	checkValue,

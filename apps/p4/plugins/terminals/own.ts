@@ -136,8 +136,8 @@ export const Terminals = terminalsPlugin.remote("terminals", {
 			obj({ terminal: TerminalId }),
 		),
 		/**
-		 * Where a browser attaches to `terminal` (the attach socket, `attachPath`): signed in as the calling sign-in for
-		 * one use within 60 s, for that terminal only (a socket carries no bearer token).
+		 * Where a browser attaches to `terminal` (the attach socket, `attachPath`): signed in as the calling sign-in
+		 * for one use within 60 s, for that terminal only (a socket carries no bearer token).
 		 */
 		attach: method(obj({ terminal: TerminalId }), obj({ url: str() })),
 		/** Closes `terminal`, killing its program; unless `force`, a job in front of its shell answers `busy` first. */
@@ -240,7 +240,8 @@ export const TerminalTools = terminalsPlugin.remote("terminal-tools", {
 			obj({}),
 			obj({ windows: arr(obj({ ...WINDOW, name: str(), location: Location, opener: oneOf("person", "agent") })) }),
 		),
-		/** A new terminal at `location`, `command` typed into its shell once its prompt is out; then a read from its start. */
+		/** A new terminal at `location`, `command` typed into its shell once its prompt is out; then a read from its
+		 * start. */
 		open: method(
 			obj({
 				key: CallKey,
@@ -266,8 +267,8 @@ export const TerminalTools = terminalsPlugin.remote("terminal-tools", {
 			ToolRead,
 		),
 		/**
-		 * The output from `from` (the agents' read cursor when left out: since their last read), after an optional wait;
-		 * the read cursor moves to the end of what it answered.
+		 * The output from `from` (the agents' read cursor when left out: since their last read), after an optional
+		 * wait; the read cursor moves to the end of what it answered.
 		 */
 		read: method(obj({ target: WindowTarget, from: opt(OutputOffset), wait: opt(TerminalWait) }), ToolRead),
 		/** Where the agents' next read of a terminal starts: its id and the output offset (the read cursor). */
@@ -347,7 +348,8 @@ export const TOOL_OUTPUT_CHARS = 16 * 1024;
 /** The attach socket's path: below it, the terminal's session and id. */
 export const ATTACH_PATH = terminalsPlugin.route("attach");
 
-/** The attach socket's address of `terminal` in `session`: both in the path, so a single-use sign-in is for it alone. */
+/** The attach socket's address of `terminal` in `session`: both in the path, so a single-use sign-in is for it alone.
+ * */
 export function attachPath(session: SessionId, terminal: TerminalId): string {
 	return `${ATTACH_PATH}/${encodeURIComponent(session)}/${encodeURIComponent(terminal)}`;
 }

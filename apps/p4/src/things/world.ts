@@ -91,10 +91,10 @@ import { type AskedSource, type RowKey, RowsSource, type Shows, sorted, ValueSou
 import type { Ref, ViewerState } from "./world-view.ts";
 import { type ViewHold, Views } from "./world-views.ts";
 
-/** The views the World builds itself, named as the things plugin's (beside registered Selections, in one map). */
+/** The views the World builds itself, named as the things layer's (beside registered Selections, in one map). */
 const CHILDREN_VIEW = thingsPlugin.id("children");
 
-/** The telemetry names this module counts under, the things plugin's (target §2, "Names"). */
+/** The telemetry names this module counts under, the things layer's (target §2, "Names"). */
 const WORLD_ATTACHES = thingsPlugin.id("world-attaches");
 const WORLD_ARCHIVED = thingsPlugin.id("world-archived");
 const PICKER_READS = thingsPlugin.id("picker-reads");

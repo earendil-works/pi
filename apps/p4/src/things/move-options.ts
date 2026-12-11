@@ -2,8 +2,8 @@
 // own after the move commits (the sessions plugin: a moved session works in its new project's folder). Asked before a
 // move with where it goes: an option with nothing to offer answers `undefined`; one that offers is a line with a
 // checkbox in the move's dialog, on or off at first as it says, run in order after the move. A drop moves at once only
-// when no option offers anything and the report is empty (`move-drop.ts`). Page registry and its helper only: the
-// base bundle carries this file through `/v1/web`.
+// when no option offers anything and the report is empty (`move-drop.ts`). Page registry and its helper only,
+// in the base's page code (`/v1/web`).
 
 import type { Context, FacetSelf, Host, KindName, MessageData, P4Principal, WorkspaceId } from "@earendil-works/p4/v1";
 import { thingsPlugin } from "./plugin.ts";

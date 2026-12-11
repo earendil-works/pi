@@ -9,7 +9,7 @@
 // unless a quiet place hides them or a nearer one, made by people at Editor and agents at Admin ("Override here", its
 // make form starting from the one it overrides), replaces it whole (`override`). No view: opened anywhere, its Settings
 // face shows its Settings part, the switches. The tools act on the conversation's location, never on the thing. Data
-// only: every facet imports it, and `/v1` promises it (`CodingToolsKind`).
+// only (`@earendil-works/p4/v1/tools`): every facet imports it.
 
 import { admin, arr, bool, editor, type IdOf, method, obj, oneOf, str, viewer } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";

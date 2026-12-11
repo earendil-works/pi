@@ -1,5 +1,5 @@
-// The chrome's web contract (`/v1/web/chrome`, target §18): the components it offers others, as tokens the base bundle
-// carries; their implementations come with the chrome's web facet (`Components`). `AppSwitcher`: the app switcher (π,
+// The chrome's web contract (`@earendil-works/p4/v1/web/chrome`, target §18): the components it offers others, as
+// tokens; their implementations come with the chrome's web facet (`Components`). `AppSwitcher`: the app switcher (π,
 // the way Home, and "<App> ▾"), the one the chrome draws in its bar, for an app that draws its own bar to place in it.
 // `AppTiles`: the same apps as a grid of tiles, for a launcher (the home app) and an app's "can't show" screen
 // (`AppCannotShow`). `TopBarSlot`: where the page's top view puts controls of its own into the top bar (on a phone, the
@@ -23,8 +23,9 @@ const chromeWeb = plugin("pi.chrome");
  * The app switcher of the page the chrome draws: π, a link Home, and the app drawing the page by its title with ▾
  * ("Coding ▾"; "Home ▾" at home), its menu Home and every listed app, in plugin order, each with its icon, the drawing
  * one ✓; a pick sets the app keeping the path. The chrome draws it in its bar for an app that doesn't draw its own
- * bar; an app that does (`frame: "own"`) places it itself (the coding app: its rail's head, on a phone its drawer's top),
- * where it draws only while the frame draws that bar: nothing while the app hides the chrome, nor outside the frame.
+ * bar; an app that does (`frame: "own"`) places it itself (the coding app: its rail's head, on a phone its drawer's
+ * top), where it draws only while the frame draws that bar: nothing while the app hides the chrome, nor outside the
+ * frame.
  */
 export const AppSwitcher = chromeWeb.component<Record<string, never>>("app-switcher");
 

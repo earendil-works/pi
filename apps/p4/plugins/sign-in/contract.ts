@@ -1,8 +1,8 @@
-// The sign-in plugin's promised page objects (`/v1`, target §10): `MySignIns`, the caller's own sign-ins as `/me` shows
-// them (each with its provider and how it reads, its label and times, never its token or hash), and ending one of them;
-// `PeopleSignIns`, every person's sign-ins counted for the owners; `signInOf`, the sign-in a token names (the server's
-// parse; a page asks `pageSignIn`, `/v1/web`). Server code uses `SignIns` (`contract.server.ts`); a page signs itself
-// out at `SIGN_OUT_PATH`.
+// The sign-in plugin's contract (`@earendil-works/p4/v1/sign-in`, target §10), its page objects: `MySignIns`, the
+// caller's own sign-ins as `/me` shows them (each with its provider and how it reads, its label and times, never its
+// token or hash), and ending one of them; `PeopleSignIns`, every person's sign-ins counted for the owners; `signInOf`,
+// the sign-in a token names (the server's parse; a page asks `pageSignIn`, `/v1/web/sign-in`). Server code uses
+// `SignIns` (`contract.server.ts`); a page signs itself out at `SIGN_OUT_PATH`.
 
 import {
 	arr,
@@ -47,9 +47,9 @@ export type MySignIn = Static<typeof MySignIn>;
 
 /**
  * A person's own sign-ins, for themselves: `list`, all of them, the latest used first (pages of it loaded with
- * `more`); `revoke({ signIn })` ends one of them (its links close). One object per person, whichever device holds it, so
- * it says nothing of the device's own: a page knows its sign-in by its token (`pageSignIn`). A person's only: a worker
- * or the server is refused.
+ * `more`); `revoke({ signIn })` ends one of them (its links close). One object per person, whichever device holds it,
+ * so it says nothing of the device's own: a page knows its sign-in by its token (`pageSignIn`). A person's only: a
+ * worker or the server is refused.
  */
 export const MySignIns = signInPlugin.remote("mine", {
 	version: 1,
@@ -85,14 +85,15 @@ export const PeopleSignIns = signInPlugin.remote("people", {
 	state: { people: whileFollowed(arr(PersonSignIns)) },
 	methods: {
 		/**
-		 * Ends every sign-in of `person` (their links close); they stay a person and may sign in again by a link. Refused
-		 * for an owner (`ownerNotSignedOut`): an owner is never signed out here.
+		 * Ends every sign-in of `person` (their links close); they stay a person and may sign in again by a link.
+		 * Refused for an owner (`ownerNotSignedOut`): an owner is never signed out here.
 		 */
 		endSignIns: method(obj({ person: PersonId })),
 	},
 });
 
-/** The id of the sign-in a token `<id>.<secret>` names (`SignIns.issue`), or `undefined` for a text that is no token. */
+/** The id of the sign-in a token `<id>.<secret>` names (`SignIns.issue`), or `undefined` for a text that is no token.
+ * */
 export function signInOf(token: string): SignInId | undefined {
 	const dot = token.indexOf(".");
 	// The parse of a token `issue` made: its id is the text before the dot.

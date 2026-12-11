@@ -1,4 +1,4 @@
-// `ChromeMenu` (the token is `/v1/web/chrome`'s, `contract.web.ts`): the chrome's statuses for an app that draws the
+// `ChromeMenu` (the token is the chrome's contract's, `/v1/web/chrome`): the chrome's statuses for an app that draws the
 // page's top bar and the account itself (`appView`'s `frame: "own"`), at both widths: the connection while not connected
 // and the owner's Plugins chip in its compact form (an app's own bar is short of room: a rail's head beside the
 // switcher, a phone's header). The frame says whether an app draws its own bar now (`OwnBar`, with the Plugins chip's

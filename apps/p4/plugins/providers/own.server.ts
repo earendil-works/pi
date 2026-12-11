@@ -81,8 +81,8 @@ export const ModelProviderStore = providersPlugin.local("model-providers", {
 
 /**
  * Model provider `provider`'s account at pi-ai's provider `providerType` (its kind's), the same for every holder: its
- * pi-ai provider, its provider's name, its account's models as pi-ai's definitions (plain JSON) and as summaries; `null`
- * while it has no row of that provider (or its provider is gone). Live once its provider is loaded.
+ * pi-ai provider, its provider's name, its account's models as pi-ai's definitions (plain JSON) and as summaries;
+ * `null` while it has no row of that provider (or its provider is gone). Live once its provider is loaded.
  */
 export const ModelProviderAccount = providersPlugin.local("model-provider-account", {
 	version: 1,
@@ -96,8 +96,8 @@ export const ModelProviderAccount = providersPlugin.local("model-provider-accoun
 });
 
 /**
- * The model providers some agents in `workspace` may Use (`agents`, as `SessionModels` names them): one computation over
- * one view of their answers, for every holder of `SessionModels` with the same params.
+ * The model providers some agents in `workspace` may Use (`agents`, as `SessionModels` names them): one computation
+ * over one view of their answers, for every holder of `SessionModels` with the same params.
  */
 export const SessionModelSet = providersPlugin.local("session-model-set", {
 	// 2: keyed by a workspace and which agents there, the set one member.

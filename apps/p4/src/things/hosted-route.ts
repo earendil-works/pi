@@ -3,7 +3,7 @@
 // through `onPiece` (a push or a replace); the host keeps the piece where it lives (the address, a stored tab, an app's
 // `inner`). A malformed piece, and any piece for a view with no shape, is replaced by the view's start, which renders
 // meanwhile; nothing throws. The route is the same object while the piece is unchanged (compared segment by segment).
-// Hooks only: the base bundle carries this file through `/v1/web`.
+// Hooks only, in the base's page code (`/v1/web`).
 
 import type { OnPiece, RouteShape, ViewRoute } from "@earendil-works/p4/v1/web";
 import { useEffect, useMemo, useRef } from "react";

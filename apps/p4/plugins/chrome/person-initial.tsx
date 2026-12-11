@@ -1,4 +1,4 @@
-// `PersonInitial`'s implementation (the token is `/v1/web`'s, `contract.web.ts`): a person's initial in a soft circle,
+// `PersonInitial`'s implementation (the token is the chrome's contract's, `/v1/web/chrome`): a person's initial in a soft circle,
 // hidden from assistive technology (its placer names the person).
 
 import styles from "./person-initial.module.css";

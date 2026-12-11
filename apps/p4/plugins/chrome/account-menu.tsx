@@ -54,7 +54,7 @@ export function AccountMenu() {
 }
 
 /**
- * `Account` (the token is `/v1/web`'s, `contract.web.ts`): the person's initial and name, opening on a desktop the
+ * `Account` (the token is the chrome's contract's, `/v1/web/chrome`): the person's initial and name, opening on a desktop the
  * account menu (upward: it sits at the foot of an app's rail), on a phone the account sheet with its status lines.
  */
 export function AccountPart() {

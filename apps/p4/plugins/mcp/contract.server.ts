@@ -1,8 +1,8 @@
-// The mcp plugin's server-side contract (`/v1/server` re-exports it): the sign-in sources other plugins contribute
-// (`McpSignInSources`). A source is a sign-in Pi already has, which an MCP server of its own reaches its address with:
-// the Pi's Radius sign-in for Radius's MCP server. It fixes the address (`url`), so the token never goes anywhere
-// else; only its plugin's server code makes a server using it, whose address and sign-in nobody changes. Server code
-// only.
+// The mcp plugin's contract for server code (`@earendil-works/p4/v1/server/mcp`): the sign-in sources other plugins
+// contribute (`McpSignInSources`). A source is a sign-in Pi already has, which an MCP server of its own reaches its
+// address with: the Pi's Radius sign-in for Radius's MCP server. It fixes the address (`url`), so the token never goes
+// anywhere else; only its plugin's server code makes a server using it, whose address and sign-in nobody changes.
+// Server code only.
 
 import type { Context, Ctx, MessageData, NativeWatchable, P4Principal, PluginName } from "@earendil-works/p4/v1";
 import type { McpServerId } from "./contract.ts";

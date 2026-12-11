@@ -1,9 +1,9 @@
-// The owner's live view of plugins and Apply (`pi.control.plugins`, target §21): what every plugin is,
-// what is changed, what fails now on each host that runs, the last apply as the base recorded it (history), and
-// `apply()`. Data only: the base's plugin state (`/v1`'s `ApplyRecord`, `HostFailures`, `PluginRow`, ...) shown to the
-// owner. The chrome's Plugins chip and Plugins page hold it, and read a plugin's state with `failingPlugins` and
-// `pluginState`, so the one rule (failed wins over changed; a failure counts only while it is a running host's current
-// one) is written once.
+// The control plugin's contract (`@earendil-works/p4/v1/control`): the owner's live view of plugins and Apply
+// (`pi.control.plugins`, target §21): what every plugin is, what is changed, what fails now on each host that runs, the
+// last apply as the base recorded it (history), and `apply()`. Data only: the base's plugin state (`/v1`'s
+// `ApplyRecord`, `HostFailures`, `PluginRow`, ...) shown to the owner. The chrome's Plugins chip and Plugins page hold
+// it, and read a plugin's state with `failingPlugins` and `pluginState`, so the one rule (failed wins over changed; a
+// failure counts only while it is a running host's current one) is written once.
 
 import {
 	ApplyRecord,
@@ -30,7 +30,7 @@ export { messages } from "./messages.ts";
 
 /**
  * `pi.control.plugins` version 1: the live view and `apply()`, before Restart (see `ControlPlugins`); what a page from
- * before the restart holds. Not in `/v1`.
+ * before the restart holds. Exported for the plugin's own old-store tests.
  */
 export const ControlPluginsV1 = controlPlugin.remote("plugins", {
 	version: 1,

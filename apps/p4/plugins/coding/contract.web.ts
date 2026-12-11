@@ -1,5 +1,5 @@
-// The coding app's own registries and view tokens (target §19 "an app's own registries", §20). Page-only: entries carry
-// components. `/v1/web` re-exports them, so any plugin contributes:
+// The coding app's own registries and view tokens (`@earendil-works/p4/v1/web/coding`, target §19 "an app's own
+// registries", §20). Page-only: entries carry components. Any plugin contributes:
 // - `CodingRailSections`: the groups of the rail, in order (Active and Places are the coding plugin's own entries);
 // - `CodingRailRows`: how rows of one kind look in the rail and what their menu adds;
 // - `CodingRailActions`: menu items on rows of any kind.

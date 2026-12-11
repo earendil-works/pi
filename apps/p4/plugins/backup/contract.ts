@@ -128,8 +128,9 @@ export const BackupKind = backupPlugin.thing("backup", {
 		/** Turns the Pi's backup on or off. */
 		setEnabled: method(bool()),
 		/**
-		 * Sets where backups go, or `null` for nowhere. A choice is checked against its target type's settings and opened
-		 * once: one that does not open now is refused with why (the folder not there, the machine not reachable).
+		 * Sets where backups go, or `null` for nowhere. A choice is checked against its target type's settings and
+		 * opened once: one that does not open now is refused with why (the folder not there, the machine not
+		 * reachable).
 		 */
 		setTarget: method(union([TargetChoice, nul()])),
 		/** Whether this Pi is new: no session anywhere. Only a new Pi is restored. */
@@ -137,9 +138,9 @@ export const BackupKind = backupPlugin.thing("backup", {
 		/** The Pis' backups in the target `choice` (a folder the owner names), by device: what a restore offers. */
 		backupsIn: method(TargetChoice, arr(PiBackup)),
 		/**
-		 * Makes this new Pi device `device`'s Pi from its backup in the target `target`: refused when this Pi is not new,
-		 * when a restore is under way, or when the target holds no backup of that device or does not open. Answered once
-		 * the restore is staged; the server then restarts into it.
+		 * Makes this new Pi device `device`'s Pi from its backup in the target `target`: refused when this Pi is not
+		 * new, when a restore is under way, or when the target holds no backup of that device or does not open.
+		 * Answered once the restore is staged; the server then restarts into it.
 		 */
 		restore: method(obj({ target: TargetChoice, device: str() })),
 	},

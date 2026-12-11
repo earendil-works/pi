@@ -44,9 +44,9 @@ import { providersPlugin } from "./plugin.ts";
 export { listOffers } from "./list-offers.ts";
 
 /**
- * A pi-ai provider the built-in kinds sign in, refresh and list models with: its id (`providerType`), its name, and loading it (its
- * module imported at the first call, the same provider answered after it), so the server holds only the providers
- * in use.
+ * A pi-ai provider the built-in kinds sign in, refresh and list models with: its id (`providerType`), its name, and
+ * loading it (its module imported at the first call, the same provider answered after it), so the server holds only the
+ * providers in use.
  */
 export type ModelProviderType = {
 	readonly providerType: ProviderTypeId;
@@ -61,10 +61,10 @@ export const ModelProviderTypes = providersPlugin.registry<
 >("model-provider-types", { version: 1 });
 
 /**
- * Where a model provider kind's models are defined: its kind's name, and model `model` of its thing `provider` as pi-ai's
- * definition (plain JSON), as the thing's account has it now (`undefined`: it has no such model). `SessionModels`
- * answers a session's worker from it, for every kind implementing the interface (a built-in kind's entry reads its
- * account; a test kind's or a third party's its own data).
+ * Where a model provider kind's models are defined: its kind's name, and model `model` of its thing `provider` as
+ * pi-ai's definition (plain JSON), as the thing's account has it now (`undefined`: it has no such model).
+ * `SessionModels` answers a session's worker from it, for every kind implementing the interface (a built-in kind's
+ * entry reads its account; a test kind's or a third party's its own data).
  */
 export type ModelDefinitionSource = {
 	readonly kind: KindName;
@@ -119,7 +119,7 @@ export const Adopted = obj({ flow: FlowName, thing: union([ThingId, nul()]), cre
 /**
  * Person `person`'s sign-ins (`person`: their id), in memory: the one running (`attempt`) and the credentials of
  * finished ones, each waiting for a while for the make or sign-in again that adopts it. Server code only, with the
- * caller's own person (`/v1/server`): `CredentialSignIn` forwards a person's page to their own object; a kind starts
+ * caller's own person: `CredentialSignIn` forwards a person's page to their own object; a kind starts
  * and adopts a sign-in for its thing behind the thing's tick.
  */
 export const CredentialSignIns = providersPlugin.local("credential-sign-ins", {
@@ -130,8 +130,8 @@ export const CredentialSignIns = providersPlugin.local("credential-sign-ins", {
 		/** The person's current sign-in: running, finished (its credential waiting), or ended; `null`: none. */
 		attempt: union([Attempt, nul()]),
 		/**
-		 * Starts a sign-in of `flow` by `method` (for `thing`, when the flow signs in for one: its kind's server code, after
-		 * its tick), ending the unfinished one; answers its id.
+		 * Starts a sign-in of `flow` by `method` (for `thing`, when the flow signs in for one: its kind's server code,
+		 * after its tick), ending the unfinished one; answers its id.
 		 */
 		start: method(obj({ flow: FlowName, method: str(), thing: opt(ThingId) }), AttemptId),
 		/** Answers the running sign-in's question `prompt`. */

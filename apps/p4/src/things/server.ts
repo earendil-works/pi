@@ -1,11 +1,11 @@
-// The things plugin on the server: the store with its World (`store.ts`), `Gives` (what every thing's admission derives
+// The things layer on the server: the store with its World (`store.ts`), `Gives` (what every thing's admission derives
 // from), the promised objects (`Things`, `People`, `OneThing`), `Workspace`, `Group` (with `GroupAccess`, what its
 // admission derives from), `Me`, `DefaultApp` (the install's default app), `OwnerAccess` (what `admitOwner` derives
 // from), every kind's data for workers and pages (`ThingKindsView`: with the versions each kind binds, and every
 // installed interface's owner and history), and the registries kinds and admissions meet in: `ThingKinds` (each kind's
 // data), `WorkspaceKinds` (each workspace kind's), `KindHooks` (their hooks), `ThingInterfaces` (each interface's owner
 // registration), `AccessHandles` (the store's index, decision 84), `PersonsRemoved` (the plugins' steps for removed
-// persons) and `ThingCleanups` (the records' owners' steps for a deleted thing); and the things plugin's workspace kind
+// persons) and `ThingCleanups` (the records' owners' steps for a deleted thing); and the things layer's workspace kind
 // `pi.things.pi`, the root.
 
 import { defineFacet, type KindName, keyedEntries, type TableItem } from "@earendil-works/p4/v1";
@@ -87,7 +87,7 @@ export default defineFacet((host) => {
 			Object.fromEntries([...table].map(([name, item]) => [name, workspaceKindView(item.value)])),
 		),
 	}));
-	// The things plugin's own workspace kind, the root.
+	// The things layer's own workspace kind, the root.
 	workspaceServer(host, Pi, {});
 	serveStore(host);
 	serveThingRecords(host);

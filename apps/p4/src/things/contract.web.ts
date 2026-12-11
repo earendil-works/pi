@@ -1,4 +1,4 @@
-// The things plugin's contract for web facets (target §5): `thingPage`, `workspacePage` and `pluginTitle`
+// The things layer's contract for web facets (target §5): `thingPage`, `workspacePage` and `pluginTitle`
 // (`thing-page.ts`), apps (`appView`, `apps.ts`), a target's path rows (`path-rows.ts`), the view host
 // (`view-host.ts`), the hooks a kind's views use (`useThing`, `useWorkspace`; `useAction`, `useErrorText`,
 // `useMessageText`; `useNames`; making a thing, `useMakeIn`; a make form's start from the thing it overrides,
@@ -7,11 +7,11 @@
 // `RowSheet`, `ConfirmSheet`, `PersonDetails`, `PersonName`, `MoveDialog`, `MovedNotice`, `ErrorLine`, `NotAvailable`,
 // `PickerShell`, `ThingTitle`, `WorkspaceTitle`, `TitleRow`; the settings rows', `row-tokens.ts`), what "+ New"
 // recommends (`Recommended`, `recommended.ts`), moving a workspace's drop rule, drag helper and options
-// (`move-drop.ts`, `move-drag.ts`, `move-options.ts`), the list hooks (`lists-page.ts`), a kind's parts embedded (`thing-part.ts`), the
-// views' order (`use-view-order.ts`), which app draws and where a move goes (`pickApp`, `appOfMove`, `app-order.ts`)
-// and whether a component renders inside a hosted view (`hosted-view-scope.ts`). Tokens, data and hooks only: the base
-// bundle carries this file (`/v1/web` re-exports it); the components behind the tokens are the things plugin's web
-// facet's (`web.tsx`), so a live apply of the plugin changes them on every open page.
+// (`move-drop.ts`, `move-drag.ts`, `move-options.ts`), the list hooks (`lists-page.ts`), a kind's parts embedded
+// (`thing-part.ts`), the views' order (`use-view-order.ts`), which app draws and where a move goes (`pickApp`,
+// `appOfMove`, `app-order.ts`) and whether a component renders inside a hosted view (`hosted-view-scope.ts`). Tokens,
+// data and hooks only, in the base's page code (`/v1/web`); the components behind the tokens are the things plugin's
+// (`plugins/things/web.tsx`), so a live apply of that plugin changes them on every open page.
 
 import {
 	BACKGROUND_CONTEXT,
@@ -34,7 +34,7 @@ import type { PageShown } from "./page-view.ts";
 import { useErrorText } from "./texts.ts";
 import { Workspace } from "./workspace.ts";
 
-/** The things plugin's names on the page: its component tokens. */
+/** The things layer's names on the page: its component tokens. */
 const thingsWeb = plugin("pi.things");
 
 export { type AppPick, appOfMove, type OpensWithRow, pickApp, pickHomeApp } from "./app-order.ts";

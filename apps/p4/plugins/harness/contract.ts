@@ -1,8 +1,8 @@
-// The harness plugin's shared names (target §9; promised by `/v1`): how a conversation is named outside Durable, where
-// one works and which model it runs, as the agent thing, the sessions plugin and the harness exchange them; and who
-// sent an input (target §6): the entry every input is placed as, its author, the sender block the model reads first,
-// and the mentions it carries (their words in the said text, the blocks their expansions added). Data only;
-// browser-safe (Durable's types only, nothing of Durable loads).
+// The harness plugin's contract (`@earendil-works/p4/v1/harness`, target §9): how a conversation is named outside
+// Durable, where one works and which model it runs, as the agent thing, the sessions plugin and the harness exchange
+// them; and who sent an input (target §6): the entry every input is placed as, its author, the sender block the model
+// reads first, and the mentions it carries (their words in the said text, the blocks their expansions added). Data
+// only; browser-safe (Durable's types only, nothing of Durable loads).
 
 import {
 	arr,
@@ -124,8 +124,8 @@ export type InputAuthor = Static<typeof InputAuthor>;
  * `SentMention` and `ExpandedMention` build on.
  */
 const PLACED_FIELDS = {
-	// `MentionTypeName`'s bounds, repeated: `/v1` loads this module before the mentions plugin's contract, which
-	// imports `ConversationKey` from here, so its schema is not made yet when this one is.
+	// `MentionTypeName`'s bounds, repeated: the mentions contract imports this one (`ConversationKey`), so this one
+	// can't import its schema.
 	type: str<MentionTypeName>({ min: 1, max: 200 }),
 	subject: unknown(),
 	label: str(),

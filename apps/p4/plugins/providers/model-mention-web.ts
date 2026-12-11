@@ -43,7 +43,7 @@ export function modelMentionPage(self: FacetSelf): void {
 /** The lowest score a typed query lists: a substring (`rankLabel`'s 50), a word or a prefix; not letters in order. */
 const MATCH_MIN = 50;
 
-/** How many items a source reports at most: the mentions plugin's bound per source (its `topItems`, not in `/v1/web`). */
+/** How many items a source reports at most: the mentions plugin's bound per source (its `topItems`, not in its contract). */
 const ITEMS_MAX = 20;
 
 /** A model's key in the list: its provider's thing and its id (two providers may offer one model id). */
