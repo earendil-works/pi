@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Added the `claudeCodeToolNames` option (`anthropicProvider({ claudeCodeToolNames: false })`, `anthropicMessagesApi(settings)`, or per request on `AnthropicOptions`) to send tools under their own names with an Anthropic OAuth token instead of Claude Code's (`read` instead of `Read`). Default: renamed, as before.
+
 ## [1.9.1] - 2026-12-10
 
 ## [1.9.0] - 2026-12-09

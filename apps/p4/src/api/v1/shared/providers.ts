@@ -23,7 +23,10 @@ const BUILT_IN: Readonly<Record<string, () => Promise<Provider>>> = {
 	"amazon-bedrock": async () =>
 		(await import("@earendil-works/pi-ai/providers/amazon-bedrock")).amazonBedrockProvider(),
 	"ant-ling": async () => (await import("@earendil-works/pi-ai/providers/ant-ling")).antLingProvider(),
-	anthropic: async () => (await import("@earendil-works/pi-ai/providers/anthropic")).anthropicProvider(),
+	// Tools keep their names under a Claude subscription too: renamed to Claude Code's (`read` as `Read`), the model
+	// names them so where p4 compares names exactly, e.g. a subagent's tool allowlist.
+	anthropic: async () =>
+		(await import("@earendil-works/pi-ai/providers/anthropic")).anthropicProvider({ claudeCodeToolNames: false }),
 	azure: async () => (await import("@earendil-works/pi-ai/providers/azure")).azureProvider(),
 	baseten: async () => (await import("@earendil-works/pi-ai/providers/baseten")).basetenProvider(),
 	cerebras: async () => (await import("@earendil-works/pi-ai/providers/cerebras")).cerebrasProvider(),
