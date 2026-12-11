@@ -202,7 +202,8 @@ the Windows app, and a start is the Pi's, which all its windows share.
   macOS translocates it again), renames it into place (a copy of itself there, the same bundle id, goes to the
   Trash unless it runs; any other app there, as p2's `Pi.app`, is left as it is and stops the move; both asked again
   once the copy is ready), starts it once this one quit and ejects the disk image. Not Now, or a move that failed or
-  stopped, goes on with the start from where the app is.
+  stopped, goes on with the start from where the app is; so does a moved app that could not be set to start from
+  Applications, which the alert says apart.
 - **When.** At launch, and when the person asks (the cover's Start Pi or Try Again); never by itself later (owner,
   2026-12-09: over the socket a stop looks like a crash, and a stop must stay a stop). One at a time.
 - **How.** A running Pi is used as it is. Otherwise the app copies its own payload (`copyRuntime` into
@@ -382,14 +383,14 @@ extended attribute holding a code signature makes no delta at all (only Mach-O f
   `Support/` (helpers several test files share) and `Scripts/` (tests of `scripts/`). The files that need no UI
   (`SafeAreas.swift`, `WindowState.swift`, `HostBridgeWire.swift`, `BridgeOutbox.swift`, `PagePointer.swift`,
   `ChildProcess.swift`, `CommandChannel.swift`, `LocalPiState.swift`, `LoginEnvironment.swift`, `PiChoice.swift`,
-  `PiDataStore.swift`, `Runtime.swift`, `Logger+Pi.swift`) import no AppKit, WebKit, SwiftUI or Sparkle and stay
-  nonisolated, a rule reviews hold. What the code does: the window (`PiWindow.swift`, its cover in `WindowCover.swift`,
-  `PiWindowModel.swift`, its states in `WindowState.swift`: ERNDL-1474's "The window's states" with ERNDL-1185's
-  recovery, shared with the Windows app and checked against `reference-window.ts`'s traces), the Pi's command channel
-  (`CommandChannel.swift`), the app's own sign-in, which the Pi's windows share as a browser's tabs, reusing the kept
-  one and redeeming an owner link only when none is kept or it is refused, each step a script in the Pi's
-  `/_p4/signed-in` (`PageSignIn.swift`), each Pi's own website data store (`PiDataStore.swift`), the safe areas and how
-  the window's frames become them (`SafeAreas.swift`, `ChromeTracker.swift`; the window buttons as drawn in
+  `PiDataStore.swift`, `Runtime.swift`, `UpdateMachine.swift`, `Logger+Pi.swift`) import no AppKit, WebKit, SwiftUI or
+  Sparkle and stay nonisolated, a rule reviews hold. What the code does: the window (`PiWindow.swift`, its cover in
+  `WindowCover.swift`, `PiWindowModel.swift`, its states in `WindowState.swift`: ERNDL-1474's "The window's states" with
+  ERNDL-1185's recovery, shared with the Windows app and checked against `reference-window.ts`'s traces), the Pi's
+  command channel (`CommandChannel.swift`), the app's own sign-in, which the Pi's windows share as a browser's tabs,
+  reusing the kept one and redeeming an owner link only when none is kept or it is refused, each step a script in the
+  Pi's `/_p4/signed-in` (`PageSignIn.swift`), each Pi's own website data store (`PiDataStore.swift`), the safe areas and
+  how the window's frames become them (`SafeAreas.swift`, `ChromeTracker.swift`; the window buttons as drawn in
   `WindowButtons.swift`, page points in `NSWindow+PagePoint.swift`), the host bridge's app side (`HostBridge.swift`, its
   wire format in `HostBridgeWire.swift`, the app's messages to the page in `BridgeOutbox.swift`; the spec is ERNDL-1474,
   the wire format `apps/p4/plugins/host-bridge/spec/schemas.ts`, and the unit tests load its shared stand-in page and
@@ -400,8 +401,8 @@ extended attribute holding a code signature makes no delta at all (only Mach-O f
   (`PageDialogs.swift`), the keyboard held from a covered page (`PageKeyboard.swift`), the copy of the payload the Pi
   runs from (`Runtime.swift`), the Pi the app shows (`PiChoice.swift`), the start of the Pi (`LocalPiState.swift`,
   `LocalPi.swift`, `LoginEnvironment.swift`, `AppMove.swift`, `AppLocation.swift`, `ChildProcess.swift`,
-  `PiAppDelegate.swift`), and the app's updates (`Updater.swift`, on Sparkle; its menu items in `UpdateCommands.swift`,
-  its reminder in `UpdateReminder.swift`).
+  `PiAppDelegate.swift`), and the app's updates (`Updater.swift`, on Sparkle, running its state machine in
+  `UpdateMachine.swift`; its menu items in `UpdateCommands.swift`, its reminder in `UpdateReminder.swift`).
 - `Pi.xcodeproj`: a thin project with the app target (`App/`: the entry point, the icon and the asset catalog) and the
   UI tests (`UITests/`). Swift Package Manager alone builds no app bundle and runs no UI tests. Its build settings are
   all in `Config/*.xcconfig`, its folders are synchronized with the disk, so adding a file never changes the project

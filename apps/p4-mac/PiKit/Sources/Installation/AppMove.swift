@@ -2,8 +2,8 @@
 // start, since where the app runs is the app's, whichever Pis it shows. Run from a read-only volume (its mounted disk
 // image, or a path macOS translocated it to), the app asks the person; Move copies it to Applications
 // (AppLocation.swift), has the moved app start once this one quit, and quits; Not Now, or a move that failed (said in
-// an alert), goes on with the start from where the app is. One value, the move's phase, says where it is; while the
-// app moves, the windows' covers say so.
+// an alert), stays where the app is. One value, the move's phase, says where it is; while the app moves, the windows'
+// covers say so. Once the app stays, what the launch does next is the app delegate's (PiAppDelegate.swift).
 
 import AppKit
 import OSLog
@@ -14,28 +14,40 @@ import OSLog
 public final class AppMove {
 	/// Where the move is.
 	enum Phase: Equatable {
-		/// Not decided yet: the app has not finished launching.
+		/// Not decided yet: the app has not finished launching, or the person is asked whether to move it.
 		case idle
-		/// The person is asked whether to move the app, which runs from a read-only volume.
-		case offering
-		/// The app stays where it is, unasked: it runs from a writable volume.
-		case notNeeded
-		/// The person said Not Now: the app stays where it is.
-		case declined
 		/// The app is copied to Applications.
 		case moving
 		/// The moved app is to start once this one quit, which it does next.
 		case relaunching
-		/// The move failed, for `reason` as the person reads it: the app stays where it is.
-		case failed(reason: String)
+		/// The app stays where it is, for `stay`.
+		case staying(Stay)
 
 		/// Whether the app is on its way to Applications, which the windows' covers say.
 		var isMoving: Bool {
 			switch self {
 			case .moving, .relaunching: true
-			case .idle, .offering, .notNeeded, .declined, .failed: false
+			case .idle, .staying: false
 			}
 		}
+	}
+
+	/// Why the app stays where it is.
+	enum Stay: Equatable {
+		/// Unasked: it runs from a writable volume.
+		case notNeeded
+		/// The person said Not Now.
+		case declined
+		/// The move failed, as `failure` says.
+		case failed(Failure)
+	}
+
+	/// How the move failed.
+	enum Failure: Equatable {
+		/// The app could not be copied to Applications, for `reason` as the person reads it.
+		case move(reason: String)
+		/// The app is in Applications now, but its start from there once this one quit could not be arranged.
+		case relaunch
 	}
 
 	/// Where the move is.
@@ -49,8 +61,8 @@ public final class AppMove {
 	struct Actions {
 		/// Whether to move the app to Applications.
 		var offer: @MainActor () -> Bool
-		/// That the move failed, and why.
-		var tellFailed: @MainActor (String) -> Void
+		/// That the move failed, and how.
+		var tellFailed: @MainActor (Failure) -> Void
 		/// Has the moved app at the first URL start once this one quit, the disk image at the second (if any) ejected.
 		var relaunch: @MainActor (URL, URL?) async throws -> Void
 		/// Quits this app.
@@ -71,32 +83,35 @@ public final class AppMove {
 	}
 
 	/// At launch: from a read-only volume (`readOnly`), the offer to move the app at `bundle`, and the move; then,
-	/// unless the app moved and quits, `start`.
-	func atLaunch(_ bundle: URL, readOnly: Bool, then start: @escaping @MainActor () -> Void) {
-		guard readOnly else {
-			phase = .notNeeded
-			return start()
-		}
-		phase = .offering
-		guard actions.offer() else {
-			phase = .declined
-			return start()
-		}
+	/// unless the app moved and quits, `goOn` with why the app stays where it is.
+	func atLaunch(_ bundle: URL, readOnly: Bool, then goOn: @escaping @MainActor (Stay) -> Void) {
+		guard readOnly else { return stay(.notNeeded, then: goOn) }
+		guard actions.offer() else { return stay(.declined, then: goOn) }
 		phase = .moving
 		Task {
+			let copy: (moved: URL, diskImage: URL?)
 			do {
-				let (moved, diskImage) = try await Self.move(bundle, into: folder)
-				phase = .relaunching
-				try await actions.relaunch(moved, diskImage)
-				actions.quit()
+				copy = try await Self.move(bundle, into: folder)
 			} catch {
 				Logger.move.error("move: \(String(describing: error), privacy: .public)")
-				let reason = error.localizedDescription
-				phase = .failed(reason: reason)
-				actions.tellFailed(reason)
-				start()
+				return stay(.failed(.move(reason: error.localizedDescription)), then: goOn)
 			}
+			phase = .relaunching
+			do {
+				try await actions.relaunch(copy.moved, copy.diskImage)
+			} catch {
+				Logger.move.error("relaunch: \(String(describing: error), privacy: .public)")
+				return stay(.failed(.relaunch), then: goOn)
+			}
+			actions.quit()
 		}
+	}
+
+	/// The app stays where it is, for `stay`: a failed move is told, then the launch goes on (`goOn`).
+	private func stay(_ stay: Stay, then goOn: @MainActor (Stay) -> Void) {
+		phase = .staying(stay)
+		if case .failed(let failure) = stay { actions.tellFailed(failure) }
+		goOn(stay)
 	}
 
 	/// Moves the app at `bundle` into what `folder` gives; the moved app and the disk image to eject, if any.
@@ -108,6 +123,28 @@ public final class AppMove {
 	) async throws -> (moved: URL, diskImage: URL?) {
 		let moved = try await AppLocation.move(bundle, into: try folder())
 		return (moved, AppLocation.diskImage(of: bundle))
+	}
+}
+
+extension AppMove.Failure {
+	/// The heading of the alert that says the failure.
+	var title: String {
+		switch self {
+		case .move: String(localized: "Pi couldn't be moved to Applications.", bundle: .module)
+		case .relaunch:
+			String(localized: "Pi was moved to Applications, but couldn't reopen automatically.", bundle: .module)
+		}
+	}
+
+	/// What the alert says below its heading: why the move failed, or what the person does next.
+	var detail: String {
+		switch self {
+		case .move(let reason): reason
+		case .relaunch:
+			String(
+				localized: "Pi keeps running from where it is now. Next time, open Pi from Applications.",
+				bundle: .module)
+		}
 	}
 }
 
@@ -126,11 +163,11 @@ extension AppMove.Actions {
 			alert.addButton(withTitle: String(localized: "Not Now", bundle: .module))
 			return alert.runModal() == .alertFirstButtonReturn
 		},
-		tellFailed: { reason in
+		tellFailed: { failure in
 			let alert = NSAlert()
 			alert.alertStyle = .warning
-			alert.messageText = String(localized: "Pi couldn't be moved to Applications.", bundle: .module)
-			alert.informativeText = reason
+			alert.messageText = failure.title
+			alert.informativeText = failure.detail
 			alert.runModal()
 		},
 		relaunch: { app, diskImage in try await AppLocation.relaunch(app, ejecting: diskImage) },

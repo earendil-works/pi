@@ -15,39 +15,31 @@
 //
 // Sparkle's standard windows cover a check started by hand, its progress and errors. A downloaded update opens no
 // window over the person's work: it waits as `UpdateState.ready`, offered as Restart to Update in the app menu
-// (UpdateCommands.swift), which runs the install block Sparkle gave with it (as often as asked: a termination
-// cancelled, by a document that is not saved for example, may be tried again). Sparkle then checks no more until the
-// app quits, and never shows the update itself; so once an update has waited a week (Sparkle's impatient interval), the
-// app asks, once Pi is the active app, "An update is ready. Restart Pi to update?", with Restart to Update and Later
-// (UpdateReminder.swift), and again a week after each answer (owner, 2026-12-08). The week counts in this process only:
-// Sparkle's installer installs the update when the app ends, however it ends, so no update waits across a launch.
-// Updates Sparkle shows itself on schedule (one that needs attention before downloading) come as gentle reminders, in
-// front only when the app was just launched or the Mac was idle.
+// (UpdateCommands.swift). Sparkle then checks no more until the app quits, and never shows the update itself; so the
+// app reminds the person of it once it has waited a week, while Pi is the active app (UpdateReminder.swift). When to
+// ask, what an answer, another update or an abort does, is the updater's state machine (UpdateMachine.swift); here
+// Sparkle's delegate calls become its events and its effects become Sparkle's install block, the reminder's schedule
+// on the injected clock and the question. The week counts in this process only: Sparkle's installer installs the
+// update when the app ends, however it ends, so no update waits across a launch. Updates Sparkle shows itself on
+// schedule (one that needs attention before downloading) come as gentle reminders, in front only when the app was
+// just launched or the Mac was idle.
 
 import AppKit
 import OSLog
 import Observation
 import Sparkle
 
-/// What the updater has for the person now.
-public enum UpdateState: Equatable, Sendable {
-	/// No update waits: Sparkle checks on its schedule.
-	case noUpdate
-	/// An update is downloaded and installs on Quit, or now with Restart to Update.
-	case ready
-	/// The updater could not start (a broken feed or key in the build): no updates; the reason is in the log.
-	case unavailable
-}
-
 /// The app's updater: Sparkle's, and what it has for the menus.
 @MainActor
 @Observable
 public final class Updater {
 	/// What the updater has for the person now.
-	public private(set) var state = UpdateState.noUpdate
+	public var state: UpdateState { UpdateState(machine.state) }
 	/// Whether Check for Updates… can start a check now: not while a check, a download or a waiting update runs.
 	public private(set) var canCheckForUpdates = false
 
+	/// What the updater decides: the update that waits and its reminder.
+	private var machine: UpdateMachine
 	/// The bundle's feed, the one Sparkle reads (`UpdaterDelegate.feedURLString(for:)`).
 	@ObservationIgnored let feed: String
 	/// Sparkle's updater.
@@ -58,19 +50,13 @@ public final class Updater {
 	@ObservationIgnored let delegate: UpdaterDelegate
 	/// Follows Sparkle's `canCheckForUpdates` into `canCheckForUpdates`.
 	@ObservationIgnored private var canCheckObservation: NSKeyValueObservation?
-	/// The version of the update that waits (its `CFBundleVersion`), none while none waits.
-	@ObservationIgnored private var waiting: String?
-	/// What Restart to Update runs: the install block of the update that waits.
-	@ObservationIgnored private var install: (() -> Void)?
-	/// How long an update waits before the person is asked, and again after each answer: Sparkle's impatient interval.
-	@ObservationIgnored private let patience: Duration
 	/// What the reminder's waits are measured on: a continuous clock, so a week asleep counts.
 	@ObservationIgnored private let clock: any Clock<Duration>
 	/// Asks the person whether to restart now (UpdateReminder.swift).
 	@ObservationIgnored private let question: any ReminderQuestion
 	/// Whether Pi is the active app: the question waits for it.
 	@ObservationIgnored private let activation: any Activation
-	/// Asks each `patience` while an update waits.
+	/// The reminder's schedule: waits for its time and for Pi to be the active app, then tells `reminderDue`.
 	@ObservationIgnored private(set) var reminder: Task<Void, Never>?
 
 	isolated deinit {
@@ -92,7 +78,8 @@ public final class Updater {
 		self.clock = clock
 		self.question = question
 		self.activation = activation
-		patience = .seconds(SPUUpdaterSettings(hostBundle: bundle).impatientUpdateCheckInterval)
+		machine = UpdateMachine(
+			patience: .seconds(SPUUpdaterSettings(hostBundle: bundle).impatientUpdateCheckInterval))
 		delegate = UpdaterDelegate()
 		userDriver = SPUStandardUserDriver(hostBundle: bundle, delegate: delegate)
 		sparkle = SPUUpdater(hostBundle: bundle, applicationBundle: bundle, userDriver: userDriver, delegate: delegate)
@@ -107,7 +94,7 @@ public final class Updater {
 	/// Starts Sparkle's updater: its scheduled checks, and Check for Updates….
 	///
 	/// The app starts it once it knows it stays where it is (PiAppDelegate.swift): a check from the disk image fails,
-	/// yet counts as Sparkle's last one (Opus, review round 15).
+	/// yet counts as Sparkle's last one.
 	public func start() {
 		// Sparkle takes any feed it can make a URL of, and then stops scheduling checks for good: a feed it cannot use
 		// would look like an updater with nothing to do.
@@ -116,14 +103,14 @@ public final class Updater {
 		else {
 			Logger.updater.error(
 				"the updater did not start: the feed \(self.feed, privacy: .public) is no http(s) URL with a host")
-			state = .unavailable
+			apply(.startFailed)
 			return
 		}
 		do {
 			try sparkle.start()
 		} catch {
 			Logger.updater.error("the updater did not start: \(String(describing: error), privacy: .public)")
-			state = .unavailable
+			apply(.startFailed)
 		}
 	}
 
@@ -134,59 +121,12 @@ public final class Updater {
 
 	/// Installs the update that waits and opens the app again.
 	public func restartToUpdate() {
-		install?()
+		apply(.restartAsked)
 	}
 
 	/// The update `item` is downloaded and waits: Restart to Update runs `install`.
-	///
-	/// The same update again keeps its week; another one replaces it, its reminder and any question asked for it, and
-	/// gets its own week (owner, 2026-12-08). Sparkle does not tell of another while the app takes over the waiting
-	/// update (it checks no more until the app quits), but the rule holds without that (Astra and Opus,
-	/// review round 3).
 	fileprivate func waits(_ item: SUAppcastItem, install: @escaping () -> Void) {
-		self.install = install
-		guard item.versionString != waiting else { return }
-		if waiting != nil {
-			reminder?.cancel()
-			question.withdraw()
-		}
-		waiting = item.versionString
-		state = .ready
-		// A local: Swift does not open the stored existential for the generic call.
-		let clock = clock
-		reminder = remind(on: clock)
-	}
-
-	/// Asks `patience` after now, the moment the update became ready (taken here, not when the task first runs: a Mac
-	/// asleep in between counts, Astra, review round 2), while Pi is the active app (owner, 2026-12-08), then again
-	/// `patience` after each answer, counted from the moment it was given (Astra, review round 3), until cancelled.
-	///
-	/// Restart to Update asks again too: a quit cancelled (none is today) leaves the update waiting.
-	private func remind(on clock: some Clock<Duration>) -> Task<Void, Never> {
-		let first = clock.now.advanced(by: patience)
-		return Task { [weak self, patience, question, activation] in
-			var deadline = first
-			while true {
-				do {
-					try await clock.sleep(until: deadline, tolerance: nil)
-					// Checked on the turn that asks: Pi may have become active and left again before this task ran
-					// (Astra, review round 3).
-					while !activation.isActive { try await activation.activated() }
-				} catch {
-					return
-				}
-				// The update may have gone since the clock or the activation woke this task.
-				guard !Task.isCancelled else { return }
-				let (answer, answeredAt) = await withCheckedContinuation { answered in
-					question.ask { answered.resume(returning: ($0, clock.now)) }
-				}
-				// Gone while asked, the question was withdrawn: its answer is no one's, and must not install an
-				// update that came after.
-				guard let self, !Task.isCancelled else { return }
-				if answer == .restart { restartToUpdate() }
-				deadline = answeredAt.advanced(by: patience)
-			}
-		}
+		apply(.downloaded(version: item.versionString, install: UpdateInstall(install)))
 	}
 
 	/// The update driver ended with an error: an update that waited is gone with it (its install block does nothing
@@ -194,14 +134,56 @@ public final class Updater {
 	///
 	/// Other ends (no update found, a failed check) are Sparkle's to log.
 	fileprivate func aborted(_ error: any Error) {
-		guard state == .ready else { return }
-		Logger.updater.error("the update that waited ended: \(String(describing: error), privacy: .public)")
-		install = nil
-		waiting = nil
-		reminder?.cancel()
-		reminder = nil
-		question.withdraw()
-		state = .noUpdate
+		if case .ready = machine.state {
+			Logger.updater.error("the update that waited ended: \(String(describing: error), privacy: .public)")
+		}
+		apply(.aborted)
+	}
+
+	/// Moves the machine with `event` and runs what it asks for.
+	///
+	/// An effect may bring an event back at once (a question taken back answers Later): the machine has moved on by
+	/// then, so that event meets the new state.
+	private func apply(_ event: UpdateMachine.Event) {
+		for effect in machine.take(event) { run(effect) }
+	}
+
+	/// Runs what `effect` asks for.
+	private func run(_ effect: UpdateMachine.Effect) {
+		switch effect {
+		case .remind(let wait):
+			// The effect replaces any reminder: one schedule at a time.
+			reminder?.cancel()
+			// A local: Swift does not open the stored existential for the generic call.
+			let clock = clock
+			reminder = remind(after: wait, on: clock)
+		case .ask(let number):
+			question.ask { [weak self] answer in self?.apply(.answered(answer, question: number)) }
+		case .withdraw:
+			reminder?.cancel()
+			reminder = nil
+			question.withdraw()
+		case .install(let install):
+			install.run()
+		}
+	}
+
+	/// Waits until `wait` after now (taken here, not when the task first runs: a Mac asleep in between counts), then
+	/// until Pi is the active app, and tells `reminderDue`; nothing once cancelled.
+	private func remind(after wait: Duration, on clock: some Clock<Duration>) -> Task<Void, Never> {
+		let deadline = clock.now.advanced(by: wait)
+		return Task { [weak self, activation] in
+			do {
+				try await clock.sleep(until: deadline, tolerance: nil)
+				// Checked on the turn that asks: Pi may have become active and left again before this task ran.
+				while !activation.isActive { try await activation.activated() }
+			} catch {
+				return
+			}
+			// The update may have gone since the clock or the activation woke this task.
+			guard !Task.isCancelled else { return }
+			self?.apply(.reminderDue)
+		}
 	}
 }
 

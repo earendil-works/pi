@@ -1,21 +1,16 @@
-// The question the app asks once a downloaded update has waited a week (Updater.swift; owner, 2026-12-08): "An update
-// is ready. Restart Pi to update?", Restart to Update or Later, asked only while Pi is the active app (`Activation`;
-// owner, 2026-12-08: never over another app's windows, and no Dock bounce). How the person sees it is one seam
-// (`ReminderQuestion`, an alert now). It never blocks the app: the alert is a window of its own, with no modal session,
-// so the app's other work, on the main actor too, goes on while it is open (Opus, review round 2: `runModal()` held the
-// main actor for as long as the alert stayed open). It stays over Pi's windows and takes the keyboard, Return
-// answering Restart to Update and Escape Later, and hides while another app is active (Opus, review round 3: a click
-// on a Pi window buried it for good). The answer is given the moment the person gives it, so the next week counts from
-// there (Astra, review round 3). And the question can be taken back: an update that went while it was asked leaves no
-// question that would install another (Astra, review round 2).
+// The question the app asks once a downloaded update has waited a week (UpdateMachine.swift; owner, 2026-12-08): "An
+// update is ready. Restart Pi to update?", Restart to Update or Later, asked only while Pi is the active app
+// (`Activation`; owner, 2026-12-08: never over another app's windows, and no Dock bounce). How the person sees it is
+// one seam (`ReminderQuestion`, an alert now). It never blocks the app: the alert is a window of its own, with no modal
+// session, so the app's other work, on the main actor too, goes on while it is open (`runModal()` would hold the main
+// actor for as long as the alert stayed open). It stays over Pi's windows and takes the keyboard, Return answering
+// Restart to Update and Escape Later, and hides while another app is active (a click on a Pi window would otherwise
+// bury it for good). The answer is given the moment the person gives it, so the next week counts from there. And the
+// question can be taken back: an update that went while it was asked leaves no question that would install another.
 
 import AppKit
 
-/// The person's answer to the reminder that an update waits.
-enum ReminderAnswer: Equatable {
-	case restart
-	case later
-
+extension ReminderAnswer {
 	/// The answer the reminder's alert gave: its first button is Restart to Update.
 	init(_ response: NSApplication.ModalResponse) {
 		self = response == .alertFirstButtonReturn ? .restart : .later

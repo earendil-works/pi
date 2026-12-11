@@ -101,6 +101,14 @@
       "comment": "Heads an alert when moving Pi to the Applications folder failed; the reason follows",
       "extractionState": "manual"
     },
+    "Pi was moved to Applications, but couldn't reopen automatically.": {
+      "comment": "Heads an alert when Pi was copied to the Applications folder but the copy there could not be set to open by itself once this one quits; this copy keeps running",
+      "extractionState": "manual"
+    },
+    "Pi keeps running from where it is now. Next time, open Pi from Applications.": {
+      "comment": "Says in the alert that Pi couldn't reopen from the Applications folder after the move: this copy keeps running from where it was opened",
+      "extractionState": "manual"
+    },
     "Moving Pi to Applications…": {
       "comment": "Says on the window's cover that the app copies itself to the Applications folder",
       "extractionState": "manual"

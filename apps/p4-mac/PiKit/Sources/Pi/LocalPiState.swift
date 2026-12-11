@@ -20,7 +20,7 @@ import Foundation
 
 /// Where the start is.
 enum LocalPiState: Equatable {
-	/// No start yet: the app has not launched.
+	/// No start asked yet: the app is launching, or first decides or makes its move to Applications (AppMove.swift).
 	case idle
 	/// The Pi's socket is asked.
 	case checking
