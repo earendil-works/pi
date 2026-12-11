@@ -179,7 +179,9 @@ const NEWEST_ENTRIES = 20;
 
 /**
  * A subagent's newest entry and when its newest message was written: its entries from the newest one seen on, newest
- * first (an idle subagent's is one entry). Without a message among them, the time seen before stays.
+ * first (an idle subagent's is one entry). Without a message among them, the time seen before stays. The newest entry
+ * alone first: it is usually a message (a finished subagent's answer), so a report over hundreds of subagents reads one
+ * entry each, not a page.
  */
 async function newestOf(
 	conversation: Conversation,
@@ -187,12 +189,13 @@ async function newestOf(
 	ctx: Ctx,
 ): Promise<Pick<Seen, "lastEntryId" | "updatedAt">> {
 	const since = known?.lastEntryId;
-	const page = await conversation.entries(
-		since === undefined ? {} : { minEntryId: since },
-		NEWEST_ENTRIES,
-		undefined,
-		ctx,
-	);
+	const query = since === undefined ? {} : { minEntryId: since };
+	const first = await conversation.entries(query, 1, undefined, ctx);
+	const head = first.items[0];
+	const page =
+		head === undefined || head.id === since || head.model?.length
+			? first
+			: await conversation.entries(query, NEWEST_ENTRIES, undefined, ctx);
 	const newest = page.items[0];
 	if (newest === undefined || newest.id === since) return { lastEntryId: since, updatedAt: known?.updatedAt };
 	const message = page.items.find((entry) => entry.model?.length)?.model?.at(-1);

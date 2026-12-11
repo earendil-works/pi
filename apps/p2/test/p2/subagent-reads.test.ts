@@ -57,8 +57,11 @@ describe("failureSource", () => {
 	});
 });
 
-/** Three subagents on a Durable double: every entries and live document read is counted by conversation. */
-function durableDouble() {
+/**
+ * `count` subagents (conversations 2, 3, …) on a Durable double: every entries and live document read is counted by
+ * conversation, with the page size each entries read asked for.
+ */
+function durableDouble(count = 3) {
 	const agent = (conversationId: number) => ({
 		conversationId: conversationId as ConversationId,
 		model: "faux/faux-1",
@@ -66,10 +69,14 @@ function durableDouble() {
 		tools: ["read"],
 		reported: [],
 	});
-	const registry: SubagentState = { agents: { a: agent(2), b: agent(3), c: agent(4) }, reporters: {} };
-	const entries = new Map<number, EntryRecord[]>([2, 3, 4].map((conversation) => [conversation, []]));
+	const conversations = Array.from({ length: count }, (_, index) => index + 2);
+	const registry: SubagentState = {
+		agents: Object.fromEntries(conversations.map((conversation) => [`agent-${conversation}`, agent(conversation)])),
+		reporters: {},
+	};
+	const entries = new Map<number, EntryRecord[]>(conversations.map((conversation) => [conversation, []]));
 	const lives = new Map<number, LiveState>();
-	const reads = { entries: [] as number[], live: [] as number[] };
+	const reads = { entries: [] as number[], live: [] as number[], limits: [] as number[] };
 	let nextEntry = 1;
 	let commits: CommitObserver | undefined;
 	let graph: Observer<TaskGraph> | undefined;
@@ -92,10 +99,16 @@ function durableDouble() {
 		},
 		conversation: async (conversation: number) => ({
 			id: conversation,
-			entries: async (query: { minEntryId?: number }) => {
+			entries: async (query: { minEntryId?: number }, limit: number) => {
 				reads.entries.push(conversation);
+				reads.limits.push(limit);
 				const all = entries.get(conversation) ?? [];
-				return { items: all.filter((entry) => entry.id >= (query.minEntryId ?? 0)).toReversed() };
+				return {
+					items: all
+						.filter((entry) => entry.id >= (query.minEntryId ?? 0))
+						.toReversed()
+						.slice(0, limit),
+				};
 			},
 		}),
 		observeCommits: (observer: CommitObserver) => {
@@ -112,6 +125,7 @@ function durableDouble() {
 		durable,
 		reads,
 		lives,
+		append,
 		/** A commit appending an entry to `conversation`, published as Durable publishes it. */
 		write(conversation: number, text: string, ctx: Ctx): void {
 			append(conversation, text);
@@ -128,6 +142,7 @@ function durableDouble() {
 		reset(): void {
 			reads.entries.length = 0;
 			reads.live.length = 0;
+			reads.limits.length = 0;
 		},
 	};
 }
@@ -204,5 +219,37 @@ describe("the subagents worker's reads", () => {
 		assert.deepEqual(double.reads.live, [2]);
 		assert.deepEqual(failureOf(later, 3), { reason: "aborted" });
 		assert.equal(failureOf(later, 4), undefined);
+	});
+});
+
+describe("the subagents worker at scale", () => {
+	it("reads one newest entry of each of 500 finished subagents for the first report, and never a page", async (t) => {
+		const double = durableDouble(500);
+		for (let conversation = 2; conversation < 502; conversation++) double.append(conversation, "done");
+		const reports: unknown[] = [];
+		const fixture = await testHost({
+			address: Server(),
+			kind: "worker",
+			facets: [workerFacet({ harness: { durable: double.durable } as unknown as HarnessParts }), subagentsWorker],
+			stubs: [
+				[
+					Subagents,
+					() => ({
+						report: ({ children }: { children: unknown[] }) => {
+							reports.push(children);
+							return null;
+						},
+					}),
+					["worker"],
+				],
+			],
+		});
+		t.after(() => fixture.close());
+		await fixture.host.registry(Extensions, BACKGROUND_CONTEXT);
+		await poll(() => reports.length >= 1, "the first report");
+		assert.equal((reports[0] as unknown[]).length, 500);
+		// One entries read per subagent, of its newest entry alone: its message ends the search.
+		assert.equal(double.reads.entries.length, 500);
+		assert.deepEqual([...new Set(double.reads.limits)], [1]);
 	});
 });

@@ -7,7 +7,7 @@
 // for the model. No MCP process or credential is ever in a worker.
 
 import { setTimeout as sleep } from "node:timers/promises";
-import { type ConversationId, type Extension, type Harness, ROOT_CONVERSATION_ID } from "@earendil-works/pi-durable";
+import { type Extension, type Harness, ROOT_CONVERSATION_ID } from "@earendil-works/pi-durable";
 import {
 	type Context,
 	type Ctx,
@@ -213,24 +213,22 @@ function leaseLocations(
 	});
 }
 
-/** Every distinct location the session's conversations work at: the main one's and active subagents'. */
-async function workLocations(
-	durable: Harness,
-	environments: ExecutionEnvironments,
+/**
+ * Every distinct location the session's conversations work at: the main one's, and the own locations of active
+ * subagents, read from the registry once. Subagents without one follow the session (`placeSubagents`), so they add
+ * nothing and cost no lookup: a session with hundreds of subagents locates one conversation per commit, not each.
+ */
+export async function workLocations(
+	durable: Pick<Harness, "snapshot">,
+	environments: Pick<ExecutionEnvironments, "locate">,
 	context: Context,
 ): Promise<Location[]> {
 	const registry = await durable.snapshot(Subagents, ROOT_CONVERSATION_ID, context);
+	const locations: Location[] = [await environments.locate(ROOT_CONVERSATION_ID, context)];
 	// Archived subagents rest until a send restores them (a commit); one-shot agents always follow the session.
-	const ids: ConversationId[] = [
-		ROOT_CONVERSATION_ID,
-		...Object.values(registry?.agents ?? {})
-			.filter((agent) => !agent.archived)
-			.map((agent) => agent.conversationId),
-	];
-	const locations: Location[] = [];
-	for (const id of ids) {
-		const location = await environments.locate(id, context);
-		if (!locations.some((known) => sameLocation(known, location))) locations.push(location);
+	for (const agent of Object.values(registry?.agents ?? {})) {
+		const location = agent.archived ? undefined : agent.location;
+		if (location && !locations.some((known) => sameLocation(known, location))) locations.push(location);
 	}
 	return locations;
 }
