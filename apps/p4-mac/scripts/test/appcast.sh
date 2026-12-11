@@ -105,6 +105,8 @@ channel_with() {
 	said="$(printf '%s' "$secret" | CFFIXED_USER_HOME="$scratch/home" "$tools/generate_appcast" --ed-key-file - \
 		--download-url-prefix "${feed%/*}/files/" --maximum-versions 7 "$archives" 2>&1)" ||
 		fail "generate_appcast failed: $said"
+	# Its unmounts may still be running: appcast.sh mounts the same DMGs' copies (scripts/settle-images.sh).
+	scripts/settle-images.sh "$scratch"
 	cp "$archives"/*.dmg "$archives"/*.delta "$channel/files/"
 	cp "$archives/appcast.xml" "$channel/"
 	current="$(version $(($1 - 1)))"

@@ -95,15 +95,17 @@ keyed() {
 printf 'probe' >"$work/probe"
 keyed sign_update -p -- "$work/probe" >/dev/null 2>&1 || fail "$bad_key"
 
-# Mounts DMG $1 read-only; its mount point is then $mounted.
+# Mounts DMG $1 read-only; its mount point is then $mounted. A Pi.app must be there: hdiutil answers an attach of an
+# image it still has attached with that mount, elsewhere (scripts/settle-images.sh says when).
 attach() {
 	mounted="$(mktemp -d "$work/mount-XXXXXX")"
 	hdiutil attach -quiet -nobrowse -readonly -noautoopen -mountpoint "$mounted" "$1" || fail "cannot mount $1"
 	mounts+=("$mounted")
+	[ -d "$mounted/Pi.app" ] || fail "$1 is not mounted at $mounted, or holds no Pi.app"
 }
 
-# Unmounts the DMG mounted at $1.
-detach() { hdiutil detach -quiet "$1" || hdiutil detach -quiet -force "$1"; }
+# Unmounts the DMG mounted at $1, saying so when it cannot (a -quiet failure would end the script unsaid).
+detach() { hdiutil detach -quiet "$1" || hdiutil detach -quiet -force "$1" || fail "cannot unmount $1"; }
 
 # Fails unless file $1 has length $2 and Sparkle's EdDSA signature $3 under the key.
 check_signed() {
@@ -132,9 +134,7 @@ modes() { (cd "$1" && find . -print0 | xargs -0 stat -f '%p %N' | LC_ALL=C sort)
 # The lines of feed $1 as scripts/appcast-feed.py reads them, into file $2.
 read_feed() { /usr/bin/python3 -I scripts/appcast-feed.py "$1" >"$2" || fail "$1 cannot be read"; }
 
-# 1. The new app, copied out of its DMG: on CI's runner a mount can go away while the script runs (generate_appcast's
-# unmount of its copy of the same DMG took it, and so did something during the deltas' checks), so none is held longer
-# than one step.
+# 1. The new app, copied out of its DMG, which is then unmounted: no mount is held longer than one step.
 attach "$dmg"
 new_app="$work/new/Pi.app"
 ditto "$mounted/Pi.app" "$new_app"
@@ -185,6 +185,8 @@ cp "$dmg" "$archives/$name"
 mkdir "$work/home"
 CFFIXED_USER_HOME="$work/home" keyed generate_appcast --download-url-prefix "$prefix" \
 	--maximum-versions "$versions" --maximum-deltas "$versions" "$archives" || fail "generate_appcast failed"
+# Its unmounts of the DMGs it mounted may still be running: the deltas' checks mount some of the same DMGs.
+./scripts/settle-images.sh "$work"
 
 # 4. What it made.
 made="$archives/$feed_name"
