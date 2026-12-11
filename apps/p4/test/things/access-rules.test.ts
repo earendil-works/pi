@@ -89,7 +89,7 @@ describe("a checked write decides the caller's permission before its target", ()
 						{ group: ids.group("missing"), person: ids.person("missing"), source: BY, caller },
 						context,
 					),
-				/is not offered to the caller/,
+				/not the manager/i,
 			],
 			[
 				"invite",
@@ -187,6 +187,11 @@ describe("a checked write decides the caller's permission before its target", ()
 			[
 				"renameGroup",
 				() => store.renameGroup({ group: ids.group("missing"), name: "x", caller }, context),
+				/not the manager/i,
+			],
+			[
+				"removeMember",
+				() => store.removeMember({ group: ids.group("missing"), person: ids.person("missing"), caller }, context),
 				/not the manager/i,
 			],
 			[

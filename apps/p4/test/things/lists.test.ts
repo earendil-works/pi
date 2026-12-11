@@ -175,7 +175,8 @@ describe("the rows", () => {
 // version 6. The store's version 7 says on a group member row whether `removeMember` takes it; version 8 binds records
 // of any plugin to things (the secrets plugin's before) and ends no sign-ins (the sign-in plugin's); version 9 names
 // `checkRecordThing` for what it checks. A group's manager removes it through `Workspace` (version 3) and renames it
-// through `Group`: the store's `removeGroup` and `renameGroup` at version 10; no stored member changed.
+// through `Group`: the store's `removeGroup` and `renameGroup` at version 10; no stored member changed. Version 11:
+// `removeMember` takes the caller, its manager checked at the write's turn.
 describe("the lists' contracts", () => {
 	it("change their declaration only with their version", () => {
 		const pinned = [ThingsList, ManagedThingsList, ShareList, Locate, Workspace, ThingsStore, ArchivedList].map(
@@ -187,7 +188,7 @@ describe("the lists' contracts", () => {
 			["pi.things.share-list", 1, "a281b3ed9aaf5b46"],
 			["pi.things.locate", 2, "164876e45567700f"],
 			["pi.things.workspace", 3, "0b4ac44e2357bc19"],
-			["pi.things.store", 10, "3327769503ae08ae"],
+			["pi.things.store", 11, "2db9252ad313ff0d"],
 			["pi.things.archived-list", 2, "24f9a72bd0638b38"],
 		]);
 	});

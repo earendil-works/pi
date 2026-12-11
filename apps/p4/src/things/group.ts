@@ -24,7 +24,7 @@ export type GroupMember = Static<typeof GroupMember>;
 
 /**
  * A group: its info and members for whoever may see it; its members and name changed by whoever passes its manager
- * check.
+ * check, asked again at each change's write.
  */
 export const Group = thingsPlugin.remote("group", {
 	// 2: a member row says whether `removeMember` takes it (`removable`). 3: `renameGroup`; `info` is the row read

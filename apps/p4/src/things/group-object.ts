@@ -3,9 +3,9 @@
 // `renameGroup`), `see` its info and members only, `none` denies with `notGiven`; everyone while the group's row exists
 // (a gone group's row denies before anything reads it). Its info is the group's row read live, starting from the row
 // the first admission read and keeping the last row it read until the removal's denial lands (a rename changes no one's
-// admission, and no holder is ever shown info no row had); its members are read live from the things store, whole; an
-// added member is checked against the picker at the write's turn, a rename against the manager check. `GroupAccess`
-// follows the index through the handle the store contributes, as `Gives` does.
+// admission, and no holder is ever shown info no row had); its members are read live from the things store, whole; each
+// change is checked again at the write's turn: the manager check (a manager who lost it since is refused), and for an
+// added member the picker. `GroupAccess` follows the index through the handle the store contributes, as `Gives` does.
 
 import {
 	type Admission,
@@ -60,7 +60,7 @@ export function serveGroup(host: FacetHost<P4Principal>): void {
 					await store.addToGroup({ group, person, source: by, caller }, ctx);
 					return null;
 				},
-				removeMember: ({ person }, ctx) => store.removeMember({ group, person }, ctx),
+				removeMember: ({ person }, ctx) => store.removeMember({ group, person, caller }, ctx),
 				renameGroup: ({ name }, ctx) => store.renameGroup({ group, name, caller }, ctx),
 			};
 		},

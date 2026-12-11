@@ -5,9 +5,9 @@
 // people-managed one's by owners only, a provider's or a plugin's by nobody here; an added member must be one the
 // picker offers the caller; a rename reaches every holder's info live and re-admits nobody; a holder's info keeps its
 // last row until a removal's denial; a removal (`Workspace.removeGroup`, Share there and the manager check) takes the
-// group's memberships, role rows and invite links, keeps its members, and denies its holders; both are refused at the
-// write's turn for a caller no longer its manager; the members come whole; a group view goes with its last holder (no
-// growth, GC).
+// group's memberships, role rows and invite links, keeps its members, and denies its holders; both, and a member's
+// addition and removal, are refused at the write's turn for a caller no longer its manager; the members come whole; a
+// group view goes with its last holder (no growth, GC).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -248,6 +248,51 @@ describe("who changes a group's members", () => {
 			await refused(ref.addMember!({ person: stranger.person }, ctx), "invalid", "notOffered");
 			await ref.addMember!({ person: leo.person }, ctx);
 		});
+	});
+
+	/**
+	 * Family managing Kids; Ann was its manager (an Admin in Family) when she called and is an Editor there when the
+	 * write runs; Leo a member of Kids, Kim in Family and not in Kids. `Group` passes its caller to these writes.
+	 */
+	async function managerDemoted() {
+		const family = await plain(pi, "Family");
+		const ann = await person("Ann", family);
+		const leo = await person("Leo", family);
+		const kim = await person("Kim", family);
+		const kids = await store.makeWorkspaceGroup({ workspace: family, name: "Kids" }, context);
+		await store.addToGroup({ group: kids, person: leo.person, source: BY }, context);
+		const caller = { kind: "person", person: ann.person } as const;
+		await store.setRole({ workspace: family, party: caller, role: "admin", source: BY, by: BY }, context);
+		await holding(ann, kids, async (ref) => assert.notEqual(ref.removeMember, undefined, "Ann manages Kids"));
+		await store.setRole({ workspace: family, party: caller, role: "editor", source: BY, by: BY }, context);
+		return { kids, leo, kim, caller };
+	}
+
+	/** The persons in `group`. */
+	const membersOf = async (group: GroupId) =>
+		(await store.groupMembersNamed.ofGroup.page({ group }, 10, context)).items.map(({ person }) => person);
+
+	it("a member's removal is refused at the write's turn for a manager who lost Share since; the member stays", async () => {
+		const { kids, leo, caller } = await managerDemoted();
+		await denied(
+			store.removeMember({ group: kids, person: leo.person, caller }, context),
+			"a member's removal needs the group's manager at the write's turn",
+		);
+		assert.deepEqual(await membersOf(kids), [leo.person]);
+		await assert.rejects(
+			store.removeMember({ group: ids.group("missing"), person: leo.person }, context),
+			(error: unknown) => isChordError(error) && error.code === "invalid",
+			"a member's removal is refused for a group that doesn't exist",
+		);
+	});
+
+	it("a member's addition is refused at the write's turn for a manager who lost Share since; nobody is added", async () => {
+		const { kids, leo, kim, caller } = await managerDemoted();
+		await denied(
+			store.addToGroup({ group: kids, person: kim.person, source: { kind: "manual" }, caller }, context),
+			"a member's addition needs the group's manager at the write's turn",
+		);
+		assert.deepEqual(await membersOf(kids), [leo.person]);
 	});
 });
 

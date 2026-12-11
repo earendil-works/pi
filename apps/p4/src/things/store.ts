@@ -709,7 +709,11 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					ctx,
 					guarded(
 						caller,
-						(c) => offerCheck({ caller: c, party: { kind: "person", person: args.person } }),
+						(c) =>
+							allOf(
+								managerCheck(args.group, c),
+								offerCheck({ caller: c, party: { kind: "person", person: args.person } }),
+							),
 						(asks) => addToGroupRefusal(asks.reads, args),
 					),
 				),
@@ -753,7 +757,16 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			spendInvite: ({ link, person }, ctx) => write((tx) => invites.spend(tx, link, person), ctx),
 			setProviderGroups: (args, ctx) => write((tx) => people.setProviderGroups(tx, args), ctx),
 			removeFromGroup: (args, ctx) => write((tx) => people.removeFromGroup(tx, args), ctx),
-			removeMember: (args, ctx) => write((tx) => people.removeMember(tx, args), ctx),
+			removeMember: ({ caller, ...args }, ctx) =>
+				write(
+					(tx) => people.removeMember(tx, args),
+					ctx,
+					guarded(
+						caller,
+						(c) => managerCheck(args.group, c),
+						(asks) => groupRefusal(asks.reads, args),
+					),
+				),
 			renameGroup: ({ caller, ...args }, ctx) =>
 				write(
 					async (tx) => people.renameGroup(tx, args),

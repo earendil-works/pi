@@ -5694,6 +5694,32 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "a rename needs the group's manager",
 	},
 	{
+		rule: "a member's removal needs the group's manager at the write's turn",
+		file: "src/things/store.ts",
+		find: "(tx) => people.removeMember(tx, args),\n\t\t\t\t\tctx,\n\t\t\t\t\tguarded(\n\t\t\t\t\t\tcaller,\n\t\t\t\t\t\t(c) => managerCheck(args.group, c),",
+		replace:
+			"(tx) => people.removeMember(tx, args),\n\t\t\t\t\tctx,\n\t\t\t\t\tguarded(\n\t\t\t\t\t\tcaller,\n\t\t\t\t\t\t() => ({ allowed: () => true, refusal: () => new Error() }),",
+		tests: ["test/things/group-object.test.ts"],
+		fails: "a member's removal needs the group's manager at the write's turn",
+	},
+	{
+		rule: "a member's removal is refused for a group that doesn't exist",
+		file: "src/things/store.ts",
+		find: "(tx) => people.removeMember(tx, args),\n\t\t\t\t\tctx,\n\t\t\t\t\tguarded(\n\t\t\t\t\t\tcaller,\n\t\t\t\t\t\t(c) => managerCheck(args.group, c),\n\t\t\t\t\t\t(asks) => groupRefusal(asks.reads, args),",
+		replace:
+			"(tx) => people.removeMember(tx, args),\n\t\t\t\t\tctx,\n\t\t\t\t\tguarded(\n\t\t\t\t\t\tcaller,\n\t\t\t\t\t\t(c) => managerCheck(args.group, c),\n\t\t\t\t\t\t() => {},",
+		tests: ["test/things/group-object.test.ts"],
+		fails: "a member's removal is refused for a group that doesn't exist",
+	},
+	{
+		rule: "a member's addition needs the group's manager at the write's turn",
+		file: "src/things/store.ts",
+		find: "\t\t\t\t\t\t\t\tmanagerCheck(args.group, c),\n\t\t\t\t\t\t\t\tofferCheck(",
+		replace: "\t\t\t\t\t\t\t\tofferCheck(",
+		tests: ["test/things/group-object.test.ts"],
+		fails: "a member's addition needs the group's manager at the write's turn",
+	},
+	{
 		rule: "a group's removal needs Share where it is asked",
 		file: "src/things/store.ts",
 		find: "(c) => allOf(shareCheck({ workspace }, c), managerCheck(group, c)),",

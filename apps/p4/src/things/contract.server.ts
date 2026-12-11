@@ -304,8 +304,8 @@ export const ThingsStore = thingsPlugin.local("store", {
 	// 6: `makeWorkspace` takes no starter things. 7: a group member row says whether `removeMember` takes it. 8: the
 	// records plugins bind to things (`records`, `*Record`), each with its owner, for the secrets' own; no `endSignIns`
 	// (the sign-in plugin's `PeopleSignIns.endSignIns`). 9: `checkRecordThing` (named for what it checks). 10:
-	// `renameGroup` and `removeGroup`.
-	version: 10,
+	// `renameGroup` and `removeGroup`. 11: `removeMember` takes the caller, checked at the write's turn.
+	version: 11,
 	params: {},
 	members: {
 		things: queries(ThingRow, {
@@ -492,7 +492,10 @@ export const ThingsStore = thingsPlugin.local("store", {
 			obj({ workspace: WorkspaceId, name: str({ min: 1, max: 200 }), caller: opt(Caller) }),
 			GroupId,
 		),
-		/** Puts a person into a group as `source` did (a second source: a second row). */
+		/**
+		 * Puts a person into a group as `source` did (a second source: a second row); with `caller` (`Group.addMember`),
+		 * its manager whom the picker offers the person, checked at the write's turn.
+		 */
 		addToGroup: method(obj({ group: GroupId, person: PersonId, source: Source, caller: opt(Caller) })),
 		/**
 		 * Replaces the groups sign-in provider `provider` put `person` in with `groups` (names; a group of the provider
@@ -503,8 +506,9 @@ export const ThingsStore = thingsPlugin.local("store", {
 		removeFromGroup: method(obj({ group: GroupId, person: PersonId, source: Source })),
 		/**
 		 * Takes `person` out of `group`: every row of theirs there but a provider's and a thing's (theirs to rewrite).
+		 * With `caller` (`Group.removeMember`), its manager, checked at the write's turn; refused for no group.
 		 */
-		removeMember: method(obj({ group: GroupId, person: PersonId })),
+		removeMember: method(obj({ group: GroupId, person: PersonId, caller: opt(Caller) })),
 		/**
 		 * Renames group `group` (`Group.renameGroup`); with `caller`, its manager, checked at the write's turn; refused
 		 * for none.

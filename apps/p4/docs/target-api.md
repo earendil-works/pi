@@ -3088,7 +3088,9 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   shape, one row per source that put the person in, whole: a group is at most an organization's size) for those who may
   see them, and for its manager, each given by the tick `change`: `addMember({ person })`, `removeMember({ person })`
   and `renameGroup({ name })` (1 to 200 characters as sent; the page trims); `removeMember` takes every row of the
-  person's but a provider's (`takenByRemoveMember`, the same rule the group page offers Remove by). A group goes with
+  person's but a provider's (`takenByRemoveMember`, the same rule the group page offers Remove by). Each is checked
+  again at the write's turn: the manager check and the group's row (`addMember` also the picker offering the person),
+  so a manager who lost Share between the call and the write is refused and nothing changes. A group goes with
   its manager too (a workspace-managed group with its workspace). Its admission follows the World's group view
   (`GroupAccess`), one judgement for every principal (`AccessRules.groupAccess`, which `Locate`'s route through a group
   uses too, section 14): `change` for the server and its manager, `see` for a member, an owner or one it is present for

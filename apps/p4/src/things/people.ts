@@ -240,7 +240,10 @@ export class PeopleWrites {
 		return null;
 	}
 
-	/** Takes `person` out of `group`: every row of theirs there but a provider's and a thing's (theirs to rewrite). */
+	/**
+	 * Takes `person` out of `group`: every row of theirs there but a provider's and a thing's (theirs to rewrite).
+	 * Decided by the write's check (`groupRefusal`): the group exists.
+	 */
 	async removeMember(tx: Tx, { group, person }: { group: GroupId; person: PersonId }): Promise<null> {
 		const rows = query(GroupMembers).where((m) => and(eq(m.group, group), eq(m.person, person)));
 		for await (const row of tx.rows(this.#t.groupMembers, rows)) {
@@ -311,7 +314,10 @@ export class PeopleWrites {
 	}
 }
 
-/** Throws unless group `group` exists in `c` (a rename's and a removal's check, after the manager's). */
+/**
+ * Throws unless group `group` exists in `c`: the check of a rename, a member's removal and the group's removal, after the
+ * manager's.
+ */
 export function groupRefusal(c: Pick<Reads, "groups">, { group }: { readonly group: GroupId }): void {
 	if (c.groups.get({ group }) === undefined) throw invalid("args", `things: no group ${group}`);
 }
