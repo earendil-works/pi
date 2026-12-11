@@ -23,13 +23,12 @@ import {
 import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
 import type { Requirement } from "@earendil-works/p4/v1/server";
 import { modelOfferedCheck } from "@earendil-works/p4/v1/server/sessions";
-import { ids, testModelProvider } from "@earendil-works/p4/v1/testing";
-import { providersServer } from "../../plugins/providers/test/server-world.ts";
-import fauxServer from "../../src/api/v1/testing/faux-model-provider/server.ts";
+import { builtInPlugin, ids, pluginFacet, testModelProvider } from "@earendil-works/p4/v1/testing";
 import { ThingsStore, WorkspaceKinds } from "../../src/things/contract.server.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
+import { sessionsServer, withModels } from "../sessions-server.ts";
 import { eventually } from "../until.ts";
-import { Board, FIXED, FIXED_FACET, Fixture, resetFixed, Seeded, TestArea, TestRoom } from "./kinds.ts";
+import { Board, FIXED, FIXED_FACET, Fixture, resetFixed, Seeded, SPACES, TestArea, TestRoom } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
@@ -160,10 +159,17 @@ describe("an `answer` requirement", () => {
 
 describe("a `check` requirement: the sessions plugin's model check (ERNDL-1260)", () => {
 	/**
-	 * The providers plugin and the test model provider beside the fixed kinds; Ada in Pi; a room made below `parent`.
+	 * The sessions plugin (whose check it is), the providers plugin, the secrets plugin (the providers' credentials) and
+	 * the test model provider beside the test kinds and the fixed ones; Ada in Pi; a room made below `parent`.
 	 */
 	async function models() {
-		const p = await providersServer([], [FIXED_FACET, { name: "pi.test-model-provider", facet: fauxServer }]);
+		const s = await sessionsServer(context, [
+			SPACES,
+			FIXED_FACET,
+			await pluginFacet(builtInPlugin("secrets"), "server", context),
+			...(await withModels(context)),
+		]);
+		const p = { ...s.n, close: () => s.close() };
 		await until(await p.host.registry(WorkspaceKinds, context), (kinds) => kinds.has(TestRoom.name), context);
 		const ada = await p.person("Ada");
 		const space = await p.things.makeWorkspace(

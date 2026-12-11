@@ -7,7 +7,6 @@ import { dirname } from "node:path";
 import { it } from "node:test";
 import { BACKGROUND_CONTEXT as context, contribute, defineFacet, PluginError, plugin } from "@earendil-works/p4/v1";
 import { OneThing } from "@earendil-works/p4/v1/server";
-import { providersServer } from "../../providers/test/server-world.ts";
 import { Secrets, withSecret } from "../contract.server.ts";
 import { FileVaultKind } from "../contract.ts";
 import { EncryptedValueStore } from "../encrypted-value-store.ts";
@@ -16,6 +15,7 @@ import { secretsPlugin } from "../plugin.ts";
 import { VaultBackends } from "../vault-backends.ts";
 import { VaultMigration } from "../vault-migration.ts";
 import { OnePasswordVault, onePasswordPlugin, TestOnePassword } from "./one-password.ts";
+import { secretsServer } from "./secrets-world.ts";
 
 it("does not route the built-in vault to another plugin's contribution", async () => {
 	const wrongPlugin = plugin("a-test-vault-backend");
@@ -37,7 +37,7 @@ it("does not route the built-in vault to another plugin's contribution", async (
 			});
 		}),
 	);
-	const server = await providersServer([], [{ name: wrongPlugin.name, facet: wrong }]);
+	const server = await secretsServer([{ name: wrongPlugin.name, facet: wrong }]);
 	try {
 		const one = await server.host.get(OneThing, { kind: FileVaultKind.name }, context);
 		const vault = one.thing.value;
@@ -57,7 +57,7 @@ it("does not route the built-in vault to another plugin's contribution", async (
 
 it("migrates through an independent 1Password-style backend, without replacing registered or retired keys", async () => {
 	const account = new TestOnePassword();
-	let server = await providersServer([], [{ name: onePasswordPlugin.name, facet: account.facet }]);
+	let server = await secretsServer([{ name: onePasswordPlugin.name, facet: account.facet }]);
 	try {
 		const { person } = await server.things.owner(context);
 		const builtIn = await server.host.get(OneThing, { kind: FileVaultKind.name }, context);

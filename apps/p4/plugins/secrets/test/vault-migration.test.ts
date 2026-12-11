@@ -1,4 +1,4 @@
-// Two real file custodians over the Things, Secrets and Provider stores, including interrupted writes.
+// Two real file custodians over the Things and Secrets stores, including interrupted writes.
 
 import assert from "node:assert/strict";
 import { timingSafeEqual } from "node:crypto";
@@ -10,7 +10,6 @@ import { describe, it, type TestContext } from "node:test";
 import {
 	type Context,
 	BACKGROUND_CONTEXT as context,
-	type Provider,
 	type Reference,
 	type ThingId,
 	withCancel,
@@ -18,12 +17,8 @@ import {
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { OneThing, ThingRecords } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { fauxProvider } from "@earendil-works/p4/v1/worker";
 import { RecordWrites } from "../../../test/things/faults.ts";
 import { eventually } from "../../../test/until.ts";
-import { ModelProviderStore } from "../../providers/own.server.ts";
-import { own } from "../../providers/test/own-ids.ts";
-import { type ProvidersServer, providersServer, storedProvider } from "../../providers/test/server-world.ts";
 import { Secrets, withSecret } from "../contract.server.ts";
 import { FileVaultKind } from "../contract.ts";
 import { EncryptedValueStore } from "../encrypted-value-store.ts";
@@ -32,10 +27,11 @@ import { SECRETS_OWNER } from "../own.server.ts";
 import { secretsPlugin } from "../plugin.ts";
 import { creationLock, VaultMigration } from "../vault-migration.ts";
 import type { RegisteredVault, VaultSelection } from "../vault-selection.ts";
+import { type SecretsServer, secretsServer } from "./secrets-world.ts";
 
 const VALUE = Uint8Array.of(1, 3, 5);
 
-async function storesOf(server: ProvidersServer) {
+async function storesOf(server: SecretsServer) {
 	const secrets = await server.host.get(Secrets, {}, context);
 	const things = await server.host.get(ThingRecords, {}, context);
 	const values = await server.host.get(EncryptedValueStore, {}, context);
@@ -48,7 +44,7 @@ async function storesOf(server: ProvidersServer) {
 
 type Stores = Awaited<ReturnType<typeof storesOf>>;
 
-async function makeVault(server: ProvidersServer) {
+async function makeVault(server: SecretsServer) {
 	const { person } = await server.things.owner(context);
 	return server.things.make(
 		{
@@ -63,7 +59,7 @@ async function makeVault(server: ProvidersServer) {
 }
 
 async function prepareVault(
-	server: ProvidersServer,
+	server: SecretsServer,
 	migration: Reference<typeof VaultMigration>,
 	ctx: Context = context,
 ) {
@@ -117,7 +113,7 @@ function assertMoving(state: VaultSelection) {
 
 describe("the private file migration", () => {
 	it("uses a second vault of the same kind without consulting the source key during preparation", async () => {
-		const server = await providersServer();
+		const server = await secretsServer();
 		try {
 			const stores = await storesOf(server);
 			const { migration, dataDir, vault } = stores;
@@ -154,7 +150,7 @@ describe("the private file migration", () => {
 	});
 
 	it("refuses to provision a missing or non-vault Thing", async () => {
-		const server = await providersServer();
+		const server = await secretsServer();
 		try {
 			const stores = await storesOf(server);
 			const thing = await server.thing();
@@ -179,7 +175,7 @@ describe("the private file migration", () => {
 	});
 
 	it("refuses to switch when the destination is deleted after its key is loaded", async (t) => {
-		const server = await providersServer();
+		const server = await secretsServer();
 		try {
 			const { migration, vault } = await storesOf(server);
 			const ready = await prepareVault(server, migration);
@@ -205,7 +201,7 @@ describe("the private file migration", () => {
 	});
 
 	it("a lost reply to destination creation leaves the primary vault unchanged", async (t) => {
-		const server = await providersServer();
+		const server = await secretsServer();
 		try {
 			const stores = await storesOf(server);
 			const thing = await server.thing();
@@ -229,7 +225,7 @@ describe("the private file migration", () => {
 	});
 
 	it("a lost reply to destination registration leaves the primary vault unchanged", async (t) => {
-		const server = await providersServer();
+		const server = await secretsServer();
 		try {
 			const stores = await storesOf(server);
 			const thing = await server.thing();
@@ -259,7 +255,7 @@ describe("the private file migration", () => {
 	});
 
 	it("reuses a prepared key across restart, refuses a substituted key, and can cancel before cutover", async () => {
-		let server = await providersServer();
+		let server = await secretsServer();
 		try {
 			let stores = await storesOf(server);
 			const thing = await server.thing();
@@ -292,7 +288,7 @@ describe("the private file migration", () => {
 	});
 
 	it("does not let a delayed prepare recreate the published key", async (t) => {
-		const server = await providersServer();
+		const server = await secretsServer();
 		try {
 			const { migration, values, dataDir } = await storesOf(server);
 			const target = await makeVault(server);
@@ -364,7 +360,7 @@ describe("the private file migration", () => {
 	});
 
 	it("keeps a committed put when its response is lost before cutover", async (t) => {
-		let server = await providersServer();
+		let server = await secretsServer();
 		try {
 			let stores = await storesOf(server);
 			const thing = await server.thing();
@@ -391,7 +387,7 @@ describe("the private file migration", () => {
 	});
 
 	it("an interrupted switch before publication leaves source creation open", async () => {
-		const server = await providersServer();
+		const server = await secretsServer();
 		try {
 			const stores = await storesOf(server);
 			const thing = await server.thing();
@@ -423,7 +419,7 @@ describe("the private file migration", () => {
 	});
 
 	it("recovers a lost reply to active vault publication", async (t) => {
-		let server = await providersServer();
+		let server = await secretsServer();
 		try {
 			let stores = await storesOf(server);
 			const thing = await server.thing();
@@ -459,7 +455,7 @@ describe("the private file migration", () => {
 	});
 
 	it("reopens on the correct custodian across Secrets facet reloads", async () => {
-		const server = await providersServer();
+		const server = await secretsServer();
 		try {
 			let stores = await storesOf(server);
 			const thing = await server.thing();
@@ -486,7 +482,7 @@ describe("the private file migration", () => {
 	});
 
 	it("pauses only creation and rejects a put that already selected the source", async (t) => {
-		const server = await providersServer();
+		const server = await secretsServer();
 		try {
 			const stores = await storesOf(server);
 			const { secrets, migration } = stores;
@@ -537,7 +533,7 @@ describe("the private file migration", () => {
 	});
 
 	it("waits for a source promotion already on its commit line", async (t) => {
-		const server = await providersServer();
+		const server = await secretsServer();
 		try {
 			const stores = await storesOf(server);
 			const thing = await server.thing();
@@ -585,49 +581,18 @@ describe("the private file migration", () => {
 		}
 	});
 
+	// A rotation (an OAuth refresh's new tokens) replaced while the vault moves: the provider's refresh writes through
+	// `Secrets.replace`, so the case replaces as it does.
 	for (const pause of ["before source lookup", "after source lookup"] as const) {
-		it(`saves an OAuth rotation when replacement pauses ${pause}`, async (t) => {
-			const refreshing = Promise.withResolvers<void>();
-			const refreshed = Promise.withResolvers<void>();
-			const expired = { type: "oauth", access: "expired", refresh: "faux-refresh", expires: 1 } as const;
-			let refreshes = 0;
-			const provider: Provider = {
-				...fauxProvider({ provider: "vault-migration-proof" }).provider,
-				auth: {
-					oauth: {
-						name: "Test OAuth",
-						login: async () => expired,
-						refresh: async (credential) => {
-							refreshes++;
-							refreshing.resolve();
-							await refreshed.promise;
-							return {
-								...credential,
-								access: "refreshed",
-								refresh: "faux-rotated",
-								expires: Date.now() + 3_600_000,
-							};
-						},
-						toAuth: async (credential) => ({ apiKey: credential.access }),
-					},
-				},
-			};
-			const server = await providersServer([{ flow: own.flow(provider.id), provider }]);
+		it(`saves a rotation when replacement pauses ${pause}`, async (t) => {
+			const server = await secretsServer();
 			try {
 				const stores = await storesOf(server);
-				const { values, migration } = stores;
-				const providers = await server.host.get(ModelProviderStore, {}, context);
+				const { values, migration, secrets } = stores;
 				const thing = await server.thing();
-				await providers.create(
-					{ provider: thing, providerType: own.providerType(provider.id), credential: expired },
-					context,
-				);
-				const before = storedProvider(server.w, thing);
-				assert.ok(typeof before?.token === "string");
-				const { binding, row: source } = await rowOf(stores, thing, before.token);
+				const token = await secrets.put({ thing, value: Uint8Array.of(9) }, context);
+				const { binding, row: source } = await rowOf(stores, thing, token);
 				await prepareVault(server, migration);
-				const refresh = providers.authorize({ provider: thing }, context);
-				await Promise.race([refreshing.promise, refresh.then(() => assert.fail("provider did not refresh"))]);
 				const encrypting = Promise.withResolvers<void>();
 				const deliver = Promise.withResolvers<void>();
 				const loadKey = FileVaults.prototype.loadKey;
@@ -643,11 +608,11 @@ describe("the private file migration", () => {
 						return key ?? loadKey.apply(this, args);
 					},
 				);
+				const replace = secrets.replace({ thing, token, value: VALUE }, context);
 				try {
-					refreshed.resolve();
 					await Promise.race([
 						encrypting.promise,
-						refresh.then(() => assert.fail("refresh never took the source key")),
+						replace.then(() => assert.fail("the replacement never took the source key")),
 					]);
 					const switched = await migration.switchVault({}, context);
 					assertMoving(switched);
@@ -658,16 +623,13 @@ describe("the private file migration", () => {
 					const sourcePath = fileVaultKeyPath(stores.dataDir, stores.vault);
 					await rename(sourcePath, `${sourcePath}.retained`);
 					deliver.resolve();
-					const authorized = await refresh.catch(() => assert.fail("refresh could not save after cutover"));
-					assert.equal(authorized.auth.apiKey, "refreshed");
+					await replace.catch(() => assert.fail("the replacement could not save after cutover"));
 					const after = await values.read(binding, context);
-					assert.equal(after?.vault, moved.vault, "refresh wrote with the source key after cutover");
-					assert.equal(storedProvider(server.w, thing)?.token, before.token);
-					assert.equal((await providers.authorize({ provider: thing }, context)).auth.apiKey, "refreshed");
-					assert.equal(refreshes, 1);
+					assert.equal(after?.vault, moved.vault, "the replacement wrote with the target's key after cutover");
+					await readSaved(stores, thing, token);
 				} finally {
 					deliver.resolve();
-					await Promise.allSettled([refresh]);
+					await Promise.allSettled([replace]);
 				}
 			} finally {
 				await server.close();
@@ -676,7 +638,7 @@ describe("the private file migration", () => {
 	}
 
 	it("re-reads the row if a read outlives migration and the source key goes offline", async (t) => {
-		const server = await providersServer();
+		const server = await secretsServer();
 		try {
 			const stores = await storesOf(server);
 			const thing = await server.thing();
@@ -717,7 +679,7 @@ describe("the private file migration", () => {
 	});
 
 	it("discards ciphertext from an interrupted removal without the source key", async (t) => {
-		const server = await providersServer();
+		const server = await secretsServer();
 		try {
 			const stores = await storesOf(server);
 			const { secrets, values, migration } = stores;
@@ -745,7 +707,7 @@ describe("the private file migration", () => {
 	});
 
 	it("does not resurrect ciphertext when the owner retires during a rewrite", async (t) => {
-		const server = await providersServer();
+		const server = await secretsServer();
 		try {
 			const stores = await storesOf(server);
 			const { secrets, values, migration } = stores;
@@ -799,7 +761,7 @@ describe("the private file migration", () => {
 	});
 
 	it("does not overwrite a replacement that moved the value while the sweep was reading it", async (t) => {
-		const server = await providersServer();
+		const server = await secretsServer();
 		try {
 			const stores = await storesOf(server);
 			const thing = await server.thing();
@@ -847,7 +809,7 @@ describe("the private file migration", () => {
 	});
 
 	it("does not complete if a row claims destination custody but fails authentication", async () => {
-		const server = await providersServer();
+		const server = await secretsServer();
 		try {
 			const stores = await storesOf(server);
 			const { secrets, migration, values } = stores;
@@ -874,7 +836,7 @@ describe("the private file migration", () => {
 	});
 
 	it("resumes forward after a partial rewrite and does not need or delete the source key at completion", async (t) => {
-		let server = await providersServer();
+		let server = await secretsServer();
 		try {
 			let stores = await storesOf(server);
 			const thing = await server.thing();
