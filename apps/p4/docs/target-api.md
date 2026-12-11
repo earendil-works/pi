@@ -3147,6 +3147,19 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   directly, through `Workspace`'s methods (as tools: [ERNDL-1253 Agents' Share and Admin tools: roles and invites, hide,
   move, rename, Opens with, instructions and AGENTS.md files](https://linear.app/earendil/issue/ERNDL-1253), planned);
   its session goes Private when it gets that role (section 11).
+- **Party picker candidates:** The things plugin's `PartyPickerCandidates` (`/v1/server/things`, version 1) is a
+  server-only extension point for the owner's Add people and Add member pickers, not for the invite picker. A
+  contribution (`PartyPickerCandidatesValue`) lists all currently offered people with `people(context)` and, if it
+  offers groups, all currently offered groups with `groups(context)`. Both return `PartyPickerCandidate { key, label,
+  detail? }` rows. A key is opaque and unique within its contribution's listing; it is not a Pi ID or a grant of
+  access. Sign-in identities, account identifiers and group memberships are not part of this contract. Listing
+  methods honor the caller's context and reject on failure; an empty list means no candidates from that source.
+  The registry keeps all available contributions in plugin order, with the contributing plugin and object type
+  (if any) on each entry. It gives an empty list when no source is available. A plugin may contribute a watchable,
+  replace its value when the source changes, and withdraw it with `undefined` without affecting other sources.
+  Candidate keys from different sources are independent. Reading the registry fetches no rows; listing creates no
+  people, groups or grants. `PickerList` still lists existing Pi people and groups independently. Exposing candidates
+  to the owner and verifying selections before granting access are separate from serving the registry.
 - **Owner-only objects:** an object only owners hold (the control plugin's `pi.control.plugins`)
   declares `admission: obj({})` and is served with `{ admit: admitOwner }` (`/v1/server`): it admits a caller while they
   have the owner flag (`OwnerAccess({ callerKey })`, read live from the things store), and denies every other person, a
@@ -4599,6 +4612,7 @@ their folders' paths; no registration checks whose name it declares: section 2, 
 | server | `BackupTargets` (`pi.backup.targets`, the backup plugin's) | a backup target type: its name, its settings' schema, how to open a target with them, and whether two settings name the same place (another place is another target, its sessions uploaded whole); the folder first, one Pi's alone (two Pis never share a backup folder: a folder is on a machine's own disk, and a Pi restored on a new machine backs up to its own); the first in plugin order wins a name (not in the backup plugin's contract yet: a `contract.server.ts` exports it with its first other contributor) | kept |
 | web | `MachineSettingsParts` (`pi.environments.machine-settings-parts`) | what other plugins add at the end of every machine's Settings part (`MachineSettingsExtras` draws them; the terminals plugin's running terminals) | new |
 | server | `SignInProviders` (`pi.sign-in.providers`, the sign-in plugin's) | a sign-in provider: its name, title and routes under `/_p4/sign-in/<name>/` (new) | |
+| server | `PartyPickerCandidates` (`pi.things.party-picker-candidates`, `/v1/server/things`) | all available sources of on-demand people and optional group rows for the owner's party picker, separate from `PickerList`; a watchable may withdraw its own contribution (`undefined`) (section 10) | |
 | server | `Authenticators` (`chord.http.authenticators`) | how a request is signed in; the sign-in plugin's reads its tokens | kept |
 | server | `pi.server-commands`, `pi.link-opened`, `pi.worker-runners`, `WorkerRunnerWraps` | CLI commands and sockets, links opened, worker runners and their wraps; `p4 apply` and the owner's `pi.control.plugins` (section 21) call the base's one apply path | kept |
 | server | `SignedOutPageScripts` (`pi.signed-out-page-scripts`) | plain script a page with no sign-in runs (`SignedOutPageScript`, run as section 10 says: the host bridge's tells the page's host, ERNDL-1474) (new) | |
