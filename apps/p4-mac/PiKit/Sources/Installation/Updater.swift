@@ -14,20 +14,19 @@
 // the bundle's: a feed left in the user defaults (Sparkle's deprecated override) is never read.
 //
 // Sparkle's standard windows cover a check started by hand, its progress and errors. A downloaded update opens no
-// window over the person's work: it waits as `UpdateState.ready`, offered as Restart to Update, which runs the install
-// block Sparkle gave with it (as often as asked: a termination cancelled, by a document that is not saved for example,
-// may be tried again). Sparkle then checks no more until the app quits, and never shows the update itself; so once an
-// update has waited a week (Sparkle's impatient interval), the app asks, once Pi is the active app, "An update is
-// ready. Restart Pi to update?", with Restart to Update and Later (UpdateReminder.swift), and again a week after each
-// answer (owner, 2026-12-08). The week counts in this process only: Sparkle's installer installs the update when the
-// app ends, however it ends, so no update waits across a launch. Updates Sparkle shows itself on schedule (one that
-// needs attention before downloading) come as gentle reminders, in front only when the app was just launched or the Mac
-// was idle.
+// window over the person's work: it waits as `UpdateState.ready`, offered as Restart to Update in the app menu
+// (UpdateCommands.swift), which runs the install block Sparkle gave with it (as often as asked: a termination
+// cancelled, by a document that is not saved for example, may be tried again). Sparkle then checks no more until the
+// app quits, and never shows the update itself; so once an update has waited a week (Sparkle's impatient interval), the
+// app asks, once Pi is the active app, "An update is ready. Restart Pi to update?", with Restart to Update and Later
+// (UpdateReminder.swift), and again a week after each answer (owner, 2026-12-08). The week counts in this process only:
+// Sparkle's installer installs the update when the app ends, however it ends, so no update waits across a launch.
+// Updates Sparkle shows itself on schedule (one that needs attention before downloading) come as gentle reminders, in
+// front only when the app was just launched or the Mac was idle.
 import AppKit
 import Observation
 import OSLog
 import Sparkle
-import SwiftUI
 
 /// What the updater has for the person now.
 public enum UpdateState: Equatable, Sendable {
@@ -73,8 +72,6 @@ public final class Updater {
 	/// Asks each `patience` while an update waits.
 	@ObservationIgnored private(set) var reminder: Task<Void, Never>?
 
-	private static let log = Logger(subsystem: "com.earendil.pi", category: "updater")
-
 	isolated deinit {
 		reminder?.cancel()
 		question.withdraw()
@@ -113,14 +110,15 @@ public final class Updater {
 		// would look like an updater with nothing to do.
 		guard let url = URL(string: feed), ["http", "https"].contains(url.scheme?.lowercased()), url.host?.isEmpty == false
 		else {
-			Self.log.error("the updater did not start: the feed \(self.feed, privacy: .public) is no http(s) URL with a host")
+			Logger.updater.error(
+				"the updater did not start: the feed \(self.feed, privacy: .public) is no http(s) URL with a host")
 			state = .unavailable
 			return
 		}
 		do {
 			try sparkle.start()
 		} catch {
-			Self.log.error("the updater did not start: \(String(describing: error), privacy: .public)")
+			Logger.updater.error("the updater did not start: \(String(describing: error), privacy: .public)")
 			state = .unavailable
 		}
 	}
@@ -188,7 +186,7 @@ public final class Updater {
 	/// any more), and so is its reminder. Other ends (no update found, a failed check) are Sparkle's to log.
 	fileprivate func aborted(_ error: any Error) {
 		guard state == .ready else { return }
-		Self.log.error("the update that waited ended: \(String(describing: error), privacy: .public)")
+		Logger.updater.error("the update that waited ended: \(String(describing: error), privacy: .public)")
 		install = nil
 		waiting = nil
 		reminder?.cancel()
@@ -227,34 +225,4 @@ final class UpdaterDelegate: NSObject, SPUUpdaterDelegate, SPUStandardUserDriver
 	/// else once the person comes back to the app. Nonisolated: unlike `SPUUpdaterDelegate`, Sparkle's user driver
 	/// delegate is not bound to the main actor, so its members may not be either.
 	nonisolated var supportsGentleScheduledUpdateReminders: Bool { true }
-}
-
-/// Check for Updates… after About Pi in the app menu, and Restart to Update while an update waits. Restart to Update is
-/// here until the menu bar item offers it (ERNDL-1220).
-public struct UpdateCommands: Commands {
-	private let updater: Updater?
-
-	/// The app menu's items for `updater`; none without one.
-	public init(updater: Updater?) {
-		self.updater = updater
-	}
-
-	public var body: some Commands {
-		CommandGroup(after: .appInfo) {
-			if let updater { UpdateMenuItems(updater: updater) }
-		}
-	}
-}
-
-/// The items, a view so they follow the updater's state.
-private struct UpdateMenuItems: View {
-	let updater: Updater
-
-	var body: some View {
-		Button(String(localized: "Check for Updates…", bundle: .module)) { updater.checkForUpdates() }
-			.disabled(!updater.canCheckForUpdates)
-		if updater.state == .ready {
-			Button(String(localized: "Restart to Update", bundle: .module)) { updater.restartToUpdate() }
-		}
-	}
 }

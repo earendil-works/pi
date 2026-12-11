@@ -240,8 +240,6 @@ final class HostBridge {
 	/// The bridge's version the app speaks: in every message it sends, and the one it takes (`VERSION` in spec/wire.ts).
 	nonisolated static let version = 1
 
-	private static let log = Logger(subsystem: "com.earendil.pi", category: "bridge")
-
 	private let receiver = Receiver()
 	/// The page the messages go to, once it exists.
 	weak var page: WebPage?
@@ -408,7 +406,7 @@ final class HostBridge {
 		case .ignore:
 			break
 		case .report(let why):
-			Self.log.error("bridge: a malformed message from the page: \(why, privacy: .public)")
+			Logger.bridge.error("bridge: a malformed message from the page: \(why, privacy: .public)")
 		}
 	}
 

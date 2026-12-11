@@ -27,13 +27,6 @@ extension NSWindow {
 			return button.hitTest(inContainer) != nil && button.drawnOpacity > 0
 		}
 	}
-
-	/// `point` of the page on the screen.
-	func screenPoint(ofPage point: CGPoint) -> CGPoint? {
-		guard let content = contentView else { return nil }
-		let local = content.isFlipped ? point : CGPoint(x: point.x, y: content.bounds.height - point.y)
-		return convertPoint(toScreen: content.convert(local, to: nil))
-	}
 }
 
 extension NSView {

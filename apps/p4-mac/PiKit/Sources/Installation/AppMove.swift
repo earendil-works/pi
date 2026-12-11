@@ -14,7 +14,6 @@ public final class AppMove {
 
 	@ObservationIgnored private let actions: Actions
 
-	private static let log = Logger(subsystem: "com.earendil.pi", category: "move")
 	@ObservationIgnored private let folder: @Sendable () throws -> URL
 
 	/// What the move asks and tells the person, and does to the app, apart for the tests.
@@ -52,7 +51,7 @@ public final class AppMove {
 				try await actions.relaunch(moved, diskImage)
 				actions.quit()
 			} catch {
-				Self.log.error("move: \(String(describing: error), privacy: .public)")
+				Logger.move.error("move: \(String(describing: error), privacy: .public)")
 				moving = false
 				actions.tellFailed(Self.reason(of: error))
 				start()

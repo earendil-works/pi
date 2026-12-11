@@ -374,28 +374,31 @@ extended attribute holding a code signature makes no delta at all (only Mach-O f
 
 - `PiKit/`: a Swift package with all the code, its strings and its unit tests, one target (`PiKit`, its files in
   `Sources/`) and its tests (`PiKitTests`, in `Tests/`). Its files are in one level of folders by area: `Window/` (the
-  window, its chrome and full screen), `Page/` (the web page: bridge, navigation, sign-in), `Pi/` (which Pi, its
-  runtime copy, starting it, talking to it) and `Installation/` (the app's own copy: the move to Applications, the
-  updates), with `PiAppDelegate.swift` at the root. The tests mirror the areas, plus `Support/` (helpers several test
-  files share) and `Scripts/` (tests of `scripts/`). The files that need no UI (`SafeAreas.swift`, `WindowState.swift`,
-  `ChildProcess.swift`, `CommandChannel.swift`, `LocalPiState.swift`, `LoginEnvironment.swift`, `PiDataStore.swift`,
-  `Runtime.swift`) import no AppKit, WebKit, SwiftUI or Sparkle and stay nonisolated, a rule reviews hold.
-  What the code does: the window (`PiWindow.swift`,
-  `PiWindowModel.swift`, its states in `WindowState.swift`: ERNDL-1474's "The window's states" with ERNDL-1185's
-  recovery, shared with the Windows app and checked against `reference-window.ts`'s traces), the Pi's command channel
-  (`CommandChannel.swift`), the app's own sign-in, which the Pi's windows share as a browser's tabs, reusing the kept
-  one and redeeming an owner link only when none is kept or it is refused, each step a script in the Pi's
-  `/_p4/signed-in` (`PageSignIn.swift`), each Pi's own website data store (`PiDataStore.swift`), the safe areas and how
-  the window's frames become them (`SafeAreas.swift`, `ChromeTracker.swift`; the window buttons as drawn in
-  `WindowButtons.swift`), the host bridge's app side (`HostBridge.swift`; the spec is ERNDL-1474, the wire format
-  `apps/p4/plugins/host-bridge/spec/schemas.ts`, and the unit tests load its shared stand-in page and conformance cases from
-  `apps/p4/plugins/host-bridge/spec/fixture/`; origins compared as a browser serializes them in `Origin.swift`), window
-  dragging (`TitlebarDrag.swift`, on `EventMonitor.swift`; the pointer as the page hears of it in `PagePointer.swift`),
-  the full-screen bar's two modes and the Debug menu (`FullScreenBar.swift`, `FullScreenClickForwarder.swift`), links
-  (`PageNavigation.swift`), dialogs (`PageDialogs.swift`), the keyboard held from a covered page (`PageKeyboard.swift`),
-  the copy of the payload the Pi runs from (`Runtime.swift`), the start of the Pi (`LocalPiState.swift`,
+  window, its chrome and full screen), `Page/` (the web page: bridge, navigation, sign-in), `Pi/` (which Pi, its runtime
+  copy, starting it, talking to it) and `Installation/` (the app's own copy: the move to Applications, the updates),
+  with `PiAppDelegate.swift` and the loggers (`Logger+Pi.swift`) at the root. The tests mirror the areas, plus
+  `Support/` (helpers several test files share) and `Scripts/` (tests of `scripts/`). The files that need no UI
+  (`SafeAreas.swift`, `WindowState.swift`, `ChildProcess.swift`, `CommandChannel.swift`, `LocalPiState.swift`,
+  `LoginEnvironment.swift`, `PiChoice.swift`, `PiDataStore.swift`, `Runtime.swift`, `Logger+Pi.swift`) import no AppKit,
+  WebKit, SwiftUI or Sparkle and stay nonisolated, a rule reviews hold. What the code does: the window
+  (`PiWindow.swift`, its cover in `WindowCover.swift`, `PiWindowModel.swift`, its states in `WindowState.swift`:
+  ERNDL-1474's "The window's states" with ERNDL-1185's recovery, shared with the Windows app and checked against
+  `reference-window.ts`'s traces), the Pi's command channel (`CommandChannel.swift`), the app's own sign-in, which the
+  Pi's windows share as a browser's tabs, reusing the kept one and redeeming an owner link only when none is kept or it
+  is refused, each step a script in the Pi's `/_p4/signed-in` (`PageSignIn.swift`), each Pi's own website data store
+  (`PiDataStore.swift`), the safe areas and how the window's frames become them (`SafeAreas.swift`,
+  `ChromeTracker.swift`; the window buttons as drawn in `WindowButtons.swift`, page points in
+  `NSWindow+PagePoint.swift`), the host bridge's app side (`HostBridge.swift`; the spec is ERNDL-1474, the wire format
+  `apps/p4/plugins/host-bridge/spec/schemas.ts`, and the unit tests load its shared stand-in page and conformance cases
+  from `apps/p4/plugins/host-bridge/spec/fixture/`; origins compared as a browser serializes them in `Origin.swift`),
+  window dragging (`TitlebarDrag.swift`, on `EventMonitor.swift`; the pointer as the page hears of it in
+  `PagePointer.swift`), the full-screen bar's two modes and the Debug menu (`FullScreenBar.swift`,
+  `FullScreenBackground.swift`, `FullScreenClickForwarder.swift`), links (`PageNavigation.swift`), dialogs
+  (`PageDialogs.swift`), the keyboard held from a covered page (`PageKeyboard.swift`), the copy of the payload the Pi
+  runs from (`Runtime.swift`), the Pi the app shows (`PiChoice.swift`), the start of the Pi (`LocalPiState.swift`,
   `LocalPi.swift`, `LoginEnvironment.swift`, `AppMove.swift`, `AppLocation.swift`, `ChildProcess.swift`,
-  `PiAppDelegate.swift`), and the app's updates (`Updater.swift`, on Sparkle; its reminder in `UpdateReminder.swift`).
+  `PiAppDelegate.swift`), and the app's updates (`Updater.swift`, on Sparkle; its menu items in `UpdateCommands.swift`,
+  its reminder in `UpdateReminder.swift`).
 - `Pi.xcodeproj`: a thin project with the app target (`App/`: the entry point, the icon and the asset catalog) and the
   UI tests (`UITests/`). Swift Package Manager alone builds no app bundle and runs no UI tests. Its build settings are
   all in `Config/*.xcconfig`, its folders are synchronized with the disk, so adding a file never changes the project

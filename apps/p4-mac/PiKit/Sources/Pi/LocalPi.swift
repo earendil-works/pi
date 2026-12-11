@@ -1,6 +1,6 @@
 // The model that gets this Mac's Pi running (ERNDL-1198, part A): it runs the effects of the start's table
 // (LocalPiState.swift) and tells their results as its events. One per Pi the app shows, made with the app: the windows
-// showing that Pi share it, and their covers show its state while they wait for the Pi (PiWindow.swift).
+// showing that Pi share it, and their covers show its state while they wait for the Pi (WindowCover.swift).
 //
 // The effects:
 // - `ask`: the Pi's command channel (CommandChannel.swift): only a running Pi is used as it is;
@@ -35,8 +35,6 @@ public final class LocalPi {
 	@ObservationIgnored private let startDeadline: Duration
 	/// Who follows the state, in the order they began.
 	@ObservationIgnored private var followers: [(id: UUID, handler: @MainActor (LocalPiState) -> Void)] = []
-
-	private static let log = Logger(subsystem: "com.earendil.pi", category: "local-pi")
 
 	/// How long the copy's first `node --version` may take: 1.6 s on a new copy, 0.03 s after.
 	static let warmDeadline = Duration.seconds(30)
@@ -96,7 +94,7 @@ public final class LocalPi {
 		let effects = next.take(event)
 		machine = next
 		if state != before {
-			Self.log.info("local Pi: \(self.state.description, privacy: .public)")
+			Logger.localPi.info("local Pi: \(self.state.description, privacy: .public)")
 			for follower in followers { follower.handler(state) }
 		}
 		for effect in effects { run(effect) }
@@ -121,7 +119,8 @@ public final class LocalPi {
 					let copy = try await Self.copy(payload, into: root)
 					apply(.copied(copy, environment: await read))
 				} catch {
-					Self.log.error("local Pi: the runtime was not copied: \(String(describing: error), privacy: .public)")
+					Logger.localPi.error(
+						"local Pi: the runtime was not copied: \(String(describing: error), privacy: .public)")
 					apply(.failed(.copy))
 				}
 			}
@@ -129,7 +128,8 @@ public final class LocalPi {
 			Task {
 				let ended = (try? await ChildProcess.run(copy.node, ["--version"], deadline: Self.warmDeadline))?.end
 				if ended == .exited(0) { return apply(.warmed) }
-				Self.log.error("local Pi: Node did not run: \(ended.map { "\($0)" } ?? "no start", privacy: .public)")
+				Logger.localPi.error(
+					"local Pi: Node did not run: \(ended.map { "\($0)" } ?? "no start", privacy: .public)")
 				apply(.failed(.node))
 			}
 		case .start(let copy, let environment):
@@ -141,7 +141,7 @@ public final class LocalPi {
 					outcome = try await ChildProcess.run(
 						copy.node, arguments, environment: environment, directory: .homeDirectory, deadline: startDeadline)
 				} catch {
-					Self.log.error("local Pi: p4 did not start: \(String(describing: error), privacy: .public)")
+					Logger.localPi.error("local Pi: p4 did not start: \(String(describing: error), privacy: .public)")
 					return apply(.failed(.node))
 				}
 				switch outcome.end {
@@ -151,7 +151,8 @@ public final class LocalPi {
 					apply(.failed(.timedOut))
 				case .exited, .signalled:
 					let line = outcome.lastErrorLine
-					Self.log.error("local Pi: p4 start ended \(String(describing: outcome.end), privacy: .public)")
+					Logger.localPi.error(
+						"local Pi: p4 start ended \(String(describing: outcome.end), privacy: .public)")
 					apply(.failed(.p4(line: line, log: line.flatMap(Self.logNamed(in:)))))
 				}
 			}

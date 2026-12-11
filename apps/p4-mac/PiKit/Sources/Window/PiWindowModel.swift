@@ -60,14 +60,6 @@ import Observation
 import OSLog
 import WebKit
 
-/// The Pi the app shows, as p4 names it.
-enum PiChoice: Equatable {
-	/// The default Pi: `p4` with no `--dir`.
-	case defaultPi
-	/// The Pi in a chosen data directory: `p4 --dir <path>`.
-	case directory(URL)
-}
-
 @MainActor
 @Observable
 final class PiWindowModel {
@@ -101,8 +93,6 @@ final class PiWindowModel {
 	@ObservationIgnored private(set) var keyboard: PageKeyboard?
 	@ObservationIgnored private weak var window: NSWindow?
 	@ObservationIgnored private var closing: NSObjectProtocol?
-
-	private static let log = Logger(subsystem: "com.earendil.pi", category: "window")
 
 	isolated deinit {
 		follower?.cancel()
@@ -469,9 +459,9 @@ final class PiWindowModel {
 		let before = state
 		var next = machine
 		let effects = next.take(event)
-		// Each new state in the system log, its debug line public: what scripts/measure.swift times, and what
-		// whoever develops the app reads (`log stream --level info --predicate 'subsystem == "com.earendil.pi"'`).
-		if next.state != before { Self.log.info("window: \(next.state.description, privacy: .public)") }
+		// Each new state in the system log (Logger+Pi.swift), its debug line public: what scripts/measure.swift times,
+		// and what whoever develops the app reads (`log stream --level info --predicate 'subsystem == "com.earendil.pi"'`).
+		if next.state != before { Logger.window.info("window: \(next.state.description, privacy: .public)") }
 		// A sign-in starts (also the run's): the results of the effects before belong to no window any more.
 		// A load waiting for the next run is for the document it was asked about: a commit since is another's (Astra,
 		// review round 54).

@@ -3,10 +3,10 @@
 // and not while the cover is up (a `hello` in another version), as it is no target for the pointer then; once it is
 // shown again, it is one again. No key down, modifier or key release made while the page is covered reaches it, also
 // after it focused a field and with another web view (another data store's, as a docked Web Inspector's) first in the
-// window; the keys before and after do. The cover is drawn in the page's light or dark preference. Each window is given
-// its Pi (`PiWindow(dataDirectory:)`), not through the process-wide user default `PiDataDirectory` (Astra, review round
-// 20: two tests setting it at once overwrote each other's); in `OnScreen`, as the real windows take the keyboard and
-// the accessibility client's attention.
+// window; the keys before and after do. The cover (WindowCover.swift) is drawn in the page's light or dark preference.
+// Each window is given its Pi (`PiWindow(dataDirectory:)`), not through the process-wide user default `PiDataDirectory`
+// (Astra, review round 20: two tests setting it at once overwrote each other's); in `OnScreen`, as the real windows
+// take the keyboard and the accessibility client's attention.
 import AppKit
 import Foundation
 import SwiftUI

@@ -1,4 +1,4 @@
-// The full-screen bar's background (FullScreenBar.swift, `FullScreenBackground`), on a window holding AppKit's own
+// The full-screen bar's background (FullScreenBackground.swift), on a window holding AppKit's own
 // `NSTitlebarBackgroundView`: hidden in the transparent mode, shown in the opaque one, hidden again on a switch back
 // (the Debug menu switches live), also when AppKit showed it again or put a new one in its place (both measured in the
 // spike); a bar without it is left alone.
