@@ -20,7 +20,9 @@ import {
 import { makeThing, makeWorkspace, Things } from "@earendil-works/p4/v1/server";
 import {
 	owner as machineOwner,
+	Place,
 	TEST_MODEL_PROVIDER,
+	TEST_PLACES,
 	type TestHarness,
 	type TestServer,
 	testHarness,
@@ -28,7 +30,6 @@ import {
 } from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
 import { ThingsStore } from "../../../src/things/contract.server.ts";
-import { Place } from "../../../test/plugins/places/contract.ts";
 import { FIRST_DEFAULTS, type SessionDefaults, SessionDefaultsKind } from "../contract.ts";
 
 let t: TestServer;
@@ -38,7 +39,7 @@ let pi: WorkspaceId;
 let by: { readonly kind: "person"; readonly person: Awaited<ReturnType<typeof machineOwner>>["person"] };
 
 before(async () => {
-	t = await testServer({ plugins: ["test/plugins/places", TEST_MODEL_PROVIDER] }, context);
+	t = await testServer({ plugins: [TEST_PLACES, TEST_MODEL_PROVIDER] }, context);
 	by = { kind: "person", person: (await machineOwner(t, context)).person };
 	h = await testHarness(t, { plugins: [] }, context);
 	store = await t.host.get(ThingsStore, {}, context);

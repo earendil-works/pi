@@ -514,15 +514,17 @@ describe("the entry points", () => {
 		);
 	});
 
-	it("`/v1/testing`: plugin tier, test server, worker scripts, harness, browser driver, people, ids", () => {
+	it("`/v1/testing`: plugin tier, test server, worker scripts, harness, browser driver, people, ids, places, waits", () => {
 		assert.deepEqual(own(testing), [
 			"BROWSER_SKIP",
 			"Browser",
 			"DESKTOP",
 			"PHONE",
+			"Place",
 			"ROOT_CONVERSATION",
 			"SHOTS",
 			"TEST_MODEL_PROVIDER",
+			"TEST_PLACES",
 			"callAnswer",
 			"ids",
 			"machineConnectorCases",
@@ -535,6 +537,7 @@ describe("the entry points", () => {
 			"testPlugin",
 			"testServer",
 			"vaultBackendCases",
+			"within",
 			"workerScripts",
 		]);
 	});

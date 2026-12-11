@@ -17,18 +17,17 @@ import {
 } from "@earendil-works/p4/v1";
 import { ControlPlugins } from "@earendil-works/p4/v1/control";
 import { Things } from "@earendil-works/p4/v1/server";
-import { ids, owner, person, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { ids, owner, Place, person, TEST_PLACES, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../src/things/contract.server.ts";
 import { partyKey } from "../src/things/contract.ts";
 import { Me } from "../src/things/me.ts";
-import { Place } from "./plugins/places/contract.ts";
 import { within } from "./until.ts";
 
 let t: TestServer;
 let pi: WorkspaceId;
 
 beforeEach(async () => {
-	t = await testServer({ plugins: ["test/plugins/places"] }, context);
+	t = await testServer({ plugins: [TEST_PLACES] }, context);
 	pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
 });
 

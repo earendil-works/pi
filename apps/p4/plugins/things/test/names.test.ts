@@ -11,8 +11,7 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
-import { Place } from "../../../test/plugins/places/contract.ts";
+import { BROWSER_SKIP, Place } from "@earendil-works/p4/v1/testing";
 import { BY, closeChecked, type HooksWorld, hooksWorld } from "./hooks-world.ts";
 
 let w: HooksWorld;

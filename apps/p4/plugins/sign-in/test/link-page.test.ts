@@ -10,9 +10,18 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, INVITE_PATH, SIGN_IN_STORAGE, type WorkspaceId } from "@earendil-works/p4/v1";
 import { ServerCommands } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, Browser, DESKTOP, ids, PHONE, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import {
+	BROWSER_SKIP,
+	Browser,
+	DESKTOP,
+	ids,
+	PHONE,
+	Place,
+	TEST_PLACES,
+	type TestServer,
+	testServer,
+} from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../../src/things/contract.server.ts";
-import { Place } from "../../../test/plugins/places/contract.ts";
 import { SignIns } from "../contract.server.ts";
 import { signInOf } from "../contract.ts";
 
@@ -20,7 +29,7 @@ let server: TestServer;
 let browser: Browser;
 
 beforeEach(async () => {
-	server = await testServer({ plugins: ["test/plugins/places"] }, context);
+	server = await testServer({ plugins: [TEST_PLACES] }, context);
 	browser = await Browser.start();
 });
 

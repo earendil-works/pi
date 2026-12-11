@@ -5,8 +5,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP, DESKTOP } from "@earendil-works/p4/v1/testing";
-import { Place } from "../../../test/plugins/places/contract.ts";
+import { BROWSER_SKIP, DESKTOP, Place } from "@earendil-works/p4/v1/testing";
 import { pathTo } from "../../things/test/test-app-page.ts";
 import { Project } from "../contract.ts";
 import { BY, codingWorld } from "./world.ts";

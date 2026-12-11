@@ -18,7 +18,7 @@ import {
 	useWorkspaceDrag,
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
-import { Place } from "../places/contract.ts";
+import { Place } from "../../../src/api/v1/testing/places/contract.ts";
 import { messages } from "./messages.ts";
 import { moveProbePlugin } from "./plugin.ts";
 

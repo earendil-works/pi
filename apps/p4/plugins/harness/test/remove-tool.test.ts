@@ -20,7 +20,9 @@ import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { makeThing, makeWorkspace, Things } from "@earendil-works/p4/v1/server";
 import {
 	owner as machineOwner,
+	Place,
 	TEST_MODEL_PROVIDER,
+	TEST_PLACES,
 	type TestHarness,
 	type TestServer,
 	testHarness,
@@ -28,13 +30,11 @@ import {
 } from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall, withChordHost } from "@earendil-works/p4/v1/worker";
 import { ThingsStore } from "../../../src/things/contract.server.ts";
-import { Place } from "../../../test/plugins/places/contract.ts";
 import { REMOVE_TOOL } from "../remove-card.ts";
 import { thingsExtension } from "./world.ts";
 
 /** The notes plugin's folder: its worker facet is the session's (the agents make notebooks). */
 const NOTES = fileURLToPath(new URL("../../notes/", import.meta.url));
-const PLACES = fileURLToPath(new URL("../../../test/plugins/places/", import.meta.url));
 
 let t: TestServer;
 let h: TestHarness;
@@ -43,9 +43,9 @@ let pi: WorkspaceId;
 let store: Reference<typeof ThingsStore>;
 
 before(async () => {
-	t = await testServer({ plugins: [PLACES, TEST_MODEL_PROVIDER] }, context);
+	t = await testServer({ plugins: [TEST_PLACES, TEST_MODEL_PROVIDER] }, context);
 	owner = await machineOwner(t, context);
-	h = await testHarness(t, { plugins: [NOTES, PLACES] }, context);
+	h = await testHarness(t, { plugins: [NOTES, TEST_PLACES] }, context);
 	pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
 	store = await t.host.get(ThingsStore, {}, context);
 });
@@ -107,7 +107,7 @@ describe("remove from a script", () => {
 		const persons = await notebook(h.workspace, "Person's");
 		const made = await script(`
 			const { notebook } = await tools.pi__notes__notes__make({ name: "Agent's" });
-			const { workspace } = await tools.p4_test_places__place__make({ workspace: "${team}", name: "Scratch" });
+			const { workspace } = await tools.pi__test_places__place__make({ workspace: "${team}", name: "Scratch" });
 			return { notebook, workspace };
 		`);
 		const answers = await script(`

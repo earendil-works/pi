@@ -22,12 +22,13 @@ import {
 	type OpenedPage,
 	openPage,
 	PHONE,
+	Place,
 	SHOTS,
+	TEST_PLACES,
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { NO_PARENT } from "../../../src/things/tables.ts";
-import { Place } from "../../../test/plugins/places/contract.ts";
 import { eventually, within } from "../../../test/until.ts";
 import { gatedFrames, gateFrames, recordFrames, releaseFrames } from "../../things/test/page-world.ts";
 import { FILES_PAGE as PAGE } from "../contract.ts";
@@ -64,7 +65,7 @@ async function pickerWorld(viewport: Viewport, role: "owner" | "noUse" = "owner"
 	let team = ids.workspace("");
 	const page = await openPage(
 		{
-			plugins: ["test/plugins/places", PROBE],
+			plugins: [TEST_PLACES, PROBE],
 			viewport,
 			as: (server, ctx) =>
 				server.host.root(async (rctx) => {

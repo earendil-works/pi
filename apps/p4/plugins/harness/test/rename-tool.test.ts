@@ -21,7 +21,9 @@ import { makeThing, makeWorkspace, Things } from "@earendil-works/p4/v1/server";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	owner as machineOwner,
+	Place,
 	TEST_MODEL_PROVIDER,
+	TEST_PLACES,
 	type TestHarness,
 	type TestServer,
 	testHarness,
@@ -29,7 +31,6 @@ import {
 } from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
 import { ThingsStore } from "../../../src/things/contract.server.ts";
-import { Place } from "../../../test/plugins/places/contract.ts";
 import { nameSession } from "../../sessions/first-message-name.ts";
 import { AgentStore } from "../../sessions/store.ts";
 
@@ -40,7 +41,7 @@ let pi: WorkspaceId;
 let store: Reference<typeof ThingsStore>;
 
 before(async () => {
-	t = await testServer({ plugins: ["test/plugins/places", TEST_MODEL_PROVIDER] }, context);
+	t = await testServer({ plugins: [TEST_PLACES, TEST_MODEL_PROVIDER] }, context);
 	owner = await machineOwner(t, context);
 	h = await testHarness(t, { plugins: [] }, context);
 	pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);

@@ -19,7 +19,7 @@ import { eventually } from "../../../test/until.ts";
 import { gatedFrames, gateFrames, heldFrames, type PageWorld, pageWorld, releaseFrames } from "./page-world.ts";
 
 const NOTES = "pi.notes.notes";
-const PLACE = "p4-test-places.place";
+const PLACE = "pi.test-places.place";
 
 /** Session defaults made in `workspace` (Team unless named) as the store (`name`). */
 function makeDefaults(w: PageWorld, name: string, workspace: WorkspaceId = w.team) {

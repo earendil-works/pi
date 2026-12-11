@@ -14,6 +14,7 @@ export { owner, person } from "./testing/identities.ts";
 export { type MachineUnderTest, machineConnectorCases } from "./testing/machine-kit.ts";
 export { type ModelProviderUnderTest, modelProviderCases } from "./testing/model-provider-kit.ts";
 export { type OpenedPage, type OpenPageOptions, openPage, type PagePerson } from "./testing/open-page.ts";
+export { Place } from "./testing/places/contract.ts";
 export {
 	type TestHarness,
 	type TestHarnessOptions,
@@ -22,6 +23,7 @@ export {
 } from "./testing/test-harness.ts";
 export { ids, ROOT_CONVERSATION } from "./testing/test-ids.ts";
 export { TEST_MODEL_PROVIDER, testModelProvider } from "./testing/test-model-provider.ts";
+export { TEST_PLACES } from "./testing/test-places.ts";
 export {
 	type TestedFacet,
 	type TestServer,
@@ -31,3 +33,4 @@ export {
 	workerScripts,
 } from "./testing/test-server.ts";
 export { type VaultUnderTest, vaultBackendCases } from "./testing/vault-kit.ts";
+export { within } from "./testing/waits.ts";

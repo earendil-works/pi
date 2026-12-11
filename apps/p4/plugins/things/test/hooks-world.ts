@@ -23,11 +23,18 @@ import {
 } from "@earendil-works/p4/v1";
 import { ServerRuntime } from "@earendil-works/p4/v1/server";
 import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
-import { DESKTOP, ids, type OpenedPage, openPage, type Viewport } from "@earendil-works/p4/v1/testing";
+import {
+	DESKTOP,
+	ids,
+	type OpenedPage,
+	openPage,
+	Place,
+	TEST_PLACES,
+	type Viewport,
+} from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { NO_PARENT } from "../../../src/things/tables.ts";
 import { BellKind } from "../../../test/plugins/hooks-probe/contract.ts";
-import { Place } from "../../../test/plugins/places/contract.ts";
 import { eventually } from "../../../test/until.ts";
 import {
 	gatedFrames,
@@ -137,7 +144,7 @@ export async function hooksWorld(
 	let secret = "";
 	const page = await openPage(
 		{
-			plugins: ["test/plugins/hooks-probe", "test/plugins/places", ...(options.plugins ?? [])],
+			plugins: ["test/plugins/hooks-probe", TEST_PLACES, ...(options.plugins ?? [])],
 			leaveOut: ["chrome", "home", ...(options.leaveOut ?? [])],
 			viewport: options.viewport ?? DESKTOP,
 			colorScheme: options.colorScheme,

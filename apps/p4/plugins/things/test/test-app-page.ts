@@ -19,10 +19,17 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { OneThing, ThingKinds } from "@earendil-works/p4/v1/server";
-import { DESKTOP, ids, type OpenedPage, openPage, type Viewport } from "@earendil-works/p4/v1/testing";
+import {
+	DESKTOP,
+	ids,
+	type OpenedPage,
+	openPage,
+	Place,
+	TEST_PLACES,
+	type Viewport,
+} from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { NO_PARENT } from "../../../src/things/tables.ts";
-import { Place } from "../../../test/plugins/places/contract.ts";
 import { WITHOUT_APPS } from "../../../test/support.ts";
 import { eventually, within } from "../../../test/until.ts";
 import { type StoreWrites, storeWrites } from "./page-world.ts";
@@ -69,7 +76,7 @@ export async function paging(
 	const plugins = [
 		"test/plugins/test-app",
 		// Secret is a place.
-		"test/plugins/places",
+		TEST_PLACES,
 		...(options.chrome === true ? [] : ["test/plugins/test-frame"]),
 		...(options.plugins ?? []),
 	];

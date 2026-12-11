@@ -11,7 +11,9 @@ import { BACKGROUND_CONTEXT as context, type Reference, type WorkspaceId } from 
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { makeWorkspace, Things } from "@earendil-works/p4/v1/server";
 import {
+	Place,
 	TEST_MODEL_PROVIDER,
+	TEST_PLACES,
 	type TestHarness,
 	type TestServer,
 	testHarness,
@@ -20,7 +22,6 @@ import {
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
 import { HeldThings } from "@earendil-works/p4/v1/worker/harness";
 import { ThingsStore } from "../../src/things/contract.server.ts";
-import { Place } from "../plugins/places/contract.ts";
 
 /** The notes plugin's folder: its worker facet is the session's. */
 const NOTES = fileURLToPath(new URL("../../plugins/notes/", import.meta.url));
@@ -31,7 +32,7 @@ let store: Reference<typeof ThingsStore>;
 let pi: WorkspaceId;
 
 before(async () => {
-	t = await testServer({ plugins: ["test/plugins/places", TEST_MODEL_PROVIDER] }, context);
+	t = await testServer({ plugins: [TEST_PLACES, TEST_MODEL_PROVIDER] }, context);
 	h = await testHarness(t, { plugins: [NOTES] }, context);
 	store = await t.host.get(ThingsStore, {}, context);
 	pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);

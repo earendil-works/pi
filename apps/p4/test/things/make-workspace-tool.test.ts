@@ -1,12 +1,11 @@
 // A workspace kind's make tool for the agents (`makeWorkspaceAsAgents`, `agent-make.ts`), through the places test
-// plugin's (`test/plugins/places/worker.ts`), run by a real session's agents on a faux model (`testHarness`): a
+// plugin's (`src/api/v1/testing/places/worker.ts`), run by a real session's agents on a faux model (`testHarness`): a
 // workspace made right below a place where the agents may make one, the maker Admin of it; refused where they have no
 // role, and in their session (a session holds no workspaces); Private in its make's commit when its input asks,
 // shared when not.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
 	type Party,
@@ -17,7 +16,9 @@ import {
 import { makeWorkspace, Things } from "@earendil-works/p4/v1/server";
 import {
 	owner as machineOwner,
+	Place,
 	TEST_MODEL_PROVIDER,
+	TEST_PLACES,
 	type TestHarness,
 	type TestServer,
 	testHarness,
@@ -25,10 +26,6 @@ import {
 } from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
 import { ThingsStore } from "../../src/things/contract.server.ts";
-import { Place } from "../plugins/places/contract.ts";
-
-/** The places test plugin: its kind and its make tool. */
-const PLACES = fileURLToPath(new URL("../plugins/places/", import.meta.url));
 
 let t: TestServer;
 let h: TestHarness;
@@ -37,9 +34,9 @@ let pi: WorkspaceId;
 let by: { readonly kind: "person"; readonly person: Awaited<ReturnType<typeof machineOwner>>["person"] };
 
 before(async () => {
-	t = await testServer({ plugins: [PLACES, TEST_MODEL_PROVIDER] }, context);
+	t = await testServer({ plugins: [TEST_PLACES, TEST_MODEL_PROVIDER] }, context);
 	by = { kind: "person", person: (await machineOwner(t, context)).person };
-	h = await testHarness(t, { plugins: [PLACES] }, context);
+	h = await testHarness(t, { plugins: [TEST_PLACES] }, context);
 	store = await t.host.get(ThingsStore, {}, context);
 	pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
 });
@@ -80,7 +77,7 @@ describe("a workspace kind's make tool", () => {
 		const [team, none] = [await place("Team"), await place("None")];
 		await store.setRole({ workspace: team, party: agents, role: "editor", source: by, by }, context);
 		const { workspace } = (await script(
-			`return await tools.p4_test_places__place__make({ workspace: "${team}", name: "Docs" });`,
+			`return await tools.pi__test_places__place__make({ workspace: "${team}", name: "Docs" });`,
 		)) as { workspace: WorkspaceId };
 		const line = (await store.workspaces.one.page({ workspace }, 1, context)).items[0]!;
 		const rows = await store.roles.at.page({ at: workspace }, 10, context);
@@ -90,14 +87,16 @@ describe("a workspace kind's make tool", () => {
 		);
 		assert.deepEqual(
 			[
-				await script(`return await tools.p4_test_places__place__make({ workspace: "${none}", name: "x" });`),
-				await script(`return await tools.p4_test_places__place__make({ workspace: "${h.workspace}", name: "x" });`),
+				await script(`return await tools.pi__test_places__place__make({ workspace: "${none}", name: "x" });`),
+				await script(
+					`return await tools.pi__test_places__place__make({ workspace: "${h.workspace}", name: "x" });`,
+				),
 			],
 			[
 				{ error: `Error: ${none} is no place you have a role in (pi__things__workspace__workspaces lists them)` },
 				{
 					error:
-						`Error: you may not make p4_test_places__place in ${h.workspace}: ${h.workspace} is a session, which ` +
+						`Error: you may not make pi__test_places__place in ${h.workspace}: ${h.workspace} is a session, which ` +
 						`holds no workspaces`,
 				},
 			],
@@ -127,9 +126,9 @@ describe("a workspace kind's make tool", () => {
 		assert.deepEqual(
 			[
 				await made(
-					`return await tools.p4_test_places__place__make({ workspace: "${team}", name: "Secret", private: true });`,
+					`return await tools.pi__test_places__place__make({ workspace: "${team}", name: "Secret", private: true });`,
 				),
-				await made(`return await tools.p4_test_places__place__make({ workspace: "${team}", name: "Open" });`),
+				await made(`return await tools.pi__test_places__place__make({ workspace: "${team}", name: "Open" });`),
 			],
 			[true, false],
 			"made Private in its make's commit when asked",

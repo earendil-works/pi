@@ -21,9 +21,8 @@ import {
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { OneThing, Things } from "@earendil-works/p4/v1/server";
-import { owner as machineOwner, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { owner as machineOwner, Place, TEST_PLACES, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../../src/things/contract.server.ts";
-import { Place } from "../../../test/plugins/places/contract.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
 import { RadiusAccess, type RadiusAccessValue } from "../contract.server.ts";
@@ -78,7 +77,7 @@ export type RadiusWorld = {
 export async function radiusWorld(): Promise<RadiusWorld> {
 	const radius = await startRadius();
 	process.env.P4_RADIUS_GATEWAY = radius.gateway;
-	const t = await testServer({ plugins: ["test/plugins/places"] }, context).catch(async (error: unknown) => {
+	const t = await testServer({ plugins: [TEST_PLACES] }, context).catch(async (error: unknown) => {
 		await radius.close();
 		throw error;
 	});

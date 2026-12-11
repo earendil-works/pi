@@ -15,9 +15,8 @@ import { BACKGROUND_CONTEXT as context, sessionOf, until } from "@earendil-works
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
 import { makeThing, makeWorkspace, Things } from "@earendil-works/p4/v1/server";
-import { ids, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { ids, Place, TEST_PLACES, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../../src/things/contract.server.ts";
-import { Place } from "../../../test/plugins/places/contract.ts";
 import { Walk, WalkGate, WalkProvider } from "../../../test/plugins/walk/contract.ts";
 import { within } from "../../../test/until.ts";
 import { NotesStore } from "../../notes/store.ts";
@@ -32,7 +31,7 @@ const BY = { kind: "plugin", plugin: ids.plugin("p4-test-walk") } as const;
 let t: TestServer;
 
 before(async () => {
-	t = await testServer({ plugins: ["test/plugins/places", WALK] }, context);
+	t = await testServer({ plugins: [TEST_PLACES, WALK] }, context);
 });
 
 after(() => t?.close(context));

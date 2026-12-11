@@ -28,12 +28,13 @@ import {
 	type OpenedPage,
 	openPage,
 	PHONE,
+	Place,
+	TEST_PLACES,
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
 import { starterOpensWith } from "../plugins/coding/test/starter-coding.ts";
 import { ThingsStore } from "../src/things/contract.server.ts";
 import { NO_PARENT } from "../src/things/tables.ts";
-import { Place } from "./plugins/places/contract.ts";
 
 /**
  * The link's delay each way: long enough that the waves of one open never blur into each other, also on a loaded
@@ -104,7 +105,7 @@ async function annasPage(viewport: Viewport): Promise<{ page: OpenedPage; tree: 
 	let tree: Tree = { pi: "", team: "", project: "", team2: "", notes: [] };
 	const page = await openPage(
 		{
-			plugins: ["test/plugins/places"],
+			plugins: [TEST_PLACES],
 			viewport,
 			as: (server, ctx) =>
 				server.host.root(async (r) => {

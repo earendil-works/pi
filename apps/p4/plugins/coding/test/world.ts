@@ -14,7 +14,14 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { ids, type OpenedPage, openPage, TEST_MODEL_PROVIDER, type Viewport } from "@earendil-works/p4/v1/testing";
+import {
+	ids,
+	type OpenedPage,
+	openPage,
+	TEST_MODEL_PROVIDER,
+	TEST_PLACES,
+	type Viewport,
+} from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { NO_PARENT } from "../../../src/things/tables.ts";
 import { pathTo } from "../../things/test/test-app-page.ts";
@@ -61,7 +68,7 @@ export async function codingWorld(
 	};
 	const page = await openPage(
 		{
-			plugins: [TEST_MODEL_PROVIDER, "test/plugins/places", ...plugins],
+			plugins: [TEST_MODEL_PROVIDER, TEST_PLACES, ...plugins],
 			leaveOut,
 			viewport,
 			colorScheme,

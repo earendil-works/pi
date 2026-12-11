@@ -136,10 +136,10 @@ const BASE_GRAPH = reachable(PRODUCTION);
 
 /**
  * The base's files only `/v1/testing` reaches (its helpers, which run built-in plugins' code in a test's process): what
- * `testing.ts` imports, and the test model provider, a plugin it names by its folder (`TEST_MODEL_PROVIDER`).
+ * `testing.ts` imports, and the test plugins it names by their folders (`TEST_MODEL_PROVIDER`, `TEST_PLACES`).
  */
 const TESTING_ONLY = new Set(
-	[...reachable(["src/api/v1/testing.ts", ...sources("src/api/v1/testing/faux-model-provider")])].filter(
+	[...reachable(["src/api/v1/testing.ts", ...sources("src/api/v1/testing")])].filter(
 		(file) => file.startsWith("src/") && !BASE_GRAPH.has(file),
 	),
 );

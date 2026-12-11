@@ -157,7 +157,7 @@ describe("the add dialog on every page", { skip: BROWSER_SKIP }, () => {
 
 const NOTES = "pi.notes.notes";
 const SESSION = "pi.sessions.session";
-const PLACE = "p4-test-places.place";
+const PLACE = "pi.test-places.place";
 const DEFAULTS = "pi.sessions.defaults";
 const PROVIDER = "pi.providers.model-provider";
 const ANTHROPIC = "pi.providers.anthropic";

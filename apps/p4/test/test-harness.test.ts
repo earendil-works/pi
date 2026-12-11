@@ -37,7 +37,9 @@ import {
 	ids,
 	owner as machineOwner,
 	type PagePerson,
+	Place,
 	TEST_MODEL_PROVIDER,
+	TEST_PLACES,
 	type TestHarness,
 	type TestServer,
 	testHarness,
@@ -52,7 +54,6 @@ import {
 	WorkerRuntime,
 } from "@earendil-works/p4/v1/worker";
 import { type CounterId, CounterKind } from "./plugins/harness-probe/contract.ts";
-import { Place } from "./plugins/places/contract.ts";
 import { within } from "./until.ts";
 
 const PROBE = fileURLToPath(new URL("./plugins/harness-probe/", import.meta.url));
@@ -122,7 +123,7 @@ describe("a part with its plugin's server", () => {
 	let owner: PagePerson;
 
 	beforeEach(async () => {
-		t = await testServer({ plugins: ["test/plugins/places", PROBE, TEST_MODEL_PROVIDER] }, context);
+		t = await testServer({ plugins: [TEST_PLACES, PROBE, TEST_MODEL_PROVIDER] }, context);
 		owner = await machineOwner(t, context);
 		h = await testHarness(t, { plugins: [PROBE] }, context);
 	});
