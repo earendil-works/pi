@@ -2,10 +2,12 @@
 // the store's documents. A caller's object pins its thing's document and reads the text live; `set` writes it; a
 // make's input is the first text; the value goes with the thing. The AGENTS.md files kind, the same way over its own
 // store: its switches read live, `set` writes those given, a make's input the first ones, gone with the thing (the
-// plugin's one thing in Pi is fixed; nearer ones people make can go).
+// plugin's one thing in Pi is fixed; nearer ones people make can go). And the AGENTS.md files a location gives, for the
+// kind's Settings part (`agents-files-object.ts`): the server's own machine read through an environment of the facet's.
 
 import { defineFacet } from "@earendil-works/p4/v1";
-import { thingServer } from "@earendil-works/p4/v1/server";
+import { NodeExecutionEnv, thingServer } from "@earendil-works/p4/v1/server";
+import { serveAgentsFilesList } from "./agents-files-object.ts";
 import { AgentsFilesStore, serveAgentsFilesStore } from "./agents-files-store.ts";
 import { AgentsFilesKind, InstructionsKind } from "./contract.ts";
 import { PromptStore, serveStore } from "./store.ts";
@@ -51,4 +53,6 @@ export default defineFacet((host) => {
 			await (await ctx.get(AgentsFilesStore, {})).clear({ thing }, ctx);
 		},
 	});
+	// Reads only files by their full paths: its working folder is never used.
+	serveAgentsFilesList(host, new NodeExecutionEnv({ cwd: "/" }));
 });

@@ -1,0 +1,214 @@
+// `AgentsFilesList` (`agents-files-object.ts`) on a real server, This device the location's machine, a folder of the
+// case's own its working folder and the server's machine's home in it too. Pins: the files an agent there gets, in
+// prompt order, each with its switch and its full path; a folder's first name only, `CLAUDE.md` where no
+// `AGENTS.md` is; an empty file left out; a file created, emptied or removed changes the list without anyone asking
+// again; the machine's home when no folder is given; a person the machine isn't given to is denied, also when Use is
+// withdrawn while they hold it.
+
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, realpath, rm, unlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import {
+	BACKGROUND_CONTEXT as context,
+	type FolderPath,
+	type Host,
+	type KindName,
+	type MachineId,
+	type P4Principal,
+	participant,
+	type Reference,
+	ThisDevice,
+	until,
+	viewer,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
+import { OneThing } from "@earendil-works/p4/v1/server";
+import { owner, type PagePerson, person, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { within } from "../../../test/until.ts";
+import { Project } from "../../coding/contract.ts";
+import { ThingsStore } from "../../things/contract.server.ts";
+import { NO_PARENT } from "../../things/tables.ts";
+import { BY } from "../../things/test/kind-server.ts";
+import { type AgentsFilesFound, AgentsFilesList, HOME_FOLDER } from "../agents-files-list.ts";
+
+/** One case's world: the server, the project, This device, the owner and the folders. */
+type World = {
+	readonly t: TestServer;
+	readonly project: WorkspaceId;
+	readonly machine: MachineId;
+	readonly anna: PagePerson;
+	readonly client: Host<P4Principal>;
+	/** The case's folder: the home and the working folder are in it. */
+	readonly folder: string;
+	readonly work: string;
+};
+
+/** A found list's files, as `[path, switch]`. */
+type Listed = readonly (readonly [string, string])[];
+
+let w: World | undefined;
+/** `HOME` before the case, put back after it. */
+let home: string | undefined;
+
+beforeEach(async () => {
+	const folder = await realpath(await mkdtemp(join(tmpdir(), "p4-agents-files-list-")));
+	home = process.env.HOME;
+	// The server's machine's global file is found through Node's home folder, which reads `HOME`.
+	process.env.HOME = join(folder, "home");
+	await mkdir(join(folder, "home/.pi/p4"), { recursive: true });
+	await writeFile(join(folder, "home/.pi/p4/AGENTS.md"), "Answer briefly.");
+	const work = join(folder, "work");
+	await mkdir(work);
+	await writeFile(join(work, "AGENTS.md"), "Use npm.");
+	const t = await testServer({ plugins: [] }, context);
+	const { project, machine } = await t.host.root(async (ctx) => {
+		const store = await ctx.get(ThingsStore, {});
+		const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, ctx)).items[0]!.workspace;
+		const one = await ctx.get(OneThing, { kind: ThisDevice.name });
+		// This device's one thing is a machine.
+		const machine = (await until(one.thing, (thing) => thing !== "", within("This device", ctx))) as MachineId;
+		const make = (kind: KindName, workspace: WorkspaceId, name: string, input: object) =>
+			store.makeWorkspace({ kind, workspace, name, input, by: BY }, ctx);
+		const project = await make(Project.name, pi, "webshop", { folder: work });
+		return { project, machine };
+	}, context);
+	const anna = await owner(t, context);
+	w = { t, project, machine, anna, client: await t.client(anna, context), folder, work };
+});
+
+afterEach(async () => {
+	try {
+		await w?.t.close(context);
+	} finally {
+		if (home === undefined) delete process.env.HOME;
+		else process.env.HOME = home;
+		if (w !== undefined) await rm(w.folder, { recursive: true, force: true });
+		w = undefined;
+	}
+});
+
+/** The list at `folder` (the working folder unless given) held by `client` (the owner's unless given). */
+function held(
+	folder: FolderPath | typeof HOME_FOLDER = w!.work as FolderPath,
+	client: Host<P4Principal> = w!.client,
+): Reference<typeof AgentsFilesList> {
+	return client.hold(AgentsFilesList, { workspace: w!.project, machine: w!.machine, folder }, context);
+}
+
+/** Waits until the list is found and `done` takes its files; those files. */
+async function listed(ref: Reference<typeof AgentsFilesList>, done: (files: Listed) => boolean, what: string) {
+	await until(ref.state, (state) => state.kind === "live", within("the list live", context));
+	const found = (await until(
+		ref.files,
+		(value) => value.kind === "found" && done(filesOf(value)),
+		within(what, context),
+	)) as Extract<AgentsFilesFound, { kind: "found" }>;
+	return filesOf(found);
+}
+
+/** A found list's files as `[path, switch]`. */
+function filesOf(found: Extract<AgentsFilesFound, { kind: "found" }>): Listed {
+	return found.files.map((file) => [file.path, file.source] as const);
+}
+
+/** The server's global file's full path. */
+function global(): string {
+	return join(w!.folder, "home/.pi/p4/AGENTS.md");
+}
+
+/** Whether `files` lists `path`. */
+function has(files: Listed, path: string): boolean {
+	return files.some(([listed]) => listed === path);
+}
+
+describe("the AGENTS.md files a location gives", () => {
+	it("lists the global file and the working folder's, in prompt order, each with its switch", async () => {
+		const workFile = join(w!.work, "AGENTS.md");
+		const files = await listed(held(), (list) => has(list, workFile), "the working folder's file");
+		assert.deepEqual(files, [
+			[global(), "serverGlobal"],
+			[workFile, "workingFolder"],
+		]);
+		assert.deepEqual(w!.t.errors, []);
+	});
+
+	it("takes a folder's first name only: CLAUDE.md where no AGENTS.md is", async () => {
+		await writeFile(join(w!.work, "CLAUDE.md"), "Be kind.");
+		await writeFile(join(w!.folder, "CLAUDE.md"), "Be brief.");
+		const files = await listed(held(), (list) => has(list, join(w!.folder, "CLAUDE.md")), "the folder's CLAUDE.md");
+		assert.ok(has(files, join(w!.work, "AGENTS.md")), "the working folder's AGENTS.md");
+		assert.ok(!has(files, join(w!.work, "CLAUDE.md")), "its CLAUDE.md gives way");
+		assert.deepEqual(w!.t.errors, []);
+	});
+
+	it("leaves an empty file out", async () => {
+		await writeFile(join(w!.folder, "AGENTS.md"), "");
+		const files = await listed(held(), (list) => list.length > 0, "the first look");
+		assert.ok(!has(files, join(w!.folder, "AGENTS.md")), "the empty file left out");
+		assert.deepEqual(w!.t.errors, []);
+	});
+
+	it("shows a file created later", async () => {
+		const ref = held();
+		await listed(ref, (list) => has(list, join(w!.work, "AGENTS.md")), "the first look");
+		await writeFile(join(w!.folder, "AGENTS.md"), "Use tabs.");
+		const files = await listed(ref, (list) => has(list, join(w!.folder, "AGENTS.md")), "the new file");
+		assert.deepEqual(
+			files.map(([path]) => path),
+			[global(), join(w!.folder, "AGENTS.md"), join(w!.work, "AGENTS.md")],
+			"the new file between the global and the working folder's",
+		);
+		assert.deepEqual(w!.t.errors, []);
+	});
+
+	it("drops a file that was removed", async () => {
+		const ref = held();
+		const workFile = join(w!.work, "AGENTS.md");
+		await listed(ref, (list) => has(list, workFile), "the first look");
+		await unlink(workFile);
+		await listed(ref, (list) => !has(list, workFile), "the file gone");
+		assert.deepEqual(w!.t.errors, []);
+	});
+
+	it("drops a file that was emptied", async () => {
+		const ref = held();
+		const workFile = join(w!.work, "AGENTS.md");
+		await listed(ref, (list) => has(list, workFile), "the first look");
+		await writeFile(workFile, "");
+		await listed(ref, (list) => !has(list, workFile), "the emptied file gone");
+		assert.deepEqual(w!.t.errors, []);
+	});
+
+	it("looks from the machine's home when no folder is given", async () => {
+		const files = await listed(held(HOME_FOLDER), (list) => list.length > 0, "the first look");
+		assert.deepEqual(files, [[global(), "serverGlobal"]], "the home's walk finds the global file only");
+		assert.deepEqual(w!.t.errors, []);
+	});
+});
+
+describe("who may see the AGENTS.md files a location gives", () => {
+	it("denies a person the machine isn't given to", async () => {
+		// A Viewer of the project: This device's Use is a Participant's.
+		const leo = await person(w!.t, { name: "Leo", in: [w!.project], role: viewer }, context);
+		const ref = held(undefined, await w!.t.client(leo, context));
+		const state = await until(ref.state, (value) => value.kind === "failed", within("Leo denied", context));
+		assert.ok(state.kind === "failed" && state.cause.kind === "denied", "denied");
+	});
+
+	it("denies a person on the same hold once the machine is taken from them", async () => {
+		const leo = await person(w!.t, { name: "Leo", in: [w!.project], role: participant }, context);
+		const ref = held(undefined, await w!.t.client(leo, context));
+		await listed(ref, (list) => list.length > 0, "Leo's first look");
+		await w!.t.host.root(async (ctx) => {
+			const party = { kind: "person", person: leo.person } as const;
+			await (await ctx.get(ThingsStore, {})).setRole(
+				{ workspace: w!.project, party, role: "viewer", source: { kind: "manual" }, by: BY },
+				ctx,
+			);
+		}, context);
+		const state = await until(ref.state, (value) => value.kind === "failed", within("Leo denied", context));
+		assert.ok(state.kind === "failed" && state.cause.kind === "denied", "denied");
+	});
+});

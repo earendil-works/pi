@@ -2,29 +2,34 @@
 // AGENTS.md files it overrides when the sheet gives one ("Override here", or "+ New" where one applies from above),
 // else all on; always ready, the frame's Make hands all three on) and its Settings part (`AgentsFilesSettings`: a short
 // note and the switches, shown to a reader and turned by a caller with Edit, each turn saved at once, unless the host
-// shows the part read-only). Seen from a session (the place the part is shown at is a session workspace, as its path
-// says), one row under the switches lists the files the session's main conversation's agent gets now, one path a line,
-// in prompt order, each whole (never cut, the home of the machine it was read on shown as `~`). Read only whatever the
-// reader may edit. That row says instead "Reading…" before the worker's first read, that a read failed, that none
-// apply (no file found, or this thing disabled for the session), or that another AGENTS.md files thing applies there (a
-// nearer one overrides this one: its files are not this thing's); Not available when the session's worker object
-// can't be held.
-// It holds `PromptContext` for that, which wakes the session's worker, as the transcript does. Elsewhere (Global, a
-// project) only the note and the switches. One column, desktop and phone alike.
+// shows the part read-only). Under the switches, at every place, the files an agent there gets: in a session, its main
+// conversation's agent, where it works now ("This session's agent gets:"); at a project or Global, a new session's,
+// where new sessions there start (the nearest Session defaults' location, else This device's home: "New sessions here
+// get:"). One row lists them, one full path a line, in prompt order, each whole, as the server finds them there
+// (`AgentsFilesList`, held as the person: the machine rule decides), kept by the switches shown. The switches are those
+// of the thing in effect at the place as the reader sees it (the place's things of the kind, the last let in on and not
+// disabled there): shown under another thing (a nearer one overrides it), the part says so in one line instead, and
+// holds no list. A reader the machine isn't given to sees one line saying the files can't be shown; so do "Reading…",
+// a machine that can't be reached, a session working nowhere, and none found. Read only whatever the reader may edit.
+// One column, desktop and phone alike.
 
 import { Stack } from "@earendil-works/elanor-react";
 import {
+	type FolderPath,
+	type KindName,
+	type MachineId,
 	type SessionId,
 	SessionWorkspace,
 	sessionOf,
 	type ThingId,
+	ThisDevice,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
 import {
 	ErrorLine,
 	type MakeProps,
-	NotAvailable,
+	overrideStateOf,
 	type ReadOf,
 	RowList,
 	RowNote,
@@ -32,20 +37,22 @@ import {
 	TextRow,
 	type ThingSettingsProps,
 	useAction,
+	useConversationLocation,
 	useHeld,
 	useLive,
 	useLocate,
-	useMainConversation,
 	useMakeState,
 	useMessages,
+	useNearestDefaults,
 	useOverriddenStart,
 	useRefState,
+	useThings,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
+import { AgentsFilesList, HOME_FOLDER } from "./agents-files-list.ts";
 import { type AgentsFilesId, AgentsFilesKind, type AgentsFilesSwitches } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { PromptContext } from "./prompt-context.ts";
 
 /** What the make form hands over. */
 type Props = MakeProps<AgentsFilesSwitches>;
@@ -91,18 +98,18 @@ function MakeForm({ onState, start }: Props & { readonly start: AgentsFilesSwitc
 	);
 }
 
-/** The Settings part: the note and the switches, turned with Edit where the part isn't read-only; nothing without Read. */
+/**
+ * The Settings part: the note and the switches, turned with Edit where the part isn't read-only, then the files they
+ * give at the place shown; nothing without Read.
+ */
 export function AgentsFilesSettings({ workspace, thing, ref, readOnly }: ThingSettingsProps<typeof AgentsFilesKind>) {
-	const { t } = useMessages(messages);
 	const action = useAction();
+	const { t } = useMessages(messages);
 	const session = useSessionHere(workspace, thing);
 	// `undefined` without Read (Edit gives it).
-	const read = withTicks(ref, "read");
-	const serverGlobal = useWatch(read?.serverGlobal);
-	const machineGlobal = useWatch(read?.machineGlobal);
-	const workingFolder = useWatch(read?.workingFolder);
+	const switches = useSwitches(withTicks(ref, "read"));
 	const edit = readOnly ? undefined : withTicks(ref, "edit");
-	if (serverGlobal === undefined || machineGlobal === undefined || workingFolder === undefined) return null;
+	if (switches === undefined) return null;
 	const set = edit?.set;
 	return (
 		<Stack gap="xxSmall">
@@ -110,10 +117,14 @@ export function AgentsFilesSettings({ workspace, thing, ref, readOnly }: ThingSe
 			<Switches
 				disabled={action.pending}
 				onTurn={set === undefined ? undefined : (name, on) => action.run((ctx) => set({ [name]: on }, ctx))}
-				values={{ serverGlobal, machineGlobal, workingFolder }}
+				values={switches}
 			/>
 			<ErrorLine text={action.error} />
-			{session === undefined ? null : <SessionFilesRow session={session} thing={thing} />}
+			{session === undefined ? (
+				<NewSessionsFiles switches={switches} thing={thing} workspace={workspace} />
+			) : (
+				<SessionFiles session={session} switches={switches} thing={thing} />
+			)}
 		</Stack>
 	);
 }
@@ -129,25 +140,93 @@ function useSessionHere(workspace: WorkspaceId, thing: AgentsFilesId): SessionId
 		: undefined;
 }
 
-/** Under the switches in a session: Not available, one line, or the row of the files' paths, in prompt order. */
-function SessionFilesRow({ session, thing }: { readonly session: SessionId; readonly thing: AgentsFilesId }) {
-	const { t } = useMessages(messages);
-	const files = useSessionFiles(session, thing);
-	if (files.kind === "denied") return <NotAvailable />;
-	if (files.kind === "line")
-		return <RowNote data={{ "data-agents-files-state": files.line }}>{t(LINES[files.line])}</RowNote>;
+/** What the files' rows are shown for: the thing shown, at the place shown, with its switches. */
+type Shown = {
+	readonly thing: AgentsFilesId;
+	readonly switches: AgentsFilesSwitches;
+};
+
+/** In a session: the files its main conversation's agent gets, where it works now (its run's place while it runs). */
+function SessionFiles({ session, ...shown }: Shown & { readonly session: SessionId }) {
+	const location = useConversationLocation(session, undefined);
+	if (location === undefined) return <Line line="reading" />;
+	const at = location.running ?? location.chosen;
+	if (at === null) return <Line line="nowhere" />;
 	return (
-		<RowList>
-			<TextRow data={{ "data-agents-files-files": "" }} empty="" text={files.paths.join("\n")} whole />
-		</RowList>
+		<FilesAt {...shown} heading="agentsFilesSession" machine={at.machine} folder={at.folder} workspace={session} />
 	);
 }
 
-/** What the part shows of the files a session's agent gets: Not available, one line, or the files' paths. */
-type SessionFiles =
-	| { readonly kind: "denied" }
-	| { readonly kind: "line"; readonly line: keyof typeof LINES }
-	| { readonly kind: "files"; readonly paths: readonly string[] };
+/**
+ * At a project or Global: the files new sessions there get, where they start (the nearest Session defaults' location,
+ * else This device's home).
+ */
+function NewSessionsFiles({ workspace, ...shown }: Shown & { readonly workspace: WorkspaceId }) {
+	const { defaults, known } = useNearestDefaults(workspace);
+	const devices = useThings(workspace, { kind: ThisDevice });
+	if (!known) return <Line line="reading" />;
+	const at = defaults?.location ?? null;
+	if (at !== null)
+		return (
+			<FilesAt {...shown} folder={at.folder} heading="agentsFilesNew" machine={at.machine} workspace={workspace} />
+		);
+	if (devices.kind === "loading") return <Line line="reading" />;
+	// This device, as the person sees it here: none listed, its files aren't theirs to see.
+	// This device's thing is a machine.
+	const device = devices.kind === "ready" ? (devices.rows[0]?.thing as MachineId | undefined) : undefined;
+	if (device === undefined) return <Line line="denied" />;
+	return <FilesAt {...shown} folder={HOME_FOLDER} heading="agentsFilesNew" machine={device} workspace={workspace} />;
+}
+
+/** No kinds to make and no actions: only what is in effect is asked of `overrideStateOf`. */
+const NO_KINDS: readonly KindName[] = [];
+const NO_ACTIONS = { move: false, hide: false };
+
+/** Where the files are listed for, and under which heading. */
+type At = Shown & {
+	readonly workspace: WorkspaceId;
+	readonly machine: MachineId;
+	readonly folder: FolderPath | typeof HOME_FOLDER;
+	readonly heading: "agentsFilesSession" | "agentsFilesNew";
+};
+
+/**
+ * The files at `machine`'s `folder` (`HOME_FOLDER`: its home) under `heading`, when the thing shown is the one in effect
+ * at `workspace` as the reader sees it; else one line.
+ */
+function FilesAt(at: At) {
+	const listed = useThings(at.workspace, { kind: AgentsFilesKind });
+	if (listed.kind === "loading") return <Line line="reading" />;
+	const inEffect =
+		listed.kind === "ready"
+			? overrideStateOf(listed.rows, AgentsFilesKind.name, NO_KINDS, NO_ACTIONS).inEffect
+			: undefined;
+	// A nearer AGENTS.md files thing applies here: its files are not this thing's to show (nor held for nothing).
+	if (inEffect !== undefined && inEffect.thing !== at.thing) return <Line line="other" />;
+	return <Files {...at} />;
+}
+
+/** The files the server finds at the location, kept by the switches shown. */
+function Files({ workspace, machine, folder, switches, heading }: At) {
+	const { t } = useMessages(messages);
+	const held = useHeld(AgentsFilesList, { workspace, machine, folder });
+	const live = useLive(held);
+	const state = useRefState(held);
+	const found = useWatch(live?.files);
+	if (state?.kind === "failed" && state.cause.kind === "denied") return <Line line="denied" />;
+	if (found === undefined || found.kind === "reading") return <Line line="reading" />;
+	if (found.kind === "failed") return <Line line="failed" />;
+	const paths = found.files.filter((file) => switches[file.source]).map((file) => file.path);
+	if (paths.length === 0) return <Line line="none" />;
+	return (
+		<>
+			<RowNote data={{ "data-agents-files-heading": "" }}>{t(heading)}</RowNote>
+			<RowList>
+				<TextRow data={{ "data-agents-files-files": "" }} empty="" text={paths.join("\n")} whole />
+			</RowList>
+		</>
+	);
+}
 
 /** Each one-line state's text. */
 const LINES = {
@@ -155,28 +234,15 @@ const LINES = {
 	failed: "agentsFilesFailed",
 	other: "agentsFilesOther",
 	none: "agentsFilesNone",
+	denied: "agentsFilesDenied",
+	nowhere: "agentsFilesNowhere",
 } as const;
 
-/** The files session `session`'s main conversation's agent gets now, shown under `thing` (see the file's head). */
-function useSessionFiles(session: SessionId, thing: AgentsFilesId): SessionFiles {
-	// The session's main conversation: its agent thing's `main`, known once that answers.
-	const main = useMainConversation(session);
-	const held = useHeld(PromptContext, main === undefined ? undefined : { session, conversation: main });
-	const live = useLive(held);
-	const state = useRefState(held);
-	const read = withTicks(live, "read");
-	const files = useWatch(read?.agentsFiles);
-	if (state?.kind === "failed" || (live !== undefined && read === undefined)) return DENIED;
-	if (files === undefined || files.kind === "reading") return { kind: "line", line: "reading" };
-	if (files.kind === "failed") return { kind: "line", line: "failed" };
-	// A nearer AGENTS.md files thing applies to the agent: its files are not this thing's to show.
-	if (files.thing !== null && files.thing !== thing) return { kind: "line", line: "other" };
-	if (files.thing === null || files.files.length === 0) return { kind: "line", line: "none" };
-	return { kind: "files", paths: files.files };
+/** One line under the switches instead of the files. */
+function Line({ line }: { readonly line: keyof typeof LINES }) {
+	const { t } = useMessages(messages);
+	return <RowNote data={{ "data-agents-files-state": line }}>{t(LINES[line])}</RowNote>;
 }
-
-/** The session's worker object refused. */
-const DENIED: SessionFiles = { kind: "denied" };
 
 /** The switches, in the order the agent reads their files. */
 const SWITCHES = ["serverGlobal", "machineGlobal", "workingFolder"] as const;

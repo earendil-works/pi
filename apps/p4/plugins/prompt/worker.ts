@@ -2,9 +2,7 @@
 // one the agent holds gives the `project_context` heading section and one section per AGENTS.md file, keyed by its path (on another machine, by its name and path),
 // by its switches (`project-context.ts`), as the worker's loads keep them per location (`loads.ts`: watched, read again after a change), following where the
 // conversations work (the open harness's `locations`, across a reload of the harness); the server's machine is read
-// through an environment of its own, this worker running there. The same loads answer `PromptContext`
-// (`prompt-context-object.ts`): the paths of the files a conversation's agent gets now, for the AGENTS.md files'
-// Settings part in a session.
+// through an environment of its own, this worker running there.
 // The instructions kind's: the instructions things the agent holds (held means Read, for people and agents alike) give
 // one prompt section: a heading line, then each thing's text, tagged with the thing's id and name, in held order
 // (nearest last). The section reads the things' references at each request, so a text changed with Edit, or a thing
@@ -27,7 +25,6 @@ import { AgentsFilesKind, InstructionsKind } from "./contract.ts";
 import { AgentsLoads } from "./loads.ts";
 import { promptPlugin } from "./plugin.ts";
 import { projectContextSections } from "./project-context.ts";
-import { servePromptContext } from "./prompt-context-object.ts";
 
 export default defineFacet((host, self) => {
 	// The facet's loads (a reload's facet has its own): the part reads them, an object of their own follows the open
@@ -43,7 +40,6 @@ export default defineFacet((host, self) => {
 		// Ready once the places' files are read: the first request has a section for each of its files.
 		ready: (context) => loads.ready(context),
 	}));
-	servePromptContext(host, loads);
 	contribute(host, promptPlugin.id("agents-files"), (part) => {
 		const harnesses = part.registry(SessionHarness);
 		// The machines the agents hold name the files read on them (a machine's thing is held to work on it).

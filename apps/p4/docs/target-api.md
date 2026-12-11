@@ -4166,19 +4166,29 @@ read with every switch on, as the warming read is, gives a place's files anew, o
 is given again when that set changes; a conversation's request renders the sections of its own files and leaves the
 others out. The part is ready once the places' files are read, so a session's first request has a section for each of
 its files.
-Seen from a session, the AGENTS.md files' Settings part also shows, in one row under the switches (`TextRow` with
-`whole`), the files it gives that session's main conversation's agent now, one path a line, in prompt order, each path
-whole, the home of the machine it was read on shown as `~`. One line under the switches instead for "Reading…" before
-the first read, "The AGENTS.md files could not be read.", "No AGENTS.md files apply here." (none held or none found), "A
-nearer AGENTS.md files setting applies in this session." (the agents' nearest held one is another thing); Not available when the hold
-fails. At Global or a project, only the note and the switches. It holds the prompt plugin's worker object
-`PromptContext { session, conversation }` (`pi.prompt.context`, not in `/v1`), served on the session's worker and
-admitted with `admitBySessionAccess` (its Read named like the agent thing's): its `agentsFiles` (`reading`, `failed`,
-or `read` with the AGENTS.md files thing they come from and the files' paths as shown, in prompt order) are what the worker's loads read for the conversation's
-location by the nearest held AGENTS.md files' switches (the prompt keeps the full paths), read again on every watcher
-report, switch turned, change of what the agents hold or of where the conversation works, by one local object per
-conversation however many people hold it. Nothing is stored; holding it wakes the session's worker, as the
-transcript does (things-decisions 244).
+At every place, the AGENTS.md files' Settings part also shows, in one row under the switches (`TextRow` with
+`whole`), the files an agent there gets, one full path a line (as the prompt names them), in prompt order, each path
+whole: in a session, its main conversation's agent, where it works now (its run's place while it runs), under
+"This session's agent gets:"; at a project or Global, a new session's, where new sessions there start (the nearest
+Session defaults' location, else This device's home), under "New sessions here get:". One line under the switches
+instead for "Reading…", "The AGENTS.md files could not be read." (the machine can't be reached), "No AGENTS.md files
+apply here." (none found, or every one's switch off), "A nearer AGENTS.md files setting applies here." (the thing in
+effect at the place, as the reader sees it, is another: the place's things of the kind, the last let in on and not
+disabled there), "The AGENTS.md files on this machine can't be shown." (the machine isn't given to the reader there),
+"This session works on no machine.". The list comes from the server, never the worker (completion and UI data never
+wait on a session's worker): the page holds the prompt plugin's `AgentsFilesList { workspace, machine, folder }`
+(`pi.prompt.agents-files-list`, not in `/v1`; `folder` `""` for the machine's home), admitted by the machine rule (a
+person with Use on the machine at `workspace`; agents not), with the machine's kind as its admission. It answers
+`reading`, `failed`, or `found` with every file any switch could give, each with its full path and its switch; the
+page keeps those the shown thing's switches turn on. Behind it one server-local object per location
+(`AgentsFilesAt { machine, kind, folder }`) serves every holder: it reaches the machine through the keeper
+(`MachineConnections`) and the server's own machine directly, watches the candidates (each of pi's five names in the
+global folders and every folder from `/` down) before it looks, looks again at each watcher report and each change of
+the keeper's machines, watches anew when the keeper gave a new host (a dropped connection), and lingers a minute after
+its last holder. It never reads a file: a folder's file is the first of the names that is a file (a link followed),
+counted when its size is above zero; it differs from the prompt's read only for a file that can't be read and one
+holding only a byte-order mark, both listed. Only an absence (not found, no folder, no permission) means no file: any
+other failure (a lost connection) shows the list as "could not be read", never as fewer files. Nothing is stored, and holding it wakes no worker (things-decisions 247).
 Skills' `skills`, `folder` are given by each of their three ticks, so people present see them through Read and agents
 through Use. A skill's text is the method `readSkill`, which only Use gives; it isn't named `read`, so that name means
 only the people tick in `withTicks`. Coding tools, subagents and AGENTS.md files `override`; instructions and skills add

@@ -17,12 +17,10 @@
 // load's (or the outside reads') keys anew, one with fewer adds what it found. A change of that set is told (`onKeys`),
 // so the part is given again with a section more or less: a file created anywhere adds one, a file gone from every
 // location (or its location left) drops one. A file on another machine is keyed with that machine's name, read at
-// each read from what the agents hold (`attachHolding`: the machine they work on is held). Each file is kept with its path beside its tagged text, and every
-// watcher report is told (`onChange`): the prompt context object (`prompt-context-object.ts`) reads again at once
-// (`current`, through the location's environment as the harness gives it), so its list follows a file created, edited
-// or removed without waiting for the next request. Work several callers share (a read, a watch's start) runs under
-// the loads' own context, ended at their close (a load's own close only stops its watchers: a read under way still
-// answers): each caller only waits on it with its own, so one leaving ends it for no other.
+// each read from what the agents hold (`attachHolding`: the machine they work on is held). Work several callers share
+// (a read, a watch's start) runs under the loads' own context, ended at their close (a load's own close only stops its
+// watchers: a read under way still answers): each caller only waits on it with its own, so one leaving ends it for no
+// other.
 
 import {
 	awaitWithContext,
@@ -57,7 +55,6 @@ export class AgentsLoads {
 	/** Every file's key the loads know, in prompt order (see the file's head). */
 	#keys: readonly string[] = [];
 	readonly #keysChanged = new Set<() => void>();
-	readonly #changed = new Set<() => void>();
 	/** Settles at the first sync: the conversations' locations known once. */
 	readonly #synced = Promise.withResolvers<void>();
 	/** The server's global file watched once for every load: whether it watches, and its watcher. */
@@ -120,17 +117,6 @@ export class AgentsLoads {
 		return () => this.#keysChanged.delete(changed);
 	}
 
-	/** Calls `changed` at each watcher report (a file the loads read may have changed); answers the stop. */
-	onChange(changed: () => void): () => void {
-		this.#changed.add(changed);
-		return () => this.#changed.delete(changed);
-	}
-
-	/** How many `onChange` listeners there are now (what a test reads to see a follow end). */
-	get listening(): number {
-		return this.#changed.size;
-	}
-
 	/**
 	 * The files (each tagged) for a request of `conversation` (its environment `env`) by `switches`: its location's
 	 * load's, read again only when dirty; read now through `env` when its location is not known or nowhere.
@@ -147,27 +133,6 @@ export class AgentsLoads {
 				? undefined
 				: await harness.location(conversationKey(conversation), context);
 		return this.#filesAt(location, env, switches, context);
-	}
-
-	/**
-	 * The files (each with its path and switch) a request of `conversation` would get now by `switches`: as `files`,
-	 * through the environment `harness` gives at the conversation's location (none there: only the server's file, as a
-	 * request gets); with the homes of the machines they were read on.
-	 */
-	async current(
-		harness: OpenHarness,
-		conversation: ConversationKey,
-		switches: AgentsFilesSwitches,
-		context: Context,
-	): Promise<CurrentFiles> {
-		const location = await harness.location(conversation, context);
-		const env = location === undefined ? undefined : await harness.env(location, context);
-		const [files, serverHome, sessionHome] = await Promise.all([
-			this.#filesAt(location, env, switches, context),
-			homeOf(this.#server, context),
-			env === undefined ? undefined : homeOf(env, context),
-		]);
-		return { files, serverHome, sessionHome };
 	}
 
 	/** The files at `location` through `env`: its load's; read now when the location is not known. */
@@ -234,10 +199,6 @@ export class AgentsLoads {
 			async (context) => this.#harness?.env(location, context),
 			() => this.#machineName(location),
 			() => this.#learn(),
-			() => {
-				// A copy: a listener may stop itself while told.
-				for (const changed of [...this.#changed]) changed();
-			},
 		);
 		this.#loads.set(key, load);
 		load.warm();
@@ -284,22 +245,6 @@ export class AgentsLoads {
 		}
 		return (await awaitWithContext(this.#serverWatch, context)) && !this.#serverWatching.failed;
 	}
-}
-
-/**
- * What a conversation's agent gets now (`AgentsLoads.current`): the files, the home of the server's machine and of the
- * session's (`undefined`: unknown, or no environment there), for showing paths with `~`.
- */
-export type CurrentFiles = {
-	readonly files: readonly ContextFile[];
-	readonly serverHome: string | undefined;
-	readonly sessionHome: string | undefined;
-};
-
-/** The home folder of `fs`'s machine (`~` resolved there); `undefined` when it doesn't resolve. */
-async function homeOf(fs: ExecutionEnv, context: Context): Promise<string | undefined> {
-	const home = await fs.absolutePath("~", context);
-	return home.ok ? home.value : undefined;
 }
 
 /**
@@ -379,8 +324,6 @@ class Load {
 	#known: readonly string[] = [];
 	/** Tells the loads this load's keys may have changed. */
 	readonly #told: () => void;
-	/** Tells the loads a watcher reported a change. */
-	readonly #reported: () => void;
 
 	/** Whether a background read after a report is under way, and whether another report came during it. */
 	#refreshing = false;
@@ -396,7 +339,6 @@ class Load {
 		envOf: (context: Context) => Promise<ExecutionEnv | undefined>,
 		machine: () => string | undefined,
 		told: () => void,
-		reported: () => void,
 	) {
 		this.#server = server;
 		this.#own = own;
@@ -404,7 +346,6 @@ class Load {
 		this.#envOf = envOf;
 		this.#machine = machine;
 		this.#told = told;
-		this.#reported = reported;
 	}
 
 	/** The keys of the files this load knows: those of its last read with every switch on, and what later reads found. */
@@ -413,13 +354,12 @@ class Load {
 	}
 
 	/**
-	 * Something it reads changed (a watcher's report): the loads are told, and the load reads again at once in the
-	 * background, every switch on, so a file created or removed changes the keys before the next request (whose sections
-	 * are fixed before it renders); a request before that read ends joins it.
+	 * Something it reads changed (a watcher's report): the load reads again at once in the background, every switch on,
+	 * so a file created or removed changes the keys before the next request (whose sections are fixed before it
+	 * renders); a request before that read ends joins it.
 	 */
 	changed(): void {
 		this.#dirty = true;
-		this.#reported();
 		this.#refresh();
 	}
 

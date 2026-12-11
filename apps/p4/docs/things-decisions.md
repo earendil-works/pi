@@ -1,6 +1,6 @@
 # Things, workspaces and access: decisions
 
-The decisions behind the target API ([`target-api.md`](target-api.md)), items 1 to 246, newest last, with who decided
+The decisions behind the target API ([`target-api.md`](target-api.md)), items 1 to 247, newest last, with who decided
 and why. Later items win over earlier ones; `target-api.md` states the result and wins where an old item differs. Items
 marked RECOMMENDED or "main session, reversible" were decided without Mario and stand unless he overturns them. Items
 228 and 229 (roles, making) list the items they supersede in their own text; of those, only the newest two (225, 227)
@@ -3003,7 +3003,7 @@ builds it.
 
 ## The AGENTS.md files a session reads, shown in its Settings (ERNDL-1629)
 
-244. DECIDED (David, ERNDL-1629): **seen from a session, the AGENTS.md files' Settings part shows the files the
+244. SUPERSEDED by 247. DECIDED (David, ERNDL-1629): **seen from a session, the AGENTS.md files' Settings part shows the files the
      session's main conversation's agent gets now in one row under the switches, read only, from a worker object.**
      One `TextRow` (`whole`) lists them, one path a line, in prompt order, each path whole and wrapped, the home of the
      machine it was read on shown as `~`. One line under the switches instead for "Reading…", a failed read, "No
@@ -3047,4 +3047,25 @@ builds it.
      switch on, one read at a time, one more when a report came during it), not at the next request: a request's
      sections are fixed before they render, so a file created between two requests found only at the second's render
      reached the model a request late.
+
+247. DECIDED (David, ERNDL-1629; supersedes 244): **the AGENTS.md files' Settings list comes from the server, at every
+     place.** The list under the switches shows the files an agent there gets: in a session its main conversation's,
+     at a project or Global a new session's, where its Session defaults start it (else This device's home).
+     - **From the server, never the worker** (Mario, Armin and David, 2026-12-10: completion and UI data never rely on a
+       session's worker, so they work before a session exists, as the skills in a first message will). The page holds
+       `AgentsFilesList { workspace, machine, folder }`, admitted by the machine rule; one server-local
+       `AgentsFilesAt` per location reaches the machine through the keeper, watches the candidates and looks again at
+       each report, for every holder. `PromptContext` on the worker goes, and Settings no longer wake a worker.
+     - **The switches applied on the page**, from the thing in effect at the place as the reader sees it. The agents'
+       nearest held thing differs only where roles differ (a None row on a nearer thing for the agents): accepted, as
+       the line then names the wrong thing in a rare case, against asking the server what a session's agents hold.
+     - **Checked, never read:** a file's size, through a link, says whether it counts; no file's text passes through
+       the server. Only an absence means no file; a machine that fails a check otherwise fails the look, so a lost
+       connection never shows as fewer files. The prompt still reads its own files on the worker (`loads.ts`,
+       unchanged).
+     - **Full paths:** the list shows each file's path as the prompt names it, no `~` for a home: one value, nothing
+       to resolve per machine.
+     - **Simple over rare cases:** a list that failed (a machine down at the first look) looks again only at the
+       keeper's next change or a later holder after the linger, with no retry timer; a stalled remote may hold up a
+       reload until its connection is declared lost.
 
