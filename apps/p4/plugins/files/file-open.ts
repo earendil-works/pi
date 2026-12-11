@@ -1,19 +1,24 @@
-// Where a file mention goes on the page (ERNDL-710): the File pane in the session's area at the subject's own spot
-// (`OpenAt`'s `side`: the pane's token with the subject's machine and path, whose piece `<machine>/<names…>` a checked
-// subject gives as it is; a folder's offers the Files pane there); the place a folder's chip adds to where the
-// composer's sources look (`folderScope`) and what an item names across those places (`fileKey`); the full path of
-// a search's entry, built so its subject checks; and the `@` path completion's reading of a query (whether it names a
-// path, the folder of its step) and how a path is said (relative in the working folder, `~/…` in home, else full).
+// Where a file mention goes on the page (ERNDL-710): the File pane in the session's area at the subject's own spot, a
+// folder's chip (its label ends in a slash) the Files pane there (`OpenAt`'s `side`: the pane's token with the
+// subject's machine and path, whose piece `<machine>/<names…>` a checked subject gives as it is); the place a folder's
+// chip adds to where the composer's sources look (`folderScope`) and what an item names across those places
+// (`fileKey`); the full path of a search's entry, built so its subject checks; and the `@` path completion's reading of
+// a query (whether it names a path, the folder of its step) and how a path is said (relative in the working folder,
+// `~/…` in home, else full; in a path's step `~/…` only after `~/`).
 // Page only (the base bundle's `/v1/web` types).
 
 import type { FolderPath, MentionScope, MentionWhere } from "@earendil-works/p4/v1";
 import type { OpenAt } from "@earendil-works/p4/v1/web";
-import { FilePane } from "./contract.web.ts";
+import { FilePane, FilesPane } from "./contract.web.ts";
 import type { FileSubject } from "./file-mention.ts";
 
-/** Where a click on a mention of `subject` goes: the File pane in the session's area, at it. */
-export function fileOpenAt({ machine, path }: FileSubject): OpenAt {
-	return { kind: "side", show: (side) => side.open(FilePane, { machine, path }) };
+/**
+ * Where a click on a mention of `subject` labelled `label` goes, in the session's area at it: a folder's (its label
+ * ends in a slash) the Files pane, any other the File pane.
+ */
+export function fileOpenAt({ machine, path }: FileSubject, label: string): OpenAt {
+	const pane = label.endsWith("/") ? FilesPane : FilePane;
+	return { kind: "side", show: (side) => side.open(pane, { machine, path }) };
 }
 
 /**
@@ -75,17 +80,26 @@ export function pathStep(
 
 /**
  * How full path `path` shows and is said (`@<label>`): relative below the working folder `start`, `~/…` below `home`
- * (`~` for home itself; never when home is the root, which would say every path so), else full. Both folders are taken
- * normalized (`/work/` and `/a/./b` as `/work` and `/a/b`).
+ * (`~` for home itself; never when home is the root, which would say every path so, nor without one), else full. Both
+ * folders are taken normalized (`/work/` and `/a/./b` as `/work` and `/a/b`).
  */
-export function pathLabel(path: string, start: string | undefined, home: string): string {
+export function pathLabel(path: string, start: string | undefined, home: string | undefined): string {
 	const below = (folder: string) => (folder === "/" ? path.slice(1) : path.slice(folder.length + 1));
 	const inside = (folder: string) => folder === "/" || path.startsWith(`${folder}/`);
 	const working = start === undefined ? undefined : filePath(start, "");
-	const homeFolder = filePath(home, "");
 	if (working !== undefined && path !== working && inside(working)) return below(working);
+	if (home === undefined) return path;
+	const homeFolder = filePath(home, "");
 	if (homeFolder === "/") return path;
 	if (path === homeFolder) return "~";
 	if (inside(homeFolder)) return `~/${below(homeFolder)}`;
 	return path;
+}
+
+/**
+ * How full path `path` shows in a path's step whose query was typed `typed` (up to its last `/`): as `pathLabel` says
+ * it below `start`, but `~/…` only where the person typed `~/` (`@/Users/` lists `/Users/anna/`, not `~/`).
+ */
+export function stepLabel(path: string, typed: string, start: string, home: string): string {
+	return pathLabel(path, start, typed.startsWith("~/") ? home : undefined);
 }

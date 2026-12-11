@@ -13,7 +13,8 @@
 // (`composer-buttons.tsx`), and how files attach (`attachers.tsx`): given an `Attach`, a file pasted, dropped on the
 // field or the view (`ComposerHandle.attach`) or picked with Attach (the first of the controls) goes in as an upload
 // chip at the caret and uploads at once (`uploads.ts`); a send holding uploads under way leaves the field at once and
-// goes once they landed, one holding a failed upload sends nothing. Given `check`, it marks the mentions the agent
+// goes once they landed, one holding a failed upload sends nothing. A mention still typed as text at the open `@`
+// sends as its chip where the list names it (`TriggerNamed`, `suggestions.tsx`). Given `check`, it marks the mentions the agent
 // can't read (`mention-marks.ts`). The completions look where the composer is and in the places its chips add
 // (`chip-scopes.ts`).
 
@@ -63,7 +64,8 @@ import { type DraftStore, useDraftStore } from "./draft.ts";
 import { ChipsProvider } from "./mention-chip.tsx";
 import { type MentionMarks, mentionMarks } from "./mention-marks.ts";
 import { messages } from "./messages.ts";
-import { MessageSuggestions } from "./suggestions.tsx";
+import { withChipAt } from "./named-mention.ts";
+import { MessageSuggestions, type TriggerNamed } from "./suggestions.tsx";
 import { useTouch } from "./touch.ts";
 import { UploadNotices } from "./upload-notices.tsx";
 import { type DraftUploads, useDraftUploads } from "./uploads.ts";
@@ -100,8 +102,13 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 		const { props, errorText } = latest.current;
 		void props.stop?.(BACKGROUND_CONTEXT).catch((error: unknown) => store.failed(errorText(error)));
 	}, [store]);
+	// The mention the text at the open trigger names: a send makes it a chip.
+	const named = useRef<TriggerNamed | undefined>(undefined);
 	const onSubmit = useCallback(
-		(message: Message, details: ComposerSubmitDetails) => {
+		(value: Message, details: ComposerSubmitDetails) => {
+			const at = named.current;
+			named.current = undefined;
+			const message = (at === undefined ? undefined : withChipAt(value, at.at, at.chip)) ?? value;
 			// Enter submits even when the send button is disabled: drop an empty message here.
 			const parts = toParts(message);
 			if (parts.every((part) => typeof part === "string" && part.trim() === "")) return;
@@ -212,7 +219,7 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	// The completions look in the composer's place and in the places the draft's chips add.
 	const scopes = useChipScopes(store, where, props.location);
 	const suggestions = useMemo(
-		() => (suggesting ? <MessageSuggestions scopes={scopes} where={where} /> : null),
+		() => (suggesting ? <MessageSuggestions named={named} scopes={scopes} where={where} /> : null),
 		[where, scopes, suggesting],
 	);
 	const marks = useMemo(() => mentionMarks(() => latest.current.props.check), []);

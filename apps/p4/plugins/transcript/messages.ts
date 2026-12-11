@@ -102,6 +102,8 @@ export const messages = transcriptPlugin.messages({
 		suggestions: "Suggestions",
 		nothingFound: "Nothing found",
 		searching: "Searching…",
+		// A folder's arrow in the suggestions: a press, or Tab, goes into it instead of mentioning it.
+		goInto: "Go into this folder",
 		more: "More",
 		mentioned: (label: string, what: string) => `${label} · ${what}`,
 		mentionOpens: (label: string, what: string) => `@${label}, ${what}`,

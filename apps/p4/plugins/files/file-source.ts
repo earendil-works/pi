@@ -2,7 +2,9 @@
 // per place the source looks in (`FileScope`), each item keyed by what it names (`fileKey`: two places' finds show
 // once). In the composer's own place a plain query searches below the working
 // folder (`Files.search`), labelled relative to it; a path-shaped one completes one folder at a time
-// (`Files.complete`): the folder's entries, then "Mention this folder" last. In another place (a folder or a workspace
+// (`Files.complete`), its items said relative in the working folder, else `~/…` only where the query starts `~/`, else
+// in full (`stepLabel`): the folder's entries and "Mention this folder", first where the query ends in its `/` (the
+// folder just entered: Enter mentions it, the arrows reach its entries), else last. In another place (a folder or a workspace
 // a chip adds) a plain query searches below that place's folder, each item said so it means something outside it
 // (`~/…` or full, never relative to the composer's folder), beside the place's name where it is another workspace, and
 // a path-shaped query finds nothing there: a path is read in the composer's own place, one folder at a time, so `../`
@@ -22,7 +24,7 @@ import type { Context, MachineId, Reference } from "@earendil-works/p4/v1";
 import { DescriptionIcon, FolderIcon, messageOf, type SourceItem } from "@earendil-works/p4/v1/web";
 import type { Files, FilesCompleted, FilesFound } from "./contract.ts";
 import type { FileSubject } from "./file-mention.ts";
-import { fileKey, filePath, isPathQuery, pathLabel, pathStep } from "./file-open.ts";
+import { fileKey, filePath, isPathQuery, pathLabel, pathStep, stepLabel } from "./file-open.ts";
 import { messages } from "./messages.ts";
 
 /** The machine's home folder for one source's searches: asked for at the first need, kept once found. */
@@ -151,7 +153,8 @@ async function completed(
 	mentionFolder: string,
 	context: Context,
 ): Promise<readonly SourceItem<FileSubject>[]> {
-	const step = pathStep(query, homeFolder, working ?? homeFolder);
+	const start = working ?? homeFolder;
+	const step = pathStep(query, homeFolder, start);
 	let found: FilesCompleted;
 	try {
 		found = await files.complete({ folder: step.folder, prefix: step.prefix }, context);
@@ -163,7 +166,7 @@ async function completed(
 	const items: SourceItem<FileSubject>[] = found.entries.map(({ name, kind }, index) => {
 		const path = filePath(step.folder, name);
 		const folder = kind === "directory";
-		const said = pathLabel(path, working, homeFolder);
+		const said = stepLabel(path, step.typed, start, homeFolder);
 		const label = folder ? folderLabel(said) : said;
 		return {
 			key: fileKey({ machine, path }),
@@ -171,14 +174,15 @@ async function completed(
 			label,
 			...typedAs(`${step.typed}${name}${folder ? "/" : ""}`, label),
 			Icon: folder ? FolderIcon : DescriptionIcon,
-			// The server's order (dotted names last, then folders first, then by rank) kept, above "Mention this folder":
-			// a group orders by score.
+			// The server's order (dotted names last, then by rank, folders first among equals) kept: a group orders by
+			// score.
 			score: found.entries.length - index,
 			...(folder && !ENDS_MATCH.test(name) ? { continueWith: `${step.typed}${name}/` } : {}),
 		};
 	});
-	// Last, so Enter and Tab go into the first entry; the up arrow wraps to it.
-	const label = folderLabel(pathLabel(step.folder, working, homeFolder));
+	// First in a folder just entered (nothing typed after its `/`), so Enter mentions it; else last, below the entries
+	// the typed start names.
+	const label = folderLabel(stepLabel(step.folder, step.typed, start, homeFolder));
 	items.push({
 		key: fileKey({ machine, path: step.folder }),
 		subject: { machine, path: step.folder },
@@ -186,7 +190,7 @@ async function completed(
 		...typedAs(step.typed, label),
 		hint: mentionFolder,
 		Icon: FolderIcon,
-		score: 0,
+		score: step.prefix === "" ? found.entries.length + 1 : 0,
 	});
 	return items;
 }

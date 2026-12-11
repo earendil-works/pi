@@ -1294,8 +1294,8 @@ places the expansions after the said text; pages draw chips from the data, never
   and a `/`, no chip yet) unless its name holds what ends the `@` match (a space, `,;:!?"`): then it is mentioned.
   Enter or a press on the row mentions what it names, a folder too. The folder a step lists is also mentioned by a
   space typed after its text (`@../notes/ `: each step item's `typed` is its text as typed), and a folder by its text
-  without the slash (`@../notes `). Labels are relative in the working folder, `~/…` in home (never for a
-  home at the root), else full; a folder's ends in a slash. That is the composer's own place's; another scope's items
+  without the slash (`@../notes `). Labels are relative in the working folder, else `~/…` in home only where the query
+  starts `~/` (never for a home at the root: `@/Users/` lists `/Users/anna/`), else full; a folder's ends in a slash. That is the composer's own place's; another scope's items
   are said `~/…` or full, never relative to the composer's folder, beside the scope's place's name when it is another
   workspace, a folder found there mentioned rather than gone into, and a path-shaped query finds nothing there (a path
   is read in the composer's own place only, so `~/` never means two machines' homes at once). A folder's chip adds
@@ -1303,7 +1303,7 @@ places the expansions after the said text; pages draw chips from the data, never
   slash). Home is asked for only by a query that needs it, kept once found. A step's refusal other than "no such
   folder" (an unreachable machine) says why in the list. A subject's machine is one plain segment and its path
   absolute without `.`, `..` or empty names, so a click on a sent one opens the File pane beside the conversation at
-  exactly it (a folder's offers the Files pane there) (`OpenAt`'s `side`). On the worker it reads as the conversation's tools would, through `ExpandAt.tools`: the
+  exactly it, a folder's chip (its label ending in a slash) the Files pane there (`OpenAt`'s `side`). On the worker it reads as the conversation's tools would, through `ExpandAt.tools`: the
   conversation's location read once and the environment the installed parts give at exactly that place
   (`OpenHarness.env(location)`: a machine held with Work, its reference live); a mention of another machine than the
   conversation's is read through the agents' environment there (`ExpandAt.envAt` at the path's folder: a machine they
@@ -4324,7 +4324,7 @@ which path an answer wrote names one of its subjects.
   Icon: ComponentType;
   Source?: ComponentType<SourceProps<R>>;              // none: never suggested
   Chip?: ComponentType<ChipProps<R>>;                  // none: the generic chip (Icon, label, `describe` in the tooltip)
-  open?: (subject: R, where: MentionWhere) => OpenAt | undefined;   // { kind: "target", target, face? } | { kind: "side", part, piece }
+  open?: (subject: R, label: string, where: MentionWhere) => OpenAt | undefined;  // { kind: "target", target, face? } | { kind: "side", show }
   describe?: (subject: R) => MessageData;              // what a screen reader says it is; none: the title
   scope?: (subject: R, label: string, where: MentionWhere) => MentionScope | undefined;  // the place a chip adds
   PathReader?: ComponentType<PathReaderProps<R>> }     // reads answers' paths; none: the type takes no path
@@ -4380,8 +4380,8 @@ which path an answer wrote names one of its subjects.
   the workspace it comes from ("Notes · from Team"). A source's `purpose: "open"` (cmd+K, ERNDL-1000) is not built
   yet: the things source looks only where the composer is.
 - **Where a click goes** (`OpenAt`): a target, opened in the view host (`useViewHost().openTarget`), or an entry of the
-  session view's side pane at its piece of the address (`{ kind: "side", part, piece }`, through `useSessionSide()`: a
-  file opens in the File pane); where the session shows without a side pane (its own view) such a chip opens nothing.
+  session view's side pane at its piece of the address (`{ kind: "side", show }`, through `useSessionSide()`: a
+  file opens in the File pane, a folder's chip, its label ending in a slash, in the Files pane); where the session shows without a side pane (its own view) such a chip opens nothing.
 - **Chips** (the transcript's): the type's `Chip` or the generic one; in a sent message a chip with `open` is a button
   named by the said words, what it is and the warning ("@Leo, person"), taking at most three quarters of the message's
   width (a chip inside takes the button's). A chip's text, as copied and read aloud, is `@<label>` (the generic chip's
