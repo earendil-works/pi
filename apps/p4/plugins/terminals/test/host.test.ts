@@ -131,7 +131,8 @@ describe("a restart of the server", () => {
 		const [after] = await keptOf(w.pi);
 		assert.equal(after?.pid, before?.pid, "the same program");
 		await rowsWhen((rows) => rows[0]?.run.kind === "running", "the row");
-		const page = await attach(terminal);
+		// Refused ("the terminals restart; try again") until the new host has reattached its programs, as after a reload.
+		const page = await eventually(() => attach(terminal));
 		try {
 			await eventually(
 				() => page.text(),
