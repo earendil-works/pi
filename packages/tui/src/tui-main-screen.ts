@@ -121,10 +121,10 @@ interface PreparedFrame {
 	/** Component output the lines were made from. */
 	rawLines: readonly string[];
 	lines: string[];
-	/** Rows below this index depend only on their component line, not on overlays or the hardware cursor. */
+	/** Rows below this index were made from their component line alone; prepareFrame() may reuse them. */
 	pureRows: number;
-	/** Rows whose line may hold a Kitty image, ascending. */
-	kittyRows: number[];
+	/** Rows whose line may hold a Kitty image. */
+	kittyRows: Set<number>;
 	cursorPos: { row: number; col: number } | null;
 }
 
@@ -145,8 +145,7 @@ export class TuiMainScreen extends TuiBase implements TUI {
 	// The frame `previousLines` was made from; prepareFrame() reuses its rows.
 	private previousRawLines: readonly string[] = [];
 	private previousPureRows = 0;
-	private previousShowHardwareCursor = false;
-	private previousKittyRows: number[] = [];
+	private previousKittyRows: ReadonlySet<number> = new Set();
 	private previousKittyImageIds = new Set<number>();
 	private previousWidth = 0;
 	private previousHeight = 0;
@@ -171,7 +170,7 @@ export class TuiMainScreen extends TuiBase implements TUI {
 		this.previousLines = state.previousLines.map((line) => (isImageLine(line) ? REDRAW_LINE : line));
 		this.previousRawLines = [];
 		this.previousPureRows = 0;
-		this.previousKittyRows = [];
+		this.previousKittyRows = new Set();
 		this.previousKittyImageIds = new Set();
 		this.previousWidth = state.previousWidth;
 		this.previousHeight = state.previousHeight;
@@ -185,7 +184,7 @@ export class TuiMainScreen extends TuiBase implements TUI {
 		this.previousLines = [];
 		this.previousRawLines = [];
 		this.previousPureRows = 0;
-		this.previousKittyRows = [];
+		this.previousKittyRows = new Set();
 		this.previousWidth = -1;
 		this.previousHeight = -1;
 		this.cursorRow = 0;
@@ -208,73 +207,66 @@ export class TuiMainScreen extends TuiBase implements TUI {
 	 * Render the components and make their lines ready for the terminal.
 	 *
 	 * Rows above the bottom screen depend only on their component line: overlays and the hardware
-	 * cursor change only the bottom screen. Components return the same string objects while their
-	 * output is unchanged, so such a row whose line is the same object as last frame takes last
-	 * frame's result. A frame of a long transcript then does real work only for changed lines and
-	 * the bottom screen, and the diff compares the reused rows by identity.
+	 * cursor work on the bottom screen. The exceptions, images an overlay hides and a change of the
+	 * hardware cursor setting, are handled below and in setShowHardwareCursor(). Components return the
+	 * same string objects while their output is unchanged, so a row above the screen whose line is the
+	 * same object as last frame takes last frame's result. A frame of a long transcript then does real
+	 * work only for changed lines and the bottom screen, and the diff compares the reused rows by identity.
 	 *
 	 * The SEGMENT_RESET ending each text line is written with it, not stored: most lines then need
 	 * no change and are kept as the components' own strings instead of a second copy.
 	 */
 	private prepareFrame(width: number, height: number): PreparedFrame {
 		const rawLines = this.render(width);
-		const showHardwareCursor = this.getShowHardwareCursor();
-		// The hardware cursor setting changes how fake cursors resolve, so a change drops all reuse.
-		const reusableRows = showHardwareCursor === this.previousShowHardwareCursor ? this.previousPureRows : 0;
-		// Overlays hide images on rows above the screen whose image reaches into it.
-		let pureRows = Math.max(0, rawLines.length - height - (this.hasOverlayEntries ? getMaxKittyImageRows() : 0));
-		const previousRawLines = this.previousRawLines;
-		const previousLines = this.previousLines;
-		const previousKittyRows = this.previousKittyRows;
-		const reuseEnd = Math.min(reusableRows, pureRows, previousRawLines.length);
+		let pureRows = Math.max(0, rawLines.length - height);
+		const reuseEnd = Math.min(this.previousPureRows, pureRows);
 		let lines = new Array<string>(rawLines.length);
-		const kittyRows: number[] = [];
-		let previousKittyIndex = 0;
+		const kittyRows = new Set<number>();
 		for (let i = 0; i < rawLines.length; i++) {
 			const raw = rawLines[i]!;
-			if (i < reuseEnd && raw === previousRawLines[i]) {
-				lines[i] = previousLines[i]!;
-				while (previousKittyIndex < previousKittyRows.length && previousKittyRows[previousKittyIndex]! < i) {
-					previousKittyIndex++;
-				}
-				if (previousKittyRows[previousKittyIndex] === i) kittyRows.push(i);
+			if (i < reuseEnd && raw === this.previousRawLines[i]) {
+				lines[i] = this.previousLines[i]!;
+				if (this.previousKittyRows.has(i)) kittyRows.add(i);
 				continue;
 			}
 			// Resolve fake cursors before compositing so overlays and line slicing see plain SGR codes.
 			// Drop OSC 133 markers: the terminal reads 133;A as a new shell prompt, which ends program status (OSC 7501).
-			const line = this.resolveFakeCursor(raw.replace(OSC133_ZONE_PREFIX, ""));
-			if (i < pureRows) {
-				lines[i] = this.prepareLine(line);
-				if (lines[i]!.includes(KITTY_SEQUENCE_PREFIX)) kittyRows.push(i);
-			} else {
-				lines[i] = line;
-			}
+			lines[i] = this.resolveFakeCursor(raw.replace(OSC133_ZONE_PREFIX, ""));
+			if (i < pureRows) lines[i] = this.prepareLine(lines[i]!, i, kittyRows);
 		}
 
 		// Composite overlays into the rendered lines (before differential compare)
 		if (this.hasOverlayEntries) {
-			lines = this.compositeOverlays(lines, width, height);
-			// Rendering an overlay can register a taller image, which lets it hide images further up. Those rows are
-			// not pure this frame: prepare them again below (preparing is idempotent) so they are not reused later.
-			const overlayPureRows = Math.max(0, rawLines.length - height - getMaxKittyImageRows());
-			if (overlayPureRows < pureRows) {
-				pureRows = overlayPureRows;
-				while (kittyRows.length > 0 && kittyRows[kittyRows.length - 1]! >= pureRows) kittyRows.pop();
+			const composited = this.compositeOverlays(lines, width, height);
+			// An overlay hides the images that reach into it, also those whose line is above the screen. Such a
+			// row is not pure this frame: prepare it again below (preparing is idempotent), so it is not reused.
+			for (let i = Math.max(0, pureRows - getMaxKittyImageRows()); i < pureRows; i++) {
+				if (composited[i] !== lines[i]) {
+					pureRows = i;
+					break;
+				}
 			}
+			lines = composited;
 		}
 
 		// Extract cursor position before preparing the lines, which drops the markers
 		const cursorPos = this.extractCursorPosition(lines, height);
 
-		for (let i = pureRows; i < lines.length; i++) {
-			lines[i] = this.prepareLine(lines[i]!);
-			if (lines[i]!.includes(KITTY_SEQUENCE_PREFIX)) kittyRows.push(i);
-		}
+		for (let i = pureRows; i < lines.length; i++) lines[i] = this.prepareLine(lines[i]!, i, kittyRows);
 		return { rawLines, lines, pureRows, kittyRows, cursorPos };
 	}
 
-	private prepareLine(line: string): string {
-		return isImageLine(line) ? line : this.prepareTextLine(line);
+	/** Prepare one line and note its row in `kittyRows` if it may hold a Kitty image. */
+	private prepareLine(line: string, row: number, kittyRows: Set<number>): string {
+		if (!isImageLine(line)) return this.prepareTextLine(line);
+		if (line.includes(KITTY_SEQUENCE_PREFIX)) kittyRows.add(row);
+		return line;
+	}
+
+	/** The hardware cursor setting changes how fake cursors resolve, so no row's last result stays valid. */
+	override setShowHardwareCursor(enabled: boolean): void {
+		if (enabled !== this.getShowHardwareCursor()) this.previousPureRows = 0;
+		super.setShowHardwareCursor(enabled);
 	}
 
 	/** Keep a frame's lines as the terminal's content, for the next frame's diff and reuse. */
@@ -282,12 +274,11 @@ export class TuiMainScreen extends TuiBase implements TUI {
 		this.previousLines = frame.lines;
 		this.previousRawLines = frame.rawLines;
 		this.previousPureRows = frame.pureRows;
-		this.previousShowHardwareCursor = this.getShowHardwareCursor();
 		this.previousKittyRows = frame.kittyRows;
 		this.previousKittyImageIds = this.collectKittyImageIds(frame.lines, frame.kittyRows);
 	}
 
-	private collectKittyImageIds(lines: string[], kittyRows: readonly number[]): Set<number> {
+	private collectKittyImageIds(lines: string[], kittyRows: ReadonlySet<number>): Set<number> {
 		const ids = new Set<number>();
 		for (const row of kittyRows) {
 			for (const id of extractKittyImageIds(lines[row]!)) {
@@ -323,11 +314,11 @@ export class TuiMainScreen extends TuiBase implements TUI {
 		firstChanged: number,
 		lastChanged: number,
 		newLines: string[],
-		newKittyRows: readonly number[],
+		newKittyRows: ReadonlySet<number>,
 	): { firstChanged: number; lastChanged: number } {
 		let expandedFirstChanged = firstChanged;
 		let expandedLastChanged = lastChanged;
-		const expandForLines = (lines: string[], kittyRows: readonly number[]): void => {
+		const expandForLines = (lines: string[], kittyRows: ReadonlySet<number>): void => {
 			for (const i of kittyRows) {
 				if (extractKittyImageIds(lines[i]!).length === 0) continue;
 				const blockEnd = i + this.getKittyImageReservedRows(lines, i) - 1;
