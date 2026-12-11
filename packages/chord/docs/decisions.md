@@ -5140,8 +5140,11 @@ denial").
   its attempt's list until its answer settles, and the object keeps its sealed attempts with such calls until then.
   Three transitions every path passes end them, hooked there and not per call site (two rechecks found paths that
   skipped a per-site call): the object's end (`#seal`), a reload's commit (`ChordObject.reload`, for a restart and a
-  retry alike, at once: a successor could only start once the spared call's own drain ended; a call a readmission
-  spares on a restart's draining old attempt drains with it and ends at its seal), and a denial shown (`#disallow`,
+  retry alike, at once: new code replaces the call's; also while its sealed attempt still drains, its successor
+  parked or waiting for that drain, so a call that would still have answered then answers `released`; a call a
+  readmission spares on a restart's draining old attempt drains with it and ends at its seal; letting a call still
+  in its drain run to that drain's end is a backlog question for the owner, for a narrow window), and a denial
+  shown (`#disallow`,
   which every denial passes: a rebuild's, a parked successor's, one met in a successor's admission parking, a failed
   object's that follows its admission). A failure of the successor (its factory, a live failure) retires none of
   the call's code, so it answers. A seal after an earlier one ends them from a signal its

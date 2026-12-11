@@ -1399,9 +1399,10 @@ export class ChordObject implements Target {
 		// Its members per version stay: the previous version's are mapped once the new attempt goes live.
 		this.served = served;
 		this.#reloadDemand();
-		// New code replaces the code the calls a readmission spared run on: they end now. None has a drain to finish in:
-		// their attempts' drains ended before a successor could start (a restart's live one included), and a call a
-		// readmission spares on a restart's old attempt later drains with it and ends at its seal (`#endOld`).
+		// New code replaces the code the calls a readmission spared run on: they end now, also while their sealed
+		// attempt still drains (its successor parked or waiting for that drain), so a call that would still have
+		// answered then answers `released`: a narrow window. A call a readmission spares on a restart's old attempt
+		// later drains with it and ends at its seal (`#endOld`).
 		if (this.#extras?.spared !== undefined) this.#endSpared(this.#reloaded());
 		const attempt = fate === "restart" ? this.#restart(requests) : this.#retryReloaded();
 		attempt.startedByReload();
