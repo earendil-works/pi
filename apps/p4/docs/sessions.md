@@ -184,10 +184,12 @@ happens, the newest in the present tense from its card (`running`, else `describ
 count, the run's time and a chevron at its end. Pressed, the line opens the run's steps (`call` and `thought` rows)
 below it; an opened run is kept by its first step (`stepId`), never by its row's key, which follows the row before it.
 The streaming answer's row comes with its first words that show: a code fence's opening line or a table's header row,
-which the Markdown holds back while it is written, adds no empty row (`tailRows`). An answer of only thinking has no
-answer row: its run's line reports it shown (`answeredAt`), as the read mark counts it an answer. Where the conversation
-changed, a `marker` row (Elanor's `Marker`): between rules for the context (compacted, handed off, begun anew), at the
-start for a stop.
+which the Markdown holds back while it is written, adds no empty row (`tailRows`). A code block in the block still being
+written shows plain and takes its colors once it settles (`AnswerCodeBlock`: Shiki's drafts of each complete line cost a
+phone's frame), until Elanor colors complete lines incrementally. An answer of only thinking has no answer row: its
+run's line reports it shown (`answeredAt`), as the read mark counts it an answer. Where the conversation changed, a
+`marker` row (Elanor's `Marker`): between rules for the context (compacted, handed off, begun anew), at the start for a
+stop.
 A run's line and a compaction's marker are each one element from their live start to their committed end (Elanor: else
 the line doesn't roll and the end isn't announced): both are keyed by the row before them, an open run's step rows left
 out (`afterKey`, `lastIndex`: opening a run re-keys nothing after it), so the live tail's `working` row ("Working…"

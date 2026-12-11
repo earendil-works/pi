@@ -4,15 +4,18 @@
 // rule). What the answer changes (`COMPONENTS`, one constant, so no block draws again for it): headings a level down
 // (`#` a second-level heading at size 4); a single line break breaks the line (chat); pictures as links named by their
 // description (nothing loads from where a text says); a link to a page of this Pi's own under the host's link base
-// (`addressOf`); and the answer's mentions (target §18, `answer-mentions.ts`), drawn as chips by `answer-chips.tsx`:
-// the text of each part that holds text read as one run (`useChips`: `@` and a known label, full, `~/` and `file://`
-// paths), a code span by `codeOf`, a link's target as a path. The block still being written and a link's own words
-// show them as written (`AsWritten`). The text is in the UI font (`answer-markdown.module.css`).
+// (`addressOf`); a code block in the block still being written plain, colored once it settles (`AnswerCodeBlock`); and
+// the answer's mentions (target §18, `answer-mentions.ts`), drawn as chips by `answer-chips.tsx`: the text of each part
+// that holds text read as one run (`useChips`: `@` and a known label, full, `~/` and `file://` paths), a code span by
+// `codeOf`, a link's target as a path. The block still being written and a link's own words show them as written
+// (`AsWritten`). The text is in the UI font (`answer-markdown.module.css`).
 
 import type { UrlTransform } from "@earendil-works/elanor-markdown/core";
 import {
+	CodeBlock,
 	imageLinks,
 	MarkdownBlock,
+	type MarkdownCodeBlockProps,
 	type MarkdownComponents,
 	type MarkdownContentProps,
 	type MarkdownFileReferenceProps,
@@ -149,6 +152,15 @@ function AnswerCode({ code }: MarkdownInlineCodeProps) {
 	const reads = use(AsWritten) ? undefined : mentions;
 	const labels = useSyncExternalStore(reads?.subscribe ?? NOT_FOLLOWED, () => reads?.labels() ?? NO_LABELS);
 	return reads === undefined ? <InlineCode>{code}</InlineCode> : codeOf(code, { where: reads.where, labels });
+}
+
+/**
+ * A code block, highlighted once it settled: in the block still being written (`AsWritten`) it shows plain, with no
+ * language for Elanor's highlighter, and takes its colours once, when a block follows it or the answer is committed.
+ */
+function AnswerCodeBlock(props: MarkdownCodeBlockProps) {
+	// Goes once Elanor colours an open block's completed lines incrementally (an Elanor follow-up).
+	return <CodeBlock {...props} language={use(AsWritten) ? null : props.language} />;
 }
 
 /** `@name` as written: the part holding it reads it with the words around it (`useChips`). */
@@ -315,6 +327,7 @@ const COMPONENTS: Partial<MarkdownComponents> = {
 	highlight: withChips(markdownComponents.highlight),
 	small: withChips(markdownComponents.small),
 	link: AnswerLink,
+	codeBlock: AnswerCodeBlock,
 	inlineCode: AnswerCode,
 	mention: AnswerMention,
 	fileReference: AnswerFileReference,

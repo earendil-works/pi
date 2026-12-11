@@ -3,12 +3,13 @@
 // fetched as its own lazy chunk only once a text needs it (a plain answer fetches none; a diagram no highlighter, its
 // source staying plain; a second language only its grammar), with no CSP violation and no error; and a library whose
 // chunk failed to load (the network refused it) loads again at the next formula, diagram or code once the network is
-// back. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// back; the code block an answer is still writing shows plain and takes its colors once it settles. Skipped without
+// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, sessionOf } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, epochOf, type Reference, sessionOf } from "@earendil-works/p4/v1";
 import { makeWorkspace, Things } from "@earendil-works/p4/v1/server";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { BROWSER_SKIP, DESKTOP, ids, openPage, owner, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
@@ -20,9 +21,11 @@ const TRANSCRIPT_PROBE = fileURLToPath(new URL("plugins/transcript-probe/", impo
 const FETCHED = `performance.getEntriesByType("resource").map((entry) => new URL(entry.name).pathname)
 	.filter((path) => path.includes("/lazy/")).map((path) => path.split("/").at(-1).replace(/\\.[A-Z0-9]+\\.js$/, ""))`;
 
-/** Whether the code block holding `word` shows it in Elanor's color for keywords. */
-const colored = (word: string) => `[...document.querySelectorAll("[data-transcript-answer] pre span")]
-	.some((span) => span.textContent === ${JSON.stringify(word)} && span.style.color.includes("keyword"))`;
+/** Whether a code block of an answer `answer` selects holds `word` in Elanor's color for keywords. */
+const colored = (word: string, answer = "[data-transcript-answer]") =>
+	`[...document.querySelectorAll(${JSON.stringify(
+		`${answer} pre span`,
+	)})].some((span) => span.textContent === ${JSON.stringify(word)} && span.style.color.includes("keyword"))`;
 
 /** Whether KaTeX drew `count` formulas. */
 const formulas = (count: number) => `document.querySelectorAll(".katex").length === ${count}`;
@@ -34,9 +37,19 @@ const diagram = (node: string) => `A diagram:\n\n\`\`\`mermaid\ngraph LR\n  A[St
 const drawn = (node: string) => `[...document.querySelectorAll("[data-transcript-answer] svg")]
 	.some((svg) => svg.textContent.includes(${JSON.stringify(node)}))`;
 
+/** Waits for thirty frames of the page. */
+const FRAMES_30 = `new Promise((resolve) => {
+	let left = 30;
+	const next = () => (--left === 0 ? resolve(true) : requestAnimationFrame(next));
+	requestAnimationFrame(next);
+})`;
+
+/** What the probe's `stream` takes. */
+type StreamInput = Parameters<Reference<typeof TranscriptProbe>["stream"]>[0];
+
 /**
  * The owner's page in `viewport` and `colorScheme` on a session in Pi with a plain answer, its probe page open: `answer`
- * appends a finished answer and waits until `drawn` holds on the page.
+ * appends a finished answer and waits until `drawn` holds on the page; `stream` writes through the probe as it is.
  */
 async function enginesWorld(viewport: Viewport, colorScheme: "light" | "dark") {
 	const page = await openPage(
@@ -53,11 +66,9 @@ async function enginesWorld(viewport: Viewport, colorScheme: "light" | "dark") {
 				.workspace;
 		}, context),
 	);
-	const write = (text: string) =>
-		page.server.host.root(
-			async (ctx) => (await ctx.get(TranscriptProbe, { session })).stream({ text, deltas: 1 }, ctx),
-			context,
-		);
+	const stream = (input: StreamInput) =>
+		page.server.host.root(async (ctx) => (await ctx.get(TranscriptProbe, { session })).stream(input, ctx), context);
+	const write = (text: string) => stream({ text, deltas: 1 });
 	await browser.call("Page.addScriptToEvaluateOnNewDocument", {
 		source: `performance.setResourceTimingBufferSize(10000); window.violations = []; window.reported = [];
 			document.addEventListener("securitypolicyviolation", (event) =>
@@ -70,6 +81,7 @@ async function enginesWorld(viewport: Viewport, colorScheme: "light" | "dark") {
 	return {
 		page,
 		browser,
+		stream,
 		answer: async (text: string, drawn: string) => {
 			await write(text);
 			await browser.wait(drawn);
@@ -121,6 +133,30 @@ describe("the page's Markdown engines", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 	}
+
+	// Until Elanor colors an open block's complete lines incrementally, the code block still being written stays plain
+	// (the highlighter's drafts cost a frame's budget on a phone) and takes its colors once, when it settles.
+	it("a code block still being written shows plain, colored once it settles (desktop, dark)", async () => {
+		const { page, browser, answer, stream } = await enginesWorld(DESKTOP, "dark");
+		try {
+			// Shiki and TypeScript's grammar loaded first: the plain code is the rule, not a load under way.
+			await answer("Code:\n\n```ts\nexport const a = 1;\n```\n", colored("export"));
+			const startedAt = epochOf(Date.now());
+			const writing = "Writing:\n\n```ts\nexport const b = 2;\nexport const c = 3;\n";
+			const note = '[data-transcript-answer="note"]';
+			await stream({ text: writing, deltas: 1, commit: false, startedAt });
+			await browser.wait(
+				`document.querySelector(${JSON.stringify(note)})?.textContent.includes("const c = 3") === true`,
+			);
+			// Thirty frames: a highlighter's draft of the complete lines (its grammar loaded) would be back by then.
+			await browser.evaluate(FRAMES_30);
+			assert.equal(await browser.evaluate(colored("export", note)), false, "the code being written shows plain");
+			await stream({ text: `${writing}\`\`\`\n\nDone.`, deltas: 1, startedAt });
+			await browser.wait(colored("export", '[data-transcript-answer="final"]:last-of-type'));
+		} finally {
+			await page.close(context);
+		}
+	});
 
 	it("load a library again at its next use once a failed load's network is back (desktop, dark)", async () => {
 		const { page, browser, answer } = await enginesWorld(DESKTOP, "dark");
