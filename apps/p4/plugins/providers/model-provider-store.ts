@@ -1,6 +1,15 @@
 // The model providers' server store keeps an opaque Secrets token and account metadata per thing. Each sign-in
 // selects a new secret; the named query each holder reads leaves out its token. Only the server resolves credentials.
 //
+// A login may follow an environment variable (its source, `LoginSource`; the login import makes such logins): its key
+// is pi-ai's API key like a typed one, and whoever follows the variable hands its new value (`keyChanged`), which
+// replaces the key at the row's token, as a rotation does, so a sign-in again that won meanwhile keeps its own. A
+// sign-in again sets the source anew: a typed key's ends the following. A stored key that can't be read (a restored
+// Pi's, sealed by the old machine's vault) counts as another: a new secret holds the variable's value, so the login
+// works again by itself. Keys are compared here only, never logged or answered; the log names the variable alone. The
+// variables whose changes are not picked up now (the follower's watch failed) are kept in memory (`notFollowed`), for
+// the logins' `source`: a restart of the server follows them again.
+//
 // A provider may refuse its old refresh token after rotating it. The row's lease serializes refresh across reloads,
 // and background writes outlive the caller and store object. A refresh updates only the secret it leased. Its
 // metadata updates and lease release count only while the row still selects that token. A lease of a server host
@@ -18,7 +27,9 @@ import {
 	EpochMs,
 	epochNow,
 	eq,
+	evolveTable,
 	type FacetHost,
+	gt,
 	type Host,
 	invalid,
 	isChordError,
@@ -39,7 +50,7 @@ import {
 import { createModels, ModelsError, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { MAX_SECRET_VALUE_BYTES, Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
 import { ModelProviderTypes } from "./contract.server.ts";
-import { ModelId, ProviderId, ProviderTypeId, type RequestAuth, SignInMethod } from "./contract.ts";
+import { type LoginSource, ModelId, ProviderId, ProviderTypeId, type RequestAuth, SignInMethod } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { DeviceId, ModelProviderStore, type ProviderChange } from "./own.server.ts";
 import { providersPlugin } from "./plugin.ts";
@@ -50,7 +61,7 @@ import { Turns } from "./turns.ts";
  * token, when its credential was last unusable (0: it works), its model ids (`null`: all of the provider's), and
  * which server host holds it for a refresh (`""`: none).
  */
-const Rows = providersPlugin.table("model-providers", {
+export const RowsV1 = providersPlugin.table("model-providers", {
 	version: 1,
 	columns: {
 		provider: ProviderId,
@@ -63,6 +74,14 @@ const Rows = providersPlugin.table("model-providers", {
 	},
 	key: ["provider"],
 });
+
+/**
+ * Version 2: the environment variable its key follows (`variable`, `""`: none, the key used as stored; rows from
+ * before have none), indexed to find a variable's logins.
+ */
+const Rows = evolveTable(RowsV1, (t) =>
+	t.add("variable", str({ default: "" })).index("by_variable", ["variable", "provider"]),
+);
 
 /** This Pi's device id (`device`), one row (`slot` `"pi"`), made by the first sign-in that needs it. */
 const Device = providersPlugin.table("device", {
@@ -115,7 +134,11 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 				},
 				() => {},
 			);
+			/** The variables not followed now, as the follower last said. */
+			const notFollowed = self.writable<string[]>([]);
 			const turns = new Turns();
+			/** One new value of a variable at a time, by variable: the last one handed is the one kept. */
+			const changes = new Turns();
 			const read = (provider: ProviderId, context: Context) =>
 				self.tx((tx: Tx) => tx.get(rows, { provider }), context);
 			type ProviderRow = NonNullable<Awaited<ReturnType<typeof read>>>;
@@ -123,14 +146,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 				try {
 					return await withSecret(secrets, { thing: row.provider, token: row.token }, decodeCredential, context);
 				} catch (error) {
-					if (
-						error instanceof PluginError &&
-						(error.code === "pi.secrets.item-missing" ||
-							error.code === "pi.secrets.item-unreadable" ||
-							error.code === providersPlugin.id("credential-invalid"))
-					) {
-						authorization.needsSignIn = true;
-					}
+					if (unusable(error)) authorization.needsSignIn = true;
 					throw error;
 				}
 			};
@@ -267,6 +283,53 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 					throw new Error("providers: a model provider is removed through its store");
 				},
 			});
+			/**
+			 * Replaces model provider `provider`'s key with `key` when it still follows `variable` and holds another key: at
+			 * the row's token, as a rotation, so a sign-in again that selected a new one meanwhile wins. A key that can't be
+			 * read (missing, unreadable: a restored Pi's, sealed by the old machine's vault) counts as another: a new secret
+			 * replaces it, so the login works again by itself. Whether it did.
+			 */
+			const keepKey = async (provider: ProviderId, variable: string, key: string, context: Context) => {
+				const row = await read(provider, context);
+				if (row?.variable !== variable) return false;
+				const next: Credential = { type: "api_key", key };
+				let same: boolean;
+				try {
+					same = await withSecret(
+						secrets,
+						{ thing: provider, token: row.token },
+						(bytes) => {
+							const stored = decodeCredential(bytes);
+							return stored.type === "api_key" && stored.key === key;
+						},
+						context,
+					);
+				} catch (error) {
+					if (!unusable(error)) throw error;
+					return renew(row, next, context);
+				}
+				if (same) return false;
+				await replaceCredential(runtime.value.host, row, next);
+				// Counts only while the row still selects the secret written: a sign-in again meanwhile keeps its own.
+				return settle(provider, row.token, { failedAt: NO_TIME }, context);
+			};
+			/**
+			 * Selects a new secret holding `next` for `row`'s model provider while it still selects `row.token` and follows
+			 * `row.variable`, working again (`failedAt` cleared); the unusable one removed. Whether it did.
+			 */
+			const renew = async (row: ProviderRow, next: Credential, context: Context) => {
+				const { provider } = row;
+				const token = await writeCredential(next, (value) => secrets.put({ thing: provider, value }, context));
+				const selected = await self.tx(async (tx) => {
+					const now = await tx.get(rows, { provider });
+					if (now?.token !== row.token || now.variable !== row.variable) return false;
+					tx.update(rows, { provider }, { token, failedAt: NO_TIME, ...RELEASED });
+					return true;
+				}, context);
+				// Cleanup can't undo the selection; reopening the store reconciles a secret left over.
+				await secrets.remove({ thing: provider, token: selected ? row.token : token }, context).catch(() => {});
+				return selected;
+			};
 			const signedIn = async (providerType: ProviderTypeId, credential: Credential) => {
 				const pi = await providerOf(providerType);
 				let models: ModelId[] | null;
@@ -281,18 +344,20 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 				return { method: credential.type, models, failedAt: NO_TIME, ...RELEASED };
 			};
 			return {
+				notFollowed: self.derive([notFollowed], ([variables]) => variables),
 				rows: self.queries(
 					rows,
 					{
-						map: ({ provider, providerType, method, failedAt, models }) => ({
+						map: ({ provider, providerType, method, failedAt, models, variable }) => ({
 							provider,
 							providerType,
 							method,
 							status: failedAt > 0 ? ("signInAgain" as const) : ("signedIn" as const),
 							models,
+							source: sourceOf(variable),
 						}),
 						// The Secrets token is never read for the many holders of a model provider.
-						reads: ["provider", "providerType", "method", "failedAt", "models"],
+						reads: ["provider", "providerType", "method", "failedAt", "models", "variable"],
 					},
 					// The key.
 					{
@@ -300,7 +365,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 							query(Rows).where((row) => eq(row.provider, provider)),
 					},
 				),
-				create: async ({ provider, providerType, credential }, ctx) => {
+				create: async ({ provider, providerType, credential, source }, ctx) => {
 					// Only this plugin's server code writes a pi-ai credential from the kind's adopted attempt.
 					const saved = credential as Credential;
 					const change = await signedIn(providerType, saved);
@@ -310,7 +375,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 					const token = await writeCredential(saved, (value) => secrets.put({ thing: provider, value }, ctx));
 					const kept = await self.tx(async (tx) => {
 						if ((await tx.get(rows, { provider })) !== undefined) return false;
-						tx.put(rows, { provider, providerType, token, ...change });
+						tx.put(rows, { provider, providerType, token, ...change, variable: variableOf(source) });
 						return true;
 					}, ctx);
 					if (!kept) {
@@ -319,7 +384,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 					}
 					return null;
 				},
-				replace: async ({ provider, providerType, credential }, ctx) => {
+				replace: async ({ provider, providerType, credential, source }, ctx) => {
 					const saved = credential as Credential;
 					const change = await signedIn(providerType, saved);
 					if ((await read(provider, ctx))?.providerType !== providerType) {
@@ -331,7 +396,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 					const previous = await self.tx(async (tx) => {
 						const row = await tx.get(rows, { provider });
 						if (row?.providerType !== providerType) return undefined;
-						tx.update(rows, { provider }, { token, ...change });
+						tx.update(rows, { provider }, { token, ...change, variable: variableOf(source) });
 						return row.token;
 					}, ctx);
 					if (previous === undefined) {
@@ -381,6 +446,51 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 						return requestAuth(result);
 					}),
 				settle: ({ provider, expectedToken, change }, ctx) => settle(provider, expectedToken, change, ctx),
+				variables: async (_args, ctx) => {
+					const found = new Set<string>();
+					// Index `by_variable`: the variables set, in order.
+					const following = query(Rows)
+						.where((row) => gt(row.variable, ""))
+						.orderBy((row) => row.variable);
+					for await (const { variable } of rows.rows(following, ctx)) found.add(variable);
+					return [...found];
+				},
+				keyChanged: ({ variable, key }, ctx) =>
+					changes.run(variable, async () => {
+						const providers: ProviderId[] = [];
+						// Index `by_variable`: the variable fixed.
+						for await (const { provider } of rows.rows(
+							query(Rows).where((row) => eq(row.variable, variable)),
+							ctx,
+						)) {
+							providers.push(provider);
+						}
+						let changed = false;
+						for (const provider of providers) {
+							try {
+								if (await keepKey(provider, variable, key, ctx)) changed = true;
+							} catch (error) {
+								// A sign-in again that won meanwhile keeps its own credential: nothing to report then.
+								const now = await read(provider, ctx).catch(() => undefined);
+								if (now?.variable === variable) {
+									reportError(
+										`providers: model provider ${provider}: its key from ${variable} was not replaced`,
+										nameOf(error),
+										ctx,
+									);
+								}
+							}
+						}
+						if (changed) log(`providers: ${variable} changed`);
+						return changed;
+					}),
+				setNotFollowed: async ({ variables }) => {
+					// The same variables again (a refresh hands them each time) keep the value, so no source derives again.
+					const now = notFollowed.value;
+					const same = now.length === variables.length && variables.every((variable) => now.includes(variable));
+					if (!same) notFollowed.set(variables);
+					return null;
+				},
 				device: (_args, ctx) =>
 					self.tx(async (tx) => {
 						const found = await tx.get(device, { slot: PI_SLOT });
@@ -408,6 +518,37 @@ async function replaceCredential(
 			vault.replace({ thing: row.provider, token: row.token, value }, root),
 		);
 	}, BACKGROUND_CONTEXT);
+}
+
+/**
+ * Whether `error` says the stored credential can't be used (missing, unreadable, not a credential), never that the
+ * vault is unavailable: a sign-in again is what helps.
+ */
+function unusable(error: unknown): boolean {
+	return (
+		error instanceof PluginError &&
+		(error.code === "pi.secrets.item-missing" ||
+			error.code === "pi.secrets.item-unreadable" ||
+			error.code === providersPlugin.id("credential-invalid"))
+	);
+}
+
+/** The column of `source`: its variable, `""` for a credential used as stored (also absent: a sign-in's own). */
+function variableOf(source: LoginSource | undefined): string {
+	return source?.kind === "env" ? source.variable : "";
+}
+
+/** The source of a row whose `variable` column is `variable`. */
+function sourceOf(variable: string): LoginSource {
+	return variable === "" ? STORED : { kind: "env", variable };
+}
+
+/** A credential used as stored. */
+const STORED: LoginSource = { kind: "stored" };
+
+/** Writes `line` (a fixed text naming a variable, never a value) to the server's log. */
+function log(line: string): void {
+	console.info(`${new Date().toISOString()} ${line}`);
 }
 
 const credentialDecoder = new TextDecoder("utf-8", { fatal: true });

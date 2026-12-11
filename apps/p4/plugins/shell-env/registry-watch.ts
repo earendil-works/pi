@@ -1,0 +1,128 @@
+// Watching Windows' registry for changes to the environment (`startRegistryWatch`): a PowerShell helper, running while
+// something is followed, waits on `RegNotifyChangeKeyValue` for the user's and the system's environment keys (their
+// values, not their subkeys) and prints a fixed line at each change, and "ready" once it waits. It never prints a value:
+// whoever gets a line reads the registry once (`reg query`, `login-shell-env.ts`). The helper also waits on the server's
+// process and ends with it, so none outlives the server; the server stops it when nothing is followed. A program runner
+// is injected (`RunHelper`), so tests start no PowerShell.
+
+import { spawn } from "node:child_process";
+
+/** A long-running program's handlers: each chunk of its output, and its end, once (`code`: why, a fixed text). */
+export type HelperHandlers = { output(chunk: Buffer): void; end(code: string): void };
+
+/**
+ * Runs program `file` with `args` and environment `env`, its input closed and its errors dropped, until `stop`. `end`
+ * comes once, never inline: when it exits (`exit <code>`, or its signal) or can't start (the error's code); never
+ * after `stop`.
+ */
+export type RunHelper = (
+	file: string,
+	args: readonly string[],
+	env: Readonly<Record<string, string | undefined>>,
+	handlers: HelperHandlers,
+) => { stop(): void };
+
+/** What a registry watch tells: a change (one line the helper printed, "ready" too), and its end (why: a fixed text). */
+export type RegistryHandlers = { line(): void; end(code: string): void };
+
+/** A registry watch running: `stop` ends it, and nothing is told after. */
+export type RegistryWatch = { stop(): void };
+
+/**
+ * The helper, reviewed as it stands: it opens both keys for reading, arms a notification on each (filter 4,
+ * `REG_NOTIFY_CHANGE_LAST_SET`: a value set or removed; `watchSubtree` false), prints "ready", then waits for either key
+ * or the server's process (`PI_SHELL_ENV_PARENT`); a key's change re-arms it and prints "changed", the server's end ends
+ * it. A key that can't be opened or armed ends it with an error. It reads no value and prints nothing else.
+ */
+export const REGISTRY_WATCH_SCRIPT = `$ErrorActionPreference = 'Stop'
+Add-Type -Namespace PiShellEnv -Name Native -MemberDefinition '[DllImport("advapi32.dll")] public static extern int RegNotifyChangeKeyValue(Microsoft.Win32.SafeHandles.SafeRegistryHandle key, bool watchSubtree, int notifyFilter, Microsoft.Win32.SafeHandles.SafeWaitHandle notifyEvent, bool asynchronous);'
+$keys = @(
+  [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment'),
+  [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment')
+)
+$changed = @($keys | ForEach-Object { New-Object System.Threading.AutoResetEvent -ArgumentList $false })
+$server = [System.Diagnostics.Process]::GetProcessById([int]$env:PI_SHELL_ENV_PARENT)
+$serverEnded = New-Object System.Threading.ManualResetEvent -ArgumentList $false
+$serverEnded.SafeWaitHandle = New-Object Microsoft.Win32.SafeHandles.SafeWaitHandle -ArgumentList $server.Handle, $false
+function Arm([int]$at) {
+  if ([PiShellEnv.Native]::RegNotifyChangeKeyValue($keys[$at].Handle, $false, 4, $changed[$at].SafeWaitHandle, $true) -ne 0) { exit 3 }
+}
+Arm 0
+Arm 1
+[Console]::Out.WriteLine('ready')
+while ($true) {
+  $at = [System.Threading.WaitHandle]::WaitAny([System.Threading.WaitHandle[]]@($changed[0], $changed[1], $serverEnded))
+  if ($at -eq 2) { exit 0 }
+  Arm $at
+  [Console]::Out.WriteLine('changed')
+}
+`;
+
+/** The helper's program and its arguments: Windows PowerShell running `REGISTRY_WATCH_SCRIPT`, no profile read. */
+export const REGISTRY_WATCH_COMMAND = {
+	file: "powershell.exe",
+	args: [
+		"-NoProfile",
+		"-NonInteractive",
+		"-EncodedCommand",
+		Buffer.from(REGISTRY_WATCH_SCRIPT, "utf16le").toString("base64"),
+	],
+} as const;
+
+/**
+ * Starts the helper with `run` (environment `env`, waiting on the server's process `parent`): `handlers.line` at each
+ * line it prints, `handlers.end` once when it ends by itself or can't start.
+ */
+export function startRegistryWatch(
+	run: RunHelper,
+	env: Readonly<Record<string, string | undefined>>,
+	parent: number,
+	handlers: RegistryHandlers,
+): RegistryWatch {
+	let pending = "";
+	let stopped = false;
+	const helper = run(
+		REGISTRY_WATCH_COMMAND.file,
+		REGISTRY_WATCH_COMMAND.args,
+		{ ...env, PI_SHELL_ENV_PARENT: String(parent) },
+		{
+			output: (chunk) => {
+				if (stopped) return;
+				const lines = (pending + chunk.toString("utf8")).split("\n");
+				pending = lines.pop() ?? "";
+				for (const line of lines) if (line.trim() !== "") handlers.line();
+			},
+			end: (code) => {
+				if (!stopped) handlers.end(code);
+			},
+		},
+	);
+	return {
+		stop: () => {
+			stopped = true;
+			helper.stop();
+		},
+	};
+}
+
+/** Runs a helper as `RunHelper` says, on the server's machine. */
+export const runHelper: RunHelper = (file, args, env, { output, end }) => {
+	const child = spawn(file, args, { env, stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
+	let ended = false;
+	const finish = (code: string) => {
+		if (ended) return;
+		ended = true;
+		end(code);
+	};
+	child.stdout.on("data", (chunk: Buffer) => {
+		if (!ended) output(chunk);
+	});
+	child.on("error", (error: NodeJS.ErrnoException) => finish(error.code ?? "error"));
+	child.on("exit", (code, signal) => finish(code === null ? String(signal) : `exit ${code}`));
+	return {
+		stop: () => {
+			ended = true;
+			child.kill();
+		},
+	};
+};

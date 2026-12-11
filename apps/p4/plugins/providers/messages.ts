@@ -43,6 +43,11 @@ export const messages = providersPlugin.messages({
 		signedInHow: (how: string) => `Signed in · ${how}`,
 		methodSubscription: "subscription",
 		methodApiKey: "API key",
+		/** A login from an environment variable: the variable it follows. */
+		fromVariable: (variable: string) => `From environment variable ${variable}`,
+		/** `fromVariable` while the server can't follow the variable (its watch failed): a restart follows it again. */
+		fromVariableNotFollowed: (variable: string) =>
+			`From environment variable ${variable} · changes aren't picked up until Pi restarts`,
 		signInAgain: "Sign in again",
 		finishSignIn: "Finish signing in first.",
 		models: "Models",

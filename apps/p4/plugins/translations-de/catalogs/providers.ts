@@ -37,6 +37,9 @@ export const catalog = {
 		signedInHow: (how: string) => `Angemeldet · ${how}`,
 		methodSubscription: "Abonnement",
 		methodApiKey: "API-Schlüssel",
+		fromVariable: (variable: string) => `Aus Umgebungsvariable ${variable}`,
+		fromVariableNotFollowed: (variable: string) =>
+			`Aus Umgebungsvariable ${variable} · Änderungen werden erst nach einem Neustart von Pi übernommen`,
 		signInAgain: "Erneut anmelden",
 		finishSignIn: "Schließe zuerst die Anmeldung ab.",
 		models: "Modelle",

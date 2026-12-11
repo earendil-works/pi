@@ -4,9 +4,10 @@
 // credential waits in the person's object, in memory, for the make or sign-in again that adopts it (`adopt`, bound to
 // the person who started it, usable once): one running at a time per person, a finished one dropped by the next start,
 // a cancel, its time running out, or the object's end (a reload, the person's last page gone a while). Server code
-// holds a credential the same way for a model provider it makes (`hold`). `CredentialSignIn` forwards a person's page
-// to their own object, for a sign-in for no thing (one for a thing starts through it). A flow its plugin replaced or
-// removed (a reload) interrupts the attempt running it, so the old code's work (a listener) stops.
+// holds a credential the same way for a model provider it makes (`hold`), perhaps with its source (an environment
+// variable its key follows: the login import's). `CredentialSignIn` forwards a person's page to their own object, for
+// a sign-in for no thing (one for a thing starts through it). A flow its plugin replaced or removed (a reload)
+// interrupts the attempt running it, so the old code's work (a listener) stops.
 
 import {
 	type Admission,
@@ -30,7 +31,7 @@ import {
 	type Watchable,
 } from "@earendil-works/p4/v1";
 import { type CredentialFlow, CredentialFlows, CredentialSignIns } from "./contract.server.ts";
-import type { Attempt, AttemptId, FlowName, Notice, Prompt, PromptId } from "./contract.ts";
+import type { Attempt, AttemptId, FlowName, LoginSource, Notice, Prompt, PromptId } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { nameOf } from "./model-provider-store.ts";
 import { CredentialSignIn, type FlowChoice } from "./own.ts";
@@ -48,11 +49,15 @@ const KEPT_MS = 15 * 60_000;
 /** How long a new start waits for the flow it replaces to end (a provider's flow may ignore its abort). */
 const REPLACE_MS = 5_000;
 
-/** A finished sign-in's credential, waiting, with its flow and thing, and the timer that drops it. */
+/**
+ * A finished sign-in's credential, waiting, with its flow and thing, where it comes from (none: used as stored), and
+ * the timer that drops it.
+ */
 type Held = {
 	readonly flow: FlowName;
 	readonly thing: ThingId | null;
 	readonly credential: JsonValue;
+	readonly source: LoginSource | undefined;
 	readonly timer: ReturnType<typeof setTimeout>;
 };
 
@@ -96,8 +101,14 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 				held.delete(id);
 				if (attempt.value?.attempt === id) show(null);
 			};
-			const keep = (id: AttemptId, flow: FlowName, thing: ThingId | null, credential: JsonValue) => {
-				held.set(id, { flow, thing, credential, timer: setTimeout(() => drop(id), KEPT_MS) });
+			const keep = (
+				id: AttemptId,
+				flow: FlowName,
+				thing: ThingId | null,
+				credential: JsonValue,
+				source: LoginSource | undefined,
+			) => {
+				held.set(id, { flow, thing, credential, source, timer: setTimeout(() => drop(id), KEPT_MS) });
 			};
 			/** Ends the current flow, and drops the credential the person's last sign-in left waiting. */
 			const replace = async () => {
@@ -139,7 +150,7 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 								});
 								// A flow ended meanwhile keeps nothing: after the object's end nothing would ever drop it.
 								if (running.signal.aborted) return;
-								keep(running.attempt, name, base.thing, credential);
+								keep(running.attempt, name, base.thing, credential, undefined);
 								update({ status: "done", ...base, notices: state.notices });
 							} catch (error) {
 								const why = running.why();
@@ -183,13 +194,19 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 							});
 						}
 						drop(id);
-						return { flow: found.flow, thing: found.thing, credential: found.credential };
+						const { source } = found;
+						return {
+							flow: found.flow,
+							thing: found.thing,
+							credential: found.credential,
+							...(source === undefined ? {} : { source }),
+						};
 					}),
-				hold: async ({ flow, credential }) => {
+				hold: async ({ flow, credential, source }) => {
 					// A held credential's attempt id, made here.
 					const id = crypto.randomUUID() as AttemptId;
-					// Server code of this plugin hands a flow's credential: JSON.
-					keep(id, flow, null, credential as JsonValue);
+					// Server code hands a flow's credential: JSON.
+					keep(id, flow, null, credential as JsonValue, source);
 					return id;
 				},
 			};

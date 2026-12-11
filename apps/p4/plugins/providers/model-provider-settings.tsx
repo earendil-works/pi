@@ -1,8 +1,9 @@
 // A model provider's Settings part (each built-in kind's, on its Settings face): its models, "Models 16 ›" opening the
 // list in a sheet (with a search field when the list is long), and, with Manage, Sign in again: the sign-in form in a
 // sheet, its finished attempt handed to `signInAgain`; and its status line under the name (`modelProviderStatus`:
-// "Signed in · subscription", or that it needs signing in again). Readers without Manage, and every reader where the
-// part is shown read-only, see the same without Sign in again.
+// "Signed in · subscription", "Signed in · From environment variable OPENAI_API_KEY", with "· changes aren't picked up
+// until Pi restarts" while the server can't follow that variable, or that it needs signing in again). Readers without
+// Manage, and every reader where the part is shown read-only, see the same without Sign in again.
 
 import { Search, Stack, Text } from "@earendil-works/elanor-react";
 import {
@@ -42,14 +43,26 @@ export function modelProviderSettings(flow: FlowName): ComponentType<ThingSettin
 	};
 }
 
-/** The status line under a model provider's name: signed in and how, or that it needs signing in again. */
+/**
+ * The status line under a model provider's name: signed in and how (from an environment variable, its name: what it
+ * holds may be any long-lived token; and that its changes aren't picked up while the server doesn't follow it), or
+ * that it needs signing in again.
+ */
 export function ModelProviderStatus({ ref }: ThingSettingsProps<BuiltInModelProvider>) {
 	const { t } = useMessages(messages);
 	const info = useWatch(ref.info);
-	if (info === undefined) return null;
-	const how = t(info.method === "oauth" ? "methodSubscription" : "methodApiKey");
+	const source = useWatch(ref.source);
+	if (info === undefined || source === undefined) return null;
+	const how =
+		source.kind === "env"
+			? t(source.followed ? "fromVariable" : "fromVariableNotFollowed", source.variable)
+			: t(info.method === "oauth" ? "methodSubscription" : "methodApiKey");
 	return (
-		<Text data-providers-status={info.status}>
+		<Text
+			data-providers-followed={source.kind === "env" ? String(source.followed) : undefined}
+			data-providers-source={source.kind}
+			data-providers-status={info.status}
+		>
 			<span className={styles.dot} data-ok={info.status === "signedIn" ? "" : undefined} />
 			{info.status === "signedIn" ? t("signedInHow", how) : t(info.status)}
 		</Text>

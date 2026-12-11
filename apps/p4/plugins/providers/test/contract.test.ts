@@ -1,9 +1,9 @@
 // The model provider interface and its built-in kinds (`contract.ts`; target §7): one kind per built-in provider,
-// `pi.providers.<id>`, each implementing `pi.providers.model-provider` with the
-// interface's members and ticks only (`info` plain; Use for agents giving `authorize`, Manage for people giving
-// `signInAgain`), made by people only, with the make input `{ attempt }`; no kind is named like the interface. The
-// plugin's own ids are brands named `pi.providers.<noun>`, so another plugin's id of the same noun
-// (backup's device id) never passes for one of them.
+// `pi.providers.<id>`, each implementing `pi.providers.model-provider` with the interface's members and ticks (`info`
+// plain; Use for agents giving `authorize`, Manage for people giving `signInAgain`) and its own plain `source` only
+// (version 2), made by people only, with the make input `{ attempt }`; no kind is named like the interface. The
+// plugin's own ids are brands named `pi.providers.<noun>`, so another plugin's id of the same noun (backup's device id)
+// never passes for one of them.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -29,11 +29,13 @@ describe("the built-in kinds", () => {
 		assert.ok(BUILT_IN_MODEL_PROVIDERS.every(({ name }) => name !== ModelProviderV1.name));
 	});
 
-	it("each implements the interface with its members and ticks only, made by people from Editor", () => {
+	it("each implements the interface with its members and ticks and its own plain source only, made by people from Editor", () => {
 		for (const Kind of BUILT_IN_MODEL_PROVIDERS) {
 			assert.equal(Kind.info.interface?.name, ModelProviderV1.name);
+			assert.equal(Kind.contract.version, 2);
 			assert.deepEqual(Kind.info.make, { atLeast: { people: "editor", agents: "editor" }, for: "people" });
-			assert.deepEqual(memberNames(Kind.contract), memberNames(ModelProviderV1.contract));
+			const face = memberNames(ModelProviderV1.contract);
+			assert.deepEqual(memberNames(Kind.contract), { ...face, state: [...face.state, "source"] });
 			assert.deepEqual(Kind.info.for, { read: "people", use: "agents", manage: "people" });
 			assert.deepEqual(
 				[

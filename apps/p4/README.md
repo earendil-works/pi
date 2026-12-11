@@ -135,8 +135,10 @@ first apply; a release records none, its code changes by an upgrade).
   (the Pi's one Radius sign-in on the Radius thing in Pi, `RadiusAccess`; the Radius machines, synced from the owner's
   machines at Radius; the Radius model provider and Radius's MCP server, each kept in Pi while signed in unless
   switched off; this Pi registered with Radius and opened through it by its owner, once switched on); `providers`
-  (the model provider interface and its kinds); `login-import` (the owner's model logins found on the server's machine,
-  taken over as sign-ins); `secrets` (encrypted values, startup recovery and the fixed file key
+  (the model provider interface and its kinds, a login's source); `login-import` (the owner's API keys found on the
+  server's machine, in its login shell's environment or pi's auth.json, taken over as sign-ins; a key from a variable
+  keeps following it); `shell-env` (the login shell's environment on the server's machine, read and followed as its
+  startup files change); `secrets` (encrypted values, startup recovery and the fixed file key
   custodian); `backup` (backup targets, uploads, restore);
   `layout` (the pane grid); `preferences` (versioned personal values and contributed editors); `chrome` (the page's
   frame, the app switcher and the app tiles, `/me`, personal appearance and language); `home` (the home app: a

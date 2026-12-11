@@ -1,13 +1,16 @@
 // The providers plugin's contract for server code (`@earendil-works/p4/v1/server/providers`): the sign-in flows
 // (`CredentialFlows`, a registry other plugins add flows to: the MCP server's) and the people's attempts
 // (`CredentialSignIns`, one object per person), pi-ai's providers the built-in kinds sign in with, each loaded at its
-// first use (`ModelProviderTypes`), where a model provider kind defines its models (`ModelDefinitions`), and whether a
-// model provider list offers a model (`listOffers`). The model providers' store, one provider's account models and the
-// computation of which model providers reach some agents are the plugin's own (`own.server.ts`).
+// first use (`ModelProviderTypes`), where a model provider kind defines its models (`ModelDefinitions`), whether a
+// model provider list offers a model (`listOffers`), and the logins following an environment variable (`EnvLogins`).
+// The model providers' store, one provider's account models and the computation of which model providers reach some
+// agents are the plugin's own (`own.server.ts`).
 
 import {
 	type AuthEvent,
 	type AuthPrompt,
+	arr,
+	bool,
 	type Ctx,
 	type JsonValue,
 	type KindName,
@@ -29,6 +32,7 @@ import {
 	Attempt,
 	AttemptId,
 	FlowName,
+	LoginSource,
 	type ModelId,
 	PromptId,
 	type ProviderId,
@@ -108,8 +112,16 @@ export const CredentialFlows = providersPlugin.registry<
 	version: 2,
 });
 
-/** A finished sign-in, adopted: its flow, the thing it signed in for (`null`: none), and its credential. */
-export const Adopted = obj({ flow: FlowName, thing: union([ThingId, nul()]), credential: unknown() });
+/**
+ * A finished sign-in, adopted: its flow, the thing it signed in for (`null`: none), its credential, and where the
+ * credential comes from when server code held it with a source (`hold`; none: used as stored).
+ */
+export const Adopted = obj({
+	flow: FlowName,
+	thing: union([ThingId, nul()]),
+	credential: unknown(),
+	source: opt(LoginSource),
+});
 
 /**
  * Person `person`'s sign-ins (`person`: their id), in memory: the one running (`attempt`) and the credentials of
@@ -118,8 +130,8 @@ export const Adopted = obj({ flow: FlowName, thing: union([ThingId, nul()]), cre
  * and adopts a sign-in for its thing behind the thing's tick.
  */
 export const CredentialSignIns = providersPlugin.local("credential-sign-ins", {
-	// 2: a sign-in for a thing (`start`'s `thing`, an attempt's).
-	version: 2,
+	// 2: a sign-in for a thing (`start`'s `thing`, an attempt's); 3: a held sign-in's `source`.
+	version: 3,
 	params: { person: PersonId },
 	members: {
 		/** The person's current sign-in: running, finished (its credential waiting), or ended; `null`: none. */
@@ -139,7 +151,29 @@ export const CredentialSignIns = providersPlugin.local("credential-sign-ins", {
 		 * for another thing than `thing` when given (`null`: for none).
 		 */
 		adopt: method(obj({ attempt: AttemptId, flow: opt(FlowName), thing: opt(union([ThingId, nul()])) }), Adopted),
-		/** Holds `credential` of `flow` as a finished sign-in of this person, for server code's own make; its id. */
-		hold: method(obj({ flow: FlowName, credential: unknown() }), AttemptId),
+		/**
+		 * Holds `credential` of `flow` as a finished sign-in of this person, for server code's own make, with where it
+		 * comes from (`source`: an environment variable its key follows; none: used as stored); its id.
+		 */
+		hold: method(obj({ flow: FlowName, credential: unknown(), source: opt(LoginSource) }), AttemptId),
+	},
+});
+
+/**
+ * The model providers whose key follows an environment variable (their source, `LoginSource`), for the server code
+ * that follows those variables (the login import, which makes such logins). `variables`: the variables they follow.
+ * `keyChanged`: variable `variable` now holds `key`, and every login following it that holds another key takes it, at
+ * its credential's place as a rotation does, so a sign-in again meanwhile keeps its own; whether one did. Keys are
+ * compared on the server only and never logged. `notFollowed`: the variables whose changes are not picked up now, all
+ * of them (until the server starts again; kept in memory only): their logins keep their last key, and their `source`
+ * says so (`followed` false). Server code only.
+ */
+export const EnvLogins = providersPlugin.local("env-logins", {
+	version: 1,
+	params: {},
+	members: {
+		variables: method(obj({}), arr(str())),
+		keyChanged: method(obj({ variable: str(), key: str({ min: 1 }) }), bool()),
+		notFollowed: method(obj({ variables: arr(str()) })),
 	},
 });
