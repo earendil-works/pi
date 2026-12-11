@@ -16,8 +16,8 @@
 #
 # Each job runs on a fresh runner and gets only the secrets of the environment it names:
 #   pick      the commit every other job checks out, its update channel and whether it publishes (scripts/channel.sh)
-#   test      the scripts linted (shellcheck, shfmt), PiKit's tests (scripts/test-pikit.sh, which also reports
-#             swift-format's findings), the app and its UI tests compiled (xcodebuild build-for-testing), contents.ts
+#   test      the scripts linted (shellcheck, shfmt), PiKit's tests (scripts/test-pikit.sh, which also fails on any
+#             swift-format finding), the app and its UI tests compiled (xcodebuild build-for-testing), contents.ts
 #             checked (scripts/check-ts.sh) and the release scripts' tests (scripts/test-scripts.sh)
 #   build     payload.sh with the released pi-env's daemons, build-app.sh: the unsigned app, its contents report and
 #             diff against the newest signed nightly (scripts/contents.sh) before it is uploaded. No key.
