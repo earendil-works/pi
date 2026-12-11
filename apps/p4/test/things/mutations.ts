@@ -549,7 +549,8 @@ const MOVED_IN: readonly Mutation[] = [
 		find: 'return { kind: "denied", error: state.cause.error };',
 		replace: "return LOADING;",
 		tests: [HOOKS.page],
-		fails: '=\\"denied\\"]',
+		// The first case to wait on a denial: its message never drawn.
+		fails: 'p[role=\\"status\\"]',
 	},
 	{
 		rule: "ERNDL-1271 moved-in: useNames names a kind by its page entry's title",
