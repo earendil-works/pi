@@ -85,3 +85,8 @@
 .whereItLives {
 	align-self: flex-start;
 }
+
+/* The way up ("‹ Webshop Settings", settings-up.tsx): at the face's top, at the start. */
+.up {
+	align-self: flex-start;
+}

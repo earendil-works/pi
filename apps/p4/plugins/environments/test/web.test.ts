@@ -1,6 +1,7 @@
 // The environments plugin's page side (`web.tsx`, `contract.web.ts`) in a browser on the real store, at the phone's and
 // the desktop's widths, light and dark: This device shows in Pi's Settings (its Here rows) with its title and icon; its
-// own Settings face's Share has the owner's row, marked; `useMachines` answers the machines the person is let in on
+// own Settings face has no Share (a machine is shared through its place: the machines' interface face) and its 🔒 line
+// under the head (seeded fixed in Pi); `useMachines` answers the machines the person is let in on
 // where they are present, by name, nothing where they are not. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -43,11 +44,8 @@ describe("the environments plugin's page side", { skip: BROWSER_SKIP }, () => {
 				);
 				assert.deepEqual(row, { name: "This device", icon: renderToStaticMarkup(createElement(ComputerIcon)) });
 				await w.probe("settings-thing", { w: w.pi, t: device });
-				await w.shows("[data-things-settings]");
-				// Share (the device's people), the owner's row there marked.
-				await w.page.browser.wait(
-					`document.querySelector('[data-things-share="${device}"] [data-things-share-row]')?.textContent.includes("Owner") === true`,
-				);
+				await w.shows("[data-things-thing-settings]:not([data-drawing]) [data-things-fixed-line]");
+				assert.ok(await w.gone("[data-things-share]"), "no Share on a machine");
 				await w.page.browser.screenshot(join(SHOTS, `environments-this-device-${look.replace(", ", "-")}.png`));
 				assert.deepEqual(w.page.browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);

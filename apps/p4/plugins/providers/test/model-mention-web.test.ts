@@ -6,7 +6,8 @@
 // 20. A thinking level matches by its label (`thinking <level>`), a bare query lists every one, in Durable's order
 // among equal matches. On a page, phone and desktop: a bare `@` lists models and levels; `@` and a model's name lists
 // the models the session's agents may use, a pick is a chip the check finds readable, and the sent message shows it as
-// a model mention; a thinking level likewise. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// a model mention; a thinking level likewise. A model's chip opens its provider's Settings face at the composer's
+// place. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -18,7 +19,7 @@ import { closing, LOOKS, type MentionsWorld, mentionsWorld, pick } from "../../.
 import { PlanMention } from "../../../test/plugins/mention-probe/contract.ts";
 import type { ModelInfo, ProviderRows } from "../contract.ts";
 import { ModelMention, ThinkingMention } from "../model-mention.ts";
-import { matchingLevels, matchingModels } from "../model-mention-web.ts";
+import { matchingLevels, matchingModels, openProvider } from "../model-mention-web.ts";
 
 const COST = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 
@@ -134,6 +135,18 @@ describe("the models source", () => {
 		const found = matchingModels(many, "model");
 		assert.equal(found.length, 20);
 		assert.ok(found.every(({ score }, at) => at === 0 || found[at - 1]!.score >= score));
+	});
+});
+
+describe("a model's chip", () => {
+	it("opens its provider's Settings face, seen from the composer's place", () => {
+		const subject = { provider: ANTHROPIC as ProviderRows["provider"], model: ids.model("claude-opus-4-5") };
+		const where = { workspace: ids.workspace("webshop"), session: ids.session("s1") };
+		assert.deepEqual(openProvider(subject, "Claude Opus 4.5", where), {
+			kind: "target",
+			target: { kind: "thing", workspace: where.workspace, thing: ANTHROPIC },
+			face: { kind: "settings" },
+		});
 	});
 });
 

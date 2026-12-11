@@ -1,5 +1,7 @@
 // The things components' probe page (`plugins/things/test/*-view tests`): the page's one slot showing one component as
-// written, chosen by the address's `?probe=` (`settings`, `settings-thing`, `settings-part-read-only` (thing `t`'s
+// written, chosen by the address's `?probe=` (`settings`, `settings-thing`, `settings-hosted` and
+// `settings-thing-hosted` (the same as an app with Move, Archive and Delete of its own hosts them: `manage` Opens with
+// and Inherit things only, as the coding app's), `settings-part-read-only` (thing `t`'s
 // Settings part shown read-only, as a level's screen shows a thing from above), `share`, `add` (AddThing open, narrowed
 // by `of`), `add-closed` and `add-opens` (AddThing behind its button, `[data-open-dialog="add"]`, the second with
 // `opens`), `add-override` (AddThing opened on the make form of `?kind=`, overriding thing `t`: Override here),
@@ -54,6 +56,9 @@ const OF: Readonly<Record<string, typeof NotesKind | typeof ModelProviderV1>> = 
 	notes: NotesKind,
 	providers: ModelProviderV1,
 };
+
+/** What an app with its own Move, Archive and Delete offers on its Settings faces (the coding app's choice). */
+const HOSTED = ["opensWith", "inheritThings"] as const;
 
 /** The page's window with the probe's counter of reads of the plugins' titles. */
 type Counted = Window & { titleReads?: number };
@@ -132,6 +137,10 @@ function Probe({
 			return <Settings target={{ kind: "workspace", workspace: w }} />;
 		case "settings-thing":
 			return <Settings target={{ kind: "thing", workspace: w, thing: t }} />;
+		case "settings-hosted":
+			return <Settings manage={HOSTED} target={{ kind: "workspace", workspace: w }} />;
+		case "settings-thing-hosted":
+			return <Settings manage={HOSTED} target={{ kind: "thing", workspace: w, thing: t }} />;
 		case "settings-part-read-only":
 			return <ThingPart part="Settings" readOnly thing={t} workspace={w} />;
 		case "share":

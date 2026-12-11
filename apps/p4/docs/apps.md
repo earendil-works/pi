@@ -177,7 +177,11 @@ Never send the reader to the address without `?app=` yourself: the path's Opens 
 
 An app's settings are best the base's Settings face (`Settings`, target §18; §20 "A place's Settings"): an app that
 declares its Settings piece (`appView`'s `settings`) draws every Settings face opened while it shows in its own main
-area, as the coding app does. An app that draws a settings screen of its own applies the face's rules below through
+area, as the coding app does. **An app with Move, Archive and Delete of its own** (a rail's ⋯, row sheets) passes the
+Manage rows it still wants on the face: `<Settings target={target} manage={["opensWith", "inheritThings"]} />` (the
+coding app's `CODING_MANAGE`), so the face doesn't repeat them; an app with no other way to archive or delete (a game
+lab, a page no app draws) passes nothing and gets every row the kind's face allows (target §5 `face`, §8). Never a
+choice of what makes sense for a kind: that is the kind's `face`. An app that draws a settings screen of its own applies the face's rules below through
 the things layer's rule set, `overrideStateOf` and `onePerPlaceStateOf` (`/v1/web`; the add sheet's offers use it):
 1. **Read the effective value:** one whole management listing of the level (nearest last); per `override` kind
    (`ThingKindsView`), the last row the reader is let in on and not hidden there applies, labelled with `FromLabel`.

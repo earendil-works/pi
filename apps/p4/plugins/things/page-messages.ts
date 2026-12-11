@@ -24,6 +24,8 @@ export const page = thingsPlugin.messages(
 			opensWithAbove: (app: string) => `Inherited: ${app}`,
 			settings: "Settings",
 			settingsOf: (name: string) => `Settings of ${name}`,
+			// The Settings face's way up: the Settings of the place it is seen from, or of a place's parent.
+			settingsUp: (place: string) => `${place} Settings`,
 			archive: "Archive",
 			setHere: "set here",
 			fromNamed: (name: string) => `from ${name}`,

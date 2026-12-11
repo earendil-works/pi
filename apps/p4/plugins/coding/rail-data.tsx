@@ -4,8 +4,9 @@
 // inert level always: its children are the way to the reader's places), a folded one's not at all; with things on, each
 // expanded present level's management listing, and an expanded session's `Workspace` and listing; while a row's menu,
 // or a dialog it opened, is open: the `Workspace`s its items need that no level holds (the row's own, its level's or
-// its parent's: a session, a row a plugin's section draws below a folded level); and each plugin section's `Hold`. The rail, on the desktop's sidebar or in the
-// phone's drawer, only renders from the model (`useRail`), so closing and reopening the drawer sends nothing. Holders
+// its parent's: a session, a row a plugin's section draws below a folded level); with things on, the kinds' data their
+// groups are made from (`useKindGrouping`); and each plugin section's `Hold`. The rail, on the desktop's sidebar or in
+// the phone's drawer, only renders from the model (`useRail`), so closing and reopening the drawer sends nothing. Holders
 // are components that render nothing but nested holders, each publishing what it holds into the frame's maps. Expansion
 // is page state: a level on the address's path opens when the path first reaches it, then only the person's folds and
 // expansions decide.
@@ -24,8 +25,10 @@ import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	type AppChoice,
 	Apps,
+	type KindGrouping,
 	navigate,
 	type Target,
+	useKindGrouping,
 	useKindIcon,
 	useLinkHref,
 	useManagedThings,
@@ -157,6 +160,8 @@ export function useRailModel(
 	const actions = useRegistry(CodingRailActions) ?? NO_ACTIONS;
 	const apps = useRegistry(Apps);
 	const iconOf = useKindIcon();
+	// How things group, held only with things on (`GroupingHolder`).
+	const [grouping, setGrouping] = useState<KindGrouping | undefined>(undefined);
 	const names = useNames();
 	const appTitle = useMessageText();
 	const linkHref = useLinkHref();
@@ -210,6 +215,7 @@ export function useRailModel(
 				iconOf,
 				apps,
 				thingName: names.thing,
+				grouping,
 				appTitle,
 				switches,
 				levels: heldLevels,
@@ -228,6 +234,7 @@ export function useRailModel(
 			iconOf,
 			apps,
 			names,
+			grouping,
 			appTitle,
 			switches,
 			heldLevels,
@@ -272,12 +279,20 @@ export function useRailModel(
 					workspace={needed.at(-1)!}
 				/>
 			))}
+			{showThings ? <GroupingHolder publish={setGrouping} /> : null}
 			{sections.map((section) =>
 				section.Hold === undefined ? null : <section.Hold key={section.id} root={root} />,
 			)}
 		</>
 	);
 	return { model, holds };
+}
+
+/** Holds the kinds' data things group by (`useKindGrouping`) and publishes the grouping as it changes. */
+function GroupingHolder({ publish }: { readonly publish: (grouping: KindGrouping | undefined) => void }) {
+	const grouping = useKindGrouping();
+	useEffect(() => publish(grouping), [grouping, publish]);
+	return null;
 }
 
 const NO_SECTIONS: readonly CodingRailSection[] = [];

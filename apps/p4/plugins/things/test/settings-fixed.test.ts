@@ -1,6 +1,6 @@
 // A fixed thing's Settings (made in its workspace's own commit; target §8 "Things a workspace is made with") in a
 // browser, on the real store, at both widths, light and dark: its face with Rename and no Move or Delete though linked
-// only there, the line saying why worded by its workspace kind (or the things layer's), shown only once that kind is
+// only there, the line saying why right under its head (no Manage heading) worded by its workspace kind (or the things layer's), shown only once that kind is
 // known; its row's sheet on the workspace's face saying the same, with no Move or Delete. Skipped without
 // `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
@@ -44,8 +44,17 @@ describe("a fixed thing's Settings", { skip: BROWSER_SKIP }, () => {
 				await w.shows("[data-things-head] [data-things-rename-open]");
 				await lineReads("Part of this crew: it can't be removed or moved.");
 				assert.deepEqual(await attributeValues(w.page, "data-things-fixed-line"), ["p4-test-fixed-probe.crew"]);
-				for (const absent of ["[data-things-delete]", "[data-things-move-open]"])
+				for (const absent of ["[data-things-delete]", "[data-things-move-open]", "[data-things-manage]"])
 					assert.ok(await w.gone(absent), absent);
+				// The line right under the head, no Manage heading over it.
+				assert.equal(
+					await w.page.browser.evaluate<boolean>(
+						`document.querySelector("[data-things-head]").nextElementSibling?.hasAttribute("data-things-fixed-line") === true`,
+					),
+					true,
+					"the 🔒 line right under the head",
+				);
+				assert.doesNotMatch(await w.page.browser.text("[data-things-thing-settings]"), /Manage/);
 				await w.page.browser.screenshot(join(SHOTS, `settings-fixed-${look.replace(", ", "-")}.png`));
 				// Its row's sheet on the workspace's face: no Move or Delete, the same line saying why.
 				await w.probe("settings", { w: crew.workspace });

@@ -9,14 +9,15 @@
 // a word, a prefix or a substring (a score of `MATCH_MIN` or more; letters merely in order would bury people, things
 // and files under every model): a model ranked by its name, its id, and its provider's name with its name
 // (`rankLabel`), the newest first among equal matches, labelled by its name, its hint the provider's name; a level
-// labelled `thinking <level>`. Neither is opened by cmd+K (`purpose: "open"`: nothing found) nor by a click on its chip,
-// which is the generic one.
+// labelled `thinking <level>`. Neither is opened by cmd+K (`purpose: "open"`: nothing found). A click on a model's chip
+// (the generic one) opens its provider's Settings face at the composer's place (`openProvider`: seen from there, as the
+// session's agents see it); a thinking level's chip opens nothing.
 
 import type { FacetSelf } from "@earendil-works/p4/v1";
 import { THINKING_LEVELS } from "@earendil-works/p4/v1/harness";
-import { rankLabel } from "@earendil-works/p4/v1/mentions";
+import { type MentionWhere, rankLabel } from "@earendil-works/p4/v1/mentions";
 import { AutoAwesomeIcon, StepsIcon } from "@earendil-works/p4/v1/web";
-import { mentionType, type SourceItem, type SourceProps } from "@earendil-works/p4/v1/web/mentions";
+import { mentionType, type OpenAt, type SourceItem, type SourceProps } from "@earendil-works/p4/v1/web/mentions";
 import { useEffect } from "react";
 import type { ProviderRows } from "./contract.ts";
 import { useSessionModels } from "./contract.web.ts";
@@ -30,6 +31,7 @@ export function modelMentionPage(self: FacetSelf): void {
 		title: messages.message("modelsTitle"),
 		Icon: AutoAwesomeIcon,
 		Source: ModelSource,
+		open: openProvider,
 		describe: () => messages.message("modelMention"),
 	});
 	mentionType(self, ThinkingMention, {
@@ -38,6 +40,15 @@ export function modelMentionPage(self: FacetSelf): void {
 		Source: ThinkingSource,
 		describe: () => messages.message("thinkingMention"),
 	});
+}
+
+/** Where a model's chip opens: its provider's Settings face, seen from the composer's place. */
+export function openProvider({ provider }: ModelSubject, _label: string, where: MentionWhere): OpenAt {
+	return {
+		kind: "target",
+		target: { kind: "thing", workspace: where.workspace, thing: provider },
+		face: { kind: "settings" },
+	};
 }
 
 /** The lowest score a typed query lists: a substring (`rankLabel`'s 50), a word or a prefix; not letters in order. */

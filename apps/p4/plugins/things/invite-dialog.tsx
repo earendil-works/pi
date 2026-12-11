@@ -1,8 +1,9 @@
 // `Invite { workspace, thing?, onClose }` (target §10, §18): the invite sheet, for a Share holder, on the settings rows
 // (`rows.tsx`) like every Settings face. The inviter's note ("for Leo": the newcomer names themself) typed in place;
 // Their role, a pick of the four rungs (an Admin link may be used more than once, so the sheet says what it hands
-// out); To, this place or one thing living or coming down here the reader may share, in a sheet of its own (one that
-// leaves the list holds the link until the person chooses again, never this place in its stead); Uses, one, a number
+// out); To, this place or one thing living or coming down here the reader may share and whose kind's face shows Share
+// (no login or machine), in a sheet of its own (one that leaves the list holds the link until the person chooses
+// again, never this place in its stead); Uses, one, a number
 // (its field inline) or unlimited; Valid for, an hour to 90 days, 7 days by default; Also into a group, None or one of
 // the groups an invite from here may join (`usePicker`'s `inviteGroup`), in a sheet; then What they will see, a muted
 // summary in words per thing (`invitePreview`), and one Create link. Then the link to copy (`Workspace.invite`): its
@@ -42,6 +43,7 @@ import {
 	useNames,
 	usePicker,
 	useSheet,
+	useThingFaces,
 	useThings,
 	useWatch,
 	useWorkspace,
@@ -359,14 +361,19 @@ function usesOf(uses: Uses): InviteUses | undefined {
 
 /**
  * The things an invite from `workspace` may name, by name: those the reader may share there (each row's `shares`, the
- * World's per-thing decision by the rule the write checks), live as the list is, managed rows too (`undefined` while it
- * loads). Hidden ones apply to nobody.
+ * World's per-thing decision by the rule the write checks) whose kind's Settings face shows Share (`useThingFaces`: no
+ * invite to a login or a machine), live as the list is, managed rows too (`undefined` while it loads). Hidden ones
+ * apply to nobody.
  */
 function useTargets(workspace: WorkspaceId): readonly ThingListRow[] | undefined {
 	// The management listing: a thing its reader may share without being let in on (Share only) is a target too.
 	const listed = useManagedThings(workspace);
+	const faces = useThingFaces();
 	const rows = listed.kind === "ready" ? listed.rows : undefined;
-	return useMemo(() => rows?.filter((row) => !row.hidden && row.shares).sort(compareNames), [rows]);
+	return useMemo(
+		() => rows?.filter((row) => !row.hidden && row.shares && faces(row.kind).share).sort(compareNames),
+		[rows, faces],
+	);
 }
 
 /** Where a link goes: this place, or one thing there. */

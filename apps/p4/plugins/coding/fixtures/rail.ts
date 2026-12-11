@@ -4,13 +4,30 @@
 // (`test/rail-view.test.ts`, through the `coding-fixtures` test plugin). A redesign checks its views against every
 // state here. The world: Pi › Loose ends (a session); Pi › pi (a project, present) › Fix deploy and Rate limit
 // (sessions); Pi › webshop (a project, folded); Pi › Experiments (a board plugin's room that opens in its app); a
-// guest's inert way in; a fresh Pi with one session.
+// guest's inert way in; a fresh Pi with one session. Things group as the page groups them (`kindGrouping`): the two
+// model provider kinds under the interface's heading "Model provider", coding tools and session defaults `override`
+// kinds (first), every kind's title its name.
 
-import type { ChildRow, KindName, ManagedRow, ThingId, ViewId, WorkspaceId } from "@earendil-works/p4/v1";
+import type {
+	ChildRow,
+	KindName,
+	KindView,
+	ManagedRow,
+	PluginName,
+	ThingId,
+	ViewId,
+	WorkspaceId,
+} from "@earendil-works/p4/v1";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { AgentKind, SessionDefaultsKind, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
-import type { RegisteredApp, RegisteredApps } from "@earendil-works/p4/v1/web";
+import {
+	type InterfaceHeading,
+	type KindGrouping,
+	kindGrouping,
+	type RegisteredApp,
+	type RegisteredApps,
+} from "@earendil-works/p4/v1/web";
 import type { ComponentType } from "react";
 import type { CodingRailRow, CodingRailSection, RailAction, RailRow } from "../contract.web.ts";
 import { messages } from "../messages.ts";
@@ -29,6 +46,7 @@ export const RAIL = {
 	tools: "th-tools" as ThingId,
 	plan: "th-plan" as ThingId,
 	anthropic: "th-anthropic" as ThingId,
+	openai: "th-openai" as ThingId,
 	hiddenNotes: "th-hidden" as ThingId,
 	agent: "th-agent" as ThingId,
 } as const;
@@ -41,6 +59,7 @@ export const KINDS = {
 	tools: CodingToolsKind.name,
 	notes: NotesKind.name,
 	provider: "pi.providers.anthropic" as KindName,
+	openai: "pi.providers.openai" as KindName,
 	agent: AgentKind.name,
 	board: "acme.boards.board" as KindName,
 	room: "acme.boards.room" as KindName,
@@ -153,6 +172,7 @@ export const railFixtures = {
 					thing(RAIL.plan, KINDS.notes, "Release plan", null),
 					thing(RAIL.tools, KINDS.tools, "Coding tools", RAIL.pi),
 					thing(RAIL.anthropic, KINDS.provider, "Anthropic", RAIL.pi),
+					thing(RAIL.openai, KINDS.openai, "OpenAI", RAIL.pi),
 					thing(RAIL.hiddenNotes, KINDS.notes, "Old notes", RAIL.pi, { hidden: true }),
 				]),
 			},
@@ -188,6 +208,54 @@ export const railFixtures = {
 
 /** A stand-in component (the fixtures carry no real view). */
 const Stub: ComponentType<object> = () => null;
+
+/** The model providers' interface, as the fixtures' grouping names it. */
+export const PROVIDER_INTERFACE = "pi.providers.model-provider" as KindName;
+
+/** A kind's data as the page reads it: only what grouping reads is the fixture's (`override`, `implements`). */
+function kindView(name: KindName, over: Partial<KindView> = {}): KindView {
+	return {
+		name,
+		plugin: name.split(".").slice(0, -1).join(".") as PluginName,
+		version: 1,
+		ticks: [],
+		make: null,
+		roles: [],
+		override: false,
+		onePerPlace: false,
+		implements: "" as KindName,
+		served: [],
+		...over,
+	};
+}
+
+/** The fixtures' kinds' data: session defaults and coding tools override, the providers implement one interface. */
+const FIXTURE_KINDS: Readonly<Record<string, KindView>> = Object.fromEntries(
+	[
+		kindView(KINDS.defaults, { override: true }),
+		kindView(KINDS.tools, { override: true }),
+		kindView(KINDS.notes),
+		kindView(KINDS.agent),
+		kindView(KINDS.provider, { implements: PROVIDER_INTERFACE }),
+		kindView(KINDS.openai, { implements: PROVIDER_INTERFACE }),
+	].map((view) => [view.name, view]),
+);
+
+/** The providers' interface heading, its owner's. */
+const PROVIDER_HEADING: InterfaceHeading = {
+	interface: { name: PROVIDER_INTERFACE, version: 1, fingerprint: "" },
+	title: messages.message("app"),
+	Icon: Stub,
+};
+
+/** How the fixtures' things group: each kind its own, the providers under the heading (its title its message's key). */
+export const FIXTURE_GROUPING: KindGrouping = kindGrouping({
+	kinds: FIXTURE_KINDS,
+	headingOf: (kind) => (FIXTURE_KINDS[kind]?.implements === PROVIDER_INTERFACE ? PROVIDER_HEADING : undefined),
+	kindTitle: (kind) => kind,
+	kindIcon: () => Stub,
+	text: (message) => message.key,
+});
 
 /** The coding plugin's own sections, as its web facet contributes them (their components stand-ins). */
 export const BUILT_IN_SECTIONS: readonly CodingRailSection[] = [{ id: "pi.coding.places", order: 50, Section: Stub }];
@@ -369,6 +437,7 @@ function fixture(state: State): RailFixture {
 		iconOf: () => Stub,
 		apps: FIXTURE_APPS,
 		thingName: (_kind, name) => name,
+		grouping: FIXTURE_GROUPING,
 		appTitle: (title) => title.key,
 		switches: state.switches ?? { showThings: false },
 		levels,

@@ -8,7 +8,8 @@
 // no "+" on a session); an inert row is its name alone. A thing row: its icon, its name as a link, greyed when it comes
 // from above (no mark of a fixed one or of where it comes from: its menu and its Settings face say so). Every row has
 // its menu (`rail-menu.tsx`). The model's derived values go to a memoized line, so a model computed again for another
-// row's change renders this row's line only for its own.
+// row's change renders this row's line only for its own. The fold after the name (`RowFold`) is every rail fold's
+// that opens rows below a row: a place's, a session's, a group of things' (`rail-sections.tsx`).
 import { IconButton, SideNavigation, Tooltip } from "@earendil-works/elanor-react";
 import type { MessageData } from "@earendil-works/p4/v1";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
@@ -128,17 +129,13 @@ const RowLine = memo(function RowLine({
 					</span>
 				</SideNavigation.Link>
 				{folds && row.kind === "workspace" ? (
-					<IconButton
-						aria-expanded={open}
-						aria-label={open ? t("collapse", row.name) : t("expand", row.name)}
-						className={narrow ? styles.touch : undefined}
-						data-coding-fold={row.workspace}
-						density="compact"
-						hierarchy="tertiary"
-						onClick={() => toggle(row.workspace, !open)}
-					>
-						{open ? <ExpandLessIcon /> : <ExpandMoreIcon />}
-					</IconButton>
+					<RowFold
+						data={{ "data-coding-fold": row.workspace }}
+						name={row.name}
+						narrow={narrow}
+						onToggle={(next) => toggle(row.workspace, next)}
+						open={open}
+					/>
 				) : null}
 				<span className={styles.fill} />
 				{Line === undefined ? null : <Line row={row} />}
@@ -168,6 +165,39 @@ const RowLine = memo(function RowLine({
 		</>
 	);
 });
+
+/**
+ * A row's fold, after its name: open (▴) or folded (▾), "Show what is in <name>" / "Hide what is in <name>";
+ * `onToggle` gets the state it asks for.
+ */
+export function RowFold({
+	name,
+	open,
+	narrow,
+	onToggle,
+	data,
+}: {
+	readonly name: string;
+	readonly open: boolean;
+	readonly narrow: boolean;
+	readonly onToggle: (open: boolean) => void;
+	readonly data: Readonly<Record<`data-${string}`, string>>;
+}) {
+	const { t } = useMessages(messages);
+	return (
+		<IconButton
+			aria-expanded={open}
+			aria-label={open ? t("collapse", name) : t("expand", name)}
+			className={narrow ? styles.touch : undefined}
+			density="compact"
+			hierarchy="tertiary"
+			onClick={() => onToggle(!open)}
+			{...data}
+		>
+			{open ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+		</IconButton>
+	);
+}
 
 /** A row's icon: its kind's `CodingRailRows` one, given the row, else the kind's own. */
 function RowIcon({

@@ -2,7 +2,9 @@
 // by the order, or the app that draws it then, as the page host picks it: "As above: Coding"), its views (the page's
 // view choices, Settings aside), and for a workspace the listed apps (an app Opens with holds below: the app draws the
 // workspace and everything below it; an app not listed only while it is the one chosen, so the choice shows as it is).
-// Read only without the writer (the reader holds no Rename there).
+// A thing offers it only with two views or more (with one, Default and that view mean the same): the face asks
+// `useOpensWithChoices` first, so a Manage with nothing else to show draws no heading. Read only without the writer
+// (the reader holds no Rename there).
 
 import type { OpensWith, ViewId } from "@earendil-works/p4/v1";
 import {
@@ -18,7 +20,7 @@ import { page } from "./page-messages.ts";
 import { PickRow } from "./rows.tsx";
 
 /** One choice: its dropdown value (built once per render, a text key: the dropdown's values are text) and its value. */
-type Choice = { readonly key: string; readonly label: string; readonly value: OpensWith };
+export type OpensWithChoice = { readonly key: string; readonly label: string; readonly value: OpensWith };
 
 /** Whether two Opens with values name the same view or app. */
 function sameChoice(a: OpensWith, b: OpensWith): boolean {
@@ -33,28 +35,20 @@ export function viewOpensWith(view: ViewId | null): OpensWith {
 }
 
 /**
- * Opens with as a row of a Settings face (`PickRow`): a thing's views, a workspace's views and the registered apps;
- * nothing where there is nothing to choose.
+ * What Opens with offers `target`, set to `opensWith` now: a thing's views when it has two or more, a workspace's
+ * views and the registered apps; none where there is nothing to choose.
  */
-export function OpensWithRow({
-	target,
-	opensWith,
-	onChoose,
-}: {
-	readonly target: SettingsTarget;
-	readonly opensWith: OpensWith;
-	readonly onChoose: ((next: OpensWith) => void) | undefined;
-}) {
-	const { t } = useMessages(page);
+export function useOpensWithChoices(target: SettingsTarget, opensWith: OpensWith): readonly OpensWithChoice[] {
 	const text = useMessageText();
-	const views: readonly Choice[] = (useViewChoices(target, "page") ?? []).flatMap((choice) =>
+	const views: readonly OpensWithChoice[] = (useViewChoices(target, "page") ?? []).flatMap((choice) =>
 		choice.kind === "view"
 			? [{ key: `view ${choice.view}`, label: text(choice.title), value: { kind: "view", view: choice.view } }]
 			: [],
 	);
 	const registered = useRegistry(Apps);
-	const apps: readonly Choice[] =
-		target.kind !== "workspace" || registered === undefined
+	if (target.kind === "thing") return views.length < 2 ? NO_CHOICES : views;
+	const apps: readonly OpensWithChoice[] =
+		registered === undefined
 			? []
 			: [...registered.byId.values()]
 					.filter(({ value: app }) => app.listed || (opensWith?.kind === "app" && opensWith.app === app.app))
@@ -63,9 +57,30 @@ export function OpensWithRow({
 						label: text(app.title),
 						value: { kind: "app", app: app.app },
 					}));
+	return [...views, ...apps];
+}
+
+const NO_CHOICES: readonly OpensWithChoice[] = [];
+
+/**
+ * Opens with as a row of a Settings face (`PickRow`) over `choices` (`useOpensWithChoices`); nothing where there is
+ * nothing to choose.
+ */
+export function OpensWithRow({
+	target,
+	choices: all,
+	opensWith,
+	onChoose,
+}: {
+	readonly target: SettingsTarget;
+	readonly choices: readonly OpensWithChoice[];
+	readonly opensWith: OpensWith;
+	readonly onChoose: ((next: OpensWith) => void) | undefined;
+}) {
+	const { t } = useMessages(page);
+	const text = useMessageText();
 	const aboveApp = useOpensWith(target.kind === "workspace" ? target.workspace : undefined);
 	const above = aboveApp === undefined ? undefined : text(aboveApp.title);
-	const all = [...views, ...apps];
 	if (all.length === 0) return null;
 	const fallback = above === undefined ? t("opensWithDefault") : t("opensWithAbove", above);
 	const chosen = opensWith === null ? "" : (all.find((choice) => sameChoice(choice.value, opensWith))?.key ?? "");

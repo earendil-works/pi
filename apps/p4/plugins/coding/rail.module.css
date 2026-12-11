@@ -71,6 +71,11 @@
 	flex: 1;
 }
 
+/* A group of things' name (rail-sections.tsx): drawn as a place's link, it folds instead of opening (no href). */
+.groupName {
+	cursor: pointer;
+}
+
 .newSession {
 	flex: 1;
 }

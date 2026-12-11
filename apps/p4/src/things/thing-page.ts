@@ -1,6 +1,8 @@
 // A kind's page side (target §5): `thingPage` tells the page how to name, show and make things of a kind,
 // `workspacePage` workspaces of a workspace kind (target §8), `pluginTitle` how to head a plugin's kinds in the add
-// dialog, and `useThing`/`useWorkspace` hold one thing or workspace by id. A kind's views and its Settings part get the
+// dialog, and `useThing`/`useWorkspace` hold one thing or workspace by id. What a Settings face shows around a kind's
+// own parts (Share, the Manage rows) is the kind's `face` (`ThingFace`, `WorkspaceFace`), an interface's owner's for
+// the kinds implementing it (`interfaceHeading`), else derived from the kind (`thingFaceOf`, `workspaceFaceOf`). A kind's views and its Settings part get the
 // live reference as the person (`ThingViewProps`): `thingPage` holds it and draws loading and denied itself, so a view
 // always has a held reference. Every call of a facet's setup goes into the facet's one contribution to
 // `pi.things.pages` (the collector, target §19); the first by plugin name wins a kind, a second is
@@ -25,17 +27,21 @@ import {
 	type FollowOptions,
 	type LiveRef,
 	type RouteShape,
+	useHeld,
 	useHeldOutcome,
 	useLive,
 	useRefState,
+	useRegistry,
+	useWatch,
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
-import { type ComponentType, createElement, type ReactNode } from "react";
+import { type ComponentType, createElement, type ReactNode, useCallback } from "react";
 import { collect } from "./collect.ts";
 import type { MakeProps } from "./hooks.ts";
 import type { InterfaceIdentity, ThingInterface } from "./interface.ts";
 import type { InterfaceRef } from "./interface-ref.ts";
 import type { AnyKind, IdOf, InputOf, KindInfo } from "./kind.ts";
+import { ThingKindsView } from "./kinds-view.ts";
 import { thingsPlugin } from "./plugin.ts";
 import { useErrorText } from "./texts.ts";
 import { useThingAs } from "./thing-as-page.ts";
@@ -107,7 +113,67 @@ export type ThingPageParts<K extends AnyKind, Rs extends readonly unknown[] = re
 	 * below get no coding tools."); the things layer's generic line when left out.
 	 */
 	readonly hiddenLine?: MessageData;
+	/** What its Settings face shows around its parts (see `ThingFace`); left out, its interface's, else derived. */
+	readonly face?: ThingFace;
 };
+
+/** A row of a Settings face's Manage a host may offer (`Settings`' `manage`), Opens with among them. */
+export type SettingsManage = "opensWith" | "inheritThings" | "move" | "archive" | "delete";
+
+/** A thing's Manage rows its kind may offer besides Opens with (which shows wherever there are two views or more). */
+export type ThingManage = Extract<SettingsManage, "move" | "delete">;
+
+/**
+ * What a thing's Settings face shows around its kind's own parts (target §5): Share (its parties and invites) and the
+ * Manage rows that make sense for the kind. Left out, each is derived: Share where the kind has a view of its own (a
+ * content kind: a notebook, a guestbook; a configuration kind, with none, is shared through its place), Manage Delete
+ * alone for an `override` kind (one is made where it applies: moving it makes no sense), else Move and Delete.
+ */
+export type ThingFace = { readonly share?: boolean; readonly manage?: readonly ThingManage[] };
+
+/** A thing kind's face with each part decided (`thingFaceOf`). */
+export type ThingFaceShown = { readonly share: boolean; readonly manage: readonly ThingManage[] };
+
+/** What a workspace's Settings face shows (target §8): Share, and its Manage rows; left out, every one. */
+export type WorkspaceFace = { readonly share?: boolean; readonly manage?: readonly SettingsManage[] };
+
+/** A workspace kind's face with each part decided (`workspaceFaceOf`). */
+export type WorkspaceFaceShown = { readonly share: boolean; readonly manage: readonly SettingsManage[] };
+
+/**
+ * The face of a thing kind registered as `page` (none: a kind no plugin registers on the page) implementing an
+ * interface with `heading` (its owner's, `headingOf`): the kind's own `face`, then the interface's, each part on its
+ * own, else derived (see `ThingFace`).
+ */
+export function thingFaceOf(page: ThingPage | undefined, heading: InterfaceHeading | undefined): ThingFaceShown {
+	return {
+		share: page?.face?.share ?? heading?.face?.share ?? (page?.info.views.length ?? 0) > 0,
+		manage:
+			page?.face?.manage ?? heading?.face?.manage ?? (page?.info.override === true ? DELETE_ONLY : MOVE_AND_DELETE),
+	};
+}
+
+const DELETE_ONLY: readonly ThingManage[] = ["delete"];
+
+const MOVE_AND_DELETE: readonly ThingManage[] = ["move", "delete"];
+
+/** The face of a workspace kind registered as `page`: its own `face`, each part left out every one. */
+export function workspaceFaceOf(page: WorkspacePage | undefined): WorkspaceFaceShown {
+	return { share: page?.face?.share ?? true, manage: page?.face?.manage ?? EVERY_MANAGE };
+}
+
+/** Every Manage row: what a host offers when it names none. */
+export const EVERY_MANAGE: readonly SettingsManage[] = ["opensWith", "inheritThings", "move", "archive", "delete"];
+
+/** Each thing kind's face on the page (`thingFaceOf`): one function while the registries and the kinds stay. */
+export function useThingFaces(): (kind: KindName) => ThingFaceShown {
+	const pages = useRegistry(ThingPages);
+	const headingOfKind = useKindHeading();
+	return useCallback(
+		(kind: KindName) => thingFaceOf(pages?.get(kind)?.value, headingOfKind(kind)),
+		[pages, headingOfKind],
+	);
+}
 
 /** A kind's view ids as its declaration typed them (any ids for a kind typed loosely, as `AnyKind`). */
 export type ViewIdsOf<K> = K extends { readonly "~views"?: infer W extends readonly ViewId[] } ? W : readonly ViewId[];
@@ -140,6 +206,7 @@ export type ThingPage = {
 	readonly Status?: ComponentType<SettingsPartTarget>;
 	readonly Make?: ComponentType<MakeProps<unknown>>;
 	readonly hiddenLine?: MessageData;
+	readonly face?: ThingFace;
 };
 
 /** Every kind's page entry, by kind name (the first by plugin name wins a kind; a second is reported). */
@@ -171,7 +238,7 @@ export function thingPage<K extends AnyKind, const Rs extends readonly unknown[]
 		]);
 		return;
 	}
-	const { title, Icon, Settings, Status, Make, hiddenLine } = parts;
+	const { title, Icon, Settings, Status, Make, hiddenLine, face } = parts;
 	// The tuple type is the declaration's ids, one view each.
 	const views = parts.views as readonly ThingView<K>[];
 	checkViews(Kind.name, "thingPage", Kind.info.views, views);
@@ -192,6 +259,7 @@ export function thingPage<K extends AnyKind, const Rs extends readonly unknown[]
 		// The page hands a kind's make step only input of the kind's own schema.
 		...(Make === undefined ? {} : { Make: Make as ComponentType<MakeProps<unknown>> }),
 		...(hiddenLine === undefined ? {} : { hiddenLine }),
+		...(face === undefined ? {} : { face }),
 	};
 	collect(self, ThingPages, [entry]);
 }
@@ -421,6 +489,8 @@ export type WorkspacePageParts<W extends WorkspaceKind, Rs extends readonly unkn
 	 * left out.
 	 */
 	readonly fixedLine?: MessageData;
+	/** What its Settings face shows (see `WorkspaceFace`); left out, everything. */
+	readonly face?: WorkspaceFace;
 } & (ViewIdsOf<W>["length"] extends 0
 	? { readonly views?: WorkspaceKindViews<W, Rs> }
 	: { readonly views: WorkspaceKindViews<W, Rs> });
@@ -437,6 +507,7 @@ export type WorkspacePage = {
 	readonly Icon: ComponentType;
 	readonly Make?: ComponentType<MakeProps<unknown>>;
 	readonly fixedLine?: MessageData;
+	readonly face?: WorkspaceFace;
 	readonly views: readonly OwnView[];
 };
 
@@ -447,15 +518,15 @@ export const WorkspacePages = thingsPlugin.registry<
 >("workspace-pages", { version: 1 });
 
 /**
- * Tells the page how to name, make and show workspaces of workspace kind `Kind` (target §8), and how its fixed things'
- * Settings word why they stay (`fixedLine`).
+ * Tells the page how to name, make and show workspaces of workspace kind `Kind` (target §8), how its fixed things'
+ * Settings word why they stay (`fixedLine`) and what its Settings face shows (`face`).
  */
 export function workspacePage<W extends WorkspaceKind, const Rs extends readonly unknown[]>(
 	self: FacetSelf,
 	Kind: W,
 	parts: WorkspacePageParts<W, Rs>,
 ): void {
-	const { title, Icon, Make, fixedLine } = parts;
+	const { title, Icon, Make, fixedLine, face } = parts;
 	const given = (parts.views ?? []) as readonly WorkspaceKindView<unknown>[];
 	checkViews(Kind.name, "workspacePage", Kind.info.views ?? [], given);
 	const views = given.map(ownView);
@@ -466,6 +537,7 @@ export function workspacePage<W extends WorkspaceKind, const Rs extends readonly
 		Icon,
 		...(Make === undefined ? {} : { Make: Make as ComponentType<MakeProps<unknown>> }),
 		...(fixedLine === undefined ? {} : { fixedLine }),
+		...(face === undefined ? {} : { face }),
 		views,
 	};
 	collect(self, WorkspacePages, [entry]);
@@ -478,12 +550,14 @@ function ownView(view: WorkspaceKindView<unknown>): OwnView {
 }
 
 /**
- * An interface group's heading in the add dialog: its title and icon (the owner's alone counts, `interfaceHeading`).
+ * An interface group's heading in the add dialog: its title and icon (the owner's alone counts, `interfaceHeading`),
+ * and the Settings face of the kinds implementing it where a kind declares none of its own (`face`).
  */
 export type InterfaceHeading = {
 	readonly interface: InterfaceIdentity;
 	readonly title: MessageData;
 	readonly Icon: ComponentType;
+	readonly face?: ThingFace;
 };
 
 /** The interfaces' headings by interface name: each plugin's, by plugin name (`headingOf` picks the owner's). */
@@ -493,15 +567,18 @@ export const InterfaceHeadings = thingsPlugin.registry<
 >("interface-headings", { version: 1 });
 
 /**
- * Gives the add dialog the heading of `Interface`'s group: counted only from the plugin that owns the interface (the
- * one `thingInterface` registered on the server), any other plugin's left out (`headingOf`).
+ * Gives the add dialog the heading of `Interface`'s group, and the kinds implementing it their Settings face where
+ * they declare none (`face`): counted only from the plugin that owns the interface (the one `thingInterface`
+ * registered on the server), any other plugin's left out (`headingOf`).
  */
 export function interfaceHeading(
 	self: FacetSelf,
 	Interface: ThingInterface,
-	{ title, Icon }: { readonly title: MessageData; readonly Icon: ComponentType },
+	{ title, Icon, face }: { readonly title: MessageData; readonly Icon: ComponentType; readonly face?: ThingFace },
 ): void {
-	collect(self, InterfaceHeadings, [{ interface: Interface.identity, title, Icon }]);
+	collect(self, InterfaceHeadings, [
+		{ interface: Interface.identity, title, Icon, ...(face === undefined ? {} : { face }) },
+	]);
 }
 
 /**
@@ -514,6 +591,26 @@ export function headingOf(
 	owner: string | undefined,
 ): InterfaceHeading | undefined {
 	return headings.get(name)?.find(({ plugin }) => plugin === owner)?.value;
+}
+
+/**
+ * The heading of the interface each kind implements (`headingOf`, its owner's), none for a kind implementing none or
+ * one whose owner gives none: one function while the registry and the kinds' data stay.
+ */
+export function useKindHeading(): (kind: KindName) => InterfaceHeading | undefined {
+	const headings = useRegistry(InterfaceHeadings);
+	const view = useHeld(ThingKindsView, {});
+	const kinds = useWatch(view?.kinds);
+	const interfaces = useWatch(view?.interfaces);
+	return useCallback(
+		(kind: KindName) => {
+			const implemented = kinds?.[kind]?.implements ?? "";
+			return implemented === "" || headings === undefined
+				? undefined
+				: headingOf(headings, implemented, interfaces?.[implemented]?.plugin);
+		},
+		[headings, kinds, interfaces],
+	);
 }
 
 /**

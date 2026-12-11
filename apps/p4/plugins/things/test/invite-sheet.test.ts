@@ -1,11 +1,11 @@
 // The invite sheet on rows (`invite-dialog.tsx`, target §10, §18) and Share's open links as rows (`link-rows.tsx`) in
 // a browser, on the real store, at both widths: the role picked (Admin too, with its warning for a link of more than
-// one use), To (this place or one thing here, in its sheet), uses (one, a number, unlimited), how long it is valid, the
-// group (in its sheet), the preview per thing (a thing living here at the rung, one from above at most Participant:
-// Pi's Defaults read only for an Editor link; what the group gives), the link redeemed as chosen; the open links' rows
-// and their sheets with their facts and the people who came through each, Revoke removing them too or leaving them; a
-// note typed at once as the sheet opens is kept. A session's agents' machines: `invite-machines.test.ts`; every look
-// and reader: `invite-every-page.test.ts`. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// one use), To (this place or one thing here, in its sheet; never a thing whose kind's face shows no Share), uses (one,
+// a number, unlimited), how long it is valid, the group (in its sheet), the preview per thing (a thing living here at
+// the rung, one from above at most Participant: Pi's Defaults read only for an Editor link; what the group gives), the
+// link redeemed as chosen; the open links' rows and their sheets with their facts and the people who came through
+// each, Revoke removing them too or leaving them; a note typed at once as the sheet opens is kept. A session's agents'
+// machines: `invite-machines.test.ts`; every look and reader: `invite-every-page.test.ts`. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -246,6 +246,31 @@ for (const [form, viewport] of [
 				await w.close();
 			}
 		});
+		// ERNDL-1699: a configuration thing (no view of its own) is shared through its place, never invited to.
+		it("offers no thing whose kind's face shows no Share", async () => {
+			const w = await pageWorld({
+				as: "owner",
+				viewport,
+				plugins: ["test/plugins/things-probe", "test/plugins/chrome-kinds"],
+			});
+			try {
+				const plan = await w.thing("Plan");
+				const tag = await w.thing("Tag", { kind: ids.kind("p4-test-chrome-kinds.tag") });
+				await w.probe("share");
+				await holder(w);
+				await openInvite(w);
+				await press(w, "[data-things-invite-target]");
+				await w.shows(`[data-things-pick-sheet="target"] [data-things-pick="${plan}"]`);
+				assert.ok(
+					await w.gone(`[data-things-pick-sheet="target"] [data-things-pick="${tag}"]`),
+					"no invite to a configuration thing",
+				);
+				assert.deepEqual(w.page.browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
 		it("keeps a note typed at once after it opens", async () => {
 			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 			try {

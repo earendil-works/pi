@@ -18,6 +18,7 @@ export const catalog = {
 		opensWithAbove: (app: string) => `Geerbt: ${app}`,
 		settings: "Einstellungen",
 		settingsOf: (name: string) => `Einstellungen von ${name}`,
+		settingsUp: (place: string) => `Einstellungen von ${place}`,
 		archive: "Archivieren",
 		setHere: "hier festgelegt",
 		fromNamed: (name: string) => `aus ${name}`,

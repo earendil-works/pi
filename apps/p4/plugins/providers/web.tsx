@@ -1,5 +1,5 @@
 // The providers plugin's web facet (target §5, §7): the "Model provider" heading of the add dialog (the interface's
-// owner's), each built-in kind's page entry (its provider's name as its title, its make step the sign-in form, its
+// owner's, with the face of every provider kind's Settings: no Share), each built-in kind's page entry (its provider's name as its title, its make step the sign-in form, its
 // Settings part), the model picker's and the sign-in form's components (their tokens are `contract.web.ts`'s,
 // `/v1/web`), the coding app's Model providers settings section, the `@` mentions of models and thinking levels
 // (`model-mention-web.ts`), and its texts.
@@ -18,7 +18,12 @@ import { SignInFormView, signInMake } from "./sign-in-form.tsx";
 
 export default defineFacet((_host, self) => {
 	pluginTitle(self, { plugin: providersPlugin.name, title: messages.message("plugin"), Icon: KeyIcon });
-	interfaceHeading(self, ModelProviderV1, { title: messages.message("modelProvider"), Icon: KeyIcon });
+	// A login is configuration: shared through its place, never on its own (no Share on its face, no invite to it).
+	interfaceHeading(self, ModelProviderV1, {
+		title: messages.message("modelProvider"),
+		Icon: KeyIcon,
+		face: { share: false },
+	});
 	for (const [at, Kind] of BUILT_IN_MODEL_PROVIDERS.entries()) {
 		// The kinds are declared from `BUILT_IN_PROVIDERS`, in its order.
 		const { name } = BUILT_IN_PROVIDERS[at]!;

@@ -1,18 +1,23 @@
 // A thing's Settings face (target §18 `Settings`, a thing's branch): one list of rows (`rows.tsx`), desktop and phone
-// alike, every control applying on change (no Save anywhere).
+// alike, every control applying on change (no Save anywhere). What it shows around the kind's part is the kind's face
+// (`useThingFaces`: Share, and the Manage rows that make sense for the kind) and what its host offers (`manage`).
+// - The way up: "‹ <place> Settings", the place it is seen from (`SettingsUp`).
 // - The head: its kind's icon, its name as the title (tapped, a text field in place where the workspace gives Rename:
 //   Enter or leaving it saves, Escape cancels), "<kind> · in <place>" or "<kind> · from <place>", and the kind's status
 //   line where it gives one (`thingPage`'s `Status`).
 // - From above: the lines over the part: "From Pi · read only here" with Override here for a shown one of an `override`
 //   kind, and its Hide switch for a Hide holder, any kind ("From Pi · Hide here"; a hidden one turns it back); then
 //   "Edit where it lives ›", opening its Settings face at its place (in the same app), where the reader may see it there.
+// - A fixed thing living here: the one 🔒 line saying why it can't be removed or moved, right under the head.
 // - The kind's Settings part (`ThingPart`), read only for a thing from above.
-// - Share (`ShareRows`): its parties, then Add people and Invite link for a Share holder, then its open invite links.
-// - Manage, for a thing living here: Opens with (a kind with views), Move…, Delete in the danger colour; a fixed thing
-//   the one 🔒 line saying why it has none.
+// - Share (`ShareRows`), where the kind's face shows it: its parties, then Add people and Invite link for a Share
+//   holder, then its open invite links.
+// - Manage, for a thing living here and not fixed, each row where the host offers it, the kind's face allows it (Move,
+//   Delete) and the reader's ticks give it: Opens with (a kind with two views or more), Move…, Delete in the danger
+//   colour; no heading when none shows.
 // A row the reader isn't let in on (they manage it here: Move, Hide or Share) shows the head, Share and Manage only.
 // Titled by its host (`titled: "host"`: the coding app's header names it with `ThingTitle`, the same title renamed in
-// place), the face has no head: the kind's status line alone comes first.
+// place), the face has no head: the kind's status line alone comes first, after the way up.
 // The face shows at once, whole: hidden while its parts load (the kind's part and status line, each drawn by its own
 // plugin once its hold answers, and Share's list), at most `DRAW_WAIT_MS`, so it never arrives in stages.
 
@@ -36,6 +41,8 @@ import {
 	RowHeading,
 	RowList,
 	RowNote,
+	type SettingsManage,
+	type ThingFaceShown,
 	ThingPages,
 	ThingPart,
 	useAction,
@@ -47,6 +54,7 @@ import {
 	useNames,
 	usePeople,
 	useRegistry,
+	useThingFaces,
 	useViewHost,
 	useWatch,
 	useWorkspace,
@@ -54,25 +62,28 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
-import { OpensWithRow, viewOpensWith } from "./opens-with-choice.tsx";
+import { OpensWithRow, useOpensWithChoices, viewOpensWith } from "./opens-with-choice.tsx";
 import { page } from "./page-messages.ts";
+import { SettingsUp } from "./settings-up.tsx";
 import { ShareRows } from "./share-rows.tsx";
 import { useShareTicks } from "./share-ticks.ts";
 import styles from "./thing-settings.module.css";
 import { Name } from "./thing-title.tsx";
 
-/** Thing `thing` as seen from `workspace` (see the file's head). */
+/** Thing `thing` as seen from `workspace`, its Manage rows those `manage` names (see the file's head). */
 export function ThingSettings({
 	workspace,
 	thing,
 	titled,
+	manage,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly thing: ThingId;
 	readonly titled?: "host";
+	readonly manage: readonly SettingsManage[];
 }) {
 	// Another thing is another face: it shows whole again.
-	return <Face key={thing} thing={thing} titled={titled} workspace={workspace} />;
+	return <Face key={thing} manage={manage} thing={thing} titled={titled} workspace={workspace} />;
 }
 
 /** The face (see the file's head). */
@@ -80,21 +91,25 @@ function Face({
 	workspace,
 	thing,
 	titled,
+	manage,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly thing: ThingId;
 	readonly titled: "host" | undefined;
+	readonly manage: readonly SettingsManage[];
 }) {
 	const located = useLocate({ workspace, thing });
 	const share = useShareTicks(workspace, thing);
 	const people = usePeople(workspace, { thing });
 	const pages = useRegistry(ThingPages);
+	const faces = useThingFaces();
 	const root = useRef<HTMLDivElement>(null);
 	const drawn = useDrawn(root, pages === undefined || people.kind === "loading");
 	if (located.kind !== "ready" || located.placement === "people" || located.placement === "workspace") return null;
 	const { row, path } = located;
 	const here = row.from === null;
 	const page = pages?.get(row.kind)?.value;
+	const face = faces(row.kind);
 	return (
 		<div
 			className={styles.face}
@@ -102,6 +117,10 @@ function Face({
 			data-things-thing-settings={here ? "here" : "above"}
 			ref={root}
 		>
+			{/* Awaited as a part is: the face shows whole, the way up included (it reads the place's info). */}
+			<div className={styles.part} data-things-awaits="">
+				<SettingsUp to={workspace} />
+			</div>
 			{titled === "host" ? (
 				row.letIn ? (
 					<Status awaits={page?.Status !== undefined} row={row} workspace={workspace} />
@@ -109,14 +128,15 @@ function Face({
 			) : (
 				<Head awaits={page?.Status !== undefined} path={path} row={row} workspace={workspace} />
 			)}
+			{here && row.fixed ? <FixedLine workspace={workspace} /> : null}
 			{here ? null : <FromLine path={path} row={row} workspace={workspace} />}
 			{row.letIn ? (
 				<div className={styles.part} data-things-awaits={page?.Settings === undefined ? undefined : ""}>
 					<ThingPart part="Settings" readOnly={!here} thing={thing} workspace={workspace} />
 				</div>
 			) : null}
-			{row.letIn || share !== undefined ? <ShareRows thing={thing} workspace={workspace} /> : null}
-			{here ? <Manage row={row} workspace={workspace} /> : null}
+			{face.share && (row.letIn || share !== undefined) ? <ShareRows thing={thing} workspace={workspace} /> : null}
+			{here && !row.fixed ? <Manage face={face} manage={manage} row={row} workspace={workspace} /> : null}
 		</div>
 	);
 }
@@ -335,10 +355,21 @@ function EditWhereItLives({ from, thing }: { readonly from: WorkspaceId; readonl
 }
 
 /**
- * Manage, for a thing living here: Opens with (a kind with views, given by Rename), Move… (let in, Move), Delete
- * (Move: removing is deleting, behind a confirm); a fixed thing the one line saying why it has none.
+ * Manage, for a thing living here and not fixed, each row where the host offers it (`manage`) and the kind's `face`
+ * allows it: Opens with (two views or more, let in; given by Rename), Move… (let in, Move), Delete (Move: removing is
+ * deleting, behind a confirm); nothing, no heading either, where no row shows.
  */
-function Manage({ workspace, row }: { readonly workspace: WorkspaceId; readonly row: ManagedRow }) {
+function Manage({
+	workspace,
+	row,
+	face,
+	manage,
+}: {
+	readonly workspace: WorkspaceId;
+	readonly row: ManagedRow;
+	readonly face: ThingFaceShown;
+	readonly manage: readonly SettingsManage[];
+}) {
 	const { t } = useMessages(page);
 	const names = useNames();
 	const held = useWorkspace(workspace);
@@ -347,51 +378,54 @@ function Manage({ workspace, row }: { readonly workspace: WorkspaceId; readonly 
 	const rename = withTicks(ref, "rename");
 	const action = useAction();
 	const [open, setOpen] = useState<"move" | "delete" | undefined>(undefined);
-	const name = names.thing(row.kind, row.name);
-	if (row.fixed)
-		return (
-			<>
-				<RowHeading>{t("manage")}</RowHeading>
-				<FixedLine workspace={workspace} />
-			</>
-		);
 	const target = { kind: "thing", workspace, thing: row.thing } as const;
-	const opensWith = row.letIn ? (
-		<OpensWithRow
-			onChoose={
-				rename === undefined
-					? undefined
-					: (next) =>
-							action.run((ctx) =>
-								rename.setView({ thing: row.thing, view: next?.kind === "view" ? next.view : null }, ctx),
-							)
-			}
-			opensWith={viewOpensWith(row.view)}
-			target={target}
-		/>
-	) : null;
-	if (move === undefined && opensWith === null) return null;
+	const opensWith = viewOpensWith(row.view);
+	const choices = useOpensWithChoices(target, opensWith);
+	const name = names.thing(row.kind, row.name);
+	const offers = (item: "move" | "delete") =>
+		move !== undefined && face.manage.includes(item) && manage.includes(item);
+	const opens = row.letIn && manage.includes("opensWith") && choices.length > 0;
+	const moves = row.letIn && offers("move");
+	const deletes = offers("delete");
+	if (!opens && !moves && !deletes) return null;
 	return (
 		<>
 			<RowHeading>{t("manage")}</RowHeading>
 			<RowList data={{ "data-things-manage": "" }}>
-				{opensWith}
-				{move === undefined || !row.letIn ? null : (
+				{opens ? (
+					<OpensWithRow
+						choices={choices}
+						onChoose={
+							rename === undefined
+								? undefined
+								: (next) =>
+										action.run((ctx) =>
+											rename.setView(
+												{ thing: row.thing, view: next?.kind === "view" ? next.view : null },
+												ctx,
+											),
+										)
+						}
+						opensWith={opensWith}
+						target={target}
+					/>
+				) : null}
+				{moves ? (
 					<ActionRow
 						data={{ "data-things-move-open": "" }}
 						label={t("moveOpen")}
 						onChoose={() => setOpen("move")}
 						plain
 					/>
-				)}
-				{move === undefined ? null : (
+				) : null}
+				{deletes ? (
 					<ActionRow
 						danger
 						data={{ "data-things-delete": "" }}
 						label={t("delete")}
 						onChoose={() => setOpen("delete")}
 					/>
-				)}
+				) : null}
 			</RowList>
 			<ErrorLine text={action.error} />
 			{open === "move" ? (
@@ -416,9 +450,10 @@ function Manage({ workspace, row }: { readonly workspace: WorkspaceId; readonly 
 }
 
 /**
- * Why a fixed thing has no Move or Delete (target §8, "Things a workspace is made with"): one line, worded by the
- * kind of `workspace`, the workspace it belongs to (`workspacePage`'s `fixedLine`), else the things layer's generic
- * one; nothing until that kind is known, so the line never changes its words.
+ * Why a fixed thing has no Move or Delete (target §8, "Things a workspace is made with"): one line under the head, no
+ * Manage heading over it, worded by the kind of `workspace`, the workspace it belongs to (`workspacePage`'s
+ * `fixedLine`), else the things layer's generic one; nothing until that kind is known, so the line never changes its
+ * words.
  */
 function FixedLine({ workspace }: { readonly workspace: WorkspaceId }) {
 	const { t } = useMessages(page);

@@ -21,7 +21,7 @@ import { RailButton } from "./app-frame.tsx";
 import styles from "./coding.module.css";
 import { MainHeader } from "./main-header.tsx";
 import { messages } from "./messages.ts";
-import { SettingsRoute } from "./settings-route.tsx";
+import { CODING_MANAGE, SettingsRoute } from "./settings-route.tsx";
 import { StartComposer } from "./start-composer.tsx";
 
 /** Opens the start screen with its Where preset to a place: "new session" anywhere in the app. */
@@ -75,7 +75,7 @@ export function PlaceSettings({ workspace }: { readonly workspace: WorkspaceId }
 		<div className={styles.screen} data-coding-place-settings={workspace}>
 			<PlaceHeader workspace={workspace} />
 			<div className={styles.hosted} data-coding-hosted-settings="">
-				<Settings target={{ kind: "workspace", workspace }} titled="host" />
+				<Settings manage={CODING_MANAGE} target={{ kind: "workspace", workspace }} titled="host" />
 			</div>
 		</div>
 	);

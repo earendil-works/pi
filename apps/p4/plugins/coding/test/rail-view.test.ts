@@ -1,8 +1,9 @@
 // The rail's views (`rail-view.tsx`, `rail-row-view.tsx`, `rail-menu.tsx`, `rail-dialogs.tsx`): every rail fixture
-// drawn at both widths (rows, folds, things here then "from above" and "hidden" behind their folds, greyed with no lock
-// or "from", the things switch in the rail's ⋯ and its call, a rail without the coding plugin's sections); one header
-// row (+ New and the rail's ⋯), no headings, each session once, sessions then places then things; + New opens the add
-// sheet at once (Recommended first), Back closes it; levels' places by name and sessions by newest activity, a level
+// drawn at both widths (rows, folds, things here then "from above" (grouped by kind, a group of two behind its own
+// fold) and "hidden" behind their folds, greyed with no lock or "from", the things switch in the rail's ⋯ and its
+// call, a rail without the coding plugin's sections); one header row (+ New and the rail's ⋯), no headings, each
+// session once, sessions then places then things; + New opens the add sheet at once (Recommended first), Back closes
+// it; levels' places by name and sessions by newest activity, a level
 // made appearing live; a click pushes the row's full path with the app kept and Back steps back; a place's Settings
 // from its ⋯ in one push; a project's + with Session opening the start screen there, Back returning; on a phone ☰ opens
 // the drawer as one entry, Back closes it, a pick navigates leaving no drawer entry; a guest of one session sees the
@@ -29,7 +30,7 @@ import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
 import { BY, codingWorld } from "../../../test/coding-world.ts";
 import { gatedFrames, gateFrames, pathTo, recordFrames, releaseFrames } from "../../../test/page-tools.ts";
 import { Project } from "../contract.ts";
-import { RAIL, railFixtures } from "../fixtures/rail.ts";
+import { PROVIDER_INTERFACE, RAIL, railFixtures } from "../fixtures/rail.ts";
 import { CodingApp } from "../plugin.ts";
 import { fixturePage } from "./fixture-world.ts";
 
@@ -302,7 +303,8 @@ describe("the rail over its fixtures", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(shows("[data-coding-row='ws-fix-deploy']"));
 				await browser.wait(shows("[data-coding-rail-menu]"));
 				// Things: after the level's sessions and places, here, then those from above behind one fold (greyed, no
-				// lock and no "from"), the hidden ones behind another.
+				// lock and no "from"), grouped there (the two providers behind their group's fold), the hidden ones behind
+				// another.
 				await page.open("/?view=rail&fixture=things");
 				await browser.wait(shows("[data-coding-thing='th-defaults']"));
 				assert.deepEqual(await browser.evaluate(itemsAt(RAIL.project)), [
@@ -314,8 +316,25 @@ describe("the rail over its fixtures", { skip: BROWSER_SKIP }, () => {
 				const fold = (which: string) =>
 					`[data-coding-level='${RAIL.project}'] [data-coding-things-fold='${which}']`;
 				await browser.click(fold("above"));
-				await browser.wait(shows(`[data-coding-folded='above'][data-coding-item='${RAIL.anthropic}']`));
 				await browser.wait(shows(`[data-coding-folded='above'][data-coding-item='${RAIL.tools}']`));
+				assert.equal(await browser.evaluate(none(`[data-coding-item='${RAIL.anthropic}']`)), true);
+				const group = `[data-coding-level='${RAIL.project}'] [data-coding-group-item='${PROVIDER_INTERFACE}']`;
+				assert.equal(await browser.text(`${group} [data-coding-group-name]`), "app", "its title alone, no count");
+				// Its name presses as a place's link does (the pointer), folding it; its fold after the name, as a place's.
+				assert.equal(
+					await browser.evaluate(
+						`getComputedStyle(document.querySelector("${group} [data-coding-group-name]")).cursor`,
+					),
+					"pointer",
+				);
+				await browser.click(`${group} [data-coding-group-name]`);
+				await browser.wait(shows(`${group} [data-coding-things-group][aria-expanded='true']`));
+				await browser.click(`${group} [data-coding-things-group]`);
+				await browser.wait(shows(`${group} [data-coding-things-group][aria-expanded='false']`));
+				await browser.click(`${group} [data-coding-things-group]`);
+				await browser.wait(shows(`[data-coding-folded='above'][data-coding-item='${RAIL.anthropic}']`));
+				await browser.wait(shows(`[data-coding-folded='above'][data-coding-item='${RAIL.openai}']`));
+				await browser.screenshot(join(SHOTS, `rail-things-groups-${form}.png`));
 				assert.equal(await browser.evaluate(none("[data-coding-level] [data-things-from]")), true);
 				assert.equal(await browser.evaluate(none("[data-coding-folded='hidden']")), true);
 				await browser.click(fold("hidden"));

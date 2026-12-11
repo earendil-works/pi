@@ -200,6 +200,7 @@ export {
 	type RowSheetProps,
 	SearchField,
 	Settings,
+	type SettingsManage,
 	type SettingsTarget,
 	Share,
 	SheetFrame,
@@ -207,7 +208,9 @@ export {
 	type Shown,
 	SwitchRow,
 	TextRow,
+	type ThingFace,
 	type ThingHold,
+	type ThingManage,
 	ThingPart,
 	type ThingPartProps,
 	type ThingSettingsProps,
@@ -254,6 +257,7 @@ export {
 	type WholeHold,
 	type WorkspaceDrag,
 	type WorkspaceDropTarget,
+	type WorkspaceFace,
 	type WorkspacePageParts,
 	WorkspaceTitle,
 	type WorkspaceView,
@@ -263,6 +267,15 @@ export {
 } from "../../things/contract.web.ts";
 export { useDialog } from "../../things/dialog.ts";
 export { InHostedView } from "../../things/hosted-view-scope.ts";
+export {
+	type GroupedRows,
+	groupRows,
+	type KindGroup,
+	type KindGrouping,
+	type KindGroupingInputs,
+	kindGrouping,
+	useKindGrouping,
+} from "../../things/kind-groups.ts";
 export {
 	useAgentsPicker,
 	useAllGroups,
@@ -293,13 +306,21 @@ export type {
 } from "../../things/row-tokens.ts";
 export { CheckRow, type PickOption } from "../../things/row-tokens.ts";
 export {
+	EVERY_MANAGE,
 	headingOf,
+	type InterfaceHeading,
 	InterfaceHeadings,
+	type ThingFaceShown,
 	ThingPages,
+	thingFaceOf,
 	thingHoldOf,
+	useKindHeading,
+	useThingFaces,
 	useThingHold,
 	useWorkspaceIf,
+	type WorkspaceFaceShown,
 	WorkspacePages,
+	workspaceFaceOf,
 } from "../../things/thing-page.ts";
 export { KindMake } from "../../things/thing-part.ts";
 export { type Move, type MoveDestination, type MoveRead, useMove } from "../../things/use-move.ts";

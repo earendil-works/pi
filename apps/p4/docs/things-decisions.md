@@ -3190,3 +3190,29 @@ builds it.
        inserts `/name ` and the arguments are plain words after it. The menu shows the argument hint; skills stay chips
        at `@`. A text completion is given the composer's own place (`TextSourceProps.scope`) so the start screen lists
        the templates of where the new session will work.
+
+## What a Settings face shows by kind and by app (ERNDL-1699, 2026-12-11)
+
+259. DECIDED (Armin, ERNDL-1699, from Mario's inventory of every kind's Settings): **a kind says what its Settings face
+     shows around its parts, an app what it still wants of Manage; the face shows the intersection with the ticks.**
+     - **The kind's `face`** (page-side, no data change): `thingPage(..., { face: { share?, manage? } })`,
+       `interfaceHeading(..., { face })` as the default of every kind implementing the interface (a kind's own wins,
+       part by part), `workspacePage(..., { face })`. Derived when left out, so no built-in needs one: **Share where
+       the kind has a view of its own** (content: Notes, a guestbook, a future canvas; every kind without a view is
+       configuration, shared through its place), **Manage Delete alone for an `override` kind** (one is made where it
+       applies; moving it makes no sense), Move and Delete for any other; a workspace kind Share and every row. Model
+       providers and machines say `share: false` on their interface's heading all the same.
+     - **The app's `manage`** on `Settings`: the coding app passes `["opensWith", "inheritThings"]`, since its rail's ⋯
+       and the Here sheets carry Move, Archive and Delete; the game lab, the session view and pages with no app pass
+       nothing and keep every row.
+     - **Rules with no declaration:** Opens with on a thing only with two views or more; a fixed thing's 🔒 line right
+       under its head, never a Manage heading over it (nor over nothing at all); Inherit things moved out of Manage to
+       between Here and the From groups it turns off; the invite sheet offers no thing whose kind's face shows no Share.
+     - **Accepted for now (Mario's open question 1):** with Share gone from a login or a machine, a None row on it ("keep
+       one person or one session's agents off it") has no UI there. If it is needed, a small "Keep someone off" row for
+       Admins, not the whole Share section. Backup is handed on through Admin at Pi (question 3).
+     - **With it:** a Settings face has one way up ("‹ <place> Settings": a thing's to the place it is seen from, a
+       place's to its parent, none at Pi; one step, not the removed breadcrumb, ERNDL-1592); a model mention's chip
+       opens its provider's Settings face at the composer's place; the coding rail groups a level's things as a place's
+       Settings face does (`groupRows`, one pure rule in `/v1/web`), a group of several a line like a place's with its
+       fold.

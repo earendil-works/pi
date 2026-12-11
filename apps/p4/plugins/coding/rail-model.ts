@@ -3,8 +3,10 @@
 // the fixtures (`fixtures/rail.ts`). No React, no markup, no reads: the inputs are plain data and callbacks.
 // - Sections: `CodingRailSections` as composed.
 // - Levels: a held level's sessions (newest activity first; past the first `RECENT`, folded behind "N older" by the
-//   view), then its places (by name); with things on, its things after them (living here, then from above, each by
-//   name; the hidden ones, a Hide holder's only, apart, folded by the view).
+//   view), then its places (by name); with things on, its things after them: living here, then from above, each in
+//   groups by kind as a place's Settings face groups them (`groupRows` over the page's `KindGrouping`: a kind, or the
+//   kinds implementing an interface under its heading; `override` kinds first, then `onePerPlace`, then by title; a
+//   group's rows by name); the hidden ones, a Hide holder's only, apart and ungrouped, folded by the view.
 // - Links (`hrefOf`): a row's full path in the app its tap opens (`tapOf`): a place whose own Opens with names a
 //   registered app opens in that app; everything else (a place without its own, a session, a thing) stays in the app
 //   drawing the rail (`choice`), so only tapping the lab opens the lab's app and anything below it stays where the
@@ -41,6 +43,9 @@ import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	type AppChoice,
 	appOfMove,
+	type GroupedRows,
+	groupRows,
+	type KindGrouping,
 	type OpensWithRow,
 	type RegisteredApps,
 	targetPath,
@@ -109,6 +114,8 @@ export type RailInputs = {
 	readonly apps: RegisteredApps | undefined;
 	/** A thing's name as the reader sees it (a nameless thing: its kind's title). */
 	readonly thingName: (kind: KindName, name: string) => string;
+	/** How things group by kind (`useKindGrouping`); `undefined` while the kinds' data loads (things loading). */
+	readonly grouping: KindGrouping | undefined;
 	/** An app's title in the reader's language (the menu's "Open in <App>"). */
 	readonly appTitle: (title: MessageData) => string;
 	readonly switches: RailSwitches;
@@ -172,16 +179,27 @@ export type LevelModel = {
 /** How many of a level's sessions show before its "N older" fold. */
 export const RECENT = 5;
 
-/** A level's things: living here, then from above, each by name; the hidden ones a Hide holder sees, apart. */
+/**
+ * A level's things: living here, then from above, each in groups by kind (a group with one row draws the row, one with
+ * more a line folding them like a place's), how many come from above; the hidden ones a Hide holder sees, apart, by
+ * name.
+ */
 export type LevelThings =
 	| { readonly kind: "loading" }
 	| {
 			readonly kind: "ready";
-			readonly here: readonly RailRow[];
-			readonly above: readonly RailRow[];
-			readonly hidden: readonly RailRow[];
+			readonly here: readonly ThingGroup[];
+			readonly above: readonly ThingGroup[];
+			readonly aboveCount: number;
+			readonly hidden: readonly ThingRow[];
 	  }
 	| { readonly kind: "failed"; readonly error: unknown };
+
+/** A thing's row. */
+export type ThingRow = Extract<RailRow, { readonly kind: "thing" }>;
+
+/** A group of a level's things: its kind or interface (key, title, icon) and its rows, by name. */
+export type ThingGroup = GroupedRows<ThingRow>;
 
 /** How a row looks: its icon (its kind's `CodingRailRows` one, given the row, else the kind's own) and its line. */
 export type RowLook = {
@@ -292,13 +310,19 @@ export function railModelOf(inputs: RailInputs): RailModel {
 }
 
 /**
- * A held level's rows (see `LevelModel`), kept per held level (and per things switch and thing names): a model computed
- * again for another level's change gives this level, and each unchanged row, the same objects, so the views' memoized
- * rows render again only for their own change.
+ * A held level's rows (see `LevelModel`), kept per held level (and per things switch, thing names and grouping): a
+ * model computed again for another level's change gives this level, and each unchanged row, the same objects, so the
+ * views' memoized rows render again only for their own change.
  */
 function levelModel(workspace: WorkspaceId, held: HeldLevel, showThings: boolean, inputs: RailInputs): LevelModel {
 	const kept = levelModels.get(held);
-	if (kept !== undefined && kept.showThings === showThings && kept.thingName === inputs.thingName) return kept.level;
+	if (
+		kept !== undefined &&
+		kept.showThings === showThings &&
+		kept.thingName === inputs.thingName &&
+		kept.grouping === inputs.grouping
+	)
+		return kept.level;
 	const children = held.children ?? [];
 	const sessions = children
 		.filter((child) => child.kind === SessionWorkspace.name)
@@ -312,14 +336,19 @@ function levelModel(workspace: WorkspaceId, held: HeldLevel, showThings: boolean
 		places: places.map(rowOf),
 		things: showThings ? thingsOf(workspace, held, inputs) : undefined,
 	};
-	levelModels.set(held, { showThings, thingName: inputs.thingName, level });
+	levelModels.set(held, { showThings, thingName: inputs.thingName, grouping: inputs.grouping, level });
 	return level;
 }
 
 /** Each held level's rows, while the frame holds that level's object (see `levelModel`). */
 const levelModels = new WeakMap<
 	HeldLevel,
-	{ readonly showThings: boolean; readonly thingName: RailInputs["thingName"]; readonly level: LevelModel }
+	{
+		readonly showThings: boolean;
+		readonly thingName: RailInputs["thingName"];
+		readonly grouping: RailInputs["grouping"];
+		readonly level: LevelModel;
+	}
 >();
 
 /** A child's row below the level at `path`, the same object while the list keeps the child's (and the path). */
@@ -351,17 +380,18 @@ function touchedAt(row: ChildRow): number {
 	return row.presence.kind === "present" ? row.presence.touchedAt : 0;
 }
 
-/** A level's things (see `LevelThings`); loading while its list isn't held yet. */
+/** A level's things (see `LevelThings`); loading while its list isn't held yet, or the grouping isn't known. */
 function thingsOf(workspace: WorkspaceId, held: HeldLevel, inputs: RailInputs): LevelThings {
 	const listed = held.things;
-	if (listed === undefined || listed.kind === "loading") return LOADING;
+	const { grouping } = inputs;
+	if (listed === undefined || listed.kind === "loading" || grouping === undefined) return LOADING;
 	if (listed.kind === "failed") return { kind: "failed", error: listed.error };
 	// Denied: the level went away for the reader; its rows go with it.
 	const rows = listed.kind === "denied" ? [] : [...listed.rows].sort(compareNames);
-	const rowOf = (row: ManagedRow): RailRow => {
+	const rowOf = (row: ManagedRow): ThingRow => {
 		const kept = thingRows.get(row);
 		if (kept !== undefined && kept.thingName === inputs.thingName && kept.row.path === held.path) return kept.row;
-		const made: RailRow = {
+		const made: ThingRow = {
 			kind: "thing",
 			workspace,
 			thing: row.thing,
@@ -376,16 +406,23 @@ function thingsOf(workspace: WorkspaceId, held: HeldLevel, inputs: RailInputs): 
 		thingRows.set(row, { thingName: inputs.thingName, row: made });
 		return made;
 	};
+	const above = rows.filter((row) => row.from !== null && !row.hidden).map(rowOf);
 	return {
 		kind: "ready",
-		here: rows.filter((row) => row.from === null).map(rowOf),
-		above: rows.filter((row) => row.from !== null && !row.hidden).map(rowOf),
+		here: groupRows(rows.filter((row) => row.from === null).map(rowOf), thingKindOf, grouping),
+		above: groupRows(above, thingKindOf, grouping),
+		aboveCount: above.length,
 		hidden: rows.filter((row) => row.hidden).map(rowOf),
 	};
 }
 
+/** A thing row's kind. */
+function thingKindOf(row: ThingRow): KindName {
+	return row.thingKind;
+}
+
 /** Each listed thing's row, while its level's listing keeps the row's object (and the names and the path stay). */
-const thingRows = new WeakMap<ManagedRow, { readonly thingName: RailInputs["thingName"]; readonly row: RailRow }>();
+const thingRows = new WeakMap<ManagedRow, { readonly thingName: RailInputs["thingName"]; readonly row: ThingRow }>();
 
 const LOADING = { kind: "loading" } as const;
 

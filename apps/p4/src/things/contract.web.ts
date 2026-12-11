@@ -32,6 +32,7 @@ import type { AnyKind, ThingKind } from "./kind.ts";
 import type { ListKind } from "./lists-page.ts";
 import type { PageShown } from "./page-view.ts";
 import { useErrorText } from "./texts.ts";
+import type { SettingsManage } from "./thing-page.ts";
 import { Workspace } from "./workspace.ts";
 
 /** The things layer's names on the page: its component tokens. */
@@ -123,7 +124,10 @@ export {
 	type PluginTitle,
 	PluginTitles,
 	pluginTitle,
+	type SettingsManage,
+	type ThingFace,
 	type ThingHold,
+	type ThingManage,
 	type ThingPage,
 	type ThingPageParts,
 	ThingPages,
@@ -134,6 +138,7 @@ export {
 	thingPage,
 	useThing,
 	useWorkspace,
+	type WorkspaceFace,
 	type WorkspaceKindView,
 	type WorkspacePage,
 	type WorkspacePageParts,
@@ -249,9 +254,14 @@ export type SettingsTarget =
 /**
  * The generic Settings view of a workspace or a thing (target §18). `titled: "host"`: the host's own header names the
  * thing (`ThingTitle`, renamed in place there), so a thing's face draws no head of its own (no icon, name or line),
- * only the kind's status line above its rows.
+ * only the kind's status line above its rows. `manage`: the Manage rows the host wants its faces to offer (an app with
+ * its own Move, Archive and Delete elsewhere leaves them out); left out, every one the kind's face allows.
  */
-export const Settings = thingsWeb.component<{ readonly target: SettingsTarget; readonly titled?: "host" }>("settings");
+export const Settings = thingsWeb.component<{
+	readonly target: SettingsTarget;
+	readonly titled?: "host";
+	readonly manage?: readonly SettingsManage[];
+}>("settings");
 
 /**
  * In place of an app's main area, for a place the app can't show (target §21): "<App> can't show <place>.", Open with

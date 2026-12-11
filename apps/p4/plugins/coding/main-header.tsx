@@ -3,7 +3,8 @@
 // muted after it while its Settings show) with an optional line beside it (under it on a phone: a session's machine and
 // folder); then the screen's own buttons (a session's header items and side toggles); then ⚙ (the main area's Settings,
 // `SettingsRoute`); last, on a phone, the chrome's `ChromeMenu`: the app's one bar (on a desktop the rail's head has
-// it). The title is no control: no way up, no menu (the rail is the map; rename is the row's ⋯ and Settings).
+// it). The title is no control: no way up, no menu (the rail is the map; rename is the row's ⋯ and Settings; a
+// Settings face carries its own one step up, "‹ <place> Settings", the things plugin's).
 
 import { TitleRow, useMessages, useNarrowViewport } from "@earendil-works/p4/v1/web";
 import { ChromeMenu } from "@earendil-works/p4/v1/web/chrome";
