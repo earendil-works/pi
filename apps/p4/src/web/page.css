@@ -1,15 +1,17 @@
 /*
  * The page's one stylesheet, so the layer order is declared before any layer whatever order the files arrive in, as
  * Inkling does: the reset, then Elanor's component styles, its Markdown's among them (in Elanor's layers, after its
- * components' as its package asks). Plugins' CSS modules are unlayered and win over both.
- * The fonts and the brand's tokens are not bundled: the page links them as stable files (`/fonts/elanor/`,
- * `/tokens.css`, served by the server) before this one.
+ * components' as its package asks), then KaTeX's, which its formulas need. Plugins' CSS modules are unlayered and win
+ * over all. The fonts and the brand's tokens are not bundled: the page links them as stable files (`/fonts/elanor/`,
+ * `/tokens.css`, served by the server) before this one; KaTeX's fonts are the bundle's assets, fetched only when a
+ * formula shows a character of one.
  */
-@layer reset, elanor;
+@layer reset, elanor, katex;
 
 @import "./reset.css" layer(reset);
 @import "@earendil-works/elanor-react/elanor.min.css";
 @import "@earendil-works/elanor-markdown/markdown.css";
+@import "katex/dist/katex.min.css" layer(katex);
 
 /* The page signed out (signed-out.tsx) or in a browser too old for it (too-old.tsx): Elanor's empty state kept off the
  * window's edges on a phone. */

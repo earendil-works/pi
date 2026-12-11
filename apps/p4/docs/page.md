@@ -21,8 +21,16 @@ kind's page side), §18 (components and hooks), §21 (views, apps, the address, 
 - A heavy library in base page code (`src/web/page.tsx` and what it imports: a formula renderer, a highlighter) loads
   with a literal `import("katex")`: Chord builds it as a chunk of its own, fetched at the first call, sharing the page's
   modules (one React). A fully dynamic `import(x)` fails the build, naming its file, also in a package the base
-  imports; a failed load stays failed until a reload, so show its error ([Chord's surfaces README](../../../packages/chord/src/node/surfaces/README.md)).
+  imports. A failed load (offline, a 503) rejects that call: show its error, and keep no rejected promise, so the next
+  use calls `import()` again; Chromium fetches the chunk anew then (`test/engines.test.ts`), where [Chord's surfaces
+  README](../../../packages/chord/src/node/surfaces/README.md) still expects the failure kept until a reload.
   Plugins have no `import()`: they get such code from the base, through a host package or a registry.
+- Markdown: Elanor's `Markdown` (a host package) draws formulas, diagrams and code with the page's engines, which the
+  base makes once (`src/web/engines.ts`) and gives every text through `MarkdownEnginesProvider` (`page.tsx`): KaTeX,
+  Pele and Shiki in Elanor's code theme, each a lazy chunk fetched at the first formula, diagram or code block (Shiki
+  then each language's grammar at its first block; a diagram's source stays plain). A part whose library failed to load
+  shows its source (a formula its TeX, code without colors, a diagram its source), and Elanor reports the error; the
+  next formula, diagram or code loads the library again.
 
 A kind's view gets `ThingViewProps<K>` (`{ workspace, thing, ref, route }`); `thingPage` draws loading and denied:
 

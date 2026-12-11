@@ -49,6 +49,7 @@ import {
 } from "../app.ts";
 import { thingsPageFacet } from "../things/page-registries.ts";
 import { composedComponents } from "./components.ts";
+import { markdownEngines } from "./engines.ts";
 import { SignedOut } from "./signed-out.tsx";
 import { TooOld } from "./too-old.tsx";
 
@@ -92,14 +93,21 @@ const pageFacet = defineFacet((host) => {
 /** The page's one React root (the entry's page template has the element): the page, or the signed-out view. */
 const root = ReactDomClient.createRoot(document.getElementById("root")!);
 
+/** The engines every Markdown text on the page draws formulas, diagrams and code with (`engines.ts`), made once. */
+const ENGINES = markdownEngines();
+
 /**
  * Renders `page` into the page's root. The page's CSP (`style-src 'self'`) blocks the inline `<style>` Base UI renders
  * to hide native scrollbars, so it renders none: Elanor's own CSS carries those rules for its parts (only Elanor's
  * scroll area and dropdown use them). One provider here covers every plugin: the Base UI parts on the page are the page
- * bundle's (Elanor's and the host packages), one instance with one context.
+ * bundle's (Elanor's and the host packages), one instance with one context; so are Elanor's Markdown and its engines.
  */
 function show(page: React.ReactNode): void {
-	root.render(<Elanor.CSPProvider disableStyleElements>{page}</Elanor.CSPProvider>);
+	root.render(
+		<Elanor.CSPProvider disableStyleElements>
+			<ElanorMarkdown.MarkdownEnginesProvider engines={ENGINES}>{page}</ElanorMarkdown.MarkdownEnginesProvider>
+		</Elanor.CSPProvider>,
+	);
 }
 
 /**

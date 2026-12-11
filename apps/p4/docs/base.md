@@ -342,8 +342,10 @@ Under `apps/p4/`:
   `src/server.ts` builds: the same lines three times. A worker's is `workerRuntime` (`src/worker.ts`).
 - `src/route-recovery.ts` (`Unsettled`): five booleans where a tagged state belongs.
 - `src/server.ts` `startServer` (230 lines): a map of the start, not a model of function size.
-- `src/api/v1/shared/providers.ts`: the one sanctioned dynamic import (memory, measured). `shared/with-ticks.ts`: use
-  it, don't copy its types.
+- `src/api/v1/shared/providers.ts`: the one sanctioned dynamic import in server and worker code (memory, measured). The
+  page's base code has its own, `src/web/engines.ts`: KaTeX, Pele and Shiki each by a literal `import()`, a lazy page
+  module of Chord's (a chunk of its own, fetched at its first use; page.md "Markdown", its cost in its commit).
+  `shared/with-ticks.ts`: use it, don't copy its types.
 
 ## Planned
 

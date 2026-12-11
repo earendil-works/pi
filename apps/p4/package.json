@@ -85,6 +85,7 @@
 		"@base-ui/react": "1.9.0",
 		"@earendil-works/chord": "1.9.1",
 		"@earendil-works/design-tokens": "0.2.0",
+		"@earendil-works/elanor-code-themes": "0.1.1",
 		"@earendil-works/elanor-fonts": "0.2.1",
 		"@earendil-works/elanor-icons-react": "0.1.0",
 		"@earendil-works/elanor-markdown": "0.1.0",
@@ -99,10 +100,13 @@
 		"@types/react": "19.2.14",
 		"@types/react-dom": "19.2.3",
 		"esbuild": "0.28.2",
+		"katex": "0.19.1",
 		"marked": "18.3.0",
+		"pele": "1.13.0",
 		"quickjs-wasi": "3.6.2",
 		"react": "19.3.0",
 		"react-dom": "19.3.0",
+		"shiki": "4.4.3",
 		"ws": "8.21.0"
 	},
 	"devDependencies": {
