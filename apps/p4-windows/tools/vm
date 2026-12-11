@@ -19,8 +19,8 @@
 #   tools/vm stop               stop the app (the Debug build)
 #   tools/vm publish [rid]      Release, Native AOT, to C:\dev\p4-windows-publish\<rid> (setup --native-aot)
 #   tools/vm package [--feed <https://host/dir/>] [version]
-#                               publish x64 and ARM64, pack them into a bundle (Package/pack.ps1) signed with the VM's
-#                               test certificate (made and trusted in the VM at the first run), in
+#                               publish x64 and ARM64, sign their Pi.exe and pack them into a bundle (Package/pack.ps1)
+#                               signed with the VM's test certificate (made and trusted in the VM at the first run), in
 #                               C:\dev\p4-windows-package, and install it in the desktop session, for checking what
 #                               needs package identity; the version (YYYY.MMDD.HHMM.0) is HEAD's commit's UTC minute, or
 #                               now's when the app's files differ from HEAD's; with --feed, the package's channel feed
@@ -527,8 +527,9 @@ datetime.datetime(year, day // 100, day % 100, minute // 100, minute % 100)' "$v
 	ps "$TEST_CERTIFICATE
 \$channel = @{}
 if ('$FEED') { \$channel = @{ FeedUri = '${FEED}Pi.appinstaller'; BundleUri = '${FEED}files/Pi_$version.msixbundle' } }
+& '$REMOTE\\Package\\sign.ps1' -Path '$PUBLISH\\win-arm64\\Pi.exe', '$PUBLISH\\win-x64\\Pi.exe' -Thumbprint \$cert.Thumbprint
 & '$REMOTE\\Package\\pack.ps1' -Publish '$PUBLISH\\win-arm64', '$PUBLISH\\win-x64' -Version '$version' -Publisher \$cert.Subject -Out '$PACKAGE' @channel
-& '$REMOTE\\Package\\sign.ps1' -Bundle '$BUNDLE' -Thumbprint \$cert.Thumbprint"
+& '$REMOTE\\Package\\sign.ps1' -Path '$BUNDLE' -Thumbprint \$cert.Thumbprint"
 }
 
 # Installs the bundle in the desktop session, as the person would (tools/install-package.ps1), which holds the lock
@@ -615,7 +616,7 @@ function Publish([string]\$Name, [string]\$Informational) {
 function Pack([string]\$Name, [string]\$Version, \$Signer, [string]\$Out) {
 	\$work = '$UPDATE\\pack-' + \$Out
 	& '$REMOTE\\Package\\pack.ps1' -Publish ('$UPDATE\\publish-' + \$Name) -Version \$Version -Publisher \$Signer.Subject -Out \$work -FeedUri '${UPDATE_FEED}Pi.appinstaller' -BundleUri ('${UPDATE_FEED}files/Pi_' + \$Version + '.msixbundle')
-	& '$REMOTE\\Package\\sign.ps1' -Bundle (\$work + '\\Pi_' + \$Version + '.msixbundle') -Thumbprint \$Signer.Thumbprint
+	& '$REMOTE\\Package\\sign.ps1' -Path (\$work + '\\Pi_' + \$Version + '.msixbundle') -Thumbprint \$Signer.Thumbprint
 	Move-Item (\$work + '\\Pi_' + \$Version + '.msixbundle') ('$UPDATE\\' + \$Out + '.msixbundle')
 	if (\$Out -eq 'new') { Move-Item (\$work + '\\Pi.appinstaller') '$UPDATE\\Pi.appinstaller' }
 	Remove-Item -Recurse -Force \$work

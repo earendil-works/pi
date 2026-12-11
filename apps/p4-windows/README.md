@@ -101,7 +101,9 @@ on the desktop (the package's tests install and remove packages: `tools/vm packa
 `-p:Platform` only to keep the VM's builds apart);
 `dotnet publish Pi\Pi.csproj -c Release -r win-x64 -p:Platform=x64` for the Native AOT build (with the MSVC Build
 Tools). `Pi.Core` has no Windows dependency, so its tests should run with any .NET 10 SDK (`dotnet test
-Pi.Core.Tests`); only Windows ran them so far: the Macs this was built on have no .NET SDK.
+Pi.Core.Tests`); only Windows ran them so far: the Macs this was built on have no .NET SDK. `global.json` keeps every
+command on .NET 10 (the newest 10.0 feature band installed): GitHub's Windows images also carry .NET 11, which `dotnet`
+would pick otherwise.
 
 **Formatting:** `dotnet format` (part of the .NET SDK, no other tool) formats the C# by `.editorconfig`: tabs three
 columns wide, LF line ends, lines up to 120 columns, as the repo's Biome configuration; it also applies code style and
@@ -234,12 +236,26 @@ folder.
 - `Package/pack.ps1`: per publish folder (its architecture read from `Pi.exe`), the folder less its `.pdb` files, the
   manifest, the logos and a `resources.pri` that indexes the logos and `Pi.pri` together, in `Pi.pri`'s place (a
   `resources.pri` of the logos alone beside `Pi.pri` crashed the app at start: WinUI then read only that one); then
-  `makeappx pack` and `makeappx bundle`. Unsigned: only the bundle is signed (measured: the packages in it need no
-  signatures). It refuses a version that is not a UTC minute before any work, empties its output folder or fails (a
+  `makeappx pack` and `makeappx bundle`. Unsigned: it packs the folders as they are (CI signs each `Pi.exe` first),
+  and only the bundle is signed after it (measured: the packages in it need no signatures of their own). It refuses a version that is not a UTC minute before any work, empties its output folder or fails (a
   file left from an earlier run is never packed again), writes the channel's file beside the bundle only once the
   bundle is made, and leaves the templates' comments out of what it writes.
-- `Package/sign.ps1`: signs the bundle, the one step that changes when Earendil Inc.'s certificate exists (ERNDL-1327:
-  Artifact Signing). Today it signs with a certificate in the user's store.
+- `Package/sign.ps1`: signs files with signtool, timestamped by Microsoft's service (`http://timestamp.acs.microsoft.com`,
+  which takes a test certificate's signatures too): each `Pi.exe` before packing, then the bundle (ERNDL-1327). With a
+  certificate in the user's store (`-Thumbprint`: the test certificates) or Earendil Inc.'s through Azure Artifact
+  Signing (`-Metadata`, `-Dlib`: signtool's plugin from NuGet `Microsoft.ArtifactSigning.Client`, which runs on .NET 10;
+  CI's release job, below "CI").
+- `Package/code.ps1`: every program (PE file, `pe.ps1`) in a publish folder or package but `Pi.exe` is Microsoft's,
+  validly signed and timestamped (the Windows App SDK's and WebView2's: Microsoft Corporation and Microsoft Windows), so
+  Earendil Inc. signs only its own `Pi.exe` and nothing unsigned ships; a new dependency's program fails it until looked
+  at.
+- `Package/verify.ps1`: a signed bundle and its channel's file as CI checks them before installing or publishing: the
+  bundle's signature (signtool's default policy, timestamped, the publisher's), its identity and exactly x64 and ARM64,
+  each package's identity, `Pi.exe` (its architecture, its signature) and `code.ps1`, no `.pdb`, the merged
+  `resources.pri`, the channel's very file at each package's root; the channel's file as the app and dl read it; at most
+  30 MB per package (ERNDL-1219's target), 100 MB the bundle (dl's upload limit).
+- `Package/contents.ps1`: CI's contents report, every file of each package with its size, SHA-256 and, for a program,
+  its signer; with an earlier report, the diff (files added, removed, changed, signers changed, sizes).
 - The channel's App Installer file (template `Package/Pi.appinstaller`): given the channel's addresses (`-FeedUri`,
   where the file is published; `-BundleUri`, where this bundle is), `pack.ps1` writes it beside the bundle, naming
   this bundle, to publish after it (dl.earendil.com, ERNDL-1608), and puts the same file at each package's root,
@@ -258,7 +274,7 @@ folder.
 - `tools/vm package` signs with the VM's test certificate (`CN=Earendil Inc., O=Earendil Inc. (test signing), C=US`),
   made at the first run and trusted by that VM only (Trusted People). Its CN is the real one's, because App Installer
   names the publisher by the signer's CN; its O keeps its packages a different identity from the real ones.
-- Sizes (ARM64 VM, 2026-12-08): 25.8 MB ARM64, 25.9 MB x64, 51.7 MB the bundle of both.
+- Sizes (ARM64 VM, 2026-12-11, `Pi.exe` signed): 27.4 MB ARM64, 27.6 MB x64, 55.0 MB the bundle of both.
 
 ## Updates
 
@@ -301,6 +317,31 @@ development build (unpackaged) and a package made without a feed never update.
 - References (learn.microsoft.com): `PackageManager.AddPackageByUriAsync(Uri, AddPackageOptions)`,
   `AddPackageOptions.DeferRegistrationWhenPackagesAreInUse`, `PackageManager.AddPackageByAppInstallerFileAsync`,
   `AddPackageByAppInstallerOptions`, `RegisterApplicationRestart`, `GetCurrentPackageFullName`.
+
+## CI
+
+`.github/workflows/p4-windows.yml` (ERNDL-1710; its header says which job does what): every run tests (`Pi.Core.Tests`,
+`dotnet format --verify-no-changes`), publishes win-x64 and win-arm64 with Native AOT on `windows-2025` (ARM64
+cross-compiled), signs and packs (`ci/sign-pack.ps1`: each `Pi.exe`, `pack.ps1`, the bundle), verifies (`verify.ps1`)
+and runs the package's tests on `windows-2025` (x64) and `windows-11-arm` (ARM64), less the one that asserts an
+install without admin rights (GitHub's runners run as administrators, UAC off). Pull requests, and a dispatch from
+another branch, sign with a throwaway certificate of the test subject made in the run and publish nothing (owner,
+2026-12-11: a test-signed package is another app to Windows, which never updates to a real one); their feed is
+`https://feed.invalid/pi-windows-dev/test/`. The nightly schedule and a dispatch on main sign as Earendil Inc. through
+Artifact Signing in the environment `pi-windows-release` and publish to `https://dl.earendil.com/pi-windows-dev/nightly/`
+from `pi-windows-nightly-publish` (`ci/channel.sh`, `ci/publish.sh`), only a commit newer than the channel's whose
+`ci.yml` succeeded on main; they wait for the certificate profile (ERNDL-1353). Its automatic triggers but pull
+requests are paused until the first runs are reliable.
+
+- `ci/publish-zip.ps1`: the publish folders between the build job and the signing job, checked by SHA-256 and entry by
+  entry before anything is written.
+- `ci/channel.sh`: how a commit stands to the channel (newer, published by this run, older), by git's history, the
+  version and dl's run order.
+- `ci/publish.sh`: the bundle, then the channel's file, each request with an OIDC token of its own; then the channel and
+  the served file checked.
+- `ci/previous-contents.sh`: the newest signed nightly's contents report, for the diff.
+- `ci/test.sh`: the tests of `channel.sh` and `publish.sh`, against a stand-in of dl (`ci/test/stand-in-dl.py`), run by
+  CI on Linux; on a Mac too.
 
 ## Known limits
 
@@ -419,6 +460,7 @@ development build (unpackaged) and a package made without a feed never update.
   the macOS app's; and `blank.html`, the blank page `measure` puts in place of the stand-in's page in the published
   folder).
 - `Package/`: the MSIX package (above, "The package").
+- `ci/`: what CI runs besides `Package/` (above, "CI"); `global.json` pins .NET 10.
 - The app's data, WebView2's user data folder among it, is under `%LocalAppData%\<name>\`, the name the package's
   (`AppPackage.cs`), `Earendil.PiDev` for every build today (local builds unpackaged, CI nightly and stable); the later
   production app's package is `Earendil.Pi` (ERNDL-1085, ERNDL-1219). In it each Pi has a WebView2 profile of its own

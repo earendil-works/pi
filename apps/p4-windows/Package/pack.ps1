@@ -27,6 +27,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\sdk.ps1"
+. "$PSScriptRoot\pe.ps1"
 $withFeed = $PSCmdlet.ParameterSetName -eq 'Feed'
 # The version is a UTC minute (ERNDL-1219), its parts written as numbers: anything else is refused before any work
 # (makeappx would take 0.0.0.0 for the bundle as "now", and a later build could carry a lower version).
@@ -48,24 +49,6 @@ $Out = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($
 if (Test-Path -LiteralPath $Out) { Remove-Item -Recurse -Force -LiteralPath $Out }
 $packages = New-Item -ItemType Directory (Join-Path $Out 'packages')
 $work = New-Item -ItemType Directory (Join-Path $Out 'work')
-
-# The architecture of the program at Path, from its PE header's machine field.
-function Architecture([string]$Path) {
-  $file = [IO.File]::OpenRead($Path)
-  try {
-    $reader = New-Object IO.BinaryReader $file
-    $file.Position = 0x3C
-    $file.Position = $reader.ReadInt32() + 4
-    $machine = $reader.ReadUInt16()
-  } finally {
-    $file.Dispose()
-  }
-  switch ($machine) {
-    0x8664 { 'x64' }
-    0xAA64 { 'arm64' }
-    default { throw "$Path is for neither x64 nor ARM64" }
-  }
-}
 
 # A template of this folder with its comments left out: they are notes for this repository, not for every installed
 # package's manifest or the feed dl.earendil.com serves byte for byte.

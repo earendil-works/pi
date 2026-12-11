@@ -1,0 +1,48 @@
+# The publish folders between CI's build job and the job that signs them (ERNDL-1710): one zip of
+# <root>\win-x64 and <root>\win-arm64, uploaded and downloaded as it is (`archive: false`, `skip-decompress`), so the
+# signing job checks it before anything of it is written.
+#   publish-zip.ps1 -Pack <root> -Zip <file>                       prints the zip's SHA-256
+#   publish-zip.ps1 -Unpack <file> -Sha256 <hex> -Destination <folder>
+# Unpack checks the SHA-256 the build job printed, then every entry (under win-x64\ or win-arm64\, no rooted path, no
+# empty, '.' or '..' part, no name twice in any case), then extracts into Destination, which must not exist.
+[CmdletBinding()]
+param(
+  [Parameter(Mandatory, ParameterSetName = 'Pack')] [string]$Pack,
+  [Parameter(Mandatory, ParameterSetName = 'Pack')] [string]$Zip,
+  [Parameter(Mandatory, ParameterSetName = 'Unpack')] [string]$Unpack,
+  [Parameter(Mandatory, ParameterSetName = 'Unpack')] [string]$Sha256,
+  [Parameter(Mandatory, ParameterSetName = 'Unpack')] [string]$Destination
+)
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$runtimes = @('win-arm64', 'win-x64')
+
+if ($PSCmdlet.ParameterSetName -eq 'Pack') {
+  $Pack = (Resolve-Path -LiteralPath $Pack).ProviderPath
+  $Zip = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Zip)
+  $found = @(Get-ChildItem -LiteralPath $Pack | ForEach-Object Name | Sort-Object)
+  if (($found -join ',') -cne ($runtimes -join ',')) { throw "$Pack holds $($found -join ', '), not $($runtimes -join ', ')" }
+  [IO.Compression.ZipFile]::CreateFromDirectory($Pack, $Zip, 'Optimal', $false)
+  return (Get-FileHash -Algorithm SHA256 -LiteralPath $Zip).Hash.ToLowerInvariant()
+}
+
+$actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $Unpack).Hash.ToLowerInvariant()
+if ($actual -cne $Sha256) { throw "$Unpack is $actual, not the build's $Sha256" }
+$Destination = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Destination)
+if (Test-Path -LiteralPath $Destination) { throw "$Destination exists" }
+$archive = [IO.Compression.ZipFile]::OpenRead($Unpack)
+try {
+  $seen = New-Object 'Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+  foreach ($entry in $archive.Entries) {
+    # A folder's entry ends with a separator.
+    $parts = $entry.FullName.TrimEnd('/', '\') -split '[\\/]'
+    if ($entry.FullName.StartsWith('/') -or $entry.FullName.StartsWith('\') -or $entry.FullName.Contains(':') -or
+      $runtimes -cnotcontains $parts[0] -or @($parts | Where-Object { $_ -eq '' -or $_ -eq '.' -or $_ -eq '..' }).Count) {
+      throw "$Unpack holds $($entry.FullName)"
+    }
+    if (-not $seen.Add(($parts -join '\'))) { throw "$Unpack holds $($entry.FullName) twice" }
+  }
+} finally {
+  $archive.Dispose()
+}
+[IO.Compression.ZipFile]::ExtractToDirectory($Unpack, $Destination)
