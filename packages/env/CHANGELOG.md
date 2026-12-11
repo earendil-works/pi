@@ -18,6 +18,7 @@
 ### Fixed
 
 - `detectPlatform` refuses a remote home that is not an absolute path, and starting a daemon on Windows through cmd.exe refuses a path with characters cmd.exe interprets.
+- Input written to a kept terminal right after `openTerminal` or `attachTerminal` returned could be dropped: the daemon reported the terminal before `ptyWrite` could reach it.
 
 ## [1.9.1] - 2026-12-10
 
