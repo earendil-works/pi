@@ -2472,8 +2472,8 @@ describe("Editor component", () => {
 			}
 		});
 
-		// #12758: models copy a leading `@` into tool paths, so the editor keeps an item's trigger out of the text
-		it("removes an item's trigger and continues the completion inside an accepted directory", async (t) => {
+		// #12758: models copy a leading `@` into tool paths, so the editor removes an item's trigger when its session ends
+		it("keeps an item's trigger while completion continues in an accepted directory, and removes it after", async (t) => {
 			t.mock.timers.enable({ apis: ["setTimeout"] });
 			const provider = new CombinedAutocompleteProvider([], process.cwd());
 			for (const [initial, directory, file] of [
@@ -2500,52 +2500,86 @@ describe("Editor component", () => {
 				editor.setText(`see ${initial}`);
 				editor.handleInput("\t");
 				await flushAutocomplete();
+				// The session is open: the trigger stays in the editor, the text to submit has none.
+				assert.deepStrictEqual(editor.getLines(), [`see @${directory}`]);
 				assert.strictEqual(editor.getText(), `see ${directory}`);
 
 				editor.handleInput(file[0]!);
 				t.mock.timers.tick(20);
 				await flushAutocomplete();
-				assert.strictEqual(requests.at(-1), `see @${directory}${file[0]}`, "the provider sees the trigger again");
+				assert.strictEqual(requests.at(-1), `see @${directory}${file[0]}`);
 				assert.strictEqual(editor.isShowingAutocomplete(), true);
+				// The file ends with a space, outside its token: the session ends and the trigger goes.
 				editor.handleInput("\r");
-				assert.strictEqual(editor.getText(), `see ${directory}${file} `);
-
-				// A backspace back into the accepted file continues the completion, as with the trigger in the text.
-				editor.handleInput("\x7f");
-				t.mock.timers.tick(20);
-				await flushAutocomplete();
-				assert.strictEqual(requests.at(-1), `see @${directory}${file}`);
+				assert.deepStrictEqual(editor.getLines(), [`see ${directory}${file} `]);
+				assert.deepStrictEqual(editor.getCursor(), { line: 0, col: `see ${directory}${file} `.length });
 			}
 		});
 
-		it("forgets a removed trigger once the text before its token changes", async (t) => {
+		it("ends a trigger session when the cursor leaves the token, the list is cancelled, or the text is submitted", async (t) => {
 			t.mock.timers.enable({ apis: ["setTimeout"] });
 			const provider = new CombinedAutocompleteProvider([], process.cwd());
-			const editor = new Editor(createTestTUI(), defaultEditorTheme);
-			const requests: string[] = [];
-			editor.setAutocompleteProvider({
-				getSuggestions: async (lines, cursorLine, cursorCol) => {
-					const before = lines[cursorLine]!.slice(0, cursorCol);
-					requests.push(before);
-					return before === "see @sr"
-						? { prefix: "@sr", items: [{ value: "@src/", label: "src/", trigger: "@" }] }
-						: null;
-				},
-				applyCompletion: (...args) => provider.applyCompletion(...args),
-			});
-			editor.setText("see @sr");
-			editor.handleInput("\t");
-			await flushAutocomplete();
-			assert.strictEqual(editor.getText(), "see src/");
+			const create = () => {
+				const editor = new Editor(createTestTUI(), defaultEditorTheme);
+				editor.setAutocompleteProvider({
+					getSuggestions: async (lines, cursorLine, cursorCol) => {
+						const before = lines[cursorLine]!.slice(0, cursorCol);
+						if (before === "see @sr") {
+							return { prefix: "@sr", items: [{ value: "@src/", label: "src/", trigger: "@" }] };
+						}
+						return before === "see @src/m"
+							? { prefix: "@src/m", items: [{ value: "@src/main.ts", label: "main.ts", trigger: "@" }] }
+							: null;
+					},
+					applyCompletion: (...args) => provider.applyCompletion(...args),
+				});
+				return editor;
+			};
+			const accept = async (editor: Editor) => {
+				editor.setText("see @sr");
+				editor.handleInput("\t");
+				await flushAutocomplete();
+				assert.deepStrictEqual(editor.getLines(), ["see @src/"]);
+			};
 
+			// A space after the directory.
+			let editor = create();
+			await accept(editor);
+			editor.handleInput(" ");
+			assert.deepStrictEqual(editor.getLines(), ["see src/ "]);
+
+			// The cursor moved before the token, then an edit there.
+			editor = create();
+			await accept(editor);
 			editor.handleInput("\x01");
+			assert.deepStrictEqual(editor.getLines(), ["see src/"]);
 			editor.handleInput("I");
-			editor.handleInput("\x05");
+			assert.deepStrictEqual(editor.getLines(), ["Isee src/"]);
+
+			// Escape on the list shown inside the directory.
+			editor = create();
+			await accept(editor);
 			editor.handleInput("m");
 			t.mock.timers.tick(20);
 			await flushAutocomplete();
-			assert.deepStrictEqual(requests, ["see @sr"]);
-			assert.strictEqual(editor.getText(), "Isee src/m");
+			assert.strictEqual(editor.isShowingAutocomplete(), true);
+			editor.handleInput("\x1b");
+			assert.deepStrictEqual(editor.getLines(), ["see src/m"]);
+
+			// Submit with the cursor still in the token.
+			editor = create();
+			const submitted: string[] = [];
+			editor.onSubmit = (text) => submitted.push(text);
+			await accept(editor);
+			editor.handleInput("\r");
+			assert.deepStrictEqual(submitted, ["see src/"]);
+
+			// Undo of the accept restores the typed search with its `@`, no session.
+			editor = create();
+			await accept(editor);
+			editor.handleInput("\x1f");
+			assert.deepStrictEqual(editor.getLines(), ["see @sr"]);
+			assert.strictEqual(editor.getText(), "see @sr");
 		});
 
 		it("auto-applies single force-file suggestion without showing menu", async () => {

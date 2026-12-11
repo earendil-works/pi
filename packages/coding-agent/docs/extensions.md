@@ -3050,7 +3050,7 @@ Typical pattern:
 - otherwise delegate to `current.getSuggestions(...)`
 - delegate `applyCompletion(...)` unless you need custom insertion behavior
 
-An item's optional `trigger` names leading characters of its `value` that only opened the completion. The editor removes them from the text when the item is applied, and puts them back in the `lines` it passes to `getSuggestions` and `applyCompletion` while the cursor stays in the inserted token, so your provider sees the text it completed and can continue there. The built-in `@` file items set `trigger: "@"`: the prompt gets `src/main.ts`, and after accepting a directory the search continues inside it. Items without `trigger` are inserted as they are.
+An item's optional `trigger` names leading characters of its `value` that only opened the completion. They stay in the text while the cursor is in the inserted token, so completion can continue there, and the editor removes them when that ends: the cursor leaves the token (a space after a file ends it at once), the list is cancelled, or the prompt is submitted. `getText()` returns the text without them. The built-in `@` file items set `trigger: "@"`: after accepting a directory the search continues inside it, and the prompt gets `src/main.ts`. Items without `trigger` are inserted as they are.
 
 ```typescript
 pi.on("session_start", (_event, ctx) => {

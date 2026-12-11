@@ -1133,8 +1133,8 @@ It excludes `:549-588` (homedir/statSync) and everything fs/spawn.
 - forced Tab on a path-like prefix → `FileIndex.list(dirname)`, filtered locally;
 - `/` → commands.
 
-Requests are debounced (~80 ms), aborted when superseded, and inserted exactly like pi: files and directories as plain
-paths, and after a directory the editor keeps completing inside it while the caret stays in that path.
+Requests are debounced (~80 ms), aborted when superseded, and inserted exactly like pi: after a directory the `@` stays
+while completion continues inside it, and it goes once the caret leaves the path, Escape or blur, or the message is sent.
 
 **Web** (`P2/plugins/chat/web.tsx:156-172`, plus the new-session composer):
 

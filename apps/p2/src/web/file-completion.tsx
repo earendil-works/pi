@@ -10,18 +10,19 @@ import {
 	applyFileCompletion,
 	atItems,
 	type CompletionItem,
+	endTriggerSession,
 	extractAtPrefix,
 	extractPathPrefix,
 	isMentionToken,
 	mentionItems,
+	openTriggerSession,
 	outOfScope,
 	parsePathPrefix,
 	pathCompletion,
 	pathItems,
-	type RemovedTrigger,
-	removeTrigger,
+	settleTriggerSession,
 	shouldTriggerFileCompletion,
-	withRemovedTrigger,
+	type TriggerSession,
 } from "../runtime/completion.ts";
 import { FileIndex } from "../runtime/file-index.ts";
 import { useObject, useStatus } from "../runtime/web.tsx";
@@ -45,6 +46,8 @@ export type FileCompletion = {
 	onCompositionStart(): void;
 	onCompositionEnd(): void;
 	choose(index: number): void;
+	/** The text to send: `draft` without the trigger of an open trigger session. */
+	finish(draft: string): string;
 };
 
 export function useFileCompletion(
@@ -69,8 +72,8 @@ export function useFileCompletion(
 	const composing = useRef(false);
 	const request = useRef(0);
 	const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-	// The trigger (`@`) the last applied item lost: completion puts it back while the caret stays in that token.
-	const removed = useRef<RemovedTrigger>(undefined);
+	// The trigger (`@`) of the last applied item while completion may continue after it: removed when that ends.
+	const session = useRef<TriggerSession>(undefined);
 	// Re-renders when the index becomes live (or goes), so the arrival below can ask again.
 	const status = useStatus(index);
 	const live = status === "live" ? index : undefined;
@@ -85,9 +88,7 @@ export function useFileCompletion(
 	const query = (force: boolean): boolean => {
 		const element = textarea.current;
 		if (!element || composing.current) return false;
-		const view = withRemovedTrigger(element.value, element.selectionStart, removed.current);
-		removed.current = view.removed;
-		const before = view.text.slice(0, view.cursor);
+		const before = element.value.slice(0, element.selectionStart);
 		const at = extractAtPrefix(before);
 		const id = ++request.current;
 		clearTimeout(timer.current);
@@ -166,18 +167,19 @@ export function useFileCompletion(
 	const apply = (item: CompletionItem, prefix: string): void => {
 		const element = textarea.current;
 		if (!element) return;
-		const { text: value, cursor } = withRemovedTrigger(element.value, element.selectionStart, removed.current);
+		const value = element.value;
+		const cursor = element.selectionStart;
 		const lineStart = value.lastIndexOf("\n", cursor - 1) + 1;
 		const lineEnd = value.indexOf("\n", cursor);
 		const end = lineEnd === -1 ? value.length : lineEnd;
 		const result = applyFileCompletion(value.slice(lineStart, end), cursor - lineStart, item, prefix);
-		const applied = removeTrigger(
-			value.slice(0, lineStart) + result.line + value.slice(end),
+		const text = value.slice(0, lineStart) + result.line + value.slice(end);
+		const applied = settleTriggerSession(
+			text,
 			lineStart + result.cursorCol,
-			cursor - prefix.length,
-			item,
+			openTriggerSession(text, cursor - prefix.length, item),
 		);
-		removed.current = applied.removed;
+		session.current = applied.session;
 		setDraft(applied.text);
 		setPopover(undefined);
 		const caret = applied.cursor;
@@ -210,6 +212,7 @@ export function useFileCompletion(
 			if (event.key === "Escape") {
 				event.preventDefault();
 				close();
+				end(endTriggerSession);
 				return true;
 			}
 		}
@@ -228,16 +231,29 @@ export function useFileCompletion(
 		if (live && focused) query(false);
 	}, [live]);
 
+	/** Applies `settle` (or `endTriggerSession`) to the open session; a removed trigger changes the draft and caret. */
+	const end = (settle: typeof settleTriggerSession): void => {
+		const element = textarea.current;
+		if (!element || !session.current) return;
+		const result = settle(element.value, element.selectionStart, session.current);
+		session.current = result.session;
+		if (result.text === element.value) return;
+		setDraft(result.text);
+		requestAnimationFrame(() => element.setSelectionRange(result.cursor, result.cursor));
+	};
+
 	return {
 		popover,
 		onKeyDown,
 		update: () => {
+			end(settleTriggerSession);
 			if (!composing.current) query(false);
 		},
 		onFocus: () => setFocused(true),
 		onBlur: () => {
 			setFocused(false);
 			close();
+			end(endTriggerSession);
 		},
 		onCompositionStart: () => {
 			composing.current = true;
@@ -250,6 +266,7 @@ export function useFileCompletion(
 			const item = popover?.items[selected];
 			if (item && popover) apply(item, popover.prefix);
 		},
+		finish: (draft) => endTriggerSession(draft, 0, session.current).text,
 	};
 }
 

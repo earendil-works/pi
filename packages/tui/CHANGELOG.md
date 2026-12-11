@@ -4,11 +4,11 @@
 
 ### Added
 
-- `AutocompleteItem.trigger`: leading characters of an item's `value` that only opened the completion. `Editor` removes them from the text when the item is applied, and puts them back in the lines it passes to the provider while the cursor stays in the inserted token, so completion continues there. `CombinedAutocompleteProvider` sets it on `@` file items ([#12758](https://github.com/earendil-works/pi/issues/12758))
+- `AutocompleteItem.trigger`: leading characters of an item's `value` that only opened the completion. They stay in the text while the cursor is in the inserted token, so completion continues there, and `Editor` removes them when the cursor leaves the token, the list is cancelled, or the text is submitted; `getText()` returns the text without them. `CombinedAutocompleteProvider` sets it on `@` file items ([#12758](https://github.com/earendil-works/pi/issues/12758))
 
 ### Changed
 
-- `@` file completion inserts selected files and directories as plain paths, without the `@`: models copied the `@` into tool paths. After a directory, the search continues inside it while the cursor stays in that path. An `@` that is part of the name stays (`@types/global.d.ts`) ([#12758](https://github.com/earendil-works/pi/issues/12758))
+- `@` file completion inserts selected files and directories as plain paths, without the `@`: models copied the `@` into tool paths. After a directory, the `@` stays while the search continues inside it. An `@` that is part of the name stays (`@types/global.d.ts`) ([#12758](https://github.com/earendil-works/pi/issues/12758))
 
 ### Fixed
 

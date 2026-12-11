@@ -22,8 +22,8 @@ export type CompletionItem = {
 	descriptionMarks?: readonly number[];
 	/**
 	 * pi-tui `AutocompleteItem.trigger`: leading characters of `value` that only opened the completion (the `@` of a file
-	 * item). The editor keeps them out of the text (`removeTrigger`) and puts them back for completion only
-	 * (`withRemovedTrigger`): models copy a leading `@` into tool paths (pi #12758).
+	 * item). They stay while completion continues in the inserted token and go when it ends (`settleTriggerSession`):
+	 * models copy a leading `@` into tool paths (pi #12758).
 	 */
 	trigger?: string;
 };
@@ -204,65 +204,57 @@ export function pathItems(
 }
 
 /**
- * Where an applied item's `trigger` was removed (pi-tui Editor's `RemovedTrigger`, over the whole text): the `trigger`,
- * its offset `at`, the text `before` it and the token `inserted` there.
+ * An open trigger session (pi-tui Editor's `TriggerSession`, over the whole text): an item with a `trigger` was applied
+ * and the trigger stays in the text while completion may continue in the inserted token (inside an accepted
+ * directory). `at` is the trigger's offset, `before` the text before it, `inserted` the accepted text after it.
  */
-export type RemovedTrigger = { trigger: string; at: number; before: string; inserted: string };
+export type TriggerSession = { trigger: string; at: number; before: string; inserted: string };
 
-// The text from a removed trigger to the caret while completion continues: an unquoted path or an open quoted one.
-const removedTriggerToken = new RegExp(`^(?:"[^"]*|(?:(?!${separator.source}).)*)$`, "u");
+// The token after a trigger: an unquoted path, or a quoted one, closed or still open.
+const triggerToken = new RegExp(`"[^"]*"?|(?:(?!${separator.source}).)*`, "uy");
 
-/**
- * The text and caret completion sees: with the removed trigger back in place while the caret is still in its token,
- * else `text` itself and no trigger (it is forgotten once the token changed).
- */
-export function withRemovedTrigger(
-	text: string,
-	cursor: number,
-	removed: RemovedTrigger | undefined,
-): { text: string; cursor: number; removed: RemovedTrigger | undefined } {
-	if (!removed) return { text, cursor, removed };
-	const token = text.slice(removed.at, cursor);
-	if (
-		cursor < removed.at ||
-		!text.startsWith(removed.before) ||
-		!token.startsWith(removed.inserted) ||
-		!removedTriggerToken.test(token)
-	) {
-		return { text, cursor, removed: undefined };
-	}
-	return {
-		text: removed.before + removed.trigger + text.slice(removed.at),
-		cursor: cursor + removed.trigger.length,
-		removed,
-	};
+/** The session `item` opens once inserted at `start` (`applyFileCompletion`), or undefined when it has no trigger. */
+export function openTriggerSession(text: string, start: number, item: CompletionItem): TriggerSession | undefined {
+	const trigger = item.trigger;
+	if (!trigger || !text.startsWith(trigger, start) || !item.value.startsWith(trigger)) return undefined;
+	return { trigger, at: start, before: text.slice(0, start), inserted: item.value.slice(trigger.length) };
 }
 
 /**
- * After `item` was inserted at `start` (`applyFileCompletion`): removes its `trigger` from the text and returns where it
- * was, so completion continues in the inserted token (`withRemovedTrigger`).
+ * Ends `session` once the caret left its token (a space after a file, a move elsewhere): the trigger is removed. Forgets
+ * it without a change when the accepted text is gone. Returns the text, caret and the session if it is still open.
  */
-export function removeTrigger(
+export function settleTriggerSession(
 	text: string,
 	cursor: number,
-	start: number,
-	item: CompletionItem,
-): { text: string; cursor: number; removed: RemovedTrigger | undefined } {
-	const trigger = item.trigger;
-	if (!trigger || !text.startsWith(trigger, start) || cursor < start + trigger.length) {
-		return { text, cursor, removed: undefined };
+	session: TriggerSession | undefined,
+): { text: string; cursor: number; session: TriggerSession | undefined } {
+	if (!session) return { text, cursor, session };
+	const start = session.at + session.trigger.length;
+	if (
+		!text.startsWith(session.before) ||
+		!text.startsWith(session.trigger, session.at) ||
+		!text.startsWith(session.inserted, start)
+	) {
+		return { text, cursor, session: undefined };
 	}
-	const before = text.slice(0, start);
+	triggerToken.lastIndex = start;
+	const end = start + (triggerToken.exec(text)?.[0].length ?? 0);
+	if (cursor > session.at && cursor <= end) return { text, cursor, session };
+	return endTriggerSession(text, cursor, session);
+}
+
+/** Removes the trigger of `session` from the text: the session ends (Escape, blur, send). */
+export function endTriggerSession(
+	text: string,
+	cursor: number,
+	session: TriggerSession | undefined,
+): { text: string; cursor: number; session: undefined } {
+	if (!session || !text.startsWith(session.trigger, session.at)) return { text, cursor, session: undefined };
 	return {
-		text: before + text.slice(start + trigger.length),
-		cursor: cursor - trigger.length,
-		// Without the space after a file, so a backspace back into it continues the completion.
-		removed: {
-			trigger,
-			at: start,
-			before,
-			inserted: text.slice(start + trigger.length, Math.min(cursor, start + item.value.length)),
-		},
+		text: text.slice(0, session.at) + text.slice(session.at + session.trigger.length),
+		cursor: cursor > session.at ? cursor - session.trigger.length : cursor,
+		session: undefined,
 	};
 }
 

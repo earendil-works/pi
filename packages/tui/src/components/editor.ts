@@ -277,14 +277,15 @@ function buildDebouncePattern(triggerCharacters: string[]): RegExp {
 }
 
 /**
- * A completion item's `trigger` (the `@` of a file search) that the editor removed from the text: the `trigger`
- * itself, its `line` and `col`, the line's text before it, and the token inserted there. The editor puts it back only
- * in the lines it passes to the provider, while the cursor stays in that token.
+ * An open trigger session: a completion item with a `trigger` (the `@` of a file search) was applied, and the trigger
+ * stays in the text while completion may continue in the inserted token (inside an accepted directory). `line` and
+ * `col` locate the trigger, `before` is the line's text before it, `inserted` the accepted text after it. The session
+ * ends, and the trigger is removed, when the cursor leaves the token, the list is cancelled, or the text is submitted.
  */
-type RemovedTrigger = { trigger: string; line: number; col: number; before: string; inserted: string };
+type TriggerSession = { trigger: string; line: number; col: number; before: string; inserted: string };
 
-// The text from a removed trigger to the cursor while completion continues: an unquoted path or an open quoted one.
-const removedTriggerTokenRegex = new RegExp(`^(?:"[^"]*|${unquotedAutocompleteSuffixRegex.source})$`, "u");
+// The token after a trigger: an unquoted path, or a quoted one, closed or still open.
+const triggerTokenRegex = new RegExp(`"[^"]*"?|${unquotedAutocompleteSuffixRegex.source}`, "uy");
 
 function createScrollBorder(direction: "↑" | "↓", hiddenLineCount: number, width: number): string {
 	const availableWidth = Math.max(0, width);
@@ -348,8 +349,8 @@ export class Editor implements Component, Focusable {
 	private autocompleteRequestTask: Promise<void> = Promise.resolve();
 	private autocompleteStartToken: number = 0;
 	private autocompleteRequestId: number = 0;
-	// The trigger of the last applied completion item, removed from the text (see insertCompletion).
-	private removedTrigger?: RemovedTrigger;
+	// The trigger of the last applied completion item while completion may continue after it (see insertCompletion).
+	private triggerSession?: TriggerSession;
 
 	// Paste tracking for large pastes
 	private pastes: Map<number, string> = new Map();
@@ -510,6 +511,7 @@ export class Editor implements Component, Focusable {
 
 	/** Internal setText that doesn't reset history state - used by navigateHistory */
 	private setTextInternal(text: string, cursorPlacement: "start" | "end" = "end"): void {
+		this.triggerSession = undefined;
 		const lines = text.split("\n");
 		this.state.lines = lines.length === 0 ? [""] : lines;
 		this.state.cursorLine = cursorPlacement === "start" ? 0 : this.state.lines.length - 1;
@@ -712,6 +714,11 @@ export class Editor implements Component, Focusable {
 	}
 
 	handleInput(data: string): void {
+		this.handleKey(data);
+		this.settleTriggerSession();
+	}
+
+	private handleKey(data: string): void {
 		const kb = getKeybindings();
 
 		// Handle character jump mode (awaiting next character to jump to)
@@ -754,7 +761,7 @@ export class Editor implements Component, Focusable {
 				const remaining = this.pasteBuffer.substring(endIndex + 6);
 				this.pasteBuffer = "";
 				if (remaining.length > 0) {
-					this.handleInput(remaining);
+					this.handleKey(remaining);
 				}
 				return;
 			}
@@ -776,6 +783,7 @@ export class Editor implements Component, Focusable {
 		if (this.autocompleteState && this.autocompleteList) {
 			if (kb.matches(data, "tui.select.cancel")) {
 				this.cancelAutocomplete();
+				this.endTriggerSession();
 				return;
 			}
 
@@ -1070,8 +1078,14 @@ export class Editor implements Component, Focusable {
 		return layoutLines;
 	}
 
+	/** The text as it will be submitted: without the trigger of an open trigger session (see insertCompletion). */
 	getText(): string {
-		return this.state.lines.join("\n");
+		const session = this.triggerSession;
+		if (!session) return this.state.lines.join("\n");
+		const lines = [...this.state.lines];
+		const line = lines[session.line] ?? "";
+		lines[session.line] = line.slice(0, session.col) + line.slice(session.col + session.trigger.length);
+		return lines.join("\n");
 	}
 
 	private expandPasteMarkers(text: string): string {
@@ -1088,7 +1102,7 @@ export class Editor implements Component, Focusable {
 	 * Use this when you need the full content (e.g., for external editor).
 	 */
 	getExpandedText(): string {
-		return this.expandPasteMarkers(this.state.lines.join("\n"));
+		return this.expandPasteMarkers(this.getText());
 	}
 
 	getLines(): string[] {
@@ -1235,7 +1249,7 @@ export class Editor implements Component, Focusable {
 					this.tryTriggerAutocomplete();
 				}
 				// Check if we're in a symbol-based completion context like @, #, or provider triggers
-				else if (this.isInTriggerContext()) {
+				else if (this.autocompleteTriggerPattern.test(textBeforeCursor)) {
 					this.tryTriggerAutocomplete();
 				}
 			}
@@ -1350,6 +1364,7 @@ export class Editor implements Component, Focusable {
 
 	private submitValue(): void {
 		this.cancelAutocomplete();
+		this.endTriggerSession();
 		const result = this.expandPasteMarkers(this.state.lines.join("\n")).trim();
 
 		this.state = { lines: [""], cursorLine: 0, cursorCol: 0 };
@@ -1443,7 +1458,7 @@ export class Editor implements Component, Focusable {
 				this.tryTriggerAutocomplete();
 			}
 			// Symbol-based completion context like @, #, or provider triggers
-			else if (this.isInTriggerContext()) {
+			else if (this.autocompleteTriggerPattern.test(textBeforeCursor)) {
 				this.tryTriggerAutocomplete();
 			}
 		}
@@ -1807,7 +1822,7 @@ export class Editor implements Component, Focusable {
 				this.tryTriggerAutocomplete();
 			}
 			// Symbol-based completion context like @, #, or provider triggers
-			else if (this.isInTriggerContext()) {
+			else if (this.autocompleteTriggerPattern.test(textBeforeCursor)) {
 				this.tryTriggerAutocomplete();
 			}
 		}
@@ -2108,6 +2123,7 @@ export class Editor implements Component, Focusable {
 		this.exitHistoryBrowsing();
 		const snapshot = this.undoStack.pop();
 		if (!snapshot) return;
+		this.triggerSession = undefined;
 		Object.assign(this.state, snapshot.state);
 		this.pastes = snapshot.pastes;
 		this.pasteCounter = snapshot.pasteCounter;
@@ -2337,80 +2353,81 @@ export class Editor implements Component, Focusable {
 			return 0;
 		}
 
-		const view = this.completionView();
-		const textBeforeCursor = (view.lines[this.state.cursorLine] ?? "").slice(0, view.cursorCol);
+		const currentLine = this.state.lines[this.state.cursorLine] || "";
+		const textBeforeCursor = currentLine.slice(0, this.state.cursorCol);
 		return this.autocompleteDebouncePattern.test(textBeforeCursor) ? ATTACHMENT_AUTOCOMPLETE_DEBOUNCE_MS : 0;
 	}
 
-	/** True when the text before the cursor, with a removed trigger back in place, continues a symbol-based completion. */
-	private isInTriggerContext(): boolean {
-		const view = this.completionView();
-		return this.autocompleteTriggerPattern.test((view.lines[this.state.cursorLine] ?? "").slice(0, view.cursorCol));
-	}
-
 	/**
-	 * The lines and cursor column the provider sees: the editor's own, or, while the cursor is still in the token of a
-	 * removed trigger, with that trigger back in place, so the provider sees the text it completed and continues there.
-	 * Forgets the trigger once the token changed (an edit before it, the inserted text shortened, the cursor elsewhere).
-	 */
-	private completionView(): { lines: string[]; cursorCol: number } {
-		const { lines, cursorLine, cursorCol } = this.state;
-		const trigger = this.removedTrigger;
-		if (!trigger) return { lines, cursorCol };
-		const line = lines[cursorLine] ?? "";
-		const token = line.slice(trigger.col, cursorCol);
-		if (
-			trigger.line !== cursorLine ||
-			cursorCol < trigger.col ||
-			!line.startsWith(trigger.before) ||
-			!token.startsWith(trigger.inserted) ||
-			!removedTriggerTokenRegex.test(token)
-		) {
-			this.removedTrigger = undefined;
-			return { lines, cursorCol };
-		}
-		const viewLines = [...lines];
-		viewLines[cursorLine] = trigger.before + trigger.trigger + line.slice(trigger.col);
-		return { lines: viewLines, cursorCol: cursorCol + trigger.trigger.length };
-	}
-
-	/**
-	 * Applies a completion item to the editor's text. An item's `trigger` (the `@` of a file search) is removed from the
-	 * inserted text and remembered, so the text holds the plain value and completion still continues in it
-	 * (completionView), e.g. inside an accepted directory.
+	 * Applies a completion item. An item's `trigger` (the `@` of a file search) only opened the completion: it stays in
+	 * the text while completion may continue in the inserted token, so providers see the text they completed, and is
+	 * removed when the session ends (settleTriggerSession), at once for a file followed by a space.
 	 */
 	private insertCompletion(item: AutocompleteItem, prefix: string): void {
 		if (!this.autocompleteProvider) return;
 		this.pushUndoSnapshot();
 		this.lastAction = null;
-		const view = this.completionView();
+		const col = this.state.cursorCol - prefix.length;
 		const result = this.autocompleteProvider.applyCompletion(
-			view.lines,
+			this.state.lines,
 			this.state.cursorLine,
-			view.cursorCol,
+			this.state.cursorCol,
 			item,
 			prefix,
 		);
 		this.state.lines = result.lines;
 		this.state.cursorLine = result.cursorLine;
 		this.setCursorCol(result.cursorCol);
-		this.removedTrigger = undefined;
 
 		const trigger = item.trigger;
-		const col = view.cursorCol - prefix.length;
 		const line = result.lines[result.cursorLine] ?? "";
-		if (!trigger || !line.startsWith(trigger, col) || result.cursorCol < col + trigger.length) return;
-		const before = line.slice(0, col);
-		this.state.lines[result.cursorLine] = before + line.slice(col + trigger.length);
-		this.setCursorCol(result.cursorCol - trigger.length);
-		this.removedTrigger = {
+		if (!trigger || !line.startsWith(trigger, col) || !item.value.startsWith(trigger)) return;
+		this.triggerSession = {
 			trigger,
 			line: result.cursorLine,
 			col,
-			before,
-			// Without the space after a file, so a backspace back into it continues the completion as before.
-			inserted: line.slice(col + trigger.length, Math.min(result.cursorCol, col + item.value.length)),
+			before: line.slice(0, col),
+			inserted: item.value.slice(trigger.length),
 		};
+		this.settleTriggerSession();
+	}
+
+	/**
+	 * Ends the trigger session once the cursor left its token (a space after a file, a move elsewhere), and forgets it
+	 * without a change when the accepted text is gone (the user edited it back into a search of their own).
+	 */
+	private settleTriggerSession(): void {
+		const session = this.triggerSession;
+		if (!session) return;
+		const line = this.state.lines[session.line] ?? "";
+		const start = session.col + session.trigger.length;
+		if (
+			!line.startsWith(session.before) ||
+			!line.startsWith(session.trigger, session.col) ||
+			!line.startsWith(session.inserted, start)
+		) {
+			this.triggerSession = undefined;
+			return;
+		}
+		triggerTokenRegex.lastIndex = start;
+		const end = start + (triggerTokenRegex.exec(line)?.[0].length ?? 0);
+		const { cursorLine, cursorCol } = this.state;
+		if (cursorLine === session.line && cursorCol > session.col && cursorCol <= end) return;
+		this.endTriggerSession();
+	}
+
+	/** Removes the trigger of an open trigger session from the text and closes the session. */
+	private endTriggerSession(): void {
+		const session = this.triggerSession;
+		if (!session) return;
+		this.triggerSession = undefined;
+		const line = this.state.lines[session.line] ?? "";
+		if (!line.startsWith(session.trigger, session.col)) return;
+		this.state.lines[session.line] = line.slice(0, session.col) + line.slice(session.col + session.trigger.length);
+		if (this.state.cursorLine === session.line && this.state.cursorCol > session.col) {
+			this.setCursorCol(this.state.cursorCol - session.trigger.length);
+		}
+		this.onChange?.(this.getText());
 	}
 
 	private async runAutocompleteRequest(
@@ -2423,15 +2440,11 @@ export class Editor implements Component, Focusable {
 	): Promise<void> {
 		if (!this.autocompleteProvider) return;
 
-		const view = this.completionView();
 		const suggestions = await this.autocompleteProvider.getSuggestions(
-			view.lines,
+			this.state.lines,
 			this.state.cursorLine,
-			view.cursorCol,
-			{
-				signal: controller.signal,
-				force: options.force,
-			},
+			this.state.cursorCol,
+			{ signal: controller.signal, force: options.force },
 		);
 
 		if (!this.isAutocompleteRequestCurrent(requestId, controller, snapshotText, snapshotLine, snapshotCol)) {

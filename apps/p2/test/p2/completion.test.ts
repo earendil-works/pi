@@ -14,12 +14,13 @@ import { SESSIONS_OWNER, Sessions } from "../../plugins/sessions/contract.ts";
 import {
 	applyFileCompletion,
 	atItems,
+	endTriggerSession,
 	extractAtPrefix,
 	extractPathPrefix,
+	openTriggerSession,
 	outOfScope,
 	pathItems,
-	removeTrigger,
-	withRemovedTrigger,
+	settleTriggerSession,
 } from "../../src/runtime/completion.ts";
 import { FileIndex } from "../../src/runtime/file-index.ts";
 import { FileCompletionProvider, type FileSource, OUT_OF_SCOPE_HINT } from "../../src/tui/completion.ts";
@@ -70,34 +71,38 @@ test("prefix extraction, quoting and insertion follow pi-tui", () => {
 	});
 });
 
-// pi #12758: models copy a leading `@` into tool paths, so the editor keeps an item's trigger out of the text.
-test("an applied item loses its trigger, and completion continues in its token until the token changes", () => {
-	const item = { value: "@src/", label: "src/", trigger: "@" };
-	const applied = applyFileCompletion("see @sr", 7, item, "@sr");
-	const removed = removeTrigger(applied.line, applied.cursorCol, 4, item);
-	assert.deepEqual(removed, {
-		text: "see src/",
-		cursor: 8,
-		removed: { trigger: "@", at: 4, before: "see ", inserted: "src/" },
+// pi #12758: models copy a leading `@` into tool paths, so an applied item's trigger goes when its session ends.
+test("an applied item's trigger stays while completion continues in its token, and goes when that ends", () => {
+	const directory = { value: "@src/", label: "src/", trigger: "@" };
+	const applied = applyFileCompletion("see @sr", 7, directory, "@sr");
+	const session = openTriggerSession(applied.line, 4, directory);
+	assert.deepEqual(session, { trigger: "@", at: 4, before: "see ", inserted: "src/" });
+	// The caret is still in the token: the `@` stays, so completion continues inside the directory.
+	assert.deepEqual(settleTriggerSession("see @src/ma", 11, session), { text: "see @src/ma", cursor: 11, session });
+	// The caret left the token (a space, a move before it): the `@` goes.
+	assert.deepEqual(settleTriggerSession("see @src/ ", 10, session), {
+		text: "see src/ ",
+		cursor: 9,
+		session: undefined,
 	});
-	assert.deepEqual(withRemovedTrigger("see src/ma", 10, removed.removed), {
-		text: "see @src/ma",
-		cursor: 11,
-		removed: removed.removed,
+	assert.deepEqual(settleTriggerSession("see @src/", 2, session), { text: "see src/", cursor: 2, session: undefined });
+	// Escape, blur and send end it wherever the caret is.
+	assert.deepEqual(endTriggerSession("see @src/ma", 11, session), {
+		text: "see src/ma",
+		cursor: 10,
+		session: undefined,
 	});
-	// An `@` that is part of the name stays: `@ty` inserts `@@types/`, the text keeps `@types/`.
-	assert.equal(removeTrigger("@@types/", 8, 0, { value: "@@types/", label: "@types/", trigger: "@" }).text, "@types/");
-	// An item without a trigger (chat mode's `@pi`) keeps its text.
-	assert.equal(removeTrigger("ask @pi ", 8, 4, { value: "@pi", label: "@pi" }).text, "ask @pi ");
-	// The token changed (an edit before it, the path shortened, the caret left, a separator): forgotten.
-	for (const [text, cursor] of [
-		["Isee src/ma", 11],
-		["see src", 7],
-		["see src/ma", 3],
-		["see src/ma x", 12],
-	] as const) {
-		assert.deepEqual(withRemovedTrigger(text, cursor, removed.removed), { text, cursor, removed: undefined }, text);
-	}
+	// The accepted text is gone (backspaced into a search of the user's own): forgotten, the `@` stays.
+	assert.deepEqual(settleTriggerSession("see @sr", 7, session), { text: "see @sr", cursor: 7, session: undefined });
+	// A file ends with a space: its session ends at once. An `@` that is part of the name stays.
+	const file = { value: "@@types/a.d.ts", label: "a.d.ts", trigger: "@" };
+	const typed = applyFileCompletion("@@types/a", 9, file, "@@types/a");
+	assert.equal(
+		settleTriggerSession(typed.line, typed.cursorCol, openTriggerSession(typed.line, 0, file)).text,
+		"@types/a.d.ts ",
+	);
+	// An item without a trigger (chat mode's `@pi`) opens none.
+	assert.equal(openTriggerSession("ask @pi ", 4, { value: "@pi", label: "@pi" }), undefined);
 });
 
 test("the TUI provider: @ asks the index, Tab lists the directory, / goes to commands, outside the cwd hints", async () => {

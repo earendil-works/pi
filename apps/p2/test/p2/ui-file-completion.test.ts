@@ -99,15 +99,23 @@ describe("web composer file completion", { skip: !browserTests }, () => {
 		await clear();
 	});
 
-	// pi #12758: models copy a leading `@` into tool paths, so an applied item loses its `@`, a directory too.
-	it("an accepted directory loses its @ and the popover lists what is inside", async () => {
+	// pi #12758: models copy a leading `@` into tool paths, so an applied item's `@` goes when its session ends.
+	it("an accepted directory keeps its @ while the popover lists what is inside, and loses it after", async () => {
 		await browser.call("Input.insertText", { text: "see @sr" });
 		await browser.wait(`document.querySelector('.file-completion .selected')?.textContent.startsWith('src/')`);
 		await enter(browser);
-		await browser.wait(`${composerText}==='see src/'`);
+		await browser.wait(`${composerText}==='see @src/'`);
 		await browser.wait(`document.querySelector('.file-completion')?.textContent.includes('parser.ts')`);
 		await enter(browser);
 		await browser.wait(`${composerText}==='see src/parser.ts '`);
+		await clear();
+		// Escape inside the directory ends the session.
+		await browser.call("Input.insertText", { text: "see @sr" });
+		await browser.wait(`document.querySelector('.file-completion .selected')?.textContent.startsWith('src/')`);
+		await enter(browser);
+		await browser.wait(`document.querySelector('.file-completion')?.textContent.includes('parser.ts')`);
+		await key(browser, "Escape", 27);
+		await browser.wait(`${composerText}==='see src/'`);
 		await clear();
 	});
 

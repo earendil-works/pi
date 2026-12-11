@@ -1244,7 +1244,8 @@ function SessionChat({ sessionId, conversationId }: { sessionId: string; convers
 	 * follows the answer when wanted.
 	 */
 	const send = (whenBusy: "steer" | "followUp") => {
-		const text = draft.trim();
+		// An accepted directory's `@` may still be in the draft while completion continues in it (file-completion.tsx).
+		const text = fileCompletion.finish(draft).trim();
 		if (!text || !canWrite) return;
 		lightTap();
 		setStopped(undefined);
@@ -1267,7 +1268,7 @@ function SessionChat({ sessionId, conversationId }: { sessionId: string; convers
 	 * outbox and the view follows. This conversation keeps ending where it did. A refused branch puts the message back.
 	 */
 	const sendInBranch = () => {
-		const text = draft.trim();
+		const text = fileCompletion.finish(draft).trim();
 		if (!text) return;
 		lightTap();
 		setStopped(undefined);
