@@ -8,13 +8,10 @@
 import {
 	type AuthEvent,
 	type AuthPrompt,
-	arr,
-	bool,
 	type Ctx,
 	type JsonValue,
-	KindName,
+	type KindName,
 	type MessageData,
-	map,
 	method,
 	nul,
 	obj,
@@ -22,7 +19,6 @@ import {
 	type P4Principal,
 	PersonId,
 	type Provider,
-	type Static,
 	str,
 	type TableItem,
 	ThingId,
@@ -35,8 +31,7 @@ import {
 	FlowName,
 	type ModelId,
 	PromptId,
-	ProviderId,
-	ProviderRows,
+	type ProviderId,
 	type ProviderTypeId,
 } from "./contract.ts";
 import { providersPlugin } from "./plugin.ts";
@@ -148,17 +143,3 @@ export const CredentialSignIns = providersPlugin.local("credential-sign-ins", {
 		hold: method(obj({ flow: FlowName, credential: unknown() }), AttemptId),
 	},
 });
-
-/**
- * Which model providers reach some agents, nearest last, whether the list is complete (each listed one's rows in), the
- * listed ones' rows in that order and their kinds by provider (what `SessionModels.list` and `definition` read).
- */
-export const ProviderSet = obj({
-	complete: bool(),
-	providers: arr(ProviderId),
-	rows: arr(ProviderRows),
-	kinds: map(KindName),
-});
-
-/** Which model providers reach some agents (see `ProviderSet`). */
-export type ProviderSet = Static<typeof ProviderSet>;

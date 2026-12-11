@@ -38,7 +38,7 @@ import {
 	ServerRuntime,
 	SessionAccess,
 } from "@earendil-works/p4/v1/server";
-import { ModelDefinitions, type ProviderSet } from "./contract.server.ts";
+import { ModelDefinitions } from "./contract.server.ts";
 import {
 	type ModelId,
 	type ModelInfo,
@@ -48,7 +48,7 @@ import {
 	SessionModels,
 } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { SessionModelSet } from "./own.server.ts";
+import { type ProviderSet, SessionModelSet } from "./own.server.ts";
 import { ModelProviderModels, NOT_OFFERED } from "./own.ts";
 import { filtered } from "./search.ts";
 

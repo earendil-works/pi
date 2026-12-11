@@ -6,6 +6,8 @@ import {
 	type Brand,
 	bool,
 	EpochMs,
+	KindName,
+	map,
 	method,
 	nul,
 	obj,
@@ -18,8 +20,7 @@ import {
 	unknown,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { ProviderSet } from "./contract.server.ts";
-import { ModelId, ModelInfo, ProviderId, ProviderTypeId, RequestAuth, SignInMethod } from "./contract.ts";
+import { ModelId, ModelInfo, ProviderId, ProviderRows, ProviderTypeId, RequestAuth, SignInMethod } from "./contract.ts";
 import { providersPlugin } from "./plugin.ts";
 
 /**
@@ -94,6 +95,20 @@ export const ModelProviderAccount = providersPlugin.local("model-provider-accoun
 		]),
 	},
 });
+
+/**
+ * Which model providers reach some agents, nearest last, whether the list is complete (each listed one's rows in), the
+ * listed ones' rows in that order and their kinds by provider (what `SessionModels.list` and `definition` read).
+ */
+export const ProviderSet = obj({
+	complete: bool(),
+	providers: arr(ProviderId),
+	rows: arr(ProviderRows),
+	kinds: map(KindName),
+});
+
+/** Which model providers reach some agents (see `ProviderSet`). */
+export type ProviderSet = Static<typeof ProviderSet>;
 
 /**
  * The model providers some agents in `workspace` may Use (`agents`, as `SessionModels` names them): one computation

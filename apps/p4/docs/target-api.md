@@ -156,8 +156,7 @@ build leaves them out and each process passes its own in): `@earendil-works/p4/v
 `contract.web.ts`), reached through four patterns of `apps/p4/package.json`'s `exports`: `@earendil-works/p4/v1/<plugin>`
 maps to `plugins/<plugin>/contract.ts` and `@earendil-works/p4/v1/<facet>/<plugin>` to `contract.<facet>.ts`; a facet's
 contract holds only that facet's part (an importer takes the shared names from `/v1/<plugin>`), and no plugin is named
-`server`, `worker`, `web` or `testing`. Nothing is
-generated. A plugin that imports another's contract gets it **bundled as a copy**, like any dependency (Chord's build:
+`server`, `worker`, `web` or `testing`. Nothing is generated. A plugin that imports another's contract gets it **bundled as a copy**, like any dependency (Chord's build:
 an API subpath that is no host package resolves through the patterns and is a tracked copy, so editing it rebuilds
 every importer): editing a built-in plugin, its contracts included, is a plugin reload, never a restart. What must be
 one object on the page across copies is named, never a module's identity: a contract's React context is a
@@ -166,6 +165,11 @@ entry points reach only `src/`; a plugin's production code imports nothing outsi
 no plugin (`/v1/testing`'s helpers excepted); the patterns are there and the contract files are `.ts`. A test imports its
 own plugin's files, `/v1*` and the shared `test/` helpers; the deeper imports tests still make are pinned in
 `test/api-surface-tests.json` and may only shrink. `test/entry-points.test.ts` pins the entry points' names.
+
+**What goes in a contract:** what other plugins use: the plugin's kinds, interfaces, tokens and registries, the objects
+others call, and what their shapes reach (a kind's input, a member's schema, a limit a member's doc names). Names only
+the plugin's own facets share go in `own.ts` (`own.<facet>.ts` for one facet's, so a web facet never bundles server
+code), which no pattern maps: they are not public, and another plugin's import of one fails the boundary test.
 
 The contracts' names now (each described in its section):
 
@@ -186,7 +190,7 @@ The contracts' names now (each described in its section):
 | notes | `Author`, `messages`, `Note`, `NotebookId`, `NoteId`, `NotesKind`, `NotesOrder`, `NotesPage`, `NotesView`, `NoteText` |  |  |  |
 | preferences | `messages`, `MyPreferences`, `PreferenceKey`, `readPreferenceValue` | `Preferences` |  | `PreferenceView`, `preferenceView`, `PreferenceViews`, `usePreference` |
 | prompt | `AgentsFilesId`, `AgentsFilesKind`, `AgentsFilesSwitches`, `InstructionsId`, `InstructionsKind`, `InstructionsText`, `messages`, `SomeSwitches` |  |  |  |
-| providers | `Attempt`, `AttemptId`, `BUILT_IN_MODEL_PROVIDERS`, `BUILT_IN_PROVIDERS`, `FlowName`, `flowOf`, `messages`, `ModelCost`, `ModelId`, `ModelInfo`, `ModelProviderInfo`, `ModelProviderInput`, `ModelProviderV1`, `Notice`, `Prompt`, `PromptId`, `ProviderId`, `ProviderRows`, `ProviderTypeId`, `providerTypeOf`, `RequestAuth`, `SessionModels`, `SignInMethod` | `Adopted`, `CredentialFlow`, `CredentialFlows`, `CredentialInteraction`, `CredentialMethod`, `CredentialSignIns`, `listOffers`, `ModelDefinitions`, `ModelDefinitionSource`, `ModelProviderType`, `ModelProviderTypes`, `ProviderSet` | `ModelProviderCode`, `ModelProviderRequests` | `ModelPicker`, `ModelPickerHandle`, `ModelPickerProps`, `ModelPickerVariant`, `SignInForm`, `SignInFormProps`, `SignInForThing`, `useModelNotice`, `useSessionModels` |
+| providers | `Attempt`, `AttemptId`, `BUILT_IN_MODEL_PROVIDERS`, `BUILT_IN_PROVIDERS`, `FlowName`, `flowOf`, `messages`, `ModelCost`, `ModelId`, `ModelInfo`, `ModelProviderInfo`, `ModelProviderInput`, `ModelProviderV1`, `Notice`, `Prompt`, `PromptId`, `ProviderId`, `ProviderRows`, `ProviderTypeId`, `providerTypeOf`, `RequestAuth`, `SessionModels`, `SignInMethod` | `Adopted`, `CredentialFlow`, `CredentialFlows`, `CredentialInteraction`, `CredentialMethod`, `CredentialSignIns`, `listOffers`, `ModelDefinitions`, `ModelDefinitionSource`, `ModelProviderType`, `ModelProviderTypes` | `ModelProviderCode`, `ModelProviderRequests` | `ModelPicker`, `ModelPickerHandle`, `ModelPickerProps`, `ModelPickerVariant`, `SignInForm`, `SignInFormProps`, `SignInForThing`, `useModelNotice`, `useSessionModels` |
 | radius | `AccountMachine`, `AccountState`, `InPi`, `ListedMachine`, `MachineFacts`, `MachineListing`, `messages`, `RadiusAccount`, `RadiusAccountId`, `RadiusMachine`, `RadiusMachineId`, `RadiusMachineInput`, `RadiusModelProvider`, `RadiusModelProviderId`, `RadiusServerId` | `RadiusAccess`, `RadiusAccessValue` |  |  |
 | secrets | `FileVaultKind`, `messages`, `VaultV1` | `MAX_SECRET_VALUE_BYTES`, `SECRET_KEY_BYTES`, `secretError`, `Secrets`, `VaultBackend`, `VaultBackends`, `withSecret` |  |  |
 | sessions | `AddAgent`, `AgentConversation`, `AgentKind`, `AgentKindV1`, `AgentKindV2`, `AgentKindV3`, `AgentThingId`, `CompactionOrNull`, `CompactionSettings`, `ConversationInfo`, `ConversationSetting`, `DefaultsFields`, `EntriesPage`, `EntriesQuery`, `FIRST_DEFAULTS`, `FIRST_HERE`, `ImageRef`, `ImageReference`, `LocationOrNull`, `messages`, `ModelChoiceOrNull`, `PresentPerson`, `ReadAt`, `ReplySchema`, `RunState`, `SAID_MAX`, `Send`, `SendPart`, `SessionDefaults`, `SessionDefaultsId`, `SessionDefaultsKind`, `SessionHere`, `SessionPresence`, `SessionStart`, `SessionSummary`, `SessionWorkspace`, `StartLocation`, `Step`, `ViewOrNull`, `Withdraw`, `Withdrawal`, `Work` | `modelOfferedCheck`, `nearestDefaults` | `PlaceInput`, `placeOf`, `stopConversation`, `StopsDoc` | `FirstLogin`, `LocationPicker`, `LocationPickerProps`, `markOf`, `RowStatus`, `SessionLocation`, `SessionMark`, `SessionMarkProps`, `SessionStatus`, `StartLocationPicker`, `TimeAgo`, `useConversationLocation`, `useMainConversation`, `useNearestDefaults`, `useSessionAgent` |
