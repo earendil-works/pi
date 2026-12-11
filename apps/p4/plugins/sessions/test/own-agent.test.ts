@@ -19,9 +19,9 @@ import {
 import { MachineV1 } from "@earendil-works/p4/v1/environments";
 import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
 import { Things } from "@earendil-works/p4/v1/server";
-import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
+import { ids, ROOT_CONVERSATION, within } from "@earendil-works/p4/v1/testing";
 import { RowFacts } from "../../../test/things/faults.ts";
-import { collected, within } from "../../../test/until.ts";
+import { collected } from "../../../test/until.ts";
 import { OwnAgent, type Report } from "../own.ts";
 import { asWorker, type SessionsServer, sessionsServer } from "./sessions.ts";
 

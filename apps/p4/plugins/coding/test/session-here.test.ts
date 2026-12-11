@@ -21,10 +21,9 @@ import {
 	until,
 } from "@earendil-works/p4/v1";
 import { SessionPresence } from "@earendil-works/p4/v1/sessions";
-import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS, type Viewport } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS, type Viewport, within } from "@earendil-works/p4/v1/testing";
 import { type CodingWorld, codingWorld } from "../../../test/coding-world.ts";
 import { BY } from "../../../test/things/kind-server.ts";
-import { within } from "../../../test/until.ts";
 
 /** The looks: a phone's width and a desktop's. */
 const LOOKS: readonly { readonly name: string; readonly viewport: Viewport; readonly phone: boolean }[] = [

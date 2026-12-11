@@ -17,10 +17,17 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { ThingKinds } from "@earendil-works/p4/v1/server";
-import { ids, type KindServer, kindServer, owner as machineOwner, refused } from "@earendil-works/p4/v1/testing";
+import {
+	ids,
+	type KindServer,
+	kindServer,
+	owner as machineOwner,
+	refused,
+	within,
+} from "@earendil-works/p4/v1/testing";
 import { BY } from "../../../test/things/kind-server.ts";
 import { world } from "../../../test/things/world.ts";
-import { eventually, within } from "../../../test/until.ts";
+import { eventually } from "../../../test/until.ts";
 import { AgentsFilesStore } from "../agents-files-store.ts";
 import { type AgentsFilesId, AgentsFilesKind, type AgentsFilesSwitches } from "../contract.ts";
 import promptServer from "../server.ts";

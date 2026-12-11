@@ -26,11 +26,11 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { OneThing, thingInterface, thingServer } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, within } from "@earendil-works/p4/v1/testing";
 import { KindHooks, ThingsStore } from "../../src/things/contract.server.ts";
 import { OneSeeding } from "../../src/things/one.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
-import { eventually, within } from "../until.ts";
+import { eventually } from "../until.ts";
 import { DEVICE_HOOKS, DEVICES, Device, Local, NO_REMOTE, REMOTE, Remote } from "./devices.ts";
 import { BOARD_PATH, Board, boardFacet, HOOKS, TestArea } from "./kinds.ts";
 import { storedRows, THINGS, type World, world } from "./world.ts";

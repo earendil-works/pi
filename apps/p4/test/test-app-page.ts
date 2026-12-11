@@ -28,11 +28,12 @@ import {
 	type TestThings,
 	thingsStore,
 	type Viewport,
+	within,
 } from "@earendil-works/p4/v1/testing";
 import { storeWrites } from "../src/api/v1/testing/page-world.ts";
 import { WITHOUT_APPS } from "./support.ts";
 import { BY } from "./things/kind-server.ts";
-import { eventually, within } from "./until.ts";
+import { eventually } from "./until.ts";
 
 /** The test app's workspaces (see the file's head). */
 export type Tree = {

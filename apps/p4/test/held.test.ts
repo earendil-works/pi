@@ -33,9 +33,9 @@ import {
 	until,
 	whileFollowed,
 } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, ids, openPage } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, openPage, within } from "@earendil-works/p4/v1/testing";
 import { HELD_LINGER_CAP, HeldStore, heldStoreOf, type Taken } from "../src/api/v1/web/held.ts";
-import { collected, eventually, within } from "./until.ts";
+import { collected, eventually } from "./until.ts";
 
 const testNames = plugin("test");
 

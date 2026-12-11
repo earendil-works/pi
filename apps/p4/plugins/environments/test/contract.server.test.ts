@@ -17,8 +17,7 @@ import {
 	plugin,
 	until,
 } from "@earendil-works/p4/v1";
-import { ids, refused } from "@earendil-works/p4/v1/testing";
-import { within } from "../../../test/until.ts";
+import { ids, refused, within } from "@earendil-works/p4/v1/testing";
 import {
 	checkMachine,
 	MachineConnections,

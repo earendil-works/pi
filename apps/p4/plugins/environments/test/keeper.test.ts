@@ -22,11 +22,11 @@ import {
 	withCancel,
 } from "@earendil-works/p4/v1";
 import { makeThing, OneThing, Things } from "@earendil-works/p4/v1/server";
-import { ids, thingsStore } from "@earendil-works/p4/v1/testing";
+import { ids, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { BOX_HOME, BoxConnects, connectedBoxes, TestBox } from "../../../test/test-machine.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { type World, world } from "../../../test/things/world.ts";
-import { collected, eventually, within } from "../../../test/until.ts";
+import { collected, eventually } from "../../../test/until.ts";
 import {
 	MachineConnections,
 	type MachineConnector,

@@ -23,7 +23,7 @@ import {
 	withCancel,
 } from "@earendil-works/p4/v1";
 import { conversationKey } from "@earendil-works/p4/v1/harness";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, within } from "@earendil-works/p4/v1/testing";
 import {
 	createModels,
 	fauxAssistantMessage,
@@ -32,7 +32,6 @@ import {
 	withChordHost,
 } from "@earendil-works/p4/v1/worker";
 import type { InterfaceHeld, SessionObjects, SessionSettings } from "@earendil-works/p4/v1/worker/harness";
-import { within } from "../../../test/until.ts";
 import {
 	BUILT_IN_MODEL_PROVIDERS,
 	type ModelId,

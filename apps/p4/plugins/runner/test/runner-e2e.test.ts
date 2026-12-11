@@ -20,7 +20,7 @@ import { afterEach, describe, it, mock } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
 import { type PluginScript, processLock, ServerRuntime, WorkerRunners } from "@earendil-works/p4/v1/server";
-import { ids, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { ids, type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
 import { Probe } from "../../../test/plugins/probe/contract.ts";
 import {
 	AGENTS_PROBE,
@@ -32,7 +32,7 @@ import {
 	PROBE,
 	WITHOUT_SESSIONS,
 } from "../../../test/support.ts";
-import { eventually, within } from "../../../test/until.ts";
+import { eventually } from "../../../test/until.ts";
 import { GRACE_MS } from "../worker-process.ts";
 
 /**

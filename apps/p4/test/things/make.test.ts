@@ -39,7 +39,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { Gives, thingServer, workspaceServer } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, within } from "@earendil-works/p4/v1/testing";
 import { type KindHook, KindHooks, ThingsStore, WorkspaceKinds } from "../../src/things/contract.server.ts";
 import { type MakeStore, make as makeFrom } from "../../src/things/make.ts";
 import { PendingMakesRun } from "../../src/things/pending-makes.ts";
@@ -48,7 +48,7 @@ import { NO_PARENT } from "../../src/things/tables.ts";
 import { TreeWrites } from "../../src/things/tree.ts";
 import { defineWorkspace, type WorkspaceKindInfo } from "../../src/things/workspace.ts";
 import { World } from "../../src/things/world.ts";
-import { eventually, within } from "../until.ts";
+import { eventually } from "../until.ts";
 import {
 	Badge,
 	BOARD_PATH,

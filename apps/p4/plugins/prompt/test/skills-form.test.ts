@@ -25,9 +25,9 @@ import {
 	SHOTS,
 	TEST_MODEL_PROVIDER,
 	type Viewport,
+	within,
 } from "@earendil-works/p4/v1/testing";
 import { BY } from "../../../test/things/kind-server.ts";
-import { within } from "../../../test/until.ts";
 import { type SkillsId, SkillsKind } from "../contract.ts";
 
 /** A page on a Pi whose project's session works in `work`, with a project skill there and a user one in the home. */

@@ -34,7 +34,7 @@ import {
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, within } from "@earendil-works/p4/v1/testing";
 import { ThingsStore, WorkspaceKinds } from "../../src/things/contract.server.ts";
 import { partyKey, sourceKey } from "../../src/things/contract.ts";
 import type { KeyedSource } from "../../src/things/list-rows.ts";
@@ -42,7 +42,6 @@ import { locatedOf } from "../../src/things/located.ts";
 import { thingsPlugin } from "../../src/things/plugin.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import type { World as Engine } from "../../src/things/world.ts";
-import { within } from "../until.ts";
 import { Board, FIXED_FACET, Fixture, TestArea, TestRoom } from "./kinds.ts";
 import { type World, world, worldWithEngine } from "./world.ts";
 import { probe } from "./world-probe.ts";

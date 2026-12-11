@@ -14,11 +14,11 @@ import {
 	until,
 } from "@earendil-works/p4/v1";
 import { ServerCommands } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, within } from "@earendil-works/p4/v1/testing";
 import { Probe } from "./plugins/probe/contract.ts";
 import { ANN, letIn, shut } from "./support.ts";
 import { type Topology, topology } from "./topology.ts";
-import { eventually, within } from "./until.ts";
+import { eventually } from "./until.ts";
 
 const BOB: P4Principal = { kind: "person", person: ids.person("bob"), name: "Bob" };
 

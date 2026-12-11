@@ -34,11 +34,11 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { Gives, thingServer } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, within } from "@earendil-works/p4/v1/testing";
 import { type AccessHandle, AccessHandles, ThingsStore } from "../../src/things/contract.server.ts";
 import { thingsPlugin } from "../../src/things/plugin.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
-import { collected, eventually, within } from "../until.ts";
+import { collected, eventually } from "../until.ts";
 import { DEVICE_BUILDS, DEVICES, Local, NO_REMOTE, REMOTE, Remote } from "./devices.ts";
 import { BOARD, BOARD_PATH, BOARD_PLUGIN, Board, BUILDS, boardFacet, GATE, TestArea } from "./kinds.ts";
 import { type World, world } from "./world.ts";

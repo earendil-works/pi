@@ -24,9 +24,8 @@ import {
 } from "@earendil-works/p4/v1";
 import { callerKey, SessionAccess } from "@earendil-works/p4/v1/server";
 import { AgentKind, type AgentThingId } from "@earendil-works/p4/v1/sessions";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, within } from "@earendil-works/p4/v1/testing";
 import { admitBySessionAccess, WorkerRuntime } from "@earendil-works/p4/v1/worker";
-import { within } from "./until.ts";
 
 const testNames = plugin("test");
 

@@ -21,9 +21,10 @@ import {
 	PHONE,
 	pageWorld,
 	SHOTS,
+	within,
 } from "@earendil-works/p4/v1/testing";
 import { gatedFrames, gateFrames, LOOKS, releaseFrames, THINGS_PROBE } from "../../../test/page-tools.ts";
-import { eventually, within } from "../../../test/until.ts";
+import { eventually } from "../../../test/until.ts";
 import { type SessionDefaultsId, SessionDefaultsKind } from "../contract.ts";
 import { DefaultsStore } from "../defaults.ts";
 

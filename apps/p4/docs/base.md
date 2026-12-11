@@ -210,7 +210,7 @@ The base's own tests in `test/` add:
 | `test/apply.test.ts` with `copyApp` (`test/copied.ts`) | a copy of p4 as `p4 server`, its base files edited, applied |
 
 Helpers: `test/support.ts` (`PROBE`, `AGENTS_PROBE` with `letIn` and `WITHOUT_SESSIONS`, `ANN`, `launch`, `launchPi`,
-`childrenOf`, `temporaryHome`, `homeEnv`, `envWithHome`, `withoutXdg`), `test/until.ts` (`within`, `eventually`, `collected`), `test/mutate.ts` (the mutation check; the base's own rules in `test/mutations.ts`).
+`childrenOf`, `temporaryHome`, `homeEnv`, `envWithHome`, `withoutXdg`), `test/until.ts` (`eventually`, `collected`; `within` is `/v1/testing`'s), `test/mutate.ts` (the mutation check; the base's own rules in `test/mutations.ts`).
 
 Test what a plugin contributes to the base at the lowest tier that runs it: a command from its registry, as
 `plugins/sign-in/test/owner.test.ts` does

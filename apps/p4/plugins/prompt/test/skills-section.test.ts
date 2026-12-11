@@ -20,10 +20,11 @@ import {
 	type TestServer,
 	testHarness,
 	testServer,
+	within,
 } from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage } from "@earendil-works/p4/v1/worker";
 import { BY } from "../../../test/things/kind-server.ts";
-import { eventually, within } from "../../../test/until.ts";
+import { eventually } from "../../../test/until.ts";
 import { InstructionsKind, type SkillsId, SkillsKind } from "../contract.ts";
 import { skillsText } from "../skills-section.ts";
 import { SkillsStore } from "../switches-store.ts";

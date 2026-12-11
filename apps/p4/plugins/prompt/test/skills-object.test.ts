@@ -24,9 +24,8 @@ import { Project } from "@earendil-works/p4/v1/coding";
 import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { makeWorkspace, OneThing, Things } from "@earendil-works/p4/v1/server";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { ids, owner, person, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { ids, owner, person, type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
 import { BY } from "../../../test/things/kind-server.ts";
-import { within } from "../../../test/until.ts";
 import { HOME_FOLDER } from "../listed-location.ts";
 import { type FoundSkills, SkillsList } from "../skills-list.ts";
 

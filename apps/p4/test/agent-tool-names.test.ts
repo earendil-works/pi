@@ -19,9 +19,9 @@ import {
 	type TestServer,
 	testHarness,
 	testServer,
+	within,
 } from "@earendil-works/p4/v1/testing";
 import { CounterKind } from "./plugins/harness-probe/contract.ts";
-import { within } from "./until.ts";
 
 /** A plugin's folder, from `apps/p4`. */
 const folder = (path: string) => fileURLToPath(new URL(`../${path}/`, import.meta.url));

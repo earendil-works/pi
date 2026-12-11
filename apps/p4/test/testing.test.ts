@@ -26,11 +26,11 @@ import {
 } from "@earendil-works/p4/v1";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { ServerCommands, ThingKinds } from "@earendil-works/p4/v1/server";
-import { ids, testPlugin, testServer, workerScripts } from "@earendil-works/p4/v1/testing";
+import { ids, testPlugin, testServer, within, workerScripts } from "@earendil-works/p4/v1/testing";
 import { exchange, serverSocket } from "../src/local-socket.ts";
 import { Probe } from "./plugins/probe/contract.ts";
 import { AGENTS_PROBE, ANN, letIn, PROBE, WITHOUT_SESSIONS } from "./support.ts";
-import { collected, within } from "./until.ts";
+import { collected } from "./until.ts";
 
 /** What the plugin the test writes serves: its host's directory. */
 const Dir = namesOf("dir").local("dir", { version: 1, params: {}, members: { dir: str() } });

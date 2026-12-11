@@ -16,10 +16,10 @@ import {
 	until,
 } from "@earendil-works/p4/v1";
 import { OneThing, type ServerRuntime as Runtime, ServerRuntime } from "@earendil-works/p4/v1/server";
-import { ids, refused, thingsStore } from "@earendil-works/p4/v1/testing";
+import { ids, refused, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { Board } from "../../../test/things/kinds.ts";
 import { type World, world } from "../../../test/things/world.ts";
-import { eventually, within } from "../../../test/until.ts";
+import { eventually } from "../../../test/until.ts";
 import { Secrets } from "../contract.server.ts";
 import { FileVaultKind } from "../contract.ts";
 import { EncryptedValueStore } from "../encrypted-value-store.ts";

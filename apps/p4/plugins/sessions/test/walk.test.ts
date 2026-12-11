@@ -23,9 +23,9 @@ import {
 	type TestServer,
 	testServer,
 	thingsStore,
+	within,
 } from "@earendil-works/p4/v1/testing";
 import { Walk, WalkGate, WalkProvider } from "../../../test/plugins/walk/contract.ts";
-import { within } from "../../../test/until.ts";
 import { SessionWorkspace } from "../contract.ts";
 import { AgentStore } from "../store.ts";
 

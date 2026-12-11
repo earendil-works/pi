@@ -28,9 +28,10 @@ import {
 	testHarness,
 	testServer,
 	thingsStore,
+	within,
 } from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
-import { eventually, within } from "../../../test/until.ts";
+import { eventually } from "../../../test/until.ts";
 import { McpServerKind } from "../contract.ts";
 import { type McpFilesId, McpFilesKind } from "../files-kind.ts";
 import { McpFilesStore } from "../files-store.ts";

@@ -19,8 +19,7 @@ import {
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { OneThing, Things } from "@earendil-works/p4/v1/server";
-import { owner as machineOwner, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
-import { within } from "../../../test/until.ts";
+import { owner as machineOwner, type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
 import { RadiusAccount, type RemoteLink } from "../contract.ts";
 import { type FakeRelay, SHELL, startRelay } from "./fake-relay.ts";
 import { signInRadius } from "./oauth-stand-in.ts";

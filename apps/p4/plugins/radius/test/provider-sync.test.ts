@@ -6,8 +6,8 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, sourceKey, type ThingId, until, withTicks } from "@earendil-works/p4/v1";
-import { person, thingsStore } from "@earendil-works/p4/v1/testing";
-import { eventually, within } from "../../../test/until.ts";
+import { person, thingsStore, within } from "@earendil-works/p4/v1/testing";
+import { eventually } from "../../../test/until.ts";
 import { RadiusAccess } from "../contract.server.ts";
 import { RadiusModelProvider } from "../contract.ts";
 import { ProviderSync } from "../provider-sync.ts";

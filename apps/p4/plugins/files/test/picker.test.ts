@@ -28,9 +28,10 @@ import {
 	TEST_PLACES,
 	thingsStore,
 	type Viewport,
+	within,
 } from "@earendil-works/p4/v1/testing";
 import { gatedFrames, gateFrames, recordFrames, releaseFrames } from "../../../test/page-tools.ts";
-import { eventually, within } from "../../../test/until.ts";
+import { eventually } from "../../../test/until.ts";
 import { FILES_PAGE as PAGE } from "../contract.ts";
 
 /** The picker probe (paths from `apps/p4`). */

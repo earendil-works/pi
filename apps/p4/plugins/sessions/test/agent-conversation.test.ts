@@ -33,7 +33,7 @@ import {
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { ConversationKey, conversationKey, INPUT_ENTRY } from "@earendil-works/p4/v1/harness";
-import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
+import { ids, ROOT_CONVERSATION, within } from "@earendil-works/p4/v1/testing";
 import {
 	type ConversationView,
 	fauxAssistantMessage,
@@ -51,7 +51,6 @@ import {
 	PROVIDER,
 	SETTINGS,
 } from "../../../test/harness-world.ts";
-import { within } from "../../../test/until.ts";
 import { serveAgentConversation } from "../agent-conversation.ts";
 import {
 	AgentConversation,

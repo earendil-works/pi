@@ -35,13 +35,13 @@ import {
 	testModelProvider,
 	thingsStore,
 	type Viewport,
+	within,
 } from "@earendil-works/p4/v1/testing";
 import { address } from "../../../test/coding-area.ts";
 import { at, pathTo } from "../../../test/page-tools.ts";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
 import { starterOpensWith } from "../../../test/starter-coding.ts";
 import { BY } from "../../../test/things/kind-server.ts";
-import { within } from "../../../test/until.ts";
 import { FilePane, FilesPane } from "../contract.web.ts";
 
 /** The answer writer: it appends an answer to the session's conversation. */

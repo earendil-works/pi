@@ -1,12 +1,12 @@
-// Waiting in tests, named (`within` and `eventually`: `src/api/v1/testing/waits.ts`; plugins' tests take `within` from
-// `/v1/testing`). `collected(refs)` collects garbage until weakly held values are gone (a cache's GC test).
-// `deadlines(t)` hands a case the deadlines code arms (`AbortSignal.timeout`), each passed when the case says.
+// Waiting in tests: `eventually` (`src/api/v1/testing/waits.ts`; a named deadline is `/v1/testing`'s `within`).
+// `collected(refs)` collects garbage until weakly held values are gone (a cache's GC test). `deadlines(t)` hands a case
+// the deadlines code arms (`AbortSignal.timeout`), each passed when the case says.
 
 import type { TestContext } from "node:test";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 
-export { eventually, within } from "../src/api/v1/testing/waits.ts";
+export { eventually } from "../src/api/v1/testing/waits.ts";
 
 /** Whether every value `refs` hold weakly is gone once garbage was collected (up to 20 rounds, a turn apart). */
 export async function collected(refs: readonly WeakRef<object>[]): Promise<boolean> {

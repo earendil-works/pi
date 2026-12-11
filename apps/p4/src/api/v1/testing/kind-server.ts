@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import type { TestedPlugin } from "@earendil-works/chord/plugins";
 import {
 	BACKGROUND_CONTEXT,
+	type ChordError,
 	type Context,
 	type Ctx,
 	type Facet,
@@ -64,11 +65,14 @@ export type Holders<K extends ThingKind> = {
 	release(): Promise<void>;
 };
 
+/** The kind server's host: its store's file, what it reported, a reload of any of its plugins, its stop (a restart). */
+export type KindServerHost = Pick<ThingsHost, "path" | "errors" | "reload" | "stop">;
+
 /** A kind's plugin and the things plugin on a test host, and what a kind's cases set up there. */
 export type KindServer<K extends ThingKind> = {
 	readonly host: ThingsHost["host"];
-	/** The test host: its store's file, what it reported, its counted work, a reload of any of its plugins by name. */
-	readonly world: ThingsHost;
+	/** The test host (see `KindServerHost`). */
+	readonly world: KindServerHost;
 	/** The things layer's data, written and read as server code. */
 	readonly things: TestThings;
 	/** Pi's workspace, the root. */
@@ -95,7 +99,7 @@ export type KindServer<K extends ThingKind> = {
 	granted(principal: P4Principal, where: WorkspaceId, thing: ThingId): Promise<string[]>;
 	/** Holds `thing` in `where` as each of `principals` at once, in order, until `release`. */
 	holders(principals: readonly P4Principal[], where: WorkspaceId, thing: ThingId): Promise<Holders<K>>;
-	/** The sum of metric `name` so far (`chord.query.runs`, ...); a host without the recorder throws. */
+	/** The sum of metric `name` so far (`chord.query.runs`, ...): the host's counted work. */
 	count(name: string): number;
 	/** Renews the kind's server facet, as after an edit: its objects restart. */
 	reload(): Promise<void>;
@@ -115,16 +119,29 @@ export type KindServer<K extends ThingKind> = {
 };
 
 /**
- * Starts `plugin`'s server facet, the plugin of `Kind`, beside the things plugin's and the facets `beside`; its host's
- * telemetry `recorded` (default: counted work) or `none` (a bench's memory and timing passes).
+ * Starts `plugin`'s server facet, the plugin of `Kind`, beside the things plugin's and the facets `beside`, its host
+ * counting its work.
  */
-export async function kindServer<K extends ThingKind>(
+export function kindServer<K extends ThingKind>(
 	plugin: KindPlugin,
 	Kind: K,
 	context: Context,
 	beside: readonly PluginFacet<P4Principal>[] = [],
-	recording: Recording = "recorded",
 ): Promise<KindServer<K>> {
+	return kindServerOn(plugin, Kind, context, beside, "recorded");
+}
+
+/**
+ * `kindServer` for the built-ins' helpers (not `/v1/testing`'s): its host's telemetry `recorded` (counted work) or
+ * `none` (a bench's memory and timing passes: `count` then throws), and the whole test host (its stored rows read).
+ */
+export async function kindServerOn<K extends ThingKind>(
+	plugin: KindPlugin,
+	Kind: K,
+	context: Context,
+	beside: readonly PluginFacet<P4Principal>[],
+	recording: Recording,
+): Promise<KindServer<K> & { readonly world: ThingsHost }> {
 	const w = await thingsHost(context, [PLACES, ...beside, { name: plugin.name, facet: plugin.server }], { recording });
 	const { host } = w;
 	// A start that fails leaves nothing behind: the host closed again.
@@ -297,11 +314,13 @@ async function holdAll<K extends ThingKind>(
 export async function refused(promise: Promise<unknown>, code = "forbidden", key?: string): Promise<void> {
 	await assert.rejects(promise, (error: unknown) => {
 		if (!isChordError(error) || error.code !== code) return false;
-		if (key === undefined) return true;
-		// The details are the refusal's own: `{ message }` as the plugin built it (a message as data).
-		const details = error.details as { readonly message?: { readonly key?: string } } | undefined;
-		return details?.message?.key === key;
+		return key === undefined || messageKey(error) === key;
 	});
+}
+
+/** A refusal's message key: its details are the refusal's own, `{ message }` as the plugin built it (a message as data). */
+export function messageKey(error: ChordError): string | undefined {
+	return (error.details as { readonly message?: { readonly key?: string } } | undefined)?.message?.key;
 }
 
 /** Runs tool `name` of `part` with `args` under `context`; its output's text. */

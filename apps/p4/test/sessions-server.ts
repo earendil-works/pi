@@ -38,20 +38,13 @@ import {
 	WorkerRunnerWraps,
 } from "@earendil-works/p4/v1/server";
 import { AgentKind, type AgentThingId, SessionStart, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import {
-	builtInPlugin,
-	ids,
-	type KindServer,
-	kindServer,
-	pluginFacet,
-	thingsStore,
-} from "@earendil-works/p4/v1/testing";
+import { builtInPlugin, ids, type KindServer, pluginFacet, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import fauxServer from "../src/api/v1/testing/faux-model-provider/server.ts";
+import type { ThingsHost } from "../src/api/v1/testing/things-host.ts";
 import { usedRunner } from "../src/server.ts";
 import { BOXES } from "./test-machine.ts";
-import { BY } from "./things/kind-server.ts";
+import { BY, kindServerOn } from "./things/kind-server.ts";
 import type { Recording } from "./things/world.ts";
-import { within } from "./until.ts";
 
 /** The environments plugin's name as `pluginFacet` names it: its folder's. */
 const ENVIRONMENTS = "environments";
@@ -88,7 +81,7 @@ export type TestRunner = WorkerRunner & {
 
 /** A test's sessions server: the kind server, and the base's parts a test sets. */
 export type SessionsServer = {
-	readonly n: KindServer<typeof AgentKind>;
+	readonly n: KindServer<typeof AgentKind> & { readonly world: ThingsHost };
 	/** Each session's current worker's incarnation, as the base records it. */
 	readonly current: Map<SessionId, string>;
 	/** Says whether session `session`'s worker runs now, to the followers of `ServerRuntime.followWorker`. */
@@ -250,7 +243,7 @@ export async function sessionsServer(
 			});
 		}),
 	};
-	const n = await kindServer(
+	const n = await kindServerOn(
 		{ name: facet.name, root: ROOT, server: facet.facet },
 		AgentKind,
 		context,

@@ -16,11 +16,10 @@ import {
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, within } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { makeThrough } from "../../src/things/held-make.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
-import { within } from "../until.ts";
 import { Board, TestArea } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 

@@ -15,9 +15,8 @@ import {
 	ThingKindsView,
 	until,
 } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, within } from "@earendil-works/p4/v1/testing";
 import { THINGS_PLUGIN } from "../../src/things/contract.ts";
-import { within } from "../until.ts";
 import { DEVICES, Device, Local, NO_REMOTE, REMOTE, Remote } from "./devices.ts";
 import { BOARD_PLUGIN, Board, TestArea } from "./kinds.ts";
 import { type World, world } from "./world.ts";

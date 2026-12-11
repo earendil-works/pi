@@ -32,11 +32,11 @@ import {
 	TEST_MODEL_PROVIDER,
 	thingsStore,
 	type Viewport,
+	within,
 } from "@earendil-works/p4/v1/testing";
 import { address } from "../../../test/coding-area.ts";
 import { starterOpensWith } from "../../../test/starter-coding.ts";
 import { BY } from "../../../test/things/kind-server.ts";
-import { within } from "../../../test/until.ts";
 import { stepLabel } from "../file-open.ts";
 
 /**

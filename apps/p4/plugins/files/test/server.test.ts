@@ -29,9 +29,8 @@ import {
 import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { OneThing } from "@earendil-works/p4/v1/server";
 import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
-import { person, refused, type TestServer, testServer, thingsStore } from "@earendil-works/p4/v1/testing";
+import { person, refused, type TestServer, testServer, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { BY, type Person } from "../../../test/things/kind-server.ts";
-import { within } from "../../../test/until.ts";
 import { FILES_PAGE, FILES_TEXT_MAX, type FileEntry, Files, type FilesCursor } from "../contract.ts";
 import { downloadPath, pagePath } from "../own.ts";
 

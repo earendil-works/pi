@@ -42,7 +42,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { Gives, serveSelections } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, within } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { type CleanupSource, managedByKey, partyKey, sourceKey } from "../../src/things/contract.ts";
 import { EVERY_THING, hereOf, thingAt } from "../../src/things/list-rows.ts";
@@ -51,7 +51,7 @@ import type { Reach } from "../../src/things/rungs.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import { WorkspaceContractKind } from "../../src/things/workspace.ts";
 import type { Answers } from "../../src/things/world.ts";
-import { eventually, within } from "../until.ts";
+import { eventually } from "../until.ts";
 import {
 	BOARD_PATH,
 	BOARD_PLUGIN,

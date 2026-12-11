@@ -19,10 +19,10 @@ import {
 	testHarness,
 	testModelProvider,
 	testServer,
+	within,
 } from "@earendil-works/p4/v1/testing";
 import type { SessionObjects } from "@earendil-works/p4/v1/worker/harness";
 import type { Budget, ExpandAt } from "@earendil-works/p4/v1/worker/mentions";
-import { within } from "../../../test/until.ts";
 import { type ModelId, type ProviderId, SessionModels } from "../contract.ts";
 import { MODEL_EXPANDER, NOT_OFFERED_REASON, THINKING_EXPANDER } from "../model-expansion.ts";
 import { ModelProviderModels, NOT_OFFERED } from "../own.ts";

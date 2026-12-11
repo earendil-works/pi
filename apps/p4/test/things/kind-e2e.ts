@@ -19,10 +19,9 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { ApplyResult, RolloutResult } from "@earendil-works/p4/v1/server";
-import { ids, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { ids, type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
-import { within } from "../until.ts";
 import { BY, type Person } from "./kind-server.ts";
 
 /** p4's real server on a copy of the built-in plugins, and what a kind's end-to-end cases do there. */

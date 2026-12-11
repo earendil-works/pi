@@ -20,9 +20,9 @@ import {
 	type SessionId,
 	until,
 } from "@earendil-works/p4/v1";
-import { ids, refused, testModelProvider } from "@earendil-works/p4/v1/testing";
+import { ids, refused, testModelProvider, within } from "@earendil-works/p4/v1/testing";
 import { fauxServer } from "../../../test/faux-model-provider.ts";
-import { collected, within } from "../../../test/until.ts";
+import { collected } from "../../../test/until.ts";
 import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV1, SessionModels } from "../contract.ts";
 import { SessionModelSet } from "../own.server.ts";
 import { ModelProviderModels, NOT_OFFERED } from "../own.ts";

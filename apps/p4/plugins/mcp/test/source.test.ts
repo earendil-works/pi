@@ -23,8 +23,8 @@ import {
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { ServerRuntime } from "@earendil-works/p4/v1/server";
-import { builtInPlugin, ids, type KindServer, kindServer, pluginFacet } from "@earendil-works/p4/v1/testing";
-import { eventually, within } from "../../../test/until.ts";
+import { builtInPlugin, ids, type KindServer, kindServer, pluginFacet, within } from "@earendil-works/p4/v1/testing";
+import { eventually } from "../../../test/until.ts";
 import { McpSignInSources } from "../contract.server.ts";
 import { type McpServerId, McpServerKind, type McpStatus } from "../contract.ts";
 import { mcpPlugin } from "../plugin.ts";

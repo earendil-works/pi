@@ -22,11 +22,10 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { OneThing } from "@earendil-works/p4/v1/server";
-import { ids, type KindServer, kindServer, refused } from "@earendil-works/p4/v1/testing";
+import { ids, type KindServer, kindServer, refused, within } from "@earendil-works/p4/v1/testing";
 import { BOXES, TestBox } from "../../../test/test-machine.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { BOARD, Board } from "../../../test/things/kinds.ts";
-import { within } from "../../../test/until.ts";
 import { type MachineRow, Machines, ThisDevice } from "../contract.ts";
 import environmentsServer from "../server.ts";
 

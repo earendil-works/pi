@@ -37,11 +37,11 @@ import {
 	TEST_MODEL_PROVIDER,
 	thingsStore,
 	type Viewport,
+	within,
 } from "@earendil-works/p4/v1/testing";
 import { address } from "../../../test/coding-area.ts";
 import { press } from "../../../test/page-tools.ts";
 import { BY } from "../../../test/things/kind-server.ts";
-import { within } from "../../../test/until.ts";
 import { type McpFilesId, McpFilesKind } from "../files-kind.ts";
 
 /** The fake server as a program. */

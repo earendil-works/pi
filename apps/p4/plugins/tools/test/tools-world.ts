@@ -4,18 +4,18 @@
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, until, withTicks } from "@earendil-works/p4/v1";
 import { OneThing } from "@earendil-works/p4/v1/server";
-import { ids, type KindServer, kindServer } from "@earendil-works/p4/v1/testing";
-import { within } from "../../../test/until.ts";
+import { ids, within } from "@earendil-works/p4/v1/testing";
+import { kindServerOn } from "../../../test/things/kind-server.ts";
 import { type CodingTool, type CodingToolsId, CodingToolsKind } from "../contract.ts";
 import toolsServer, { CodingToolsStore } from "../server.ts";
 
 /** The tools plugin's server facet and the things plugin's on a test host. */
-export type ToolsWorld = KindServer<typeof CodingToolsKind>;
+export type ToolsWorld = Awaited<ReturnType<typeof toolsWorld>>;
 
-/** Starts the tools plugin's world (its worker facet built from the plugin's root). */
-export function toolsWorld(): Promise<ToolsWorld> {
+/** Starts the tools plugin's world (its worker facet built from the plugin's root), its stored jobs read. */
+export function toolsWorld() {
 	const root = fileURLToPath(new URL("../", import.meta.url));
-	return kindServer({ name: "pi.tools", root, server: toolsServer }, CodingToolsKind, context);
+	return kindServerOn({ name: "pi.tools", root, server: toolsServer }, CodingToolsKind, context, [], "recorded");
 }
 
 /** Pi's seeded coding tools in `n`, once made. */

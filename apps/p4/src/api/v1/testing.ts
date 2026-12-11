@@ -13,6 +13,7 @@ export {
 	type Holders,
 	type KindPlugin,
 	type KindServer,
+	type KindServerHost,
 	kindServer,
 	refused,
 	runTool,

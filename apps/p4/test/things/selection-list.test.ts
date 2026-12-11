@@ -36,13 +36,13 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { serveMarks, serveSelections } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, within } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { asWorkspace } from "../../src/things/contract.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import type { World as Engine } from "../../src/things/world.ts";
 import type { Ref } from "../../src/things/world-view.ts";
-import { eventually, within } from "../until.ts";
+import { eventually } from "../until.ts";
 import { TestArea, TestSession } from "./kinds.ts";
 import { type World, worldWithEngine } from "./world.ts";
 

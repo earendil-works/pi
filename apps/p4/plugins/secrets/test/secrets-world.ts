@@ -20,11 +20,10 @@ import {
 } from "@earendil-works/p4/v1";
 import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
 import { OneThing, ServerRuntime } from "@earendil-works/p4/v1/server";
-import { type TestThings, thingsStore } from "@earendil-works/p4/v1/testing";
+import { type TestThings, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { BY } from "../../../test/things/kind-server.ts";
 import { Board, TestArea } from "../../../test/things/kinds.ts";
 import { type World, world } from "../../../test/things/world.ts";
-import { within } from "../../../test/until.ts";
 import secretsFacet from "../server.ts";
 
 /** The secrets plugin and the things plugin on a test host, with what the cases set up there. */

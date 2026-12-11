@@ -32,9 +32,8 @@ import {
 } from "@earendil-works/p4/v1/server";
 import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { ids, owner, person, type TestServer, testServer, thingsStore } from "@earendil-works/p4/v1/testing";
+import { ids, owner, person, type TestServer, testServer, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { BY, type Person } from "../../../test/things/kind-server.ts";
-import { within } from "../../../test/until.ts";
 import { Terminals, TerminalTools } from "../own.ts";
 import { terminalsPlugin } from "../plugin.ts";
 

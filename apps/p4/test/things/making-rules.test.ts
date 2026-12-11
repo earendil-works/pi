@@ -35,11 +35,10 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { Gives, thingServer } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, within } from "@earendil-works/p4/v1/testing";
 import { ThingsStore, WorkspaceKinds } from "../../src/things/contract.server.ts";
 import { partyKey } from "../../src/things/contract.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
-import { within } from "../until.ts";
 import { Board, Defaults, FIXED_FACET, Guide, Login, TestArea, TestCrew, TestSession, Tools } from "./kinds.ts";
 import { type World, world, worldWithEngine } from "./world.ts";
 

@@ -22,8 +22,9 @@ import { type Context, BACKGROUND_CONTEXT as context, withCancel } from "@earend
 import { createPlugins, type Plugins } from "@earendil-works/chord/plugins";
 import { nodeBaseInputs, type SurfaceBuilt, webSurface } from "@earendil-works/chord/surfaces";
 import { type EpochMs, epochNow, type ServerBase, until } from "@earendil-works/p4/v1";
+import { within } from "@earendil-works/p4/v1/testing";
 import { BASE_RECORD_MS, BaseRecords, type BaseRecordsOptions, INSTALLED_BASES } from "../src/base-code.ts";
-import { deadlines, eventually, within } from "./until.ts";
+import { deadlines, eventually } from "./until.ts";
 
 /** What a test made: closed after it. */
 const made: (() => Promise<void> | void)[] = [];

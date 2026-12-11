@@ -26,12 +26,11 @@ import {
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, within } from "@earendil-works/p4/v1/testing";
 import { WORLD_ROLE_WALKS } from "../../src/things/access-rules.ts";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { managedByKey, sourceKey } from "../../src/things/contract.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
-import { within } from "../until.ts";
 import { Board, Defaults, TestArea, Tools } from "./kinds.ts";
 import { type World, worldWithEngine } from "./world.ts";
 import { probe } from "./world-probe.ts";

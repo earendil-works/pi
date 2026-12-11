@@ -15,13 +15,12 @@ import {
 	type WorkspaceId,
 	withCancel,
 } from "@earendil-works/p4/v1";
-import { ids, ROOT_CONVERSATION, testModelProvider } from "@earendil-works/p4/v1/testing";
+import { ids, ROOT_CONVERSATION, testModelProvider, within } from "@earendil-works/p4/v1/testing";
 import { ROOT_CONVERSATION_ID } from "@earendil-works/p4/v1/worker";
 import type { KnownSettings, OpenHarness } from "@earendil-works/p4/v1/worker/harness";
 import { type HeldThing, interfaceSlot, thingHarness } from "@earendil-works/p4/v1/worker/harness";
 import { FAUX_MODELS, FauxModelProvider, fauxServer, scripted } from "../../../test/faux-model-provider.ts";
 import { SENDER } from "../../../test/harness-world.ts";
-import { within } from "../../../test/until.ts";
 import { ModelDefinitions } from "../contract.server.ts";
 import { type ModelId, ModelProviderV1, type ProviderId } from "../contract.ts";
 import { ModelProviderCode } from "../contract.worker.ts";

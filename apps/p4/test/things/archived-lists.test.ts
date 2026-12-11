@@ -21,12 +21,12 @@ import {
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { ids, refused } from "@earendil-works/p4/v1/testing";
+import { ids, refused, within } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { ArchivedList } from "../../src/things/lists.ts";
 import { thingsPlugin } from "../../src/things/plugin.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
-import { collected, within } from "../until.ts";
+import { collected } from "../until.ts";
 import { Board, TestArea, TestLeaf } from "./kinds.ts";
 import { type World, world, worldWithEngine } from "./world.ts";
 

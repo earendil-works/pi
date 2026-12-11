@@ -16,11 +16,10 @@ import {
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { ids, type KindServer, kindServer, Place, refused } from "@earendil-works/p4/v1/testing";
+import { ids, type KindServer, kindServer, Place, refused, within } from "@earendil-works/p4/v1/testing";
 import type { PromptSection } from "@earendil-works/p4/v1/worker";
 import { type HarnessPart, type HeldThing, ThingHarnessParts } from "@earendil-works/p4/v1/worker/harness";
 import { BY } from "../../../test/things/kind-server.ts";
-import { within } from "../../../test/until.ts";
 import { AgentsFilesKind, type InstructionsId, InstructionsKind, SkillsKind, TemplatesKind } from "../contract.ts";
 import promptServer from "../server.ts";
 

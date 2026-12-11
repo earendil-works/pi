@@ -46,7 +46,7 @@ import {
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { Gives, Things, thingServer, workspaceServer } from "@earendil-works/p4/v1/server";
-import { ids, refused } from "@earendil-works/p4/v1/testing";
+import { ids, refused, within } from "@earendil-works/p4/v1/testing";
 import { KindHooks, ThingsStore } from "../../src/things/contract.server.ts";
 import { partyKey } from "../../src/things/contract.ts";
 import { thingsPlugin } from "../../src/things/plugin.ts";
@@ -54,7 +54,7 @@ import { NO_PARENT } from "../../src/things/tables.ts";
 import { TreeWrites } from "../../src/things/tree.ts";
 import type { WorkspaceInfo } from "../../src/things/workspace.ts";
 import type { World as TheWorld } from "../../src/things/world.ts";
-import { collected, eventually, within } from "../until.ts";
+import { collected, eventually } from "../until.ts";
 import {
 	Board,
 	Defaults,

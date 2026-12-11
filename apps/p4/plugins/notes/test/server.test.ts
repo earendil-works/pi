@@ -22,10 +22,17 @@ import {
 	until,
 } from "@earendil-works/p4/v1";
 import { makeThing, ThingKinds, Things } from "@earendil-works/p4/v1/server";
-import { ids, type KindServer, kindServer, owner as machineOwner, refused } from "@earendil-works/p4/v1/testing";
+import {
+	ids,
+	type KindServer,
+	kindServer,
+	owner as machineOwner,
+	refused,
+	within,
+} from "@earendil-works/p4/v1/testing";
 import { kindHooks } from "../../../test/things/kind-hooks.ts";
 import { BY, type Person } from "../../../test/things/kind-server.ts";
-import { collected, eventually, within } from "../../../test/until.ts";
+import { collected, eventually } from "../../../test/until.ts";
 import { type NotebookId, NotesKind } from "../contract.ts";
 import notesServer from "../server.ts";
 import { NotesStore } from "../store.ts";

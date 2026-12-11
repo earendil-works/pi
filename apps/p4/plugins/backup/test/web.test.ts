@@ -29,10 +29,11 @@ import {
 	pageWorld,
 	SHOTS,
 	thingsStore,
+	within,
 } from "@earendil-works/p4/v1/testing";
 import { LOOKS, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { BY } from "../../../test/things/kind-server.ts";
-import { eventually, within } from "../../../test/until.ts";
+import { eventually } from "../../../test/until.ts";
 import { BackupKind } from "../contract.ts";
 import { SessionBackup } from "../own.ts";
 import { BackupStore } from "../store.ts";

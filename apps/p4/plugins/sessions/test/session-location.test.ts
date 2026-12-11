@@ -28,8 +28,9 @@ import {
 	ROOT_CONVERSATION,
 	SHOTS,
 	type Viewport,
+	within,
 } from "@earendil-works/p4/v1/testing";
-import { eventually, within } from "../../../test/until.ts";
+import { eventually } from "../../../test/until.ts";
 import { SessionWorkspace } from "../contract.ts";
 import { AgentStore } from "../store.ts";
 

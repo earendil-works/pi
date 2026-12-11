@@ -13,9 +13,8 @@ import {
 	type Provider,
 	until,
 } from "@earendil-works/p4/v1";
-import { ids, refused } from "@earendil-works/p4/v1/testing";
+import { ids, refused, within } from "@earendil-works/p4/v1/testing";
 import { fauxProvider } from "@earendil-works/p4/v1/worker";
-import { within } from "../../../test/until.ts";
 import { CredentialFlows, CredentialSignIns } from "../contract.server.ts";
 import { type Attempt, type AttemptId, BUILT_IN_MODEL_PROVIDERS, flowOf } from "../contract.ts";
 import { own } from "./own-ids.ts";

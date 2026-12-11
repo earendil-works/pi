@@ -24,12 +24,12 @@ import {
 	TEST_MODEL_PROVIDER,
 	thingsStore,
 	type Viewport,
+	within,
 } from "@earendil-works/p4/v1/testing";
 import { recordHistory } from "../../../test/page-tools.ts";
 import { asAgents } from "../../../test/sessions-server.ts";
 import { starterOpensWith } from "../../../test/starter-coding.ts";
 import { BY } from "../../../test/things/kind-server.ts";
-import { within } from "../../../test/until.ts";
 /**
  * The Files pane's part (`FilesPane.part`, `contract.web.ts`), spelled out: that module reaches `/v1/web`, which Node
  * can't load outside a page (its components are `.tsx`).

@@ -29,13 +29,13 @@ import {
 	PHONE,
 	pageWorld,
 	thingsStore,
+	within,
 } from "@earendil-works/p4/v1/testing";
 import { gatedFrames, gateFrames, pathTo, recordFrames, releaseFrames } from "../../../test/page-tools.ts";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
 import { TranscriptProbe } from "../../../test/plugins/transcript-probe/contract.ts";
 import { agentThingOf } from "../../../test/sessions-server.ts";
 import { beforeLoad } from "../../../test/transcript-page.ts";
-import { within } from "../../../test/until.ts";
 
 const PROBE = fileURLToPath(new URL("../../../test/plugins/transcript-probe/", import.meta.url));
 const SECOND = fileURLToPath(new URL("../../../test/plugins/transcript-probe-second/", import.meta.url));

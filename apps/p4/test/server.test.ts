@@ -26,7 +26,7 @@ import {
 	WorkerRunners,
 	WorkerRunnerWraps,
 } from "@earendil-works/p4/v1/server";
-import { ids, testServer } from "@earendil-works/p4/v1/testing";
+import { ids, testServer, within } from "@earendil-works/p4/v1/testing";
 import { PLUGINS } from "../src/install.ts";
 import { exchange, serverSocket } from "../src/local-socket.ts";
 import { type RunningServer, serverCoreFacet, startWorker, usedRunner } from "../src/server.ts";
@@ -40,7 +40,7 @@ import {
 	scriptPlugin,
 	starting,
 } from "./support.ts";
-import { collected, eventually, within } from "./until.ts";
+import { collected, eventually } from "./until.ts";
 
 /** A host with the base's facet and one plugin per entry of `plugins`, each contributing what its facet does. */
 async function hostWith(t: TestContext, plugins: Readonly<Record<string, ReturnType<typeof defineFacet>>>) {

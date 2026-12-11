@@ -14,9 +14,8 @@ import {
 import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { OneThing, Things } from "@earendil-works/p4/v1/server";
 import type { MachineKeep } from "@earendil-works/p4/v1/server/environments";
-import { person, type TestServer, testServer, thingsStore } from "@earendil-works/p4/v1/testing";
+import { person, type TestServer, testServer, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { BY } from "../../../test/things/kind-server.ts";
-import { within } from "../../../test/until.ts";
 import { type Started, startTransfer } from "../transfer.ts";
 
 let server: TestServer;

@@ -29,7 +29,7 @@ import { MachineV1 } from "@earendil-works/p4/v1/environments";
 import { conversationKey } from "@earendil-works/p4/v1/harness";
 import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
 import { OneThing, Things } from "@earendil-works/p4/v1/server";
-import { builtInPlugin, ids, pluginFacet, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
+import { builtInPlugin, ids, pluginFacet, ROOT_CONVERSATION, within } from "@earendil-works/p4/v1/testing";
 import {
 	defineExtension,
 	defineTask,
@@ -65,7 +65,7 @@ import {
 	type WorldOptions,
 } from "../../../test/harness-world.ts";
 import { DEVICES, Device, Local } from "../../../test/things/devices.ts";
-import { eventually, within } from "../../../test/until.ts";
+import { eventually } from "../../../test/until.ts";
 import { ReadAt, SessionStart, type SessionSummary } from "../contract.ts";
 import { OwnAgent, type Report } from "../own.ts";
 import { serveReporter } from "../reporter.ts";

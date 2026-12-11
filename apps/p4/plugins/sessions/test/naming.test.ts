@@ -19,7 +19,14 @@ import {
 } from "@earendil-works/p4/v1";
 import { conversationKey, INPUT_ENTRY, type InputAuthor } from "@earendil-works/p4/v1/harness";
 import type { MentionTypeName } from "@earendil-works/p4/v1/mentions";
-import { BROWSER_SKIP, DESKTOP, ids, ROOT_CONVERSATION, testModelProvider } from "@earendil-works/p4/v1/testing";
+import {
+	BROWSER_SKIP,
+	DESKTOP,
+	ids,
+	ROOT_CONVERSATION,
+	testModelProvider,
+	within,
+} from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage } from "@earendil-works/p4/v1/worker";
 import { type OpenHarness, SessionSettings } from "@earendil-works/p4/v1/worker/harness";
 import { codingWorld } from "../../../test/coding-world.ts";
@@ -33,7 +40,7 @@ import {
 	PROVIDER,
 	SETTINGS,
 } from "../../../test/harness-world.ts";
-import { eventually, within } from "../../../test/until.ts";
+import { eventually } from "../../../test/until.ts";
 import { serveAgentConversation } from "../agent-conversation.ts";
 import { FIRST_MESSAGE_NAME_MAX, nameFrom, serveNaming } from "../naming.ts";
 import { asWorker, type SessionsServer, sessionsServer } from "./sessions.ts";

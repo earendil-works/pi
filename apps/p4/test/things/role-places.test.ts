@@ -25,13 +25,12 @@ import {
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, within } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { managedByKey, partyKey, sourceKey } from "../../src/things/contract.ts";
 import type { PathAsker } from "../../src/things/presence-paths.ts";
 import { ROLE_PLACES_GRANTS, ROLE_PLACES_LINES, ROLE_PLACES_PATHS } from "../../src/things/role-places.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
-import { within } from "../until.ts";
 import { Board, TestArea, TestLeaf } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 import { probe, probeKinds } from "./world-probe.ts";

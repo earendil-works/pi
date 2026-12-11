@@ -17,9 +17,8 @@ import {
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { ServerCommands } from "@earendil-works/p4/v1/server";
-import { ids, owner as machineOwner, person, thingsStore } from "@earendil-works/p4/v1/testing";
+import { ids, owner as machineOwner, person, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { kindE2E } from "../../../test/things/kind-e2e.ts";
-import { within } from "../../../test/until.ts";
 import { RadiusAccess } from "../contract.server.ts";
 import type { MachineListing } from "../contract.ts";
 import { RadiusMachines } from "../own.ts";

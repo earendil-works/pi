@@ -24,6 +24,7 @@ import {
 	type TestServer,
 	testHarness,
 	testServer,
+	within,
 } from "@earendil-works/p4/v1/testing";
 import { withChordHost } from "@earendil-works/p4/v1/worker";
 import {
@@ -32,7 +33,6 @@ import {
 	type MachineProcess,
 	type MachineProcessOptions,
 } from "@earendil-works/p4/v1/worker/environments";
-import { within } from "../../../test/until.ts";
 import { SshHost, type SshHostId, type SshHostInput } from "../contract.ts";
 import { SshDraft, type TestArgs, type TestRun } from "../own.ts";
 

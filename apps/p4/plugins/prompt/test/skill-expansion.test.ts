@@ -21,9 +21,10 @@ import {
 	type TestServer,
 	testHarness,
 	testServer,
+	within,
 } from "@earendil-works/p4/v1/testing";
 import { Expansion } from "@earendil-works/p4/v1/worker/mentions";
-import { eventually, within } from "../../../test/until.ts";
+import { eventually } from "../../../test/until.ts";
 import { type SkillsId, SkillsKind } from "../contract.ts";
 import { NOT_FOUND } from "../skill-expansion.ts";
 import { SkillMention } from "../skill-mention.ts";

@@ -23,14 +23,14 @@ import { type Host, type KindName, type P4Principal, type ThingId, until, withTi
 import { BackupKind } from "@earendil-works/p4/v1/backup";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
 import { FileSystemSyncRemote, NodeExecutionEnv, OneThing, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
-import { testServer } from "@earendil-works/p4/v1/testing";
+import { testServer, within } from "@earendil-works/p4/v1/testing";
 import { RESTART_EXIT, serverLog } from "../src/files.ts";
 import { COMMAND, SUPERVISOR } from "../src/install.ts";
 import { ASK_MS, askServer, exchange, serverSocket, supervisorSocket, takeSocket } from "../src/local-socket.ts";
 import { ThingsStore } from "../src/things/contract.server.ts";
 import { storeWithWriter } from "./store-with-writer.ts";
 import { alive, envWithHome, launchPi, PROBE, piDirsIn, pisDirsIn, startOf, temporaryHome } from "./support.ts";
-import { eventually, within } from "./until.ts";
+import { eventually } from "./until.ts";
 
 const run = promisify(execFile);
 

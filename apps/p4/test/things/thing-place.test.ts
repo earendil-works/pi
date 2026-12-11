@@ -29,13 +29,12 @@ import {
 	viewer,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, within } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { partyKey, WORKSPACE_KIND } from "../../src/things/contract.ts";
 import { lookupOf } from "../../src/things/lookup.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import { WORKSPACE_ITEM } from "../../src/things/workspace.ts";
-import { within } from "../until.ts";
 import { Board, Login, TestArea } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 import { probe, probeKinds } from "./world-probe.ts";

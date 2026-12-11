@@ -31,7 +31,7 @@ import {
 import { MachineV1 } from "@earendil-works/p4/v1/environments";
 import type { MentionTypeName } from "@earendil-works/p4/v1/mentions";
 import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
-import { builtInPlugin, ids, pluginFacet, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
+import { builtInPlugin, ids, pluginFacet, ROOT_CONVERSATION, within } from "@earendil-works/p4/v1/testing";
 import {
 	AgentDoc,
 	type Conversation,
@@ -56,7 +56,7 @@ import {
 	WorkerBusy,
 	WorkerRuntime,
 } from "@earendil-works/p4/v1/worker";
-import { collected, eventually, within } from "../../../test/until.ts";
+import { collected, eventually } from "../../../test/until.ts";
 import { againWhen } from "../again-when.ts";
 import { type ConversationKey, conversationKey, type ExpandedMention, INPUT_ENTRY } from "../contract.ts";
 import {

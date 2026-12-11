@@ -14,8 +14,8 @@ import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { Duplex } from "node:stream";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { within } from "@earendil-works/p4/v1/testing";
 import { type WebSocket, WebSocketServer } from "ws";
-import { within } from "../../../test/until.ts";
 import { ORGANIZATION, oauthStandIn, type StandInOAuth } from "./oauth-stand-in.ts";
 
 /** The principal the oauth stand-in's `/v1/context` names: the owner as the relay names a channel's principal. */
