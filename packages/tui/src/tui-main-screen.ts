@@ -458,7 +458,7 @@ export class TuiMainScreen extends TuiBase implements TUI {
 		let lastChanged = -1;
 		const maxLines = Math.max(newLines.length, this.previousLines.length);
 		for (let i = 0; i < maxLines; i++) {
-			// A missing row differs from every line, also from an empty one.
+			// A missing row differs from every line, also from an empty one, so added and removed rows count as changed.
 			const oldLine = i < this.previousLines.length ? this.previousLines[i] : undefined;
 			const newLine = i < newLines.length ? newLines[i] : undefined;
 
@@ -470,12 +470,6 @@ export class TuiMainScreen extends TuiBase implements TUI {
 			}
 		}
 		const appendedLines = newLines.length > this.previousLines.length;
-		if (appendedLines) {
-			if (firstChanged === -1) {
-				firstChanged = this.previousLines.length;
-			}
-			lastChanged = newLines.length - 1;
-		}
 		if (firstChanged !== -1) {
 			const expandedRange = this.expandChangedRangeForKittyImages(
 				firstChanged,

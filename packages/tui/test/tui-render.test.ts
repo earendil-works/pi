@@ -1141,6 +1141,29 @@ describe("TUI line reuse", () => {
 		tui.stop();
 	});
 
+	it("clears a removed trailing empty line and appends after it", async () => {
+		const terminal = new LoggingVirtualTerminal(20, 5);
+		const tui: TUI = new TuiMainScreen(terminal);
+		const component = new TestComponent();
+		tui.addChild(component);
+		component.lines = ["top", "a", ""];
+		tui.start();
+		await terminal.waitForRender();
+
+		// The removed row stores "" (lines are kept without their reset), so it must still count as changed.
+		terminal.clearWrites();
+		component.lines = ["top", "a"];
+		tui.requestRender();
+		await terminal.waitForRender();
+		assert.ok(terminal.getWrites().includes("\x1b[2K"), "the removed row is cleared");
+		component.lines = ["top", "a", "b"];
+		tui.requestRender();
+		await terminal.waitForRender();
+		assert.deepStrictEqual(terminal.getViewport(), ["top", "a", "b", "", ""]);
+
+		tui.stop();
+	});
+
 	it("resolves fake cursors above the screen again when the hardware cursor setting changes", async () => {
 		const terminal = new LoggingVirtualTerminal(20, 5);
 		const tui: TUI = new TuiMainScreen(terminal);
