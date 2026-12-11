@@ -149,7 +149,7 @@ export async function untilAnyRegistrationChange(hooks: HooksRegistry, ctx: Cont
 }
 
 /** Whether `a` and `b` hold the same names, each with the same contribution (the entries' wrappers aside). */
-function sameValues<T>(a: ReadonlyMap<string, TableItem<T>>, b: ReadonlyMap<string, TableItem<T>>): boolean {
+export function sameValues<T>(a: ReadonlyMap<string, TableItem<T>>, b: ReadonlyMap<string, TableItem<T>>): boolean {
 	return a.size === b.size && [...a].every(([name, item]) => b.get(name)?.value === item.value);
 }
 

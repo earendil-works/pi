@@ -3,7 +3,8 @@
 // tried again until it succeeds, reported each time; a refused make's undo clears what its making prepared, even when
 // the call was cancelled. Never given up: a run cut off by five crashes in a row is started again and, in the same
 // process, waits for new code: a retire or a telling for a reload of a kind's plugin (another kind's reload is no new
-// code for a retire; a new registry table showing nothing new, none for a telling), a removed persons' run for another `PersonsRemoved`,
+// code for a retire; a new registry table showing nothing new, none for a telling), a removed persons' run for another
+// `PersonsRemoved` step (the same steps in a new table are none),
 // a removal (the store's own code) for the next process; a later process start (another incarnation) retries at once,
 // and a run past its wait doesn't wait again when a things reload resumes it. A reload of the things plugin while a
 // delete hook runs: a question asked meanwhile loads one index (the next store's), and a thing held across it stays
@@ -442,6 +443,32 @@ describe("the steps for removed persons (`pi.things.sign-out`)", () => {
 			signedOut,
 			Array.from({ length: 6 }, () => guest),
 		);
+	});
+
+	it("after five crashes, a new table of the same steps is no new code: still no sixth call", async () => {
+		// One step function, contributed again by every run of the facet: the same contribution.
+		const step = async (persons: readonly string[], ctx: Context) => {
+			signedOut.push(...persons);
+			await behave(ctx);
+		};
+		const repeated: PluginFacet<P4Principal> = {
+			name: "test-persons-removed-same",
+			facet: defineFacet((_host, self) => self.contribute(PersonsRemoved, step)),
+		};
+		const share: CleanupSource = { kind: "thing", thing: ids.thing("share") };
+		behaviour = "hang";
+		const first = await open(undefined, [repeated]);
+		const store = await first.host.get(ThingsStore, {}, context);
+		await store.createPerson({ name: "Guest", madeBy: share }, context);
+		await store.deleteEverythingFrom({ source: share }, context);
+		await reached(signedOut, 1);
+		const w = await crashedFiveTimes(first, (_next, run) => reached(signedOut, run), [repeated]);
+		await waiting(w, "pi.things.sign-out", signedOut, 5);
+		const registry = await w.host.registry(PersonsRemoved, context);
+		const before = registry.value;
+		await w.reload(repeated.name, context);
+		await until(registry, (now) => now !== before, context);
+		await waiting(w, "pi.things.sign-out", signedOut, 5);
 	});
 });
 

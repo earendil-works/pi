@@ -75,8 +75,8 @@ describe("a sign-in's token", () => {
 	it("ends with its step for removed persons: every sign-in of its persons", async () => {
 		const ada = await signedIn("Ada");
 		const kim = await signedIn("Kim");
-		const [end] = (await w.host.registry(PersonsRemoved, context)).value;
-		await end!([ada.person], context);
+		const [end] = (await w.host.registry(PersonsRemoved, context)).value.values();
+		await end!.value([ada.person], context);
 		assert.equal(await status(request("/_p4/signed-in", { token: ada.token })), 401);
 		assert.equal(await status(request("/_p4/signed-in", { token: kim.token })), 200);
 		assert.deepEqual(w.closed, [ada.signIn]);

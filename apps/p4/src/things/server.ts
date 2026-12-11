@@ -32,6 +32,7 @@ import { serveMyMarks } from "./my-marks.ts";
 import { serveOne } from "./one.ts";
 import { serveOwnerAccess } from "./owner-access.ts";
 import { servePerson } from "./person-object.ts";
+import { stepsByContributor } from "./persons-removed.ts";
 import { serveSelectionList } from "./selection-list.ts";
 import { serveStore } from "./store.ts";
 import { serveInterfaceReports } from "./thing-interface.ts";
@@ -63,7 +64,7 @@ export default defineFacet((host) => {
 	});
 	// The things store's object contributes the index admissions read, the one contribution (server code is trusted).
 	host.serve(AccessHandles, { compose: ([first]) => first?.value });
-	host.serve(PersonsRemoved, { compose: (table) => table.map(({ value }) => value) });
+	host.serve(PersonsRemoved, { compose: stepsByContributor });
 	host.serve(ThingCleanups, {
 		compose: (table, { report }) => keyedEntries(table, (cleanup) => ({ [cleanup.owner]: cleanup }), report),
 	});

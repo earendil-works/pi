@@ -1,6 +1,7 @@
 // The plugins' steps for removed persons (`persons-removed.ts`): a commit that removes persons starts their job; after
 // it every step contributed to `PersonsRemoved` runs for them and the run goes. Without any step the run waits, and runs
-// once one arrives; a step that fails is reported and the attempt tried again until it succeeds.
+// once one arrives; each step is looked up as it is called (a reloaded one runs its new code); a step that fails is
+// reported and the attempt tried again until it succeeds.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -84,6 +85,38 @@ describe("the plugins' steps for removed persons", () => {
 			(count) => count === 0,
 		);
 		assert.deepEqual(new Set(ended), new Set([guest, `other:${guest}`]));
+	});
+
+	it("a step is looked up as it is called: one reloaded while an earlier step runs is called on its new code", async () => {
+		const entered = Promise.withResolvers<void>();
+		const resume = Promise.withResolvers<void>();
+		const calls: string[] = [];
+		const later = (code: string) =>
+			defineFacet((_host, self) => self.contribute(PersonsRemoved, async () => void calls.push(code)));
+		// The first by plugin name (`test-persons-removed` before `-other`) holds the attempt until released.
+		await w.reload(
+			PLUGIN,
+			context,
+			defineFacet((_host, self) =>
+				self.contribute(PersonsRemoved, async () => {
+					entered.resolve();
+					await resume.promise;
+				}),
+			),
+		);
+		await w.reload(OTHER, context, later("old"));
+		await removedGuest();
+		await entered.promise;
+		try {
+			await w.reload(OTHER, context, later("current"));
+		} finally {
+			resume.resolve();
+		}
+		await eventually(
+			() => w.runs("pi.things.sign-out"),
+			(count) => count === 0,
+		);
+		assert.deepEqual(calls, ["current"]);
 	});
 
 	it("a failed step is reported and tried again until it succeeds", async (t) => {

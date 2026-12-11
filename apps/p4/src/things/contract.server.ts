@@ -1045,19 +1045,21 @@ export const Selections = thingsPlugin.registry<Selection, ReadonlyMap<string, T
 /**
  * A plugin's step for persons removed from the Pi (the cleanup of a source, an owner's removal): it clears what it
  * keeps of them (the sign-in plugin ends their sign-ins). The commit that removed them starts the things store's job
- * (`pi.things.sign-out`), whose run waits until some plugin contributed a step and runs every one, trying the whole
- * attempt again until it succeeds; safe to repeat. Kept apart from `ThingCleanups`: no stored row names whose step a
- * removed person needs, so the job can't wait for a given plugin, and it runs on its own after the commit, not inside
- * a thing's retirement. Contributor: a plugin keeping something per person (the sign-in plugin); consumer: the things
- * store.
+ * (`pi.things.sign-out`), whose run waits until at least one plugin contributed a step, then runs the step of each
+ * contributor there at that moment, each looked up as it is called (a reloaded one runs its new code, one gone is
+ * skipped), trying the whole attempt again until it succeeds; safe to repeat. So with no contributor (the sign-in
+ * plugin off) the job waits, and a plugin contributing only after a removal ran gets no call for it. Kept apart from
+ * `ThingCleanups`: no stored row names whose step a removed person needs, so the job can't wait for a given plugin,
+ * and it runs on its own after the commit, not inside a thing's retirement. Contributor: a plugin keeping something
+ * per person (the sign-in plugin); consumer: the things store.
  */
 export type PersonsRemovedStep = (persons: readonly PersonId[], context: Context) => Promise<void>;
 
-/** Every plugin's `PersonsRemovedStep`, by plugin name. */
-export const PersonsRemoved = thingsPlugin.registry<PersonsRemovedStep, readonly PersonsRemovedStep[]>(
-	"persons-removed",
-	{ version: 1 },
-);
+/** Every contributor's `PersonsRemovedStep`, by contributor (`contributorKey`), in plugin order. */
+export const PersonsRemoved = thingsPlugin.registry<
+	PersonsRemovedStep,
+	ReadonlyMap<string, TableItem<PersonsRemovedStep>>
+>("persons-removed", { version: 1 });
 
 /**
  * The step of the plugin owning records bound to a thing (`ThingRecords`) once the thing is deleted: it clears what it
