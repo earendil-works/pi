@@ -73,8 +73,8 @@ export const MachineRow = obj({
  * person or an agent present in `workspace`.
  */
 export const Machines = environmentsPlugin.remote("machines", {
-	// 2: a row's `status`.
-	version: 2,
+	// 2: a row's `status`. 3: a row's `machine` checked as `MachineId` (1 to 200 characters).
+	version: 3,
 	params: { workspace: WorkspaceId },
 	hostAddress: () => Server(),
 	// A present caller's admission carries no data.
