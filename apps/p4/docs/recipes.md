@@ -1269,7 +1269,7 @@ secret is only in its fragment. Hold the workspace as the person doing it and na
 // rc-ops/test/ops.test.ts
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { Workspace, withTicks } from "@earendil-works/p4/v1";
+import { INVITE_PATH, Workspace, withTicks } from "@earendil-works/p4/v1";
 import { callerKey } from "@earendil-works/p4/v1/server";
 
 describe("people", () => {
@@ -1301,7 +1301,7 @@ describe("people", () => {
       const share = withTicks(await ctx.get(Workspace, { workspace: home }), "share")!;
       return share.invite({ note: "for Bo", role: "editor", uses: 1 }, ctx);
     });
-    assert.match(url, /^\/_p4\/sign-in\/invite\/#.+/);
+    assert.match(url, new RegExp(`^${INVITE_PATH}#.+`)); // the sign-in plugin's invite page
   });
 });
 ```
@@ -2807,7 +2807,8 @@ import { TallyKind } from "./contract.ts";
 ```
 
 - The plugin wraps what you give in a `<mention n type kind thing label>` block after the said text, at send time: the
-  model reads a snapshot and the id to read it again with your tools.
+  model reads a snapshot and the id to read it again with your tools. `kind` is in agent form (`acme__tally__tally`,
+  `agentKind(TallyKind.name)`), as every listing the agents read names it.
 - `expand` gets the tally opened for this call as the agents (`getThing`, as your tools open it; released when the call
   settles), the budget, and the call scope `ctx` for what you read with it. Answer `{ kind: "unavailable" }` when the
   tick you read with is not on it: the model gets the label, `available="false"` and a `reason` (yours, `{ kind:

@@ -12,6 +12,7 @@ import {
 	type CallerKey,
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
+	INVITE_PATH,
 	idOf,
 	type P4Principal,
 	type SessionId,
@@ -128,7 +129,7 @@ describe("people", () => {
 			const share = withTicks(await ctx.get(Workspace, { workspace: home }), "share")!;
 			return share.invite({ note: "for Bo", role: "editor", uses: 1 }, ctx);
 		});
-		assert.match(url, /^\/_p4\/sign-in\/invite\/#.+/);
+		assert.match(url, new RegExp(`^${INVITE_PATH}#.+`)); // the sign-in plugin's invite page
 	});
 });
 
