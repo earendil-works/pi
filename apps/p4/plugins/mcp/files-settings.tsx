@@ -108,7 +108,7 @@ export function McpFilesSettings({ workspace, thing, ref, readOnly }: ThingSetti
 	if (machineFile === undefined || projectFile === undefined) return null;
 	const set = edit?.set;
 	return (
-		<Stack gap="xxSmall">
+		<Stack align="stretch" gap="xxSmall">
 			<RowNote data={{ "data-mcp-files-note": "" }}>{t("filesNote")}</RowNote>
 			<Switches
 				disabled={action.pending}
@@ -145,7 +145,7 @@ function SessionServers({ session, thing }: { readonly session: SessionId; reado
 	if (status.thing !== null && status.thing !== thing) return <Line line="filesOther" />;
 	if (status.thing === null || status.places.length === 0) return <Line line="filesNone" />;
 	return (
-		<Stack data-mcp-files-places="" gap="xxSmall">
+		<Stack align="stretch" data-mcp-files-places="" gap="xxSmall">
 			{status.places.map((place) => (
 				<Place key={`${place.machine}\n${place.folder}`} place={place} />
 			))}
@@ -182,7 +182,7 @@ function Place({ place }: { readonly place: PlaceStatus }) {
 					? "filesNone"
 					: undefined;
 	return (
-		<Stack data-mcp-files-place={place.folder} gap="xxSmall">
+		<Stack align="stretch" data-mcp-files-place={place.folder} gap="xxSmall">
 			<h3 className={styles.folder} data-mcp-files-folder="">
 				{place.folder}
 			</h3>
