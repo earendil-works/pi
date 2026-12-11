@@ -34,6 +34,7 @@ export const catalog = {
 		openRail: "Projekte und Sitzungen",
 		collapseRail: "Seitenleiste einklappen",
 		expandRail: "Seitenleiste ausklappen",
+		resizeRail: "Größe der Seitenleiste ändern",
 		settings: "Einstellungen",
 		settingsOf: (name: string) => `Einstellungen von ${name}`,
 		new: "Neu",

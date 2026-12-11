@@ -64,5 +64,24 @@ export const catalog = {
 		sourceGoneLabel: "eine Anmeldung, die es nicht mehr gibt",
 		sourceGoneProblem: "Die Anmeldung, die dieser Server verwendet, ist nicht mehr in Pi.",
 		signedInThrough: (label: string) => `Angemeldet über ${label}`,
+		filesTitle: "mcp.json",
+		filesTickRead: "Sehen, welche Dateien ihre Server starten",
+		filesTickEdit: "Ändern, welche Dateien ihre Server starten",
+		filesNote:
+			"Startet die MCP-Server aus mcp.json-Dateien dort, wo die Agenten arbeiten, als Programme auf dem Rechner der Sitzung.",
+		machineFile: "Die Datei des Rechners (~/.pi/p4/mcp.json)",
+		projectFile: "Die Datei des Projekts (.pi/mcp.json)",
+		filesHidden: "Hier deaktiviert: Hier und darunter laufen keine mcp.json-Server.",
+		noMachine: "Die Agenten dürfen hier nicht auf diesem Rechner arbeiten, daher kann sein Programm nicht starten.",
+		filesReading: "Wird gelesen…",
+		filesStopped: "Die Sitzung läuft nicht: Ihre mcp.json-Server starten mit ihr.",
+		filesNone: "Hier laufen keine mcp.json-Server.",
+		filesOther: "In dieser Sitzung gilt eine nähere mcp.json-Einstellung.",
+		notLoaded: "Nicht geladen",
+		fileOff: (path: string) => `${path} ist vorhanden, wird hier aber nicht gelesen: Sein Schalter ist aus.`,
+		projectFileOff: (path: string) =>
+			`${path} ist vorhanden, wird hier aber nicht gelesen: Schalte oben „Die Datei des Projekts“ ein (zuerst „Hier überschreiben“ im Projekt).`,
+		filesNoMachine:
+			"Die Agenten dürfen nicht auf dem Rechner der Sitzung arbeiten, daher laufen keine mcp.json-Server.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;
