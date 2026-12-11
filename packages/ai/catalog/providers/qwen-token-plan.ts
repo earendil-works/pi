@@ -36,13 +36,27 @@ export function qwenTokenPlanModels(ctx: ProviderContext, source: string, baseUr
 		skipDeprecated: true,
 		include: (model) => !modelIds || modelIds.has(model.id),
 		map: (model, source): Model<"openai-completions"> => {
+			const options = source.reasoningOptions ?? [];
+			const effortLevels = getEffortThinkingLevelMap(options);
+			// The qwen format turns thinking off with enable_thinking: false, not with a reasoning_effort value,
+			// so a model with the toggle supports off even when its effort values lack "none" (#12996).
 			const thinkingLevelMap =
-				getEffortThinkingLevelMap(source.reasoningOptions ?? []) ??
-				(REASONING_EFFORT_FALLBACK_MODEL_IDS.has(model.id) ? FALLBACK_THINKING_LEVELS : undefined);
+				effortLevels && effortLevels.off === null && options.some((option) => option.type === "toggle")
+					? { ...effortLevels, off: undefined }
+					: (effortLevels ??
+						(REASONING_EFFORT_FALLBACK_MODEL_IDS.has(model.id) ? FALLBACK_THINKING_LEVELS : undefined));
+			if (thinkingLevelMap) return { ...model, compat: COMPAT, thinkingLevelMap };
+			// Toggle-only models otherwise think up to the whole response limit. thinking_budget caps them; it is
+			// only for models without effort levels, because the gateway rejects it next to reasoning_effort
+			// (#12996). Kimi's entries list a budget without a range and stay uncapped until verified.
+			const hasBudgetRange = options.some((option) => option.type === "budget_tokens" && option.max !== undefined);
 			return {
 				...model,
-				compat: thinkingLevelMap ? COMPAT : { ...COMPAT, supportsReasoningEffort: false },
-				...(thinkingLevelMap ? { thinkingLevelMap } : {}),
+				compat: {
+					...COMPAT,
+					supportsReasoningEffort: false,
+					...(hasBudgetRange ? { thinkingTokenBudgetField: "thinking_budget" as const } : {}),
+				},
 			};
 		},
 	});
