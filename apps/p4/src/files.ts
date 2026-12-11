@@ -159,7 +159,7 @@ function configFile(configDir: string): string {
  * `openDataDir` refuses a data directory; only the data directory holds sockets, so only its path length is checked.
  * The config directory and its plugin root hold code the server runs, the cache directory code Node runs: a mode made
  * private now would not vet what others may already have put there, so a config others may write to is refused
- * (`openCodeDir`) and such a cache is made again, empty (`openCacheDir`).
+ * (`openCodeDir`) and p4's own entries of such a cache are removed (`openCacheDir`).
  */
 export async function openPiDirs(dirs: PiDirs): Promise<PiDirs> {
 	return {
@@ -189,9 +189,18 @@ async function openPrivateDir(path: string): Promise<string> {
 }
 
 /**
+ * Whether users besides the owner and the directory's group may write to a directory of mode `mode`. Group write is
+ * allowed, as `checkParent` allows it: most systems give each user a group of their own and a umask of 002, so a
+ * folder the owner makes (`mkdir`, `git clone`) is 0775 there.
+ */
+function othersWrite(mode: number): boolean {
+	return (mode & 0o002) !== 0;
+}
+
+/**
  * The real path of the config directory `path`, opened as `openPrivateDir` opens one; refused when others may write
- * to it or to its plugin root, and when the plugin root (through a link too) is refused as `checkOwnDir` refuses: the
- * owner checks what is there, then makes it theirs alone.
+ * to it or to its plugin root (`othersWrite`), and when the plugin root (through a link too) is refused as
+ * `checkOwnDir` refuses: the owner checks what is there, then makes it theirs alone.
  */
 async function openCodeDir(path: string): Promise<string> {
 	const { dir, mode } = await ownDir(path);
@@ -204,10 +213,10 @@ async function openCodeDir(path: string): Promise<string> {
 		[dir, mode],
 		[root, rootMode],
 	] as const) {
-		if ((bits & 0o022) === 0) continue;
+		if (!othersWrite(bits)) continue;
 		const shown = (bits & 0o777).toString(8);
 		throw new Error(
-			`p4: others may write to ${checked} (mode ${shown}), which holds code p4 runs; check what is in it, then chmod go-w it`,
+			`p4: others may write to ${checked} (mode ${shown}), which holds code p4 runs; check what is in it, then chmod o-w it`,
 		);
 	}
 	await chmod(dir, 0o700);
@@ -215,19 +224,25 @@ async function openCodeDir(path: string): Promise<string> {
 }
 
 /**
- * The real path of the cache directory `path`, opened as `openPrivateDir` opens one; made again, empty, when others may
- * write to it, unless `path` is a link: what it leads to may be another folder of the owner's, never emptied.
+ * What p4 keeps in a Pi's cache directory: Node's compile cache for the workers (the runner's `worker-process.ts`).
+ * Nothing else in the directory is p4's: with `--dir` the cache is `<dir>/cache`, a name the owner may use too.
+ */
+const CACHE_ENTRIES = ["node"] as const;
+
+/**
+ * The real path of the cache directory `path`, opened as `openPrivateDir` opens one; when others may write to it
+ * (`othersWrite`), p4's own entries in it (`CACHE_ENTRIES`) are removed, since others may have changed them, and
+ * nothing else, unless `path` is a link: what it leads to may be another folder of the owner's, never touched.
  */
 async function openCacheDir(path: string): Promise<string> {
 	const { dir, mode } = await ownDir(path);
-	if ((mode & 0o022) !== 0) {
+	if (othersWrite(mode)) {
 		if ((await lstat(path)).isSymbolicLink()) {
 			throw new Error(
 				`p4: the cache directory ${path} is a link to ${dir}, which others may write to; remove the link (p4 makes its cache again)`,
 			);
 		}
-		await rm(dir, { recursive: true, force: true });
-		await mkdir(dir, { mode: 0o700 });
+		for (const entry of CACHE_ENTRIES) await rm(join(dir, entry), { recursive: true, force: true });
 	}
 	await chmod(dir, 0o700);
 	return dir;

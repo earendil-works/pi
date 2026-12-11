@@ -51,8 +51,10 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
   (`P4_PI_DIRS`), also after a crash. Pis of the earlier layout (`~/.pi/p4/<name>`) are moved by hand (README).
 - **Private directories:** every open makes each 0700 (files 0600) and refuses the home directory, a root, another
   user's, a parent others may change, and for the data directory a path too long for its sockets even through a short
-  link (`checkSocketPaths`). The config directory and its plugin root hold code the server runs: one others may write
-  to is refused (the owner checks it); a cache directory others may write to is made again, empty. Data and state are
+  link (`checkSocketPaths`). The config directory and its plugin root hold code the server runs: one other users may
+  write to is refused (the owner checks it); its group writing is allowed, as for the parent (a umask of 002 makes a
+  cloned plugin root 0775). In a cache directory others may write to, p4's own entry (`node/`) is removed, nothing
+  else (with `--dir` it is `<dir>/cache`, a name the owner may use). Data and state are
   declared hidden from agents by the environments plugin (`MachineHost.hidden`); the config is not, so an agent can
   work on the owner's plugins (with `--dir` the config is in the data directory, so hidden too).
 - **`server.sock` is taken first:** it is the lock (a second server on the directory fails) and the channel, one JSON

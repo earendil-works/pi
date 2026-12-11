@@ -40,8 +40,8 @@ plugins (with `--dir` it is in the data directory, so hidden too).
 
 Every directory of a Pi is made private at each start and refused when its parent is not the owner's or root's, or
 writable by every user without the sticky bit (only that parent is checked, no ancestor above it: ERNDL-1059). A config
-directory or plugin root others may write to is refused: it holds code the server runs, so check what is in it, then
-`chmod go-w` it. A socket path holds at most 103 bytes on macOS and 108 on Linux and Android; when the data
+directory or plugin root other users may write to (not only its group) is refused: it holds code the server runs, so
+check what is in it, then `chmod o-w` it. A socket path holds at most 103 bytes on macOS and 108 on Linux and Android; when the data
 directory's sockets (`<data directory>/supervisor.sock`, the longest) are longer, p4 binds and connects them through a
 short link to the data directory, in the user's temporary folder on macOS and in `$XDG_RUNTIME_DIR` elsewhere (without
 it such a data directory is refused). Every Pi but the default takes a free port at its first start and keeps it

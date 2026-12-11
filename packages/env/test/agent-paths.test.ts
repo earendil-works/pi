@@ -30,32 +30,57 @@ function cli(args: string[]): unknown {
 	return JSON.parse(run.stdout);
 }
 
-/** A machine enrolled in `~/.pi/env`. */
-function enrollInOld(): void {
-	mkdirSync(old, { recursive: true });
+/** A machine enrolled in `dir`: `~/.pi/env` or the platform's data directory. */
+function enrollIn(dir: string): void {
+	mkdirSync(dir, { recursive: true });
 	const config = { gateway: "https://radius.example", serverId: "s", organizationId: "o", principalId: "p" };
-	writeFileSync(join(old, "agent.json"), JSON.stringify(config));
+	writeFileSync(join(dir, "agent.json"), JSON.stringify(config));
 	writeFileSync(
-		join(old, "credentials.json"),
+		join(dir, "credentials.json"),
 		JSON.stringify({ access_token: "a", refresh_token: "r", expires_at: 1 }),
 	);
 }
 
 describe.skipIf(process.platform === "win32")("where the agent keeps its files", () => {
 	const one = join(home, "one");
-	for (const { name, args, enrolled, data, state } of [
-		{ name: "a new machine: the platform's directories", args: [], enrolled: false, ...platform },
-		{ name: "--state: that one directory", args: ["--state", one], enrolled: false, data: one, state: one },
-		{ name: "a machine enrolled in ~/.pi/env: that one directory", args: [], enrolled: true, data: old, state: old },
-	])
+	const cases: readonly {
+		readonly name: string;
+		readonly args: readonly string[];
+		readonly enrolledIn: readonly string[];
+		readonly data: string;
+		readonly state: string;
+	}[] = [
+		{ name: "a new machine: the platform's directories", args: [], enrolledIn: [], ...platform },
+		{ name: "--state: that one directory", args: ["--state", one], enrolledIn: [], data: one, state: one },
+		{
+			name: "a machine enrolled in ~/.pi/env: that one directory",
+			args: [],
+			enrolledIn: [old],
+			data: old,
+			state: old,
+		},
+		// An older pi-env enrolling in ~/.pi/env later never moves the machine off its enrollment.
+		{
+			name: "a machine enrolled in both: the platform's directories",
+			args: [],
+			enrolledIn: [platform.data, old],
+			...platform,
+		},
+	];
+	for (const { name, args, enrolledIn, data, state } of cases)
 		it(name, () => {
-			if (enrolled) enrollInOld();
+			for (const dir of enrolledIn) enrollIn(dir);
 			try {
+				const enrolled = enrolledIn.length > 0;
 				expect(cli(["paths", "--json", ...args])).toEqual({ data, state, tools: platform.tools });
 				expect(cli(["status", ...args])).toMatchObject({ enrolled, dataDir: data, stateDir: state });
-				expect(existsSync(platform.data), "nothing is made in the platform's directories").toBe(false);
+				if (!enrolledIn.includes(platform.data)) {
+					expect(existsSync(platform.data), "nothing is made in the platform's directories").toBe(false);
+				}
 			} finally {
-				rmSync(join(home, ".pi"), { recursive: true, force: true });
+				for (const dir of [join(home, ".pi"), platform.data, platform.state]) {
+					rmSync(dir, { recursive: true, force: true });
+				}
 			}
 		});
 

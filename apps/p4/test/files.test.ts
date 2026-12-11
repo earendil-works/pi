@@ -144,7 +144,7 @@ const REFUSED: readonly {
 		setUp: async (dirs) => {
 			const sibling = join(dirname(dirs.cache), "sibling");
 			await written(join(sibling, "mine"), "mine");
-			await chmod(sibling, 0o770);
+			await chmod(sibling, 0o777);
 			await symlink(sibling, dirs.cache);
 		},
 		error: /is a link to .*sibling, which others may write to/,
@@ -198,13 +198,27 @@ describe("a Pi's directories", () => {
 		for (const dir of Object.values(opened)) assert.equal(await modeOf(dir), 0o700, dir);
 	});
 
-	it("make a cache others may write to again, empty", async () => {
+	// Review of the platform paths: with --dir the cache is <dir>/cache, a name the owner may use; all of it was removed.
+	it("remove p4's own entries of a cache others may write to, and nothing else", async () => {
 		const dirs = dirsOf({ pi: "cached" });
 		await written(join(dirs.cache, "node", "planted"), "planted");
+		await written(join(dirs.cache, "mine"), "mine");
 		await chmod(dirs.cache, 0o777);
 		const opened = await openPiDirs(dirs);
-		assert.deepEqual(await readdir(opened.cache), [], "a cache others may write to is made again, empty");
+		assert.deepEqual(await readdir(opened.cache), ["mine"], "only p4's compile cache is removed");
 		assert.equal(await modeOf(opened.cache), 0o700);
+	});
+
+	// Review of the platform paths: a umask of 002 (Ubuntu, Fedora) makes a cloned plugin root 0775, which was refused.
+	it("take a config, plugin root and cache its group may write to, made private", async () => {
+		const dirs = dirsOf({ pi: "grouped" });
+		await written(join(dirs.config, "plugins", "mine", "plugin.ts"), "");
+		await written(join(dirs.cache, "node", "kept"), "kept");
+		for (const dir of [dirs.config, join(dirs.config, "plugins"), dirs.cache]) await chmod(dir, 0o775);
+		const opened = await openPiDirs(dirs);
+		assert.equal(await modeOf(opened.config), 0o700);
+		assert.equal(await modeOf(opened.cache), 0o700);
+		assert.deepEqual(await readdir(join(opened.cache, "node")), ["kept"], "a group's cache is kept");
 	});
 
 	for (const [i, { what, skip, setUp, error, left }] of REFUSED.entries()) {

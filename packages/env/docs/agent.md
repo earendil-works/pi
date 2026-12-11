@@ -105,7 +105,9 @@ did. macOS reads no variable, and Windows' `%LOCALAPPDATA%` is the user's own.
 A machine enrolled before these directories, with `~/.pi/env/agent.json` (Windows `%USERPROFILE%\.pi\env`), keeps
 that place: without `--state` pi-env uses `~/.pi/env` as if `--state ~/.pi/env` were given (every file in it, and
 the service keeps passing `--state`), and `pi-env paths` prints it for both directories. Only machines enrolled anew
-use the platform's directories. pi-env binaries deployed over SSH to `~/.pi/mobile/tools` stay there; a deployment
+use the platform's directories. An enrollment in the platform's data directory comes first: a machine enrolled there
+keeps it when an older pi-env later writes `~/.pi/env/agent.json`, so its service never switches to another
+enrollment at a restart. pi-env binaries deployed over SSH to `~/.pi/mobile/tools` stay there; a deployment
 puts the next one in the Tools folder.
 
 ## Relay host
