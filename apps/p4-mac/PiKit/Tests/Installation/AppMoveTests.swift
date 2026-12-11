@@ -1,8 +1,9 @@
-// The move to Applications at launch (AppMove.swift): from a writable volume the start comes at once, nothing offered;
-// from a read-only one the person is asked first: Not Now goes on with the start; Move copies the app into
-// Applications, has the moved app start once this one quit, and quits, starting nothing here (the windows' covers
-// say it moves meanwhile); a move that fails is told, and the start goes on from where the app is, also one that finds
-// another app at its place (p2's `Pi.app`), which is left as it is.
+// The move to Applications at launch (AppMove.swift), with the phase it is in at each step: from a writable volume the
+// start comes at once, nothing offered; from a read-only one the person is asked first: Not Now goes on with the start;
+// Move copies the app into Applications, has the moved app start once this one quit, and quits, starting nothing here
+// (the windows' covers say it moves meanwhile); a move that fails is told, and the start goes on from where the app is,
+// also one that finds another app at its place (p2's `Pi.app`), which is left as it is, and one whose relaunch fails,
+// which does not quit. Each action is called in the phase it belongs to.
 
 import Foundation
 import Testing
@@ -19,6 +20,8 @@ import Testing
 		var applications: URL { folder.appending(path: "Applications", directoryHint: .isDirectory) }
 		var happened: [String] = []
 		var accepts = true
+		/// Whether the relaunch throws `RelaunchRefused`.
+		var relaunchFails = false
 
 		init() throws {
 			try FileManager.default.createDirectory(
@@ -27,19 +30,33 @@ import Testing
 		}
 
 		func move() -> AppMove {
+			weak var made: AppMove?
+			// Each action records the phase it was called in, so a phase set after its action shows.
 			let actions = AppMove.Actions(
 				offer: { [self] in
-					happened.append("offered")
+					happened.append("offered while \(Self.phase(of: made))")
 					return accepts
 				},
-				tellFailed: { [self] in happened.append("told: \($0)") },
+				tellFailed: { [self] in happened.append("told while \(Self.phase(of: made)): \($0)") },
 				relaunch: { [self] app, diskImage in
 					happened.append(
 						"relaunch \(app.lastPathComponent) from \(app.deletingLastPathComponent().lastPathComponent)"
-							+ (diskImage.map { ", ejecting \($0.path)" } ?? ""))
+							+ (diskImage.map { ", ejecting \($0.path)" } ?? "") + " while \(Self.phase(of: made))")
+					if relaunchFails { throw RelaunchRefused() }
 				},
-				quit: { [self] in happened.append("quit") })
-			return AppMove(actions: actions, folder: { [applications] in applications })
+				quit: { [self] in happened.append("quit while \(Self.phase(of: made))") })
+			let move = AppMove(actions: actions, folder: { [applications] in applications })
+			made = move
+			return move
+		}
+
+		/// The phase `move` is in, by its case's name alone.
+		private static func phase(of move: AppMove?) -> String {
+			switch move?.phase {
+			case nil: "no move"
+			case .failed: "failed"
+			case let phase?: "\(phase)"
+			}
 		}
 
 		func done() {
@@ -47,19 +64,29 @@ import Testing
 		}
 	}
 
+	/// A relaunch that did not happen.
+	private struct RelaunchRefused: LocalizedError {
+		var errorDescription: String? { "the relaunch was refused" }
+	}
+
 	@Test func fromAWritableVolumeTheStartComesAtOnceNothingOffered() throws {
 		let fixture = try Fixture()
 		defer { fixture.done() }
-		fixture.move().atLaunch(fixture.app, readOnly: false) { fixture.happened.append("start") }
+		let move = fixture.move()
+		#expect(move.phase == .idle)
+		move.atLaunch(fixture.app, readOnly: false) { fixture.happened.append("start") }
 		#expect(fixture.happened == ["start"])
+		#expect(move.phase == .notNeeded)
 	}
 
 	@Test func notNowGoesOnWithTheStart() throws {
 		let fixture = try Fixture()
 		defer { fixture.done() }
 		fixture.accepts = false
-		fixture.move().atLaunch(fixture.app, readOnly: true) { fixture.happened.append("start") }
-		#expect(fixture.happened == ["offered", "start"])
+		let move = fixture.move()
+		move.atLaunch(fixture.app, readOnly: true) { fixture.happened.append("start") }
+		#expect(fixture.happened == ["offered while offering", "start"])
+		#expect(move.phase == .declined)
 	}
 
 	@Test func moveCopiesTheAppHasItStartOnceThisOneQuitAndQuits() async throws {
@@ -67,9 +94,16 @@ import Testing
 		defer { fixture.done() }
 		let move = fixture.move()
 		move.atLaunch(fixture.app, readOnly: true) { fixture.happened.append("start") }
-		#expect(move.moving, "the covers say it moves")
-		try await until("the app quit") { fixture.happened.last == "quit" }
-		#expect(fixture.happened == ["offered", "relaunch Pi.app from Applications", "quit"])
+		#expect(move.phase == .moving)
+		#expect(move.phase.isMoving, "the covers say it moves")
+		try await until("the app quit") { fixture.happened.last?.hasPrefix("quit") == true }
+		#expect(
+			fixture.happened == [
+				"offered while offering", "relaunch Pi.app from Applications while relaunching",
+				"quit while relaunching",
+			])
+		#expect(move.phase == .relaunching)
+		#expect(move.phase.isMoving, "the covers say it moves until the app quit")
 		#expect(
 			FileManager.default.fileExists(
 				atPath: fixture.applications.appending(path: "Pi.app").path(percentEncoded: false)))
@@ -84,10 +118,28 @@ import Testing
 		let move = fixture.move()
 		move.atLaunch(fixture.app, readOnly: true) { fixture.happened.append("start") }
 		try await until("the start") { fixture.happened.last == "start" }
-		try #require(fixture.happened.count == 3)
-		#expect(fixture.happened.first == "offered")
-		#expect(fixture.happened[1].hasPrefix("told: "))
-		#expect(!move.moving)
+		guard case .failed(let reason) = move.phase else {
+			Issue.record("the move did not fail: \(move.phase)")
+			return
+		}
+		#expect(reason.hasPrefix("ditto: "), "ditto's last line: \(reason)")
+		#expect(fixture.happened == ["offered while offering", "told while failed: \(reason)", "start"])
+		#expect(!move.phase.isMoving)
+	}
+
+	@Test func aRelaunchThatFailsIsToldTheAppDoesNotQuitAndTheStartGoesOn() async throws {
+		let fixture = try Fixture()
+		defer { fixture.done() }
+		fixture.relaunchFails = true
+		let move = fixture.move()
+		move.atLaunch(fixture.app, readOnly: true) { fixture.happened.append("start") }
+		try await until("the start") { fixture.happened.last == "start" }
+		#expect(
+			fixture.happened == [
+				"offered while offering", "relaunch Pi.app from Applications while relaunching",
+				"told while failed: the relaunch was refused", "start",
+			])
+		#expect(move.phase == .failed(reason: "the relaunch was refused"))
 	}
 
 	@Test func anotherAppAtItsPlaceIsToldLeftAsItIsAndTheStartGoesOn() async throws {
@@ -100,10 +152,10 @@ import Testing
 		let move = fixture.move()
 		move.atLaunch(fixture.app, readOnly: true) { fixture.happened.append("start") }
 		try await until("the start") { fixture.happened.last == "start" }
-		#expect(
-			fixture.happened == [
-				"offered", "told: Another app is at \(p2.path(percentEncoded: false)). It was left as it is.", "start",
-			])
+		let shown = fixture.applications.appending(path: "Pi.app").path(percentEncoded: false)
+		let reason = "Another app is at \(shown). It was left as it is."
+		#expect(fixture.happened == ["offered while offering", "told while failed: \(reason)", "start"])
+		#expect(move.phase == .failed(reason: reason))
 		#expect(AppLocation.bundleID(of: p2) == "com.earendil.pi", "left as it is")
 	}
 

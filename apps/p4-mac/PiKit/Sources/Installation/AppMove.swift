@@ -2,7 +2,8 @@
 // start, since where the app runs is the app's, whichever Pis it shows. Run from a read-only volume (its mounted disk
 // image, or a path macOS translocated it to), the app asks the person; Move copies it to Applications
 // (AppLocation.swift), has the moved app start once this one quit, and quits; Not Now, or a move that failed (said in
-// an alert), goes on with the start from where the app is. While the app moves, the windows' covers say so.
+// an alert), goes on with the start from where the app is. One value, the move's phase, says where it is; while the
+// app moves, the windows' covers say so.
 
 import AppKit
 import OSLog
@@ -11,8 +12,34 @@ import OSLog
 @MainActor
 @Observable
 public final class AppMove {
-	/// Whether the app is being copied to Applications.
-	private(set) var moving = false
+	/// Where the move is.
+	enum Phase: Equatable {
+		/// Not decided yet: the app has not finished launching.
+		case idle
+		/// The person is asked whether to move the app, which runs from a read-only volume.
+		case offering
+		/// The app stays where it is, unasked: it runs from a writable volume.
+		case notNeeded
+		/// The person said Not Now: the app stays where it is.
+		case declined
+		/// The app is copied to Applications.
+		case moving
+		/// The moved app is to start once this one quit, which it does next.
+		case relaunching
+		/// The move failed, for `reason` as the person reads it: the app stays where it is.
+		case failed(reason: String)
+
+		/// Whether the app is on its way to Applications, which the windows' covers say.
+		var isMoving: Bool {
+			switch self {
+			case .moving, .relaunching: true
+			case .idle, .offering, .notNeeded, .declined, .failed: false
+			}
+		}
+	}
+
+	/// Where the move is.
+	private(set) var phase = Phase.idle
 
 	@ObservationIgnored private let actions: Actions
 
@@ -45,18 +72,28 @@ public final class AppMove {
 
 	/// At launch: from a read-only volume (`readOnly`), the offer to move the app at `bundle`, and the move; then,
 	/// unless the app moved and quits, `start`.
-	public func atLaunch(_ bundle: URL, readOnly: Bool, then start: @escaping @MainActor () -> Void) {
-		guard readOnly, actions.offer() else { return start() }
-		moving = true
+	func atLaunch(_ bundle: URL, readOnly: Bool, then start: @escaping @MainActor () -> Void) {
+		guard readOnly else {
+			phase = .notNeeded
+			return start()
+		}
+		phase = .offering
+		guard actions.offer() else {
+			phase = .declined
+			return start()
+		}
+		phase = .moving
 		Task {
 			do {
 				let (moved, diskImage) = try await Self.move(bundle, into: folder)
+				phase = .relaunching
 				try await actions.relaunch(moved, diskImage)
 				actions.quit()
 			} catch {
 				Logger.move.error("move: \(String(describing: error), privacy: .public)")
-				moving = false
-				actions.tellFailed(Self.reason(of: error))
+				let reason = error.localizedDescription
+				phase = .failed(reason: reason)
+				actions.tellFailed(reason)
 				start()
 			}
 		}
@@ -71,22 +108,6 @@ public final class AppMove {
 	) async throws -> (moved: URL, diskImage: URL?) {
 		let moved = try await AppLocation.move(bundle, into: try folder())
 		return (moved, AppLocation.diskImage(of: bundle))
-	}
-
-	/// A move's failure as the alert says it.
-	private static func reason(of error: any Error) -> String {
-		switch error {
-		case AppMoveError.running(let app):
-			String(
-				localized: "Quit the Pi in \(app.deletingLastPathComponent().path(percentEncoded: false)) first.",
-				bundle: .module)
-		case AppMoveError.otherApp(let app, _):
-			String(
-				localized: "Another app is at \(app.path(percentEncoded: false)). It was left as it is.",
-				bundle: .module)
-		case AppMoveError.copyFailed(let line), AppMoveError.quarantineKept(let line): line
-		default: error.localizedDescription
-		}
 	}
 }
 

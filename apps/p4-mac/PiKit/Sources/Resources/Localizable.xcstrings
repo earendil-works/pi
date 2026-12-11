@@ -154,7 +154,7 @@
       "extractionState": "manual"
     },
     "Quit the Pi in %@ first.": {
-      "comment": "Says in the alert why Pi couldn't be moved to Applications: a Pi app there is open; %@ is that folder, as /Applications/",
+      "comment": "Says in the alert why Pi couldn't be moved to Applications: a Pi app there is open; %@ is that folder, as /Applications",
       "extractionState": "manual"
     },
     "Pi stopped while starting, without saying why.": {

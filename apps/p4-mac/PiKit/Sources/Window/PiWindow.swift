@@ -46,7 +46,7 @@ public struct PiWindow: View {
 			let state = model?.state ?? .connecting
 			if !state.isShown {
 				Cover(
-					state: state, moving: appMove?.moving == true, local: model?.localPi?.state,
+					state: state, moving: appMove?.phase.isMoving == true, local: model?.localPi?.state,
 					signIn: { model?.signIn() },
 					showAnyway: { model?.showAnyway() }, start: { model?.localPi?.startAsked() })
 			}

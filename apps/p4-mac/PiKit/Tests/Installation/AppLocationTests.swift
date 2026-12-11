@@ -4,8 +4,9 @@
 // the moved copy carries no quarantine, also on a file or folder without its write bit, and lands whole under the app's
 // name, a copy of itself already there (the same bundle id) going to the Trash, but not one that runs, also one opened
 // during the copy; another app there (another bundle id, as p2's `Pi.app`, or none) is never touched and stops the
-// move, and a move under another name lands beside it; a copy that fails halfway leaves nothing there; an app on a
-// mounted disk image is on a read-only volume, ejected after the move.
+// move, and a move under another name lands beside it; a copy that fails halfway leaves nothing there; each way the
+// move fails has the reason the alert says; an app on a mounted disk image is on a read-only volume, ejected after the
+// move.
 
 import Darwin
 import Foundation
@@ -235,11 +236,39 @@ import Testing
 		let error = try await #require(throws: AppMoveError.self) {
 			try await AppLocation.move(fixture.app, into: fixture.destination, isRunning: { _ in false })
 		}
-		switch error {
-		case .copyFailed: break
-		case .running, .otherApp, .quarantineKept: Issue.record("the move failed otherwise than by the copy: \(error)")
-		}
 		#expect(fixture.destinationNames == [])
+		guard case .copyFailed(let line) = error else {
+			Issue.record("the move failed otherwise than by the copy: \(error)")
+			return
+		}
+		#expect(line.hasPrefix("ditto: "), "ditto's last line: \(line)")
+		#expect(line.hasSuffix("/Contents/unreadable: Permission denied"), "ditto's last line: \(line)")
+	}
+
+	/// Every way the move fails, and the reason the alert says for it.
+	private static let reasons: [(error: AppMoveError, reason: String)] = [
+		(
+			.running(URL(filePath: "/Applications/Pi.app", directoryHint: .isDirectory)),
+			"Quit the Pi in /Applications first."
+		),
+		(
+			.otherApp(URL(filePath: "/Applications/Pi.app", directoryHint: .isDirectory), bundleID: "com.earendil.pi"),
+			"Another app is at /Applications/Pi.app. It was left as it is."
+		),
+		(
+			.otherApp(URL(filePath: "/Applications/Pi.app", directoryHint: .isDirectory), bundleID: nil),
+			"Another app is at /Applications/Pi.app. It was left as it is."
+		),
+		(.copyFailed("ditto: /Volumes/Pi/Pi.app: Permission denied"), "ditto: /Volumes/Pi/Pi.app: Permission denied"),
+		(
+			.quarantineKept("/Applications/.Pi.app-1/Contents: Operation not permitted"),
+			"/Applications/.Pi.app-1/Contents: Operation not permitted"
+		),
+	]
+
+	@Test(arguments: reasons)
+	func aFailedMoveSaysItsReason(_ error: AppMoveError, _ reason: String) {
+		#expect(error.localizedDescription == reason)
 	}
 }
 

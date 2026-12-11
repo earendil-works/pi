@@ -33,6 +33,22 @@ enum AppMoveError: Error, Equatable {
 	case quarantineKept(String)
 }
 
+extension AppMoveError: LocalizedError {
+	/// The move's failure as the alert says it: the app's own reasons in its words, a failed step's line as given.
+	var errorDescription: String? {
+		switch self {
+		case .running(let app):
+			String(
+				localized: "Quit the Pi in \(app.deletingLastPathComponent().standardizedFileURL.path) first.",
+				bundle: .module)
+		case .otherApp(let app, _):
+			String(
+				localized: "Another app is at \(app.standardizedFileURL.path). It was left as it is.", bundle: .module)
+		case .copyFailed(let line), .quarantineKept(let line): line
+		}
+	}
+}
+
 enum AppLocation {
 	/// Whether the app at `bundle` runs from a read-only volume: its disk image, or a translocated path.
 	///
