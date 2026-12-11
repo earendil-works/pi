@@ -37,7 +37,7 @@ import {
 	WorkerRunnerWraps,
 } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
-import fauxServer from "../../../src/api/v1/faux-model-provider/server.ts";
+import fauxServer from "../../../src/api/v1/testing/faux-model-provider/server.ts";
 import { usedRunner } from "../../../src/server.ts";
 import { BY, type KindServer, kindServer } from "../../../test/things/kind-server.ts";
 import type { Recording } from "../../../test/things/world.ts";

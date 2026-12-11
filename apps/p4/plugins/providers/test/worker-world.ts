@@ -36,7 +36,7 @@ import {
 	SessionSettings,
 } from "@earendil-works/p4/v1/worker/harness";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
-import fauxWorker from "../../../src/api/v1/faux-model-provider/worker.ts";
+import fauxWorker from "../../../src/api/v1/testing/faux-model-provider/worker.ts";
 import { workerRuntime } from "../../../src/worker.ts";
 import { HARNESS, type Held, pairOf } from "../../harness/test/world.ts";
 import providersWorker from "../worker.ts";

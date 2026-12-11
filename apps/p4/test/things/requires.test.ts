@@ -25,7 +25,7 @@ import type { Requirement } from "@earendil-works/p4/v1/server";
 import { modelOfferedCheck } from "@earendil-works/p4/v1/server/sessions";
 import { ids, testModelProvider } from "@earendil-works/p4/v1/testing";
 import { providersServer } from "../../plugins/providers/test/server-world.ts";
-import fauxServer from "../../src/api/v1/faux-model-provider/server.ts";
+import fauxServer from "../../src/api/v1/testing/faux-model-provider/server.ts";
 import { ThingsStore, WorkspaceKinds } from "../../src/things/contract.server.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import { eventually } from "../until.ts";

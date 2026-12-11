@@ -25,7 +25,7 @@ Beside them: the **supervisor** (restarts a crashed background server, 1 s doubl
 | `server.ts`, `worker.ts` | the bootstraps: socket or session lock, store, host, plugins, the route, `ServerRuntime`, `WorkerRuntime` |
 | `app.ts` | `P4Principal`, `callerKey`, `API`, `KINDS` (facet kinds and their host packages), the base's addresses (`SIGN_OUT_PATH`, `INVITE_PATH`) |
 | `things/` | the things layer: kinds, workspaces, people and groups, ticks, the World, lists, records bound to things, and the page's registries, view host and view order; the core facets `pi.things` on the server and the page ([things.md](things.md)) |
-| `api/v1/ids.ts`, `api/v1/test-ids.ts` | the typed ids (`WorkspaceId`, `SessionId`, `ThingId`, keys, `KindName`, `EpochMs` with `epochNow`, `epochPlus`, `epochOf` and `NO_TIME`, `FolderPath`, `WorkspacePath`, `ViewId`, `PI_WORKSPACE`; target §2) and the tests' `ids` (`/v1/testing`) |
+| `api/v1/ids.ts`, `api/v1/testing/test-ids.ts` | the typed ids (`WorkspaceId`, `SessionId`, `ThingId`, keys, `KindName`, `EpochMs` with `epochNow`, `epochPlus`, `epochOf` and `NO_TIME`, `FolderPath`, `WorkspacePath`, `ViewId`, `PI_WORKSPACE`; target §2) and the tests' `ids` (`/v1/testing`) |
 | `applying.ts`, `apply-records.ts`, `base-code.ts`, `observed-plugins.ts`, `plugin-failures.ts` | the apply path, its record, base-change detection, the plugins view |
 | `links.ts`, `route-recovery.ts`, `closing-link.ts`, `current-workers.ts` | open links per sign-in; restarts held against an unsettled start; each session's current worker |
 | `install.ts`, `codemode-worker.ts` | checkout or release layout, the worker's entry and V8 flags |
@@ -191,7 +191,7 @@ web surface, which tells no one when, so that first apply waits a full deadline 
 
 Plugins test with `/v1/testing`: `testPlugin` (one facet beside the base's facet, whose `ServerRuntime` doesn't
 listen, start workers or apply), `testServer` (the real server, workers as processes) and `testHarness` (one session's
-worker in the test's process linked to a `testServer`, `src/api/v1/test-harness.ts`); see [testing.md](testing.md).
+worker in the test's process linked to a `testServer`, `src/api/v1/testing/test-harness.ts`); see [testing.md](testing.md).
 The base's own tests in `test/` add:
 
 | Tool | For |

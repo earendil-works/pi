@@ -139,7 +139,7 @@ const BASE_GRAPH = reachable(PRODUCTION);
  * `testing.ts` imports, and the test model provider, a plugin it names by its folder (`TEST_MODEL_PROVIDER`).
  */
 const TESTING_ONLY = new Set(
-	[...reachable(["src/api/v1/testing.ts", ...sources("src/api/v1/faux-model-provider")])].filter(
+	[...reachable(["src/api/v1/testing.ts", ...sources("src/api/v1/testing/faux-model-provider")])].filter(
 		(file) => file.startsWith("src/") && !BASE_GRAPH.has(file),
 	),
 );
@@ -191,7 +191,7 @@ describe("p4's public API", () => {
 		);
 		// The helpers that run built-in plugins' code: kept out of the base by what reaches them, not by a list.
 		assert.ok(TESTING_ONLY.has("src/api/v1/testing.ts"));
-		assert.ok(TESTING_ONLY.has("src/api/v1/test-harness.ts"));
+		assert.ok(TESTING_ONLY.has("src/api/v1/testing/test-harness.ts"));
 	});
 
 	it("a test imports past its own plugin, /v1* and test/ only where the pinned list says, which only shrinks", () => {

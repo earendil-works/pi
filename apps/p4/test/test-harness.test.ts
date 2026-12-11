@@ -1,4 +1,4 @@
-// `testHarness` (`src/api/v1/test-harness.ts`): a plugin's harness part run with an agent on a faux model, the
+// `testHarness` (`src/api/v1/testing/test-harness.ts`): a plugin's harness part run with an agent on a faux model, the
 // session's worker in the test's process linked to a test server. The plugin under test is the harness probe
 // (`test/plugins/harness-probe/`, a counter kind written as a third party writes one). Pins: the part gets what the
 // agent is given in its workspace, and nothing of another workspace; a script calls the part's tools as the agent, its

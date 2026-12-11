@@ -56,7 +56,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 - **Recipes:** "I want many kinds behind one contract: an interface".
 - **target-api:** §7.
 - **Source:** `plugins/environments/` (`contract.ts`, `contract.server.ts`, `machines.ts`); the smallest implementing
-  kind: `src/api/v1/test-model-provider.ts` with `src/api/v1/faux-model-provider/`.
+  kind: `src/api/v1/testing/test-model-provider.ts` with `src/api/v1/testing/faux-model-provider/`.
 - **Chord:** plugin-authoring "Contracts and versions"; design §27. **Skip:** as for a kind.
 
 ### A workspace kind (made with fixed or starter things)

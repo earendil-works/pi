@@ -20,7 +20,7 @@ import {
 	until,
 } from "@earendil-works/p4/v1";
 import { ids, testModelProvider } from "@earendil-works/p4/v1/testing";
-import fauxServer from "../../../src/api/v1/faux-model-provider/server.ts";
+import fauxServer from "../../../src/api/v1/testing/faux-model-provider/server.ts";
 import { refused } from "../../../test/things/kind-server.ts";
 import { collected, within } from "../../../test/until.ts";
 import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV1, SessionModels } from "../contract.ts";

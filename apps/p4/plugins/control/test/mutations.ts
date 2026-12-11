@@ -83,7 +83,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "a test model provider's plain text answer stays a text, also one starting `call `",
-		file: "src/api/v1/faux-model-provider/contract.ts",
+		file: "src/api/v1/testing/faux-model-provider/contract.ts",
 		find: 'export const CALL_PREFIX = "\\u0001call ";',
 		replace: 'export const CALL_PREFIX = "call ";',
 		tests: ["plugins/providers/test/testing.test.ts"],

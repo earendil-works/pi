@@ -80,7 +80,7 @@ removals).
 | Helper | Where | What |
 | --- | --- | --- |
 | `until(member, done, ctx)` | `/v1` | waits until a watchable passes `done` (not after a call on the same reference) |
-| `person(server, { name, in?, role? }, ctx)`, `owner(server, ctx)` | `/v1/testing` | a new person given `role` (Editor by default) in `in`'s workspaces; the machine's owner (`test/test-people.test.ts`) |
+| `person(server, { name, in?, role? }, ctx)`, `owner(server, ctx)` | `/v1/testing` | a new person given `role` (Editor by default) in `in`'s workspaces; the machine's owner (`test/identities.test.ts`) |
 | `ids.workspace("w1")`, `ids.session`, `ids.thing("t1")`, `ids.thing("n1", NotesKind)`, `ids.person`, `ids.group`, `ids.kind`, `ids.epochMs`, `ids.view`, `ids.folder`, `ids.conversation`, `ids.model`, `ids.entry`, `ids.plugin` (a declared plugin name), `ids.pluginPath` (Chord's name of a plugin), `ids.signIn` | `/v1/testing` | a test's ids, typed as the code's (types only: each answers its text; `test/ids.test.ts`) |
 | `within("what", ctx)`, `eventually(probe, done)`, `collected(refs)` | `test/until.ts` | names a wait; polls what no watchable shows; GC check |
 | `person`, `workspace`, `thingIn`, `tick`, `holding`, `granted`, `holders`, `count`, `reload`, `giving` | `test/things/kind-server.ts` | a kind's setup, each with its doc comment |
@@ -223,7 +223,7 @@ afterEach(() => n.close());
 
 ## UI tests
 
-- **The driver** (`Browser`, `src/api/v1/browser.ts`): `wait(expression)`, `click(selector)` (waits until enabled,
+- **The driver** (`Browser`, `src/api/v1/testing/browser.ts`): `wait(expression)`, `click(selector)` (waits until enabled,
   visible and on top), `type(selector, text)` (inserts text, no key events), `settled`, `evaluate`, `back`/`history()`;
   it keeps `console`, `errors`. `back` returns before the navigation lands: wait with `at`. A `wait` expression
   that throws counts as "not yet". `wait` takes the expression's value as it is: a promise is truthy, so a check that
@@ -353,7 +353,7 @@ await browser.click("[data-pane-close]");
   `plugins/things/test/page-world.ts` (`storeWrites`, the frame recorder and gate, `onEveryPage`),
   `test/things/plans.ts`, `plugins/transcript/test/page-tools.ts` (`COUNT_RENDERS`, renders counted through
   React's DevTools hook),
-  `src/api/v1/browser.ts` (`click`).
+  `src/api/v1/testing/browser.ts` (`click`).
 
 ## Don't copy
 
@@ -374,4 +374,4 @@ bench fixes it to compile. A change about cost runs its bench against main (`ben
 
 ## Where to read next
 
-Source: `src/api/v1/{testing,browser}.ts`, `bench/compare/`.
+Source: `src/api/v1/testing.ts` and `src/api/v1/testing/`, `bench/compare/`.

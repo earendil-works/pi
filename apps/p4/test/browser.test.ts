@@ -1,4 +1,4 @@
-// The browser driver (`src/api/v1/browser.ts`) and a page test's start (`src/api/v1/open-page.ts`), on the test page
+// The browser driver (`src/api/v1/testing/browser.ts`) and a page test's start (`src/api/v1/testing/open-page.ts`), on the test page
 // probe (`test/plugins/page-probe/`): `openPage` signs the page in (the page shows its root, not "Signed out"); size
 // and colour scheme reach the page; a wheel turn scrolls at each corner of the viewport (the window holds it); click
 // and type are real input; Back, Forward and reload step through the history as the browser's buttons do; a screenshot

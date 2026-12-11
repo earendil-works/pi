@@ -44,7 +44,6 @@ import { conversationKey, type Location } from "@earendil-works/p4/v1/harness";
 import type { ProviderId } from "@earendil-works/p4/v1/providers";
 import { callerKey, makeWorkspace, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import type { TestServer } from "@earendil-works/p4/v1/testing";
 import {
 	fauxProvider,
 	type Message,
@@ -64,19 +63,20 @@ import {
 import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { ProviderDoc } from "@earendil-works/pi-durable";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
-import harnessWorker from "../../../plugins/harness/worker.ts";
-import { serveHolding } from "../../../plugins/sessions/holding.ts";
-import { serveSettings } from "../../../plugins/sessions/settings.ts";
-import { AgentStore } from "../../../plugins/sessions/store.ts";
-import { sessionTools } from "../../../plugins/sessions/tools.ts";
-import { SERVER, workerPrincipal } from "../../app.ts";
-import { openPrivateStore, privateDirectory } from "../../files.ts";
-import { IDLE_MS } from "../../server.ts";
-import { WORKER_MODULES, workerCoreFacet, workerRuntime } from "../../worker.ts";
+import harnessWorker from "../../../../plugins/harness/worker.ts";
+import { serveHolding } from "../../../../plugins/sessions/holding.ts";
+import { serveSettings } from "../../../../plugins/sessions/settings.ts";
+import { AgentStore } from "../../../../plugins/sessions/store.ts";
+import { sessionTools } from "../../../../plugins/sessions/tools.ts";
+import { SERVER, workerPrincipal } from "../../../app.ts";
+import { openPrivateStore, privateDirectory } from "../../../files.ts";
+import { IDLE_MS } from "../../../server.ts";
+import { WORKER_MODULES, workerCoreFacet, workerRuntime } from "../../../worker.ts";
 import { FAUX_MODELS, FauxModelProvider } from "./faux-model-provider/contract.ts";
+import { owner } from "./identities.ts";
 import type { PagePerson } from "./open-page.ts";
 import { TEST_MODEL_PROVIDER, testModelProvider } from "./test-model-provider.ts";
-import { owner } from "./test-people.ts";
+import type { TestServer } from "./test-server.ts";
 
 /** What a test harness starts with. */
 export type TestHarnessOptions = {
