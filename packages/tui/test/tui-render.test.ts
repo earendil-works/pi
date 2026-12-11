@@ -1099,6 +1099,116 @@ describe("TUI differential rendering", () => {
 	});
 });
 
+/** Counts the lines made ready for the terminal per frame. */
+class CountingTuiMainScreen extends TuiMainScreen {
+	preparedLines = 0;
+
+	protected override prepareTextLine(line: string): string {
+		this.preparedLines += 1;
+		return super.prepareTextLine(line);
+	}
+}
+
+// #6665: a frame must not process every transcript line again.
+describe("TUI line reuse", () => {
+	it("prepares only changed rows and the bottom screen", async () => {
+		const terminal = new LoggingVirtualTerminal(20, 5);
+		const tui = new CountingTuiMainScreen(terminal);
+		const component = new TestComponent();
+		tui.addChild(component);
+		component.lines = Array.from({ length: 30 }, (_, i) => `Line ${i}`);
+		tui.start();
+		await terminal.waitForRender();
+
+		tui.preparedLines = 0;
+		component.lines = [...component.lines.slice(0, 29), "Status"];
+		tui.requestRender();
+		await terminal.waitForRender();
+		assert.strictEqual(tui.preparedLines, 5);
+		assert.deepStrictEqual(terminal.getViewport(), ["Line 25", "Line 26", "Line 27", "Line 28", "Status"]);
+
+		// A changed line above the screen is prepared again and redrawn.
+		tui.preparedLines = 0;
+		terminal.clearWrites();
+		component.lines = ["Changed 0", ...component.lines.slice(1)];
+		tui.requestRender();
+		await terminal.waitForRender();
+		assert.strictEqual(tui.preparedLines, 6);
+		assert.ok(terminal.getWrites().includes("Changed 0"));
+
+		tui.stop();
+	});
+
+	it("resolves fake cursors above the screen again when the hardware cursor setting changes", async () => {
+		const terminal = new LoggingVirtualTerminal(20, 5);
+		const tui: TUI = new TuiMainScreen(terminal);
+		const input = new Input();
+		input.setValue("abc");
+		input.handleInput("\x01"); // Ctrl+A: the cursor on "a"
+		const filler = new TestComponent();
+		filler.lines = Array.from({ length: 10 }, (_, i) => `Line ${i}`);
+		tui.addChild(input);
+		tui.addChild(filler);
+		tui.setFocus(input);
+		tui.start();
+		await terminal.waitForRender();
+		tui.requestRender();
+		await terminal.waitForRender();
+
+		terminal.clearWrites();
+		tui.setShowHardwareCursor(true);
+		await terminal.waitForRender();
+		assert.ok(terminal.getWrites().includes("> abc"), "the input row is drawn again without its fake cursor");
+		assert.ok(!terminal.getWrites().includes("\x1b[7m"));
+
+		tui.stop();
+	});
+
+	it("restores the rows an overlay covered once it closes", async () => {
+		const terminal = new VirtualTerminal(20, 5);
+		const tui: TUI = new TuiMainScreen(terminal);
+		const component = new TestComponent();
+		tui.addChild(component);
+		component.lines = Array.from({ length: 30 }, (_, i) => `Line ${i}`);
+		tui.start();
+		await terminal.waitForRender();
+
+		const overlay = new TestComponent();
+		overlay.lines = ["OVERLAY"];
+		const handle = tui.showOverlay(overlay, { width: 10, anchor: "top-left" });
+		await terminal.waitForRender();
+		assert.ok(terminal.getViewport()[0]?.startsWith("OVERLAY"));
+
+		handle.hide();
+		await terminal.waitForRender();
+		assert.deepStrictEqual(terminal.getViewport(), ["Line 25", "Line 26", "Line 27", "Line 28", "Line 29"]);
+
+		tui.stop();
+	});
+
+	it("deletes images of reused rows above the screen during full redraws", async () => {
+		const terminal = new LoggingVirtualTerminal(40, 5);
+		const tui: TUI = new TuiMainScreen(terminal);
+		const component = new TestComponent();
+		tui.addChild(component);
+		const image = encodeKitty("AAAA", { columns: 2, rows: 1, imageId: 91, moveCursor: false });
+		const lines = [image, ...Array.from({ length: 10 }, (_, i) => `Line ${i}`)];
+		component.lines = lines;
+		tui.start();
+		await terminal.waitForRender();
+		component.lines = [...lines.slice(0, 10), "Status"];
+		tui.requestRender();
+		await terminal.waitForRender();
+
+		terminal.clearWrites();
+		terminal.resize(50, 5);
+		await terminal.waitForRender();
+		assert.ok(terminal.getWrites().includes(deleteKittyImage(91)));
+
+		tui.stop();
+	});
+});
+
 describe("TUI fake cursor", () => {
 	it("draws the focused fake cursor in reverse video and omits it when the hardware cursor is shown", async () => {
 		const terminal = new LoggingVirtualTerminal(20, 5);
