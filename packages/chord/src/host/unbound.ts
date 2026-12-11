@@ -19,6 +19,9 @@ export interface UnboundRequest {
 	end(error: ChordError): void;
 }
 
+/** A request a reload's publication took out of the index, with the name it waited for. */
+export type TakenRequest = { readonly name: string; readonly request: UnboundRequest };
+
 /** A host's unbound requests by name. */
 export class UnboundIndex {
 	readonly #byName = new Map<string, Set<UnboundRequest>>();
@@ -64,19 +67,20 @@ export class UnboundIndex {
 	}
 
 	/**
-	 * A reload's publication: the requests indexed under `names` (the types and registries it serves) run their check
-	 * again, out of the index first; the others stay (carry-over "Publications wake per name").
+	 * A reload's publication: the requests indexed under `names` (the types and registries it serves) leave the index,
+	 * each with the name it waited for; the others stay (carry-over "Publications wake per name"). The reload wakes
+	 * each (they run their check again), one by one, so a throw in one leaves the others woken.
 	 */
-	wake(names: Iterable<string>): void {
-		const woken: UnboundRequest[] = [];
+	take(names: Iterable<string>): TakenRequest[] {
+		const taken: TakenRequest[] = [];
 		for (const name of names) {
 			const requests = this.#byName.get(name);
 			if (requests === undefined) continue;
 			this.#byName.delete(name);
-			woken.push(...requests);
+			for (const request of requests) taken.push({ name, request });
 		}
-		for (const request of woken) this.#clock.stop(request);
-		for (const request of woken) request.wake();
+		for (const { request } of taken) this.#clock.stop(request);
+		return taken;
 	}
 
 	/** Every indexed request acting for a principal `revoked` names ends with `error`. */

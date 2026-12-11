@@ -5228,3 +5228,31 @@ restart of a rebuilt one treated its fresh attempt as the old one.
   host-lifetime objects of new types, the unbound wake) still rejects the reload plainly; making it reject with
   `details.committed` so that p4's apply says "restart needed" went to the backlog (the owner, 2026-12-11):
   [ERNDL-1726 Chord + p4: say "restart needed" when a reload throws after its commit began](https://linear.app/earendil/issue/ERNDL-1726).
+
+## A reload never rejects halfway after its commit (ERNDL-1726, 2026-12-11; the owner chose containing the steps over reporting "restart needed")
+
+After ERNDL-1725 contained each fate, three steps of a reload still ran after its commit outside any containment:
+reporting the registries with contributions and no provider, starting the host-lifetime objects of new types, and
+waking the requests waiting for the names the reload serves. A throw in one of them rejected the reload after its
+commit with the steps after it undone: requests taken out of the unbound index never woken, host-lifetime objects
+never started, and p4's apply showed the server step as plainly stopped while the host ran half reloaded.
+
+- **Contained per item** (`ChordHost.#afterCommit`), as the fates are: each registry's report, each new host-lifetime
+  object's start, each woken request. A throw that reaches one is a fault in Chord (the app code inside is behind
+  Chord's own catch: `#place` refuses a binding whose bind threw, a hold's start refuses itself). It is reported
+  `reload_step_failed { step, name, error }` (`step`: `undeclared`, `host_lifetime`, `wake`; `name` the registry, the
+  type or the name the request waited for), and the next item runs.
+- **What a throw leaves:** a new host-lifetime object made before the throw is removed, since it may have no attempt
+  and nothing would start one; the next request for it starts it afresh. A request whose wake threw is already out
+  of the index, so it would wait for no one: it ends with the error, and its holder is told. A registry's missed
+  report is a missed diagnostic only. A throw in that recovery is reported too.
+- **The waking:** `UnboundIndex.wake(names)` became `take(names)`, which takes the requests out of the index with the
+  names they waited for; the host wakes each, contained.
+- **Not contained:** the commit's batch itself (the served types switching, registries and contributions replaced)
+  is the commit: a throw inside it leaves no consistent state to go on from, and it rejects as before. `load`'s
+  publication runs the same steps uncontained: a throw there rejects `load`, which base code treats as a failed
+  start; out of this item.
+- **Rejected:** rejecting with `details.committed` so that p4's apply says "restart needed" (the backlog proposal):
+  the owner preferred that a reload finish what it committed; reusing existing `onError` kinds per step
+  (`registry_failed`, `activation_failed`): none fits a woken request, and their meanings would stretch.
+

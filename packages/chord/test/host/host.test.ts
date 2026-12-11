@@ -22,6 +22,7 @@ import { memoryLinkPair } from "../../src/link/index.ts";
 import { jsonPart } from "../../src/link/internal.ts";
 import { crossedReport, uncrossedReport } from "../../src/node/workers/control.ts";
 import { defineRegistry } from "../../src/registries/index.ts";
+import { RegistryRecord } from "../../src/registries/record.ts";
 import { openNodeSqliteDatabase } from "../../src/sqlite/node.ts";
 import { constant } from "../../src/state/index.ts";
 import { sqliteBackend } from "../../src/store/backend.ts";
@@ -1823,6 +1824,117 @@ describe("reload: a fate's start is contained", () => {
 		}
 		await client.close(context);
 		await server.close(context);
+	});
+});
+
+describe("reload: the steps after its commit are contained", () => {
+	const First = local("app.first-new", { version: 1, params: {}, members: { code: str() } });
+	const Second = local("app.second-new", { version: 1, params: {}, members: { code: str() } });
+
+	/** A plugin serving `First` and `Second`, both host-lifetime (empty params). */
+	const added = defineFacet((h) => {
+		h.serve(First, () => ({ code: constant("first") }));
+		h.serve(Second, () => ({ code: constant("second") }));
+	});
+
+	/** What `onError` got after the reload, by kind and name. */
+	function steps(errors: readonly HostError[]) {
+		return errors.flatMap((error) => (error.kind === "reload_step_failed" ? [`${error.step} ${error.name}`] : []));
+	}
+
+	it("a throw reporting one undeclared registry: the reload resolves and the other registries are reported", async () => {
+		const A = defineRegistry<string, string>("app.reg-a", { version: 1 });
+		const B = defineRegistry<string, string>("app.reg-b", { version: 1 });
+		const provider = defineFacet((h) => {
+			h.serve(A, { compose: (table) => table.map(({ value }) => value).join() });
+			h.serve(B, { compose: (table) => table.map(({ value }) => value).join() });
+		});
+		const contributor = defineFacet((_h, self) => {
+			self.contribute(A, "a");
+			self.contribute(B, "b");
+		});
+		const errors: HostError[] = [];
+		const host = createHost({ onError: (error) => errors.push(error) });
+		await host.load(
+			[
+				{ name: "@app/reg", facet: provider },
+				{ name: "@app/contrib", facet: contributor },
+			],
+			context,
+		);
+		const original = RegistryRecord.prototype.reportUndeclared;
+		const fault = vi.spyOn(RegistryRecord.prototype, "reportUndeclared").mockImplementation(function (
+			this: RegistryRecord,
+		) {
+			if (this.name === "app.reg-a") throw new Error("a fault in Chord");
+			original.call(this);
+		});
+		try {
+			// The provider goes: both registries keep contributions and have none.
+			const report = await host.reload(
+				[
+					{ name: "@app/contrib", facet: contributor },
+					{ name: "@app/added", facet: added },
+				],
+				context,
+			);
+			expect(report.plugins.removed).toEqual(["@app/reg"]);
+		} finally {
+			fault.mockRestore();
+		}
+		expect(steps(errors)).toEqual(["undeclared app.reg-a"]);
+		expect(errors.filter(({ kind }) => kind === "registry_undeclared")).toMatchObject([{ registry: "app.reg-b" }]);
+		// The steps after it ran: the new host-lifetime objects started.
+		expect((await host.get(First, {}, context)).code.value).toBe("first");
+		await host.close(context);
+	});
+
+	it("a throw starting one new host-lifetime object: the reload resolves, the others start, it starts afresh when asked", async () => {
+		const errors: HostError[] = [];
+		const host = createHost({ onError: (error) => errors.push(error) });
+		await host.load([], context);
+		const original = ChordObject.prototype.attempt;
+		const fault = vi.spyOn(ChordObject.prototype, "attempt").mockImplementation(function (this: ChordObject) {
+			if (this.label === "app.first-new") throw new Error("a fault in Chord");
+			return original.call(this);
+		});
+		try {
+			await host.reload([{ name: "@app/added", facet: added }], context);
+		} finally {
+			fault.mockRestore();
+		}
+		expect(steps(errors)).toEqual(["host_lifetime app.first-new"]);
+		expect((await host.get(Second, {}, context)).code.value).toBe("second");
+		// Removed after the throw: the next request starts it on the new code.
+		expect((await host.get(First, {}, context)).code.value).toBe("first");
+		await host.close(context);
+	});
+
+	it("a throw waking one waiting request: the reload resolves, the other requests bind, that one ends with the fault", async () => {
+		const errors: HostError[] = [];
+		const host = createHost({ onError: (error) => errors.push(error) });
+		await host.load([], context);
+		// Both wait for types nobody serves yet.
+		const first = host.hold(First, {}, context);
+		const second = host.hold(Second, {}, context);
+		await flushed();
+		const original = Binding.prototype.wake;
+		const fault = vi.spyOn(Binding.prototype, "wake").mockImplementation(function (this: Binding) {
+			if (this.contract.name === "app.first-new") throw new Error("a fault in Chord");
+			original.call(this);
+		});
+		try {
+			await host.reload([{ name: "@app/added", facet: added }], context);
+		} finally {
+			fault.mockRestore();
+		}
+		expect(steps(errors)).toEqual(["wake app.first-new"]);
+		await flushed();
+		expect(second.state.value).toEqual({ kind: "live" });
+		// Out of the index, it would wait for no one: it ends, its holder told the fault.
+		expect(first.state.value).toMatchObject({ kind: "ended", error: { message: "app.first-new: a fault in Chord" } });
+		second.release();
+		await host.close(context);
 	});
 });
 

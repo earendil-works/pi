@@ -51,20 +51,24 @@ describe("the index", () => {
 		expect(a.log).toEqual(["wake"]);
 	});
 
-	it("wakes the requests of the names a reload serves only (carry-over: publications wake per name)", () => {
+	it("takes out the requests of the names a reload serves only, each with its name (carry-over: publications wake per name)", () => {
 		const index = new UnboundIndex(new UnboundClock(() => {}));
 		const [a, b, c] = [request(), request(), request()];
 		index.add("app.a", a, undefined);
 		index.add("app.b", b, undefined);
 		index.add("app.c", c, undefined);
-		index.wake(["app.a", "app.c", "app.unknown"]);
+		const taken = index.take(["app.a", "app.c", "app.unknown"]);
+		expect(taken).toEqual([
+			{ name: "app.a", request: a },
+			{ name: "app.c", request: c },
+		]);
+		// The reload wakes them; the others stay indexed until their own names are served.
+		for (const { request: each } of taken) each.wake();
 		expect([a.log, b.log, c.log]).toEqual([["wake"], [], ["wake"]]);
-		// The others stay indexed until their own names are served.
-		index.wake(["app.b"]);
-		expect(b.log).toEqual(["wake"]);
-		// Woken out of the index: a later publication wakes none of them again.
+		expect(index.take(["app.b"])).toEqual([{ name: "app.b", request: b }]);
+		// Taken out of the index: a later publication wakes none of them.
 		index.wakeAll();
-		expect([a.log, b.log, c.log]).toEqual([["wake"], ["wake"], ["wake"]]);
+		expect([a.log, b.log, c.log]).toEqual([["wake"], [], ["wake"]]);
 	});
 
 	it("ends the requests of a revoked principal only, and every request at the host's close", () => {
