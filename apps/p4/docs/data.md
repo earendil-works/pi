@@ -119,10 +119,12 @@ apply v2   the server's store and each session's store record the table at versi
 revert v1  every one of them refuses: "the store has version 2, newer than the code's 1"
 ```
 
-The only way back is restoring a backup of the whole Pi taken with the old version (an automatic restore point before
-an update: [ERNDL-1712 Roll back a plugin update that migrated stored data: an automatic restore point before the
-update](https://linear.app/earendil/issue/ERNDL-1712), planned). Until then, a broken step is fixed forward
-("A patch that threw").
+p4 has no rollback. A broken migration is fixed forward ("A patch that threw"), or the whole Pi is restored by hand
+from a copy taken with the old version: stop it, set its data directory aside, and bring back a copy of the data
+directory made before the update while the Pi was stopped. The backup plugin's backup follows the stores as they
+change, so it holds the migrated data too. (An automatic restore point before such an update was prototyped and
+parked: [ERNDL-1712 Roll back a plugin update that migrated stored data: an automatic restore point before the
+update](https://linear.app/earendil/issue/ERNDL-1712).)
 
 ## A `json` column or a document
 
