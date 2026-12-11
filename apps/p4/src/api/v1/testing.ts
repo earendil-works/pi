@@ -26,7 +26,7 @@ export { type ModelProviderUnderTest, modelProviderCases } from "./testing/model
 export { type OpenedPage, type OpenPageOptions, openPage, type PagePerson } from "./testing/open-page.ts";
 export { type PageWorld, type PageWorldAs, pageWorld, type StoreWrites } from "./testing/page-world.ts";
 export { Place } from "./testing/places/contract.ts";
-export { builtInPlugin, pluginFacet } from "./testing/plugin-facet.ts";
+export { builtInPlugin, type PluginFacetOptions, pluginFacet } from "./testing/plugin-facet.ts";
 export {
 	type TestHarness,
 	type TestHarnessOptions,
