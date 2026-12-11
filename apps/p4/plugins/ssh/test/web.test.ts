@@ -16,7 +16,6 @@ import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { makeThing, Things } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
-import { sourceKey } from "../../../src/things/contract.ts";
 import { eventually } from "../../../test/until.ts";
 import { LOOKS, type PageWorld, pageWorld } from "../../things/test/page-world.ts";
 import { SshAccess } from "../access.ts";
@@ -104,13 +103,9 @@ describe("making an SSH host", { skip: BROWSER_SKIP === false ? SSHD_SKIP : BROW
 				);
 				await w.page.browser.screenshot(join(SHOTS, `ssh-host-make-${look}.png`));
 				await w.page.browser.click("[data-things-make-go]");
-				const maker = sourceKey({ kind: "person", person: personOf(w) });
+				const maker = { kind: "person", person: personOf(w) } as const;
 				const made = await eventually(
-					() =>
-						w.store(
-							async (store, ctx) =>
-								(await store.things.ofMaker.page({ sourceKey: maker, kind: SshHost.name }, 1, ctx)).items[0],
-						),
+					() => w.store(async (store, ctx) => (await store.madeBy(maker, SshHost.name, ctx))[0]),
 					(row) => row !== undefined,
 				);
 				assert.equal(made?.name, `${user}@127.0.0.1`, "named user@host");

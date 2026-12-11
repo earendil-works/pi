@@ -42,7 +42,6 @@ import {
 	type PathRow,
 	PI_WORKSPACE,
 	type Presence,
-	type Reference,
 	type RolePlaceRow,
 	RolePlaces,
 	type Schema,
@@ -65,8 +64,10 @@ import {
 	TEST_PLACES,
 	type TestHarness,
 	type TestServer,
+	type TestThings,
 	testHarness,
 	testServer,
+	thingsStore,
 } from "@earendil-works/p4/v1/testing";
 import {
 	type Agent,
@@ -76,7 +77,6 @@ import {
 	fauxToolCall,
 	withChordHost,
 } from "@earendil-works/p4/v1/worker";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { workerBase } from "../../../test/things/worker-base.ts";
 import {
 	byPath,
@@ -416,7 +416,7 @@ describe("the where section on a cold worker", () => {
 describe("the extension in a session", () => {
 	let t: TestServer;
 	let h: TestHarness;
-	let store: Reference<typeof ThingsStore>;
+	let store: TestThings;
 	let pi: WorkspaceId;
 	let owner: Awaited<ReturnType<typeof machineOwner>>;
 
@@ -424,7 +424,7 @@ describe("the extension in a session", () => {
 		t = await testServer({ plugins: [TEST_PLACES, TEST_MODEL_PROVIDER] }, context);
 		owner = await machineOwner(t, context);
 		h = await testHarness(t, { plugins: [NOTES, PROVIDERS, TOOLS] }, context);
-		store = await t.host.get(ThingsStore, {}, context);
+		store = await thingsStore(t.host, context);
 		pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
 	});
 
@@ -746,7 +746,7 @@ describe("the extension in a session", () => {
 
 	it("fails with 'try again' when a place moves between the list and the path: never an unnamed home", async () => {
 		// The session below Before, where notebook Plan lives (it comes down to the session).
-		const { parent } = (await store.workspaces.one.page({ workspace: h.workspace }, 1, context)).items[0]!;
+		const { parent } = (await store.workspace(h.workspace, context))!;
 		const before = await placeBelow(pi, "Before");
 		await store.moveWorkspace({ parent, workspace: h.workspace, to: before }, context);
 		await t.host.root(
@@ -986,7 +986,7 @@ describe("the extension in a session", () => {
 			`<where>\nYou are in session "Agent" (${h.workspace}), in no workspace: right below the root, which people see as Global. You may make things here with ` +
 				"pi__notes__notes__make.\n</where>",
 		);
-		const { parent } = (await store.workspaces.one.page({ workspace: h.workspace }, 1, context)).items[0]!;
+		const { parent } = (await store.workspace(h.workspace, context))!;
 		const family = await placeBelow(pi, "Family");
 		await store.moveWorkspace({ parent, workspace: h.workspace, to: family }, context);
 		await store.renameWorkspace({ workspace: family, name: "Home" }, context);

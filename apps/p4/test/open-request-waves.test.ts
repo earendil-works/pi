@@ -30,11 +30,10 @@ import {
 	PHONE,
 	Place,
 	TEST_PLACES,
+	thingsStore,
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
 import { starterOpensWith } from "../plugins/coding/test/starter-coding.ts";
-import { ThingsStore } from "../src/things/contract.server.ts";
-import { NO_PARENT } from "../src/things/tables.ts";
 
 /**
  * The link's delay each way: long enough that the waves of one open never blur into each other, also on a loaded
@@ -109,8 +108,8 @@ async function annasPage(viewport: Viewport): Promise<{ page: OpenedPage; tree: 
 			viewport,
 			as: (server, ctx) =>
 				server.host.root(async (r) => {
-					const store = await r.get(ThingsStore, {});
-					const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, r)).items[0]!.workspace;
+					const store = await thingsStore(server.host, r);
+					const pi = store.pi;
 					const make = (workspace: string, name: string) =>
 						store.makeWorkspace(
 							{
@@ -181,11 +180,8 @@ async function annasPage(viewport: Viewport): Promise<{ page: OpenedPage; tree: 
  * (the generic pages these pins measure), not the coding app.
  */
 async function viewOrderAtPi(page: OpenedPage, tree: Tree): Promise<void> {
-	await page.server.host.root(
-		async (ctx) =>
-			(await ctx.get(ThingsStore, {})).setOpensWith({ workspace: ids.workspace(tree.pi), opensWith: null }, ctx),
-		context,
-	);
+	const store = await thingsStore(page.server.host, context);
+	await store.setOpensWith({ workspace: ids.workspace(tree.pi), opensWith: null }, context);
 }
 
 /** The page is quiet: no frame and no DOM change for a while longer than a round trip. */

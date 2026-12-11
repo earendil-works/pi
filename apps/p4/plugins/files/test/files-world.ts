@@ -16,9 +16,14 @@ import { Project } from "@earendil-works/p4/v1/coding";
 import { type MachineId, MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { OneThing } from "@earendil-works/p4/v1/server";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { ids, type OpenedPage, openPage, TEST_MODEL_PROVIDER, type Viewport } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
-import { NO_PARENT } from "../../../src/things/tables.ts";
+import {
+	ids,
+	type OpenedPage,
+	openPage,
+	TEST_MODEL_PROVIDER,
+	thingsStore,
+	type Viewport,
+} from "@earendil-works/p4/v1/testing";
 import { BY } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
 import { starterOpensWith } from "../../coding/test/starter-coding.ts";
@@ -67,8 +72,8 @@ export async function filesWorld(viewport: Viewport, start: Start = "at"): Promi
 			viewport,
 			as: (server, ctx) =>
 				server.host.root(async (rctx) => {
-					const store = await rctx.get(ThingsStore, {});
-					const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, ctx)).items[0]!.workspace;
+					const store = await thingsStore(server.host, rctx);
+					const pi = store.pi;
 					const one = await rctx.get(OneThing, { kind: ThisDevice.name });
 					// This device's one thing is a machine.
 					made.device = (await until(
@@ -88,7 +93,7 @@ export async function filesWorld(viewport: Viewport, start: Start = "at"): Promi
 						const [agent] = (await agents.agents.ofSession.page({ session: made.session }, 1, ctx)).items;
 						await agents.moveLocation({ agentThing: agent!.agentThing, location: null }, ctx);
 					}
-					const owner = (await store.machineOwner({}, ctx)).person;
+					const owner = (await store.owner(ctx)).person;
 					if (start !== "hidden") return { kind: "person", person: owner, name: "Anna" } as const;
 					const { link } = await store.createInvite(
 						{ workspace: project, role: "editor", by: { kind: "person", person: owner } },

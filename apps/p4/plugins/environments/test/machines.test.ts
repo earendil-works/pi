@@ -22,8 +22,8 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { OneThing } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
-import { BY, type KindServer, kindServer, refused } from "../../../test/things/kind-server.ts";
+import { ids, type KindServer, kindServer, refused } from "@earendil-works/p4/v1/testing";
+import { BY } from "../../../test/things/kind-server.ts";
 import { Board } from "../../../test/things/kinds.ts";
 import { within } from "../../../test/until.ts";
 import { type MachineRow, Machines, ThisDevice } from "../contract.ts";

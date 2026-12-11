@@ -10,8 +10,7 @@ import { encodeSnapshot } from "@earendil-works/chord/sync";
 import { BACKGROUND_CONTEXT as context, type Reference, type ThingId, until } from "@earendil-works/p4/v1";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { FileSystemSyncRemote, NodeExecutionEnv, OneThing, ServerRuntime } from "@earendil-works/p4/v1/server";
-import { type TestServer, testServer } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { type TestServer, testServer, thingsStore } from "@earendil-works/p4/v1/testing";
 import { within } from "../../../test/until.ts";
 import { restorePi } from "../../backup/restore.ts";
 import { Secrets, withSecret } from "../contract.server.ts";
@@ -35,8 +34,8 @@ it("restores source, mixed and completed backups only with their exact file keys
 		const server = await testServer({}, context);
 		try {
 			const { store } = (await server.host.registry(ServerRuntime, context)).value;
-			const things = await server.host.get(ThingsStore, {}, context);
-			const workspace = await things.pi({}, context);
+			const things = await thingsStore(server.host, context);
+			const workspace = things.pi;
 			const thing = await things.make(
 				{
 					kind: NotesKind.name,
@@ -65,7 +64,7 @@ it("restores source, mixed and completed backups only with their exact file keys
 			const before = await migration.status({}, context);
 			assert.equal(before.activeMigration, null);
 			await snapshot("before");
-			const { person } = await things.machineOwner({}, context);
+			const { person } = await things.owner(context);
 			await migration.prepare({ kind: FileVaultKind.name, person, name: "Secondary key vault", input: {} }, context);
 			const state = await migration.switchVault({}, context);
 			assert.deepEqual(state.activeMigration, { source: before.primaryVault });
@@ -91,10 +90,10 @@ it("restores source, mixed and completed backups only with their exact file keys
 					const restoredSecrets = await restored.host.get(Secrets, {}, context);
 					const restoredHandover = await restored.host.get(VaultMigration, {}, context);
 					assert.deepEqual(await restoredHandover.status({}, context), selection);
-					const restoredThings = await restored.host.get(ThingsStore, {}, context);
-					const sourceRow = (await restoredThings.things.one.page({ thing: source }, 1, context)).items[0];
+					const restoredThings = await thingsStore(restored.host, context);
+					const sourceRow = await restoredThings.thing(source, context);
 					assert.equal(sourceRow?.kind, FileVaultKind.name);
-					const targetRow = (await restoredThings.things.one.page({ thing: target }, 1, context)).items[0];
+					const targetRow = await restoredThings.thing(target, context);
 					assert.equal(targetRow?.kind, device === "before" ? undefined : FileVaultKind.name);
 					for (const record of saved) await locked(restoredSecrets, record);
 					if (device !== "after") {

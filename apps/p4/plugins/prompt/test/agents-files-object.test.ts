@@ -25,9 +25,14 @@ import {
 import { Project } from "@earendil-works/p4/v1/coding";
 import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { OneThing } from "@earendil-works/p4/v1/server";
-import { owner, type PagePerson, person, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
-import { NO_PARENT } from "../../../src/things/tables.ts";
+import {
+	owner,
+	type PagePerson,
+	person,
+	type TestServer,
+	testServer,
+	thingsStore,
+} from "@earendil-works/p4/v1/testing";
 import { BY } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
 import { type AgentsFilesFound, AgentsFilesList } from "../agents-files-list.ts";
@@ -64,8 +69,8 @@ beforeEach(async () => {
 	await writeFile(join(work, "AGENTS.md"), "Use npm.");
 	const t = await testServer({ plugins: [] }, context);
 	const { project, machine } = await t.host.root(async (ctx) => {
-		const store = await ctx.get(ThingsStore, {});
-		const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, ctx)).items[0]!.workspace;
+		const store = await thingsStore(t.host, ctx);
+		const pi = store.pi;
 		const one = await ctx.get(OneThing, { kind: ThisDevice.name });
 		// This device's one thing is a machine.
 		const machine = (await until(one.thing, (thing) => thing !== "", within("This device", ctx))) as MachineId;
@@ -203,7 +208,7 @@ describe("who may see the AGENTS.md files a location gives", () => {
 		await listed(ref, (list) => list.length > 0, "Leo's first look");
 		await w!.t.host.root(async (ctx) => {
 			const party = { kind: "person", person: leo.person } as const;
-			await (await ctx.get(ThingsStore, {})).setRole(
+			await (await thingsStore(w!.t.host, ctx)).setRole(
 				{ workspace: w!.project, party, role: "viewer", source: { kind: "manual" }, by: BY },
 				ctx,
 			);

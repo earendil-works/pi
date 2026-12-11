@@ -32,9 +32,7 @@ import {
 } from "@earendil-works/p4/v1/server";
 import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { ids, owner, person, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
-import { NO_PARENT } from "../../../src/things/tables.ts";
+import { ids, owner, person, type TestServer, testServer, thingsStore } from "@earendil-works/p4/v1/testing";
 import { BY, type Person } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
 import { Terminals, TerminalTools } from "../own.ts";
@@ -68,8 +66,8 @@ export async function world(options: { readonly copy?: boolean } = {}): Promise<
 	if (copy !== undefined) await cp(PLUGINS, copy, { recursive: true });
 	const server = await testServer(copy === undefined ? {} : { builtIn: copy }, context);
 	const made = await server.host.root(async (ctx) => {
-		const things = await ctx.get(ThingsStore, {});
-		const pi = (await things.workspaces.children.page({ parent: NO_PARENT }, 1, ctx)).items[0]!.workspace;
+		const things = await thingsStore(server.host, ctx);
+		const pi = things.pi;
 		const one = await ctx.get(OneThing, { kind: ThisDevice.name });
 		// This device's one thing implements the machine interface.
 		const device = (await until(one.thing, (thing) => thing !== "", within("This device", ctx))) as MachineId;
@@ -105,7 +103,7 @@ export async function reloadPlugin(w: World): Promise<ApplyResult> {
  * closed, its folder removed.
  */
 export async function done(w: World): Promise<void> {
-	const pi = await w.server.host.root(async (ctx) => (await ctx.get(ThingsStore, {})).pi({}, ctx), context);
+	const { pi } = await thingsStore(w.server.host, context);
 	try {
 		assert.deepEqual(w.server.errors, []);
 		await w.server.close(context);
@@ -159,7 +157,7 @@ export function someone(w: World, name: string): Promise<Person> {
  */
 export async function use(w: World, who: Person, gives: boolean): Promise<void> {
 	await w.server.host.root(async (ctx) => {
-		const things = await ctx.get(ThingsStore, {});
+		const things = await thingsStore(w.server.host, ctx);
 		const party = { kind: "person", person: who.person } as const;
 		const role = gives ? "participant" : "viewer";
 		await things.setRole({ workspace: w.session, party, role, source: BY, by: BY }, ctx);

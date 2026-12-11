@@ -22,8 +22,7 @@ import {
 	withCancel,
 } from "@earendil-works/p4/v1";
 import { makeThing, OneThing, Things } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { ids, thingsStore } from "@earendil-works/p4/v1/testing";
 import { BY } from "../../../test/things/kind-server.ts";
 import { type World, world } from "../../../test/things/world.ts";
 import { collected, eventually, within } from "../../../test/until.ts";
@@ -208,7 +207,7 @@ describe("a dropped connection", () => {
 		const release = boxes.hold();
 		const waiting = reachBox(within("the refusal at the drop", context));
 		await connectsReach(3);
-		const store = await w.host.get(ThingsStore, {}, context);
+		const store = await thingsStore(w.host, context);
 		const things = await w.host.get(Things, {}, context);
 		await store.remove({ workspace: await things.pi({}, context), thing: box }, context);
 		// The box's `deleted` refuses the caller waiting on its connect at the drop.

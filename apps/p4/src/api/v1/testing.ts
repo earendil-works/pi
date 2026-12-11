@@ -9,12 +9,22 @@ export type { ServerError } from "../../server.ts";
 export { BROWSER_SKIP, Browser, DESKTOP, PHONE, SHOTS, type Viewport } from "./testing/browser.ts";
 export { callAnswer } from "./testing/faux-model-provider/contract.ts";
 export { owner, person } from "./testing/identities.ts";
+export {
+	type Holders,
+	type KindPlugin,
+	type KindServer,
+	kindServer,
+	refused,
+	runTool,
+	toolNames,
+} from "./testing/kind-server.ts";
 // The contract test kits of the interfaces plugins implement: a machine kind's connector, a model provider kind, a
 // vault's key custody.
 export { type MachineUnderTest, machineConnectorCases } from "./testing/machine-kit.ts";
 export { type ModelProviderUnderTest, modelProviderCases } from "./testing/model-provider-kit.ts";
 export { type OpenedPage, type OpenPageOptions, openPage, type PagePerson } from "./testing/open-page.ts";
 export { Place } from "./testing/places/contract.ts";
+export { builtInPlugin, pluginFacet } from "./testing/plugin-facet.ts";
 export {
 	type TestHarness,
 	type TestHarnessOptions,
@@ -32,5 +42,18 @@ export {
 	testServer,
 	workerScripts,
 } from "./testing/test-server.ts";
+export {
+	type GroupMemberNamed,
+	type GroupMemberRow,
+	type GroupRow,
+	type PersonRow,
+	type PlaceRow,
+	type RoleRow,
+	type SwitchRow,
+	type TestThings,
+	type ThingRow,
+	thingsStore,
+	type WorkspaceRow,
+} from "./testing/things-store.ts";
 export { type VaultUnderTest, vaultBackendCases } from "./testing/vault-kit.ts";
 export { within } from "./testing/waits.ts";

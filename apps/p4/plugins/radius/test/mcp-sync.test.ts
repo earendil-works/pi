@@ -8,8 +8,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, isChordError, type ThingId, until, withTicks } from "@earendil-works/p4/v1";
 import { McpServerKind } from "@earendil-works/p4/v1/mcp";
-import { person } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { person, thingsStore } from "@earendil-works/p4/v1/testing";
 import { sourceKey } from "../../../src/things/contract.ts";
 import { eventually, within } from "../../../test/until.ts";
 import { McpStore } from "../../mcp/store.ts";
@@ -35,8 +34,8 @@ type Server = { readonly thing: ThingId; readonly name: string };
 
 /** The MCP servers living in Pi. */
 async function servers(): Promise<readonly Server[]> {
-	const store = await w.t.host.get(ThingsStore, {}, context);
-	const here = (await store.places.here.page({ workspace: w.pi }, 1000, context)).items;
+	const store = await thingsStore(w.t.host, context);
+	const here = await store.placesIn(w.pi, context);
 	return here.filter((place) => place.kind === McpServerKind.name).map(({ thing, name }) => ({ thing, name }));
 }
 
@@ -79,8 +78,8 @@ describe("Radius's MCP server kept in Pi", () => {
 		const [made] = await serversUntil((now) => now.length === 1);
 		assert.equal(made?.name, "radius");
 		const row = await w.t.host.root(async (ctx) => {
-			const store = await ctx.get(ThingsStore, {});
-			return (await store.things.one.page({ thing: made!.thing }, 1, ctx)).items[0];
+			const store = await thingsStore(w.t.host, ctx);
+			return await store.thing(made!.thing, ctx);
 		}, context);
 		assert.equal(
 			sourceKey(row!.madeBy),

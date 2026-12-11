@@ -39,19 +39,20 @@ import {
 	TEST_PLACES,
 	type TestHarness,
 	type TestServer,
+	type TestThings,
 	testHarness,
 	testServer,
+	thingsStore,
 } from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall, withChordHost } from "@earendil-works/p4/v1/worker";
 import type { SessionObjects } from "@earendil-works/p4/v1/worker/harness";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { within } from "../../../test/until.ts";
 import { sessionToolsOf } from "../session-tools.ts";
 import { AgentStore } from "../store.ts";
 
 let t: TestServer;
 let h: TestHarness;
-let store: Reference<typeof ThingsStore>;
+let store: TestThings;
 let agentStore: Reference<typeof AgentStore>;
 let pi: WorkspaceId;
 let by: { readonly kind: "person"; readonly person: Awaited<ReturnType<typeof machineOwner>>["person"] };
@@ -60,7 +61,7 @@ before(async () => {
 	t = await testServer({ plugins: [TEST_PLACES, TEST_MODEL_PROVIDER] }, context);
 	by = { kind: "person", person: (await machineOwner(t, context)).person };
 	h = await testHarness(t, { plugins: [] }, context);
-	store = await t.host.get(ThingsStore, {}, context);
+	store = await thingsStore(t.host, context);
 	agentStore = await t.host.get(AgentStore, {}, context);
 	pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
 });
@@ -104,8 +105,8 @@ async function script(code: string): Promise<unknown> {
 
 /** The role of session `session`'s agents' row at `at`, if any. */
 async function rowOf(at: WorkspaceId, session: SessionId): Promise<string | undefined> {
-	const rows = await store.roles.at.page({ at }, 20, context);
-	return rows.items.find(({ party }) => party.kind === "agent" && party.session === session)?.role;
+	const rows = await store.rolesAt(at, context);
+	return rows.find(({ party }) => party.kind === "agent" && party.session === session)?.role;
 }
 
 /** The session's workspace info as the server has it, once `done` holds. */
@@ -147,7 +148,7 @@ describe("the session make", () => {
 			[
 				await rowOf(session, sessionOf(h.workspace)),
 				await rowOf(session, sessionOf(session)),
-				(await store.workspaces.one.page({ workspace: session }, 1, context)).items[0]?.private,
+				(await store.workspace(session, context))?.private,
 			],
 			["admin", "editor", true],
 		);

@@ -22,7 +22,6 @@ import {
 	thingsMessages as messages,
 	type P4Principal,
 	type Party,
-	type Reference,
 	type Role,
 	type Source,
 	sessionOf,
@@ -31,9 +30,7 @@ import {
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
 import { thingServer } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
-import { NO_PARENT } from "../../../src/things/tables.ts";
+import { ids, type TestThings, thingsStore } from "@earendil-works/p4/v1/testing";
 import { BOARD_PATH, Board, boardFacet, Login, TestArea } from "../../../test/things/kinds.ts";
 import { type World, world } from "../../../test/things/world.ts";
 import { getThing, getThingWith } from "../get-thing.ts";
@@ -41,13 +38,13 @@ import { getThing, getThingWith } from "../get-thing.ts";
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
 let w: World;
-let store: Reference<typeof ThingsStore>;
+let store: TestThings;
 let pi: WorkspaceId;
 
 beforeEach(async () => {
 	w = await world(context);
-	store = await w.host.get(ThingsStore, {}, context);
-	pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
+	store = await thingsStore(w.host, context);
+	pi = store.pi;
 });
 
 afterEach(() => w.close(context));

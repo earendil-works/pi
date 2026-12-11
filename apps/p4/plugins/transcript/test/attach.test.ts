@@ -38,11 +38,10 @@ import {
 	SHOTS,
 	TEST_MODEL_PROVIDER,
 	testModelProvider,
+	thingsStore,
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
 import type { ConversationView } from "@earendil-works/p4/v1/worker";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
-import { NO_PARENT } from "../../../src/things/tables.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
 import { address } from "../../coding/test/area-world.ts";
@@ -71,8 +70,8 @@ async function attachWorld(viewport: Viewport): Promise<AttachWorld> {
 			viewport,
 			as: (server, ctx) =>
 				server.host.root(async (rctx) => {
-					const store = await rctx.get(ThingsStore, {});
-					const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, ctx)).items[0]!.workspace;
+					const store = await thingsStore(server.host, rctx);
+					const pi = store.pi;
 					const one = await rctx.get(OneThing, { kind: ThisDevice.name });
 					// This device's one thing is a machine.
 					made.device = (await until(
@@ -83,7 +82,7 @@ async function attachWorld(viewport: Viewport): Promise<AttachWorld> {
 					await starterOpensWith(store, pi, ctx);
 					const owner = {
 						kind: "person",
-						person: (await store.machineOwner({}, ctx)).person,
+						person: (await store.owner(ctx)).person,
 						name: "Anna",
 					} as const;
 					const provider = await testModelProvider(server, { workspace: pi, by: owner }, ctx);

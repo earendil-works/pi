@@ -20,9 +20,7 @@ describe("a workspace's Settings: Delete and This Pi", { skip: BROWSER_SKIP }, (
 			await w.page.browser.settled("[data-things-delete-place-confirm]");
 			await press(w, "[data-things-delete-place-confirm] [data-things-confirm-go]");
 			await w.page.browser.wait(`!location.pathname.includes(${JSON.stringify(w.team)})`);
-			const left = await w.store(
-				async (store, ctx) => (await store.workspaces.one.page({ workspace: w.team }, 1, ctx)).items.length,
-			);
+			const left = await w.store(async (store, ctx) => ((await store.workspace(w.team, ctx)) === undefined ? 0 : 1));
 			assert.equal(left, 0, "deleted");
 			assert.deepEqual(w.page.browser.errors, []);
 		} finally {

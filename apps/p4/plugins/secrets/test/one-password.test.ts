@@ -59,7 +59,7 @@ it("migrates through an independent 1Password-style backend, without replacing r
 	const account = new TestOnePassword();
 	let server = await providersServer([], [{ name: onePasswordPlugin.name, facet: account.facet }]);
 	try {
-		const { person } = await server.things.machineOwner({}, context);
+		const { person } = await server.things.owner(context);
 		const builtIn = await server.host.get(OneThing, { kind: FileVaultKind.name }, context);
 		const source = builtIn.thing.value;
 		assert.ok(source);

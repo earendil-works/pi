@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
 import { attachTerminal, Connection, closeTerminal, piEnvDaemons } from "@earendil-works/p4/v1/server";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { thingsStore } from "@earendil-works/p4/v1/testing";
 import { eventually, within } from "../../../test/until.ts";
 import type { TerminalId } from "../contract.ts";
 import type { TerminalRow } from "../own.ts";
@@ -208,7 +208,7 @@ describe("archiving the session", () => {
 		await open();
 		assert.equal((await keptOf(w.pi)).length, 1);
 		await w.server.host.root(async (ctx) => {
-			const things = await ctx.get(ThingsStore, {});
+			const things = await thingsStore(w.server.host, ctx);
 			await things.setArchived({ parent: w.project, workspace: w.session, archived: true }, ctx);
 		}, context);
 		await eventually(

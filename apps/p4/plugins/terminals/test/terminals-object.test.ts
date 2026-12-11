@@ -8,8 +8,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
-import { ids, person } from "@earendil-works/p4/v1/testing";
-import { refused } from "../../../test/things/kind-server.ts";
+import { ids, person, refused } from "@earendil-works/p4/v1/testing";
 import { eventually, within } from "../../../test/until.ts";
 import type { TerminalId } from "../contract.ts";
 import { CLOSE_FORBIDDEN } from "../socket-protocol.ts";

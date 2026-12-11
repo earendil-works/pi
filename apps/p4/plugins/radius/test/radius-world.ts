@@ -21,8 +21,14 @@ import {
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { OneThing, Things } from "@earendil-works/p4/v1/server";
-import { owner as machineOwner, Place, TEST_PLACES, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
+import {
+	owner as machineOwner,
+	Place,
+	TEST_PLACES,
+	type TestServer,
+	testServer,
+	thingsStore,
+} from "@earendil-works/p4/v1/testing";
 import { BY } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
 import { RadiusAccess, type RadiusAccessValue } from "../contract.server.ts";
@@ -83,7 +89,7 @@ export async function radiusWorld(): Promise<RadiusWorld> {
 	});
 	const owner = await machineOwner(t, context);
 	const pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
-	const store = await t.host.get(ThingsStore, {}, context);
+	const store = await thingsStore(t.host, context);
 	const inPi = () => machinesIn(t.host, pi);
 	return {
 		t,
@@ -153,9 +159,9 @@ export async function syncNow(host: Host<P4Principal>): Promise<void> {
 
 /** The Radius machines living in workspace `pi` of the server `host`, by name. */
 export async function machinesIn(host: Host<P4Principal>, pi: WorkspaceId): Promise<readonly InPi[]> {
-	const store = await host.get(ThingsStore, {}, context);
+	const store = await thingsStore(host, context);
 	const machines = await host.get(RadiusStore, {}, context);
-	const here = (await store.places.here.page({ workspace: pi }, 1000, context)).items;
+	const here = await store.placesIn(pi, context);
 	const found: InPi[] = [];
 	for (const place of here) {
 		if (place.kind !== RadiusMachine.name) continue;

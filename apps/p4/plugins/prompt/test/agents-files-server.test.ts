@@ -17,9 +17,8 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { ThingKinds } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
-import { sourceKey } from "../../../src/things/contract.ts";
-import { BY, type KindServer, kindServer, refused } from "../../../test/things/kind-server.ts";
+import { ids, type KindServer, kindServer, refused } from "@earendil-works/p4/v1/testing";
+import { BY } from "../../../test/things/kind-server.ts";
 import { world } from "../../../test/things/world.ts";
 import { eventually, within } from "../../../test/until.ts";
 import { AgentsFilesStore } from "../agents-files-store.ts";
@@ -57,7 +56,7 @@ async function stored(thing: string) {
 
 /** Turns `switches` of thing `files` in `where`, as the machine's owner (who has Edit). */
 async function turn(where: WorkspaceId, files: AgentsFilesId, switches: Partial<AgentsFilesSwitches>): Promise<void> {
-	const owner = await n.things.machineOwner({}, context);
+	const owner = await n.things.owner(context);
 	const principal: P4Principal = { kind: "person", person: owner.person, name: owner.name };
 	await n.holding(principal, where, files, (ref, ctx) => ref.set!(switches, ctx));
 }
@@ -101,12 +100,14 @@ async function refusedSo(promise: Promise<unknown>, message: string, key?: strin
 
 /** Pi's AGENTS.md files: the one the prompt plugin made, once the things layer made it. */
 async function pis() {
-	const by = sourceKey({ kind: "plugin", plugin: PROMPT });
-	const [row] = await eventually(
-		async () => (await n.things.things.ofMaker.page({ sourceKey: by, kind: AgentsFilesKind.name }, 2, context)).items,
-		(items) => items.length > 0,
-	);
-	return row!;
+	return eventually(async () => {
+		for (const { thing, kind } of await n.things.placesIn(n.pi, context)) {
+			if (kind !== AgentsFilesKind.name) continue;
+			const row = await n.things.thing(thing, context);
+			if (row?.madeBy.kind === "plugin" && row.madeBy.plugin === PROMPT) return row;
+		}
+		throw new Error("Pi's AGENTS.md files are not made yet");
+	});
 }
 
 describe("the AGENTS.md files kind", () => {

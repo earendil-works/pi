@@ -19,9 +19,8 @@ import {
 	type SessionId,
 	until,
 } from "@earendil-works/p4/v1";
-import { ids, testModelProvider } from "@earendil-works/p4/v1/testing";
+import { ids, refused, testModelProvider } from "@earendil-works/p4/v1/testing";
 import fauxServer from "../../../src/api/v1/testing/faux-model-provider/server.ts";
-import { refused } from "../../../test/things/kind-server.ts";
 import { collected, within } from "../../../test/until.ts";
 import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV1, SessionModels } from "../contract.ts";
 import { SessionModelSet } from "../own.server.ts";
@@ -194,7 +193,7 @@ describe("a model provider whose kind is uninstalled", () => {
 				defineFacet(() => {}),
 			);
 			await until(ref.providers, (providers) => providers.length === 0, within("the kind gone", context));
-			assert.equal((await s.things.things.one.page({ thing }, 1, context)).items.length, 1, "its thing stays");
+			assert.equal((await s.things.thing(thing, context)) === undefined ? 0 : 1, 1, "its thing stays");
 			await s.w.reload("pi.test-model-provider", context, fauxServer);
 			await until(ref.providers, (providers) => providers.includes(thing), within("the kind back", context));
 		});

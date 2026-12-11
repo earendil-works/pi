@@ -27,9 +27,9 @@ import {
 	type TestServer,
 	testHarness,
 	testServer,
+	thingsStore,
 } from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { eventually, within } from "../../../test/until.ts";
 import { TerminalTools, type ToolRead } from "../own.ts";
 
@@ -175,7 +175,7 @@ describe("a replayed open", () => {
 
 describe("refusals", () => {
 	it("refuse open while the agents hold no Work on This device", async () => {
-		const store = await t.host.get(ThingsStore, {}, context);
+		const store = await thingsStore(t.host, context);
 		await store.setSwitch(
 			{ workspace: h.workspace, item: { kind: "thing", thing: location.machine }, shown: false },
 			context,

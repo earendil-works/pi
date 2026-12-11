@@ -17,13 +17,12 @@ import {
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, refused } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { partyKey } from "../../src/things/contract.ts";
 import { AllGroups, AllInviteLinks } from "../../src/things/lists.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import { within } from "../until.ts";
-import { refused } from "./kind-server.ts";
 import { TestArea } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 

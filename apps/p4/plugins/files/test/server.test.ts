@@ -29,10 +29,8 @@ import {
 import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { OneThing } from "@earendil-works/p4/v1/server";
 import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
-import { person, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
-import { NO_PARENT } from "../../../src/things/tables.ts";
-import { BY, type Person, refused } from "../../../test/things/kind-server.ts";
+import { person, refused, type TestServer, testServer, thingsStore } from "@earendil-works/p4/v1/testing";
+import { BY, type Person } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
 import { FILES_PAGE, FILES_TEXT_MAX, type FileEntry, Files, type FilesCursor } from "../contract.ts";
 import { downloadPath, pagePath } from "../own.ts";
@@ -48,8 +46,8 @@ let dir: string;
 beforeEach(async () => {
 	server = await testServer({}, context);
 	await server.host.root(async (ctx) => {
-		const things = await ctx.get(ThingsStore, {});
-		pi = (await things.workspaces.children.page({ parent: NO_PARENT }, 1, ctx)).items[0]!.workspace;
+		const things = await thingsStore(server.host, ctx);
+		pi = things.pi;
 		const one = await ctx.get(OneThing, { kind: ThisDevice.name });
 		// This device's one thing implements the machine interface.
 		device = (await until(one.thing, (thing) => thing !== "", within("This device", ctx))) as MachineId;
@@ -68,7 +66,7 @@ const someone = (name = "Ann") => person(server, { name, in: [pi] }, context);
 /** Gives `who` Use on This device in Pi (Participant there), or only Read (Viewer: no Use). */
 async function use(who: P4Principal & { kind: "person" }, gives: boolean): Promise<void> {
 	await server.host.root(async (ctx) => {
-		const things = await ctx.get(ThingsStore, {});
+		const things = await thingsStore(server.host, ctx);
 		const party = { kind: "person", person: who.person } as const;
 		const role = gives ? "participant" : "viewer";
 		await things.setRole({ workspace: pi, thing: device, party, role, source: BY, by: BY }, ctx);

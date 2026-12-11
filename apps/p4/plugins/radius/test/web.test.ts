@@ -105,7 +105,7 @@ async function signedInWithOneDeleted(w: PageWorld, gone: string): Promise<void>
 	await signInRadius(host, context);
 	await syncNow(host);
 	const thing = (await machinesIn(host, w.pi)).find((one) => one.server === gone)!.thing;
-	const owner = await w.store((store, ctx) => store.machineOwner({}, ctx));
+	const owner = await w.store((store, ctx) => store.owner(ctx));
 	await host.root(
 		async (ctx) => withTicks(await ctx.get(Workspace, { workspace: w.pi }), "move")!.removeThing({ thing }, ctx),
 		context,
@@ -119,8 +119,8 @@ async function signedInWithOneDeleted(w: PageWorld, gone: string): Promise<void>
 
 /** How many Radius model providers live in `w`'s Pi. */
 async function providersIn(w: PageWorld): Promise<number> {
-	const here = await w.store((store, ctx) => store.places.here.page({ workspace: w.pi }, 1000, ctx));
-	return here.items.filter((place) => place.kind === RadiusModelProvider.name).length;
+	const here = await w.store((store, ctx) => store.placesIn(w.pi, ctx));
+	return here.filter((place) => place.kind === RadiusModelProvider.name).length;
 }
 
 describe("the Radius thing's machines", { skip: BROWSER_SKIP }, () => {

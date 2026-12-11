@@ -40,9 +40,7 @@ for (const [form, viewport] of [
 				await press(w, "[data-things-delete]");
 				await press(w, "[data-things-confirm-go]");
 				await w.page.browser.wait(`document.querySelector("[data-sheet-frame]") === null`);
-				const left = await w.store(
-					async (store, ctx) => (await store.places.one.page({ thing: plan }, 1, ctx)).items.length,
-				);
+				const left = await w.store(async (store, ctx) => ((await store.placeOf(plan, ctx)) === undefined ? 0 : 1));
 				assert.equal(left, 0, "deleted");
 				assert.deepEqual(w.page.browser.errors, []);
 			} finally {
@@ -113,10 +111,7 @@ for (const [form, viewport] of [
 				await w.page.browser.click(`[data-things-move-here="${lab}"]`);
 				await w.page.browser.click("[data-things-move-confirm]");
 				await w.page.browser.wait(`document.querySelector("[data-sheet-frame]") === null`);
-				const place = await w.store(async (store, ctx) => {
-					const [line] = (await store.places.one.page({ thing: plan }, 1, ctx)).items;
-					return line?.workspace;
-				});
+				const place = await w.store(async (store, ctx) => (await store.placeOf(plan, ctx))?.workspace);
 				assert.equal(place, lab, "it lives in Lab");
 				assert.deepEqual(w.page.browser.errors, []);
 			} finally {

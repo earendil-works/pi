@@ -15,7 +15,6 @@ import {
 	BACKGROUND_CONTEXT as context,
 	type EpochMs,
 	type Party,
-	type Reference,
 	type Role,
 	sessionOf,
 	type ThingId,
@@ -33,12 +32,13 @@ import {
 	TEST_PLACES,
 	type TestHarness,
 	type TestServer,
+	type TestThings,
 	testHarness,
 	testServer,
+	thingsStore,
 } from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
 import { Expansion } from "@earendil-works/p4/v1/worker/mentions";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { NotesKind } from "../contract.ts";
 
 /** The notes plugin's folder: its worker facet is the session's. */
@@ -49,7 +49,7 @@ const MENTIONS = fileURLToPath(new URL("../../mentions/", import.meta.url));
 
 let t: TestServer;
 let h: TestHarness;
-let store: Reference<typeof ThingsStore>;
+let store: TestThings;
 let pi: WorkspaceId;
 let by: { readonly kind: "person"; readonly person: Awaited<ReturnType<typeof machineOwner>>["person"] };
 
@@ -57,7 +57,7 @@ before(async () => {
 	t = await testServer({ plugins: [TEST_PLACES, TEST_MODEL_PROVIDER] }, context);
 	by = { kind: "person", person: (await machineOwner(t, context)).person };
 	h = await testHarness(t, { plugins: [NOTES, MENTIONS] }, context);
-	store = await t.host.get(ThingsStore, {}, context);
+	store = await thingsStore(t.host, context);
 	pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
 });
 
@@ -124,8 +124,8 @@ describe("the notes kind's tools", () => {
 			[result.first, result.ordered, result.last],
 			[["1. rate-limit"], ["1. rate-limit", "2. retry twice"], ["2. retry twice"]],
 		);
-		const rows = await store.roles.at.page({ at: result.notebook as never }, 10, context);
-		assert.ok(rows.items.some(({ party, role }) => party.kind === "agent" && role === "admin"));
+		const rows = await store.rolesAt(result.notebook as never, context);
+		assert.ok(rows.some(({ party, role }) => party.kind === "agent" && role === "admin"));
 	});
 
 	it("make at a place with a role, refuse one without and one where the role is below the kind's make", async () => {

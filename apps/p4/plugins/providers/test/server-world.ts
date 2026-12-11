@@ -39,9 +39,7 @@ import {
 import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
 import { callerKey, OneThing, ServerRuntime, SessionAccess } from "@earendil-works/p4/v1/server";
 import { AgentKind, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { ids } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
-import { NO_PARENT } from "../../../src/things/tables.ts";
+import { ids, type TestThings, thingsStore } from "@earendil-works/p4/v1/testing";
 import { Board, TestArea } from "../../../test/things/kinds.ts";
 import { type World, world } from "../../../test/things/world.ts";
 import { within } from "../../../test/until.ts";
@@ -97,7 +95,7 @@ export type TestProvider = { readonly flow: FlowName; readonly provider: Provide
 export type ProvidersServer = {
 	readonly w: World;
 	readonly host: Host<P4Principal>;
-	readonly things: Reference<typeof ThingsStore>;
+	readonly things: TestThings;
 	/** Pi's workspace, the root. */
 	readonly pi: WorkspaceId;
 	/** Makes person `name`, put into `workspace` (Pi by default); their principal. */
@@ -197,8 +195,8 @@ async function startProvidersServer(
 		throw error;
 	}
 	const { host } = w;
-	const things = await host.get(ThingsStore, {}, context);
-	const pi = (await things.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
+	const things = await thingsStore(host, context);
+	const pi = things.pi;
 	const agents = await host.get(TestAgents, {}, context);
 	const signInAs: ProvidersServer["signInAs"] = (principal, fn) =>
 		host.root(async (ctx) => fn(await ctx.get(CredentialSignIn, {}), ctx), context, { principal });

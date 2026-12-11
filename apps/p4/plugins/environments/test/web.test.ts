@@ -10,7 +10,6 @@ import { BROWSER_SKIP, ids, SHOTS } from "@earendil-works/p4/v1/testing";
 import { ComputerIcon } from "@earendil-works/p4/v1/web";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { sourceKey } from "../../../src/things/contract.ts";
 import { ProbeBox } from "../../../test/plugins/machines-probe/contract.ts";
 import { eventually } from "../../../test/until.ts";
 import { LOOKS, type PageWorld, pageWorld } from "../../things/test/page-world.ts";
@@ -21,14 +20,9 @@ const MACHINES_PROBE = "test/plugins/machines-probe";
 
 /** This device's thing in `w`'s store, once the things layer made it. */
 function thisDevice(w: PageWorld): Promise<string> {
-	const maker = sourceKey({ kind: "plugin", plugin: ids.plugin("pi.environments") });
+	const maker = { kind: "plugin", plugin: ids.plugin("pi.environments") } as const;
 	return eventually(
-		() =>
-			w.store(
-				async (store, ctx) =>
-					(await store.things.ofMaker.page({ sourceKey: maker, kind: ThisDevice.name }, 1, ctx)).items[0]?.thing ??
-					"",
-			),
+		() => w.store(async (store, ctx) => (await store.madeBy(maker, ThisDevice.name, ctx))[0]?.thing ?? ""),
 		(thing) => thing !== "",
 	);
 }

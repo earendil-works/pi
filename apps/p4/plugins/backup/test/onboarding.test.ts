@@ -26,10 +26,9 @@ import {
 	uploadSession,
 } from "@earendil-works/p4/v1/server";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { ids, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { ids, refused, type TestServer, testServer, thingsStore } from "@earendil-works/p4/v1/testing";
 import { BackupProbe } from "../../../test/plugins/backup-probe/contract.ts";
-import { BY, refused } from "../../../test/things/kind-server.ts";
+import { BY } from "../../../test/things/kind-server.ts";
 import { SPACES, TestArea } from "../../../test/things/kinds.ts";
 import { eventually } from "../../../test/until.ts";
 import type { TargetChoice } from "../contract.ts";
@@ -97,7 +96,7 @@ describe("whether a Pi is new", () => {
 	it("is new with a workspace of another kind and no session", async () => {
 		await withBackup(
 			async (world) => {
-				const store = await world.t.host.get(ThingsStore, {}, context);
+				const store = await thingsStore(world.t.host, context);
 				const args = { kind: TestArea.name, workspace: world.pi, name: "Family", input: {}, by: BY };
 				await store.makeWorkspace(args, context);
 				assert.equal(await isNew(world), true, "only a session makes it used");
@@ -184,7 +183,7 @@ const PROBE_BY = { kind: "plugin", plugin: ids.plugin("p4-test-backup-probe") } 
 
 /** Runs `fn` with the backup thing held by `t`'s owner, through a client of theirs. */
 async function heldByOwner<T>(t: TestServer, fn: (backup: Managed) => Promise<T>): Promise<T> {
-	const { person, name } = await (await t.host.get(ThingsStore, {}, context)).machineOwner({}, context);
+	const { person, name } = await (await thingsStore(t.host, context)).owner(context);
 	const owner: P4Principal = { kind: "person", person, name };
 	const client = await t.client(owner, context);
 	try {

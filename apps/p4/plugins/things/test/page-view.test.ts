@@ -20,8 +20,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, PHONE, SHOTS, thingsStore } from "@earendil-works/p4/v1/testing";
 import { TagKind } from "../../../test/plugins/chrome-kinds/contract.ts";
 import { WITHOUT_APPS } from "../../../test/support.ts";
 import { recordFrames, sentHolds } from "./page-world.ts";
@@ -368,7 +367,10 @@ describe("home", { skip: BROWSER_SKIP }, () => {
 					async (page) => {
 						await page.server.host.root(
 							async (ctx) =>
-								(await ctx.get(ThingsStore, {})).setDefaultApp({ app: ids.view("p4-test-home.launcher") }, ctx),
+								(await thingsStore(page.server.host, ctx)).setDefaultApp(
+									{ app: ids.view("p4-test-home.launcher") },
+									ctx,
+								),
 							context,
 						);
 						await page.open("/");
@@ -383,7 +385,8 @@ describe("home", { skip: BROWSER_SKIP }, () => {
 						await app(page, "root", "");
 						// A default no app has is skipped: the first app by plugin name draws.
 						await page.server.host.root(
-							async (ctx) => (await ctx.get(ThingsStore, {})).setDefaultApp({ app: ids.view("gone.app") }, ctx),
+							async (ctx) =>
+								(await thingsStore(page.server.host, ctx)).setDefaultApp({ app: ids.view("gone.app") }, ctx),
 							context,
 						);
 						await page.open("/");

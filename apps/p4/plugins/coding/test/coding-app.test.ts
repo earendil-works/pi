@@ -156,9 +156,7 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 			try {
 				const { browser } = w.page;
 				// p3's fixed Defaults: their kind has no view, so the order ends at Settings.
-				const defaults = await w.store(
-					async (store, ctx) => (await store.places.here.page({ workspace: w.p3 }, 1, ctx)).items[0]!.thing,
-				);
+				const defaults = await w.store(async (store, ctx) => (await store.placesIn(w.p3, ctx))[0]!.thing);
 				await w.page.open(pathTo([w.pi, w.p3], `/t/${defaults}?app=pi.coding.app`));
 				await browser.wait(
 					`document.querySelector("[data-coding-hosted] [data-coding-hosted-settings] [data-things-settings='thing']") !== null`,
@@ -198,9 +196,7 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 		try {
 			const { browser } = w.page;
 			// p3's fixed Defaults: their kind has no view, so the order ends at Settings.
-			const defaults = await w.store(
-				async (store, ctx) => (await store.places.here.page({ workspace: w.p3 }, 1, ctx)).items[0]!.thing,
-			);
+			const defaults = await w.store(async (store, ctx) => (await store.placesIn(w.p3, ctx))[0]!.thing);
 			await w.page.open(pathTo([w.pi, w.p3], `/t/${defaults}?app=pi.coding.app`));
 			// Its Settings face is its view: drawn in the app, its header's gear pressed and inert (no other face).
 			await browser.wait(
@@ -223,9 +219,7 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 		const w = await codingWorld(DESKTOP);
 		try {
 			const { browser } = w.page;
-			const defaults = await w.store(
-				async (store, ctx) => (await store.places.here.page({ workspace: w.p3 }, 1, ctx)).items[0]!.thing,
-			);
+			const defaults = await w.store(async (store, ctx) => (await store.placesIn(w.p3, ctx))[0]!.thing);
 			await w.page.open(pathTo([w.pi, w.p3], `/t/${defaults}/-/~settings?app=pi.coding.app`));
 			await browser.wait(
 				`document.querySelector("[data-coding-hosted] [data-things-settings='thing']") !== null && document.querySelector('[data-coding-settings-gear="on"]') !== null`,

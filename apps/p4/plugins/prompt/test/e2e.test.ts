@@ -32,12 +32,12 @@ import {
 	type TestServer,
 	testHarness,
 	testServer,
+	thingsStore,
 } from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage, ROOT_CONVERSATION_ID } from "@earendil-works/p4/v1/worker";
 import type { OpenHarness } from "@earendil-works/p4/v1/worker/harness";
 import { type HeldThing, interfaceSlot } from "@earendil-works/p4/v1/worker/harness";
 import { type MentionExpanderEntry, MentionExpanders } from "@earendil-works/p4/v1/worker/mentions";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { eventually } from "../../../test/until.ts";
 import environmentsWorker from "../../environments/worker.ts";
 import {
@@ -405,9 +405,9 @@ describe("AGENTS.md files hidden in a session", () => {
 	};
 
 	it("says no file applies while Pi's are hidden in the session, and reads the global file once shown again", async () => {
-		const store = await t!.host.get(ThingsStore, {}, context);
+		const store = await thingsStore(t!.host, context);
 		const pis = await t!.host.root(async (ctx) => {
-			const pi = (await store.workspaces.one.page({ workspace: h!.workspace }, 1, ctx)).items[0]!.parent;
+			const pi = (await store.workspace(h!.workspace, ctx))!.parent;
 			const things = await ctx.get(ThingsList, { workspace: pi, kind: AgentsFilesKind.name, from: "here" });
 			// The list is sent only while followed: one look, then let go.
 			const listed = await things.list.watch(ctx);

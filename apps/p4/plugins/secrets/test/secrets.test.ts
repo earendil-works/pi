@@ -29,8 +29,7 @@ import {
 	thingServer,
 	workspaceServer,
 } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { ids, thingsStore } from "@earendil-works/p4/v1/testing";
 import { RecordWrites } from "../../../src/things/thing-records.ts";
 import { Board, HOOKS, TestArea } from "../../../test/things/kinds.ts";
 import { type World, world } from "../../../test/things/world.ts";
@@ -137,11 +136,11 @@ async function setup(t: TestContext, more: readonly PluginFacet<P4Principal>[] =
 	const vault = await until(one.thing, (thing) => thing !== "", within("the file vault", context));
 	one.release();
 	const probe = custodian(t);
-	const things = await running.host.get(ThingsStore, {}, context);
+	const things = await thingsStore(running.host, context);
 	const secrets = await running.host.get(Secrets, {}, context);
 	const thingSecrets = await running.host.get(ThingRecords, {}, context);
 	const values = await running.host.get(EncryptedValueStore, {}, context);
-	const pi = (await things.workspaces.children.page({ parent: ids.workspace("") }, 1, context)).items[0]!.workspace;
+	const pi = things.pi;
 	const parent = await things.makeWorkspace(
 		{ kind: TestArea.name, workspace: pi, name: "Parent", input: {}, by: BY },
 		context,
@@ -877,7 +876,7 @@ describe("Secrets operations", () => {
 			(await thingSecrets.records.one.page({ owner: SECRETS_OWNER, token, thing }, 1, context)).items.length,
 			0,
 		);
-		assert.equal((await things.things.one.page({ thing: vault }, 1, context)).items.length, 1);
+		assert.equal((await things.thing(vault, context)) === undefined ? 0 : 1, 1);
 		assert.ok(probe.issued.every(cleared), "a key copy was retained");
 	});
 
@@ -917,7 +916,7 @@ describe("Secrets operations", () => {
 			await refused(recovered.put({ thing, value: SECOND }, context), code);
 			if (code === "access-denied") {
 				const migration = await next.host.get(VaultMigration, {}, context);
-				const { person } = await (await next.host.get(ThingsStore, {}, context)).machineOwner({}, context);
+				const { person } = await (await thingsStore(next.host, context)).owner(context);
 				await refused(
 					migration.prepare({ kind: FileVaultKind.name, person, name: "Secondary key vault", input: {} }, context),
 					code,
@@ -1114,7 +1113,7 @@ describe("Secrets operations", () => {
 				(count) => count === 0,
 			);
 			assert.equal(HOOKS.filter((hook) => hook === `deleted ${thing}`).length, 1);
-			assert.equal((await things.things.one.page({ thing }, 1, context)).items.length, 0);
+			assert.equal((await things.thing(thing, context)) === undefined ? 0 : 1, 0);
 
 			pause.release();
 			await assert.rejects(putting);
@@ -1156,7 +1155,7 @@ describe("Secrets operations", () => {
 		);
 		assert.equal(encryptedValueCount(running), 0);
 		assert.equal(probe.calls.length, calls, "Thing cleanup requested a vault key");
-		assert.equal((await things.things.one.page({ thing: vault }, 1, context)).items.length, 1);
+		assert.equal((await things.thing(vault, context)) === undefined ? 0 : 1, 1);
 		assert.ok(probe.issued.every(cleared), "a key copy was retained");
 	});
 
@@ -1208,7 +1207,11 @@ describe("Secrets operations", () => {
 		await eventually(
 			async () => ({
 				deleted: HOOKS.filter((hook) => hook === `deleted ${thing}`).length,
-				rows: (await things.records.ofThing.page({ owner: SECRETS_OWNER, thing }, 1, context)).items.length,
+				rows: (
+					await (
+						await running.host.get(ThingRecords, {}, context)
+					).records.ofThing.page({ owner: SECRETS_OWNER, thing }, 1, context)
+				).items.length,
 			}),
 			(state) => state.deleted === 1 && state.rows === 1,
 		);
@@ -1218,11 +1221,18 @@ describe("Secrets operations", () => {
 			(count) => count === 0,
 		);
 
-		assert.equal((await things.records.ofThing.page({ owner: SECRETS_OWNER, thing }, 1, context)).items.length, 0);
+		assert.equal(
+			(
+				await (
+					await running.host.get(ThingRecords, {}, context)
+				).records.ofThing.page({ owner: SECRETS_OWNER, thing }, 1, context)
+			).items.length,
+			0,
+		);
 		assert.equal(HOOKS.filter((hook) => hook === `deleted ${thing}`).length, 1);
 		assert.equal(encryptedValueCount(running), 0);
 		assert.equal(probe.calls.length, calls, "resumed cleanup requested a vault key");
-		assert.equal((await things.things.one.page({ thing: vault }, 1, context)).items.length, 1);
+		assert.equal((await things.thing(vault, context)) === undefined ? 0 : 1, 1);
 	});
 
 	it("leaves retirement pending without Secrets and resumes cleanup after restart", async (t) => {
@@ -1240,7 +1250,11 @@ describe("Secrets operations", () => {
 		await eventually(
 			async () => ({
 				deleted: HOOKS.includes(`deleted ${thing}`),
-				rows: (await things.records.ofThing.page({ owner: SECRETS_OWNER, thing }, 1, context)).items.length,
+				rows: (
+					await (
+						await running.host.get(ThingRecords, {}, context)
+					).records.ofThing.page({ owner: SECRETS_OWNER, thing }, 1, context)
+				).items.length,
 				runs: running.runs("pi.things.retire"),
 			}),
 			(state) => state.deleted && state.rows === 1 && state.runs > 0,
@@ -1253,7 +1267,7 @@ describe("Secrets operations", () => {
 			() => next.runs("pi.things.retire"),
 			(count) => count === 0,
 		);
-		const nextThings = await next.host.get(ThingsStore, {}, context);
+		const nextThings = await thingsStore(next.host, context);
 		const nextThingSecrets = await next.host.get(ThingRecords, {}, context);
 		assert.equal(
 			(await nextThingSecrets.records.ofThing.page({ owner: SECRETS_OWNER, thing }, 1, context)).items.length,
@@ -1261,6 +1275,6 @@ describe("Secrets operations", () => {
 		);
 		assert.equal(encryptedValueCount(next), 0);
 		assert.equal(probe.calls.length, calls, "resumed cleanup requested a vault key");
-		assert.equal((await nextThings.things.one.page({ thing: vault }, 1, context)).items.length, 1);
+		assert.equal((await nextThings.thing(vault, context)) === undefined ? 0 : 1, 1);
 	});
 });

@@ -33,7 +33,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { OneThing } from "@earendil-works/p4/v1/server";
-import { ids, type TestedPlugin, testPlugin } from "@earendil-works/p4/v1/testing";
+import { ids, type KindServer, kindServer, type TestedPlugin, testPlugin } from "@earendil-works/p4/v1/testing";
 import {
 	type ConversationId,
 	type ExecutionEnv,
@@ -53,7 +53,7 @@ import {
 	type SessionObjects,
 	ThingHarnessParts,
 } from "@earendil-works/p4/v1/worker/harness";
-import { BY, type KindServer, kindServer, workerObjects } from "../../../test/things/kind-server.ts";
+import { BY, workerObjects } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
 import { serveThingParts } from "../../harness/thing-parts.ts";
 import { MachineV1, ThisDevice } from "../contract.ts";

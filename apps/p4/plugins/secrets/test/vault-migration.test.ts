@@ -49,7 +49,7 @@ async function storesOf(server: ProvidersServer) {
 type Stores = Awaited<ReturnType<typeof storesOf>>;
 
 async function makeVault(server: ProvidersServer) {
-	const { person } = await server.things.machineOwner({}, context);
+	const { person } = await server.things.owner(context);
 	return server.things.make(
 		{
 			kind: FileVaultKind.name,
@@ -67,7 +67,7 @@ async function prepareVault(
 	migration: Reference<typeof VaultMigration>,
 	ctx: Context = context,
 ) {
-	const { person } = await server.things.machineOwner({}, context);
+	const { person } = await server.things.owner(context);
 	return migration.prepare({ kind: FileVaultKind.name, person, name: "Secondary key vault", input: {} }, ctx);
 }
 
@@ -158,7 +158,7 @@ describe("the private file migration", () => {
 		try {
 			const stores = await storesOf(server);
 			const thing = await server.thing();
-			const { person } = await server.things.machineOwner({}, context);
+			const { person } = await server.things.owner(context);
 			await assert.rejects(
 				stores.migration.prepare({ kind: NotesKind.name, person, name: "Not a vault", input: {} }, context),
 				{ code: "pi.secrets.vault-failed" },

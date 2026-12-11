@@ -24,8 +24,7 @@ import {
 	RemoteExecutionEnv,
 	Things,
 } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
-import { type KindServer, kindServer } from "../../../test/things/kind-server.ts";
+import { ids, type KindServer, kindServer } from "@earendil-works/p4/v1/testing";
 import { eventually, within } from "../../../test/until.ts";
 import { MachineConnections, type MachineHost, reachMachine, reconnectMachine } from "../contract.server.ts";
 import { type MachineId, MachineV1, ThisDevice } from "../contract.ts";

@@ -34,7 +34,7 @@ import {
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, refused } from "@earendil-works/p4/v1/testing";
 import type { Who } from "../../src/things/access-rules.ts";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { managedByKey, partyKey, partyOf, sourceKey, thingItemKey } from "../../src/things/contract.ts";
@@ -46,7 +46,6 @@ import { roleAt } from "../../src/things/role-at.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import type { World as Engine } from "../../src/things/world.ts";
 import { within } from "../until.ts";
-import { refused } from "./kind-server.ts";
 import { TestArea, TestSession } from "./kinds.ts";
 import { seeded } from "./seeded.ts";
 import { type World, worldWithEngine } from "./world.ts";

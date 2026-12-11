@@ -4,13 +4,12 @@
 // page fits a phone's width.
 
 import type { Party, PersonId, ThingOrWorkspaceId } from "@earendil-works/p4/v1";
-import { partyKey } from "../../../src/things/contract.ts";
 import type { Paged, PageWorld } from "./page-world.ts";
 
 /** `party`'s role rows, each as `<where> <role>` (`team`, `pi`, `thing`, else the id). */
 export async function rows(w: PageWorld, party: Party, names: Readonly<Record<string, string>> = {}): Promise<string> {
 	return w.store(async (store, ctx) => {
-		const all = (await store.roles.ofParty.page({ partyKey: partyKey(party) }, 50, ctx)).items;
+		const all = await store.rolesOf(party, ctx);
 		const label = (at: ThingOrWorkspaceId) => (at === w.team ? "team" : at === w.pi ? "pi" : (names[at] ?? at));
 		return all
 			.map((row) => `${label(row.at)} ${row.role}`)

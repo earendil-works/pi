@@ -81,9 +81,7 @@ describe("a project's machine", { skip: BROWSER_SKIP }, () => {
 			const refusal = `document.querySelector("[data-things-add-thing] [data-error-line]")`;
 			await browser.wait(`${refusal} !== null || document.querySelector("[data-coding-project]") !== null`);
 			const made = await w.store(async (store, ctx) =>
-				(await store.workspaces.children.page({ parent: w.pi }, 20, ctx)).items.filter(
-					(row) => row.name === "Project",
-				),
+				(await store.children(w.pi, ctx)).filter((row) => row.name === "Project"),
 			);
 			assert.deepEqual(made, [], "a gone machine's project was made on This device");
 			assert.ok(await browser.evaluate<boolean>(`${refusal} !== null`), "the make was refused");
@@ -143,7 +141,7 @@ describe("a project's folder", { skip: BROWSER_SKIP }, () => {
 				}, "~/work · This device");
 				await project(() => pickHome(w.page), "~ · This device");
 				const made = await w.store(async (store, ctx) =>
-					(await store.workspaces.children.page({ parent: w.pi }, 20, ctx)).items.filter(
+					(await store.children(w.pi, ctx)).filter(
 						(row) => row.kind === "pi.coding.project" && row.name === "Project",
 					),
 				);

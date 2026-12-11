@@ -55,8 +55,8 @@ describe("the Settings view", { skip: BROWSER_SKIP }, () => {
 			await press(w, `[data-things-delete]`);
 			await press(w, "[data-things-confirm-delete] [data-things-confirm-go]");
 			await w.page.browser.wait(`location.pathname === "/w/${w.pi}/${w.team}/settings"`);
-			const gone = await w.store(
-				async (store, ctx) => (await store.things.one.page({ thing: ids.thing(plan) }, 1, ctx)).items.length,
+			const gone = await w.store(async (store, ctx) =>
+				(await store.thing(ids.thing(plan), ctx)) === undefined ? 0 : 1,
 			);
 			assert.equal(gone, 0, "deleted");
 			assert.deepEqual(w.page.browser.errors, []);

@@ -203,9 +203,8 @@ describe("the coding app's back stack", { skip: BROWSER_SKIP }, () => {
 			try {
 				const { browser } = w.page;
 				const tools = await w.store(async (store, ctx) => {
-					const rows = (await store.places.here.page({ workspace: w.pi }, 100, ctx)).items;
-					const things = (await store.things.ofIds.page({ things: rows.map((row) => row.thing) }, 100, ctx)).items;
-					return things.find((row) => row.kind === CodingToolsKind.name)!.thing;
+					const rows = await store.placesIn(w.pi, ctx);
+					return rows.find((row) => row.kind === CodingToolsKind.name)!.thing;
 				});
 				await w.page.open(pathTo([w.pi, w.p3], "/settings"));
 				const loaded = await index(w);
@@ -226,9 +225,8 @@ describe("the coding app's back stack", { skip: BROWSER_SKIP }, () => {
 			try {
 				const { browser } = w.page;
 				const tools = await w.store(async (store, ctx) => {
-					const rows = (await store.places.here.page({ workspace: w.pi }, 100, ctx)).items;
-					const things = (await store.things.ofIds.page({ things: rows.map((row) => row.thing) }, 100, ctx)).items;
-					return things.find((row) => row.kind === CodingToolsKind.name)!.thing;
+					const rows = await store.placesIn(w.pi, ctx);
+					return rows.find((row) => row.kind === CodingToolsKind.name)!.thing;
 				});
 				const above = pathTo([w.pi, w.p3], `/t/${tools}/-/~settings?app=pi.coding.app`);
 				await w.page.open(above);

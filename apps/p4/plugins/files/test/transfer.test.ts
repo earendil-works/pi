@@ -14,9 +14,7 @@ import {
 import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { OneThing, Things } from "@earendil-works/p4/v1/server";
 import type { MachineKeep } from "@earendil-works/p4/v1/server/environments";
-import { person, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
-import { NO_PARENT } from "../../../src/things/tables.ts";
+import { person, type TestServer, testServer, thingsStore } from "@earendil-works/p4/v1/testing";
 import { BY } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
 import { type Started, startTransfer } from "../transfer.ts";
@@ -30,8 +28,8 @@ let device: MachineId;
 beforeEach(async () => {
 	server = await testServer({}, context);
 	await server.host.root(async (ctx) => {
-		const things = await ctx.get(ThingsStore, {});
-		pi = (await things.workspaces.children.page({ parent: NO_PARENT }, 1, ctx)).items[0]!.workspace;
+		const things = await thingsStore(server.host, ctx);
+		pi = things.pi;
 		const one = await ctx.get(OneThing, { kind: ThisDevice.name });
 		// This device's one thing implements the machine interface.
 		device = (await until(one.thing, (thing) => thing !== "", within("This device", ctx))) as MachineId;
@@ -87,7 +85,7 @@ describe("a transfer's start", () => {
 		const start = started(ann, keep);
 		await reached;
 		await server.host.root(async (ctx) => {
-			const things = await ctx.get(ThingsStore, {});
+			const things = await thingsStore(server.host, ctx);
 			const party = { kind: "person", person: ann.person } as const;
 			await things.setRole({ workspace: pi, thing: device, party, role: "viewer", source: BY, by: BY }, ctx);
 		}, context);

@@ -5,8 +5,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { BROWSER_SKIP, DESKTOP, ids, PHONE, thingsStore } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { paging } from "./test-app-page.ts";
 
@@ -26,14 +25,8 @@ describe("a pick row", { skip: BROWSER_SKIP }, () => {
 					await page.open(`/w/${pi}/${A}/settings`);
 					await browser.wait(`document.querySelector(${JSON.stringify(ROW)}) !== null`);
 					const opensWith = () =>
-						page.server.host.root(
-							async (ctx) =>
-								(
-									await (
-										await ctx.get(ThingsStore, {})
-									).workspaces.one.page({ workspace: ids.workspace(A) }, 1, ctx)
-								).items[0]?.opensWith,
-							context,
+						thingsStore(page.server.host, context).then(
+							async (store) => (await store.workspace(ids.workspace(A), context))?.opensWith,
 						);
 					const initial = await opensWith();
 					// The Share rows above it come in late, and the row is words alone until the Rename tick is known: pressed

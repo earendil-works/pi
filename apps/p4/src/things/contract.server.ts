@@ -204,7 +204,7 @@ export type PersonName = Static<typeof PersonName>;
 export const GroupRow = obj({ group: GroupId, name: str(), managedBy: ManagedBy });
 
 /** A member of a group with their name, as one source put them there (`Group.members`' row). */
-const GroupMemberNamed = obj({ person: PersonId, name: str(), source: Source, removable: bool() });
+export const GroupMemberNamed = obj({ person: PersonId, name: str(), source: Source, removable: bool() });
 
 /** A person in a group, as one source put them there. */
 export const GroupMemberRow = obj({ group: GroupId, person: PersonId, source: Source });

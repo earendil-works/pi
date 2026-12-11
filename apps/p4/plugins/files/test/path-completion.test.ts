@@ -29,10 +29,9 @@ import {
 	openPage,
 	PHONE,
 	TEST_MODEL_PROVIDER,
+	thingsStore,
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
-import { NO_PARENT } from "../../../src/things/tables.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
 import { address } from "../../coding/test/area-world.ts";
@@ -75,8 +74,8 @@ async function pathWorld(viewport: Viewport): Promise<PathWorld> {
 					home = server.home;
 					await mkdir(join(home, "docs"));
 					await writeFile(join(home, "docs", "a.txt"), "a");
-					const store = await rctx.get(ThingsStore, {});
-					const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, ctx)).items[0]!.workspace;
+					const store = await thingsStore(server.host, rctx);
+					const pi = store.pi;
 					const one = await rctx.get(OneThing, { kind: ThisDevice.name });
 					// This device's one thing is a machine.
 					const device = (await until(
@@ -90,7 +89,7 @@ async function pathWorld(viewport: Viewport): Promise<PathWorld> {
 					const project = await make(Project.name, pi, "webshop", { folder: work });
 					const location = { machine: device, folder: work };
 					path = [pi, project, sessionOf(await make(SessionWorkspace.name, project, "Deploy fix", { location }))];
-					const owner = (await store.machineOwner({}, ctx)).person;
+					const owner = (await store.owner(ctx)).person;
 					return { kind: "person", person: owner, name: "Anna" } as const;
 				}, ctx),
 		},

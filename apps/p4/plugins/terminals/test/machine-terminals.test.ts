@@ -14,9 +14,8 @@ import {
 	until,
 } from "@earendil-works/p4/v1";
 import { Connection, openTerminal, piEnvDaemons } from "@earendil-works/p4/v1/server";
-import { ids, person } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
-import { BY, type Person, refused } from "../../../test/things/kind-server.ts";
+import { ids, person, refused, thingsStore } from "@earendil-works/p4/v1/testing";
+import { BY, type Person } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
 import { type MachineTerminalRow, MachineTerminals } from "../own.ts";
 import { as, done, keptOf, scopeOf, type World, world } from "./server-world.ts";
@@ -45,7 +44,7 @@ function onDevice<T>(
 async function onDeviceRole(who: Person, role: "participant" | "viewer"): Promise<void> {
 	await w.server.host.root(async (ctx) => {
 		const party = { kind: "person", person: who.person } as const;
-		await (await ctx.get(ThingsStore, {})).setRole(
+		await (await thingsStore(w.server.host, ctx)).setRole(
 			{ workspace: w.pi, thing: w.device, party, role, source: BY, by: BY },
 			ctx,
 		);

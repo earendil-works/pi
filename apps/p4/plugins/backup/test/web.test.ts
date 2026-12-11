@@ -20,8 +20,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
 import { OneThing } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, DESKTOP, ids, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { BROWSER_SKIP, DESKTOP, ids, PHONE, SHOTS, thingsStore } from "@earendil-works/p4/v1/testing";
 import { BY } from "../../../test/things/kind-server.ts";
 import { eventually, within } from "../../../test/until.ts";
 import { LOOKS, type PageWorld, pageWorld } from "../../things/test/page-world.ts";
@@ -87,7 +86,7 @@ describe("the backup plugin's page side", { skip: BROWSER_SKIP }, () => {
 				assert.deepEqual(chosen?.settings, { machine: device, path: folder });
 				// A session backed up: its fold opens on its name, read through the session's own hold.
 				const session = await w.page.server.host.root(async (ctx) => {
-					const things = await ctx.get(ThingsStore, {});
+					const things = await thingsStore(w.page.server.host, ctx);
 					const input = { model: null, location: null };
 					return sessionOf(
 						await things.makeWorkspace(

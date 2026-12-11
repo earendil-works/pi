@@ -14,12 +14,10 @@ import {
 	INVITE_PATH,
 	type Party,
 	type PersonId,
-	type Reference,
 	type Source,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { ids, type TestThings, thingsStore } from "@earendil-works/p4/v1/testing";
 import { partyKey } from "../../../src/things/contract.ts";
 import { TestArea } from "../../../test/things/kinds.ts";
 import { SignIns } from "../contract.server.ts";
@@ -28,15 +26,15 @@ import { request, SIGN_IN, type SignInWorld, signInWorld } from "./support.ts";
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
 let w: SignInWorld;
-let store: Reference<typeof ThingsStore>;
+let store: TestThings;
 let family: WorkspaceId;
 let pi: WorkspaceId;
 let anna: PersonId;
 
 beforeEach(async () => {
 	w = await signInWorld(context);
-	store = await w.host.get(ThingsStore, {}, context);
-	pi = (await store.workspaces.children.page({ parent: ids.workspace("") }, 1, context)).items[0]!.workspace;
+	store = await thingsStore(w.host, context);
+	pi = store.pi;
 	family = await store.makeWorkspace(
 		{ kind: TestArea.name, workspace: pi, name: "Family", input: {}, by: BY },
 		context,

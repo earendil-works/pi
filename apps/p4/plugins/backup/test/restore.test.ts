@@ -36,8 +36,7 @@ import {
 	Things,
 } from "@earendil-works/p4/v1/server";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { ids, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { ids, type TestServer, testServer, thingsStore } from "@earendil-works/p4/v1/testing";
 import { BackupProbe } from "../../../test/plugins/backup-probe/contract.ts";
 import { eventually } from "../../../test/until.ts";
 import { BackupKind } from "../contract.ts";
@@ -64,7 +63,7 @@ async function asOwner<T>(
 	t: TestServer,
 	fn: (backup: WithTicks<typeof BackupKind.contract, ["manage"]>) => Promise<T>,
 ): Promise<T> {
-	const { person, name } = await (await t.host.get(ThingsStore, {}, context)).machineOwner({}, context);
+	const { person, name } = await (await thingsStore(t.host, context)).owner(context);
 	const owner: P4Principal = { kind: "person", person: person, name };
 	const client = await t.client(owner, context);
 	try {
@@ -123,7 +122,7 @@ describe("a Pi restored", () => {
 				sessions.push(session);
 			}
 			const [one, two, gone] = sessions as [SessionId, SessionId, SessionId];
-			await (await first.host.get(ThingsStore, {}, context)).removeWorkspace({ workspace: gone }, context);
+			await (await thingsStore(first.host, context)).removeWorkspace({ workspace: gone }, context);
 			await eventually(
 				() => existsSync(join(folder, gone)),
 				(there) => !there,

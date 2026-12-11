@@ -198,9 +198,7 @@ describe("an override kind's offer", { skip: BROWSER_SKIP }, () => {
 				await browser.click("[data-things-make-go]");
 				await browser.wait(`document.querySelector("[data-added]").textContent !== ""`);
 				const workspace = ids.workspace(await browser.text("[data-added]"));
-				const [made] = await w.store(
-					async (store, ctx) => (await store.workspaces.one.page({ workspace }, 1, ctx)).items,
-				);
+				const made = await w.store((store, ctx) => store.workspace(workspace, ctx));
 				assert.equal(made?.name, draft.trim());
 			} finally {
 				await w.close();

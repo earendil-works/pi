@@ -35,7 +35,7 @@ for (const [form, viewport] of [
 		it("says why: who set the deciding row, the system, a plugin, an invite link and its maker", async () => {
 			const w = await pageWorld({ as: "admin", viewport });
 			try {
-				const owner = (await w.store((store, ctx) => store.machineOwner({}, ctx))).person;
+				const owner = (await w.store((store, ctx) => store.owner(ctx))).person;
 				const kim = await w.person("Kim");
 				const anna = w.page.as.person;
 				// A link Anna made, redeemed by Ben.
@@ -137,13 +137,7 @@ for (const [form, viewport] of [
 				await w.page.browser.wait(
 					`document.querySelector(${JSON.stringify(rowOf(w.team, partyKey(person(leo))))}) === null`,
 				);
-				assert.equal(
-					await w.store(
-						async (store, ctx) =>
-							(await store.workspaces.one.page({ workspace: w.team }, 1, ctx)).items[0]?.private,
-					),
-					true,
-				);
+				assert.equal(await w.store(async (store, ctx) => (await store.workspace(w.team, ctx))?.private), true);
 				assert.deepEqual(w.page.browser.errors, []);
 			} finally {
 				await w.close();

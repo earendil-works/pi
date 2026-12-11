@@ -25,10 +25,9 @@ import {
 	Place,
 	SHOTS,
 	TEST_PLACES,
+	thingsStore,
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
-import { NO_PARENT } from "../../../src/things/tables.ts";
 import { eventually, within } from "../../../test/until.ts";
 import { gatedFrames, gateFrames, recordFrames, releaseFrames } from "../../things/test/page-world.ts";
 import { FILES_PAGE as PAGE } from "../contract.ts";
@@ -69,13 +68,13 @@ async function pickerWorld(viewport: Viewport, role: "owner" | "noUse" = "owner"
 			viewport,
 			as: (server, ctx) =>
 				server.host.root(async (rctx) => {
-					const store = await rctx.get(ThingsStore, {});
-					pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, ctx)).items[0]!.workspace;
+					const store = await thingsStore(server.host, rctx);
+					pi = store.pi;
 					team = await store.makeWorkspace(
 						{ kind: Place.name, workspace: pi, name: "Team", input: {}, by: BY },
 						ctx,
 					);
-					const owner = (await store.machineOwner({}, ctx)).person;
+					const owner = (await store.owner(ctx)).person;
 					if (role === "owner") return { kind: "person", person: owner, name: "Anna" } as const;
 					// Kim: an editor of Team, her role on This device there none (no Use).
 					const { link } = await store.createInvite(

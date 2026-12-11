@@ -23,9 +23,7 @@ describe("an override thing's row sheet from above", { skip: BROWSER_SKIP }, () 
 			try {
 				const files = await w.store(
 					async (store, ctx) =>
-						(await store.places.here.page({ workspace: w.pi }, 50, ctx)).items.find(
-							({ kind }) => kind === "pi.prompt.agents-files",
-						)!.thing,
+						(await store.placesIn(w.pi, ctx)).find(({ kind }) => kind === "pi.prompt.agents-files")!.thing,
 				);
 				await w.probe("settings");
 				await w.page.browser.click(`[data-things-row="${files}"]`);
@@ -39,8 +37,7 @@ describe("an override thing's row sheet from above", { skip: BROWSER_SKIP }, () 
 				await w.page.browser.click("[data-things-row-hide]");
 				await w.shows(`[data-things-hidden-here="1"]`);
 				await eventually(
-					() =>
-						w.store(async (store, ctx) => (await store.switches.here.page({ workspace: w.team }, 10, ctx)).items),
+					() => w.store(async (store, ctx) => await store.switchesIn(w.team, ctx)),
 					(rows) => rows.some((row) => row.shown === false),
 				);
 				await w.page.browser.click("[data-things-hidden-open]");

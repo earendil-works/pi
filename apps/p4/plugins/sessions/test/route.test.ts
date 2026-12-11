@@ -10,15 +10,12 @@ import {
 	BACKGROUND_CONTEXT as context,
 	isChordError,
 	type P4Principal,
-	PI_WORKSPACE,
-	type Reference,
 	type SessionId,
 	sessionOf,
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { ids, type TestThings, thingsStore } from "@earendil-works/p4/v1/testing";
 import { Probe } from "../../../test/plugins/probe/contract.ts";
 import { type Topology, topology } from "../../../test/topology.ts";
 import { within } from "../../../test/until.ts";
@@ -36,8 +33,8 @@ afterEach(async () => {
 });
 
 /** Runs `fn` with the things store, as the server. */
-const asServer = <T>(fn: (store: Reference<typeof ThingsStore>) => Promise<T>) =>
-	t!.server.root(async (ctx) => fn(await ctx.get(ThingsStore, {})), context);
+const asServer = <T>(fn: (store: TestThings) => Promise<T>) =>
+	t!.server.root(async (ctx) => fn(await thingsStore(t!.server, ctx)), context);
 
 /** A person named `name` present in `workspace`; their principal. */
 async function person(name: string, workspace: WorkspaceId): Promise<Extract<P4Principal, { kind: "person" }>> {
@@ -58,9 +55,7 @@ async function person(name: string, workspace: WorkspaceId): Promise<Extract<P4P
  */
 async function privateSession() {
 	t = await topology(context, 60_000, "sessions");
-	const pi = await asServer(
-		async (store) => (await store.workspaces.children.page({ parent: PI_WORKSPACE }, 1, context)).items[0]!.workspace,
-	);
+	const pi = await asServer(async (store) => store.pi);
 	const session = sessionOf(
 		await asServer((store) =>
 			store.makeWorkspace(

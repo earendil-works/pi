@@ -20,8 +20,15 @@ import {
 	Workspace,
 } from "@earendil-works/p4/v1";
 import { ReadAt, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, openPage, PHONE } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
+import {
+	BROWSER_SKIP,
+	DESKTOP,
+	ids,
+	type OpenedPage,
+	openPage,
+	PHONE,
+	thingsStore,
+} from "@earendil-works/p4/v1/testing";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
 import { TranscriptProbe } from "../../../test/plugins/transcript-probe/contract.ts";
 import { within } from "../../../test/until.ts";
@@ -44,7 +51,7 @@ const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 /** Takes Send on `session`'s agent from the page's person, live: a Viewer row on the agent thing, below its Send. */
 function revokeSend(page: OpenedPage, session: SessionId): Promise<void> {
 	return page.server.host.root(async (rctx) => {
-		const store = await rctx.get(ThingsStore, {});
+		const store = await thingsStore(page.server.host, rctx);
 		const agent = (await rctx.get(AgentStore, {})).agents;
 		const [row] = (await agent.ofSession.page({ session }, 1, rctx)).items;
 		await store.setRole(
@@ -73,8 +80,8 @@ describe("the session's own view", { skip: BROWSER_SKIP }, () => {
 					colorScheme: viewport.phone ? "dark" : "light",
 					as: (server, ctx) =>
 						server.host.root(async (rctx) => {
-							const store = await rctx.get(ThingsStore, {});
-							pi = (await store.workspaces.children.page({ parent: PI_WORKSPACE }, 1, ctx)).items[0]!.workspace;
+							const store = await thingsStore(server.host, rctx);
+							pi = store.pi;
 							const person = await store.createPerson({ name: "Anna", madeBy: BY }, ctx);
 							await store.setRole(
 								{ workspace: pi, party: { kind: "person", person }, role: "editor", source: BY, by: BY },
@@ -133,8 +140,8 @@ describe("the session's own view", { skip: BROWSER_SKIP }, () => {
 				viewport: DESKTOP,
 				as: (server, ctx) =>
 					server.host.root(async (rctx) => {
-						const store = await rctx.get(ThingsStore, {});
-						pi = (await store.workspaces.children.page({ parent: PI_WORKSPACE }, 1, ctx)).items[0]!.workspace;
+						const store = await thingsStore(server.host, rctx);
+						pi = store.pi;
 						const person = await store.createPerson({ name: "Anna", madeBy: BY }, ctx);
 						await store.setRole(
 							{ workspace: pi, party: { kind: "person", person }, role: "editor", source: BY, by: BY },
@@ -192,8 +199,8 @@ async function annaWithSessions(...names: readonly string[]) {
 			viewport: DESKTOP,
 			as: (server, ctx) =>
 				server.host.root(async (rctx) => {
-					const store = await rctx.get(ThingsStore, {});
-					pi = (await store.workspaces.children.page({ parent: PI_WORKSPACE }, 1, ctx)).items[0]!.workspace;
+					const store = await thingsStore(server.host, rctx);
+					pi = store.pi;
 					const person = await store.createPerson({ name: "Anna", madeBy: BY }, ctx);
 					await store.setRole(
 						{ workspace: pi, party: { kind: "person", person }, role: "editor", source: BY, by: BY },
@@ -379,7 +386,8 @@ describe("the session's own view marks it read", { skip: BROWSER_SKIP }, () => {
 			);
 			// Anna loses A (private, she isn't present in it): its held write is refused once it goes.
 			await w.page.server.host.root(
-				async (ctx) => (await ctx.get(ThingsStore, {})).setPrivate({ workspace: a, private: true }, ctx),
+				async (ctx) =>
+					(await thingsStore(w.page.server.host, ctx)).setPrivate({ workspace: a, private: true }, ctx),
 				context,
 			);
 			await releaseFrames(w.page);

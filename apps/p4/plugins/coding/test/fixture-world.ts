@@ -9,8 +9,7 @@ import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { type OpenedPage, openPage, type Viewport } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { type OpenedPage, openPage, thingsStore, type Viewport } from "@earendil-works/p4/v1/testing";
 
 /** The built-in plugins' folder. */
 const PLUGINS = fileURLToPath(new URL("../../", import.meta.url));
@@ -37,8 +36,8 @@ export async function fixturePage(viewport: Viewport): Promise<OpenedPage> {
 				viewport,
 				as: (server, ctx) =>
 					server.host.root(async (rctx) => {
-						const store = await rctx.get(ThingsStore, {});
-						return { kind: "person", person: (await store.machineOwner({}, ctx)).person, name: "Anna" } as const;
+						const store = await thingsStore(server.host, rctx);
+						return { kind: "person", person: (await store.owner(ctx)).person, name: "Anna" } as const;
 					}, ctx),
 			},
 			context,

@@ -17,8 +17,7 @@ import {
 	plugin,
 	until,
 } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
-import { refused } from "../../../test/things/kind-server.ts";
+import { ids, refused } from "@earendil-works/p4/v1/testing";
 import { within } from "../../../test/until.ts";
 import {
 	checkMachine,

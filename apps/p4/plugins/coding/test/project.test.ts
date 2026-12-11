@@ -18,8 +18,8 @@ import {
 import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { OneThing } from "@earendil-works/p4/v1/server";
 import { SessionDefaultsKind, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { ids, testModelProvider } from "@earendil-works/p4/v1/testing";
-import { BY, refused } from "../../../test/things/kind-server.ts";
+import { ids, refused, testModelProvider } from "@earendil-works/p4/v1/testing";
+import { BY } from "../../../test/things/kind-server.ts";
 import { TestArea } from "../../../test/things/kinds.ts";
 import { within } from "../../../test/until.ts";
 import promptServer from "../../prompt/server.ts";
@@ -153,8 +153,7 @@ describe("the project kind", () => {
 	it("a private project is one commit (the making table's row 26): made Private; left out, shared", async () => {
 		const secret = await make(Project.name, s.n.pi, "secret", { folder: "/secret", private: true });
 		const open = await make(Project.name, s.n.pi, "open", { folder: "/open" });
-		const privateOf = async (workspace: WorkspaceId) =>
-			(await s.n.things.workspaces.one.page({ workspace }, 1, context)).items[0]?.private;
+		const privateOf = async (workspace: WorkspaceId) => (await s.n.things.workspace(workspace, context))?.private;
 		assert.deepEqual([await privateOf(secret), await privateOf(open)], [true, false]);
 	});
 

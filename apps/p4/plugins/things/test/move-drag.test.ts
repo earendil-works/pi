@@ -16,7 +16,7 @@ const PLUGINS = ["test/plugins/move-probe"];
 
 /** `workspace`'s parent as stored. */
 function parentOf(w: PageWorld, workspace: WorkspaceId): Promise<string | undefined> {
-	return w.store(async (store, ctx) => (await store.workspaces.one.page({ workspace }, 1, ctx)).items[0]?.parent);
+	return w.store(async (store, ctx) => (await store.workspace(workspace, ctx))?.parent);
 }
 
 /** The centre of the first element `selector` matches. */

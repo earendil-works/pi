@@ -16,7 +16,6 @@ import {
 	type KindName,
 	type Party,
 	type PersonId,
-	type Reference,
 	type Role,
 	type Rung,
 	type Source,
@@ -35,11 +34,11 @@ import {
 	Place,
 	SHOTS,
 	TEST_PLACES,
+	type TestThings,
+	thingsStore,
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { asThing, asWorkspace, type Item } from "../../../src/things/contract.ts";
-import { NO_PARENT } from "../../../src/things/tables.ts";
 
 /** Who writes the world's rows. */
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
@@ -62,7 +61,7 @@ export type SentHold = { readonly id: number; readonly contract: string; readonl
  */
 export type StoreWrites = {
 	/** Runs `write` with the things store, as the server. */
-	store<T>(write: (store: Reference<typeof ThingsStore>, ctx: Context) => Promise<T>): Promise<T>;
+	store<T>(write: (store: TestThings, ctx: Context) => Promise<T>): Promise<T>;
 	/** Makes a thing named `name` of `kind` (notes by default) in `workspace`, by the server (no maker's row). */
 	thing(name: string, options?: { readonly kind?: KindName; readonly workspace?: WorkspaceId }): Promise<ThingId>;
 	/** Makes a person named `name`, an Editor in `workspace`; answers their id. */
@@ -88,7 +87,7 @@ export type StoreWrites = {
 /** The writes on `page`'s server: `workspace` where a write names none. */
 export function storeWrites(page: OpenedPage, defaults: { readonly workspace: WorkspaceId }): StoreWrites {
 	const store: StoreWrites["store"] = (write) =>
-		page.server.host.root(async (ctx) => write(await ctx.get(ThingsStore, {}), ctx), context);
+		page.server.host.root(async (ctx) => write(await thingsStore(page.server.host, ctx), ctx), context);
 	const here = defaults.workspace;
 	return {
 		store,
@@ -122,7 +121,7 @@ export function storeWrites(page: OpenedPage, defaults: { readonly workspace: Wo
 		rename: async (target, name) => {
 			await store(async (s, ctx) => {
 				// An id names a thing or a workspace, never both: the workspace's line decides.
-				const [line] = (await s.workspaces.one.page({ workspace: asWorkspace(target) }, 1, ctx)).items;
+				const line = await s.workspace(asWorkspace(target), ctx);
 				return line === undefined
 					? s.rename({ thing: asThing(target), name }, ctx)
 					: s.renameWorkspace({ workspace: line.workspace, name }, ctx);
@@ -182,8 +181,8 @@ export async function pageWorld(
 			colorScheme: options.colorScheme,
 			as: (server, ctx) =>
 				server.host.root(async (rctx) => {
-					const store = await rctx.get(ThingsStore, {});
-					pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, ctx)).items[0]!.workspace;
+					const store = await thingsStore(server.host, rctx);
+					pi = store.pi;
 					team = await store.makeWorkspace(
 						{ kind: Place.name, workspace: pi, name: "Team", input: {}, by: BY },
 						ctx,
@@ -217,7 +216,7 @@ export async function pageWorld(
 
 /** The page's person `as`: the machine's owner, a person with that role in `team`, or a guest of `team`. */
 async function personAs(
-	store: Reference<typeof ThingsStore>,
+	store: TestThings,
 	as: PagePerson,
 	team: WorkspaceId,
 	name: string,
@@ -225,9 +224,9 @@ async function personAs(
 ): Promise<PersonId> {
 	switch (as) {
 		case "owner":
-			return (await store.machineOwner({}, ctx)).person;
+			return (await store.owner(ctx)).person;
 		case "guest": {
-			const owner = (await store.machineOwner({}, ctx)).person;
+			const owner = (await store.owner(ctx)).person;
 			const { link } = await store.createInvite(
 				{ workspace: team, role: "viewer", by: { kind: "person", person: owner } },
 				ctx,

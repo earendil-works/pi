@@ -77,9 +77,7 @@ describe("a person's own page", { skip: BROWSER_SKIP }, () => {
 			await w.page.browser.wait(
 				`document.querySelector("[data-things-person] [data-things-name]")?.textContent.startsWith("Anna Maria")`,
 			);
-			const name = await w.store(
-				async (store, ctx) => (await store.persons.one.page({ person: me }, 1, ctx)).items[0]?.name,
-			);
+			const name = await w.store(async (store, ctx) => (await store.person(me, ctx))?.name);
 			assert.equal(name, "Anna Maria");
 			await w.page.browser.click("[data-things-person-account]");
 			await w.page.browser.wait(`location.pathname === "/me"`);
@@ -93,7 +91,7 @@ describe("a person's own page", { skip: BROWSER_SKIP }, () => {
 	it("opens an owner's page for a member, marked Owner, without their details", async () => {
 		const w = await pageWorld();
 		try {
-			const owner = (await w.store((store, ctx) => store.machineOwner({}, ctx))).person;
+			const owner = (await w.store((store, ctx) => store.owner(ctx))).person;
 			await w.probe("person", { p: owner });
 			await w.shows(`[data-things-person="${owner}"] [data-things-person-mark="owner"]`);
 			await w.shows(`[data-things-person="${owner}"] [data-things-from="above"]`);

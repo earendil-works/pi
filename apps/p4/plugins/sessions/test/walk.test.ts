@@ -15,8 +15,7 @@ import { BACKGROUND_CONTEXT as context, sessionOf, until } from "@earendil-works
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
 import { makeThing, makeWorkspace, Things } from "@earendil-works/p4/v1/server";
-import { ids, Place, TEST_PLACES, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { ids, Place, TEST_PLACES, type TestServer, testServer, thingsStore } from "@earendil-works/p4/v1/testing";
 import { Walk, WalkGate, WalkProvider } from "../../../test/plugins/walk/contract.ts";
 import { within } from "../../../test/until.ts";
 import { NotesStore } from "../../notes/store.ts";
@@ -40,7 +39,7 @@ describe("the end-to-end walk", () => {
 	it("a send starts the worker; the script writes as the session's agent until its Write is taken back", async () => {
 		await t.host.root(async (ctx) => {
 			const things = await ctx.get(Things, {});
-			const store = await ctx.get(ThingsStore, {});
+			const store = await thingsStore(t.host, ctx);
 			const pi = await things.pi({}, ctx);
 			const { workspace: home } = await makeWorkspace(
 				things,

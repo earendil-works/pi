@@ -18,9 +18,9 @@ import {
 import { type MachineId, MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
 import { OneThing } from "@earendil-works/p4/v1/server";
-import { ids, testModelProvider } from "@earendil-works/p4/v1/testing";
+import { ids, refused, testModelProvider } from "@earendil-works/p4/v1/testing";
 import { KindHooks } from "../../../src/things/contract.server.ts";
-import { type Person, refusalKey, refused } from "../../../test/things/kind-server.ts";
+import { type Person, refusalKey } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
 import { AgentKind, SessionWorkspace } from "../contract.ts";
 import { RecentFolders } from "../own.ts";

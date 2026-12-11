@@ -10,7 +10,6 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
-	type Reference,
 	sessionOf,
 	type ThingId,
 	Workspace,
@@ -26,11 +25,12 @@ import {
 	TEST_PLACES,
 	type TestHarness,
 	type TestServer,
+	type TestThings,
 	testHarness,
 	testServer,
+	thingsStore,
 } from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { nameSession } from "../../sessions/first-message-name.ts";
 import { AgentStore } from "../../sessions/store.ts";
 
@@ -38,14 +38,14 @@ let t: TestServer;
 let h: TestHarness;
 let owner: Awaited<ReturnType<typeof machineOwner>>;
 let pi: WorkspaceId;
-let store: Reference<typeof ThingsStore>;
+let store: TestThings;
 
 before(async () => {
 	t = await testServer({ plugins: [TEST_PLACES, TEST_MODEL_PROVIDER] }, context);
 	owner = await machineOwner(t, context);
 	h = await testHarness(t, { plugins: [] }, context);
 	pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
-	store = await t.host.get(ThingsStore, {}, context);
+	store = await thingsStore(t.host, context);
 });
 
 after(async () => {
@@ -84,7 +84,7 @@ const nameOf = (workspace: WorkspaceId) =>
 
 /** Thing `thing`'s name in the things store. */
 async function thingName(thing: ThingId): Promise<string | undefined> {
-	return (await store.things.one.page({ thing }, 1, context)).items[0]?.name;
+	return (await store.thing(thing, context))?.name;
 }
 
 /** Runs `code` as a script of the agents' next turn: its result's JSON value, or its error text. */

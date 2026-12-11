@@ -24,9 +24,7 @@ import {
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
-import { NO_PARENT } from "../../../src/things/tables.ts";
+import { ids, type TestThings, thingsStore } from "@earendil-works/p4/v1/testing";
 import {
 	Board,
 	Defaults,
@@ -44,13 +42,13 @@ import { inEffectAt, MAKER_NOTE, makeAsAgents, makeWorkspaceAsAgents } from "../
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
 let w: World;
-let store: Reference<typeof ThingsStore>;
+let store: TestThings;
 let pi: WorkspaceId;
 
 beforeEach(async () => {
 	w = await world(context);
-	store = await w.host.get(ThingsStore, {}, context);
-	pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
+	store = await thingsStore(w.host, context);
+	pi = store.pi;
 });
 
 afterEach(() => w.close(context));
@@ -62,11 +60,10 @@ const give = (workspace: WorkspaceId, party: Party, role: Role, thing?: ThingId)
 const agentsOf = (session: WorkspaceId): Party => ({ kind: "agent", session: sessionOf(session) });
 /** Whether session `session`'s agents have an Admin row on `at`. */
 const adminOf = async (at: ThingId | WorkspaceId, session: WorkspaceId) =>
-	(await store.roles.at.page({ at }, 10, context)).items.some(
+	(await store.rolesAt(at, context)).some(
 		({ party, role }) => party.kind === "agent" && party.session === sessionOf(session) && role === "admin",
 	);
-const isPrivate = async (workspace: WorkspaceId) =>
-	(await store.workspaces.one.page({ workspace }, 1, context)).items[0]!.private;
+const isPrivate = async (workspace: WorkspaceId) => (await store.workspace(workspace, context))!.private;
 
 /** Runs `fn` as session `session`'s worker with `here`, its `Workspace`, held for the call. */
 function asAgents<T>(
@@ -174,7 +171,7 @@ describe("makeAsAgents", () => {
 		const area = await asAgents(s1, (here, ctx) =>
 			makeWorkspaceAsAgents(here, project, TestArea, { name: "Area", input: {} as never }, ctx),
 		);
-		const line = (await store.workspaces.one.page({ workspace: area }, 1, context)).items[0]!;
+		const line = (await store.workspace(area, context))!;
 		assert.deepEqual([line.parent, line.name], [project, "Area"]);
 	});
 

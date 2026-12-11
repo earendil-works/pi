@@ -99,9 +99,7 @@ describe("the folder option", { skip: BROWSER_SKIP }, () => {
 			await w.hide({ kind: "thing", thing: machine }, c);
 			await w.page.browser.click("[data-things-move-confirm]");
 			await w.shows("[data-error-line]");
-			const parent = await w.store(
-				async (store, ctx) => (await store.workspaces.one.page({ workspace: session }, 1, ctx)).items[0]?.parent,
-			);
+			const parent = await w.store(async (store, ctx) => (await store.workspace(session, ctx))?.parent);
 			assert.equal(parent, c);
 			assert.deepEqual((await locations(w, session)).location, location);
 		} finally {

@@ -14,7 +14,6 @@ import {
 	type Context,
 	BACKGROUND_CONTEXT as context,
 	type PersonId,
-	type Reference,
 	type Role,
 	type Rung,
 	type Source,
@@ -30,10 +29,10 @@ import {
 	openPage,
 	Place,
 	TEST_PLACES,
+	type TestThings,
+	thingsStore,
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
-import { NO_PARENT } from "../../../src/things/tables.ts";
 import { BellKind } from "../../../test/plugins/hooks-probe/contract.ts";
 import { eventually } from "../../../test/until.ts";
 import {
@@ -63,7 +62,7 @@ export type HooksWorld = {
 	/** Anna's person id. */
 	readonly anna: PersonId;
 	/** Runs `write` with the things store, as the server. */
-	store<T>(write: (store: Reference<typeof ThingsStore>, ctx: Context) => Promise<T>): Promise<T>;
+	store<T>(write: (store: TestThings, ctx: Context) => Promise<T>): Promise<T>;
 	/**
 	 * Makes a bell in `workspace` (Team by default); in Team Anna gets a row on it, `role` (Viewer by default: neither
 	 * tick; Participant: Pull; Editor: Hear and Pull).
@@ -150,8 +149,8 @@ export async function hooksWorld(
 			colorScheme: options.colorScheme,
 			as: (server, ctx) =>
 				server.host.root(async (rctx) => {
-					const store = await rctx.get(ThingsStore, {});
-					pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, ctx)).items[0]!.workspace;
+					const store = await thingsStore(server.host, rctx);
+					pi = store.pi;
 					const make = (name: string) =>
 						store.makeWorkspace(
 							{
@@ -184,7 +183,7 @@ export async function hooksWorld(
 	await recordFrames(page);
 	const anna = page.as.person;
 	const store: HooksWorld["store"] = (write) =>
-		page.server.host.root(async (ctx) => write(await ctx.get(ThingsStore, {}), ctx), context);
+		page.server.host.root(async (ctx) => write(await thingsStore(page.server.host, ctx), ctx), context);
 	const role: HooksWorld["role"] = async (thing, role) => {
 		await store((s, ctx) =>
 			s.setRole(

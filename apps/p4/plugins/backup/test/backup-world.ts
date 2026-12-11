@@ -25,8 +25,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
 import { OneThing, ServerRuntime } from "@earendil-works/p4/v1/server";
-import { ids, testPlugin } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { ids, testPlugin, thingsStore } from "@earendil-works/p4/v1/testing";
 import thingsServer from "../../../src/things/server.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
@@ -67,9 +66,9 @@ export async function withBackup(
 	const t = await testPlugin(PLUGIN, { kind: "server", stubs }, context);
 	const folder = await mkdtemp(join(tmpdir(), "p4-backup-target-"));
 	try {
-		const store = await t.host.get(ThingsStore, {}, context);
-		const { person, name } = await store.machineOwner({}, context);
-		const pi = await store.pi({}, context);
+		const store = await thingsStore(t.host, context);
+		const { person, name } = await store.owner(context);
+		const pi = store.pi;
 		const machine = await oneOf(t, ThisDevice.name);
 		const { dataDir } = (await t.host.registry(ServerRuntime, context)).value;
 		await test({ t, owner: { kind: "person", person: person, name }, pi, machine, dataDir, folder });
@@ -155,7 +154,7 @@ export function folderChoice(world: BackupWorld, path = world.folder): TargetCho
 
 /** Makes session `name` in Pi as server code does (no `make` rung checked), its agent thing's `made` run; its id. */
 export async function newSession({ t, pi }: BackupWorld, name: string): Promise<SessionId> {
-	const store = await t.host.get(ThingsStore, {}, context);
+	const store = await thingsStore(t.host, context);
 	const kind = ids.kind("pi.sessions.session");
 	const session = sessionOf(await store.makeWorkspace({ kind, workspace: pi, name, input: {}, by: BY }, context));
 	// Until its agent thing's `made` ran it can't be archived, as a session is once its maker sees it.
@@ -176,7 +175,7 @@ export function backupOf(thing: ThingId): BackupId {
 
 /** Archives session `session` in Pi, as server code does. */
 export async function archive({ t, pi }: BackupWorld, session: SessionId): Promise<void> {
-	const store = await t.host.get(ThingsStore, {}, context);
+	const store = await thingsStore(t.host, context);
 	await store.setArchived({ parent: pi, workspace: session, archived: true }, context);
 }
 

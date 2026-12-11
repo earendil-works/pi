@@ -8,8 +8,7 @@ import { it } from "node:test";
 import { BACKGROUND_CONTEXT as context, until, type WorkspaceId } from "@earendil-works/p4/v1";
 import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
 import { OneThing, ThingRecords } from "@earendil-works/p4/v1/server";
-import { ids, owner, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { ids, owner, type TestServer, testServer, thingsStore } from "@earendil-works/p4/v1/testing";
 import { eventually, within } from "../../../test/until.ts";
 import { fileVaultKeyPath } from "../../secrets/file-vault.ts";
 import { BUILT_IN_MODEL_PROVIDERS, flowOf, type ProviderId } from "../contract.ts";
@@ -29,8 +28,8 @@ it("opens the Provider store and retires an unreadable credential after restart"
 	try {
 		const vault = await server.host.get(OneThing, { kind: FileVaultKind.name }, context);
 		const vaultId = await until(vault.thing, (thing) => thing !== "", within("the file vault", context));
-		const things = await server.host.get(ThingsStore, {}, context);
-		const workspace = await things.pi({}, context);
+		const things = await thingsStore(server.host, context);
+		const workspace = things.pi;
 		const thing = await makeProvider(server, workspace);
 		const path = join(server.dataDir, "server", "store.sqlite");
 		const before = storedProvider({ path }, thing);
@@ -69,7 +68,7 @@ it("opens the Provider store and retires an unreadable credential after restart"
 			'SELECT 1 FROM "pi.secrets.encrypted-value-store:pi.secrets.encrypted-values" WHERE thing = ?',
 		);
 		assert.ok(ciphertext.get(thing));
-		await (await server.host.get(ThingsStore, {}, context)).remove({ workspace, thing }, context);
+		await (await thingsStore(server.host, context)).remove({ workspace, thing }, context);
 		const bindings = await server.host.get(ThingRecords, {}, context);
 		await eventually(
 			async () => ({
@@ -105,7 +104,7 @@ async function makeProvider(server: TestServer, workspace: WorkspaceId): Promise
 				within("the provider sign-in result", ctx),
 			);
 			assert.equal(done?.status, "done");
-			const made = await (await ctx.get(ThingsStore, {})).make(
+			const made = await (await thingsStore(server.host, ctx)).make(
 				{
 					kind: Anthropic.name,
 					name: "Test provider",

@@ -139,9 +139,7 @@ describe("the Add member sheet", { skip: BROWSER_SKIP }, () => {
 			await w.shows(`[data-things-member="${leo}"]`);
 			await browser.wait(`document.querySelector("[data-things-add-member-sheet]") === null`);
 			const idList = await w.store(async (store, ctx) =>
-				(await store.groupMembersNamed.ofGroup.page({ group: ids.group(kids) }, 10, ctx)).items.map(
-					({ person }) => person,
-				),
+				(await store.membersOf(ids.group(kids), ctx)).map(({ person }) => person),
 			);
 			assert.deepEqual(idList, [leo]);
 		} finally {

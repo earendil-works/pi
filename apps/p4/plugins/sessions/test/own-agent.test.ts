@@ -199,7 +199,7 @@ async function worldFacts(session: SessionId) {
 describe("naming from the first message (ERNDL-1593)", () => {
 	/** Session `session`'s name in the World. */
 	async function nameOf(session: SessionId): Promise<string | undefined> {
-		return (await s.n.things.workspaces.one.page({ workspace: session }, 1, context)).items[0]?.name;
+		return (await s.n.things.workspace(session, context))?.name;
 	}
 
 	it("renames a session that still has its stand-in, then waits no more", async () => {

@@ -10,9 +10,15 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, type OpenedPage, openPage, owner, PHONE } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
-import { NO_PARENT } from "../../../src/things/tables.ts";
+import {
+	BROWSER_SKIP,
+	DESKTOP,
+	type OpenedPage,
+	openPage,
+	owner,
+	PHONE,
+	thingsStore,
+} from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { recordFrames, sentHolds } from "../../things/test/page-world.ts";
 import { at, chromePage, clickElsewhere, openPages, pathTo } from "./chrome-page.ts";
@@ -173,12 +179,7 @@ describe("the app switcher", { skip: BROWSER_SKIP }, () => {
 			context,
 		);
 		try {
-			const pi = await page.server.host.root(
-				async (ctx) =>
-					(await (await ctx.get(ThingsStore, {})).workspaces.children.page({ parent: NO_PARENT }, 1, ctx))
-						.items[0]!.workspace,
-				context,
-			);
+			const { pi } = await thingsStore(page.server.host, context);
 			await page.open(pathTo([pi], "?app=p4-test-home.launcher"));
 			await page.browser.wait(`document.querySelector("[data-launcher]") !== null`);
 			await page.browser.click("[data-switcher]");

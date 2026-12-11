@@ -26,7 +26,7 @@ describe("the rail's foot", { skip: BROWSER_SKIP }, () => {
 			try {
 				const { browser } = w.page;
 				// The machine's owner, by the name the store gave them.
-				const owner = await w.store((store, ctx) => store.machineOwner({}, ctx));
+				const owner = await w.store((store, ctx) => store.owner(ctx));
 				await w.page.open(w.at([w.pi]));
 				const openRail = async () => {
 					if (viewport.phone) await browser.click("[data-coding-rail-open]");

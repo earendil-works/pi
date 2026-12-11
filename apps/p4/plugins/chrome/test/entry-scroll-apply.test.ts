@@ -10,9 +10,15 @@ import { join, relative, sep } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, type Browser, DESKTOP, openPage, owner, type Viewport } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
-import { NO_PARENT } from "../../../src/things/tables.ts";
+import {
+	BROWSER_SKIP,
+	type Browser,
+	DESKTOP,
+	openPage,
+	owner,
+	thingsStore,
+	type Viewport,
+} from "@earendil-works/p4/v1/testing";
 import { pathTo } from "./chrome-page.ts";
 import { MAIN, PLUGINS } from "./tall-page.ts";
 
@@ -61,12 +67,7 @@ async function overApply(viewport: Viewport, before: (browser: Browser) => Promi
 	const page = await openPage({ viewport, as: owner, builtIn, leaveOut: ["home"], plugins: PLUGINS }, context);
 	try {
 		const { browser } = page;
-		const pi = await page.server.host.root(
-			async (ctx) =>
-				(await (await ctx.get(ThingsStore, {})).workspaces.children.page({ parent: NO_PARENT }, 1, ctx)).items[0]!
-					.workspace,
-			context,
-		);
+		const { pi } = await thingsStore(page.server.host, context);
 		await page.open(pathTo([pi], "?view=p4-test-tall-view.tall"));
 		await browser.wait(
 			`document.querySelector('[data-tall-row="99"]') !== null && document.documentElement.dataset.tallGo !== undefined`,

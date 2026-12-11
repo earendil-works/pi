@@ -7,7 +7,6 @@ import {
 	type Context,
 	BACKGROUND_CONTEXT as context,
 	type KindName,
-	type Reference,
 	type SessionId,
 	type Source,
 	sessionOf,
@@ -20,10 +19,10 @@ import {
 	openPage,
 	TEST_MODEL_PROVIDER,
 	TEST_PLACES,
+	type TestThings,
+	thingsStore,
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
-import { NO_PARENT } from "../../../src/things/tables.ts";
 import { pathTo } from "../../things/test/test-app-page.ts";
 import { Project } from "../contract.ts";
 import { starterOpensWith } from "./starter-coding.ts";
@@ -42,7 +41,7 @@ export type CodingWorld = {
 	readonly deployFix: SessionId;
 	readonly loose: SessionId;
 	/** Runs `write` with the things store, as the server. */
-	store<T>(write: (store: Reference<typeof ThingsStore>, ctx: Context) => Promise<T>): Promise<T>;
+	store<T>(write: (store: TestThings, ctx: Context) => Promise<T>): Promise<T>;
 	/** The address of `path` (Pi down to its workspace) in the coding app. */
 	at(path: readonly WorkspaceId[]): string;
 	close(): Promise<void>;
@@ -74,15 +73,15 @@ export async function codingWorld(
 			colorScheme,
 			as: (server, ctx) =>
 				server.host.root(async (rctx) => {
-					const store = await rctx.get(ThingsStore, {});
-					made.pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, ctx)).items[0]!.workspace;
+					const store = await thingsStore(server.host, rctx);
+					made.pi = store.pi;
 					const make = (kind: KindName, workspace: WorkspaceId, name: string, input: object) =>
 						store.makeWorkspace({ kind, workspace, name, input, by: BY }, ctx);
 					await starterOpensWith(store, made.pi, ctx);
 					made.p3 = await make(Project.name, made.pi, "p3", { folder: "/home/anna/p3" });
 					made.deployFix = sessionOf(await make(SessionWorkspace.name, made.p3, "Deploy fix", {}));
 					made.loose = sessionOf(await make(SessionWorkspace.name, made.pi, "Loose ends", {}));
-					const owner = (await store.machineOwner({}, ctx)).person;
+					const owner = (await store.owner(ctx)).person;
 					if (role === "owner") return { kind: "person", person: owner, name: "Anna" } as const;
 					const invited =
 						role === "guest" ? { workspace: made.deployFix, name: "Kim" } : { workspace: made.p3, name: "Leo" };
@@ -104,7 +103,8 @@ export async function codingWorld(
 	return {
 		page,
 		...made,
-		store: (write) => page.server.host.root(async (ctx) => write(await ctx.get(ThingsStore, {}), ctx), context),
+		store: (write) =>
+			page.server.host.root(async (ctx) => write(await thingsStore(page.server.host, ctx), ctx), context),
 		at: (path) => pathTo(path, "?app=pi.coding.app"),
 		close: () => page.close(context),
 	};

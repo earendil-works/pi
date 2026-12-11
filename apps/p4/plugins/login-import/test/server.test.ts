@@ -12,9 +12,8 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type P4Principal } from "@earendil-works/p4/v1";
 import { BUILT_IN_MODEL_PROVIDERS, BUILT_IN_PROVIDERS, flowOf } from "@earendil-works/p4/v1/providers";
 import { CredentialSignIns } from "@earendil-works/p4/v1/server/providers";
-import { ids } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
-import { BY, refused } from "../../../test/things/kind-server.ts";
+import { ids, refused, thingsStore } from "@earendil-works/p4/v1/testing";
+import { BY } from "../../../test/things/kind-server.ts";
 import { type World, world } from "../../../test/things/world.ts";
 import providersServer from "../../providers/server.ts";
 import { LoginImport } from "../own.ts";
@@ -46,7 +45,7 @@ beforeEach(async () => {
 		{ name: "pi.providers", facet: providersServer },
 		{ name: NAME, facet: loginImportServer },
 	]);
-	const { person, name } = await (await w.host.get(ThingsStore, {}, context)).machineOwner({}, context);
+	const { person, name } = await (await thingsStore(w.host, context)).owner(context);
 	owner = { kind: "person", person, name };
 });
 
@@ -152,7 +151,7 @@ describe("holding picks", () => {
 
 describe("who may", () => {
 	it("refuses a person who is not the owner", async () => {
-		const store = await w.host.get(ThingsStore, {}, context);
+		const store = await thingsStore(w.host, context);
 		const ann = await store.createPerson({ name: "Ann", madeBy: BY }, context);
 		await refused(asCaller({ kind: "person", person: ann, name: "Ann" }, (i) => i.find({}, context)));
 	});

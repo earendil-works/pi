@@ -32,9 +32,7 @@ describe("the add dialog", { skip: BROWSER_SKIP }, () => {
 			await w.page.browser.wait(`document.querySelector("[data-added]").textContent !== ""`);
 			assert.ok(await w.gone("[data-sheet-frame]"), "the sheet closed");
 			const made = await w.page.browser.text("[data-added]");
-			const rows = await w.store(
-				async (store, ctx) => (await store.roles.at.page({ at: made as never }, 10, ctx)).items,
-			);
+			const rows = await w.store(async (store, ctx) => await store.rolesAt(made as never, ctx));
 			assert.deepEqual(
 				rows.map((row) => [row.party, row.role, row.source]),
 				[[w.party, "admin", { kind: "system", as: "maker" }]],
@@ -369,8 +367,7 @@ describe("the add sheet's steps", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(`document.querySelector("[data-sheet-frame]") === null`);
 			await releaseFrames(w.page);
 			await eventually(
-				() =>
-					w.store(async (store, ctx) => (await store.workspaces.children.page({ parent: w.team }, 5, ctx)).items),
+				() => w.store(async (store, ctx) => await store.children(w.team, ctx)),
 				(rows) => rows.length === 1,
 			);
 			// The answer came after the sheet ended: the page stays where Back took it.

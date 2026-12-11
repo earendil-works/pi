@@ -94,7 +94,7 @@ for (const { name, viewport } of LOOKS) {
 				const secret = await notebook(w, w.loose, "Secret");
 				await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
 				await browser.wait(`document.querySelector("[data-transcript]") !== null`);
-				const owner = await w.store(async (store, ctx) => (await store.machineOwner({}, ctx)).person);
+				const owner = await w.store(async (store, ctx) => (await store.owner(ctx)).person);
 				const anna = { kind: "person", person: owner, name: "Anna" } as const;
 				for (const step of ["start", "end", "settle"] as const) await shown(w, "s2", secret, w.loose, anna, step);
 				await browser.wait(`document.querySelector("[data-things-shown-unavailable]") !== null`);

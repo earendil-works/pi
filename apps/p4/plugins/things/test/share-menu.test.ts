@@ -50,7 +50,7 @@ for (const [form, viewport] of [
 		it("locks the owner's row (Owner, no Role pick or removal) and offers no Use inherited without a row here", async () => {
 			const w = await pageWorld({ as: "admin", viewport });
 			try {
-				const owner = (await w.store((store, ctx) => store.machineOwner({}, ctx))).person;
+				const owner = (await w.store((store, ctx) => store.owner(ctx))).person;
 				const leo = await w.person("Leo", w.pi);
 				await w.probe("share");
 				await holder(w);

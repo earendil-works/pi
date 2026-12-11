@@ -19,8 +19,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { thingServer } from "@earendil-works/p4/v1/server";
 import { Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
-import { ids } from "@earendil-works/p4/v1/testing";
-import { refused } from "../../../test/things/kind-server.ts";
+import { ids, refused } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { BUILT_IN_MODEL_PROVIDERS, flowOf, ModelProviderV1, type ProviderId } from "../contract.ts";
 import { ModelProviderStore } from "../own.server.ts";

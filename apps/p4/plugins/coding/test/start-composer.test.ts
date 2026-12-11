@@ -28,13 +28,9 @@ function makeDefaults(w: CodingWorld, workspace: WorkspaceId, shared: boolean, m
 
 /** The sessions right below `parent`, as the server: whether each is Private. */
 async function sessions(w: CodingWorld, parent: WorkspaceId): Promise<readonly (boolean | undefined)[]> {
-	const rows = await w.store(async (store, ctx) => (await store.workspaces.children.page({ parent }, 20, ctx)).items);
+	const rows = await w.store(async (store, ctx) => await store.children(parent, ctx));
 	return Promise.all(
-		rows.map(
-			async ({ workspace }) =>
-				(await w.store(async (store, ctx) => (await store.workspaces.one.page({ workspace }, 1, ctx)).items))[0]
-					?.private,
-		),
+		rows.map(async ({ workspace }) => (await w.store((store, ctx) => store.workspace(workspace, ctx)))?.private),
 	);
 }
 

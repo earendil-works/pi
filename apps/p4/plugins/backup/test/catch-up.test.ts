@@ -17,8 +17,7 @@ import assert from "node:assert/strict";
 import { describe, it, mock } from "node:test";
 import { type Context, BACKGROUND_CONTEXT as context, type SessionId, withCancel } from "@earendil-works/p4/v1";
 import { ServerRuntime } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { ids, thingsStore } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { CatchUp, holdWorker, type WorkerHold, walkLiveSessions } from "../catch-up.ts";
 import type { BackupStatus, BackupTargetId } from "../contract.ts";
@@ -141,7 +140,7 @@ describe("the sessions pending", () => {
 	it("leave an archived session out, and take it in again once it is restored", async () => {
 		await withSessions(async (world, { a, b, c }) => {
 			assert.equal((await pending(world)).due.includes(c), false);
-			const store = await world.t.host.get(ThingsStore, {}, context);
+			const store = await thingsStore(world.t.host, context);
 			await store.setArchived({ parent: world.pi, workspace: c, archived: false }, context);
 			assert.deepEqual((await pending(world)).due, sorted(a, b, c));
 		});
@@ -188,7 +187,7 @@ describe("the sessions pending", () => {
 		await withBackup(async (world) => {
 			const [first, second] = [await newSession(world, "one"), await newSession(world, "two")].sort();
 			await archive(world, second!);
-			const store = await world.t.host.get(ThingsStore, {}, context);
+			const store = await thingsStore(world.t.host, context);
 			const walked: SessionId[] = [];
 			await walk(world, async (sessions) => {
 				walked.push(...sessions);
@@ -346,7 +345,7 @@ describe("a session removed", () => {
 			await failed(world, a);
 			await failed(world, b);
 			assert.equal(await kept(world, a), true);
-			const things = await world.t.host.get(ThingsStore, {}, context);
+			const things = await thingsStore(world.t.host, context);
 			for (const session of [a, b]) await things.removeWorkspace({ workspace: session }, context);
 			await eventually(
 				async () => (await kept(world, a)) || (await kept(world, b)),

@@ -9,13 +9,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import {
-	BACKGROUND_CONTEXT as context,
-	type Reference,
-	sessionOf,
-	type ThingId,
-	type WorkspaceId,
-} from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, sessionOf, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { makeThing, makeWorkspace, Things } from "@earendil-works/p4/v1/server";
 import {
@@ -25,11 +19,12 @@ import {
 	TEST_PLACES,
 	type TestHarness,
 	type TestServer,
+	type TestThings,
 	testHarness,
 	testServer,
+	thingsStore,
 } from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall, withChordHost } from "@earendil-works/p4/v1/worker";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { REMOVE_TOOL } from "../remove-card.ts";
 import { thingsExtension } from "./world.ts";
 
@@ -40,14 +35,14 @@ let t: TestServer;
 let h: TestHarness;
 let owner: Awaited<ReturnType<typeof machineOwner>>;
 let pi: WorkspaceId;
-let store: Reference<typeof ThingsStore>;
+let store: TestThings;
 
 before(async () => {
 	t = await testServer({ plugins: [TEST_PLACES, TEST_MODEL_PROVIDER] }, context);
 	owner = await machineOwner(t, context);
 	h = await testHarness(t, { plugins: [NOTES, TEST_PLACES] }, context);
 	pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
-	store = await t.host.get(ThingsStore, {}, context);
+	store = await thingsStore(t.host, context);
 });
 
 after(async () => {
@@ -82,7 +77,7 @@ const notebook = (workspace: WorkspaceId, name: string) =>
 
 /** Whether thing `thing` still lives anywhere. */
 async function lives(thing: ThingId): Promise<boolean> {
-	return (await store.things.one.page({ thing }, 1, context)).items.length > 0;
+	return ((await store.thing(thing, context)) === undefined ? 0 : 1) > 0;
 }
 
 /** Runs `code` as a script of the agents' next turn: its result's JSON value. */
@@ -119,9 +114,9 @@ describe("remove from a script", () => {
 		const removed = { removed: true };
 		assert.deepEqual(answers, { own: removed, persons: removed, place: removed });
 		assert.deepEqual([await lives(made.notebook as ThingId), await lives(persons)], [false, false]);
-		const below = await store.workspaces.children.page({ parent: team }, 10, context);
+		const below = await store.children(team, context);
 		assert.deepEqual(
-			below.items.map((row) => row.workspace),
+			below.map((row) => row.workspace),
 			[],
 		);
 	});

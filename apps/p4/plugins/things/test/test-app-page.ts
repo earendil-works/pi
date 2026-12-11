@@ -9,10 +9,9 @@
 
 import assert from "node:assert/strict";
 import {
-	type Ctx,
+	type Context,
 	BACKGROUND_CONTEXT as context,
 	type KindName,
-	type P4Principal,
 	type PersonId,
 	type Source,
 	until,
@@ -26,10 +25,10 @@ import {
 	openPage,
 	Place,
 	TEST_PLACES,
+	type TestThings,
+	thingsStore,
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
-import { NO_PARENT } from "../../../src/things/tables.ts";
 import { WITHOUT_APPS } from "../../../test/support.ts";
 import { eventually, within } from "../../../test/until.ts";
 import { type StoreWrites, storeWrites } from "./page-world.ts";
@@ -94,11 +93,9 @@ export async function paging(
 			plugins,
 			leaveOut,
 			as: async (server, ctx) => {
-				tree = await server.host.root(async (rctx) => {
-					const made = await plantTree(name, who, rctx);
-					if (coding) await piOpensWithNothing(made.pi, rctx);
-					return made;
-				}, ctx);
+				const things = await thingsStore(server.host, ctx);
+				tree = await plantTree(things, name, who, ctx);
+				if (coding) await piOpensWithNothing(things, ctx);
 				return { kind: "person", person: tree.person[who], name };
 			},
 			viewport,
@@ -166,19 +163,18 @@ export function personOf(tree: Tree, who: Who) {
  * Pi opening with nothing, once the coding plugin's starter pass (at its own start) set it to the coding app: so the
  * test apps decide what draws (see the file's head).
  */
-async function piOpensWithNothing(pi: WorkspaceId, ctx: Ctx<P4Principal>): Promise<void> {
-	const store = await ctx.get(ThingsStore, {});
+async function piOpensWithNothing(store: TestThings, ctx: Context): Promise<void> {
+	const { pi } = store;
 	await eventually(
-		async () => (await store.workspaces.one.page({ workspace: pi }, 1, ctx)).items[0]?.opensWith,
+		async () => (await store.workspace(pi, ctx))?.opensWith,
 		(opensWith) => opensWith?.kind === "app",
 	);
 	await store.setOpensWith({ workspace: pi, opensWith: null }, ctx);
 }
 
 /** Makes the tree and its persons (the page's person named `name`, the others by their `Who`). */
-async function plantTree(name: string, who: Who, ctx: Ctx<P4Principal>): Promise<Tree> {
-	const store = await ctx.get(ThingsStore, {});
-	const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, ctx)).items[0]!.workspace;
+async function plantTree(store: TestThings, name: string, who: Who, ctx: Context): Promise<Tree> {
+	const { pi } = store;
 	const make = (kind: KindName, parent: WorkspaceId, title: string) =>
 		store.makeWorkspace({ kind, workspace: parent, name: title, input: {}, by: BY }, ctx);
 	const A = await make(ids.kind("p4-test-app.app"), pi, "App");

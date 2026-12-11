@@ -13,8 +13,15 @@ import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type KindName, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
 import { BUILT_IN_MODEL_PROVIDERS, BUILT_IN_PROVIDERS } from "@earendil-works/p4/v1/providers";
-import { BROWSER_SKIP, DESKTOP, type OpenedPage, openPage, PHONE, person } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
+import {
+	BROWSER_SKIP,
+	DESKTOP,
+	type OpenedPage,
+	openPage,
+	PHONE,
+	person,
+	thingsStore,
+} from "@earendil-works/p4/v1/testing";
 import { standIn } from "./environment.ts";
 
 let dir: string;
@@ -51,12 +58,11 @@ async function freshPi(
 			plugins: [],
 			viewport,
 			as: async (server, ctx) => {
-				const store = await server.host.get(ThingsStore, {}, ctx);
-				const top = (await store.workspaces.children.page({ parent: PI_WORKSPACE }, 1, ctx)).items[0];
+				const store = await thingsStore(server.host, ctx);
+				const top = (await store.children(PI_WORKSPACE, ctx))[0];
 				assert.ok(top !== undefined, "Pi");
 				pi = top.workspace;
-				if (who === "owner")
-					return { kind: "person", person: (await store.machineOwner({}, ctx)).person, name: "Anna" };
+				if (who === "owner") return { kind: "person", person: (await store.owner(ctx)).person, name: "Anna" };
 				return person(server, { name: "Leo", in: [pi] }, ctx);
 			},
 		},
@@ -132,8 +138,8 @@ describe("the login import card", { skip: BROWSER_SKIP }, () => {
 					"every ticked login imported",
 				);
 				const kinds = await page.server.host.root(async (ctx) => {
-					const store = await ctx.get(ThingsStore, {});
-					return (await store.places.here.page({ workspace: pi }, 100, ctx)).items.map(({ kind }) => kind);
+					const store = await thingsStore(page.server.host, ctx);
+					return (await store.placesIn(pi, ctx)).map(({ kind }) => kind);
 				}, context);
 				assert.ok(
 					kinds.includes(kindName("anthropic")) && kinds.includes(kindName("openai")),

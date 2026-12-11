@@ -27,7 +27,6 @@ import {
 	type P4Principal,
 	type Party,
 	type Presence,
-	type Reference,
 	type Role,
 	sessionOf,
 	type ThingId,
@@ -43,12 +42,13 @@ import {
 	TEST_PLACES,
 	type TestHarness,
 	type TestServer,
+	type TestThings,
 	testHarness,
 	testServer,
+	thingsStore,
 } from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall, withChordHost } from "@earendil-works/p4/v1/worker";
 import type { GivenAnswer, SessionObjects } from "@earendil-works/p4/v1/worker/harness";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { eventually } from "../../../test/until.ts";
 import { AGENT_TOOLS } from "../agent-tools.ts";
 import { CodingToolsKind } from "../contract.ts";
@@ -58,7 +58,7 @@ const TOOLS = fileURLToPath(new URL("../", import.meta.url));
 
 let t: TestServer;
 let h: TestHarness;
-let store: Reference<typeof ThingsStore>;
+let store: TestThings;
 let pi: WorkspaceId;
 let by: { readonly kind: "person"; readonly person: Awaited<ReturnType<typeof machineOwner>>["person"] };
 
@@ -66,7 +66,7 @@ before(async () => {
 	t = await testServer({ plugins: [TEST_PLACES, TEST_MODEL_PROVIDER] }, context);
 	by = { kind: "person", person: (await machineOwner(t, context)).person };
 	h = await testHarness(t, { plugins: [TOOLS] }, context);
-	store = await t.host.get(ThingsStore, {}, context);
+	store = await thingsStore(t.host, context);
 	pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
 });
 
@@ -329,7 +329,7 @@ describe("the coding tools' tools", () => {
  * tools of its own (Pi's seeded ones in effect).
  */
 async function fresh(role: Role) {
-	const { parent } = (await store.workspaces.one.page({ workspace: h.workspace }, 1, context)).items[0]!;
+	const { parent } = (await store.workspace(h.workspace, context))!;
 	if (parent !== pi) await store.moveWorkspace({ parent, workspace: h.workspace, to: pi }, context);
 	await store.setDefaults({ workspace: h.workspace, showsThings: true }, context);
 	await store.setRole({ workspace: h.workspace, party: agents(), role, source: by, by }, context);

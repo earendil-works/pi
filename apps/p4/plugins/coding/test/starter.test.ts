@@ -13,9 +13,7 @@ import {
 	type OpensWith,
 	type P4Principal,
 } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, ids, openPage, PHONE } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
-import { NO_PARENT } from "../../../src/things/tables.ts";
+import { BROWSER_SKIP, DESKTOP, ids, openPage, PHONE, thingsStore } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { type SessionsServer, sessionsServer, WITH_MACHINES, WITH_MODELS } from "../../sessions/test/sessions.ts";
 import toolsServer from "../../tools/server.ts";
@@ -118,12 +116,12 @@ describe("a fresh Pi's coding app on the page", { skip: BROWSER_SKIP }, () => {
 					viewport,
 					as: (server, ctx) =>
 						server.host.root(async (rctx) => {
-							const store = await rctx.get(ThingsStore, {});
-							pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, ctx)).items[0]!.workspace;
+							const store = await thingsStore(server.host, rctx);
+							pi = store.pi;
 							await starterOpensWith(store, pi as never, ctx);
 							return {
 								kind: "person",
-								person: (await store.machineOwner({}, ctx)).person,
+								person: (await store.owner(ctx)).person,
 								name: "Anna",
 							} as const;
 						}, ctx),

@@ -15,8 +15,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, type KindName, until, type WorkspaceId } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, ids, type OpenedPage } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { BROWSER_SKIP, ids, type OpenedPage, thingsStore } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { at, BY, paging } from "./test-app-page.ts";
 
@@ -30,7 +29,8 @@ const CRATE = "thing-as-crate.crate";
 /** Makes a thing of `kind` in `workspace`. */
 function make(page: OpenedPage, kind: KindName, workspace: WorkspaceId) {
 	return page.server.host.root(
-		async (ctx) => (await ctx.get(ThingsStore, {})).make({ kind, name: "g", workspace, input: {}, by: BY }, ctx),
+		async (ctx) =>
+			(await thingsStore(page.server.host, ctx)).make({ kind, name: "g", workspace, input: {}, by: BY }, ctx),
 		context,
 	);
 }

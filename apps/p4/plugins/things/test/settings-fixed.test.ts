@@ -28,7 +28,7 @@ describe("a fixed thing's Settings", { skip: BROWSER_SKIP }, () => {
 					w.store(async (store, ctx) => {
 						const workspace = await store.makeWorkspace({ kind, workspace: w.pi, name, input: {}, by: BY }, ctx);
 						await store.setRole({ workspace, party: w.party, role: "editor", source: BY, by: BY }, ctx);
-						const [place] = (await store.places.here.page({ workspace }, 1, ctx)).items;
+						const [place] = await store.placesIn(workspace, ctx);
 						return { workspace, badge: place!.thing };
 					});
 				/** Waits until the fixed line reads `text` (it shows once its workspace kind is known). */

@@ -10,8 +10,7 @@ import { encodeSnapshot } from "@earendil-works/chord/sync";
 import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { FileSystemSyncRemote, NodeExecutionEnv, OneThing, ServerRuntime } from "@earendil-works/p4/v1/server";
-import { testServer } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { testServer, thingsStore } from "@earendil-works/p4/v1/testing";
 import { within } from "../../../test/until.ts";
 import { restorePi } from "../../backup/restore.ts";
 import { Secrets, withSecret } from "../contract.server.ts";
@@ -29,11 +28,11 @@ it("restores secrets only when the original vault key is separately restored", a
 		const remote = new FileSystemSyncRemote(env, folder);
 		const server = await testServer({}, context);
 		try {
-			const things = await server.host.get(ThingsStore, {}, context);
+			const things = await thingsStore(server.host, context);
 			const thing = await things.make(
 				{
 					kind: NotesKind.name,
-					workspace: await things.pi({}, context),
+					workspace: things.pi,
 					name: "Backup owner",
 					input: {},
 					by: { kind: "plugin", plugin: secretsPlugin.name },

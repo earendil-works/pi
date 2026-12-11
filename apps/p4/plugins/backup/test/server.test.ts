@@ -9,9 +9,8 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, isChordError, type P4Principal } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
-import { BY, refused } from "../../../test/things/kind-server.ts";
+import { ids, refused, thingsStore } from "@earendil-works/p4/v1/testing";
+import { BY } from "../../../test/things/kind-server.ts";
 import { BackupKind } from "../contract.ts";
 import { SessionBackup } from "../own.ts";
 import {
@@ -69,7 +68,7 @@ describe("the backup thing", () => {
 	it("is fixed in Pi: nobody removes it (its Settings offer no Delete), so the backup stays where it is", async () => {
 		await withBackup(async (world) => {
 			const thing = await oneOf(world.t, BackupKind.name);
-			const store = await world.t.host.get(ThingsStore, {}, context);
+			const store = await thingsStore(world.t.host, context);
 			await refused(store.remove({ workspace: world.pi, thing }, context), "invalid", "fixedStays");
 			assert.equal(await oneOf(world.t, BackupKind.name), thing);
 		});
@@ -79,7 +78,7 @@ describe("the backup thing", () => {
 describe("who may use what", () => {
 	it("gives the backup thing's members and BackupsList to Manage only: the owner's and whom it is given", async () => {
 		await withBackup(async (world) => {
-			const store = await world.t.host.get(ThingsStore, {}, context);
+			const store = await thingsStore(world.t.host, context);
 			const id = await store.createPerson({ name: "Leo", madeBy: BY }, context);
 			await store.setRole(
 				{ workspace: world.pi, party: { kind: "person", person: id }, role: "editor", source: BY, by: BY },

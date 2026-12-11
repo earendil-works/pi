@@ -26,9 +26,9 @@ import {
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { callerKey, OneThing, Things, thingAs } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, type KindServer, kindServer, refused } from "@earendil-works/p4/v1/testing";
 import { UNINSTALLED } from "../../../src/things/binding.ts";
-import { BY, type KindServer, kindServer, refused } from "../../../test/things/kind-server.ts";
+import { BY } from "../../../test/things/kind-server.ts";
 import { world } from "../../../test/things/world.ts";
 import { within } from "../../../test/until.ts";
 import { type MachineId, MachineV1, ThisDevice } from "../contract.ts";
@@ -96,16 +96,12 @@ async function thisDevice(host: KindServer<typeof ThisDevice>["host"]): Promise<
 describe("This device", () => {
 	it("is made in Pi at the first start, named This device, by its plugin", async () => {
 		const thing = await thisDevice(n.host);
-		const [row] = (await n.things.things.one.page({ thing }, 1, context)).items;
+		const row = await n.things.thing(thing, context);
 		assert.deepEqual(
 			[row?.kind, row?.name, row?.madeBy],
 			[ThisDevice.name, "This device", { kind: "plugin", plugin: ENVIRONMENTS }],
 		);
-		const places = (await n.things.places.one.page({ thing }, 10, context)).items;
-		assert.deepEqual(
-			places.map(({ workspace }) => workspace),
-			[n.pi],
-		);
+		assert.equal((await n.things.placeOf(thing, context))?.workspace, n.pi);
 	});
 
 	it("is the same thing after a restart", async () => {
@@ -145,7 +141,7 @@ describe("who gets what", () => {
 	it("a person present gets Read and Use, the owner too without being put in, the agents Work", async () => {
 		const device = await thisDevice(n.host);
 		const leo = await n.person("Leo");
-		const owner = await n.things.machineOwner({}, context);
+		const owner = await n.things.owner(context);
 		const deployFix = await n.workspace(ids.session("s1"));
 		const agent: P4Principal = { kind: "worker", session: ids.session("s1") };
 		assert.deepEqual(await n.granted(leo, n.pi, device), ["read", "use"]);

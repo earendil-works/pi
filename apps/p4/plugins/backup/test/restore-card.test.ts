@@ -17,8 +17,8 @@ import {
 	PHONE,
 	person,
 	type TestServer,
+	thingsStore,
 } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
 
 /** Who makes the test's session. */
 const BY = { kind: "plugin", plugin: ids.plugin("p4-test-restore-card") } as const;
@@ -34,12 +34,11 @@ async function freshPi(
 			plugins: [],
 			viewport,
 			as: async (server, ctx) => {
-				const store = await server.host.get(ThingsStore, {}, ctx);
-				const top = (await store.workspaces.children.page({ parent: PI_WORKSPACE }, 1, ctx)).items[0];
+				const store = await thingsStore(server.host, ctx);
+				const top = (await store.children(PI_WORKSPACE, ctx))[0];
 				assert.ok(top !== undefined, "Pi");
 				pi = top.workspace;
-				if (who === "owner")
-					return { kind: "person", person: (await store.machineOwner({}, ctx)).person, name: "Anna" };
+				if (who === "owner") return { kind: "person", person: (await store.owner(ctx)).person, name: "Anna" };
 				return person(server, { name: "Leo", in: [pi] }, ctx);
 			},
 		},

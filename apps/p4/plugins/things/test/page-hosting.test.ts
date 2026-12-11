@@ -16,8 +16,7 @@ import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, ids, type OpenedPage, PHONE } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
+import { BROWSER_SKIP, ids, type OpenedPage, PHONE, thingsStore } from "@earendil-works/p4/v1/testing";
 import { at, BY, paging, pathTo, personOf } from "./test-app-page.ts";
 
 const NOT_AVAILABLE = `document.querySelector("[data-things-not-available]") !== null`;
@@ -81,7 +80,7 @@ describe("all-workspace views", { skip: BROWSER_SKIP }, () => {
 			await applied(page, () => writeFile(join(page.server.userRoot, "later.server.ts"), LATER_KIND));
 			const later = await page.server.host.root(
 				async (ctx) =>
-					(await ctx.get(ThingsStore, {})).makeWorkspace(
+					(await thingsStore(page.server.host, ctx)).makeWorkspace(
 						{ kind: ids.kind("later.kind"), workspace: ids.workspace(A), name: "Later", input: {}, by: BY },
 						ctx,
 					),
