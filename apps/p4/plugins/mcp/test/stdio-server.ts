@@ -5,12 +5,14 @@
 // before it ends. With `--stuck` it refuses every request (`initialize` too), ignores SIGTERM and outlives its input's
 // end by 2 s: a program slow to go. With `--lingering` it serves as usual but ignores SIGTERM and its input's end, and
 // starts a child of its own (in its process group, its id's file in `--pids` too) that runs until it is killed: a
-// server only a kill of its group ends.
+// server only a kill of its group ends. With `--hold <file>` it answers nothing until that file exists: a server slow to
+// start (one that launches an app first).
 
 import { spawn } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import { setTimeout as sleep } from "node:timers/promises";
 import { type FakeState, FIRST_TOOLS, respond } from "./fake-tools.ts";
 
 const pid = process.argv.indexOf("--pid");
@@ -39,6 +41,9 @@ if (process.argv.includes("--stuck")) {
 	}
 	setTimeout(() => process.exit(0), 2_000);
 } else {
+	const hold = process.argv.indexOf("--hold");
+	// Polled: the test writes the file once, and a watch of a file not there yet needs its folder's watch.
+	if (hold !== -1) while (!existsSync(process.argv[hold + 1]!)) await sleep(20);
 	await serve();
 }
 

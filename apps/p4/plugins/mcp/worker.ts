@@ -94,7 +94,8 @@ export default defineFacet((host, self) => {
 				for (const stop of stops) stop();
 			};
 		};
-		// Ready once the file servers at the conversations' locations connected or failed once (the harness bounds it).
+		// Ready once the file servers at the conversations' locations started and connected or failed once, at most 1 s
+		// for the connects: a server slow to start gives its tools at a later request (`FileServers.ready`).
 		return { tools, again, ready: (context) => files.ready(context) };
 	});
 	thingHarness(self, McpFilesKind, (things) => {
