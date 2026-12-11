@@ -207,8 +207,8 @@ on one line per turn, and the answer being written has no row (it may still turn
 committed. 2: as described above. 3: each answer's thinking a closed `thought` row of its own
 (`rows/thought-row.tsx`), only runs of calls on lines. 4: thinking open, and each call a `step` row of its own
 (`rows/step-row.tsx`, a one-item Ticker, pressed it shows the call in the steps view); no lines but the one waiting
-for a run's first step. The steps view builds its rows at the reader's level (4 as 3) and finds the run holding the
-step it was given. Live thinking stays on the run's line at every level until its answer is committed.
+for a run's first step. The steps view builds its rows as at 2 (at 1 as at 1) and finds the run holding the step it
+was given, so a run shows whole, its thinking among its calls, at every level. Live thinking stays on the run's line at every level until its answer is committed.
 
 A run's line and a compaction's marker are each one element from their live start to their committed end (Elanor: else
 the line doesn't roll and the end isn't announced): both are keyed by the row before them (`afterKey`), so the live

@@ -5,11 +5,11 @@
 // description its first line. Pressed, a step opens: a thought in full; a call its input (its card's, else its
 // arguments as JSON) and its output (its card's `Detail` in its place, else its card's output, else its text; an image
 // result as its images), each as code with a copy button. It holds the conversation's feed through `useHeld` (the
-// transcript's reference, its model the transcript's) and finds the run in the committed rows, built at the reader's
-// detail level (4 as 3), by one of its steps (`stepId`), with the streaming answer's steps while it is the run going on;
-// a note's step (detail 1) opens to its text. It opens at the step the pressed line
-// showed, opened, else at its end, and stays at its end as steps come; while it shows a run, the run's line keeps its
-// pressed look (`useShownRun`).
+// transcript's reference, its model the transcript's) and finds the run in the committed rows, built as at detail 2 (at
+// 1 as at 1: a turn's one run), by one of its steps (`stepId`), with the streaming answer's steps while it is the run
+// going on; a note's step (detail 1) opens to its text. It opens at the step the pressed line showed, opened, else at
+// its end, and stays at its end as steps come; while it shows a run, the run's line keeps its pressed look
+// (`useShownRun`).
 
 import { CodeSnippet, CopyButton, Text } from "@earendil-works/elanor-react";
 import { type SessionId, withTicks } from "@earendil-works/p4/v1";
@@ -126,19 +126,12 @@ function Steps({ spot }: { readonly spot: StepsSpot }) {
 	const standalone = useMemo(() => standaloneTools(cards), [cards]);
 	const placement = useMemo(() => resultPlacement(cards, session), [cards, session]);
 	const [detail] = usePreference(DetailLevel);
-	// Its runs as the transcript's lines show them; at detail 4, where each call is a row of its own, as at 3: the run of
-	// calls the pressed one is in.
+	// Whole runs, thinking among the calls (detail 2), also where the transcript shows thinking or calls as rows of their
+	// own (3 and 4): a press names the run by one of its steps; at 1 a turn's one run, its notes among them.
+	const runs = detail === 1 ? 1 : 2;
 	const committed = useMemo(
-		() =>
-			committedRows(
-				items,
-				caches.current!.rows,
-				caches.current!.calls,
-				standalone,
-				placement,
-				detail === 4 ? 3 : detail,
-			),
-		[items, standalone, placement, detail],
+		() => committedRows(items, caches.current!.rows, caches.current!.calls, standalone, placement, runs),
+		[items, standalone, placement, runs],
 	);
 	const busy = useLiveSlice("busy");
 	const index = committed.findIndex(
