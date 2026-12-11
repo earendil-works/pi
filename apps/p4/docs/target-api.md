@@ -163,8 +163,8 @@ one object on the page across copies is named, never a module's identity: a cont
 `namedContext(name, fallback)`, a registry is Chord's by name. `test/api-surface.test.ts` keeps the boundaries: the
 entry points reach only `src/`; a plugin's production code imports nothing outside its folder by path; the base imports
 no plugin (`/v1/testing`'s helpers excepted); the patterns are there and the contract files are `.ts`. A test imports its
-own plugin's files, `/v1*` (`/v1/testing` among them) and the shared `test/` helpers; the deeper imports tests still
-make are pinned in `test/api-surface-tests.json` and may only shrink. `test/entry-points.test.ts` pins the entry points' names.
+own plugin's files, `/v1*` (`/v1/testing` among them) and the shared `test/` helpers, which import no plugin's file.
+`test/entry-points.test.ts` pins the entry points' names.
 
 **What goes in a contract:** what other plugins use: the plugin's kinds, interfaces, tokens and registries, the objects
 others call, and what their shapes reach (a kind's input, a member's schema, a limit a member's doc names). Names only

@@ -32,7 +32,7 @@ in [base.md](base.md). What a test may import:
 | | built-in plugin's test | third party's test |
 | --- | --- | --- |
 | `/v1*`, `/v1/testing`, its own files | yes | yes |
-| by relative path: the shared helpers under `apps/p4/test/` (`test/until.ts`, `test/page-tools.ts`, `test/sessions-server.ts`, `test/harness-world.ts`, ...: built on `/v1*`, `src/` and p4's own test plugins, never on a plugin's files); past that, another plugin's files only where `test/api-surface-tests.json` pins the import (a list that may only shrink, until `/v1/testing`, a contract or a shared helper offers what they need: `test/api-surface.test.ts`) | yes | no |
+| by relative path: the shared helpers under `apps/p4/test/` (`test/until.ts`, `test/page-tools.ts`, `test/sessions-server.ts`, `test/harness-world.ts`, ...: built on `/v1*`, `src/` and p4's own test plugins, never on a plugin's files); never another plugin's files (`test/api-surface.test.ts`) | yes | no |
 | Chord directly | `NodeSqliteDatabase`, for a plan test | no |
 
 | Tier | Helper | What is real | Who has it |

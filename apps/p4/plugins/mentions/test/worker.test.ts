@@ -4,7 +4,7 @@
 // block, the said text and the expansions in order; a mention the agent can't read expands to no id and no content
 // (the hard rule); a grant withdrawn after `check` expands unavailable; each mention read gets its share of the input's
 // bytes (all cut, the input's total within its budget, the blocks' own text counted); a mention past the first 20 is
-// `over` without ids; a mention not read by the send's deadline (`READY_MS` from the submit) fails and the rest are
+// `over` without ids; a mention not read by the send's deadline (10 s from the submit) fails and the rest are
 // sent; a type's error is reported and the model reads a fixed reason, a type's `forbidden` is unavailable; text is cut
 // by lines across a mention's blocks and by UTF-8 bytes never inside a character; images: one per mention, four per
 // input; the counters count the types' expansions and the cuts; a retry with one request id places one input; a
@@ -14,7 +14,9 @@
 // expansion the old facet finishes it, one input, or the send is refused and its expansion cancelled when it never
 // ends: nothing placed, nothing left running); `check` answers per mention
 // for a holder of Send and refuses a reader, the session's own worker and the server. Thing kinds' mentions through
-// the real holding: `things-type.test.ts`.
+// the real holding: `things-type.test.ts`. The worker loads the sessions plugin's worker facet as a Pi builds it (its
+// `AgentConversation`, its holding and its settings, followed from the agent thing), and a faux model under a test
+// model provider thing in the session, chosen as the agent's model.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
@@ -30,27 +32,31 @@ import {
 	plugin,
 	type SessionId,
 	str,
+	until,
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { INPUT_ENTRY, inputMentions } from "@earendil-works/p4/v1/harness";
 import { AgentConversation, type SendPart } from "@earendil-works/p4/v1/sessions";
-import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
-import { type EntryRecord, type ExecutionEnv, fauxAssistantMessage } from "@earendil-works/p4/v1/worker";
-import type { OpenHarness, SessionObjects } from "@earendil-works/p4/v1/worker/harness";
-import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
 import {
-	FAUX,
-	type HarnessWorld,
-	harnessWorld,
-	holdingOf,
-	ModelProviderKind,
-	PROVIDER,
-	SETTINGS,
-} from "../../../test/harness-world.ts";
-import { type SessionsServer, sessionsServer } from "../../../test/sessions-server.ts";
+	builtInPlugin,
+	ids,
+	pluginFacet,
+	ROOT_CONVERSATION,
+	testModelProvider,
+	within,
+} from "@earendil-works/p4/v1/testing";
+import { type EntryRecord, type ExecutionEnv, fauxAssistantMessage, fauxProvider } from "@earendil-works/p4/v1/worker";
+import {
+	type OpenHarness,
+	type SessionObjects,
+	SessionSettings,
+	thingHarness,
+} from "@earendil-works/p4/v1/worker/harness";
+import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
+import { FAUX_MODELS, FauxModelProvider } from "../../../test/faux-model-provider.ts";
+import { type HarnessWorld, harnessWorld } from "../../../test/harness-world.ts";
+import { type SessionsServer, sessionsServer, withModels } from "../../../test/sessions-server.ts";
 import { eventually } from "../../../test/until.ts";
-import { READY_MS } from "../../harness/runtime.ts";
-import { serveAgentConversation } from "../../sessions/agent-conversation.ts";
 import { defineMentionType, MENTIONS_MAX, type MentionPart, Mentions, PartyMention } from "../contract.ts";
 import { mentionExpander } from "../contract.worker.ts";
 import { cutText, expandAt, INPUT_BUDGET, MENTION_BUDGET } from "../expansion.ts";
@@ -138,8 +144,8 @@ const TYPES = {
 	}),
 };
 
-/** The sessions plugin's worker facet as far as this file needs it: `AgentConversation`. */
-const CONVERSATIONS = { name: "pi.sessions", facet: defineFacet((host) => serveAgentConversation(host)) };
+/** How long a send waits for its mentions' reads: the harness's readiness bound, `READY_MS` (target-api §6), 10 s. */
+const READY_MS = 10_000;
 
 /** The mentions plugin as a worker loads it. */
 const MENTIONS = { name: "pi.mentions", facet: mentionsWorker };
@@ -148,23 +154,47 @@ let s: SessionsServer;
 let w: HarnessWorld;
 let session: SessionId;
 let telemetry: InMemoryTelemetryContext;
+/** The faux model the agent's model provider thing gives: its answers the test sets. */
+let faux: ReturnType<typeof fauxProvider>;
 
 beforeEach(async () => {
 	readable.clear();
 	texts.clear();
 	errors.clear();
 	gated.length = 0;
-	s = await sessionsServer(context);
+	s = await sessionsServer(context, await withModels(context));
 	session = await s.session("Robot");
+	// A test model provider thing in the session (its agents hold it), chosen as the agent's model by an Editor.
+	const ann = await s.n.person("Ann");
+	const provider = await testModelProvider(s.n, { workspace: session, by: ann }, context);
+	faux = fauxProvider({ provider, models: [{ id: FAUX_MODELS[0]!.id, input: ["text", "image"] }] });
+	const model = { provider, model: FAUX_MODELS[0]!.id, thinking: "off" } as const;
+	await s.n.holding(ann, session, await s.agentOf(session), (agent, ctx) => agent.setModel!({ model }, ctx));
+	/** The provider thing's part on the worker: the faux model while the agent holds it. */
+	const models = defineFacet((_host, self) =>
+		thingHarness(self, FauxModelProvider, (things) =>
+			things.some(({ thing }) => thing === provider) ? { providers: [faux.provider] } : {},
+		),
+	);
 	telemetry = new InMemoryTelemetryContext();
 	w = await harnessWorld(context, {
+		standIn: false,
 		session,
 		server: s.n.host,
-		facets: [CONVERSATIONS, MENTIONS, TYPES],
-		holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER] }),
-		settings: SETTINGS,
+		facets: [
+			await pluginFacet(builtInPlugin("sessions"), "worker", context),
+			{ name: "test.models", facet: models },
+			MENTIONS,
+			TYPES,
+		],
 		telemetry,
 	});
+	// The send waits for the model the agent thing chose to reach the worker's settings.
+	await until(
+		await w.host.registry(SessionSettings, context),
+		(settings) => settings?.known === true && settings.model?.provider === provider,
+		within("the agent's model", context),
+	);
 });
 
 afterEach(async () => {
@@ -192,7 +222,7 @@ async function send(
 	parts: SendPart[],
 	requestId: string = crypto.randomUUID(),
 ): Promise<EntryRecord> {
-	FAUX.setResponses([fauxAssistantMessage("ok")]);
+	faux.setResponses([fauxAssistantMessage("ok")]);
 	await as(principal, async (ctx) => {
 		const feed = withTicks(await ctx.get(AgentConversation, { session, conversation: ROOT_CONVERSATION }), "send");
 		await feed!.submit({ parts, requestId }, ctx);

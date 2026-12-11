@@ -180,7 +180,7 @@ web surface, which tells no one when, so that first apply waits a full deadline 
   `test/api.test.ts` the module graphs (`/v1` holds no Node module; no worker reaches `/v1/server`),
   `test/api-surface.test.ts` the boundaries (the entry points reach only `src/`, the base imports no plugin but in
   `/v1/testing`'s helpers, no plugin's production code imports by path outside its folder, `package.json`'s four
-  contract patterns; tests' imports past that pinned in `test/api-surface-tests.json`, a list that may only shrink),
+  contract patterns; a plugin's test imports its own files, `/v1*` and `test/`'s helpers, which import no plugin's file),
   `test/host-packages.test.ts` the host packages.
 - **Not exported:** `withoutAbortSignal` (work that outlives its caller runs under its object's own context, as
   `self.onLive`'s) and `pluginFile`, which Chord binds to each plugin's folder through the facet's loader, so no `/v1`
