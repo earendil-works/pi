@@ -160,6 +160,13 @@ export type ComposerProps = {
 	 */
 	readonly sending?: { readonly parts: readonly SendPart[]; readonly sent: Promise<unknown> } | undefined;
 	/**
+	 * The person's earlier messages here, oldest first, as their parts (words and mentions): ArrowUp in an empty field
+	 * brings back the one before the one shown, ArrowDown the one after, and past the newest the empty field again
+	 * (Elanor's `useRecall`); with a draft the arrows only move the caret. Keep the same array while it holds the same
+	 * messages.
+	 */
+	readonly recall?: readonly (readonly SendPart[])[] | undefined;
+	/**
 	 * An event notice from the placing view (a refused model pick), shown above the field before the draft's notices;
 	 * its × and the next send call `onClose`. Keep the same object while it shows: a new one renders the composer's
 	 * root again.

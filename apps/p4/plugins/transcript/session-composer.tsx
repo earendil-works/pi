@@ -13,15 +13,16 @@
 // model. Nothing for a reader without Send (no disabled
 // composer). It holds the same feed as the transcript (`useHeld`) and keeps the conversation's model following while
 // it shows. It gives the field `check` over the conversation's `Mentions` on the same worker, held only while the feed
-// is held with Send (so asking never starts a worker the feed hadn't).
+// is held with Send (so asking never starts a worker the feed hadn't), and `recall`: the reader's own messages among
+// the entries the page holds (the newest window and the pages loaded before it).
 
 import { Composer as ElanorComposer } from "@earendil-works/elanor-react";
 import { type Context, type SessionId, type WithTicks, withTicks } from "@earendil-works/p4/v1";
-import type { ConversationKey, ModelChoice } from "@earendil-works/p4/v1/harness";
+import { type ConversationKey, INPUT_ENTRY, type ModelChoice } from "@earendil-works/p4/v1/harness";
 import { Mentions, type MentionWhere } from "@earendil-works/p4/v1/mentions";
 import type { ProviderRows } from "@earendil-works/p4/v1/providers";
 import { AgentConversation, type AgentKind, type SendPart } from "@earendil-works/p4/v1/sessions";
-import { useHeld, useLive, useMessages, useWatch } from "@earendil-works/p4/v1/web";
+import { useHeld, useLive, useMe, useMessages, useWatch } from "@earendil-works/p4/v1/web";
 import {
 	ModelPicker,
 	type ModelPickerHandle,
@@ -38,6 +39,8 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
+import { saidValue, toParts } from "./chips.tsx";
+import { contentOf, saidOf, textOf } from "./content.ts";
 import {
 	Composer,
 	type ComposerHandle,
@@ -68,6 +71,23 @@ export function SessionComposerView(props: SessionComposerProps & { readonly mod
 function Wired(props: SessionComposerProps & { readonly model: ConversationModel; readonly feed: Sender }) {
 	const { model, feed, session, conversation } = props;
 	useSyncExternalStore(model.subscribe, () => model.state());
+	// --- Recall: the reader's earlier messages, for ArrowUp in the empty field ---
+	const items = useSyncExternalStore(model.subscribe, () => model.items());
+	const me = useMe();
+	const reader = me?.kind === "person" ? me.person : undefined;
+	// Read again at each commit, never per token: a long paste or a quote was sent as its text and comes back as it.
+	const recall = useMemo(() => {
+		const recalled: SendPart[][] = [];
+		for (const item of items) {
+			if (item.kind !== "entry" || item.entry.kind !== INPUT_ENTRY) continue;
+			const { author, content, mentions } = saidOf(item.entry, contentOf(item.entry));
+			const text = textOf(content);
+			if (author?.kind === "person" && author.person === reader && text.trim() !== "")
+				recalled.push(toParts(saidValue(text, mentions)));
+		}
+		return recalled;
+	}, [items, reader]);
+	// --- End of recall ---
 	const busy = useSyncExternalStore(
 		(listener) => model.live.subscribe("busy", listener),
 		() => model.live.get("busy"),
@@ -171,6 +191,7 @@ function Wired(props: SessionComposerProps & { readonly model: ConversationModel
 			where={where}
 			send={send}
 			check={check}
+			recall={recall}
 			stop={busy ? stop : undefined}
 			footer={footer}
 			notice={choice.notice}
