@@ -17,7 +17,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { workspaceServer } from "@earendil-works/p4/v1/server";
 import { ThingHarnessParts, thingHarness } from "@earendil-works/p4/v1/worker/harness";
-import harnessParts from "../../plugins/harness/thing-parts.ts";
+import { HARNESS_PARTS } from "../harness-parts.ts";
 import { collected } from "../until.ts";
 import { Board, Defaults } from "./kinds.ts";
 import { world } from "./world.ts";
@@ -44,13 +44,7 @@ describe("the collector", () => {
 			onError: (error) => assert.fail(JSON.stringify(error)),
 		});
 		try {
-			const loaded = await host.load(
-				[
-					{ name: "test.harness-parts", facet: harnessParts },
-					{ name: "test-parts", facet },
-				],
-				context,
-			);
+			const loaded = await host.load([HARNESS_PARTS, { name: "test-parts", facet }], context);
 			assert.deepEqual(loaded.failed, []);
 			const parts = (await host.registry(ThingHarnessParts, context)).value;
 			assert.deepEqual(

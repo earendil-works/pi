@@ -2,8 +2,8 @@
 // the page after a bookmark) searches the index its comment names, or the key, with no temporary B-tree; the reads of
 // the writes that look rows up (an unlink that removes the thing, the cleanup by source, a tick set, an invite made and
 // a guest's redemption, a workspace's removal, a move and its report) search an index too. No table of the store is
-// read whole (what is due after a commit is Chord's persisted jobs). The notes store's queries are checked with their
-// plugin.
+// read whole (what is due after a commit is Chord's persisted jobs). The notes store's queries are checked in its
+// plugin's tests (`plugins/notes/test/plans.test.ts`).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -20,11 +20,8 @@ import {
 	type ThingId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
-import { makeThing, People, Things } from "@earendil-works/p4/v1/server";
+import { People } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
-import notesServer from "../../plugins/notes/server.ts";
-import { NotesStore } from "../../plugins/notes/store.ts";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import { eventually } from "../until.ts";
@@ -34,7 +31,7 @@ import { RUNTIME, THINGS } from "./world.ts";
 
 describe("the plans of the things store's queries", () => {
 	it("search their index or the key, and never sort", async () => {
-		const recording = recorded(/(things|notes)\.store:/);
+		const recording = recorded(/things\.store:/);
 		const { database, ever, plan, plansOf, unrecorded } = recording;
 		const store = await openStore(sqliteBackend(new NodeSqliteDatabase(database)), context);
 		const host = createHost<P4Principal>({
@@ -44,7 +41,7 @@ describe("the plans of the things store's queries", () => {
 			onError: (e) => assert.fail(e.kind),
 		});
 		try {
-			await host.load([THINGS, RUNTIME, BOARD, SPACES, { name: "pi.notes", facet: notesServer }], context);
+			await host.load([THINGS, RUNTIME, BOARD, SPACES], context);
 			const things = await host.get(ThingsStore, {}, context);
 			const by: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 			const pi = (await things.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
@@ -97,15 +94,6 @@ describe("the plans of the things store's queries", () => {
 			);
 			const second = await things.makeGroup({ name: "h", managedBy: { kind: "people" } }, context);
 			await things.addToGroup({ group: second, person: ann, source: by }, context);
-			const { thing: notebook } = await makeThing(
-				await host.get(Things, {}, context),
-				NotesKind,
-				{ name: "n", workspace: pi, input: { text: "a" }, by },
-				context,
-			);
-			const notes = await host.get(NotesStore, {}, context);
-			await notes.add({ notebook, text: "b", author: { kind: "server" } }, context);
-			await notes.setOrder({ notebook, order: "oldest" }, context);
 			const people = await host.get(People, {}, context);
 			await things.setDefaultApp({ app: ids.view("test.home") }, context);
 			const T = "pi.things.store:pi.things";
@@ -144,17 +132,6 @@ describe("the plans of the things store's queries", () => {
 					`${T}.group-members:by_person`,
 				],
 				["home.one", first(things.home.one, {}), undefined],
-				[
-					"notes.ofNotebook newest",
-					pages(notes.notes.ofNotebook, { notebook, order: "newest" }),
-					"pi.notes.store:pi.notes.rows:by_time",
-				],
-				[
-					"notes.ofNotebook oldest",
-					pages(notes.notes.ofNotebook, { notebook, order: "oldest" }),
-					"pi.notes.store:pi.notes.rows:by_time",
-				],
-				["orders.ofNotebook", first(notes.orders.ofNotebook, { notebook }), undefined],
 			];
 			await assertPlans(recording, cases);
 			// A move's report and the move (ERNDL-1343): the report's archived-below read seeks index `archived_paths`

@@ -225,8 +225,8 @@ afterEach(() => n.close());
   `createHost`, load `THINGS`, a `pi.server` facet serving `ServerRuntime` (`RUNTIME` of `test/things/world.ts`;
   without one the things store waits until the case times out) and your server facet, write two rows, then `assertPlans` rows `[name, reads, index]`
   (`"<store>:<table>:<index>"`, or `undefined` for the key; `first` for a keyed read, `pages` for a paged one). Model:
-  `plugins/sessions/test/plans.test.ts`; the notes queries: the `notes.ofNotebook` rows of
-  `test/things/plans.test.ts`.
+  `plugins/sessions/test/plans.test.ts`; the notes queries:
+  `plugins/notes/test/plans.test.ts`.
 - **The store alone** with a mocked clock (`plugins/notes/test/store.test.ts`); messages with `checkCatalog`
   (`test/things/catalog.ts`).
 
