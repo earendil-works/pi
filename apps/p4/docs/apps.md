@@ -112,7 +112,8 @@ never replaced. It draws every listed app as tiles (`AppTiles`, `/v1/web/chrome`
 - **Where an app draws comes from Opens with:** `coding/starter.ts` sets Pi's Opens with to the coding app once per
   Pi, while it is `null`, and records that it decided, so an owner's later choice in Pi's Settings is never undone.
   Read then set, two steps: an owner changing it in the very instant of the plugin's first start is out of scope.
-- **Desktop and phone.** From 48rem the rail is a sidebar; below, a left drawer that is a sheet
+- **Desktop and phone.** From 48rem the rail is a sidebar, its border a splitter (dragged or stepped with the arrow
+  keys, the width kept per browser, `coding/rail-width.ts`); below, a left drawer that is a sheet
   ([page.md "Back and history"](page.md#back-and-history)), closed through the sheet when the viewport widens.
 - **A session's area** (the coding app's): the transcript and the views opened there (the side entries of
   `SessionParts`, things) in the layout plugin's pane grid, stored per session with `useStoredGrid`, the focused view

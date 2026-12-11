@@ -32,6 +32,7 @@ export const messages = codingPlugin.messages({
 		make: "Make",
 		rail: "Projects and sessions",
 		openRail: "Projects and sessions",
+		resizeRail: "Resize the sidebar",
 		settings: "Settings",
 		settingsOf: (name: string) => `Settings of ${name}`,
 		// The rail's top row.

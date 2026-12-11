@@ -15,10 +15,11 @@
 import { Drawer, IconButton } from "@earendil-works/elanor-react";
 import { MenuIcon, useMessages, useNarrowViewport, useSheet } from "@earendil-works/p4/v1/web";
 import { AppSwitcher, ChromeMenu } from "@earendil-works/p4/v1/web/chrome";
-import { createContext, type ReactNode, useContext, useEffect } from "react";
+import { type CSSProperties, createContext, type ReactNode, useContext, useEffect, useRef } from "react";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
 import { useRailSwipe } from "./rail-swipe.ts";
+import { useRailWidth } from "./rail-width.ts";
 
 /** Opens the phone's rail drawer; absent on a desktop (the sidebar is always there). */
 const RailOpener = createContext<(() => void) | undefined>(undefined);
@@ -55,13 +56,7 @@ export function AppFrame({
 	// the main area shows mounted (a session's frame and its side pane's sheet, which moves to the desktop's pane).
 	return (
 		<div className={styles.app} data-coding-app={narrow ? "phone" : "desktop"}>
-			{narrow ? null : (
-				<aside aria-label={t("rail")} className={styles.sidebar} data-coding-sidebar="">
-					<RailHead menu={<ChromeMenu />} />
-					<div className={styles.railScroll}>{rail}</div>
-					{foot}
-				</aside>
-			)}
+			{narrow ? null : <Sidebar foot={foot} rail={rail} />}
 			<RailOpener.Provider value={narrow ? () => sheet.open("rail") : undefined}>
 				<main className={styles.main} data-narrow={narrow ? "" : undefined} ref={swipe.main}>
 					{children}
@@ -90,6 +85,42 @@ export function AppFrame({
 				</Drawer.Root>
 			) : null}
 		</div>
+	);
+}
+
+/** The desktop's sidebar and its splitter; a drag draws only these again. */
+function Sidebar({ rail, foot }: { readonly rail: ReactNode; readonly foot: ReactNode }) {
+	const { t } = useMessages(messages);
+	const sidebar = useRef<HTMLElement>(null);
+	const width = useRailWidth(sidebar);
+	return (
+		<>
+			<aside
+				aria-label={t("rail")}
+				className={styles.sidebar}
+				data-coding-sidebar=""
+				ref={sidebar}
+				// The width the person gave it, if any (its stylesheet clamps it to the app).
+				style={width.width === undefined ? undefined : ({ "--rail-width": `${width.width}px` } as CSSProperties)}
+			>
+				<RailHead menu={<ChromeMenu />} />
+				<div className={styles.railScroll}>{rail}</div>
+				{foot}
+			</aside>
+			{/* biome-ignore lint/a11y/useSemanticElements: a focusable separator is the ARIA pattern for a splitter; <hr> takes no focus. */}
+			<div
+				aria-label={t("resizeRail")}
+				aria-orientation="vertical"
+				aria-valuemin={0}
+				aria-valuenow={width.measured}
+				className={styles.splitter}
+				data-coding-splitter=""
+				onKeyDown={width.onKeyDown}
+				onPointerDown={width.onPointerDown}
+				role="separator"
+				tabIndex={0}
+			/>
+		</>
 	);
 }
 

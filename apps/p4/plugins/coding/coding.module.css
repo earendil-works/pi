@@ -16,11 +16,47 @@
 	display: flex;
 	flex: none;
 	flex-direction: column;
-	/* The rail's 18rem and the inset from the window's edge. */
-	inline-size: calc(18rem + var(--semantic-dimension-space-padding-x-large));
+	/* The rail's 18rem and the inset from the window's edge, or the width the person dragged it to (app-frame.tsx,
+	 * rail-width.ts), within 14rem's rail and half the app. */
+	inline-size: var(--rail-width, calc(18rem + var(--semantic-dimension-space-padding-x-large)));
+	min-inline-size: calc(14rem + var(--semantic-dimension-space-padding-x-large));
+	max-inline-size: 50%;
 	padding-block: var(--semantic-dimension-space-padding-x-large);
 	padding-inline: var(--semantic-dimension-space-padding-x-large) var(--semantic-dimension-space-padding-medium);
-	border-inline-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+/* The sidebar's border: a hairline, the strip taking the pointer wider than the line (as the pane splits' dividers). */
+.splitter {
+	position: relative;
+	flex: none;
+	inline-size: var(--semantic-dimension-border-width-small);
+	background: var(--semantic-color-border-secondary);
+	cursor: col-resize;
+	outline: none;
+	touch-action: none;
+	z-index: 1;
+}
+
+.splitter::before {
+	position: absolute;
+	inset-block: 0;
+	inset-inline: calc(-1 * var(--semantic-dimension-space-padding-x-small));
+	content: "";
+}
+
+.splitter:hover {
+	background: var(--semantic-color-border-primary);
+}
+
+.splitter:focus-visible {
+	background: var(--semantic-color-focus-ring);
+}
+
+@media (forced-colors: active) {
+	.splitter {
+		background: CanvasText;
+		forced-color-adjust: none;
+	}
 }
 
 /* The rail scrolls between the drawer's top and the foot, which stays at the bottom. */

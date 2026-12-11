@@ -1,6 +1,7 @@
 // The app's frame (`app-frame.tsx`, Astra's round-1 cases): the phone's drawer opens at the left edge; widening the
 // viewport with it open closes it through its sheet, so no invisible sheet keeps a history entry; a swipe opening it
-// takes the focus from the composer behind (a phone's caret handle would float over the drawer). The app's own bar
+// takes the focus from the composer behind (a phone's caret handle would float over the drawer); the desktop's sidebar
+// resizes by its border, its width kept in the browser. The app's own bar
 // (`frame: "own"`): no chrome bar over the app at either width; on a desktop the rail's head holds the switcher and the
 // chrome's statuses (the owner's Plugins chip while something changed, the connection only while not connected), on a
 // phone the drawer's top the switcher and the main area's header the statuses; another app and `/me` keep the chrome's
@@ -84,6 +85,35 @@ describe("the app's frame", { skip: BROWSER_SKIP }, () => {
 			await frames(browser);
 			assert.equal((await browser.history()).index, base);
 			assert.equal(await browser.evaluate(`document.querySelector("[data-coding-drawer]") === null`), true);
+			assert.deepEqual(browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("resizes the sidebar by its border, dragged or stepped, and keeps its width in this browser (desktop)", async () => {
+		const w = await codingWorld(DESKTOP);
+		try {
+			const { browser } = w.page;
+			await w.page.open(w.at([w.pi, w.p3]));
+			await browser.wait(shown("[data-coding-splitter]"));
+			const sidebarWidth = `Math.round(document.querySelector("[data-coding-sidebar]").getBoundingClientRect().width)`;
+			const before = await browser.evaluate<number>(sidebarWidth);
+			const splitter = await browser.box("[data-coding-splitter]");
+			await browser.drag("[data-coding-splitter]", splitter.x + 80, splitter.y + splitter.height / 2);
+			await browser.wait(`Math.abs(${sidebarWidth} - ${before + 80}) <= 2`);
+			await browser.evaluate(`document.querySelector("[data-coding-splitter]").focus()`);
+			for (const type of ["rawKeyDown", "keyUp"])
+				await browser.call("Input.dispatchKeyEvent", {
+					type,
+					key: "ArrowLeft",
+					code: "ArrowLeft",
+					windowsVirtualKeyCode: 37,
+				});
+			await browser.wait(`Math.abs(${sidebarWidth} - ${before + 64}) <= 2`);
+			await w.page.open(w.at([w.pi, w.p3]));
+			await browser.wait(shown("[data-coding-splitter]"));
+			await browser.wait(`Math.abs(${sidebarWidth} - ${before + 64}) <= 2`);
 			assert.deepEqual(browser.errors, []);
 		} finally {
 			await w.close();
