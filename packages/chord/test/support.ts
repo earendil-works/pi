@@ -106,10 +106,21 @@ export async function counted(work: (context: Context) => void): Promise<Counts>
 setFlagsFromString("--expose-gc");
 const gc = runInNewContext("gc") as () => void;
 
+// V8's test natives, for `compiled` alone.
+setFlagsFromString("--allow-natives-syntax");
+
 /**
- * Expects every referent to be collected once nothing else holds it: within 10 rounds of an immediate and a full
- * collection. A miss fails; before it fails, collecting goes on (200 rounds more, a few seconds) only to say which
- * failure it is: collected later (pending work the case did not wait for) or still retained (a real retainer).
+ * Waits for V8's background compiles (Maglev, TurboFan) and installs them. A job holds the function it optimizes until
+ * then, with its closure's context and what that captured: a closure a release made (`Binding`'s end of its sources)
+ * keeps the released replica so while its job runs, and on a loaded runner (macOS) a job can outlast the rounds below.
+ */
+const compiled = runInNewContext("(function () { %FinalizeOptimization(); })") as () => void;
+
+/**
+ * Expects every referent to be collected once nothing else holds it: within 10 rounds of an immediate, V8's background
+ * compiles and a full collection. A miss fails; before it fails, collecting goes on (200 rounds more, a few seconds)
+ * only to say which failure it is: collected later (pending work the case did not wait for) or still retained (a real
+ * retainer).
  */
 export async function expectCollected(...refs: WeakRef<object>[]): Promise<void> {
 	const collected = await collectedWithin(refs, 10);
@@ -124,10 +135,14 @@ export async function expectCollected(...refs: WeakRef<object>[]): Promise<void>
 	);
 }
 
-/** Which of `refs` are collected after up to `rounds` rounds of an immediate and a full collection. */
+/**
+ * Which of `refs` are collected after up to `rounds` rounds of an immediate, V8's background compiles (`compiled`) and
+ * a full collection.
+ */
 async function collectedWithin(refs: readonly WeakRef<object>[], rounds: number): Promise<boolean[]> {
 	for (let round = 0; round < rounds && refs.some((ref) => ref.deref() !== undefined); round++) {
 		await new Promise((resolve) => setImmediate(resolve));
+		compiled();
 		gc();
 	}
 	return refs.map((ref) => ref.deref() === undefined);
