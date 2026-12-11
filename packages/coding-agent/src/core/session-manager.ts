@@ -91,7 +91,7 @@ export interface UsageEntry extends SessionEntryBase {
 export interface CompactionEntry<T = unknown> extends SessionEntryBase {
 	type: "compaction";
 	summary: string;
-	firstKeptEntryId: string;
+	firstKeptEntryId: string | null;
 	tokensBefore: number;
 	/** Extension-specific data (e.g., ArtifactIndex, version markers for structured compaction) */
 	details?: T;
@@ -1697,9 +1697,11 @@ export class SessionManager {
 							...entry,
 							parentId: pathParentId,
 							firstKeptEntryId:
-								entry.firstKeptEntryId === entry.id
-									? entry.id
-									: (replacementByLabelId.get(entry.firstKeptEntryId) ?? entry.firstKeptEntryId),
+								entry.firstKeptEntryId === null
+									? null
+									: entry.firstKeptEntryId === entry.id
+										? entry.id
+										: (replacementByLabelId.get(entry.firstKeptEntryId) ?? entry.firstKeptEntryId),
 						}
 					: { ...entry, parentId: pathParentId },
 			);
