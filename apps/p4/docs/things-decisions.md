@@ -1246,7 +1246,9 @@ problem and recommendation.
      without end, its attempts and last error in the run's state), and is never given up: Chord ends a run cut off by
      five crashes in a row (`restart_limit`, across process starts, since a crash kills the process), and its finish
      starts it again carrying the incarnation of the process the finish ran in; in that process the run waits for new
-     code (another registration of the kind's hooks or family member, of any hooks for a telling, another `PersonsRemoved` contributor or step, compared by value;
+     code (another registration of the kind's hooks or family member, or of the cleanup of an owner holding a record of
+     the thing, for a retirement; of any hooks for a telling; another `PersonsRemoved` contributor or step; each
+     compared by value;
      the removal, the store's own code, for the next process), and a later process start retries it at once (possibly
      new code), so a hook still broken crashes at most five times per process start, each reported. A kind's
      registration is compared by its contribution's value: a registry composes new entries for every kind when one

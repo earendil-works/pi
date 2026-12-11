@@ -1,11 +1,12 @@
-// The things store's persisted jobs (`jobs.ts`, `lifecycle.ts`, `removal.ts`, `persons-removed.ts`): a removed thing's delete
-// is resumed after a crash mid-hook; it waits for the kind's plugin and runs once one serves it; a hook that throws is
-// tried again until it succeeds, reported each time; a refused make's undo clears what its making prepared, even when
-// the call was cancelled. Never given up: a run cut off by five crashes in a row is started again and, in the same
-// process, waits for new code: a retire or a telling for a reload of a kind's plugin (another kind's reload is no new
-// code for a retire; a new registry table showing nothing new, none for a telling), a removed persons' run for another
-// `PersonsRemoved` step (the same steps in a new table are none),
-// a removal (the store's own code) for the next process; a later process start (another incarnation) retries at once,
+// The things store's persisted jobs (`jobs.ts`, `lifecycle.ts`, `removal.ts`, `persons-removed.ts`): a removed thing's
+// delete is resumed after a crash mid-hook; it waits for the kind's plugin and runs once one serves it; a hook that
+// throws is tried again until it succeeds, reported each time; a refused make's undo clears what its making prepared,
+// even when the call was cancelled. Never given up: a run cut off by five crashes in a row is started again and, in the
+// same process, waits for new code: a retire for a reload of its kind's plugin or of the cleanup of an owner holding a
+// record of the thing (another kind's or owner's reload is no new code for it), a telling for a reload of a kind's
+// plugin (a new registry table showing nothing new is none), a removed persons' run for another `PersonsRemoved` step
+// (the same steps in a new table are none), a removal (the store's own code) for the next process; a later process
+// start (another incarnation) retries at once,
 // and a run past its wait doesn't wait again when a things reload resumes it. A reload of the things plugin while a
 // delete hook runs: a question asked meanwhile loads one index (the next store's), and a thing held across it stays
 // live (never `failed`): the old store's runs drain as jobs, not in a routine that keeps it serving.
@@ -23,6 +24,7 @@ import {
 	defineFacet,
 	type P4Principal,
 	type PluginFacet,
+	type PluginName,
 	plugin,
 	type Source,
 	type ThingId,
@@ -31,7 +33,14 @@ import {
 	type WorkspaceId,
 	withCancel,
 } from "@earendil-works/p4/v1";
-import { Gives, PersonsRemoved, thingServer } from "@earendil-works/p4/v1/server";
+import {
+	Gives,
+	PersonsRemoved,
+	type ThingCleanup,
+	ThingCleanups,
+	ThingRecords,
+	thingServer,
+} from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { KindHooks, ThingsStore } from "../../src/things/contract.server.ts";
 import type { CleanupSource } from "../../src/things/contract.ts";
@@ -263,6 +272,50 @@ describe("a removed thing's delete (`pi.things.retire`)", () => {
 		// The board's plugin composes new registry entries for every kind, Fragile's contribution unchanged.
 		await w.reload(BOARD_PATH, context);
 		await waits(w, 5);
+	});
+
+	it("after five crashes in a record owner's cleanup, new code is that owner's: another owner's reload is none", async () => {
+		const owner = ids.plugin("records");
+		const other = ids.plugin("other-records");
+		const cleanings: string[] = [];
+		/** A record owner whose cleanup does `retire`. */
+		const cleanup = (name: PluginName, retire: ThingCleanup["retire"]): PluginFacet<P4Principal> => ({
+			name,
+			facet: defineFacet((_host, self) => self.contribute(ThingCleanups, { owner: name, retire })),
+		});
+		const hanging = cleanup(owner, async (thing, ctx) => {
+			cleanings.push(thing);
+			await untilAborted(ctx);
+		});
+		const unrelated = cleanup(other, async () => {});
+		const first = await open(undefined, [hanging, unrelated]);
+		const store = await first.host.get(ThingsStore, {}, context);
+		const thing = await store.make(
+			{ kind: Fragile.name, workspace: await piOf(first), name: "board", input: {}, by: BY },
+			context,
+		);
+		const records = await first.host.get(ThingRecords, {}, context);
+		const bound = { owner, thing, token: "receipt" };
+		await records.reserve(bound, context);
+		await records.commit(bound, context);
+		await store.remove({ workspace: await piOf(first), thing }, context);
+		await reached(cleanings, 1);
+		const w = await crashedFiveTimes(first, (_next, run) => reached(cleanings, run), [hanging, unrelated]);
+		await waiting(w, "pi.things.retire", cleanings, 5);
+		// Another owner's cleanup, holding no record of the thing, reloaded: not what the retirement runs.
+		await w.reload(other, context, cleanup(other, async () => {}).facet);
+		await waiting(w, "pi.things.retire", cleanings, 5);
+		// The owner's corrected cleanup is new code: the run goes on and clears.
+		await w.reload(
+			owner,
+			context,
+			cleanup(owner, async (id, ctx) => {
+				cleanings.push(id);
+				await (await ctx.get(ThingRecords, {})).remove(bound, ctx);
+			}).facet,
+		);
+		await settled(w, "pi.things.retire");
+		assert.equal(cleanings.length, 6);
 	});
 
 	it("started again after five crashes, it retries at once in the next process (possibly new code)", async () => {

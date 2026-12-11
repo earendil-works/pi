@@ -3,7 +3,8 @@
 // (`untilRegistered`), then runs its `deleted` hook and the plugins' cleanups of a deleted thing (`ThingCleanups`: each
 // owner of a record bound to the thing, waited for until its plugin contributes its step; the secrets plugin retires
 // the secrets) in the same retrying attempt; the kind is kept even after an uninstall. A failure retries the whole
-// retirement with backoff, and a run cut off by crashes waits for new code before it runs again (`jobs.ts`). A crash or
+// retirement with backoff, and a run cut off by crashes waits for new code of what it runs before it runs again (the
+// kind's hooks or a participating owner's cleanup, by value: `jobs.ts`). A crash or
 // reload resumes the run (`rerun`: every step is safe to repeat). A new thing's `making` runs before the commit that
 // makes it (`make.ts`); what it prepared for an id that does not stand is cleared by the same retirement. Deletion R's
 // run again after calls under way is ERNDL-1251's.
@@ -23,6 +24,7 @@ import {
 	ThingOrWorkspaceId,
 	type Tx,
 	until,
+	withCancel,
 } from "@earendil-works/p4/v1";
 import type { ThingCleanup } from "./contract.server.ts";
 import type { ServerHooks } from "./hooks.ts";
@@ -34,7 +36,6 @@ import {
 	RetryState,
 	retrying,
 	untilRegistered,
-	untilRegistrationChange,
 } from "./jobs.ts";
 import { thingsPlugin } from "./plugin.ts";
 
@@ -94,7 +95,7 @@ export function serveLifecycle(self: StoreSelf<P4Principal>, store: LifecycleSto
 	const { hooks } = store;
 	const job: JobHandle<RetireArgs, unknown, unknown> = self.job(Retire, {
 		run: async (row, ctx) => {
-			await passCrashGate(row.crashedIn, (gate) => untilRegistrationChange(hooks, row.kind, gate), ctx);
+			await passCrashGate(row.crashedIn, (gate) => untilRetirementCodeChange(row, store, gate), ctx);
 			await retrying(
 				`things: the retirement of ${row.kind} ${row.thing}`,
 				async (once) => {
@@ -134,4 +135,25 @@ export function serveLifecycle(self: StoreSelf<P4Principal>, store: LifecycleSto
 			await job.start(row, ctx, { key: row.thing });
 		},
 	};
+}
+
+/**
+ * Resolves once what `row`'s retirement runs is new code: its kind's hooks, or the cleanup of an owner holding a record
+ * of the thing, another contribution than now (compared by value: a registry composes new entries for unchanged
+ * contributors, and another plugin's reload changes nothing here). The losing wait ends with it.
+ */
+async function untilRetirementCodeChange(row: RetireArgs, store: LifecycleStore, ctx: Ctx<P4Principal>): Promise<void> {
+	// As a thing's id: a workspace holds no records, so for one this finds no owner.
+	const owners = await store.recordOwners(row.thing as ThingId, ctx);
+	const hook = store.hooks.value.get(row.kind)?.value;
+	const cleanups = new Map(owners.map((owner) => [owner, store.cleanups.value.get(owner)?.value]));
+	const { context: either, cancel } = withCancel(ctx);
+	try {
+		await Promise.race([
+			until(store.hooks, (now) => now.get(row.kind)?.value !== hook, either),
+			until(store.cleanups, (now) => owners.some((owner) => now.get(owner)?.value !== cleanups.get(owner)), either),
+		]);
+	} finally {
+		cancel();
+	}
 }
