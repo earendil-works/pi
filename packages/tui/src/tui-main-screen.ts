@@ -222,7 +222,7 @@ export class TuiMainScreen extends TuiBase implements TUI {
 		// The hardware cursor setting changes how fake cursors resolve, so a change drops all reuse.
 		const reusableRows = showHardwareCursor === this.previousShowHardwareCursor ? this.previousPureRows : 0;
 		// Overlays hide images on rows above the screen whose image reaches into it.
-		const pureRows = Math.max(0, rawLines.length - height - (this.hasOverlayEntries ? getMaxKittyImageRows() : 0));
+		let pureRows = Math.max(0, rawLines.length - height - (this.hasOverlayEntries ? getMaxKittyImageRows() : 0));
 		const previousRawLines = this.previousRawLines;
 		const previousLines = this.previousLines;
 		const previousKittyRows = this.previousKittyRows;
@@ -254,6 +254,13 @@ export class TuiMainScreen extends TuiBase implements TUI {
 		// Composite overlays into the rendered lines (before differential compare)
 		if (this.hasOverlayEntries) {
 			lines = this.compositeOverlays(lines, width, height);
+			// Rendering an overlay can register a taller image, which lets it hide images further up. Those rows are
+			// not pure this frame: prepare them again below (preparing is idempotent) so they are not reused later.
+			const overlayPureRows = Math.max(0, rawLines.length - height - getMaxKittyImageRows());
+			if (overlayPureRows < pureRows) {
+				pureRows = overlayPureRows;
+				while (kittyRows.length > 0 && kittyRows[kittyRows.length - 1]! >= pureRows) kittyRows.pop();
+			}
 		}
 
 		// Extract cursor position before preparing the lines, which drops the markers

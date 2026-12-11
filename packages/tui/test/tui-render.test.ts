@@ -10,6 +10,8 @@ import type { Terminal } from "../src/terminal.ts";
 import {
 	deleteKittyImage,
 	encodeKitty,
+	getMaxKittyImageRows,
+	registerKittyImageMetadata,
 	resetCapabilitiesCache,
 	setCapabilities,
 	setCellDimensions,
@@ -1184,6 +1186,63 @@ describe("TUI line reuse", () => {
 		assert.deepStrictEqual(terminal.getViewport(), ["Line 25", "Line 26", "Line 27", "Line 28", "Line 29"]);
 
 		tui.stop();
+	});
+
+	it("draws an image above the screen again after an overlay that registered a taller image hid it", async () => {
+		const terminal = new LoggingVirtualTerminal(40, 5);
+		const tui: TUI = new TuiMainScreen(terminal);
+		const component = new TestComponent();
+		tui.addChild(component);
+		// The image starts above the screen and reaches its first row. Its rows are not registered yet, so the
+		// tallest registered image does not yet cover the distance from its line to the screen.
+		const reach = getMaxKittyImageRows() + 3;
+		const image = encodeKitty("AAAA", { columns: 2, rows: reach, imageId: 93, moveCursor: false });
+		const filler = Array.from({ length: 30 }, (_, i) => `Line ${i}`);
+		const imageRow = filler.length - 5 - (reach - 1);
+		component.lines = [...filler.slice(0, imageRow), image, ...filler.slice(imageRow + 1)];
+		tui.start();
+		await terminal.waitForRender();
+
+		// Rendering the overlay registers an image as tall as the reach, so the overlay hides the image.
+		const overlay: Component = {
+			render: () => {
+				registerKittyImageMetadata({ imageId: 94, columns: 2, rows: reach, widthPx: 20, heightPx: 20 });
+				return ["OVERLAY"];
+			},
+			invalidate: () => {},
+		};
+		const handle = tui.showOverlay(overlay, { width: 10, anchor: "top-left" });
+		await terminal.waitForRender();
+
+		terminal.clearWrites();
+		handle.hide();
+		await terminal.waitForRender();
+		assert.ok(terminal.getWrites().includes(image), "the image line is drawn again once the overlay closes");
+
+		tui.stop();
+	});
+
+	it("redraws former image rows after restoring render state, also when they became empty", async () => {
+		const terminal = new LoggingVirtualTerminal(40, 5);
+		const first = new TuiMainScreen(terminal);
+		const component = new TestComponent();
+		first.addChild(component);
+		component.lines = ["top", encodeKitty("AAAA", { columns: 2, rows: 1, imageId: 95, moveCursor: false })];
+		first.start();
+		await terminal.waitForRender();
+		const state = first.captureRenderState();
+		first.stop({ preserveScreen: true });
+
+		const second = new TuiMainScreen(terminal);
+		second.addChild(component);
+		second.restoreRenderState(state);
+		component.lines = ["top", ""];
+		terminal.clearWrites();
+		second.start();
+		await terminal.waitForRender();
+		assert.ok(terminal.getWrites().includes("\x1b[2K"), "the former image row is cleared");
+
+		second.stop();
 	});
 
 	it("deletes images of reused rows above the screen during full redraws", async () => {
