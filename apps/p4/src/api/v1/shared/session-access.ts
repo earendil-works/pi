@@ -4,8 +4,8 @@
 // tick they give included). Until a plugin serves it, no page or person reaches a session's worker.
 
 import { arr, nul, obj, remote, str, union } from "@earendil-works/chord";
+import { Server } from "../index.ts";
 import { CallerKey, SessionId, ThingId } from "./ids.ts";
-import { Server } from "./index.ts";
 
 /**
  * Session `session`'s agent thing as `callerKey` (of a principal, filled by trusted admission code, never from

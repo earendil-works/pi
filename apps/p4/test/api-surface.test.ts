@@ -4,10 +4,12 @@
 // its contract files, `/v1/<plugin>` and `/v1/<facet>/<plugin>`), never by a relative path out of its own folder; the
 // base's code imports no plugin and no plugin file is in its static graph (the files only `/v1/testing` reaches
 // excepted: tests never reload); `package.json` maps the four contract patterns and no plugin's folder takes a facet's
-// name; contract files are `.ts`, a facet's holding only that facet's part. An import counts by a relative path and by
-// the base's own package name (resolved through its exports), types included. A plugin's test imports its own
-// plugin's files, `/v1*` (`/v1/testing` included) and the shared helpers under `test/`; a test under `test/` (the
-// base's, and those helpers) imports no plugin's file.
+// name; contract files are `.ts`, a facet's holding only that facet's part. The API's files beside its five entry files
+// sit in folders by the host that loads them (`shared/`, `server/`, `worker/`, `web/`, `testing/`): a host's folder is
+// reached from no other host's start nor `/v1`, and it and `shared/` import no other host's folder or entry point. An
+// import counts by a relative path and by the base's own package name (resolved through its exports), types included. A
+// plugin's test imports its own plugin's files, `/v1*` (`/v1/testing` included) and the shared helpers under `test/`; a
+// test under `test/` (the base's, and those helpers) imports no plugin's file.
 
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -143,6 +145,21 @@ const TESTING_ONLY = new Set(
 	),
 );
 
+/**
+ * The API's host folders (`src/api/v1/<host>/`: the files only that host loads), each with where its host starts: its
+ * entry point and its process's or page's entry. A folder no file needs yet (`server/`) is absent.
+ */
+const HOSTS: Readonly<Record<string, readonly string[]>> = {
+	server: ["src/api/v1/server.ts", "src/server.ts"],
+	worker: ["src/api/v1/worker.ts", "src/worker.ts", "src/codemode-worker.ts"],
+	web: ["src/api/v1/web.ts", "src/web/page.tsx"],
+};
+
+/** The files of the API's folder `name` (`src/api/v1/<name>/`), none while it is absent. */
+function apiFolder(name: string): string[] {
+	return existsSync(join(APP, "src/api/v1", name)) ? sources(`src/api/v1/${name}`) : [];
+}
+
 /** The plugin folder `path` (relative to `apps/p4`) is in, or `undefined` outside `plugins/`. */
 function pluginOf(path: string): string | undefined {
 	return path.match(/^plugins\/([^/]+)\//)?.[1];
@@ -156,6 +173,35 @@ describe("p4's public API", () => {
 				.map((target) => `${entry} -> ${target}`),
 		);
 		assert.deepEqual(outside, []);
+	});
+
+	it("the API's host folders: each reached from its own host only, importing no other host's file", () => {
+		const loose = readdirSync(join(APP, "src/api/v1"), { withFileTypes: true })
+			.filter((entry) => !entry.isDirectory())
+			.map((entry) => entry.name);
+		assert.deepEqual(loose.sort(), ["index.ts", "server.ts", "testing.ts", "web.ts", "worker.ts"]);
+		const crossings = Object.keys(HOSTS).flatMap((host) => {
+			const own = new Set(apiFolder(host));
+			const others = Object.entries(HOSTS).flatMap(([name, starts]) => (name === host ? [] : starts));
+			// `/v1` (`index.ts`) is every host's: it reaches no host's folder either.
+			return ["src/api/v1/index.ts", ...others].flatMap((start) =>
+				[...reachable([start])].filter((file) => own.has(file)).map((file) => `${start} reaches ${file}`),
+			);
+		});
+		const imports = ["shared", ...Object.keys(HOSTS)].flatMap((folder) =>
+			apiFolder(folder).flatMap((file) =>
+				relativeTargets(file)
+					.filter((target) =>
+						Object.keys(HOSTS).some(
+							(host) =>
+								host !== folder &&
+								(target.startsWith(`src/api/v1/${host}/`) || target === `src/api/v1/${host}.ts`),
+						),
+					)
+					.map((target) => `${file} -> ${target}`),
+			),
+		);
+		assert.deepEqual([...crossings, ...imports], []);
 	});
 
 	it("a plugin's production code reaches another plugin and the base only through /v1*", () => {
@@ -223,7 +269,8 @@ describe("p4's public API", () => {
 				"./plugins/*/contract.web.ts",
 			],
 		);
-		// `/v1/web` is the base's entry: a plugin named `web` would be shadowed by it, and so for each facet and testing.
+		// `/v1/web` is the base's entry: a plugin named `web` would be shadowed by it, and so for each facet and
+		// testing.
 		for (const name of ["server", "worker", "web", "testing"]) {
 			assert.equal(existsSync(join(APP, "plugins", name)), false, `plugins/${name}`);
 		}

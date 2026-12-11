@@ -23,7 +23,7 @@
 // called on its own: a throw is reported, the next is still called. Browser only; the owner takes the window it works
 // on, so its tests give it a recorded one.
 
-import { BACKGROUND_CONTEXT, reportError } from "./index.ts";
+import { BACKGROUND_CONTEXT, reportError } from "../index.ts";
 
 /** What the owner uses of the page's Navigation API. */
 export type HistoryNavigation = {

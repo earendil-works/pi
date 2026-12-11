@@ -31,26 +31,26 @@ import {
 } from "@earendil-works/chord";
 import type { JsonValue } from "@earendil-works/chord/json";
 import { defineEntry, type Entry } from "@earendil-works/pi-durable";
-import { pluginOfName, type THING_PARAMS, type ThingAdmission } from "../../things/contract.ts";
-import type { ChordTicks, Events, Methods, States } from "../../things/declaration.ts";
+import { pluginOfName, type THING_PARAMS, type ThingAdmission } from "../../../things/contract.ts";
+import type { ChordTicks, Events, Methods, States } from "../../../things/declaration.ts";
 import {
 	type InterfaceContract,
 	type InterfaceDeclaration,
 	type ThingInterface,
 	defineInterface as thingsInterface,
-} from "../../things/interface.ts";
+} from "../../../things/interface.ts";
 import {
 	type Declaration,
 	type MergedContract,
 	type ThingKind,
 	defineThing as thingsKind,
 	type ViewIds,
-} from "../../things/kind.ts";
-import { defineMark, type Mark, type MarkOptions, type MarkValue } from "../../things/marks.ts";
-import { type PluginRole, pluginRole } from "../../things/rungs.ts";
-import { defineSelection, type Selection, type SelectionDefinition } from "../../things/selection-spec.ts";
-import { defineThingValue, type ThingValue, type ThingValueOptions } from "../../things/thing-value.ts";
-import { defineWorkspace, type WorkspaceDeclaration, type WorkspaceKind } from "../../things/workspace.ts";
+} from "../../../things/kind.ts";
+import { defineMark, type Mark, type MarkOptions, type MarkValue } from "../../../things/marks.ts";
+import { type PluginRole, pluginRole } from "../../../things/rungs.ts";
+import { defineSelection, type Selection, type SelectionDefinition } from "../../../things/selection-spec.ts";
+import { defineThingValue, type ThingValue, type ThingValueOptions } from "../../../things/thing-value.ts";
+import { defineWorkspace, type WorkspaceDeclaration, type WorkspaceKind } from "../../../things/workspace.ts";
 import { type PluginName, VIEW_ID_PATTERN, type ViewId } from "./ids.ts";
 
 /**

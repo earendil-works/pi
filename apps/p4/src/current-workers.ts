@@ -8,7 +8,7 @@
 // change, so a page can read a worker's objects only while it runs without ever starting it.
 
 import { BACKGROUND_CONTEXT, type FollowAttach, type FollowObserver, type Link } from "@earendil-works/p4/v1";
-import type { SessionId } from "./api/v1/ids.ts";
+import type { SessionId } from "./api/v1/shared/ids.ts";
 import { ClosingLink } from "./closing-link.ts";
 
 /** The current worker of each session with a greeted link: its incarnation, by session id. */

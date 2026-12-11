@@ -21,7 +21,7 @@ import {
 	type Reference,
 	reportError,
 	withAbortSignal,
-} from "./index.ts";
+} from "../index.ts";
 
 /** How long a reference no component uses stays held. */
 export const HELD_LINGER_MS = 30_000;

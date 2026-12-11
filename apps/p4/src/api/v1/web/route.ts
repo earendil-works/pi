@@ -5,13 +5,13 @@
 // writes the address: its host hands it a `ViewRoute` over its piece and receives each change (`OnPiece`), and it
 // declares its piece's shape (`RouteShape`). Here: the address as a `Route`, the one formatter (`targetPath`,
 // `homePath`), the history steps hosts make (`navigate`, `redirect`, through the page's history owner,
-// `page-history.ts`; a link's plain click is a `navigate` too, `follow-links.ts`), the page's start of its history
+// `page-history.ts`; a link's plain click is a `navigate` too, `links.ts`), the page's start of its history
 // (`startPageHistory`: one owner per page) and the screen's id (`useScreenId`: the history entry's key). Browser only,
 // but `routeOf` and the formatters are pure.
 
 import { useMemo, useSyncExternalStore } from "react";
-import type { GroupId, PersonId, ThingId, ViewId, WorkspaceId } from "./ids.ts";
-import { VIEW_ID_PATTERN } from "./index.ts";
+import { VIEW_ID_PATTERN } from "../index.ts";
+import type { GroupId, PersonId, ThingId, ViewId, WorkspaceId } from "../shared/ids.ts";
 import { type HistoryWindow, historyOf } from "./page-history.ts";
 import { sheetsOf } from "./sheet.ts";
 

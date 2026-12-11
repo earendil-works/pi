@@ -24,7 +24,7 @@ import {
 import type { Context } from "@earendil-works/chord/context";
 import type { NativeWatchable } from "@earendil-works/chord/watch";
 import type { P4Principal } from "../../app.ts";
-import { SessionId } from "./ids.ts";
+import { SessionId } from "./shared/ids.ts";
 
 export {
 	type AcceptsTable,
@@ -626,9 +626,9 @@ export {
 export { ThingPlace } from "../../things/thing-place.ts";
 export type { ThingValue, ThingValueAt, ThingValueOptions } from "../../things/thing-value.ts";
 export { NAME_MAX, Pi, Workspace, type WorkspaceKind } from "../../things/workspace.ts";
-export { agentKind, agentTool, kindOfAgent, toolOfAgent } from "./agent-names.ts";
-export { checkValue } from "./check-value.ts";
-export { described } from "./described.ts";
+export { agentKind, agentTool, kindOfAgent, toolOfAgent } from "./shared/agent-names.ts";
+export { checkValue } from "./shared/check-value.ts";
+export { described } from "./shared/described.ts";
 export {
 	CallerKey,
 	EpochMs,
@@ -656,9 +656,9 @@ export {
 	ViewId,
 	WorkspaceId,
 	WorkspacePath,
-} from "./ids.ts";
+} from "./shared/ids.ts";
 // `plugin()`, the one way a plugin makes a name, and what its `preference` declares.
-export { type Plugin, type Preference, plugin } from "./plugin.ts";
+export { type Plugin, type Preference, plugin } from "./shared/plugin.ts";
 // The base's plugin state as data: its apply records, failures, discovery rows and marks (target §21).
 export {
 	AppliedHost,
@@ -671,10 +671,10 @@ export {
 	ProblemRow,
 	RunningHost,
 	ServerBase,
-} from "./plugin-state.ts";
+} from "./shared/plugin-state.ts";
 // What went wrong, as plugins show it to the person.
-export { Problem } from "./problem.ts";
-export { type WithTicks, withTicks } from "./with-ticks.ts";
+export { Problem } from "./shared/problem.ts";
+export { type WithTicks, withTicks } from "./shared/with-ticks.ts";
 
 /** Defines a facet of p4: its factories get p4's principals. */
 export function defineFacet(setup: (host: FacetHost<P4Principal>, self: FacetSelf) => void) {

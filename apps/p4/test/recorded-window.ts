@@ -1,11 +1,11 @@
-// A browser's window as the page's history owner sees it (`src/api/v1/page-history.ts`), recorded for the tests of the
-// owner and the sheets: entries with a URL, a state and a key; `pushState` and `replaceState` as the History API makes
-// them (a `navigate` event, then `currententrychange`, both at once); `navigation.traverseTo` in a later task, as a
-// browser traverses, aborted by the person's own traversal (`back`, `forward`, `traverse`); other page code's
+// A browser's window as the page's history owner sees it (`src/api/v1/web/page-history.ts`), recorded for the tests of
+// the owner and the sheets: entries with a URL, a state and a key; `pushState` and `replaceState` as the History API
+// makes them (a `navigate` event, then `currententrychange`, both at once); `navigation.traverseTo` in a later task, as
+// a browser traverses, aborted by the person's own traversal (`back`, `forward`, `traverse`); other page code's
 // `navigation.updateCurrentEntry` (`updateNavigationState`: `currententrychange` alone, of no navigation type); the
 // navigation that loaded the document (`navigation.activation`), as the test gives it.
 
-import type { EntryChange, HistoryNavigation, HistoryWindow, NavigationEvent } from "../src/api/v1/page-history.ts";
+import type { EntryChange, HistoryNavigation, HistoryWindow, NavigationEvent } from "../src/api/v1/web/page-history.ts";
 
 /** One history entry. */
 export type Entry = { url: string; state: unknown; readonly key: string };

@@ -2,7 +2,7 @@
 // without the network, or before it answers (a cold start of the home-screen app, a slow connection). It keeps only the
 // app itself, never data (p4 keeps none on the device: everything a page shows comes over its link):
 //
-// - the page (`/`, `/me`, `/-/…`, `/w/<id>/…`: `src/api/v1/route.ts`; one shell for all of them): from the network
+// - the page (`/`, `/me`, `/-/…`, `/w/<id>/…`: `src/api/v1/web/route.ts`; one shell for all of them): from the network
 //   first, the last one kept when the network fails or has not answered within PAGE_WAIT. Only an app page is kept (it
 //   names its base bundle), never a sign-in page or an error. A kept page with older code is replaced by the page's own
 //   version check, as always.

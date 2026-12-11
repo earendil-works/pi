@@ -1,4 +1,4 @@
-// The viewport's form (`src/api/v1/viewport.ts`, `/v1/web`'s `useNarrowViewport`), in a browser on the base probe
+// The viewport's form (`src/api/v1/web/viewport.ts`, `/v1/web`'s `useNarrowViewport`), in a browser on the base probe
 // (`test/plugins/base-probe/`): one media query for the page, made at its first use, read by every render and
 // listened on by every subscriber (renders that have nothing to do with the viewport make none); the form exact at
 // 48rem both ways; an unmounted reader's listener removed and collected. Skipped without `P4_BROWSER_TESTS=1` and

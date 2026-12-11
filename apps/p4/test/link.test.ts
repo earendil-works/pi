@@ -1,14 +1,14 @@
-// The link base's way back (`src/api/v1/link.ts`): `ownAddress` names the address a link's URL goes to, `useLinkHref`'s
-// inverse, each case `{ name, url, base, expected }`. On the page's own origin it is the path and query; under the link
-// base what follows the base at a segment boundary (the base itself is `/`) and the query; the fragment is dropped.
-// Anything else is no address of the page's: a URL elsewhere, one only starting like the base, one that does not
-// parse, one that is not http(s) (`blob:`, `javascript:`), one whose address is not one local path (`//`, `//host/me`),
-// and an address the router does not read (`/x/<plugin>/…`, `/_p4/…`, `/fonts/…`, on the origin or under the base). A
-// base that is a bare origin takes every path on it.
+// The link base's way back (`src/api/v1/web/links.ts`): `ownAddress` names the address a link's URL goes to,
+// `useLinkHref`'s inverse, each case `{ name, url, base, expected }`. On the page's own origin it is the path and
+// query; under the link base what follows the base at a segment boundary (the base itself is `/`) and the query; the
+// fragment is dropped. Anything else is no address of the page's: a URL elsewhere, one only starting like the base, one
+// that does not parse, one that is not http(s) (`blob:`, `javascript:`), one whose address is not one local path (`//`,
+// `//host/me`), and an address the router does not read (`/x/<plugin>/…`, `/_p4/…`, `/fonts/…`, on the origin or under
+// the base). A base that is a bare origin takes every path on it.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { ownAddress } from "../src/api/v1/link.ts";
+import { ownAddress } from "../src/api/v1/web/links.ts";
 
 /** The page's own origin. */
 const ORIGIN = "http://pi.test:4100";

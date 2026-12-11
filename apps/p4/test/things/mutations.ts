@@ -421,7 +421,7 @@ const APPS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1504 the address's resolution is written in place: a cold link leaves no entry behind (in a browser)",
-		file: "src/api/v1/route.ts",
+		file: "src/api/v1/web/route.ts",
 		find: 'historyOf(window).replace(undefined, (state) => (keyOf(state) === "" ? keyed(state) : undefined));',
 		// Astra, ERNDL-1504 round 1 recheck: the first entry keyed by a push left `…/t/<tag>` behind its Settings.
 		replace: 'if (keyOf(window.history.state) === "") historyOf(window).push(location.href, keyed);',
@@ -444,7 +444,7 @@ const APPS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1409 DefaultApp: setApp takes an app id's characters only",
-		file: "src/api/v1/ids.ts",
+		file: "src/api/v1/shared/ids.ts",
 		find: "export const ViewId = str<ViewId>({ pattern: VIEW_ID_PATTERN });",
 		replace: "export const ViewId = str<ViewId>();",
 		tests: ["test/things/default-app-object.test.ts"],
@@ -586,7 +586,7 @@ const MOVED_IN: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1271 moved-in: the session's hold is released with the last component naming it",
-		file: "src/api/v1/held.ts",
+		file: "src/api/v1/web/held.ts",
 		find: "entry.users -= 1;",
 		replace: "entry.users -= 0;",
 		tests: [HOOKS.names],
@@ -594,7 +594,7 @@ const MOVED_IN: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1271 moved-in: the page's linger is 30 s",
-		file: "src/api/v1/held.ts",
+		file: "src/api/v1/web/held.ts",
 		find: "export const HELD_LINGER_MS = 30_000;",
 		replace: "export const HELD_LINGER_MS = 29_000;",
 		tests: [HOOKS.names],
@@ -602,7 +602,7 @@ const MOVED_IN: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1271 moved-in: the linger starts when the last user leaves",
-		file: "src/api/v1/held.ts",
+		file: "src/api/v1/web/held.ts",
 		find: "if (entry.users > 0) return;",
 		replace: "if (entry.timer !== undefined) return;",
 		tests: [HOOKS.names],
@@ -3415,14 +3415,14 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "withTicks answers a reference only when every tick named is granted",
-		file: "src/api/v1/with-ticks.ts",
+		file: "src/api/v1/shared/with-ticks.ts",
 		find: "ticks.every((tick) => granted.has(tick))",
 		replace: "ticks.some((tick) => granted.has(tick))",
 		tests: ["test/with-ticks.test.ts"],
 	},
 	{
 		rule: "a tick chosen at runtime guarantees only what every tick it may be gives",
-		file: "src/api/v1/with-ticks.ts",
+		file: "src/api/v1/shared/with-ticks.ts",
 		find: "? Positions<C, Rest, Found | Common<C, First>>",
 		replace: "? Positions<C, Rest, Found | MembersGivenBy<C, First>>",
 		tests: ["test/with-ticks.test.ts"],
@@ -3430,7 +3430,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "a union of tick tuples guarantees only what every one of them guarantees",
-		file: "src/api/v1/with-ticks.ts",
+		file: "src/api/v1/shared/with-ticks.ts",
 		find: "MissingFor<C, Ticks, Positions<C, Ticks>>",
 		replace: "never",
 		tests: ["test/with-ticks.test.ts"],
@@ -3438,7 +3438,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "a long chain of ticks giving ticks stays within the type checker's recursion limit (tail recursion)",
-		file: "src/api/v1/with-ticks.ts",
+		file: "src/api/v1/shared/with-ticks.ts",
 		find: `	? Found
 	: MembersGivenBy<
 			C,
@@ -3455,7 +3455,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "a variable-length part of withTicks' arguments guarantees nothing",
-		file: "src/api/v1/with-ticks.ts",
+		file: "src/api/v1/shared/with-ticks.ts",
 		find: `	? Positions<C, Rest, Found | Common<C, First>>
 	: Ticks extends readonly [...infer Before extends TickName<C>[], infer Last extends TickName<C>]
 		? Positions<C, Before, Found | Common<C, Last>>
@@ -4837,7 +4837,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1346 s4: withTicks narrows a thing held as an interface by its interface's ticks (types)",
-		file: "src/api/v1/with-ticks.ts",
+		file: "src/api/v1/shared/with-ticks.ts",
 		find: '>(ref: InterfaceRef<I> | undefined, ...ticks: Ticks): Narrowed<InterfaceRef<I>, I["contract"], Ticks> | undefined;',
 		replace: ">(ref: InterfaceRef<I> | undefined, ...ticks: Ticks): InterfaceRef<I> | undefined;",
 		tests: ["test/things/thing-as.test.ts"],
@@ -5281,14 +5281,14 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1476: a take's follow set travels in its hold",
-		file: "src/api/v1/held.ts",
+		file: "src/api/v1/web/held.ts",
 		find: "ref = this.#host.hold(Type, params, BACKGROUND_CONTEXT, follow === undefined ? undefined : { follow });",
 		replace: "ref = this.#host.hold(Type, params, BACKGROUND_CONTEXT);",
 		tests: ["test/held.test.ts"],
 	},
 	{
 		rule: "ERNDL-1476: a held entry follows the union of what its takes named",
-		file: "src/api/v1/held.ts",
+		file: "src/api/v1/web/held.ts",
 		find: "union = new Set(followed);",
 		replace: "union = new Set();",
 		tests: ["test/held.test.ts"],
@@ -5296,7 +5296,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1476: a take within the linger lets go of nothing",
-		file: "src/api/v1/held.ts",
+		file: "src/api/v1/web/held.ts",
 		find: "\t\tentry.timer = undefined;\n\t\tthis.#lingering.delete(entry);\n\t}",
 		replace:
 			"\t\tentry.timer = undefined;\n\t\tthis.#lingering.delete(entry);\n\t\tentry.lease?.();\n" +
@@ -5347,14 +5347,14 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1476: a follow naming no followed member is refused also while a holder follows all",
-		file: "src/api/v1/held.ts",
+		file: "src/api/v1/web/held.ts",
 		find: 'if (follow !== "all") followMembers(entry.ref, follow)();',
 		replace: "",
 		tests: ["test/held.test.ts"],
 	},
 	{
 		rule: "ERNDL-1476: a follow naming no followed member is refused for its taker alone",
-		file: "src/api/v1/held.ts",
+		file: "src/api/v1/web/held.ts",
 		find: "if (namesNoFollowedMember(error)) return refusedAlone(error);",
 		replace: "",
 		tests: ["test/held.test.ts"],

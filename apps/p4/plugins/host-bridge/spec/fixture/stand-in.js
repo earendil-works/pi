@@ -2261,7 +2261,7 @@
 		return result;
 	}
 
-	// src/api/v1/check-value.ts
+	// src/api/v1/shared/check-value.ts
 	function checkValue(schema, value) {
 		let validator = validators.get(schema);
 		if (validator === void 0) {

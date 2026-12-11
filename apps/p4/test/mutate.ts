@@ -79,7 +79,10 @@ function run(app: string, args: readonly string[]): Promise<Outcome> {
 /** Type-checks `tests` in `app` (the copy's `apps/p4`) with the app's compiler options. */
 async function typeCheck(app: string, tests: readonly string[]): Promise<Outcome> {
 	const config = join(app, "tsconfig.mutation.json");
-	await writeFile(config, JSON.stringify({ extends: "./tsconfig.json", include: [...tests, "src/api/v1/css.d.ts"] }));
+	await writeFile(
+		config,
+		JSON.stringify({ extends: "./tsconfig.json", include: [...tests, "src/api/v1/web/css.d.ts"] }),
+	);
 	return run(app, [join(app, "../../node_modules/typescript/bin/tsc"), "--noEmit", "-p", config]);
 }
 

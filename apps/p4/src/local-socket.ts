@@ -36,7 +36,7 @@ import { promisify } from "node:util";
 import { type Context, withAbortSignal } from "@earendil-works/chord/context";
 import type { JsonValue } from "@earendil-works/chord/json";
 import { processLock } from "@earendil-works/chord/workers/child";
-import type { EpochMs } from "./api/v1/ids.ts";
+import type { EpochMs } from "./api/v1/shared/ids.ts";
 
 /** A held socket: `release` closes it and removes its file (the process's exit does too). */
 export type HeldSocket = { release(): Promise<void> };

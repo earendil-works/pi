@@ -8,7 +8,7 @@
 
 import type { Contract, Ctx, Host, ParamsOf, Reference } from "@earendil-works/chord";
 import { type Context, createContextKey, withContextValue } from "@earendil-works/chord/context";
-import type { P4Principal } from "../../app.ts";
+import type { P4Principal } from "../../../app.ts";
 
 /** The key under which a Durable context carries the session worker's host. */
 const ChordHostKey = createContextKey<Host<P4Principal>>("pi.chord-host");
