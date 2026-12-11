@@ -325,9 +325,6 @@ export const page = thingsPlugin.messages(
 			moveUndo: "Undo",
 			// A row's ⋯ where its tap opens the thing (`HereRows`' `tap: "open"`).
 			rowActions: (name: string) => `Actions for ${name}`,
-			// The agents' `open` tool's card (`open-card.tsx`).
-			// The agents' `rename` tool's card (`rename-card.ts`).
-			// The agents' `remove` tool's card (`remove-card.ts`).
 		},
 	},
 	"page",

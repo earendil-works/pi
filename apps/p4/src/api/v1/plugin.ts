@@ -1,7 +1,9 @@
 // `plugin(name)`, the one way a plugin makes a name (target §2, "Names"): every name a plugin declares is its plugin
 // name, a dot and a short name (`acme.polls.poll`). The plugin's name is its author's to make unique (dots namespace it:
 // `acme.polls`); the short name holds no `.`, so a name's plugin is everything before its last dot. The built-ins are
-// `pi.<plugin>`; the base's own names are `pi.<short>`, declared with the raw definers, which `/v1` doesn't export.
+// `pi.<plugin>`; the base's own names are `pi.<short>`, declared with the raw definers, which `/v1` doesn't export. One
+// plugin name has two code owners: the things layer, base code, keeps its stored `pi.things.<short>` names through
+// `plugin("pi.things")`, and the things plugin (its pages) declares through it only `pi.things.page`, its catalog.
 //
 // The things layer's modules call `plugin()` at their top level while `/v1` (which re-exports this module) is still
 // loading, so this module's top level is declarations only: no constant a call reads before the module ran.
