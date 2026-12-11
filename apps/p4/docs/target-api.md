@@ -2068,7 +2068,7 @@ workspaceServer(host, Project, {
 // coding/web.tsx: the project kind's look and make step; the coding app, a global app Pi opens with (sections 20, 21)
 workspacePage(self, Project, { title: messages.message("project"), Icon: FolderIcon, Make: ProjectMake });
 appView(self, { app: CodingApp, title: messages.message("app"), Icon: CodeIcon, View: CodingAppView });
-// coding/plugin.ts, beside the maker, re-exported by contract.ts and /v1: export const CodingApp = codingPlugin.app("app") (a token)
+// coding/plugin.ts, beside the maker, exported by contract.ts (`/v1/coding`): export const CodingApp = codingPlugin.app("app") (a token)
 ```
 
 `<plugin>Plugin.workspace(short, {...})` is data only, with no version: nothing versions a workspace kind's data. Its

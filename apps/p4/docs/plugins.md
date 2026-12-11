@@ -7,9 +7,11 @@ Copy notes (`plugins/notes/`).
 ```text
 plugins/<plugin>/     a folder of a repository (the built-ins: apps/p4/plugins/, one repository)
   plugin.ts           export const <plugin>Plugin = plugin("<name>"): the maker of every name it declares
-  contract.ts         kinds and shared schemas: data only, imported by every facet; a built-in's is its API
-                      (`@earendil-works/p4/v1/<plugin>`, the facet contracts `/v1/<facet>/<plugin>`)
-  contract.server.ts  what other plugins' server code reaches: registries, local contracts (also .worker.ts, .web.ts)
+  contract.ts         the plugin's API for every host: kinds, interfaces, tokens, shared schemas; data only
+                      (a built-in's is `@earendil-works/p4/v1/<plugin>`)
+  contract.server.ts  its API for other plugins' server code only: registries, local contracts, server helpers
+                      (also contract.worker.ts, contract.web.ts; a built-in's are `/v1/<facet>/<plugin>`)
+  own.ts              names only the plugin's own facets share, no other plugin's (also own.server.ts, ...)
   messages.ts         <plugin>Plugin.messages(…): every text a person reads
   store.ts            the store object: tables, named queries, writes
   server.ts           server facet: thingServer, the store, routes
@@ -83,9 +85,9 @@ acme-tools/                          apps/p4/plugins/      (the root is one repo
   name and version, never by object.
 - **Imports:** the base's entry points: `@earendil-works/p4/v1`; `/v1/server`, `/v1/worker`, `/v1/web` in their
   facets; `/v1/testing` in `test/`. A built-in plugin's contract files: `@earendil-works/p4/v1/<plugin>` (its
-  `contract.ts`) and `/v1/<facet>/<plugin>` (`contract.server.ts`, `.worker.ts`, `.web.ts`, each re-exporting the
-  plugin's `contract.ts`): `import { NotesKind } from "@earendil-works/p4/v1/notes"`, `import { thingTools } from
-  "@earendil-works/p4/v1/worker/harness"`. Your own files; other files of your root by relative path (copies); your
+  `contract.ts`) and `/v1/<facet>/<plugin>` (`contract.server.ts`, `.worker.ts`, `.web.ts`: only that facet's part):
+  the shared names from the one, the facet's from the other (`import { MachineV1 } from
+  "@earendil-works/p4/v1/environments"`, `import { checkMachine } from "@earendil-works/p4/v1/server/environments"`). Your own files; other files of your root by relative path (copies); your
   npm dependencies (bundled). A web facet also gets the host packages (React, React DOM with `react-dom/client`,
   Elanor, Marked, Elanor's Base UI parts), never as dependencies; any other path of a host package
   (`@base-ui/react/menu`) is refused by the build (a second copy), a base change to ask for.
@@ -107,6 +109,42 @@ acme-tools/                          apps/p4/plugins/      (the root is one repo
 - **Apply** rebuilds changed plugins and restarts their objects; tables stay. A built-in plugin's contract is bundled
   as a copy into every plugin that imports it, so editing it (a kind's `contract.ts` too) is a reload of those plugins;
   only the base (`src/`, the `/v1*` entry points) answers "restart needed".
+
+**Your plugin's API is its contract files.** What other plugins use goes there and nowhere else: your kinds,
+interfaces, view and app ids and component tokens, the registries others contribute to, the objects others call, and
+what their shapes reach (a kind's input, a member's schema, a limit a member's doc names). Everything your own facets
+share but nobody else may use goes in `own.ts`: no pattern maps it, so it is not public, and another built-in's import
+of it fails the boundary test. Split both by facet, because a facet's build bundles everything its imports reach: a
+`contract.ts` that held server code (a local contract over your store, a server helper) would put it into every page
+that imports one of your kinds. So `contract.ts` and `own.ts` hold what every host may load; what only one facet kind
+uses goes in `contract.<facet>.ts` (others' server code, workers or pages) or `own.<facet>.ts` (yours). A facet's file
+holds only that facet's part: it imports from `contract.ts` what it needs but never re-exports it, and an importer takes
+the shared names from `/v1/<plugin>` and the facet's from `/v1/<facet>/<plugin>` (the boundary test refuses a facet
+contract re-exporting `./contract.ts`). Models: `plugins/environments/` (`contract.ts`, `contract.server.ts`,
+`contract.worker.ts`, `contract.web.ts`, `own.server.ts`), `plugins/files/own.ts`.
+
+A third party's plugin in its own repository has the same files; its repository's `package.json` publishes the
+contracts (and never `own*.ts`), and other plugins import them through npm:
+
+```text
+acme-polls/                 one plugin, flat (layout A)
+  package.json              { "name": "@acme/polls",
+                              "exports": { "./contract": "./contract.ts", "./contract.web": "./contract.web.ts" },
+                              "peerDependencies": { "@earendil-works/p4": "…" } }
+  plugin.ts                 export const pollsPlugin = plugin("acme.polls")
+  contract.ts               PollsKind, PollId, Vote: what any host of another plugin may use
+  contract.web.ts           PollChip (a component token), the page's API only
+  own.ts                    PollRow: the row shape server.ts and web.tsx share
+  own.server.ts             VotesStore: the store's local contract, for server.ts and its files only
+  server.ts  worker.ts  web.tsx  messages.ts  test/
+
+another repository:         "dependencies": { "@acme/polls": "1.2.0" }
+  import { PollsKind } from "@acme/polls/contract";        // in any facet: bundled as a copy
+  import { PollChip } from "@acme/polls/contract.web";     // in its web facet only
+```
+
+The built-ins follow the same split; `apps/p4/package.json` maps theirs as `/v1/<plugin>` and `/v1/<facet>/<plugin>`
+(target §2, "What goes in a contract").
 
 ## 2. A kind: `<plugin>Plugin.thing`
 
