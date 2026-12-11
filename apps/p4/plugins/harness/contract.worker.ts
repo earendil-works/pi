@@ -245,8 +245,9 @@ export type OpenHarness = {
 	 * deadline: the ready bound from the call, what readiness left of it; answering the text to place, which a
 	 * rewrite at send may have replaced, and the mentions at their places in it), fits their images to the
 	 * conversation's model, and submits that text by `author` to `conversation` (the main one when `undefined`), placed
-	 * as an input entry with the sender block first and the expansions last (`inputDraft`). One readiness per send; the
-	 * end of the session's work is checked again at the write.
+	 * as an input entry with the sender block first and the expansions last (`inputDraft`). While the conversation
+	 * works, `whenBusy` says how the input reaches it (Durable's: `steer`, at its next step; `followUp`, the default,
+	 * once the run ended). One readiness per send; the end of the session's work is checked again at the write.
 	 */
 	submit(
 		conversation: ConversationKey | undefined,
@@ -254,6 +255,7 @@ export type OpenHarness = {
 			readonly text: string;
 			readonly requestId: string;
 			readonly author: InputAuthor;
+			readonly whenBusy?: "steer" | "followUp";
 			readonly mentions?: (deadline: EpochMs, context: Context) => Promise<ExpandedInput>;
 		},
 		context: Context,

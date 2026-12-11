@@ -208,7 +208,7 @@ describe("a session", () => {
 			const main = (await until(agent.main, (key) => key !== null, within("A's main", ctx)))!;
 			const feed = await ctx.get(AgentConversation, { session, conversation: main });
 			// A random id per input: a retry with the same id is taken once.
-			await withTicks(feed, "send")!.submit({ parts: ["Hi!"], requestId: randomUUID() }, ctx);
+			await withTicks(feed, "send")!.submit({ parts: ["Hi!"], whenBusy: "steer", requestId: randomUUID() }, ctx);
 			const read = withTicks(feed, "read")!;
 			// The feed's `view` and entries are Durable's shapes, sent as `unknown()` (no schema): typed here as Durable's.
 			await until(read.view, (view) => answered(view as ConversationView | null), within("the answer", ctx));

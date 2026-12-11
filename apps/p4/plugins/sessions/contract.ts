@@ -472,10 +472,25 @@ export const SendPart = union([str({ max: 1_000_000 }), MentionPart]);
 export type SendPart = Static<typeof SendPart>;
 
 /**
- * A message to send: its parts in order (words and mentions; the said text they make, at most `SAID_MAX` long and not
- * blank) and an id the client chose (a retried send with the same id is taken once).
+ * How a message reaches an agent that is working (Durable's `whenBusy`): `steer`, the agent takes it at its next step,
+ * before the run ends; `followUp`, it waits until the run ends, then starts the next one. To an agent that is not
+ * working both start a run at once.
  */
-export const Send = obj({ parts: arr(SendPart, { min: 1, max: 1_000 }), requestId: str({ min: 1, max: 200 }) });
+export const WhenBusy = oneOf("steer", "followUp");
+
+/** How a message reaches an agent that is working (see `WhenBusy`). */
+export type WhenBusy = Static<typeof WhenBusy>;
+
+/**
+ * A message to send: its parts in order (words and mentions; the said text they make, at most `SAID_MAX` long and not
+ * blank), how it reaches the agent while it works (`whenBusy`) and an id the client chose (a retried send with the
+ * same id is taken once).
+ */
+export const Send = obj({
+	parts: arr(SendPart, { min: 1, max: 1_000 }),
+	whenBusy: WhenBusy,
+	requestId: str({ min: 1, max: 200 }),
+});
 
 /** How long the said text of a message may be, in UTF-16 units (a mention counts as `@<label>`). */
 export const SAID_MAX = 1_000_000;
@@ -493,16 +508,16 @@ export const Withdrawal = oneOf("withdrawn", "gone");
  * One agent conversation of a session (the main one or a subagent's), on the session's worker, as the people let in on
  * the session's agent thing reach it: Durable's conversation view (`null` until it arrived, and for a key that is no
  * conversation of the session) with images as references, earlier pages and an image's bytes (Read), `submit` (Send:
- * every message, a turn, a steering message, a queued one), `withdraw` (Send: a queued message taken back, only by its
+ * every message, a turn, a steering message, a queued follow-up), `withdraw` (Send: a queued message taken back, only by its
  * sender) and `abort` (Stop). Its ticks are named like the agent thing's, so `admitBySessionAccess` grants each one the
  * caller's answer on A carries (Send and Stop include Read).
  * Images travel as references (`ImageReference`), never as bytes: a window of screenshots would weigh megabytes. The
  * transcript plugin draws it.
  */
 export const AgentConversation = sessionsPlugin.remote("agent-conversation", {
-	// 2: `submit` takes the message's parts (words and mentions), not its text. 3: `withdraw`. An older holder waits
-	// `contract_mismatch` (a page from before reloads).
-	version: 3,
+	// 2: `submit` takes the message's parts (words and mentions), not its text. 3: `withdraw`. 4: `submit` takes
+	// `whenBusy`. An older holder waits `contract_mismatch` (a page from before reloads).
+	version: 4,
 	params: { session: SessionId, conversation: ConversationKey },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),

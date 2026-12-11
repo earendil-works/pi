@@ -156,11 +156,12 @@ starts a worker.
 **`AgentConversation { session, conversation }`** (`pi.sessions.agent-conversation`) on the worker,
 served by the sessions plugin and drawn by the transcript plugin: `view` (Durable's conversation view, images as
 references, mentions' expansions emptied), `entries(query)` (earlier pages, at most 100), `image(ref)` (bytes),
-`submit({ parts, requestId })` (words and mentions), `withdraw({ item })` (takes back a queued input, by its item id in
+`submit({ parts, whenBusy, requestId })` (words and mentions; `whenBusy`, how it reaches the agent while it works:
+`steer`, at its next step, or `followUp`, once the run ended), `withdraw({ item })` (takes back a queued input, by its item id in
 `pi.inbox`, through Durable's abort of a queued submission: `withdrawn`, or `gone` when it is no longer queued, as the
 run took it), `abort()`. One local object per conversation follows Durable's view once, however many people read it.
-Version 3: `submit` took the text before version 2, and `withdraw` came with 3, so an older page's holder gets
-`contract_mismatch` and reloads.
+Version 4: `submit` took the text before version 2, `withdraw` came with 3 and `whenBusy` with 4, so an older page's
+holder gets `contract_mismatch` and reloads.
 
 **Only its sender takes a queued input back** (`withdraw` checks the queued item's author against the caller, by
 person: any of their sign-ins), never a holder of Stop: Stop withdraws every queued input at once, a person's own
@@ -232,8 +233,11 @@ press and a release once there.
   into system prompt and tools (p3 has it) needs estimates only the worker can make (the prompt sections and tool
   definitions a request sends): not shown.
 - `Composer`: the field alone, its parts from `ComposerParts` (buttons beside Send and below, completions at their
-  triggers; target §18). Its `draft` key (`<session>/<conversation>`) keeps the draft per person and device across page
-  loads; a stored draft the chips' schema refuses (an older shape) is dropped. `state` (`{ text, live }`) is a warning
+  triggers; target §18). `send(parts, whenBusy, ctx)` says how the message reaches an agent that works: Send and Enter
+  steer (taken at its next step), Alt+Enter queues it until the run ended (`followUp`); in a session (`where.session`)
+  a right click or a long press on Send opens its menu (`send-menu.tsx`, Max's Composer spec), Steer and Queue with
+  their keys, just above Send. Its `draft` key (`<session>/<conversation>`) keeps the draft per person and device
+  across page loads; a stored draft the chips' schema refuses (an older shape) is dropped. `state` (`{ text, live }`) is a warning
   without a × above the field while it is given; `notice` an event with a ×. Files from the browser (pasted, dropped,
   picked with Attach) go in through the first `attach` part (`attachers.tsx`; the files plugin's uploads into the
   session's uploads folder on the conversation's machine): each an upload chip at the caret at once, uploading at once
@@ -266,7 +270,7 @@ the coding app's session frame shows it; the session's own view shows none of it
 ```ts
 // the main conversation: A's `main` (a page: `useMainConversation(session)`)
 const feed = withTicks(await ctx.get(AgentConversation, { session, conversation: agent.main.value }), "send");
-await feed!.submit({ parts: [text], requestId: crypto.randomUUID() }, ctx); // ctx: the person's
+await feed!.submit({ parts: [text], whenBusy: "steer", requestId: crypto.randomUUID() }, ctx); // ctx: the person's
 ```
 
 A request id is its sender's own: a retry with the same id sends once. The server and the session's own worker may

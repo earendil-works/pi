@@ -223,8 +223,8 @@ is `chord`'s, never `hold`'s.
 
 The open harness (`SessionHarness`) gives the same objects (`objects`, `undefined` while no live pair is applied) and
 `ready(ctx)`, for work done as the agents outside a part. Its `submit(conversation, { text, requestId, author,
-mentions? }, ctx)` takes the send's one deadline (`READY_MS` from its start), waits for one `ready`, then calls
-`mentions(deadline, ctx)`: the mentions plugin expands a send's mentions there, as the agents, by that deadline
+whenBusy?, mentions? }, ctx)` (`whenBusy` Durable's: `steer`, or `followUp` when left out) takes the send's one
+deadline (`READY_MS` from its start), waits for one `ready`, then calls `mentions(deadline, ctx)`: the mentions plugin expands a send's mentions there, as the agents, by that deadline
 (target §6, "Mentions"), each in a call scope of the session's worker of its own; a thing's mention opens the thing
 for the call with `getThing`, as a tool does (nothing is held for a mentionable kind). It answers the text to place
 (`ExpandedInput`: the said text, or the one a slash rewrite gave, a prompt template filled in) and the mentions at

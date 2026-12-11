@@ -1,22 +1,23 @@
 // The composer (`Composer` of contract.web.ts) on Elanor's Composer (Max's Composer spec), ported from p3's transcript
 // plugin: words and chips (mentions of every mention type, long pastes, quoted answers) in one field; the placing view
 // quotes into it through its handle (`ComposerHandle`). Enter sends and Shift+Enter adds a line; on a touch screen
-// Enter adds a line and only the send button sends. While the agent works and the field is empty, Stop replaces Send,
-// and Escape stops (only then: something written, even a space, keeps the run going). The draft is per person and draft
-// key (draft.ts); a reload of the plugin or the page keeps it. A send empties the field at once, so one can go on
-// writing; a refused one comes back, chips and all, before what was written since, with the reason above the field
-// (also for a send started elsewhere: `sending`); a queued message taken back to edit (the transcript's Edit) comes
-// back the same way, with no reason, and the focus goes to the field. Above the field, Elanor's notices: a state the
-// placing view gives (`state`: no model to answer, a warning without a ×), an event it gives (`notice`: a refused pick,
-// with a ×), the draft not saved, the draft's last failure, and its files' (`upload-notices.tsx`). The composer's parts
-// (`ComposerParts`): the completions at their triggers (`suggestions.tsx`), buttons beside Send and in the row below
-// (`composer-buttons.tsx`), and how files attach (`attachers.tsx`): given an `Attach`, a file pasted, dropped on the
-// field or the view (`ComposerHandle.attach`) or picked with Attach (the first of the controls) goes in as an upload
-// chip at the caret and uploads at once (`uploads.ts`); a send holding uploads under way leaves the field at once and
-// goes once they landed, one holding a failed upload sends nothing. A mention still typed as text at the open `@`
-// sends as its chip where the list names it (`TriggerNamed`, `suggestions.tsx`). Given `check`, it marks the mentions the agent
-// can't read (`mention-marks.ts`). The completions look where the composer is and in the places its chips add
-// (`chip-scopes.ts`).
+// Enter adds a line and only the send button sends. Send and Enter steer an agent that is working, Alt+Enter queues the
+// message until its run ended; in a session Send's menu offers both (`send-menu.tsx`). While the agent works and the
+// field is empty, Stop replaces Send, and Escape stops (only then: something written, even a space, keeps the run
+// going). The draft is per person and draft key (draft.ts); a reload of the plugin or the page keeps it. A send empties
+// the field at once, so one can go on writing; a refused one comes back, chips and all, before what was written since,
+// with the reason above the field (also for a send started elsewhere: `sending`); a queued message taken back to edit
+// (the transcript's Edit) comes back the same way, with no reason, and the focus goes to the field. Above the field,
+// Elanor's notices: a state the placing view gives (`state`: no model to answer, a warning without a ×), an event it
+// gives (`notice`: a refused pick, with a ×), the draft not saved, the draft's last failure, and its files'
+// (`upload-notices.tsx`). The composer's parts (`ComposerParts`): the completions at their triggers
+// (`suggestions.tsx`), buttons beside Send and in the row below (`composer-buttons.tsx`), and how files attach
+// (`attachers.tsx`): given an `Attach`, a file pasted, dropped on the field or the view (`ComposerHandle.attach`) or
+// picked with Attach (the first of the controls) goes in as an upload chip at the caret and uploads at once
+// (`uploads.ts`); a send holding uploads under way leaves the field at once and goes once they landed, one holding a
+// failed upload sends nothing. A mention still typed as text at the open `@` sends as its chip where the list names it
+// (`TriggerNamed`, `suggestions.tsx`). Given `check`, it marks the mentions the agent can't read (`mention-marks.ts`).
+// The completions look where the composer is and in the places its chips add (`chip-scopes.ts`).
 
 import {
 	Composer,
@@ -27,7 +28,7 @@ import {
 } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT, checkValue, type PersonId } from "@earendil-works/p4/v1";
 import type { MentionWhere } from "@earendil-works/p4/v1/mentions";
-import type { SendPart } from "@earendil-works/p4/v1/sessions";
+import type { SendPart, WhenBusy } from "@earendil-works/p4/v1/sessions";
 import { useErrorText, useMe, useMessages, useMessageText, useRegistry } from "@earendil-works/p4/v1/web";
 import { MentionTypes } from "@earendil-works/p4/v1/web/mentions";
 import {
@@ -68,6 +69,7 @@ import { ChipsProvider } from "./mention-chip.tsx";
 import { type MentionMarks, mentionMarks } from "./mention-marks.ts";
 import { messages } from "./messages.ts";
 import { withChipAt } from "./named-mention.ts";
+import { SendMenu } from "./send-menu.tsx";
 import { MessageSuggestions, type TriggerNamed } from "./suggestions.tsx";
 import { useTouch } from "./touch.ts";
 import { UploadNotices } from "./upload-notices.tsx";
@@ -107,10 +109,13 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	}, [store]);
 	// The mention the text at the open trigger names: a send makes it a chip.
 	const named = useRef<TriggerNamed | undefined>(undefined);
+	// How a send goes while Send's menu submits it (`sendAs`); else the keys say.
+	const picked = useRef<WhenBusy | undefined>(undefined);
 	const onSubmit = useCallback(
 		(value: Message, details: ComposerSubmitDetails) => {
 			const at = named.current;
 			named.current = undefined;
+			const whenBusy = picked.current ?? whenBusyOf(details.event);
 			const message = (at === undefined ? undefined : withChipAt(value, at.at, at.chip)) ?? value;
 			// Enter submits even when the send button is disabled: drop an empty message here.
 			const parts = toParts(message);
@@ -130,7 +135,7 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 			const send = (sent: Message, sentParts: readonly SendPart[]) => {
 				const { props, errorText } = latest.current;
 				void props
-					.send(sentParts, BACKGROUND_CONTEXT)
+					.send(sentParts, whenBusy, BACKGROUND_CONTEXT)
 					.catch((error: unknown) => store.refused(sent, errorText(error), sendNumber));
 			};
 			latest.current.props.notice?.onClose();
@@ -150,6 +155,15 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 			store.refused(partsValue(sending.parts), latest.current.errorText(error)),
 		);
 	}, [sending, store]);
+	// Elanor's `submit` calls `onSubmit` at once, or not at all.
+	const sendAs = useCallback((whenBusy: WhenBusy) => {
+		picked.current = whenBusy;
+		try {
+			actions.current?.submit();
+		} finally {
+			picked.current = undefined;
+		}
+	}, []);
 	// Not on a touch screen: the focus would raise the keyboard unasked.
 	const focusText = useCallback(() => {
 		if (!touch) actions.current?.focus({ at: "caret" });
@@ -192,6 +206,8 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	const attaching = slots.includes("attach");
 	const footers = slots.includes("footer");
 	const suggesting = slots.includes("suggestions");
+	// Steering or queueing means something only to a session's agent.
+	const menu = where.session === undefined ? undefined : sendAs;
 	const parts = useRegistry(ComposerParts);
 	// The row below the field shows only with something in it.
 	const footed = useMemo(
@@ -213,11 +229,11 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 						/>
 					) : null}
 					{controls ? <ComposerButtons slot="controls" where={where} /> : null}
-					<SendOrStop stop={stoppable ? stop : undefined} />
+					<SendOrStop sendAs={menu} stop={stoppable ? stop : undefined} />
 				</Composer.Controls>
 			</Composer.InputGroup>
 		),
-		[t, stoppable, stop, where, controls, placeholder, attachable],
+		[t, stoppable, stop, where, controls, placeholder, attachable, menu],
 	);
 	// The completions look in the composer's place and in the places the draft's chips add.
 	const scopes = useChipScopes(store, where, props.location);
@@ -414,15 +430,31 @@ function StoppingPanel({
 	);
 }
 
-/** Stop while the agent works and nothing is written (a press meant for Stop never sends), else Send. */
-function SendOrStop({ stop }: { readonly stop: (() => void) | undefined }) {
+/**
+ * Stop while the agent works and nothing is written (a press meant for Stop never sends), else Send: with its menu
+ * given `sendAs`.
+ */
+function SendOrStop({
+	stop,
+	sendAs,
+}: {
+	readonly stop: (() => void) | undefined;
+	readonly sendAs: ((whenBusy: WhenBusy) => void) | undefined;
+}) {
 	const { t } = useMessages(messages);
 	const { empty } = Composer.useStatus();
-	return stop !== undefined && empty ? (
-		<Composer.Stop aria-label={t("stop")} data-composer-stop="" key="stop" onClick={stop} />
-	) : (
+	if (stop !== undefined && empty)
+		return <Composer.Stop aria-label={t("stop")} data-composer-stop="" key="stop" onClick={stop} />;
+	return sendAs === undefined ? (
 		<Composer.Submit aria-label={t("send")} data-composer-send="" disabled={empty} key="send" />
+	) : (
+		<SendMenu disabled={empty} key="send" sendAs={sendAs} />
 	);
+}
+
+/** How a send by `event` goes: Alt+Enter queues it as a follow-up; Enter, a press of Send and a form's submit steer. */
+function whenBusyOf(event: Event | undefined): WhenBusy {
+	return event instanceof KeyboardEvent && event.altKey ? "followUp" : "steer";
 }
 
 /** The notices above the field for draft `store`: the draft not saved (a state, no ×), the last failure. */

@@ -28,7 +28,7 @@ import {
 } from "@earendil-works/p4/v1";
 import type { Location, ModelChoice } from "@earendil-works/p4/v1/harness";
 import type { ProviderRows } from "@earendil-works/p4/v1/providers";
-import { AgentConversation, type SendPart, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import { AgentConversation, type SendPart, SessionWorkspace, type WhenBusy } from "@earendil-works/p4/v1/sessions";
 import { PiMark, useHeld, useLive, useMessages, useViewHost, useWorkspace } from "@earendil-works/p4/v1/web";
 import { ModelPicker, useSessionModels } from "@earendil-works/p4/v1/web/providers";
 import {
@@ -80,7 +80,8 @@ export function StartComposer({ place }: { readonly place: WorkspaceId }) {
 			? undefined
 			: { make: withTicks(ref, "make"), model: shownModel, shared: defaults?.shared !== false, location };
 	const whenKnown = useWhenKnown(start);
-	const send = async (parts: readonly SendPart[], context: Context) => {
+	// A session not made yet has no run to steer or wait for: `whenBusy` means nothing here.
+	const send = async (parts: readonly SendPart[], _whenBusy: WhenBusy, context: Context) => {
 		const { make, model, shared, location } = await whenKnown(context);
 		if (make === undefined) throw new Error(t("cantStartHere"));
 		// A session with no model could only fail its first run: the message stays, the picker is right there.
@@ -192,7 +193,8 @@ function FirstSend({ first, onEnd }: { readonly first: FirstMessage; readonly on
 		if (sender === undefined || sent.current) return;
 		sent.current = true;
 		sender
-			.submit({ parts: [...first.parts], requestId: crypto.randomUUID() }, first.context)
+			// The first input of a new conversation starts its run, steering or not.
+			.submit({ parts: [...first.parts], whenBusy: "steer", requestId: crypto.randomUUID() }, first.context)
 			.then(
 				() => {
 					first.done({ ok: true });

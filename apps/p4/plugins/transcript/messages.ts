@@ -96,6 +96,9 @@ export const messages = transcriptPlugin.messages({
 		// Above an archived subagent's composer: a send brings it back.
 		restoresSubagent: "Sending restores this subagent",
 		send: "Send",
+		// Send's menu: how the message reaches an agent that is working (at its next step, or once its run ended).
+		steer: "Steer",
+		queue: "Queue",
 		stop: "Stop",
 		close: "Close",
 		draftNotSaved: "This draft can't be saved on this device: the browser's storage is full or turned off.",

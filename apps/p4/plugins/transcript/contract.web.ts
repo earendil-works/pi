@@ -36,7 +36,7 @@ import type {
 	MentionTypeName,
 	MentionWhere,
 } from "@earendil-works/p4/v1/mentions";
-import type { ImageReference, SendPart } from "@earendil-works/p4/v1/sessions";
+import type { ImageReference, SendPart, WhenBusy } from "@earendil-works/p4/v1/sessions";
 import {
 	type EntryRecord,
 	namedContext,
@@ -135,14 +135,15 @@ export type ComposerProps = {
 	/** The empty field's words: by default "Message the agent…" (a subagent's composer names it). */
 	readonly placeholder?: string | undefined;
 	/**
-	 * Sends the message: its words and mentions in order (a long paste and a quoted answer as their text). The field
-	 * empties at once; a rejected send comes back before what was written since (several in the order they were sent),
-	 * with the reason above the field. Until it settles the message lives only in the page (a page load before then
-	 * loses it). A message holding files still uploading leaves the field too, and is sent once they landed, as their
-	 * mentions (one failing puts it back); one holding a failed upload is not sent. Read at send time: a new function
-	 * each render is fine.
+	 * Sends the message: its words and mentions in order (a long paste and a quoted answer as their text), and how it
+	 * reaches an agent that is working: Send and Enter steer, Alt+Enter queues it as a follow-up, and in a session
+	 * (`where.session`) Send's menu (a right click, a long press) offers both. The field empties at once; a rejected
+	 * send comes back before what was written since (several in the order they were sent), with the reason above the
+	 * field. Until it settles the message lives only in the page (a page load before then loses it). A message holding
+	 * files still uploading leaves the field too, and is sent once they landed, as their mentions (one failing puts it
+	 * back); one holding a failed upload is not sent. Read at send time: a new function each render is fine.
 	 */
-	readonly send: (parts: readonly SendPart[], context: Context) => Promise<unknown>;
+	readonly send: (parts: readonly SendPart[], whenBusy: WhenBusy, context: Context) => Promise<unknown>;
 	/**
 	 * Given while the agent works and the person may stop it: Stop replaces Send while the field is empty, and Escape
 	 * stops then (not while something is written). Read when pressed, as `send`.

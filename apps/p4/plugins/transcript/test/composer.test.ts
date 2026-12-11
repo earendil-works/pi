@@ -1,6 +1,7 @@
 // The composer on a page (ERNDL-1267 test 14; `composer.tsx` and `session-composer.tsx`, the composer ported from p3's
 // transcript plugin): Enter sends and Shift+Enter adds a line, an input method's Enter never sends (on a phone Enter
-// adds a line and only Send sends); a refused send comes back with its reason above the field and its text in it; the
+// adds a line and only Send sends); Send and Enter steer, Alt+Enter queues, and Send's menu sends either way (none with
+// nothing written, nor where no session is); a refused send comes back with its reason above the field and its text in it; the
 // draft is kept across a page load; a long paste goes in as a chip and is sent as its text; `@` suggests the
 // workspace's people and inserts a mention; an answer's Quote quotes it into the composer; Stop takes Send's place only
 // for a holder with Stop, only while the field is empty, and Escape stops a run; the model picker in the footer sets
@@ -126,6 +127,35 @@ async function shiftEnter(world: PageWorld): Promise<void> {
 			modifiers: 8,
 			...(text === undefined ? {} : { text }),
 		});
+	}
+}
+
+/** Presses Alt+Enter. */
+async function altEnter(world: PageWorld): Promise<void> {
+	for (const [type, text] of [
+		["keyDown", "\r"],
+		["keyUp", undefined],
+	] as const) {
+		await world.page.browser.call("Input.dispatchKeyEvent", {
+			type,
+			key: "Enter",
+			code: "Enter",
+			windowsVirtualKeyCode: 13,
+			modifiers: 1,
+			...(text === undefined ? {} : { text }),
+		});
+	}
+}
+
+/** A right click in the middle of what `selector` matches, as a mouse makes it (a press and a release). */
+async function rightClick(world: PageWorld, selector: string): Promise<void> {
+	const b = world.page.browser;
+	await world.shows(selector);
+	const { x, y } = await b.evaluate<{ x: number; y: number }>(
+		`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`,
+	);
+	for (const type of ["mousePressed", "mouseReleased"] as const) {
+		await b.call("Input.dispatchMouseEvent", { type, x, y, button: "right", buttons: 2, clickCount: 1 });
 	}
 }
 
@@ -450,7 +480,9 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 						await b.click('[data-suggestion="Anna"]');
 						await w.world.shows('[data-message] [data-chip-kind="mention"]');
 					}
-					await b.click("[data-composer-send]");
+					// Queued until the run ended, through Send's menu (Send itself steers).
+					await rightClick(w.world, "[data-composer-send]");
+					await b.click('[data-composer-send-menu] [data-composer-send-as="followUp"]');
 					await b.wait(`${queuedRow(text.trim())} !== undefined`);
 				}
 				// Someone else's queued message: no Edit, no Cancel for the reader.
@@ -727,6 +759,58 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				} finally {
 					await w.world.store((store, ctx) => store.remove({ workspace: w.world.team, thing: provider }, ctx));
 				}
+			});
+
+			it("Send and Enter steer, Alt+Enter queues; Send's menu sends either way, none with nothing written", async () => {
+				await w.show("&controlled=1");
+				const b = w.world.page.browser;
+				const phone = look.viewport.phone === true;
+				const sentAs = async (text: string) => {
+					await b.wait(`window.sentAs?.[${JSON.stringify(text)}] !== undefined`);
+					return b.evaluate<string>(`window.sentAs[${JSON.stringify(text)}]`);
+				};
+				await w.world.shows("[data-composer] [data-message]");
+				await b.type("[data-message]", "pressed");
+				await b.click("[data-composer-send]");
+				assert.equal(await sentAs("pressed"), "steer", "Send steers");
+				if (!phone) {
+					await b.type("[data-message]", "entered");
+					await b.enter();
+					assert.equal(await sentAs("entered"), "steer", "Enter steers");
+					await b.type("[data-message]", "alt entered");
+					await altEnter(w.world);
+					assert.equal(await sentAs("alt entered"), "followUp", "Alt+Enter queues");
+				}
+				await rightClick(w.world, "[data-composer-send]");
+				await frames(b, 4);
+				assert.equal(await w.world.gone("[data-composer-send-menu]"), true, "no menu with nothing written");
+				for (const [text, item] of [
+					["queued", "followUp"],
+					["steered", "steer"],
+				] as const) {
+					await b.type("[data-message]", text);
+					await rightClick(w.world, "[data-composer-send]");
+					await w.world.shows(`[data-composer-send-menu] [data-composer-send-as="${item}"]`);
+					assert.equal(
+						await b.evaluate<number>(`document.querySelectorAll("[data-composer-send-menu] kbd kbd").length`),
+						phone ? 0 : 3,
+						"the items' keys on a desktop, none on a touch screen",
+					);
+					await b.click(`[data-composer-send-menu] [data-composer-send-as="${item}"]`);
+					assert.equal(await sentAs(text), item, `the menu's ${item}`);
+					await b.wait(`document.querySelector("[data-composer-send-menu]") === null`);
+					assert.equal((await field(w.world)).trim(), "", "the field emptied");
+				}
+			});
+
+			it("no Send menu where no session is: nothing works there to steer", async () => {
+				await w.show("&controlled=1&noSession=1");
+				const b = w.world.page.browser;
+				await w.world.shows("[data-composer] [data-message]");
+				await b.type("[data-message]", "first message");
+				await rightClick(w.world, "[data-composer-send]");
+				await frames(b, 4);
+				assert.equal(await w.world.gone("[data-composer-send-menu]"), true);
 			});
 
 			// Astra, round 2 (must 3): two refused sends came back in the reverse order.

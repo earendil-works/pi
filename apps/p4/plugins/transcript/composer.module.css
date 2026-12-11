@@ -131,3 +131,23 @@
 .attach {
 	margin-inline-end: auto;
 }
+
+/* Send's menu trigger: no box of its own, so Send stays a control of the row. */
+.sendMenuTrigger {
+	display: contents;
+}
+
+/*
+ * Send's menu (Max's spec): small, as wide as its items, in secondary text, the keys at each item's end. Doubled
+ * classes: Elanor's menu sets the popup's font and sizes the end slot as an icon.
+ */
+.sendMenu.sendMenu {
+	border-color: var(--semantic-color-border-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.sendMenuItem.sendMenuItem > :last-child:not(:first-child) {
+	inline-size: auto;
+	block-size: auto;
+	margin-inline-start: var(--semantic-dimension-space-gap-medium);
+}

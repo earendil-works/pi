@@ -240,7 +240,7 @@ async function send(
 	faux.setResponses([fauxAssistantMessage("ok")]);
 	await as(principal, async (ctx) => {
 		const feed = withTicks(await ctx.get(AgentConversation, { session, conversation: ROOT_CONVERSATION }), "send");
-		await feed!.submit({ parts, requestId }, ctx);
+		await feed!.submit({ parts, whenBusy: "steer", requestId }, ctx);
 	});
 	const harness = await w.harness(context);
 	await harness.durable.waitForIdle(context);

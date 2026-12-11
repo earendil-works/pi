@@ -1916,8 +1916,9 @@ See: target [§14](target-api.md#14-lists-finding-things) ("Selections"),
 A session is a workspace of kind `SessionWorkspace` (`pi.sessions.session`, a leaf); server code makes
 one like any workspace, its input naming what the session defaults don't (`model`, `location`, `shared`, `opensWith`).
 Its agents live in its fixed agent thing; a person with Send there writes to them through `AgentConversation` (`/v1/sessions`),
-one conversation of the session on its worker: `submit({ parts, requestId })` (Send: words, and mentions as
-`{ kind: "mention", type, subject, label }`), `abort()` (Stop). The first hold
+one conversation of the session on its worker: `submit({ parts, whenBusy, requestId })` (Send: words, and mentions as
+`{ kind: "mention", type, subject, label }`; `whenBusy` how it reaches an agent that is working, `"steer"` at its next
+step or `"followUp"` once its run ended), `abort()` (Stop). The first hold
 starts the worker.
 
 ```ts
@@ -1976,7 +1977,7 @@ describe("a session", () => {
       const main = (await until(agent.main, (key) => key !== null, within("A's main", ctx)))!;
       const feed = await ctx.get(AgentConversation, { session, conversation: main });
       // A random id per input: a retry with the same id is taken once.
-      await withTicks(feed, "send")!.submit({ parts: ["Hi!"], requestId: randomUUID() }, ctx);
+      await withTicks(feed, "send")!.submit({ parts: ["Hi!"], whenBusy: "steer", requestId: randomUUID() }, ctx);
       const read = withTicks(feed, "read")!;
       // The feed's `view` and entries are Durable's shapes, sent as `unknown()` (no schema): typed here as Durable's.
       await until(read.view, (view) => answered(view as ConversationView | null), within("the answer", ctx));

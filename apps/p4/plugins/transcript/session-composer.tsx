@@ -1,26 +1,26 @@
 // The composer wired to a conversation (`SessionComposer`, target §18): the field (`Composer`, whichever implementation
-// the page has) sending through the feed's `submit` with a request id per send, and stopping through `abort` while the
-// agent works for a holder with Stop; in its footer, `ModelPicker` over the session's agent thing (the conversation's
-// choice, set with `setModel` by a holder of Configure, plain text for anyone else; a pick shows at once, a refused one
-// comes back with a notice above the field; a pick or a close puts the focus back in the text, not on a touch screen),
-// and at its end the conversation's figures (`ConversationFigures`: context, cache hit rate, cost), the context's size
-// against the chosen model's window as the providers list it. No model to answer (none offered here, or the choice no
-// longer offered) is said above the field, a state notice; so is an archived subagent's "Sending restores this
-// subagent" for a reader with Archive on the agent thing, whose send restores it first (`archiveAgent`) and then
-// submits; a reader without Archive gets no composer there, nor anyone while it isn't known yet whether the subagent is
-// archived (A's archived list, followed while a subagent's composer shows). A pick and a send go out at once, unordered against each
-// other: the session's settings reach the worker eventually, so a send right after a pick may still go to the previous
-// model. Nothing for a reader without Send (no disabled
-// composer). It holds the same feed as the transcript (`useHeld`) and keeps the conversation's model following while
-// it shows. It gives the field `check` over the conversation's `Mentions` on the same worker, held only while the feed
-// is held with Send (so asking never starts a worker the feed hadn't).
+// the page has) sending through the feed's `submit` with a request id per send, steering or queued as the field says,
+// and stopping through `abort` while the agent works for a holder with Stop; in its footer, `ModelPicker` over the
+// session's agent thing (the conversation's choice, set with `setModel` by a holder of Configure, plain text for anyone
+// else; a pick shows at once, a refused one comes back with a notice above the field; a pick or a close puts the focus
+// back in the text, not on a touch screen), and at its end the conversation's figures (`ConversationFigures`: context,
+// cache hit rate, cost), the context's size against the chosen model's window as the providers list it. No model to
+// answer (none offered here, or the choice no longer offered) is said above the field, a state notice; so is an
+// archived subagent's "Sending restores this subagent" for a reader with Archive on the agent thing, whose send
+// restores it first (`archiveAgent`) and then submits; a reader without Archive gets no composer there, nor anyone
+// while it isn't known yet whether the subagent is archived (A's archived list, followed while a subagent's composer
+// shows). A pick and a send go out at once, unordered against each other: the session's settings reach the worker
+// eventually, so a send right after a pick may still go to the previous model. Nothing for a reader without Send (no
+// disabled composer). It holds the same feed as the transcript (`useHeld`) and keeps the conversation's model following
+// while it shows. It gives the field `check` over the conversation's `Mentions` on the same worker, held only while the
+// feed is held with Send (so asking never starts a worker the feed hadn't).
 
 import { Composer as ElanorComposer } from "@earendil-works/elanor-react";
 import { type Context, type SessionId, type WithTicks, withTicks } from "@earendil-works/p4/v1";
 import type { ConversationKey, ModelChoice } from "@earendil-works/p4/v1/harness";
 import { Mentions, type MentionWhere } from "@earendil-works/p4/v1/mentions";
 import type { ProviderRows } from "@earendil-works/p4/v1/providers";
-import { AgentConversation, type AgentKind, type SendPart } from "@earendil-works/p4/v1/sessions";
+import { AgentConversation, type AgentKind, type SendPart, type WhenBusy } from "@earendil-works/p4/v1/sessions";
 import { useHeld, useLive, useMessages, useWatch } from "@earendil-works/p4/v1/web";
 import {
 	ModelPicker,
@@ -149,10 +149,10 @@ function Wired(props: SessionComposerProps & { readonly model: ConversationModel
 		[shownModels, setter, choice.chosen, choice.choose, session, model, size],
 	);
 	const send = useCallback(
-		async (parts: readonly SendPart[], ctx: Context) => {
+		async (parts: readonly SendPart[], whenBusy: WhenBusy, ctx: Context) => {
 			// An archived subagent is restored before it gets the message (a refused restore sends nothing).
 			if (restore?.kind === "archived") await restore.archive.archiveAgent({ conversation, archived: false }, ctx);
-			return feed.submit({ parts: [...parts], requestId: crypto.randomUUID() }, ctx);
+			return feed.submit({ parts: [...parts], whenBusy, requestId: crypto.randomUUID() }, ctx);
 		},
 		[feed, restore, conversation],
 	);

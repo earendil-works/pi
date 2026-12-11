@@ -87,6 +87,8 @@ export const catalog = {
 		placeholderTo: (name: string) => `Nachricht an ${name}…`,
 		restoresSubagent: "Senden stellt diesen Subagenten wieder her",
 		send: "Senden",
+		steer: "Steuern",
+		queue: "Einreihen",
 		stop: "Stoppen",
 		close: "Schließen",
 		draftNotSaved:
