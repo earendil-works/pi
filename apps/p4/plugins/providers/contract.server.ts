@@ -3,9 +3,9 @@
 // a registry: one entry per flow) and the people's attempts (`CredentialSignIns`, one object per person), pi-ai's
 // providers the built-in kinds sign in with, each loaded at its first use (`ModelProviderTypes`, this plugin's own
 // registry), one model provider's
-// account models (`ModelProviderAccount`), and the one computation of which model providers reach a session's agent or
-// a new session's agents (`SessionModelSet`, `NewSessionModelSet`). Server code of this plugin only (the flows registry is the extension
-// point other plugins add flows to: the MCP server's).
+// account models (`ModelProviderAccount`), and the one computation of which model providers reach some agents in a
+// workspace (`SessionModelSet`). Server code of this plugin only (the flows registry is the extension point other
+// plugins add flows to: the MCP server's).
 
 import {
 	type AuthEvent,
@@ -28,7 +28,6 @@ import {
 	PersonId,
 	type Provider,
 	queries,
-	SessionId,
 	type Static,
 	str,
 	type TableItem,
@@ -231,24 +230,26 @@ export const ModelProviderAccount = providersPlugin.local("model-provider-accoun
 });
 
 /**
- * Which model providers reach agents, nearest last, whether the list is complete (each listed one's rows in), the
+ * Which model providers reach some agents, nearest last, whether the list is complete (each listed one's rows in), the
  * listed ones' rows in that order and their kinds by provider (what `SessionModels.list` and `definition` read).
  */
-const ProviderSet = { complete: bool(), providers: arr(ProviderId), rows: arr(ProviderRows), kinds: map(KindName) };
-
-/** The model providers session `session`'s agent may Use: one computation for every holder of `SessionModels`. */
-export const SessionModelSet = providersPlugin.local("session-model-set", {
-	version: 1,
-	params: { session: SessionId },
-	members: ProviderSet,
+export const ProviderSet = obj({
+	complete: bool(),
+	providers: arr(ProviderId),
+	rows: arr(ProviderRows),
+	kinds: map(KindName),
 });
 
+/** Which model providers reach some agents (see `ProviderSet`). */
+export type ProviderSet = Static<typeof ProviderSet>;
+
 /**
- * The model providers a new session's agents in `workspace` would get: one computation for every holder of
- * `NewSessionModels` there.
+ * The model providers some agents in `workspace` may Use (`agents`, as `SessionModels` names them): one computation over
+ * one view of their answers, for every holder of `SessionModels` with the same params.
  */
-export const NewSessionModelSet = providersPlugin.local("new-session-model-set", {
-	version: 1,
-	params: { workspace: WorkspaceId },
-	members: ProviderSet,
+export const SessionModelSet = providersPlugin.local("session-model-set", {
+	// 2: keyed by a workspace and which agents there, the set one member.
+	version: 2,
+	params: { workspace: WorkspaceId, agents: oneOf("own", "new") },
+	members: { set: ProviderSet },
 });

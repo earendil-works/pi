@@ -1,9 +1,10 @@
 // How a file's bytes reach a machine (the seam an upload's engine plugs in at, ERNDL-1558): `sendFile` lands one file
-// whole as `target.name` in folder `target.folder`, reporting the bytes sent, until `signal` aborts it. The Files
-// pane's uploads (`uploads.ts`) call only this: what comes before it (the name's check, Replace) and after it (the
-// folder read again) is theirs. Today it is one request: the address `Files.upload` answers (single use, for that
-// target only), then the whole file `PUT` to it with `XMLHttpRequest` (its upload progress, its abort). A chunked,
-// resumable engine replaces this function's body and keeps its contract.
+// whole as `target.name` in folder `target.folder`, reporting the bytes sent, until `signal` aborts it; `putFile` sends
+// one to an upload address already had (a composer's attachment, `attach.tsx`). The Files pane's uploads (`uploads.ts`)
+// call only `sendFile`: what comes before it (the name's check, Replace) and after it (the folder read again) is
+// theirs. Today it is one request: the address `Files.upload` answers (single use, for that target only), then the
+// whole file `PUT` to it with `XMLHttpRequest` (its upload progress, its abort). A chunked, resumable engine replaces
+// these functions' bodies and keeps their contracts.
 
 import { BACKGROUND_CONTEXT, type Reference, withAbortSignal } from "@earendil-works/p4/v1";
 import type { Files } from "./contract.ts";
@@ -40,6 +41,20 @@ export async function sendFile(
 		{ folder: target.folder, name: target.name },
 		withAbortSignal(signal, BACKGROUND_CONTEXT),
 	);
+	await putFile(url, file, onProgress, signal);
+}
+
+/**
+ * Sends `file` whole to upload address `url` (one a `Files` call answered), calling `onProgress` with the bytes sent so
+ * far; resolves once it landed. Rejects with `SendFailed` when the route refuses it, and with the signal's reason once
+ * `signal` aborts it (also before anything was sent).
+ */
+export async function putFile(
+	url: string,
+	file: File,
+	onProgress: (sent: number) => void,
+	signal: AbortSignal,
+): Promise<void> {
 	signal.throwIfAborted();
 	const status = await new Promise<number>((resolve, reject) => {
 		const request = new XMLHttpRequest();

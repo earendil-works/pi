@@ -5,7 +5,7 @@
 // lists give the focus back to a text field (`returnFocus`), and a sheet with a make form holding a picker (a submit is
 // an error). It is the only global app the tests load (they leave Home out), so home draws it. With
 // `localStorage`'s `providers-picker.hooks` set (`{ workspace, session }`) it shows instead what the hooks answer:
-// `useNewSessionModels` of the workspace from two components, and `useSessionModels` of the session.
+// `useSessionModels` of a new session's agents in the workspace from two components, and of the session's own.
 
 import { Button, Fieldset } from "@earendil-works/elanor-react";
 import {
@@ -17,15 +17,7 @@ import {
 	Translations,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import {
-	appView,
-	FolderIcon,
-	ModelPicker,
-	SheetFrame,
-	useNewSessionModels,
-	useSessionModels,
-	useSheet,
-} from "@earendil-works/p4/v1/web";
+import { appView, FolderIcon, ModelPicker, SheetFrame, useSessionModels, useSheet } from "@earendil-works/p4/v1/web";
 import { useRef, useState } from "react";
 import { providersPickerPlugin } from "./plugin.ts";
 
@@ -80,7 +72,7 @@ function Pickers() {
 	return <Choosing />;
 }
 
-/** What the hooks answer: a new session's models in `workspace` (twice, as two components ask), a session's. */
+/** What the hooks answer: a new session's models in `workspace` (twice, as two components ask), a session's own. */
 function Hooks({ workspace, session }: { readonly workspace: WorkspaceId; readonly session: SessionId | undefined }) {
 	return (
 		<div>
@@ -91,9 +83,9 @@ function Hooks({ workspace, session }: { readonly workspace: WorkspaceId; readon
 	);
 }
 
-/** `useNewSessionModels(workspace)` as JSON (`undefined` while loading or denied). */
+/** `useSessionModels(workspace, "new")` as JSON (`undefined` while loading or denied). */
 function NewRows({ id, workspace }: { readonly id: string; readonly workspace: WorkspaceId }) {
-	const rows = useNewSessionModels(workspace);
+	const rows = useSessionModels(workspace, "new");
 	return (
 		<pre data-rows={id}>
 			{rows === undefined ? "undefined" : JSON.stringify(rows.map(({ models }) => models.map((info) => info.model)))}
@@ -101,9 +93,9 @@ function NewRows({ id, workspace }: { readonly id: string; readonly workspace: W
 	);
 }
 
-/** `useSessionModels(session)` as JSON. */
+/** `useSessionModels(session, "own")` as JSON. */
 function SessionRows({ session }: { readonly session: SessionId | undefined }) {
-	const rows = useSessionModels(session);
+	const rows = useSessionModels(session, "own");
 	return <pre data-rows="session">{rows === undefined ? "undefined" : JSON.stringify(rows)}</pre>;
 }
 

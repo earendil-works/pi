@@ -1,7 +1,7 @@
-// The page's model hooks (`contract.web.ts`) in a browser on the real server: `useNewSessionModels(workspace)` answers
-// the rows of the model providers a new session's agents there get, once complete; two components asking share one
-// hold per provider for the page (the page's frames counted); `useSessionModels` of a session that lets the person in
-// on nothing answers `undefined` (denied). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// The page's model hooks (`contract.web.ts`) in a browser on the real server: `useSessionModels(workspace, "new")`
+// answers the rows of the model providers a new session's agents there get, once complete; two components asking share
+// one hold per provider for the page (the page's frames counted); `useSessionModels(session, "own")` of a session that
+// lets the person in on nothing answers `undefined` (denied). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

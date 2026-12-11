@@ -1,6 +1,6 @@
 // One step of the `@` path completion (`complete.ts`, `Files.complete`, ERNDL-710) over a real environment on a folder
 // of the case's own: a folder's entries whose names best match the start typed (all for none), dotted names last unless
-// the start typed is dotted, then folders first, at most `COMPLETE_MAX`; a link to a folder offered as a folder, one
+// the start typed is dotted, then by rank, folders first among equals, at most `COMPLETE_MAX`; a link to a folder offered as a folder, one
 // leading nowhere left out; the folder read once within `COMPLETE_ENTRIES` entries, a cut one answered `partial`, one
 // of exactly that many not; entries the machine skips itself (FIFOs) bounded by the deadline, a read that never ends
 // cut there.
@@ -34,7 +34,7 @@ const host = (env: ExecutionEnv): MachineHost => ({
 });
 
 describe("a completion step", () => {
-	it("answers the folder's entries matching the start typed, folders first, at most COMPLETE_MAX", async () => {
+	it("answers the folder's entries matching the start typed, by rank, folders first among equals, at most COMPLETE_MAX", async () => {
 		await mkdir(join(dir, "Development"));
 		await mkdir(join(dir, "Documents"));
 		await writeFile(join(dir, "Dev.txt"), "");
@@ -47,13 +47,23 @@ describe("a completion step", () => {
 				{ name: "Development", kind: "directory" },
 				{ name: "Dev.txt", kind: "file" },
 			],
-			"folders first, then by rank",
+			"equally ranked: folders first",
 		);
 		const all = await completeIn(host(env), dir, "", context);
 		assert.deepEqual(
 			all.entries.map(({ name }) => name),
 			["Development", "Documents", "Dev.txt", "notes.md"],
 			"no start typed: every entry",
+		);
+		await mkdir(join(dir, "kind-data"));
+		await writeFile(join(dir, "index.ts"), "");
+		assert.deepEqual(
+			(await completeIn(host(env), dir, "ind", context)).entries,
+			[
+				{ name: "index.ts", kind: "file" },
+				{ name: "kind-data", kind: "directory" },
+			],
+			"a file the start names goes before a folder holding it inside its name",
 		);
 		await Promise.all(Array.from({ length: COMPLETE_MAX + 5 }, (_, n) => writeFile(join(dir, `x${n}`), "")));
 		assert.equal((await completeIn(host(env), dir, "x", context)).entries.length, COMPLETE_MAX);

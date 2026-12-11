@@ -11,6 +11,10 @@
 - `pi-env paths [--state DIR] [--json]` prints the agent's data and state directories and the Tools folder.
 - `piFoldersOn(platform, env, home)`, `envPathsOn(platform, env, home)` and `remoteToolsDir(remote)`: the family folders of Pi's tools per kind (config, data, state, cache) and pi-env's folders on any platform, and the Tools folder of a detected remote system. `RemotePlatform.dataHome` is the remote's `LOCALAPPDATA` (Windows) when it is an absolute path cmd.exe can take literally.
 
+### Changed
+
+- File search (`searchQuery`) ranks names starting with the query with names equal to it, shallower entries first and an equal name before a start at the same depth: `dev` finds `Development/` before a `DEV.md` five folders down.
+
 ### Fixed
 
 - `detectPlatform` refuses a remote home that is not an absolute path, and starting a daemon on Windows through cmd.exe refuses a path with characters cmd.exe interprets.

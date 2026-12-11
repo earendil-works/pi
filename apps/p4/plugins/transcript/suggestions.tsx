@@ -1,8 +1,10 @@
 // The composer's completions (target §18, "Completions"): every `suggestions` entry of `ComposerParts`, matched with
 // one `useSuggestionMatch` over every contributed trigger (Elanor allows one list per root); the entries of the typed
 // trigger's character merge into one list (a conflicting entry was left out where the registry composes,
-// `composer-parts.ts`). A mentions entry renders the `Source` of every mention type it completes (purpose `insert`), a
-// plain one its own; each source reports per query. A report for another query than the current one (a late answer)
+// `composer-parts.ts`). A mentions entry renders the `Source` of every mention type it completes (purpose `insert`)
+// once per place the completions look in (`scopes`: the composer's own first, then those its chips add,
+// `chip-scopes.ts`), an item two places found shown once (by its key); a plain entry renders its own once; each source
+// reports per query. A report for another query than the current one (a late answer)
 // or from a source no longer rendered (one from before a reload) is obsolete and dropped. The list answers the current
 // query once every source has reported for it (a server source reports `done: false` at once), and keeps the last list
 // (stale) until then. Groups come in a
@@ -12,16 +14,25 @@
 // place of "Nothing found" (`Found.error`). Nothing yet while a source still searches: "Searching…" (so Escape can
 // close it); "Nothing found" only once every source is done. A query holding a space (a trigger that allows them, `@`)
 // says neither: without items the list closes, so the words typed after a trigger not picked from keep no list open. A pick inserts a mention chip, or a plain completion's text.
-// A pick, Escape or a click outside closes the trigger and unmounts its sources (a running search is cancelled); a pick
-// that continues the query (`SourceItem.continueWith`: a folder descended into) replaces the typed query with its text
-// and keeps the list open on it, no chip inserted. A mention left as text becomes its chip once a space is typed after
-// it: when exactly one mention item reported for the text before the space is named by it (its label, `@Leo`, or its
-// `typed` text, `@../notes/`), and no item goes on past the space (`@Anna` stays text while "Anna Smith" is reported).
+// A pick, Escape or a click outside closes the trigger and unmounts its sources (a running search is cancelled). Tab
+// on an item that continues the query (`SourceItem.continueWith`: a folder), or a press on its row's arrow, goes on:
+// the typed query becomes its text and the list stays open on it, no chip inserted; Enter, or a press on the row,
+// inserts its chip, a folder's too. A mention left as text becomes its chip once a space is typed after it, and at a
+// send while it is still the text at the trigger (`TriggerNamed`, read by the composer): when exactly one mention item
+// reported while the trigger was typed is named by it (`named-mention.ts`: its label, `@Leo`, its `typed` text,
+// `@../notes/`, or a folder's either without the slash), and, at a space, no item goes on past it (`@Anna` stays text
+// while "Anna Smith" is reported).
 
-import { Composer, type ComposerSuggestionMatch, type ComposerSuggestionTrigger } from "@earendil-works/elanor-react";
-import type { JsonValue, MentionTypeName, MentionWhere, TableItem } from "@earendil-works/p4/v1";
+import {
+	Composer,
+	type ComposerSuggestionMatch,
+	type ComposerSuggestionsChangeReason,
+	type ComposerSuggestionTrigger,
+} from "@earendil-works/elanor-react";
+import type { JsonValue, MentionScope, MentionTypeName, MentionWhere, TableItem } from "@earendil-works/p4/v1";
 import {
 	byRank,
+	ChevronRightIcon,
 	type Found,
 	type MentionTypeEntry,
 	MentionTypes,
@@ -30,11 +41,23 @@ import {
 	useNarrowViewport,
 	useRegistry,
 } from "@earendil-works/p4/v1/web";
-import { type ComponentType, memo, useCallback, useEffect, useMemo, useReducer, useState } from "react";
+import {
+	type ComponentType,
+	memo,
+	type RefObject,
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useReducer,
+	useState,
+} from "react";
 import type { MessageChip } from "./chips.tsx";
 import styles from "./composer.module.css";
 import { type ComposerPart, ComposerParts, type TextItem, type TextSourceProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
+import { namedAtSpace, namedBy, noneSeen, type Seen, seenWith, type TriggerText } from "./named-mention.ts";
+import { useTouch } from "./touch.ts";
 
 /** A suggestions entry of `ComposerParts`. */
 type SuggestionPart = Extract<ComposerPart, { readonly slot: "suggestions" }>;
@@ -45,21 +68,43 @@ const PER_GROUP = { desktop: 5, phone: 3 } as const;
 /** How many items a group answering a path's step shows (`Found.step`: a folder's entries): on a desktop, a phone. */
 const PER_STEP = { desktop: 12, phone: 6 } as const;
 
-/** The composer's completions, where the composer writes; renders inside a `Composer.Root`. */
-export function MessageSuggestions(props: { readonly where: MentionWhere }) {
+/** The mention the text at the open trigger names, and where that text is: what a send makes a chip there. */
+export type TriggerNamed = { readonly at: TriggerText; readonly chip: MessageChip };
+
+/**
+ * The composer's completions, where the composer writes, each mention source rendered once per place it looks in
+ * (`scopes`, the composer's own first); renders inside a `Composer.Root`. `named` holds the mention the text at the
+ * last trigger typed names, kept when the trigger's match ends (a press on Send takes the field's focus and closes the
+ * list) and dropped at Escape, which leaves the words as they are; its reader checks they are still there.
+ */
+export function MessageSuggestions(props: {
+	readonly where: MentionWhere;
+	readonly scopes: readonly MentionScope[];
+	readonly named: RefObject<TriggerNamed | undefined>;
+}) {
 	const parts = useRegistry(ComposerParts);
 	const entries = useMemo(() => suggestionParts(parts), [parts]);
 	const match = Composer.useSuggestionMatch(entries.triggers);
 	// Where the person closed the list (a pick, Escape, a click outside): that trigger stays closed, its sources gone.
 	const [closed, setClosed] = useState<number | undefined>(undefined);
+	const { named } = props;
+	const onClosed = useCallback(
+		(at: number, reason: ComposerSuggestionsChangeReason) => {
+			if (reason === "escape-key") named.current = undefined;
+			setClosed(at);
+		},
+		[named],
+	);
 	if (match === null && closed !== undefined) setClosed(undefined);
 	const open = match !== null && match.range.start !== closed;
 	return open ? (
 		<Matching
 			key={`${match.character}:${match.range.start}`}
 			match={match}
-			onClosed={setClosed}
+			named={named}
+			onClosed={onClosed}
 			parts={entries.byCharacter.get(match.character) ?? NO_PARTS}
+			scopes={props.scopes}
 			where={props.where}
 		/>
 	) : null;
@@ -100,9 +145,15 @@ type Group = {
 	readonly sources: readonly Source[];
 };
 
-/** A source a group renders, by key. */
+/** A source a group renders, by key: a mention type's in one place (`scope`, the composer's own if `base`). */
 type Source =
-	| { readonly kind: "mention"; readonly key: string; readonly entry: MentionTypeEntry }
+	| {
+			readonly kind: "mention";
+			readonly key: string;
+			readonly entry: MentionTypeEntry;
+			readonly scope: MentionScope;
+			readonly base: boolean;
+	  }
 	| { readonly kind: "text"; readonly key: string; readonly Source: ComponentType<TextSourceProps> };
 
 /** An item of the list: a mention to insert as a chip, or a plain completion's text. */
@@ -149,25 +200,33 @@ function Matching(props: {
 	readonly match: ComposerSuggestionMatch;
 	readonly parts: readonly TableItem<SuggestionPart>[];
 	readonly where: MentionWhere;
-	readonly onClosed: (at: number) => void;
+	readonly scopes: readonly MentionScope[];
+	readonly named: RefObject<TriggerNamed | undefined>;
+	readonly onClosed: (at: number, reason: ComposerSuggestionsChangeReason) => void;
 }) {
 	const text = useMessageText();
 	const narrow = useNarrowViewport();
 	const types = useRegistry(MentionTypes);
-	const { match, parts, where, onClosed } = props;
-	const groups = useMemo(() => groupsOf(parts, types, text), [parts, types, text]);
+	const { match, parts, where, scopes, onClosed } = props;
+	const groups = useMemo(() => groupsOf(parts, types, text, scopes), [parts, types, text, scopes]);
 	const limits = narrow ? PHONE_LIMITS : DESKTOP_LIMITS;
 	const list = useSuggestionList(match, groups, limits);
 	const { insert } = Composer.useActions<MessageChip>();
-	const named = namedBy(match.query, list.reports);
+	const { character, query } = match;
 	const { start, end } = match.range;
+	const spaced = namedAtSpace(list.seen, query);
 	useEffect(() => {
-		if (named === undefined) return;
-		const { label, type, subject } = named;
-		const chip: MessageChip = { kind: "mention", id: crypto.randomUUID(), label, type, subject };
+		if (spaced === undefined) return;
 		// The trigger, the text that names it and the space typed after them: the chip and the space, the caret after it.
-		insert([chip, " "], { at: { start, end }, reason: "imperative-action" });
-	}, [named, start, end, insert]);
+		insert([chipOf(spaced), " "], { at: { start, end }, reason: "imperative-action" });
+	}, [spaced, start, end, insert]);
+	const atSend = query === "" || query.endsWith(" ") ? undefined : namedBy(list.seen, query);
+	const { named } = props;
+	// No cleanup: the match ends when the field loses its focus, also to a press on Send, which still sends it.
+	useLayoutEffect(() => {
+		named.current =
+			atSend === undefined ? undefined : { at: { start, end, text: character + query }, chip: chipOf(atSend) };
+	}, [named, atSend, start, end, character, query]);
 	return (
 		<>
 			{list.sources.map((source) => (
@@ -187,11 +246,15 @@ function Matching(props: {
 const PHONE_LIMITS: Limits = { group: PER_GROUP.phone, step: PER_STEP.phone };
 const DESKTOP_LIMITS: Limits = { group: PER_GROUP.desktop, step: PER_STEP.desktop };
 
-/** The list's state: each source's last report (by source key), the groups' order for a query, the list shown. */
+/**
+ * The list's state: each source's last report (by source key), the groups' order for a query, the list shown, and every
+ * mention item reported while the trigger was typed (`seen`, late answers too).
+ */
 type ListState = {
 	readonly reports: ReadonlyMap<string, Reported>;
 	readonly order: ListOrder;
 	readonly shown: ShownList | undefined;
+	readonly seen: Seen<MentionItem>;
 };
 
 /** The order groups first showed in for `query`, by group key. */
@@ -200,7 +263,12 @@ type ListOrder = { readonly query: string; readonly keys: readonly string[] };
 /** What the list shows: Elanor's results and the groups. */
 type ShownList = ReturnType<typeof listOf>["shown"];
 
-const EMPTY_LIST: ListState = { reports: new Map(), order: { query: "", keys: [] }, shown: undefined };
+const EMPTY_LIST: ListState = {
+	reports: new Map(),
+	order: { query: "", keys: [] },
+	shown: undefined,
+	seen: noneSeen(),
+};
 
 /**
  * The list of `groups`' sources' reports for `match`, `limit` per group: their sources, a reporter per source (the same
@@ -212,11 +280,15 @@ function useSuggestionList(match: ComposerSuggestionMatch, groups: readonly Grou
 	// Declared here, it reads this render's query and sources (React runs a queued report with the latest reducer).
 	const [state, dispatch] = useReducer(
 		(before: ListState, { source, found }: { readonly source: Source; readonly found: Reported }): ListState => {
+			// A late answer still says what exists: it names items too.
+			const seen = seenWith(before.seen, found.items.filter(isMention));
 			// Obsolete: a late answer for an older query, or a source retired since (a reload's new one replaced it).
-			if (found.query !== match.query || !sources.includes(source)) return before;
+			if (found.query !== match.query || !sources.includes(source))
+				return seen === before.seen ? before : { ...before, seen };
 			const reports = new Map(before.reports).set(source.key, found);
-			if (!sources.every((each) => reports.get(each.key)?.query === match.query)) return { ...before, reports };
-			return { reports, ...listOf(match, groups, reports, before.order, limits) };
+			if (!sources.every((each) => reports.get(each.key)?.query === match.query))
+				return { ...before, reports, seen };
+			return { reports, seen, ...listOf(match, groups, reports, before.order, limits) };
 		},
 		EMPTY_LIST,
 	);
@@ -240,31 +312,24 @@ function useSuggestionList(match: ComposerSuggestionMatch, groups: readonly Grou
 	const error = sources
 		.map((source) => state.reports.get(source.key))
 		.find((reported) => reported?.query === match.query && reported.error !== undefined)?.error;
-	return { sources, reporterOf, reports: state.reports, shown: state.shown, done, error };
+	return { sources, reporterOf, seen: state.seen, shown: state.shown, done, error };
 }
 
 /** A mention item of the list. */
 type MentionItem = Extract<Item, { readonly kind: "mention" }>;
 
-/**
- * The mention item `query` names once a space was typed after its text: the one item reported for the text before the
- * space whose label or `typed` text it is, unless another reported item goes on past the space; else `undefined`.
- */
-function namedBy(query: string, reports: ReadonlyMap<string, Reported>): MentionItem | undefined {
-	if (!query.endsWith(" ")) return undefined;
-	const typed = query.slice(0, -1);
-	if (typed === "" || typed.endsWith(" ")) return undefined;
-	let named: MentionItem | undefined;
-	for (const reported of reports.values()) {
-		if (reported.query !== typed) continue;
-		for (const item of reported.items) {
-			if (item.label.startsWith(`${typed} `)) return undefined;
-			if (item.kind !== "mention" || (item.label !== typed && item.typed !== typed)) continue;
-			if (named !== undefined) return undefined;
-			named = item;
-		}
-	}
-	return named;
+/** Whether `item` is a mention (a plain completion's text names no chip). */
+const isMention = (item: Item): item is MentionItem => item.kind === "mention";
+
+/** A new chip of the mention `item`. */
+function chipOf({ label, type, subject }: MentionItem): MessageChip {
+	return { kind: "mention", id: crypto.randomUUID(), label, type, subject };
+}
+
+/** Whether a pick (`event`) goes on into the item instead of inserting it: Tab, or a press on the row's arrow. */
+function goesOn(event: MouseEvent | KeyboardEvent): boolean {
+	if (event instanceof KeyboardEvent) return event.key === "Tab";
+	return event.target instanceof Element && event.target.closest("[data-suggestion-enter]") !== null;
 }
 
 /**
@@ -276,11 +341,13 @@ function SuggestionsPopup(props: {
 	readonly shown: ShownList | undefined;
 	readonly done: boolean;
 	readonly error: string | undefined;
-	readonly onClosed: (at: number) => void;
+	readonly onClosed: (at: number, reason: ComposerSuggestionsChangeReason) => void;
 }) {
 	const { t } = useMessages(messages);
 	const { insert } = Composer.useActions<MessageChip>();
 	const { match, shown, done, error, onClosed } = props;
+	const touch = useTouch();
+	const goInto = t("goInto");
 	// Words typed on after a trigger nobody picked from: no list unless something matches them. Elanor keeps an open list
 	// open, so one answering this query with nothing is not rendered at all.
 	const quiet = match.query.includes(" ");
@@ -290,23 +357,16 @@ function SuggestionsPopup(props: {
 		<Composer.Suggestions
 			match={match}
 			onItemPick={(item: Item, picked, { event }) => {
-				if (item.kind === "mention" && item.continueWith !== undefined) {
+				if (item.kind === "mention" && item.continueWith !== undefined && goesOn(event)) {
 					// The query goes on, no chip: the text keeps the trigger's match, so the list stays open on it.
 					insert(`${match.character}${item.continueWith}`, { at: picked.range, reason: "item-press", event });
-				} else if (item.kind === "mention") {
-					const chip: MessageChip = {
-						kind: "mention",
-						id: crypto.randomUUID(),
-						label: item.label,
-						type: item.type,
-						subject: item.subject,
-					};
-					insert(chip, { at: picked.range, reason: "item-press", event, space: true });
-				} else insert(item.insert, { at: picked.range, reason: "item-press", event, space: true });
+				} else if (item.kind === "mention")
+					insert(chipOf(item), { at: picked.range, reason: "item-press", event, space: true });
+				else insert(item.insert, { at: picked.range, reason: "item-press", event, space: true });
 			}}
 			onOpenChange={(open, details) => {
 				if (!open && details.reason !== "input-change" && details.reason !== "focus-out")
-					onClosed(match.range.start);
+					onClosed(match.range.start, details.reason);
 			}}
 			results={shown?.results}
 		>
@@ -319,7 +379,7 @@ function SuggestionsPopup(props: {
 								<Composer.SuggestionGroup data-suggestion-group={group.key} key={group.key}>
 									<Composer.SuggestionGroupLabel>{group.title}</Composer.SuggestionGroupLabel>
 									{group.items.map((item) => (
-										<SuggestionRow index={index++} item={item} key={item.key} />
+										<SuggestionRow goInto={goInto} index={index++} item={item} key={item.key} touch={touch} />
 									))}
 								</Composer.SuggestionGroup>
 							))}
@@ -359,10 +419,7 @@ function listOf(
 			return reported?.query === match.query ? [reported] : [];
 		});
 		const limit = answered.some(({ step }) => step === true) ? limits.step : limits.group;
-		const items = answered
-			.flatMap((reported) => reported.items)
-			.sort(byRank)
-			.slice(0, limit);
+		const items = onceEach(answered.flatMap((reported) => reported.items).sort(byRank)).slice(0, limit);
 		if (items.length === 0) continue;
 		lists.set(group.key, { key: group.key, title: group.title, items });
 		if (!keys.includes(group.key)) keys.push(group.key);
@@ -377,15 +434,29 @@ function listOf(
 	};
 }
 
+/** `items` with an item two places found kept once, the first (the best ranked: `items` come sorted). */
+function onceEach(items: readonly Item[]): Item[] {
+	const seen = new Set<string>();
+	const once: Item[] = [];
+	for (const item of items) {
+		if (seen.has(item.key)) continue;
+		seen.add(item.key);
+		once.push(item);
+	}
+	return once;
+}
+
 /**
  * The groups of `parts`: for a mentions entry, people and agents, things here (every opted-in kind's source in one
- * group) and each other type with a source its own; for a plain entry, its own. In the fixed order: people, things,
+ * group) and each other type with a source its own, each mention source once per place in `scopes`; for a plain
+ * entry, its own. In the fixed order: people, things,
  * then the others by plugin.
  */
 function groupsOf(
 	parts: readonly TableItem<SuggestionPart>[],
 	types: ReadonlyMap<string, TableItem<MentionTypeEntry>> | undefined,
 	text: (message: MentionTypeEntry["page"]["title"]) => string,
+	scopes: readonly MentionScope[],
 ): readonly Group[] {
 	const groups = new Map<string, { key: string; title: string; rank: number; plugin: string; sources: Source[] }>();
 	const add = (key: string, rank: number, title: string, plugin: string, source: Source) => {
@@ -402,16 +473,26 @@ function groupsOf(
 		for (const { value: entry, plugin: owner } of types?.values() ?? []) {
 			if (entry.page.Source === undefined) continue;
 			if (completes.types !== "all" && !completes.types.includes(entry.type.name)) continue;
-			const source: Source = { kind: "mention", key: entry.type.name, entry };
 			const title = text(entry.page.title);
-			if (entry.group === "people") add("people", 0, title, owner, source);
-			else if (entry.group === "things") add("things", 1, title, owner, source);
-			else add(entry.type.name, 2, title, owner, source);
+			for (const [at, scope] of scopes.entries()) {
+				const key = `${entry.type.name} ${scopeKey(scope)}`;
+				const source: Source = { kind: "mention", key, entry, scope, base: at === 0 };
+				if (entry.group === "people") add("people", 0, title, owner, source);
+				else if (entry.group === "things") add("things", 1, title, owner, source);
+				else add(entry.type.name, 2, title, owner, source);
+			}
 		}
 	}
 	return [...groups.values()].sort(
 		(a, b) => a.rank - b.rank || (a.plugin < b.plugin ? -1 : a.plugin > b.plugin ? 1 : 0),
 	);
+}
+
+/** A place's part of a source's key: its workspace and location, as the composer tells places apart. */
+function scopeKey({ workspace, location }: MentionScope): string {
+	// No id holds a space.
+	const at = location === undefined ? "own" : location === null ? "home" : `${location.machine} ${location.folder}`;
+	return `${workspace} ${at}`;
 }
 
 /** One source rendered while its trigger is typed: a mention type's `Source`, or a plain completion's. */
@@ -423,7 +504,16 @@ const RenderedSource = memo(function RenderedSource(props: {
 }) {
 	const { source, query, where, report } = props;
 	if (source.kind === "text") return <TextSource Source={source.Source} query={query} where={where} report={report} />;
-	return <MentionSource entry={source.entry} query={query} where={where} report={report} />;
+	return (
+		<MentionSource
+			base={source.base}
+			entry={source.entry}
+			query={query}
+			report={report}
+			scope={source.scope}
+			where={where}
+		/>
+	);
 });
 
 /** A mention type's source, its reports made list items of its type. */
@@ -431,9 +521,11 @@ function MentionSource(props: {
 	readonly entry: MentionTypeEntry;
 	readonly query: string;
 	readonly where: MentionWhere;
+	readonly scope: MentionScope;
+	readonly base: boolean;
 	readonly report: (found: Reported) => void;
 }) {
-	const { entry, query, where, report } = props;
+	const { entry, query, where, scope, base, report } = props;
 	const Source = entry.page.Source!;
 	const mapped = useCallback(
 		(found: Found<JsonValue>) =>
@@ -457,7 +549,7 @@ function MentionSource(props: {
 			}),
 		[entry, report],
 	);
-	return <Source purpose="insert" query={query} report={mapped} where={where} />;
+	return <Source base={base} purpose="insert" query={query} report={mapped} scope={scope} where={where} />;
 }
 
 /** A plain completion's source, its reports made list items. */
@@ -480,13 +572,28 @@ function TextSource(props: {
 	return <Source query={query} report={mapped} where={where} />;
 }
 
-/** One row of the list: an item's icon, label and hint. */
-function SuggestionRow({ item, index }: { readonly item: Item; readonly index: number }) {
+/**
+ * One row of the list: an item's icon, label and hint; an item that goes on (a folder) ends in an arrow, which a press
+ * goes into (as Tab does), its key shown beside it while the row is highlighted, but on a touch screen.
+ */
+function SuggestionRow(props: {
+	readonly item: Item;
+	readonly index: number;
+	readonly touch: boolean;
+	readonly goInto: string;
+}) {
+	const { item, index, touch, goInto } = props;
 	return (
 		<Composer.SuggestionItem className={styles.suggestion} data-suggestion={item.label} index={index}>
 			{item.kind === "mention" ? <item.Icon /> : null}
 			<span className={styles.suggestionLabel}>{item.label}</span>
 			{item.hint === undefined ? null : <span className={styles.suggestionHint}>{item.hint}</span>}
+			{item.kind === "mention" && item.continueWith !== undefined ? (
+				<span className={styles.suggestionEnter} data-suggestion-enter="" title={goInto}>
+					{touch ? null : <kbd className={styles.suggestionKey}>⇥</kbd>}
+					<ChevronRightIcon />
+				</span>
+			) : null}
 		</Composer.SuggestionItem>
 	);
 }

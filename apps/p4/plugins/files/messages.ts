@@ -37,6 +37,10 @@ export const messages = filesPlugin.messages({
 		failedRetry: (why: string) => `${why} · Retry`,
 		uploadRefused: "You may not upload here.",
 		uploadFailed: "The upload failed.",
+		/** Why a file attached in the composer didn't upload, in a few words (the composer says "<name> didn't upload: …"). */
+		attachRefused: "you may not upload to this machine",
+		attachLost: "connection lost",
+		attachAnswered: (status: number) => `the machine answered ${status}`,
 		tooLarge: "This file can't be shown here.",
 		/** A picture whose bytes didn't come. */
 		imageFailed: "This picture can't be shown.",

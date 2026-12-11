@@ -238,7 +238,6 @@ export {
 	type SignInFormProps,
 	type SignInForThing,
 	useModelNotice,
-	useNewSessionModels,
 	useSessionModels,
 } from "../../../plugins/providers/contract.web.ts";
 export {
@@ -439,6 +438,11 @@ export {
 } from "../../../plugins/things/contract.web.ts";
 export {
 	type ArrivedCall,
+	type Attach,
+	AttachDrop,
+	type AttachDropProps,
+	type AttacherProps,
+	type AttachResult,
 	type CallStatus,
 	type CardArgs,
 	type CardCall,

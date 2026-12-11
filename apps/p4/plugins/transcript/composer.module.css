@@ -68,6 +68,40 @@
 	color: var(--semantic-color-text-secondary);
 }
 
+/* A folder's arrow: a press goes into it (as Tab does); Tab's key shows beside it on the highlighted row. */
+.suggestionEnter {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin-inline-start: auto;
+	padding-inline-start: var(--semantic-dimension-space-gap-small);
+	color: var(--semantic-color-text-secondary);
+}
+
+.suggestionHint ~ .suggestionEnter {
+	margin-inline-start: 0;
+}
+
+.suggestionKey {
+	visibility: hidden;
+	font: inherit;
+}
+
+[data-highlighted] .suggestionKey {
+	visibility: visible;
+}
+
+/* On a touch screen the arrow is a target of its own: at least 48 px wide, the row's height. */
+@media (pointer: coarse) {
+	.suggestionEnter {
+		align-self: stretch;
+		justify-content: center;
+		min-inline-size: var(--semantic-dimension-size-x-large);
+		padding-inline-start: 0;
+	}
+}
+
 /* A phone's More: the composer's buttons that don't fit, one per 48 px row. */
 .more {
 	display: flex;
@@ -84,4 +118,9 @@
 /* One button of a slot: no box of its own, only where a press is kept from taking the focus. */
 .entry {
 	display: contents;
+}
+
+/* Attach, the first of the controls (Max's spec): Send and the parts' buttons keep to the end. */
+.attach {
+	margin-inline-end: auto;
 }

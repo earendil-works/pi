@@ -1,10 +1,12 @@
 // The transcript plugin's contract for web facets (target §18, §19; `/v1/web` re-exports it): the page components'
-// tokens (`Transcript`, the rows only; `SessionComposer`, the composer wired to send and stop; `Composer`, the field),
-// so an app swaps each alone; the transcript's extension points: entry renderers (`entryRenderer`, another plugin's
+// tokens (`Transcript`, the rows only; `SessionComposer`, the composer wired to send and stop; `Composer`, the field;
+// `AttachDrop`, a conversation's view as a drop zone for files), so an app swaps each alone; the transcript's extension
+// points: entry renderers (`entryRenderer`, another plugin's
 // entry kind drawn by its own component, its data typed by Durable's `defineEntry`, never checked), tool cards
 // (`toolCard`, a tool's card, with the call's types the card reads; `standalone` for calls shown as rows of their own,
 // `arrived` for calls that end while a transcript watches) and the composer's parts (`composerPart`: buttons
-// beside Send and in the row below, and completions at a typed trigger: mentions, or plain text), one entry per entry
+// beside Send and in the row below, completions at a typed trigger: mentions, or plain text; and how files attach),
+// one entry per entry
 // kind, tool name and part: the first by plugin name wins, a second is reported; and what any plugin adds to a session
 // view (`SessionParts`: header items and side entries, each side entry with its own piece of the address, made by
 // `sidePart` over its token), with the session area's opener a session frame provides to what it shows
@@ -23,7 +25,9 @@ import type {
 	InputAuthor,
 	JsonObject,
 	JsonValue,
+	Location,
 	MentionAvailability,
+	MentionPart,
 	MentionTypeName,
 	MentionWhere,
 	MessageData,
@@ -42,7 +46,15 @@ import {
 	useHostedRoute,
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
-import { type ComponentType, createContext, createElement, type ReactNode, type Ref, useContext } from "react";
+import {
+	type ComponentType,
+	createContext,
+	createElement,
+	type ReactNode,
+	type Ref,
+	type RefObject,
+	useContext,
+} from "react";
 import { collect } from "../things/collect.ts";
 import { transcriptPlugin } from "./plugin.ts";
 
@@ -107,13 +119,18 @@ export type ComposerProps = {
 	readonly draft: string;
 	/**
 	 * Where the composer writes: its workspace (a session's own inside one), and in a session its id and conversation.
-	 * The completions look there (`@`: its people, its agent, its things).
+	 * The completions look there (`@`: its people, its agent, its things), and in the places its chips add.
 	 */
 	readonly where: MentionWhere;
 	/**
+	 * Where work happens in `where`'s workspace, given by a host that chose it before a session exists (the start
+	 * screen's pill; `null`: This device's home): the completions' files there. Left out: the workspace's own settings.
+	 */
+	readonly location?: Location | null | undefined;
+	/**
 	 * The slots of `ComposerParts` it takes: by default all in a session (`where.session`), and `footer` and
-	 * `suggestions` without one (a new-session screen: nothing beside Send works before the session is there); an
-	 * app's own composer picks.
+	 * `suggestions` without one (a new-session screen: nothing beside Send works before the session is there, nor does
+	 * an upload, which goes to the session's uploads); an app's own composer picks.
 	 */
 	readonly slots?: readonly ComposerPart["slot"][] | undefined;
 	/** The empty field's words: by default "Message the agent…" (a subagent's composer names it). */
@@ -122,7 +139,9 @@ export type ComposerProps = {
 	 * Sends the message: its words and mentions in order (a long paste and a quoted answer as their text). The field
 	 * empties at once; a rejected send comes back before what was written since (several in the order they were sent),
 	 * with the reason above the field. Until it settles the message lives only in the page (a page load before then
-	 * loses it). Read at send time: a new function each render is fine.
+	 * loses it). A message holding files still uploading leaves the field too, and is sent once they landed, as their
+	 * mentions (one failing puts it back); one holding a failed upload is not sent. Read at send time: a new function
+	 * each render is fine.
 	 */
 	readonly send: (parts: readonly SendPart[], context: Context) => Promise<unknown>;
 	/**
@@ -176,7 +195,30 @@ export type ComposerHandle = {
 	 * focus made there.
 	 */
 	readonly quote: (quote: Quote) => void;
+	/**
+	 * Attaches `files` at the caret (after any selected text), as a paste of them would: each uploaded at once, its chip
+	 * there meanwhile. `undefined` while the composer can't attach here (no `attach` part, or none that reports one for
+	 * its place): a drop zone around it (`AttachDrop`) then shows nothing.
+	 */
+	readonly attach?: ((files: readonly File[]) => void) | undefined;
 };
+
+/**
+ * What a drop zone takes: the composer the files go to (its handle, read when files are dragged over), and what it
+ * covers: the conversation's view, its transcript and its composer.
+ */
+export type AttachDropProps = {
+	readonly to: RefObject<ComposerHandle | null>;
+	readonly children: ReactNode;
+};
+
+/**
+ * The conversation's view as a drop zone for files (Max's Composer spec, "Files dragged over the view"): while files
+ * are dragged over it and its composer can attach (`ComposerHandle.attach`), a scrim over it with "Drop files to
+ * attach" in a dashed outline; dropped, they go to the composer at its caret (dropped on the field, Elanor's own drop
+ * takes them). Dragged text shows nothing. It lays its children out as a column filling its place (`data-attach-drop`).
+ */
+export const AttachDrop = transcriptWeb.component<AttachDropProps>("attach-drop");
 
 /** What a placing view quotes into the composer (`ComposerHandle.quote`). */
 export type Quote =
@@ -566,6 +608,31 @@ export type ComposerButtonProps = {
 	readonly focus: () => void;
 };
 
+/**
+ * How a file attached in the composer uploads where the composer's conversation works (an `attach` part's report):
+ * `upload` sends `file`, calling `progress` with the bytes sent so far, and answers the mention the file's chip becomes
+ * once it landed, or why it failed, in the reader's words, short ("connection lost"; the composer says "<name> didn't
+ * upload: <why>."); it rejects only once `signal` aborts it (the chip removed), and an aborted upload never lands.
+ */
+export type Attach = {
+	readonly upload: (file: File, progress: (sent: number) => void, signal: AbortSignal) => Promise<AttachResult>;
+};
+
+/** How an upload of `Attach` ended: landed as a mention (its label the person's name of the file), or failed. */
+export type AttachResult =
+	| { readonly kind: "landed"; readonly mention: MentionPart }
+	| { readonly kind: "failed"; readonly why: string };
+
+/**
+ * What an `attach` part's component is rendered with, inside the composer while it shows: where the composer writes,
+ * and where the part reports how files attach there (`undefined` while they can't: no session, no machine, no Use).
+ * `report` keeps its identity.
+ */
+export type AttacherProps = {
+	readonly where: MentionWhere;
+	readonly report: (attach: Attach | undefined) => void;
+};
+
 /** What a plain completion's source is rendered with: the query typed after its trigger, where, and its report. */
 export type TextSourceProps = {
 	readonly query: string;
@@ -589,15 +656,17 @@ export type TextItem = {
 
 /**
  * One contribution to the composer, by the slot it prefers: a button beside Send (`controls`: voice), one in the row
- * below the field (`footer`: attach), or completions at a typed trigger (`suggestions`): mention chips of every
- * mention type or of the named ones, or plain text from a source of its own. Every entry of a slot is used, in plugin
- * order; a composer takes the slots it has room for. The entries of one trigger character merge into one list (its
+ * below the field (`footer`), completions at a typed trigger (`suggestions`): mention chips of every mention type or
+ * of the named ones, or plain text from a source of its own; or how files from the browser attach (`attach`: pasted,
+ * dropped or picked with the composer's Attach button, uploaded at once, the first part in plugin order that reports
+ * an `Attach` taking them). Every entry of a slot is used, in plugin order; a composer takes the slots it has room for. The entries of one trigger character merge into one list (its
  * groups in plugin order); one whose character an earlier entry took with another `position` or `spaces` is
  * reported and left out.
  */
 export type ComposerPart =
 	| { readonly slot: "controls"; readonly part: string; readonly Button: ComponentType<ComposerButtonProps> }
 	| { readonly slot: "footer"; readonly part: string; readonly Button: ComponentType<ComposerButtonProps> }
+	| { readonly slot: "attach"; readonly part: string; readonly Attacher: ComponentType<AttacherProps> }
 	| {
 			readonly slot: "suggestions";
 			readonly part: string;

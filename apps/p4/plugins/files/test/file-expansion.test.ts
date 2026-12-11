@@ -1,7 +1,8 @@
 // The `file` mention type's worker side (`file-expansion.ts`, ERNDL-710) over a real environment on a folder of the
-// case's own (Durable's `NodeExecutionEnv`, as This device's tools read): readable only on the conversation's tools'
-// machine, and only while they have an environment (no Work: none), so another machine's mention or one without tools
-// is unavailable, with no path and no content; a text file whole, or its start within the budget's bytes and lines,
+// case's own (Durable's `NodeExecutionEnv`, as This device's tools read): readable on the conversation's tools'
+// machine while they have an environment; on another machine through the agents' environment there (`envAt` at the
+// path's folder), its block saying it lives elsewhere and how to move there; on a machine the agents may not work on,
+// or with no machine at all, unavailable with no path and no content, saying why; a text file whole, or its start within the budget's bytes and lines,
 // never part of a character, saying where it stopped and how to read on; a folder's entries, folders first, at most
 // `FOLDER_NAMES`, saying how many more; an image as one image block of its type, told by its bytes (not its name); a
 // binary file only by its size; a link resolved first (to a folder: the folder; to a file: the file, its size); a
@@ -12,12 +13,12 @@ import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT, type Ctx, type MachineId, type P4Principal } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, type Ctx, type Location, type MachineId, type P4Principal } from "@earendil-works/p4/v1";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
 import type { Budget, ExpandAt, Expanded, OpenHarness, SessionObjects } from "@earendil-works/p4/v1/worker";
 import { NodeExecutionEnv } from "@earendil-works/p4/v1/worker";
 import { expandAt } from "../../mentions/expansion.ts";
-import { FILE_EXPANDER, FOLDER_NAMES } from "../file-expansion.ts";
+import { ELSEWHERE, FILE_EXPANDER, FOLDER_NAMES, NO_MACHINE, NO_WORK } from "../file-expansion.ts";
 
 /** The expander's call scope: only its context is read (the environment's calls). */
 const ctx = BACKGROUND_CONTEXT as Ctx<P4Principal>;
@@ -44,8 +45,15 @@ afterEach(async () => {
 	await rm(dir, { recursive: true, force: true });
 });
 
-/** Where the expander reads: the conversation's tools on `MACHINE` in the case's folder, or none (`tools: false`). */
-function at(tools = true): ExpandAt {
+/**
+ * Where the expander reads: the conversation's tools on `MACHINE` in the case's folder, or none (`tools: false`); the
+ * agents' environment on each machine of `work` (each location asked recorded in `asked`).
+ */
+function at(options: { readonly tools?: boolean; readonly work?: readonly MachineId[] } = {}): ExpandAt & {
+	readonly asked: Location[];
+} {
+	const { tools = true, work = [MACHINE] } = options;
+	const asked: Location[] = [];
 	return {
 		// The file type reads nothing of the session's objects.
 		objects: undefined as unknown as ExpandAt["objects"],
@@ -54,6 +62,11 @@ function at(tools = true): ExpandAt {
 			tools
 				? { location: { machine: MACHINE, folder: ids.folder(dir) }, env: new NodeExecutionEnv({ cwd: dir }) }
 				: undefined,
+		envAt: async (location) => {
+			asked.push(location);
+			return work.includes(location.machine) ? new NodeExecutionEnv({ cwd: location.folder }) : undefined;
+		},
+		asked,
 	};
 }
 
@@ -66,7 +79,7 @@ const texts = (expanded: Expanded) =>
 	expanded.kind === "expanded" ? expanded.content.flatMap((block) => (block.type === "text" ? [block.text] : [])) : [];
 
 describe("who may read a file mention", () => {
-	it("is the conversation's tools on its machine; another machine, or no tools, is unavailable with nothing", async () => {
+	it("is the conversation's tools on its machine; one the agents may not work on, or none, is unavailable with why", async () => {
 		await writeFile(join(dir, "a.txt"), "secret words");
 		const subject = { machine: MACHINE, path: join(dir, "a.txt") };
 		assert.deepEqual(await FILE_EXPANDER.available(subject, at(), ctx), { kind: "readable" });
@@ -75,17 +88,50 @@ describe("who may read a file mention", () => {
 			{ kind: "unavailable" },
 			"m2's mention unreadable",
 		);
-		assert.deepEqual(await FILE_EXPANDER.available(subject, at(false), ctx), { kind: "unavailable" });
+		const nowhere = at({ tools: false, work: [] });
+		assert.deepEqual(await FILE_EXPANDER.available(subject, nowhere, ctx), { kind: "unavailable" });
 		assert.deepEqual(
 			await expand(join(dir, "a.txt"), BUDGET, OTHER),
-			{ kind: "unavailable" },
+			{ kind: "unavailable", reason: NO_WORK },
 			"m2's file stays unread",
 		);
 		assert.deepEqual(
-			await FILE_EXPANDER.expand(subject, at(false), BUDGET, ctx),
-			{ kind: "unavailable" },
-			"no tools",
+			await FILE_EXPANDER.expand(subject, nowhere, BUDGET, ctx),
+			{ kind: "unavailable", reason: NO_MACHINE },
+			"without tools: no machine to read with",
 		);
+	});
+});
+
+describe("a file on another machine", () => {
+	it("the agents work on is read through their environment there, its block saying how to move there", async () => {
+		await writeFile(join(dir, "a.txt"), "words there");
+		const there = at({ work: [MACHINE, OTHER] });
+		const subject = { machine: OTHER, path: join(dir, "a.txt") };
+		assert.deepEqual(await FILE_EXPANDER.available(subject, there, ctx), { kind: "readable" });
+		assert.deepEqual(
+			await FILE_EXPANDER.expand(subject, there, BUDGET, ctx),
+			{
+				kind: "expanded",
+				attributes: [
+					["machine", OTHER],
+					["path", join(dir, "a.txt")],
+					["note", ELSEWHERE],
+				],
+				content: [{ type: "text", text: "words there" }],
+			},
+			"the block says it lives elsewhere",
+		);
+		assert.deepEqual(there.asked.at(-1), { machine: OTHER, folder: dir }, "asked at the path's folder");
+		assert.match(ELSEWHERE, /pi__sessions__session__edit/, "names the tool that moves the location");
+	});
+
+	it("is read through the agents' environment when the conversation has no tools", async () => {
+		await writeFile(join(dir, "a.txt"), "words");
+		const subject = { machine: MACHINE, path: join(dir, "a.txt") };
+		const expanded = await FILE_EXPANDER.expand(subject, at({ tools: false }), BUDGET, ctx);
+		assert.deepEqual(texts(expanded), ["words"]);
+		assert.deepEqual(expanded.kind === "expanded" ? expanded.attributes.at(-1) : undefined, ["note", ELSEWHERE]);
 	});
 });
 
@@ -192,11 +238,16 @@ describe("a conversation that moved", () => {
 				reads += 1;
 				return { machine: reads === 1 ? OTHER : MACHINE, folder: ids.folder(dir) };
 			},
-			env: async () => new NodeExecutionEnv({ cwd: dir }),
+			// The agents work only on the machine the conversation moved to.
+			env: async (location: Location) =>
+				location.machine === OTHER ? new NodeExecutionEnv({ cwd: dir }) : undefined,
 		} as unknown as OpenHarness;
 		const moved = expandAt(open, undefined as unknown as SessionObjects, ROOT_CONVERSATION);
 		const subject = { machine: MACHINE, path: join(dir, "a.txt") };
-		assert.deepEqual(await FILE_EXPANDER.expand(subject, moved, BUDGET, ctx), { kind: "unavailable" });
+		assert.deepEqual(await FILE_EXPANDER.expand(subject, moved, BUDGET, ctx), {
+			kind: "unavailable",
+			reason: NO_WORK,
+		});
 	});
 });
 

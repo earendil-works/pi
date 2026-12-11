@@ -512,8 +512,6 @@ Under `apps/p4/plugins/`.
 
 - `environments/worker.ts` (`envsByKind`), `environments/hosts.ts` (`byKind`), `providers/registries.ts` (`firstByKey`),
   `backup/targets.ts` (`BackupTargets`' compose): hand-made keyed compose (footgun above).
-- `providers/session-models.ts` (`admitPresent`): a caller built by hand (use `callerOfPrincipal`) and `now[ws] ===
-  undefined` (a prototype key passes; use `Object.hasOwn`).
 - History in comments, also in the model files: the head of `notes/messages.ts` ("decision 65"), the backup plugin's
   file heads (issue keys).
 

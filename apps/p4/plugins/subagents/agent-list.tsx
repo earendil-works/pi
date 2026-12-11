@@ -56,7 +56,7 @@ export function AgentList({
 	readonly onOpen: (conversation: ConversationKey) => void;
 }) {
 	const { t } = useMessages(messages);
-	const models = useSessionModels(session);
+	const models = useSessionModels(session, "own");
 	const action = useAction();
 	const archiver = withTicks(agents.agent, "archive");
 	// Archives or restores a subagent, refusals on the list's error line; none without the reader's Archive.

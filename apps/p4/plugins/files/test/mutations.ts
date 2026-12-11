@@ -6,11 +6,12 @@
 // through `sendFile`), and the `file` mention type's (ERNDL-710: the search's bounds and cancellation, an expansion's
 // machine rule, links and image bytes, the subject's addressable path, the one location read, the chip's side pane and
 // its absence, one search per settled query; the `@` path completion's: a step's bound and order, what a path query is,
-// its labels, "Mention this folder" first, a folder picked going on inside it); the viewers' (ERNDL-1659: a page
-// sandboxed under a CSP of its own without scripts, only HTML shown as a page, a frame that runs nothing, no text tab
-// beside bytes, a preview in place only for a file a viewer lists, the PDF viewer's absence said, a file opened in the
-// File pane). Its pane and picker cases need `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`. Run by hand (through `heavy.sh
-// test`), not by `npm test`:
+// its labels, "Mention this folder" first, a folder picked going on inside it; the scopes': another place's labels, no
+// path completed there, a file's chip adding no scope; a mention on another machine read there with its note, or why
+// not); the viewers' (ERNDL-1659: a page sandboxed under a CSP of its own without scripts, only HTML shown as a page, a
+// frame that runs nothing, no text tab beside bytes, a preview in place only for a file a viewer lists, the PDF
+// viewer's absence said, a file opened in the File pane). Its pane and picker cases need `P4_BROWSER_TESTS=1` and
+// `CHROMIUM_BIN`. Run by hand (through `heavy.sh test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/files/test/mutations.ts [--rule=<rule>...]
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";
@@ -439,10 +440,26 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-710: a file mention of another machine than the conversation's is unavailable",
 		file: `${F}/file-expansion.ts`,
-		find: "return tools?.location.machine === subject.machine ? tools : undefined;",
-		replace: "return tools;",
+		find: 'if (tools?.location.machine === subject.machine) return { kind: "tools", env: tools.env };',
+		replace: 'if (tools !== undefined) return { kind: "tools", env: tools.env };',
 		tests: EXPANSION,
 		fails: "m2's",
+	},
+	{
+		rule: "a file mention read on another machine says it lives elsewhere",
+		file: `${F}/file-expansion.ts`,
+		find: 'const attributes = reader.kind === "tools" ? ids : [...ids, ["note", ELSEWHERE] as const];',
+		replace: "const attributes = ids;",
+		tests: EXPANSION,
+		fails: "the block says it lives elsewhere",
+	},
+	{
+		rule: "a file mention with no machine to read it with says so",
+		file: `${F}/file-expansion.ts`,
+		find: "reason: tools === undefined ? NO_MACHINE : NO_WORK",
+		replace: "reason: NO_WORK",
+		tests: EXPANSION,
+		fails: "without tools: no machine to read with",
 	},
 	{
 		rule: "ERNDL-710: a file mention's link is resolved on the machine first",
@@ -549,12 +566,12 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "src/app.ts said relative",
 	},
 	{
-		rule: "ERNDL-710: Mention this folder comes last, so Enter and Tab go into the first folder",
+		rule: "ERNDL-710: Mention this folder comes first in a folder just entered, so Enter mentions it",
 		file: `${F}/file-source.ts`,
-		find: "score: 0,",
-		replace: "score: 1_000_000,",
+		find: 'score: step.prefix === "" ? found.entries.length + 1 : 0,',
+		replace: "score: 0,",
 		tests: PATHS,
-		fails: "the first folder",
+		fails: "the folder listed, first",
 	},
 	{
 		rule: "ERNDL-710: a folder picked continues the query inside it",
@@ -599,8 +616,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-710: a folder named with a space is mentioned, not gone into",
 		file: `${F}/file-source.ts`,
-		find: 'const goesOn = kind === "directory" && !ENDS_MATCH.test(name);',
-		replace: 'const goesOn = kind === "directory";',
+		find: "folder && !ENDS_MATCH.test(name) ?",
+		replace: "folder ?",
 		tests: SOURCE,
 		fails: "a spaced folder mentioned",
 	},
@@ -611,6 +628,30 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "const homeFolder = await home.get(context);\n\t\tconst under = working ?? homeFolder;",
 		tests: SOURCE,
 		fails: "the machine is away",
+	},
+	{
+		rule: "another place's items are said from home or in full",
+		file: `${F}/file-source.ts`,
+		find: "const said = pathLabel(item.subject.path, undefined, homeFolder);",
+		replace: "const said = entry.path;",
+		tests: SOURCE,
+		fails: "said from home, never relative",
+	},
+	{
+		rule: "another place completes no path",
+		file: `${F}/file-source.ts`,
+		find: "return isPathQuery(query) ? [] : searchedElsewhere(files, machine, scope, home, query, context);",
+		replace: "return searchedElsewhere(files, machine, scope, home, query, context);",
+		tests: SOURCE,
+		fails: "nothing found elsewhere",
+	},
+	{
+		rule: "a file's chip adds no scope",
+		file: `${F}/file-open.ts`,
+		find: 'if (!label.endsWith("/")) return undefined;',
+		replace: "",
+		tests: OPEN,
+		fails: "a file's chip without a scope",
 	},
 	{
 		rule: "ERNDL-710: a step's refusal other than no such folder fails the search",

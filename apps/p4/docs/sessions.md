@@ -9,7 +9,7 @@ server and worker side.
 | --- | --- | --- |
 | server | `session.ts` the workspace kind; `agent-thing.ts` the agent thing over `store.ts`/`tables.ts`; `session-access.ts` (`SessionAccess`); `own-agent.ts` (the worker's object), `first-message-name.ts` (its naming); `facts.ts` (row facts); `start-pass.ts`, `sweep.ts`; `defaults.ts`; `presence.ts` (`SessionPresence`, `SessionHere`: who is here) | – |
 | worker | `holding.ts` (what the agent holds, and the session's objects: its `Workspace` and agent thing, held as its worker; a list published only while both are live), `tools.ts` (the agents' tools on session defaults: make, read and edit), `session-tools.ts` (on the session: make, read, edit, its `location` moving the agents from their next run), `settings.ts` (what it follows), `reporter.ts` (what it reports), `naming.ts` (the session's name from its first input), `start.ts`, `stop.ts` (a Stop counted, then aborted); `agent-conversation.ts`: `AgentConversation`, one follow per conversation | – |
-| page | `web.tsx`, `session-mark.tsx`, `status.ts` (`markOf`); the folder picker `location-picker.tsx` (`LocationPicker`, the start screen's pill `StartLocationPicker`), its choices `location-sheet.tsx` (Browse… the files plugin's `FolderPicker`), its words `location-words.tsx`; `session-location.tsx` (`SessionLocation`); `defaults-form.tsx` (the session defaults' rows) | `Transcript`, `SessionComposer`, `Composer`, `SenderLine`, `toolCard`, `entryRenderer`, `composerPart` (`ComposerParts`); the view `pi.transcript.session` |
+| page | `web.tsx`, `session-mark.tsx`, `status.ts` (`markOf`); the folder picker `location-picker.tsx` (`LocationPicker`, the start screen's pill `StartLocationPicker`), its choices `location-sheet.tsx` (Browse… the files plugin's `FolderPicker`), its words `location-words.tsx`; `session-location.tsx` (`SessionLocation`); `defaults-form.tsx` (the session defaults' rows) | `Transcript`, `SessionComposer`, `Composer`, `SenderLine`, `AttachDrop`, `toolCard`, `entryRenderer`, `composerPart` (`ComposerParts`); the view `pi.transcript.session` |
 
 The shared names come through `/v1`: `SessionWorkspace`, `AgentKind`, `ReadAt`, `SessionSummary`, `AgentConversation`,
 `conversationKey`, `useMainConversation` and `useSessionAgent` (`/v1/web`); server code gets `SessionStart` from
@@ -233,7 +233,16 @@ press and a release once there.
 - `Composer`: the field alone, its parts from `ComposerParts` (buttons beside Send and below, completions at their
   triggers; target §18). Its `draft` key (`<session>/<conversation>`) keeps the draft per person and device across page
   loads; a stored draft the chips' schema refuses (an older shape) is dropped. `state` (`{ text, live }`) is a warning
-  without a × above the field while it is given; `notice` an event with a ×.
+  without a × above the field while it is given; `notice` an event with a ×. Files from the browser (pasted, dropped,
+  picked with Attach) go in through the first `attach` part (`attachers.tsx`; the files plugin's uploads into the
+  session's uploads folder on the conversation's machine): each an upload chip at the caret at once, uploading at once
+  (`uploads.ts`, one store per draft in page state beside it, so an upload goes on while the composer is away and lands
+  into the draft), its mention in place once landed; files over 25 MB left out and failures said above the field
+  (`upload-notices.tsx`); a send holding a failed upload sends nothing, one holding uploads under way leaves the field
+  and goes once they landed. Upload chips are never stored (`draft.ts`), so a page load drops them.
+- `AttachDrop { to, children }`: the conversation's view (transcript and composer) as a drop zone for files, its scrim
+  shown while files are dragged over and the composer `to` names can attach; the session's own view and the coding
+  app's frame wrap their conversation in it (`attach-drop.tsx`).
 
 **The folder picker** (`LocationPicker`, target §18; its words `LocationWords`): one component wherever a machine and
 folder are chosen, the start screen (`StartLocationPicker`, a pill), a project's make step, the session defaults' rows

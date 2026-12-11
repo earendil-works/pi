@@ -1,7 +1,10 @@
 // Where Files starts in a session: the session's location (its agent thing's `location`: a machine and a folder), else
 // This device at its home folder (which only the machine knows: `Files.home`), else nowhere, which the pane says. The pane opens there without a piece of
 // its own; a tool card's link resolves a relative path against it. A pane in a subagent's view starts where that
-// subagent works (its run's place while one is under way, else its chosen one: target §9 "Subagents").
+// subagent works (its run's place while one is under way, else its chosen one: target §9 "Subagents"). Outside a
+// session (the start screen, a place a chip names) it starts where a session made there would work: the nearest
+// session defaults' location (`usePlaceStart`), else This device at its home (`useHomeStart`), as the `file` mention
+// source searches each scope.
 
 import {
 	AgentKind,
@@ -10,15 +13,19 @@ import {
 	type MachineId,
 	MachineV1,
 	type SessionId,
+	type ThingListRow,
 	ThisDevice,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import {
 	useConversationLocation,
 	useHeld,
 	useLive,
 	useMainConversation,
+	useNearestDefaults,
 	useThings,
 	useWatch,
+	type WholeHold,
 } from "@earendil-works/p4/v1/web";
 
 /**
@@ -50,6 +57,30 @@ export function useFilesStart(session: SessionId): FilesStart {
 	const location = own === undefined ? (agents.kind === "loading" ? undefined : null) : held;
 	if (location === undefined) return LOADING;
 	if (location !== null) return { kind: "at", machine: location.machine, folder: location.folder };
+	return homeStart(devices);
+}
+
+/** Where Files starts at This device's home as seen from `workspace` (see `homeStart`). */
+export function useHomeStart(workspace: WorkspaceId): FilesStart {
+	return homeStart(useThings(workspace, { kind: ThisDevice }));
+}
+
+/**
+ * Where Files starts in workspace `workspace` before or without a session there: where a session made there would work,
+ * the nearest session defaults' location (`null`, none, or none the reader may read: This device at its home).
+ */
+export function usePlaceStart(workspace: WorkspaceId): FilesStart {
+	const { defaults, known } = useNearestDefaults(workspace);
+	// Held beside the defaults, not after them: one wave either way.
+	const devices = useThings(workspace, { kind: ThisDevice });
+	if (!known) return LOADING;
+	const location = defaults?.location ?? null;
+	if (location !== null) return { kind: "at", machine: location.machine, folder: location.folder };
+	return homeStart(devices);
+}
+
+/** This device at its home, from `devices` (This device's rows there, nearest last); nowhere where it has none. */
+function homeStart(devices: WholeHold<ThingListRow>): FilesStart {
 	if (devices.kind === "loading") return LOADING;
 	const device = devices.kind === "ready" ? devices.rows.at(-1) : undefined;
 	const machine = device === undefined ? undefined : idOf(MachineV1, device);

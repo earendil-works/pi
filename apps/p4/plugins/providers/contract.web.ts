@@ -2,13 +2,13 @@
 // component is the web facet's, `model-picker.tsx`, so a live apply changes it on every open page), the sign-in form's
 // (`sign-in-form.tsx`: another plugin's sign-in shows it, an MCP server's), the hooks that feed the picker, and whether
 // a model can answer (`modelOffer`, which the picker draws by) with what a host says above its field when none can
-// (`useModelNotice`). `useSessionModels(session)` and `useNewSessionModels(workspace)` hold the session's or
-// workspace's provider list and each listed provider's `ModelProviderModels` through the page's held objects (one hold
-// per provider for the page, shared across sessions and components), and answer the rows in the list's order,
-// `undefined` while loading or denied.
+// (`useModelNotice`). `useSessionModels(workspace, agents)` holds the provider list of some agents in a workspace (a
+// session's own, or a new session's there) and each listed provider's `ModelProviderModels` through the page's held
+// objects (one hold per provider for the page, shared across sessions and components), and answers the rows in the
+// list's order, `undefined` while loading or denied.
 
 import type { Context, ModelChoice, Reference, ThingId, Watchable } from "@earendil-works/p4/v1";
-import { BACKGROUND_CONTEXT, type SessionId, type WorkspaceId, withCancel } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, type WorkspaceId, withCancel } from "@earendil-works/p4/v1";
 import { plugin, useHeld, useHeldAll, useMessages, useWatch } from "@earendil-works/p4/v1/web";
 import { type Ref as ReactRef, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -16,7 +16,6 @@ import {
 	type FlowName,
 	type ModelInfo,
 	ModelProviderModels,
-	NewSessionModels,
 	type ProviderId,
 	type ProviderRows,
 	SessionModels,
@@ -145,14 +144,16 @@ export function useModelNotice(
 	return modelOffer(models, choice) === "gone" ? t("modelGone", choice.model) : undefined;
 }
 
-/** The models session `session`'s agent may use, as the picker takes them; `undefined` while loading or denied. */
-export function useSessionModels(session: SessionId | undefined): readonly ProviderRows[] | undefined {
-	return useRows(useHeld(SessionModels, session === undefined ? undefined : { session }));
-}
-
-/** The models a new session's agents in `workspace` would get; `undefined` while loading or denied. */
-export function useNewSessionModels(workspace: WorkspaceId | undefined): readonly ProviderRows[] | undefined {
-	return useRows(useHeld(NewSessionModels, workspace === undefined ? undefined : { workspace }));
+/**
+ * The models some agents in `workspace` may use, as the picker takes them: `own`, the session `workspace`'s own agents;
+ * `new`, a new session's agents there. `undefined` while loading or denied.
+ */
+export function useSessionModels(
+	workspace: WorkspaceId | undefined,
+	agents: "own" | "new",
+): readonly ProviderRows[] | undefined {
+	const params = useMemo(() => (workspace === undefined ? undefined : { workspace, agents }), [workspace, agents]);
+	return useRows(useHeld(SessionModels, params));
 }
 
 /** No providers. */
@@ -165,9 +166,7 @@ type Followed = { readonly name: string | undefined; readonly models: readonly M
 const MODELS = { follow: ["models"] } as const;
 
 /** The rows of the providers `list` names, once it is complete and each has its rows. */
-function useRows(
-	list: Reference<typeof SessionModels> | Reference<typeof NewSessionModels> | undefined,
-): readonly ProviderRows[] | undefined {
+function useRows(list: Reference<typeof SessionModels> | undefined): readonly ProviderRows[] | undefined {
 	const providers = useWatch(list?.providers) ?? NONE;
 	const complete = useWatch(list?.complete);
 	const params = useMemo(() => providers.map((provider) => ({ provider })), [providers]);

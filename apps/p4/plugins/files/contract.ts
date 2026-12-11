@@ -2,9 +2,10 @@
 // machine as its connection reaches it. `Files { workspace, machine }` answers the machine's home folder, what a path
 // names, a folder's entries a page at a time (folders first, then by name), the files below a folder best matching a
 // query (`search`: the `file` mention type's source), a folder's entries best matching a name's start (`complete`: the
-// `@` path completion's step), a text file's content, and the addresses of a download, a page and an upload: the
-// download route streams a file's bytes, with ranges; the page route shows an HTML file in a sandboxed frame; the
-// upload route lands a file whole. For a person with Use on the machine there (the machine rule), live: no Files kind,
+// `@` path completion's step), a text file's content, and the addresses of a download, a page and an upload (into any
+// folder, or into the workspace's uploads folder for a file attached to a message: `attach`): the download route
+// streams a file's bytes, with ranges; the page route shows an HTML file in a sandboxed frame; the upload route lands
+// a file whole. For a person with Use on the machine there (the machine rule), live: no Files kind,
 // no ticks of its own. Data only: every facet imports it, and `/v1` promises it.
 
 import {
@@ -128,9 +129,9 @@ export const FILES_PAGE = 200;
  * through links. `/v1` re-exports it.
  */
 export const Files = filesPlugin.remote("files", {
-	// 2: `search` (ERNDL-710); 3: `complete`; 4: `page`. An older holder gets `contract_mismatch` (a page from before
-	// reloads).
-	version: 4,
+	// 2: `search` (ERNDL-710); 3: `complete`; 4: `page`; 5: `attach`. An older holder gets `contract_mismatch` (a page
+	// from before reloads).
+	version: 5,
 	params: { workspace: WorkspaceId, machine: FilesMachine },
 	hostAddress: () => Server(),
 	// An admitted person's admission carries no data.
@@ -175,6 +176,13 @@ export const Files = filesPlugin.remote("files", {
 		 * 60 s, for that target only. It lands whole once every byte came, replacing a file of that name.
 		 */
 		upload: method(obj({ folder: FilePath, name: FileName }), obj({ url: str() })),
+		/**
+		 * Where a browser sends a file attached to a message in the workspace (a composer's upload): the workspace's
+		 * uploads folder on the machine, `UPLOADS_FOLDER/<workspace>` in its home, made when missing; the file's full
+		 * path there, under a name no other upload takes (a random prefix before `name`, `<8 hex>-<name>`, `name` cut to
+		 * fit the machine's longest), and its upload address as `upload` answers it.
+		 */
+		attach: method(obj({ name: FileName }), obj({ url: str(), path: FilePath })),
 		/** What `name` in folder `folder` is, its last component not followed: absent only when the machine says so. */
 		entry: method(obj({ folder: FilePath, name: FileName }), FoundEntry),
 	},
@@ -188,6 +196,9 @@ export const PAGE_PATH = filesPlugin.route("page");
 
 /** The upload route's path (`PUT`): below it, as below the download's, the target's workspace, machine and path. */
 export const UPLOAD_PATH = filesPlugin.route("upload");
+
+/** The uploads folders' folder in a machine's home, relative to it: one folder per workspace below it. */
+export const UPLOADS_FOLDER = ".pi/p4/uploads";
 
 /** The most bytes one upload carries: 2 GiB. */
 export const FILES_UPLOAD_MAX = 2 * 1024 * 1024 * 1024;

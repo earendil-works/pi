@@ -1,0 +1,500 @@
+// Files attached in the composer (`uploads.ts`, `attachers.tsx`, `attach-drop.tsx`, `upload-notices.tsx`; the files
+// plugin's `attach.tsx` and `Files.attach`), in the coding app's session frame on a session working in a folder of the
+// case's own, desktop and phone: a pasted image goes in as an upload chip at once, its bar filling, lands in the
+// session's uploads folder and becomes its file's mention (the person's name of it, never the stored one), and the send
+// gives the model an image block; files dragged over the conversation show the drop zone (dragged text shows none) and
+// a drop attaches them, in the session's own view too; a file over 25 MB is left out, said once until closed; a failed
+// upload turns its chip negative, says why with Retry, and a send holding it sends nothing, Retry landing it; a send
+// while its file uploads goes once the file landed; Backspace on an upload selects it, a second removes it and cancels
+// the upload. Each state's look is written to `SHOTS` (`P4_SHOTS`), named by its state and form. Skipped without
+// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import {
+	AgentConversation,
+	BACKGROUND_CONTEXT as context,
+	type MachineId,
+	MachineV1,
+	type SessionId,
+	SessionWorkspace,
+	sessionOf,
+	ThisDevice,
+	until,
+	type WorkspaceId,
+	withTicks,
+} from "@earendil-works/p4/v1";
+import { OneThing } from "@earendil-works/p4/v1/server";
+import {
+	BROWSER_SKIP,
+	DESKTOP,
+	ids,
+	type OpenedPage,
+	openPage,
+	PHONE,
+	ROOT_CONVERSATION,
+	SHOTS,
+	TEST_MODEL_PROVIDER,
+	testModelProvider,
+	type Viewport,
+} from "@earendil-works/p4/v1/testing";
+import type { ConversationView } from "@earendil-works/p4/v1/worker";
+import { within } from "../../../test/until.ts";
+import { Project } from "../../coding/contract.ts";
+import { address } from "../../coding/test/area-world.ts";
+import { starterOpensWith } from "../../coding/test/starter-coding.ts";
+import { ThingsStore } from "../../things/contract.server.ts";
+import { NO_PARENT } from "../../things/tables.ts";
+import { BY } from "../../things/test/kind-server.ts";
+import { pathTo } from "../../things/test/test-app-page.ts";
+
+/** The answer writer the coding frame's tests load beside the test model provider. */
+const ANSWER = fileURLToPath(new URL("../../../test/plugins/transcript-answer/", import.meta.url));
+
+/** A page on the coding app's frame of a session working in `dir`. */
+type AttachWorld = {
+	readonly page: OpenedPage;
+	readonly path: readonly WorkspaceId[];
+	readonly session: SessionId;
+	readonly dir: string;
+	close(): Promise<void>;
+};
+
+/** The world at `viewport`, its page on the session, the composer able to attach. */
+async function attachWorld(viewport: Viewport): Promise<AttachWorld> {
+	const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-attach-")));
+	const made = { path: [] as WorkspaceId[], device: ids.thing("", MachineV1) };
+	const page = await openPage(
+		{
+			plugins: [TEST_MODEL_PROVIDER, ANSWER],
+			viewport,
+			as: (server, ctx) =>
+				server.host.root(async (rctx) => {
+					const store = await rctx.get(ThingsStore, {});
+					const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, ctx)).items[0]!.workspace;
+					const one = await rctx.get(OneThing, { kind: ThisDevice.name });
+					// This device's one thing is a machine.
+					made.device = (await until(
+						one.thing,
+						(thing) => thing !== "",
+						within("This device", rctx),
+					)) as MachineId;
+					await starterOpensWith(store, pi, ctx);
+					const owner = {
+						kind: "person",
+						person: (await store.machineOwner({}, ctx)).person,
+						name: "Anna",
+					} as const;
+					const provider = await testModelProvider(server, { workspace: pi, by: owner }, ctx);
+					const model = { provider, model: ids.model("faux-1"), thinking: "off" };
+					const make = (kind: typeof Project.name, workspace: WorkspaceId, name: string, input: object) =>
+						store.makeWorkspace({ kind, workspace, name, input, by: BY }, ctx);
+					const project = await make(Project.name, pi, "webshop", { folder: dir });
+					const location = { machine: made.device, folder: dir };
+					const session = sessionOf(
+						await make(SessionWorkspace.name, project, "Crash report", { location, model }),
+					);
+					made.path = [pi, project, session];
+					return owner;
+				}, ctx),
+		},
+		context,
+	);
+	await page.open(address(made.path));
+	await page.browser.wait(`document.querySelector("[data-coding-session] [data-composer-attach]") !== null`);
+	return {
+		page,
+		path: made.path,
+		session: sessionOf(made.path[2]!),
+		dir,
+		close: async () => {
+			await page.close(context);
+			await rm(dir, { recursive: true, force: true });
+		},
+	};
+}
+
+/** A 1x1 PNG. */
+const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+/** A page expression: a `File` of `name` holding the PNG's bytes. */
+const pngFile = (name: string) =>
+	`new File([Uint8Array.from(atob(${JSON.stringify(PNG)}), (c) => c.charCodeAt(0))], ${JSON.stringify(name)}, { type: "image/png" })`;
+
+/** A page expression: a `File` of `name` holding `size` zero bytes (or `text`). */
+const plainFile = (name: string, text: string) => `new File([${JSON.stringify(text)}], ${JSON.stringify(name)})`;
+
+/** The field's selector. */
+const FIELD = "[data-coding-session] [data-message]";
+
+/** Pastes the files the page expressions `files` make into the field, at its caret, as the browser's paste does. */
+async function paste(w: AttachWorld, files: readonly string[]): Promise<void> {
+	await w.page.browser.click(FIELD);
+	await w.page.browser.evaluate(`(() => {
+		const data = new DataTransfer();
+		for (const file of [${files.join(", ")}]) data.items.add(file);
+		document.querySelector(${JSON.stringify(FIELD)}).dispatchEvent(
+			new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }),
+		);
+	})()`);
+}
+
+/**
+ * Takes the page's uploads in hand: each one's `PUT` held after it reported 40% sent (`hold`, in `window.heldUploads`),
+ * failed as a connection lost (`fail`), or sent (`pass`); `window.releaseUploads()` sends the held ones not aborted
+ * and passes the rest.
+ */
+async function uploadsIn(w: AttachWorld, mode: "hold" | "fail"): Promise<void> {
+	await w.page.browser.evaluate(`(() => {
+		const open = XMLHttpRequest.prototype.open;
+		const send = XMLHttpRequest.prototype.send;
+		const abort = XMLHttpRequest.prototype.abort;
+		window.uploadMode = ${JSON.stringify(mode)};
+		window.heldUploads = [];
+		XMLHttpRequest.prototype.open = function (method, url, ...rest) {
+			this.p4Url = String(url);
+			return open.call(this, method, url, ...rest);
+		};
+		XMLHttpRequest.prototype.abort = function () {
+			this.p4Aborted = true;
+			return abort.call(this);
+		};
+		XMLHttpRequest.prototype.send = function (body) {
+			if (!this.p4Url.includes("/x/pi.files/upload/") || window.uploadMode === "pass") return send.call(this, body);
+			if (window.uploadMode === "fail") {
+				queueMicrotask(() => this.onerror?.(new ProgressEvent("error")));
+				return;
+			}
+			this.upload.onprogress?.(new ProgressEvent("progress", { loaded: Math.floor(body.size * 0.4) }));
+			window.heldUploads.push({ request: this, go: () => send.call(this, body) });
+		};
+		// A request aborted while held is not sent.
+		window.releaseUploads = () => {
+			window.uploadMode = "pass";
+			for (const { request, go } of window.heldUploads.splice(0)) if (request.p4Aborted !== true) go();
+		};
+	})()`);
+}
+
+/** Waits until `selector` shows: drawn, visible and not faded out. */
+const shows = (w: AttachWorld, selector: string) =>
+	w.page.browser.wait(
+		`document.querySelector(${JSON.stringify(selector)})?.checkVisibility({ visibilityProperty: true, opacityProperty: true }) === true`,
+	);
+
+/** Waits until the field (`field`, the coding frame's by default) holds no upload chip and `count` file mentions. */
+const landed = (w: AttachWorld, count: number, field = FIELD) =>
+	w.page.browser.wait(`document.querySelectorAll(${JSON.stringify(`${field} [data-chip-kind="upload"]`)}).length === 0 &&
+		document.querySelectorAll(${JSON.stringify(`${field} [data-mention-type="pi.files.file"]`)}).length === ${count}`);
+
+/** Waits until what `selector` selects is still: its own and its children's animations and transitions over. */
+const still = (w: AttachWorld, selector: string) =>
+	w.page.browser.wait(
+		`document.querySelector(${JSON.stringify(selector)})?.getAnimations({ subtree: true }).every((a) => a.playState === "finished") === true`,
+	);
+
+/** Drags a file (or, `file` false, text) over the element `on` selects, as the device does: `type` its event. */
+const dragOn = (w: AttachWorld, on: string, type: string, file: boolean) =>
+	w.page.browser.evaluate(`(() => {
+		const data = new DataTransfer();
+		${file ? `data.items.add(${plainFile("crash.log", "panic at 0x0")});` : `data.setData("text/plain", "words");`}
+		document.querySelector(${JSON.stringify(on)}).dispatchEvent(
+			new DragEvent(${JSON.stringify(type)}, { dataTransfer: data, bubbles: true, cancelable: true }),
+		);
+	})()`);
+
+/** The session's uploads folder on This device, and the names in it (none while it isn't there). */
+async function uploaded(w: AttachWorld): Promise<{ readonly folder: string; readonly names: readonly string[] }> {
+	const folder = join(await realpath(w.page.server.home), ".pi", "p4", "uploads", w.session);
+	const names = await readdir(folder).catch(() => []);
+	return { folder, names: names.sort() };
+}
+
+/** Writes the page's look in state `state` (`01-pasted-uploading`) at its form. */
+async function shot(w: AttachWorld, state: string, form: string): Promise<void> {
+	await mkdir(SHOTS, { recursive: true });
+	await w.page.browser.screenshot(join(SHOTS, `${state}-${form}.png`));
+}
+
+/** Presses Backspace in the focused element. */
+async function backspace(w: AttachWorld): Promise<void> {
+	for (const type of ["rawKeyDown", "keyUp"] as const)
+		await w.page.browser.call("Input.dispatchKeyEvent", {
+			type,
+			key: "Backspace",
+			code: "Backspace",
+			windowsVirtualKeyCode: 8,
+		});
+}
+
+/** Whether the main conversation's newest input gave the model an image block (the feed shows it emptied, an image). */
+function sentImage(w: AttachWorld): Promise<boolean> {
+	return w.page.server.host.root(async (ctx) => {
+		const feed = withTicks(
+			await ctx.get(AgentConversation, { session: w.session, conversation: ROOT_CONVERSATION }),
+			"read",
+		)!;
+		// An input's model messages, as the feed shows them: its expansion blocks emptied, each saying what it held.
+		type Shown = {
+			readonly role: string;
+			readonly content: readonly { readonly emptied?: { readonly type: string } }[];
+		};
+		const hasImage = (view: unknown) =>
+			view !== null &&
+			(view as ConversationView).entries.some((entry) =>
+				((entry as { readonly model?: readonly Shown[] }).model ?? []).some(
+					(message) => message.role === "user" && message.content.some((block) => block.emptied?.type === "image"),
+				),
+			);
+		await until(feed.view, hasImage, within("the input's image block", ctx));
+		return true;
+	}, context);
+}
+
+/** Ends a case: nothing failed on the page or the server. */
+function noErrors(w: AttachWorld): void {
+	assert.deepEqual(w.page.browser.errors, []);
+	assert.deepEqual(w.page.server.errors, []);
+}
+
+const LOOKS: readonly { readonly form: string; readonly viewport: Viewport }[] = [
+	{ form: "desktop", viewport: DESKTOP },
+	{ form: "phone", viewport: PHONE },
+];
+
+describe("a file attached in the composer", { skip: BROWSER_SKIP }, () => {
+	for (const { form, viewport } of LOOKS) {
+		it(`pasted, uploads into the session's uploads, becomes its file's mention and reaches the model as an image (${form})`, async () => {
+			const w = await attachWorld(viewport);
+			try {
+				const { browser } = w.page;
+				await uploadsIn(w, "hold");
+				await browser.type(FIELD, "The crash is in ");
+				await paste(w, [pngFile("screen.png")]);
+				const uploading = `${FIELD} [data-chip-kind="upload"][data-upload="uploading"]`;
+				await shows(w, uploading);
+				assert.equal(
+					await browser.evaluate<string>(`(() => {
+						const chip = document.querySelector(${JSON.stringify(uploading)}).cloneNode(true);
+						chip.querySelector('[role="progressbar"]').remove();
+						return chip.textContent;
+					})()`),
+					"Uploadscreen.png",
+					"Upload › its name",
+				);
+				assert.equal(
+					await browser.evaluate<string>(
+						`document.querySelector(${JSON.stringify(`${uploading} [role="progressbar"]`)}).getAttribute("aria-valuenow")`,
+					),
+					"40",
+					"the bar fills as the bytes go",
+				);
+				await shot(w, "01-pasted-uploading", form);
+				await browser.evaluate("window.releaseUploads()");
+				await landed(w, 1);
+				const chip = `${FIELD} [data-mention-type="pi.files.file"]`;
+				assert.equal(await browser.text(chip), "@screen.png", "the chip names the file as the person did");
+				const { folder, names } = await uploaded(w);
+				assert.equal(names.length, 1);
+				assert.match(names[0]!, /^[0-9a-f]{8}-screen\.png$/);
+				assert.equal(
+					(await readFile(join(folder, names[0]!))).toString("base64"),
+					PNG,
+					"the file landed whole in the session's uploads",
+				);
+				await shot(w, "02-uploaded-chip", form);
+				await browser.click("[data-coding-session] [data-composer-send]");
+				const sent = `[data-transcript-user] [data-mention-open="pi.files.file"]`;
+				await browser.wait(`document.querySelector(${JSON.stringify(sent)}) !== null`);
+				assert.equal(await browser.text(sent), "@screen.png", "sent, the chip keeps the person's name");
+				assert.ok(await sentImage(w), "the model got the image");
+				await shot(w, "06-sent-in-transcript", form);
+				noErrors(w);
+			} finally {
+				await w.close();
+			}
+		});
+
+		it(`dragged over the conversation, shows the drop zone; dropped, attaches (${form})`, async () => {
+			const w = await attachWorld(viewport);
+			try {
+				const { browser } = w.page;
+				const scrim = "[data-coding-session] [data-attach-drop-scrim]";
+				const drag = (type: string, file: boolean) =>
+					dragOn(w, "[data-coding-session] [data-transcript-scroller]", type, file);
+				await drag("dragenter", false);
+				await drag("dragover", false);
+				assert.equal(
+					await browser.evaluate<boolean>(
+						`document.querySelector(${JSON.stringify(scrim)}).hasAttribute("data-shown")`,
+					),
+					false,
+					"dragged text shows no drop zone",
+				);
+				await drag("dragenter", true);
+				await drag("dragover", true);
+				await shows(w, `${scrim}[data-shown]`);
+				await still(w, scrim);
+				assert.equal(await browser.text(scrim), "Drop files to attach");
+				await shot(w, "03-drop-overlay", form);
+				await drag("drop", true);
+				await landed(w, 1);
+				assert.equal(await browser.text(`${FIELD} [data-mention-type="pi.files.file"]`), "@crash.log");
+				await browser.wait(`!document.querySelector(${JSON.stringify(scrim)}).hasAttribute("data-shown")`);
+				assert.equal((await uploaded(w)).names.length, 1, "the dropped file landed");
+				noErrors(w);
+			} finally {
+				await w.close();
+			}
+		});
+
+		it(`over 25 MB, is left out, said once until closed (${form})`, async () => {
+			const w = await attachWorld(viewport);
+			try {
+				const { browser } = w.page;
+				await browser.type(FIELD, "Here are the logs ");
+				await paste(w, [
+					`new File([new Uint8Array(26 * 1024 * 1024)], "big.zip")`,
+					plainFile("crash.log", "panic at 0x0"),
+				]);
+				const notice = "[data-coding-session] [data-upload-left-out]";
+				await shows(w, notice);
+				assert.ok(
+					(await browser.text(notice)).includes("1 file wasn't attached: big.zip is larger than 25 MB."),
+					"the notice names the file left out and why",
+				);
+				await landed(w, 1);
+				assert.equal(
+					await browser.text(`${FIELD} [data-mention-type="pi.files.file"]`),
+					"@crash.log",
+					"the rest attached",
+				);
+				await still(w, notice);
+				await shot(w, "04-too-large-notice", form);
+				await browser.click(`${notice} button[aria-label="Close"]`);
+				await browser.wait(`document.querySelector(${JSON.stringify(notice)}) === null`);
+				assert.deepEqual((await uploaded(w)).names.length, 1, "only the small file was uploaded");
+				noErrors(w);
+			} finally {
+				await w.close();
+			}
+		});
+
+		it(`failed, turns its chip negative, says why with Retry, and keeps a send from going (${form})`, async () => {
+			const w = await attachWorld(viewport);
+			try {
+				const { browser } = w.page;
+				await uploadsIn(w, "fail");
+				await browser.type(FIELD, "The crash is in ");
+				await paste(w, [plainFile("crash.log", "panic at 0x0")]);
+				const failed = `${FIELD} [data-chip-kind="upload"][data-upload="failed"]`;
+				await shows(w, failed);
+				assert.equal(
+					await browser.evaluate<string>(`document.querySelector(${JSON.stringify(failed)}).dataset.semantic`),
+					"negative",
+				);
+				const notice = "[data-coding-session] [data-upload-failed]";
+				await shows(w, notice);
+				assert.ok((await browser.text(notice)).includes("crash.log didn't upload: connection lost."));
+				await still(w, notice);
+				await shot(w, "05-upload-failed", form);
+				await browser.click("[data-coding-session] [data-composer-send]");
+				// Nothing sent: the field keeps the message with its failed chip, the notice stays, the transcript has no message.
+				await shows(w, notice);
+				assert.ok((await browser.text(FIELD)).startsWith("The crash is in"));
+				assert.equal(
+					await browser.evaluate<number>(`document.querySelectorAll("[data-transcript-user]").length`),
+					0,
+				);
+				await browser.evaluate(`window.uploadMode = "pass"`);
+				await browser.click(`${notice} [data-upload-retry]`);
+				await landed(w, 1);
+				await browser.wait(`document.querySelector(${JSON.stringify(notice)}) === null`);
+				noErrors(w);
+			} finally {
+				await w.close();
+			}
+		});
+	}
+
+	it("dropped on the session's own view, attaches there too", async () => {
+		const w = await attachWorld(DESKTOP);
+		try {
+			const { browser } = w.page;
+			await w.page.open(pathTo(w.path, "?view=pi.transcript.session"));
+			const view = "[data-transcript-session]";
+			await shows(w, `${view} [data-composer-attach]`);
+			// The view's drop zone wraps it: its scrim beside the view.
+			const scrim = `[data-attach-drop]:has(> ${view}) > [data-attach-drop-scrim]`;
+			await dragOn(w, `${view} [data-transcript-scroller]`, "dragenter", true);
+			await dragOn(w, `${view} [data-transcript-scroller]`, "dragover", true);
+			await shows(w, `${scrim}[data-shown]`);
+			await still(w, scrim);
+			await shot(w, "03-drop-overlay-session-view", "desktop");
+			await dragOn(w, `${view} [data-transcript-scroller]`, "drop", true);
+			await landed(w, 1, `${view} [data-message]`);
+			assert.equal(await browser.text(`${view} [data-message] [data-mention-type="pi.files.file"]`), "@crash.log");
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("sent while its file uploads, goes once the file landed", async () => {
+		const w = await attachWorld(DESKTOP);
+		try {
+			const { browser } = w.page;
+			await uploadsIn(w, "hold");
+			await browser.type(FIELD, "Look at ");
+			await paste(w, [pngFile("screen.png")]);
+			await shows(w, `${FIELD} [data-chip-kind="upload"]`);
+			await browser.click("[data-coding-session] [data-composer-send]");
+			// The field is free at once; the message waits for its file.
+			await browser.wait(`document.querySelector(${JSON.stringify(`${FIELD} [data-chip-kind]`)}) === null`);
+			assert.equal(await browser.evaluate<number>(`document.querySelectorAll("[data-transcript-user]").length`), 0);
+			await browser.evaluate("window.releaseUploads()");
+			const sent = `[data-transcript-user] [data-mention-open="pi.files.file"]`;
+			await browser.wait(`document.querySelector(${JSON.stringify(sent)}) !== null`);
+			assert.equal(await browser.text(sent), "@screen.png");
+			assert.ok(await sentImage(w));
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("removed with Backspace while it uploads (a press selects, the next removes), is cancelled", async () => {
+		const w = await attachWorld(DESKTOP);
+		try {
+			const { browser } = w.page;
+			await uploadsIn(w, "hold");
+			await paste(w, [plainFile("crash.log", "panic at 0x0")]);
+			const chip = `${FIELD} [data-chip-kind="upload"]`;
+			await shows(w, chip);
+			// Its bytes on their way: the request held.
+			await browser.wait("window.heldUploads.length === 1");
+			// The first press takes the space the paste put after the chip; the next selects the chip.
+			await backspace(w);
+			await backspace(w);
+			await browser.wait(`document.querySelector(${JSON.stringify(`${FIELD} [data-selected]`)}) !== null`);
+			assert.equal(
+				await browser.evaluate<boolean>("window.heldUploads[0].request.p4Aborted === true"),
+				false,
+				"selected, it goes on",
+			);
+			await backspace(w);
+			await browser.wait(`document.querySelector(${JSON.stringify(chip)}) === null`);
+			// Its request aborted with the chip: released, it is not sent, and nothing lands.
+			await browser.wait("window.heldUploads[0].request.p4Aborted === true");
+			await browser.evaluate("window.releaseUploads()");
+			assert.deepEqual((await uploaded(w)).names, [], "a cancelled upload lands nothing");
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+});

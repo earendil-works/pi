@@ -16,7 +16,7 @@ import {
 	useMakeState,
 	useMessages,
 	useNearestDefaults,
-	useNewSessionModels,
+	useSessionModels,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
@@ -26,7 +26,7 @@ import { messages } from "./messages.ts";
 /** The make form (see the file's head). */
 export function ProjectMake({ workspace, onState }: MakeProps<ProjectInput>) {
 	const { t } = useMessages(messages);
-	const models = useNewSessionModels(workspace);
+	const models = useSessionModels(workspace, "new");
 	const { defaults, known } = useNearestDefaults(workspace);
 	const [location, setLocation] = useState<Location | null>(null);
 	// Untouched, it shows the nearest readable defaults' model, and that is what is sent.

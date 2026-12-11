@@ -89,7 +89,7 @@ describe("the invite link's page", () => {
 	it("has the name form and links the page's stylesheets and its own, served beside it", async () => {
 		const html = await (await w.fetch(request(INVITE_PATH))).text();
 		assert.ok(html.includes("<form id=join hidden>") && html.includes("Your name"));
-		for (const href of ["/tokens.css", "/fonts/inter/index.css", "link.css"]) {
+		for (const href of ["/tokens.css", "/fonts/elanor/niphra-sans.css", "link.css"]) {
 			assert.ok(html.includes(`<link rel="stylesheet" href="${href}">`), href);
 		}
 		const sheet = await w.fetch(request(`${INVITE_PATH}link.css`));

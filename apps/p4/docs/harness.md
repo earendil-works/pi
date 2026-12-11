@@ -453,7 +453,7 @@ closes; the right scope for one call is `chord`'s.
 
 ```ts
 // wrong, inside execute, for one call
-const models = hold(SessionModels, { session }, context);
+const models = hold(SessionModels, { workspace: session, agents: "own" }, context);
 // right: released when the call settles
 await chord(async (ctx) => (await ctx.get(Contract, params)).method(args, ctx), context);
 ```

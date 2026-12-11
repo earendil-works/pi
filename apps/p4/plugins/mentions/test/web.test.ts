@@ -1,6 +1,7 @@
 // Mentions on a page (ERNDL-1496, ERNDL-1430), phone and desktop, a world per case (`mentionsWorld`): a picked mention
 // is sent as a part and its message shows its chip, drawn from the input's data (words that read `@Leo` without a
-// mention stay words); a click on a person's chip opens their page; the composer marks a mention the agent can't read
+// mention stay words); a click on a person's chip opens their page; a workspace is offered by its name and its sent
+// chip opens it; the composer marks a mention the agent can't read
 // once the check answered; a restored draft is checked again when its `check` comes or changes, with no focus or edit;
 // at most `MENTIONS_MAX` chips are checked; a draft's mention whose subject its type refuses shows as its words; the
 // suggestions' groups come in a fixed order (people and agents, things here, then the others in plugin order) and a
@@ -72,6 +73,18 @@ describe("mentions", { skip: BROWSER_SKIP }, () => {
 				assert.equal(await count(w, "[data-transcript-user] [data-chip-kind=mention]"), 1, "only the picked one");
 			});
 
+			it("a workspace the person has a role in is offered by its name, sent as its chip, which opens it", async () => {
+				const browser = w.world.page.browser;
+				await w.show();
+				await browser.type("[data-message]", "work in @Tea");
+				await pick(w.world, "Team");
+				await browser.click("[data-composer-send]");
+				const chip = '[data-transcript-user] [data-mention-open="pi.mentions.workspace"]';
+				await w.world.shows(chip);
+				await browser.click(chip);
+				await browser.wait(`location.pathname.endsWith("/${w.world.team}")`);
+			});
+
 			it("a click on a person's chip opens their page", async () => {
 				const browser = w.world.page.browser;
 				await w.show();
@@ -141,7 +154,14 @@ describe("mentions", { skip: BROWSER_SKIP }, () => {
 				await w.world.shows('[data-suggestion="Pick one"]');
 				assert.deepEqual(
 					await groups(w),
-					["people", "things", "p4-test-mention-probe.plan", "p4-test-mention-probe-2.pick"],
+					[
+						"people",
+						"things",
+						"p4-test-mention-probe.plan",
+						"p4-test-mention-probe-2.pick",
+						"pi.mentions.workspace",
+						"pi.providers.thinking",
+					],
 					"in the fixed order",
 				);
 				await w.world.page.browser.escape();

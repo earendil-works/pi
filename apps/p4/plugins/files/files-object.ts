@@ -2,7 +2,8 @@
 // the workspace gives the caller, `givesTo`), and each call reaching the machine anew, then placing its path
 // (`places.ts`); a search asks the machine's daemon search, kept per object (`file-index.ts`; the object lingers a minute
 // so typing pauses and a closed list keep it), else lists the folder within bounds (`search.ts`); a completion reads one
-// folder (`complete.ts`); a download's or a page's address is signed in for its file only. A folder's page reads the
+// folder (`complete.ts`); a download's or a page's address is signed in for its file only, as an upload's is, into
+// any folder or the workspace's uploads folder (`attach`, `attachments.ts`). A folder's page reads the
 // folder whole through `openDirReader`, sorts it (folders first, then by name) and answers the page after the cursor:
 // every page reads the folder again, no cache.
 
@@ -35,6 +36,7 @@ import {
 	SignIns,
 	Things,
 } from "@earendil-works/p4/v1/server";
+import { attachTarget } from "./attachments.ts";
 import { completeIn } from "./complete.ts";
 import {
 	type DownloadLasts,
@@ -130,6 +132,11 @@ export function serveFiles(host: FacetHost<P4Principal>): void {
 					const at = await reach(ctx);
 					const { path } = await placedIn(at, folder, name, ctx);
 					return { url: await signedUrl(signIns, ctx.principal, uploadPath(workspace, machine, path), ctx) };
+				},
+				attach: async ({ name }, ctx) => {
+					const at = await reach(ctx);
+					const { path } = await attachTarget(at, workspace, name, ctx);
+					return { url: await signedUrl(signIns, ctx.principal, uploadPath(workspace, machine, path), ctx), path };
 				},
 			};
 		},

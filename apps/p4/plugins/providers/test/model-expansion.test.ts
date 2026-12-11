@@ -1,8 +1,8 @@
 // The model choice's mention types on the session's worker (`model-expansion.ts`), run as a real session's worker
 // (`testHarness`) against the server's real `SessionModels`: a model the session's model providers offer its agents is
 // readable and expands to the ids a `ModelChoice` takes with its name and its provider's name, no content; a model its
-// provider doesn't offer, or a provider the session doesn't list, is unavailable and expands to nothing; a thinking level
-// is always readable and expands to its level. On stand-ins: a Use taken back while the provider's name is read leaves
+// provider doesn't offer, or a provider the session doesn't list, is unavailable and expands to nothing but why (fixed
+// words, `NOT_OFFERED_REASON`); a thinking level is always readable and expands to its level. On stand-ins: a Use taken back while the provider's name is read leaves
 // the mention unavailable (the list is read again after it); names are cut to 200 characters; the composer's check
 // takes at most `CHECK_MS` (a list never complete, a definition never answered), then marks the model unreadable.
 
@@ -16,7 +16,6 @@ import {
 	PluginError,
 	type ProviderId,
 	SessionModels,
-	sessionOf,
 	until,
 } from "@earendil-works/p4/v1";
 import {
@@ -33,7 +32,7 @@ import {
 import type { Budget, ExpandAt, SessionObjects } from "@earendil-works/p4/v1/worker";
 import { within } from "../../../test/until.ts";
 import { ModelProviderModels, NOT_OFFERED } from "../contract.ts";
-import { MODEL_EXPANDER, THINKING_EXPANDER } from "../model-expansion.ts";
+import { MODEL_EXPANDER, NOT_OFFERED_REASON, THINKING_EXPANDER } from "../model-expansion.ts";
 
 let t: TestServer;
 let h: TestHarness;
@@ -52,7 +51,7 @@ before(async () => {
 	provider = await testModelProvider(t, { workspace: h.workspace, by, name: "Acme" }, context);
 	// The session's models list the provider once the agents' Use on it reached the server's set.
 	await h.host.root(async (ctx) => {
-		const models = await ctx.get(SessionModels, { session: sessionOf(h.workspace) });
+		const models = await ctx.get(SessionModels, { workspace: h.workspace, agents: "own" });
 		await until(models.providers, (listed) => listed.includes(provider), within("the provider listed", ctx));
 	}, context);
 });
@@ -70,6 +69,7 @@ const at = (): ExpandAt => ({
 	objects: { here: { info: { value: { workspace: h.workspace } } } } as unknown as SessionObjects,
 	conversation: ROOT_CONVERSATION,
 	tools: async () => undefined,
+	envAt: async () => undefined,
 });
 
 /** Runs `fn` in a call scope of the session's worker, as the mentions plugin runs a type. */
@@ -109,9 +109,11 @@ describe("a mentioned model", () => {
 				{ kind: "unavailable" },
 				"a model not offered is unavailable",
 			);
-			assert.deepEqual(await asWorker((ctx) => MODEL_EXPANDER.expand(subject, at(), BUDGET, ctx)), {
-				kind: "unavailable",
-			});
+			assert.deepEqual(
+				await asWorker((ctx) => MODEL_EXPANDER.expand(subject, at(), BUDGET, ctx)),
+				{ kind: "unavailable", reason: NOT_OFFERED_REASON },
+				"its expansion says why, naming nothing",
+			);
 		}
 	});
 });
@@ -183,6 +185,7 @@ const STUB_AT: ExpandAt = {
 	objects: { here: { info: { value: { workspace: ids.workspace("s1") } } } } as unknown as SessionObjects,
 	conversation: ROOT_CONVERSATION,
 	tools: async () => undefined,
+	envAt: async () => undefined,
 };
 
 describe("a mentioned model on stand-ins", () => {
@@ -200,7 +203,11 @@ describe("a mentioned model on stand-ins", () => {
 				revoked: () => revoked,
 			}),
 		);
-		assert.deepEqual(expanded, { kind: "unavailable" }, "no id goes out once the Use is gone");
+		assert.deepEqual(
+			expanded,
+			{ kind: "unavailable", reason: NOT_OFFERED_REASON },
+			"no id goes out once the Use is gone",
+		);
 	});
 
 	it("cuts the model's and the provider's names to 200 characters", async () => {

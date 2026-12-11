@@ -103,11 +103,13 @@ first apply; a release records none, its code changes by an upgrade).
   the World, and on the page its components, the view host and the view order); `sign-in` (sign-ins by token, never a
   cookie, and the owner link); `harness` (the agent's runtime on a session's worker: Durable with the kinds' parts);
   `sessions` (the session workspace kind and its agent thing); `transcript` (a conversation, and on the page the
-  transcript and the composer, with its parts: buttons and completions); `mentions` (mention types: `@` in the composer,
+  transcript and the composer, with its parts: buttons, completions and how files attach; the conversation's drop
+  zone for files); `mentions` (mention types: `@` in the composer,
   mentions stored in an input and expanded for the agent at send, people and agents as the first type); `notes` (the
   model kind); `tools` (the coding tools: read, write, edit, bash, and the file tools' cards); `files` (a machine's
   files from a session: `Files` on the server, the download, page and upload routes, the Files pane and the File pane,
-  `FileLink`, `FilePreview` and the viewers any plugin adds, `FileViewers`);
+  `FileLink`, `FilePreview` and the viewers any plugin adds, `FileViewers`; the composer's attachments, uploaded to the
+  session's uploads folder);
   `terminals` (a session's terminals, kept by the machine's pi-env daemon so programs outlive the page, an apply and a
   restart: `Terminals` and the attach socket on the server, the agents' `terminal__*` tools, the Terminals pane below
   the chat, the running terminals in a machine's Settings);

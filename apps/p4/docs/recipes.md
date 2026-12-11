@@ -2551,7 +2551,9 @@ import { TallyKind } from "./contract.ts";
   model reads a snapshot and the id to read it again with your tools.
 - `expand` gets the tally opened for this call as the agents (`getThing`, as your tools open it; released when the call
   settles), the budget, and the call scope `ctx` for what you read with it. Answer `{ kind: "unavailable" }` when the
-  tick you read with is not on it: the model gets the label and `available="false"`, no id. Don't throw for it: a thrown error is reported as a bug and the model reads
+  tick you read with is not on it: the model gets the label, `available="false"` and a `reason` (yours, `{ kind:
+  "unavailable", reason }`: why, and what would let the agents read it, naming nothing they may not know; else the
+  plugin's own), no id. Don't throw for it: a thrown error is reported as a bug and the model reads
   "it could not be read".
 - Stay within `budget` (`expand`'s second argument: at most 50 KB, less when the input mentions several things, 2,000
   lines, one image) and say what you left out in `cut` ("312 more items; checklist__read gives them"); past it the
@@ -2560,7 +2562,10 @@ import { TallyKind } from "./contract.ts";
   mentionable and nothing else. A thing the agents can't open with a tick is never expanded. Don't check the sender:
   the agents read as themselves.
 - A mention type that is no thing (a file, a person) is `defineMentionType` in your contract with `mentionType` on the
-  page and `mentionExpander` on the worker (target §6, "Mentions"; §18, "Mentions on the page").
+  page and `mentionExpander` on the worker (target §6, "Mentions"; §18, "Mentions on the page"). The list renders its
+  source once per place the composer looks in (`SourceProps.scope`: the composer's own, `base`, then each a chip adds),
+  so key items by what they name; a type naming a place gives `scope`, so a chip of it widens where the others look
+  (§18, "Scopes: where a source looks").
 
 Test: `apps/p4/plugins/mentions/test/things-type.test.ts` (a kind mentionable alone, never held, its agents taken out,
 the hard rule), `apps/p4/plugins/mentions/test/worker.test.ts` (budgets, failures) and `rc-tally/test/worker.test.ts`

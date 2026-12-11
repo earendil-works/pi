@@ -159,7 +159,7 @@ describe("what is kept", () => {
 	});
 
 	it("keeping a page keeps the files it names in its version's cache, each fetched once", async () => {
-		const names = ["/fonts/inter/index.css", "/_chord/web/base.v1.css"];
+		const names = ["/fonts/elanor/niphra-sans.css", "/_chord/web/base.v1.css"];
 		serving("v1", names);
 		await opened("/");
 		assert.deepEqual(
@@ -214,7 +214,7 @@ describe("the web surface's files", () => {
 
 describe("the page's own stylesheets and fonts (p4 only)", () => {
 	it("come from the network, the last copy kept; that copy when the network fails", async () => {
-		const font = "/fonts/inter/files/inter-latin-wght-normal.woff2";
+		const font = "/fonts/elanor/files/NiphraSans-latin.woff2";
 		sw.answer(font, file("font v1", "font/woff2"));
 		await sw.fetch(subresource(font, "font")).done;
 		sw.answer(font, file("font v2", "font/woff2"));
@@ -263,18 +263,18 @@ describe("install and activate", () => {
 	});
 
 	it("install keeps the stylesheets the page links, so one visit starts offline with them", async () => {
-		serving("v1", ["/fonts/inter/index.css"]);
-		sw.answer("/fonts/inter/index.css", file("@font-face {}", "text/css"));
+		serving("v1", ["/fonts/elanor/niphra-sans.css"]);
+		sw.answer("/fonts/elanor/niphra-sans.css", file("@font-face {}", "text/css"));
 		await sw.install();
 		sw.fail("/tokens.css");
-		sw.fail("/fonts/inter/index.css");
+		sw.fail("/fonts/elanor/niphra-sans.css");
 		assert.equal(
 			await (await sw.fetch(subresource("/tokens.css", "style")).answer!).text(),
 			":root {}",
 			"the tokens kept at the install",
 		);
 		assert.equal(
-			await (await sw.fetch(subresource("/fonts/inter/index.css", "style")).answer!).text(),
+			await (await sw.fetch(subresource("/fonts/elanor/niphra-sans.css", "style")).answer!).text(),
 			"@font-face {}",
 			"the font stylesheet kept at the install",
 		);
@@ -299,7 +299,7 @@ describe("install and activate", () => {
 	});
 
 	it("install still waits for every stylesheet when another one fails", async () => {
-		const sheet = "/fonts/inter/index.css";
+		const sheet = "/fonts/elanor/niphra-sans.css";
 		sw.answer("/", appPage("a", [sheet]));
 		sw.answer("/_chord/web/base.a.js", file("healthy base"));
 		sw.answer("/_chord/web/plugins.pa.js", file("plugins"));

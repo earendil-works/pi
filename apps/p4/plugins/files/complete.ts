@@ -4,9 +4,10 @@
 // the machine skips itself (a FIFO, a socket: the reader returns none of them, so only time bounds them). Its names are
 // ranked on the composer's one scale (`rankLabel` of the prefix against each name; an empty prefix keeps every name). A
 // link is resolved before it is offered, the best ones only (`LINKS_MAX`): one leading nowhere is left out, one to a
-// folder is a folder (it can be gone into), any other a file. Dotted names
-// (`dotted`) last unless the start typed is dotted itself, then folders first, the best `COMPLETE_MAX` answered. Never a
-// walk: the person goes deeper by picking a folder, one step each.
+// folder is a folder (it can be gone into), any other a file. Dotted names (`dotted`) last unless the start typed is
+// dotted itself, then by rank, folders first only among equals (a folder the typed start barely matches never goes
+// before the file it names), the best `COMPLETE_MAX` answered. Never a walk: the person goes deeper by picking a
+// folder, one step each.
 
 import { awaitWithContext, BACKGROUND_CONTEXT, type Context, rankLabel, withCancel } from "@earendil-works/p4/v1";
 import type { MachineHost } from "@earendil-works/p4/v1/server";
@@ -39,8 +40,8 @@ type Ranked = {
 };
 
 /**
- * Folder `folder` (placed) on `at`: its entries best matching `prefix`, dotted ones last, then folders first, and
- * whether the read was cut.
+ * Folder `folder` (placed) on `at`: its entries best matching `prefix`, dotted ones last, then by rank (folders first
+ * among equals), and whether the read was cut.
  */
 export async function completeIn(
 	at: MachineHost,
@@ -56,8 +57,8 @@ export async function completeIn(
 		ranked.sort(
 			(a, b) =>
 				Number(a.last) - Number(b.last) ||
-				(a.kind === b.kind ? 0 : a.kind === "directory" ? -1 : b.kind === "directory" ? 1 : 0) ||
 				b.score - a.score ||
+				(a.kind === b.kind ? 0 : a.kind === "directory" ? -1 : b.kind === "directory" ? 1 : 0) ||
 				(a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
 		);
 		const entries = await offered(at, ranked, context);
@@ -118,7 +119,8 @@ async function rankedIn(
 }
 
 /**
- * The best `COMPLETE_MAX` of `ranked` (best first) as offered, dotted ones last, then folders first: a link resolved
+ * The best `COMPLETE_MAX` of `ranked` (best first) as offered, dotted ones last, then by rank (folders first among
+ * equals): a link resolved
  * (at most `LINKS_MAX` of them; one past that is left out, never offered unresolved) and left out when it leads
  * nowhere, a folder when it leads to one.
  */
@@ -148,8 +150,8 @@ async function offered(
 	chosen.sort(
 		(a, b) =>
 			Number(a.last) - Number(b.last) ||
-			(a.kind === b.kind ? 0 : a.kind === "directory" ? -1 : 1) ||
 			b.score - a.score ||
+			(a.kind === b.kind ? 0 : a.kind === "directory" ? -1 : 1) ||
 			(a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
 	);
 	return chosen.map(({ name, kind }) => ({ name, kind }));

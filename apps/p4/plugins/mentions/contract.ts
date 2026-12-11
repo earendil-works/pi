@@ -1,14 +1,16 @@
 // The mentions plugin's shared names (target §6, §18; promised by `/v1`): a mention type, declared once as data by
 // its owner (`defineMentionType`: its name and the schema of what a mention of it names, its `subject`); where a
-// mention is looked for and shown (`MentionWhere`); a mention as the composer holds it (`MentionChip`) and as a send
-// carries it (`MentionPart`); the session worker's `Mentions` object, whose `check` says which mentions the agent may
-// read; and the plugin's own type, people and agents (`PartyMention`). Data only; every facet imports it.
+// mention is looked for and shown (`MentionWhere`, and the places a source looks in, `MentionScope`); a mention as the
+// composer holds it (`MentionChip`) and as a send carries it (`MentionPart`); the session worker's `Mentions` object,
+// whose `check` says which mentions the agent may read; and the plugin's own types, people and agents (`PartyMention`)
+// and workspaces (`WorkspaceMention`). Data only; every facet imports it.
 
 import {
 	arr,
 	type Brand,
 	ConversationKey,
 	type JsonValue,
+	type Location,
 	lit,
 	method,
 	obj,
@@ -21,7 +23,7 @@ import {
 	str,
 	union,
 	unknown,
-	type WorkspaceId,
+	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { mentionsPlugin } from "./plugin.ts";
 
@@ -59,6 +61,16 @@ export function defineMentionType<R extends JsonValue>(name: string, subject: Sc
 	// The one place a mention type's name is made: its owner's name for it.
 	return { name: name as MentionTypeName, subject };
 }
+
+/**
+ * A place a source looks in: a workspace, and where work happens there (`location`: a machine and a folder, `null`
+ * This device's home; left out: what the workspace's own settings say, a session's location or the nearest session
+ * defaults' there).
+ */
+export type MentionScope = {
+	readonly workspace: WorkspaceId;
+	readonly location?: Location | null | undefined;
+};
 
 /** Where a source looks and where a chip shows: the workspace, and inside a session its id and conversation. */
 export type MentionWhere = {
@@ -133,3 +145,15 @@ export type PartySubject = Static<typeof PartySubject>;
 
 /** People and agents: the plugin's own mention type (target §18), which the composer's `@` lists first. */
 export const PartyMention = defineMentionType(mentionsPlugin.id("party"), PartySubject);
+
+/** What a workspace mention names: a workspace (a place, never a session), by id. */
+export const WorkspaceSubject = obj({ workspace: WorkspaceId });
+
+/** What a workspace mention names (see `WorkspaceSubject`). */
+export type WorkspaceSubject = Static<typeof WorkspaceSubject>;
+
+/**
+ * Workspaces: the plugin's own type for places (target §6, §18), so a message names where to work ("work in
+ * @webshop"); a chip of it adds the workspace to where the composer's sources look.
+ */
+export const WorkspaceMention = defineMentionType(mentionsPlugin.id("workspace"), WorkspaceSubject);

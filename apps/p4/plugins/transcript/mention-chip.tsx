@@ -96,7 +96,7 @@ function Known(
 	const Own = entry.page.Chip;
 	const chip: ChipProps<JsonValue> = { subject, label, where, place, outcome, WithTooltip };
 	const drawn = Own === undefined ? <GenericChip {...chip} entry={entry} /> : <Own {...chip} />;
-	const at = place === "transcript" ? entry.page.open?.(subject, where) : undefined;
+	const at = place === "transcript" ? entry.page.open?.(subject, label, where) : undefined;
 	// A side entry opens only where the session shows with a side pane.
 	if (at === undefined || (at.kind === "side" && side === undefined)) return drawn;
 	const what = text(entry.page.describe?.(subject) ?? entry.page.title);

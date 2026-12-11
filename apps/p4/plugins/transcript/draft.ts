@@ -5,7 +5,8 @@
 // back into the draft, before what was written since. After a reload of the plugin, an open draft keeps the old code's
 // store until the page loads again. Every change is written to localStorage at once: a 400 KB draft (a 5,000-line
 // paste) takes 1 ms to write, 2 ms with the CPU four times slower (Chrome), well inside a frame, so no write is
-// deferred and none is lost when the page goes. An emptied draft is removed from localStorage.
+// deferred and none is lost when the page goes. An emptied draft is removed from localStorage; an upload's chip is
+// never written (`uploads.ts`: a page load ends the upload).
 //
 // p4 (Astra, round 2): refused sends come back in the order they were sent, also when answered out of order or with an
 // edit between them. A send not yet answered lives only in this page's memory: a page closed or loaded before it was
@@ -200,16 +201,24 @@ function afterLines(value: Message, restored: readonly Restored[]): Message | un
 	return [(value[item] as string).slice(offset), ...value.slice(item + 1)];
 }
 
-/** Writes `value` to localStorage under `key` (an empty one removed); `false` when localStorage refused it. */
+/**
+ * Writes `value` to localStorage under `key`, its uploads left out (an upload not landed is discarded by a page load);
+ * an empty one removed. `false` when localStorage refused it.
+ */
 function stored(key: string, value: Message): boolean {
+	const kept = value.some(isUpload) ? value.filter((segment) => !isUpload(segment)) : value;
 	try {
-		if (value.length === 0) localStorage.removeItem(key);
-		else localStorage.setItem(key, JSON.stringify(value));
+		if (kept.length === 0) localStorage.removeItem(key);
+		else localStorage.setItem(key, JSON.stringify(kept));
 		return true;
 	} catch {
 		// Storage full or refused (a private window): the composer says so.
 		return false;
 	}
+}
+
+function isUpload(segment: Message[number]): boolean {
+	return typeof segment !== "string" && segment.kind === "upload";
 }
 
 /** The draft stored under `key`, if a readable one is there. */

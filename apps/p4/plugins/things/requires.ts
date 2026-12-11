@@ -6,7 +6,7 @@
 // closure the answers carry, when named); `"agents"` asks for a new session's own agents' answer there (their rung
 // there, a None row for them or a hide on the way applied). Any failure refuses the make (`forbidden`,
 // `requirementLost`). A `model` requirement (ERNDL-1260) asks whether a new session's agents in `workspace` are still
-// offered `model`: checked just before the commit (it waits for the providers' list there, `NewSessionModels`, which no
+// offered `model`: checked just before the commit (it waits for the providers' list there, `SessionModels`, which no
 // commit can read), refusing the make `forbidden` (`modelNotOffered`) unless its model provider is listed and offers
 // the model; its thinking level is not checked (the harness clamps it at use).
 

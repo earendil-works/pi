@@ -1,9 +1,10 @@
-// Which model providers reach agents (`session-models.ts`): `SessionModels { session }` lists the
+// Which model providers reach agents (`session-models.ts`): `SessionModels { workspace, agents: "own" }` lists the
 // model providers the session's agent may Use, nearest last, complete only once each listed one's rows are in; it
 // follows a withhold live; everyone the session's agent thing lets in (`SessionAccess`) reads the list, the session's
 // own worker and the server also get one model's definition (refused for a provider not listed or a model it doesn't
-// offer) and the merged rows filtered by a search; `NewSessionModels { workspace }` lists what a new session's agents
-// there would get, for anyone present there; `ModelProviderModels` names the provider, never the thing.
+// offer) and the merged rows filtered by a search; of a workspace that is no session it lists none. `agents: "new"`
+// lists what a new session's agents there would get, for anyone present there. `ModelProviderModels` names the
+// provider, never the thing.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -24,13 +25,7 @@ import fauxServer from "../../../src/api/v1/faux-model-provider/server.ts";
 import { collected, within } from "../../../test/until.ts";
 import { refused } from "../../things/test/kind-server.ts";
 import { SessionModelSet } from "../contract.server.ts";
-import {
-	BUILT_IN_MODEL_PROVIDERS,
-	ModelProviderModels,
-	NewSessionModels,
-	NOT_OFFERED,
-	SessionModels,
-} from "../contract.ts";
+import { BUILT_IN_MODEL_PROVIDERS, ModelProviderModels, NOT_OFFERED, SessionModels } from "../contract.ts";
 import { own } from "./own-ids.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
 
@@ -54,7 +49,7 @@ const holding = <C extends Contract, T>(
 ) => s.host.root(async (ctx) => fn(await ctx.get(Type, params, { readyTimeout: 2000 }), ctx), context, { principal });
 
 /** `ref`'s providers once complete. */
-const completed = async (ref: Reference<typeof SessionModels> | Reference<typeof NewSessionModels>, what: string) => {
+const completed = async (ref: Reference<typeof SessionModels>, what: string) => {
 	await until(ref.complete, (complete) => complete, within(what, context));
 	return ref.providers.value;
 };
@@ -71,7 +66,7 @@ describe("SessionModels", () => {
 		const s1 = await s.workspace("s1");
 		const far = await s.make(ann, s.pi, OpenAI, "Far");
 		const near = await s.make(ann, s1, Anthropic, "Near");
-		await holding(worker(s1), SessionModels, { session: s1 }, async (ref) => {
+		await holding(worker(s1), SessionModels, { workspace: s1, agents: "own" }, async (ref) => {
 			assert.deepEqual(await completed(ref, "the list"), [far, near]);
 		});
 	});
@@ -80,7 +75,7 @@ describe("SessionModels", () => {
 		const ann = await s.person("Ann");
 		const s1 = await s.workspace("s1");
 		const near = await s.make(ann, s1, Anthropic);
-		await holding(worker(s1), SessionModels, { session: s1 }, async (ref) => {
+		await holding(worker(s1), SessionModels, { workspace: s1, agents: "own" }, async (ref) => {
 			assert.deepEqual(await completed(ref, "the list"), [near]);
 			// The agents' None row on it, where it lives: no Use.
 			await s.things.setRole(
@@ -102,7 +97,7 @@ describe("SessionModels", () => {
 		const ann = await s.person("Ann");
 		const s1 = await s.workspace("s1");
 		const near = await s.make(ann, s1, Anthropic);
-		await holding(worker(s1), SessionModels, { session: s1 }, async (ref, ctx) => {
+		await holding(worker(s1), SessionModels, { workspace: s1, agents: "own" }, async (ref, ctx) => {
 			await completed(ref, "the list");
 			const [rows] = await ref.list!({}, ctx);
 			const model = rows!.models[0]!.model;
@@ -123,15 +118,47 @@ describe("SessionModels", () => {
 		const s1 = await s.workspace("s1");
 		const near = await s.make(ann, s1, Anthropic);
 		await s.agent(s1, kim, true);
-		await holding(kim, SessionModels, { session: s1 }, async (ref) => {
+		await holding(kim, SessionModels, { workspace: s1, agents: "own" }, async (ref) => {
 			assert.deepEqual(await completed(ref, "the list"), [near]);
 			assert.equal(ref.definition, undefined);
 			assert.equal(ref.list, undefined);
 		});
 		await refused(
-			holding(ann, SessionModels, { session: s1 }, async () => null),
+			holding(ann, SessionModels, { workspace: s1, agents: "own" }, async () => null),
 			"forbidden",
 		);
+	});
+
+	it("lists none of a workspace that is no session: it has no such agents", async () => {
+		const ann = await s.person("Ann");
+		await s.make(ann, s.pi, Anthropic);
+		await holding({ kind: "server" }, SessionModels, { workspace: s.pi, agents: "own" }, async (ref) => {
+			assert.deepEqual(await completed(ref, "Pi's own list"), [], "no agents of a session Pi");
+		});
+	});
+
+	it("of a session follows its own agents, not a new session's there", async () => {
+		const ann = await s.person("Ann");
+		const s1 = await s.workspace("s1");
+		const far = await s.make(ann, s.pi, Anthropic);
+		// s1's own agents let go of Use on it where it lives; a new session's agents in s1 would still get it.
+		await s.things.setRole(
+			{
+				workspace: s.pi,
+				thing: far,
+				party: { kind: "agent", session: s1 },
+				role: "none",
+				source: BY_MAKER,
+				by: BY_MAKER,
+			},
+			context,
+		);
+		await holding(worker(s1), SessionModels, { workspace: s1, agents: "own" }, async (ref) => {
+			assert.deepEqual(await completed(ref, "the session's list"), [], "the session's own agents may not Use it");
+		});
+		await holding({ kind: "server" }, SessionModels, { workspace: s.pi, agents: "new" }, async (ref) => {
+			assert.deepEqual(await completed(ref, "Pi's list"), [far], "a new session's agents in Pi may");
+		});
 	});
 });
 
@@ -140,13 +167,13 @@ describe("the provider sets' memory", () => {
 		const ann = await s.person("Ann");
 		const s1 = await s.workspace("s1");
 		await s.make(ann, s1, Anthropic);
-		const kept = await holding(worker(s1), SessionModels, { session: s1 }, async (ref, ctx) => {
+		const kept = await holding(worker(s1), SessionModels, { workspace: s1, agents: "own" }, async (ref, ctx) => {
 			await completed(ref, "the list");
 			return new WeakRef(await ref.list!({}, ctx));
 		});
-		const rows = await holding({ kind: "server" }, SessionModelSet, { session: s1 }, async (ref) => {
-			await until(ref.complete, (complete) => complete, within("the set", context));
-			return new WeakRef(ref.rows.value);
+		const rows = await holding({ kind: "server" }, SessionModelSet, { workspace: s1, agents: "own" }, async (ref) => {
+			await until(ref.set, (set) => set.complete, within("the set", context));
+			return new WeakRef(ref.set.value.rows);
 		});
 		assert.ok(await collected([kept, rows]), "the set's rows outlived its holders");
 	});
@@ -159,7 +186,7 @@ describe("a model provider whose kind is uninstalled", () => {
 		const ann = await s.person("Ann");
 		const s1 = await s.workspace("s1");
 		const thing = await testModelProvider(s, { workspace: s1, by: ann }, context);
-		await holding(worker(s1), SessionModels, { session: s1 }, async (ref) => {
+		await holding(worker(s1), SessionModels, { workspace: s1, agents: "own" }, async (ref) => {
 			assert.deepEqual(await completed(ref, "the list"), [thing]);
 			await s.w.reload(
 				"pi.test-model-provider",
@@ -174,17 +201,18 @@ describe("a model provider whose kind is uninstalled", () => {
 	});
 });
 
-describe("NewSessionModels", () => {
-	it("lists what the Agents get in the workspace, for anyone present there", async () => {
+describe("SessionModels of a new session's agents", () => {
+	it("lists what a new session's agents get there, for anyone present there", async () => {
 		const ann = await s.person("Ann");
 		const far = await s.make(ann, s.pi, Anthropic);
-		await holding(ann, NewSessionModels, { workspace: s.pi }, async (ref) => {
+		await holding(ann, SessionModels, { workspace: s.pi, agents: "new" }, async (ref) => {
 			assert.deepEqual(await completed(ref, "the list"), [far]);
+			assert.equal(ref.definition, undefined, "a person gets no definition");
 		});
 		const s1 = await s.workspace("s1");
 		const leo = await s.person("Leo", s1);
 		await refused(
-			holding(leo, NewSessionModels, { workspace: s.pi }, async () => null),
+			holding(leo, SessionModels, { workspace: s.pi, agents: "new" }, async () => null),
 			"forbidden",
 		);
 	});
