@@ -3,7 +3,7 @@
 // name follows the address's host, Make makes it. Settings, at the phone's and the desktop's widths, light and dark:
 // an Editor sees the status line (Connected · 1 tool), the tools in their sheet, the Address with Save once changed,
 // and Reconnect; a server that can't be reached says so with its details; a server asking for a sign-in offers Sign in,
-// the providers' sign-in form in a sheet, which connects it once the browser returns, then Sign in again and Sign out;
+// Auth's sign-in form in a sheet, which connects it once the browser returns, then Sign in again and Sign out;
 // read only (seen from a place below), an Editor sees the status, the tools and the address as values, nothing to
 // press; a Viewer sees the status and the tools, no field. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
@@ -136,7 +136,7 @@ describe("an MCP server's Settings", { skip: BROWSER_SKIP }, () => {
 
 	for (const viewport of [DESKTOP, PHONE]) {
 		const look = viewport.phone ? "phone" : "desktop";
-		it(`signs in from Settings when the server asks, in the providers' sign-in form, and out (${look})`, async () => {
+		it(`signs in from Settings using Auth's sign-in form, and out (${look})`, async () => {
 			const oauth = await oauthMcp();
 			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
 			try {
@@ -152,8 +152,14 @@ describe("an MCP server's Settings", { skip: BROWSER_SKIP }, () => {
 				const opened = await w.page.browser.evaluate<string>(
 					`document.querySelector("[data-providers-open]").getAttribute("href")`,
 				);
-				// The browser returns to Pi's loopback address (the browser on Pi's machine).
-				await fetch(await browse(opened));
+				const returned = await browse(opened);
+				if (viewport.phone) {
+					// A browser off Pi's machine can paste the address instead of opening it.
+					await w.page.browser.type('[data-providers-prompt="manual_code"]', returned);
+					await w.page.browser.click("[data-providers-submit]");
+				} else {
+					await fetch(returned);
+				}
 				await w.shows(`[data-mcp-status="connected"]`);
 				assert.ok(await w.gone("[data-providers-sign-in]"), "the sheet closed");
 				await w.shows(`[data-mcp-sign-in="again"]`);

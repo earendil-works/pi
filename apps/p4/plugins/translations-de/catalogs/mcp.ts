@@ -50,6 +50,9 @@ export const catalog = {
 		signInNeeded: "Der Server verlangt eine Anmeldung.",
 		signInAgainNeeded: "Die Anmeldung beim Server ist abgelaufen. Melde dich erneut an.",
 		signInBrowser: "Im Browser anmelden",
+		signInLoopback: "Stattdessen eine lokale Rücksprungadresse verwenden",
+		signInStartFailed:
+			"Pi konnte die Anmeldung nicht starten. Versuche es erneut oder verwende eine lokale Rücksprungadresse.",
 		signInAction: "Anmelden",
 		signInAgainAction: "Erneut anmelden",
 		signOut: "Abmelden",

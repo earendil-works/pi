@@ -28,6 +28,7 @@ import { type McpServerId, McpServerKind, type McpTransport } from "./contract.t
 import type { McpCredential } from "./credential.ts";
 import { messages } from "./messages.ts";
 import { MCP_FLOW } from "./own.ts";
+import { browserOriginOf } from "./sign-in-http.ts";
 import { McpSignIns } from "./sign-ins.ts";
 import { McpStore } from "./store.ts";
 
@@ -68,10 +69,14 @@ export function serveMcpServer(host: FacetHost<P4Principal>): void {
 				},
 				reconnect: (ctx) => connection.reconnect(ctx),
 				startSignIn: async ({ method }, ctx) => {
-					// The flow is started for this server here, behind Edit: a page can't name a thing to sign in for.
+					// Both starts go through Edit. Only the authenticated HTTP route can add an origin.
 					await unsourced(ctx);
 					const sign = await ctx.get(CredentialSignIns, { person: personOf(caller) });
-					return sign.start({ flow: MCP_FLOW, method, thing }, ctx);
+					const browserOrigin = browserOriginOf(ctx);
+					return sign.start(
+						{ flow: MCP_FLOW, method, thing, ...(browserOrigin === undefined ? {} : { browserOrigin }) },
+						ctx,
+					);
 				},
 				signIn: async ({ attempt }, ctx) => {
 					await unsourced(ctx);

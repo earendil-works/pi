@@ -67,7 +67,12 @@ export type CredentialFlow = {
 	readonly methods: readonly CredentialMethod[];
 	run(
 		interaction: CredentialInteraction,
-		options: { readonly method: string; readonly thing: ThingId | null },
+		options: {
+			readonly method: string;
+			readonly thing: ThingId | null;
+			/** The browser's admitted HTTPS origin, trusted by the server code that starts the attempt. */
+			readonly browserOrigin?: string;
+		},
 		ctx: Ctx<P4Principal>,
 	): Promise<JsonValue>;
 };
@@ -100,7 +105,8 @@ export const Adopted = obj({
  */
 export const CredentialSignIns = authPlugin.local("credential-sign-ins", {
 	// 2: a sign-in for a thing (`start`'s `thing`, an attempt's); 3: a held sign-in's `source`.
-	version: 3,
+	// 4: an optional admitted browser origin on the server-only start.
+	version: 4,
 	params: { person: PersonId },
 	members: {
 		/** The person's current sign-in: running, finished (its credential waiting), or ended; `null`: none. */
@@ -109,7 +115,7 @@ export const CredentialSignIns = authPlugin.local("credential-sign-ins", {
 		 * Starts a sign-in of `flow` by `method` (for `thing`, when the flow signs in for one: its kind's server code,
 		 * after its tick), ending the unfinished one; answers its id.
 		 */
-		start: method(obj({ flow: FlowName, method: str(), thing: opt(ThingId) }), AttemptId),
+		start: method(obj({ flow: FlowName, method: str(), thing: opt(ThingId), browserOrigin: opt(str()) }), AttemptId),
 		/** Answers the running sign-in's question `prompt`. */
 		answer: method(obj({ prompt: PromptId, value: str({ max: 100_000 }) })),
 		/** Ends sign-in `attempt` (a finished one's credential is dropped). */

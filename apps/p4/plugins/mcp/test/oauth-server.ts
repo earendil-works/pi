@@ -1,11 +1,11 @@
 // The fake MCP server over HTTP that asks for a sign-in (`fake-tools.ts` says what it answers), with its own OAuth
 // authorization server at the same origin, on a port of 127.0.0.1: protected resource and authorization server
-// metadata, dynamic client registration, an authorization that redirects at once (no person at a page), PKCE, and
-// rotating refresh tokens (each used once). `/mcp` answers only a request carrying an access token it issued and has not
-// let run out (`expire`), else 401 with its resource metadata's address. `refuseRefresh` answers every refresh with
-// `invalid_grant`, as a revoked grant. With `metadataAt` its resource metadata is at that path only, which its 401
-// names (`resource_metadata`), not at the well-known one. `browse` follows an authorization address as a browser does,
-// up to the redirect.
+// metadata, dynamic client registration, an authorization that redirects at once (no person at a page), exact
+// redirect URI and PKCE checks, and rotating refresh tokens (each used once). `/mcp` answers only a request carrying
+// an access token it issued and has not let run out (`expire`), else 401 with its resource metadata's address.
+// `refuseRefresh` answers every refresh with `invalid_grant`, as a revoked grant. With `metadataAt` its resource
+// metadata is only at that path, which its 401 names (`resource_metadata`). `rejectHttpsRegistration` models a
+// provider that requires a loopback return. `browse` follows the authorization address up to the redirect.
 
 import { createHash } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
@@ -15,8 +15,10 @@ import { type FakeState, FIRST_TOOLS, respond } from "./fake-tools.ts";
 /** A running fake server: its address, what it saw, how it answers, its end. */
 export type OAuthMcp = {
 	readonly url: string;
-	/** How many clients registered, and how many refreshes it answered with tokens. */
+	/** How many clients registered, registration attempts and code exchanges it received, and refreshes it granted. */
 	registrations(): number;
+	registrationRequests(): number;
+	exchanges(): number;
 	refreshes(): number;
 	/** The access tokens it issued run out: the next request is refused. */
 	expire(): void;
@@ -26,13 +28,18 @@ export type OAuthMcp = {
 };
 
 /** Starts the fake server. */
-export async function oauthMcp(options: { readonly metadataAt?: string } = {}): Promise<OAuthMcp> {
+export async function oauthMcp(
+	options: { readonly metadataAt?: string; readonly rejectHttpsRegistration?: true } = {},
+): Promise<OAuthMcp> {
 	const metadataPath = options.metadataAt ?? "/.well-known/oauth-protected-resource/mcp";
 	const state: FakeState = { tools: FIRST_TOOLS };
 	const access = new Set<string>();
 	const refresh = new Set<string>();
-	const challenges = new Map<string, string>();
-	let registrations = 0;
+	const clients = new Map<string, ReadonlySet<string>>();
+	const codes = new Map<string, { client: string; redirect: string; challenge: string }>();
+	let registrationRequests = 0;
+	let authorized = 0;
+	let exchanges = 0;
 	let refreshes = 0;
 	let issued = 0;
 	let refusing = false;
@@ -59,14 +66,34 @@ export async function oauthMcp(options: { readonly metadataAt?: string } = {}): 
 					token_endpoint_auth_methods_supported: ["none"],
 				});
 			case "/register": {
+				registrationRequests++;
 				const metadata = JSON.parse(await body(request)) as Record<string, unknown>;
-				registrations++;
-				return json(response, 201, { ...metadata, client_id: `client-${registrations}` });
+				const redirects = metadata.redirect_uris;
+				if (
+					!Array.isArray(redirects) ||
+					redirects.length === 0 ||
+					!redirects.every((uri) => typeof uri === "string") ||
+					(options.rejectHttpsRegistration && redirects.some((uri) => URL.parse(uri)?.protocol === "https:"))
+				) {
+					return json(response, 400, { error: "invalid_redirect_uri" });
+				}
+				const client = `client-${clients.size + 1}`;
+				clients.set(client, new Set(redirects));
+				return json(response, 201, { ...metadata, client_id: client });
 			}
 			case "/authorize": {
-				const code = `code-${challenges.size + 1}`;
-				challenges.set(code, url.searchParams.get("code_challenge") ?? "");
-				const back = new URL(url.searchParams.get("redirect_uri") ?? "");
+				const client = url.searchParams.get("client_id") ?? "";
+				const redirect = url.searchParams.get("redirect_uri") ?? "";
+				const challenge = url.searchParams.get("code_challenge") ?? "";
+				const back = URL.parse(redirect);
+				if (back === null || !clients.get(client)?.has(redirect)) {
+					return json(response, 400, { error: "invalid_redirect_uri" });
+				}
+				if (challenge === "" || url.searchParams.get("code_challenge_method") !== "S256") {
+					return json(response, 400, { error: "invalid_request" });
+				}
+				const code = `code-${++authorized}`;
+				codes.set(code, { client, redirect, challenge });
 				back.searchParams.set("code", code);
 				back.searchParams.set("state", url.searchParams.get("state") ?? "");
 				response.writeHead(302, { location: back.href }).end();
@@ -75,12 +102,21 @@ export async function oauthMcp(options: { readonly metadataAt?: string } = {}): 
 			case "/token": {
 				const params = new URLSearchParams(await body(request));
 				if (params.get("grant_type") === "authorization_code") {
+					exchanges++;
 					const code = params.get("code") ?? "";
+					const grant = codes.get(code);
 					const verifier = createHash("sha256")
 						.update(params.get("code_verifier") ?? "")
 						.digest("base64url");
-					if (challenges.get(code) !== verifier) return json(response, 400, { error: "invalid_grant" });
-					challenges.delete(code);
+					if (
+						grant === undefined ||
+						grant.client !== params.get("client_id") ||
+						grant.redirect !== params.get("redirect_uri") ||
+						grant.challenge !== verifier
+					) {
+						return json(response, 400, { error: "invalid_grant" });
+					}
+					codes.delete(code);
 					return json(response, 200, issue());
 				}
 				if (refusing || !refresh.delete(params.get("refresh_token") ?? "")) {
@@ -115,7 +151,9 @@ export async function oauthMcp(options: { readonly metadataAt?: string } = {}): 
 	origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 	return {
 		url: `${origin}/mcp`,
-		registrations: () => registrations,
+		registrations: () => clients.size,
+		registrationRequests: () => registrationRequests,
+		exchanges: () => exchanges,
 		refreshes: () => refreshes,
 		expire: () => access.clear(),
 		refuseRefresh: () => {
