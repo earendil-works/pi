@@ -1,10 +1,3 @@
-// The providers plugin's tests' server: the things plugin's test host (`world`) with Providers, the sessions plugin and
-// the secrets plugin (each built as a Pi builds it), the base runtime (the host for holds that outlive a call, the
-// vault's data directory, This device's home) and a test plugin that adds test providers (`ModelProviderTypes`) with
-// their flows; with what the cases set up there: people, sessions (a session's agents let in on its agent thing, or a
-// person by a role there), sign-ins run to their attempt, model providers made by a person.
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
@@ -23,14 +16,13 @@ import {
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
-import { OneThing, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { builtInPlugin, ids, pluginFacet, type TestThings, thingsStore, within } from "@earendil-works/p4/v1/testing";
+import { builtInPlugin, ids, pluginFacet, type TestThings, thingsStore } from "@earendil-works/p4/v1/testing";
 import { agentThingOf } from "../../../test/sessions-server.ts";
-import { BY } from "../../../test/things/kind-server.ts";
+import { BY, editorIn } from "../../../test/things/kind-server.ts";
 import { Board } from "../../../test/things/kinds.ts";
-import { type World, world } from "../../../test/things/world.ts";
+import type { World } from "../../../test/things/world.ts";
+import { vaultRoot, vaultWorld } from "../../../test/vault-world.ts";
 import { CredentialFlows, ModelProviderTypes } from "../contract.server.ts";
 import { type Attempt, type AttemptId, type FlowName, flowOf, ModelProviderV1, type ProviderId } from "../contract.ts";
 import { modelProviderFlow, type SignInLabels } from "../credential-flows.ts";
@@ -92,7 +84,7 @@ export async function providersServer(
 	providers: readonly TestProvider[] = [],
 	more: readonly PluginFacet<P4Principal>[] = [],
 ): Promise<ProvidersServer> {
-	const root = await mkdtemp(join(tmpdir(), "p4-providers-"));
+	const root = await vaultRoot("p4-providers");
 	return startProvidersServer(root, providers, more);
 }
 
@@ -101,55 +93,17 @@ async function startProvidersServer(
 	providers: readonly TestProvider[],
 	more: readonly PluginFacet<P4Principal>[],
 ): Promise<ProvidersServer> {
-	// The vault's make can run as the world loads, before the world has returned its host.
-	const dataDir = join(root, "data");
-	let w: World | undefined;
-	const close = async () => {
-		try {
-			await w?.close(context);
-		} finally {
-			await rm(root, { recursive: true, force: true });
-		}
-	};
-	const facets: PluginFacet<P4Principal>[] = [
-		{
-			name: "pi.server",
-			facet: defineFacet((host) =>
-				host.serve(ServerRuntime, {
-					// Things reads the machine, Secrets the data directory, Providers the host after startup, and the
-					// sessions plugin's store the work root (a session's folder).
-					compose: () =>
-						({
-							machine: { user: "ann", hostname: "test" },
-							get host() {
-								return w!.host;
-							},
-							dataDir,
-							home: ids.folder(join(root, "home")),
-						}) as unknown as ServerRuntime,
-				}),
-			),
-		},
-		await pluginFacet(builtInPlugin("sessions"), "server", context),
-		{ name: "pi.providers", facet: providersFacet },
-		await pluginFacet(builtInPlugin("secrets"), "server", context),
-		{ name: "providers-test", facet: testFacet(providers) },
-		...more,
-	];
-	try {
-		await mkdir(dataDir, { mode: 0o700, recursive: true });
-		w = await world(context, facets, { at: join(dataDir, "store.sqlite") });
-		await w.host.root(
-			async (ctx) => {
-				const vault = await ctx.get(OneThing, { kind: FileVaultKind.name });
-				await until(vault.thing, (thing) => thing !== "", ctx);
-			},
-			within("the providers test's file vault", context),
-		);
-	} catch (error) {
-		await close();
-		throw error;
-	}
+	const { w, stop, close } = await vaultWorld(
+		root,
+		[
+			await pluginFacet(builtInPlugin("sessions"), "server", context),
+			{ name: "pi.providers", facet: providersFacet },
+			await pluginFacet(builtInPlugin("secrets"), "server", context),
+			{ name: "providers-test", facet: testFacet(providers) },
+			...more,
+		],
+		{ home: ids.folder(join(root, "home")) },
+	);
 	const { host } = w;
 	const things = await thingsStore(host, context);
 	const pi = things.pi;
@@ -183,14 +137,7 @@ async function startProvidersServer(
 		host,
 		things,
 		pi,
-		person: async (name, workspace = pi) => {
-			const id = await things.createPerson({ name, madeBy: BY }, context);
-			await things.setRole(
-				{ workspace, party: { kind: "person", person: id }, role: "editor", source: BY, by: BY },
-				context,
-			);
-			return { kind: "person", person: id, name };
-		},
+		person: (name, workspace = pi) => editorIn(things, name, workspace, context),
 		session,
 		workspace: session,
 		agent: async (session, principal, letIn) => {
@@ -227,7 +174,7 @@ async function startProvidersServer(
 			return ids.thing(made, ModelProviderV1);
 		},
 		restart: async () => {
-			await w.close(context);
+			await stop();
 			return startProvidersServer(root, providers, more);
 		},
 		close,

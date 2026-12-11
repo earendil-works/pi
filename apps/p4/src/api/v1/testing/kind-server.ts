@@ -56,6 +56,18 @@ const PLACES: PluginFacet<P4Principal> = { name: "pi.test-places", facet: places
 /** Who sets things up in a kind's tests. */
 export const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
+/** Makes person `name`, an Editor in `workspace`, by the test's maker; their principal. */
+export async function editorIn(
+	things: TestThings,
+	name: string,
+	workspace: WorkspaceId,
+	context: Context,
+): Promise<PagePerson> {
+	const person = await things.createPerson({ name, madeBy: BY }, context);
+	await things.setRole({ workspace, party: { kind: "person", person }, role: "editor", source: BY, by: BY }, context);
+	return { kind: "person", person, name };
+}
+
 /** The kind's plugin: its name, its root (for its worker facet), and its server facet. */
 export type KindPlugin = { readonly name: string; readonly root: string; readonly server: Facet<P4Principal> };
 
@@ -150,8 +162,8 @@ export async function kindServerOn<K extends ThingKind>(
 		throw error;
 	});
 	const { pi } = things;
-	// A test's caller follows every state member it holds, as a page showing them does (ERNDL-1242: a `listOf` member
-	// has a value only while followed); the watches end with the reference.
+	// A test's caller follows every state member it holds, as a page showing them does (a `listOf` member has a value
+	// only while followed); the watches end with the reference.
 	const get = async (ctx: Ctx<P4Principal>, workspace: WorkspaceId, thing: ThingId) => {
 		// A kind's contract has the things layer's params, which a generic contract's type cannot say.
 		const params = { workspace, thing } as ParamsOf<K["contract"]>;
@@ -171,14 +183,7 @@ export async function kindServerOn<K extends ThingKind>(
 		world: w,
 		things,
 		pi,
-		person: async (name, workspace = pi) => {
-			const person = await things.createPerson({ name, madeBy: BY }, context);
-			await things.setRole(
-				{ workspace, party: { kind: "person", person }, role: "editor", source: BY, by: BY },
-				context,
-			);
-			return { kind: "person", person, name };
-		},
+		person: (name, workspace = pi) => editorIn(things, name, workspace, context),
 		workspace: async (session) => {
 			const id = await things.makeWorkspace(
 				{ kind: Place.name, workspace: pi, name: session, input: {}, by: BY },

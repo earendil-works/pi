@@ -1,10 +1,10 @@
 // A sessions server for built-in plugins' tests (the sessions plugin's own wrap it with its server facet as a module,
 // `plugins/sessions/test/sessions.ts`): the sessions plugin's server facet, built as a Pi builds it, beside the things
-// plugin's on a kind server's host (`kindServer`), with the base's `ServerRuntime` and `WorkerRunners` as a test sets them: each session's current
-// worker (what the report fence compares with), whether its worker runs (what `followWorker` tells), a work root of
-// the test's own, a runner keeping what a test says it
-// keeps and recording each removal, and the starts the start pass asks (its holds of `SessionStart`, recorded instead
-// of routed: this tier has no session workers).
+// plugin's on a kind server's host (`kindServerOn`), with the base's `ServerRuntime` and `WorkerRunners` as a test sets
+// them: each session's current worker (what the report fence compares with), whether its worker runs (what
+// `followWorker` tells), a work root of the test's own, a runner keeping what a test says it keeps and recording each
+// removal, and the starts the start pass asks (its holds of `SessionStart`, recorded instead of routed: this tier has
+// no session workers).
 
 import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";

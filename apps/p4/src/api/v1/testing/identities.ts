@@ -17,7 +17,6 @@ import type { PagePerson } from "./open-page.ts";
 import type { TestServer } from "./test-server.ts";
 
 /** The machine's owner, as a link or a page signs in: `openPage({ as: owner, … })`. */
-
 export function owner(server: Pick<TestServer, "host">, context: Context): Promise<PagePerson> {
 	return server.host.root(async (ctx) => {
 		const { person, name } = await (await ctx.get(ThingsStore, {})).machineOwner({}, ctx);
@@ -26,11 +25,9 @@ export function owner(server: Pick<TestServer, "host">, context: Context): Promi
 }
 
 /** What a person made here, and their roles, are written as: by hand. */
-
 const MANUAL = { kind: "manual" } as const;
 
 /** Who sets a test person's roles, as Share's "Why?" names it: the test harness, a plugin. */
-
 const TEST = { kind: "plugin", plugin: "pi.testing" as PluginName } as const;
 
 /**
@@ -38,7 +35,6 @@ const TEST = { kind: "plugin", plugin: "pi.testing" as PluginName } as const;
  * would by hand;
  * a workspace that doesn't exist rejects with the store's refusal (the person made stays).
  */
-
 export function person(
 	server: Pick<TestServer, "host">,
 	args: { readonly name: string; readonly in?: readonly WorkspaceId[]; readonly role?: Rung },
@@ -57,7 +53,6 @@ export function person(
 }
 
 /** A test server's sign-ins: the facet it loads, how a test gets a token for a principal, and their end. */
-
 export type TestSignIns = {
 	readonly facet: Facet<P4Principal>;
 	/** A new token that authenticates as `principal` for the server's life; none once it stopped. */
@@ -67,7 +62,6 @@ export type TestSignIns = {
 };
 
 /** New sign-ins for one test server: tokens live as long as it does. */
-
 export function testSignIns(): TestSignIns {
 	const issued = new Map<string, P4Principal>();
 	let closed = false;

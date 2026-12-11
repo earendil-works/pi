@@ -3,7 +3,9 @@
 // SQLite store in a file of its own and the in-memory telemetry adapter (counted work), or none (a bench measuring
 // memory and time without the recorder's records); `reload` renews a plugin's facet object, as after an edit, and
 // `rows` reads a table of the things store from the file, as a test checks what is on disk. With `http`, Chord's HTTP
-// component is loaded first (no listener): `fetch` answers a Web request as a server would.
+// component is loaded first (no listener): `fetch` answers a Web request as a server would. Only `kindServer`'s narrow
+// view of it (`KindServerHost`) is `/v1/testing`'s; the rest (`rows`, `runs`, `http`, `without`, `crash`, the choice of
+// telemetry) serves the built-ins' tests only (`kindServerOn`, `test/things/world.ts`).
 
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
