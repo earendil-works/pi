@@ -5231,7 +5231,7 @@ restart of a rebuilt one treated its fresh attempt as the old one.
   after its commit: the steps after the fates are contained](https://linear.app/earendil/issue/ERNDL-1726), the next
   entry.
 
-## A reload never rejects halfway after its commit (ERNDL-1726, 2026-12-11; the owner chose containing the steps over reporting "restart needed")
+## A reload never rejects halfway after its commit (ERNDL-1726, 2026-12-11; the owner chose containing the steps over reporting "restart needed", and approved the new `onError` kind)
 
 After ERNDL-1725 contained each fate, three steps of a reload still ran after its commit outside any containment:
 reporting the registries with contributions and no provider, starting the host-lifetime objects of new types, and
@@ -5243,7 +5243,8 @@ never started, and p4's apply showed the server step as plainly stopped while th
   object's start, each woken request. A throw that reaches one is a fault in Chord (the app code inside is behind
   Chord's own catch: `#place` refuses a binding whose bind threw, a hold's start refuses itself). It is reported
   `reload_step_failed { step, name, error }` (`step`: `undeclared`, `host_lifetime`, `wake`; `name` the registry, the
-  type or the name the request waited for), and the next item runs.
+  type or the name the request waited for), and the next item runs. The new kind: approved by the owner, 2026-12-11
+  ("onError is fine").
 - **What a throw leaves:** a new host-lifetime object made before the throw is removed, since it may have no attempt
   and nothing would start one; the next request for it starts it afresh. A request whose wake threw is already out
   of the index, so it would wait for no one: it ends with the error, and its holder is told. A registry's missed
