@@ -1,7 +1,8 @@
 // The helpers of a plugin's tests (`@earendil-works/p4/v1/testing`). `testPlugin`: a tested facet gets the base's facet
 // as its real host has it, and a directory of its own: a new temporary one per test (two tests of one session share
 // nothing), removed at its close. `testServer`: the plugins under test load beside the built-in ones (one that is
-// missing or fails fails the start, a relative one is the working directory's); clients and tokens are signed in as
+// missing or fails fails the start, a relative one is the working directory's); without the chrome it serves the page's
+// language with no pick; clients and tokens are signed in as
 // the principal the test names (`client`, `token`), anything else is anonymous; `stop` keeps the data directory, runs
 // once and closes the server also when a client's close failed; `restart` starts on it again and hands it over;
 // `close` removes it; the roots of links it loads the tested plugins and the kept built-ins through are its own,
@@ -16,7 +17,13 @@ import { access, cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { after, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, plugin as namesOf, type P4Principal, str } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	LocaleChoice,
+	plugin as namesOf,
+	type P4Principal,
+	str,
+} from "@earendil-works/p4/v1";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { ServerCommands, ThingKinds } from "@earendil-works/p4/v1/server";
 import { ids, testPlugin, testServer, workerScripts } from "@earendil-works/p4/v1/testing";
@@ -139,6 +146,17 @@ describe("testServer", () => {
 		assert.ok((await kinds({})).includes(NotesKind.name));
 		assert.ok(!(await kinds({ leaveOut: ["notes"] })).includes(NotesKind.name));
 		await assert.rejects(testServer({ leaveOut: ["chrom"] }, context), /leaveOut names no built-in plugin: chrom/);
+	});
+
+	it("without the chrome, serves the page's language with no pick: a page's hold binds at once", async () => {
+		const t = await testServer({ leaveOut: ["chrome"] }, context);
+		try {
+			const ann = await t.client(ANN, context);
+			const choice = await ann.get(LocaleChoice, {}, within("the page's language", context));
+			assert.equal(choice.pick.value, null);
+		} finally {
+			await t.close(context);
+		}
 	});
 
 	// Astra, ERNDL-1271 round 1, should 9: links relative to the temporary root, and any directory taken for a plugin.

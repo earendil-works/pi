@@ -52,7 +52,9 @@ Never pass a built-in's folder in `plugins` too: discovery refuses it as a dupli
 the Plugins tab and `server.plugins` name each by its folder's path there (`polls`, `acme-suite/stats`;
 `ids.pluginPath("polls")` in a test). `leaveOut` names built-in folders (`["notes"]`); with it the built-in root is
 replaced by a root of links, one per kept folder, each a repository of its own (the built-ins' `package.json` stays
-behind: they have no dependencies), and relative imports between them resolve as in `apps/p4/plugins/`.
+behind: they have no dependencies), and relative imports between them resolve as in `apps/p4/plugins/`. Leaving out
+the chrome (a component test with its own page root) also has the server serve Chord's `LocaleChoice` with no pick:
+every page holds it from its start, and on a Pi only the chrome serves it.
 
 **The page base kept per test process** (ERNDL-1586): in a checkout, the page base the first `testServer` of a test
 process builds serves every later one (Chord's `BuildMemo`), so a page test's server forks no base child and builds no

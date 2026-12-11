@@ -1,6 +1,8 @@
 // The chrome on the server: its personal preferences, and the page's language from the person's: Chord's active
 // language follows `LocaleChoice`, which the chrome serves from its `Language` preference (the one value /me edits, no
-// second store). The base reads no preference: without the chrome, a page follows the browser's languages.
+// second store). The base reads no preference. The chrome is required on every page (the base page renders only the
+// `PageRoot` it fills), so it is also what serves the page's language; a test server that leaves it out serves
+// `LocaleChoice` with no pick in its place (`/v1/testing`).
 
 import { constant, defineFacet, forbidden, LocaleChoice } from "@earendil-works/p4/v1";
 import { MyPreferences, readPreferenceValue } from "@earendil-works/p4/v1/preferences";
