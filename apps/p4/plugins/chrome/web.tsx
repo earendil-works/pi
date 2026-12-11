@@ -32,6 +32,7 @@ import { chromePlugin } from "./plugin.ts";
 import { OwnerPluginsHold } from "./plugins-chip.tsx";
 import { PluginsPage as PluginsPagePart, PluginsSettingRow } from "./plugins-page.tsx";
 import { Theme } from "./preferences.ts";
+import { TextSizeHold } from "./text-size.tsx";
 import { AppearanceHold, ThemePicker } from "./theme.tsx";
 import { TopBarSlotPart } from "./top-bar-slot.tsx";
 
@@ -53,6 +54,7 @@ export default defineFacet((_host, self) => {
 	pageHold(self, PiHold);
 	pageHold(self, OwnerPluginsHold);
 	pageHold(self, AppearanceHold);
+	pageHold(self, TextSizeHold);
 	preferenceView(self, { preference: Theme, title: messages.message("theme"), View: ThemePicker });
 	preferenceView(self, { preference: Language, title: messages.message("language"), View: LanguagePicker });
 });
