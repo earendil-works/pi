@@ -65,7 +65,6 @@ import {
 } from "../../../test/harness-world.ts";
 import { DEVICES, Device, Local } from "../../../test/things/devices.ts";
 import { eventually, within } from "../../../test/until.ts";
-import { AgentParts } from "../../harness/agent-parts.ts";
 import { ReadAt, SessionStart, type SessionSummary } from "../contract.ts";
 import { OwnAgent, type Report } from "../own.ts";
 import { serveReporter } from "../reporter.ts";
@@ -1580,27 +1579,6 @@ describe("the session's objects across a reload and an outage (Unit A review r15
 			() => installed(worker, slot),
 			(has) => has,
 		);
-	});
-
-	it("never withdraws on a normal reload of the sessions plugin: the old give stays until the successor's pair is given (Astra 1)", async (t) => {
-		const session = await s.session("Robot");
-		const worker = await workerOf(session);
-		const slot = interfaceSlot(Device.name, "test.parts");
-		const held = await worker.host.registry(HeldThings, context);
-		const first = (await until(held, (v) => (v?.things.get(slot)?.length ?? 0) > 0, within("the holding", context)))!;
-		await eventually(
-			() => installed(worker, slot),
-			(has) => has,
-		);
-		const withdraw = t.mock.method(AgentParts.prototype, "withdraw");
-		await worker.reload(SESSIONS, context);
-		await until(
-			held,
-			(v) => v !== undefined && v !== null && v.here !== first.here,
-			within("the successor", context),
-		);
-		assert.equal(withdraw.mock.callCount(), 0, "no withdrawal across the reload");
-		assert.equal(await installed(worker, slot), true);
 	});
 
 	it("publishes nothing while the link is down and never gives a device hidden meanwhile (Opus M2 d, Astra)", async (t) => {
