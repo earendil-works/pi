@@ -20,11 +20,15 @@ const modes: readonly (readonly [string, LocalMode])[] = [
 
 for (const [name, mode] of modes) {
 	machineConnectorCases(name, async (t) => {
-		// Its home and data directory: folders of the case's own.
+		// Its home, data and state directories: folders of the case's own.
 		const dir = await mkdtemp(join(tmpdir(), "p4-this-device-"));
 		t.after(() => rm(dir, { recursive: true, force: true }));
 		return {
-			connector: thisDeviceConnector(mode, () => ({ dataDir: join(dir, "data"), home: dir as FolderPath })),
+			connector: thisDeviceConnector(mode, () => ({
+				dataDir: join(dir, "data"),
+				stateDir: join(dir, "state"),
+				home: dir as FolderPath,
+			})),
 			machine: ids.thing("this-device", MachineV1),
 		};
 	});

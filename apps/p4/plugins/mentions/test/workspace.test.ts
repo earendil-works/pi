@@ -18,6 +18,7 @@ import {
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
+import { Project } from "@earendil-works/p4/v1/coding";
 import { INPUT_ENTRY, inputMentions } from "@earendil-works/p4/v1/harness";
 import { makeWorkspace, Things } from "@earendil-works/p4/v1/server";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
@@ -32,7 +33,6 @@ import {
 	testServer,
 } from "@earendil-works/p4/v1/testing";
 import { type EntryRecord, fauxAssistantMessage } from "@earendil-works/p4/v1/worker";
-import { Project } from "../../coding/contract.ts";
 import { Mentions, WorkspaceMention } from "../contract.ts";
 import { Expansion } from "../contract.worker.ts";
 

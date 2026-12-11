@@ -23,6 +23,7 @@ import {
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
+import { Project } from "@earendil-works/p4/v1/coding";
 import { type MachineId, MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { OneThing } from "@earendil-works/p4/v1/server";
 import { AgentConversation, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
@@ -44,7 +45,6 @@ import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { NO_PARENT } from "../../../src/things/tables.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
-import { Project } from "../../coding/contract.ts";
 import { address } from "../../coding/test/area-world.ts";
 import { starterOpensWith } from "../../coding/test/starter-coding.ts";
 import { pathTo } from "../../things/test/test-app-page.ts";

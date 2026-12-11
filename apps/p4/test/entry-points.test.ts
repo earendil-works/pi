@@ -366,7 +366,6 @@ describe("the entry points", () => {
 				"AddThing",
 				"AppCannotShow",
 				"Apps",
-				"AttachDrop",
 				"CheckRow",
 				"ChoiceList",
 				"ChoiceRow",
