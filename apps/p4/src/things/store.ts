@@ -1,4 +1,4 @@
-// The things store (`ThingsStore`): the only writer of the things plugin's tables (data model F: on disk only what
+// The things store (`ThingsStore`): the only writer of the things layer's tables (data model F: on disk only what
 // people set), their named queries, every write, and the World (`world.ts`): the tables in memory (`caches.ts`) with
 // the rules and views over them, which its object owns and hands admissions through `AccessHandles`. Every write is one
 // transaction; one a rule allows is decided in its commit step (`tx.check`: the rules over the caches through the step,
@@ -801,7 +801,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					structure: (asks) => marks.refusal(asks.reads, { person, ...args }, declared),
 				});
 			},
-			checkRecordOwner: ({ thing }, ctx) => self.tx((tx) => records.checkOwner(tx, thing), ctx),
+			checkRecordThing: ({ thing }, ctx) => self.tx((tx) => records.checkThing(tx, thing), ctx),
 			reserveRecord: (args, ctx) => self.tx((tx) => records.reserve(tx, args), ctx).catch(refusedRecordWrite),
 			commitRecord: (args, ctx) => self.tx((tx) => records.commit(tx, args), ctx).catch(refusedRecordWrite),
 			pendingRecord: ({ owner }, ctx) => self.tx((tx) => records.pending(tx, owner), ctx),

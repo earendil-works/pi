@@ -20,8 +20,8 @@ import {
 	str,
 	unknown,
 } from "@earendil-works/p4/v1";
-import { type McpOAuthState, ThingRecords } from "@earendil-works/p4/v1/server";
-import { SECRETS_OWNER, Secrets } from "@earendil-works/p4/v1/server/secrets";
+import type { McpOAuthState } from "@earendil-works/p4/v1/server";
+import { Secrets } from "@earendil-works/p4/v1/server/secrets";
 import { McpSignInSources } from "./contract.server.ts";
 import { McpServerId, McpTransport } from "./contract.ts";
 import { encodeCredential } from "./credential.ts";
@@ -63,27 +63,13 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 	host.serve(McpSignIns, (_params, self) => {
 		const store = self.get(McpStore, {});
 		const secrets = self.get(Secrets, {});
-		const records = self.get(ThingRecords, {});
 		const sources = self.registry(McpSignInSources);
 		self.open(
 			async (ctx) => {
-				// Promotions queued by sign-ins cancelled meanwhile land first, then every unselected secret goes.
-				await records.pending({ owner: SECRETS_OWNER }, ctx);
+				// Every secret of a server but the one it keeps goes (one a sign-in cancelled meanwhile put too).
 				for (const server of await store.ids({}, ctx)) {
-					const token = (await store.servers.get(server, ctx))?.token ?? "";
-					let after: string | undefined;
-					do {
-						const bindings = await records.records.ofThing.page(
-							{ owner: SECRETS_OWNER, thing: server },
-							50,
-							ctx,
-							{ after },
-						);
-						for (const { token: held } of bindings.items) {
-							if (held !== token) await secrets.remove({ thing: server, token: held }, ctx);
-						}
-						after = bindings.next;
-					} while (after !== undefined);
+					const token = (await store.servers.get(server, ctx))?.token;
+					await secrets.keepOnly({ thing: server, ...(token ? { token } : {}) }, ctx);
 				}
 			},
 			() => {},

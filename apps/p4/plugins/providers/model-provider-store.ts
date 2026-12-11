@@ -36,8 +36,8 @@ import {
 	type Tx,
 	union,
 } from "@earendil-works/p4/v1";
-import { createModels, ModelsError, ServerRuntime, ThingRecords } from "@earendil-works/p4/v1/server";
-import { MAX_SECRET_VALUE_BYTES, SECRETS_OWNER, Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
+import { createModels, ModelsError, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { MAX_SECRET_VALUE_BYTES, Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
 import { ModelProviderTypes } from "./contract.server.ts";
 import { ModelId, ProviderId, ProviderTypeId, type RequestAuth, SignInMethod } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -106,25 +106,11 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 			const types = self.registry(ModelProviderTypes);
 			const runtime = self.registry(ServerRuntime);
 			const secrets = self.get(Secrets, {});
-			const things = self.get(ThingRecords, {});
 			self.open(
 				async (ctx) => {
-					// Wait on the Things line for promotions already queued by cancelled sign-ins.
-					await things.pending({ owner: SECRETS_OWNER }, ctx);
+					// Every secret of a provider but its own goes (one a sign-in cancelled meanwhile put too).
 					for await (const { provider, token } of rows.rows(query(Rows), ctx)) {
-						let after: string | undefined;
-						do {
-							const bindings = await things.records.ofThing.page(
-								{ owner: SECRETS_OWNER, thing: provider },
-								50,
-								ctx,
-								{ after },
-							);
-							for (const { token: held } of bindings.items) {
-								if (held !== token) await secrets.remove({ thing: provider, token: held }, ctx);
-							}
-							after = bindings.next;
-						} while (after !== undefined);
+						await secrets.keepOnly({ thing: provider, token }, ctx);
 					}
 				},
 				() => {},

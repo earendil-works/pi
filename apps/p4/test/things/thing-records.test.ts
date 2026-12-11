@@ -47,7 +47,7 @@ function candidate(thing: ThingId) {
 describe("Thing records", () => {
 	it("reserves before committing a live ordinary owner's exact association", async (t) => {
 		const { running, thingRecords, pi, thing } = await setup(t);
-		assert.equal(await thingRecords.checkOwner({ thing }, context), null);
+		assert.equal(await thingRecords.checkThing({ thing }, context), null);
 		const record = candidate(thing);
 		assert.deepEqual(await thingRecords.reserve(record, context), { kind: "reserved" });
 		assert.equal(await thingRecords.isBound(record, context), false);
@@ -139,7 +139,7 @@ describe("Thing records", () => {
 			},
 		);
 		const thing = await entered.promise;
-		assert.equal(await thingRecords.checkOwner({ thing: ids.thing(thing) }, context), null);
+		assert.equal(await thingRecords.checkThing({ thing: ids.thing(thing) }, context), null);
 		const record = candidate(ids.thing(thing));
 		assert.deepEqual(await thingRecords.reserve(record, context), { kind: "reserved" });
 		try {
@@ -154,18 +154,18 @@ describe("Thing records", () => {
 	it("rejects workspaces and missing, archived or retired ordinary Things as owners", async (t) => {
 		const { things, thingRecords, pi, workspace, thing } = await setup(t);
 		await assert.rejects(
-			thingRecords.checkOwner({ thing: ids.thing(workspace) }, context),
+			thingRecords.checkThing({ thing: ids.thing(workspace) }, context),
 			/no thing to bind a record to/,
 		);
 		await assert.rejects(
-			thingRecords.checkOwner({ thing: ids.thing("missing") }, context),
+			thingRecords.checkThing({ thing: ids.thing("missing") }, context),
 			/no thing to bind a record to/,
 		);
 		await things.setArchived({ parent: pi, workspace: workspace, archived: true }, context);
-		await assert.rejects(thingRecords.checkOwner({ thing }, context), /no thing to bind a record to/);
+		await assert.rejects(thingRecords.checkThing({ thing }, context), /no thing to bind a record to/);
 		await things.setArchived({ parent: pi, workspace: workspace, archived: false }, context);
 		await things.remove({ workspace, thing }, context);
-		await assert.rejects(thingRecords.checkOwner({ thing }, context), /no thing to bind a record to/);
+		await assert.rejects(thingRecords.checkThing({ thing }, context), /no thing to bind a record to/);
 		assert.deepEqual(await thingRecords.reserve(candidate(thing), context), { kind: "changed" });
 	});
 });

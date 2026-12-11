@@ -8,7 +8,6 @@ import { it } from "node:test";
 import { BACKGROUND_CONTEXT as context, until, type WorkspaceId } from "@earendil-works/p4/v1";
 import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
 import { OneThing, ThingRecords } from "@earendil-works/p4/v1/server";
-import { SECRETS_OWNER } from "@earendil-works/p4/v1/server/secrets";
 import { ids, owner, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { eventually, within } from "../../../test/until.ts";
@@ -18,6 +17,9 @@ import { ModelProviderStore } from "../own.server.ts";
 import { CredentialSignIn } from "../own.ts";
 import { own } from "./own-ids.ts";
 import { storedProvider } from "./server-world.ts";
+
+/** The secrets plugin's records' owner on the things store: its name. */
+const SECRETS_OWNER = ids.plugin("pi.secrets");
 
 const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.anthropic")!;
 

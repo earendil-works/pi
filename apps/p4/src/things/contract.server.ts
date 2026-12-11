@@ -1,5 +1,5 @@
-// The things plugin's contracts for server facets: the store (`ThingsStore`: every table's rows as named queries, and
-// every write; trusted server code private to the things plugin, it checks no caller), the promised server objects
+// The things layer's contracts for server facets: the store (`ThingsStore`: every table's rows as named queries, and
+// every write; trusted server code private to the things layer, it checks no caller), the promised server objects
 // (`Things`: making and answers for server code of any plugin; `People`: persons' names, a facade over the store,
 // ERNDL-1290; `OneThing`: a kind's seeded thing), `Gives` (what a workspace gives one caller, what every thing's
 // admission derives from), the registry the store hands its World to admissions through (`AccessHandles`, decision 84),
@@ -299,7 +299,7 @@ export const WorldFacts = obj({
 /** A row's facts as the World holds them (see `WorldFacts`). */
 export type WorldFacts = Static<typeof WorldFacts>;
 
-/** The things plugin's store: every table's rows as named queries (each a key or index search), and every write. */
+/** The things layer's store: every table's rows as named queries (each a key or index search), and every write. */
 export const ThingsStore = thingsPlugin.local("store", {
 	// 6: `makeWorkspace` takes no starter things. 7: a group member row says whether `removeMember` takes it. 8: the
 	// records plugins bind to things (`records`, `*Record`), each with its owner, for the secrets' own; no `endSignIns`
@@ -597,7 +597,7 @@ export const ThingsStore = thingsPlugin.local("store", {
 			obj({ person: PersonId, workspace: WorkspaceId, row: ThingOrWorkspaceId, mark: str(), value: unknown() }),
 		),
 		/** Refuses unless `thing` is a live ordinary thing or its make is still pending. */
-		checkRecordOwner: method(obj({ thing: ThingId })),
+		checkRecordThing: method(obj({ thing: ThingId })),
 		/** Reserves a record before its owner writes what it stands for, only on an eligible thing. */
 		reserveRecord: method(ThingRecordRow, RecordReserveResult),
 		/** Atomically promotes an exact reservation to its record while its thing stays eligible. */
@@ -626,7 +626,7 @@ export const ThingRecords = thingsPlugin.local("thing-records", {
 		/** The committed records: `one` (an owner's by token on a thing), `ofThing` (an owner's on a thing, by token). */
 		records: queries(ThingRecordRow, RECORD_QUERIES),
 		/** Refuses unless `thing` can take a new record: a live ordinary thing, or one whose make is pending. */
-		checkOwner: method(obj({ thing: ThingId })),
+		checkThing: method(obj({ thing: ThingId })),
 		/** Reserves a record before its owner writes what it stands for. */
 		reserve: method(ThingRecordRow, RecordReserveResult),
 		/** Promotes an exact reservation to its record. */

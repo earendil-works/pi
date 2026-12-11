@@ -35,11 +35,12 @@ import { RecordWrites } from "../../../src/things/thing-records.ts";
 import { Board, HOOKS, TestArea } from "../../../test/things/kinds.ts";
 import { type World, world } from "../../../test/things/world.ts";
 import { eventually, within } from "../../../test/until.ts";
-import { MAX_SECRET_VALUE_BYTES, SECRETS_OWNER, Secrets } from "../contract.server.ts";
+import { MAX_SECRET_VALUE_BYTES, Secrets } from "../contract.server.ts";
 import { FileVaultKind } from "../contract.ts";
 import { EncryptedValueStore } from "../encrypted-value-store.ts";
 import { FileVaults, fileVaultKeyPath, provisionFileVaultKey } from "../file-vault.ts";
 import { messages } from "../messages.ts";
+import { SECRETS_OWNER } from "../own.server.ts";
 import { secretsPlugin } from "../plugin.ts";
 import secretsServer from "../server.ts";
 import { VaultMigration } from "../vault-migration.ts";
@@ -267,6 +268,22 @@ describe("Secrets operations", () => {
 		);
 		assert.equal(probe.calls.length, 0);
 		assert.equal(encryptedValueCount(running), 0);
+	});
+
+	it("keepOnly removes every secret of a thing but the kept one, past a page of them; none kept, every one", async (t) => {
+		const { secrets, thingSecrets, thing } = await setup(t);
+		const tokens: string[] = [];
+		for (let index = 0; index < 52; index++) tokens.push(await secrets.put({ thing, value: FIRST }, context));
+		const kept = tokens[30]!;
+		const held = async () => {
+			const page = await thingSecrets.records.ofThing.page({ owner: SECRETS_OWNER, thing }, 100, context);
+			return page.items.map(({ token }) => token);
+		};
+		await secrets.keepOnly({ thing, token: kept }, context);
+		assert.deepEqual(await held(), [kept]);
+		await readValue(secrets, thing, kept, FIRST);
+		await secrets.keepOnly({ thing }, context);
+		assert.deepEqual(await held(), []);
 	});
 
 	it("stores a secret during making and keeps it after the Thing commits", async (t) => {

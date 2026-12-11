@@ -18,7 +18,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
 import { OneThing, openNodeSqliteDatabase, ThingRecords } from "@earendil-works/p4/v1/server";
-import { MAX_SECRET_VALUE_BYTES, SECRETS_OWNER, Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
+import { MAX_SECRET_VALUE_BYTES, Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { fauxProvider } from "@earendil-works/p4/v1/worker";
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
@@ -33,6 +33,9 @@ import { providersPlugin } from "../plugin.ts";
 import { own } from "./own-ids.ts";
 import { type Person, type ProvidersServer, providersServer, storedProvider } from "./server-world.ts";
 import { workerWorld } from "./worker-world.ts";
+
+/** The secrets plugin's records' owner on the things store: its name. */
+const SECRETS_OWNER = ids.plugin("pi.secrets");
 
 const Kind = providersPlugin.thing("test-oauth", {
 	implements: ModelProviderV1,

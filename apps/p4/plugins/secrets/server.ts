@@ -19,10 +19,11 @@ import {
 	thingInterface,
 	thingServer,
 } from "@earendil-works/p4/v1/server";
-import { SECRETS_OWNER, Secrets } from "./contract.server.ts";
+import { Secrets } from "./contract.server.ts";
 import { FileVaultKind, VaultV1 } from "./contract.ts";
 import { EncryptedValueStore, serveEncryptedValueStore } from "./encrypted-value-store.ts";
 import { fileVaultBackend } from "./file-vault.ts";
+import { SECRETS_OWNER } from "./own.server.ts";
 import { secretsPlugin } from "./plugin.ts";
 import { decrypt, encryptForVault, provisionVault, type ValueBinding, withVaultKey } from "./secret-encryption.ts";
 import {
@@ -53,14 +54,14 @@ const FileVaultProvisioner = secretsPlugin.local("file-provisioner", {
 
 export default defineFacet((host) => {
 	// A deleted thing's secrets are retired with it, in the things store's retirement of the thing.
-	contribute(host, secretsPlugin.id("cleanup"), (self) =>
+	contribute(host, secretsPlugin.id("cleanup"), (self) => {
+		const things = self.get(ThingRecords, {});
+		const values = self.get(EncryptedValueStore, {});
 		self.contribute(ThingCleanups, {
 			owner: SECRETS_OWNER,
-			retire: async (thing, ctx) => {
-				await (await ctx.get(Secrets, {})).retire({ thing }, ctx);
-			},
-		}),
-	);
+			retire: (thing, ctx) => removeAllBut(things, values, thing, undefined, ctx),
+		});
+	});
 	serveEncryptedValueStore(host);
 	serveVaultMigration(host);
 	serveVaultBackends(host);
@@ -162,8 +163,10 @@ export default defineFacet((host) => {
 					if (binding !== undefined) await removeValue(things, values, binding, context);
 					return null;
 				},
-				retire: async ({ thing }, context) => {
-					await retireThingSecrets(things, values, thing, context);
+				keepOnly: async ({ thing, token }, context) => {
+					// Puts queued on the things store's line (a caller gone meanwhile) land first, so none outlives this.
+					await things.pending({ owner: SECRETS_OWNER }, context);
+					await removeAllBut(things, values, thing, token, context);
 					return null;
 				},
 			};
@@ -184,7 +187,7 @@ async function put(
 	context: Context,
 ): Promise<string> {
 	for (let attempt = 0; attempt < PUT_ATTEMPTS; attempt++) {
-		await things.checkOwner({ thing }, context);
+		await things.checkThing({ thing }, context);
 		if (builtInVault() === "") throw secretError("vault-failed");
 		const vault = await requiredVault(values, context);
 		const token = newToken();
@@ -329,18 +332,29 @@ async function bindingFor(
 	return record === undefined ? undefined : { token: record.token, thing: record.thing };
 }
 
-/** Retires all values controlled by a Thing after its kind's `deleted` hook, without using the key custodian. */
-async function retireThingSecrets(
+/**
+ * Removes every value of `thing` but `kept`'s (none: every one), without using the key custodian: a deleted thing's
+ * retirement, and `keepOnly`.
+ */
+async function removeAllBut(
 	things: SecretRecordStore,
 	values: ValueStore,
 	thing: ThingId,
+	kept: string | undefined,
 	context: Context,
 ): Promise<void> {
-	for (;;) {
-		const page = await things.records.ofThing.page({ owner: SECRETS_OWNER, thing }, CLEANUP_PAGE, context);
-		if (page.items.length === 0) return;
-		for (const { token } of page.items) await removeValue(things, values, { token, thing }, context);
-	}
+	let after: string | undefined;
+	do {
+		const page = await things.records.ofThing.page(
+			{ owner: SECRETS_OWNER, thing },
+			CLEANUP_PAGE,
+			context,
+			after === undefined ? {} : { after },
+		);
+		for (const { token } of page.items)
+			if (token !== kept) await removeValue(things, values, { token, thing }, context);
+		after = page.next;
+	} while (after !== undefined);
 }
 
 /** Unbinds the secret first so startup recovery cleans up ciphertext if deletion is interrupted. */

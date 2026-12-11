@@ -24,9 +24,8 @@ import {
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { makeWorkspace, OneThing, ServerCommands, ThingRecords, Things } from "@earendil-works/p4/v1/server";
-import { SECRETS_OWNER } from "@earendil-works/p4/v1/server/secrets";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { owner as machineOwner, person, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { ids, owner as machineOwner, person, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 import { kindE2E } from "../../../test/things/kind-e2e.ts";
 import { eventually, within } from "../../../test/until.ts";
 import { RadiusAccess, type RadiusAccessValue } from "../contract.server.ts";
@@ -41,6 +40,9 @@ import {
 	USER_CODE,
 } from "./oauth-stand-in.ts";
 import { syncNow } from "./radius-world.ts";
+
+/** The secrets plugin's records' owner on the things store: its name. */
+const SECRETS_OWNER = ids.plugin("pi.secrets");
 
 let radius: StandInRadius;
 let t: TestServer;

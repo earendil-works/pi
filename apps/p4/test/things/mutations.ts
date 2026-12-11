@@ -3894,6 +3894,35 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["test/things/jobs.test.ts"],
 	},
 	{
+		rule: "a removed persons' run looks each step up as it calls it",
+		file: "src/things/persons-removed.ts",
+		find: "for (const contributor of contributors) await steps.value.get(contributor)?.value(persons, once);",
+		replace:
+			"const steps_ = contributors.map((contributor) => steps.value.get(contributor)!.value);\n\t\t\t\t\tfor (const step of steps_) await step(persons, once);",
+		tests: ["test/things/persons-removed.test.ts"],
+	},
+	{
+		rule: "a removed persons' run past its crashes takes a new table of the same steps for no new code",
+		file: "src/things/persons-removed.ts",
+		find: "await until(steps, (now) => !sameValues(now, crashed), gate);",
+		replace: "await until(steps, (now) => now !== crashed, gate);",
+		tests: ["test/things/jobs.test.ts"],
+	},
+	{
+		rule: "a crashed retirement waits only for a participating record owner's cleanup",
+		file: "src/things/lifecycle.ts",
+		find: "until(store.cleanups, (now) => owners.some((owner) => now.get(owner)?.value !== cleanups.get(owner)), either),",
+		replace: "until(store.cleanups, () => true, either),",
+		tests: ["test/things/jobs.test.ts"],
+	},
+	{
+		rule: "a crashed retirement takes a participating record owner's new cleanup for new code",
+		file: "src/things/lifecycle.ts",
+		find: "until(store.cleanups, (now) => owners.some((owner) => now.get(owner)?.value !== cleanups.get(owner)), either),",
+		replace: "until(store.hooks, (now) => now.get(row.kind)?.value !== hook, either),",
+		tests: ["test/things/jobs.test.ts"],
+	},
+	{
 		rule: "a sign-in's check and the last use it makes due in one transaction (one write for concurrent uses)",
 		file: "plugins/sign-in/sign-ins.ts",
 		find: 'if (use.kind === "signed-in" && use.touch) tx.update(table, { signIn }, { lastUsedAt: now });',

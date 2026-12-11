@@ -27,7 +27,8 @@ import type { Attempt, AttemptId } from "@earendil-works/p4/v1/providers";
 import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
 import { OneThing, ServerRuntime, ThingRecords } from "@earendil-works/p4/v1/server";
 import { CredentialSignIns } from "@earendil-works/p4/v1/server/providers";
-import { SECRETS_OWNER, Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
+import { Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { type KindServer, kindServer, type Person } from "../../../test/things/kind-server.ts";
 import { eventually, within } from "../../../test/until.ts";
 import environmentsServer from "../../environments/server.ts";
@@ -41,6 +42,9 @@ import { mcpPlugin } from "../plugin.ts";
 import mcpServer from "../server.ts";
 import { McpStore } from "../store.ts";
 import { browse, type OAuthMcp, oauthMcp } from "./oauth-server.ts";
+
+/** The secrets plugin's records' owner on the things store: its name. */
+const SECRETS_OWNER = ids.plugin("pi.secrets");
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 

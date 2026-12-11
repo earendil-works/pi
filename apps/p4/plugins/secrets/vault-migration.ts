@@ -14,9 +14,10 @@ import {
 	unknown,
 } from "@earendil-works/p4/v1";
 import { OneThing, ServerRuntime, ThingRecords, Things } from "@earendil-works/p4/v1/server";
-import { SECRETS_OWNER, Secrets } from "./contract.server.ts";
+import { Secrets } from "./contract.server.ts";
 import { FileVaultKind } from "./contract.ts";
 import { EncryptedValueStore } from "./encrypted-value-store.ts";
+import { SECRETS_OWNER } from "./own.server.ts";
 import { secretsPlugin } from "./plugin.ts";
 import { decrypt, encryptForVault, provisionVault, withVaultKey } from "./secret-encryption.ts";
 import { secretError, type VaultBackendLookup, vaultBackendLookup } from "./vault-backends.ts";

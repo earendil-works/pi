@@ -23,7 +23,7 @@ import {
 	ThingRecords,
 	ThingsStore,
 } from "./contract.server.ts";
-import { NOT_ARCHIVED, PendingSecretsV1, ThingRecords as RecordsTable, type Tables } from "./tables.ts";
+import { NOT_ARCHIVED, PendingSecretsV1, ThingRecords as RecordsTable, SECRETS_OWNER, type Tables } from "./tables.ts";
 
 type CommitResult = Static<typeof RecordCommitResult>;
 type ReserveResult = Static<typeof RecordReserveResult>;
@@ -36,7 +36,7 @@ export function serveThingRecords(host: FacetHost<P4Principal>): void {
 		const store = self.get(ThingsStore, {});
 		return {
 			records: store.records,
-			checkOwner: (args, ctx) => store.checkRecordOwner(args, ctx),
+			checkThing: (args, ctx) => store.checkRecordThing(args, ctx),
 			reserve: (args, ctx) => store.reserveRecord(args, ctx),
 			commit: (args, ctx) => store.commitRecord(args, ctx),
 			pending: (args, ctx) => store.pendingRecord(args, ctx),
@@ -58,7 +58,7 @@ export class RecordWrites {
 	}
 
 	/** Refuses unless `thing` is a live ordinary thing or its make is still pending. */
-	async checkOwner(tx: Tx, thing: ThingId): Promise<null> {
+	async checkThing(tx: Tx, thing: ThingId): Promise<null> {
 		if ((await this.#thingPhase(tx, thing)) === "none") throw invalid("args", "things: no thing to bind a record to");
 		return null;
 	}
@@ -149,8 +149,6 @@ export class RecordWrites {
 
 const CHANGED = { kind: "changed" } as const;
 
-/** The owner of every record before records had owners: the secrets plugin's name. */
-const SECRETS_OWNER = "pi.secrets" as PluginName;
 const COLLISION = { kind: "collision" } as const;
 
 /** The write's commit check found that its pending thing is no longer eligible. */

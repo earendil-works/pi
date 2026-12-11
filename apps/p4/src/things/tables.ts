@@ -218,16 +218,19 @@ export const Secrets = evolveTable(SecretsV1, (t) =>
 		.index("by_commit_thing", ["committed", "thing"]),
 );
 
+/** The owner of every record before records had owners: the secrets plugin's name (the column's default). */
+export const SECRETS_OWNER = "pi.secrets" as PluginName;
+
 /**
  * Records a plugin binds to a thing (`ThingRecords`): its token (unique across owners), the thing, whether its write
  * was committed, and the plugin owning it (`owner`), whose cleanup step runs when the thing is retired
  * (`ThingCleanups`). Version 3 of `Secrets` adds the owner: every row before it is the secrets plugin's. Its stored
- * name still reads "secrets", for old stores; the name is settled at the clean first release (ERNDL-1192: stores reset
- * to version 1).
+ * name still reads "secrets", for old stores; the name is settled at the clean first release (stores reset to version
+ * 1).
  */
 export const ThingRecords = evolveTable(Secrets, (t) =>
 	t
-		.add("owner", str<PluginName>({ default: "pi.secrets" as PluginName }))
+		.add("owner", str<PluginName>({ default: SECRETS_OWNER }))
 		.dropIndex("by_commit_thing")
 		.index("by_owner_commit_thing", ["owner", "committed", "thing"])
 		.index("by_thing_owner", ["thing", "owner"]),
