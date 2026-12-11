@@ -20,10 +20,9 @@ import {
 import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { OneThing } from "@earendil-works/p4/v1/server";
 import { AgentKind, SessionDefaultsKind, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { builtInPlugin, ids, pluginFacet, refused, testModelProvider } from "@earendil-works/p4/v1/testing";
+import { builtInPlugin, ids, Place, pluginFacet, refused, testModelProvider } from "@earendil-works/p4/v1/testing";
 import { type SessionsServer, sessionsServer, withMachines, withModels } from "../../../test/sessions-server.ts";
 import { BY } from "../../../test/things/kind-server.ts";
-import { TestArea } from "../../../test/things/kinds.ts";
 import { within } from "../../../test/until.ts";
 import { Project } from "../contract.ts";
 import codingServer from "../server.ts";
@@ -106,7 +105,7 @@ async function asOwner<T>(fn: (ctx: Ctx<P4Principal>) => Promise<T>): Promise<T>
 
 describe("the project kind", () => {
 	it("is made anywhere workspaces are (no place of its own: the making spec's row 11)", async () => {
-		const family = await make(TestArea.name, s.n.pi, "Family", {});
+		const family = await make(Place.name, s.n.pi, "Family", {});
 		await make(Project.name, s.n.pi, "p3", { folder: "/p3" });
 		await make(Project.name, family, "Stray", { folder: "/stray" });
 	});
@@ -191,7 +190,7 @@ describe("the project kind", () => {
 		const person = { kind: "person", person: ann.person } as const;
 		const machine = await device();
 		// Hidden in Team: the machine isn't there for her (her None row on it would do it too).
-		const team = await make(TestArea.name, s.n.pi, "Team", {});
+		const team = await make(Place.name, s.n.pi, "Team", {});
 		await s.n.things.setSwitch({ workspace: team, item: { kind: "thing", thing: machine }, shown: false }, context);
 		// Refused at once by the machine rule (not only by the commit's requirement).
 		await refused(make(Project.name, team, "p3", { folder: "/p3" }, person), "forbidden", "notHere");

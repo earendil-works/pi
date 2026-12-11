@@ -16,11 +16,10 @@ import {
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { ids, type KindServer, kindServer, refused } from "@earendil-works/p4/v1/testing";
+import { ids, type KindServer, kindServer, Place, refused } from "@earendil-works/p4/v1/testing";
 import type { PromptSection } from "@earendil-works/p4/v1/worker";
 import { type HarnessPart, type HeldThing, ThingHarnessParts } from "@earendil-works/p4/v1/worker/harness";
 import { BY } from "../../../test/things/kind-server.ts";
-import { TestArea } from "../../../test/things/kinds.ts";
 import { within } from "../../../test/until.ts";
 import { AgentsFilesKind, type InstructionsId, InstructionsKind, SkillsKind } from "../contract.ts";
 import promptServer from "../server.ts";
@@ -75,7 +74,7 @@ describe("the instructions kind's harness part", () => {
 		// One per place: Pi's, s1's and those of a workspace below s1, where s1's agents are Editors too (s1 stands in
 		// for a session: a workspace where its agents are Editors).
 		const inner = await n.things.makeWorkspace(
-			{ kind: TestArea.name, workspace: s1, name: "Inner", input: {}, by: BY },
+			{ kind: Place.name, workspace: s1, name: "Inner", input: {}, by: BY },
 			context,
 		);
 		const base = await n.thingIn(n.pi, "Base instructions", { text: "Run the tests first." });

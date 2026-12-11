@@ -13,10 +13,9 @@ import {
 	type SessionId,
 } from "@earendil-works/p4/v1";
 import { ReadAt } from "@earendil-works/p4/v1/sessions";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, Place } from "@earendil-works/p4/v1/testing";
 import { type SessionsServer, sessionsServer } from "../../../test/sessions-server.ts";
 import { BY } from "../../../test/things/kind-server.ts";
-import { TestArea } from "../../../test/things/kinds.ts";
 import { markRead } from "../mark-read.ts";
 
 let s: SessionsServer;
@@ -26,7 +25,7 @@ let leo: Extract<P4Principal, { kind: "person" }>;
 beforeEach(async () => {
 	s = await sessionsServer(context);
 	const team = await s.n.things.makeWorkspace(
-		{ kind: TestArea.name, workspace: s.n.pi, name: "Team", input: {}, by: BY },
+		{ kind: Place.name, workspace: s.n.pi, name: "Team", input: {}, by: BY },
 		context,
 	);
 	leo = await s.n.person("Leo", team);

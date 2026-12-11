@@ -37,10 +37,9 @@ import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
 import { callerKey, OneThing } from "@earendil-works/p4/v1/server";
 import { MachineHosts } from "@earendil-works/p4/v1/server/environments";
-import { builtInPlugin, ids, pluginFacet, refused, testModelProvider } from "@earendil-works/p4/v1/testing";
+import { builtInPlugin, ids, Place, pluginFacet, refused, testModelProvider } from "@earendil-works/p4/v1/testing";
 import { TestBox } from "../../../test/test-machine.ts";
 import { BY } from "../../../test/things/kind-server.ts";
-import { TestArea } from "../../../test/things/kinds.ts";
 import { eventually, within } from "../../../test/until.ts";
 import {
 	FIRST_DEFAULTS,
@@ -101,7 +100,7 @@ async function piDefaults(defaults: SessionDefaults): Promise<SessionDefaultsId>
 
 /** Makes workspace `name` below `parent`, as server code; its id. */
 const plainIn = (parent: WorkspaceId, name: string) =>
-	s.n.things.makeWorkspace({ kind: TestArea.name, workspace: parent, name, input: {}, by: BY }, context);
+	s.n.things.makeWorkspace({ kind: Place.name, workspace: parent, name, input: {}, by: BY }, context);
 
 /** Workspace `workspace`'s line in the World's table. */
 const lineOf = (workspace: WorkspaceId) => s.n.world.rows("workspaces").find((row) => row.workspace === workspace);
@@ -180,7 +179,7 @@ describe("making a session", () => {
 		const pis = await piDefaults({ model: far, location: null, shared: true, opensWith: null });
 		assert.deepEqual((await rowOf(await s.session("In Pi")))?.model, far);
 		const plain = (parent: WorkspaceId, name: string) =>
-			s.n.things.makeWorkspace({ kind: TestArea.name, workspace: parent, name, input: {}, by: BY }, context);
+			s.n.things.makeWorkspace({ kind: Place.name, workspace: parent, name, input: {}, by: BY }, context);
 		const project = await plain(s.n.pi, "Project");
 		const defaults = { model: near, location: null, shared: true, opensWith: null };
 		const projects = await s.n.things.make(

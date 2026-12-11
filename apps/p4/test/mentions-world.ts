@@ -19,10 +19,10 @@ import {
 } from "@earendil-works/p4/v1/testing";
 import { CardKind } from "./plugins/mention-kind/contract.ts";
 
-const TRANSCRIPT_PROBE = fileURLToPath(new URL("../../../test/plugins/transcript-probe/", import.meta.url));
-const MENTION_PROBE = fileURLToPath(new URL("../../../test/plugins/mention-probe/", import.meta.url));
-const MENTION_PROBE_2 = fileURLToPath(new URL("../../../test/plugins/mention-probe-2/", import.meta.url));
-const MENTION_KIND = fileURLToPath(new URL("../../../test/plugins/mention-kind/", import.meta.url));
+const TRANSCRIPT_PROBE = fileURLToPath(new URL("./plugins/transcript-probe/", import.meta.url));
+const MENTION_PROBE = fileURLToPath(new URL("./plugins/mention-probe/", import.meta.url));
+const MENTION_PROBE_2 = fileURLToPath(new URL("./plugins/mention-probe-2/", import.meta.url));
+const MENTION_KIND = fileURLToPath(new URL("./plugins/mention-kind/", import.meta.url));
 
 /** Who makes the session: the test. */
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
