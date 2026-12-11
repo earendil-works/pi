@@ -157,8 +157,13 @@ export type Removal = {
 	readonly context: Context;
 };
 
-/** What a reload does to an object whose type is still served: a live one restarts, any other is retried. */
-export type ReloadFate = "restart" | "retry";
+/**
+ * What a reload's fate did to an object whose type is still served, decided when the fate starts: a live object
+ * restarted, one that ended meanwhile had nothing to start, any other was retried; with the new attempt it started.
+ */
+export type ReloadStart =
+	| { readonly kind: "restarted" | "retried"; readonly attempt: Attempt }
+	| { readonly kind: "ended" };
 
 /**
  * Where an object stands. `waiting`: for its identity's backoff window before its first attempt. `activating` has what
@@ -204,6 +209,9 @@ const END: NativeCloseReason = { kind: "end" };
 const CLOSE: NativeCloseReason = { kind: "close" };
 
 const RELOAD: NativeCloseReason = { kind: "reload" };
+
+/** A reload fate's start for an object that ended before it: the shared value. */
+const ENDED_START: ReloadStart = { kind: "ended" };
 
 /** Before its first attempt: the shared state. */
 const WAITING: ObjectState = { kind: "waiting" };
@@ -1386,17 +1394,17 @@ export class ChordObject implements Target {
 		for (const set of reads?.boundBy(this) ?? []) reads!.unbind(set, this);
 	}
 
-	/** What a reload does to this object, whose type is still served: a live object restarts, any other is retried. */
-	reloadFate(): ReloadFate {
-		return this.#state.kind === "live" ? "restart" : "retry";
-	}
-
 	/**
-	 * Takes `fate` with its new served type (after the reload's commit) and, for a restart, its new factory's requests as
-	 * staging recorded them; returns the new attempt, whose first dependency check the reload's report waits for (a
+	 * Takes its reload fate with its new served type (after the reload's commit), decided from where it stands now, not
+	 * at staging: the fates before it may have moved it (an `end` fate that removed its admission's source rebuilds it,
+	 * or ends it while it lingers). A live object restarts with `requests`, its new factory's as staging recorded them; an
+	 * object that ended has nothing to start (the next object of its identity starts on the new code); any other is
+	 * retried. Returns what it did, with the new attempt, whose first dependency check the reload's report waits for (a
 	 * retry's).
 	 */
-	reload(served: Served, fate: ReloadFate, requests: readonly Request[]): Attempt {
+	reload(served: Served, requests: readonly Request[]): ReloadStart {
+		const state = this.#state;
+		if (state.kind === "ended") return ENDED_START;
 		// Its members per version stay: the previous version's are mapped once the new attempt goes live.
 		this.served = served;
 		this.#reloadDemand();
@@ -1405,9 +1413,12 @@ export class ChordObject implements Target {
 		// answered then answers `released`: a narrow window. A call a readmission spares on a restart's old attempt
 		// later drains with it and ends at its seal (`#endOld`).
 		if (this.#extras?.spared !== undefined) this.#endSpared(this.#reloaded());
-		const attempt = fate === "restart" ? this.#restart(requests) : this.#retryReloaded();
-		attempt.startedByReload();
-		return attempt;
+		const start: ReloadStart =
+			state.kind === "live"
+				? { kind: "restarted", attempt: this.#restart(state.attempt, requests) }
+				: { kind: "retried", attempt: this.#retryReloaded() };
+		start.attempt.startedByReload();
+		return start;
 	}
 
 	/**
@@ -1416,11 +1427,10 @@ export class ChordObject implements Target {
 	 * contributions stay (until its seal with natives, F-b; until its successor is live without, F-c). It is sealed once
 	 * its successor's recorded requests are ready and its calls, routed old work included, drained, bounded by the
 	 * reload drain bound; then its natives close with reason `reload` and the successor, a new instance (D4), runs its
-	 * factory. Readiness and successor start once every fate of the reload started (`startSuccessor`).
+	 * factory. Readiness and successor start once every fate of the reload started (`startSuccessor`). `old` is its live
+	 * attempt.
 	 */
-	#restart(requests: readonly Request[]): Attempt {
-		// A restart starts from a live object (`reloadFate`).
-		const old = (this.#state as Extract<ObjectState, { readonly kind: "live" }>).attempt;
+	#restart(old: Attempt, requests: readonly Request[]): Attempt {
 		this.#more().old = { kind: "old", attempt: old };
 		old.beginDrain();
 		old.stopRoutines();
@@ -1554,7 +1564,7 @@ export class ChordObject implements Target {
 			return attempt;
 		}
 		this.host.backoff.skip(this.identity);
-		// Waiting or failed (`reloadFate`): an attempt starts.
+		// Waiting or failed (`reload`): an attempt starts.
 		return this.attempt()!;
 	}
 

@@ -3593,7 +3593,7 @@ type ReloadReport = {
   readonly failed: readonly { readonly plugin: string; readonly error: unknown }[];   // new code failed: old code kept, an added one left out
   readonly objects: readonly ({ readonly object: string } & (
     | { readonly kind: "restarted" } | { readonly kind: "ended" } | { readonly kind: "retried" }
-    | { readonly kind: "parked"; readonly cause: FailureCause }))[];
+    | { readonly kind: "parked"; readonly cause: FailureCause }))[];   // ended: its type removed, or it ended before its fate started
 };
 ```
 
@@ -3645,8 +3645,10 @@ type ReloadReport = {
   After the batch, each object takes its fate, host-lifetime objects of new types start (no barrier), and the
   publication wakes the requests indexed under the names the reload serves (`UnboundIndex.wake(names)`, per name),
   refused holds of those names re-run their start.
-- **Fates** (decided in staging; objects of plugins not in the reload are untouched; decision "Reload restarts every
-  affected object; old work finishes on old code", which superseded the pure swap):
+- **Fates** (staging plans them: an end for an object whose type is removed, a reload with its new factory's recorded
+  requests for any other; whether that reload is a restart or a retry is decided when it starts, from where the object
+  stands then; objects of plugins not in the reload are untouched; decision "Reload restarts every affected object;
+  old work finishes on old code", which superseded the pure swap):
 
   | The object | Fate |
   | --- | --- |
@@ -3654,6 +3656,7 @@ type ReloadReport = {
   | failed, parked, activating or waiting for its backoff | **retried** on the new code (`ref.retry()`'s rule, whatever broke it); an activating attempt is sealed and its natives close `reload` |
   | live (natives or not) | **restarted** (below): its old attempt serves old work until that drained and its successor's requests are ready, bounded by the reload drain bound; then it is sealed (in-memory job runs end `aborted { reload }`, persisted ones are stopped and resumed, R3), natives close `reload`, and the successor runs its factory and activates (documents stay; eager table migrations run as at activation) |
   | a restart whose successor's recorded requests find a failure, or a retry whose new attempt waits for a dependency | **parked** (decision 4): reported with the cause; the successor activates once the dependency is there |
+  | ended before its fate started (a fate before it moved it, below) | **ended**: nothing starts; the next object of its identity starts on the new code |
 
   A restarted object gets a new instance id (an old activation chain never matches it); a retried one keeps it as
   any retry does. An admitted object restarts as any (slice 14): its successor runs the new `admit` while the old
@@ -3671,7 +3674,17 @@ type ReloadReport = {
   when the table is ready, showing `loading` meanwhile. A list's end is its object's, by the list's name:
   the successor opens the rows through it, and an end of another order or other arguments starts it again.
 - **Fates start in the plan's order**, removals first; the restarts' readiness and successors start once every fate
-  started, so the requests they bind meet the new served types only.
+  started, so the requests they bind meet the new served types only. **Each fate is decided when it starts**:
+  the fates before it may have moved its object since staging. An `end` fate that removes the source an
+  admitted object's admission reads rebuilds that object (`activating`: retried) or, while it lingers, ends it
+  (`ended`); an object that is live when its fate starts restarts, any other is retried.
+- **One fate never stops another:** a throw in a fate's start or in a restart's successor start is a fault in Chord
+  (no factory or setup runs there), and the commit stands; a restart that began has closed its gate to new calls, so a
+  throw that skipped the successors after it would hold their calls until the process restarts. Each step is
+  contained: the throw is reported to `onError` (`object_failed`, `broken`), its object is removed (its holders wait
+  and bind the next object of its identity on the new code at the commit's wake) and reported `ended`; every other
+  fate starts, every restart that began gets its successor. A readiness released before it started (its object ended
+  first) waits for nothing, so the old attempt's end goes on at once.
 - **Old work** (decision "Reload restarts every affected object; old work finishes on old code", rule 2): the calls
   running on an object at the commit and every call they cause. On one host they are found through `ctx`: a method's
   `ctx` is a node of its call chain (the attempt it runs on, then the chain of the call that made it), so a call,

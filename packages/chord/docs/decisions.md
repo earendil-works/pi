@@ -5172,3 +5172,27 @@ denial").
   elsewhere after its caller was told `unavailable`); marking before the commit's fence (a refused commit would count);
   one attempt-wide signal with committed calls unlinked from it later (a call's nested contexts captured the signal
   already). (Design §6, "Admission", "The seal fence".)
+
+## A reload fate is decided when it starts; one fate never stops another (ERNDL-1725, 2026-12-11; built on a branch for the owner's yes)
+
+An apply on a p4 server stopped at its server step with `Cannot read properties of undefined (reading 'beginDrain')`,
+and every object restarted before the throw in that commit stayed draining with its gate closed and no successor
+until the process restarted. Staging decided each object's fate from its state then (live: restart, else retry), and
+the restart cast the object's state to live when its fate started. The fates before it can move it in between, in
+the same synchronous commit: an `end` fate that removes the source an admitted object's admission reads makes it
+readmit, which rebuilds it (`activating`) or, while it lingers, ends it. The restart of an ended object threw; the
+restart of a rebuilt one treated its fresh attempt as the old one.
+
+- **Decided when it starts:** staging plans an end (type removed) or a reload (with the new factory's recorded
+  requests); `ChordObject.reload` decides from the state it finds: live restarts, ended starts nothing (reported
+  `ended`; the next object of the identity starts on the new code), anything else is retried. The cast is gone.
+- **Contained:** each fate's start and each restart's successor start runs in its own `try`. A throw there is a fault
+  in Chord (no app code runs there), and the commit stands, so it must not skip what follows: it is reported
+  (`object_failed`, `broken`), its object removed (holders bind its next object at the commit's wake) and reported
+  `ended`; every restart that began gets its successor. A readiness released before it started resolves `ready`, so a
+  removed half-restarted object's old attempt ends at once instead of at the drain bound.
+- **Rejected:** keeping the staged fate and checking it at the start only (the rebuilt object would still be drained
+  as if live); no containment, relying on the first fix alone (the repo's rule against defensive code; but a fault in
+  this one place takes objects down until a restart, the owner's call); a `failed` kind in the report (another
+  member every consumer of the report and the workers' crossed report would handle).
+

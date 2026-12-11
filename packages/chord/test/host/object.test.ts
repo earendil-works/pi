@@ -1313,7 +1313,7 @@ describe('reload: fates (decision "Reload restarts every affected object")', () 
 		const { host } = await loaded((h) => servePure(h, "v1", 1));
 		const pure = await host.get(Pure, {}, context);
 		await pure.bump(context);
-		const objects = instancesOf(ChordObject, "reloadFate");
+		const objects = instancesOf(ChordObject, "reload");
 		const report = await reloadApp(host, (h) => servePure(h, "v2", 10));
 		expect(report.objects).toEqual([{ object: "app.pure", kind: "restarted" }]);
 		expect(objects).toHaveLength(1);
@@ -1483,6 +1483,129 @@ describe('reload: fates (decision "Reload restarts every affected object")', () 
 		await flushed();
 		expect(pure.state.value).toEqual({ kind: "live" });
 		expect(pure.label.value).toBe("with dep");
+		await host.close(context);
+	});
+});
+
+/** The source of `Guarded`'s admission: whether its door is open. */
+const Door = local("app.door", { version: 1, params: {}, members: { open: bool() } });
+
+/** An admitted type whose admission reads `Door`; `code` names the code that built it. */
+const Guarded = remote("app.guarded", {
+	version: 1,
+	params: { id: str() },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { code: str() },
+});
+
+/** A plugin serving `Door`, open. */
+const doorPlugin = defineFacet<TestPrincipal>((h) => h.serve(Door, () => ({ open: constant(true) })));
+
+/**
+ * A plugin serving `Guarded` and `Pure` as code `code`: each `Guarded` factory run is logged in `built`; `Guarded`
+ * lingers `linger` ms after its last reference.
+ */
+function guardedPlugin(code: string, built: string[], linger?: number) {
+	return defineFacet<TestPrincipal>((h) => {
+		h.serve(
+			Guarded,
+			({ id }) => {
+				built.push(`${id} ${code}`);
+				return { code: constant(code) };
+			},
+			{
+				admit: (_params, _principal, self) =>
+					self.derive([self.get(Door, {}).open], ([open]) => (open ? allow({}) : deny("closed"))),
+				linger,
+			},
+		);
+		servePure(h as unknown as FacetHost, code, 1);
+	});
+}
+
+/**
+ * A server with `@test/door` and `@test/guarded` (code `v1`), its errors, and `reload(door, guarded)`; without `door` the
+ * reload removes `@test/door`.
+ */
+async function guardedServer(built: string[], linger?: number) {
+	const errors: HostError[] = [];
+	const host = createHost<TestPrincipal>({
+		address: Server(),
+		principal: { kind: "server" },
+		onError: (error) => errors.push(error),
+	});
+	const plugins = (door: typeof doorPlugin | undefined, guarded: typeof doorPlugin) => [
+		...(door === undefined ? [] : [{ name: "@test/door", facet: door }]),
+		{ name: "@test/guarded", facet: guarded },
+	];
+	await host.load(plugins(doorPlugin, guardedPlugin("v1", built, linger)), context);
+	const reload = (door: typeof doorPlugin | undefined, guarded: typeof doorPlugin) =>
+		host.reload(plugins(door, guarded), context);
+	return { host, errors, reload };
+}
+
+describe("reload: a fate is decided when it starts", () => {
+	it("an object that left the live state after staging takes the fate it has then: the restarts before it get their successors", async () => {
+		const built: string[] = [];
+		const { host, errors, reload } = await guardedServer(built, 60_000);
+		const v2 = guardedPlugin("v2", built, 60_000);
+		const pure = await host.get(Pure, {}, context);
+		const guarded = await host.get(Guarded, { id: "a" }, context);
+		guarded.release();
+		await flushed();
+		// Staging plans a restart for the lingering `Guarded`; the end of `Door`, its admission's source, ends it before
+		// that restart starts.
+		const report = await reload(undefined, v2);
+		expect(report.objects).toEqual([
+			{ object: "app.door", kind: "ended" },
+			{ object: "app.pure", kind: "restarted" },
+			{ object: "app.guarded(a)", kind: "ended" },
+		]);
+		await flushed();
+		expect(pure.state.value).toEqual({ kind: "live" });
+		expect(pure.label.value).toBe("v2");
+		// The next object of the identity starts on the new code.
+		await reload(doorPlugin, v2);
+		expect((await host.get(Guarded, { id: "a" }, context)).code.value).toBe("v2");
+		// The new factory's rehearsal in staging, then its run.
+		expect(built).toEqual(["a v1", "a v2", "a v2"]);
+		expect(failures(errors)).toEqual([]);
+		await host.close(context);
+	});
+
+	it("an end fate that rebuilds a dependent: the reload completes, the dependent retries on the new code, an unrelated restart goes live", async () => {
+		const built: string[] = [];
+		const { host, errors, reload } = await guardedServer(built);
+		const v2 = guardedPlugin("v2", built);
+		const pure = await host.get(Pure, {}, context);
+		const guarded = await host.get(Guarded, { id: "a" }, context);
+		// The end of `Door` rebuilds `Guarded` (its admission's source went) before its fate starts: a retry, which parks
+		// on the missing source.
+		const report = await reload(undefined, v2);
+		expect(report.objects).toEqual([
+			{ object: "app.door", kind: "ended" },
+			{ object: "app.pure", kind: "restarted" },
+			{
+				object: "app.guarded(a)",
+				kind: "parked",
+				cause: {
+					kind: "waiting",
+					error: expect.objectContaining({ message: "waiting for app.door: app.door is not served here" }),
+				},
+			},
+		]);
+		await flushed();
+		expect(pure.state.value).toEqual({ kind: "live" });
+		expect(pure.label.value).toBe("v2");
+		expect(guarded.state.value).toMatchObject({ kind: "failed", cause: { kind: "waiting" } });
+		await reload(doorPlugin, v2);
+		await flushed();
+		expect(guarded.state.value).toEqual({ kind: "live" });
+		expect(guarded.code.value).toBe("v2");
+		// The new factory's rehearsal in staging, then its run.
+		expect(built).toEqual(["a v1", "a v2", "a v2"]);
+		expect(failures(errors)).toEqual([]);
 		await host.close(context);
 	});
 });

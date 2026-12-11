@@ -16,6 +16,7 @@ import {
 import { broken } from "../../src/data/index.ts";
 import { type Ctx, createHost, defineFacet, type FacetHost, type HostError, type Self } from "../../src/host/index.ts";
 import type { ChordHost } from "../../src/host/internal.ts";
+import { ChordObject } from "../../src/host/object.ts";
 import { memoryLinkPair } from "../../src/link/index.ts";
 import { jsonPart } from "../../src/link/internal.ts";
 import { defineRegistry } from "../../src/registries/index.ts";
@@ -1602,6 +1603,69 @@ const Title = remote("app.title", {
 
 /** `Title` v2: an object; v1 consumers map back through `accepts`. */
 const TitleV2 = evolve(Title, (e) => e.state("title", obj({ text: str() })));
+
+/** Three objects of one plugin, each showing the code that built it: a fault injected into one fate leaves the others. */
+const Trio = ["app.first", "app.second", "app.third"].map((name) =>
+	local(name, { version: 1, params: {}, members: { code: str() } }),
+);
+
+/** A plugin serving the trio as code `code`. */
+function trioFacet(code: string) {
+	return defineFacet((h) => {
+		for (const Type of Trio) h.serve(Type, () => ({ code: constant(code) }));
+	});
+}
+
+/**
+ * Loads the trio at `v1`, holds each, and reloads it to `v2` while `method` of `ChordObject` throws for `app.second`
+ * (a fault in Chord itself): the report, the host's errors and the references.
+ */
+async function reloadWithFault(method: "reload" | "startSuccessor") {
+	const errors: HostError[] = [];
+	const host = createHost({ onError: (error) => errors.push(error) });
+	await host.load([{ name: "@app/trio", facet: trioFacet("v1") }], context);
+	const refs = await Promise.all(Trio.map((Type) => host.get(Type, {}, context)));
+	const original = ChordObject.prototype[method] as (this: ChordObject, ...args: unknown[]) => unknown;
+	const fault = vi.spyOn(ChordObject.prototype, method).mockImplementation(function (
+		this: ChordObject,
+		...args: unknown[]
+	) {
+		if (this.label === "app.second") throw new Error("a fault in Chord");
+		return original.apply(this, args);
+	} as never);
+	try {
+		const report = await host.reload([{ name: "@app/trio", facet: trioFacet("v2") }], context);
+		return { host, errors, refs, report };
+	} finally {
+		fault.mockRestore();
+	}
+}
+
+describe("reload: a fate's start is contained", () => {
+	for (const method of ["reload", "startSuccessor"] as const) {
+		it(`a throw in one fate's start (${method}) leaves every other fate's object live; that object's holders bind its next object`, async () => {
+			const { host, errors, refs, report } = await reloadWithFault(method);
+			expect(report.objects).toEqual([
+				{ object: "app.first", kind: "restarted" },
+				{ object: "app.second", kind: "ended" },
+				{ object: "app.third", kind: "restarted" },
+			]);
+			expect(errors).toEqual([
+				{
+					kind: "object_failed",
+					object: "app.second",
+					failure: { kind: "broken", error: expect.objectContaining({ message: "app.second: a fault in Chord" }) },
+				},
+			]);
+			await flushed();
+			for (const ref of refs) {
+				expect(ref.state.value).toEqual({ kind: "live" });
+				expect(ref.code.value).toBe("v2");
+			}
+			await host.close(context);
+		});
+	}
+});
 
 describe("reload: registries' older readers (slice 7b §3)", () => {
 	it("a reader of an older version follows the new provider's accepts[old].value; one it no longer serves waits", async () => {

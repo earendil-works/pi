@@ -73,7 +73,7 @@ import type { Facet } from "./facet.ts";
 import { deleteFrom, HostDataGate, type HostDataSite, importInto } from "./host-data.ts";
 import { contributionOf } from "./members.ts";
 import type { CloseFailed } from "./native.ts";
-import { ChordObject, type Holder, type ReloadFate, type Removal, type Served } from "./object.ts";
+import { ChordObject, type Holder, type Removal, type Served } from "./object.ts";
 import { chainAttempts, OldWork } from "./old-work.ts";
 import { type Presence, References } from "./presence.ts";
 import { Binding, type CheckedParams, type Reference, type Target } from "./reference.ts";
@@ -183,7 +183,10 @@ export type HostError =
 	| UnboundLong
 	| TransactionCancelled
 	| { readonly kind: "activation_failed"; readonly object: string; readonly failure: FailureCause }
-	/** A live object failed at runtime (a `migrate` failing on access, a stored version newer than the code). */
+	/**
+	 * A live object failed at runtime (a `migrate` failing on access, a stored version newer than the code), or a
+	 * reload's start of its fate threw (`broken`: a fault in Chord; the object was removed, the reload went on).
+	 */
 	| { readonly kind: "object_failed"; readonly object: string; readonly failure: FailureCause }
 	/** The host's store stopped after a backend error: the host closes itself (once). */
 	| { readonly kind: "storage_failed"; readonly error: unknown }
@@ -506,8 +509,9 @@ export type ReloadReport = {
 
 /**
  * One object's fate in a reload: `restarted` (its old attempt drained, sealed and closed with reason `reload`, a new
- * attempt on the new code), `ended` (its type is gone), `parked` (its new code waits for a failed dependency,
- * `cause`), or `retried` (it was failed, parked or activating: a new attempt runs on the new code).
+ * attempt on the new code), `ended` (its type is gone, or it ended before its fate started, or its fate's start threw
+ * and it was removed: the next object of its identity starts on the new code), `parked` (its new code waits for a
+ * failed dependency, `cause`), or `retried` (it was failed, parked or activating: a new attempt runs on the new code).
  */
 export type ReloadedObject = { readonly object: string } & (
 	| { readonly kind: "restarted" }
@@ -556,11 +560,14 @@ type StagingPass<P extends Principal> =
 /** A recorded new factory of an object staging planned a fate for: whose new code it is, and what it declared. */
 type RecordedFactory = { readonly plugin: string; readonly recorded: Recorded };
 
-/** An affected object's fate, as staging decided it, with its new factory's requests as staging recorded them. */
+/**
+ * An affected object's fate as staging planned it: its end (its type is removed), or its reload on its new served type
+ * with its new factory's requests as staging recorded them, a restart or a retry as the object stands when it starts.
+ */
 type PlannedFate =
 	| { readonly kind: "end"; readonly object: ChordObject }
 	| {
-			readonly kind: ReloadFate;
+			readonly kind: "reload";
 			readonly object: ChordObject;
 			readonly served: Served;
 			readonly requests: readonly Request[];
@@ -591,6 +598,9 @@ const NO_CHAIN: readonly string[] = [];
 
 /** The params of a type with empty params, as checked: nothing, and the empty key. */
 const EMPTY_PARAMS: CheckedParams = { params: {}, key: "" };
+
+/** What a contained step of a reload fate returns when it threw (`#contained`). */
+const CONTAINED = Symbol("contained");
 
 /** What a span records for no principal. */
 const NO_ATTRIBUTES: Readonly<SpanAttributes> = Object.freeze({});
@@ -929,7 +939,7 @@ export class ChordHost<P extends Principal = Principal, R extends JsonValue = Js
 			try {
 				const declared = recordFactory(object, served, context);
 				recorded.push({ plugin: served.plugin, recorded: declared });
-				fates.push({ kind: object.reloadFate(), object, served, requests: declared.requests });
+				fates.push({ kind: "reload", object, served, requests: declared.requests });
 			} catch (error) {
 				if (!failing.has(served.plugin)) failing.set(served.plugin, error);
 			}
@@ -1040,32 +1050,60 @@ export class ChordHost<P extends Principal = Principal, R extends JsonValue = Js
 	 * Starts `fates` and returns them in their order, for the report: the removals first (a dependent whose new code
 	 * still needs a removed provider then parks, decision 4), then the restarts and retries; then the restarts'
 	 * readiness and successors, once every object has its new served type (their requests bind against the new code).
+	 * Each step is contained (`#contained`): a restart's old attempt closed its gate to new calls when it began, so
+	 * every restart that began gets its successor whatever another fate's start did.
 	 */
 	#startFates(fates: readonly PlannedFate[]): StartedFate[] {
 		const started = new Map<PlannedFate, StartedFate>();
 		for (const fate of fates) if (fate.kind === "end") started.set(fate, this.#startFate(fate));
 		for (const fate of fates) if (fate.kind !== "end") started.set(fate, this.#startFate(fate));
-		for (const fate of fates) if (fate.kind === "restart") fate.object.startSuccessor();
+		for (const [fate, each] of started) {
+			if (each.kind !== "restarted") continue;
+			const { target } = each;
+			if (this.#contained(target, () => target.startSuccessor()) === CONTAINED)
+				started.set(fate, { object: each.object, kind: "ended" });
+		}
 		// Every fate started above.
 		return fates.map((fate) => started.get(fate)!);
 	}
 
 	/**
-	 * Starts one object's fate after the commit: a removed type's object ends, its holders waiting `not_served`; any
-	 * other restarts or retries on its new served type.
+	 * Starts one object's fate after the commit, contained: a removed type's object ends, its holders waiting
+	 * `not_served`; any other restarts or retries on its new served type, as it stands now (`ChordObject.reload`), or
+	 * reports `ended` when it ended meanwhile.
 	 */
 	#startFate(fate: PlannedFate): StartedFate {
 		const { object } = fate;
+		const ended: StartedFate = { object: object.label, kind: "ended" };
 		if (fate.kind === "end") {
 			const error = new ChordError({
 				code: "unavailable",
 				message: `${object.served.contract.name} is not served here`,
 			});
-			object.remove({ kind: "waiting", error });
-			return { object: object.label, kind: "ended" };
+			this.#contained(object, () => object.remove({ kind: "waiting", error }));
+			return ended;
 		}
-		const attempt = object.reload(fate.served, fate.kind, fate.requests);
-		return { object: object.label, kind: fate.kind === "restart" ? "restarted" : "retried", target: object, attempt };
+		const start = this.#contained(object, () => object.reload(fate.served, fate.requests));
+		if (start === CONTAINED || start.kind === "ended") return ended;
+		return { object: object.label, kind: start.kind, target: object, attempt: start.attempt };
+	}
+
+	/**
+	 * Runs `step` of `object`'s reload fate. A throw there is a fault in Chord, not in the app's code (no factory or
+	 * setup runs in it), and it must not stop the steps after it: the commit stands, and a restart that began without
+	 * its successor would hold its new calls until the process restarts. So the throw is reported (`object_failed`,
+	 * broken) and the object is removed, its holders binding the next object of its identity on the new code (the
+	 * commit's wake places them); `CONTAINED` then.
+	 */
+	#contained<T>(object: ChordObject, step: () => T): T | typeof CONTAINED {
+		try {
+			return step();
+		} catch (thrown) {
+			const error = asChordError(thrown, object.label);
+			this.report({ kind: "object_failed", object: object.label, failure: { kind: "broken", error } });
+			object.remove({ kind: "waiting", error });
+			return CONTAINED;
+		}
 	}
 
 	/**

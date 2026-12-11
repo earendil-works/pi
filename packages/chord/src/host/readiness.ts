@@ -93,9 +93,13 @@ export class Readiness {
 		}
 	}
 
-	/** The successor's own requests bound: its bindings are let go (a dependency held only by them never ends). */
+	/**
+	 * The successor's own requests bound, or its object ended: its bindings are let go (a dependency held only by them
+	 * never ends), and `ready` waits for nothing more (one released before it started, by an end that came first, too).
+	 */
 	release(): void {
 		this.#abort.abort();
+		this.#started.resolve();
 		for (const binding of this.#bindings.splice(0)) binding.release();
 	}
 
