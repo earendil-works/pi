@@ -5239,23 +5239,41 @@ waking the requests waiting for the names the reload serves. A throw in one of t
 commit with the steps after it undone: requests taken out of the unbound index never woken, host-lifetime objects
 never started, and p4's apply showed the server step as plainly stopped while the host ran half reloaded.
 
-- **Contained per item** (`ChordHost.#afterCommit`), as the fates are: each registry's report, each new host-lifetime
-  object's start, each woken request. A throw that reaches one is a fault in Chord (the app code inside is behind
-  Chord's own catch: `#place` refuses a binding whose bind threw, a hold's start refuses itself). It is reported
-  `reload_step_failed { step, name, error }` (`step`: `undeclared`, `host_lifetime`, `wake`; `name` the registry, the
-  type or the name the request waited for), and the next item runs. The new kind: approved by the owner, 2026-12-11
-  ("onError is fine").
-- **What a throw leaves:** a new host-lifetime object made before the throw is removed, since it may have no attempt
-  and nothing would start one; the next request for it starts it afresh. A request whose wake threw is already out
-  of the index, so it would wait for no one: it ends with the error, and its holder is told. A registry's missed
-  report is a missed diagnostic only. A throw in that recovery is reported too.
+- **Contained per item** (`ChordHost.#containedStep`), as the fates are: each registry's report, each new
+  host-lifetime object's start, each woken request. A throw that reaches one is a fault in Chord (the app code inside
+  is behind Chord's own catch: `#place` refuses a binding whose bind threw, a hold's start refuses itself), and the
+  next item runs.
+- **What it reports:** a new host-lifetime object whose start threw reports `object_failed { broken }`, as a contained
+  fate does: the same event (an object starting on the new code in a reload threw, and it was removed), which the
+  owner kept under `object_failed` (ERNDL-1725). The report of an undeclared registry and the wake of a request,
+  which no existing kind fits, report the new kind `reload_step_failed { step, name, error }` (`step`: `undeclared`,
+  `wake`; `name` the registry or the name the request waited for): approved by the owner, 2026-12-11 ("onError is
+  fine").
+- **What a throw leaves:** a new host-lifetime object made before the throw is removed, since it may have no attempt.
+  Nothing requests a host-lifetime object (it runs for its contributions and routines), so it stays absent until a
+  request starts it afresh, the next reload starts it (a reload starts every host-lifetime type it serves that has no
+  object), or the process restarts; `onError` has the fault. A request whose wake threw is already out of the index,
+  so it would wait for no one: it lets go of any object its wake took and ends with the error, as a release does with
+  that error (`wakeFailed`: a reference unholds its target; a hold releases its object, is forgotten with the fault
+  and sends `gone` once), so presence lists it on neither side. A registry's missed report is a missed diagnostic
+  only. A throw in that recovery is reported too.
+- **No object waits without an attempt:** `#object` removes the exact instance it made when its first attempt throws,
+  then rethrows (load and bind propagate as before). A new host-lifetime object can be first made by a restart's
+  readiness, before the eager start: the removal is where it is made, not only around the eager start.
+- **A close from `onError`:** an `onError` may close the host during the steps; the eager start stops then, so no
+  object starts that the close would not tear down. A reload asked for from `onError` queues behind this one.
+- **Each wake on its own:** a woken request's wait leaves the clock right before its own wake, inside its step
+  (`UnboundIndex.wakeTaken`): a throw there ends that request only, and a wait its check starts again stays on the
+  clock.
 - **The waking:** `UnboundIndex.wake(names)` became `take(names)`, which takes the requests out of the index with the
   names they waited for; the host wakes each, contained.
 - **Not contained:** the commit's batch itself (the served types switching, registries and contributions replaced)
-  is the commit: a throw inside it leaves no consistent state to go on from, and it rejects as before. `load`'s
-  publication runs the same steps uncontained: a throw there rejects `load`, which base code treats as a failed
-  start; out of this item.
+  is the commit: a throw inside it leaves no consistent state to go on from, and it rejects as before. `load` is not
+  contained either, a decision: a throw after its publication rejects `load` and leaves the host unloaded (`reload`
+  refuses to run), a failed start (p4 closes the host and fails its start). Nothing goes on running half published,
+  which is what the reload's containment exists for.
 - **Rejected:** rejecting with `details.committed` so that p4's apply says "restart needed" (the backlog proposal):
-  the owner preferred that a reload finish what it committed; reusing existing `onError` kinds per step
-  (`registry_failed`, `activation_failed`): none fits a woken request, and their meanings would stretch.
-
+  the owner preferred that a reload finish what it committed; one new kind for all three steps (a host-lifetime
+  object's start is a contained fate's event, and consumers filtering `object_failed`, p2's terminal worker among
+  them, would miss it); `registry_failed` or `activation_failed` for the others (none fits a woken request, and their
+  meanings would stretch).

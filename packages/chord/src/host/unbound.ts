@@ -17,6 +17,11 @@ export interface UnboundRequest {
 	wake(): void;
 	/** It is revoked, or its host closes: it ends with `error` (a hold sends `gone`), leaving the index. */
 	end(error: ChordError): void;
+	/**
+	 * Its wake by a reload's publication threw (a fault in Chord), maybe after it took an object: out of the index, it
+	 * would wait for no one, so it lets go of that object and ends with `error` (a hold sends `gone` once).
+	 */
+	wakeFailed(error: ChordError): void;
 }
 
 /** A request a reload's publication took out of the index, with the name it waited for. */
@@ -69,7 +74,8 @@ export class UnboundIndex {
 	/**
 	 * A reload's publication: the requests indexed under `names` (the types and registries it serves) leave the index,
 	 * each with the name it waited for; the others stay (carry-over "Publications wake per name"). The reload wakes
-	 * each (they run their check again), one by one, so a throw in one leaves the others woken.
+	 * each (`wakeTaken`: they run their check again), one by one, so a throw in one leaves the others woken. A request
+	 * indexed again meanwhile waits for another publication.
 	 */
 	take(names: Iterable<string>): TakenRequest[] {
 		const taken: TakenRequest[] = [];
@@ -79,8 +85,16 @@ export class UnboundIndex {
 			this.#byName.delete(name);
 			for (const request of requests) taken.push({ name, request });
 		}
-		for (const { request } of taken) this.#clock.stop(request);
 		return taken;
+	}
+
+	/**
+	 * Wakes `request`, which `take` took out: its wait leaves the clock first (so it never stops a wait the request's
+	 * check indexes again), then it runs its check again.
+	 */
+	wakeTaken(request: UnboundRequest): void {
+		this.#clock.stop(request);
+		request.wake();
 	}
 
 	/** Every indexed request acting for a principal `revoked` names ends with `error`. */

@@ -1247,11 +1247,26 @@ export class Binding implements Holder, UnboundRequest {
 		const state = this.#state;
 		if (state.kind === "released") return;
 		state.batch.assertOutside("release");
+		this.#letGo(state, this.#released());
+	}
+
+	/**
+	 * Its wake by a reload's publication threw (a fault in Chord), maybe after it bound: it lets go of its target and
+	 * ends with `error`, as a release does with its own error.
+	 */
+	wakeFailed(error: ChordError): void {
+		const state = this.#state;
+		if (state.kind === "released") return;
+		this.#letGo(state, error);
+	}
+
+	/** Lets go of its target (if bound) and ends with `error`. */
+	#letGo(state: Unended, error: ChordError): void {
 		// Taken before it lets go: a local object may end at once, a remote one drop its replicas.
 		const last = this.#lastState(state);
 		// First: an object over a link rejects the calls itself and sends no cancel for them.
 		if (state.kind === "bound") state.target.unhold(this);
-		this.#end(state, this.#released(), last);
+		this.#end(state, error, last);
 	}
 
 	/**

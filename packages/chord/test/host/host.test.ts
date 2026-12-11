@@ -14,15 +14,25 @@ import {
 	str,
 } from "../../src/contracts/index.ts";
 import { broken } from "../../src/data/index.ts";
-import { type Ctx, createHost, defineFacet, type FacetHost, type HostError, type Self } from "../../src/host/index.ts";
+import {
+	type Ctx,
+	createHost,
+	defineFacet,
+	type FacetHost,
+	type HostError,
+	type Reference,
+	type Self,
+} from "../../src/host/index.ts";
 import type { ChordHost } from "../../src/host/internal.ts";
 import { ChordObject } from "../../src/host/object.ts";
 import { Binding } from "../../src/host/reference.ts";
+import { UnboundClock } from "../../src/host/unbound-clock.ts";
 import { memoryLinkPair } from "../../src/link/index.ts";
 import { jsonPart } from "../../src/link/internal.ts";
 import { crossedReport, uncrossedReport } from "../../src/node/workers/control.ts";
 import { defineRegistry } from "../../src/registries/index.ts";
 import { RegistryRecord } from "../../src/registries/record.ts";
+import { Hold } from "../../src/remote/hold.ts";
 import { openNodeSqliteDatabase } from "../../src/sqlite/node.ts";
 import { constant } from "../../src/state/index.ts";
 import { sqliteBackend } from "../../src/store/backend.ts";
@@ -1889,7 +1899,7 @@ describe("reload: the steps after its commit are contained", () => {
 		await host.close(context);
 	});
 
-	it("a throw starting one new host-lifetime object: the reload resolves, the others start, it starts afresh when asked", async () => {
+	it("a throw starting one new host-lifetime object: the reload resolves, it reports object_failed as a contained fate, the others start, it starts afresh when asked", async () => {
 		const errors: HostError[] = [];
 		const host = createHost({ onError: (error) => errors.push(error) });
 		await host.load([], context);
@@ -1903,7 +1913,14 @@ describe("reload: the steps after its commit are contained", () => {
 		} finally {
 			fault.mockRestore();
 		}
-		expect(steps(errors)).toEqual(["host_lifetime app.first-new"]);
+		expect(steps(errors)).toEqual([]);
+		expect(errors).toMatchObject([
+			{
+				kind: "object_failed",
+				object: "app.first-new",
+				failure: { kind: "broken", error: { message: "app.first-new: a fault in Chord" } },
+			},
+		]);
 		expect((await host.get(Second, {}, context)).code.value).toBe("second");
 		// Removed after the throw: the next request starts it on the new code.
 		expect((await host.get(First, {}, context)).code.value).toBe("first");
@@ -1935,6 +1952,234 @@ describe("reload: the steps after its commit are contained", () => {
 		expect(first.state.value).toMatchObject({ kind: "ended", error: { message: "app.first-new: a fault in Chord" } });
 		second.release();
 		await host.close(context);
+	});
+});
+
+describe("reload: what a contained step after its commit leaves", () => {
+	const A = local("test.a", { version: 1, params: {}, members: { v: str() } });
+	const B = local("test.b", { version: 1, params: {}, members: { v: str() } });
+	const bundle = [
+		{
+			name: "@app/added",
+			facet: defineFacet((h) => {
+				h.serve(A, () => ({ v: constant("A") }));
+				h.serve(B, () => ({ v: constant("B") }));
+			}),
+		},
+	];
+
+	it("a recovery that throws is reported once, and the other requests for the name are woken once", async () => {
+		const errors: HostError[] = [];
+		const host = createHost({ onError: (error) => errors.push(error) });
+		await host.load([], context);
+		const [a, b, c] = [host.hold(A, {}, context), host.hold(B, {}, context), host.hold(B, {}, context)];
+		const wake = Binding.prototype.wake;
+		const end = Binding.prototype.wakeFailed;
+		const woken: string[] = [];
+		const faults = [
+			vi.spyOn(Binding.prototype, "wake").mockImplementation(function (this: Binding) {
+				woken.push(this.contract.name);
+				if (this.contract.name === "test.a") throw new Error("wake");
+				wake.call(this);
+			}),
+			vi.spyOn(Binding.prototype, "wakeFailed").mockImplementationOnce(function (this: Binding, error) {
+				end.call(this, error);
+				throw new Error("recovery");
+			}),
+		];
+		try {
+			await host.reload(bundle, context);
+			// A second publication of the same names wakes nobody again: they were woken out of the index.
+			await host.reload(bundle, context);
+			await flushed();
+			expect(woken).toEqual(["test.a", "test.b", "test.b"]);
+			expect(
+				errors.map((error) => (error.kind === "reload_step_failed" ? error.error.message : error.kind)),
+			).toEqual(["test.a: wake", "test.a: recovery"]);
+			expect([a, b, c].map((ref) => ref.state.value.kind)).toEqual(["ended", "live", "live"]);
+		} finally {
+			for (const fault of faults) fault.mockRestore();
+			for (const ref of [a, b, c]) ref.release();
+			await host.close(context);
+		}
+	});
+
+	it("a throw taking one request's wait off the clock ends that request only: the other is woken", async () => {
+		const host = createHost({ onError: () => {} });
+		await host.load([], context);
+		const [a, b] = [host.hold(A, {}, context), host.hold(B, {}, context)];
+		const fault = vi.spyOn(UnboundClock.prototype, "stop").mockImplementationOnce(() => {
+			throw new Error("a fault taking the wait off the clock");
+		});
+		try {
+			expect((await host.reload(bundle, context)).plugins.added).toEqual(["@app/added"]);
+			await flushed();
+			expect([a.state.value.kind, b.state.value.kind]).toEqual(["ended", "live"]);
+		} finally {
+			fault.mockRestore();
+			a.release();
+			b.release();
+			await host.close(context);
+		}
+	});
+
+	it("a local reference whose wake threw after it bound lets go of its object: it ends, and presence lists it no more", async () => {
+		const host = createHost({ onError: () => {} });
+		await host.load([], context);
+		const presence = host.references(A);
+		const a = host.hold(A, {}, context);
+		const wake = Binding.prototype.wake;
+		const fault = vi.spyOn(Binding.prototype, "wake").mockImplementationOnce(function (this: Binding) {
+			wake.call(this);
+			throw new Error("a fault after its bind");
+		});
+		try {
+			await host.reload(bundle, context);
+			await flushed();
+			expect(a.state.value).toMatchObject({ kind: "ended", error: { message: "test.a: a fault after its bind" } });
+			expect(presence.value).toHaveLength(0);
+		} finally {
+			fault.mockRestore();
+			await host.close(context);
+		}
+	});
+
+	it("a hold over a link whose wake threw after it took its object lets go of it and sends gone once", async () => {
+		const Linked = remote("test.remote", {
+			version: 1,
+			params: { id: str() },
+			hostAddress: () => Server(),
+			state: { v: str() },
+		});
+		const { server, client } = await linked(() => {});
+		const presence = server.references(Linked);
+		const ref = client.hold(Linked, { id: "x" }, context);
+		await transported();
+		expect(ref.state.value.kind).toBe("failed");
+		// The hold's start counts it on its object, then a fault.
+		const hold = ChordObject.prototype.hold;
+		const fault = vi.spyOn(ChordObject.prototype, "hold").mockImplementation(function (this: ChordObject, holder) {
+			hold.call(this, holder);
+			if (holder instanceof Hold) throw new Error("a fault taking the hold");
+		});
+		try {
+			await server.reload(
+				[
+					{
+						name: "@test/app",
+						facet: defineFacet<TestPrincipal>((h) => h.serve(Linked, () => ({ v: constant("r") }))),
+					},
+				],
+				context,
+			);
+			await transported();
+			expect(ref.state.value).toMatchObject({
+				kind: "ended",
+				error: { message: "test.remote: a fault taking the hold" },
+			});
+			expect(presence.value).toHaveLength(0);
+		} finally {
+			fault.mockRestore();
+			await client.close(context);
+			await server.close(context);
+		}
+	});
+
+	it("an onError that closes the host on a start's fault: the reload starts no object the close would not tear down", async () => {
+		const trace: string[] = [];
+		let closing: Promise<void> | undefined;
+		const host = createHost({
+			onError: (error) => {
+				if (error.kind === "object_failed") closing = host.close(context);
+			},
+		});
+		await host.load([], context);
+		const facet = defineFacet((h) => {
+			h.serve(A, () => ({ v: constant("A") }));
+			h.serve(B, (_, self) => {
+				self.open(
+					async () => void trace.push("open"),
+					async () => void trace.push("close"),
+				);
+				return { v: constant("B") };
+			});
+		});
+		const fault = vi.spyOn(ChordObject.prototype, "attempt").mockImplementationOnce(() => {
+			throw new Error("a fault starting A");
+		});
+		try {
+			await host.reload([{ name: "@app/added", facet }], context);
+			await closing;
+			await flushed();
+			expect(trace).toEqual([]);
+		} finally {
+			fault.mockRestore();
+			await host.close(context);
+		}
+	});
+
+	it("a new host-lifetime object first started by a restart's readiness, whose first attempt threw, starts afresh when asked", async () => {
+		const host = createHost({ onError: () => {} });
+		await host.load(
+			[{ name: "@app/core", facet: defineFacet((h) => h.serve(B, () => ({ v: constant("old") }))) }],
+			context,
+		);
+		const attempt = ChordObject.prototype.attempt;
+		let injected = 0;
+		const fault = vi.spyOn(ChordObject.prototype, "attempt").mockImplementation(function (this: ChordObject) {
+			if (this.label === "test.a" && injected++ === 0) throw new Error("a fault starting A");
+			return attempt.call(this);
+		});
+		try {
+			// B restarts needing the new A: its readiness binds A first, and A's first attempt throws there.
+			await host.reload(
+				[
+					{
+						name: "@app/core",
+						facet: defineFacet((h) => {
+							h.serve(B, (_, self) => ({ v: self.get(A, {}).v }));
+							h.serve(A, () => ({ v: constant("new") }));
+						}),
+					},
+				],
+				context,
+			);
+			expect(injected).toBeGreaterThan(0);
+			const a = await host.get(A, {}, context);
+			expect(a.v.value).toBe("new");
+			a.release();
+		} finally {
+			fault.mockRestore();
+			await host.close(context);
+		}
+	});
+
+	it("a reload asked for in onError runs after this one; a holder it made binds the new object", async () => {
+		let queued: Promise<unknown> | undefined;
+		let held: Reference<typeof A> | undefined;
+		const second = [{ name: "@app/added", facet: defineFacet((h) => h.serve(A, () => ({ v: constant("new") }))) }];
+		const host = createHost({
+			onError: (error) => {
+				if (error.kind !== "object_failed") return;
+				held = host.hold(A, {}, context);
+				queued = host.reload(second, context);
+			},
+		});
+		await host.load([], context);
+		const fault = vi.spyOn(ChordObject.prototype, "attempt").mockImplementationOnce(() => {
+			throw new Error("the first object never starts");
+		});
+		try {
+			await host.reload(bundle, context);
+			await queued;
+			await flushed();
+			expect(held?.state.value).toEqual({ kind: "live" });
+			expect(held?.v.value).toBe("new");
+		} finally {
+			fault.mockRestore();
+			held?.release();
+			await host.close(context);
+		}
 	});
 });
 

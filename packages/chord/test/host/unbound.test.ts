@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { int, local, str } from "../../src/contracts/index.ts";
 import { ChordError, type Principal } from "../../src/data/index.ts";
@@ -33,7 +33,13 @@ const Missing = local("app.missing", { version: 1, params: { id: int() }, member
 /** A request recording its wakes and ends. */
 function request(principal?: Principal): UnboundRequest & { readonly log: string[] } {
 	const log: string[] = [];
-	return { principal, log, wake: () => log.push("wake"), end: (error) => log.push(`end ${error.message}`) };
+	return {
+		principal,
+		log,
+		wake: () => log.push("wake"),
+		end: (error) => log.push(`end ${error.message}`),
+		wakeFailed: (error) => log.push(`wake failed ${error.message}`),
+	};
 }
 
 describe("the index", () => {
@@ -63,12 +69,36 @@ describe("the index", () => {
 			{ name: "app.c", request: c },
 		]);
 		// The reload wakes them; the others stay indexed until their own names are served.
-		for (const { request: each } of taken) each.wake();
+		for (const { request: each } of taken) index.wakeTaken(each);
 		expect([a.log, b.log, c.log]).toEqual([["wake"], [], ["wake"]]);
 		expect(index.take(["app.b"])).toEqual([{ name: "app.b", request: b }]);
 		// Taken out of the index: a later publication wakes none of them.
 		index.wakeAll();
 		expect([a.log, b.log, c.log]).toEqual([["wake"], [], ["wake"]]);
+	});
+
+	it("wakes a taken request after its old wait left the clock, so a wait its check starts again stays", () => {
+		const clock = new UnboundClock(() => {});
+		const index = new UnboundIndex(clock);
+		const calls: string[] = [];
+		const start = clock.start.bind(clock);
+		const stop = clock.stop.bind(clock);
+		vi.spyOn(clock, "start").mockImplementation((...args) => {
+			calls.push("start");
+			start(...args);
+		});
+		vi.spyOn(clock, "stop").mockImplementation((request) => {
+			calls.push("stop");
+			stop(request);
+		});
+		const cause = { kind: "waiting", error: new ChordError({ code: "unavailable", message: "not served" }) } as const;
+		const again = request();
+		// Its check finds it waiting again: it is indexed with a new wait.
+		const waits = { ...again, wake: () => index.add("app.a", waits, cause) };
+		index.add("app.a", waits, cause);
+		const [taken] = index.take(["app.a"]);
+		index.wakeTaken(taken!.request);
+		expect(calls).toEqual(["start", "stop", "start"]);
 	});
 
 	it("ends the requests of a revoked principal only, and every request at the host's close", () => {

@@ -184,10 +184,9 @@ export type HostError =
 	| TransactionCancelled
 	| { readonly kind: "activation_failed"; readonly object: string; readonly failure: FailureCause }
 	/**
-	 * A step of a reload after its commit threw on `name` (a fault in Chord): reporting the undeclared registry
-	 * `name`, starting the new host-lifetime object of type `name`, or waking a request waiting for `name`. The reload
-	 * went on with the rest; a new host-lifetime object is removed (the next request starts it afresh), a request ends
-	 * with the error.
+	 * A step of a reload after its commit threw on `name` (a fault in Chord): reporting the undeclared registry `name`,
+	 * or waking a request waiting for `name` (it ends with the error). The reload went on with the rest. (A new
+	 * host-lifetime object whose start threw reports `object_failed`, as a contained fate does.)
 	 */
 	| {
 			readonly kind: "reload_step_failed";
@@ -197,7 +196,8 @@ export type HostError =
 	  }
 	/**
 	 * A live object failed at runtime (a `migrate` failing on access, a stored version newer than the code), or a
-	 * reload's start of its fate threw (`broken`: a fault in Chord; the object was removed, the reload went on).
+	 * reload's start of its fate or of a new host-lifetime object threw (`broken`: a fault in Chord; the object was
+	 * removed, the reload went on).
 	 */
 	| { readonly kind: "object_failed"; readonly object: string; readonly failure: FailureCause }
 	/** The host's store stopped after a backend error: the host closes itself (once). */
@@ -502,7 +502,7 @@ export type CommittedReload = {
 export type ReloadOptions = { readonly failed?: readonly PluginFailure[] };
 
 /** A step of a reload after its commit, as `reload_step_failed` names it. */
-export type ReloadStep = "undeclared" | "host_lifetime" | "wake";
+export type ReloadStep = "undeclared" | "wake";
 
 /** What `load` did (decision "Per plugin at startup and reload"): the plugins it left out. */
 export type LoadReport = { readonly failed: readonly PluginFailure[] };
@@ -778,7 +778,9 @@ export class ChordHost<P extends Principal = Principal, R extends JsonValue = Js
 		// After the batch: what waited for the publication is placed (the gate lasted only for the setups).
 		this.#published = true;
 		this.#publication.resolve();
-		this.#reportUndeclared();
+		// Every registry with contributions and no provider here is reported `registry_undeclared`, naming its
+		// contributors; again only once they change.
+		for (const record of this.#registries.values()) record.reportUndeclared();
 		this.#unbound.wakeAll();
 		const objects = [...this.#types.values()]
 			.filter((served) => served.kind === "local" && served.hostLifetime)
@@ -1020,7 +1022,7 @@ export class ChordHost<P extends Principal = Principal, R extends JsonValue = Js
 	 * contributions replaced by plugin, every changed registry composed once; a removed type's presence list goes.
 	 * Then each object takes its fate (`#startFates`), host-lifetime objects of new types start, and the publication
 	 * wakes the requests waiting for the names the reload serves. Every step after the batch is contained per item
-	 * (`#afterCommit`): the commit stands, so a reload never rejects halfway after it.
+	 * (`#containedStep`): the commit stands, so a reload never rejects halfway after it.
 	 */
 	#commit(plan: ReloadPlan<P>, context: Context): readonly StartedFate[] {
 		const { staged, changed, removed } = plan;
@@ -1045,7 +1047,8 @@ export class ChordHost<P extends Principal = Principal, R extends JsonValue = Js
 			}
 		}, context);
 		for (const record of this.#registries.values()) {
-			this.#afterCommit("undeclared", record.name, () => record.reportUndeclared());
+			const { name } = record;
+			this.#containedStep(name, stepFailed("undeclared", name), () => record.reportUndeclared());
 		}
 		for (const name of this.#references.keys()) if (!types.has(name)) this.#references.delete(name);
 		const names = new Set<string>();
@@ -1053,53 +1056,59 @@ export class ChordHost<P extends Principal = Principal, R extends JsonValue = Js
 		for (const [name, { plugin }] of staged.registries) if (published.has(plugin)) names.add(name);
 		const started = this.#startFates(plan.fates);
 		for (const type of types.values()) {
+			// An `onError` may close the host meanwhile: a closing host starts nothing its close would not tear down.
+			if (this.closing) break;
 			if (type.kind === "local" && type.hostLifetime) this.#startHostLifetime(type, context);
 		}
 		for (const { name, request } of this.#unbound.take(names)) {
-			// Out of the index: a request whose wake threw would wait for no one; it ends with the fault.
-			this.#afterCommit(
-				"wake",
+			this.#containedStep(
 				name,
-				() => request.wake(),
-				(error) => request.end(error),
+				stepFailed("wake", name),
+				() => this.#unbound.wakeTaken(request),
+				(error) => request.wakeFailed(error),
 			);
 		}
 		return started;
 	}
 
 	/**
-	 * Starts the host-lifetime object of `type`, new in a reload, contained: an object made before a throw is removed
-	 * (it may have no attempt), so the next request for it starts it afresh.
+	 * Starts the host-lifetime object of `type`, new in a reload, contained: a throw reports `object_failed` (broken),
+	 * as a contained fate does (an object whose first attempt threw is already removed: `#object`). Nothing requests a
+	 * host-lifetime object, so its contributions and routines stay absent until a request starts it afresh, the next
+	 * reload starts it, or the process restarts.
 	 */
 	#startHostLifetime(type: Served, context: Context): void {
-		this.#afterCommit(
-			"host_lifetime",
-			type.contract.name,
+		// Its label: a host-lifetime object has empty params.
+		const object = type.contract.name;
+		this.#containedStep(
+			object,
+			(error) => ({ kind: "object_failed", object, failure: { kind: "broken", error } }),
 			() => void this.#object(type, EMPTY_PARAMS, undefined, context.telemetry, context),
-			(error) =>
-				this.#objects
-					.get(this.#identity(type, EMPTY_PARAMS, undefined, context))
-					?.remove({ kind: "waiting", error }),
 		);
 	}
 
 	/**
-	 * Runs `run`, one item of a reload's step after its commit (`step`, on `name`). A throw that reaches it is a fault in
-	 * Chord (the app code that runs inside, a principal key or a bind, is behind Chord's own catch), and it must not
-	 * leave the rest undone: the commit stands. So it is reported (`reload_step_failed`), `recover` leaves what the item
+	 * Runs `run`, one item of a reload's step after its commit, on `name`. A throw that reaches it is a fault in Chord
+	 * (the app code that runs inside, a principal key or a bind, is behind Chord's own catch), and it must not leave the
+	 * rest undone: the commit stands. So it is reported (`failed` makes the report), `recover` leaves what the item
 	 * touched in a state the host goes on from (a throw there is reported too), and the next item runs.
 	 */
-	#afterCommit(step: ReloadStep, name: string, run: () => void, recover?: (error: ChordError) => void): void {
+	#containedStep(
+		name: string,
+		failed: (error: ChordError) => HostError,
+		run: () => void,
+		recover?: (error: ChordError) => void,
+	): void {
 		try {
 			run();
 		} catch (thrown) {
 			const error = asChordError(thrown, name);
-			this.report({ kind: "reload_step_failed", step, name, error });
+			this.report(failed(error));
 			if (recover === undefined) return;
 			try {
 				recover(error);
 			} catch (again) {
-				this.report({ kind: "reload_step_failed", step, name, error: asChordError(again, name) });
+				this.report(failed(asChordError(again, name)));
 			}
 		}
 	}
@@ -2029,7 +2038,14 @@ export class ChordHost<P extends Principal = Principal, R extends JsonValue = Js
 				created,
 			);
 			this.#objects.set(identity, object);
-			if (!this.backoff.waiting(identity)) object.attempt();
+			try {
+				if (!this.backoff.waiting(identity)) object.attempt();
+			} catch (fault) {
+				// Its first attempt threw (a fault in Chord): this instance leaves, so no object waits without an attempt
+				// and the next request for the identity starts afresh; the caller gets the fault as before.
+				object.remove({ kind: "waiting", error: asChordError(fault, object.label) });
+				throw fault;
+			}
 		}
 		return object;
 	}
@@ -2137,14 +2153,6 @@ export class ChordHost<P extends Principal = Principal, R extends JsonValue = Js
 		throw new ChordError({ code: "not_ready", message: `${name}: the host has not loaded; ${fix}` });
 	}
 
-	/**
-	 * At each publication (`load`'s, a reload's commit), after its batch: every registry with contributions and no
-	 * provider here is reported `registry_undeclared`, naming its contributors; again only once they change.
-	 */
-	#reportUndeclared(): void {
-		for (const record of this.#registries.values()) record.reportUndeclared();
-	}
-
 	#closedError(): ChordError {
 		return new ChordError({ code: "released", reason: "closed", message: "the host is closed" });
 	}
@@ -2191,6 +2199,11 @@ async function untilUsable(value: RegistryValueSource, usable: () => boolean, co
 	} finally {
 		release();
 	}
+}
+
+/** What a reload reports when its `step` after its commit threw on `name`: `reload_step_failed`. */
+function stepFailed(step: ReloadStep, name: string): (error: ChordError) => HostError {
+	return (error) => ({ kind: "reload_step_failed", step, name, error });
 }
 
 /** The `aborted` error of a reload whose context aborted before its commit: nothing changed. */

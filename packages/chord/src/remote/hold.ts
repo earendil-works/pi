@@ -888,10 +888,25 @@ export class Hold implements Holder, UnboundRequest {
 	 * held no object: the hold sends `gone` with `error`.
 	 */
 	end(error: ChordError): void {
+		this.#gone(error, () => {
+			this.drop();
+			this.#object = undefined;
+		});
+	}
+
+	/**
+	 * Its wake by a reload's publication threw (a fault in Chord), maybe after it took its object: it lets go of that
+	 * object (`release`) and sends `gone` with `error`, once.
+	 */
+	wakeFailed(error: ChordError): void {
+		this.#gone(error, () => this.release());
+	}
+
+	/** Ends the hold with `error` (once): its calls forgotten, `letGo` of its object, `gone` sent. */
+	#gone(error: ChordError, letGo: () => void): void {
 		if (this.#state.kind === "released") return;
 		this.#provider.forget(this, error);
-		this.drop();
-		this.#object = undefined;
+		letGo();
 		this.#provider.send({ kind: "gone", hold: this.id, error: wireError(error) });
 	}
 
