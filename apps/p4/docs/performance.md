@@ -225,7 +225,7 @@ results.time("worker: start to its first object", starts.slice(1), { cold: start
 ```
 
 **Heap read with the in-memory recorder.** It keeps every span and measurement, so the heap grows with every operation:
-a false leak. Memory and timing passes use no recorder (`kindServer(plugin, Kind, ctx, [], "none")`).
+a false leak. Memory and timing passes use no recorder (`kindServerOn(plugin, Kind, ctx, [], "none")`, `test/things/kind-server.ts`).
 
 **Memory read right after the work, or from source.** The reading comes before the memory reducer ran, or counts the
 unbundled sources: use `settled`, and a release for the budget.
