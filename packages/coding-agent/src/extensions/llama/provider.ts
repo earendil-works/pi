@@ -157,7 +157,7 @@ function isLlamaClassifierModel(model: AnyModel): model is ClassifierModel<Llama
 interface LlamaThinking {
 	reasoning: boolean;
 	thinkingLevelMap?: ThinkingLevelMap;
-	compat: Pick<OpenAICompletionsCompat, "supportsReasoningEffort" | "thinkingFormat">;
+	compat: Pick<OpenAICompletionsCompat, "supportsReasoningEffort" | "thinkingFormat" | "chatTemplateKwargs">;
 }
 
 const NO_THINKING: LlamaThinking = { reasoning: false, compat: { supportsReasoningEffort: false } };
@@ -166,18 +166,35 @@ const NO_THINKING: LlamaThinking = { reasoning: false, compat: { supportsReasoni
 const EFFORT_LEVELS = ["minimal", "low", "medium", "high", "xhigh", "max"] as const;
 
 /**
+ * Template kwargs for a template with effort levels, as llama-ui sends them. `enable_thinking` is
+ * explicit, so a level turns thinking on even where the server or preset sets `reasoning = off`;
+ * llama.cpp's top-level `reasoning_effort` only ever turns it off. The effort is the level mapped
+ * through `thinkingLevelMap`, and absent for off unless the map gives one.
+ */
+const EFFORT_KWARGS: OpenAICompletionsCompat["chatTemplateKwargs"] = {
+	enable_thinking: { $var: "thinking.enabled" },
+	reasoning_effort: { $var: "thinking.effort" },
+};
+
+/**
  * How a model thinks, read from its `/props`. A template that renders distinct effort levels gets
- * exactly those levels, sent as top-level `reasoning_effort`; llama.cpp passes it to the template
- * and turns thinking off for "none". A template that only reads `enable_thinking` gets on and off
- * through `chat_template_kwargs`. llama.cpp reports no capability for that, so the template text
- * is searched. Older servers report no effort levels, so their thinking models also take this path.
+ * exactly those levels through `chat_template_kwargs`. For off it gets `reasoning_effort: "none"`
+ * only when it renders "none" as a level of its own, which is what llama.cpp does for a top-level
+ * "none". A template that only reads `enable_thinking` gets on and off. llama.cpp reports no
+ * capability for that, so the template text is searched. Older servers report no effort levels,
+ * so their thinking models also take this path.
  */
 function thinkingFromProps(props: LlamaServerProps): LlamaThinking {
 	const levels = props.chat_template_caps?.reasoning_effort_levels ?? [];
 	if (EFFORT_LEVELS.some((level) => levels.includes(level))) {
-		const thinkingLevelMap: ThinkingLevelMap = { off: "none" };
+		// `off: null` would hide off, so a template without a "none" level leaves off unmapped.
+		const thinkingLevelMap: ThinkingLevelMap = levels.includes("none") ? { off: "none" } : {};
 		for (const level of EFFORT_LEVELS) thinkingLevelMap[level] = levels.includes(level) ? level : null;
-		return { reasoning: true, thinkingLevelMap, compat: { supportsReasoningEffort: true, thinkingFormat: "openai" } };
+		return {
+			reasoning: true,
+			thinkingLevelMap,
+			compat: { supportsReasoningEffort: false, thinkingFormat: "chat-template", chatTemplateKwargs: EFFORT_KWARGS },
+		};
 	}
 	if (props.chat_template?.includes("enable_thinking")) {
 		return {
@@ -197,6 +214,7 @@ function storedThinking(model: Model<"openai-completions">): LlamaThinking {
 		compat: {
 			supportsReasoningEffort: model.compat?.supportsReasoningEffort ?? false,
 			...(model.compat?.thinkingFormat && { thinkingFormat: model.compat.thinkingFormat }),
+			...(model.compat?.chatTemplateKwargs && { chatTemplateKwargs: model.compat.chatTemplateKwargs }),
 		},
 	};
 }

@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 import {
 	type AuthContext,
 	type AuthPrompt,
+	type Model,
 	type ModelsPublication,
 	type ModelsStoreEntry,
 	normalizeContext,
@@ -254,20 +255,21 @@ describe("llama.cpp extension", () => {
 		};
 		const gradedThinking = {
 			reasoning: true,
-			thinkingLevelMap: {
-				off: "none",
-				minimal: null,
-				low: "low",
-				medium: "medium",
-				high: null,
-				xhigh: "xhigh",
-				max: null,
-			},
-			compat: expect.objectContaining({ supportsReasoningEffort: true, thinkingFormat: "openai" }),
+			thinkingLevelMap: { minimal: null, low: "low", medium: "medium", high: null, xhigh: "xhigh", max: null },
+			compat: expect.objectContaining({
+				thinkingFormat: "chat-template",
+				chatTemplateKwargs: {
+					enable_thinking: { $var: "thinking.enabled" },
+					reasoning_effort: { $var: "thinking.effort" },
+				},
+			}),
 		};
 
-		// #10702: graded templates were limited to off and medium, and medium never reached the template
-		it("offers the effort levels the chat template reports and sends them as reasoning_effort", async () => {
+		/** Refreshes against a server whose model `qwen` reports `props`, and returns the request bodies for each level. */
+		async function requestsFor(
+			props: object,
+			levels: ReadonlyArray<"low" | "medium" | undefined>,
+		): Promise<{ model: Model<"openai-completions">; bodies: Array<Record<string, unknown>> }> {
 			const bodies: Array<Record<string, unknown>> = [];
 			const { url } = await listen((request, response) => {
 				let body = "";
@@ -280,7 +282,7 @@ describe("llama.cpp extension", () => {
 						return;
 					}
 					if (request.url === "/props?model=qwen&autoload=false") {
-						json(response, qwenProps);
+						json(response, props);
 						return;
 					}
 					if (request.url === "/v1/chat/completions") {
@@ -298,19 +300,59 @@ describe("llama.cpp extension", () => {
 			const controller = createLlamaProvider();
 			await refresh(controller, url);
 			const [model] = controller.provider.getModels();
-			expect(model).toEqual(expect.objectContaining({ id: "qwen", ...gradedThinking }));
 			if (!model) throw new Error("missing model");
 
 			const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: 0 }] });
-			for (const reasoning of ["medium", undefined] as const) {
+			for (const reasoning of levels) {
 				const result = await controller.provider
 					.streamSimple(model, context, { apiKey: "local", reasoning })
 					.result();
 				expect(result.errorMessage).toBeUndefined();
 			}
+			return { model, bodies };
+		}
+
+		// #10702: graded templates were limited to off and medium, and medium never reached the template
+		it("offers the effort levels the chat template reports and sends them with enable_thinking", async () => {
+			const { model, bodies } = await requestsFor(qwenProps, ["medium", undefined]);
+
+			expect(model).toEqual(expect.objectContaining({ id: "qwen", ...gradedThinking }));
+			// enable_thinking is explicit, like llama-ui sends it: a top-level reasoning_effort cannot turn
+			// thinking on where the server or preset sets `reasoning = off`.
 			expect(bodies.map((body) => [body.reasoning_effort, body.chat_template_kwargs])).toEqual([
-				["medium", undefined],
-				["none", undefined],
+				[undefined, { enable_thinking: true, reasoning_effort: "medium" }],
+				[undefined, { enable_thinking: false }],
+			]);
+		});
+
+		it("sends reasoning_effort none for off only when the template renders none as a level", async () => {
+			const { model, bodies } = await requestsFor(
+				{
+					chat_template: "{{ reasoning_effort }}",
+					chat_template_caps: {
+						supports_reasoning_effort: true,
+						reasoning_effort_levels: ["none", "low", "high"],
+					},
+				},
+				["low", undefined],
+			);
+
+			expect(model).toEqual(
+				expect.objectContaining({
+					thinkingLevelMap: {
+						off: "none",
+						minimal: null,
+						low: "low",
+						medium: null,
+						high: "high",
+						xhigh: null,
+						max: null,
+					},
+				}),
+			);
+			expect(bodies.map((body) => body.chat_template_kwargs)).toEqual([
+				{ enable_thinking: true, reasoning_effort: "low" },
+				{ enable_thinking: false, reasoning_effort: "none" },
 			]);
 		});
 
