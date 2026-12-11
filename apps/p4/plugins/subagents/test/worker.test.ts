@@ -8,7 +8,14 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, type JsonValue, until } from "@earendil-works/p4/v1";
+import {
+	type Ctx,
+	BACKGROUND_CONTEXT as context,
+	type JsonValue,
+	type P4Principal,
+	type Reference,
+	until,
+} from "@earendil-works/p4/v1";
 import {
 	type ConversationKey,
 	conversationId,
@@ -17,6 +24,7 @@ import {
 	type InputAuthor,
 	inputAuthor,
 } from "@earendil-works/p4/v1/harness";
+import type { AgentKind } from "@earendil-works/p4/v1/sessions";
 import {
 	ids,
 	owner,
@@ -40,8 +48,8 @@ import { SessionHarness, SessionSettings } from "@earendil-works/p4/v1/worker/ha
 import { stopConversation } from "@earendil-works/p4/v1/worker/sessions";
 import type { AssistantMessage, FauxResponseFactory } from "@earendil-works/pi-ai";
 import { InboxDoc } from "@earendil-works/pi-durable";
+import { asAgents } from "../../../test/sessions-server.ts";
 import { eventually } from "../../../test/until.ts";
-import { AgentStore } from "../../sessions/store.ts";
 import { migrateCarrier } from "../legacy.ts";
 import { Anchor, carrier, requestOf } from "../tasks.ts";
 import { subagentTool } from "../tool.ts";
@@ -144,11 +152,16 @@ async function carriersDone(): Promise<void> {
 	);
 }
 
-/** The session's agent thing's row on the server. */
-async function agentRow() {
-	const store = await t.host.get(AgentStore, {}, context);
-	const [row] = (await store.agents.ofSession.page({ session: h.session }, 1, context)).items;
-	return { store, row: row! };
+/** Runs `fn` with the session's agent thing (A) held as its agents. */
+function onA<T>(fn: (a: Reference<(typeof AgentKind)["contract"]>, ctx: Ctx<P4Principal>) => Promise<T>): Promise<T> {
+	return asAgents(t.host, h.session, fn, context);
+}
+
+/** A's subagents, archived (`archived`) or not, as its agents read them. */
+function conversationsOnA(archived: boolean) {
+	return onA(
+		async (a, ctx) => (await until(archived ? a.archivedConversations : a.conversations, () => true, ctx)).rows,
+	);
 }
 
 /** A model request that answers only once it is stopped (its request's abort), resolving `asked` when it is made. */
@@ -170,9 +183,7 @@ async function sources() {
 
 /** The session's subagents' rows on A (the registry), by name. */
 async function registry(): Promise<ReadonlyMap<string, ConversationKey>> {
-	const store = await t.host.get(AgentStore, {}, context);
-	const [row] = (await store.agents.ofSession.page({ session: h.session }, 1, context)).items;
-	const rows = (await store.settings.ofAgentThing.page({ agentThing: row!.agentThing }, 100, context)).items;
+	const rows = await onA(async (a, ctx) => (await until(a.settings, () => true, ctx)).rows);
 	return new Map(
 		rows.flatMap(({ name, conversation }) => (name === undefined ? [] : [[name, conversation] as const])),
 	);
@@ -272,8 +283,7 @@ describe("spawning, cut off or refused", () => {
 		);
 		// The restarted worker's reports keep it: registered and listed on A.
 		assert.equal((await registry()).get("survivor"), survivor, "still registered after the restart");
-		const { store, row } = await agentRow();
-		const listed = (await store.conversations.ofAgentThing.page({ agentThing: row.agentThing }, 100, context)).items;
+		const listed = await conversationsOnA(false);
 		assert.ok(
 			listed.some(({ conversation }) => conversation === survivor),
 			"still listed after the restart",
@@ -322,8 +332,7 @@ describe("a one-shot without a schema", () => {
 		const result = h.results().findLast(({ tool }) => tool === "codemode")!;
 		assert.match(result.text, /"text":\s*"Plain answer\."[\s\S]*"text":\s*"Second answer\."/, "each call's answer");
 		await carriersDone();
-		const { store, row } = await agentRow();
-		const archived = (await store.conversations.archivedOf.page({ agentThing: row.agentThing }, 100, context)).items;
+		const archived = await conversationsOnA(true);
 		const plains = archived.filter(({ name }) => name === "plain").map(({ conversation }) => conversation);
 		assert.equal(plains.length, 2, "both archived: the first freed its name for the second");
 		for (const plain of plains) {
@@ -349,10 +358,7 @@ describe("a one-shot with a schema", () => {
 		const result = h.results().findLast(({ tool }) => tool === "codemode")!;
 		assert.match(result.text, /"result":\s*\{\s*"n":\s*3\s*\}/, "the reply's value, the script's result");
 		await carriersDone();
-		const { store, row } = await agentRow();
-		const counter = (
-			await store.conversations.archivedOf.page({ agentThing: row.agentThing }, 100, context)
-		).items.find(({ name }) => name === "counter")!.conversation;
+		const counter = (await conversationsOnA(true)).find(({ name }) => name === "counter")!.conversation;
 		assert.deepEqual(await reportsOf(counter), [], "the script took its answer: no report");
 	});
 
@@ -401,10 +407,7 @@ describe("a one-shot's reply beside another call", () => {
 		]);
 		await h.ask("mixed once", context);
 		await carriersDone();
-		const { store, row } = await agentRow();
-		const mixed = (
-			await store.conversations.archivedOf.page({ agentThing: row.agentThing }, 100, context)
-		).items.find(({ name }) => name === "mixed")!.conversation;
+		const mixed = (await conversationsOnA(true)).find(({ name }) => name === "mixed")!.conversation;
 		const answers = (await entries(conversationId(mixed))).filter((entry) => entry.model?.[0]?.role === "assistant");
 		assert.equal(answers.length, 1, "one round: the run ended after it");
 		assert.equal(more, 0, "no request after the reply's round");
@@ -739,13 +742,11 @@ describe("archived, as A says", () => {
 			[["paged", false]],
 		);
 		// A person's Archive (the page's: A's `archiveAgent`, the store's `archive`).
-		const { store, row } = await agentRow();
-		await store.archive({ agentThing: row.agentThing, conversation: paged, archived: true }, context);
+		await onA((a, ctx) => a.archiveAgent!({ conversation: paged, archived: true }, ctx));
 		await eventually(listed, (agents) => agents.get("paged") === true);
 		await h.ask("stop the other", context);
 		await eventually(listed, (agents) => agents.get("tooled") === true);
-		const archivedOnA = (await store.conversations.archivedOf.page({ agentThing: row.agentThing }, 100, context))
-			.items;
+		const archivedOnA = await conversationsOnA(true);
 		assert.ok(
 			["paged", "tooled"].every((name) => archivedOnA.some((conversation) => conversation.name === name)),
 			"A says the same",
@@ -764,8 +765,7 @@ describe("names", () => {
 		const first = (await eventually(registry, (found) => found.has("twin"))).get("twin")!;
 		await h.ask("spawn the twin again", context);
 		assert.match(h.results().findLast(({ tool }) => tool === "subagent")!.text, /twin exists already/);
-		const { store, row } = await agentRow();
-		await store.archive({ agentThing: row.agentThing, conversation: first, archived: true }, context);
+		await onA((a, ctx) => a.archiveAgent!({ conversation: first, archived: true }, ctx));
 		await eventually(
 			async () => {
 				await h.ask("spawn the twin again", context);
@@ -775,7 +775,7 @@ describe("names", () => {
 		);
 		await carriersDone();
 		await assert.rejects(
-			store.archive({ agentThing: row.agentThing, conversation: first, archived: false }, context),
+			onA((a, ctx) => a.archiveAgent!({ conversation: first, archived: false }, ctx)),
 			/a subagent named twin exists already/,
 			"its name is taken",
 		);
@@ -850,8 +850,7 @@ describe("stopping a run that took a steer", () => {
 
 describe("configuring", () => {
 	it("a model cleared (null) inherits the caller's again", async () => {
-		const { row } = await agentRow();
-		const chosen = row.model!;
+		const chosen = (await onA((a, ctx) => until(a.model, () => true, ctx)))!;
 		routed([
 			[
 				/spawn a thinker on another model/,
@@ -1259,7 +1258,6 @@ describe("reports, the edges", () => {
 			{ workspace: h.workspace, by: await owner(t, context), name: "absent for a one-shot" },
 			context,
 		);
-		const { store, row } = await agentRow();
 		const open = await h.harness(context);
 		await open.ready(context);
 		const R = carrier(await sources());
@@ -1282,20 +1280,19 @@ describe("reports, the edges", () => {
 			const task = await tx.createTask(R, { ...input, waits: { reply: false, archive: true } }, ownership);
 			return { child: child.id, task };
 		}, context);
-		await store.addAgent(
-			{
-				agentThing: row.agentThing,
-				agent: {
+		await onA((a, ctx) =>
+			a.addAgent!(
+				{
 					conversation: conversationKey(made.child),
 					name: "lostonce",
 					model: { provider, model: ids.model("faux-1"), thinking: "off" },
 				},
-			},
-			context,
+				ctx,
+			),
 		);
 		const ended = await open.durable.waitForTask(made.task, context);
 		assert.match(JSON.stringify(ended.state.outcome), /isn't available here; the task was not sent/);
-		const archived = (await store.conversations.archivedOf.page({ agentThing: row.agentThing }, 100, context)).items;
+		const archived = await conversationsOnA(true);
 		assert.ok(
 			archived.some(({ conversation }) => conversation === conversationKey(made.child)),
 			"archived: its name is free",
@@ -1309,7 +1306,6 @@ describe("reports, the edges", () => {
 			{ workspace: h.workspace, by: await owner(t, context), name: "absent after a restart" },
 			context,
 		);
-		const { store, row } = await agentRow();
 		const open = await h.harness(context);
 		await open.ready(context);
 		const R = carrier(await sources());
@@ -1341,16 +1337,15 @@ describe("reports, the edges", () => {
 			return child.id;
 		}, context);
 		routed([[/Not for the default provider/, say("Ran on the inherited provider.")]]);
-		await store.addAgent(
-			{
-				agentThing: row.agentThing,
-				agent: {
+		await onA((a, ctx) =>
+			a.addAgent!(
+				{
 					conversation: conversationKey(id),
 					name: "recovered",
 					model: { provider, model: ids.model("faux-1"), thinking: "off" },
 				},
-			},
-			context,
+				ctx,
+			),
 		);
 		await carriersDone();
 		assert.equal(
@@ -1470,8 +1465,7 @@ describe("carriers", () => {
 		const open = await h.harness(context);
 		const child = (await open.durable.conversation(conversationId(dd), context))!;
 		await child.waitForIdle(context);
-		const { store, row } = await agentRow();
-		await store.archive({ agentThing: row.agentThing, conversation: dd, archived: true }, context);
+		await onA((a, ctx) => a.archiveAgent!({ conversation: dd, archived: true }, ctx));
 		const { settings } = await sources();
 		await until(settings, (now) => now?.known === true && now.conversations.get(dd)?.archived === true, context);
 		release.resolve();
@@ -1485,7 +1479,7 @@ describe("carriers", () => {
 		assert.equal((await open.durable.snapshot(LiveDoc, conversationId(dd), context))?.run, undefined, "no run");
 		const last = (await entries(conversationId(dd))).at(-1)!;
 		assert.equal(inputAuthor(last)?.kind, "subagent", "nothing after it: dd never answered it");
-		await store.archive({ agentThing: row.agentThing, conversation: dd, archived: false }, context);
+		await onA((a, ctx) => a.archiveAgent!({ conversation: dd, archived: false }, ctx));
 		await (await child.submit({ type: "input", content: "Anything new?" }, context)).wait(context);
 		const messages = JSON.stringify((await child.context(context)).messages);
 		assert.ok(messages.indexOf("slow job done") < messages.indexOf("Anything new?"), "read with its next input");
@@ -1518,8 +1512,7 @@ describe("carriers", () => {
 		finish.resolve();
 		await carriersDone();
 		assert.ok((await entries(conversationId(key))).some((entry) => JSON.stringify(entry.model).includes("job done")));
-		const { store, row } = await agentRow();
-		const archived = (await store.conversations.archivedOf.page({ agentThing: row.agentThing }, 100, context)).items;
+		const archived = await conversationsOnA(true);
 		assert.ok(
 			archived.some(({ conversation }) => conversation === key),
 			"archived: its name is free",

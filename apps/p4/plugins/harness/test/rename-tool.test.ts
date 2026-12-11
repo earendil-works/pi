@@ -17,7 +17,6 @@ import {
 } from "@earendil-works/p4/v1";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { makeThing, makeWorkspace, Things } from "@earendil-works/p4/v1/server";
-import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	owner as machineOwner,
 	Place,
@@ -31,8 +30,6 @@ import {
 	thingsStore,
 } from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
-import { nameSession } from "../../sessions/first-message-name.ts";
-import { AgentStore } from "../../sessions/store.ts";
 
 let t: TestServer;
 let h: TestHarness;
@@ -149,32 +146,5 @@ describe("rename from a script", () => {
 			[await nameOf(unseen), await nameOf(viewed), await thingName(above)],
 			["Elsewhere", "Viewed", "From above"],
 		);
-	});
-
-	it("keeps an agent's name on a session named from its first message: the naming finds no stand-in name", async () => {
-		// A session made to be named by its first message, where the agents are Editors (as its own agents are).
-		const named = await t.host.root(
-			async (ctx) =>
-				(
-					await makeWorkspace(
-						await ctx.get(Things, {}),
-						SessionWorkspace,
-						{ workspace: pi, name: "Session", input: { nameFromFirstMessage: true }, by: by() },
-						ctx,
-					)
-				).workspace,
-			context,
-		);
-		await store.setRole({ workspace: named, party: agents(), role: "editor", source: by(), by: by() }, context);
-		await script(
-			`return await tools.pi__things__workspace__rename({ workspace: "${named}", name: "Agent's name" });`,
-		);
-		const agentStore = await t.host.get(AgentStore, {}, context);
-		await t.host.root(
-			(ctx) => nameSession(agentStore, t.host, sessionOf(named), "From the first message", ctx),
-			context,
-		);
-		const [row] = (await agentStore.agents.ofSession.page({ session: sessionOf(named) }, 1, context)).items;
-		assert.deepEqual([await nameOf(named), row?.standIn], ["Agent's name", ""]);
 	});
 });

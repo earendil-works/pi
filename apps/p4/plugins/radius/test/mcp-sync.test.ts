@@ -6,10 +6,16 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, isChordError, type ThingId, until, withTicks } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	isChordError,
+	sourceKey,
+	type ThingId,
+	until,
+	withTicks,
+} from "@earendil-works/p4/v1";
 import { McpServerKind } from "@earendil-works/p4/v1/mcp";
 import { person, thingsStore } from "@earendil-works/p4/v1/testing";
-import { sourceKey } from "../../../src/things/contract.ts";
 import { eventually, within } from "../../../test/until.ts";
 import { McpStore } from "../../mcp/store.ts";
 import { RadiusAccess } from "../contract.server.ts";

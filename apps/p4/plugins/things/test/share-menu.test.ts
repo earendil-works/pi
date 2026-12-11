@@ -5,8 +5,8 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { partyKey } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
-import { partyKey } from "../../../src/things/contract.ts";
 import { press, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { choose, holder, openParty, person, reads, rowOf, rows, sheetOf } from "./share-page.ts";
 

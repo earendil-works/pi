@@ -38,7 +38,14 @@ import {
 	WorkerRunnerWraps,
 } from "@earendil-works/p4/v1/server";
 import { AgentKind, type AgentThingId, SessionStart, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { builtInPlugin, ids, type KindServer, kindServer, pluginFacet } from "@earendil-works/p4/v1/testing";
+import {
+	builtInPlugin,
+	ids,
+	type KindServer,
+	kindServer,
+	pluginFacet,
+	thingsStore,
+} from "@earendil-works/p4/v1/testing";
 import fauxServer from "../src/api/v1/testing/faux-model-provider/server.ts";
 import { usedRunner } from "../src/server.ts";
 import { BOXES } from "./test-machine.ts";
@@ -362,4 +369,43 @@ export function grantedOn(
 		context,
 		{ principal },
 	);
+}
+
+/**
+ * Runs `fn` with session `session`'s agent thing held as the session's agents (its worker) on `host` (a test server's
+ * or a kind server's): what the agents may do to their session (choose models and locations, spawn, archive and
+ * switch conversations), checked as for them.
+ */
+export async function asAgents<T>(
+	host: Host<P4Principal>,
+	session: SessionId,
+	fn: (agent: Reference<(typeof AgentKind)["contract"]>, ctx: Ctx<P4Principal>) => Promise<T>,
+	context: Context,
+): Promise<T> {
+	const thing = await agentThingOf(host, session, context);
+	return host.root(
+		async (ctx) => {
+			const agent = await ctx.get(AgentKind.contract, { workspace: session, thing });
+			try {
+				return await fn(agent, ctx);
+			} finally {
+				agent.release();
+			}
+		},
+		context,
+		{ principal: { kind: "worker", session } },
+	);
+}
+
+/**
+ * Session `session`'s agent thing on `host` (a test server's or a kind server's): the agent kind's thing living there,
+ * made in the session's own make.
+ */
+export async function agentThingOf(
+	host: Host<P4Principal>,
+	session: SessionId,
+	context: Context,
+): Promise<AgentThingId> {
+	const places = await (await thingsStore(host, context)).placesIn(session, context);
+	return places.find(({ kind }) => kind === AgentKind.name)!.thing as AgentThingId;
 }

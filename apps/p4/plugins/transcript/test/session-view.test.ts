@@ -33,9 +33,9 @@ import {
 import { gatedFrames, gateFrames, pathTo, recordFrames, releaseFrames } from "../../../test/page-tools.ts";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
 import { TranscriptProbe } from "../../../test/plugins/transcript-probe/contract.ts";
+import { agentThingOf } from "../../../test/sessions-server.ts";
 import { beforeLoad } from "../../../test/transcript-page.ts";
 import { within } from "../../../test/until.ts";
-import { AgentStore } from "../../sessions/store.ts";
 
 const PROBE = fileURLToPath(new URL("../../../test/plugins/transcript-probe/", import.meta.url));
 const SECOND = fileURLToPath(new URL("../../../test/plugins/transcript-probe-second/", import.meta.url));
@@ -52,12 +52,11 @@ const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 function revokeSend(page: OpenedPage, session: SessionId): Promise<void> {
 	return page.server.host.root(async (rctx) => {
 		const store = await thingsStore(page.server.host, rctx);
-		const agent = (await rctx.get(AgentStore, {})).agents;
-		const [row] = (await agent.ofSession.page({ session }, 1, rctx)).items;
+		const agentThing = await agentThingOf(page.server.host, session, rctx);
 		await store.setRole(
 			{
 				workspace: session,
-				thing: row!.agentThing,
+				thing: agentThing,
 				party: { kind: "person", person: page.as.person },
 				role: "viewer",
 				source: BY,

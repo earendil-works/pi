@@ -497,6 +497,7 @@ export * from "@earendil-works/pi-schema";
 export {
 	forgetSignIn,
 	INVITE_PATH,
+	LINK_PROTOCOL,
 	P4Principal,
 	PAGE_SIGN_IN_STORAGE,
 	SIGN_IN_STORAGE,
@@ -510,6 +511,7 @@ export {
 	type PageBinding,
 	pageBinding,
 	selectBinding,
+	UNINSTALLED,
 } from "../../things/binding.ts";
 // A registry's contributions composed: collected per facet, keyed, or by plugin.
 export { collect, collectedByKey, collectedByPlugin } from "../../things/collect.ts";
@@ -528,8 +530,10 @@ export {
 	OpensWith,
 	Party,
 	PersonView,
+	partyKey,
 	Source,
 	sessionOf,
+	sourceKey,
 } from "../../things/contract.ts";
 export { covers } from "../../things/declaration.ts";
 export { DefaultApp } from "../../things/default-app.ts";
@@ -555,6 +559,7 @@ export {
 export { KindView, ThingKindsView, type WorkspaceKindView } from "../../things/kinds-view.ts";
 export {
 	AllPeople,
+	ArchivedList,
 	ArchivedRow,
 	ChildPresence,
 	ChildRow,
@@ -578,6 +583,8 @@ export {
 export { Locate, LocateAnswer, NOT_ASKED, PathRow } from "../../things/locate.ts";
 export { type Makes, mayMake } from "../../things/makes.ts";
 export { type Mark, type MarkOptions, type MarkValue, MyMarks } from "../../things/marks.ts";
+// The caller as they hold themselves (a page's `useMe`).
+export { Me, type MeValue } from "../../things/me.ts";
 // The things layer's texts (its refusals, its words), for its pages and for translations.
 export { messages as thingsMessages } from "../../things/messages.ts";
 export { Person, PersonGroup } from "../../things/person.ts";

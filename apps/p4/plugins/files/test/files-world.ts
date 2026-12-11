@@ -25,10 +25,10 @@ import {
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
 import { recordHistory } from "../../../test/page-tools.ts";
+import { asAgents } from "../../../test/sessions-server.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
 import { starterOpensWith } from "../../coding/test/starter-coding.ts";
-import { AgentStore } from "../../sessions/store.ts";
 /**
  * The Files pane's part (`FilesPane.part`, `contract.web.ts`), spelled out: that module reaches `/v1/web`, which Node
  * can't load outside a page (its components are `.tsx`).
@@ -88,9 +88,12 @@ export async function filesWorld(viewport: Viewport, start: Start = "at"): Promi
 					made.session = sessionOf(await make(SessionWorkspace.name, project, "Deploy fix", { location }));
 					made.path = [pi, project, made.session];
 					if (start !== "at") {
-						const agents = await rctx.get(AgentStore, {});
-						const [agent] = (await agents.agents.ofSession.page({ session: made.session }, 1, ctx)).items;
-						await agents.moveLocation({ agentThing: agent!.agentThing, location: null }, ctx);
+						await asAgents(
+							server.host,
+							made.session,
+							(agent, actx) => agent.moveLocation!({ location: null }, actx),
+							ctx,
+						);
 					}
 					const owner = (await store.owner(ctx)).person;
 					if (start !== "hidden") return { kind: "person", person: owner, name: "Anna" } as const;

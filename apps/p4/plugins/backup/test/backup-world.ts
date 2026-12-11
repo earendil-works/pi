@@ -27,11 +27,11 @@ import { ThisDevice } from "@earendil-works/p4/v1/environments";
 import { OneThing, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { ids, testPlugin, thingsStore } from "@earendil-works/p4/v1/testing";
 import thingsServer from "../../../src/things/server.ts";
+import { agentThingOf } from "../../../test/sessions-server.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
 import environmentsServer from "../../environments/server.ts";
 import sessionsServer from "../../sessions/server.ts";
-import { AgentStore } from "../../sessions/store.ts";
 import { type BackupId, BackupKind, type ChosenTarget, type TargetChoice } from "../contract.ts";
 import { BackupsList, type StateKind } from "../own.ts";
 import { BackupTargets, type Opened } from "../targets.ts";
@@ -158,8 +158,7 @@ export async function newSession({ t, pi }: BackupWorld, name: string): Promise<
 	const kind = ids.kind("pi.sessions.session");
 	const session = sessionOf(await store.makeWorkspace({ kind, workspace: pi, name, input: {}, by: BY }, context));
 	// Until its agent thing's `made` ran it can't be archived, as a session is once its maker sees it.
-	const agents = await t.host.get(AgentStore, {}, context);
-	const agentThing = (await agents.agents.ofSession.page({ session }, 1, context)).items[0]?.agentThing;
+	const agentThing = await agentThingOf(t.host, session, context);
 	await until(
 		store.madePending,
 		(pending) => !pending.some(({ thing }) => thing === agentThing),

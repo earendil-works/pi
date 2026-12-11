@@ -21,13 +21,13 @@ import {
 	type PluginFacet,
 	plugin,
 	str,
+	UNINSTALLED,
 	until,
 	Workspace,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { callerKey, OneThing, Things, thingAs } from "@earendil-works/p4/v1/server";
 import { ids, type KindServer, kindServer, refused } from "@earendil-works/p4/v1/testing";
-import { UNINSTALLED } from "../../../src/things/binding.ts";
 import { BOXES, TestBox } from "../../../test/test-machine.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { world } from "../../../test/things/world.ts";

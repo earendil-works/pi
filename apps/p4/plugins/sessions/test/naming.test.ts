@@ -9,7 +9,14 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, defineFacet, type SessionId, until, Workspace } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	defineFacet,
+	type SessionId,
+	until,
+	Workspace,
+	withTicks,
+} from "@earendil-works/p4/v1";
 import { conversationKey, INPUT_ENTRY, type InputAuthor } from "@earendil-works/p4/v1/harness";
 import type { MentionTypeName } from "@earendil-works/p4/v1/mentions";
 import { BROWSER_SKIP, DESKTOP, ids, ROOT_CONVERSATION, testModelProvider } from "@earendil-works/p4/v1/testing";
@@ -29,7 +36,7 @@ import { eventually, within } from "../../../test/until.ts";
 import { codingWorld } from "../../coding/test/world.ts";
 import { serveAgentConversation } from "../agent-conversation.ts";
 import { FIRST_MESSAGE_NAME_MAX, nameFrom, serveNaming } from "../naming.ts";
-import { type SessionsServer, sessionsServer } from "./sessions.ts";
+import { asWorker, type SessionsServer, sessionsServer } from "./sessions.ts";
 
 /** The sessions plugin's worker facet as far as this file tests it: the naming, and the follow it shares. */
 const NAMING = {
@@ -201,6 +208,28 @@ describe("the first input", () => {
 		await send(harness, "the main one's");
 		await named(session, "the main one's");
 		assert.deepEqual(w.errors, []);
+	});
+
+	// Moved here from the harness's rename tool's tests: the agents' rename is the tool's `Workspace.setName`.
+	it("keeps an agent's name on a session named from its first message: the naming finds no stand-in name", async () => {
+		const session = await s.session("Session", { nameFromFirstMessage: true });
+		// Its agents rename it first, as their rename tool does (Rename there: they are Editors of their session).
+		await asWorker(
+			s,
+			session,
+			async (ctx) => {
+				const ref = await ctx.get(Workspace, { workspace: session });
+				await withTicks(ref, "rename")!.setName({ name: "Agent's name" }, ctx);
+			},
+			context,
+		);
+		w = await worker(session);
+		await send(await w.harness(context), "From the first message");
+		await eventually(
+			() => standIn(session),
+			(value) => value === "",
+		);
+		await named(session, "Agent's name");
 	});
 
 	it("never renames a session named at its make", async () => {

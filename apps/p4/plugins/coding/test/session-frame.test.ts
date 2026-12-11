@@ -23,9 +23,9 @@ import { ReadAt, type SessionSummary, SessionWorkspace } from "@earendil-works/p
 import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import { attributeValues, recordAttribute } from "../../../test/page-tools.ts";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
+import { asAgents } from "../../../test/sessions-server.ts";
 import { frames } from "../../../test/transcript-page.ts";
 import { eventually, within } from "../../../test/until.ts";
-import { AgentStore } from "../../sessions/store.ts";
 import { type CodingWorld, codingWorld } from "./world.ts";
 
 const PARTS = ["test/plugins/coding-parts", "test/plugins/coding-parts-second"];
@@ -219,9 +219,12 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 				return made;
 			}, context);
 			// The branch made main on A, as a switch of the session's tree will.
-			const store = await w.page.server.host.get(AgentStore, {}, context);
-			const [row] = (await store.agents.ofSession.page({ session: w.deployFix }, 1, context)).items;
-			await store.setMain({ agentThing: row!.agentThing, conversation: branch }, context);
+			await asAgents(
+				w.page.server.host,
+				w.deployFix,
+				(agent, ctx) => agent.setMain!({ conversation: branch }, ctx),
+				context,
+			);
 			await recordAttribute(w.page, "data-transcript");
 			const { browser } = w.page;
 			await w.page.open(w.at([w.pi, w.p3, w.deployFix]));

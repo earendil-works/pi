@@ -11,6 +11,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
+	ArchivedList,
 	type ChildRow,
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
@@ -27,7 +28,6 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { ArchivedList } from "../../../src/things/lists.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { TestArea } from "../../../test/things/kinds.ts";
 import { within } from "../../../test/until.ts";

@@ -26,7 +26,7 @@ import {
 } from "@earendil-works/p4/v1";
 import type { ModelChoice } from "@earendil-works/p4/v1/harness";
 import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
-import { AgentConversation, type AgentThingId, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import { AgentConversation, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	BROWSER_SKIP,
 	DESKTOP,
@@ -42,9 +42,8 @@ import {
 import type { ConversationView } from "@earendil-works/p4/v1/worker";
 import { gatedFrames, gateFrames, releaseFrames } from "../../../test/page-tools.ts";
 import { ProbeProvider, TranscriptProbe } from "../../../test/plugins/transcript-probe/contract.ts";
+import { agentThingOf, asAgents } from "../../../test/sessions-server.ts";
 import { frames } from "../../../test/transcript-page.ts";
-import { SessionOf } from "../../sessions/session-access.ts";
-import { AgentStore } from "../../sessions/store.ts";
 
 const PROBE = fileURLToPath(new URL("../../../test/plugins/transcript-probe/", import.meta.url));
 
@@ -77,10 +76,7 @@ async function composerWorld(look: (typeof LOOKS)[number], role: "participant" |
 			),
 		),
 	);
-	const agent = await world.page.server.host.root(
-		async (ctx) => until((await ctx.get(SessionOf, { session })).agentThing, (id) => id !== "", ctx),
-		context,
-	);
+	const agent = await agentThingOf(world.page.server.host, session, context);
 	// An Editor row on the agent thing: Configure (a Participant sends and stops).
 	const configure = () => world.role(world.party, "editor", { workspace: session, thing: agent });
 	const writer = <T>(fn: (probe: Reference<typeof TranscriptProbe>) => Promise<T>) =>
@@ -142,22 +138,25 @@ function runGoesOn(world: PageWorld, session: SessionId): Promise<boolean> {
 	}, context);
 }
 
-/** The main conversation's own model on agent thing `agent`, as the agent thing's store has it. */
-async function mainModel(world: PageWorld, agentThing: AgentThingId): Promise<unknown> {
-	return world.page.server.host.root(async (ctx) => {
-		const store = await ctx.get(AgentStore, {});
-		const { items } = await store.settings.ofAgentThing.page({ agentThing }, 100, ctx);
-		return items.find((row) => row.conversation === ROOT_CONVERSATION)?.model;
-	}, context);
+/** The main conversation's own model on session `session`'s agent thing, as the agent thing has it. */
+async function mainModel(world: PageWorld, session: SessionId): Promise<unknown> {
+	return asAgents(
+		world.page.server.host,
+		session,
+		async (agent, ctx) =>
+			(await until(agent.settings, () => true, ctx)).rows.find((row) => row.conversation === ROOT_CONVERSATION)
+				?.model,
+		context,
+	);
 }
 
-/** Waits until agent thing `agent`'s main conversation's own model is `expected` (looked at once a frame, 600 times). */
-async function modelBecomes(world: PageWorld, agent: AgentThingId, expected: unknown): Promise<void> {
+/** Waits until session `session`'s main conversation's own model is `expected` (looked at once a frame, 600 times). */
+async function modelBecomes(world: PageWorld, session: SessionId, expected: unknown): Promise<void> {
 	for (let tries = 0; tries < 600; tries++) {
-		if (isDeepStrictEqual(await mainModel(world, agent), expected)) return;
+		if (isDeepStrictEqual(await mainModel(world, session), expected)) return;
 		await frames(world.page.browser, 1);
 	}
-	assert.deepEqual(await mainModel(world, agent), expected, "the main conversation's model");
+	assert.deepEqual(await mainModel(world, session), expected, "the main conversation's model");
 }
 
 /** Presses Backspace in the focused element. */
@@ -194,23 +193,9 @@ async function runningSession(world: PageWorld, name: string): Promise<SessionId
 			),
 		),
 	);
-	const agentThing = await world.page.server.host.root(
-		async (ctx) => until((await ctx.get(SessionOf, { session: running })).agentThing, (id) => id !== "", ctx),
-		context,
-	);
-	// The probe's provider is no model provider the providers plugin lists (its part gives it to the harness): its model
-	// is chosen in the agent thing's store, past the check of offered models (as the sessions plugin's walk).
-	await world.page.server.host.root(
-		async (ctx) =>
-			(await ctx.get(AgentStore, {})).setModel(
-				{
-					agentThing,
-					model: { provider: ids.thing(provider, ModelProviderV1), model: ids.model("m1"), thinking: "off" },
-				},
-				ctx,
-			),
-		context,
-	);
+	// The probe's model, chosen by the session's agents as they choose any.
+	const model = { provider: ids.thing(provider, ModelProviderV1), model: ids.model("m1"), thinking: "off" } as const;
+	await asAgents(world.page.server.host, running, (agent, ctx) => agent.setModel!({ model }, ctx), context);
 	return running;
 }
 
@@ -577,7 +562,7 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				await w.world.page.browser.wait(
 					`document.querySelector("[data-composer-footer] [data-providers-model-trigger]")?.textContent.includes("faux-1")`,
 				);
-				await modelBecomes(w.world, w.agent, { provider, model: ids.model("faux-1"), thinking: "medium" });
+				await modelBecomes(w.world, w.session, { provider, model: ids.model("faux-1"), thinking: "medium" });
 				// Held on the wire until the provider is gone: the server refuses a model no longer offered; the pick
 				// showed at once, and the previous choice comes back with a notice above the field.
 				await gateFrames(w.world.page, '"faux-thinking"');
@@ -595,7 +580,7 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				await w.world.page.browser.wait(
 					`document.querySelector("[data-composer-footer]")?.textContent.includes("faux-1") && !document.querySelector("[data-composer-footer]").textContent.includes("faux-thinking")`,
 				);
-				assert.deepEqual(await mainModel(w.world, w.agent), {
+				assert.deepEqual(await mainModel(w.world, w.session), {
 					provider,
 					model: ids.model("faux-1"),
 					thinking: "medium",
@@ -605,14 +590,12 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 			it("no model to answer is said above the field: none offered here, or the choice no longer offered", async () => {
 				const b = w.world.page.browser;
 				const state = "[data-composer] [data-composer-state]";
-				/** Sets the main conversation's own choice in the agent thing's store, as the server would take it. */
+				/** Sets the main conversation's own choice, as the session's agents choose it. */
 				const choose = (model: ModelChoice | null) =>
-					w.world.page.server.host.root(
-						async (ctx) =>
-							(await ctx.get(AgentStore, {})).setModel(
-								{ agentThing: w.agent, conversation: ROOT_CONVERSATION, model },
-								ctx,
-							),
+					asAgents(
+						w.world.page.server.host,
+						w.session,
+						(agent, ctx) => agent.setModel!({ conversation: ROOT_CONVERSATION, model }, ctx),
 						context,
 					);
 				await w.configure();
@@ -665,7 +648,7 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				try {
 					await b.click(trigger);
 					await b.click('[data-providers-models] [data-providers-model="faux-thinking"]');
-					await modelBecomes(w.world, w.agent, {
+					await modelBecomes(w.world, w.session, {
 						provider,
 						model: ids.model("faux-thinking"),
 						thinking: "medium",
@@ -687,7 +670,11 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 						"the reselected model sent no write before the level's",
 					);
 					await releaseFrames(w.world.page);
-					await modelBecomes(w.world, w.agent, { provider, model: ids.model("faux-thinking"), thinking: "high" });
+					await modelBecomes(w.world, w.session, {
+						provider,
+						model: ids.model("faux-thinking"),
+						thinking: "high",
+					});
 					assert.equal(await w.world.gone('[data-composer] [data-notice="negative"]'), true);
 				} finally {
 					await w.world.store((store, ctx) => store.remove({ workspace: w.world.team, thing: provider }, ctx));

@@ -9,8 +9,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { PersonId } from "@earendil-works/p4/v1";
+import { partyKey } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
-import { partyKey } from "../../../src/things/contract.ts";
 import { press, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { closeParty, holder, openParty, person, reads, rowOf, sheetOf, why } from "./share-page.ts";
 

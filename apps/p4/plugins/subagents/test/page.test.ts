@@ -30,10 +30,10 @@ import {
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
+import { asAgents } from "../../../test/sessions-server.ts";
 import { beforeLoad, COUNT_RENDERS, frames } from "../../../test/transcript-page.ts";
 import { within } from "../../../test/until.ts";
 import { type CodingWorld, codingWorld } from "../../coding/test/world.ts";
-import { AgentStore } from "../../sessions/store.ts";
 import { ANSWER, archive, crowd, HOSTS, shown, subagent } from "./page-world.ts";
 
 /** Waits until the signed-in person's stored read mark on Deploy fix is `value` (their row in p3's children). */
@@ -490,12 +490,13 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 						},
 						context,
 					);
-					await w.page.server.host.root(async (ctx) => {
-						const store = await ctx.get(AgentStore, {});
-						const [row] = (await store.agents.ofSession.page({ session: w.deployFix }, 1, ctx)).items;
-						const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
-						await store.setModel({ agentThing: row!.agentThing, model }, ctx);
-					}, context);
+					const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
+					await asAgents(
+						w.page.server.host,
+						w.deployFix,
+						(agent, ctx) => agent.setModel!({ model }, ctx),
+						context,
+					);
 					await beforeLoad(browser, COUNT_RENDERS);
 					await answer(w, w.deployFix, 1000);
 					await answer(w, w.deployFix, 2000);
@@ -563,20 +564,19 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 					},
 					context,
 				);
-				await w.page.server.host.root(async (ctx) => {
-					const store = await ctx.get(AgentStore, {});
-					const [row] = (await store.agents.ofSession.page({ session: w.deployFix }, 1, ctx)).items;
-					const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
-					await store.setModel({ agentThing: row!.agentThing, model }, ctx);
-				}, context);
+				const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
+				await asAgents(w.page.server.host, w.deployFix, (agent, ctx) => agent.setModel!({ model }, ctx), context);
 				/** The conversations named helper (archived ones too). */
 				const helpers = () =>
-					w.page.server.host.root(async (ctx) => {
-						const store = await ctx.get(AgentStore, {});
-						const [row] = (await store.agents.ofSession.page({ session: w.deployFix }, 1, ctx)).items;
-						const rows = (await store.settings.ofAgentThing.page({ agentThing: row!.agentThing }, 50, ctx)).items;
-						return rows.filter(({ name }) => name === "helper").map(({ conversation }) => conversation);
-					}, context);
+					asAgents(
+						w.page.server.host,
+						w.deployFix,
+						async (agent, ctx) =>
+							(await until(agent.settings, () => true, ctx)).rows
+								.filter(({ name }) => name === "helper")
+								.map(({ conversation }) => conversation),
+						context,
+					);
 				await answer(w, w.deployFix, 1000);
 				await answer(w, w.deployFix, 2000);
 				await w.page.open(host.address(w, ""));

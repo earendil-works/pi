@@ -13,9 +13,8 @@ import {
 	type SessionId,
 	type Source,
 	sessionOf,
-	until,
 } from "@earendil-works/p4/v1";
-import { type AgentThingId, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	BROWSER_SKIP,
 	DESKTOP,
@@ -29,9 +28,8 @@ import {
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
 import { TranscriptProbe } from "../../../test/plugins/transcript-probe/contract.ts";
+import { asAgents } from "../../../test/sessions-server.ts";
 import { beforeLoad, frames } from "../../../test/transcript-page.ts";
-import { SessionOf } from "../../sessions/session-access.ts";
-import { AgentStore } from "../../sessions/store.ts";
 
 const PROBE = fileURLToPath(new URL("../../../test/plugins/transcript-probe/", import.meta.url));
 
@@ -92,23 +90,17 @@ async function figuresWorld(look: (typeof LOOKS)[number]) {
 			),
 		),
 	);
-	const agent: AgentThingId = await world.page.server.host.root(
-		async (ctx) => until((await ctx.get(SessionOf, { session })).agentThing, (id) => id !== "", ctx),
-		context,
-	);
 	const provider = await testModelProvider(
 		world.page.server,
 		{ workspace: world.team, by: world.page.as as Extract<P4Principal, { kind: "person" }> },
 		context,
 	);
-	await world.page.server.host.root(
-		async (ctx) =>
-			(await ctx.get(AgentStore, {})).setModel(
-				{
-					agentThing: agent,
-					conversation: ROOT_CONVERSATION,
-					model: { provider, model: ids.model("faux-1"), thinking: "medium" },
-				},
+	await asAgents(
+		world.page.server.host,
+		session,
+		(thing, ctx) =>
+			thing.setModel!(
+				{ conversation: ROOT_CONVERSATION, model: { provider, model: ids.model("faux-1"), thinking: "medium" } },
 				ctx,
 			),
 		context,

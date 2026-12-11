@@ -14,11 +14,11 @@ import {
 	INVITE_PATH,
 	type Party,
 	type PersonId,
+	partyKey,
 	type Source,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { ids, type TestThings, thingsStore } from "@earendil-works/p4/v1/testing";
-import { partyKey } from "../../../src/things/contract.ts";
 import { TestArea } from "../../../test/things/kinds.ts";
 import { SignIns } from "../contract.server.ts";
 import { request, SIGN_IN, type SignInWorld, signInWorld } from "./support.ts";

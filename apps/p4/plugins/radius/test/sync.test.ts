@@ -8,10 +8,16 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type ThingId, until, Workspace, withTicks } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	sourceKey,
+	type ThingId,
+	until,
+	Workspace,
+	withTicks,
+} from "@earendil-works/p4/v1";
 import { ServerCommands } from "@earendil-works/p4/v1/server";
 import { ids, person, thingsStore } from "@earendil-works/p4/v1/testing";
-import { sourceKey } from "../../../src/things/contract.ts";
 import { kindE2E } from "../../../test/things/kind-e2e.ts";
 import { within } from "../../../test/until.ts";
 import { RadiusAccess } from "../contract.server.ts";

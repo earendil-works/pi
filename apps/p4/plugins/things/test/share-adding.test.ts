@@ -6,8 +6,8 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { partyKey } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
-import { partyKey } from "../../../src/things/contract.ts";
 import { gatedFrames, gateFrames, press, releaseFrames, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { holder, pick } from "./share-page.ts";
 
