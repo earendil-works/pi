@@ -21,7 +21,7 @@ export const catalog = {
 		agentsFilesReading: "Wird gelesen…",
 		agentsFilesNone: "Hier gelten keine AGENTS.md-Dateien.",
 		agentsFilesFailed: "Die AGENTS.md-Dateien konnten nicht gelesen werden.",
-		agentsFilesOther: "In dieser Sitzung gilt eine nähere AGENTS.md-Einstellung.",
+		agentsFilesOther: "Hier gilt eine nähere AGENTS.md-Einstellung.",
 		agentsFilesDenied: "Die AGENTS.md-Dateien auf diesem Rechner können nicht angezeigt werden.",
 		agentsFilesNowhere: "Diese Sitzung arbeitet auf keinem Rechner.",
 		agentsFilesSession: "Der Agent dieser Sitzung bekommt:",
