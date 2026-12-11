@@ -3,10 +3,10 @@
 // is used as it is, nothing copied or run; with none, the copy's Node runs once, then `p4 start` with the copy's p4:
 // the default Pi without `--dir`, a chosen data directory with it as given, in the login environment the model is
 // given, from the home folder, its standard output (an owner link) never read; the copy's Node, never the payload's; a
-// Pi that is only starting is left to `p4 start`; a failed start keeps p4's last line and the log it names, and Try
-// Again starts anew; a start past its deadline is ended and fails; an ask while a start runs is that start; a payload
-// that differs from its manifest starts nothing; a bundle without a payload starts nothing; followers are told each
-// change in the order they began.
+// Pi that is only starting is left to `p4 start`; a `p4 start` that cannot be spawned fails as not spawned; a failed
+// start keeps p4's last line and the log it names, and Try Again starts anew; a start past its deadline is ended and
+// fails; an ask while a start runs is that start; a payload that differs from its manifest starts nothing; a bundle
+// without a payload starts nothing; followers are told each change in the order they began.
 
 import CryptoKit
 import Darwin
@@ -112,6 +112,20 @@ import Testing
 		pi.startAsked()
 		try await settled(pi)
 		#expect(pi.state == .failed(.timedOut))
+	}
+
+	@Test func aP4StartThatCannotBeSpawnedFailsAsNotSpawned() async throws {
+		let fixture = try StandInRuntime()
+		defer { fixture.done() }
+		// A login environment over `ARG_MAX` (the most for arguments and environment together), with a margin:
+		// `posix_spawn` of the start fails with E2BIG, while the warm, in the app's own environment, runs.
+		let size = Int(sysconf(_SC_ARG_MAX)) + 4096
+		let oversized = ["PATH": "/usr/bin:/bin", "PI_TEST_OVERSIZED": String(repeating: "x", count: size)]
+		let pi = fixture.localPi(environment: oversized)
+		pi.startAsked()
+		try await settled(pi)
+		#expect(pi.state == .failed(.notSpawned))
+		#expect(fixture.runs.count == 1, "Node ran once, p4 start never")
 	}
 
 	@Test func anAskWhileAStartRunsIsThatStart() async throws {
@@ -225,15 +239,17 @@ struct StandInRuntime {
 		try Data(manifest.utf8).write(to: payload.appending(path: "MANIFEST"))
 	}
 
-	/// The start of the Pi `choice` names (this fixture's data directory without one), with `payload`.
+	/// The start of the Pi `choice` names (this fixture's data directory without one), with `payload`, `p4 start` in
+	/// `environment` as the login shell's.
 	@MainActor func localPi(
-		_ choice: PiChoice = .defaultPi, payload: Bool = true, startDeadline: Duration = LocalPi.defaultStartDeadline
+		_ choice: PiChoice = .defaultPi, payload: Bool = true, startDeadline: Duration = LocalPi.defaultStartDeadline,
+		environment: [String: String] = ["PATH": "/usr/bin:/bin", "PI_TEST_MARK": "login"]
 	) -> LocalPi {
 		let data = if case .directory(let directory) = choice { directory } else { self.data }
 		return LocalPi(
 			choice: choice, dataDirectory: data, payload: payload ? self.payload : nil, root: root,
 			startDeadline: startDeadline,
-			environment: { ["PATH": "/usr/bin:/bin", "PI_TEST_MARK": "login"] })
+			environment: { environment })
 	}
 
 	/// The stand-in Node's runs, one line each.

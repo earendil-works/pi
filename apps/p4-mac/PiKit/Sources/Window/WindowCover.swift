@@ -92,7 +92,7 @@ private struct LocalPiLine: View {
 			Button(String(localized: "Start Pi", bundle: .module), action: start)
 		case .failed(let failure):
 			Text("Pi didn't start.", bundle: .module)
-			Text(verbatim: Self.reason(failure))
+			Text(verbatim: failure.reason)
 				.font(.caption)
 				.foregroundStyle(.secondary)
 				.textSelection(.enabled)
@@ -106,17 +106,6 @@ private struct LocalPiLine: View {
 			}
 		case .unavailable:
 			Text("Start a Pi with p4 to see it here.", bundle: .module)
-		}
-	}
-
-	/// Why the start failed, as the cover says it: the app's own reasons in its words, p4's as p4 said it.
-	private static func reason(_ failure: LocalPiFailure) -> String {
-		switch failure {
-		case .copy: String(localized: "Pi's files couldn't be set up.", bundle: .module)
-		case .node: String(localized: "Pi's Node couldn't run.", bundle: .module)
-		case .timedOut: String(localized: "Pi took too long to start.", bundle: .module)
-		case .p4(let line?, _): line
-		case .p4(nil, _): String(localized: "Pi stopped while starting, without saying why.", bundle: .module)
 		}
 	}
 

@@ -145,6 +145,10 @@
       "comment": "Says on the window's cover why Pi didn't start: the Node program the app carries for Pi did not run",
       "extractionState": "manual"
     },
+    "Pi's start command couldn't be run.": {
+      "comment": "Says on the window's cover why Pi didn't start: the app could not run the command that starts Pi",
+      "extractionState": "manual"
+    },
     "Pi took too long to start.": {
       "comment": "Says on the window's cover why Pi didn't start: starting it did not finish in time",
       "extractionState": "manual"

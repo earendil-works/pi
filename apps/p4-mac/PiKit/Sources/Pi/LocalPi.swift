@@ -146,7 +146,7 @@ public final class LocalPi {
 						deadline: startDeadline)
 				} catch {
 					Logger.localPi.error("local Pi: p4 did not start: \(String(describing: error), privacy: .public)")
-					return apply(.failed(.node))
+					return apply(.failed(.notSpawned))
 				}
 				switch outcome.end {
 				case .exited(0):
