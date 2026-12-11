@@ -1,6 +1,6 @@
 // The main area's position over an apply of the chrome (`entry-scroll.ts`): the frame the apply mounts puts the main
 // area where the frame it replaced left it, also for content wrapping with the width in a window narrower than the
-// page's least width. Apart from `entry-scroll.test.ts`: the apply builds a copy of the chrome (`BUILDS`). Skipped
+// page's least width. Apart from `entry-scroll.test.ts`: the apply builds the chrome in a copy of the built-in plugins (`BUILDS`). Skipped
 // without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -16,7 +16,7 @@ import { NO_PARENT } from "../../../src/things/tables.ts";
 import { pathTo } from "./chrome-page.ts";
 import { MAIN, PLUGINS } from "./tall-page.ts";
 
-/** An apply builds a copy of the chrome: about 5 s alone, 50 s in a mutation run's copy, over 120 s there under load. */
+/** An apply builds the copy's chrome: about 5 s alone, 50 s in a mutation run's copy, over 120 s there under load. */
 const BUILDS = { timeout: 600_000 };
 
 describe("the main area's position over an apply of the chrome", { skip: BROWSER_SKIP }, () => {
@@ -46,21 +46,18 @@ describe("the main area's position over an apply of the chrome", { skip: BROWSER
 });
 
 /**
- * Opens a tall view in `viewport`, lets `before` scroll it (answering the position it left), applies a change of a copy
- * of the chrome, and checks the frame mounted anew puts the main area back there.
+ * Opens a tall view in `viewport`, lets `before` scroll it (answering the position it left), applies a change of the
+ * chrome in a copy of the built-in plugins, and checks the frame mounted anew puts the main area back there.
  */
 async function overApply(viewport: Viewport, before: (browser: Browser) => Promise<number>): Promise<void> {
-	const chrome = await mkdtemp(join(tmpdir(), "p4-chrome-"));
-	const plugin = fileURLToPath(new URL("..", import.meta.url));
-	// The plugin's files without its tests.
-	await cp(plugin, chrome, {
+	const builtIn = await mkdtemp(join(tmpdir(), "p4-built-in-"));
+	const plugins = fileURLToPath(new URL("../..", import.meta.url));
+	// The built-in plugins' files without their tests.
+	await cp(plugins, builtIn, {
 		recursive: true,
-		filter: (source) => relative(plugin, source).split(sep)[0] !== "test",
+		filter: (source) => !relative(plugins, source).split(sep).includes("test"),
 	});
-	const page = await openPage(
-		{ viewport, as: owner, leaveOut: ["chrome", "home"], plugins: [chrome, ...PLUGINS] },
-		context,
-	);
+	const page = await openPage({ viewport, as: owner, builtIn, leaveOut: ["home"], plugins: PLUGINS }, context);
 	try {
 		const { browser } = page;
 		const pi = await page.server.host.root(
@@ -75,7 +72,7 @@ async function overApply(viewport: Viewport, before: (browser: Browser) => Promi
 		);
 		const position = await before(browser);
 		await browser.evaluate(`void (window.before = ${MAIN})`);
-		const frame = join(chrome, "frame.tsx");
+		const frame = join(builtIn, "chrome", "frame.tsx");
 		await writeFile(
 			frame,
 			(await readFile(frame, "utf8")).replace("data-frame={page.kind}", 'data-applied="" data-frame={page.kind}'),
@@ -92,6 +89,6 @@ async function overApply(viewport: Viewport, before: (browser: Browser) => Promi
 		assert.deepEqual(page.server.errors, []);
 	} finally {
 		await page.close(context);
-		await rm(chrome, { recursive: true, force: true });
+		await rm(builtIn, { recursive: true, force: true });
 	}
 }
