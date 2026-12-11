@@ -6,9 +6,12 @@
 // outcome counts only while no later `hello` went out and the connection holds; a `hello` on its way as the app falls
 // silent is delivered at once, also one still waiting to go out, which then never runs, and one that ran is on its way
 // no more; values changed while silent go with the `hello` after it; messages waiting keep no released page alive, and
-// a pointer waiting as its page goes away is skipped, the next pointer still going out.
+// a pointer waiting as its page goes away is skipped, the next pointer still going out. The window's table drives it as
+// the window model does: the app speaks as the state says, the table's `hello` goes out and leads to `said` with its
+// number, one the app does not say to `delivered`, and any other effect sends nothing.
 
 import CoreGraphics
+import Foundation
 import Testing
 
 @testable import PiKit
@@ -297,6 +300,129 @@ import Testing
 		outbox.update(values(top: 52))
 		try await until("the values after it ran") { page.runs == ["hello 1", "values 2"] }
 		#expect(outcomes.isEmpty, "its run dropped")
+	}
+
+	@Test func `the table's hello goes out, and the table takes said with its number`() async throws {
+		let page = StandInPage()
+		let outbox = connected(to: page)
+		#expect(outbox.execute(.hello) == .said(hello: 1))
+		try await until("the hello runs") { !page.messages.isEmpty }
+		#expect(page.messages == [.hello(sequence: 1, values: SafeAreas())])
+	}
+
+	/// Why the app says no `hello` the table asked for.
+	enum Unsaid: CaseIterable {
+		/// It is silent (shown anyway, or signed out).
+		case silent
+		/// The window has no values yet.
+		case unmeasured
+	}
+
+	@Test(arguments: Unsaid.allCases)
+	func `a hello the app does not say is delivered, as nothing said can fail`(unsaid: Unsaid) async throws {
+		let page = StandInPage()
+		let outbox = BridgeOutbox()
+		outbox.page = page
+		outbox.origin = origin
+		switch unsaid {
+		case .silent:
+			outbox.update(SafeAreas())
+			outbox.isSpeaking = false
+		case .unmeasured:
+			break
+		}
+		#expect(outbox.execute(.hello) == .delivered)
+		// Speaking and measured again, so values go out: a hello that went out would hold their number 1.
+		outbox.isSpeaking = true
+		if unsaid == .unmeasured { outbox.update(SafeAreas()) }
+		outbox.update(values(top: 52))
+		// The values after it take the first number, and are the first to run: no hello went out.
+		try await until("the values after it run") { !page.messages.isEmpty }
+		#expect(page.runs == ["values 1"])
+	}
+
+	/// The Pi's origin, as the window's table names it.
+	nonisolated static let pi = URL(string: "http://127.0.0.1:8789")!
+
+	/// Every kind of the table's effects, one effect each: `init(_:)` switches over the table's effects, so a new one
+	/// does not compile until it has a kind here.
+	enum EffectKind: CaseIterable {
+		/// `ask`.
+		case ask
+		/// `wait`.
+		case wait
+		/// `open`.
+		case open
+		/// `check`.
+		case check
+		/// `redeem`.
+		case redeem
+		/// `load`.
+		case load
+		/// `reload`.
+		case reload
+		/// `hello`.
+		case hello
+		/// `giveAgain`.
+		case giveAgain
+
+		/// The kind of `effect`.
+		init(_ effect: WindowState.Effect) {
+			switch effect {
+			case .ask: self = .ask
+			case .wait: self = .wait
+			case .open: self = .open
+			case .check: self = .check
+			case .redeem: self = .redeem
+			case .load: self = .load
+			case .reload: self = .reload
+			case .hello: self = .hello
+			case .giveAgain: self = .giveAgain
+			}
+		}
+
+		/// An effect of this kind.
+		var effect: WindowState.Effect {
+			let pi = BridgeOutboxTests.pi
+			return switch self {
+			case .ask: .ask
+			case .wait: .wait
+			case .open: .open(origin: pi)
+			case .check: .check(origin: pi)
+			case .redeem: .redeem(origin: pi)
+			case .load: .load(origin: pi, route: "/")
+			case .reload: .reload(origin: pi, route: "/")
+			case .hello: .hello
+			case .giveAgain: .giveAgain
+			}
+		}
+	}
+
+	@Test(arguments: EffectKind.allCases.filter { $0 != .hello })
+	func `an effect that is not the bridge's sends nothing and leads to no event`(kind: EffectKind) async throws {
+		let page = StandInPage()
+		let outbox = connected(to: page)
+		try #require(EffectKind(kind.effect) == kind)
+		#expect(outbox.execute(kind.effect) == nil)
+		outbox.update(values(top: 52))
+		// The values after it take the first number, and are the first to run: the effect sent nothing.
+		try await until("the values after it run") { !page.messages.isEmpty }
+		#expect(page.runs == ["values 1"])
+	}
+
+	@Test(arguments: [
+		(WindowState.connecting, true),
+		(.loading(WindowState.Loading(origin: pi, document: true)), true),
+		(.loading(WindowState.Loading(origin: pi, document: true, silent: true)), false),
+		(.shown(WindowState.Shown(origin: pi, asked: 4)), true),
+		(.shown(WindowState.Shown(origin: pi, asked: nil)), false),
+		(.signedOut(origin: pi), false),
+	])
+	func `the app speaks as the window's state says`(state: WindowState, speaks: Bool) {
+		let outbox = BridgeOutbox()
+		outbox.isSpeaking = !speaks
+		outbox.speak(as: state)
+		#expect(outbox.isSpeaking == speaks)
 	}
 
 	@Test func `messages waiting to go out keep no released page alive`() {

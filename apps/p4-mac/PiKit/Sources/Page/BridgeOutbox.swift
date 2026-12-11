@@ -20,12 +20,16 @@
 // - Signed in anew (`origin` set), the messages waiting to go out go nowhere. Shown anyway (`isSpeaking` false), the
 //   app says nothing until the page's next `hello` or a commit (ERNDL-1474, section 5); signed out, until the window
 //   signs in again.
+// - The window's table (WindowState.swift) drives the outbox through two members: after each transition the app speaks
+//   as the state says (`speak(as:)`), then each effect goes out through `execute(_:)`, which gives the table the event
+//   that follows it.
 
 import CoreGraphics
 
 /// The app's messages to one page: numbered, one at a time in the order sent, the pointer's moves coalesced.
 ///
-/// Used from one actor, the window's: each method takes the caller's isolation, and the scripts' runs come back on it.
+/// Used from one actor, the window's: each method that sends takes the caller's isolation, and the scripts' runs come
+/// back on it.
 final class BridgeOutbox {
 	/// The page the scripts run in: WebKit's (HostBridge.swift), or a stand-in.
 	protocol Page: AnyObject {
@@ -197,5 +201,36 @@ final class BridgeOutbox {
 			}
 			done?()
 		}
+	}
+}
+
+// MARK: - The window's table
+
+extension BridgeOutbox {
+	/// Speaks the bridge while the window's state does: silent while shown anyway and while signed out.
+	///
+	/// Call it after each transition of the table, before running its effects (`execute(_:)`): they go out, or not, as
+	/// the state they lead to says.
+	///
+	/// - Parameter state: The state the table moved to.
+	func speak(as state: WindowState) {
+		isSpeaking = state.speaksBridge
+	}
+
+	/// Does the bridge's part of an effect of the window's table: the app's `hello` for `hello`.
+	///
+	/// Apply the event it returns to the table before the next effect: `said` gives the table the number the page's
+	/// `ready` answers.
+	///
+	/// - Parameters:
+	///   - effect: The effect the table asked for.
+	///   - isolation: The caller's actor, on which the script's run comes back.
+	/// - Returns: The table's event that follows: `said` with the `hello`'s number, or `delivered` for one the app did
+	///   not say (silent, or not measured yet: the route loads only then, and a `hello` owed meanwhile goes then), as
+	///   nothing said can fail and a retry waiting for it would otherwise keep asking; none for an effect that is not
+	///   the bridge's.
+	func execute(_ effect: WindowState.Effect, isolation: isolated any Actor = #isolation) -> WindowState.Event? {
+		guard case .hello = effect else { return nil }
+		return sendHello(isolation: isolation).map { .said(hello: $0) } ?? .delivered
 	}
 }

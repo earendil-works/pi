@@ -509,9 +509,8 @@ final class PiWindowModel {
 				// With no run going on (the window gone, its model still held) a load waits for the next run (Astra,
 				// review round 53); a sign-in's starts over then anyway.
 				if pending == nil { deferredLoad = effect } else { start(effect) }
-			// None before the window was measured (the route loads only then; a hello owed meanwhile is sent then).
-			// One the silent bridge does not say cannot fail: it leaves no retry asking (Astra, review round 42).
-			case .hello: apply(bridge.outbox.sendHello().map { .said(hello: $0) } ?? .delivered)
+			// `said`, or `delivered` for one the app did not say: it leaves no retry asking.
+			case .hello: if let next = bridge.outbox.execute(effect) { apply(next) }
 			case .giveAgain: drag?.giveAgain()
 			case .wait:
 				waits += 1
@@ -582,7 +581,7 @@ final class PiWindowModel {
 		let trusted = state.trustedOrigin
 		// Set only when it changes: each setting drops the bridge's messages on their way (a sign-in anew).
 		if bridge.origin != trusted { bridge.origin = trusted }
-		bridge.outbox.isSpeaking = state.speaksBridge
+		bridge.outbox.speak(as: state)
 		if dialogs.origin != trusted { dialogs.origin = trusted }
 		navigation.allowed = state.navigations
 	}
