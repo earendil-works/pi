@@ -8,9 +8,9 @@
 // it is renamed. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
-import { describe, it, mock } from "node:test";
+import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
-import { World } from "../../../src/things/world.ts";
+import { holdLocate } from "../../../test/held-locate.ts";
 import { press, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { withKids } from "./group-page.ts";
 
@@ -141,25 +141,14 @@ describe("a group's Invite link", { skip: BROWSER_SKIP }, () => {
 	it("waits for the group's role at the managing place: a link never starts from a role it doesn't have (Astra)", async () => {
 		const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner" });
 		// Holds back the managing place's Locate of the group alone (the page below answers its own at once).
-		const release = Promise.withResolvers<void>();
-		const attach = World.prototype.attachValue;
-		const held = mock.method(
-			World.prototype,
-			"attachValue",
-			async function (this: World, ...args: Parameters<typeof attach>) {
-				const [source] = args;
-				if (source.kind === "locate" && source.group !== undefined && source.workspace === w.team)
-					await release.promise;
-				return attach.apply(this, args);
-			},
-		);
+		const held = holdLocate((source) => source.group !== "" && source.workspace === w.team);
 		try {
 			const below = await w.workspace("Downstairs", w.team);
 			const kids = await w.store((store, ctx) => store.makeWorkspaceGroup({ workspace: w.team, name: "Kids" }, ctx));
 			await w.role({ kind: "group", group: kids }, "editor");
 			await w.probe("group", { w: below, g: kids });
 			await w.shows(`[data-things-group-invite="${w.team}"][disabled]`);
-			release.resolve();
+			held.release();
 			await w.page.browser.wait(
 				`document.querySelector('[data-things-group-invite="${w.team}"]')?.disabled === false`,
 			);
@@ -176,8 +165,7 @@ describe("a group's Invite link", { skip: BROWSER_SKIP }, () => {
 			);
 			assert.deepEqual(w.page.browser.errors, []);
 		} finally {
-			release.resolve();
-			held.mock.restore();
+			held.restore();
 			await w.close();
 		}
 	});
