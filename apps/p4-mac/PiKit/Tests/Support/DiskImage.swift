@@ -37,8 +37,9 @@ struct DiskImage {
 	}
 
 	/// Detaches it if it is attached (also after an `attach` that mounted it and then failed), then runs `cleanup`,
-	/// which removes the folder holding it; a failed detach records an issue and keeps the folder, saying where. For a
-	/// test's cleanup, so it also runs once the test was cancelled.
+	/// which removes the folder holding it; a failed detach records an issue and keeps the folder, saying where.
+	///
+	/// For a test's cleanup, so it also runs once the test was cancelled.
 	func detach(then cleanup: () -> Void) async {
 		do {
 			try await detach()

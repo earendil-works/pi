@@ -14,7 +14,8 @@ import Testing
 		piDataStoreID(for: piDataDirectory(dataDirectory))
 	}
 
-	/// A new directory without links on its path (the temporary directory's `/var` is one), removed by `body`'s end.
+	/// A new directory without links on its path (the temporary directory's `/var` is one), removed by the
+	/// end of `body`.
 	private func inTemporaryDirectory(_ body: (URL) throws -> Void) throws {
 		let made = files.temporaryDirectory.appending(path: "p4-store-\(UUID())", directoryHint: .isDirectory)
 		try files.createDirectory(at: made, withIntermediateDirectories: false)

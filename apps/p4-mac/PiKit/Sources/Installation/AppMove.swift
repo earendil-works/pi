@@ -6,6 +6,7 @@
 import AppKit
 import OSLog
 
+/// The app's move to Applications at launch.
 @MainActor
 @Observable
 public final class AppMove {
@@ -36,12 +37,13 @@ public final class AppMove {
 		self.folder = folder
 	}
 
+	/// The move as the app makes it: its alerts, relaunch and quit, into Applications.
 	public convenience init() {
 		self.init(actions: .app)
 	}
 
-	/// At launch: from a read-only volume (`readOnly`), the offer to move the app at `bundle`, and the move; then, unless
-	/// the app moved and quits, `start`.
+	/// At launch: from a read-only volume (`readOnly`), the offer to move the app at `bundle`, and the move; then,
+	/// unless the app moved and quits, `start`.
 	public func atLaunch(_ bundle: URL, readOnly: Bool, then start: @escaping @MainActor () -> Void) {
 		guard readOnly, actions.offer() else { return start() }
 		moving = true
@@ -59,8 +61,10 @@ public final class AppMove {
 		}
 	}
 
-	/// Moves the app at `bundle` into what `folder` gives; the moved app and the disk image to eject, if any. Off the
-	/// main actor (`@concurrent`): the folder's check and making, the copy and the volume's lookup block their thread.
+	/// Moves the app at `bundle` into what `folder` gives; the moved app and the disk image to eject, if any.
+	///
+	/// Off the main actor (`@concurrent`): the folder's check and making, the copy and the volume's lookup
+	/// block their thread.
 	@concurrent private static func move(
 		_ bundle: URL, into folder: @Sendable () throws -> URL
 	) async throws -> (moved: URL, diskImage: URL?) {
@@ -91,6 +95,7 @@ extension AppMove.Actions {
 		offer: {
 			let alert = NSAlert()
 			alert.messageText = String(localized: "Move Pi to Applications?", bundle: .module)
+			// Over 120 columns: the literal is the string catalog's key, kept whole.
 			alert.informativeText = String(
 				localized:
 					"Pi is running from its disk image. In Applications it starts in seconds and stays when the disk image is ejected.",

@@ -83,8 +83,10 @@ public enum RuntimeCopyError: Error, Equatable {
 }
 
 /// The copy of `payload` in `root`, made now unless it is there: `payload` is a folder with a `MANIFEST`, `root` the
-/// folder that keeps the copies (made when missing, and kept out of Time Machine). It blocks: about 1 s for p4's
-/// payload on an M2, and longer while another process copies; never call it on the main actor.
+/// folder that keeps the copies (made when missing, and kept out of Time Machine).
+///
+/// It blocks: about 1 s for p4's payload on an M2, and longer while another process copies; never call it on
+/// the main actor.
 public func copyRuntime(from payload: URL, into root: URL) throws -> RuntimeCopy {
 	let manifestURL = payload.appending(path: "MANIFEST", directoryHint: .notDirectory)
 	guard let manifest = try? Data(contentsOf: manifestURL) else { throw RuntimeCopyError.noManifest(manifestURL) }
@@ -125,8 +127,9 @@ func copyRuntime(manifest: Data, from payload: URL, into root: URL) throws -> Ru
 	return RuntimeCopy(key: key, directory: directory, build: try runtimeBuild(in: directory))
 }
 
-/// Removes the copy `key` from `root`, if there, under the lock. For the updater's pruning (ERNDL-1197); inside
-/// `withRuntimeLock`, use the `removeCopy` it hands its body.
+/// Removes the copy `key` from `root`, if there, under the lock.
+///
+/// For the updater's pruning (ERNDL-1197); inside `withRuntimeLock`, use the `removeCopy` it hands its body.
 public func removeRuntimeCopy(_ key: String, from root: URL) throws {
 	try checkKey(key)
 	guard FileManager.default.fileExists(atPath: root.path(percentEncoded: false)) else { return }
@@ -134,10 +137,12 @@ public func removeRuntimeCopy(_ key: String, from root: URL) throws {
 }
 
 /// Runs `body` holding the lock of the copies in `root` (made when missing), which `copyRuntime` takes too: the
-/// updater's switch writes its `Current` link and records and prunes under it, so no copy is made or cleared halfway
-/// through (ERNDL-1197). `body` gets `removeCopy`, which removes a copy by its key and, as a parameter, cannot outlive
-/// the lock. It blocks until the lock is free, and is not reentrant: `body` must not call `withRuntimeLock`,
-/// `copyRuntime` or `removeRuntimeCopy` for the same root, which would wait for the lock it holds.
+/// updater's switch writes its `Current` link and records and prunes under it, so no copy is made or cleared
+/// halfway through (ERNDL-1197).
+///
+/// `body` gets `removeCopy`, which removes a copy by its key and, as a parameter, cannot outlive the lock. It blocks
+/// until the lock is free, and is not reentrant: `body` must not call `withRuntimeLock`, `copyRuntime` or
+/// `removeRuntimeCopy` for the same root, which would wait for the lock it holds.
 public func withRuntimeLock<T>(
 	_ root: URL, _ body: (_ removeCopy: (_ key: String) throws -> Void) throws -> T
 ) throws -> T {
@@ -179,7 +184,7 @@ private func stagingFolder(in root: URL) -> URL {
 	root.appending(path: ".staging-\(UUID().uuidString)", directoryHint: .isDirectory)
 }
 
-/// The build in `directory`'s `build.json`.
+/// The build in the `build.json` of `directory`.
 private func runtimeBuild(in directory: URL) throws -> RuntimeBuild {
 	guard let data = try? Data(contentsOf: directory.appending(path: "build.json", directoryHint: .notDirectory)),
 		let build = try? runtimeBuildDecoder.decode(RuntimeBuild.self, from: data)
@@ -200,10 +205,11 @@ private struct ManifestEntry {
 	let sha256: Substring
 }
 
-/// The manifest's files by path, relative to the payload. Each line is a lowercase hex sha256, a size and a path
-/// that is relative, stays inside the payload and is listed once; the build, Node and p4 are among them. The manifest
-/// is the bundle's, sealed by its signature, but one that could name a file elsewhere or run nothing is refused all the
-/// same.
+/// The manifest's files by path, relative to the payload.
+///
+/// Each line is a lowercase hex sha256, a size and a path that is relative, stays inside the payload and is listed
+/// once; the build, Node and p4 are among them. The manifest is the bundle's, sealed by its signature, but one that
+/// could name a file elsewhere or run nothing is refused all the same.
 private func manifestEntries(_ manifest: Data) throws -> [String: ManifestEntry] {
 	var entries: [String: ManifestEntry] = [:]
 	let lines = String(decoding: manifest, as: UTF8.self).split(separator: "\n", omittingEmptySubsequences: false)
@@ -230,7 +236,7 @@ extension Character {
 	fileprivate var isLowercaseHexDigit: Bool { isASCII && (isNumber || ("a"..."f").contains(self)) }
 }
 
-/// Clones `source`'s folder to `destination` in one call, answering true; across volumes, where APFS cannot clone,
+/// Clones the folder of `source` to `destination` in one call, answering true; across volumes, where APFS cannot clone,
 /// copies it, answering false.
 private func clone(_ source: URL, to destination: URL) throws -> Bool {
 	// Without the trailing slash of a folder's URL: `clonefile` reads one on its destination as a folder that exists.
@@ -271,6 +277,7 @@ private func check(_ copy: URL, against entries: [String: ManifestEntry]) throws
 }
 
 /// Checks every file of `entries` in `copy` against its sha256: for a copy made file by file (6 s for p4's payload).
+///
 /// Each file is read in pieces of 1 MiB, so the largest (Node, 140 MiB) never sits in memory whole.
 private func checkHashes(_ copy: URL, against entries: [String: ManifestEntry]) throws {
 	for (path, entry) in entries {
@@ -289,12 +296,13 @@ private func checkHashes(_ copy: URL, against entries: [String: ManifestEntry]) 
 	}
 }
 
-/// Takes the quarantine off the files `paths` of `copy`. An app opened from a download carries `com.apple.quarantine`
-/// on every file of its bundle, and a clone keeps it; Gatekeeper then assesses the copy's Node on its own when it is
-/// executed, outside the app it was notarized with, and a Node signed ad hoc was killed on its first start (measured).
-/// The app itself passed Gatekeeper before it ran, and the copy holds the bytes it was assessed with. Only the
-/// executable files (17 of 28,475 with pi-env's daemons, 2026-12-08): Gatekeeper assesses what is executed, and taking
-/// it off every file cost 4 s (measured).
+/// Takes the quarantine off the files `paths` of `copy`.
+///
+/// An app opened from a download carries `com.apple.quarantine` on every file of its bundle, and a clone keeps it;
+/// Gatekeeper then assesses the copy's Node on its own when it is executed, outside the app it was notarized with, and
+/// a Node signed ad hoc was killed on its first start (measured). The app itself passed Gatekeeper before it ran, and
+/// the copy holds the bytes it was assessed with. Only the executable files (17 of 28,475 with pi-env's daemons,
+/// 2026-12-08): Gatekeeper assesses what is executed, and taking it off every file cost 4 s (measured).
 private func unquarantine(_ paths: [String], in copy: URL) throws {
 	for path in paths {
 		let file = copy.appending(path: path).path(percentEncoded: false)
@@ -322,9 +330,10 @@ private func removeStaging(in root: URL) {
 
 /// Removes one of the app's staging folders as far as it can: a readable folder in it without its owner's write bit
 /// (`0555`, as npm can leave one) is made writable again, never a file or a link, whose mode is not the removal's
-/// business and may be another name's (a hard link) or another folder's. A folder its owner cannot read (`0000`, made
-/// so by a person) stays: changing it by its path would follow a link put in its place. What still stays never stops a
-/// copy, which stages under a name of its own.
+/// business and may be another name's (a hard link) or another folder's.
+///
+/// A folder its owner cannot read (`0000`, made so by a person) stays: changing it by its path would follow a link put
+/// in its place. What still stays never stops a copy, which stages under a name of its own.
 private func removeStagingFolder(_ folder: URL) {
 	if (try? FileManager.default.removeItem(at: folder)) != nil { return }
 	// Without a trailing slash: with one, the path names a link's target, and its mode would be changed.

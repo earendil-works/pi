@@ -153,7 +153,9 @@ import WebKit
 		values.titlebarArea = CGRect(x: 80, y: 0, width: 920, height: 52)
 		values.regions = [SafeAreas.Region(id: "window-controls", rect: CGRect(x: 19, y: 19, width: 52, height: 14))]
 		let wire =
-			#"{"insets":{"top":52,"right":0,"bottom":0,"left":0},"titlebarArea":{"x":80,"y":0,"width":920,"height":52},"regions":[{"id":"window-controls","x":19,"y":19,"width":52,"height":14}]}"#
+			#"{"insets":{"top":52,"right":0,"bottom":0,"left":0},"#
+			+ #""titlebarArea":{"x":80,"y":0,"width":920,"height":52},"#
+			+ #""regions":[{"id":"window-controls","x":19,"y":19,"width":52,"height":14}]}"#
 		let expected = try object(wire)
 		let hello = try object(HostMessage.hello(sequence: 3, values: values).json)
 		#expect(Set(hello.keys) == ["kind", "version", "sequence", "values", "capabilities"])
@@ -314,7 +316,9 @@ import WebKit
 		// Silent (shown anyway): nothing goes out, also what was queued before, and no hello is said; speaking again,
 		// only what is sent then (Astra, review rounds 38 and 39).
 		_ = try await page.callJavaScript(
-			"JSON.parse = window.parse; window.seen = []; addEventListener('pi-host', (e) => { seen.push(e.detail.kind); window.helloTop = e.detail.values?.insets?.top })"
+			"JSON.parse = window.parse; window.seen = []; "
+				+ "addEventListener('pi-host', (e) => { "
+				+ "seen.push(e.detail.kind); window.helloTop = e.detail.values?.insets?.top })"
 		)
 		_ = bridge.hello()
 		// Two pointers: the second waits behind the first (Astra, review round 40).
@@ -385,7 +389,8 @@ import WebKit
 		pi.hold(false)
 		// Drained with a message that is no `hello` (a new one would drop the old outcome by itself).
 		_ = try await page.callJavaScript(
-			"JSON.parse = window.parse; window.kinds = []; addEventListener('pi-host', (e) => kinds.push(e.detail.kind))"
+			"JSON.parse = window.parse; window.kinds = []; "
+				+ "addEventListener('pi-host', (e) => kinds.push(e.detail.kind))"
 		)
 		bridge.speaks = true
 		var changed = SafeAreas()
@@ -414,7 +419,9 @@ import WebKit
 		bridge.origin = pi.origin
 		for try await _ in page.load(pi.origin) {}
 		_ = try await page.callJavaScript(
-			"window.seen = []; addEventListener('pi-host', (event) => { if (event.detail.kind === 'hello') seen.push(event.detail.sequence) })"
+			"window.seen = []; "
+				+ "addEventListener('pi-host', (event) => { "
+				+ "if (event.detail.kind === 'hello') seen.push(event.detail.sequence) })"
 		)
 		bridge.update(SafeAreas())
 		_ = bridge.hello()

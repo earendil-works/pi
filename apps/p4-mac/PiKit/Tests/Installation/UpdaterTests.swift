@@ -31,11 +31,12 @@ import Testing
 @testable import PiKit
 
 /// A bundle with `info` added to an Info.plist as the app's (an identifier of its own, a version), given to `body`.
+///
 /// Sparkle keeps its defaults for it in the bundle's own folder (`SUDefaultsDomain`, a plist's path), not in the
 /// person's preferences, and probes its installer by the bundle's identifier: so no two fixtures share either, also
-/// across test processes (Astra, review rounds 1 and 2). After `body`, also after a failure, the updater's start is
-/// let finish (it writes its defaults on the main queue's next turn, SPUUpdater.m, `startUpdater:`) and the defaults
-/// are written out before the folder is removed: no write comes after to make it again (`aFixtureLeavesNothingBehind`).
+/// across test processes (Astra, review rounds 1 and 2). After `body`, also after a failure, the updater's start is let
+/// finish (it writes its defaults on the main queue's next turn, SPUUpdater.m, `startUpdater:`) and the defaults are
+/// written out before the folder is removed: no write comes after to make it again (`aFixtureLeavesNothingBehind`).
 @MainActor private func bundle(_ info: [String: Any], _ body: (Bundle) async throws -> Void) async throws {
 	let id = UUID().uuidString
 	let folder = FileManager.default.temporaryDirectory.appending(
@@ -151,8 +152,8 @@ import Testing
 	}
 
 	@Test func sparkleDeliversItsEventsToTheUpdater() async throws {
-		// Opus, review round 1: the other tests call the delegate themselves; here Sparkle calls it, ending a check that
-		// cannot reach the feed while an update waits.
+		// Opus, review round 1: the other tests call the delegate themselves; here Sparkle calls it, ending a check
+		// that cannot reach the feed while an update waits.
 		try await bundle(["SUFeedURL": Self.feed, "SUPublicEDKey": Self.key]) {
 			let updater = try started(Updater(bundle: $0))
 			try waits(updater) {}
@@ -340,8 +341,8 @@ import Testing
 	private let clock = ManualClock()
 	private static let week = Duration.seconds(7 * 24 * 60 * 60)
 
-	/// An updater of a bundle as UpdaterTests makes them, with `info` over its Info.plist, asked through `question` once
-	/// `activation` says Pi is active, given to `body`.
+	/// An updater of a bundle as UpdaterTests makes them, with `info` over its Info.plist, asked through `question`
+	/// once `activation` says Pi is active, given to `body`.
 	private func updater(
 		_ question: TestQuestion, info: [String: Any] = [:], activation: TestActivation = TestActivation(active: true),
 		_ body: (Updater) async throws -> Void

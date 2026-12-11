@@ -15,4 +15,5 @@ extension Logger {
 	static let updater = Logger(subsystem: piSubsystem, category: "updater")
 }
 
+/// The app's log subsystem, which the scripts' predicates name.
 private let piSubsystem = "com.earendil.pi"

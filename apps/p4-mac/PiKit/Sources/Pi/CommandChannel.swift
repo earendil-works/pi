@@ -33,8 +33,10 @@ struct CommandChannel {
 	/// How long one question may take, connecting included: as long as `p4` gives its server (`ASK_MS`).
 	static let timeout = Duration.seconds(5)
 
-	/// Asks whether the Pi runs, and gives the origin of its page: `http://127.0.0.1:<port>`. Off the caller's actor
-	/// (`@concurrent`), like all the reading and checking of the answer: the caller gets the origin.
+	/// Asks whether the Pi runs, and gives the origin of its page: `http://127.0.0.1:<port>`.
+	///
+	/// Off the caller's actor (`@concurrent`), like all the reading and checking of the answer: the caller
+	/// gets the origin.
 	@concurrent func origin() async throws -> URL {
 		let status = try await ask(#"{"kind":"status"}"#)
 		guard let kind = status["kind"] as? String else { throw CommandChannelError.unexpected("status without kind") }
@@ -46,8 +48,10 @@ struct CommandChannel {
 	}
 
 	/// Asks for a fresh owner link of the Pi at `origin` (as `origin()` gave it), which uses up the one before: the
-	/// link's page on that origin, with its token in the fragment. Off the caller's actor (`@concurrent`), like all the
-	/// reading and checking of the answer: the caller gets the link.
+	/// link's page on that origin, with its token in the fragment.
+	///
+	/// Off the caller's actor (`@concurrent`), like all the reading and checking of the answer: the caller
+	/// gets the link.
 	@concurrent func ownerLink(for origin: URL) async throws -> URL {
 		// Asking for a link uses up the one before: a sign-in given up meanwhile (a window closed) asks for none.
 		try Task.checkCancellation()
@@ -66,8 +70,8 @@ struct CommandChannel {
 		return link
 	}
 
-	/// Sends `request` (one JSON object) as one line and reads one JSON object back, where `origin` and `ownerLink` run:
-	/// off the caller's actor.
+	/// Sends `request` (one JSON object) as one line and reads one JSON object back, where `origin` and `ownerLink`
+	/// run: off the caller's actor.
 	private func ask(_ request: String) async throws -> [String: Any] {
 		let data = try await Self.exchange(
 			in: dataDirectory.path(percentEncoded: false), line: Data("\(request)\n".utf8), timeout: Self.timeout)
@@ -84,11 +88,10 @@ struct CommandChannel {
 		return Int(exactly: number.doubleValue)
 	}
 
-	/**
-	 One exchange on the socket of the data directory `directory`, once it is shown to be this user's: writes `line`,
-	 reads up to the first newline, all within `timeout` from the start. Off the caller's actor (`@concurrent`): it
-	 blocks its thread for up to `timeout`.
-	 */
+	/// One exchange on the socket of the data directory `directory`, once it is shown to be this user's: writes `line`,
+	/// reads up to the first newline, all within `timeout` from the start.
+	///
+	/// Off the caller's actor (`@concurrent`): it blocks its thread for up to `timeout`.
 	@concurrent static func exchange(in directory: String, line: Data, timeout: Duration) async throws -> Data {
 		let deadline = ContinuousClock.now + timeout
 		try checkOwnersDirectory(directory)
@@ -129,7 +132,7 @@ struct CommandChannel {
 		guard info.st_uid == getuid(), info.st_mode & 0o077 == 0 else { throw CommandChannelError.notOwners }
 	}
 
-	/// A socket connected to the Unix socket at `path`, which may be longer than `sockaddr_un`'s `sun_path` (up to
+	/// A socket connected to the Unix socket at `path`, which may be longer than the `sun_path` of `sockaddr_un` (up to
 	/// `longestSocketPath` bytes).
 	private static func connected(to path: String) throws -> Int32 {
 		let address = try socketAddress(path)
@@ -158,9 +161,11 @@ struct CommandChannel {
 	static let longestSocketPath = Int(SOCK_MAXADDRLEN) - pathOffset - 1
 
 	/// The Unix socket address of `path`, as long as its path needs: `sockaddr_un`'s `sun_path` holds 103 bytes, and a
-	/// Pi's data directory in `~/Library/Application Support/Pi/Pis` can be longer (`packages/env/docs/paths.md`, "Short
-	/// links for long socket paths"). Darwin takes a larger address up to `SOCK_MAXADDRLEN` bytes, its length in
-	/// `sun_len` and the call's length alike. The NUL is part of the length: the kernel copies the path as a C string.
+	/// Pi's data directory in `~/Library/Application Support/Pi/Pis` can be longer (`packages/env/docs/paths.md`,
+	/// "Short links for long socket paths").
+	///
+	/// Darwin takes a larger address up to `SOCK_MAXADDRLEN` bytes, its length in `sun_len` and the call's length
+	/// alike. The NUL is part of the length: the kernel copies the path as a C string.
 	private static func socketAddress(_ path: String) throws -> [UInt8] {
 		let bytes = Array(path.utf8)
 		guard bytes.count <= longestSocketPath else {

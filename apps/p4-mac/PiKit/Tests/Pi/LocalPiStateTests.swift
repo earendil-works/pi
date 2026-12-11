@@ -133,7 +133,7 @@ import Testing
 }
 
 extension JSONDecoder {
-	/// A decoder of ISO 8601 times, as `build.json`'s.
+	/// A decoder of ISO 8601 times, as `build.json` has them.
 	static var iso8601: JSONDecoder {
 		let decoder = JSONDecoder()
 		decoder.dateDecodingStrategy = .iso8601

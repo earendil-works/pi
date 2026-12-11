@@ -42,11 +42,11 @@
 // one Pi are both shown, sharing its one sign-in, also when they open at once with nothing kept (one link redeemed,
 // also when one closes while it waits for its turn); a link a person follows to another site, in the window or a new
 // one, and one for a new window to the Pi's own pages or a mail opens outside, a script going elsewhere or a link to
-// another app's scheme opens nothing, and the window stays; the pointer goes to the page, the latest once the one before came, is taken back while
-// a new document loads covered (the window drags as any then), goes to it once it is shown, and again with a new
-// number, also when away (`nil`), to a document restored from the back-forward cache and to a new bridge in it; a
-// bridge that stops (`bye`) has it given again, its free answer counting no more. The tests name p4's path and key as
-// p4 does (`/_p4/signed-in`, `pi.sign-in`), not by the app's constants.
+// another app's scheme opens nothing, and the window stays; the pointer goes to the page, the latest once the one
+// before came, is taken back while a new document loads covered (the window drags as any then), goes to it once it is
+// shown, and again with a new number, also when away (`nil`), to a document restored from the back-forward cache and to
+// a new bridge in it; a bridge that stops (`bye`) has it given again, its free answer counting no more. The tests name
+// p4's path and key as p4 does (`/_p4/signed-in`, `pi.sign-in`), not by the app's constants.
 import AppKit
 import Foundation
 import SwiftUI
@@ -57,12 +57,13 @@ import WebKit
 
 extension OnScreen {
 	@Suite @MainActor struct PiWindowModelTests {
-		/// A model for `pi`, given to `body` with what holds it (`Held`; another window's model of the same Pi too). Their
-		/// runs and windows end with `body`, also after a failure (Astra, review round 18): its loads stopped first (a held
-		/// or slow load would keep the store in use past its removal: Astra, review round 21), every run cancelled and
-		/// awaited, every window closed. Then the Pi's data store, persistent and made for this test (each TestPi has a new
-		/// directory), is removed and `body`'s failure thrown again. Links to other sites go to `open`; none is expected by
-		/// default.
+		/// A model for `pi`, given to `body` with what holds it (`Held`; another window's model of the same Pi too).
+		///
+		/// Their runs and windows end with `body`, also after a failure (Astra, review round 18): its loads stopped
+		/// first (a held or slow load would keep the store in use past its removal: Astra, review round 21), every run
+		/// cancelled and awaited, every window closed. Then the Pi's data store, persistent and made for this test
+		/// (each TestPi has a new directory), is removed and `body`'s failure thrown again. Links to other sites go to
+		/// `open`; none is expected by default.
 		private func holding(
 			_ pi: TestPi, localPi: LocalPi? = nil,
 			open: @escaping @MainActor (URL) -> Void = { Issue.record("opened \($0)") },
@@ -76,7 +77,8 @@ extension OnScreen {
 				do { try await body(held) } catch { failure = error }
 				let all = [held] + held.others
 				for held in all { held.model.page.stopLoading() }
-				// Every run cancelled before any is awaited: meanwhile another would start a load (Astra, review round 23).
+				// Every run cancelled before any is awaited: meanwhile another would start a load (Astra,
+				// review round 23).
 				for run in all.flatMap(\.runs) { run.cancel() }
 				for run in all.flatMap(\.runs) { await run.value }
 				for window in all.flatMap(\.windows) {
@@ -146,11 +148,11 @@ extension OnScreen {
 				defer: false)
 		}
 
-		/**
-		 A model for `pi` whose first run asked the command channel a question left unanswered and was given up (a view's
-		 task ended), and whose second run started; `window` is attached first, if any. `body` gets the model and the first
-		 run, which ends once its question timed out. Both runs end with `body` (`holding`).
-		 */
+		/// A model for `pi` whose first run asked the command channel a question left unanswered and was given up (a
+		/// view's task ended), and whose second run started; `window` is attached first, if any.
+		///
+		/// `body` gets the model and the first run, which ends once its question timed out. Both runs end
+		/// with `body` (`holding`).
 		private func runGivenUp(
 			_ pi: TestPi, window: NSWindow?, _ body: (PiWindowModel, Task<Void, Never>) async throws -> Void
 		) async throws {
@@ -174,8 +176,10 @@ extension OnScreen {
 			}
 		}
 
-		/// What p4's page does once the values of the app's latest `hello` are on screen: `ready` with their number, in
-		/// `version`. The test's empty document has no bridge: the test answers for it.
+		/// What p4's page does once the values of the app's latest `hello` are on screen: `ready` with their
+		/// number, in `version`.
+		///
+		/// The test's empty document has no bridge: the test answers for it.
 		private func ready(_ model: PiWindowModel, version: Int = 1) async throws {
 			try await until("the app said hello") { asked(model) != nil }
 			try await post(model, "{ kind: 'ready', version: \(version), sequence: \(try #require(asked(model))) }")
@@ -220,21 +224,23 @@ extension OnScreen {
 			pi.pages.filter { $0 == "/" }.count
 		}
 
-		/// Ends the page's web content process: `view`'s web view's only, by WebKit's own key for it (no public API names
-		/// it; astra, review round 1). The process ended.
+		/// Ends the page's web content process: only the one of the web view in `view`, by WebKit's own key for it (no
+		/// public API names it; astra, review round 1).
+		///
+		/// The process ended.
 		@discardableResult private func endProcess(_ view: NSView) throws -> pid_t {
 			let process = try #require(self.process(of: view))
 			try #require(kill(process, SIGKILL) == 0)
 			return process
 		}
 
-		/// The web content process of `view`'s web view, if it has one.
+		/// The web content process of the web view in `view`, if it has one.
 		private func process(of view: NSView) -> pid_t? {
 			(view.anyWebView?.value(forKey: "_webProcessIdentifier") as? pid_t).flatMap { $0 > 1 ? $0 : nil }
 		}
 
-		/// Has the covered page hold the app's next script and say `hello`, then ends the page's process (`view`'s) while
-		/// the app's `hello` answering it is under way, held: the process ended.
+		/// Has the covered page hold the app's next script and say `hello`, then ends the page's process (the one of
+		/// `view`) while the app's `hello` answering it is under way, held: the process ended.
 		@discardableResult private func holdingTheAppsHello(_ model: PiWindowModel, _ view: NSView) async throws
 			-> pid_t
 		{
@@ -252,8 +258,8 @@ extension OnScreen {
 
 		/// Waits until the Pi's page loaded.
 		private func loaded(_ model: PiWindowModel, _ pi: TestPi) async throws {
-			// The model's committed document too: WebKit names a load's address, and may say it loads nothing, before the
-			// load starts (a test went on before the root committed, under load).
+			// The model's committed document too: WebKit names a load's address, and may say it loads nothing, before
+			// the load starts (a test went on before the root committed, under load).
 			try await until("the Pi's page loaded") {
 				!model.page.isLoading && model.page.url?.port == pi.port && model.page.url?.path() != TestPi.signedIn
 					&& model.state.page?.document == true
@@ -286,8 +292,8 @@ extension OnScreen {
 				try await Task.sleep(for: .milliseconds(300))
 				#expect(
 					model.state == shown && pi.channel.requests.count == asked && pi.pages.count == 2, "\(pi.pages)")
-				// The next sign-in (the person's Reload or Sign in) checks the kept sign-in and reuses it, and loads the
-				// page's route, a move inside the document too (Astra, review round 37).
+				// The next sign-in (the person's Reload or Sign in) checks the kept sign-in and reuses it, and loads
+				// the page's route, a move inside the document too (Astra, review round 37).
 				model.signIn()
 				try await until("the route loaded again") { pi.pages.count == 4 && !model.page.isLoading }
 				#expect(pi.pages == ["/_p4/signed-in", "/", "/_p4/signed-in", "/w/pi?tab=2"])
@@ -299,8 +305,8 @@ extension OnScreen {
 		}
 
 		@Test func twoWindowsOnOnePiAreBothShownSharingItsOneSignInOnItsOneStore() async throws {
-			// Owner, 2026-12-02: Pi is a multi-window app; windows may show one Pi, each with a web view of its own on the
-			// Pi's one data store. Owner, 2026-12-04: they share its one sign-in, as a browser's tabs.
+			// Owner, 2026-12-02: Pi is a multi-window app; windows may show one Pi, each with a web view of its own on
+			// the Pi's one data store. Owner, 2026-12-04: they share its one sign-in, as a browser's tabs.
 			let pi = try TestPi()
 			defer { pi.close() }
 			try await holding(pi) { held in
@@ -325,10 +331,10 @@ extension OnScreen {
 		func windowsOfOnePiOpeningAtOnceWithNothingKeptRedeemOneLinkAlsoWhenOneOfThemCloses(_ closing: Int) async throws
 		{
 			// Opus, review rounds 37 and 38, Astra, round 39: each new link uses up the one before, so two windows
-			// redeeming at once spent each other's and one ended on the fallback. One redeems at a time; the next reuses
-			// the sign-in kept, also before its own document's storage has it (it did not in 7 of 8 tries), also when the
-			// window that kept it closed (`closing` 0: the one posting; its post ends all the same) or one waiting for its
-			// turn did (1). The first post is held until the others wait.
+			// redeeming at once spent each other's and one ended on the fallback. One redeems at a time; the next
+			// reuses the sign-in kept, also before its own document's storage has it (it did not in 7 of 8 tries), also
+			// when the window that kept it closed (`closing` 0: the one posting; its post ends all the same) or one
+			// waiting for its turn did (1). The first post is held until the others wait.
 			let pi = try TestPi()
 			defer { pi.close() }
 			pi.holdRedeems(true)
@@ -396,9 +402,10 @@ extension OnScreen {
 		}
 
 		@Test func eachPiHasADataStoreOfItsOwnAndItsPageReadsItsOwnSignIn() async throws {
-			// Owner, 2026-11-28: a store per Pi. The reason given then, cookies (a browser shares them between the ports of
-			// one host), is p3's: p4 keeps its sign-in in local storage, which is the origin's, port included. The decision
-			// stands: cookies any page sets are still shared per host, and each Pi's data goes with its store.
+			// Owner, 2026-11-28: a store per Pi. The reason given then, cookies (a browser shares them between the
+			// ports of one host), is p3's: p4 keeps its sign-in in local storage, which is the origin's, port included.
+			// The decision stands: cookies any page sets are still shared per host, and each Pi's data goes
+			// with its store.
 			let first = try TestPi()
 			defer { first.close() }
 			let second = try TestPi()
@@ -450,7 +457,8 @@ extension OnScreen {
 				try await until("signed in again") { pi.redeemed.count == 2 }
 				try await until("the root loaded again") { pi.pages.count == 4 && !model.page.isLoading }
 				let token = TestPi.signIn(for: pi.redeemed[1])
-				// The refused one is never removed by a check (Astra, review round 40): the turn asks about it once more.
+				// The refused one is never removed by a check (Astra, review round 40): the turn asks about
+				// it once more.
 				#expect(pi.checks == [revoked, revoked])
 				#expect(try await signInAtStart(of: model) == token)
 			}
@@ -482,7 +490,8 @@ extension OnScreen {
 		}
 
 		@Test func theWaitAStartEndedEarlyCountsNoMore() async throws {
-			// Astra, review round 1: the ended wait's second ended the next wait too, and two asked in turn from then on.
+			// Astra, review round 1: the ended wait's second ended the next wait too, and two asked in turn
+			// from then on.
 			let pi = try TestPi()
 			defer { pi.close() }
 			let runtime = try StandInRuntime()
@@ -532,7 +541,8 @@ extension OnScreen {
 				try await until("the next document committed") { asked(model).map { $0 > before } ?? false }
 				try await ready(model)
 				#expect(model.state.isShown)
-				// An appearance right after it: once that is taken, so is the signedOut before it (Astra, review round 59).
+				// An appearance right after it: once that is taken, so is the signedOut before it (Astra,
+				// review round 59).
 				try await post(
 					model, "{ kind: 'signedOut', version: 1, sequence: \(before) }",
 					"{ kind: 'appearance', version: 1, preference: 'dark' }")
@@ -545,8 +555,8 @@ extension OnScreen {
 
 		@Test func aPageThatSaysSignedOutSignsTheWindowOutUntilThePersonSignsInAndItsRouteIsLoadedAgain() async throws {
 			// ERNDL-1474, section 6: the page with no sign-in runs the signed-out page's real script, which says
-			// `signedOut` to the app's `hello` naming `signIn`, then `ready` once its frame is on screen (the page drawn in
-			// a window: Opus and Astra, review round 46).
+			// `signedOut` to the app's `hello` naming `signIn`, then `ready` once its frame is on screen (the page
+			// drawn in a window: Opus and Astra, review round 46).
 			let pi = try TestPi()
 			defer { pi.close() }
 			try await running(pi) { model, window in
@@ -668,10 +678,10 @@ extension OnScreen {
 			}
 		}
 
-		/**
-		 Loads the shared stand-in page in `model`'s page, hosted in `window` and drawn (`drawWhileOccluded`), until it is
-		 shown. `body` runs with it; the window is taken off screen after it.
-		 */
+		/// Loads the shared stand-in page in the page of `model`, hosted in `window` and drawn (`drawWhileOccluded`),
+		/// until it is shown.
+		///
+		/// `body` runs with it; the window is taken off screen after it.
 		private func standIn(
 			_ model: PiWindowModel, _ window: NSWindow, _ pi: TestPi, _ body: () async throws -> Void
 		) async throws {
@@ -700,8 +710,9 @@ extension OnScreen {
 		}
 
 		@Test func theStandInPageIsShownByItsOwnBridgeWithTheWindowsValues() async throws {
-			// p4's real page bridge (the shared stand-in, ERNDL-1474, section 8): its hello, maybe before the app took the
-			// commit, and the app's hello after the commit, each answered; the page renders under the cover meanwhile.
+			// p4's real page bridge (the shared stand-in, ERNDL-1474, section 8): its hello, maybe before the app took
+			// the commit, and the app's hello after the commit, each answered; the page renders under
+			// the cover meanwhile.
 			let pi = try TestPi()
 			defer { pi.close() }
 			try await running(pi) { model, window in
@@ -761,7 +772,9 @@ extension OnScreen {
 				try await loaded(model, pi)
 				// The test's message only, not the app's own.
 				let listen =
-					"window.got = 0; addEventListener('pi-host', (event) => { if (event.detail.ask === 424242) window.got += 1 }); return true"
+					"window.got = 0; "
+					+ "addEventListener('pi-host', (event) => { if (event.detail.ask === 424242) window.got += 1 }); "
+					+ "return true"
 				let message = HostMessage.pointer(ask: 424242, at: nil).json
 				let dispatched = { (origin: URL) in
 					let serialized = try #require(Origin(origin)).serialized
@@ -782,8 +795,8 @@ extension OnScreen {
 		}
 
 		@Test func theWindowAndItsCoverFollowThePagesPreference() async throws {
-			// ERNDL-1474, section 4, the host's rule 6: the preference, not the scheme it resolves to. The cover drawn in
-			// it: PiWindowTests.
+			// ERNDL-1474, section 4, the host's rule 6: the preference, not the scheme it resolves to. The cover drawn
+			// in it: PiWindowTests.
 			let pi = try TestPi()
 			defer { pi.close() }
 			try await running(pi) { model, window in
@@ -825,8 +838,9 @@ extension OnScreen {
 		}
 
 		@Test func aWindowHasNoTabs() async throws {
-			// Opus, review round 25: the window group allowed the system's tabs, whose bar grew the titlebar area. The app
-			// also turns automatic tabbing off at launch (PiApp.swift), for windows restored together: checked by hand.
+			// Opus, review round 25: the window group allowed the system's tabs, whose bar grew the titlebar area. The
+			// app also turns automatic tabbing off at launch (PiApp.swift), for windows restored together:
+			// checked by hand.
 			let pi = try TestPi()
 			defer { pi.close() }
 			try await running(pi) { _, window in
@@ -896,14 +910,16 @@ extension OnScreen {
 				try await frame("frame.srcdoc = '<script>alert(\"its frame\")</script>';")
 				try await frame("frame.src = '\(other.origin.absoluteString)/alert';")
 				try await frame(
-					"frame.sandbox = 'allow-scripts allow-modals'; frame.srcdoc = '<script>alert(\"a sandboxed frame\")</script>';"
+					"frame.sandbox = 'allow-scripts allow-modals'; "
+						+ "frame.srcdoc = '<script>alert(\"a sandboxed frame\")</script>';"
 				)
 				// The Pi's own page in a sandbox is opaque, a `data:` frame too (Opus, review round 34).
 				try await frame("frame.sandbox = 'allow-scripts allow-modals'; frame.src = '/alert';")
 				try await frame("frame.src = 'data:text/html,<script>alert(\"a data frame\")</script>';")
 				try await until("the six dialogs came") { window.texts.count == 6 }
 				let site = try #require(Origin(other.origin)).serialized
-				// The heading above the message (Astra, review round 34); the frames' dialogs in any order, as they load.
+				// The heading above the message (Astra, review round 34); the frames' dialogs in any order,
+				// as they load.
 				let sorted = { (texts: [[String]]) in Set(texts.map { $0.joined(separator: " | ") }) }
 				#expect(window.texts.prefix(2) == [["the page"], ["its frame"]])
 				#expect(
@@ -936,7 +952,9 @@ extension OnScreen {
 				// A `hello` in another version after the alert: the page went on past it.
 				let script = Task {
 					try await model.page.callJavaScript(
-						"alert('open'); window.webkit.messageHandlers.piHost.postMessage({ kind: 'hello', version: 2 }); return true;"
+						"alert('open'); "
+							+ "window.webkit.messageHandlers.piHost.postMessage({ kind: 'hello', version: 2 }); "
+							+ "return true;"
 					) as? Bool
 				}
 				try await until("the dialog open") { window.attachedSheet != nil }
@@ -955,9 +973,9 @@ extension OnScreen {
 		}
 
 		@Test func aNewDocumentInTheWindowEndsTheOldOnesDialog() async throws {
-			// Astra, review round 25: the old document's file chooser stayed over the new one. A file chooser leaves the
-			// page's script running (its next navigation commits), but ending its sheet ends the test process: a dialog
-			// that holds no script stands in for it.
+			// Astra, review round 25: the old document's file chooser stayed over the new one. A file chooser leaves
+			// the page's script running (its next navigation commits), but ending its sheet ends the test process: a
+			// dialog that holds no script stands in for it.
 			let pi = try TestPi()
 			defer { pi.close() }
 			try await running(pi) { model, window in
@@ -1108,7 +1126,8 @@ extension OnScreen {
 		}
 
 		@Test func aFailedStepsCleanupLetsNoRunStartALoad() async throws {
-			// Astra, review round 23: while the cleanup awaited the first run, the second signed in and asked for the root.
+			// Astra, review round 23: while the cleanup awaited the first run, the second signed in and asked
+			// for the root.
 			struct Failed: Error {}
 			let pi = try TestPi()
 			defer { pi.close() }
@@ -1189,7 +1208,8 @@ extension OnScreen {
 				// The page goes elsewhere on the Pi; the answer is held, so the navigation stays provisional.
 				pi.hold(true)
 				let next = Task { for try await _ in model.page.load(pi.origin.appending(path: "w/next")) {} }
-				// The model's own record of it, not only WebKit's (review round 28: `isLoading` came first, 3 runs in 8).
+				// The model's own record of it, not only WebKit's (review round 28: `isLoading` came first, 3
+				// runs in 8).
 				try await until("the navigation started") {
 					if case .loading(let loading) = model.state { return loading.navigation != nil }
 					return false
@@ -1245,7 +1265,8 @@ extension OnScreen {
 		}
 
 		@Test func theNavigationReplacingAStalledLoadCommitsAndItsDocumentIsShown() async throws {
-			// Opus, review round 31: a navigation counted as under way at the end of the one it replaced is seen to end.
+			// Opus, review round 31: a navigation counted as under way at the end of the one it replaced is
+			// seen to end.
 			let pi = try TestPi()
 			defer { pi.close() }
 			try await running(pi) { model, _ in
@@ -1262,7 +1283,8 @@ extension OnScreen {
 				_ = try? await stalled.value
 				pi.hold(false)
 				_ = try? await away.value
-				// The model's commit of the document away, by its newer number, before its hello (Astra, review round 54).
+				// The model's commit of the document away, by its newer number, before its hello (Astra,
+				// review round 54).
 				try await until("the document away committed") {
 					!model.page.isLoading && model.page.url?.path() == "/away"
 						&& asked(model).map { $0 > stalledAsked } ?? false
@@ -1275,8 +1297,9 @@ extension OnScreen {
 
 		@Test func aDocumentStillLoadingCannotShowItselfWhileANavigationReplacingItsLoadIsUnderWay() async throws {
 			// Astra, review round 30: WebPage's navigation events of the load that failed (`/stall`'s, cancelled by the
-			// next) ended with it, the next one's start went unseen, and the outgoing document's ready showed it. Whether
-			// the start goes unseen is WebKit's timing (about 1 run in 3 here): the rule is pinned in WindowStateTests.
+			// next) ended with it, the next one's start went unseen, and the outgoing document's ready showed it.
+			// Whether the start goes unseen is WebKit's timing (about 1 run in 3 here): the rule is
+			// pinned in WindowStateTests.
 			let pi = try TestPi()
 			defer { pi.close() }
 			try await running(pi) { model, _ in
@@ -1389,7 +1412,8 @@ extension OnScreen {
 				drag.pointerNow = { nil }
 				let number = try #require(asked(model))
 				let answer = { (sequence: Int, version: Int) in
-					"{ kind: 'pointer', version: \(version), sequence: \(sequence), ask: \(drag.pointer.asked ?? 0), control: { x: 900, y: 10, width: 40, height: 30 } }"
+					"{ kind: 'pointer', version: \(version), sequence: \(sequence), ask: \(drag.pointer.asked ?? 0), "
+						+ "control: { x: 900, y: 10, width: 40, height: 30 } }"
 				}
 				try await post(model, answer(number - 1, 1))
 				#expect(drag.pointer.answer == nil, "the document before's")
@@ -1412,10 +1436,12 @@ extension OnScreen {
 				try await ready(model)
 				let record = """
 					window.pointers = [];
-					addEventListener('pi-host', (event) => { if (event.detail.kind === 'pointer') window.pointers.push(event.detail.at); });
+					addEventListener('pi-host', (event) => { \
+					if (event.detail.kind === 'pointer') window.pointers.push(event.detail.at); });
 					"""
 				let drag = try #require(model.drag)
-				// The pointer is the test's alone: the real one's moves (other windows', other tests') no longer reach it.
+				// The pointer is the test's alone: the real one's moves (other windows', other tests') no
+				// longer reach it.
 				drag.stop()
 				let resting = CGPoint(x: 300, y: 10)
 				drag.pointerNow = { resting }
@@ -1430,8 +1456,8 @@ extension OnScreen {
 				#expect(
 					try await model.page.callJavaScript("return window.pointers.length") as? Int == 2,
 					"the first, then the latest")
-				// While a new document loads the page is covered: no titlebar area, the window drags as any, the pointer is
-				// taken back; once it is shown the new document gets the resting pointer.
+				// While a new document loads the page is covered: no titlebar area, the window drags as any, the
+				// pointer is taken back; once it is shown the new document gets the resting pointer.
 				let number = try #require(asked(model))
 				for try await _ in model.page.reload() {}
 				try await until("the reload committed") { asked(model).map { $0 > number } ?? false }
@@ -1478,7 +1504,8 @@ extension OnScreen {
 				_ = try await model.page.callJavaScript(
 					"""
 					window.received = [];
-					addEventListener('pi-host', (event) => { if (event.detail.kind === 'pointer') received.push(event.detail) });
+					addEventListener('pi-host', (event) => { \
+					if (event.detail.kind === 'pointer') received.push(event.detail) });
 					addEventListener('pageshow', (event) => { window.restored = event.persisted });
 					""")
 				let last = { (what: String) in try await model.page.callJavaScript("return received.at(-1)?.\(what)") }
@@ -1509,8 +1536,8 @@ extension OnScreen {
 		}
 
 		@Test func theAppsHelloReachesThePageBeforeThePointerGivenAgainAfterIt() async throws {
-			// Opus and Astra, review round 29: ERNDL-1474, section 4, the host's rule 4 (the page takes no pointer before
-			// its first hello).
+			// Opus and Astra, review round 29: ERNDL-1474, section 4, the host's rule 4 (the page takes no pointer
+			// before its first hello).
 			let pi = try TestPi()
 			defer { pi.close() }
 			try await running(pi) { model, _ in
@@ -1590,7 +1617,8 @@ extension OnScreen {
 		}
 
 		@Test func aDocumentCutOffMidLoadSignsInAgainAlsoAfterItsBridgeSaidBye() async throws {
-			// Astra, review round 29: the cut-off was the document's last handshake, which its bridge's bye had dropped.
+			// Astra, review round 29: the cut-off was the document's last handshake, which its bridge's
+			// bye had dropped.
 			let pi = try TestPi()
 			defer { pi.close() }
 			try await running(pi) { model, _ in
@@ -1688,8 +1716,8 @@ extension OnScreen {
 			try await running(pi) { model, _ in
 				try await loaded(model, pi)
 				try await ready(model)
-				// A load that times out: the Pi counts as gone, and the app signs in again on the same origin, whose root
-				// is held.
+				// A load that times out: the Pi counts as gone, and the app signs in again on the same origin, whose
+				// root is held.
 				pi.hold(true)
 				var timedOut = URLRequest(url: pi.origin.appending(path: "slow"))
 				timedOut.timeoutInterval = 0.25
@@ -1708,8 +1736,8 @@ extension OnScreen {
 		}
 
 		@Test func aLoadUnderWayAtARestartIsStillFollowed() async throws {
-			// The window picks up where it is (owner, 2026-12-05): a load under way at the restart is still followed (for
-			// the model's life); failing, the Pi is waited for once and signed in to again, as with no restart.
+			// The window picks up where it is (owner, 2026-12-05): a load under way at the restart is still followed
+			// (for the model's life); failing, the Pi is waited for once and signed in to again, as with no restart.
 			let pi = try TestPi()
 			defer { pi.close() }
 			try await holding(pi) { held in
@@ -1742,8 +1770,8 @@ extension OnScreen {
 		}
 
 		@Test func aNavigationEndingBetweenTwoRunsIsSeen() async throws {
-			// Astra, review round 52: the page's navigations are followed for the model's life, not a run's. A shown page
-			// says signedOut during a navigation away; that navigation is cancelled while no run goes on.
+			// Astra, review round 52: the page's navigations are followed for the model's life, not a run's. A shown
+			// page says signedOut during a navigation away; that navigation is cancelled while no run goes on.
 			let pi = try TestPi()
 			defer { pi.close() }
 			try await holding(pi) { held in
@@ -1793,8 +1821,8 @@ extension OnScreen {
 		}
 
 		@Test func aReplacedRunsTimerMarksNothingOnceNoRunGoesOn() async throws {
-			// Astra, review round 54: a run replaced without being cancelled keeps its sleeping timer; once the run that
-			// replaced it ended, the 8 s passing mark nothing, and the next run finds them passed.
+			// Astra, review round 54: a run replaced without being cancelled keeps its sleeping timer; once the run
+			// that replaced it ended, the 8 s passing mark nothing, and the next run finds them passed.
 			let pi = try TestPi()
 			defer { pi.close() }
 			try await holding(pi) { held in
@@ -1860,8 +1888,8 @@ extension OnScreen {
 		}
 
 		@Test func aRunReplacedWithoutBeingCancelledAppliesNothing() async throws {
-			// Astra, review round 53: one current run; a run replaced (not cancelled) keeps doing its effects, but their
-			// results count for the run that replaced it only.
+			// Astra, review round 53: one current run; a run replaced (not cancelled) keeps doing its effects, but
+			// their results count for the run that replaced it only.
 			let pi = try TestPi()
 			defer { pi.close() }
 			pi.holdRedeems(true)
@@ -1875,8 +1903,8 @@ extension OnScreen {
 				try await until("the replacing run started") { model.runs == 2 }
 				replacing.cancel()
 				pi.holdRedeems(false)
-				// The replaced run ends once its post answered and its result was taken, or dropped (Astra, review round
-				// 54: awaited, not slept on).
+				// The replaced run ends once its post answered and its result was taken, or dropped (Astra, review
+				// round 54: awaited, not slept on).
 				await replaced.value
 				await replacing.value
 				#expect(model.state == .redeeming(origin: pi.origin, refusedOnce: false), "\(model.state)")
@@ -1916,8 +1944,8 @@ extension OnScreen {
 		}
 
 		@Test func aDeferredReloadIsDroppedByADocumentCommittedBeforeTheNextRun() async throws {
-			// Astra, review round 54: a crash with no run waits to reload; another document of the Pi committing meanwhile
-			// is the page now, and the next run does not reload it.
+			// Astra, review round 54: a crash with no run waits to reload; another document of the Pi committing
+			// meanwhile is the page now, and the next run does not reload it.
 			let pi = try TestPi()
 			defer { pi.close() }
 			try await holding(pi) { held in
@@ -1953,8 +1981,8 @@ extension OnScreen {
 		}
 
 		@Test func aNavigationUnderWayAtTheNextRunIsLetFinish() async throws {
-			// Astra, review round 55: a crash with no run waits to reload; another document of the Pi asked for meanwhile
-			// and still loading at the next run is let finish: its commit drops the reload.
+			// Astra, review round 55: a crash with no run waits to reload; another document of the Pi asked for
+			// meanwhile and still loading at the next run is let finish: its commit drops the reload.
 			let pi = try TestPi()
 			defer { pi.close() }
 			try await crashedWithNoRun(pi) { held, model in
@@ -1978,8 +2006,8 @@ extension OnScreen {
 		}
 
 		@Test func aNavigationUnderWayAtTheNextRunIsLetFinishAlsoAfterACrashBeforeTheRoutesCommit() async throws {
-			// Astra, review round 55: a crash before the route's document committed asks for the route's load (the address
-			// is still the sign-in's); waiting, it loads nothing over another document under way.
+			// Astra, review round 55: a crash before the route's document committed asks for the route's load (the
+			// address is still the sign-in's); waiting, it loads nothing over another document under way.
 			let pi = try TestPi()
 			defer { pi.close() }
 			try await holding(pi) { held in
@@ -2015,8 +2043,8 @@ extension OnScreen {
 		}
 
 		@Test func aNavigationUnderWayAtTheNextRunThatFailsLeavesTheReloadToRun() async throws {
-			// Astra, review round 55: the navigation let finish commits nothing; the crashed document's route loads then
-			// (round 56: its own, reached by `pushState`, not the root).
+			// Astra, review round 55: the navigation let finish commits nothing; the crashed document's route loads
+			// then (round 56: its own, reached by `pushState`, not the root).
 			let pi = try TestPi()
 			defer { pi.close() }
 			try await crashedWithNoRun(pi) { held, model in
@@ -2061,8 +2089,8 @@ extension OnScreen {
 			}
 		}
 
-		/// Waits for the crashed document's route (`crashedWithNoRun`'s) to load once more after `before` requests, and
-		/// its document to commit.
+		/// Waits for the crashed document's route (the one of `crashedWithNoRun`) to load once more after `before`
+		/// requests, and its document to commit.
 		private func recoveredTheCrashedRoute(_ model: PiWindowModel, _ pi: TestPi, after before: Int) async throws {
 			try await until("the crashed route loaded, its document committed: \(pi.pages)") {
 				model.state.page?.document == true && !model.page.isLoading && pi.pages.count == before + 1
@@ -2070,8 +2098,8 @@ extension OnScreen {
 			}
 		}
 
-		/// Runs `body` on a window shown at a route reached by `pushState` (`/w/pi?tab=2#end`), then its run given up and
-		/// its page's process ended: a reload waits for the next run.
+		/// Runs `body` on a window shown at a route reached by `pushState` (`/w/pi?tab=2#end`), then its run given up
+		/// and its page's process ended: a reload waits for the next run.
 		private func crashedWithNoRun(_ pi: TestPi, _ body: (Held, PiWindowModel) async throws -> Void) async throws {
 			try await holding(pi) { held in
 				let model = held.model
@@ -2114,8 +2142,8 @@ extension OnScreen {
 					if case .redeeming = other.model.state { return true }
 					return false
 				}
-				// The other window's new sign-in held at its document: seen opening while the first window is still in its
-				// original step, its post pending (Astra, review round 55).
+				// The other window's new sign-in held at its document: seen opening while the first window is still in
+				// its original step, its post pending (Astra, review round 55).
 				pi.holdSignInDocument(true)
 				defer { pi.holdSignInDocument(false) }
 				let first = held.model.state
@@ -2130,8 +2158,8 @@ extension OnScreen {
 		}
 
 		@Test func twoRunsStartedAgainDuringOneOwnerLinkPostSignInOnce() async throws {
-			// Astra, review round 52: the run given up while it waited starts nothing after the post; the latest signs in
-			// once, reusing the sign-in the post kept.
+			// Astra, review round 52: the run given up while it waited starts nothing after the post; the latest signs
+			// in once, reusing the sign-in the post kept.
 			let pi = try TestPi()
 			defer { pi.close() }
 			pi.holdRedeems(true)
@@ -2158,8 +2186,8 @@ extension OnScreen {
 		}
 
 		@Test func aRunStartedAgainDuringItsOwnerLinksPostKeepsThatSignIn() async throws {
-			// Owner, 2026-12-05: the run started again waits for the post under way in its document, so the sign-in the Pi
-			// gave is kept there and reused, not spent (Astra, review round 40: a new sign-in document replaced it).
+			// Owner, 2026-12-05: the run started again waits for the post under way in its document, so the sign-in the
+			// Pi gave is kept there and reused, not spent (Astra, review round 40: a new sign-in document replaced it).
 			let pi = try TestPi()
 			defer { pi.close() }
 			pi.holdRedeems(true)
@@ -2169,8 +2197,8 @@ extension OnScreen {
 				held.attach(testWindow())
 				let first = held.run()
 				try await until("the link posted, held") { pi.posts == 1 }
-				// As SwiftUI does: the task before cancelled, the next started at once (the post's answer is held here; its
-				// own 5 s would end it).
+				// As SwiftUI does: the task before cancelled, the next started at once (the post's answer is held here;
+				// its own 5 s would end it).
 				first.cancel()
 				held.run()
 				try await Task.sleep(for: .milliseconds(300))
@@ -2227,9 +2255,9 @@ extension OnScreen {
 		}
 
 		@Test func aTurnKeepsTheGroupsSignInAlsoWhenItsDocumentsStorageChangesUnderIt() async throws {
-			// Opus and Astra, review rounds 42 and 43: a change under the turn (another page of the Pi writing or removing
-			// the sign-in) is no unreachable Pi. The group's sign-in, as another window signing in holds it, is checked
-			// while the document's storage changes; the turn keeps it over what is there then.
+			// Opus and Astra, review rounds 42 and 43: a change under the turn (another page of the Pi writing or
+			// removing the sign-in) is no unreachable Pi. The group's sign-in, as another window signing in holds it,
+			// is checked while the document's storage changes; the turn keeps it over what is there then.
 			let pi = try TestPi()
 			defer { pi.close() }
 			try await running(pi) { model, _ in
@@ -2278,7 +2306,10 @@ extension OnScreen {
 				} catch {
 					// What stayed behind, at the timeout (Astra, review round 54).
 					Issue.record(
-						"process \(process(of: view).map(String.init) ?? "none") after \(ended), \(model.state), recovered \(model.machine.recovered), loading \(model.page.isLoading)"
+						"""
+						process \(process(of: view).map(String.init) ?? "none") after \(ended), \(model.state), \
+						recovered \(model.machine.recovered), loading \(model.page.isLoading)
+						"""
 					)
 					throw error
 				}
@@ -2287,7 +2318,10 @@ extension OnScreen {
 					try await until("the fallback") { model.state.trouble == .crashed }
 				} catch {
 					Issue.record(
-						"process \(process(of: view).map(String.init) ?? "none") after \(second), \(model.state), recovered \(model.machine.recovered), loading \(model.page.isLoading)"
+						"""
+						process \(process(of: view).map(String.init) ?? "none") after \(second), \(model.state), \
+						recovered \(model.machine.recovered), loading \(model.page.isLoading)
+						"""
 					)
 					throw error
 				}
@@ -2308,9 +2342,10 @@ extension OnScreen {
 		@Test func aCoveredPagesScriptsThatFailWithItsProcessAreItsEndAReloadInPlaceThenTheFallbackCrashed()
 			async throws
 		{
-			// CI run 48207555135: WebKit fails the scripts under way as the page's process ends, and the fresh `hello` sent
-			// then, before WebPage reports the end: two `scriptFailed` gave a covered page the fallback `notReady`, and the
-			// crash no reload in place. Here a script is under way at each end: the page holds the app's `hello`.
+			// CI run 48207555135: WebKit fails the scripts under way as the page's process ends, and the fresh `hello`
+			// sent then, before WebPage reports the end: two `scriptFailed` gave a covered page the fallback
+			// `notReady`, and the crash no reload in place. Here a script is under way at each end: the page holds
+			// the app's `hello`.
 			let pi = try TestPi()
 			defer { pi.close() }
 			try await running(pi) { model, window in
@@ -2335,8 +2370,8 @@ extension OnScreen {
 		}
 
 		@Test func aDocumentReadyDuringANavigationWhoseProcessEndsIsNotShownAndASecondEndIsTheFallback() async throws {
-			// Opus, review round 38: ending its navigation first showed the dead document and gave the recovery back, so a
-			// crash loop through such a state never reached the fallback.
+			// Opus, review round 38: ending its navigation first showed the dead document and gave the recovery back,
+			// so a crash loop through such a state never reached the fallback.
 			let pi = try TestPi()
 			defer { pi.close() }
 			try await running(pi) { model, window in
@@ -2346,8 +2381,8 @@ extension OnScreen {
 				try await loaded(model, pi)
 				try await ready(model)
 				let ended = try endProcess(view)
-				// Its document in a new process, recovered (Astra, review round 44: a newer hello alone could be a failed
-				// script's).
+				// Its document in a new process, recovered (Astra, review round 44: a newer hello alone could be
+				// a failed script's).
 				try await until("reloaded in place, covered") {
 					process(of: view).map { $0 != ended } == true && model.state.page?.document == true
 						&& model.machine.recovered
@@ -2472,8 +2507,8 @@ extension OnScreen {
 			}
 		}
 
-		/// A link a person follows in the Pi's page: in the window (no `target`) or for a new one (`_blank`, which reaches the
-		/// navigation decider with no target frame), and where it goes.
+		/// A link a person follows in the Pi's page: in the window (no `target`) or for a new one (`_blank`, which
+		/// reaches the navigation decider with no target frame), and where it goes.
 		enum FollowedLink: String, CaseIterable, Sendable {
 			case toAnotherSite, toAnotherSiteInANewWindow, toThePisOwnPageInANewWindow, toAMailInANewWindow
 
@@ -2494,14 +2529,15 @@ extension OnScreen {
 		func aFollowedLinkOpensOutsideAScriptGoingElsewhereOrALinkToAnotherAppOpensNothingAndTheWindowStays(
 			_ link: FollowedLink
 		) async throws {
-			// A script's navigation: ERNDL-1085's review (opus), as the Windows app. A `_blank` link to the Pi's own pages
-			// opens outside too, until the app opens those in a window of its own (ERNDL-1207).
+			// A script's navigation: ERNDL-1085's review (opus), as the Windows app. A `_blank` link to the Pi's own
+			// pages opens outside too, until the app opens those in a window of its own (ERNDL-1207).
 			let pi = try TestPi()
 			defer { pi.close() }
 			let other = try TestPi()
 			defer { other.close() }
 			var opened: [URL] = []
-			try await running(pi, open: { opened.append($0) }) { model, _ in
+			let open: @MainActor (URL) -> Void = { opened.append($0) }
+			try await running(pi, open: open) { model, _ in
 				try await loaded(model, pi)
 				try await ready(model)
 				let href = link.href(pi: pi.origin, other: other.origin)
@@ -2547,8 +2583,8 @@ extension OnScreen {
 		}
 
 		@Test func aHelloHeardWhileMeasuringIsAnsweredOnceTheWindowIsMeasured() async throws {
-			// Astra, review round 31: ERNDL-1474, section 4, the host's rule 2 (a host with no values yet answers once it
-			// has them).
+			// Astra, review round 31: ERNDL-1474, section 4, the host's rule 2 (a host with no values yet answers once
+			// it has them).
 			let pi = try TestPi()
 			defer { pi.close() }
 			try await holding(pi) { held in
@@ -2556,8 +2592,8 @@ extension OnScreen {
 				// No window yet: signed in, the route waits for the window's first measurement.
 				held.run()
 				try await until("signed in, waiting for a window") { model.state == .measuring(origin: pi.origin) }
-				// The document of the Pi in the web view (the sign-in's) says hello, with no commit since (Astra, review
-				// round 33: a commit alone owed the hello too).
+				// The document of the Pi in the web view (the sign-in's) says hello, with no commit since (Astra,
+				// review round 33: a commit alone owed the hello too).
 				_ = try await model.page.callJavaScript(
 					"window.received = []; addEventListener('pi-host', (e) => received.push(e.detail.kind))")
 				try await hello(model)

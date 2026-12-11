@@ -16,6 +16,7 @@ enum LoginEnvironment {
 	private static let marker = "__PI_LOGIN_ENVIRONMENT__"
 
 	/// The login shell's environment, else, past `limit`, the app's own with the usual tool folders added (`fallback`).
+	///
 	/// Off the caller's actor (`@concurrent`): it parses up to `ChildProcess.outputLimit` of output.
 	@concurrent static func read(
 		shell: String = userShell(), within limit: Duration = deadline

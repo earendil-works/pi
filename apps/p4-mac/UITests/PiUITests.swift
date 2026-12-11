@@ -2,13 +2,13 @@
 // sandboxed and cannot start one; it gets the data directory as `P4_DATA_DIR`, and fails without it), through
 // XCUIAutomation: frames and elements are read through accessibility, clicks and drags are the real pointer's. The page
 // loads through the Pi's command channel and replaces the cover once the page is ready (that the app waits for `ready`
-// is pinned by PiWindowModelTests, when the page says it by `apps/p4/plugins/host-bridge/test/signed-in.test.ts`); clicks on
-// the page's controls in the top row reach the page, windowed and in full screen, in both full-screen bar modes (set
-// at launch as a user default; in the transparent one in the bar's row, also while the menu bar is shown; below the
-// bar in the opaque one, also with the menu bar away); the empty part of the top bar drags the window, a drag from the page's
-// control there does not; the Edit menu is there; File > New Pi Window opens another window showing the Pi, a window of
-// its own also with tabs preferred; with no Pi the window shows the cover, says it waits for one and, a Debug build
-// carrying no runtime, how to start one, and its covered page is out of the accessibility tree. Run with
+// is pinned by PiWindowModelTests, when the page says it by `apps/p4/plugins/host-bridge/test/signed-in.test.ts`);
+// clicks on the page's controls in the top row reach the page, windowed and in full screen, in both full-screen bar
+// modes (set at launch as a user default; in the transparent one in the bar's row, also while the menu bar is shown;
+// below the bar in the opaque one, also with the menu bar away); the empty part of the top bar drags the window, a drag
+// from the page's control there does not; the Edit menu is there; File > New Pi Window opens another window showing the
+// Pi, a window of its own also with tabs preferred; with no Pi the window shows the cover, says it waits for one and, a
+// Debug build carrying no runtime, how to start one, and its covered page is out of the accessibility tree. Run with
 // `scripts/ui-tests` or ⌘U (it takes the screen; the Mac must be unlocked and in automation mode).
 import XCTest
 
@@ -79,7 +79,9 @@ final class PiUITests: XCTestCase {
 		origin.withOffset(CGVector(dx: element.frame.midX - window.frame.minX, dy: y)).click()
 	}
 
-	/// Whether the person menu's popup opened: it says who is signed in. Closes it again.
+	/// Whether the person menu's popup opened: it says who is signed in.
+	///
+	/// Closes it again.
 	private func personMenuOpened() -> Bool {
 		let popup = page.descendants(matching: .any).matching(
 			NSPredicate(format: "label BEGINSWITH %@ OR value BEGINSWITH %@", "Signed in as", "Signed in as"))
@@ -237,19 +239,20 @@ final class PiUITests: XCTestCase {
 		}
 	}
 
-	/// The bar's height, measured in the window: AppKit centres the window buttons in it. The same bar shows over a
-	/// full-screen window, where its buttons are not in the accessibility tree.
+	/// The bar's height, measured in the window: AppKit centres the window buttons in it.
+	///
+	/// The same bar shows over a full-screen window, where its buttons are not in the accessibility tree.
 	private var barHeight: CGFloat {
 		2 * (window.buttons[XCUIIdentifierCloseWindow].frame.midY - window.frame.minY)
 	}
 
-	/**
-	 Puts the window in full screen, runs `away` with the page's person menu and the bar's height (measured before) with
-	 the menu bar away (the bar's window buttons hidden) and checks a click on the menu, then shows the menu bar
-	 (`showBar`) and runs `revealed` with the menu, the bar's top in the window (where the menu bar's own frame ends, 0
-	 when the menu bar is above the window) and the bar's height; leaves full screen. The bar's window buttons are not in
-	 the accessibility tree there; the menu bar, which they show with, says whether they show.
-	 */
+	/// Puts the window in full screen, runs `away` with the page's person menu and the bar's height (measured before)
+	/// with the menu bar away (the bar's window buttons hidden) and checks a click on the menu, then shows the menu bar
+	/// (`showBar`) and runs `revealed` with the menu, the bar's top in the window (where the menu bar's own frame ends,
+	/// 0 when the menu bar is above the window) and the bar's height; leaves full screen.
+	///
+	/// The bar's window buttons are not in the accessibility tree there; the menu bar, which they show with, says
+	/// whether they show.
 	private func fullScreen(away: (XCUIElement, CGFloat) -> Void, revealed: (XCUIElement, CGFloat, CGFloat) -> Void) {
 		let windowed = window.frame
 		let bar = barHeight
@@ -273,10 +276,11 @@ final class PiUITests: XCTestCase {
 		wait(until: "windowed again") { [window] in window.exists && abs(window.frame.height - windowed.height) < 2 }
 	}
 
-	/// Shows the menu bar and with it the window buttons: the pointer on `appMenu`, the app's menu in the menu bar, moved
-	/// a point to and fro until the menu is hittable (up to 10 s). Its frame is where macOS shows it, also while it is
-	/// hidden: on the full-screen window's display. So the pointer reaches that menu bar however many displays there are
-	/// and however they are arranged.
+	/// Shows the menu bar and with it the window buttons: the pointer on `appMenu`, the app's menu in the menu bar,
+	/// moved a point to and fro until the menu is hittable (up to 10 s).
+	///
+	/// Its frame is where macOS shows it, also while it is hidden: on the full-screen window's display. So the pointer
+	/// reaches that menu bar however many displays there are and however they are arranged.
 	private func showBar(_ appMenu: XCUIElement) {
 		let deadline = Date.now.addingTimeInterval(10)
 		var step = 0

@@ -1,5 +1,5 @@
-// A program run to its end within a deadline (ChildProcess.swift): its exit status, or the signal that ended it, and its
-// last line on standard error; its standard output only when asked for, else on `/dev/null`; in the environment and
+// A program run to its end within a deadline (ChildProcess.swift): its exit status, or the signal that ended it, and
+// its last line on standard error; its standard output only when asked for, else on `/dev/null`; in the environment and
 // folder given, with the signals a fresh process has; past its deadline it is ended; ended (a deadline or its caller
 // giving up), it is killed and reaped when it ignores SIGTERM, with what it started in its group, but not what left the
 // group (as p4's supervisor does), and the group has its grace also when the leader exits at once, without spinning; a
@@ -57,7 +57,8 @@ import Testing
 		let folder = try Self.folder()
 		defer { try? FileManager.default.removeItem(at: folder) }
 		let ready = folder.appending(path: "ready").path(percentEncoded: false)
-		// It says its pid once SIGTERM is ignored: the end comes only then, as a test cannot time a deadline under load.
+		// It says its pid once SIGTERM is ignored: the end comes only then, as a test cannot time a
+		// deadline under load.
 		let script = "trap '' TERM; echo $$ > '\(ready)'; while :; do /bin/sleep 1; done"
 		let outcome = try await ended(["-c", script], once: [ready])
 		#expect(outcome.end == .timedOut)
@@ -72,8 +73,9 @@ import Testing
 		let inGroup = folder.appending(path: "in-group").path(percentEncoded: false)
 		let leftGroup = folder.appending(path: "left-group").path(percentEncoded: false)
 		// A command the shell waits for, as a login profile's, and a daemon in a session of its own, as p4's supervisor
-		// (it says its pid once it left the group). The daemon writes its pid before it leaves the group, and dies if it
-		// cannot: in the group it ends with the group, out of it by that pid, so a test that fails at any point ends it.
+		// (it says its pid once it left the group). The daemon writes its pid before it leaves the group, and dies if
+		// it cannot: in the group it ends with the group, out of it by that pid, so a test that fails at any
+		// point ends it.
 		let daemonPid = folder.appending(path: "daemon").path(percentEncoded: false)
 		defer { if let daemon = Self.written(in: daemonPid) { kill(daemon, SIGKILL) } }
 		let daemonScript = [
@@ -100,7 +102,8 @@ import Testing
 		let done = folder.appending(path: "done").path(percentEncoded: false)
 		let ready = folder.appending(path: "ready").path(percentEncoded: false)
 		let script = """
-			/usr/bin/perl -e '$SIG{TERM} = sub { select undef, undef, undef, 0.4; open my $f, ">", "\(done)"; close $f; exit 0 };
+			/usr/bin/perl -e '$SIG{TERM} = sub { select undef, undef, undef, 0.4; \
+			open my $f, ">", "\(done)"; close $f; exit 0 };
 				open my $r, ">", "\(ready)"; close $r; while (1) { sleep 1 }' &
 			wait
 			"""
@@ -111,8 +114,8 @@ import Testing
 
 	/// Runs the shell with `arguments`, ends it once every file of `files` is there, and gives its outcome.
 	///
-	/// Ended as its caller giving up ends it, the same end as at a deadline. No timing: the end comes when the program is
-	/// ready for it. Ended too when the wait throws (the suite's time limit); its deadline is only a last bound.
+	/// Ended as its caller giving up ends it, the same end as at a deadline. No timing: the end comes when the program
+	/// is ready for it. Ended too when the wait throws (the suite's time limit); its deadline is only a last bound.
 	private func ended(_ arguments: [String], once files: [String]) async throws -> ChildOutcome {
 		let shell = self.shell
 		let running = Task.detached { try await ChildProcess.run(shell, arguments, deadline: Self.lastBound) }
@@ -194,7 +197,8 @@ import Testing
 		defer { if let group = Self.written(in: group) { kill(-group, SIGKILL) } }
 		let script = """
 			echo $$ > '\(group)' || exit 1
-			/usr/bin/perl -e '$SIG{TERM} = sub { select undef, undef, undef, 1.5; open my $f, ">", "\(done)"; close $f; exit 0 };
+			/usr/bin/perl -e '$SIG{TERM} = sub { select undef, undef, undef, 1.5; \
+			open my $f, ">", "\(done)"; close $f; exit 0 };
 				open my $r, ">", "\(ready)"; close $r; for (1..120) { sleep 1 }' &
 			wait
 			"""
@@ -213,8 +217,11 @@ import Testing
 			let outcome = try await running.value
 			var after = rusage()
 			getrusage(RUSAGE_SELF, &after)
-			let cpu = Double(after.ru_utime.tv_sec - before.ru_utime.tv_sec + after.ru_stime.tv_sec - before.ru_stime.tv_sec)
-				+ Double(after.ru_utime.tv_usec - before.ru_utime.tv_usec + after.ru_stime.tv_usec - before.ru_stime.tv_usec) / 1e6
+			let cpu =
+				Double(after.ru_utime.tv_sec - before.ru_utime.tv_sec + after.ru_stime.tv_sec - before.ru_stime.tv_sec)
+				+ Double(
+					after.ru_utime.tv_usec - before.ru_utime.tv_usec + after.ru_stime.tv_usec - before.ru_stime.tv_usec
+				) / 1e6
 			print(outcome.end == .timedOut ? "timedOut" : "\(outcome.end)", cpu)
 			"""#.utf8
 		).write(to: main)
@@ -239,9 +246,9 @@ import Testing
 	}
 
 	@Test func itRunsWithTheSignalsAFreshProcessHas() async throws {
-		// A signal the parent ignores (the app ignores SIGPIPE) is at its default in the program. SIGUSR2 stands for any
-		// such signal: nothing else in the test process uses it, so ignoring it meanwhile touches no suite running in
-		// parallel.
+		// A signal the parent ignores (the app ignores SIGPIPE) is at its default in the program. SIGUSR2 stands for
+		// any such signal: nothing else in the test process uses it, so ignoring it meanwhile touches no suite
+		// running in parallel.
 		let ignored = signal(SIGUSR2, SIG_IGN)
 		defer { signal(SIGUSR2, ignored) }
 		let outcome = try await ChildProcess.run(shell, ["-c", "kill -USR2 $$; exit 0"], deadline: .seconds(30))
@@ -252,8 +259,8 @@ import Testing
 		let folder = try Self.folder()
 		defer { try? FileManager.default.removeItem(at: folder) }
 		let started = folder.appending(path: "descendant").path(percentEncoded: false)
-		// Ended on every way out, also when the wait below throws: while the shell runs, the descendant is in its group,
-		// which `end` ends; once the shell exited, it had written the descendant's pid.
+		// Ended on every way out, also when the wait below throws: while the shell runs, the descendant is in its
+		// group, which `end` ends; once the shell exited, it had written the descendant's pid.
 		defer { if let descendant = Self.written(in: started) { kill(descendant, SIGKILL) } }
 		// The descendant holds standard error for 10 minutes; the result comes while it still runs.
 		let script = "/bin/sleep 600 & echo $! > '\(started)'; echo said >&2; exit 0"

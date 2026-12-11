@@ -6,8 +6,9 @@ import PackageDescription
 
 /// The Swift settings Xcode's app templates set (no package template does), for the library and its tests:
 /// approachable concurrency (a nonisolated async function runs on its caller's actor, conformances inferred isolated)
-/// and member import visibility (each file imports what it uses). The language mode is Swift 6, this tools version's
-/// default.
+/// and member import visibility (each file imports what it uses).
+///
+/// The language mode is Swift 6, this tools version's default.
 let swiftSettings: [SwiftSetting] = [
 	.enableUpcomingFeature("NonisolatedNonsendingByDefault"),
 	.enableUpcomingFeature("InferIsolatedConformances"),

@@ -117,8 +117,9 @@ struct LocalPiMachine: Equatable {
 		case start(RuntimeCopy, environment: [String: String])
 	}
 
-	/// Takes `event`: the state it leads to, and what the model does for it. An event the state does not wait for
-	/// changes nothing.
+	/// Takes `event`: the state it leads to, and what the model does for it.
+	///
+	/// An event the state does not wait for changes nothing.
 	mutating func take(_ event: Event) -> [Effect] {
 		switch (state, event) {
 		case (.idle, .startAsked), (.attached, .startAsked), (.started, .startAsked), (.failed, .startAsked),

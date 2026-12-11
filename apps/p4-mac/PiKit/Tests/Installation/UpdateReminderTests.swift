@@ -18,7 +18,8 @@ import Testing
 extension OnScreen {
 	@Suite @MainActor struct ReminderAlertTests {
 		init() {
-			// The tests' process is no app until something makes it one (Astra, review round 3: alone, `NSApp` was nil).
+			// The tests' process is no app until something makes it one (Astra, review round 3: alone,
+			// `NSApp` was nil).
 			_ = NSApplication.shared
 		}
 
@@ -101,8 +102,9 @@ extension OnScreen {
 				} catch {}
 			}
 			defer { waiting.cancel() }
-			// It waits, until AppKit's word (Astra, review round 6: one returning at once passed). Nothing else posts that
-			// word in this process: a wait that returned on its own would have ended within these turns of the main actor.
+			// It waits, until AppKit's word (Astra, review round 6: one returning at once passed). Nothing else posts
+			// that word in this process: a wait that returned on its own would have ended within these turns of
+			// the main actor.
 			try await until("the wait started") { started }
 			for _ in 0..<20 { await Task.yield() }
 			try await Task.sleep(for: .milliseconds(100))

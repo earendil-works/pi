@@ -1,6 +1,6 @@
 // The safe areas (SafeAreas.swift) and how a window's frames become them (`SafeAreas.measured`, `underOpaqueBar`): the
-// JSON has the bridge's shape (`apps/p4/plugins/host-bridge/spec/schemas.ts`); windowed, the titlebar area starts after the
-// window buttons and the top inset covers the bar; with no bar on screen the page has the whole top edge; under an
+// JSON has the bridge's shape (`apps/p4/plugins/host-bridge/spec/schemas.ts`); windowed, the titlebar area starts after
+// the window buttons and the top inset covers the bar; with no bar on screen the page has the whole top edge; under an
 // opaque full-screen bar the page keeps out of its row; a bar sliding in from above the viewport gives no negative
 // lengths; as the buttons fade in, the titlebar area makes room for them in step, on their side, also on the right (a
 // right-to-left layout); a titlebar area of no height is quarter-rounded too.

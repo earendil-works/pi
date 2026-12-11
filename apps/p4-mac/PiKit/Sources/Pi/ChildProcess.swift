@@ -44,7 +44,7 @@ enum ChildEnd: Equatable, Sendable {
 
 /// Why a program did not start.
 struct ChildStartError: Error, Equatable {
-	/// `posix_spawn`'s error.
+	/// The error of `posix_spawn`.
 	let code: Int32
 }
 
@@ -56,9 +56,10 @@ enum ChildProcess {
 	static let grace = Duration.milliseconds(500)
 
 	/// Runs `executable` with `arguments` to its end, at most `deadline`: in `environment` (the app's own when nil), in
-	/// `directory`, with no input; its standard output read only if `keepOutput`, else to `/dev/null`. Throws when it
-	/// cannot start. Off the caller's actor (`@concurrent`): the spawn and the pipes are system calls the main actor
-	/// need not wait for.
+	/// `directory`, with no input; its standard output read only if `keepOutput`, else to `/dev/null`.
+	///
+	/// Throws when it cannot start. Off the caller's actor (`@concurrent`): the spawn and the pipes are system calls
+	/// the main actor need not wait for.
 	@concurrent static func run(
 		_ executable: URL, _ arguments: [String], environment: [String: String]? = nil, directory: URL? = nil,
 		keepOutput: Bool = false, deadline: Duration

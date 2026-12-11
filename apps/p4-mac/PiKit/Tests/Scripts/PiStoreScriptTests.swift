@@ -22,7 +22,7 @@ import Testing
 		return (String(decoding: shell.output, as: UTF8.self).trimmingCharacters(in: .newlines), shell.end)
 	}
 
-	/// A new directory with a space in its name and a link to it, removed by `body`'s end.
+	/// A new directory with a space in its name and a link to it, removed by the end of `body`.
 	private func directories(_ body: (_ directory: URL, _ link: URL) async throws -> Void) async throws {
 		let files = FileManager.default
 		let parent = files.temporaryDirectory.appending(path: "p4-store-script-\(UUID())", directoryHint: .isDirectory)

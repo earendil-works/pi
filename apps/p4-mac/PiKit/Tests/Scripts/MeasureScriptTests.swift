@@ -44,7 +44,8 @@ import Testing
 			URL(filePath: "/bin/sh"),
 			[
 				"-c",
-				#"eval "$(sed -n '/^remove_run() {$/,/^}$/p' "$0")"; work=$SCRATCH/work; blank=$work/blank; pi=$work/p4; "#
+				#"eval "$(sed -n '/^remove_run() {$/,/^}$/p' "$0")"; "#
+					+ #"work=$SCRATCH/work; blank=$work/blank; pi=$work/p4; "#
 					+ lookup + "; remove_run",
 				script.path,
 			],

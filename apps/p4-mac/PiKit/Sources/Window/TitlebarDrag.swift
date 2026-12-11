@@ -48,7 +48,7 @@ final class TitlebarDrag {
 		}
 	}
 	/// Where the pointer is, as a point of the page, while the window is not in full screen, else `nil`; whether the
-	/// window is on top there is `topmost`'s to say.
+	/// window is on top there is for `topmost` to say.
 	var pointerNow: () -> CGPoint? = { nil }
 	/// The number of the window on top at a point of the screen.
 	var topmost: (CGPoint) -> Int = { NSWindow.windowNumber(at: $0, belowWindowWithWindowNumber: 0) }
@@ -192,9 +192,10 @@ final class TitlebarDrag {
 	}
 
 	/// Follows the pointer for an event elsewhere (another window's), in full screen, or while a menu tracks or a sheet
-	/// is on the window. Another window's event away from the pointer's point now (a drag it captured, dispatched after
-	/// the pointer came back) tells the pointer was elsewhere meanwhile: the visit at that point ended (Astra, review
-	/// round 12).
+	/// is on the window.
+	///
+	/// Another window's event away from the pointer's point now (a drag it captured, dispatched after the pointer came
+	/// back) tells the pointer was elsewhere meanwhile: the visit at that point ended (Astra, review round 12).
 	private func followElsewhere(_ event: NSEvent) {
 		let point = pointerOnPage()
 		if let point, let window, let source = event.window, source !== window,

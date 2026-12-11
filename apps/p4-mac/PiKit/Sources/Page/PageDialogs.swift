@@ -12,13 +12,16 @@ import WebKit
 @MainActor
 final class PageDialogs: WebPage.DialogPresenting {
 	/// The window the current document's dialogs come to: none while no document of the signed-in Pi is current (the
-	/// window model's; a dialog asked for then is answered with cancel). The dialogs open on the window before are
-	/// answered with cancel.
+	/// window model's; a dialog asked for then is answered with cancel).
+	///
+	/// The dialogs open on the window before are answered with cancel.
 	weak var window: NSWindow? {
 		didSet { if window !== oldValue { cancelOpen() } }
 	}
 
-	/// The Pi's page: a dialog of a frame on another origin says whose it is. None before the app connected.
+	/// The Pi's page: a dialog of a frame on another origin says whose it is.
+	///
+	/// None before the app connected.
 	var origin: URL? {
 		didSet { piOrigin = origin.flatMap(Origin.init) }
 	}

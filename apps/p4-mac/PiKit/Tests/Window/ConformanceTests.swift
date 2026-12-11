@@ -171,7 +171,7 @@ import WebKit
 		}
 	}
 
-	/// An effect as the traces name it: its kind, and `load`'s route.
+	/// An effect as the traces name it: its kind, and the route of `load`.
 	private struct Effect: Equatable {
 		var kind: String
 		var route: String?
@@ -233,12 +233,11 @@ import WebKit
 		}
 	}
 
-	/**
-	 A host as the window model runs one, without a window or a page: the window's state, the bridge's numbers, and the
-	 app's `hello` sent for each `Effect.hello`. It starts as the traces have a host start: the page covered with
-	 nothing awaited (its document committed: before that nothing of the page counts), the values measured (the first
-	 values carry no number), the numbers at 0.
-	 */
+	/// A host as the window model runs one, without a window or a page: the window's state, the bridge's numbers, and
+	/// the app's `hello` sent for each `Effect.hello`.
+	///
+	/// It starts as the traces have a host start: the page covered with nothing awaited (its document committed: before
+	/// that nothing of the page counts), the values measured (the first values carry no number), the numbers at 0.
 	@MainActor private final class Host {
 		/// A message the app sent, by kind and number.
 		struct Sent: Equatable {

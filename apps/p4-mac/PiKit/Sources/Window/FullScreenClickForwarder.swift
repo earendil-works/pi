@@ -27,7 +27,7 @@ final class FullScreenClickForwarder {
 		.otherMouseDown, .otherMouseUp, .otherMouseDragged, .scrollWheel,
 	]
 
-	/// Passes `window`'s full-screen bar's clicks and scrolls on to the page.
+	/// Passes the clicks and scrolls of the full-screen bar of `window` on to the page.
 	init(window: NSWindow) {
 		self.window = window
 		monitor = EventMonitor(Self.events) { [weak self] event in
@@ -78,8 +78,8 @@ final class FullScreenClickForwarder {
 		return nil
 	}
 
-	/// Whether a press or a scroll at `point` (in `window`'s coordinates) is the page's: in the transparent mode, in
-	/// the titlebar area, on none of the window's buttons (AppKit's, also while they fade).
+	/// Whether a press or a scroll at `point` (in the coordinates of `window`) is the page's: in the transparent mode,
+	/// in the titlebar area, on none of the window's buttons (AppKit's, also while they fade).
 	private func isPage(_ point: NSPoint, of window: NSWindow) -> Bool {
 		guard FullScreenBar.current == .transparent, let point = window.pagePoint(point), area.contains(point) else {
 			return false
@@ -90,8 +90,10 @@ final class FullScreenClickForwarder {
 
 extension NSEvent {
 	/// This mouse or scroll event made again for `window` at `location` (in its coordinates), its button and movement
-	/// kept, or a scroll's deltas and phases. AppKit makes scroll events for no window of the app's choosing: one is a
-	/// mouse event for the window turned into a scroll (its Core Graphics event's type and scroll fields).
+	/// kept, or a scroll's deltas and phases.
+	///
+	/// AppKit makes scroll events for no window of the app's choosing: one is a mouse event for the window turned into
+	/// a scroll (its Core Graphics event's type and scroll fields).
 	@MainActor fileprivate func made(for window: NSWindow, at location: NSPoint) -> NSEvent? {
 		let scroll = type == .scrollWheel
 		// A scroll has no event number, click count or pressure (AppKit raises when asked for them).

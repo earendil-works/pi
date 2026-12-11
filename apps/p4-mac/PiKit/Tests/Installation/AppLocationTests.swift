@@ -1,11 +1,11 @@
-// Where the app runs and its move (AppLocation.swift): an app on a read-only volume (the system's here, as a mounted disk
-// image or a translocation is) is offered the move, one on a writable volume is not; the system volume is no disk image
-// to eject; the move goes to the system's Applications folder when the person may write there, else to their own; the
-// moved copy carries no quarantine, also on a file or folder without its write bit, and lands whole under the app's
+// Where the app runs and its move (AppLocation.swift): an app on a read-only volume (the system's here, as a mounted
+// disk image or a translocation is) is offered the move, one on a writable volume is not; the system volume is no disk
+// image to eject; the move goes to the system's Applications folder when the person may write there, else to their own;
+// the moved copy carries no quarantine, also on a file or folder without its write bit, and lands whole under the app's
 // name, a copy of itself already there (the same bundle id) going to the Trash, but not one that runs, also one opened
-// during the copy; another app there (another bundle id, as p2's `Pi.app`, or none) is never touched and stops the move,
-// and a move under another name lands beside it; a copy that fails halfway leaves nothing there; an app on a mounted
-// disk image is on a read-only volume, ejected after the move.
+// during the copy; another app there (another bundle id, as p2's `Pi.app`, or none) is never touched and stops the
+// move, and a move under another name lands beside it; a copy that fails halfway leaves nothing there; an app on a
+// mounted disk image is on a read-only volume, ejected after the move.
 import Darwin
 import Foundation
 import Testing

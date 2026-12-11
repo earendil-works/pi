@@ -46,7 +46,7 @@ final class PageNavigation: WebPage.NavigationDeciding {
 		}
 	}
 
-	/// Whether `url` is `origin`'s `/_p4/signed-in`.
+	/// Whether `url` is `/_p4/signed-in` on `origin`.
 	private static func isSignInDocument(_ url: URL, of origin: URL) -> Bool {
 		sameOrigin(url, origin) && url.path(percentEncoded: true) == signedInPath
 	}

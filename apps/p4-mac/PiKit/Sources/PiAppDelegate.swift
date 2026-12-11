@@ -5,6 +5,7 @@
 // check counts as its last; Opus, review round 15) and the Pi's.
 import AppKit
 
+/// The app's delegate: the move to Applications, the start of the Pi and the updater, for the app's life.
 @MainActor
 public final class PiAppDelegate: NSObject, NSApplicationDelegate {
 	/// The start of the Pi the app shows, which its windows share.
@@ -14,6 +15,7 @@ public final class PiAppDelegate: NSObject, NSApplicationDelegate {
 	/// The app's updater; none in a build with no feed (Debug, a local package).
 	public let updater = Updater(bundle: .main)
 
+	/// Runs the move first, then, unless the app moved and quits, the updater's start and the Pi's.
 	public func applicationDidFinishLaunching(_ notification: Notification) {
 		let bundle = Bundle.main.bundleURL
 		let readOnly = AppLocation.isReadOnly(bundle)

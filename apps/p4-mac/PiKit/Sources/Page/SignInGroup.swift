@@ -44,7 +44,7 @@ final class SignInGroup {
 		endIfIdle()
 	}
 
-	/// Runs `body` once the turns before it ended, and gives its task: cancelling it is `body`'s to notice.
+	/// Runs `body` once the turns before it ended, and gives its task: cancelling it is for `body` to notice.
 	func turn<Result: Sendable>(_ body: @escaping @MainActor () async -> Result) -> Task<Result, Never> {
 		let before = lastTurn
 		turns += 1

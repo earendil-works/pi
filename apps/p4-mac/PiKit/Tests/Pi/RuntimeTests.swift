@@ -76,9 +76,9 @@ import Testing
 			return try bounded { try copyRuntime(from: payload, into: root) }
 		}
 
-		/// Removes the folder, also what a test left read-only or immutable in it (a copy, also one renamed to a staging
-		/// name, a staging folder, a folder outside the root): every entry made removable first, so the removal does not
-		/// depend on the code under test.
+		/// Removes the folder, also what a test left read-only or immutable in it (a copy, also one renamed to a
+		/// staging name, a staging folder, a folder outside the root): every entry made removable first, so the removal
+		/// does not depend on the code under test.
 		func done() {
 			let entries = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isDirectoryKey])
 			while let entry = entries?.nextObject() as? URL {
@@ -262,8 +262,8 @@ import Testing
 					order.add("copied")
 					copied.signal()
 				}
-				// Long enough for the copy to have run, had it not waited: it takes milliseconds. Not a synchronization:
-				// the order below is what the lock guarantees.
+				// Long enough for the copy to have run, had it not waited: it takes milliseconds. Not a
+				// synchronization: the order below is what the lock guarantees.
 				Thread.sleep(forTimeInterval: 0.3)
 				order.add("switched")
 			}
@@ -387,8 +387,8 @@ import Testing
 	@Test func clearingAStagingFolderChangesNoModeOutsideIt() throws {
 		let fixture = try Fixture()
 		defer { fixture.done() }
-		// Outside: a read-only folder and a read-only file. In a staging folder made read-only: a link to the folder and
-		// a hard link to the file.
+		// Outside: a read-only folder and a read-only file. In a staging folder made read-only: a link to the folder
+		// and a hard link to the file.
 		let outside = fixture.folder.appending(path: "outside", directoryHint: .isDirectory)
 		let file = outside.appending(path: "file")
 		try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
@@ -531,8 +531,9 @@ import Testing
 
 /// Runs `work` (a copy, a removal, the lock's holder) on a thread of its own and returns what it gave, failing the test
 /// unless it ended within 30 s: a runtime lock left held (`flock`) would block the test's own thread, which the suite's
-/// time limit cannot end (README, "How the tests are written"). A call still blocked is left behind once the test
-/// failed.
+/// time limit cannot end (README, "How the tests are written").
+///
+/// A call still blocked is left behind once the test failed.
 private func bounded<T: Sendable>(
 	sourceLocation: SourceLocation = #_sourceLocation, _ work: @escaping @Sendable () throws -> T
 ) throws -> T {

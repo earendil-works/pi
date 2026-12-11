@@ -1,7 +1,7 @@
 // The environment a started Pi runs in (LoginEnvironment.swift): the login shell's, read between markers as a login and
 // interactive shell, whatever its profile prints around them, without the shell's own bookkeeping, and started without
-// what launchd gives the app as an app; a shell that does not answer within its deadline, or prints no `PATH`, gives the
-// app's own environment with the usual tool folders before its `PATH`.
+// what launchd gives the app as an app; a shell that does not answer within its deadline, or prints no `PATH`, gives
+// the app's own environment with the usual tool folders before its `PATH`.
 import Foundation
 import Testing
 
@@ -30,7 +30,8 @@ import Testing
 			#"""
 			echo "a profile's greeting"
 			printf '__PI_LOGIN_ENVIRONMENT__'
-			printf 'PATH=/opt/tools/bin:/usr/bin\0FLAGS=%s %s %s\0SHLVL=2\0PWD=/x\0OLDPWD=/y\0_=/usr/bin/env\0MULTI=a\nb\0' "$1" "$2" "$3"
+			printf 'PATH=/opt/tools/bin:/usr/bin\0FLAGS=%s %s %s\0SHLVL=2\0PWD=/x\0\#
+			OLDPWD=/y\0_=/usr/bin/env\0MULTI=a\nb\0' "$1" "$2" "$3"
 			printf '__PI_LOGIN_ENVIRONMENT__'
 			echo "a profile's goodbye"
 			"""#)

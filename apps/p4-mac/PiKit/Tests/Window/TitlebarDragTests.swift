@@ -82,8 +82,8 @@ extension OnScreen {
 			override func performDrag(with event: NSEvent) { drags += 1 }
 		}
 
-		/// A drag on a window 600 by 400 points (not key: the pointer is followed over a window in the background too), its
-		/// pointer where `now` says, recording what it gives the page; with the window buttons when `buttons`.
+		/// A drag on a window 600 by 400 points (not key: the pointer is followed over a window in the background too),
+		/// its pointer where `now` says, recording what it gives the page; with the window buttons when `buttons`.
 		private func eventDrag(
 			buttons: Bool = false, _ body: (TitlebarDrag, DragWindow, () -> [CGPoint?]) throws -> Void,
 			now: @escaping () -> CGPoint?
@@ -106,8 +106,8 @@ extension OnScreen {
 			try body(drag, window, { sent })
 		}
 
-		/// A mouse event of `type` at `location` in `window`'s coordinates (its bottom-left corner), as `drag`'s monitor
-		/// sees it.
+		/// A mouse event of `type` at `location` in the coordinates of `window` (its bottom-left corner), as the
+		/// monitor of `drag` sees it.
 		private func send(
 			_ type: NSEvent.EventType, at location: CGPoint, to window: NSWindow, through drag: TitlebarDrag
 		) throws {
@@ -127,7 +127,8 @@ extension OnScreen {
 		}
 
 		@Test func anExitThroughTheTopEdgeTakesThePointerBackAndTheEventsPointIsTakenExactly() throws {
-			// Astra, review round 6: onto the desktop no move of the window follows; a point rounded once went unnoticed.
+			// Astra, review round 6: onto the desktop no move of the window follows; a point rounded
+			// once went unnoticed.
 			var now: CGPoint?
 			try eventDrag(
 				{ drag, window, sent in
@@ -153,8 +154,8 @@ extension OnScreen {
 			.otherMouseUp,
 		])
 		func aDragOrReleaseOfAnyButtonOutsideTheAreaLeavesTheWindowMovable(_ type: NSEvent.EventType) throws {
-			// Astra, review round 6: no answer comes for `nil`, which would make it movable again; review round 21: each
-			// one alone (a drag before the release accounted for the whole result).
+			// Astra, review round 6: no answer comes for `nil`, which would make it movable again; review round 21:
+			// each one alone (a drag before the release accounted for the whole result).
 			var now: CGPoint? = point
 			try eventDrag(
 				{ drag, window, sent in
@@ -169,8 +170,8 @@ extension OnScreen {
 		}
 
 		@Test func aPressOnAFadingWindowButtonIsTheButtonsNeverTheWindowsDrag() throws {
-			// Astra, review round 7: windowed again after full screen, the area reaches under the buttons fading in; the
-			// page there answers free.
+			// Astra, review round 7: windowed again after full screen, the area reaches under the buttons fading in;
+			// the page there answers free.
 			var now: CGPoint?
 			try eventDrag(
 				buttons: true,
@@ -196,8 +197,8 @@ extension OnScreen {
 		}
 
 		@Test func aWindowInTheBackgroundDragsFromAFreePointToo() throws {
-			// Opus, review round 7, owner 2026-12-01: else a background window dragged from its whole top bar, the page's
-			// controls included.
+			// Opus, review round 7, owner 2026-12-01: else a background window dragged from its whole top bar, the
+			// page's controls included.
 			var now: CGPoint?
 			try eventDrag(
 				{ drag, window, sent in
@@ -218,8 +219,8 @@ extension OnScreen {
 		}
 
 		@Test func thePointerOverAnotherWindowOnTopIsNotThePages() throws {
-			// Opus and Astra, review round 8: also a drag or a release, which comes to the window of its press wherever it
-			// is.
+			// Opus and Astra, review round 8: also a drag or a release, which comes to the window of its press
+			// wherever it is.
 			var now: CGPoint? = point
 			try eventDrag(
 				{ drag, window, sent in
@@ -241,8 +242,8 @@ extension OnScreen {
 		}
 
 		@Test func anExitOrAMenuEndsTheVisitAlsoWhenThePointerIsBackThereByThen() throws {
-			// Astra, review round 10: the exit, or the menu's end, gave the point again unchanged, and the ended visit's
-			// free answer made the next press drag the window.
+			// Astra, review round 10: the exit, or the menu's end, gave the point again unchanged, and the ended
+			// visit's free answer made the next press drag the window.
 			try eventDrag(
 				{ drag, window, sent in
 					drag.area = area
@@ -304,7 +305,8 @@ extension OnScreen {
 		}
 
 		@Test func aSheetAlreadyOnTheWindowAsTheDragStartsCountsToo() async throws {
-			// Astra, review round 24: the drag saw no begin of it, gave the page the point and made the window not movable.
+			// Astra, review round 24: the drag saw no begin of it, gave the page the point and made the
+			// window not movable.
 			_ = NSApplication.shared
 			let window = NSWindow(
 				contentRect: CGRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled, .fullSizeContentView],
@@ -333,8 +335,8 @@ extension OnScreen {
 		}
 
 		@Test func aSheetLeftUnderACriticalOneThatEndedStillCounts() async throws {
-			// Astra, review round 25: AppKit shows a critical sheet over another, not after it; the count took the two for
-			// one, and the end of the critical one gave the page the point.
+			// Astra, review round 25: AppKit shows a critical sheet over another, not after it; the count took the two
+			// for one, and the end of the critical one gave the page the point.
 			_ = NSApplication.shared
 			let window = NSWindow(
 				contentRect: CGRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled, .fullSizeContentView],
@@ -399,8 +401,8 @@ extension OnScreen {
 		}
 
 		@Test func thePointerIsGivenAsItEntersAndWhereAMenuLeftItWithNoMoveAfter() throws {
-			// Astra, review round 9: else a marked empty spot could not drag on the first press, however long the pointer
-			// rested.
+			// Astra, review round 9: else a marked empty spot could not drag on the first press, however long
+			// the pointer rested.
 			var now: CGPoint?
 			try eventDrag(
 				{ drag, window, sent in
@@ -442,8 +444,8 @@ extension OnScreen {
 
 		@Test func movesInAnotherWindowBelowTheBarAskTheWindowServerNothing() throws {
 			var reads = 0
-			// Astra, review round 10: a sheet's moves asked twice each, as the pointer was read for the page and for the
-			// window's movability.
+			// Astra, review round 10: a sheet's moves asked twice each, as the pointer was read for the page and for
+			// the window's movability.
 			try eventDrag(
 				{ drag, window, sent in
 					let panel = NSPanel(
@@ -523,8 +525,8 @@ extension OnScreen {
 		}
 
 		@Test func anAnswerTakenWhileAnotherWindowCoversThePointEndsTheVisit() throws {
-			// Astra, review round 11: the app saw the point was no longer the page's, and the return to it found the old
-			// answer.
+			// Astra, review round 11: the app saw the point was no longer the page's, and the return to it found
+			// the old answer.
 			try eventDrag(
 				{ drag, window, sent in
 					drag.area = area
@@ -542,12 +544,14 @@ extension OnScreen {
 		}
 
 		@Test func anotherWindowsEventAwayFromThePointEndsTheVisitAlsoWhenThePointerIsBackThere() throws {
-			// Astra, review round 12: a drag a panel captured crossed the page at P, went back to the panel at Q and was
-			// at P again before the drag at Q was dispatched; the visit at P went on, and its late free answer dragged.
+			// Astra, review round 12: a drag a panel captured crossed the page at P, went back to the panel at Q and
+			// was at P again before the drag at Q was dispatched; the visit at P went on, and its late
+			// free answer dragged.
 			var now: CGPoint?
 			try eventDrag(
 				{ drag, window, sent in
-					// A panel 200 points to the left: its coordinates are not the page window's (Astra, review round 13).
+					// A panel 200 points to the left: its coordinates are not the page window's (Astra,
+					// review round 13).
 					let panel = NSPanel(
 						contentRect: CGRect(x: -200, y: 0, width: 400, height: 400), styleMask: .borderless,
 						backing: .buffered,
@@ -583,8 +587,8 @@ extension OnScreen {
 
 		@Test(arguments: FrameChange.allCases)
 		func aResizeOrAMoveEndsTheVisitOfAPointerAtRest(change: FrameChange) throws {
-			// Astra, review rounds 14 and 15: the window 100 points taller with its bottom-left corner kept (no move), or
-			// moved 100 points up (no resize), took the page from under the pointer and back.
+			// Astra, review rounds 14 and 15: the window 100 points taller with its bottom-left corner kept (no move),
+			// or moved 100 points up (no resize), took the page from under the pointer and back.
 			_ = NSApplication.shared
 			let window = NSWindow(
 				contentRect: CGRect(x: 100, y: 140, width: 500, height: 280),

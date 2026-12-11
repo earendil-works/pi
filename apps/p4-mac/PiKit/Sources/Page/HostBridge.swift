@@ -67,9 +67,10 @@ enum PageReading: Equatable {
 }
 
 extension PageMessage {
-	/// How the app takes `body`, whatever the page posted (a trust boundary). The version is read first: in another
-	/// one only `hello` counts, whatever else it holds (its shape is that version's); in the app's, objects are closed,
-	/// as the bridge's are.
+	/// How the app takes `body`, whatever the page posted (a trust boundary).
+	///
+	/// The version is read first: in another one only `hello` counts, whatever else it holds (its shape is that
+	/// version's); in the app's, objects are closed, as the bridge's are.
 	static func read(_ body: Any) -> PageReading {
 		guard let message = body as? [String: Any] else { return .ignore }
 		let kind = message["kind"] as? String
@@ -131,8 +132,9 @@ extension PageMessage {
 	}
 
 	/// A route by its shape, as the page side's reader has it (no route-key rule: the app speaks no `route`): a key of
-	/// 1 to 2,048 characters, a title of at most 256, how the history changed. Characters as JSON Schema counts them,
-	/// code points (pi-schema's `codePoints`; Astra, review round 29).
+	/// 1 to 2,048 characters, a title of at most 256, how the history changed.
+	///
+	/// Characters as JSON Schema counts them, code points (pi-schema's `codePoints`; Astra, review round 29).
 	private static func route(_ message: [String: Any]) -> PageReading {
 		guard let key = message["key"] as? String, (1...2_048).contains(key.unicodeScalars.count),
 			let title = message["title"] as? String, title.unicodeScalars.count <= 256,
@@ -241,14 +243,16 @@ enum ScriptOutcome: Equatable {
 final class HostBridge {
 	/// The handler's name in the page: `window.webkit.messageHandlers.piHost`.
 	static let handler = "piHost"
-	/// The bridge's version the app speaks: in every message it sends, and the one it takes (`VERSION` in spec/wire.ts).
+	/// The bridge's version the app speaks: in every message it sends, and the one it takes
+	/// (`VERSION` in spec/wire.ts).
 	nonisolated static let version = 1
 
 	private let receiver = Receiver()
 	/// The page the messages go to, once it exists.
 	weak var page: WebPage?
-	/// The Pi's page: messages from any other origin are dropped, and none go to a document on another. None before
-	/// the app connected.
+	/// The Pi's page: messages from any other origin are dropped, and none go to a document on another.
+	///
+	/// None before the app connected.
 	var origin: URL? {
 		didSet {
 			piOrigin = origin.flatMap(Origin.init)
@@ -265,12 +269,15 @@ final class HostBridge {
 	private var connection = 0
 	/// The page's messages, from the main frame on the Pi's origin only.
 	var onMessage: ((PageMessage) -> Void)?
-	/// How each script the app sent ended (D1): the latest `hello`'s run, and the failure of one sent since it. None of
-	/// a sign-in before.
+	/// How each script the app sent ended (D1): the run of the latest `hello`, and the failure of one sent since it.
+	///
+	/// None of a sign-in before.
 	var onScript: ((ScriptOutcome) -> Void)?
 	/// Whether the app speaks the bridge: messages sent while it does not are dropped, and so are those still waiting
-	/// to go out as it falls silent (Astra, review round 39). The latest `hello` on its way then can no longer fail:
-	/// it is reported `delivered` at once, its own outcome dropped (Astra, review round 43).
+	/// to go out as it falls silent (Astra, review round 39).
+	///
+	/// The latest `hello` on its way then can no longer fail: it is reported `delivered` at once, its own outcome
+	/// dropped (Astra, review round 43).
 	var speaks = true {
 		didSet {
 			// Falling silent, not every assignment (the window sets it at each event).
@@ -283,7 +290,7 @@ final class HostBridge {
 			}
 		}
 	}
-	/// Whether the latest `hello`'s outcome is still to come.
+	/// Whether the outcome of the latest `hello` is still to come.
 	private var helloOnItsWay = false
 	/// How many `hello`s the app sent: a script's outcome counts only while no later `hello` went out.
 	private var hellos = 0
@@ -301,7 +308,7 @@ final class HostBridge {
 	/// Whether a pointer given to the page is on its way.
 	private var pointerOnItsWay = false
 
-	/// The bridge on `configuration`'s content controller, before its page exists.
+	/// The bridge on the content controller of `configuration`, before its page exists.
 	init(configuration: inout WebPage.Configuration) {
 		configuration.userContentController.add(receiver, contentWorld: .page, name: Self.handler)
 		receiver.receive = { [weak self] message in self?.received(message) }
@@ -322,8 +329,10 @@ final class HostBridge {
 		send(.values(sequence: sequence, values: areas))
 	}
 
-	/// Sends the page the app's `hello`: the current values with a new number, which it returns (none before any
-	/// values). The page's `ready` with that number or a later one answers it.
+	/// Sends the page the app's `hello`: the current values with a new number, which it returns (none
+	/// before any values).
+	///
+	/// The page's `ready` with that number or a later one answers it.
 	func hello() -> Int? {
 		guard let current, speaks else { return nil }
 		hellos += 1
@@ -335,8 +344,10 @@ final class HostBridge {
 	}
 
 	/// Gives the page the pointer's point in the titlebar area, or `nil` once it left it, with a new number, which it
-	/// returns: the page's answer with that number is the one for this pointer. The latest only goes out, once the one
-	/// before was delivered (a pointer moves faster than the page needs to hear of it).
+	/// returns: the page's answer with that number is the one for this pointer.
+	///
+	/// The latest only goes out, once the one before was delivered (a pointer moves faster than the page needs to
+	/// hear of it).
 	func pointer(_ at: CGPoint?) -> Int {
 		ask += 1
 		// None kept while silent: it would go out behind one on its way once the app speaks again.
@@ -356,8 +367,9 @@ final class HostBridge {
 		}
 	}
 
-	/// Sends `message` to the page once the message before it was run, then calls `done`. Nothing goes out before the
-	/// app connected.
+	/// Sends `message` to the page once the message before it was run, then calls `done`.
+	///
+	/// Nothing goes out before the app connected.
 	private func send(_ message: HostMessage, done: (() -> Void)? = nil) {
 		guard let page, let piOrigin, speaks else {
 			done?()
@@ -393,9 +405,11 @@ final class HostBridge {
 		}
 	}
 
-	/// What the app runs in the page for a message: `pi-host` with it, in a document on the Pi's origin only (`origin`:
-	/// `Origin.serialized`). It runs in the main frame. The guard uses nothing the page can replace (`location` is
-	/// unforgeable; a page's own `URL` is not: Astra, review round 29).
+	/// What the app runs in the page for a message: `pi-host` with it, in a document on the Pi's origin
+	/// only (`origin`: `Origin.serialized`).
+	///
+	/// It runs in the main frame. The guard uses nothing the page can replace (`location` is unforgeable; a page's own
+	/// `URL` is not: Astra, review round 29).
 	static let script = """
 		if (location.origin !== origin) return;
 		window.dispatchEvent(new CustomEvent("pi-host", { detail: JSON.parse(json) }));

@@ -27,7 +27,9 @@ enum KeptSignIn: Equatable {
 	case valid(String)
 	/// None is kept.
 	case none
-	/// It refused this one (401). It stays kept until a redeem replaces it.
+	/// It refused this one (401).
+	///
+	/// It stays kept until a redeem replaces it.
 	case refused(String)
 	/// The document was not `origin/_p4/signed-in` any more, or the Pi answered otherwise or not at all.
 	case failed
@@ -44,22 +46,24 @@ enum Redemption: Equatable {
 	case failed
 }
 
-/// Checks the sign-in kept for `origin` in `page`'s document of `/_p4/signed-in`.
+/// Checks the sign-in kept for `origin` in the document of `/_p4/signed-in` that `page` shows.
 @MainActor
 func checkKeptSignIn(on origin: URL, in page: WebPage) async -> KeptSignIn {
 	await check(nil, on: origin, in: page)
 }
 
-/// Checks the sign-in `token` (another window's) for `origin` from `page`'s document of `/_p4/signed-in`, keeping
-/// nothing.
+/// Checks the sign-in `token` (another window's) for `origin` from the document of `/_p4/signed-in` that `page`
+/// shows, keeping nothing.
 @MainActor
 func checkSignIn(_ token: String, on origin: URL, in page: WebPage) async -> KeptSignIn {
 	await check(token, on: origin, in: page)
 }
 
-/// Asks `/_p4/signed-in` about `token`, or about the one the document keeps if none. A refused one is never removed:
-/// the document's copy of the origin's storage may lag behind a newer one another window kept, and a removal would
-/// delete that (Astra, review round 40); a redeem replaces it, and p4's page removes a refused one itself.
+/// Asks `/_p4/signed-in` about `token`, or about the one the document keeps if none.
+///
+/// A refused one is never removed: the document's copy of the origin's storage may lag behind a newer one another
+/// window kept, and a removal would delete that (Astra, review round 40); a redeem replaces it, and p4's page removes a
+/// refused one itself.
 @MainActor
 private func check(_ token: String?, on origin: URL, in page: WebPage) async -> KeptSignIn {
 	var arguments = arguments(origin)
@@ -86,9 +90,10 @@ private func check(_ token: String?, on origin: URL, in page: WebPage) async -> 
 	return answer as? String == "none" ? .none : .failed
 }
 
-/// Redeems the owner `link` (`CommandChannel.ownerLink` gives only links of `origin` with a token) in `page`'s document
-/// of `/_p4/signed-in`, as p4's link page does, and keeps the sign-in token p4 answers with. Only the token counts: the
-/// window loads its own route, wherever the answer's `open` says the link's page would go.
+/// Redeems the owner `link` (`CommandChannel.ownerLink` gives only links of `origin` with a token) in the document of
+/// `/_p4/signed-in` that `page` shows, as p4's link page does, and keeps the sign-in token p4 answers with.
+///
+/// Only the token counts: the window loads its own route, wherever the answer's `open` says the link's page would go.
 @MainActor
 func redeem(_ link: URL, on origin: URL, in page: WebPage) async -> Redemption {
 	var arguments = arguments(origin)
@@ -126,9 +131,9 @@ enum Keeping: Equatable {
 	case failed
 }
 
-/// Keeps `token`, a sign-in another window of the Pi kept, in `page`'s document of `origin/_p4/signed-in`, whose
-/// storage may not have it yet (WebKit hands a change of an origin's storage to each web content process later); only
-/// over `over`, what the document held when read (none, or a refused one): another one there by then is not
+/// Keeps `token`, a sign-in another window of the Pi kept, in the document of `origin/_p4/signed-in` that `page` shows,
+/// whose storage may not have it yet (WebKit hands a change of an origin's storage to each web content process later);
+/// only over `over`, what the document held when read (none, or a refused one): another one there by then is not
 /// overwritten (Astra, review round 41).
 @MainActor
 func keep(_ token: String, over: String?, on origin: URL, in page: WebPage) async -> Keeping {

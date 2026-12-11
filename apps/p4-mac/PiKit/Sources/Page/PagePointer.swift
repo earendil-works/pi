@@ -40,7 +40,9 @@ final class PagePointer {
 	}
 
 	/// Gives the page `point` with a new number, also when it did not move: after a `hello` the page answers anew, and
-	/// a bridge that ended answers no more. An answer before it counts no more.
+	/// a bridge that ended answers no more.
+	///
+	/// An answer before it counts no more.
 	func giveAgain(_ point: CGPoint?) {
 		given = point
 		answer = nil

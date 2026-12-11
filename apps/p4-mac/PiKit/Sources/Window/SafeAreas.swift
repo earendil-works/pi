@@ -1,9 +1,9 @@
 // The safe areas the app gives the page (the host bridge's `values`, ERNDL-1474, section 3): where its native controls
 // cover the page, and how they follow from the window's frames. The shape is the bridge's (`Values` in
-// `apps/p4/plugins/host-bridge/spec/schemas.ts`, without the link base, which only the Radius shell gives): Apple's insets,
-// the Window Controls Overlay's titlebar area and each control's rectangle by id. CSS pixels of the page's viewport,
-// which is the window's content area here (the web view fills the window, page zoom 1). The page applies them; the app
-// only measures and sends them.
+// `apps/p4/plugins/host-bridge/spec/schemas.ts`, without the link base, which only the Radius shell gives): Apple's
+// insets, the Window Controls Overlay's titlebar area and each control's rectangle by id. CSS pixels of the page's
+// viewport, which is the window's content area here (the web view fills the window, page zoom 1). The page applies
+// them; the app only measures and sends them.
 import CoreGraphics
 import Foundation
 
@@ -34,7 +34,9 @@ struct SafeAreas: Equatable, Encodable {
 
 	var insets = Insets()
 	/// The free span of the top bar beside the app's controls: the page may draw there, the window drags from what it
-	/// marks for dragging and answers free. No height while no bar is on screen.
+	/// marks for dragging and answers free.
+	///
+	/// No height while no bar is on screen.
 	var titlebarArea: CGRect = .zero
 	/// The app's controls in the viewport.
 	var regions: [Region] = []
@@ -54,6 +56,7 @@ struct SafeAreas: Equatable, Encodable {
 
 	/// The safe areas of a viewport of `viewport` whose top bar (`bar`, none while no bar is on screen) holds the
 	/// window buttons (`buttons`, drawn `shown` opaque, from 0 to 1), the page keeping its top bar in the bar's row.
+	///
 	/// The titlebar area keeps clear of the buttons, on their side (the leading one, the right in a right-to-left
 	/// layout), as far as they are shown: as macOS fades them in over a full-screen window, the page's top bar makes
 	/// room for them in step, as a browser's toolbar does.

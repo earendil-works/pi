@@ -13,10 +13,11 @@ func temporaryDirectory() throws -> URL {
 }
 
 /// A socket the test holds at `<directory>/server.sock`, as a p4 server: it reads one line per connection and writes
-/// what `answer` gives for it (nothing, keeping the connection open, for `nil`). Each answer goes out in two writes, so
-/// the client reads it across chunks. `directory` is a fresh one under `/tmp`, or one the test made, then bound through
-/// a link to it whose socket path `sockaddr_un` holds. A request read at the moment of a stop is dropped, as a killed
-/// holder drops it.
+/// what `answer` gives for it (nothing, keeping the connection open, for `nil`).
+///
+/// Each answer goes out in two writes, so the client reads it across chunks. `directory` is a fresh one under `/tmp`,
+/// or one the test made, then bound through a link to it whose socket path `sockaddr_un` holds. A request read at the
+/// moment of a stop is dropped, as a killed holder drops it.
 final class HeldSocket: @unchecked Sendable {
 	let directory: URL
 	private let lock = NSLock()
@@ -145,8 +146,8 @@ final class HeldSocket: @unchecked Sendable {
 		}
 	}
 
-	/// Stops accepting and leaves the socket file behind, as a killed holder does; a connection being served is shut down
-	/// (its client sends no line, or reads no answer).
+	/// Stops accepting and leaves the socket file behind, as a killed holder does; a connection being served is shut
+	/// down (its client sends no line, or reads no answer).
 	func stopListening() {
 		guard
 			lock.withLock({ () -> Bool in
@@ -162,7 +163,9 @@ final class HeldSocket: @unchecked Sendable {
 	/// Stops, closes every connection and removes the directory.
 	func close() {
 		stopListening()
-		lock.withLock { open.forEach { Darwin.close($0) } }
+		lock.withLock {
+			for fd in open { Darwin.close(fd) }
+		}
 		try? FileManager.default.removeItem(at: directory)
 	}
 }

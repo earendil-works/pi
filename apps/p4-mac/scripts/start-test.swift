@@ -86,9 +86,11 @@ struct Test {
 		let firstTook = Date().timeIntervalSince(opened)
 		let server = try running(node, p4)
 		print(
-			"start-test: the app copied its runtime\(copied ? " (found copied)" : ""), started p4 from it (server \(server))"
+			"start-test: the app copied its runtime\(copied ? " (found copied)" : ""), "
+				+ "started p4 from it (server \(server))"
 				+ " and showed the page \(String(format: "%.1f", firstTook)) s after the launch")
-		// The start's steps from the app's log: the copy, Node's first run, `p4 start`, the page from its load to `ready`.
+		// The start's steps from the app's log: the copy, Node's first run, `p4 start`, the page from its
+		// load to `ready`.
 		let steps = [
 			"local Pi: copying", "local Pi: warming", "local Pi: starting", "local Pi: started", "window: loading",
 		]
@@ -147,12 +149,13 @@ struct Test {
 				Thread.sleep(forTimeInterval: 0.2)
 			}
 		} while pending > 0 && Date() < until
-		// No answer is no cancellation: such a launch may still start the app, and the Pi from the runtime (Astra, review
-		// round 3). The Pi and its runtime are kept, and the run's state.
+		// No answer is no cancellation: such a launch may still start the app, and the Pi from the runtime (Astra,
+		// review round 3). The Pi and its runtime are kept, and the run's state.
 		guard pending <= 0 else {
 			throw Failure(
 				description:
-					"\(pending) launch(es) on \(data) never answered; kept the Pi's runtime and \(state.path(percentEncoded: false))"
+					"\(pending) launch(es) on \(data) never answered; "
+					+ "kept the Pi's runtime and \(state.path(percentEncoded: false))"
 			)
 		}
 		let madeCopy = (try? String(contentsOf: madeCopyFile, encoding: .utf8)).map {
@@ -196,8 +199,10 @@ struct Test {
 		return server
 	}
 
-	/// Opens a new instance of the app on the data directory through Launch Services; its process, as Launch Services
-	/// gives it. The launch is written into the state first, and not asked for when that fails.
+	/// Opens a new instance of the app on the data directory through Launch Services; its process, as Launch
+	/// Services gives it.
+	///
+	/// The launch is written into the state first, and not asked for when that fails.
 	func open() throws -> pid_t {
 		try record("launch")
 		let configuration = NSWorkspace.OpenConfiguration()

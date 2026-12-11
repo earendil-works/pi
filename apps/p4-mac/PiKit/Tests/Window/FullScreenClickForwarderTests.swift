@@ -13,8 +13,8 @@ import Testing
 
 extension OnScreen {
 	@Suite @MainActor struct FullScreenClickForwarderTests {
-		/// The page's window, in full screen (while `fullScreen`) with its window buttons in `bar`'s window; records the
-		/// events it gets.
+		/// The page's window, in full screen (while `fullScreen`) with its window buttons in the window of `bar`;
+		/// records the events it gets.
 		private final class PageWindow: NSWindow {
 			var barButton: NSButton?
 			var fullScreen = true
@@ -46,8 +46,8 @@ extension OnScreen {
 		/// A point of the page's top bar.
 		private let onPage = CGPoint(x: 300.5, y: 20)
 
-		/// Both windows over the same screen rectangle, the bar's on screen, its button half faded in, in the transparent
-		/// mode.
+		/// Both windows over the same screen rectangle, the bar's on screen, its button half faded in, in
+		/// the transparent mode.
 		private func forwarding(_ body: (PageWindow, BarWindow, FullScreenClickForwarder) throws -> Void) throws {
 			_ = NSApplication.shared
 			let frame = CGRect(origin: .zero, size: viewport)
@@ -77,8 +77,8 @@ extension OnScreen {
 		/// `point` of the page's viewport in the windows' coordinates.
 		private func local(_ point: CGPoint) -> CGPoint { CGPoint(x: point.x, y: viewport.height - point.y) }
 
-		/// A mouse event of `type` at `point` of the page's viewport in `window`, as the forwarder's monitor sees it, with
-		/// `button`'s number and the movement `delta`; what the monitor lets through goes to `window`.
+		/// A mouse event of `type` at `point` of the page's viewport in `window`, as the forwarder's monitor sees it,
+		/// with the number of `button` and the movement `delta`; what the monitor lets through goes to `window`.
 		private func send(
 			_ type: NSEvent.EventType, at point: CGPoint, to window: NSWindow,
 			through forwarder: FullScreenClickForwarder,
@@ -120,8 +120,8 @@ extension OnScreen {
 		}
 
 		@Test func aPressOrAScrollOnAFadingWindowButtonStaysTheButtonsAtAnyOpacity() throws {
-			// Astra, review rounds 6 and 7: halfway through the fade the titlebar area starts under the buttons; at 0.75%
-			// AppKit still gives the button the press.
+			// Astra, review rounds 6 and 7: halfway through the fade the titlebar area starts under the buttons; at
+			// 0.75% AppKit still gives the button the press.
 			try forwarding { page, bar, forwarder in
 				try #require(forwarder.area.contains(onButton))
 				for opacity in [0.5, 0.0075] {
@@ -139,8 +139,8 @@ extension OnScreen {
 		}
 
 		@Test func aScrollAndAPressOfAnotherButtonInTheAreaReachThePageAsTheyWere() throws {
-			// Opus, review round 6: the bar's window stays over the page's top bar in full screen; Astra, review round 7: a
-			// drag's movement, a scroll's fractions and momentum.
+			// Opus, review round 6: the bar's window stays over the page's top bar in full screen; Astra, review round
+			// 7: a drag's movement, a scroll's fractions and momentum.
 			try forwarding { page, bar, forwarder in
 				try scroll(at: onPage, to: bar, through: forwarder)
 				try send(.otherMouseDown, at: onPage, to: bar, through: forwarder, button: 2)
@@ -214,8 +214,8 @@ extension OnScreen {
 		}
 
 		@Test func aPressHeldWhileTheWindowLeftFullScreenByKeyboardIsFollowedNoMore() throws {
-			// Astra, review round 16: left and entered again with no mouse event in between, its release still went to the
-			// page.
+			// Astra, review round 16: left and entered again with no mouse event in between, its release still went
+			// to the page.
 			try forwarding { page, bar, forwarder in
 				try send(.otherMouseDown, at: onPage, to: bar, through: forwarder, button: 2)
 				NotificationCenter.default.post(name: NSWindow.didExitFullScreenNotification, object: page)

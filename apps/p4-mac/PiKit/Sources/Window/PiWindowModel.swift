@@ -116,8 +116,10 @@ final class PiWindowModel {
 	}
 
 	/// The folder of the data directories of a Mac's Pis, each named as its Pi, for the home folder `home`:
-	/// `<home>/Library/Application Support/Pi/Pis` (`packages/env/docs/paths.md`). No variable moves it, as none moves
-	/// p4's on macOS: the app started from Finder sees no shell's, and must find the Pi `p4` in Terminal runs.
+	/// `<home>/Library/Application Support/Pi/Pis` (`packages/env/docs/paths.md`).
+	///
+	/// No variable moves it, as none moves p4's on macOS: the app started from Finder sees no shell's, and must find
+	/// the Pi `p4` in Terminal runs.
 	static func pisFolder(home: URL) -> URL {
 		home.appending(path: "Library/Application Support/Pi/Pis", directoryHint: .isDirectory)
 	}
@@ -155,9 +157,10 @@ final class PiWindowModel {
 	@ObservationIgnored private var localFollower: UUID?
 
 	/// A start that ended ends the window's wait for the Pi at once, in the same turn: its cover never shows the
-	/// start's end over a Pi that is there by now, and the page comes up to a second sooner. The wait it ends counts no
-	/// more: each wait is numbered, and only the latest one's second counts (else the second of this one would end the
-	/// next wait too, and two would ask in turn from then on: Astra, review round 1).
+	/// start's end over a Pi that is there by now, and the page comes up to a second sooner.
+	///
+	/// The wait it ends counts no more: each wait is numbered, and only the latest one's second counts (else the second
+	/// of this one would end the next wait too, and two would ask in turn from then on: Astra, review round 1).
 	private func localPiChanged(_ local: LocalPiState) {
 		guard case .started = local, case .waitingForPi = state, pending != nil else { return }
 		apply(.waited)
@@ -213,11 +216,12 @@ final class PiWindowModel {
 	}
 
 	/// Signs in to the Pi and runs the state's effects as long as the window is open (the page's navigations are
-	/// followed for the model's life: `follow`); one run at a time, the one before given up. A run started again
-	/// (SwiftUI's task) picks the window up as it is: the page, the signed-out cover and the fallback stay; a sign-in
-	/// step whose effect the run before took with it starts over, once this window's owner link post under way ended
-	/// (its sign-in kept in its document, not spent: owner, 2026-12-05); a window still measuring loads its route once
-	/// it is measured.
+	/// followed for the model's life: `follow`); one run at a time, the one before given up.
+	///
+	/// A run started again (SwiftUI's task) picks the window up as it is: the page, the signed-out cover and the
+	/// fallback stay; a sign-in step whose effect the run before took with it starts over, once this window's owner
+	/// link post under way ended (its sign-in kept in its document, not spent: owner, 2026-12-05); a window still
+	/// measuring loads its route once it is measured.
 	func run() async {
 		// A task SwiftUI gave up before it began starts nothing (Astra, review round 52).
 		guard !Task.isCancelled else { return }
@@ -382,8 +386,9 @@ final class PiWindowModel {
 
 	/// The window's turn: the sign-in its document keeps is reused while the Pi accepts it, then the one the group
 	/// kept, once the Pi accepts it (a refused one is never written over this document's); only then is a fresh link
-	/// asked for and posted, while the sign-in still counts. A failed check fails the turn. What it finds valid or
-	/// keeps is the group's for the next turns.
+	/// asked for and posted, while the sign-in still counts.
+	///
+	/// A failed check fails the turn. What it finds valid or keeps is the group's for the next turns.
 	private func redeemInTurn(_ origin: URL, _ signIn: Int, _ group: SignInGroup) async -> Turn {
 		guard !Task.isCancelled, signIn == signIns else { return .failed }
 		let held: String?
@@ -421,9 +426,10 @@ final class PiWindowModel {
 	}
 
 	/// Keeps `token`, the group's sign-in the Pi accepted, over what the document held (`over`), while the sign-in
-	/// still counts: a turn given up meanwhile writes nothing (Astra, review round 41). Another one there by then is
-	/// checked: a valid one is kept; else `token` is kept over it, at most a few times (another page may remove or
-	/// refuse what it holds meanwhile: Opus and Astra, review round 42).
+	/// still counts: a turn given up meanwhile writes nothing (Astra, review round 41).
+	///
+	/// Another one there by then is checked: a valid one is kept; else `token` is kept over it, at most a few times
+	/// (another page may remove or refuse what it holds meanwhile: Opus and Astra, review round 42).
 	private func reuse(_ token: String, over: String?, _ origin: URL, _ signIn: Int, _ group: SignInGroup) async -> Turn
 	{
 		var over = over
@@ -467,7 +473,8 @@ final class PiWindowModel {
 		var next = machine
 		let effects = next.take(event)
 		// Each new state in the system log (Logger+Pi.swift), its debug line public: what scripts/measure.swift times,
-		// and what whoever develops the app reads (`log stream --level info --predicate 'subsystem == "com.earendil.pi"'`).
+		// and what whoever develops the app reads
+		// (`log stream --level info --predicate 'subsystem == "com.earendil.pi"'`).
 		if next.state != before { Logger.window.info("window: \(next.state.description, privacy: .public)") }
 		// A sign-in starts (also the run's): the results of the effects before belong to no window any more.
 		// A load waiting for the next run is for the document it was asked about: a commit since is another's (Astra,
@@ -557,8 +564,9 @@ final class PiWindowModel {
 		return Self.route(of: url)
 	}
 
-	/// The address of the document the web view shows, moves inside it included: its history's current entry's. Not
-	/// `page.url`, which is already a load's not yet committed, and none once the page's process ended.
+	/// The address of the document the web view shows, moves inside it included: its history's current entry's.
+	///
+	/// Not `page.url`, which is already a load's not yet committed, and none once the page's process ended.
 	private var address: URL? {
 		page.backForwardList.currentItem?.url
 	}
@@ -573,8 +581,10 @@ final class PiWindowModel {
 		navigation.allowed = state.navigations
 	}
 
-	/// Follows `page`'s navigations for `model`'s life, not a run's: the page and its navigations outlive a run, and a
-	/// run started again misses none (Astra, review round 52). Holds the model only while it tells it an event.
+	/// Follows the navigations of `page` for the life of `model`, not a run's: the page and its navigations outlive a
+	/// run, and a run started again misses none (Astra, review round 52).
+	///
+	/// Holds the model only while it tells it an event.
 	private static func follow(_ page: WebPage, for model: PiWindowModel) -> Task<Void, Never> {
 		Task { [weak model] in
 			while !Task.isCancelled {
@@ -690,8 +700,10 @@ final class PiWindowModel {
 	}
 
 	/// Follows the page's light or dark preference with the window and its cover: `system` follows macOS, a scheme the
-	/// page forces is forced. The preference, not the scheme it resolves to: a page that follows the system follows the
-	/// window's look, which then never loops back into it (ERNDL-1474, section 4, the host's rule 6).
+	/// page forces is forced.
+	///
+	/// The preference, not the scheme it resolves to: a page that follows the system follows the window's look, which
+	/// then never loops back into it (ERNDL-1474, section 4, the host's rule 6).
 	private func follow(_ preference: Appearance) {
 		appearance = preference
 		window?.appearance = Self.look(of: preference)
@@ -708,10 +720,11 @@ final class PiWindowModel {
 
 	/// Follows whether the page is on screen: the window's drag gets the titlebar area while it is, and none while it
 	/// is covered (no page answers about the pointer then, and the window drags as any: from the page's side, the
-	/// pointer left the area); the keyboard is held from a covered page. The page's dialogs come to the window only
-	/// while a document of the signed-in Pi committed, shown or not (one may ask before it is `ready`); a sign-in drops
-	/// the document before, whose dialogs are answered with cancel and none comes any more (Astra, review rounds 25
-	/// and 26: the document of a Pi that went away opened one over the cover).
+	/// pointer left the area); the keyboard is held from a covered page.
+	///
+	/// The page's dialogs come to the window only while a document of the signed-in Pi committed, shown or not (one may
+	/// ask before it is `ready`); a sign-in drops the document before, whose dialogs are answered with cancel and none
+	/// comes any more (Astra, review rounds 25 and 26: the document of a Pi that went away opened one over the cover).
 	private func followCover() {
 		drag?.area = state.isShown ? tracker.current?.titlebarArea ?? .zero : .zero
 		keyboard?.follow(shown: state.isShown)

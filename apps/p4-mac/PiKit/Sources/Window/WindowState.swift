@@ -359,6 +359,7 @@ struct WindowMachine: Equatable {
 	}
 
 	/// A new document, covered and asked with the app's `hello`; a navigation that may still commit stays under way.
+	///
 	/// Its `hello` carries what a failed script carried.
 	private mutating func commit(_ origin: URL, document: Bool, navigating: Bool) -> [WindowState.Effect] {
 		let navigation = navigating ? WindowState.Navigation() : nil
@@ -495,7 +496,9 @@ struct WindowMachine: Equatable {
 	}
 
 	/// The page covered, a `ready` kept dropped, nothing awaited; then the app's `hello` sent if `asking`, else the
-	/// pointer given again. Nothing while no page of the signed-in Pi is there.
+	/// pointer given again.
+	///
+	/// Nothing while no page of the signed-in Pi is there.
 	private mutating func covered(asking: Bool) -> [WindowState.Effect] {
 		switch state {
 		case .loading(var loading):
@@ -561,8 +564,10 @@ enum WindowState: Equatable {
 		/// Whether a document of the Pi committed since the sign-in (on its origin, no `about:` page): its dialogs come
 		/// to the window, and only its `ready` counts.
 		var document: Bool
-		/// Whether that document's load failed after its commit (the connection lost mid-document): it may never say
-		/// `ready`. The document's, not its handshakes' (Astra and Opus, review rounds 29 and 30).
+		/// Whether that document's load failed after its commit (the connection lost mid-document): it may
+		/// never say `ready`.
+		///
+		/// The document's, not its handshakes' (Astra and Opus, review rounds 29 and 30).
 		var cutOff = false
 		/// The number of the latest `hello` the app sent, while its `ready` is awaited; none while no `ready` counts.
 		var asked: Int?
@@ -582,6 +587,7 @@ enum WindowState: Equatable {
 		/// The Pi's origin.
 		var origin: URL
 		/// The number of the latest `hello` the app sent: the page's answers about the pointer count with it or later.
+		///
 		/// None: shown anyway, without the bridge, which says nothing until the page's next `hello` or a commit.
 		var asked: Int?
 		/// Whether a navigation away from it is under way.
@@ -716,8 +722,10 @@ enum WindowState: Equatable {
 		case runStarted
 	}
 
-	/// What the window model does for a transition. `ask`, `wait`, `check` and `redeem` take time and bring their
-	/// result back as an event; the others are done at once.
+	/// What the window model does for a transition.
+	///
+	/// `ask`, `wait`, `check` and `redeem` take time and bring their result back as an event; the others are
+	/// done at once.
 	enum Effect: Equatable {
 		/// Ask the command channel for the Pi's origin: `connected` or `noPi`.
 		case ask
@@ -829,8 +837,8 @@ enum WindowState: Equatable {
 		}
 	}
 
-	/// Whether the page's answer about the pointer with the values numbered `sequence` counts: one with the latest
-	/// `hello`'s values or later, from a document of the Pi.
+	/// Whether the page's answer about the pointer with the values numbered `sequence` counts: one with the values of
+	/// the latest `hello` or later, from a document of the Pi.
 	func takesAnswers(_ sequence: Int) -> Bool {
 		switch self {
 		case .loading(let loading): loading.document && loading.asked.map { sequence >= $0 } ?? false
@@ -852,8 +860,9 @@ enum WindowState: Equatable {
 	}
 
 	/// Whether the window lost the Pi: the document cut off mid-load (`Event.cutOff`) is still covered with no
-	/// navigation under way, so it may never say `ready` (as the Windows app's `LostThePi`). A document that said
-	/// `ready` meanwhile is shown, not lost; a commit and a sign-in start anew.
+	/// navigation under way, so it may never say `ready` (as the Windows app's `LostThePi`).
+	///
+	/// A document that said `ready` meanwhile is shown, not lost; a commit and a sign-in start anew.
 	var lostThePi: Bool {
 		guard case .loading(let loading) = self else { return false }
 		return loading.cutOff && loading.navigation == nil

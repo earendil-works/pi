@@ -24,7 +24,7 @@ final class PageKeyboard {
 	/// Whether the page is on screen; none before the first `follow`, which applies whichever it is.
 	private var shown: Bool?
 
-	/// Holds the keyboard from `window`'s web view that `isPage` says is the page's while the page is covered.
+	/// Holds the keyboard from the web view of `window` that `isPage` says is the page's while the page is covered.
 	init(window: NSWindow, isPage: @escaping (WKWebView) -> Bool) {
 		self.window = window
 		self.isPage = isPage

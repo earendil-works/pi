@@ -185,8 +185,8 @@ import Testing
 	}
 
 	@Test func aLaunchStillUnansweredAfterTheWaitFailsTheCleanupAndKeepsTheCopy() async throws {
-		// Astra, review round 3: the wait's end counted as a clean end, and the copy went while a launch could still start
-		// the app.
+		// Astra, review round 3: the wait's end counted as a clean end, and the copy went while a launch could still
+		// start the app.
 		let fixture = try await Fixture(stopAnswer: "not running")
 		defer { fixture.done() }
 		try fixture.record("launch")

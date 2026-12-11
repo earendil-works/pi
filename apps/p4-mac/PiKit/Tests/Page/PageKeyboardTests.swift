@@ -21,8 +21,8 @@ extension OnScreen {
 			}
 		}
 
-		/// A window holding a web view and a button, and the keyboard held from the page while covered; shown first unless
-		/// `covered`, with the page's web view first responder before then if `focused`.
+		/// A window holding a web view and a button, and the keyboard held from the page while covered; shown first
+		/// unless `covered`, with the page's web view first responder before then if `focused`.
 		private func keyboard(
 			covered: Bool = false, focused: Bool = false,
 			_ body: (PageKeyboard, CountingWindow, WKWebView, NSButton) throws -> Void
@@ -45,15 +45,15 @@ extension OnScreen {
 			try body(keyboard, window, page, button)
 		}
 
-		/// Whether `window`'s keyboard is in `page`.
+		/// Whether the keyboard of `window` is in `page`.
 		private func inPage(_ window: NSWindow, _ page: WKWebView) -> Bool {
 			guard let responder = window.firstResponder as? NSView else { return false }
 			return responder === page || responder.isDescendant(of: page)
 		}
 
 		@Test func theCoverTakesTheKeyboardAndItsKeysSilentlyAndGivesItBackOnceShown() throws {
-			// Astra, review rounds 16 and 17: a covered page kept the keyboard, or got it back; Opus, review round 17: with
-			// no responder each key beeped.
+			// Astra, review rounds 16 and 17: a covered page kept the keyboard, or got it back; Opus, review round 17:
+			// with no responder each key beeped.
 			try keyboard { keyboard, window, page, _ in
 				window.makeFirstResponder(page)
 				keyboard.follow(shown: false)
@@ -103,8 +103,8 @@ extension OnScreen {
 					seen.append(next)
 					view = next
 				}
-				// The window's own views only: the web views and the button (Opus, review round 20: not any view holding a
-				// web view, as the content view).
+				// The window's own views only: the web views and the button (Opus, review round 20: not any view
+				// holding a web view, as the content view).
 				let inspector = try #require(window.contentView?.webView { $0 !== page })
 				let own = { (view: NSView) in
 					view === button || [page, inspector].contains { view === $0 || view.isDescendant(of: $0) }

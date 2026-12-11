@@ -236,8 +236,10 @@ final class Opened: @unchecked Sendable {
 	}
 }
 
-/// The app instance launched last, for an interrupt to quit. An interrupt admits no launch after it, and waits for one
-/// under way (Astra, review round 28: one that began after an interrupt's look stayed running).
+/// The app instance launched last, for an interrupt to quit.
+///
+/// An interrupt admits no launch after it, and waits for one under way (Astra, review round 28: one that began after an
+/// interrupt's look stayed running).
 final class Launched: @unchecked Sendable {
 	private let condition = NSCondition()
 	private var launching = false
@@ -276,9 +278,11 @@ final class Launched: @unchecked Sendable {
 
 /// The window frames the developer's app saved, taken away for each launch (the default size) and put back once:
 /// every window's of the app's window group (`NSWindow Frame pi-AppWindow-<n>`) and the single window's of before
-/// (`NSWindow Frame pi`; Opus and Astra, review round 24: only that one was, and the first window opened at its saved
-/// size). None when they cannot be read: then nothing is taken away (Astra, review round 25: a failed read counted as
-/// none saved, and the frames were taken away for good).
+/// (`NSWindow Frame pi`; Opus and Astra, review round 24: only that one was, and the first window opened at
+/// its saved size).
+///
+/// None when they cannot be read: then nothing is taken away (Astra, review round 25: a failed read counted as none
+/// saved, and the frames were taken away for good).
 final class SavedFrame: @unchecked Sendable {
 	private static let domain = "com.earendil.pi.dev"
 	private let lock = NSLock()
@@ -300,9 +304,10 @@ final class SavedFrame: @unchecked Sendable {
 		return all.compactMapValues { $0 as? String }.filter { $0.key.hasPrefix("NSWindow Frame pi") }
 	}
 
-	/// Takes the saved frames away; nothing once they were put back. Under the lock `restore` takes: an interrupt's
-	/// restore on another queue never runs between a frame read here and its removal (Astra, review round 26: a removal
-	/// that ended after the restore took the frame away for good).
+	/// Takes the saved frames away; nothing once they were put back.
+	///
+	/// Under the lock `restore` takes: an interrupt's restore on another queue never runs between a frame read here and
+	/// its removal (Astra, review round 26: a removal that ended after the restore took the frame away for good).
 	func remove() throws {
 		try lock.withLock {
 			guard !restored else { throw Failure(description: "the saved window frames were put back already") }
@@ -344,7 +349,7 @@ final class SavedFrame: @unchecked Sendable {
 	}
 }
 
-/// The size of `pid`'s window on screen, if it has one.
+/// The size on screen of the window of `pid`, if it has one.
 func windowSize(of pid: pid_t) -> CGSize? {
 	let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
 	let window = windows.first {
@@ -461,8 +466,10 @@ func machine() -> String {
 	).output
 	let memory = (Double(run("/usr/sbin/sysctl", ["-n", "hw.memsize"]).output) ?? 0) / 1_073_741_824
 	return "Mac: \(run("/usr/sbin/sysctl", ["-n", "machdep.cpu.brand_string"]).output), \(Int(memory)) GB; macOS "
-		+ "\(run("/usr/bin/sw_vers", ["-productVersion"]).output) (\(run("/usr/bin/sw_vers", ["-buildVersion"]).output)); "
-		+ "WebKit \(webKit); \(runs) launches per page after one to warm up; \(Date().formatted(date: .numeric, time: .shortened))"
+		+ "\(run("/usr/bin/sw_vers", ["-productVersion"]).output) "
+		+ "(\(run("/usr/bin/sw_vers", ["-buildVersion"]).output)); "
+		+ "WebKit \(webKit); \(runs) launches per page after one to warm up; "
+		+ "\(Date().formatted(date: .numeric, time: .shortened))"
 }
 
 /// The medians and ranges, p4's page's budget, and the page processes' categories that differ most.
@@ -475,10 +482,12 @@ func report(_ results: [String: [Run]]) {
 	func cell(_ values: [Double], _ scale: Double, _ digits: Int) -> String {
 		let format = "%.\(digits)f"
 		return
-			"\(String(format: format, median(values) / scale)) (\(String(format: format, values.min()! / scale))–\(String(format: format, values.max()! / scale)))"
+			"\(String(format: format, median(values) / scale)) "
+			+ "(\(String(format: format, values.min()! / scale))–\(String(format: format, values.max()! / scale)))"
 	}
 	print(
-		"\n| Page | Ready (s) | Total (MiB) | App | WebContent | GPU | Networking |\n| --- | --- | --- | --- | --- | --- | --- |"
+		"\n| Page | Ready (s) | Total (MiB) | App | WebContent | GPU | Networking |\n"
+			+ "| --- | --- | --- | --- | --- | --- | --- |"
 	)
 	for (name, _) in pages {
 		let measured = results[name]!
@@ -486,7 +495,8 @@ func report(_ results: [String: [Run]]) {
 			cell(measured.map { $0.kinds[kind] ?? 0 }, mib, 1)
 		}
 		print(
-			"| \(name) | \(cell(measured.map(\.ready), 1, 2)) | \(cell(measured.map(\.total), mib, 1)) | \(kinds.joined(separator: " | ")) |"
+			"| \(name) | \(cell(measured.map(\.ready), 1, 2)) | \(cell(measured.map(\.total), mib, 1)) | "
+				+ "\(kinds.joined(separator: " | ")) |"
 		)
 	}
 	let blank = results[pages[0].0]!
@@ -497,7 +507,8 @@ func report(_ results: [String: [Run]]) {
 			median(blank.map(\.total)) / mib,
 			(median(page.map(\.total)) - median(blank.map(\.total))) / mib))
 	print(
-		"\nThe page processes by category (MiB, medians), the largest differences:\n| Category | Stand-in page | p4's page | Difference |\n| --- | --- | --- | --- |"
+		"\nThe page processes by category (MiB, medians), the largest differences:\n"
+			+ "| Category | Stand-in page | p4's page | Difference |\n| --- | --- | --- | --- |"
 	)
 	let names = Set(blank.flatMap(\.categories.keys)).union(page.flatMap(\.categories.keys))
 	let rows = names.map { name in

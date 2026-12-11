@@ -103,9 +103,10 @@ public final class Updater {
 		}
 	}
 
-	/// Starts Sparkle's updater: its scheduled checks, and Check for Updates…. The app starts it once it knows it stays
-	/// where it is (PiAppDelegate.swift): a check from the disk image fails, yet counts as Sparkle's last one (Opus,
-	/// review round 15).
+	/// Starts Sparkle's updater: its scheduled checks, and Check for Updates….
+	///
+	/// The app starts it once it knows it stays where it is (PiAppDelegate.swift): a check from the disk image fails,
+	/// yet counts as Sparkle's last one (Opus, review round 15).
 	public func start() {
 		// Sparkle takes any feed it can make a URL of, and then stops scheduling checks for good: a feed it cannot use
 		// would look like an updater with nothing to do.
@@ -135,10 +136,12 @@ public final class Updater {
 		install?()
 	}
 
-	/// The update `item` is downloaded and waits: Restart to Update runs `install`. The same update again keeps its
-	/// week; another one replaces it, its reminder and any question asked for it, and gets its own week (owner,
-	/// 2026-12-08). Sparkle does not tell of another while the app takes over the waiting update (it checks no more
-	/// until the app quits), but the rule holds without that (Astra and Opus, review round 3).
+	/// The update `item` is downloaded and waits: Restart to Update runs `install`.
+	///
+	/// The same update again keeps its week; another one replaces it, its reminder and any question asked for it, and
+	/// gets its own week (owner, 2026-12-08). Sparkle does not tell of another while the app takes over the waiting
+	/// update (it checks no more until the app quits), but the rule holds without that (Astra and Opus,
+	/// review round 3).
 	fileprivate func waits(_ item: SUAppcastItem, install: @escaping () -> Void) {
 		self.install = install
 		guard item.versionString != waiting else { return }
@@ -156,6 +159,7 @@ public final class Updater {
 	/// Asks `patience` after now, the moment the update became ready (taken here, not when the task first runs: a Mac
 	/// asleep in between counts, Astra, review round 2), while Pi is the active app (owner, 2026-12-08), then again
 	/// `patience` after each answer, counted from the moment it was given (Astra, review round 3), until cancelled.
+	///
 	/// Restart to Update asks again too: a quit cancelled (none is today) leaves the update waiting.
 	private func remind(on clock: some Clock<Duration>) -> Task<Void, Never> {
 		let first = clock.now.advanced(by: patience)
@@ -185,7 +189,9 @@ public final class Updater {
 	}
 
 	/// The update driver ended with an error: an update that waited is gone with it (its install block does nothing
-	/// any more), and so is its reminder. Other ends (no update found, a failed check) are Sparkle's to log.
+	/// any more), and so is its reminder.
+	///
+	/// Other ends (no update found, a failed check) are Sparkle's to log.
 	fileprivate func aborted(_ error: any Error) {
 		guard state == .ready else { return }
 		Logger.updater.error("the update that waited ended: \(String(describing: error), privacy: .public)")
@@ -224,7 +230,9 @@ final class UpdaterDelegate: NSObject, SPUUpdaterDelegate, SPUStandardUserDriver
 	}
 
 	/// Updates Sparkle shows on schedule come gently: in front only when the app was just launched or the Mac was idle,
-	/// else once the person comes back to the app. Nonisolated: unlike `SPUUpdaterDelegate`, Sparkle's user driver
-	/// delegate is not bound to the main actor, so its members may not be either.
+	/// else once the person comes back to the app.
+	///
+	/// Nonisolated: unlike `SPUUpdaterDelegate`, Sparkle's user driver delegate is not bound to the main actor, so its
+	/// members may not be either.
 	nonisolated var supportsGentleScheduledUpdateReminders: Bool { true }
 }

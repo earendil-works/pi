@@ -35,7 +35,8 @@ import WebKit
 		defer { elsewhere.close() }
 		let pi = try RecordingServer(
 			Self.p4 { _ in
-				"HTTP/1.1 307 Temporary Redirect\r\nLocation: http://127.0.0.1:\(elsewhere.port)/_p4/sign-in/owner/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+				"HTTP/1.1 307 Temporary Redirect\r\nLocation: http://127.0.0.1:\(elsewhere.port)/_p4/sign-in/owner/\r\n"
+					+ "Content-Length: 0\r\nConnection: close\r\n\r\n"
 			})
 		defer { pi.close() }
 		let page = try await Self.signInDocument(of: pi)
@@ -114,8 +115,8 @@ import WebKit
 		let newerKept = DispatchSemaphore(value: 0)
 		let pi = try RecordingServer(
 			Self.p4 { _ in
-				// Bounded, below the suite's time limit (README, "How the tests are written"); an answer that goes out early
-				// fails the checks below.
+				// Bounded, below the suite's time limit (README, "How the tests are written"); an answer that goes out
+				// early fails the checks below.
 				_ = newerKept.wait(timeout: .now() + 30)
 				return "HTTP/1.1 \(status)\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
 			})
@@ -185,7 +186,7 @@ import WebKit
 		URL(string: "http://127.0.0.1:\(pi.port)/_p4/sign-in/owner/#secret-token")!
 	}
 
-	/// A page of its own (a store that keeps nothing) on `pi`'s `/_p4/signed-in`.
+	/// A page of its own (a store that keeps nothing) on `/_p4/signed-in` of `pi`.
 	private static func signInDocument(of pi: RecordingServer) async throws -> WebPage {
 		_ = NSApplication.shared
 		var configuration = WebPage.Configuration()
@@ -195,7 +196,7 @@ import WebKit
 		return page
 	}
 
-	/// The sign-in kept in `page`'s document, as p4's page reads it.
+	/// The sign-in kept in the document of `page`, as p4's page reads it.
 	private static func kept(in page: WebPage) async throws -> String? {
 		try await page.callJavaScript("return localStorage.getItem('pi.sign-in')") as? String
 	}
@@ -209,11 +210,13 @@ import WebKit
 			guard document else { return answer(request) }
 			if request.hasPrefix("GET /_p4/signed-in ") {
 				return
-					"HTTP/1.1 401 Unauthorized\r\nContent-Type: text/plain\r\nContent-Length: 12\r\nConnection: close\r\n\r\nUnauthorized"
+					"HTTP/1.1 401 Unauthorized\r\nContent-Type: text/plain\r\n"
+					+ "Content-Length: 12\r\nConnection: close\r\n\r\nUnauthorized"
 			}
 			let body = "<!doctype html><title>Pi</title>"
 			return
-				"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
+				"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n"
+				+ "Content-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
 		}
 	}
 
@@ -226,7 +229,8 @@ import WebKit
 
 	/// A 200 with the JSON `body`.
 	private nonisolated static func answer(_ body: String) -> String {
-		"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
+		"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+			+ "Content-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
 	}
 }
 
@@ -266,8 +270,8 @@ private final class RecordingServer: @unchecked Sendable {
 				guard poll(&listening, 1, 20) > 0 else { continue }
 				let client = accept(fd, nil, nil)
 				guard client >= 0 else { continue }
-				// A write to a connection WebKit dropped meanwhile fails instead of raising SIGPIPE, which would end the
-				// whole test process (TestPi sets the same).
+				// A write to a connection WebKit dropped meanwhile fails instead of raising SIGPIPE, which would end
+				// the whole test process (TestPi sets the same).
 				var noSignal: Int32 = 1
 				setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &noSignal, socklen_t(MemoryLayout<Int32>.size))
 				Thread.detachNewThread { [self] in

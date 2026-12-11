@@ -47,8 +47,10 @@ final class ChromeTracker: NSObject {
 		update()
 	}
 
-	/// Stops following: the window closed. What it measured and a full-screen transition it was in are its own: the
-	/// next window starts with neither, and its first measurement is a change, also at the same size.
+	/// Stops following: the window closed.
+	///
+	/// What it measured and a full-screen transition it was in are its own: the next window starts with neither, and
+	/// its first measurement is a change, also at the same size.
 	func detach() {
 		observers.removeAll()
 		layoutObservation = nil
@@ -105,10 +107,11 @@ final class ChromeTracker: NSObject {
 		onChange?(areas)
 	}
 
-	/// `view`'s frame in the content view's top-left coordinates, while it is shown (more than 1% opaque on screen) and
-	/// inside the window. A view of the window itself counts also before the window is on screen (attached before it is
-	/// ordered in, which sends no resize); one in the full-screen bar's own window only while that window is (the bar
-	/// is away otherwise).
+	/// The frame of `view` in the content view's top-left coordinates, while it is shown (more than 1% opaque on
+	/// screen) and inside the window.
+	///
+	/// A view of the window itself counts also before the window is on screen (attached before it is ordered in, which
+	/// sends no resize); one in the full-screen bar's own window only while that window is (the bar is away otherwise).
 	private func local(_ view: NSView?, in window: NSWindow, content: NSView) -> CGRect? {
 		guard let view, let host = view.window, host === window || host.isVisible, !view.isHiddenOrHasHiddenAncestor,
 			view.drawnOpacity > 0.01

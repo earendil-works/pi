@@ -22,7 +22,9 @@ extension OnScreen {
 		}
 
 		/// A `PiWindow` in a real window, showing a stand-in Pi until `body` returns, its page's document committed;
-		/// `body` gets the window, its hosting view and the page's web view. Then the Pi's data store is removed.
+		/// `body` gets the window, its hosting view and the page's web view.
+		///
+		/// Then the Pi's data store is removed.
 		private func showing(_ body: @MainActor (NSWindow, NSView, WKWebView) async throws -> Void) async throws {
 			let pi = try TestPi(standInRoot: true)
 			defer { pi.close() }
@@ -53,7 +55,7 @@ extension OnScreen {
 			try await body(window, host, page)
 		}
 
-		/// Whether `host`'s view under a point of the page is `page`'s: the page is shown, not covered.
+		/// Whether the view of `host` under a point of the page is the one of `page`: the page is shown, not covered.
 		private func hit(_ host: NSView, _ page: WKWebView) -> Bool {
 			guard let hit = host.hitTest(CGPoint(x: 100, y: 100)) else { return false }
 			return hit === page || hit.isDescendant(of: page)
@@ -65,13 +67,14 @@ extension OnScreen {
 
 		/// A `hello` in the app's version: the app answers it, and the stand-in's bridge says `ready`.
 		private let appsVersion =
-			"window.webkit.messageHandlers.piHost.postMessage({ kind: 'hello', version: 1, appearance: 'system' }); true;"
+			"window.webkit.messageHandlers.piHost.postMessage("
+			+ "{ kind: 'hello', version: 1, appearance: 'system' }); true;"
 
 		@Test func aCoveredPageLeavesTheAccessibilityTreeUntilShownAgain() async throws {
 			// Astra, review round 19: a screen reader was offered a document the window did not show.
-			// AppKit builds the tree a screen reader reads only with AXEnhancedUserInterface on (without it this test fails,
-			// measured). The attribute is no public one: the NSAccessibility protocol has no setter for it, and the
-			// AXUIElement API answers kAXErrorNotImplemented for one's own process (measured), so the deprecated
+			// AppKit builds the tree a screen reader reads only with AXEnhancedUserInterface on (without it this test
+			// fails, measured). The attribute is no public one: the NSAccessibility protocol has no setter for it, and
+			// the AXUIElement API answers kAXErrorNotImplemented for one's own process (measured), so the deprecated
 			// attribute calls stay, with their warnings.
 			let enhanced = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
 			let before = NSApp.accessibilityAttributeValue(enhanced)
@@ -94,10 +97,10 @@ extension OnScreen {
 		}
 
 		@Test func nothingTypedWhileThePageIsCoveredReachesIt() async throws {
-			// Astra, review rounds 16 and 17: the page had recorded `abc`, and, focusing a field while covered, a modifier
-			// and a key's release too.
-			// Types `a`; covers the page, types `b`, has the page focus its field again, types `b`, presses and releases
-			// Shift and releases `a`; shows it again and types `c`.
+			// Astra, review rounds 16 and 17: the page had recorded `abc`, and, focusing a field while covered, a
+			// modifier and a key's release too.
+			// Types `a`; covers the page, types `b`, has the page focus its field again, types `b`, presses and
+			// releases Shift and releases `a`; shows it again and types `c`.
 			try await showing { window, host, page in
 				// Another web view first in the window, of the default data store (Opus and Astra, review round 20: the
 				// model's choice of the page's web view by its store was not pinned).
@@ -166,7 +169,8 @@ extension OnScreen {
 				// `piPageBackground`'s light and dark.
 				for (preference, expected) in [("light", 0.9717), ("dark", 0.087)] {
 					_ = try await page.evaluateJavaScript(
-						"window.webkit.messageHandlers.piHost.postMessage({ kind: 'appearance', version: 1, preference: '\(preference)' }); true;"
+						"window.webkit.messageHandlers.piHost.postMessage("
+							+ "{ kind: 'appearance', version: 1, preference: '\(preference)' }); true;"
 					)
 					try await until("the cover drawn \(preference)") { abs(try red() - expected) < 0.04 }
 				}

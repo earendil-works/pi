@@ -6,8 +6,8 @@
 // every click in its row (measured):
 //
 // - transparent (default): the bar stays see-through and the page keeps its top bar in the bar's row, as windowed.
-//   Hiding the bar's background is the one dependency on macOS internals (FullScreenBackground.swift); the clicks on the
-//   page's part of the row are passed on to the page (`FullScreenClickForwarder`, public API).
+//   Hiding the bar's background is the one dependency on macOS internals (FullScreenBackground.swift); the clicks on
+//   the page's part of the row are passed on to the page (`FullScreenClickForwarder`, public API).
 // - opaque: macOS's own bar, public API only. The page gets the bar's height as its top inset and no titlebar area, so
 //   it lays its top bar out below the bar.
 import SwiftUI
@@ -40,8 +40,10 @@ enum FullScreenBar: String, CaseIterable, Identifiable {
 public struct DebugCommands: Commands {
 	@AppStorage(FullScreenBar.key) private var bar: FullScreenBar = .transparent
 
+	/// The Debug menu.
 	public init() {}
 
+	/// The Debug menu with its Full-Screen Bar picker.
 	public var body: some Commands {
 		CommandMenu(String(localized: "Debug", bundle: .module)) {
 			Picker(String(localized: "Full-Screen Bar", bundle: .module), selection: $bar) {

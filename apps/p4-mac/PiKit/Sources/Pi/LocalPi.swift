@@ -17,6 +17,7 @@
 import Foundation
 import OSLog
 
+/// The app's start of the Pi it shows.
 @MainActor
 @Observable
 public final class LocalPi {
@@ -106,9 +107,9 @@ public final class LocalPi {
 		case .ask:
 			let channel = channel
 			Task {
-				// Only a running Pi is used as it is. Anything else is `p4 start`'s: it waits for a Pi that is starting (its
-				// server, or its supervisor between two starts) and names one that does not answer, or a directory that is
-				// not the owner's.
+				// Only a running Pi is used as it is. Anything else is `p4 start`'s: it waits for a Pi that is starting
+				// (its server, or its supervisor between two starts) and names one that does not answer, or a directory
+				// that is not the owner's.
 				apply(.asked(answered: (try? await channel.origin()) != nil))
 			}
 		case .copy(let payload):
@@ -167,7 +168,7 @@ public final class LocalPi {
 		try copyRuntime(from: payload, into: root)
 	}
 
-	/// `p4 start`'s arguments: the copy's p4, the command, and the Pi as `choice` names it, its directory as given
+	/// The arguments of `p4 start`: the copy's p4, the command, and the Pi as `choice` names it, its directory as given
 	/// (p4 resolves it as `p4 --dir` does).
 	nonisolated static func startArguments(_ copy: RuntimeCopy, _ choice: PiChoice) -> [String] {
 		let command = [copy.p4.path(percentEncoded: false), "start"]
@@ -177,7 +178,7 @@ public final class LocalPi {
 		}
 	}
 
-	/// The log a line of p4's names: an absolute path after its last "; see ".
+	/// The log a line of p4's names: an absolute path after its last `; see `.
 	nonisolated static func logNamed(in line: String) -> URL? {
 		guard let range = line.range(of: "; see ", options: .backwards) else { return nil }
 		let path = String(line[range.upperBound...]).trimmingCharacters(in: .whitespaces)

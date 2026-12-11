@@ -143,8 +143,9 @@ final class TestPi: @unchecked Sendable {
 
 	private var isServing: Bool { lock.withLock { serving } }
 
-	/// Answers one connection: reads its request, waits while answers are held, writes the empty document. Every wait
-	/// gives up when the server stops.
+	/// Answers one connection: reads its request, waits while answers are held, writes the empty document.
+	///
+	/// Every wait gives up when the server stops.
 	private func serve(_ client: Int32) {
 		defer { Darwin.close(client) }
 		var noSignal: Int32 = 1
@@ -204,7 +205,8 @@ final class TestPi: @unchecked Sendable {
 			if path == Self.signedIn {
 				let body = "Unauthorized"
 				response = Data(
-					"HTTP/1.1 401 Unauthorized\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
+					("HTTP/1.1 401 Unauthorized\r\nContent-Type: text/plain; charset=utf-8\r\n"
+						+ "Content-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)")
 						.utf8)
 			} else if path == "/redirect-loop" {
 				response = Data(
@@ -248,15 +250,16 @@ final class TestPi: @unchecked Sendable {
 		resetConnection(client)
 	}
 
-	/// Resets `client`'s connection as it is closed.
+	/// Resets the connection of `client` as it is closed.
 	private func resetConnection(_ client: Int32) {
 		var linger = linger(l_onoff: 1, l_linger: 0)
 		setsockopt(client, SOL_SOCKET, SO_LINGER, &linger, socklen_t(MemoryLayout<linger>.size))
 	}
 
 	/// The empty document: it records the sign-in it read at its start, as p4's page head reads it, and with none runs
-	/// the signed-out page's script in its head, as p4's base does (ERNDL-1474, section 6). It records the kinds of the
-	/// messages its page posts to the app (`window.posted`).
+	/// the signed-out page's script in its head, as p4's base does (ERNDL-1474, section 6).
+	///
+	/// It records the kinds of the messages its page posts to the app (`window.posted`).
 	private static let emptyDocument = #"""
 		<!doctype html><title>Pi</title><script>
 		window.posted = [];
@@ -283,7 +286,8 @@ final class TestPi: @unchecked Sendable {
 			&& !lock.withLock { revoked.contains(bearer) }
 		return valid
 			? "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 4\r\nConnection: close\r\n\r\nnull"
-			: "HTTP/1.1 401 Unauthorized\r\nContent-Type: text/plain\r\nContent-Length: 12\r\nConnection: close\r\n\r\nUnauthorized"
+			: "HTTP/1.1 401 Unauthorized\r\nContent-Type: text/plain\r\n"
+				+ "Content-Length: 12\r\nConnection: close\r\n\r\nUnauthorized"
 	}
 
 	/// The shared stand-in's files by path, each with its type: p4's real page bridge in a small page.
@@ -295,7 +299,8 @@ final class TestPi: @unchecked Sendable {
 	/// An answer with `body` of `type`.
 	private static func ok(_ type: String, _ body: Data) -> Data {
 		let head =
-			"HTTP/1.1 200 OK\r\nContent-Type: \(type); charset=utf-8\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n"
+			"HTTP/1.1 200 OK\r\nContent-Type: \(type); charset=utf-8\r\n"
+			+ "Content-Length: \(body.count)\r\nConnection: close\r\n\r\n"
 		return Data(head.utf8) + body
 	}
 
@@ -321,7 +326,8 @@ final class TestPi: @unchecked Sendable {
 		}
 		let body = #"{"token":"\#(Self.signIn(for: token))","open":"/"}"#
 		return
-			"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
+			"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+			+ "Content-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
 	}
 
 	/// The sign-in token the owner link with `token` gives.
@@ -344,7 +350,9 @@ final class TestPi: @unchecked Sendable {
 		lock.withLock { _ = revoked.insert(token) }
 	}
 
-	/// Holds back the answers to checks of the sign-in `token` (none: lets them go). A check held is recorded at once.
+	/// Holds back the answers to checks of the sign-in `token` (none: lets them go).
+	///
+	/// A check held is recorded at once.
 	func holdChecks(of token: String?) {
 		lock.withLock { heldCheck = token }
 	}
@@ -415,8 +423,9 @@ final class TestPi: @unchecked Sendable {
 	}
 
 	/// Removes the app's persistent data store for this Pi, waiting while WebKit still holds it ("in use", also "by
-	/// network process": it releases a page's store asynchronously). No deadline of its own: the suite's `.timeLimit`
-	/// bounds it, as it bounds `until`.
+	/// network process": it releases a page's store asynchronously).
+	///
+	/// No deadline of its own: the suite's `.timeLimit` bounds it, as it bounds `until`.
 	@MainActor
 	func removeStore() async throws {
 		let id = piDataStoreID(for: piDataDirectory(dataDirectory))
@@ -542,6 +551,7 @@ extension NSView {
 extension WKWebView {
 	/// Has WebKit draw this web view's frames also while it finds the window occluded (behind other windows, or on
 	/// another Space, as the tests' windows are): the stand-in page says `ready` only once its frames are on screen.
+	///
 	/// WebKit's own switch, as its own tests use it (no public API turns it off).
 	func drawWhileOccluded() throws {
 		let occlusion = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")

@@ -13,8 +13,10 @@ import SwiftUI
 import WebKit
 
 /// The window's content: the page of the Pi in `dataDirectory`, or of the one the app shows by default (one Pi per
-/// window; several windows may show one Pi, owner, 2026-12-02, sharing its one sign-in as a browser's tabs do: owner,
-/// 2026-12-04). The Pi is the view's for its life: another Pi is another `PiWindow` (Opus, review round 24).
+/// window; several windows may show one Pi, owner, 2026-12-02, sharing its one sign-in as a browser's tabs
+/// do: owner, 2026-12-04).
+///
+/// The Pi is the view's for its life: another Pi is another `PiWindow` (Opus, review round 24).
 public struct PiWindow: View {
 	private let dataDirectory: URL?
 	/// Made once for the window, in its task: a value made in `init` would be made again with each new `PiWindow`.
@@ -24,10 +26,12 @@ public struct PiWindow: View {
 	/// The app's move to Applications at launch (the app gives it), if anything.
 	@Environment(AppMove.self) private var appMove: AppMove?
 
+	/// The window of the Pi in `dataDirectory`, or of the one the app shows by default when nil.
 	public init(dataDirectory: URL? = nil) {
 		self.dataDirectory = dataDirectory
 	}
 
+	/// The page, under the cover while it is not shown.
 	public var body: some View {
 		ZStack {
 			if let model {
