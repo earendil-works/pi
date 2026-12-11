@@ -31,11 +31,8 @@ import { Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
 import { builtInPlugin, ids, type KindServer, kindServer, pluginFacet } from "@earendil-works/p4/v1/testing";
 import type { Person } from "../../../test/things/kind-server.ts";
 import { eventually, within } from "../../../test/until.ts";
-import { serveCredentialFlows } from "../../providers/credential-flows.ts";
-import { serveCredentialSignIns } from "../../providers/credential-sign-ins.ts";
-import { CredentialSignIn } from "../../providers/own.ts";
 import { type McpServerId, McpServerKind, type McpStatus, type McpTransport } from "../contract.ts";
-import { MCP_FLOW } from "../own.ts";
+import type { MCP_FLOW } from "../own.ts";
 import { mcpPlugin } from "../plugin.ts";
 import mcpServer from "../server.ts";
 import { McpStore } from "../store.ts";
@@ -45,12 +42,6 @@ import { browse, type OAuthMcp, oauthMcp } from "./oauth-server.ts";
 const SECRETS_OWNER = ids.plugin("pi.secrets");
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
-
-/** The providers plugin's sign-ins and their flows, without its model providers. */
-const signIns = defineFacet((host) => {
-	serveCredentialFlows(host);
-	serveCredentialSignIns(host);
-});
 
 let k: KindServer<typeof McpServerKind>;
 let dir: string;
@@ -72,7 +63,8 @@ beforeEach(async () => {
 		runtime,
 		await pluginFacet(builtInPlugin("secrets"), "server", context),
 		await pluginFacet(builtInPlugin("environments"), "server", context),
-		{ name: "pi.providers", facet: signIns },
+		// The sign-ins and their flows.
+		await pluginFacet(builtInPlugin("providers"), "server", context),
 	]);
 	const vault = await k.host.get(OneThing, { kind: FileVaultKind.name }, context);
 	await until(vault.thing, (thing) => thing !== "", within("the file vault", context));
@@ -283,22 +275,13 @@ describe("signing in", () => {
 		assert.deepEqual(attempt.message.params, ["A sign-in needs the server's address to start with https://."]);
 	});
 
-	it("starts only through the server: a Viewer can't, nor a page naming the server", async () => {
+	// A page's start naming a thing is the providers plugin's to refuse (its `credential-sign-ins.test.ts`).
+	it("starts only through the server: a Viewer can't", async () => {
 		const ann = await k.person("Ann");
 		const server = await makeAs(ann);
 		const leo = await k.person("Leo");
 		await k.role(k.pi, k.pi, { kind: "person", person: leo.person }, "viewer");
 		assert.ok(!(await k.granted(leo, k.pi, server)).includes("startSignIn"));
-		const named = { flow: MCP_FLOW, method: "oauth", thing: server };
-		await k.host.root(
-			async (ctx) => {
-				const sign = await ctx.get(CredentialSignIn, {});
-				// A page's start names no thing: one that does is refused, or starts a sign-in for none.
-				await sign.start(named, ctx).catch(() => undefined);
-			},
-			context,
-			{ principal: leo },
-		);
 		assert.equal(fake.registrations(), 0, "nothing reached the server");
 	});
 
