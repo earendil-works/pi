@@ -1,14 +1,14 @@
 // p4's public API holds its boundaries (target §2, "Entry points"): the base's entry points (`/v1`, `/v1/server`,
 // `/v1/worker`, `/v1/web`) export the base's own names and packages, never a plugin's file; a built-in plugin's
-// production code reaches another plugin and the base only through `@earendil-works/p4/v1*` (another plugin's API is its
-// contract files, `/v1/<plugin>` and `/v1/<facet>/<plugin>`), never by a relative path out of its own folder; the base's
-// code imports no plugin and no plugin file is in its static graph (the files only `/v1/testing` reaches excepted: tests
-// never reload); `package.json` maps the four contract patterns and no plugin's folder takes a facet's name; contract
-// files are `.ts`. An import counts by a relative path and by the base's own package name (resolved through its
-// exports), types included. A test imports its own plugin's files (the base's tests: `src/`), `/v1*` and the shared
-// helpers under `test/`; the imports past that it still makes are pinned (`api-surface-tests.json`, by file and
-// target) until `/v1/testing` offers what they need: the list may only shrink, and an entry no test makes any more goes
-// from it.
+// production code reaches another plugin and the base only through `@earendil-works/p4/v1*` (another plugin's API is
+// its contract files, `/v1/<plugin>` and `/v1/<facet>/<plugin>`), never by a relative path out of its own folder; the
+// base's code imports no plugin and no plugin file is in its static graph (the files only `/v1/testing` reaches
+// excepted: tests never reload); `package.json` maps the four contract patterns and no plugin's folder takes a facet's
+// name; contract files are `.ts`, a facet's holding only that facet's part. An import counts by a relative path and by
+// the base's own package name (resolved through its exports), types included. A test imports its own plugin's files
+// (the base's tests: `src/`), `/v1*` and the shared helpers under `test/`; the imports past that it still makes are
+// pinned (`api-surface-tests.json`, by file and target) until `/v1/testing` offers what they need: the list may only
+// shrink, and an entry no test makes any more goes from it.
 
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -237,6 +237,16 @@ describe("p4's public API", () => {
 		for (const name of ["server", "worker", "web", "testing"]) {
 			assert.equal(existsSync(join(APP, "plugins", name)), false, `plugins/${name}`);
 		}
+	});
+
+	it("a facet's contract re-exports nothing of the plugin's shared contract: importers take those from /v1/<plugin>", () => {
+		const facets = sources("plugins").filter((file) => /^plugins\/[^/]+\/contract\.[a-z]+\.ts$/.test(file));
+		const reexporting = facets.filter((file) =>
+			/\bexport\b[^;]*?\bfrom\s*["']\.\/contract\.ts["']/.test(
+				withoutComments(readFileSync(join(APP, file), "utf8")),
+			),
+		);
+		assert.deepEqual(reexporting, []);
 	});
 
 	it("contract files are .ts", () => {

@@ -155,7 +155,8 @@ build leaves them out and each process passes its own in): `@earendil-works/p4/v
 **A built-in plugin's API is its contract files** (`contract.ts`, `contract.server.ts`, `contract.worker.ts`,
 `contract.web.ts`), reached through four patterns of `apps/p4/package.json`'s `exports`: `@earendil-works/p4/v1/<plugin>`
 maps to `plugins/<plugin>/contract.ts` and `@earendil-works/p4/v1/<facet>/<plugin>` to `contract.<facet>.ts`; a facet's
-contract re-exports the plugin's shared one, and no plugin is named `server`, `worker`, `web` or `testing`. Nothing is
+contract holds only that facet's part (an importer takes the shared names from `/v1/<plugin>`), and no plugin is named
+`server`, `worker`, `web` or `testing`. Nothing is
 generated. A plugin that imports another's contract gets it **bundled as a copy**, like any dependency (Chord's build:
 an API subpath that is no host package resolves through the patterns and is a tracked copy, so editing it rebuilds
 every importer): editing a built-in plugin, its contracts included, is a plugin reload, never a restart. What must be
@@ -375,8 +376,8 @@ Facets are found by file name: `server.ts`, `web.tsx` and `worker.ts`, each with
 `package.json` above them only brings dependencies.
 
 - **A plugin's own kind** lives in its `contract.ts` (Chord's convention for data every facet imports); pieces only one
-  host needs go into `contract.<host>.ts` (`contract.server.ts`, `contract.worker.ts`, `contract.web.ts`, each starting
-  with `export * from "./contract.ts"`; always `.ts`, a component token being no JSX). Its facets import it relatively.
+  host needs go into `contract.<host>.ts` (`contract.server.ts`, `contract.worker.ts`, `contract.web.ts`: only that
+  host's part, never the shared contract again; always `.ts`, a component token being no JSX). Its facets import it relatively.
 - **A built-in kind** comes with its plugin's contract: other plugins import it as `@earendil-works/p4/v1/<plugin>`
   (`import { NotesKind } from "@earendil-works/p4/v1/notes"`), never from the plugin's other files. Every name a
   built-in's contract files export is its API, as `/v1*`'s are. The contract is
