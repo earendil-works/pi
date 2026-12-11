@@ -132,9 +132,13 @@ modes() { (cd "$1" && find . -print0 | xargs -0 stat -f '%p %N' | LC_ALL=C sort)
 # The lines of feed $1 as scripts/appcast-feed.py reads them, into file $2.
 read_feed() { /usr/bin/python3 -I scripts/appcast-feed.py "$1" >"$2" || fail "$1 cannot be read"; }
 
-# 1. The new app.
+# 1. The new app, copied out of its DMG: on CI's runner a mount can go away while the script runs (generate_appcast's
+# unmount of its copy of the same DMG took it, and so did something during the deltas' checks), so none is held longer
+# than one step.
 attach "$dmg"
-new_app="$mounted/Pi.app"
+new_app="$work/new/Pi.app"
+ditto "$mounted/Pi.app" "$new_app"
+detach "$mounted"
 info="$new_app/Contents/Info.plist"
 version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$info")" || fail "$dmg holds no Pi.app with a version"
 [[ "$version" =~ ^[0-9]{12}$ ]] || fail "the app's version $version is no commit minute (scripts/build-version.sh)"
@@ -142,9 +146,6 @@ app_feed="$(/usr/libexec/PlistBuddy -c 'Print :SUFeedURL' "$info" 2>/dev/null ||
 [ "$app_feed" = "$feed" ] || fail "the app follows ${app_feed:-no feed}, not $feed"
 macos="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$info")" || fail "the app names no minimum macOS"
 name="Pi-$version.dmg"
-# Not mounted while generate_appcast runs: it mounts its copy of the DMG, which macOS may hand the same mount to, and
-# unmounts that when done (seen on CI's runner). Mounted again for the deltas' checks.
-detach "$mounted"
 
 # 2. The channel's feed, in the state it should be; every line of it checked, then the newest builds downloaded.
 status="$(curl -sS --retry 3 --max-time 120 --max-filesize "$feed_bytes" -H 'Cache-Control: no-cache' \
@@ -211,8 +212,6 @@ echo "$name" >"$out/upload"
 	echo "| -- | -- |"
 	echo "| $name | $(stat -f %z "$archives/$name") |"
 } >"$out/summary.md"
-attach "$dmg"
-new_app="$mounted/Pi.app"
 modes "$new_app" "$work/new-modes"
 while IFS=$'\t' read -r _ _ url length signature from; do
 	file="Pi$version-$from.delta"
@@ -223,6 +222,7 @@ while IFS=$'\t' read -r _ _ url length signature from; do
 	applied="$work/applied-$from/Pi.app"
 	"$bin/BinaryDelta" apply "$mounted/Pi.app" "$applied" "$archives/$file" >/dev/null ||
 		fail "$file does not apply to $from"
+	detach "$mounted"
 	diff -r --no-dereference "$new_app" "$applied" >"$work/diff" ||
 		fail "$file applied to $from is not the new app: $(head -5 "$work/diff")"
 	modes "$applied" "$work/applied-modes"
