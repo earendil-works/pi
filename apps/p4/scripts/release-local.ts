@@ -3,7 +3,8 @@
 // and theirs: their published versions do not have what p4 uses yet), packs them and installs p4's tarball, the others
 // as overrides, into a directory outside the repository, as a user installing from npm would (no lifecycle script of a
 // dependency runs), so nothing there resolves a workspace source. Its other dependencies (React, Elanor, esbuild, ws)
-// come from the registry as p4 pins them. pi-env's package carries every system's daemon in `packages/env/bin/`,
+// come from the registry at the versions the repository's package-lock.json holds: `npm ci` installs a lock made from
+// it (release-lock.ts), so two releases of one commit hold the same packages. pi-env's package carries every system's daemon in `packages/env/bin/`,
 // prebuilt and put there before (a released p4 deploys them over SSH): without all of them, each a regular file with
 // the execute mode, it refuses before it touches the output directory or builds anything, and it checks pi-env's
 // tarball for them again. Then the release test runs against the install, and with `--bench` the skeleton's and the
@@ -15,6 +16,7 @@ import { lstat, mkdir, readdir, readFile, realpath, rm, symlink, writeFile } fro
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { buildRelease, P4, REPOSITORY, type WorkspacePackage, workspacePackage } from "./build-release.ts";
+import { type Lock, releaseLock, type Tarball } from "./release-lock.ts";
 
 const USAGE = `Usage: npm run release:p4:local -- --out <dir> [--force] [--skip-test] [--bench]
 
@@ -201,15 +203,30 @@ function npm(args: readonly string[], cwd: string): string {
 	});
 }
 
-/** A packed package: its name, its tarball's path and the files in it. */
-type Packed = { readonly name: string; readonly tarball: string; readonly files: readonly PackedFile[] };
+/** A packed package: its name, its tarball's path and integrity, and the files in it. */
+type Packed = {
+	readonly name: string;
+	readonly tarball: string;
+	readonly integrity: string;
+	readonly files: readonly PackedFile[];
+};
 
 /** Packs the package in `directory` into `tarballs`. */
 function pack(directory: string, tarballs: string): Packed {
 	const [packed] = JSON.parse(npm(["pack", "--json", "--pack-destination", tarballs], directory)) as [
-		{ readonly name: string; readonly filename: string; readonly files: readonly PackedFile[] },
+		{
+			readonly name: string;
+			readonly filename: string;
+			readonly integrity: string;
+			readonly files: readonly PackedFile[];
+		},
 	];
-	return { name: packed.name, tarball: join(tarballs, packed.filename), files: packed.files };
+	return {
+		name: packed.name,
+		tarball: join(tarballs, packed.filename),
+		integrity: packed.integrity,
+		files: packed.files,
+	};
 }
 
 /** Runs a script of p4's checkout against the install `install`. */
@@ -251,17 +268,25 @@ if (import.meta.main) {
 		throw new Error(`release-local: ${env.tarball} lacks runnable daemons: ${unpacked.join(", ")}`);
 	}
 	// An isolated consumer: a private package whose one dependency is p4's tarball. Its dependencies of the workspace
-	// come from their tarballs too, not from the registry.
+	// come from their tarballs too, not from the registry; the others at the repository's lock's versions, which
+	// `npm ci` installs from the lock made of it (release-lock.ts). The tarballs by their absolute paths: the release
+	// test installs the same package.json again elsewhere.
 	const install = join(out, "install");
 	await mkdir(install);
+	const own = new Map<string, Tarball>(
+		[p4, ...dependencies].map(({ name, tarball, integrity }) => [name, { spec: `file:${tarball}`, integrity }]),
+	);
 	const consumer = {
 		private: true,
 		type: "module",
-		dependencies: { [p4.name]: `file:${p4.tarball}` },
-		overrides: Object.fromEntries(dependencies.map(({ name, tarball }) => [name, `file:${tarball}`])),
+		dependencies: { [p4.name]: own.get(p4.name)!.spec },
+		overrides: Object.fromEntries(dependencies.map(({ name }) => [name, own.get(name)!.spec])),
 	};
 	await writeFile(join(install, "package.json"), `${JSON.stringify(consumer, null, "\t")}\n`);
-	npm(["install", "--omit=dev", "--no-audit", "--no-fund"], install);
+	const repositoryLock = JSON.parse(await readFile(join(REPOSITORY, "package-lock.json"), "utf8")) as Lock;
+	const lock = releaseLock(repositoryLock, relative(REPOSITORY, P4), own);
+	await writeFile(join(install, "package-lock.json"), `${JSON.stringify(lock, null, "\t")}\n`);
+	npm(["ci", "--omit=dev", "--no-audit", "--no-fund"], install);
 	await symlink(join("install", "node_modules", ".bin", "p4"), join(out, "p4"));
 	if (!values["skip-test"]) run(["npm", "run", "test:release"], install);
 	if (values.bench) {
