@@ -1,10 +1,10 @@
 //! `pi-env agent` and its setup commands (docs/agent.md): a machine enrolled with Radius that serves pi-env sessions
 //! and port forwards to its owner through the relay, kept running by a user service.
 //!
-//! - `install`: copy this binary into the state directory, enroll, and install and start the service.
+//! - `install`: copy this binary into the data directory, enroll, and install and start the service.
 //! - `enroll`: enrollment only, by code or through the device flow.
 //! - `agent`: the relay host itself, what the service runs.
-//! - `status`, `uninstall`.
+//! - `status`, `uninstall`, `paths`.
 
 mod channel;
 mod forwards;
@@ -39,7 +39,8 @@ const USAGE: &str = "usage:
   pi-env enroll [--gateway URL] [--code CODE | --code-stdin] [--name NAME] [--state DIR]
   pi-env agent [--state DIR]
   pi-env status [--state DIR]
-  pi-env uninstall [--state DIR] [--keep-state]";
+  pi-env uninstall [--state DIR] [--keep-state]
+  pi-env paths [--state DIR] [--json]";
 
 /// Run `pi-env <command> <args>`; returns the exit code.
 pub fn main(command: &str, args: &[String]) -> i32 {
@@ -50,12 +51,22 @@ pub fn main(command: &str, args: &[String]) -> i32 {
             return 2;
         }
     };
+    // The agent logs them instead: a service's stderr goes nowhere one looks.
+    if command != "agent" {
+        for warning in ignored_variables(&options.state) {
+            eprintln!("pi-env: warning: {warning}");
+        }
+    }
     let result = match command {
         "agent" => run_agent(&options),
         "install" => install(&options),
         "enroll" => enroll_command(&options),
         "status" => {
             println!("{}", status(&options.state));
+            Ok(())
+        }
+        "paths" => {
+            paths(&options);
             Ok(())
         }
         _ => uninstall(&options),
@@ -77,6 +88,7 @@ struct Options {
     no_service: bool,
     keep_state: bool,
     service_name: Option<String>,
+    json: bool,
 }
 
 impl Options {
@@ -93,6 +105,7 @@ impl Options {
             ],
             "enroll" => &["--gateway", "--code", "--code-stdin", "--name", "--state"],
             "uninstall" => &["--state", "--keep-state"],
+            "paths" => &["--state", "--json"],
             _ => &["--state"],
         };
         let mut state = None;
@@ -104,6 +117,7 @@ impl Options {
             no_service: false,
             keep_state: false,
             service_name: None,
+            json: false,
         };
         let mut code_stdin = false;
         let mut rest = args.iter();
@@ -124,6 +138,7 @@ impl Options {
                 "--service-name" => options.service_name = Some(value()?),
                 "--code-stdin" => code_stdin = true,
                 "--no-service" => options.no_service = true,
+                "--json" => options.json = true,
                 _ => options.keep_state = true,
             }
         }
@@ -374,7 +389,8 @@ fn status(state: &State) -> Value {
         });
     json!({
         "enrolled": enrolled,
-        "stateDir": state.dir,
+        "dataDir": state.dir,
+        "stateDir": state.state_dir,
         "serverId": config.as_ref().map(|config| &config.server_id),
         "organizationId": config.as_ref().map(|config| &config.organization_id),
         "gateway": config.as_ref().map(|config| &config.gateway),
@@ -391,11 +407,13 @@ fn uninstall(options: &Options) -> Result<(), String> {
         service::uninstall(state, &record)?;
     }
     if !options.keep_state {
-        match std::fs::remove_dir_all(&state.dir) {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                return Err(format!("removing {}: {error}", state.dir.display()));
+        for dir in [&state.dir, &state.state_dir] {
+            match std::fs::remove_dir_all(dir) {
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                    return Err(format!("removing {}: {error}", dir.display()));
+                }
+                _ => {}
             }
-            _ => {}
         }
     }
     println!(
@@ -435,13 +453,16 @@ fn run_agent(options: &Options) -> Result<(), String> {
             relay::exit(&agent, &format!("signal {signal}"), 128 + signal)
         });
     }
-    log::open(state.path("agent.log"));
+    log::open(state.state_dir.join("agent.log"));
     log::line(&format!(
         "pi-env agent {} for server {} at {}",
         crate::VERSION,
         agent.config.server_id,
         agent.config.gateway
     ));
+    for warning in ignored_variables(&state) {
+        log::line(&format!("warning: {warning}"));
+    }
     #[cfg(unix)]
     match login {
         Ok(count) => log::line(&format!(
@@ -450,6 +471,32 @@ fn run_agent(options: &Options) -> Result<(), String> {
         Err(error) => log::line(&format!("keeping the service environment: {error}")),
     }
     relay::run(agent)
+}
+
+/// The warnings for `XDG_*` variables pi-env does not follow (`paths::ignored_variables`), when `state` is the
+/// platform's directories: with `--state` or `~/.pi/env` no variable would have placed them.
+fn ignored_variables(state: &State) -> Vec<String> {
+    if state.one {
+        Vec::new()
+    } else {
+        crate::paths::this_machine_warnings()
+    }
+}
+
+/// `paths`: the agent's directories and this machine's Tools folder, as lines or (`--json`) one JSON object.
+fn paths(options: &Options) {
+    let state = &options.state;
+    let tools = crate::paths::this_machine().tools;
+    if options.json {
+        println!(
+            "{}",
+            json!({ "data": state.dir, "state": state.state_dir, "tools": tools })
+        );
+        return;
+    }
+    println!("data   {}", state.dir.display());
+    println!("state  {}", state.state_dir.display());
+    println!("tools  {tools}");
 }
 
 /// A random UUIDv4 for a new server, lowercase.

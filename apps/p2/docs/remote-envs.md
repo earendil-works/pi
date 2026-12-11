@@ -60,8 +60,10 @@ starts, stops and deletes sandboxes, in the Envs sheet; plugins pick an existing
 ```
 
 - **What the VM sees:** its own disk and the listed host folders; nothing else of the host. A writable folder must not
-  contain or be inside `~/.pi` (p2's launcher and daemons run from there on the host). `/opt/pi-env` (the daemon) and
-  `/.p2-vfs` (Gondolin's own mount point) are reserved in the VM.
+  contain or be inside `~/.pi` (p2's launcher runs from there on the host) or pi-env's folders on the host (its
+  installed agent, credentials and deployed daemons: `~/Library/Application Support/Pi` and `~/Library/Logs/Pi/Env` on
+  macOS, `~/.local/share/pi/env`, `~/.local/share/pi/tools` and `~/.local/state/pi/env` elsewhere; pi-env's
+  `docs/paths.md`). `/opt/pi-env` (the daemon) and `/.p2-vfs` (Gondolin's own mount point) are reserved in the VM.
 - **Disk:** each sandbox has its own disk, `~/.pi/p2/sandbox/disks/<key>.qcow2` on the host: a qcow2 layer over the
   guest image it was created from, so it takes only the space written. It holds the whole root file system, home and
   caches included (only `/tmp` is in memory), so what is installed in the VM stays across restarts, crashes and host
@@ -139,8 +141,9 @@ in `envs.json` names the server:
   PowerShell); the machine shows up as an environment once its agent connected.
 - **From an SSH environment.** A tested SSH environment offers **Install permanently through Radius**: p2 mints a
   code, deploys pi-env's daemon over SSH as for any connection and runs `<daemon> install --gateway <g> --name <env>
-  --code-stdin` with the code on stdin (never on a command line), which copies the binary to `~/.pi/env/bin`, enrolls
-  and installs the user service (systemd user unit, LaunchAgent, scheduled task or Termux:Boot). The sheet shows the
+  --code-stdin` with the code on stdin (never on a command line), which copies the binary to pi-env's data directory
+  (`pi-env paths` names it; pi-env's `docs/agent.md`), enrolls and installs the user service (systemd user unit,
+  LaunchAgent, scheduled task or Termux:Boot); a machine enrolled earlier keeps `~/.pi/env`. The sheet shows the
   installer's notes. When the agent runs as a service that outlives a logout, the owner may switch at once: the entry
   becomes `{ "type": "radius", "server": … }` under the same name, keeping its shell settings, and replaces the entry
   the listing may have made for the machine meanwhile (refused while sessions work in that one). Without a service, or
@@ -197,8 +200,9 @@ The env worker contributes a lazy machine per environment through `HarnessEnviro
 `RemoteExecutionEnv` per directory), shared by every conversation of the worker working there; the native Harness
 does not select a local default for a remote location. Connection failures belong to the operation that needed the host;
 a later operation retries. SSH bootstrap/deployment and host-key handling use the workspace `pi-env` package,
-which verifies its content-addressed daemon before each start. The package currently deploys daemons under the
-remote `~/.pi/mobile/tools/`; this fixed package path is not an import from apps/mobile.
+which verifies its content-addressed daemon before each start. The package deploys daemons to the remote system's
+Tools folder (`~/Library/Application Support/Pi/Tools` on macOS, `~/.local/share/pi/tools` on Linux and Android,
+`%LOCALAPPDATA%\Pi\Tools` on Windows; pi-env's `docs/paths.md`).
 
 Attachments are copied to remote `~/.pi/p2/uploads/<session>/` on the machine of the receiving conversation before
 prompt admission. The message lists remote paths; inline images still read the private local upload copy.

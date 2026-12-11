@@ -5,14 +5,16 @@
 // server plugin contributing a script of a page with no sign-in (`scriptPlugin`) and the page's HTML (`pageHtml`), a
 // server starting in the test's process with the server's own facets (`starting`) and a facet holding its start
 // (`held`), and for launched processes (the command's and the release's tests, the bench) a foreground `p4 server`
-// (`launch`), a process's children (`childrenOf`), whether a process lives (`alive`) and when it started (`startOf`, to
-// kill only that one).
+// (`launch`, `launchPi`), a process's children (`childrenOf`), whether a process lives (`alive`) and when it started
+// (`startOf`, to kill only that one), a temporary home short enough for a Pi's sockets (`temporaryHome`) with an
+// environment for it (`homeEnv`, `envWithHome`, `withoutXdg`), the short link of a Pi's long socket paths removed
+// (`removeShortLink`), and a file written with its folders (`written`).
 
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn } from "node:child_process";
 import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
@@ -29,9 +31,60 @@ import {
 } from "@earendil-works/p4/v1";
 import { callerKey } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
+import { DEFAULT_PI, inOneDirectory, type PiDirs, piDirsOn, pisDirsOn, XDG_VARIABLES } from "../src/files.ts";
 import { PLUGINS, WORKER } from "../src/install.ts";
+import { MAX_SOCKET_PATH_BYTES, shortLink, supervisorSocket } from "../src/local-socket.ts";
 import { SERVER_MODULE, type ServerEnd, type ServerError, startServer } from "../src/server.ts";
 import { ProbeAgents } from "./plugins/probe/contract.ts";
+
+/**
+ * A new temporary home (a real path) named `prefix…`, where a Pi's data directory leaves its sockets room without a
+ * short link (`local-socket.ts`), which would stay in the user's link folder after the case: on macOS in `/tmp`, since
+ * its own temporary folder (`/private/var/folders/…/T`, 57 bytes) leaves `supervisor.sock` too few of the 103 bytes a
+ * socket path may have.
+ */
+export async function temporaryHome(prefix: string): Promise<string> {
+	return realpath(await mkdtemp(join(process.platform === "darwin" ? "/tmp" : tmpdir(), prefix)));
+}
+
+/**
+ * Removes the short link a Pi with the data directory `dataDir` bound its sockets through (`local-socket.ts`), if its
+ * socket paths were too long for one; it would stay in the user's link folder after the case.
+ */
+export async function removeShortLink(dataDir: string): Promise<void> {
+	if (Buffer.byteLength(supervisorSocket(dataDir)) > MAX_SOCKET_PATH_BYTES)
+		await rm(await shortLink(dataDir), { force: true });
+}
+
+/** The directories of the Pi `name` (the default one unless given) of a temporary home `home` on this platform. */
+export function piDirsIn(home: string, name = DEFAULT_PI): PiDirs {
+	return piDirsOn(process.platform, {}, home, name);
+}
+
+/** The folders the Pis of a temporary home `home` keep their files in on this platform. */
+export function pisDirsIn(home: string): PiDirs {
+	return pisDirsOn(process.platform, {}, home);
+}
+
+/** Writes `text` to `path`, its folders made first. */
+export async function written(path: string, text: string): Promise<void> {
+	await mkdir(dirname(path), { recursive: true });
+	await writeFile(path, text);
+}
+
+/**
+ * This process's environment with the home `home` and no `XDG_VARIABLES`, for `p4` launched on a temporary home: the
+ * machine's own XDG directories are never touched.
+ */
+export function envWithHome(home: string): NodeJS.ProcessEnv {
+	return withoutXdg({ ...process.env, HOME: home });
+}
+
+/** `env` with its `XDG_VARIABLES` removed (`process.env` itself too: a test's process then uses its home's defaults). */
+export function withoutXdg(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+	for (const name of Object.values(XDG_VARIABLES)) delete env[name];
+	return env;
+}
 
 /** The probe (`test/plugins/probe/`): a test server's plugin under test (`testServer({ plugins: [PROBE] })`). */
 export const PROBE = fileURLToPath(new URL("./plugins/probe/", import.meta.url));
@@ -131,20 +184,21 @@ export type Launched = {
 };
 
 /**
- * This process's environment with `HOME` a new folder of case `t`'s own (removed after it), for a launched `p4`: its
- * This device's home (`os.homedir()` reads `HOME`). One per case: a restart in the case passes the same.
+ * This process's environment with `HOME` a new folder of case `t`'s own (removed after it) and no `XDG_VARIABLES`, for a
+ * launched `p4`: its This device's home (`os.homedir()` reads `HOME`), and the machine's own XDG directories never
+ * touched. One per case: a restart in the case passes the same.
  */
 export async function homeEnv(t: { after(fn: () => Promise<void>): void }): Promise<NodeJS.ProcessEnv> {
-	const home = await realpath(await mkdtemp(join(tmpdir(), "p4-home-")));
+	const home = await temporaryHome("p4-home-");
 	t.after(() => rm(home, { recursive: true, force: true }));
-	return { ...process.env, HOME: home };
+	return envWithHome(home);
 }
 
 /**
- * Launches `p4 server` on `dataDir` on a free port, `command` being Node's arguments that run `p4` (a checkout's
- * `COMMAND`, or an installed release's `p4.js`), with `env` (`homeEnv`'s: its `HOME` the case's own, so the server's
- * This device never works in the real home); resolves once it printed its port. `stderr` gets its standard error (this
- * process's by default).
+ * Launches `p4 server` on `dataDir` (`--dir`) on a free port, `command` being Node's arguments that run `p4` (a
+ * checkout's `COMMAND`, or an installed release's `p4.js`), with `env` (`homeEnv`'s: its `HOME` the case's own, so the
+ * server's This device never works in the real home); resolves once it printed its port. `stderr` gets its standard
+ * error (this process's by default).
  */
 export async function launch(
 	command: readonly string[],
@@ -152,7 +206,31 @@ export async function launch(
 	env: NodeJS.ProcessEnv,
 	options: { readonly stderr?: (text: string) => void } = {},
 ): Promise<Launched> {
-	const child = spawn(process.execPath, [...command, "server", "--dir", dataDir, "--port", "0"], {
+	return launchWith(command, ["--dir", dataDir], dataDir, env, options);
+}
+
+/**
+ * Launches `p4 server` as `launch` does, on the Pi named `name` (`--pi`) of the home in `env`, whose data directory
+ * is `dataDir`.
+ */
+export function launchPi(
+	command: readonly string[],
+	name: string,
+	dataDir: string,
+	env: NodeJS.ProcessEnv,
+): Promise<Launched> {
+	return launchWith(command, ["--pi", name], dataDir, env, {});
+}
+
+/** Launches `p4 server` with the options `pi` that name the Pi whose data directory is `dataDir` (see `launch`). */
+async function launchWith(
+	command: readonly string[],
+	pi: readonly string[],
+	dataDir: string,
+	env: NodeJS.ProcessEnv,
+	options: { readonly stderr?: (text: string) => void },
+): Promise<Launched> {
+	const child = spawn(process.execPath, [...command, "server", ...pi, "--port", "0"], {
 		stdio: ["ignore", "pipe", options.stderr === undefined ? "inherit" : "pipe"],
 		env,
 	});
@@ -289,7 +367,7 @@ export async function starting(
 	const errors: ServerError[] = [];
 	const started = startServer(
 		{
-			dataDir,
+			dirs: inOneDirectory(dataDir),
 			home,
 			roots: [
 				{ path: builtIn, required: true },

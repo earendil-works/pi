@@ -3,7 +3,8 @@
 // crash, and ends with it when it stops. One per data directory: it holds the data directory's `supervisor.sock`
 // (`local-socket.ts`), which answers the command (its pid, its server's, a stop), so `p4 stop` finds it also while no
 // server runs between two starts.
-// Run: supervisor.ts <dataDir> <node's arguments of the server's command...>
+// Run: supervisor.ts <dataDir> <stateDir> <node's arguments of the server's command...> (the Pi's data directory, for
+// the socket, and its state directory, for the log: `files.ts`).
 //
 // The child tells over its IPC channel when it listens. A child that never listened failed its start (a busy port,
 // another server on the directory): the supervisor ends with its exit code instead of trying again for ever. A child
@@ -13,9 +14,9 @@
 import "./minimum-node.ts";
 import { type ChildProcess, spawn } from "node:child_process";
 import { fchmodSync, openSync, writeSync } from "node:fs";
-import { join } from "node:path";
+import { dirname } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import { privateDirectory, RESTART_EXIT } from "./files.ts";
+import { privateDirectory, RESTART_EXIT, serverLog } from "./files.ts";
 import { type SupervisorAnswer, supervisorSocket, takeSocket } from "./local-socket.ts";
 
 /** The wait before a crashed server starts again: 1 s, doubled for each crash in a row, at most 30 s. */
@@ -25,11 +26,14 @@ const LONGEST_DELAY_MS = 30_000;
 /** A server that ran this long was no crash in a row: the next wait is the first one again. */
 const SETTLED_MS = 60_000;
 
-const [dataDir, ...command] = process.argv.slice(2);
-if (dataDir !== undefined && command.length > 0) await supervise(dataDir, command);
+const [dataDir, stateDir, ...command] = process.argv.slice(2);
+if (dataDir !== undefined && stateDir !== undefined && command.length > 0) await supervise(dataDir, stateDir, command);
 
-/** Runs the server `command` on `dataDir` until it is stopped, starting it again after each crash. */
-async function supervise(dataDir: string, command: readonly string[]): Promise<void> {
+/**
+ * Runs the server `command` on `dataDir` until it is stopped, starting it again after each crash; its log is in
+ * `stateDir`.
+ */
+async function supervise(dataDir: string, stateDir: string, command: readonly string[]): Promise<void> {
 	let stopping = false;
 	let child: ChildProcess | undefined;
 	let wake: (() => void) | undefined;
@@ -55,12 +59,12 @@ async function supervise(dataDir: string, command: readonly string[]): Promise<v
 		},
 	).catch(async (error: unknown) => {
 		// Its stderr goes nowhere (`p4` spawns it detached): the log, which `p4` names, says why it did not start.
-		(await logOf(dataDir)).say(`could not take ${supervisorSocket(dataDir)}: ${String(error)}`);
+		(await logOf(stateDir)).say(`could not take ${supervisorSocket(dataDir)}: ${String(error)}`);
 		process.exit(1);
 	});
 	if (taken.kind === "held") process.exit(1);
 	for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, stop);
-	const { out, say } = await logOf(dataDir);
+	const { out, say } = await logOf(stateDir);
 	let delay = FIRST_DELAY_MS;
 	let code = 0;
 	while (!stopping) {
@@ -93,12 +97,13 @@ async function supervise(dataDir: string, command: readonly string[]): Promise<v
 }
 
 /**
- * Opens the server's log in `dataDir` (`logs/server.log`): `out`, where the server prints itself, and `say`, what the
+ * Opens the server's log in `stateDir` (`logs/server.log`): `out`, where the server prints itself, and `say`, what the
  * supervisor adds, with its time. Private also when it existed looser.
  */
-async function logOf(dataDir: string): Promise<{ readonly out: number; say(text: string): void }> {
-	await privateDirectory(join(dataDir, "logs"));
-	const out = openSync(join(dataDir, "logs", "server.log"), "a", 0o600);
+async function logOf(stateDir: string): Promise<{ readonly out: number; say(text: string): void }> {
+	const log = serverLog(stateDir);
+	await privateDirectory(dirname(log));
+	const out = openSync(log, "a", 0o600);
 	fchmodSync(out, 0o600);
 	return { out, say: (text) => void writeSync(out, `${new Date().toISOString()} supervisor: ${text}\n`) };
 }

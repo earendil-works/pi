@@ -3,7 +3,8 @@
 // question; a sign-in given up asks for no link; no data directory, no socket and a socket nobody listens on are no Pi;
 // a data directory others can reach is not the owner's; a starting Pi, a holder that never answers, and answers p4 does
 // not give or refusals are each told apart; an owner link that is not the Pi's own is refused; an answer split over
-// several writes is read whole.
+// several writes is read whole; a socket path longer than `sockaddr_un` holds is reached up to the longest a socket
+// address holds, and a longer one refused.
 import Darwin
 import Foundation
 import Testing
@@ -126,6 +127,33 @@ private let starting = #"{"kind":"starting","pid":4242,"workers":[]}"#
 		let data = try CommandChannel.exchange(in: held.directory.path(percentEncoded: false), line: Data("{}\n".utf8), timeout: .seconds(2))
 		#expect(String(decoding: data, as: UTF8.self) == long)
 	}
+
+	/// A Pi's data directory in `~/Library/Application Support/Pi/Pis` can give its socket a path longer than
+	/// `sockaddr_un` holds (103 bytes and its NUL): the channel connects to the path itself up to 252 bytes, the longest
+	/// a socket address holds, and refuses a longer one without asking. The test's Pi binds through a short link to its
+	/// directory, as p4 does (`packages/env/docs/paths.md`).
+	@Test(arguments: [
+		(104, nil), (252, nil), (253, "the socket path is 253 bytes, longer than the 252 a socket address holds"),
+	] as [(Int, String?)])
+	func aLongSocketPathIsReachedUpToTheLongestAnAddressHolds(bytes: Int, refusal: String?) async throws {
+		let parent = try temporaryDirectory()
+		defer { try? FileManager.default.removeItem(at: parent) }
+		let name = String(repeating: "p", count: bytes - parent.path(percentEncoded: false).utf8.count - "/server.sock".utf8.count)
+		let real = parent.appending(path: name, directoryHint: .isDirectory)
+		#expect(real.appending(path: "server.sock").path(percentEncoded: false).utf8.count == bytes)
+		let link = parent.appending(path: "link", directoryHint: .isDirectory)
+		guard mkdir(real.path(percentEncoded: false), 0o700) == 0 else { throw POSIXError(.EEXIST) }
+		try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
+		let held = try HeldSocket(status: running, command: running, in: real, boundThrough: link)
+		defer { held.close() }
+		if let refusal {
+			await #expect(throws: CommandChannelError.unexpected(refusal)) { try await CommandChannel(dataDirectory: real).origin() }
+			#expect(held.requests.isEmpty)
+		} else {
+			#expect(try await CommandChannel(dataDirectory: real).origin() == pi)
+			#expect(held.requests == [#"{"kind":"status"}"#])
+		}
+	}
 }
 
 /// A fresh private directory under `/tmp`: socket paths must stay short (103 bytes on macOS).
@@ -137,7 +165,8 @@ func temporaryDirectory() throws -> URL {
 
 /// A socket the test holds at `<directory>/server.sock`, as a p4 server: it reads one line per connection and writes
 /// what `answer` gives for it (nothing, keeping the connection open, for `nil`). Each answer goes out in two writes, so
-/// the client reads it across chunks.
+/// the client reads it across chunks. `directory` is a fresh one under `/tmp`, or one the test made, then bound through
+/// a link to it whose socket path `sockaddr_un` holds.
 final class HeldSocket: @unchecked Sendable {
 	let directory: URL
 	private let fd: Int32
@@ -152,13 +181,13 @@ final class HeldSocket: @unchecked Sendable {
 	var requests: [String] { lock.withLock { received } }
 
 	/// Answers `status` to a status request and `command` to anything else.
-	convenience init(status: String?, command: String?) throws {
-		try self.init { request in request == #"{"kind":"status"}"# ? status : command }
+	convenience init(status: String?, command: String?, in directory: URL? = nil, boundThrough link: URL? = nil) throws {
+		try self.init(in: directory, boundThrough: link) { request in request == #"{"kind":"status"}"# ? status : command }
 	}
 
-	init(answer: @escaping @Sendable (String) -> String?) throws {
-		directory = try temporaryDirectory()
-		let socket = directory.appending(path: "server.sock").path(percentEncoded: false)
+	init(in directory: URL? = nil, boundThrough link: URL? = nil, answer: @escaping @Sendable (String) -> String?) throws {
+		self.directory = try directory ?? temporaryDirectory()
+		let socket = (link ?? self.directory).appending(path: "server.sock").path(percentEncoded: false)
 		fd = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
 		var address = sockaddr_un()
 		address.sun_family = sa_family_t(AF_UNIX)

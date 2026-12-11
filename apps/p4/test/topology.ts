@@ -35,6 +35,7 @@ import sessionsServer from "../plugins/sessions/server.ts";
 import thingsServer from "../plugins/things/server.ts";
 import { callerKey, SERVER, workerPrincipal } from "../src/app.ts";
 import { CurrentWorkers } from "../src/current-workers.ts";
+import { inOneDirectory } from "../src/files.ts";
 import { idlePluginsView } from "../src/idle-plugins-view.ts";
 import { PluginFailures } from "../src/plugin-failures.ts";
 import { admitRoute, serverCoreFacet, usedRunner } from "../src/server.ts";
@@ -165,8 +166,11 @@ export async function topology(context: Context, idleMs = 60_000, agents: Agents
 	const sessions = server.route(Session, { authorize: () => true, admit: admitRoute, resolve: startWorker }, context);
 	const failures = new PluginFailures();
 	const used = usedRunner(server, context);
+	const dirs = inOneDirectory(dataDir);
 	const runtime: ServerRuntime = {
 		dataDir,
+		stateDir: dirs.state,
+		cacheDir: dirs.cache,
 		// No environments plugin here: nothing reads it.
 		home: ids.folder(join(root, "home")),
 		machine: { user: userInfo().username, hostname: hostname() },

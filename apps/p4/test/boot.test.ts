@@ -5,8 +5,7 @@
 
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { cp, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { it } from "node:test";
@@ -25,6 +24,7 @@ import { Me } from "../plugins/things/me.ts";
 import { LINK_PROTOCOL, TOKEN_PROTOCOL } from "../src/app.ts";
 import { COMMAND } from "../src/install.ts";
 import { exchange, serverSocket } from "../src/local-socket.ts";
+import { envWithHome, piDirsIn, temporaryHome } from "./support.ts";
 
 const run = promisify(execFile);
 
@@ -32,17 +32,17 @@ const run = promisify(execFile);
 const BOOT = fileURLToPath(new URL("./plugins/boot/", import.meta.url));
 
 it("signs the owner in through the owner link of a fresh Pi, who reads and writes a notebook server code made in Pi", async (t) => {
-	const home = await mkdtemp(join(tmpdir(), "p4-boot-"));
-	const env = { ...process.env, HOME: home };
+	const home = await temporaryHome("p4-boot-");
+	const env = envWithHome(home);
 	const p4 = async (...args: string[]) =>
 		(await run(process.execPath, [...COMMAND, ...args], { env, timeout: 60_000 })).stdout;
-	const dataDir = join(home, ".pi", "p4", "default");
+	const { data: dataDir, config: configDir } = piDirsIn(home);
 	t.after(async () => {
 		await p4("stop", "--wait", "5").catch(() => undefined);
 		await rm(home, { recursive: true, force: true });
 	});
-	await mkdir(dataDir, { recursive: true, mode: 0o700 });
-	await cp(BOOT, join(dataDir, "plugins", "boot"), { recursive: true });
+	await mkdir(configDir, { recursive: true, mode: 0o700 });
+	await cp(BOOT, join(configDir, "plugins", "boot"), { recursive: true });
 
 	// `p4` starts the Pi and prints its owner link.
 	const started = await p4("--port", "0");

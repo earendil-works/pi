@@ -116,12 +116,20 @@ final class PiWindowModel {
 		return .directory(URL(filePath: (path as NSString).expandingTildeInPath, directoryHint: .isDirectory))
 	}
 
-	/// The data directory of the Pi the app shows (`choice`): the default Pi's is `~/.pi/p4/default`.
+	/// The data directory of the Pi the app shows (`choice`): the default Pi's is
+	/// `~/Library/Application Support/Pi/Pis/default`.
 	static var dataDirectory: URL {
 		switch choice {
 		case .directory(let directory): directory
-		case .defaultPi: URL.homeDirectory.appending(path: ".pi/p4/default", directoryHint: .isDirectory)
+		case .defaultPi: pisFolder(home: URL.homeDirectory).appending(path: "default", directoryHint: .isDirectory)
 		}
+	}
+
+	/// The folder of the data directories of a Mac's Pis, each named as its Pi, for the home folder `home`:
+	/// `<home>/Library/Application Support/Pi/Pis` (`packages/env/docs/paths.md`). No variable moves it, as none moves
+	/// p4's on macOS: the app started from Finder sees no shell's, and must find the Pi `p4` in Terminal runs.
+	static func pisFolder(home: URL) -> URL {
+		home.appending(path: "Library/Application Support/Pi/Pis", directoryHint: .isDirectory)
 	}
 
 	/// The model of a window showing the Pi in `dataDirectory` (the one the app shows by default), which `localPi`

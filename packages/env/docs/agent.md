@@ -14,9 +14,13 @@ pi-env enroll [--gateway URL] [--code CODE | --code-stdin] [--name NAME] [--stat
 pi-env agent [--state DIR]
 pi-env status [--state DIR]
 pi-env uninstall [--state DIR] [--keep-state]
+pi-env paths [--state DIR] [--json]
 ```
 
-- `install` enrolls (below), copies the running binary to `<state>/bin/pi-env` (through a new file, so a running
+`--state DIR` keeps every file of the agent in that one directory; without it they go to the platform's directories,
+or stay in `~/.pi/env` on a machine enrolled there ("Files" below).
+
+- `install` enrolls (below), copies the running binary to `<data>/bin/pi-env` (through a new file, so a running
   agent's binary is never written over), installs and starts the user service, and prints as its last stdout line
   `{"server_id", "organization_id", "public_origin", "service", "notes", "linger"}`: `service` is one of
   `systemd-user`, `launchd`, `schtasks`, `termux`, `none`; `notes` are what the owner should know (how to start the
@@ -30,12 +34,14 @@ pi-env uninstall [--state DIR] [--keep-state]
 - `enroll` only enrolls, and prints the same JSON without `service`, `notes` and `linger`. It refuses to enroll anew
   while an agent runs with this state; `install` restarts the agent instead.
 - `agent` runs the relay host in the foreground: what the service runs.
-- `status` prints `{enrolled, stateDir, serverId, organizationId, gateway, name, publicOrigin, service: {kind, name,
+- `status` prints `{enrolled, dataDir, stateDir, serverId, organizationId, gateway, name, publicOrigin, service: {kind, name,
   state}, relay}`, where `service.state` is `running`, `stopped`, `not_installed` or `unknown` and `relay` is what the
   agent last wrote to `status.json` (`{relay: "connecting"|"connected"|"retrying"|"revoked"|"stopped", error?, pid,
   serverId, updatedAt}`). An agent writes `stopped`, with the reason (`signal 15`, ...), when it exits.
-- `uninstall` stops and removes the service and, unless `--keep-state`, the state directory. It does not remove the
-  machine from Radius; the owner does that in the shell's Machines view, which also revokes its grant.
+- `uninstall` stops and removes the service and, unless `--keep-state`, the data and state directories. It does not
+  remove the machine from Radius; the owner does that in the shell's Machines view, which also revokes its grant.
+- `paths` prints the data and state directories and the Tools folder (where a deployment over SSH puts pi-env on this
+  machine), one `name  path` line each, or with `--json` `{data, state, tools}`. It changes nothing.
 
 The gateway defaults to `https://radius.pi.dev`; `http://` gateways (then `ws://`) are for local development and tests
 and only accepted for loopback hosts (`localhost`, 127.0.0.0/8, `[::1]`): `install`, `enroll` and `agent` refuse any
@@ -68,20 +74,42 @@ X25519 and P-256 only when a gateway asks for another group or speaks TLS 1.2.
   - A re-enroll code is bound to one machine and refuses another ID with 400 `server_id_mismatch` and the bound
     `server_id`: the agent redeems it again with that ID. Its success revokes the machine's earlier grants.
 
-## State
+## Files
 
-Default `~/.pi/env` (Windows `%USERPROFILE%\.pi\env`), mode 0700. Every file is written atomically (a temporary file
-renamed over it).
+Where they go is the platform's convention, as for every Pi tool ([paths.md](paths.md)); `pi-env paths` prints it.
 
-| file | content |
-|---|---|
-| `agent.json` | `{gateway, serverId, organizationId, principalId, publicOrigin, name, service: {kind, name}}` |
-| `credentials.json` | `{access_token, refresh_token, expires_at}` (milliseconds since the epoch), mode 0600 |
-| `forwards.json` | `{forwards: [{id, port, name?, public?, tag?}]}` |
-| `status.json` | the relay state the running agent reports (see `status`) |
-| `agent.log` | the agent's log, moved to `agent.log.1` at 1 MiB (one generation kept) |
-| `bin/pi-env` | the installed binary the service runs |
-| `task.xml` | Windows only: the scheduled task's definition |
+| directory | macOS | Linux, Android | Windows |
+|---|---|---|---|
+| data | `~/Library/Application Support/Pi/Env` | `~/.local/share/pi/env` | `%LOCALAPPDATA%\Pi\Env` |
+| state | `~/Library/Logs/Pi/Env` | `~/.local/state/pi/env` | `%LOCALAPPDATA%\Pi\Logs\Env` |
+
+`--state DIR` puts both in `DIR`, and the service then runs the agent with `--state DIR`. Both directories have mode
+0700. Every file is written atomically (a temporary file renamed over it).
+
+| file | directory | content |
+|---|---|---|
+| `agent.json` | data | `{gateway, serverId, organizationId, principalId, publicOrigin, name, service: {kind, name}}` |
+| `credentials.json` | data | `{access_token, refresh_token, expires_at}` (milliseconds since the epoch), mode 0600 |
+| `forwards.json` | data | `{forwards: [{id, port, name?, public?, tag?}]}` |
+| `bin/pi-env` | data | the installed binary the service runs |
+| `task.xml` | data | Windows only: the scheduled task's definition |
+| `status.json` | state | the relay state the running agent reports (see `status`) |
+| `agent.log` | state | the agent's log, moved to `agent.log.1` at 1 MiB (one generation kept) |
+
+On Linux and Android pi-env reads no `XDG_*` variable: every command must find the enrollment, whether it runs from
+a login shell, a plain `ssh host command` (how p2 runs `status` and `install`), cron or a service manager, and each of
+those sets the variables differently, if at all. Following them would let one shell enroll the machine a second time
+and another's `uninstall` remove nothing. An `XDG_DATA_HOME` or `XDG_STATE_HOME` that would put the directories
+elsewhere is named in a warning (stderr; the agent's log for the agent). macOS reads no variable, and Windows'
+`%LOCALAPPDATA%` is the user's own, the same in every process.
+
+A machine enrolled before these directories, with `~/.pi/env/agent.json` (Windows `%USERPROFILE%\.pi\env`), keeps
+that place: without `--state` pi-env uses `~/.pi/env` as if `--state ~/.pi/env` were given (every file in it, and
+the service keeps passing `--state`), and `pi-env paths` prints it for both directories. Only machines enrolled anew
+use the platform's directories. An enrollment in the platform's data directory comes first: a machine enrolled there
+keeps it when an older pi-env later writes `~/.pi/env/agent.json`, so its service never switches to another
+enrollment at a restart. pi-env binaries deployed over SSH to `~/.pi/mobile/tools` stay there; a deployment
+puts the next one in the Tools folder.
 
 ## Relay host
 
@@ -185,7 +213,7 @@ the socket's lock.
 
 | system | service | validated |
 |---|---|---|
-| Linux | systemd user unit `~/.config/systemd/user/<name>.service` (`Restart=always`, `RestartSec=2`), `daemon-reload`, `enable`, `restart`; then `loginctl enable-linger $USER`, with a warning when that fails. Without a user systemd (`systemctl --user show-environment` fails): `none`, with `nohup` and crontab `@reboot` instructions | compiles (clippy for aarch64 and x86_64 musl); not run |
+| Linux | systemd user unit `~/.config/systemd/user/<name>.service` running `<data>/bin/pi-env agent` (`Restart=always`, `RestartSec=2`), `daemon-reload`, `enable`, `restart`; then `loginctl enable-linger $USER`, with a warning when that fails. Without a user systemd (`systemctl --user show-environment` fails): `none`, with `nohup` and crontab `@reboot` instructions | compiles (clippy for aarch64 and x86_64 musl); not run |
 | macOS | LaunchAgent `~/Library/LaunchAgents/<label>.plist` (`RunAtLoad`, `KeepAlive`, `ThrottleInterval` 5), `launchctl bootout` then `bootstrap` in `gui/$UID`, else `user/$UID` (no GUI session, as over SSH) | yes: `test/agent-launchd.test.ts` |
 | Windows | scheduled task `<name>` at logon of the current user (`InteractiveToken`, no time limit, restart on failure every minute), created from UTF-16 task XML with `schtasks /Create /XML`, started with `schtasks /Run` | **unvalidated**: compiles (clippy for x86_64-pc-windows-msvc); a console window may show while the agent runs |
 | Android (Termux) | `~/.termux/boot/<name>` (needs the Termux:Boot app) and a start now, detached; no restart after a crash | **unvalidated**: compiles (clippy for aarch64-linux-android) |

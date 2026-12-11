@@ -24,8 +24,9 @@ LD_RUNPATH_SEARCH_PATHS = @executable_path/../Frameworks
 ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
 ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor
 
-// Not sandboxed: the app reaches the Pi's socket in ~/.pi/p4 (ERNDL-1087). Xcode's builds are ad hoc without the
-// hardened runtime; a release gets it from scripts/sign-app.sh, with the same entitlements (ERNDL-1326).
+// Not sandboxed: the app reaches the Pi's socket in ~/Library/Application Support/Pi/Pis (ERNDL-1087). Xcode's builds
+// are ad hoc without the hardened runtime; a release gets it from scripts/sign-app.sh, with the same entitlements
+// (ERNDL-1326).
 ENABLE_APP_SANDBOX = NO
 ENABLE_HARDENED_RUNTIME = NO
 CODE_SIGN_ENTITLEMENTS = App/Pi.entitlements

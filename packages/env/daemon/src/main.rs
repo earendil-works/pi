@@ -11,6 +11,7 @@ mod fs;
 mod kept;
 mod list;
 mod output;
+mod paths;
 mod process;
 mod pty;
 mod scan;
@@ -681,13 +682,13 @@ fn main() {
         Some("--version") => println!("pi-env {VERSION}"),
         #[cfg(unix)]
         Some("hold") => std::process::exit(kept::hold(&args[2..])),
-        Some(command @ ("agent" | "install" | "enroll" | "status" | "uninstall")) => {
+        Some(command @ ("agent" | "install" | "enroll" | "status" | "uninstall" | "paths")) => {
             std::process::exit(agent::main(command, &args[2..]));
         }
         _ => {
             eprintln!("usage: pi-env serve --token <hex>");
             eprintln!(
-                "       pi-env agent|install|enroll|status|uninstall [options] (docs/agent.md)"
+                "       pi-env agent|install|enroll|status|uninstall|paths [options] (docs/agent.md)"
             );
             std::process::exit(2);
         }

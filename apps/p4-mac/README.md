@@ -17,10 +17,12 @@ xcodebuild -scheme Pi -derivedDataPath build/dd build      # build/dd/Build/Prod
 open build/dd/Build/Products/Debug/Pi.app
 ```
 
-Or `open Pi.xcodeproj` and run. The app shows the default Pi (`~/.pi/p4/default`); another one with `-PiDataDirectory
-<path>` (the data directory `p4 --dir` names) as a launch argument or `defaults write com.earendil.pi.dev
-PiDataDirectory <path>`. A Debug build carries no runtime and starts no Pi: while none answers, it waits, and its
-window says to start one with `p4`. The packaged app starts its own ("Starting the Pi", below).
+Or `open Pi.xcodeproj` and run. The app shows the default Pi (its data directory
+`~/Library/Application Support/Pi/Pis/default`, where `p4` on macOS keeps it: `packages/env/docs/paths.md`; no
+variable moves it); another one with `-PiDataDirectory <path>` (the data directory `p4 --dir` names) as a launch
+argument or `defaults write com.earendil.pi.dev PiDataDirectory <path>`. A Debug build carries no runtime and starts no
+Pi: while none answers, it waits, and its window says to start one with `p4`. The packaged app starts its own
+("Starting the Pi", below).
 
 ## Test
 
@@ -318,6 +320,11 @@ extended attribute holding a code signature makes no delta at all (only Mach-O f
 
 ## Known limits
 
+- The app reaches a Pi whose socket path (`<data directory>/server.sock`) is at most 252 bytes, the longest a socket
+  address on macOS holds (`CommandChannel.swift`); p4 binds a longer one through a short link, which the app does not
+  use (`packages/env/docs/paths.md`, "Short links for long socket paths"), and waits for that Pi as for none. A Pi in
+  `/Users/<user>/Library/Application Support/Pi/Pis/<name>` stays within it while `<user>` and `<name>` take 197
+  bytes or fewer together.
 - The cover stays until the page says `ready` to the latest `hello` the app sent it (ERNDL-1474, the host bridge's
   spec), showing the window's state as a debug line (`WindowState.swift`; with a loading indicator on the way to the
   page), so the window never shows the page by itself when that never comes: a p4 without the host bridge plugin or with

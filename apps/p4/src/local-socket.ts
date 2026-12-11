@@ -17,12 +17,22 @@
 //
 // The data directory being private is what makes its sockets the owner's: the start checks the directory and its
 // immediate parent only (`files.ts`), not every ancestor (ERNDL-1059).
+//
+// A socket's path is short (`MAX_SOCKET_PATH_BYTES`), and a Pi's data directory on macOS is long
+// (`~/Library/Application Support/Pi/Pis/<name>`). A socket path longer than that is bound and connected through a
+// short link (`shortLink`): a symbolic link to the data directory in a folder private to the user (pi-env's
+// `docs/paths.md`). The socket file stays in the data directory and stays the lock; the link holds no state, and every
+// process of the user makes it again when it is missing or points elsewhere. The link's folder is trusted only in a
+// parent of the user's that no one else may change: anyone who could swap the link could have the command trust a
+// socket outside the data directory.
 
-import { randomBytes } from "node:crypto";
+import { execFile } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
 import { lstatSync, unlinkSync } from "node:fs";
-import { lstat, rename } from "node:fs/promises";
+import { chmod, lstat, mkdir, readlink, rename, stat, symlink } from "node:fs/promises";
 import { connect, createServer, type Server, type Socket } from "node:net";
-import { dirname, join } from "node:path";
+import { basename, dirname, isAbsolute, join } from "node:path";
+import { promisify } from "node:util";
 import { type Context, withAbortSignal } from "@earendil-works/chord/context";
 import type { JsonValue } from "@earendil-works/chord/json";
 import { processLock } from "@earendil-works/chord/workers/child";
@@ -156,24 +166,121 @@ export function supervisorSocket(dataDir: string): string {
 /** The longest socket path this system binds, in bytes: 108 on Linux and Android (measured), 103 elsewhere. */
 export const MAX_SOCKET_PATH_BYTES = process.platform === "linux" || process.platform === "android" ? 108 : 103;
 
-/** Throws unless the sockets of the data directory `dataDir` fit this system's socket paths. */
-export function checkSocketPaths(dataDir: string): void {
-	// The longest of a Pi's socket paths, a take's temporary names (13 bytes) included.
+/**
+ * Throws unless the sockets of the data directory `dataDir` can be bound: their paths fit this system's, or they fit
+ * through the short link this system has (`linkFolder`).
+ */
+export async function checkSocketPaths(dataDir: string): Promise<void> {
+	// The longest of a Pi's socket names, a take's temporary names (13 bytes) included.
 	const path = supervisorSocket(dataDir);
 	const bytes = Buffer.byteLength(path);
 	if (bytes <= MAX_SOCKET_PATH_BYTES) return;
+	const folder = await linkFolder();
+	const linked = folder === undefined ? undefined : join(linkIn(folder, dataDir), basename(path));
+	if (linked !== undefined && Buffer.byteLength(linked) <= MAX_SOCKET_PATH_BYTES) return;
+	const why =
+		linked === undefined
+			? "and XDG_RUNTIME_DIR names no folder for a short link to it"
+			: `and so is its short link ${linked}`;
 	throw new Error(
-		`p4: the socket path ${path} is ${bytes} bytes, longer than the ${MAX_SOCKET_PATH_BYTES} this system allows; use a data directory with a shorter path`,
+		`p4: the socket path ${path} is ${bytes} bytes, longer than the ${MAX_SOCKET_PATH_BYTES} this system allows, ${why}; use a data directory with a shorter path`,
 	);
+}
+
+/**
+ * The address the socket file `path` is bound and connected by: `path` when it fits this system's socket paths, else
+ * the same name through the short link to its directory (`shortLink`).
+ */
+export async function socketAddress(path: string): Promise<string> {
+	if (Buffer.byteLength(path) <= MAX_SOCKET_PATH_BYTES) return path;
+	return join(await shortLink(dirname(path)), basename(path));
+}
+
+/**
+ * The short link to the directory `dir` (a real path), made or set to point there when it is missing or points
+ * elsewhere: `<linkFolder>/<the first 16 hex digits of the SHA-256 of dir>`. Throws on a system without a link folder.
+ */
+export async function shortLink(dir: string): Promise<string> {
+	const folder = await linkFolder();
+	if (folder === undefined) throw new Error(`p4: no folder for a short link to ${dir}: XDG_RUNTIME_DIR is not set`);
+	await checkPrivate(dirname(folder));
+	await mkdir(folder, { mode: 0o700 }).catch((error: NodeJS.ErrnoException) => {
+		// Something else there by that name: refused below.
+		if (error.code !== "EEXIST") throw error;
+	});
+	// Its parent is the user's alone: a folder there that is no directory of the user's was not made by p4.
+	const found = await lstat(folder);
+	if (!found.isDirectory() || found.uid !== process.getuid!()) {
+		throw new Error(`p4: ${folder} is not a directory of this user's; remove it`);
+	}
+	await chmod(folder, 0o700);
+	const link = linkIn(folder, dir);
+	const target = await readlink(link).catch((error: NodeJS.ErrnoException) => {
+		// None there, or no link (`EINVAL`): replaced below.
+		if (error.code === "ENOENT" || error.code === "EINVAL") return undefined;
+		throw error;
+	});
+	if (target === dir) return link;
+	// Made beside it, then renamed into place: another process never sees the link missing or half made.
+	const temporary = join(folder, `.${randomBytes(9).toString("base64url")}`);
+	await symlink(dir, temporary);
+	await rename(temporary, link);
+	return link;
+}
+
+/**
+ * Throws unless `dir` (through links) is a directory of this user's that no other user may change: the per-user
+ * temporary folder and `$XDG_RUNTIME_DIR` are 0700 by their systems' rules; a variable may still name another.
+ */
+async function checkPrivate(dir: string): Promise<void> {
+	const { uid, mode } = await stat(dir);
+	if (uid === process.getuid!() && (mode & 0o077) === 0) return;
+	throw new Error(
+		`p4: ${dir} is not private to this user (mode ${(mode & 0o777).toString(8)}); it can hold no short link`,
+	);
+}
+
+/** The short link to `dir` in the link folder `folder`. */
+function linkIn(folder: string, dir: string): string {
+	return join(folder, createHash("sha256").update(dir).digest("hex").slice(0, 16));
+}
+
+/**
+ * The folder of this system's short links, `pi` in a folder private to the user: on macOS the per-user temporary
+ * folder (`getconf DARWIN_USER_TEMP_DIR`: emptied at boot, its daily cleanup removes no links), elsewhere
+ * `$XDG_RUNTIME_DIR` when it is an absolute path; else `undefined`.
+ */
+async function linkFolder(): Promise<string | undefined> {
+	if (process.platform === "darwin") return join(await darwinUserTemp(), "pi");
+	const runtime = process.env.XDG_RUNTIME_DIR;
+	// A trust boundary: the environment.
+	return runtime !== undefined && isAbsolute(runtime) ? join(runtime, "pi") : undefined;
+}
+
+/** A process value, not a cache an owner could drop: asked once, a failure kept (no fallback to `TMPDIR`). */
+let userTemp: Promise<string> | undefined;
+
+/** macOS's per-user temporary folder, private to the user whatever the environment says. */
+function darwinUserTemp(): Promise<string> {
+	userTemp ??= promisify(execFile)("/usr/bin/getconf", ["DARWIN_USER_TEMP_DIR"], { encoding: "utf8" }).then(
+		({ stdout }) => {
+			const said = stdout.trim();
+			// A trust boundary: another program's output.
+			if (!said.startsWith("/")) throw new Error(`p4: getconf DARWIN_USER_TEMP_DIR said "${said}"`);
+			return said;
+		},
+	);
+	return userTemp;
 }
 
 /**
  * Sends `request` to the holder at `path` and reads its answer, within `ms` from now (at least 1 ms): `none` when
  * nobody holds it (also a holder that went away before it answered), `silent` when it did not answer in time.
  */
-export function exchange(path: string, request: unknown, ms = ASK_MS): Promise<Reply<unknown>> {
+export async function exchange(path: string, request: unknown, ms = ASK_MS): Promise<Reply<unknown>> {
+	const address = await socketAddress(path);
 	return new Promise((resolve, reject) => {
-		const socket = connect(path);
+		const socket = connect(address);
 		// One deadline for the whole answer: a socket's own timeout restarts with every chunk.
 		const timer = setTimeout(
 			() => {
@@ -243,7 +350,7 @@ async function placed(
 	context: Context,
 ): Promise<{ readonly ino: number; readonly dev: number } | undefined> {
 	const temporary = join(dirname(path), `.${randomBytes(9).toString("base64url")}`);
-	await listen(server, temporary);
+	await listen(server, await socketAddress(temporary));
 	try {
 		// A crash while it is held leaves the guard free (the kernel owns it) and at most the
 		// temporary file, which nobody takes (left there: see the header).
@@ -287,8 +394,9 @@ async function heldAt(path: string): Promise<boolean> {
 	});
 	if (found === undefined) return false;
 	if (!found.isSocket()) throw new Error(`p4: ${path} is not a socket; remove it if no p4 runs there`);
+	const address = await socketAddress(path);
 	return new Promise<boolean>((resolve, reject) => {
-		const socket = connect(path);
+		const socket = connect(address);
 		socket.once("connect", () => {
 			socket.destroy();
 			resolve(true);

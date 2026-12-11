@@ -88,7 +88,9 @@ struct CommandChannel {
 	static func exchange(in directory: String, line: Data, timeout: Duration) throws -> Data {
 		let deadline = ContinuousClock.now + timeout
 		try checkOwnersDirectory(directory)
-		let fd = try connected(to: directory + "/server.sock")
+		// Joined as a URL: a directory's path may end with a slash, and a socket's path has no byte to spare for two.
+		let socket = URL(filePath: directory, directoryHint: .isDirectory).appending(path: "server.sock")
+		let fd = try connected(to: socket.path(percentEncoded: false))
 		defer { close(fd) }
 		var peer = uid_t(), group = gid_t()
 		guard getpeereid(fd, &peer, &group) == 0, peer == getuid() else { throw CommandChannelError.notOwners }
@@ -122,25 +124,14 @@ struct CommandChannel {
 		guard info.st_uid == getuid(), info.st_mode & 0o077 == 0 else { throw CommandChannelError.notOwners }
 	}
 
-	/// A socket connected to the Unix socket at `path`.
+	/// A socket connected to the Unix socket at `path`, which may be longer than `sockaddr_un`'s `sun_path` (up to
+	/// `longestSocketPath` bytes).
 	private static func connected(to path: String) throws -> Int32 {
+		let address = try socketAddress(path)
 		let fd = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
 		guard fd >= 0 else { throw CommandChannelError.unexpected("socket: \(errno)") }
-		var address = sockaddr_un()
-		address.sun_family = sa_family_t(AF_UNIX)
-		let bytes = Array(path.utf8)
-		guard bytes.count < MemoryLayout.size(ofValue: address.sun_path) else {
-			close(fd)
-			throw CommandChannelError.unexpected("the socket path is too long")
-		}
-		withUnsafeMutableBytes(of: &address.sun_path) { buffer in
-			buffer.copyBytes(from: bytes)
-			buffer[bytes.count] = 0
-		}
-		let result = withUnsafePointer(to: &address) {
-			$0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-				Darwin.connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
-			}
+		let result = address.withUnsafeBytes { buffer in
+			Darwin.connect(fd, buffer.baseAddress!.assumingMemoryBound(to: sockaddr.self), socklen_t(buffer.count))
 		}
 		guard result == 0 else {
 			let error = errno
@@ -152,6 +143,30 @@ struct CommandChannel {
 		var noSignal: Int32 = 1
 		setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &noSignal, socklen_t(MemoryLayout<Int32>.size))
 		return fd
+	}
+
+	/// Where `sun_path` starts in a Unix socket's address: after `sun_len` and `sun_family`.
+	private static let pathOffset = MemoryLayout<sockaddr_un>.offset(of: \.sun_path)!
+
+	/// The longest socket path `connected` takes, in bytes: a Unix socket's address is at most `SOCK_MAXADDRLEN` (255)
+	/// bytes, its path's terminating NUL included.
+	static let longestSocketPath = Int(SOCK_MAXADDRLEN) - pathOffset - 1
+
+	/// The Unix socket address of `path`, as long as its path needs: `sockaddr_un`'s `sun_path` holds 103 bytes, and a
+	/// Pi's data directory in `~/Library/Application Support/Pi/Pis` can be longer (`packages/env/docs/paths.md`, "Short
+	/// links for long socket paths"). Darwin takes a larger address up to `SOCK_MAXADDRLEN` bytes, its length in
+	/// `sun_len` and the call's length alike. The NUL is part of the length: the kernel copies the path as a C string.
+	private static func socketAddress(_ path: String) throws -> [UInt8] {
+		let bytes = Array(path.utf8)
+		guard bytes.count <= longestSocketPath else {
+			throw CommandChannelError.unexpected(
+				"the socket path is \(bytes.count) bytes, longer than the \(longestSocketPath) a socket address holds")
+		}
+		var address = [UInt8](repeating: 0, count: pathOffset + bytes.count + 1)
+		address[0] = UInt8(address.count)  // sun_len
+		address[1] = UInt8(AF_UNIX)  // sun_family
+		address.replaceSubrange(pathOffset..<pathOffset + bytes.count, with: bytes)
+		return address
 	}
 
 	/// Waits until `fd` is ready for `events`, or throws `silent` once `deadline` passed.
