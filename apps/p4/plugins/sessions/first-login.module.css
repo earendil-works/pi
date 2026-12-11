@@ -1,0 +1,13 @@
+.area {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+/* One card per way in, side by side while they fit, stacked on a phone. */
+.ways {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+	gap: var(--semantic-dimension-space-gap-medium);
+	align-items: start;
+}

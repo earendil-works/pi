@@ -6,7 +6,7 @@ import { loginImportPlugin } from "./plugin.ts";
 export const messages = loginImportPlugin.messages({
 	en: {
 		plugin: "Login import",
-		title: "Use your existing logins",
+		title: "Import existing logins",
 		why: "Import the API keys your existing Pi uses: from your shell's environment, followed as the variable changes, or copied from auth.json.",
 		look: "Look for logins",
 		looking: "Looking…",

@@ -71,7 +71,7 @@ function ImportCard({ pi }: { readonly pi: WorkspaceId }) {
 	return (
 		<Card data-login-import="">
 			<Stack gap="medium">
-				<Heading level={2} size={4}>
+				<Heading level={3} size={5}>
 					{t("title")}
 				</Heading>
 				<Text>{t("why")}</Text>

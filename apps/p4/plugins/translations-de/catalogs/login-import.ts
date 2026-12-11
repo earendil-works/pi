@@ -8,7 +8,7 @@ export const catalog = {
 	locale: "de",
 	messages: {
 		plugin: "Anmeldungen importieren",
-		title: "Bestehende Anmeldungen verwenden",
+		title: "Bestehende Anmeldungen importieren",
 		why: "Importiere die API-Schlüssel, die dein bestehendes Pi verwendet: aus der Umgebung deiner Shell, wo die Anmeldung der Variable folgt, oder als Kopie aus auth.json.",
 		look: "Nach Anmeldungen suchen",
 		looking: "Suche läuft…",
