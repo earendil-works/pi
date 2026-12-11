@@ -28,11 +28,12 @@ export type GroupMember = Static<typeof GroupMember>;
  */
 export const Group = thingsPlugin.remote("group", {
 	// 2: a member row says whether `removeMember` takes it (`removable`). 3: `renameGroup`; `info` is the row read
-	// live, so the admission carries none.
-	version: 3,
+	// live. 4: the admission carries the info its first allow read again, where the object's info starts.
+	version: 4,
 	params: { group: GroupId },
 	hostAddress: () => Server(),
-	admission: obj({}),
+	// The info the first allow read (the group's row): the object's info starts there and follows the row.
+	admission: obj({ info: GroupInfo }),
 	state: {
 		info: GroupInfo,
 		/** The members, whole (at most an organization), by person then source; followed only while watched. */

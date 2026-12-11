@@ -3095,8 +3095,9 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   14): `change` for the server and its manager, `see` for a member, an owner or one it is present for (looked for only
   where the group's lines and the caller's meet, the deeper of each pair on one path) who sees people there, else
   nothing (an agent that doesn't manage it included), live as roles are set and unset, while the group's row
-  exists; `info` is that row read live (its manager never changes), so a group removed while held denies its holders
-  and fails nothing. A rename decides nobody's access: as a person's, the World patches the group's label by key in
+  exists; `info` is that row read live (its manager never changes), from the row the first admission read, keeping
+  the last row read until a removal's denial lands (never info no row had), so a group removed while held denies its
+  holders and fails nothing. A rename decides nobody's access: as a person's, the World patches the group's label by key in
   every list and `Locate` showing it, and `Person.groups` follows the row as live queries do.
 - **`Person { person }`** (`/v1`, `usePerson` on the page) is what the person themself and the owners hold of a person:
   `info` (`{ person, name, owner }`, the row read live) and `groups` (a list of `{ group, name, managedBy, source }`,

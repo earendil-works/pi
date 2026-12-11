@@ -3233,8 +3233,9 @@ builds it.
        workspace, an owner for one the people manage, nobody here for a provider's or a plugin's. The same check as its
        members' changes; checked again at the write's turn.
      - **Rename on `Group`** (`renameGroup({ name })`, given by the one tick `change`, now labelled "Manage the
-       group"). `Group.info` is the group's row read live, so the admission carries no info and a rename admits nobody
-       again. A rename is a label, as a person's: the World patches it by key where shown and asks no list whole and no
+       group"). `Group.info` is the group's row read live, starting from the row the first admission read and keeping
+       the last row read until a removal's denial lands (never an invented name or manager); the admission's decisions
+       are made at its first allow and kept, so a rename admits nobody again. A rename is a label, as a person's: the World patches it by key where shown and asks no list whole and no
        group view (only a group made or gone changes presence). Rejected: a second tick for rename and removal (always
        granted with `change`).
      - **Removal on `Workspace`** (`removeGroup({ group })`, Share, beside `makeGroup`): Share there and the manager
@@ -3248,5 +3249,5 @@ builds it.
        group, each with Revoke. A link made at a place below that joins the group shows in that place's Share and the
        owners' All invite links, not on the group page (no list of a group's links across places). After Delete the
        page opens the Settings of the place it was seen from.
-     - **Nothing stored changes:** the rename writes the groups table's `name`; the contracts move (`Group` 3,
+     - **Nothing stored changes:** the rename writes the groups table's `name`; the contracts move (`Group` 4,
        `Workspace` 3, the things store's 10).
