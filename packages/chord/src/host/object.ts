@@ -1644,16 +1644,16 @@ export class ChordObject implements Target {
 		if (!this.#current(old)) return this.#takeFate(requests, made);
 		const attempt = this.#replace();
 		const closed = this.#closeReplaced(old);
-		let closing = closed;
 		// A parked attempt's close is the identity's ending, its references are not: they go with the handover, once the
 		// next attempt took its own, and an attempt waits for the endings, so an ending that waited for them would wait
 		// for itself. Any other attempt's references go with its close.
 		if (parked) this.#handOver(closed, () => old.releaseReferences());
-		else
-			closing = closed.then((failures) => {
-				old.releaseReferences();
-				return failures;
-			});
+		const closing = parked
+			? closed
+			: closed.then((failures) => {
+					old.releaseReferences();
+					return failures;
+				});
 		this.host.ending(this.identity, this.#reported(closing));
 		// A parked attempt's successor waits for no teardown of it; any other's waits for its close.
 		const before = parked ? ending : this.host.endingOf(this.identity);

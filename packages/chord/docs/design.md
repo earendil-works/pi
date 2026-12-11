@@ -3696,19 +3696,18 @@ type ReloadReport = {
   | retry: the activating attempt is sealed (its openers' abort listeners) | the attempt's end | the moved state's: an end's teardown, or a readmission's rebuild (`close(end)`) | likewise | the fate is taken again: an attempt the rebuild made runs on the new code and is the retry; nothing is registered twice |
   | retry: new attempt installed, close registered, holders told (their callbacks) | the close | the retry, at once (`close(reload)`, then detach): the identity's ending; an attempt in its own steps is waited for by the new one, a parked one (it opened nothing) is not | with the close for an attempt in its own steps; the handover for a parked one (after its close) | an end abandons the new attempt, which never runs; the retry's close stays |
 
-  **The handover** is released once what it belongs to ended (the old attempt's end, the parked attempt at once) and
-  the object's *current* attempt took its own requests (its factory's requests bound, or it was denied or failed, at
-  its ready timeout too),
-  or the object ended; not at its first dependency check, which an admission parked on a loading source settles
-  before the factory bound anything. A successor replaced before it bound (a second reload while the first one's old
-  attempt still drains) passes it on to the next, so a dependency held only by the old attempt never ends between them
-  (F-a, M§3.9). An attempt abandoned
-  before it ran settles its first check for whoever waits on it (a reload's report), but takes nothing. **No identity
-  ending waits for a handover or a successor**: an attempt waits for its identity's endings before its factory, so an
-  ending that needed an attempt to take its requests would wait for itself. A handover waits for the endings, never
-  the other way round; the endings (`#endOld`, a replaced attempt's close, an end's or failure's teardown) wait only
-  for the old attempt's own drain and natives, bounded (the reload drain bound, `closeTimeout`), and for its admitted
-  store commits to settle, which no host timeout bounds but which wait for no successor or handover either.
+  **The handover** is released once what it belongs to ended (the old attempt's end, the parked attempt at once) and the
+  object's *current* attempt took its own requests (its factory's requests bound, or it was denied or failed, at its
+  ready timeout too), or the object ended; not at its first dependency check, which an admission parked on a loading
+  source settles before the factory bound anything. A successor replaced before it bound (a second reload while the
+  first one's old attempt still drains) passes it on to the next, so a dependency held only by the old attempt never
+  ends between them (F-a, M§3.9). An attempt abandoned before it ran settles its first check for whoever waits on it (a
+  reload's report), but takes nothing. **No identity ending waits for a handover or a successor**: an attempt waits for
+  its identity's endings before its factory, so an ending that needed an attempt to take its requests would wait for
+  itself. A handover waits for the endings, never the other way round; the endings (`#endOld`, a replaced attempt's
+  close, an end's or failure's teardown) wait only for the old attempt's own drain and natives, bounded (the reload
+  drain bound, `closeTimeout`), and for its admitted store commits to settle, which no host timeout bounds but which
+  wait for no successor or handover either.
 - **One fate never stops another:** a throw that reaches a fate's start or a restart's successor start is a fault in
   Chord (no factory or setup runs there, and the app code that does is behind Chord's own catch), and the commit
   stands; a restart that began has closed its gate to new calls, so a throw that skipped the successors after it would
