@@ -1,18 +1,19 @@
 // Where a file mention goes (`file-open.ts`, `file-mention.ts`'s subject, ERNDL-710): a checked subject opens the File
-// pane at its own spot, the piece its machine then its path's names; a subject whose path has `.`, `..` or empty names,
-// or whose machine isn't one plain segment of the address, is refused (stored, it shows as its words and opens nothing),
-// so no address normalization moves a click to another machine's pane or another folder; a search's entry becomes a
-// full path that checks; a query is a path when it starts with `/`, `~/` or `../` or holds a `/`, its step the folder
-// it names (from the root, home or the working folder) and the name begun; a path is said relative in the working
-// folder, `~/…` in home, else in full. A folder's chip adds its folder on its machine as a scope in the composer's
-// workspace, a file's none; items are told apart across scopes by machine and path.
+// pane at its own spot, the piece its machine then its path's names (a folder's chip, its label ending in a slash, the
+// Files pane there); a subject whose path has `.`, `..` or empty names, or whose machine isn't one plain segment of the
+// address, is refused (stored, it shows as its words and opens nothing), so no address normalization moves a click to
+// another machine's pane or another folder; a search's entry becomes a full path that checks; a query is a path when it
+// starts with `/`, `~/` or `../` or holds a `/`, its step the folder it names (from the root, home or the working
+// folder) and the name begun; a path is said relative in the working folder, `~/…` in home, else in full. A folder's
+// chip adds its folder on its machine as a scope in the composer's workspace, a file's none; items are told apart
+// across scopes by machine and path.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { checkValue, type MachineId } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import type { SessionSide } from "@earendil-works/p4/v1/web";
-import { FilePane } from "../contract.web.ts";
+import { FilePane, FilesPane } from "../contract.web.ts";
 import { FileSubject } from "../file-mention.ts";
 import {
 	fileKey,
@@ -32,7 +33,7 @@ const M1 = "machine-1" as MachineId;
 // normalization could move the click to another machine.
 describe("a file mention's spot", () => {
 	it("opens the File pane at its own machine and path", () => {
-		const at = fileOpenAt({ machine: M1, path: "/home/anna/deploy.md" });
+		const at = fileOpenAt({ machine: M1, path: "/home/anna/deploy.md" }, "deploy.md");
 		assert.equal(at.kind, "side");
 		const opened: unknown[][] = [];
 		if (at.kind === "side") at.show({ open: (...args: unknown[]) => opened.push(args) } as SessionSide);
@@ -43,6 +44,13 @@ describe("a file mention's spot", () => {
 			"anna",
 			"deploy.md",
 		]);
+	});
+
+	it("opens a folder's chip, its label ending in a slash, in the Files pane at the folder", () => {
+		const at = fileOpenAt({ machine: M1, path: "/home/anna/notes" }, "~/notes/");
+		const opened: unknown[][] = [];
+		if (at.kind === "side") at.show({ open: (...args: unknown[]) => opened.push(args) } as SessionSide);
+		assert.deepEqual(opened, [[FilesPane, { machine: M1, path: "/home/anna/notes" }]]);
 	});
 
 	it("is refused with dot or empty names, or a machine that isn't one plain segment: a click stays where it names", () => {

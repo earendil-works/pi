@@ -2,13 +2,13 @@
 // session working in a folder of the case's own, phone and desktop: `@` lists the folder's files by their paths
 // relative to it; a pick is sent as a chip, which in the transcript opens the File pane beside the conversation at the
 // file (`OpenAt`'s `side`), and in the session's own view (no side pane) shows as a chip that is no button; a burst of
-// typing within the pause runs one search for the query it settles on, not one per keystroke. A path an answer wrote
-// (a code span with a line after it, a link's target, a `file://` address in the text) is a file's chip once the
-// machine has the file, and opens it in the File pane; a path naming nothing stays as written. Before any session, on
-// the coding app's start screen, `@` lists the files where the session would work (the composer's `location`);
-// a folder's chip adds its folder as a scope, in a session and on the start screen, so its files are listed too, said
-// in full (never relative to the working folder); on the start screen at Global, a workspace's chip adds the
-// workspace, so its folder's files and the models a new session there gets are listed too.
+// typing within the pause runs one search for the query it settles on, not one per keystroke. A path an answer wrote (a
+// code span with a line after it, a link's target, a `file://` address in the text) is a file's chip once the machine
+// has the file, and opens it in the File pane; a path naming nothing stays as written. Before any session, on the
+// coding app's start screen, `@` lists the files where the session would work (the composer's `location`); a folder's
+// chip adds its folder as a scope, in a session and on the start screen, so its files are listed too, said in full
+// (never relative to the working folder), and sent, opens the Files pane at the folder; on the start screen at Global,
+// a workspace's chip adds the workspace, so its folder's files and the models a new session there gets are listed too.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -49,7 +49,7 @@ import { ThingsStore } from "../../things/contract.server.ts";
 import { NO_PARENT } from "../../things/tables.ts";
 import { BY } from "../../things/test/kind-server.ts";
 import { at, pathTo } from "../../things/test/test-app-page.ts";
-import { FilePane } from "../contract.web.ts";
+import { FilePane, FilesPane } from "../contract.web.ts";
 
 /** The answer writer: it appends an answer to the session's conversation. */
 const ANSWER = fileURLToPath(new URL("../../../test/plugins/transcript-answer/", import.meta.url));
@@ -306,6 +306,30 @@ describe("a folder's chip", { skip: BROWSER_SKIP }, () => {
 				);
 				await typeIn(w, " @zqnotes");
 				await browser.wait(shown(`${w.elsewhere}/zqnotes.md`));
+				noErrors(w);
+			} finally {
+				await w.close();
+			}
+		});
+
+	for (const look of LOOKS)
+		it(`sent, opens the Files pane at the folder, not the File pane (${look.name})`, async () => {
+			const w = await mentionWorld(look.viewport);
+			try {
+				const { browser } = w.page;
+				await typeIn(w, "see @src/");
+				await pick(w, "src/");
+				await browser.wait(
+					`document.querySelector(${JSON.stringify(`${w.field} [data-mention-type="pi.files.file"]`)})?.textContent === "@src/"`,
+				);
+				await browser.click("[data-composer-send]");
+				const chip = `[data-transcript-user] [data-mention-open="pi.files.file"]`;
+				await browser.wait(`document.querySelector(${JSON.stringify(chip)}) !== null`);
+				await browser.click(chip);
+				const folder = join(w.dir, "src");
+				const piece = ["~side", FilesPane.part, w.device, ...folder.split("/").filter(Boolean)];
+				await at(w.page, address(w.path, piece));
+				await browser.wait(`document.querySelector(${JSON.stringify(`[data-files-path="${folder}"]`)}) !== null`);
 				noErrors(w);
 			} finally {
 				await w.close();
