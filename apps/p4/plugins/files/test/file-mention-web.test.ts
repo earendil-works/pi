@@ -26,6 +26,7 @@ import {
 	BROWSER_SKIP,
 	DESKTOP,
 	ids,
+	owner as machineOwner,
 	type OpenedPage,
 	openPage,
 	owner,
@@ -116,7 +117,7 @@ async function mentionWorld(viewport: Viewport, opened: Opened = "session"): Pro
 					const location = { machine: made.device, folder: dir };
 					const session = sessionOf(await make(SessionWorkspace.name, project, "Deploy fix", { location }));
 					made.path = [pi, project, session];
-					const owner = (await store.owner(ctx)).person;
+					const owner = (await machineOwner(server, ctx)).person;
 					return { kind: "person", person: owner, name: "Anna" } as const;
 				}, ctx),
 		},

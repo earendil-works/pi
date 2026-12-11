@@ -27,8 +27,9 @@ import { setRowFacts, Things } from "@earendil-works/p4/v1/server";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE, Place, SHOTS } from "@earendil-works/p4/v1/testing";
 import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
-import { BY, codingWorld } from "../../../test/coding-world.ts";
+import { codingWorld } from "../../../test/coding-world.ts";
 import { gatedFrames, gateFrames, pathTo, recordFrames, releaseFrames } from "../../../test/page-tools.ts";
+import { BY } from "../../../test/things/kind-server.ts";
 import { Project } from "../contract.ts";
 import { PROVIDER_INTERFACE, RAIL, railFixtures } from "../fixtures/rail.ts";
 import { CodingApp } from "../plugin.ts";
@@ -426,10 +427,10 @@ describe("the rail's Archive", { skip: BROWSER_SKIP }, () => {
 				assert.deepEqual({ name, place }, { name: false, place: true });
 				await browser.click(`[data-coding-restore='${w.deployFix}']`);
 				await browser.wait(none(row));
-				await w.store(async (store, ctx) => {
-					const [line] = await store.archivedOf({ workspaces: [w.deployFix] }, ctx);
+				await w.page.server.host.root(async (ctx) => {
+					const [line] = await (await ctx.get(Things, {})).archivedOf({ workspaces: [w.deployFix] }, ctx);
 					assert.equal(line?.archived, false);
-				});
+				}, context);
 				// Archived again, then deleted: the one question, then gone for good.
 				await archive();
 				await browser.wait(shows(row));
@@ -438,8 +439,13 @@ describe("the rail's Archive", { skip: BROWSER_SKIP }, () => {
 				await browser.click("[data-coding-confirm] [data-things-confirm-go]");
 				await browser.wait(none(row));
 				await browser.wait(none("[data-coding-confirm]"));
-				await w.store(async (store, ctx) =>
-					assert.deepEqual(await store.archivedOf({ workspaces: [w.deployFix] }, ctx), []),
+				await w.page.server.host.root(
+					async (ctx) =>
+						assert.deepEqual(
+							await (await ctx.get(Things, {})).archivedOf({ workspaces: [w.deployFix] }, ctx),
+							[],
+						),
+					context,
 				);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);

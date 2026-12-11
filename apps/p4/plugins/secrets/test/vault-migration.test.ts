@@ -16,7 +16,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { OneThing, ThingRecords } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, owner as machineOwner } from "@earendil-works/p4/v1/testing";
 import { RecordWrites } from "../../../test/things/faults.ts";
 import { eventually } from "../../../test/until.ts";
 import { Secrets, withSecret } from "../contract.server.ts";
@@ -45,7 +45,7 @@ async function storesOf(server: SecretsServer) {
 type Stores = Awaited<ReturnType<typeof storesOf>>;
 
 async function makeVault(server: SecretsServer) {
-	const { person } = await server.things.owner(context);
+	const { person } = await machineOwner(server, context);
 	return server.things.make(
 		{
 			kind: FileVaultKind.name,
@@ -63,7 +63,7 @@ async function prepareVault(
 	migration: Reference<typeof VaultMigration>,
 	ctx: Context = context,
 ) {
-	const { person } = await server.things.owner(context);
+	const { person } = await machineOwner(server, context);
 	return migration.prepare({ kind: FileVaultKind.name, person, name: "Secondary key vault", input: {} }, ctx);
 }
 
@@ -154,7 +154,7 @@ describe("the private file migration", () => {
 		try {
 			const stores = await storesOf(server);
 			const thing = await server.thing();
-			const { person } = await server.things.owner(context);
+			const { person } = await machineOwner(server, context);
 			await assert.rejects(
 				stores.migration.prepare({ kind: NotesKind.name, person, name: "Not a vault", input: {} }, context),
 				{ code: "pi.secrets.vault-failed" },

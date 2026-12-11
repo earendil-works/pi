@@ -59,9 +59,10 @@ import {
 import { servePageRegistries } from "../../src/things/page-registries.ts";
 import { InterfaceViews } from "../../src/things/thing-page.ts";
 import { GroupViews, PersonViews, WorkspaceViews } from "../../src/things/views.ts";
-import { BY, closeChecked, type HooksWorld, hooksWorld } from "../hooks-world.ts";
+import { closeChecked, type HooksWorld, hooksWorld } from "../hooks-world.ts";
 import { BellKind } from "../plugins/hooks-probe/contract.ts";
 import { Device, Remote } from "./devices.ts";
+import { BY } from "./kind-server.ts";
 import { Board, Defaults, TestArea, TestLeaf } from "./kinds.ts";
 
 const testNames = plugin("test");

@@ -36,7 +36,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 - **target-api:** §3, §4, §24; §14 for lists. Changing stored data: the next task.
 - **Source:** notes, the model kind: `plugins/notes/contract.ts` (`NotesKind`), `store.ts` (`NotesStore`),
   `server.ts` (a paged list per caller `notesList`, a page read now `pageOf`); tested in `test/server.test.ts`, its
-  plans with the things store's in `test/things/plans.test.ts` (the `notes.ofNotebook` rows). The smallest
+  plans in `test/plans.test.ts` (the `notes.ofNotebook` rows). The smallest
   kind with data: `plugins/sessions/defaults.ts`. A kind with tools and no view: `plugins/tools/`. A kind with a
   Settings part and no view: `plugins/prompt/`.
 - **Chord:** plugin-authoring "Values you hand to Chord", "Tables shown live", "Queries other objects read".

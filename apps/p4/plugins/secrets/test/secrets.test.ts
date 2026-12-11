@@ -29,7 +29,7 @@ import {
 	thingServer,
 	workspaceServer,
 } from "@earendil-works/p4/v1/server";
-import { ids, thingsStore } from "@earendil-works/p4/v1/testing";
+import { ids, owner as machineOwner, thingsStore } from "@earendil-works/p4/v1/testing";
 import { RecordWrites } from "../../../test/things/faults.ts";
 import { Board, HOOKS, TestArea } from "../../../test/things/kinds.ts";
 import { type World, world } from "../../../test/things/world.ts";
@@ -916,7 +916,7 @@ describe("Secrets operations", () => {
 			await refused(recovered.put({ thing, value: SECOND }, context), code);
 			if (code === "access-denied") {
 				const migration = await next.host.get(VaultMigration, {}, context);
-				const { person } = await (await thingsStore(next.host, context)).owner(context);
+				const { person } = await machineOwner(next, context);
 				await refused(
 					migration.prepare({ kind: FileVaultKind.name, person, name: "Secondary key vault", input: {} }, context),
 					code,

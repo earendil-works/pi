@@ -31,6 +31,7 @@ import {
 	BROWSER_SKIP,
 	DESKTOP,
 	ids,
+	owner as machineOwner,
 	type OpenedPage,
 	openPage,
 	PHONE,
@@ -82,7 +83,7 @@ async function attachWorld(viewport: Viewport): Promise<AttachWorld> {
 					await starterOpensWith(store, pi, ctx);
 					const owner = {
 						kind: "person",
-						person: (await store.owner(ctx)).person,
+						person: (await machineOwner(server, ctx)).person,
 						name: "Anna",
 					} as const;
 					const provider = await testModelProvider(server, { workspace: pi, by: owner }, ctx);

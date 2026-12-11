@@ -15,7 +15,15 @@ import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type ThingId, until, Workspace, withTicks } from "@earendil-works/p4/v1";
 import { OneThing } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, DESKTOP, type PageWorld, PHONE, pageWorld, SHOTS } from "@earendil-works/p4/v1/testing";
+import {
+	BROWSER_SKIP,
+	DESKTOP,
+	owner as machineOwner,
+	type PageWorld,
+	PHONE,
+	pageWorld,
+	SHOTS,
+} from "@earendil-works/p4/v1/testing";
 import { at, LOOKS, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { eventually, within } from "../../../test/until.ts";
@@ -104,7 +112,7 @@ async function signedInWithOneDeleted(w: PageWorld, gone: string): Promise<void>
 	await signInRadius(host, context);
 	await syncNow(host);
 	const thing = (await machinesIn(host, w.pi)).find((one) => one.server === gone)!.thing;
-	const owner = await w.store((store, ctx) => store.owner(ctx));
+	const owner = await machineOwner(w.page.server, context);
 	await host.root(
 		async (ctx) => withTicks(await ctx.get(Workspace, { workspace: w.pi }), "move")!.removeThing({ thing }, ctx),
 		context,

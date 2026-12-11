@@ -8,7 +8,6 @@ import {
 	BACKGROUND_CONTEXT as context,
 	type KindName,
 	type SessionId,
-	type Source,
 	sessionOf,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
@@ -16,6 +15,7 @@ import { Project } from "@earendil-works/p4/v1/coding";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	ids,
+	owner as machineOwner,
 	type OpenedPage,
 	openPage,
 	TEST_MODEL_PROVIDER,
@@ -26,12 +26,10 @@ import {
 } from "@earendil-works/p4/v1/testing";
 import { pathTo } from "./page-tools.ts";
 import { starterOpensWith } from "./starter-coding.ts";
+import { BY } from "./things/kind-server.ts";
 
 /** Not made yet: the world's ids before its rows are made (a session's id passes as a workspace's too). */
 const NOT_MADE = ids.session("");
-
-/** Who writes the world's rows. */
-export const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
 /** The world's ids, its page, and how to reach its screens. */
 export type CodingWorld = {
@@ -81,7 +79,7 @@ export async function codingWorld(
 					made.p3 = await make(Project.name, made.pi, "p3", { folder: "/home/anna/p3" });
 					made.deployFix = sessionOf(await make(SessionWorkspace.name, made.p3, "Deploy fix", {}));
 					made.loose = sessionOf(await make(SessionWorkspace.name, made.pi, "Loose ends", {}));
-					const owner = (await store.owner(ctx)).person;
+					const owner = (await machineOwner(server, ctx)).person;
 					if (role === "owner") return { kind: "person", person: owner, name: "Anna" } as const;
 					const invited =
 						role === "guest" ? { workspace: made.deployFix, name: "Kim" } : { workspace: made.p3, name: "Leo" };

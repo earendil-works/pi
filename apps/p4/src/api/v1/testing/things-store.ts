@@ -22,7 +22,6 @@ import {
 	type GroupMemberNamed as GroupMemberNamedSchema,
 	type GroupMemberRow as GroupMemberRowSchema,
 	type GroupRow as GroupRowSchema,
-	type HomeRow,
 	type PersonRow as PersonRowSchema,
 	type PlaceRow as PlaceRowSchema,
 	type RoleRow as RoleRowSchema,
@@ -66,94 +65,88 @@ export type GroupMemberNamed = Static<typeof GroupMemberNamedSchema>;
 /** The things layer's store as server code holds it (internal: `TestThings` is what a test gets). */
 type Store = Reference<typeof ThingsStore>;
 
-/** A store write's arguments as server code passes them: no `caller` to check. */
+/** A store call's arguments as server code passes them: no `caller` to check. */
 type Args<M extends keyof Store> = Store[M] extends (args: infer A, context: Context) => unknown
 	? Omit<A, "caller">
 	: never;
 
-/** A store write's answer. */
+/** A store call's answer. */
 type Answer<M extends keyof Store> = Store[M] extends (...args: never[]) => Promise<infer R> ? R : never;
 
-/** A store write as `TestThings` offers it. */
-type Write<M extends keyof Store> = (args: Args<M>, context: Context) => Promise<Answer<M>>;
+/** A store call (a write, or a read such as `moveReport`) as `TestThings` offers it. */
+type StoreCall<M extends keyof Store> = (args: Args<M>, context: Context) => Promise<Answer<M>>;
 
 /** The things layer's data on a test's host, written and read as server code (`thingsStore`). */
 export type TestThings = {
 	/** Pi's id: the root workspace. */
 	readonly pi: WorkspaceId;
 	/** Makes a thing of `kind` in `workspace` with `input`, by `by` (its maker's row: `by`'s Admin); answers its id. */
-	readonly make: Write<"make">;
+	readonly make: StoreCall<"make">;
 	/** Makes a workspace of `kind` right below `workspace`, its kind's `making` run; answers its id. */
-	readonly makeWorkspace: Write<"makeWorkspace">;
+	readonly makeWorkspace: StoreCall<"makeWorkspace">;
 	/** Removes (deletes) thing `thing` living in `workspace`: its kind's `deleted` runs; a fixed one is refused. */
-	readonly remove: Write<"remove">;
+	readonly remove: StoreCall<"remove">;
 	/** Removes workspace `workspace` and everything below it. */
-	readonly removeWorkspace: Write<"removeWorkspace">;
+	readonly removeWorkspace: StoreCall<"removeWorkspace">;
 	/** Archives (`archived: true`) or restores workspace `workspace` right below `parent`; answers whether it is. */
-	readonly setArchived: Write<"setArchived">;
+	readonly setArchived: StoreCall<"setArchived">;
 	/** Moves thing `thing` from workspace `from`, where it lives, into `workspace`. */
-	readonly move: Write<"move">;
+	readonly move: StoreCall<"move">;
 	/** Moves workspace `workspace` from right below `parent` to right below `to`, with everything below it. */
-	readonly moveWorkspace: Write<"moveWorkspace">;
+	readonly moveWorkspace: StoreCall<"moveWorkspace">;
 	/** What moving `workspace` from right below `parent` to right below `to` would take from it; nothing written. */
-	readonly moveReport: Write<"moveReport">;
+	readonly moveReport: StoreCall<"moveReport">;
 	/** Renames thing `thing`. */
-	readonly rename: Write<"rename">;
+	readonly rename: StoreCall<"rename">;
 	/** Renames workspace `workspace`. */
-	readonly renameWorkspace: Write<"renameWorkspace">;
+	readonly renameWorkspace: StoreCall<"renameWorkspace">;
 	/**
 	 * Sets `party`'s role at `workspace`, or on `thing` there (a rung or `none`), written by `source` and set by `by`;
 	 * replaces the row there.
 	 */
-	readonly setRole: Write<"setRole">;
+	readonly setRole: StoreCall<"setRole">;
 	/** Removes `party`'s role row at `workspace`, or on `thing` there. */
-	readonly unsetRole: Write<"unsetRole">;
+	readonly unsetRole: StoreCall<"unsetRole">;
 	/** Shows or hides `item` from above in `workspace` (`shown` left out: the default decides). */
-	readonly setSwitch: Write<"setSwitch">;
+	readonly setSwitch: StoreCall<"setSwitch">;
 	/** Sets whether things from above show in `workspace` by default. */
-	readonly setDefaults: Write<"setDefaults">;
+	readonly setDefaults: StoreCall<"setDefaults">;
 	/** Makes `workspace` Private or not. */
-	readonly setPrivate: Write<"setPrivate">;
+	readonly setPrivate: StoreCall<"setPrivate">;
 	/** Sets what `workspace` opens with: a view, an app, or `null`. */
-	readonly setOpensWith: Write<"setOpensWith">;
+	readonly setOpensWith: StoreCall<"setOpensWith">;
 	/** Sets the install's default app. */
-	readonly setDefaultApp: Write<"setDefaultApp">;
+	readonly setDefaultApp: StoreCall<"setDefaultApp">;
 	/** Makes a person named `name`, made by `madeBy` (that source's cleanup takes them); answers their id. */
-	readonly createPerson: Write<"createPerson">;
+	readonly createPerson: StoreCall<"createPerson">;
 	/** Renames person `person`. */
-	readonly renamePerson: Write<"renamePerson">;
+	readonly renamePerson: StoreCall<"renamePerson">;
 	/** Makes a group named `name` managed by `managedBy`; answers its id. */
-	readonly makeGroup: Write<"makeGroup">;
+	readonly makeGroup: StoreCall<"makeGroup">;
 	/** Makes a group workspace `workspace` manages (no role row: give it one with `setRole`); answers its id. */
-	readonly makeWorkspaceGroup: Write<"makeWorkspaceGroup">;
+	readonly makeWorkspaceGroup: StoreCall<"makeWorkspaceGroup">;
 	/** Puts `person` into `group` as `source` did. */
-	readonly addToGroup: Write<"addToGroup">;
+	readonly addToGroup: StoreCall<"addToGroup">;
 	/** Takes `source`'s row of `person` in `group` away. */
-	readonly removeFromGroup: Write<"removeFromGroup">;
+	readonly removeFromGroup: StoreCall<"removeFromGroup">;
 	/**
 	 * The cleanup when an automated source goes: what `source` wrote (role rows, group members, invite links), the groups
 	 * it manages, and the persons it made of whom nothing else is left.
 	 */
-	readonly deleteEverythingFrom: Write<"deleteEverythingFrom">;
+	readonly deleteEverythingFrom: StoreCall<"deleteEverythingFrom">;
 	/**
 	 * Writes an invite link to `workspace` (or `target` there) giving `role`, made by `by`; answers the link
 	 * (`<invite>.<secret>`) and its id.
 	 */
-	readonly createInvite: Write<"createInvite">;
+	readonly createInvite: StoreCall<"createInvite">;
 	/** Redeems invite link `link` for signed-in `person`, or for a newcomer named `name`. */
-	readonly redeemInvite: Write<"redeemInvite">;
+	readonly redeemInvite: StoreCall<"redeemInvite">;
 	/** Sets row `row`'s facts (when it was last active, what it asks of its viewers, its summary), its kind `kind`'s. */
-	readonly setFacts: Write<"setFacts">;
+	readonly setFacts: StoreCall<"setFacts">;
 	/** Sets person `person`'s mark `mark` on row `row` in `workspace` to `value` (its fallback deletes it). */
-	readonly setMark: Write<"setMark">;
-	/** Whether each of `workspaces` is archived now. */
-	readonly archivedOf: Write<"archivedOf">;
-	/** The answer caller `callerKey` gets for `thing` in `workspace` now, as admission computes it (`null`: nothing). */
-	readonly answerOf: Write<"answerOf">;
+	readonly setMark: StoreCall<"setMark">;
 	/** The committed makes whose `made` has not succeeded yet: per thing, how often its hooks failed and the last error. */
 	readonly madePending: Store["madePending"];
-	/** The machine's owner: their id and name. */
-	owner(context: Context): Promise<Answer<"machineOwner">>;
 	/** Thing `thing`'s row; `undefined` once it is gone. */
 	thing(thing: ThingId, context: Context): Promise<ThingRow | undefined>;
 	/** The things of `kind` that `by` made, in id order. */
@@ -182,8 +175,6 @@ export type TestThings = {
 	groupsOf(person: PersonId, context: Context): Promise<readonly GroupMemberRow[]>;
 	/** Group `group`'s members with their names, one row per source that put them there. */
 	membersOf(group: GroupId, context: Context): Promise<readonly GroupMemberNamed[]>;
-	/** The install's default app; `undefined` while none is set. */
-	home(context: Context): Promise<Static<typeof HomeRow>["app"] | undefined>;
 };
 
 /**
@@ -249,10 +240,7 @@ function testThings(store: Store, pi: WorkspaceId): TestThings {
 		redeemInvite: (args, ctx) => store.redeemInvite(args, ctx),
 		setFacts: (args, ctx) => store.setFacts(args, ctx),
 		setMark: (args, ctx) => store.setMark(args, ctx),
-		archivedOf: (args, ctx) => store.archivedOf(args, ctx),
-		answerOf: (args, ctx) => store.answerOf(args, ctx),
 		madePending: store.madePending,
-		owner: (ctx) => store.machineOwner({}, ctx),
 		thing: async (thing, ctx) => (await store.things.one.page({ thing }, 1, ctx)).items[0],
 		madeBy: (by, kind, ctx) =>
 			every((after) => store.things.ofMaker.page({ sourceKey: sourceKey(by), kind }, PAGE, ctx, { after })),
@@ -270,7 +258,6 @@ function testThings(store: Store, pi: WorkspaceId): TestThings {
 		groupsOf: (person, ctx) => every((after) => store.groupMembers.ofPerson.page({ person }, PAGE, ctx, { after })),
 		membersOf: (group, ctx) =>
 			every((after) => store.groupMembersNamed.ofGroup.page({ group }, PAGE, ctx, { after })),
-		home: async (ctx) => (await store.home.one.page({}, 1, ctx)).items[0]?.app,
 	};
 }
 

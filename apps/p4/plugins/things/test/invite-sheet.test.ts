@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { PersonId } from "@earendil-works/p4/v1";
 import { partyKey } from "@earendil-works/p4/v1";
+import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { BROWSER_SKIP, DESKTOP, ids, type PageWorld, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
 import { press, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { holder, makeLink, openInvite, pick } from "./share-page.ts";
@@ -45,7 +46,7 @@ for (const [form, viewport] of [
 		it("previews per thing what the rung gives, a thing from above at most Participant's", async () => {
 			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 			try {
-				await w.thing("Plan");
+				await w.thing("Plan", { kind: NotesKind.name });
 				await w.store((store, ctx) =>
 					store.make(
 						{
@@ -89,8 +90,8 @@ for (const [form, viewport] of [
 		it("makes the link as chosen: Admin of one thing for three uses, valid an hour, into a group", async () => {
 			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 			try {
-				const plan = await w.thing("Plan");
-				await w.thing("Other");
+				const plan = await w.thing("Plan", { kind: NotesKind.name });
+				await w.thing("Other", { kind: NotesKind.name });
 				const crew = await w.store((store, ctx) =>
 					store.makeWorkspaceGroup({ workspace: w.team, name: "Crew" }, ctx),
 				);
@@ -212,7 +213,7 @@ for (const [form, viewport] of [
 		it("previews what the group the link joins gives too", async () => {
 			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 			try {
-				const plan = await w.thing("Plan");
+				const plan = await w.thing("Plan", { kind: NotesKind.name });
 				const crew = await w.store((s, c) => s.makeWorkspaceGroup({ workspace: w.team, name: "Crew" }, c));
 				await w.role({ kind: "group", group: crew }, "admin");
 				await w.probe("share");
@@ -235,7 +236,7 @@ for (const [form, viewport] of [
 			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner", viewport });
 			try {
 				const lab = await w.workspace("Lab", w.team);
-				const above = await w.thing("Above");
+				const above = await w.thing("Above", { kind: NotesKind.name });
 				await w.probe("share", { w: lab });
 				await holder(w);
 				await openInvite(w);

@@ -11,7 +11,7 @@ import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type GroupId } from "@earendil-works/p4/v1";
 import { ServerRuntime } from "@earendil-works/p4/v1/server";
 import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
-import { BROWSER_SKIP, ids, pageWorld } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, ids, owner as machineOwner, pageWorld } from "@earendil-works/p4/v1/testing";
 import {
 	gatedFrames,
 	onEveryPage,
@@ -91,7 +91,7 @@ describe("a person's own page", { skip: BROWSER_SKIP }, () => {
 	it("opens an owner's page for a member, marked Owner, without their details", async () => {
 		const w = await pageWorld({ plugins: [THINGS_PROBE] });
 		try {
-			const owner = (await w.store((store, ctx) => store.owner(ctx))).person;
+			const owner = (await machineOwner(w.page.server, context)).person;
 			await w.probe("person", { p: owner });
 			await w.shows(`[data-things-person="${owner}"] [data-things-person-mark="owner"]`);
 			await w.shows(`[data-things-person="${owner}"] [data-things-from="above"]`);

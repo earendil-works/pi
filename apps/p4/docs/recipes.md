@@ -2874,11 +2874,11 @@ describe("counting", () => {
 - One `describe` per mechanism, the `it` names the rule; shared setup in `beforeEach`.
 - Test who gets what (a row per rung), a role changed while held, refusals (`refused(promise, code, key)`), `deleted` twice, reload
   while held, GC of holds and counted work ([`testing.md`](testing.md) "The rules").
-- A workspace kind or several plugins: `world(context, [facets])` (`test/things/world.ts`).
-- These helpers are the built-in plugins' (`apps/p4/test/things/`); a plugin of another root tests through
-  `/v1/testing` (`testPlugin`, `testServer`, `testHarness`).
-- The recipe plugins have no plan test and no browser test: copy notes' plans (the `notes.ofNotebook` rows of
-  `test/things/plans.test.ts`) and its view's browser test (`plugins/notes/test/notes-view.test.ts`).
+- `kindServer`, `refused` and `within` are `/v1/testing`'s, as are `testPlugin`, `testServer` and `testHarness`; a
+  workspace kind or several plugins beside the kind's: `kindServer`'s `beside` (another plugin as it ships:
+  `pluginFacet`).
+- The recipe plugins have no plan test and no browser test: copy notes' plans (`plugins/notes/test/plans.test.ts`) and
+  its view's browser test (`plugins/notes/test/notes-view.test.ts`).
 
 See: [`testing.md`](testing.md).
 

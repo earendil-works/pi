@@ -7,6 +7,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { BROWSER_SKIP, DESKTOP, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
 import { at, historyMoves, press, recordHistory, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { inPi } from "./share-page.ts";
@@ -24,7 +25,7 @@ for (const [form, viewport] of [
 			try {
 				// Groceries lives in Pi, where she is an Editor too: she may see it there.
 				await inPi(w);
-				const up = await w.thing("Groceries", { workspace: w.pi });
+				const up = await w.thing("Groceries", { kind: NotesKind.name, workspace: w.pi });
 				await recordHistory(w.page);
 				await w.probe("settings-thing", { t: up });
 				const face = `/w/${w.team}?probe=settings-thing&w=${w.team}&t=${up}`;
@@ -51,7 +52,7 @@ for (const [form, viewport] of [
 		it("isn't offered where the reader may not see the thing's place", async () => {
 			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
 			try {
-				const up = await w.thing("Groceries", { workspace: w.pi });
+				const up = await w.thing("Groceries", { kind: NotesKind.name, workspace: w.pi });
 				await w.probe("settings-thing", { t: up });
 				await w.shows(`[data-things-hide="${up}"]`);
 				// A change after the face drew reaches the page after the answer to its hold of the thing in Pi, sent as the

@@ -10,7 +10,7 @@ import { encodeSnapshot } from "@earendil-works/chord/sync";
 import { BACKGROUND_CONTEXT as context, type Reference, type ThingId, until } from "@earendil-works/p4/v1";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { FileSystemSyncRemote, NodeExecutionEnv, OneThing, ServerRuntime } from "@earendil-works/p4/v1/server";
-import { type TestServer, testServer, thingsStore } from "@earendil-works/p4/v1/testing";
+import { owner as machineOwner, type TestServer, testServer, thingsStore } from "@earendil-works/p4/v1/testing";
 import { restoreServerStore } from "../../../test/server-restore.ts";
 import { within } from "../../../test/until.ts";
 import { Secrets, withSecret } from "../contract.server.ts";
@@ -64,7 +64,7 @@ it("restores source, mixed and completed backups only with their exact file keys
 			const before = await migration.status({}, context);
 			assert.equal(before.activeMigration, null);
 			await snapshot("before");
-			const { person } = await things.owner(context);
+			const { person } = await machineOwner(server, context);
 			await migration.prepare({ kind: FileVaultKind.name, person, name: "Secondary key vault", input: {} }, context);
 			const state = await migration.switchVault({}, context);
 			assert.deepEqual(state.activeMigration, { source: before.primaryVault });

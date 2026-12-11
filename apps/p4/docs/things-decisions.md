@@ -2982,8 +2982,8 @@ builds it.
        kind's things are (184).
      - **The backup's "new Pi"** is one with no session anywhere: a workspace of another kind leaves it new.
      - **Tests** use the test kinds instead: tests on an in-process host the area (`test.area`,
-       `test/things/kinds.ts`), tests on a real server the places test plugin (`test/plugins/places`, with a
-       make form and a make tool).
+       `test/things/kinds.ts`), tests on a real server the places test plugin (`/v1/testing`'s `Place`, its
+       plugin `TEST_PLACES`, with a make form and a make tool).
 
 ## Subagents (ERNDL-1631, 2026-12-09)
 
@@ -3088,8 +3088,8 @@ builds it.
      a built-in's contract is a reload of its importers, never a restart. What must be one object across copies is
      named: a registry by Chord, a React context by `namedContext(name, fallback)` (`/v1/web`). `test/api-surface.test.ts`
      holds the boundaries (the entry points reach only `src/`, the base imports no plugin but in `/v1/testing`'s helpers,
-     no plugin's production code imports by path outside its folder); tests' deeper imports are pinned in
-     `test/api-surface-tests.json`, a list that may only shrink. Why (Mario): reloads stay leak-free with no module maps
+     no plugin's production code imports by path outside its folder); a plugin's test imports its own files, `/v1*`
+     (`/v1/testing` among them) and the shared helpers under `test/`, which import no plugin's file. Why (Mario): reloads stay leak-free with no module maps
      to keep by hand, and what we ship in `/v1*` is what we support. Supersedes 172's built-in kinds through `/v1` and
      its cost, 174's base input of the built-in kinds' contracts, 120 addendum 2's `/v1/server` re-exports and 135's
      `/v1/worker` export of the things plugin's worker contract.

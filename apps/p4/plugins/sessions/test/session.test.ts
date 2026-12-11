@@ -35,7 +35,7 @@ import {
 import { type MachineId, MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
-import { callerKey, OneThing } from "@earendil-works/p4/v1/server";
+import { callerKey, OneThing, Things } from "@earendil-works/p4/v1/server";
 import { MachineHosts } from "@earendil-works/p4/v1/server/environments";
 import { builtInPlugin, ids, Place, pluginFacet, refused, testModelProvider } from "@earendil-works/p4/v1/testing";
 import { TestBox } from "../../../test/test-machine.ts";
@@ -107,7 +107,13 @@ const lineOf = (workspace: WorkspaceId) => s.n.world.rows("workspaces").find((ro
 
 /** The ticks `caller`'s answer on `thing` at `workspace` carries, with what they give, sorted (none: not let in). */
 const ticksOn = async (workspace: WorkspaceId, thing: ThingId, caller: P4Principal) =>
-	[...((await s.n.things.answerOf({ workspace, thing, callerKey: callerKey(caller) }, context))?.ticks ?? [])].sort();
+	s.n.host.root(async (ctx) => {
+		const answer = await (await ctx.get(Things, {})).answerOf(
+			{ workspace, thing, callerKey: callerKey(caller) },
+			ctx,
+		);
+		return [...(answer?.ticks ?? [])].sort();
+	}, context);
 
 /** Session `session`'s agent thing's row. */
 async function rowOf(session: SessionId) {

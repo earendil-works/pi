@@ -13,7 +13,6 @@ import {
 	BACKGROUND_CONTEXT as context,
 	type KindName,
 	type PersonId,
-	type Source,
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
@@ -32,10 +31,8 @@ import {
 } from "@earendil-works/p4/v1/testing";
 import { storeWrites } from "../src/api/v1/testing/page-world.ts";
 import { WITHOUT_APPS } from "./support.ts";
+import { BY } from "./things/kind-server.ts";
 import { eventually, within } from "./until.ts";
-
-/** Who writes the tree. */
-export const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
 /** The test app's workspaces (see the file's head). */
 export type Tree = {

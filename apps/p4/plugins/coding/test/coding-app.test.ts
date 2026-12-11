@@ -13,8 +13,9 @@ import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE, SHOTS, testModelProvider } from "@earendil-works/p4/v1/testing";
-import { BY, codingWorld } from "../../../test/coding-world.ts";
+import { codingWorld } from "../../../test/coding-world.ts";
 import { pathTo } from "../../../test/page-tools.ts";
+import { BY } from "../../../test/things/kind-server.ts";
 import { fills, setTitlebarArea, titlebarAreas } from "../../../test/titlebar-area.ts";
 
 describe("the coding app", { skip: BROWSER_SKIP }, () => {

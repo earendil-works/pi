@@ -19,6 +19,7 @@ import {
 	BROWSER_SKIP,
 	DESKTOP,
 	ids,
+	owner as machineOwner,
 	type OpenedPage,
 	openPage,
 	PHONE,
@@ -74,7 +75,7 @@ async function pickerWorld(viewport: Viewport, role: "owner" | "noUse" = "owner"
 						{ kind: Place.name, workspace: pi, name: "Team", input: {}, by: BY },
 						ctx,
 					);
-					const owner = (await store.owner(ctx)).person;
+					const owner = (await machineOwner(server, ctx)).person;
 					if (role === "owner") return { kind: "person", person: owner, name: "Anna" } as const;
 					// Kim: an editor of Team, her role on This device there none (no Use).
 					const { link } = await store.createInvite(

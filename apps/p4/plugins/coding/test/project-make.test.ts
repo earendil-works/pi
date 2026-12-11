@@ -13,9 +13,10 @@ import { describe, it } from "node:test";
 import type { ModelChoice } from "@earendil-works/p4/v1/harness";
 import { SessionDefaultsKind, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { BROWSER_SKIP, DESKTOP, type OpenedPage, PHONE, pageWorld, SHOTS } from "@earendil-works/p4/v1/testing";
-import { BY, codingWorld } from "../../../test/coding-world.ts";
+import { codingWorld } from "../../../test/coding-world.ts";
 import { gateFrames, heldFrames, releaseFrames, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { CodingBox } from "../../../test/plugins/coding-box/contract.ts";
+import { BY } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
 
 /** A model no new session's agents are offered anywhere: a make that starts with it is refused. */

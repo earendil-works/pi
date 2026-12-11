@@ -27,7 +27,7 @@ import {
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { callerKey, OneThing, Things, thingAs } from "@earendil-works/p4/v1/server";
-import { ids, type KindServer, kindServer, refused } from "@earendil-works/p4/v1/testing";
+import { ids, type KindServer, kindServer, owner as machineOwner, refused } from "@earendil-works/p4/v1/testing";
 import { BOXES, TestBox } from "../../../test/test-machine.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { world } from "../../../test/things/world.ts";
@@ -141,7 +141,7 @@ describe("who gets what", () => {
 	it("a person present gets Read and Use, the owner too without being put in, the agents Work", async () => {
 		const device = await thisDevice(n.host);
 		const leo = await n.person("Leo");
-		const owner = await n.things.owner(context);
+		const owner = await machineOwner(n, context);
 		const deployFix = await n.workspace(ids.session("s1"));
 		const agent: P4Principal = { kind: "worker", session: ids.session("s1") };
 		assert.deepEqual(await n.granted(leo, n.pi, device), ["read", "use"]);

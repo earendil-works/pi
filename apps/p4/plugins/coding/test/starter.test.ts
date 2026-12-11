@@ -18,6 +18,7 @@ import {
 	builtInPlugin,
 	DESKTOP,
 	ids,
+	owner as machineOwner,
 	openPage,
 	PHONE,
 	pluginFacet,
@@ -131,7 +132,7 @@ describe("a fresh Pi's coding app on the page", { skip: BROWSER_SKIP }, () => {
 							await starterOpensWith(store, pi as never, ctx);
 							return {
 								kind: "person",
-								person: (await store.owner(ctx)).person,
+								person: (await machineOwner(server, ctx)).person,
 								name: "Anna",
 							} as const;
 						}, ctx),

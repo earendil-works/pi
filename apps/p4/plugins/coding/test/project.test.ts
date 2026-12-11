@@ -20,7 +20,15 @@ import {
 import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { OneThing } from "@earendil-works/p4/v1/server";
 import { AgentKind, SessionDefaultsKind, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { builtInPlugin, ids, Place, pluginFacet, refused, testModelProvider } from "@earendil-works/p4/v1/testing";
+import {
+	builtInPlugin,
+	ids,
+	owner as machineOwner,
+	Place,
+	pluginFacet,
+	refused,
+	testModelProvider,
+} from "@earendil-works/p4/v1/testing";
 import { type SessionsServer, sessionsServer, withMachines, withModels } from "../../../test/sessions-server.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
@@ -99,7 +107,7 @@ async function locationOf(session: SessionId) {
 
 /** Runs `fn` as the machine's owner (Admin at Pi). */
 async function asOwner<T>(fn: (ctx: Ctx<P4Principal>) => Promise<T>): Promise<T> {
-	const { person, name } = await s.n.things.owner(context);
+	const { person, name } = await machineOwner(s.n, context);
 	return s.n.host.root(fn, context, { principal: { kind: "person", person, name } });
 }
 

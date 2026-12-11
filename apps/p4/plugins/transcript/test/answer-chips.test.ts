@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
-import { closing, LOOKS, type MentionsWorld, mentionsWorld, pick } from "../../../test/mentions-world.ts";
+import { closing, MENTION_LOOKS, type MentionsWorld, mentionsWorld, pick } from "../../../test/mentions-world.ts";
 import { TranscriptProbe } from "../../../test/plugins/transcript-probe/contract.ts";
 
 /** A person's chip in a finished answer. */
@@ -41,7 +41,7 @@ function texts(w: MentionsWorld, selector: string): Promise<string[]> {
 }
 
 describe("an answer's mentions", { skip: BROWSER_SKIP }, () => {
-	for (const look of LOOKS) {
+	for (const look of MENTION_LOOKS) {
 		describe(`${look.name}, ${look.scheme}`, () => {
 			let w: MentionsWorld;
 			beforeEach(async () => {

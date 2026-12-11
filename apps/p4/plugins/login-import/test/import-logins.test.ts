@@ -16,6 +16,7 @@ import { BUILT_IN_MODEL_PROVIDERS, BUILT_IN_PROVIDERS } from "@earendil-works/p4
 import {
 	BROWSER_SKIP,
 	DESKTOP,
+	owner as machineOwner,
 	type OpenedPage,
 	openPage,
 	PHONE,
@@ -62,7 +63,8 @@ async function freshPi(
 				const top = (await store.children(PI_WORKSPACE, ctx))[0];
 				assert.ok(top !== undefined, "Pi");
 				pi = top.workspace;
-				if (who === "owner") return { kind: "person", person: (await store.owner(ctx)).person, name: "Anna" };
+				if (who === "owner")
+					return { kind: "person", person: (await machineOwner(server, ctx)).person, name: "Anna" };
 				return person(server, { name: "Leo", in: [pi] }, ctx);
 			},
 		},

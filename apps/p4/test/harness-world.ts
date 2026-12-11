@@ -41,8 +41,8 @@ import {
 import type { InputAuthor } from "@earendil-works/p4/v1/harness";
 import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
 import { callerKey } from "@earendil-works/p4/v1/server";
-import { AgentKind, type AgentThingId } from "@earendil-works/p4/v1/sessions";
-import { builtInPlugin, ids, pluginFacet, thingsStore } from "@earendil-works/p4/v1/testing";
+import { AgentKind } from "@earendil-works/p4/v1/sessions";
+import { builtInPlugin, ids, pluginFacet } from "@earendil-works/p4/v1/testing";
 import { fauxProvider, WorkerBusy, WorkerRuntime } from "@earendil-works/p4/v1/worker";
 import {
 	type ExactPart,
@@ -62,7 +62,7 @@ import type { Extension } from "@earendil-works/pi-durable";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import type { TelemetryContext } from "@earendil-works/pi-telemetry";
 import { workerRuntime } from "../src/worker.ts";
-import { type SessionsServer, sessionsServer } from "./sessions-server.ts";
+import { agentThingOf, type SessionsServer, sessionsServer } from "./sessions-server.ts";
 
 const testNames = plugin("test");
 
@@ -363,11 +363,9 @@ export async function pairOf(
 	context: Context,
 ): Promise<Pick<Holding, "here" | "agent">> {
 	const here = host.hold(Workspace, { workspace: session }, context);
-	const places = await (await thingsStore(server, context)).placesIn(session, context);
-	const thing = places.find(({ kind }) => kind === AgentKind.name)?.thing;
-	if (thing === undefined) throw new Error(`harness world: session ${session} has no agent thing`);
-	// A thing of the agent kind is an agent thing, held where the session's workspace is its id.
-	const agent = host.hold(AgentKind.contract, { workspace: session, thing: thing as AgentThingId }, context);
+	const thing = await agentThingOf(server, session, context);
+	// Held where the session's workspace is its id.
+	const agent = host.hold(AgentKind.contract, { workspace: session, thing }, context);
 	await until(here.state, (state) => state.kind === "live", context);
 	await until(agent.state, (state) => state.kind === "live", context);
 	return { here, agent };

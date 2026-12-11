@@ -5,8 +5,8 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { partyKey } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
+import { BACKGROUND_CONTEXT as context, partyKey } from "@earendil-works/p4/v1";
+import { BROWSER_SKIP, DESKTOP, owner as machineOwner, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
 import { press, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { choose, holder, openParty, person, reads, rowOf, rows, sheetOf } from "./share-page.ts";
 
@@ -50,7 +50,7 @@ for (const [form, viewport] of [
 		it("locks the owner's row (Owner, no Role pick or removal) and offers no Use inherited without a row here", async () => {
 			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 			try {
-				const owner = (await w.store((store, ctx) => store.owner(ctx))).person;
+				const owner = (await machineOwner(w.page.server, context)).person;
 				const leo = await w.person("Leo", w.pi);
 				await w.probe("share");
 				await holder(w);

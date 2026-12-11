@@ -25,8 +25,10 @@ import {
 } from "@earendil-works/p4/v1";
 import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
 import { OneThing, ServerRuntime } from "@earendil-works/p4/v1/server";
-import { AgentKind, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { builtInPlugin, ids, pluginFacet, type TestThings, thingsStore } from "@earendil-works/p4/v1/testing";
+import { agentThingOf } from "../../../test/sessions-server.ts";
+import { BY } from "../../../test/things/kind-server.ts";
 import { Board } from "../../../test/things/kinds.ts";
 import { type World, world } from "../../../test/things/world.ts";
 import { within } from "../../../test/until.ts";
@@ -39,9 +41,6 @@ import { own } from "./own-ids.ts";
 
 /** A person's principal. */
 export type Person = Extract<P4Principal, { kind: "person" }>;
-
-/** Who sets things up in the tests. */
-const BY = { kind: "plugin", plugin: ids.plugin("test.maker") } as const;
 
 /** A test provider and the flow name it signs in as (a test kind's, or a flow of no model provider). */
 export type TestProvider = { readonly flow: FlowName; readonly provider: Provider };
@@ -203,7 +202,7 @@ async function startProvidersServer(
 						? ({ kind: "agent", session: principal.session } as const)
 						: undefined;
 			if (party === undefined) throw new Error("providers world: the server is let in everywhere");
-			const thing = (await things.placesIn(session, context)).find(({ kind }) => kind === AgentKind.name)!.thing;
+			const thing = await agentThingOf(host, session, context);
 			await things.setRole(
 				{ workspace: session, thing, party, role: letIn ? "viewer" : "none", source: BY, by: BY },
 				context,

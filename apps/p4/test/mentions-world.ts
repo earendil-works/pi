@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { type SessionId, type Source, sessionOf } from "@earendil-works/p4/v1";
+import { type SessionId, sessionOf } from "@earendil-works/p4/v1";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	DESKTOP,
@@ -14,6 +14,7 @@ import {
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
 import { CardKind } from "./plugins/mention-kind/contract.ts";
+import { BY } from "./things/kind-server.ts";
 
 const TRANSCRIPT_PROBE = fileURLToPath(new URL("./plugins/transcript-probe/", import.meta.url));
 const MENTION_PROBE = fileURLToPath(new URL("./plugins/mention-probe/", import.meta.url));
@@ -21,14 +22,11 @@ const MENTION_PROBE_2 = fileURLToPath(new URL("./plugins/mention-probe-2/", impo
 const MENTION_KIND = fileURLToPath(new URL("./plugins/mention-kind/", import.meta.url));
 const ANSWER_PATHS = fileURLToPath(new URL("./plugins/answer-paths/", import.meta.url));
 
-/** Who makes the session: the test. */
-const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
-
 /** A look a case runs in. */
-export type Look = { readonly name: string; readonly viewport: Viewport; readonly scheme: "light" | "dark" };
+export type MentionLook = { readonly name: string; readonly viewport: Viewport; readonly scheme: "light" | "dark" };
 
 /** Every look: a phone in light, a desktop in dark. */
-export const LOOKS: readonly Look[] = [
+export const MENTION_LOOKS: readonly MentionLook[] = [
 	{ name: "phone", viewport: PHONE, scheme: "light" },
 	{ name: "desktop", viewport: DESKTOP, scheme: "dark" },
 ];
@@ -37,7 +35,7 @@ export const LOOKS: readonly Look[] = [
 export type MentionsWorld = Awaited<ReturnType<typeof mentionsWorld>>;
 
 /** A world as Anna in `look`, Leo beside her in Team, a session and a card there; nothing opened yet. */
-export async function mentionsWorld(look: Look) {
+export async function mentionsWorld(look: MentionLook) {
 	const world = await pageWorld({
 		plugins: [TRANSCRIPT_PROBE, MENTION_PROBE, MENTION_PROBE_2, MENTION_KIND, TEST_MODEL_PROVIDER],
 		viewport: look.viewport,
@@ -56,7 +54,6 @@ export async function mentionsWorld(look: Look) {
 		),
 	);
 	const at = `/probe?session=${session}`;
-	const person = world.party.kind === "person" ? world.party.person : "";
 	return {
 		world,
 		session,
@@ -73,7 +70,7 @@ export async function mentionsWorld(look: Look) {
 		 */
 		showDraft: async (draft: unknown, query = "", name = `${session}/1`) => {
 			await world.page.open(`${at}${query}`);
-			const key = JSON.stringify(`pi.transcript.composer:${person}:${name}`);
+			const key = JSON.stringify(`pi.transcript.composer:${world.party.person}:${name}`);
 			await world.page.browser.evaluate(`localStorage.setItem(${key}, ${JSON.stringify(JSON.stringify(draft))})`);
 			await world.page.open(`${at}${query}`);
 			await world.shows("[data-composer] [data-message]");
@@ -82,7 +79,7 @@ export async function mentionsWorld(look: Look) {
 }
 
 /** Opens a world with a session, a multiword person label and a path reader that needs no machine. */
-export async function answerWorld(look: Look): Promise<{ readonly world: PageWorld; readonly session: SessionId }> {
+export async function answerWorld(look: MentionLook): Promise<{ readonly world: PageWorld; readonly session: SessionId }> {
 	const world = await pageWorld({
 		plugins: [TRANSCRIPT_PROBE, ANSWER_PATHS],
 		viewport: look.viewport,

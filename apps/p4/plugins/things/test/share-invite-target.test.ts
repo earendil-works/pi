@@ -6,6 +6,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { BROWSER_SKIP, DESKTOP, ids, type PageWorld, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
 import { press, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { holder } from "./share-page.ts";
@@ -54,8 +55,8 @@ for (const [form, viewport] of [
 		it("asks a thing's Invite preview for that thing alone, none while the targets load", async () => {
 			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 			try {
-				const one = await w.thing("One");
-				await w.thing("Other");
+				const one = await w.thing("One", { kind: NotesKind.name });
+				await w.thing("Other", { kind: NotesKind.name });
 				await w.recordFrames();
 				await w.probe("share-thing", { t: one });
 				await holder(w);
@@ -83,8 +84,8 @@ for (const [form, viewport] of [
 		it("holds the invite when its chosen thing leaves the list, until the person chooses again", async () => {
 			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 			try {
-				const one = await w.thing("One");
-				const other = await w.thing("Other");
+				const one = await w.thing("One", { kind: NotesKind.name });
+				const other = await w.thing("Other", { kind: NotesKind.name });
 				await w.probe("share");
 				await holder(w);
 				await press(w, "[data-things-invite-open]");

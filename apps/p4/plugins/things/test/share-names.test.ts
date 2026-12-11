@@ -7,6 +7,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { partyKey } from "@earendil-works/p4/v1";
+import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { BROWSER_SKIP, DESKTOP, ids, type PageWorld, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
 import { press, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { closeParty, holder, openParty, person, sheetOf } from "./share-page.ts";
@@ -28,7 +29,7 @@ for (const [form, viewport] of [
 		it("opens nothing for a party no page of here admits: a guest of one thing, a link's newcomer to one thing (Astra 7)", async () => {
 			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 			try {
-				const plan = await w.thing("Plan");
+				const plan = await w.thing("Plan", { kind: NotesKind.name });
 				const { guest, invite } = await w.store(async (s, c) => {
 					const { link, invite } = await s.createInvite(
 						{
@@ -89,7 +90,7 @@ for (const [form, viewport] of [
 		it("opens a person the reader may see through a group from Share and from the links", async () => {
 			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 			try {
-				const one = await w.thing("One");
+				const one = await w.thing("One", { kind: NotesKind.name });
 				const crew = await w.store((s, c) => s.makeWorkspaceGroup({ workspace: w.team, name: "Crew" }, c));
 				await w.role({ kind: "group", group: crew }, "editor");
 				const { kim, invite } = await w.store(async (s, c) => {

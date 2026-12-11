@@ -9,6 +9,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
 import { press, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { marksNoAccess } from "./share-page.ts";
@@ -22,7 +23,7 @@ for (const [form, viewport] of [
 			// An Editor of Team (Move, Hide, no Share) with her own None row on Plan: a bare row of hers.
 			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
 			try {
-				const plan = await w.thing("Plan");
+				const plan = await w.thing("Plan", { kind: NotesKind.name });
 				await w.role(w.party, "none", { thing: plan });
 				await w.probe("settings-thing", { t: plan });
 				await w.shows("[data-things-delete]");
@@ -71,7 +72,7 @@ for (const [form, viewport] of [
 		it("offers a Hide holder exactly the Hide switch on a thing from above", async () => {
 			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
 			try {
-				const notes = await w.thing("Pi notes", { workspace: w.pi });
+				const notes = await w.thing("Pi notes", { kind: NotesKind.name, workspace: w.pi });
 				await w.role(w.party, "none", { thing: notes });
 				await w.probe("settings-thing", { t: notes });
 				await w.shows(`[data-things-hide="${notes}"]`);
@@ -98,7 +99,7 @@ for (const [form, viewport] of [
 		it("moves a thing living here to a workspace below", async () => {
 			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
 			try {
-				const plan = await w.thing("Plan");
+				const plan = await w.thing("Plan", { kind: NotesKind.name });
 				const lab = await w.workspace("Lab", w.team);
 				await w.probe("settings-thing", { t: plan });
 				await w.page.browser.click("[data-things-move-open]");

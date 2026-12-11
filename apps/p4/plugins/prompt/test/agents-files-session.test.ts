@@ -21,6 +21,7 @@ import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	BROWSER_SKIP,
 	DESKTOP,
+	owner as machineOwner,
 	type OpenedPage,
 	openPage,
 	PHONE,
@@ -93,7 +94,7 @@ async function filesWorld(viewport: Viewport): Promise<FilesWorld> {
 						location: { machine, folder: work },
 					});
 					made.path = [pi, project, session];
-					const owner = (await store.owner(ctx)).person;
+					const owner = (await machineOwner(server, ctx)).person;
 					return { kind: "person", person: owner, name: "Anna" } as const;
 				}, ctx),
 		},
@@ -264,7 +265,7 @@ describe("the AGENTS.md files a place's Settings list", { skip: BROWSER_SKIP }, 
 			const w = await filesWorld(viewport);
 			try {
 				await w.page.server.host.root(async (ctx) => {
-					const owner = await (await thingsStore(w.page.server.host, ctx)).owner(ctx);
+					const owner = await machineOwner(w.page.server, ctx);
 					await makeThing(
 						await ctx.get(Things, {}),
 						AgentsFilesKind,

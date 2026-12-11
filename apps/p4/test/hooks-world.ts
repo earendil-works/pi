@@ -16,7 +16,6 @@ import {
 	type PersonId,
 	type Role,
 	type Rung,
-	type Source,
 	type ThingId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
@@ -45,10 +44,8 @@ import {
 	sentHolds,
 } from "./page-tools.ts";
 import { BellKind } from "./plugins/hooks-probe/contract.ts";
+import { BY } from "./things/kind-server.ts";
 import { eventually } from "./until.ts";
-
-/** Who writes the world's rows. */
-export const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
 /** One of the page's long timers as the test's scheduler keeps it: its delay, and whether armed, cleared or fired. */
 export type LongTimer = { readonly id: number; readonly ms: number; readonly state: "armed" | "cleared" | "fired" };

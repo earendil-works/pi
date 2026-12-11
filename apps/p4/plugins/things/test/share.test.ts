@@ -9,8 +9,17 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Party } from "@earendil-works/p4/v1";
-import { partyKey } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, ids, PHONE, Place, pageWorld } from "@earendil-works/p4/v1/testing";
+import { BACKGROUND_CONTEXT as context, partyKey } from "@earendil-works/p4/v1";
+import { NotesKind } from "@earendil-works/p4/v1/notes";
+import {
+	BROWSER_SKIP,
+	DESKTOP,
+	ids,
+	owner as machineOwner,
+	PHONE,
+	Place,
+	pageWorld,
+} from "@earendil-works/p4/v1/testing";
 import { press, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { choose, fits, holder, openParty, person, pick, reads, rowOf, rows, sheetOf, why } from "./share-page.ts";
 
@@ -22,7 +31,7 @@ for (const [form, viewport] of [
 		it("says why: who set the deciding row, the system, a plugin, an invite link and its maker", async () => {
 			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 			try {
-				const owner = (await w.store((store, ctx) => store.owner(ctx))).person;
+				const owner = (await machineOwner(w.page.server, context)).person;
 				const kim = await w.person("Kim");
 				const anna = w.page.as.person;
 				// A link Anna made, redeemed by Ben.
@@ -90,7 +99,7 @@ for (const [form, viewport] of [
 				// Their own Editor row in their session, the one added here.
 				assert.equal(await rows(w, agents, { [chat]: "chat" }), "chat editor, team participant");
 				// One thing: Leo made an Admin of the board alone.
-				const board = await w.thing("Board");
+				const board = await w.thing("Board", { kind: NotesKind.name });
 				const leo = await w.person("Leo", w.pi);
 				await w.probe("share-thing", { t: board });
 				await holder(w);

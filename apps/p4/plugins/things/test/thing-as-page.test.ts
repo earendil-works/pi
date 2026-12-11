@@ -17,7 +17,8 @@ import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, type KindName, until, type WorkspaceId } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, ids, type OpenedPage, thingsStore } from "@earendil-works/p4/v1/testing";
 import { at } from "../../../test/page-tools.ts";
-import { BY, paging } from "../../../test/test-app-page.ts";
+import { paging } from "../../../test/test-app-page.ts";
+import { BY } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
 
 /** The probe's plugin, and the crate plugin's files a test copies into the user root. */

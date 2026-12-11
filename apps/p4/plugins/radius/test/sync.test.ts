@@ -17,7 +17,7 @@ import {
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { ServerCommands } from "@earendil-works/p4/v1/server";
-import { ids, person, thingsStore } from "@earendil-works/p4/v1/testing";
+import { ids, owner as machineOwner, person, thingsStore } from "@earendil-works/p4/v1/testing";
 import { kindE2E } from "../../../test/things/kind-e2e.ts";
 import { within } from "../../../test/until.ts";
 import { RadiusAccess } from "../contract.server.ts";
@@ -263,7 +263,7 @@ describe("a reload of the Radius plugin", () => {
 			await syncNow(e.t.host);
 			const [made] = await machinesIn(e.t.host, e.pi);
 			assert.equal(made?.name, "Build box");
-			const { person: owner, name } = await (await thingsStore(e.t.host, context)).owner(context);
+			const { person: owner, name } = await machineOwner(e.t, context);
 			await e.t.host.root(
 				async (ctx) => {
 					const pi = withTicks(await ctx.get(Workspace, { workspace: e.pi }), "move")!;

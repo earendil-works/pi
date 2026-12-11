@@ -17,7 +17,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { ThingKinds } from "@earendil-works/p4/v1/server";
-import { ids, type KindServer, kindServer, refused } from "@earendil-works/p4/v1/testing";
+import { ids, type KindServer, kindServer, owner as machineOwner, refused } from "@earendil-works/p4/v1/testing";
 import { BY } from "../../../test/things/kind-server.ts";
 import { world } from "../../../test/things/world.ts";
 import { eventually, within } from "../../../test/until.ts";
@@ -56,7 +56,7 @@ async function stored(thing: string) {
 
 /** Turns `switches` of thing `files` in `where`, as the machine's owner (who has Edit). */
 async function turn(where: WorkspaceId, files: AgentsFilesId, switches: Partial<AgentsFilesSwitches>): Promise<void> {
-	const owner = await n.things.owner(context);
+	const owner = await machineOwner(n, context);
 	const principal: P4Principal = { kind: "person", person: owner.person, name: owner.name };
 	await n.holding(principal, where, files, (ref, ctx) => ref.set!(switches, ctx));
 }

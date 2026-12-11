@@ -4,7 +4,8 @@
 
 import assert from "node:assert/strict";
 import { describe } from "node:test";
-import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { BROWSER_SKIP, owner as machineOwner } from "@earendil-works/p4/v1/testing";
 import { onEveryPage } from "../../../test/page-tools.ts";
 import { makeLink, openInvite, reads } from "./share-page.ts";
 
@@ -14,7 +15,7 @@ describe("Share on every page", { skip: BROWSER_SKIP }, () => {
 		await w.probe("share");
 		// Every reader present sees every row (anyone with a role sees the people list), the owners' marked.
 		await w.shows(`[data-things-share] [data-things-share-row="${leo}"]`);
-		const owner = `person/${(await w.store((store, ctx) => store.owner(ctx))).person}`;
+		const owner = `person/${(await machineOwner(w.page.server, context)).person}`;
 		await reads(w, owner, "Owner · from Global");
 		if (role !== "owner" && role !== "admin") {
 			assert.ok(await w.gone("[data-things-invite-open]"));

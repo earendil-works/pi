@@ -20,7 +20,7 @@ describe("a workspace's Settings face's rows", { skip: BROWSER_SKIP }, () => {
 		it(`a thing here: its row's sheet renames it in place, offers Move…, opens it, deletes it after asking (${form})`, async () => {
 			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
 			try {
-				const plan = await w.thing("Plan");
+				const plan = await w.thing("Plan", { kind: NotesKind.name });
 				const sheet = `[data-things-thing-sheet="${plan}"]`;
 				const row = `${FACE} [data-things-here] [data-things-row="${plan}"]`;
 				await w.probe("settings");
@@ -53,7 +53,7 @@ describe("a workspace's Settings face's rows", { skip: BROWSER_SKIP }, () => {
 			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
 			try {
 				await inPi(w);
-				const up = await w.thing("Groceries", { workspace: w.pi });
+				const up = await w.thing("Groceries", { kind: NotesKind.name, workspace: w.pi });
 				const sheet = `[data-things-thing-sheet="${up}"]`;
 				const row = `${FACE} [data-things-from="${w.pi}"] [data-things-row="${up}"]`;
 				await w.probe("settings");
@@ -83,8 +83,8 @@ describe("a workspace's Settings face's rows", { skip: BROWSER_SKIP }, () => {
 		it(`a kind's things past one: one row with their count, opening their list, a pick its sheet (${form})`, async () => {
 			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
 			try {
-				const plan = await w.thing("Plan");
-				await w.thing("Map");
+				const plan = await w.thing("Plan", { kind: NotesKind.name });
+				await w.thing("Map", { kind: NotesKind.name });
 				const group = `${FACE} [data-things-here] [data-things-kind-group="${NotesKind.name}"]`;
 				await w.probe("settings");
 				await w.page.browser.wait(`document.querySelector(${JSON.stringify(group)})?.textContent.endsWith("2")`);

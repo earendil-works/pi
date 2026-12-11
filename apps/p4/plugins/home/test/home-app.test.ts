@@ -14,6 +14,7 @@ import { BACKGROUND_CONTEXT as context, type P4Principal, PI_WORKSPACE, type Wor
 import {
 	BROWSER_SKIP,
 	DESKTOP,
+	owner as machineOwner,
 	type OpenedPage,
 	openPage,
 	PHONE,
@@ -46,7 +47,7 @@ async function freshPi(
 					pi = store.pi;
 					await starterOpensWith(store, pi, ctx);
 					if (who === "owner")
-						return { kind: "person", person: (await store.owner(ctx)).person, name: "Anna" } as const;
+						return { kind: "person", person: (await machineOwner(server, ctx)).person, name: "Anna" } as const;
 					const leo = await store.createPerson({ name: "Leo", madeBy: BY }, ctx);
 					await store.setRole(
 						{ workspace: pi, party: { kind: "person", person: leo }, role: "viewer", source: BY, by: BY },

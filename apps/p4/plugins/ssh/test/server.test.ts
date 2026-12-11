@@ -32,7 +32,14 @@ import {
 import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
 import { OneThing, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { Secrets } from "@earendil-works/p4/v1/server/secrets";
-import { builtInPlugin, ids, type KindServer, kindServer, pluginFacet } from "@earendil-works/p4/v1/testing";
+import {
+	builtInPlugin,
+	ids,
+	type KindServer,
+	kindServer,
+	owner as machineOwner,
+	pluginFacet,
+} from "@earendil-works/p4/v1/testing";
 import { eventually, within } from "../../../test/until.ts";
 import { hostKeyAlias, SshAccess } from "../access.ts";
 import { agentPaths } from "../agent.ts";
@@ -109,7 +116,7 @@ async function stored(thing: SshHostId) {
 
 /** The machine's owner, as a principal. */
 async function owner(): Promise<Extract<P4Principal, { kind: "person" }>> {
-	const { person, name } = await k.things.owner(context);
+	const { person, name } = await machineOwner(k, context);
 	return { kind: "person", person, name };
 }
 
@@ -405,7 +412,7 @@ describe("Test connection's rights", () => {
 		const ann = await k.person("Ann");
 		const bob = await k.person("Bob");
 		await k.role(k.pi, k.pi, { kind: "person", person: bob.person }, "participant");
-		const { person: owned } = await k.things.owner(context);
+		const { person: owned } = await machineOwner(k, context);
 		const { link } = await k.things.createInvite(
 			{ workspace: k.pi, role: "viewer", by: { kind: "person", person: owned } },
 			context,

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
-import { answerWorld, LOOKS } from "../../../test/mentions-world.ts";
+import { answerWorld, MENTION_LOOKS } from "../../../test/mentions-world.ts";
 import { KnownPath } from "../../../test/plugins/answer-paths/contract.ts";
 import { TranscriptProbe } from "../../../test/plugins/transcript-probe/contract.ts";
 
@@ -13,7 +13,7 @@ const PATHS = `[data-transcript-answer="final"] [data-mention-type="${KnownPath.
 const PEOPLE = '[data-transcript-answer="final"] [data-mention-type="pi.mentions.party"]';
 
 describe("an answer's Markdown", { skip: BROWSER_SKIP }, () => {
-	for (const look of LOOKS) {
+	for (const look of MENTION_LOOKS) {
 		describe(`${look.name}, ${look.scheme}`, () => {
 			let w: Awaited<ReturnType<typeof answerWorld>>;
 			beforeEach(async () => {

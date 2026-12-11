@@ -19,7 +19,14 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
-import { closing, fieldReads, LOOKS, type MentionsWorld, mentionsWorld, pick } from "../../../test/mentions-world.ts";
+import {
+	closing,
+	fieldReads,
+	MENTION_LOOKS,
+	type MentionsWorld,
+	mentionsWorld,
+	pick,
+} from "../../../test/mentions-world.ts";
 import { PlanMention } from "../../../test/plugins/mention-probe/contract.ts";
 import { MENTIONS_MAX, PartyMention } from "../contract.ts";
 
@@ -43,7 +50,7 @@ const planChip = (id: string, label: string, n = 0) => ({
 });
 
 describe("mentions", { skip: BROWSER_SKIP }, () => {
-	for (const look of LOOKS) {
+	for (const look of MENTION_LOOKS) {
 		describe(`${look.name}, ${look.scheme}`, () => {
 			let w: MentionsWorld;
 			beforeEach(async () => {

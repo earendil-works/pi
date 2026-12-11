@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, type P4Principal, type Party, until, Workspace } from "@earendil-works/p4/v1";
 import { ThingKinds } from "@earendil-works/p4/v1/server";
-import { ids, type KindServer, kindServer, refused } from "@earendil-works/p4/v1/testing";
+import { ids, type KindServer, kindServer, owner as machineOwner, refused } from "@earendil-works/p4/v1/testing";
 import { kindHooks } from "../../../test/things/kind-hooks.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { world } from "../../../test/things/world.ts";
@@ -155,7 +155,7 @@ describe("who gets what in instructions", () => {
 	});
 
 	it("the owner can read and edit without a row of their own", async () => {
-		const owner = await n.things.owner(context);
+		const owner = await machineOwner(n, context);
 		const rules = await n.thingIn(n.pi);
 		assert.deepEqual(
 			await n.granted({ kind: "person", person: owner.person, name: owner.name }, n.pi, rules),

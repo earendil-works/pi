@@ -114,10 +114,11 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 	it("useThings: denied until admitted, then every row at once, a live change, denied after a revoke; `of` and `from` sent", async () => {
 		await probing(async (w) => {
 			const other = await w.workspace("Other", w.pi);
-			for (let i = 0; i < 60; i += 1) await w.thing(`Note ${String(i).padStart(2, "0")}`, { workspace: w.pi });
+			for (let i = 0; i < 60; i += 1)
+				await w.thing(`Note ${String(i).padStart(2, "0")}`, { kind: NotesKind.name, workspace: w.pi });
 			// Neither shows: a card is no note (`of`), a note of Other's own is not from above (`from`).
 			await w.thing("Card", { kind: ids.kind("p4-test-chrome-kinds.card"), workspace: w.pi });
-			await w.thing("Here", { workspace: ids.workspace(other) });
+			await w.thing("Here", { kind: NotesKind.name, workspace: ids.workspace(other) });
 			await w.probe("things", { w: other, of: "notes", from: "above" });
 			await shows(w.page, `a.kind === "denied"`);
 			await w.role(w.party, "editor", { workspace: ids.workspace(other) });
@@ -128,7 +129,7 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 				names,
 				Array.from({ length: 60 }, (_, i) => `Note ${String(i).padStart(2, "0")}`),
 			);
-			await w.thing("Apple", { workspace: w.pi });
+			await w.thing("Apple", { kind: NotesKind.name, workspace: w.pi });
 			await shows(w.page, `a.kind === "ready" && a.rows.some((row) => row.name === "Apple")`);
 			await w.role(w.party, undefined, { workspace: ids.workspace(other) });
 			await shows(w.page, `a.kind === "denied"`);
@@ -137,7 +138,7 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 
 	it("a whole list is one object for every screen asking it: a new entry holds nothing anew", async () => {
 		await probing(async (w) => {
-			await w.thing("A note");
+			await w.thing("A note", { kind: NotesKind.name });
 			const made = async () =>
 				(await sentHolds(w.page)).filter(({ contract }) => contract === "pi.things.things-list").length;
 			await recordFrames(w.page);
@@ -155,7 +156,7 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 
 	it("each list's hold names its list: the rows come with its first answer, no follow of its own", async () => {
 		await probing(async (w) => {
-			await w.thing("A note");
+			await w.thing("A note", { kind: NotesKind.name });
 			// The picker's people answer a Share holder (Admin).
 			await w.role(w.party, "admin", { workspace: w.team });
 			await recordFrames(w.page);
@@ -192,7 +193,7 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 			const { team } = w;
 			const sub = await w.workspace("Sub", team);
 			await w.role(w.party, "admin", { workspace: team });
-			const m = await w.thing("M");
+			const m = await w.thing("M", { kind: NotesKind.name });
 			const leo = await w.person("Leo");
 			const lemurs = await w.store((s, ctx) => s.makeWorkspaceGroup({ workspace: team, name: "Lemurs" }, ctx));
 			const archived = await w.store(async (s, ctx) => {
@@ -306,7 +307,7 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 		await probing(async (w) => {
 			// Living in a sibling of Team: nowhere on Anna's path.
 			const other = ids.workspace(await w.workspace("Other", w.pi));
-			const ledger = await w.thing("Ledger", { workspace: other });
+			const ledger = await w.thing("Ledger", { kind: NotesKind.name, workspace: other });
 			await w.probe("locate", { t: ledger });
 			await shows(w.page, `a.kind === "denied"`);
 			await w.store((s, ctx) => s.move({ workspace: w.team, from: other, thing: ledger }, ctx));

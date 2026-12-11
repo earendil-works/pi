@@ -12,7 +12,14 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type P4Principal } from "@earendil-works/p4/v1";
 import { BUILT_IN_MODEL_PROVIDERS, BUILT_IN_PROVIDERS, flowOf } from "@earendil-works/p4/v1/providers";
 import { CredentialSignIns } from "@earendil-works/p4/v1/server/providers";
-import { builtInPlugin, ids, pluginFacet, refused, thingsStore } from "@earendil-works/p4/v1/testing";
+import {
+	builtInPlugin,
+	ids,
+	owner as machineOwner,
+	pluginFacet,
+	refused,
+	thingsStore,
+} from "@earendil-works/p4/v1/testing";
 import { BY } from "../../../test/things/kind-server.ts";
 import { type World, world } from "../../../test/things/world.ts";
 import { LoginImport } from "../own.ts";
@@ -44,7 +51,7 @@ beforeEach(async () => {
 		await pluginFacet(builtInPlugin("providers"), "server", context),
 		{ name: NAME, facet: loginImportServer },
 	]);
-	const { person, name } = await (await thingsStore(w.host, context)).owner(context);
+	const { person, name } = await machineOwner(w, context);
 	owner = { kind: "person", person, name };
 });
 

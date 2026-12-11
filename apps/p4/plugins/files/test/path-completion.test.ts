@@ -25,6 +25,7 @@ import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	BROWSER_SKIP,
 	DESKTOP,
+	owner as machineOwner,
 	type OpenedPage,
 	openPage,
 	PHONE,
@@ -89,7 +90,7 @@ async function pathWorld(viewport: Viewport): Promise<PathWorld> {
 					const project = await make(Project.name, pi, "webshop", { folder: work });
 					const location = { machine: device, folder: work };
 					path = [pi, project, sessionOf(await make(SessionWorkspace.name, project, "Deploy fix", { location }))];
-					const owner = (await store.owner(ctx)).person;
+					const owner = (await machineOwner(server, ctx)).person;
 					return { kind: "person", person: owner, name: "Anna" } as const;
 				}, ctx),
 		},

@@ -7,6 +7,7 @@ import { dirname } from "node:path";
 import { it } from "node:test";
 import { BACKGROUND_CONTEXT as context, contribute, defineFacet, PluginError, plugin } from "@earendil-works/p4/v1";
 import { OneThing } from "@earendil-works/p4/v1/server";
+import { owner as machineOwner } from "@earendil-works/p4/v1/testing";
 import { Secrets, withSecret } from "../contract.server.ts";
 import { FileVaultKind } from "../contract.ts";
 import { EncryptedValueStore } from "../encrypted-value-store.ts";
@@ -59,7 +60,7 @@ it("migrates through an independent 1Password-style backend, without replacing r
 	const account = new TestOnePassword();
 	let server = await secretsServer([{ name: onePasswordPlugin.name, facet: account.facet }]);
 	try {
-		const { person } = await server.things.owner(context);
+		const { person } = await machineOwner(server, context);
 		const builtIn = await server.host.get(OneThing, { kind: FileVaultKind.name }, context);
 		const source = builtIn.thing.value;
 		assert.ok(source);

@@ -6,8 +6,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP, Place } from "@earendil-works/p4/v1/testing";
-import { BY, codingWorld } from "../../../test/coding-world.ts";
+import { codingWorld } from "../../../test/coding-world.ts";
 import { pathTo } from "../../../test/page-tools.ts";
+import { BY } from "../../../test/things/kind-server.ts";
 import { Project } from "../contract.ts";
 
 describe("the project's own view", { skip: BROWSER_SKIP }, () => {

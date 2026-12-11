@@ -25,7 +25,14 @@ import {
 } from "@earendil-works/p4/v1";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
 import { OneThing, ServerRuntime } from "@earendil-works/p4/v1/server";
-import { builtInPlugin, ids, pluginFacet, testPlugin, thingsStore } from "@earendil-works/p4/v1/testing";
+import {
+	builtInPlugin,
+	ids,
+	owner as machineOwner,
+	pluginFacet,
+	testPlugin,
+	thingsStore,
+} from "@earendil-works/p4/v1/testing";
 import { agentThingOf } from "../../../test/sessions-server.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
@@ -63,7 +70,7 @@ export async function withBackup(
 	const folder = await mkdtemp(join(tmpdir(), "p4-backup-target-"));
 	try {
 		const store = await thingsStore(t.host, context);
-		const { person, name } = await store.owner(context);
+		const { person, name } = await machineOwner(t, context);
 		const pi = store.pi;
 		const machine = await oneOf(t, ThisDevice.name);
 		const { dataDir } = (await t.host.registry(ServerRuntime, context)).value;

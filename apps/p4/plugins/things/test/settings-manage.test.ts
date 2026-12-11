@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { partyKey } from "@earendil-works/p4/v1";
+import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { BROWSER_SKIP, pageWorld } from "@earendil-works/p4/v1/testing";
 import { press, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { FACE, inPi, openParty } from "./share-page.ts";
@@ -62,7 +63,7 @@ describe("what the Settings face holds (counted from the frames the page sends)"
 	it("each object it reads held once, however many of its parts read it, a party's sheet over it too", async () => {
 		const w = await pageWorld({ plugins: [THINGS_PROBE] });
 		try {
-			await w.thing("Plan");
+			await w.thing("Plan", { kind: NotesKind.name });
 			await w.recordFrames();
 			await w.probe("settings");
 			await w.shows(`${FACE} [data-things-here] [data-things-row]`);

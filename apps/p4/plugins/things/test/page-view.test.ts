@@ -20,6 +20,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, PHONE, SHOTS, thingsStore } from "@earendil-works/p4/v1/testing";
 import { at, pathTo, recordFrames, sentHolds } from "../../../test/page-tools.ts";
 import { TagKind } from "../../../test/plugins/chrome-kinds/contract.ts";
@@ -121,9 +122,9 @@ describe("the page host", { skip: BROWSER_SKIP }, () => {
 			// A Participant of A, with her own None row on the secret notes: neither let in nor managing them.
 			const anna = personOf(tree, "anna");
 			await writes.role(anna, "participant", { workspace: tree.A });
-			const secret = await writes.thing("Secret notes", { workspace: tree.A });
+			const secret = await writes.thing("Secret notes", { kind: NotesKind.name, workspace: tree.A });
 			await writes.role(anna, "none", { workspace: tree.A, thing: ids.thing(secret) });
-			const mine = await writes.thing("Open notes", { workspace: tree.A });
+			const mine = await writes.thing("Open notes", { kind: NotesKind.name, workspace: tree.A });
 			// From the document's start: whether the notes view ever drew anything (its empty state, the thing's name).
 			await page.browser.call("Page.addScriptToEvaluateOnNewDocument", {
 				source: `window.drawn = false;
@@ -147,7 +148,7 @@ describe("the page host", { skip: BROWSER_SKIP }, () => {
 		await paging(
 			"anna",
 			async (page, { pi, A, C }, writes) => {
-				const notes = await writes.thing("Accessible notes", { workspace: ids.workspace(A) });
+				const notes = await writes.thing("Accessible notes", { kind: NotesKind.name, workspace: ids.workspace(A) });
 				await recordFrames(page);
 				const cases = [
 					{ wrong: pathTo([pi, C]), contract: "pi.things.workspace", id: C },

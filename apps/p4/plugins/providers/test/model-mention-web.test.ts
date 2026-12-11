@@ -16,7 +16,7 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { THINKING_LEVELS } from "@earendil-works/p4/v1/harness";
 import { BROWSER_SKIP, ids, testModelProvider } from "@earendil-works/p4/v1/testing";
 import { byRank } from "@earendil-works/p4/v1/web/mentions";
-import { closing, LOOKS, type MentionsWorld, mentionsWorld, pick } from "../../../test/mentions-world.ts";
+import { closing, MENTION_LOOKS, type MentionsWorld, mentionsWorld, pick } from "../../../test/mentions-world.ts";
 import { PlanMention } from "../../../test/plugins/mention-probe/contract.ts";
 import type { ModelInfo, ProviderRows } from "../contract.ts";
 import { ModelMention, ThinkingMention } from "../model-mention.ts";
@@ -191,7 +191,7 @@ describe("the thinking levels source", () => {
 });
 
 describe("model mentions on a page", { skip: BROWSER_SKIP }, () => {
-	for (const look of LOOKS) {
+	for (const look of MENTION_LOOKS) {
 		describe(`${look.name}, ${look.scheme}`, () => {
 			let w: MentionsWorld;
 			beforeEach(async () => {

@@ -264,8 +264,7 @@ export async function sessionsServer(
 		const device = await n.host.get(OneThing, { kind: ThisDevice.name }, context);
 		await until(device.thing, (id) => id !== "", within("This device", context));
 	}
-	const agentOf = async (session: SessionId) =>
-		(await n.things.placesIn(session, context)).find(({ kind }) => kind === AgentKind.name)!.thing as AgentThingId;
+	const agentOf = (session: SessionId) => agentThingOf(n.host, session, context);
 	return {
 		n,
 		current,
@@ -408,5 +407,6 @@ export async function agentThingOf(
 	context: Context,
 ): Promise<AgentThingId> {
 	const places = await (await thingsStore(host, context)).placesIn(session, context);
+	// Every session's make makes its agent thing (sessions.md); a thing of the agent kind is an agent thing.
 	return places.find(({ kind }) => kind === AgentKind.name)!.thing as AgentThingId;
 }

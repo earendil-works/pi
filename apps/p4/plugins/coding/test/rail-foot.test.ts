@@ -5,7 +5,8 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { BROWSER_SKIP, DESKTOP, owner as machineOwner, PHONE } from "@earendil-works/p4/v1/testing";
 import { codingWorld } from "../../../test/coding-world.ts";
 import { pathTo } from "../../../test/page-tools.ts";
 
@@ -26,7 +27,7 @@ describe("the rail's foot", { skip: BROWSER_SKIP }, () => {
 			try {
 				const { browser } = w.page;
 				// The machine's owner, by the name the store gave them.
-				const owner = await w.store((store, ctx) => store.owner(ctx));
+				const owner = await machineOwner(w.page.server, context);
 				await w.page.open(w.at([w.pi]));
 				const openRail = async () => {
 					if (viewport.phone) await browser.click("[data-coding-rail-open]");

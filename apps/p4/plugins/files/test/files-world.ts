@@ -18,6 +18,7 @@ import { OneThing } from "@earendil-works/p4/v1/server";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	ids,
+	owner as machineOwner,
 	type OpenedPage,
 	openPage,
 	TEST_MODEL_PROVIDER,
@@ -95,7 +96,7 @@ export async function filesWorld(viewport: Viewport, start: Start = "at"): Promi
 							ctx,
 						);
 					}
-					const owner = (await store.owner(ctx)).person;
+					const owner = (await machineOwner(server, ctx)).person;
 					if (start !== "hidden") return { kind: "person", person: owner, name: "Anna" } as const;
 					const { link } = await store.createInvite(
 						{ workspace: project, role: "editor", by: { kind: "person", person: owner } },

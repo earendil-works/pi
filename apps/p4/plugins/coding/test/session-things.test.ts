@@ -14,10 +14,18 @@ import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type KindName, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
 import type { InputAuthor } from "@earendil-works/p4/v1/harness";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
-import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS, type Viewport } from "@earendil-works/p4/v1/testing";
-import { BY, type CodingWorld, codingWorld } from "../../../test/coding-world.ts";
+import {
+	BROWSER_SKIP,
+	DESKTOP,
+	owner as machineOwner,
+	PHONE,
+	SHOTS,
+	type Viewport,
+} from "@earendil-works/p4/v1/testing";
+import { type CodingWorld, codingWorld } from "../../../test/coding-world.ts";
 import { pathTo } from "../../../test/page-tools.ts";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
+import { BY } from "../../../test/things/kind-server.ts";
 
 /** Writes a script's `open` call into the session's conversation. */
 const ANSWER = "test/plugins/transcript-answer";
@@ -94,7 +102,7 @@ for (const { name, viewport } of LOOKS) {
 				const secret = await notebook(w, w.loose, "Secret");
 				await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
 				await browser.wait(`document.querySelector("[data-transcript]") !== null`);
-				const owner = await w.store(async (store, ctx) => (await store.owner(ctx)).person);
+				const owner = await machineOwner(w.page.server, context).then(({ person }) => person);
 				const anna = { kind: "person", person: owner, name: "Anna" } as const;
 				for (const step of ["start", "end", "settle"] as const) await shown(w, "s2", secret, w.loose, anna, step);
 				await browser.wait(`document.querySelector("[data-things-shown-unavailable]") !== null`);

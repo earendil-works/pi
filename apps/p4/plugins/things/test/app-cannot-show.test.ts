@@ -8,6 +8,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, PHONE } from "@earendil-works/p4/v1/testing";
 
 import { at, historyMoves, pathTo, recordHistory } from "../../../test/page-tools.ts";
@@ -65,7 +66,7 @@ describe("an app that can't show a place", { skip: BROWSER_SKIP }, () => {
 					const { pi } = tree;
 					const place = await writes.workspace("Place", pi);
 					await writes.role(personOf(tree, "anna"), "editor", { workspace: place });
-					const plans = await writes.thing("Plans", { workspace: place });
+					const plans = await writes.thing("Plans", { kind: NotesKind.name, workspace: place });
 					const start = pathTo([pi, place], `/t/${plans}?app=p4-test-app.app`);
 					await recordHistory(page);
 					await page.open(start);

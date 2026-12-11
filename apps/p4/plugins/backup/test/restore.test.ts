@@ -36,7 +36,7 @@ import {
 	Things,
 } from "@earendil-works/p4/v1/server";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { ids, type TestServer, testServer, thingsStore } from "@earendil-works/p4/v1/testing";
+import { ids, owner as machineOwner, type TestServer, testServer, thingsStore } from "@earendil-works/p4/v1/testing";
 import { BackupProbe } from "../../../test/plugins/backup-probe/contract.ts";
 import { storeWithWriter } from "../../../test/store-with-writer.ts";
 import { eventually } from "../../../test/until.ts";
@@ -63,7 +63,7 @@ async function asOwner<T>(
 	t: TestServer,
 	fn: (backup: WithTicks<typeof BackupKind.contract, ["manage"]>) => Promise<T>,
 ): Promise<T> {
-	const { person, name } = await (await thingsStore(t.host, context)).owner(context);
+	const { person, name } = await machineOwner(t, context);
 	const owner: P4Principal = { kind: "person", person: person, name };
 	const client = await t.client(owner, context);
 	try {

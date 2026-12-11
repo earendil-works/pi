@@ -29,6 +29,7 @@ import { SessionStart, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	BROWSER_SKIP,
 	DESKTOP,
+	owner as machineOwner,
 	type OpenedPage,
 	openPage,
 	PHONE,
@@ -105,7 +106,7 @@ async function filesWorld(
 						location: { machine, folder: work },
 					});
 					made.path = [pi, project, session];
-					const owner = (await store.owner(ctx)).person;
+					const owner = (await machineOwner(server, ctx)).person;
 					return { kind: "person", person: owner, name: "Anna" } as const;
 				}, ctx),
 		},

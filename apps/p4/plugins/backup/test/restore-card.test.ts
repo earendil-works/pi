@@ -12,6 +12,7 @@ import {
 	BROWSER_SKIP,
 	DESKTOP,
 	ids,
+	owner as machineOwner,
 	type OpenedPage,
 	openPage,
 	PHONE,
@@ -38,7 +39,8 @@ async function freshPi(
 				const top = (await store.children(PI_WORKSPACE, ctx))[0];
 				assert.ok(top !== undefined, "Pi");
 				pi = top.workspace;
-				if (who === "owner") return { kind: "person", person: (await store.owner(ctx)).person, name: "Anna" };
+				if (who === "owner")
+					return { kind: "person", person: (await machineOwner(server, ctx)).person, name: "Anna" };
 				return person(server, { name: "Leo", in: [pi] }, ctx);
 			},
 		},
