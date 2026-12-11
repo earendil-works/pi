@@ -5224,10 +5224,12 @@ restart of a rebuilt one treated its fresh attempt as the old one.
   against defensive code; but a fault in this one place takes objects down until a restart: the owner chose
   containment, 2026-12-11); a `failed` kind in the report (another member every consumer of the report and the
   workers' crossed report would handle; the owner kept `ended` with `object_failed`, 2026-12-11).
-- **Deferred:** a throw after the commit began outside the fates (the undeclared-registry report, starting
-  host-lifetime objects of new types, the unbound wake) still rejects the reload plainly; making it reject with
-  `details.committed` so that p4's apply says "restart needed" went to the backlog (the owner, 2026-12-11):
-  [ERNDL-1726 Chord + p4: say "restart needed" when a reload throws after its commit began](https://linear.app/earendil/issue/ERNDL-1726).
+- **Deferred, then done otherwise:** a throw after the commit began outside the fates (the undeclared-registry
+  report, starting host-lifetime objects of new types, the unbound wake) still rejected the reload plainly; making it
+  reject with `details.committed` so that p4's apply says "restart needed" went to the backlog (the owner,
+  2026-12-11). The owner then chose to contain those steps instead: [ERNDL-1726 Chord: a reload never rejects halfway
+  after its commit: the steps after the fates are contained](https://linear.app/earendil/issue/ERNDL-1726), the next
+  entry.
 
 ## A reload never rejects halfway after its commit (ERNDL-1726, 2026-12-11; the owner chose containing the steps over reporting "restart needed")
 
