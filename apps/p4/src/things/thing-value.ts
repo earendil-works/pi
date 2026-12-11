@@ -27,8 +27,8 @@ import {
 	type Watchable,
 } from "@earendil-works/p4/v1";
 import type { DocumentDefiner, Local } from "../api/v1/plugin.ts";
-import type { ServerHooks } from "./hooks.ts";
 import type { IdOf, ThingKind } from "./kind.ts";
+import type { Deleted } from "./lifecycle.ts";
 import { thingsPlugin } from "./plugin.ts";
 
 /** What `<plugin>Plugin.thingValue` takes: the value's version, schema, its value before the first write, `migrate`. */
@@ -180,9 +180,6 @@ export function serveThingValue(host: FacetHost<P4Principal>, { name, Store, Val
 		};
 	});
 }
-
-/** A kind's `deleted`, as `thingServer` registers it. */
-type Deleted = NonNullable<ServerHooks<unknown>["deleted"]>;
 
 /** Kind hook `deleted` (if any), then the retirement of the thing's value of each of `owners`: safe to repeat. */
 export function deletedWithValues(deleted: Deleted | undefined, owners: readonly ThingValueOwner[]): Deleted {
