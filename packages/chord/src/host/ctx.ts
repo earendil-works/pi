@@ -267,9 +267,9 @@ const NOTHING = (): void => {};
 /**
  * A child of `context` aborted by its own `abort` and by the caller's signal until `release()`, which the call runs
  * when its answer settles; it remembers which aborted it (`abortOrigin`). A call on an admitted attempt: the attempt
- * aborts each such call itself, so a change of its admission can pass by the calls that committed. Its own abort
- * leaves the caller's link until the answer settles, at once after it; a caller's abort meanwhile changes nothing
- * (`abortFrom`: the first cause stays).
+ * aborts each such call itself, so a change of its admission can pass by the calls that committed. When the attempt
+ * aborts it, the link to the caller stays until the answer settles (`release`); a caller's abort meanwhile changes
+ * nothing (`abortFrom`: the first cause stays).
  */
 export function withOwnAbortSignal(context: Context): {
 	readonly context: Context;

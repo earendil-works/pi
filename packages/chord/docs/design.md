@@ -1200,9 +1200,17 @@ host.serve(Transcript, (params, principal, { mode, granted }, self) => ({ title,
   and the new admission holds from the next call on. Its ctx stays unaborted, so the calls it waits on answer; its
   own object's transactions after the seal are refused `released`, as on any sealed attempt; the teardown's drain
   waits for it (so the next attempt's factory waits for it too, up to `closeTimeout`), and its caller can still cancel
-  it past that drain. The exception is that seal's alone: until its answer settles, a later terminal seal reaches it
-  as it reaches the current attempt's calls, its object's end or a reload's seal (`released`) and a denial
-  (`forbidden/revoked`). Over a link nothing more is needed: the hold goes `loading` and keeps its calls in flight,
+  it past that drain. A spared call that waits on its own object (calls it, `ctx.get`s it and waits for it live, or
+  waits on an object that needs it) waits for the successor, which waits for this drain: it stalls until
+  `closeTimeout` and then fails `released`. After a write that may change its own access, a handler answers without
+  waiting on its own object. The exception is that seal's alone: until its answer settles, the object keeps the
+  sealed attempt and three transitions every path passes end the call as they end the current attempt's calls: the
+  object's end (`released`); a reload's commit (`released`, at once: new code replaces the call's, and a successor
+  could only start once the call's own drain ended, so it has no drain left; a call a readmission spares on a
+  restart's draining old attempt drains with it and ends at its seal); and a denial shown, whichever path shows it
+  (the rebuild's, a parked successor's, its admission parking's included, or a failed object's that follows its
+  admission: `forbidden/revoked`). A failure of the successor (its factory, a live failure) retires nothing of the
+  call's code: the call answers. Over a link nothing more is needed: the hold goes `loading` and keeps its calls in flight,
   each answered by the instance it runs on. A denial still rejects a committed call `forbidden/revoked`, here and
   through the provider over a link (decisions.md, "every call made before a denial is `forbidden/revoked`"). Cost: §30
   ("an admitted object", "a commit past the seal fence").

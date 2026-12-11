@@ -5136,15 +5136,24 @@ denial").
   transactions after the seal are refused `released` (the fence); the teardown's drain waits for it. Attempts without
   an admission are unchanged. Over a link nothing changes: a rebuild shows `loading`, which keeps the hold's calls in
   flight, each answered by the instance it runs on.
-- **The exception is the readmission's alone** (code review round 1, Astra): an admitted call stays on its attempt's
-  list until its answer settles, and a later terminal seal ends it as it ends the current attempt's calls: its
-  object's end, a reload's seal past its drain (also when the readmission sealed a restart's draining old attempt),
-  and a denial (`forbidden/revoked`, also for a call spared on an earlier attempt: the object keeps its sealed
-  attempts with spared calls until their answers settled). A seal after an earlier one ends them from a signal its
+- **The exception is the readmission's alone** (code review round 1, Astra; its recheck): an admitted call stays on
+  its attempt's list until its answer settles, and the object keeps its sealed attempts with such calls until then.
+  Three transitions every path passes end them, hooked there and not per call site (two rechecks found paths that
+  skipped a per-site call): the object's end (`#seal`), a reload's commit (`ChordObject.reload`, for a restart and a
+  retry alike, at once: a successor could only start once the spared call's own drain ended; a call a readmission
+  spares on a restart's draining old attempt drains with it and ends at its seal), and a denial shown (`#disallow`,
+  which every denial passes: a rebuild's, a parked successor's, one met in a successor's admission parking, a failed
+  object's that follows its admission). A failure of the successor (its factory, a live failure) retires none of
+  the call's code, so it answers. A seal after an earlier one ends them from a signal its
   token knows as its own end, so a transaction it cancels is not reported. The link to the caller is released when
   the answer settles, not at the drain's cleanup: a caller can still cancel a spared call whose handler outlasts the
   drain. An abort's first cause stays final (`abortFrom` does nothing on an aborted signal): a caller letting go
   after the seal no longer made a transaction the seal cut look cancelled by its caller (`transaction_cancelled`).
+- **A limit, stated:** a spared call that waits on its own object waits for the successor, whose factory waits for
+  the sealed attempt's drain, which waits for the call: it stalls until `closeTimeout` and fails `released`. A
+  reload routes old work to the old attempt to avoid this; a readmission has no such routing, and no p4 call needs it
+  (`makeThing`'s work after its commit is on the store). A handler answers without waiting on its own object after a
+  write that may change its own access.
 - **The point is the seal fence, not the adoption:** a commit in its SQL step when the admission changed for someone
   else's reason is durable all the same; its call now answers too (with the step's own refusal, if a step check
   refuses it).
