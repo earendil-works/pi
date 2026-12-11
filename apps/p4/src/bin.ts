@@ -6,6 +6,7 @@
 // First: a Node too old for p4 ends here, before any other module runs.
 import "./minimum-node.ts";
 import { type ChildProcess, spawn } from "node:child_process";
+import { readdir } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -67,7 +68,7 @@ Commands:
              (--radius: without asking; signs this Pi in to Radius, printing a code to approve, when it isn't), or a
              folder on a machine (your Radius machines once the Pi signs in to Radius; another one is connected in
              the new Pi's page, its link printed); then whose backup (--device: that one). --from <folder>: a folder
-             on this computer, without asking
+             on this computer, without asking, into a Pi not made yet
 
 Options:
   --pi <name>   The Pi of that name (lower case letters, digits, - and _); "default" is the default Pi
@@ -195,8 +196,10 @@ async function run([command = "start", ...rest]: readonly string[], flags: Flags
 		else if (command === "apply") await apply(dirs.data);
 		else if (command === "list") await list();
 		else if (command === "paths") paths(dirs, flags.json === true);
-		else if (command === "restore") await restore(dirs, port, fromFlags(flags), flags.device);
-		else usage();
+		else if (command === "restore") {
+			if (flags.from !== undefined) await requireMissingOrEmpty(dirs.data);
+			await restore(dirs, port, fromFlags(flags), flags.device);
+		} else usage();
 	} catch (error) {
 		console.error(error instanceof Error ? error.message : String(error));
 		process.exit(1);
@@ -468,6 +471,19 @@ function paths(dirs: PiDirs, json: boolean): void {
 	const all = { ...dirs, log: serverLog(dirs.state) };
 	if (json) console.log(JSON.stringify(all));
 	else for (const [kind, path] of Object.entries(all)) console.log(`${kind.padEnd(6)}  ${path}`);
+}
+
+/**
+ * Fails unless the data directory `dataDir` is missing or empty: `restore --from` makes a new Pi, never one over a Pi
+ * that holds anything (a Pi with no session yet may hold projects, notes, people and settings). The other restores
+ * ask on the new Pi, whose page tells a new Pi by its sessions.
+ */
+async function requireMissingOrEmpty(dataDir: string): Promise<void> {
+	const there = await readdir(dataDir).catch((error: NodeJS.ErrnoException) => {
+		if (error.code === "ENOENT") return [];
+		throw error;
+	});
+	if (there.length > 0) throw new Error(`p4: ${dataDir} is not empty: restore --from makes a new Pi only`);
 }
 
 /** Where `--from` or `--radius` says the backup is; `undefined`: neither, so `restore` asks. */

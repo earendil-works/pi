@@ -391,7 +391,8 @@ describe("the p4 command", { concurrency: true }, () => {
 		assert.deepEqual(await readdir(home), [], "paths makes nothing");
 	});
 
-	// A Pi in use is never written over: the backup plugin's restore refuses it (`notNewPi`, its onboarding test).
+	// A Pi in use is never written over: `--from` refuses a data directory that holds anything (below), the restore on
+	// the Pi's page a Pi with sessions (`notNewPi`, the backup plugin's onboarding test).
 	it("restore asks whose backup when a folder holds several Pis', and takes --from or --radius, not both", async (t) => {
 		const { p4, home } = await homeOf(t);
 		const folder = join(home, "backups");
@@ -425,6 +426,19 @@ describe("the p4 command", { concurrency: true }, () => {
 		assert.equal((await p4("restore", "--from", folder, "--radius")).code, 2, "a folder or Radius, not both");
 		assert.equal((await p4("status", "--from", folder)).code, 2, "--from is restore's only");
 		assert.equal((await p4("status", "--radius")).code, 2, "--radius is restore's only");
+	});
+
+	it("restore --from never writes over a Pi made before, also one with no session yet", async (t) => {
+		const { p4, home } = await homeOf(t);
+		const folder = join(home, "backups");
+		await backedUpTo(folder);
+		// Started once and stopped: no session, but stores that may hold projects, notes, people and settings.
+		const started = await p4("--pi", "two", "--port", "0");
+		assert.equal(started.code, 0, started.out);
+		await p4("stop", "--pi", "two");
+		const used = await p4("restore", "--from", folder, "--pi", "two");
+		assert.equal(used.code, 1, used.out);
+		assert.match(used.out, /is not empty: restore --from makes a new Pi only/);
 	});
 
 	it("restores a Pi a folder backed up and starts it: its port and its owner's sign-in link", async (t) => {
