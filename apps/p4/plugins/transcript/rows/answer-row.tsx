@@ -1,12 +1,4 @@
-// The agent's answer (Max's Answer spec; Ramiz's 4d05188c9 in p3): Markdown (Elanor's, `answer-markdown.tsx`) in an
-// article of its own, never a `Message` (Max's Message spec: "For the agent's answer: use Markdown instead"; a Message
-// is what was said to the model), its text only (its thinking is its run's line, `activity-row.tsx`), and below a
-// finished answer the answer's own foot: Copy answer, Quote (when the host quotes into its composer: `onQuote`) at the
-// start, its time at the end; a press on them leaves the focus where it is. A note between steps has no footer. The
-// streaming answer is the same row, keyed as its committed entry will be, its text from the live slice (nothing before
-// its first words): only it re-renders per frame, and its Markdown parses only its open blocks. Its mentions (paths,
-// known labels) show as chips (`KnownMentionsContext`), but in the block still being written, which shows them as
-// written.
+// The live answer keeps its row when committed. Only a finished answer has footer actions; notes between steps do not.
 
 import { CopyButton, IconButton } from "@earendil-works/elanor-react";
 import { type EpochMs, epochOf } from "@earendil-works/p4/v1";
@@ -52,7 +44,7 @@ export function StreamingRow() {
 /**
  * A press on an action of an answer's foot leaves the focus where it is (the composer: on a phone the keyboard stays
  * up, which a copy closed), and the button does not keep it. Both the pointer's press and the mouse's: iOS moves the
- * focus at the mouse event it makes after a tap, which a pointer's leaves alone (Ramiz's 4d05188c9). A key still
+ * focus at the mouse event it makes after a tap, which a pointer's leaves alone. A key still
  * presses the button when it has the focus.
  */
 const keepFocus = (event: { preventDefault(): void }): void => event.preventDefault();
@@ -88,7 +80,7 @@ function Answer(props: {
 	);
 	const format = useMessageTime();
 	// Only a finished answer shows its time: none formatted on a streaming frame. Trust boundary: a stored entry may
-	// lack its time, and an invalid date throws in `toISOString` (Ramiz's).
+	// lack its time, and an invalid date throws in `toISOString`.
 	const time = props.final && Number.isFinite(answeredAt) ? format(answeredAt) : undefined;
 	return (
 		<article ref={root} className={styles.answer} data-transcript-answer={props.final ? "final" : "note"}>

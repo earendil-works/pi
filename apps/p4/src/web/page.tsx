@@ -1,6 +1,5 @@
 // The page's entry (the base bundle the web surface builds from it at the first page request): Chord's page host with
-// p4's web modules (the icons p4 offers among them), the host packages web facets import (`KINDS.web` in app.ts: React,
-// React DOM, Elanor, Marked, Elanor's Markdown, the Base UI parts Elanor is built on) and the base's page facet, which
+// p4's web modules, the shared packages listed in `KINDS.web`, and the base's page facet, which
 // serves the registries every page has (`PageRoot`, `PageConnection`, `Components`, `LinkBase`) and follows a plain
 // click on a link to an address of the page's own in place (`followLinks`). It renders the one slot, `PageRoot`, which
 // the chrome plugin fills; everything else on the page is a plugin. Light and dark follow the system through Elanor's
@@ -93,7 +92,7 @@ const pageFacet = defineFacet((host) => {
 /** The page's one React root (the entry's page template has the element): the page, or the signed-out view. */
 const root = ReactDomClient.createRoot(document.getElementById("root")!);
 
-/** The engines every Markdown text on the page draws formulas, diagrams and code with (`engines.ts`), made once. */
+// One provider shares the engine instances and their loaded libraries across plugins.
 const ENGINES = markdownEngines();
 
 /**

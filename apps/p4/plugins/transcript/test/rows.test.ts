@@ -331,7 +331,6 @@ describe("the live tail", () => {
 			assert.deepEqual(keys(tailRows(slices(undefined), new Set(), last, NONE, [])), [], last.key);
 	});
 
-	// An answer opening with a code fence moved the list up by an empty row's padding before its code came.
 	it("draws the streaming answer once its words show; until then the run's line stands for the run", () => {
 		const line = afterKey("act", ASKED.key);
 		const key = answerKey({ timestamp: 5 });
@@ -342,7 +341,7 @@ describe("the live tail", () => {
 		assert.deepEqual(keys(tail("```ts\nconst a = 1;")), [key], "a line of code");
 		const drawn = tail("Here");
 		assert.deepEqual(keys(drawn), [key], "words");
-		// Drawn once, it stays, also while its text shows nothing new (no row comes and goes).
+		// A held delimiter must not remove a row that was already visible.
 		assert.deepEqual(keys(tail("```", drawn)), [key]);
 	});
 

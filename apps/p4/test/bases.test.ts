@@ -1,8 +1,5 @@
-// p4's bases hold only the base's own code: of p4's files, the page's base bundle, the session workers' base and the
-// server's own code read files under `src/` only (and the page's pinned Markdown packages). No built-in plugin's file is an input
-// of a base, so an edit of one (its contract included) is a plugin reload, never "restart needed": a plugin's contract
-// reaches other plugins as a copy bundled into their facets. What else the bases read (Chord's, Durable's, pi-ai's
-// sources) is outside p4 and not listed.
+// Built-in plugin files must stay out of p4’s bases: editing a plugin or its contract reloads its facets, not the base.
+// Check inputs under apps/p4, including dependencies installed there.
 
 import assert from "node:assert/strict";
 import { relative } from "node:path";
@@ -23,10 +20,7 @@ function ownFiles(inputs: ReadonlyMap<string, string>): string[] {
 		.sort();
 }
 
-/**
- * The packages p4 pins apart from the workspace's, installed under `apps/p4`: Elanor's Markdown and its CJK rules,
- * which take the page's own Marked as their peer.
- */
+// These packages install under apps/p4 to resolve p4’s version of the Marked peer.
 const PINNED = [
 	"node_modules/@earendil-works/elanor-markdown/",
 	"node_modules/marked/",

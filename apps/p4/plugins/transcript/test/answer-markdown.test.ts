@@ -1,10 +1,4 @@
-// An answer's Markdown (`answer-markdown.tsx`) in a browser, phone in light and desktop in dark, a world per case: the
-// text of every part that holds text reads its mentions (a path the reader knows is its chip; one it doesn't, and the
-// words of a link, stay as written); a label goes on past the name Elanor's Markdown reads, also into a paragraph's
-// last two words; a link to a `file://` path is that path's chip, never a link; the answer's Copy gives its text as
-// written, chips as their words; a table wider than the answer keeps its words whole (a path wraps only after a `/` or
-// `-`) and scrolls sideways under its fade.
-// Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// Browser coverage for answer chips across Markdown nodes, copying the original text, and wide tables on both looks.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -14,10 +8,8 @@ import { answerWorld, LOOKS } from "../../../test/mentions-world.ts";
 import { KnownPath } from "../../../test/plugins/answer-paths/contract.ts";
 import { TranscriptProbe } from "../../../test/plugins/transcript-probe/contract.ts";
 
-/** The chips of known paths in the finished answer. */
 const PATHS = `[data-transcript-answer="final"] [data-mention-type="${KnownPath.name}"]`;
 
-/** The chips of people in the finished answer. */
 const PEOPLE = '[data-transcript-answer="final"] [data-mention-type="pi.mentions.party"]';
 
 describe("an answer's Markdown", { skip: BROWSER_SKIP }, () => {
@@ -35,7 +27,6 @@ describe("an answer's Markdown", { skip: BROWSER_SKIP }, () => {
 				}
 			});
 
-			/** Opens the session's transcript with answer `text`, finished. */
 			async function answered(text: string): Promise<void> {
 				await w.world.page.server.host.root(
 					async (ctx) => (await ctx.get(TranscriptProbe, { session: w.session })).stream({ text, deltas: 1 }, ctx),
@@ -45,7 +36,6 @@ describe("an answer's Markdown", { skip: BROWSER_SKIP }, () => {
 				await w.world.shows('[data-transcript-answer="final"]');
 			}
 
-			/** The text of every element `selector` matches, in order. */
 			const texts = (selector: string) =>
 				w.world.page.browser.evaluate<string[]>(
 					`[...document.querySelectorAll(${JSON.stringify(selector)})].map((element) => element.textContent)`,

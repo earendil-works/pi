@@ -1,6 +1,4 @@
-// The answer paths probe's page side: its mention type reads an answer's paths (`PathReader`), naming each with a
-// `known` folder at its start and nothing else, so a test sees which paths an answer draws as chips without a machine.
-// Its folder's name comes before the files plugin's in plugin order, whose reader would be the first.
+// A path reader for answer-chip tests without a machine. In plugin order it precedes the files plugin's reader.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { DescriptionIcon } from "@earendil-works/p4/v1/web";
@@ -13,7 +11,6 @@ export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 });
 
-/** Reports the probe's read once. */
 function KnownPaths({ report }: PathReaderProps<{ readonly path: string }>) {
 	useEffect(() => {
 		report(read);
@@ -21,7 +18,6 @@ function KnownPaths({ report }: PathReaderProps<{ readonly path: string }>) {
 	return null;
 }
 
-/** A path with a `known` folder at its start names itself; any other nothing. */
 async function read(path: string): Promise<{ readonly path: string } | undefined> {
 	return /^(?:~\/|\/)?known\//.test(path) ? { path } : undefined;
 }

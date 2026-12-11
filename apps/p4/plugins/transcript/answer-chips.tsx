@@ -18,7 +18,7 @@ export const KnownMentionsContext = createContext<KnownMentions | undefined>(und
 /** What an answer's mentions are read against and shown at: where the conversation shows, and the labels known. */
 export type AnswerMentions = { readonly where: MentionWhere; readonly labels: KnownLabels };
 
-/** Run `run` of an answer's words: its words as written, or the chip of the mention it names. */
+/** Draws a run as text or as the chip for its mention or path. */
 export function runView(run: Run, mentions: AnswerMentions): ReactNode {
 	switch (run.kind) {
 		case "words":

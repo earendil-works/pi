@@ -1,14 +1,4 @@
-// An answer's Markdown (Max's Answer spec), drawn by Elanor's (`@earendil-works/elanor-markdown/react`): Elanor maps
-// each construct to its component, repairs the end of a text still being written so no Markdown marker shows, and draws
-// a block again only when it changes (a growing text's settled blocks keep their objects: the transcript's streaming
-// rule). What the answer changes (`COMPONENTS`, one constant, so no block draws again for it): headings a level down
-// (`#` a second-level heading at size 4); a single line break breaks the line (chat); pictures as links named by their
-// description (nothing loads from where a text says); a link to a page of this Pi's own under the host's link base
-// (`addressOf`); a code block in the block still being written plain, colored once it settles (`AnswerCodeBlock`); and
-// the answer's mentions (target §18, `answer-mentions.ts`), drawn as chips by `answer-chips.tsx`: the text of each part
-// that holds text read as one run (`useChips`: `@` and a known label, full, `~/` and `file://` paths), a code span by
-// `codeOf`, a link's target as a path. The block still being written and a link's own words show them as written
-// (`AsWritten`). The text is in the UI font (`answer-markdown.module.css`).
+// Transcript Markdown resolves mentions and paths inside Elanor’s blocks.
 
 import type { UrlTransform } from "@earendil-works/elanor-markdown/core";
 import {
@@ -45,7 +35,7 @@ import { type AnswerMentions, codeOf, KnownMentionsContext, PathChip, runView } 
 import styles from "./answer-markdown.module.css";
 import { labelOf, NO_LABELS, pathOf, runsOf } from "./answer-mentions.ts";
 
-/** Draws Markdown `text`, `writing` while more of it is on its way, its mentions read against the transcript's. */
+/** Draws an answer; while streaming, only its last block is treated as growing. */
 export function AnswerMarkdown({ text, writing = false }: { readonly text: string; readonly writing?: boolean }) {
 	const href = useLinkHref();
 	// A new transform draws every block again: only when the host's link base changes.
@@ -65,44 +55,27 @@ export function AnswerMarkdown({ text, writing = false }: { readonly text: strin
 	);
 }
 
-/**
- * Whether the mentions inside show as written: in the block still being written (a path half written asks nothing; its
- * mentions show as chips once a block follows it) and in a link's words (the link names one thing, its target).
- */
+// Keep all mentions and paths literal in the growing block, even complete paths. Link labels are always literal:
+// only the link target can name a chip.
 const AsWritten = createContext(false);
 
-/** `useLinkHref()`'s function: the `href` of a route of the page's own. */
 type LinkHref = (path: string) => string;
 
-/**
- * Where a link or a picture of an answer goes (Elanor's `UrlTransform`, which makes only web and mail addresses links):
- * a web or mail address `address` through `linked`; a link to a `file://` path to `FILE_LINK` and the path, which
- * `AnswerLink` draws as the path's chip or its words; anything else as Elanor has it (a local link's target its own,
- * the rest text).
- */
 function addressOf(url: string, kind: "link" | "image", address: string | null, href: LinkHref): string | null {
 	if (address !== null) {
 		const to = linked(address, href);
-		// Never a web address taken for a file's path.
+		// Only a file:// link may produce the reserved prefix.
 		return to.startsWith(FILE_LINK) ? null : to;
 	}
 	const path = kind === "link" && url.startsWith("file://") ? pathOf(url) : undefined;
 	return path === undefined ? null : `${FILE_LINK}${encodeURIComponent(path)}`;
 }
 
-/**
- * A `file://` link's path as Elanor carries it: Elanor makes a `file:` link text but lets through a path of the page's
- * own site, and `AnswerLink` takes this one first, so no link to it is ever drawn. Goes once Elanor hands a `file://`
- * link over as a local link (an Elanor follow-up).
- */
+// Elanor accepts same-site paths but not file: links. Carry the encoded file path here until AnswerLink
+// consumes it as a chip or literal text; never render the reserved path as an href.
 const FILE_LINK = "/_p4/answer-file/";
 
-/**
- * Where a link to `address` goes: one to a page of this Pi's own (the page's origin) takes its path and query through
- * `href`, the fragment dropped, so it opens the host's page of it; while there is no link base, `href` answers the
- * path itself, and the link keeps `address` as written, as does one to another origin. Only the origin is checked
- * here: the host checks the route key on its side.
- */
+// A framing host takes the path and query, not the fragment. Without a link base, keep the original address.
 function linked(address: string, href: LinkHref): string {
 	const url = URL.parse(address);
 	if (url?.origin !== location.origin) return address;
@@ -111,13 +84,11 @@ function linked(address: string, href: LinkHref): string {
 	return under === path ? address : under;
 }
 
-/** Each depth's heading level, below the page's title (the Answer spec). */
+/** Start below the page title and stop at h6. */
 const LEVEL = { 1: 2, 2: 3, 3: 4, 4: 5, 5: 6, 6: 6 } as const;
 
-/** Each depth's heading size (the Answer spec): `#` at 4, `##` at 5, deeper at 6. */
 const SIZE = { 1: 4, 2: 5, 3: 6, 4: 6, 5: 6, 6: 6 } as const;
 
-/** A heading below the page's title, its mentions drawn. */
 function AnswerHeading({ depth, children }: MarkdownHeadingProps) {
 	const drawnChildren = useChips(children);
 	return (
@@ -127,11 +98,6 @@ function AnswerHeading({ depth, children }: MarkdownHeadingProps) {
 	);
 }
 
-/**
- * A link: to a path (a local target, or `FILE_LINK`'s) the chip of what it names once its type read it (`PathChip`),
- * its words as written meanwhile, in the block still being written and outside a transcript; to a web or mail address
- * Elanor's link. Its words show their mentions as written.
- */
 function AnswerLink(props: MarkdownLinkProps) {
 	const mentions = use(KnownMentionsContext);
 	const asWritten = use(AsWritten);
@@ -143,10 +109,8 @@ function AnswerLink(props: MarkdownLinkProps) {
 	return <PathChip label={labelOf(textOf(children), path)} path={path} where={mentions.where} written={words} />;
 }
 
-/** Elanor's link, for web and mail addresses. */
 const ElanorLink = markdownComponents.link;
 
-/** A code span: a known mention's or a path's chip (`codeOf`), else as written. */
 function AnswerCode({ code }: MarkdownInlineCodeProps) {
 	const mentions = use(KnownMentionsContext);
 	const reads = use(AsWritten) ? undefined : mentions;
@@ -154,29 +118,22 @@ function AnswerCode({ code }: MarkdownInlineCodeProps) {
 	return reads === undefined ? <InlineCode>{code}</InlineCode> : codeOf(code, { where: reads.where, labels });
 }
 
-/**
- * A code block, highlighted once it settled: in the block still being written (`AsWritten`) it shows plain, with no
- * language for Elanor's highlighter, and takes its colours once, when a block follows it or the answer is committed.
- */
+// Highlight only after the block settles or the answer is committed. Highlighting complete lines in the
+// growing block would repeat work on every delta until Elanor can color them incrementally.
 function AnswerCodeBlock(props: MarkdownCodeBlockProps) {
-	// Goes once Elanor colours an open block's completed lines incrementally (an Elanor follow-up).
 	return <CodeBlock {...props} language={use(AsWritten) ? null : props.language} />;
 }
 
-/** `@name` as written: the part holding it reads it with the words around it (`useChips`). */
 function AnswerMention({ name }: MarkdownMentionProps) {
 	return `@${name}`;
 }
 
-/** `@place:path` as written: the part holding it reads it with the words around it (`useChips`). */
 function AnswerFileReference({ place, path }: MarkdownFileReferenceProps) {
 	return `@${place}:${path}`;
 }
 
-/** The subscription of a part that reads no labels: nothing to follow. */
 const NOT_FOLLOWED = () => () => {};
 
-/** Elanor's `Part`, a part that holds text, with the mentions in that text drawn (`useChips`). */
 function withChips<Props extends MarkdownContentProps>(Part: ComponentType<Props>): ComponentType<Props> {
 	return function WithChips(props: Props) {
 		const children = useChips(props.children);
@@ -184,14 +141,8 @@ function withChips<Props extends MarkdownContentProps>(Part: ComponentType<Props
 	};
 }
 
-/**
- * `children`, the content of a part that holds text, with the mentions its text names drawn: each run of its text
- * (Elanor's strings, the mentions and file references it read, as written, and its last two words) read as one
- * (`runsOf`), so a label goes on past the name Elanor read (`@Anna Lee`), and a path past an `@` in it; the rest (code,
- * links, the held end's marker) as it is. `children` itself when the text names nothing, in the block still being
- * written, in a link's words and outside a transcript. Follows the known labels only when its text has an `@`, so a
- * change of them draws again only the parts that may name one.
- */
+// A label can cross Elanor’s inline boundaries: in @Anna Lee, the mention node may end at Anna.
+// Read adjacent text as one run, but never cross code, links or other nodes. Only @ text follows label changes.
 function useChips(children: ReactNode): ReactNode {
 	const mentions = use(KnownMentionsContext);
 	const asWritten = use(AsWritten);
@@ -203,16 +154,11 @@ function useChips(children: ReactNode): ReactNode {
 	return drawn(pieces, { where: mentions.where, labels }) ?? children;
 }
 
-/**
- * A piece of a part's content: text (a mention as written too), Elanor's last two words (`together`), or anything
- * else.
- */
 type Piece =
 	| { readonly kind: "text"; readonly text: string }
 	| { readonly kind: "together"; readonly text: string; readonly element: ReactElement }
 	| { readonly kind: "node"; readonly node: ReactNode };
 
-/** `node`'s pieces, its arrays flattened, added to `into`. */
 function piecesOf(node: ReactNode, into: Piece[]): Piece[] {
 	if (typeof node === "string" || typeof node === "number") into.push({ kind: "text", text: String(node) });
 	else if (Array.isArray(node)) for (const child of node) piecesOf(child, into);
@@ -221,13 +167,11 @@ function piecesOf(node: ReactNode, into: Piece[]): Piece[] {
 	return into;
 }
 
-/** An element of a part's content as a piece. */
 function elementPiece(element: ReactElement): Piece {
 	const written = writtenOf(element);
 	if (written !== undefined) return { kind: "text", text: written };
-	// Elanor's last two words of a paragraph or a list item, kept on one line: its span keyed `together`, its words
-	// text. Elanor internals p4 leans on (tested: answer-markdown.test.ts); goes once Elanor hands a part's text over
-	// as one run (an Elanor follow-up).
+	// Elanor keeps the last two words in a span keyed `together` with a string child.
+	// answer-markdown.test.ts pins matching a label across this boundary.
 	if (element.type === "span" && element.key === "together") {
 		const { children } = element.props as { readonly children: string };
 		return { kind: "together", text: children, element };
@@ -235,7 +179,6 @@ function elementPiece(element: ReactElement): Piece {
 	return { kind: "node", node: element };
 }
 
-/** What a mention's or a file reference's element (the answer's own) shows as written; `undefined` for another. */
 function writtenOf(element: ReactElement): string | undefined {
 	// SAFETY: an element of one of the answer's components has that component's props.
 	if (element.type === AnswerMention) return AnswerMention(element.props as MarkdownMentionProps);
@@ -253,10 +196,6 @@ function textOf(node: ReactNode): string {
 	return writtenOf(node) ?? textOf((node.props as { readonly children?: ReactNode }).children);
 }
 
-/**
- * `pieces` with the mentions each run of text names drawn as their chips (`runView`), Elanor's last two words kept on
- * one line still; `undefined` when no run names one.
- */
 function drawn(pieces: readonly Piece[], mentions: AnswerMentions): ReactNode[] | undefined {
 	const out: ReactNode[] = [];
 	let found = false;
@@ -274,13 +213,9 @@ function drawn(pieces: readonly Piece[], mentions: AnswerMentions): ReactNode[] 
 	return found ? out : undefined;
 }
 
-/** A piece of text: Elanor's, or its last two words. */
 type TextPiece = Exclude<Piece, { readonly kind: "node" }>;
 
-/**
- * Adds run of text `run` to `out`, the mentions it names drawn; its last two words (a `together` piece, the run's
- * last) stay in their span, with a chip that starts in them. Whether it named one.
- */
+// Split words at the start of Elanor’s last-two-words span. Keep each chip intact on the side where its text starts.
 function drawRun(run: readonly TextPiece[], mentions: AnswerMentions, out: ReactNode[]): boolean {
 	const text = run.map((piece) => piece.text).join("");
 	const runs = runsOf(text, mentions.labels);

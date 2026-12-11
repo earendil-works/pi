@@ -1,9 +1,4 @@
-// The page's Markdown engines (`MarkdownEnginesProvider` around the page, `page.tsx`): KaTeX draws formulas, Pele
-// Mermaid diagrams, Shiki colors code in Elanor's code theme. Each library is a lazy chunk of the base bundle (a
-// literal `import()`), fetched the first time a text needs it; Shiki fetches its list of languages with its core, and
-// each language's grammar the first time code in it comes. A page whose texts have no formula, diagram or code fetches
-// none of them. Shiki runs on its JavaScript regex engine: the page's CSP has no `'wasm-unsafe-eval'` for its
-// WebAssembly one.
+// Lazy page engines for formulas, diagrams and syntax highlighting. Each grammar loads at its first code block.
 
 import { type CodeHighlighter, type Shiki, shikiHighlighter } from "@earendil-works/elanor-code-themes/shiki";
 import { highlighterEngine, katexMath, peleDiagrams } from "@earendil-works/elanor-markdown/engines";
@@ -12,7 +7,7 @@ import type { BundledLanguage } from "shiki";
 import type { GrammarState } from "shiki/core";
 import type * as ShikiLanguages from "shiki/langs";
 
-/** The page's engines: made once, every text shares what they loaded and drew. */
+/** Creates the engines shared by texts under the page's Markdown provider. */
 export function markdownEngines(): MarkdownEngines {
 	let colors: Promise<CodeHighlighter> | undefined;
 	return {
@@ -32,13 +27,9 @@ export function markdownEngines(): MarkdownEngines {
 	};
 }
 
-/**
- * The languages of a diagram's source, which stays plain: Elanor's `Diagram` shows its source as code until Pele drew
- * it (and when Pele can't), and coloring it would fetch Shiki for every diagram.
- */
+// Diagram source is the fallback while Pele loads or cannot draw it. Leave it plain rather than fetching Shiki too.
 const DIAGRAM_SOURCES = new Set(["mermaid", "mmd"]);
 
-/** Shiki's highlighter in Elanor's theme for every language Shiki knows, by its ID or an alias (`ts`, `sh`). */
 async function shikiColors(): Promise<CodeHighlighter> {
 	const { bundledLanguages } = await import("shiki/langs");
 	// SAFETY: the keys of Shiki's record of languages are its languages.
@@ -46,7 +37,7 @@ async function shikiColors(): Promise<CodeHighlighter> {
 	return shikiHighlighter(() => shiki(bundledLanguages), languages);
 }
 
-/** What `shikiHighlighter` uses of Shiki: its core on the JavaScript regex engine, each grammar from `grammars`. */
+// The page's CSP does not allow wasm-unsafe-eval; use Shiki's JavaScript regex engine.
 async function shiki(grammars: typeof ShikiLanguages.bundledLanguages): Promise<Shiki<BundledLanguage, GrammarState>> {
 	const [{ createHighlighterCore }, { createJavaScriptRegexEngine }] = await Promise.all([
 		import("shiki/core"),

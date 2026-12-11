@@ -117,8 +117,8 @@
  * The agent's answer (`AnswerRow`), Markdown in an article of its own. Elanor sets paragraphs and headings to
  * `text-wrap: pretty`, which Safari applies to the whole paragraph (lines end early, and a streaming answer's lines
  * shift); Chromium only mends the last lines. `overflow-wrap: anywhere` breaks a long word or address instead of
- * widening the column. A table's cells keep their words and paths whole: the table scrolls sideways under its fade
- * instead.
+ * widening the column. Table cells use normal breaks (including after / or - in paths); a table too wide
+ * for the column scrolls sideways instead.
  */
 .answer {
 	overflow-wrap: anywhere;

@@ -1,10 +1,4 @@
-// The page's Markdown engines (`src/web/engines.ts`) in a browser, phone in light and desktop in dark: answers in the
-// transcript probe's page draw a formula with KaTeX, a diagram with Pele and code in Shiki's colors, each library
-// fetched as its own lazy chunk only once a text needs it (a plain answer fetches none; a diagram no highlighter, its
-// source staying plain; a second language only its grammar), with no CSP violation and no error; and a library whose
-// chunk failed to load (the network refused it) loads again at the next formula, diagram or code once the network is
-// back; the code block an answer is still writing shows plain and takes its colors once it settles. Skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// Browser tests for lazy Markdown engines, retry after a failed chunk load, and plain code until its block settles.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -17,40 +11,31 @@ import { TranscriptProbe } from "./plugins/transcript-probe/contract.ts";
 
 const TRANSCRIPT_PROBE = fileURLToPath(new URL("plugins/transcript-probe/", import.meta.url));
 
-/** The lazy chunks of the base bundle the page fetched so far, by their names without their hashes. */
+// Content hashes vary; compare lazy chunks by name.
 const FETCHED = `performance.getEntriesByType("resource").map((entry) => new URL(entry.name).pathname)
 	.filter((path) => path.includes("/lazy/")).map((path) => path.split("/").at(-1).replace(/\\.[A-Z0-9]+\\.js$/, ""))`;
 
-/** Whether a code block of an answer `answer` selects holds `word` in Elanor's color for keywords. */
 const colored = (word: string, answer = "[data-transcript-answer]") =>
 	`[...document.querySelectorAll(${JSON.stringify(
 		`${answer} pre span`,
 	)})].some((span) => span.textContent === ${JSON.stringify(word)} && span.style.color.includes("keyword"))`;
 
-/** Whether KaTeX drew `count` formulas. */
 const formulas = (count: number) => `document.querySelectorAll(".katex").length === ${count}`;
 
-/** An answer with a diagram whose last node reads `node`. */
 const diagram = (node: string) => `A diagram:\n\n\`\`\`mermaid\ngraph LR\n  A[Start] --> B[${node}]\n\`\`\`\n`;
 
-/** Whether Pele drew the diagram whose last node reads `node`. */
 const drawn = (node: string) => `[...document.querySelectorAll("[data-transcript-answer] svg")]
 	.some((svg) => svg.textContent.includes(${JSON.stringify(node)}))`;
 
-/** Waits for thirty frames of the page. */
 const FRAMES_30 = `new Promise((resolve) => {
 	let left = 30;
 	const next = () => (--left === 0 ? resolve(true) : requestAnimationFrame(next));
 	requestAnimationFrame(next);
 })`;
 
-/** What the probe's `stream` takes. */
 type StreamInput = Parameters<Reference<typeof TranscriptProbe>["stream"]>[0];
 
-/**
- * The owner's page in `viewport` and `colorScheme` on a session in Pi with a plain answer, its probe page open: `answer`
- * appends a finished answer and waits until `drawn` holds on the page; `stream` writes through the probe as it is.
- */
+// Start with a plain answer so the first rich block is also its engine’s first use.
 async function enginesWorld(viewport: Viewport, colorScheme: "light" | "dark") {
 	const page = await openPage(
 		{ plugins: [TRANSCRIPT_PROBE], leaveOut: ["chrome", "home"], as: owner, viewport, colorScheme },
@@ -97,7 +82,6 @@ describe("the page's Markdown engines", { skip: BROWSER_SKIP }, () => {
 		it(`draw formulas, diagrams and code, each library fetched at first use (${form}, ${colorScheme})`, async () => {
 			const { page, browser, answer } = await enginesWorld(viewport, colorScheme);
 			try {
-				/** The chunks fetched since the last call. */
 				let before: readonly string[] = [];
 				const fetched = async () => {
 					const now = await browser.evaluate<string[]>(FETCHED);
@@ -134,8 +118,6 @@ describe("the page's Markdown engines", { skip: BROWSER_SKIP }, () => {
 		});
 	}
 
-	// Until Elanor colors an open block's complete lines incrementally, the code block still being written stays plain
-	// (the highlighter's drafts cost a frame's budget on a phone) and takes its colors once, when it settles.
 	it("a code block still being written shows plain, colored once it settles (desktop, dark)", async () => {
 		const { page, browser, answer, stream } = await enginesWorld(DESKTOP, "dark");
 		try {
@@ -148,7 +130,7 @@ describe("the page's Markdown engines", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(
 				`document.querySelector(${JSON.stringify(note)})?.textContent.includes("const c = 3") === true`,
 			);
-			// Thirty frames: a highlighter's draft of the complete lines (its grammar loaded) would be back by then.
+			// Sample the open block after 30 frames with a warm grammar; this is not a deadline for highlighting.
 			await browser.evaluate(FRAMES_30);
 			assert.equal(await browser.evaluate(colored("export", note)), false, "the code being written shows plain");
 			await stream({ text: `${writing}\`\`\`\n\nDone.`, deltas: 1, startedAt });

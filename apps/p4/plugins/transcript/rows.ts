@@ -578,12 +578,8 @@ export function tailRows(
 	return rows.length === previous.length && rows.every((row, i) => sameTail(row, previous[i]!)) ? previous : rows;
 }
 
-/**
- * Whether streaming `answer` shows words: drawn already (in `previous`), or text its Markdown does not hold back while
- * it is written (all of it held: a code fence's opening line, a table's header row). An empty row would still take its
- * padding, and the list, following the end, would move up for it before the first block came. Once drawn it stays, so
- * the text is read only until then.
- */
+// An opening fence or table header can have text but nothing to display. Even an empty row's padding would
+// move the list. Once the row exists, still check its text parts, but skip Markdown end repair.
 function showsWords(answer: NonNullable<LiveSlices["answer"]>, previous: readonly TailRow[]): boolean {
 	if (!streamingParts(answer).text) return false;
 	const key = answerKey(answer);
