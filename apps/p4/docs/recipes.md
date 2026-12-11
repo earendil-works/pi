@@ -2,19 +2,255 @@
 
 Each recipe is a task: how, the code, the rules that bite, a test, and where to read more. Read them by heading;
 [`plugins.md`](plugins.md), [`things.md`](things.md) and the other area docs keep the rules, and
-[`target-api.md`](target-api.md) is the design. The code is four small plugins in [`recipes/`](recipes/): `rc-tally` (a
-kind: a number people and agents count up), `rc-team` (workspace kinds, apps and the page), `rc-gauge` (an interface)
-and `rc-ops` (server code and people driving a real server). Every block below is an excerpt from those checked files,
+[`target-api.md`](target-api.md) is the design. The code is five small plugins in [`recipes/`](recipes/): `rc-counter`
+(the smallest whole plugin: a kind with a view), `rc-tally` (a kind: a number people and agents count up), `rc-team`
+(workspace kinds, apps and the page), `rc-gauge` (an interface) and `rc-ops` (server code and people driving a real
+server). Every block below is an excerpt from those checked files,
 with the imports it uses; `cd apps/p4 && npm run check` type-checks them and `npm run test:recipes` runs their tests.
 They aren't installed: copy one into a plugin root (its own repository: one plugin, no `package.json` needed
 without dependencies), or into `apps/p4/plugins/<name>/` (fixing its relative test imports), and rename. Every name they
-declare is their plugin name's (`acme.tally`, `acme.team`, `acme.gauge`, `acme.ops`), made by their maker in `plugin.ts`
-(`tallyPlugin`, `teamPlugin`, `gaugePlugin`; [target-api.md](target-api.md) §2 "Names"): rename it in `plugin(...)`
+declare is their plugin name's (`acme.counter`, `acme.tally`, `acme.team`, `acme.gauge`, `acme.ops`), made by their
+maker in `plugin.ts` (`counterPlugin`, `tallyPlugin`, `teamPlugin`, `gaugePlugin`; [target-api.md](target-api.md) §2 "Names"): rename it in `plugin(...)`
 when you copy one.
 
 ---
 
 ## Kinds
+
+### I want the smallest plugin: a counter
+
+A kind whose thing holds a number, a view showing it with a "+1", Read for whoever sees it and Write to add one:
+nothing else (no Settings part, agent tool, route, event or later version). Five files and one test:
+
+```text
+rc-counter/
+  plugin.ts        the maker of its names (`plugin("acme.counter")`): its own module, so contract.ts and messages.ts
+                   both import it without a cycle
+  messages.ts      the texts people read: the ticks' labels, the kind's and view's titles, the button
+  contract.ts      the kind: its state, its method, its two ticks, its view's id
+  server.ts        the store (a table keyed by the counter, read by a named query) and `thingServer`
+  web.tsx          `thingPage` with the one view; the catalog
+  test/server.test.ts
+```
+
+```ts
+// rc-counter/contract.ts
+// The counter kind (`acme.counter.counter`): a number. Read sees it; Write adds one and includes Read. An Editor of a
+// place may make one there. Data only: every facet imports it.
+import { editor, type IdOf, int, method, participant, str, viewer } from "@earendil-works/p4/v1";
+import { messages } from "./messages.ts";
+import { counterPlugin } from "./plugin.ts";
+
+/** A counter's one view (`acme.counter.counter`). */
+export const CounterView = counterPlugin.view("counter");
+
+/** A counter: its count and a method adding one. */
+export const CounterKind = counterPlugin.thing("counter", {
+  version: 1,
+  make: { atLeast: editor },
+  views: [CounterView],
+  state: { count: int() },
+  methods: {
+    /** Adds one to the count. */
+    increment: method(),
+  },
+  ticks: {
+    read: { label: messages.message("tickRead"), gives: ["count"], atLeast: viewer },
+    write: { label: messages.message("tickWrite"), gives: ["read", "increment"], atLeast: participant },
+  },
+});
+
+/** A counter's id. */
+export type CounterId = IdOf<typeof CounterKind>;
+export const CounterId = str<CounterId>();
+```
+
+```ts
+// rc-counter/messages.ts
+// The counter plugin's texts people read: its ticks' labels, its kind's and view's titles, its button.
+
+import { counterPlugin } from "./plugin.ts";
+
+export const messages = counterPlugin.messages({
+  en: {
+    kindTitle: "Counter",
+    view: "Count",
+    tickRead: "Read",
+    tickWrite: "Count",
+    increment: "+1",
+  },
+});
+```
+
+```ts
+// rc-counter/server.ts
+// The counter kind on the server: its store (one row per counter, keyed by the thing's id; it checks no caller, the
+// things layer admits them) and what a counter is for one caller.
+import { defineFacet, eq, int, method, obj, queries, query } from "@earendil-works/p4/v1";
+import { thingServer } from "@earendil-works/p4/v1/server";
+import { CounterId, CounterKind } from "./contract.ts";
+import { counterPlugin } from "./plugin.ts";
+
+/** Every counter's count, its named query and its writes. */
+const CounterStore = counterPlugin.local("store", {
+  version: 1,
+  params: {},
+  members: {
+    /** Counter `counter`'s row; none until it was first incremented. */
+    counts: queries(obj({ count: int() }), { one: obj({ counter: CounterId }) }),
+    /** Adds one to counter `counter`'s count. */
+    increment: method(obj({ counter: CounterId })),
+    /** Removes counter `counter`'s row. Safe to repeat. */
+    clear: method(obj({ counter: CounterId })),
+  },
+});
+
+/** One row per counter. */
+const Counts = counterPlugin.table("counts", {
+  version: 1,
+  columns: { counter: CounterId, count: int() },
+  key: ["counter"],
+});
+
+export default defineFacet((host) => {
+  host.serve(CounterStore, (_params, self) => {
+    const counts = self.table(Counts);
+    return {
+      counts: self.queries(
+        counts,
+        { map: ({ count }) => ({ count }), reads: ["count"] },
+        // The key.
+        { one: ({ counter }: { counter: CounterId }) => query(Counts).where((row) => eq(row.counter, counter)) },
+      ),
+      increment: ({ counter }, ctx) =>
+        self.tx(async (tx) => {
+          const row = await tx.get(counts, { counter });
+          if (row === undefined) tx.put(counts, { counter, count: 1 });
+          else tx.update(counts, { counter }, { count: row.count + 1 });
+          return null;
+        }, ctx),
+      clear: ({ counter }, ctx) =>
+        self.tx(async (tx) => {
+          tx.delete(counts, { counter });
+          return null;
+        }, ctx),
+    };
+  });
+  thingServer(host, CounterKind, {
+    implement: ({ thing, self }) => {
+      const store = self.get(CounterStore, {});
+      return {
+        count: () =>
+          self.derive(
+            [self.liveQuery(store.counts.one, { counter: thing }, { first: 1 })],
+            ([{ rows }]) => rows[0]?.count ?? 0,
+          ),
+        increment: (ctx) => store.increment({ counter: thing }, ctx),
+      };
+    },
+    /** Its row goes with it. The things layer may run this again: `clear` is safe to repeat. */
+    deleted: async (thing, ctx) => {
+      await (await ctx.get(CounterStore, {})).clear({ counter: thing }, ctx);
+    },
+  });
+});
+```
+
+```tsx
+// rc-counter/web.tsx
+// The counter on the page: the kind's title and icon, its one view (the count, and +1 for those who may count), its
+// texts.
+import { Button, Stack, Text } from "@earendil-works/elanor-react";
+import { defineFacet, Translations, withTicks } from "@earendil-works/p4/v1";
+import { AddIcon, type ThingViewProps, thingPage, useAction, useMessages, useWatch } from "@earendil-works/p4/v1/web";
+import { CounterKind, CounterView } from "./contract.ts";
+import { messages } from "./messages.ts";
+
+export default defineFacet((_host, self) => {
+  thingPage(self, CounterKind, {
+    title: messages.message("kindTitle"),
+    Icon: AddIcon,
+    views: [{ view: CounterView, title: messages.message("view"), area: "main", View: CounterScreen }],
+  });
+  self.contribute(Translations, messages.translations);
+});
+
+/** A counter: its count for a reader, +1 for a counter. */
+function CounterScreen({ ref }: ThingViewProps<typeof CounterKind>) {
+  const count = useWatch(withTicks(ref, "read")?.count); // every tick of the kind includes Read
+  const write = withTicks(ref, "write"); // undefined without Write
+  const action = useAction();
+  const { t } = useMessages(messages);
+  return (
+    <Stack gap="small">
+      <Text data-counter-count={count}>{count}</Text>
+      {write !== undefined && (
+        <Button
+          data-counter-increment
+          pending={action.pending}
+          onClick={() => action.run((ctx) => write.increment(ctx))}
+        >
+          {t("increment")}
+        </Button>
+      )}
+      {action.error && <Text role="alert">{action.error}</Text>}
+    </Stack>
+  );
+}
+```
+
+- The count lives in a store of its own, not in the kind's object: Chord keeps tables only in a `local` object with
+  empty params, and the kind's object is one per thing and caller. The object reads the row live through the store's
+  named query and writes through its method ([`plugins.md`](plugins.md) §3).
+- Tick labels and titles are messages, so the plugin has a catalog even with one language; `web.tsx` contributes it.
+- `deleted` takes the row with the thing; without it a deleted counter's row stays forever.
+- `thingPage` draws loading and denied; the view needs no layout of its own for a phone: Elanor's `Stack` fits both.
+
+```ts
+// rc-counter/test/server.test.ts
+// The counter kind on the server: Write increments and the count follows; a Viewer reads it and can't increment.
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
+import { type KindServer, kindServer } from "../../../../test/things/kind-server.ts";
+import { within } from "../../../../test/until.ts";
+import { CounterKind } from "../contract.ts";
+import { counterPlugin } from "../plugin.ts";
+import counterServer from "../server.ts";
+
+const ROOT = fileURLToPath(new URL("../", import.meta.url));
+
+let k: KindServer<typeof CounterKind>;
+beforeEach(async () => {
+  k = await kindServer({ name: counterPlugin.name, root: ROOT, server: counterServer }, CounterKind, context);
+});
+afterEach(() => k.close());
+
+it("increments for a Participant (Write)", async () => {
+  const ann = await k.person("Ann");
+  const counter = await k.thingIn(k.pi);
+  await k.role(k.pi, counter, { kind: "person", person: ann.person }, "participant");
+  await k.holding(ann, k.pi, counter, async (ref, ctx) => {
+    await ref.increment!(ctx);
+    await ref.increment!(ctx);
+    await until(ref.count!, (count) => count === 2, within("the count", ctx));
+  });
+});
+
+it("lets a Viewer read the count, not increment it", async () => {
+  const ann = await k.person("Ann");
+  const counter = await k.thingIn(k.pi);
+  await k.role(k.pi, counter, { kind: "person", person: ann.person }, "viewer");
+  await k.holding(ann, k.pi, counter, async (ref, ctx) => {
+    assert.equal(ref.increment, undefined);
+    await until(ref.count!, (count) => count === 0, within("the count", ctx));
+  });
+});
+```
+
+Next: [a kind with a state and a method](#i-want-a-kind-with-a-state-and-a-method) (`rc-tally`: input, events, a
+setting, an agent tool, a later version).
 
 ### I want a kind with a state and a method
 
