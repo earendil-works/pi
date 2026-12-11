@@ -95,17 +95,27 @@ keyed() {
 printf 'probe' >"$work/probe"
 keyed sign_update -p -- "$work/probe" >/dev/null 2>&1 || fail "$bad_key"
 
-# Mounts DMG $1 read-only; its mount point is then $mounted. A Pi.app must be there: hdiutil answers an attach of an
-# image it still has attached with that mount, elsewhere (scripts/settle-images.sh says when).
-attach() {
-	mounted="$(mktemp -d "$work/mount-XXXXXX")"
-	hdiutil attach -quiet -nobrowse -readonly -noautoopen -mountpoint "$mounted" "$1" || fail "cannot mount $1"
-	mounts+=("$mounted")
-	[ -d "$mounted/Pi.app" ] || fail "$1 is not mounted at $mounted, or holds no Pi.app"
+# Copies Pi.app out of DMG $1 to $2, through a mount of its own that is unmounted again; a copy that failed is made
+# again, up to 3 times. The one place a DMG's app is read: on CI's runner a mount can go away while it is read (an
+# unmount goes on after hdiutil reported it done, generate_appcast's and this script's own, and takes the device
+# handed out again meanwhile: an empty mount point, or a tree gone in the middle of a read), so nothing here reads
+# from a mount but this copy, which fails when that happens.
+copy_app() {
+	local attempt point said=""
+	for attempt in 1 2 3; do
+		point="$(mktemp -d "$work/mount-XXXXXX")"
+		mounts+=("$point")
+		rm -rf "$2"
+		if said="$(hdiutil attach -quiet -nobrowse -readonly -noautoopen -mountpoint "$point" "$1" 2>&1)" &&
+			said="$(ditto "$point/Pi.app" "$2" 2>&1)" && [ -f "$2/Contents/Info.plist" ]; then
+			hdiutil detach -quiet "$point" || hdiutil detach -quiet -force "$point" || true
+			return 0
+		fi
+		hdiutil detach -quiet -force "$point" 2>/dev/null || true
+		./scripts/settle-images.sh "$work" 60 || true
+	done
+	fail "cannot copy Pi.app out of $1 in $attempt tries: ${said:-no Pi.app at its mount point}"
 }
-
-# Unmounts the DMG mounted at $1, saying so when it cannot (a -quiet failure would end the script unsaid).
-detach() { hdiutil detach -quiet "$1" || hdiutil detach -quiet -force "$1" || fail "cannot unmount $1"; }
 
 # Fails unless file $1 has length $2 and Sparkle's EdDSA signature $3 under the key.
 check_signed() {
@@ -134,11 +144,9 @@ modes() { (cd "$1" && find . -print0 | xargs -0 stat -f '%p %N' | LC_ALL=C sort)
 # The lines of feed $1 as scripts/appcast-feed.py reads them, into file $2.
 read_feed() { /usr/bin/python3 -I scripts/appcast-feed.py "$1" >"$2" || fail "$1 cannot be read"; }
 
-# 1. The new app, copied out of its DMG, which is then unmounted: no mount is held longer than one step.
-attach "$dmg"
+# 1. The new app.
 new_app="$work/new/Pi.app"
-ditto "$mounted/Pi.app" "$new_app"
-detach "$mounted"
+copy_app "$dmg" "$new_app"
 info="$new_app/Contents/Info.plist"
 version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$info")" || fail "$dmg holds no Pi.app with a version"
 [[ "$version" =~ ^[0-9]{12}$ ]] || fail "the app's version $version is no commit minute (scripts/build-version.sh)"
@@ -219,12 +227,12 @@ while IFS=$'\t' read -r _ _ url length signature from; do
 	file="Pi$version-$from.delta"
 	check_enclosure "$url" "$file" "$length" "$signature"
 	check_signed "$archives/$file" "$length" "$signature"
-	attach "$archives/Pi-$from.dmg"
+	copy_app "$archives/Pi-$from.dmg" "$work/before-$from/Pi.app"
 	mkdir "$work/applied-$from"
 	applied="$work/applied-$from/Pi.app"
-	"$bin/BinaryDelta" apply "$mounted/Pi.app" "$applied" "$archives/$file" >/dev/null ||
+	"$bin/BinaryDelta" apply "$work/before-$from/Pi.app" "$applied" "$archives/$file" >/dev/null ||
 		fail "$file does not apply to $from"
-	detach "$mounted"
+	rm -rf "$work/before-$from"
 	diff -r --no-dereference "$new_app" "$applied" >"$work/diff" ||
 		fail "$file applied to $from is not the new app: $(head -5 "$work/diff")"
 	modes "$applied" "$work/applied-modes"
