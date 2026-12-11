@@ -503,6 +503,71 @@ describe.each(Object.keys(BACKENDS))("%s backend", (name) => {
 			expect(none.ok ? "" : none.error.message).toContain("tools.mcp__radiu does not exist.");
 		});
 
+		it("calls a pending namespace's tools by name, however the script spells them", async () => {
+			const sandbox = createSandbox([
+				{ name: "mcp__radius__members_list", execute: () => "members" },
+				{ name: "mcp__docs__list", execute: () => "listed" },
+			]);
+			const called: string[] = [];
+			const pending = {
+				pendingNamespaces: ["mcp__docs", "mcp__docs__deep"],
+				executePending: async (name: string, args: unknown) => {
+					called.push(name);
+					return { name, args };
+				},
+			};
+			const result = await sandbox.execute(
+				`
+				return [
+					await tools.mcp__docs__search({ q: 1 }),
+					await tools.mcp__docs.search({ q: 2 }),
+					await tools.mcp.docs.search({ q: 3 }),
+					await tools.MCP.Docs.Search({ q: 4 }),
+					await tools.MCP__Docs__Search({ q: 5 }),
+					// A tool already there wins over a pending call, also spelled otherwise.
+					await tools.mcp.docs.List(),
+					await tools.MCP.Radius.members_list(),
+					// The longest pending namespace, and names below a pending tool's.
+					await tools.mcp.docs.deep.x({ q: 6 }),
+					await tools.mcp.docs.a.b({ q: 7 }),
+					"mcp__docs__search" in tools,
+				];
+			`,
+				pending,
+			);
+			expect(result).toMatchObject({
+				ok: true,
+				value: [
+					{ name: "mcp__docs__search", args: { q: 1 } },
+					{ name: "mcp__docs__search", args: { q: 2 } },
+					{ name: "mcp__docs__search", args: { q: 3 } },
+					// The namespace's name, the rest as written: the host matches it to a tool.
+					{ name: "mcp__docs__Search", args: { q: 4 } },
+					{ name: "mcp__docs__Search", args: { q: 5 } },
+					"listed",
+					"members",
+					{ name: "mcp__docs__deep__x", args: { q: 6 } },
+					{ name: "mcp__docs__a__b", args: { q: 7 } },
+					false,
+				],
+			});
+			expect(called).toHaveLength(7);
+			const namespace = await sandbox.execute("return await tools.mcp__docs__deep({});", pending);
+			expect(namespace).toMatchObject({ ok: true, value: { name: "mcp__docs__deep" } });
+			const mcp = await sandbox.execute("return await tools.mcp({});", pending);
+			expect(mcp.ok ? "" : mcp.error.message).toContain("tools.mcp is a namespace, not a tool");
+			const other = await sandbox.execute("return tools.mcp__other__search;", pending);
+			expect(other.ok ? "" : other.error.message).toContain("tools.mcp__other__search does not exist.");
+			const without = await sandbox.execute("return tools.mcp__docs__search;");
+			expect(without.ok ? "" : without.error.message).toContain("tools.mcp__docs__search does not exist.");
+		});
+
+		it("matches a namespace's members in any spelling once its tools are there", async () => {
+			const sandbox = createSandbox([{ name: "mcp__docs__search", execute: () => "found" }]);
+			const result = await sandbox.execute("return [await tools.MCP.Docs.Search(), await tools.mcp.DOCS.search()];");
+			expect(result).toMatchObject({ ok: true, value: ["found", "found"] });
+		});
+
 		it("supports register and unregister between executions", async () => {
 			const sandbox = createSandbox();
 			sandbox.registerTool(echo);

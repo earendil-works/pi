@@ -40,6 +40,7 @@ import { copyJson, type JsonValue } from "@earendil-works/chord/json";
 import type { TextContent } from "@earendil-works/pi-ai";
 import { toCodemodeIdentifier } from "@earendil-works/pi-codemode/declarations";
 import { DISCOVERY_GLOBALS, type DiscoveryGlobal, discover } from "@earendil-works/pi-codemode/discovery";
+import { pendingNamespaceOf } from "@earendil-works/pi-codemode/names";
 import type {
 	CodemodeHostCall,
 	CodemodeOutcome,
@@ -53,6 +54,7 @@ import { defineDoc } from "../documents.ts";
 import type { ExecutionEnv } from "../env/index.ts";
 import { errorMessage } from "../errors.ts";
 import { defineExtension, defineTool, section } from "../harness/define.ts";
+import { pendingNamespaces } from "../harness/namespaces.ts";
 import { NestedCallDoc, type ToolTaskInput } from "../harness/tool.ts";
 import type {
 	Extension,
@@ -85,17 +87,15 @@ import { DEFAULT_MAX_OUTPUT_TOKENS, formatResult, type OutputFile } from "./outp
  * Version of everything in this module that turns stored results into what a script sees: result mapping, globals,
  * start data. Bump it when that changes, so a call started before an upgrade is not replayed by different code.
  */
-export const CODEMODE_MODULE_VERSION = 2;
+export const CODEMODE_MODULE_VERSION = 3;
 
 export const CODEMODE_TOOL_NAME = "codemode";
 
-/** One tool as the script sees it: `tools.<jsName>`. */
 /**
- * `structured`: the tool declares `structuredOutputSchema`, so an error result with a value resolves with it.
- * `hidden`: an internal tool of this extension (`pi.codemode.*`), which scripts reach only through a global such as
- * `models.classify()`; never in `tools`, `ALL_TOOLS`, or tool search.
+ * One tool as the script sees it: `tools.<jsName>`. `hidden`: an internal tool of this extension (`pi.codemode.*`),
+ * which scripts reach only through a global such as `models.classify()`; never in `tools`, `ALL_TOOLS`, or tool search.
  */
-type DeclaredTool = { name: string; jsName: string; description: string; structured?: true; hidden?: true };
+type DeclaredTool = { name: string; jsName: string; description: string; hidden?: true };
 
 /** What a call starts with; a rerun starts the VM from exactly this. */
 type Start = {
@@ -107,6 +107,8 @@ type Start = {
 	/** `startedAt + timeout_ms` when the script set one. */
 	deadline?: number;
 	tools: DeclaredTool[];
+	/** Namespaces whose tools may still arrive (`ToolNamespace.pending`): the script calls their tools by name. */
+	pendingNamespaces: string[];
 	globals: { name: string; spread: boolean }[];
 	/** `max_output_tokens` of the script's options line, or the default. */
 	maxOutputTokens: number;
@@ -380,9 +382,9 @@ class CodemodeCall {
 			name: tool.name,
 			jsName: toCodemodeIdentifier(tool.name),
 			description: sampleOf(tool),
-			...(tool.structuredOutputSchema === undefined ? {} : { structured: true as const }),
 			...(tool.name.startsWith(CODEMODE_INTERNAL_PREFIX) ? { hidden: true as const } : {}),
 		}));
+		const pending = pendingNamespaces(agent.extensions);
 		const models = this.options.models === false ? [] : [...CATALOG_GLOBALS, ...Object.keys(MODEL_CALLS)];
 		const globals = [
 			...DISCOVERY_GLOBALS.map((name) => ({ name, spread: true })),
@@ -408,6 +410,7 @@ class CodemodeCall {
 					seed,
 					...(timeout === undefined ? {} : { deadline: now + timeout }),
 					tools,
+					pendingNamespaces: pending,
 					globals,
 					maxOutputTokens: sourceOptions.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
 					store: copyJson(store.values as JsonValue) as Record<string, JsonValue>,
@@ -456,6 +459,7 @@ class CodemodeCall {
 				startedAt: this.start.startedAt,
 				seed: this.start.seed,
 				tools: this.start.tools.filter((tool) => tool.hidden !== true),
+				pendingNamespaces: this.start.pendingNamespaces,
 				globals: this.start.globals,
 				store: this.start.store,
 				signal: this.controller.signal,
@@ -834,14 +838,21 @@ class CodemodeCall {
 				throw new Error("The script has ended");
 			}
 		}
+		// A tool the script started without is a pending namespace's, which may still arrive.
+		const declared = this.start.tools.some((tool) => tool.name === call.name);
+		const namespace = declared ? undefined : pendingNamespaceOf(call.name, this.start.pendingNamespaces);
 		let result: NestedToolExecutionResult;
 		try {
-			result = await this.api.executeTool(call.name, args, this.context, { key: `c${call.id}` });
+			result = await this.api.executeTool(call.name, args, this.context, {
+				key: `c${call.id}`,
+				...(namespace === undefined ? {} : { namespace }),
+			});
 		} finally {
 			if (model) this.releaseModelSlot();
 		}
 		if (call.name === GENERATE_IMAGES_TOOL) this.generatedImages += countImages(result.structuredOutput);
-		const structured = this.start.tools.find((tool) => tool.name === call.name)?.structured === true;
+		// From the result: a pending namespace's tool was not declared when the script started.
+		const structured = result.structured === true;
 		// A structured tool's preview may be cut even though its value for scripts is complete.
 		if (!structured && result.diagnostics.length > 0 && !this.stopped) this.noteTruncation(call, result.diagnostics);
 		const outcome = outcomeOf(call.name, structured, result);

@@ -16,7 +16,7 @@
  * JSON text passed in as `storeJson`, and the keys the script wrote are reported
  * with a successful "done".
  *
- * Evaluates to a function `(bridge, toolsJson, globalsJson, storeJson) => { settle, run, stalled }`.
+ * Evaluates to a function `(bridge, toolsJson, globalsJson, storeJson, pendingJson) => { settle, run, stalled }`.
  * `settle(id, ok, payload, propertiesJson)` settles call `id`; a rejection's `Error` gets the own properties of the
  * `propertiesJson` object, except `name`, `message`, and `stack`.
  * `toolsJson` lists `{ name, jsName, description }`: `tools[jsName]` and `tools[name]` call the
@@ -24,6 +24,11 @@
  * `tools.a__b__c`; those namespaces are not listed in `tools`. A member that differs from exactly one member only in
  * case and punctuation (`tools.Bash`, `tools.webSearch`) is that member, as in namespaces and grouped globals
  * (`models.GetModelsOfType`).
+ * `pendingJson` lists namespaces whose tools may arrive while the script runs (an MCP server still connecting): a
+ * member under one that `tools` lacks (`tools.mcp__docs__search`, `tools.mcp__docs.search`, `tools.mcp.docs.search`,
+ * `tools.MCP.Docs.Search` for `mcp__docs`) calls the tool named by the namespace and the rest as written
+ * (`mcp__docs__search`, `mcp__docs__Search`), which the host resolves when it is called, matching the rest to a tool
+ * of the namespace but for case and punctuation.
  * `stalled()` reports a script that has not finished while no host call is pending: with no timers
  * or I/O in the VM, nothing can ever resume it.
  * `globalsJson` lists `{ name, spread }`; `a.b` names are grouped into a frozen `a` object.
@@ -48,7 +53,7 @@ export const MAX_OUTPUT_ITEMS = 100_000;
 const IMAGE_HELPER_EXPECTS =
 	'image expects a non-empty image URL string, an object with image_url, or an image block { type: "image", data, mimeType }';
 
-export const PRELUDE_SOURCE: string = `(function (bridge, toolsJson, globalsJson, storeJson) {
+export const PRELUDE_SOURCE: string = `(function (bridge, toolsJson, globalsJson, storeJson, pendingJson) {
 	"use strict";
 
 	// Freeze every object reachable from the built-in globals, plus the intrinsics that are only
@@ -240,8 +245,9 @@ export const PRELUDE_SOURCE: string = `(function (bridge, toolsJson, globalsJson
 	Object.freeze(allTools);
 
 	// A member spelled like exactly one member but for case and punctuation is that member: models trained on other
-	// harnesses write tools.Bash for tools.bash. Reading any other member that does not exist throws an error that
-	// names the close matches, instead of a later "not a function". \`in\` checks still work.
+	// harnesses write tools.Bash for tools.bash. Only then the fallback (a namespace below) is asked. Reading any other
+	// member that does not exist throws an error that names the close matches, instead of a later "not a function".
+	// \`in\` checks still work. \`comparable\` is pi-codemode's \`comparableName\`.
 	const comparable = (name) => name.toLowerCase().replace(/[^a-z0-9]/g, "");
 	function guard(target, label, names, hint, fallback, apply) {
 		return new Proxy(target, {
@@ -250,11 +256,11 @@ export const PRELUDE_SOURCE: string = `(function (bridge, toolsJson, globalsJson
 				if (typeof property !== "string" || property in object || property in Object.prototype || property === "then" || property === "toJSON") {
 					return Reflect.get(object, property, receiver);
 				}
-				const found = fallback?.(property);
-				if (found !== undefined) return found;
 				const wanted = comparable(property);
 				const exact = names.filter((name) => comparable(name) === wanted);
 				if (exact.length === 1) return Reflect.get(object, exact[0], receiver);
+				const found = fallback?.(property);
+				if (found !== undefined) return found;
 				const close = exact.length > 0 ? exact : names.filter((name) => wanted && (comparable(name).includes(wanted) || wanted.includes(comparable(name))));
 				let message = label + "." + property + " does not exist.";
 				if (close.length > 0) message += " Did you mean " + close.slice(0, 5).map((name) => label + "." + name).join(", ") + "?";
@@ -273,17 +279,24 @@ export const PRELUDE_SOURCE: string = `(function (bridge, toolsJson, globalsJson
 
 	// Models often write a namespace as a member: tools.a__b.c (or tools.a.b.c) calls tools.a__b__c. A namespace is a
 	// frozen function holding the tools below it, never listed in tools; calling it, as models also do, says what to call.
+	// Names compare by their \`__\`-separated segments, each but for case and punctuation: \`tools.MCP.Docs.search\` is
+	// \`mcp__docs__search\`.
+	const segmentsOf = (name) => name.split("__").map(comparable);
+	const startsWith = (segments, start) => start.every((segment, index) => segments[index] === segment);
+	const toolSegments = toolNames.map(segmentsOf);
 	const namespaces = new Map();
 	function namespaceOf(prefix) {
 		if (namespaces.has(prefix)) return namespaces.get(prefix);
 		const members = () => {};
 		const keys = [];
-		for (const name of toolNames) {
-			if (!name.startsWith(prefix + "__")) continue;
-			const key = name.slice(prefix.length + 2);
+		const segments = segmentsOf(prefix);
+		toolNames.forEach((name, index) => {
+			if (toolSegments[index].length <= segments.length || !startsWith(toolSegments[index], segments)) return;
+			const key = name.split("__").slice(segments.length).join("__");
+			if (keys.includes(key)) return;
 			keys.push(key);
 			Object.defineProperty(members, key, { value: tools[name], enumerable: true });
-		}
+		});
 		const label = "tools." + prefix;
 		const called = () => {
 			throw new TypeErrorCtor(
@@ -293,7 +306,7 @@ export const PRELUDE_SOURCE: string = `(function (bridge, toolsJson, globalsJson
 		};
 		const value =
 			keys.length === 0
-				? undefined
+				? pendingOf(prefix)
 				: guard(
 						Object.freeze(members),
 						label,
@@ -304,6 +317,38 @@ export const PRELUDE_SOURCE: string = `(function (bridge, toolsJson, globalsJson
 					);
 		namespaces.set(prefix, value);
 		return value;
+	}
+	// A name under a pending namespace is a tool that may still arrive: a function calling it by the namespace's name and
+	// the rest as written (the host matches that rest to a tool once there, as members are matched), under the longest
+	// such namespace. It also holds the names below it (\`tools.mcp.a.b\` for a tool \`a__b\`). A namespace on the way to
+	// one (\`mcp\` and \`mcp__docs\` for \`mcp__docs\`) holds such names below it and cannot be called.
+	const pendingNamespaces = parse(pendingJson).map((name) => ({ name, segments: segmentsOf(name) }));
+	function pendingOf(prefix) {
+		const segments = segmentsOf(prefix);
+		let under;
+		for (const namespace of pendingNamespaces) {
+			const below = segments.length > namespace.segments.length && startsWith(segments, namespace.segments);
+			if (below && (under === undefined || namespace.segments.length > under.segments.length)) under = namespace;
+		}
+		if (under === undefined && !pendingNamespaces.some((namespace) => startsWith(namespace.segments, segments))) return undefined;
+		const label = "tools." + prefix;
+		const target =
+			under === undefined
+				? () => {}
+				: caller("call", [under.name, ...prefix.split("__").slice(under.segments.length)].join("__"));
+		return new Proxy(target, {
+			get(object, property, receiver) {
+				if (typeof property !== "string" || property === "then" || property === "toJSON") return undefined;
+				if (under !== undefined && property in object) return Reflect.get(object, property, receiver);
+				const found = namespaceOf(prefix + "__" + property);
+				if (found === undefined) throw new TypeErrorCtor(label + "." + property + " does not exist.");
+				return found;
+			},
+			apply(object, self, args) {
+				if (under !== undefined) return Reflect.apply(object, self, args);
+				throw new TypeErrorCtor(label + " is a namespace, not a tool: call one of its tools, " + label + ".<tool>(args).");
+			},
+		});
 	}
 	const toolsProxy = guard(tools, "tools", toolNames, toolsHint(""), namespaceOf);
 

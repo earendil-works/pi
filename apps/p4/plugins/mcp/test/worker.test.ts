@@ -2,9 +2,13 @@
 // against the fake MCP server over HTTP: a server the agents hold with Use gives a tool per tool it lists, named after
 // the server and the tool as pi names MCP tools (`mcp__<server>__<tool>`), in a namespace per server, which a script
 // calls with the tool's arguments and gets the server's result; a tool the server lists later (a program telling its
-// tools changed) comes once it is listed; a second server of the same name gets a short hash; a rename renames.
+// tools changed) comes once it is listed; a second server of the same name gets a short hash; a rename renames; a
+// server whose tools are still coming is listed as connecting, and a script's call to one waits until it is listed.
 
 import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
@@ -64,11 +68,21 @@ after(async () => {
 
 /** Runs `code` as a script of the agents' next turn: its value parsed, or its error's text. */
 async function script(code: string): Promise<unknown> {
+	assert.equal((await ask(code)).status, "done");
+	return scriptAnswer();
+}
+
+/** Sends an input whose turn runs `code` as a script: the run's settled record. */
+function ask(code: string) {
 	h.respond([
 		fauxAssistantMessage([fauxToolCall("codemode", { code })], { stopReason: "toolUse" }),
 		fauxAssistantMessage([fauxText("ok")]),
 	]);
-	assert.equal((await h.ask("go", context)).status, "done");
+	return h.ask("go", context);
+}
+
+/** The last script's value parsed, or its error's text. */
+function scriptAnswer(): unknown {
 	const { isError, text } = h
 		.results()
 		.filter(({ tool }) => tool === "codemode")
@@ -193,6 +207,42 @@ describe("an MCP server's tools in code mode", () => {
 			);
 		} finally {
 			await meeting.close();
+		}
+	});
+
+	it("lists a server whose tools are still coming as connecting, and a call to one waits for it", async () => {
+		const folder = await mkdtemp(join(tmpdir(), "p4-mcp-hold-"));
+		try {
+			const hold = join(folder, "hold");
+			await t.host.root(async (ctx) => {
+				const by = { kind: "person", person: (await machineOwner(t, context)).person } as const;
+				const args = [PROGRAM, "--hold", hold];
+				const input = { transport: { kind: "stdio" as const, command: process.execPath, args } };
+				const things = await ctx.get(Things, {});
+				await makeThing(things, McpServerKind, { workspace: h.workspace, name: "Slow", input, by }, ctx);
+			}, context);
+			// Listed once the session holds it, while the program waits.
+			await eventually(
+				async () => {
+					await script(`return {};`);
+					return h.sections().get("codemode");
+				},
+				(text) =>
+					text?.includes(
+						`- mcp__Slow (connecting: its tools are not listed yet; a call to one by name waits for it)`,
+					) === true,
+			);
+			const asked = ask(`return { result: await tools.mcp__Slow__echo({ text: "late" }) };`);
+			const harness = await h.harness(context);
+			await eventually(
+				() => harness.durable.inspect(context),
+				({ tasks }) => tasks.some((task) => task.record.kind === "pi.tool" && task.state.kind === "sleeping"),
+			);
+			await writeFile(hold, "");
+			assert.equal((await asked).status, "done");
+			assert.deepEqual(scriptAnswer(), { result: { content: [{ type: "text", text: "late" }] } });
+		} finally {
+			await rm(folder, { recursive: true, force: true });
 		}
 	});
 });

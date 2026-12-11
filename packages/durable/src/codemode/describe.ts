@@ -14,6 +14,7 @@ import {
 	offeredToolsLine,
 	codemodeSection as renderCodemodeSection,
 } from "@earendil-works/pi-codemode/discovery";
+import { declaredNamespaces } from "../harness/namespaces.ts";
 import type { Agent, Extension, ToolNamespace, ToolRegistration } from "../harness/types.ts";
 import { CODEMODE_INTERNAL_PREFIX, MODELS_DESCRIPTION } from "./models.ts";
 
@@ -80,22 +81,6 @@ export function namespacesOf(extensions: readonly Extension[]): ReadonlyMap<stri
 			if (namespace !== undefined) namespaces.set(tool.name, namespace);
 		}
 	return namespaces;
-}
-
-/**
- * The namespaces the extensions declare, theirs and their tools' own, by name (the first declaration of a name wins),
- * sorted by name.
- */
-export function declaredNamespaces(extensions: readonly Extension[]): readonly ToolNamespace[] {
-	const byName = new Map<string, ToolNamespace>();
-	const declare = (namespace: ToolNamespace | undefined) => {
-		if (namespace !== undefined && !byName.has(namespace.name)) byName.set(namespace.name, namespace);
-	};
-	for (const { namespace, tools } of extensions) {
-		declare(namespace);
-		for (const tool of tools ?? []) declare(tool.namespace);
-	}
-	return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /**

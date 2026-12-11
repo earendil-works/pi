@@ -169,6 +169,11 @@ export type HarnessPart = {
 	 * (`agentTool(Kind.name, "models")`); a direct one keeps its name (Durable's `read`, `bash`).
 	 */
 	readonly tools?: readonly HarnessTool[];
+	/**
+	 * Namespaces it declares besides its tools' (each an MCP server's, `mcp__<server>`), such as those of servers whose
+	 * tools are still coming: marked `pending`, a script may call their tools already, and the call waits for them.
+	 */
+	readonly namespaces?: Extension["namespaces"];
 	/** Prompt sections, rendered at each request. */
 	readonly prompt?: PromptSection | readonly PromptSection[];
 	/**

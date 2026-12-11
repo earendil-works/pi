@@ -253,6 +253,62 @@ describe("AgentSession codemode tool", () => {
 		);
 	});
 
+	it("lists a pending namespace as connecting, and a script's call to its tool waits for the tool", async () => {
+		const lab = { name: "lab", description: "Lab tools" };
+		const harness = await setup([
+			(pi) => {
+				let open!: () => void;
+				pi.registerPendingNamespace(
+					lab,
+					new Promise<void>((resolve) => {
+						open = resolve;
+					}),
+				);
+				pi.registerTool({
+					name: "open_lab",
+					label: "open_lab",
+					description: "Register the lab's tools.",
+					parameters: Type.Object({}),
+					exposure: "codemode",
+					execute: async () => {
+						pi.registerTool({
+							...createToolDefinitionFromAgentTool(echoTool),
+							name: "lab__echo",
+							exposure: "codemode",
+							namespace: lab,
+						});
+						open();
+						return { content: [{ type: "text", text: "opened" }], details: undefined };
+					},
+				});
+			},
+		]);
+		harness.setResponses([
+			fauxAssistantMessage(
+				[
+					fauxToolCall("codemode", {
+						// The call starts before the tool exists and waits for it.
+						code: 'const echoed = tools.lab.echo({ text: "hi" }); await tools.open_lab({}); return await echoed;',
+					}),
+				],
+				{ stopReason: "toolUse" },
+			),
+			fauxAssistantMessage("done"),
+		]);
+		await harness.session.prompt("go");
+
+		expect(codemodeSection(harness)).toContain(
+			"\n- lab (connecting: its tools are not listed yet; a call to one by name waits for it): Lab tools",
+		);
+		const result = codemodeResult(harness);
+		expect(resultText(result)).toBe("echo: hi");
+		// The waiting call shows from the start.
+		expect((result.details as unknown as CodemodeToolDetails).calls.map((call) => [call.name, call.status])).toEqual([
+			["lab__echo", "ok"],
+			["open_lab", "ok"],
+		]);
+	});
+
 	// #11501
 	it("summarizes union and multi-line output types instead of inlining them", async () => {
 		const outputTool = (name: string, outputSchema: AgentTool["outputSchema"]): AgentTool => ({

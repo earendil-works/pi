@@ -10,6 +10,14 @@ export function statusProblem(status: McpStatus): Problem | null {
 	return status.kind === "connected" ? null : status.problem;
 }
 
+/**
+ * Whether `status` is a first connect's: connecting with no problem yet (a failed attempt leaves its problem in the
+ * next connecting status). A server on its first connect with no tools yet is one whose tools are still coming.
+ */
+export function firstConnect(status: McpStatus): boolean {
+	return status.kind === "connecting" && status.problem === null;
+}
+
 /** Whether `a` and `b` reach a server the same way, field by field. */
 export function sameTransport(a: McpTransport, b: McpTransport): boolean {
 	switch (a.kind) {

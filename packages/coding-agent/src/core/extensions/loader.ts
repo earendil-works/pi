@@ -33,9 +33,11 @@ import type {
 	MarkdownTransformer,
 	MarkdownTransformerOptions,
 	MessageRenderer,
+	PendingNamespace,
 	ProviderConfig,
 	RegisteredCommand,
 	ToolDefinition,
+	ToolNamespace,
 	ToolRendererResolver,
 	UsageRecord,
 } from "./types.ts";
@@ -196,6 +198,7 @@ export function createExtensionRuntime(): ExtensionRuntime {
 		pendingProviderRegistrations: [],
 		pendingNativeProviderRegistrations: [],
 		mcpServers: new McpServerRegistry(),
+		pendingNamespaces: new Map(),
 		pendingVirtualModelRegistrations: [],
 		createContext: notInitialized,
 		assertActive,
@@ -442,6 +445,23 @@ function createExtensionAPI(
 		getAllTools() {
 			assertActive();
 			return runtime.getAllTools();
+		},
+
+		registerPendingNamespace(namespace: ToolNamespace, ready: Promise<unknown>) {
+			assertActive();
+			const entry: PendingNamespace = { namespace, ready: ready.then(() => undefined) };
+			runtime.pendingNamespaces.set(namespace.name, entry);
+			// A later declaration of the name replaced this one; its end is the later one's. Readers see a failure.
+			const end = () => {
+				if (runtime.pendingNamespaces.get(namespace.name) === entry)
+					runtime.pendingNamespaces.delete(namespace.name);
+			};
+			entry.ready.then(end, end);
+		},
+
+		getPendingNamespaces() {
+			assertActive();
+			return [...runtime.pendingNamespaces.values()];
 		},
 
 		getSettings() {

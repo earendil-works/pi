@@ -129,7 +129,8 @@ first apply; a release records none, its code changes by an upgrade).
   server's OAuth sign-in kept in Secrets, its tools in the agents' code mode; the MCP files kind ("mcp.json" in
   Settings): the stdio servers of `mcp.json` files, the session's machine's `~/.pi/p4/mcp.json` and the project's
   `.pi/mcp.json`, run as programs where the agents work, by two switches, one seeded in Pi; a session's Settings lists
-  them with their status, and the entries not loaded with why); `radius`
+  them with their status, and the entries not loaded with why; for both, a server whose tools are still coming is
+  listed as connecting, and a script's call to one waits for it); `radius`
   (the Pi's one Radius sign-in on the Radius thing in Pi, `RadiusAccess`; the Radius machines, synced from the owner's
   machines at Radius; the Radius model provider and Radius's MCP server, each kept in Pi while signed in unless
   switched off; this Pi registered with Radius and opened through it by its owner, once switched on); `providers`

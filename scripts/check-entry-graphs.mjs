@@ -113,9 +113,10 @@ const BUDGETS = {
 			forbid: ["packages/durable/src/images/index.ts", "packages/durable/src/images/node.ts"],
 		},
 		// The fit-images extension hooks the Harness's tool task, so it reaches most of the root's graph (what a Harness
-		// user loads anyway); the processors stay behind `./images` and `./images/pi-images`.
+		// user loads anyway); the processors stay behind `./images` and `./images/pi-images`. The tool task resolves a
+		// pending namespace's tools (harness/namespaces.ts) by pi-codemode's name matching (`/names`, one file).
 		"./images/fit": {
-			maxFiles: 100,
+			maxFiles: 102,
 			forbid: [
 				"packages/durable/src/images/index.ts",
 				"packages/durable/src/images/node.ts",

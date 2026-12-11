@@ -5008,7 +5008,19 @@ counts, so the section changes only with the declared tools. A tool may declare 
 namespace of its own (`ToolRegistration.namespace`), over its extension's: one
 extension then groups its tools in several namespaces (one per MCP server). Such a
 namespace is listed only while one of its tools is there, so it comes and goes with
-its tools: the section changes then, as it does when an extension comes or goes. Deferred tools are
+its tools: the section changes then, as it does when an extension comes or goes. An extension also
+declares namespaces without tools of its own (`Extension.namespaces`). A namespace marked `pending`
+(its tools may still arrive: an MCP server connecting) is listed as connecting and goes into the
+start data: the script's undeclared members under it call `<namespace>__<tool>` by name (the
+namespace matched and the tool part kept as written), as a nested call with `executeTool()`'s
+`namespace`. Such a call resolves among the namespace's tools (`<namespace>__*`): the exact name, else
+the one that differs only in case and punctuation; it runs, its hooks see it, and its checkpoints
+record it (`tool`) under the tool's name. Not resolving while the namespace is pending (the first
+declaration of its name decides), it parks (`sleeping`, phase `call`, until a memoized minute from its
+first park) instead of failing; every registry change wakes it to resolve again. It fails
+`tool_unavailable` once the namespace is no longer pending (naming the namespace's tools) or the minute
+is over (saying it is still connecting). A nested result says whether the tool
+declares `structuredOutputSchema` (`structured`), which decides what the script gets. Deferred tools are
 never declared there. Declarations fit an inline budget of 3000 estimated tokens:
 every namespace places its cheapest tool before any places a second, and what does
 not fit is said so and found with `searchTools()`. A namespace's `instructions`
@@ -5736,10 +5748,11 @@ type ToolTaskCheckpoint =
 type ToolTaskResult = { kind: "model"; entryId: EntryId; control?: ToolControl } | { kind: "nested" };
 ```
 
-`pi.tool` is version 4 and starts at `{ phase: "call" }`; `migrate` gives a
+`pi.tool` is version 5 and starts at `{ phase: "call" }`; `migrate` gives a
 version 1 input `kind: "model"` and keeps a version 2 input (version 3 added
 `unoffered`) and older checkpoints (version 4 added `parked` and the optional
-fields of `execute`), and readers treat a terminal result without `kind` as a
+fields of `execute`; version 5 the nested input's `namespace` and the checkpoints'
+`tool`), and readers treat a terminal result without `kind` as a
 model-issued call's. A call flagged `unoffered` resolves no tool: `call` settles
 it `tool_unavailable` and the abort handler does too. A model-issued call's input stays small
 because the terminal record keeps it; the call is read from the assistant

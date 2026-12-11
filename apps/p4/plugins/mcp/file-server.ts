@@ -10,8 +10,9 @@
 // client, which closes the program's input, lets it end for 2 s, then kills it with its process group, and waits for a
 // start still under way, so no program outlives its attempt; `stop` waits for the last attempt's end. The status says
 // what the person sees (connecting, connected, failed with the problem in plain words and the end of the program's
-// error output); the tools and the status are told to the run's owner (`FileServerEvents`). Calls go to the program
-// while it is connected; one during a connect waits for its end.
+// error output); the tools and the status are told to the run's owner (`FileServerEvents`), the tools also when its
+// first attempt fails: it is `starting` no longer, its tools are not coming. Calls go to the program while it is
+// connected; one during a connect waits for its end.
 
 import {
 	awaitWithContext,
@@ -35,7 +36,7 @@ import {
 	PipeTransport,
 	STATELESS_PROTOCOL_VERSION,
 } from "@earendil-works/p4/v1/worker";
-import { type McpStatus, type Problem, statusProblem } from "./contract.ts";
+import { firstConnect, type McpStatus, type Problem, statusProblem } from "./contract.ts";
 import type { FileServer } from "./file-config.ts";
 import { FIRST_PAUSE_MS, followTools, type Listing, owned, pauseAfter } from "./mcp-session.ts";
 import { messages } from "./messages.ts";
@@ -47,7 +48,7 @@ export type FileServerSources = {
 	readonly starter: () => MachineProcessStarter;
 };
 
-/** What a run tells its owner: its tools changed (a listing, or none any more), its status changed. */
+/** What a run tells its owner: its tools changed (a listing, none any more, or none coming), its status changed. */
 export type FileServerEvents = { readonly tools: () => void; readonly status: () => void };
 
 /** The status before the first connect. */
@@ -92,6 +93,11 @@ export class FileServerRun {
 	/** The last listing (`undefined`: none yet). */
 	get listing(): Listing | undefined {
 		return this.#listing;
+	}
+
+	/** Whether its tools are still coming: no listing yet, on its first connect. */
+	get starting(): boolean {
+		return this.#listing === undefined && firstConnect(this.#status);
 	}
 
 	/** Starts the attempts under `own` (the owner's context: its end ends them too). Once. */
@@ -154,10 +160,13 @@ export class FileServerRun {
 
 	/** Sets the status and tells it. */
 	#setStatus(status: McpStatus): void {
+		const starting = this.starting;
 		this.#status = status;
 		if (status.kind !== "connecting") this.#firstSettled.resolve();
 		for (const waiter of [...this.#waiters]) waiter();
 		this.#events.status();
+		// The first attempt failed: no tools are coming, which the tools' readers say.
+		if (starting && !this.starting) this.#events.tools();
 	}
 
 	/** One attempt after another until `context` ends. */

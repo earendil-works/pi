@@ -5,11 +5,12 @@
 // same name keeps the plain name and the file's server gets a short hash; Pi's MCP files thing with the project's
 // switch on runs the project's file's servers; This device hidden in the session (no Work there) stops the program and
 // a call is refused; a worker's restart ends the old worker's program before the next worker starts its own, one
-// program after; the harness's close leaves none. Each start of the fake server leaves a file named by its process id, so
-// a case counts the programs alive.
+// program after; the harness's close leaves none. A server whose tools are still coming is listed as connecting; a
+// script calls its tool already, the call waiting until the tool is listed, or failing once the first attempt failed.
+// Each start of the fake server leaves a file named by its process id, so a case counts the programs alive.
 
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -79,9 +80,9 @@ afterEach(async () => {
 	}
 });
 
-/** The fake server's entry: run by `node`, leaving its process id's file. */
-function fake(): object {
-	return { command: process.execPath, args: [PROGRAM, "--pids", pids] };
+/** The fake server's entry: run by `node` with `more` arguments, leaving its process id's file. */
+function fake(more: readonly string[] = []): object {
+	return { command: process.execPath, args: [PROGRAM, "--pids", pids, ...more] };
 }
 
 /** Writes the machine's file with `servers`. */
@@ -108,17 +109,56 @@ function running(count: number): Promise<number[]> {
 
 /** Runs `code` as a script of the agents' next turn: its value parsed, or its error's text. */
 async function script(code: string): Promise<unknown> {
+	assert.equal((await ask(code)).status, "done");
+	return scriptAnswer();
+}
+
+/** Sends an input whose turn runs `code` as a script: the run's settled record. */
+function ask(code: string) {
 	h.respond([
 		fauxAssistantMessage([fauxToolCall("codemode", { code })], { stopReason: "toolUse" }),
 		fauxAssistantMessage([fauxText("ok")]),
 	]);
-	assert.equal((await h.ask("go", context)).status, "done");
+	return h.ask("go", context);
+}
+
+/** The last script's value parsed, or its error's text. */
+function scriptAnswer(): unknown {
 	const { isError, text } = h
 		.results()
 		.filter(({ tool }) => tool === "codemode")
 		.at(-1)!;
 	if (isError) return { error: text };
 	return JSON.parse(text.slice(text.indexOf("{")));
+}
+
+/** The line of `namespace` in the `codemode` section once it is listed as connecting: its tools are still coming. */
+function connecting(namespace: string): Promise<unknown> {
+	return eventually(
+		async () => {
+			await script(`return {};`);
+			return h.sections().get("codemode");
+		},
+		(text) =>
+			text?.includes(
+				`- ${namespace} (connecting: its tools are not listed yet; a call to one by name waits for it)`,
+			) === true,
+	);
+}
+
+/** Waits until a script's call sleeps, waiting for its tool. */
+async function parked(): Promise<void> {
+	const harness = await h.harness(context);
+	await eventually(
+		() => harness.durable.inspect(context),
+		({ tasks }) => tasks.some((task) => task.record.kind === "pi.tool" && task.state.kind === "sleeping"),
+	);
+}
+
+/** Lets a server held by `--hold` go on, with `text` (`fail`: it fails), written whole at once. */
+async function release(hold: string, text: string): Promise<void> {
+	await writeFile(`${hold}.tmp`, text);
+	await rename(`${hold}.tmp`, hold);
 }
 
 /** Whether a script's answer is no error. */
@@ -200,6 +240,28 @@ describe("an mcp.json server in a session", () => {
 		await echo();
 		const [second] = await running(1);
 		assert.notEqual(second, first);
+	});
+
+	it("lists a server whose tools are still coming as connecting, and a call to one waits for it", async () => {
+		const hold = join(folder, "hold");
+		await machineFile({ fake: fake(), slow: fake(["--hold", hold]) });
+		await connecting("mcp__slow");
+		const asked = ask(`return { result: await tools.mcp__slow__echo({ text: "late" }) };`);
+		await parked();
+		await release(hold, "");
+		assert.equal((await asked).status, "done");
+		assert.deepEqual(scriptAnswer(), { result: { content: [{ type: "text", text: "late" }] } });
+	});
+
+	it("fails a waiting call once the server's first attempt failed", async () => {
+		const hold = join(folder, "hold");
+		await machineFile({ fake: fake(), slow: fake(["--hold", hold]) });
+		await connecting("mcp__slow");
+		const asked = ask(`return { result: await tools.mcp__slow__echo({ text: "late" }) };`);
+		await parked();
+		await release(hold, "fail");
+		assert.equal((await asked).status, "done");
+		assert.match(String((scriptAnswer() as { error?: string }).error), /Tool mcp__slow__echo is not available/);
 	});
 
 	it("leaves no program after the harness's close", async () => {

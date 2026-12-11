@@ -2,8 +2,17 @@
 
 ## [Unreleased]
 
+### Breaking Changes
+
+- The `codemode` tool's `reachesTools` returns no tools: its scripts wait for tools that are still coming through pending namespaces, so an extension that registers tools late from its `tool_call` handler no longer learns which tools a script names. Declare such tools' namespace with `pi.registerPendingNamespace()` instead
+
+### Added
+
+- Added `pi.registerPendingNamespace(namespace, ready)` and `pi.getPendingNamespaces()` to declare a tool namespace whose tools are still coming, named `<namespace>__<tool>`; `ready` resolves once they are registered or rejects with why they will not come. The `codemode` section lists it as connecting while none of its tools are there, and a codemode script may call its tools before they are registered, spelled in any case: the call shows as running and waits for them, a minute at most, then fails saying whether the namespace failed, is still connecting, or has no such tool. A lookup (`api()` and the others) that names a pending namespace waits for it the same way; a search across namespaces answers right away and lists the namespaces still connecting
+
 ### Changed
 
+- Codemode scripts no longer wait for MCP servers they might reach before they start. A server with `codemode` or `deferred` tools is a pending namespace while it connects without tools registered (its first connection, and a reconnect or sign-in after a failure): the `codemode` section lists it as connecting instead of the `mcp_servers` section, and only the calls and lookups that name it wait for it, so a slow server such as one that launches an application first holds up only the scripts that use it
 - The one-time Pi to Radius intro no longer plays on startup.
 
 ### Fixed

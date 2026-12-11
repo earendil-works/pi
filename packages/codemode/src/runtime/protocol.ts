@@ -16,6 +16,8 @@ export interface VmStartData {
 	/** `jsName` is the identifier the script uses; `description` is listed in `ALL_TOOLS`. */
 	tools: { name: string; jsName: string; description: string }[];
 	globals: { name: string; spread: boolean }[];
+	/** Namespaces whose tools may arrive while the script runs: their undeclared members call by name. */
+	pendingNamespaces: string[];
 	memoryLimitBytes: number | undefined;
 	/** Snapshot for `load()`: key to JSON text. */
 	store: Record<string, string>;

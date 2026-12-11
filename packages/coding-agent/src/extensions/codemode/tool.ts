@@ -5,9 +5,10 @@
  * through `models.*`. Results start with a "Script completed" or "Script failed" header.
  *
  * Scripts can call the agent loop's nested tools: active `direct` tools and every `codemode` or
- * `deferred` tool. Nested calls run through the agent loop's tool pipeline (`ctx.executeTool`), so
- * validation, `tool_call`/`tool_result` hooks, and permission checks apply exactly as for direct
- * calls. Only the script's output reaches the model; nested results do not.
+ * `deferred` tool, also one registered while the script runs under a pending namespace
+ * (`pi.registerPendingNamespace()`): such a call waits for the namespace's tools. Nested calls run
+ * through the agent loop's tool pipeline (`ctx.executeTool`), so validation, `tool_call`/`tool_result`
+ * hooks, and permission checks apply exactly as for direct calls. Only the script's output reaches the model; nested results do not.
  *
  * Nested results are handed to the script as follows:
  * - A tool that declares `outputSchema` resolves to its `structuredContent`, also for error
@@ -25,11 +26,12 @@ import { join } from "node:path";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import type { CodemodeJsonSchema, CodemodeTool } from "@earendil-works/pi-codemode";
 import { describeToolOutput, toCodemodeIdentifier } from "@earendil-works/pi-codemode/declarations";
-import { CODEMODE_DESCRIPTION, codemodeSection } from "@earendil-works/pi-codemode/discovery";
+import { CODEMODE_DESCRIPTION, codemodeSection, type DiscoveryNamespace } from "@earendil-works/pi-codemode/discovery";
 import { CODEMODE_SOURCE_GRAMMAR } from "@earendil-works/pi-codemode/source";
 import { type Static, Type } from "typebox";
 import { getDocsPath } from "../../config.ts";
 import type {
+	PendingNamespace,
 	ToolDefinition,
 	ToolInfo,
 	ToolLoadout,
@@ -62,6 +64,11 @@ export type CodemodeModelRuntime = Pick<
 export interface CodemodeToolOptions {
 	/** Namespace of a tool, for `api()` and `searchTools()`. */
 	getToolNamespace?: (toolName: string) => ToolNamespace | undefined;
+	/**
+	 * Namespaces whose tools are still coming (`pi.getPendingNamespaces()`). A script may call their tools before they
+	 * are registered, and its lookups that name one wait for it. Without it, no namespace is pending.
+	 */
+	getPendingNamespaces?: () => readonly PendingNamespace[];
 	/** Prompt guidelines of every tool, by tool name, shown with declarations by `api()`, `describeTool()` and `ALL_TOOLS`. */
 	getToolGuidelines?: () => ReadonlyMap<string, readonly string[]>;
 	/**
@@ -162,19 +169,24 @@ export function getCodemodeCallableTools(tools: readonly AgentTool<any>[]): Agen
  * with mode `only` also the active `direct` tools, with their declarations whatever the budget, since requests leave
  * those out. Deferred tools are not named, but their namespaces are listed. Listed tools carry their prompt
  * guidelines, which the system prompt only has for declared tools. Listing by exposure, not by the active set, keeps
- * the section unchanged when `tool_search` loads a tool.
+ * the section unchanged when `tool_search` loads a tool. Pending namespaces are listed too, as connecting while none
+ * of their tools are listed.
  */
 export function createCodemodeSection(
 	tools: readonly ToolInfo[],
+	pending: readonly PendingNamespace[],
 	active: ReadonlySet<string>,
 	mode: CodemodeMode,
 	budget: number,
 ): string | undefined {
 	const hidden = (tool: ToolInfo) => mode === "only" && tool.exposure === "direct" && active.has(tool.name);
 	const listed = tools.filter((tool) => tool.exposure === "codemode" || tool.exposure === "deferred" || hidden(tool));
-	const namespaces = new Map(
+	const namespaces = new Map<string, DiscoveryNamespace>(
 		listed.flatMap((tool) => (tool.namespace ? [[tool.namespace.name, tool.namespace] as const] : [])),
 	);
+	for (const { namespace } of pending) {
+		namespaces.set(namespace.name, { ...(namespaces.get(namespace.name) ?? namespace), pending: true });
+	}
 	return codemodeSection(
 		{
 			tools: listed
@@ -229,21 +241,6 @@ function prepareCodemodeLoadout(loadout: ToolLoadout, options: CodemodeToolOptio
 	};
 }
 
-/** Script globals that list or look up tools and namespaces, which the script may then call by any name. */
-const DISCOVERY_GLOBALS = /\b(api\s*\(|(searchTools|describeNamespace|describeTool|ALL_TOOLS)\b)/;
-
-/**
- * The tools a script may call (`ToolDefinition.reachesTools`): every tool when it uses a discovery
- * global, else the words of its source with dotted chains joined by `__`, as the sandbox resolves
- * them, so `tools.mcp__docs__search`, `tools.mcp.docs.search` and `tools["mcp__docs__" + name]`
- * all name the `mcp__docs` namespace.
- */
-function getScriptReach(code: unknown): "all" | readonly string[] {
-	if (typeof code !== "string") return [];
-	if (DISCOVERY_GLOBALS.test(code)) return "all";
-	return (code.match(/\w+(?:\s*\.\s*\w+)*/g) ?? []).map((chain) => chain.replace(/\s*\.\s*/g, "__"));
-}
-
 export function createCodemodeToolDefinition(
 	options: CodemodeToolOptions = {},
 ): ToolDefinition<typeof codemodeSchema, CodemodeToolDetails | undefined> {
@@ -257,7 +254,9 @@ export function createCodemodeToolDefinition(
 		// Scripts must not start other scripts.
 		exposure: "model-only",
 		prepareLoadout: (loadout) => prepareCodemodeLoadout(loadout, options),
-		reachesTools: (input) => getScriptReach(input.code),
+		// A script waits for the tools it calls through pending namespaces itself, so nothing has to be registered
+		// before it starts.
+		reachesTools: () => [],
 		// Capable models write the script as raw text instead of a JSON-escaped string.
 		constrainedSampling: { type: "grammar", variants: { openai_lark: CODEMODE_SOURCE_GRAMMAR } },
 		// The sandbox (worker, QuickJS wasm) loads on the first call, not at startup.

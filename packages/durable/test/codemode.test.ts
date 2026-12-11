@@ -1145,6 +1145,82 @@ describe("durable code mode output and tool search", () => {
 		expect(text).toContain('["later ran",true]');
 	});
 
+	it("waits for a pending namespace's tool, runs it once installed, and fails one the namespace never brings", async () => {
+		const chat = codemodeChat();
+		chat.holds.block = false;
+		const docs = { name: "docs", description: "Docs", pending: true };
+		chat.setup.registry.install(defineExtension({ name: "docs", namespace: docs }));
+		chat.setup.faux.setResponses([
+			script(
+				// Spelled differently: the call names the namespace and the rest as written, which resolves once installed.
+				`return [await tools.Docs.Search({ text: "a" }), await tools.docs__missing({}).catch((error) => error.message)];`,
+			),
+			DONE,
+		]);
+		// Hooks see the call under the tool's name, not as the script spelled it.
+		const hooked: string[] = [];
+		addHooks(chat.setup.registry, ToolTask, {
+			beforeTool: async (call) => {
+				if (call.parent !== undefined) hooked.push(call.name);
+				return undefined;
+			},
+		});
+		const { harness, root } = await openChat(await openNodeSqliteStorage(await sqlitePath()), chat.setup);
+		const submission = await root.submit({ type: "input", content: "go" }, context);
+		/** Waits until the nested call to `name` sleeps, waiting for its tool. */
+		const parked = (name: string) =>
+			eventually(async () =>
+				(await harness.inspect(context)).tasks.some((task) => {
+					const input = task.record.input as ToolTaskInput;
+					return task.state.kind === "sleeping" && input.kind === "nested" && input.call.name === name;
+				}),
+			);
+		await parked("docs__Search");
+		const search = tool("docs__search", async (args) => ({ output: [{ type: "text", text: `found ${args.text}` }] }));
+		chat.setup.registry.install(defineExtension({ name: "docs", namespace: docs, tools: [search] }));
+		await parked("docs__missing");
+		chat.setup.registry.install(
+			defineExtension({ name: "docs", namespace: { ...docs, pending: false }, tools: [search] }),
+		);
+		await submission.wait(context);
+		expect(await resultText(chat.setup, root)).toEqual({
+			text: '["found a","Tool docs__missing is not available: docs has no such tool. Its tools: docs__search"]',
+			isError: false,
+		});
+		expect(hooked).toEqual(["docs__search"]);
+		await harness.close(context);
+	});
+
+	it("fails a call to a namespace still connecting after a minute, saying so", async () => {
+		const chat = codemodeChat();
+		chat.holds.block = false;
+		let now = Date.now();
+		chat.setup.now = () => now;
+		const blender = { name: "blender", description: "Blender", pending: true };
+		chat.setup.registry.install(defineExtension({ name: "blender", namespace: blender }));
+		chat.setup.faux.setResponses([
+			script(`return await tools.blender.render({}).catch((error) => error.message);`),
+			DONE,
+		]);
+		const { harness, root } = await openChat(await openNodeSqliteStorage(await sqlitePath()), chat.setup);
+		const submission = await root.submit({ type: "input", content: "go" }, context);
+		await eventually(async () =>
+			(await harness.inspect(context)).tasks.some((task) => {
+				const input = task.record.input as ToolTaskInput;
+				return task.state.kind === "sleeping" && input.kind === "nested" && input.call.name === "blender__render";
+			}),
+		);
+		now += 61_000;
+		// Any registry change wakes the parked call to look again.
+		chat.setup.registry.install(defineExtension({ name: "other" }));
+		await submission.wait(context);
+		expect(await resultText(chat.setup, root)).toEqual({
+			text: "Tool blender__render is not available: blender is still connecting after a minute",
+			isError: false,
+		});
+		await harness.close(context);
+	});
+
 	it("reports a failed script with its error and the calls already made", async () => {
 		const { text, message } = await runScript(`await tools.echo({ text: "a" }); throw new Error("boom");`);
 		expect(message.isError).toBe(true);

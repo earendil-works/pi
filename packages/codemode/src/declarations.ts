@@ -1,4 +1,4 @@
-import { toCodemodeIdentifier } from "./identifier.ts";
+import { toCodemodeIdentifier } from "./names.ts";
 
 export { toCodemodeIdentifier };
 

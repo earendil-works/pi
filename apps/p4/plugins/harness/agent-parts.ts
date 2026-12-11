@@ -129,6 +129,7 @@ type Given = {
 /** What a slot's extension is built from. */
 type Built = {
 	readonly namespace: Extension["namespace"];
+	readonly namespaces: Extension["namespaces"];
 	readonly tools: readonly HarnessTool[];
 	readonly hooks: Extension["hooks"];
 	readonly tasks: HarnessPart["tasks"];
@@ -584,7 +585,7 @@ export class AgentParts {
 		const hooks = entry?.hooks === undefined ? partHooks : [...(partHooks ?? []), ...entry.hooks];
 		// A tool in a namespace of its own (an MCP server's) needs none of its slot's.
 		const codeMode = tools.some((tool) => tool.direct !== true && tool.namespace === undefined);
-		return { namespace, tools, hooks, tasks: given.tasks, result, codeMode };
+		return { namespace, namespaces: result.namespaces, tools, hooks, tasks: given.tasks, result, codeMode };
 	}
 
 	/**
@@ -852,6 +853,7 @@ function extensionOf(kind: string, built: Built, tasks: HarnessPart["tasks"]): E
 	return {
 		name: kind,
 		...(built.namespace === undefined ? {} : { namespace: built.namespace }),
+		...(built.namespaces === undefined ? {} : { namespaces: built.namespaces }),
 		...(built.tools.length === 0 ? {} : { tools: built.tools.map(installedTool) }),
 		...(sections === undefined ? {} : { sections }),
 		...(built.hooks === undefined ? {} : { hooks: built.hooks }),
@@ -859,16 +861,31 @@ function extensionOf(kind: string, built: Built, tasks: HarnessPart["tasks"]): E
 	};
 }
 
-/** Whether two builds give the same extension: the same namespace, tools, hooks, tasks and sections. */
+/** Whether two builds give the same extension: the same namespaces, tools, hooks, tasks and sections. */
 function sameBuilt(a: Built, b: Built): boolean {
+	const namespaces = a.namespaces ?? NO_NAMESPACES;
+	const others = b.namespaces ?? NO_NAMESPACES;
 	return (
-		a.namespace?.name === b.namespace?.name &&
-		a.namespace?.description === b.namespace?.description &&
-		a.namespace?.instructions === b.namespace?.instructions &&
+		sameNamespace(a.namespace, b.namespace) &&
+		namespaces.length === others.length &&
+		namespaces.every((namespace, i) => sameNamespace(namespace, others[i])) &&
 		sameList(a.tools, b.tools) &&
 		sameList(a.hooks, b.hooks) &&
 		sameList(a.tasks, b.tasks) &&
 		samePrompt(a.result.prompt, b.result.prompt)
+	);
+}
+
+/** No namespaces declared besides the tools'. */
+const NO_NAMESPACES: NonNullable<Extension["namespaces"]> = [];
+
+/** Whether `a` and `b` declare the same namespace, field by field (a part makes its namespaces anew at each call). */
+function sameNamespace(a: Extension["namespace"], b: Extension["namespace"]): boolean {
+	return (
+		a?.name === b?.name &&
+		a?.description === b?.description &&
+		a?.instructions === b?.instructions &&
+		a?.pending === b?.pending
 	);
 }
 

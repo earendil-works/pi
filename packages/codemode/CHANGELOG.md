@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- Pending namespaces: `CodemodeExecuteOptions.pendingNamespaces` names namespaces whose tools may arrive while a script runs, such as an MCP server that is still connecting. A member under one that `tools` lacks (`tools.mcp__x__t`, `tools.mcp__x.t`, `tools.mcp.x.t`, `tools.MCP.X.T`; under nested ones the longest) calls `executePending(name, args, context)` with the namespace's name and the rest as written instead of throwing that it does not exist; `CodemodeRunOptions.pendingNamespaces` does the same for deterministic runs, whose calls go to `onCall`. `comparableName()`, `findToolNamed()` and `pendingNamespaceOf()` (main and `/portable` entries, and the new `/names` entry with `toCodemodeIdentifier()`) are how hosts match such names to tools, as the sandbox matches members. `DiscoveryNamespace.pending` lists a namespace without tools as connecting in `codemodeSection()` and `api()`, whose searches name the connecting namespaces they could not search; `namedNamespaces()` says which namespaces a lookup names, for a host to wait for
+- Members compare by their `__`-separated segments without case and punctuation also once a namespace's tools are there (`tools.MCP.Docs.Search`), and a member that matches a tool that way wins over a namespace below it
+
 ## [1.9.1] - 2026-12-10
 
 ## [1.9.0] - 2026-12-09

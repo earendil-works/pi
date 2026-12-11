@@ -11,6 +11,7 @@ import {
 } from "@earendil-works/chord/output";
 import type { ImageContent, TextContent, ToolCall, ToolResultMessage } from "@earendil-works/pi-ai";
 import { validateToolArguments } from "@earendil-works/pi-ai/utils/validation";
+import { findToolNamed } from "@earendil-works/pi-codemode/names";
 import { compile, type Validator } from "@earendil-works/pi-schema";
 import { formats } from "@earendil-works/pi-schema/formats";
 import { defineDocFamily } from "../documents.ts";
@@ -51,6 +52,7 @@ import {
 	type ToolSlot,
 	toolSlot,
 } from "./live.ts";
+import { pendingNamespaces } from "./namespaces.ts";
 import { BASE_PARKS, isPark, type ParkCarrier, parkError } from "./parks.ts";
 import { closeSignal } from "./scheduler.ts";
 import type {
@@ -89,6 +91,11 @@ export type ToolTaskInput =
 			call: ToolCall;
 			/** `false`: commit no running output, details, or diagnostics to the slot; the result still gets them. */
 			progress?: false;
+			/**
+			 * The call names a tool of this namespace that may still arrive (`executeTool()`'s `namespace`): it resolves
+			 * among the namespace's tools by {@link findToolNamed}, and waits while the namespace is pending.
+			 */
+			namespace?: string;
 	  };
 
 export type ToolTaskCheckpoint =
@@ -96,11 +103,19 @@ export type ToolTaskCheckpoint =
 	/**
 	 * Durable intent: the final arguments and the replay policy recorded before execution, and for a run after a park,
 	 * why it woke and what it parked with. `execute()` runs in the phase that commits it; this phase is reached only by
-	 * recovery.
+	 * recovery. `tool`: the tool the call resolved to, when it is not the name the call was made with (a namespace's
+	 * tool the call spelled otherwise), so later phases run that tool.
 	 */
-	| { phase: "execute"; arguments: JsonObject; replay: "safe" | "unsafe"; wake?: WakeReason; checkpoint?: JsonValue }
+	| {
+			phase: "execute";
+			arguments: JsonObject;
+			replay: "safe" | "unsafe";
+			wake?: WakeReason;
+			checkpoint?: JsonValue;
+			tool?: string;
+	  }
 	/** The call is parked: the `sleeping` or `waiting` state holds this checkpoint (spec suspendable §4.2). */
-	| { phase: "parked"; arguments: JsonObject; replay: "safe" | "unsafe"; checkpoint?: JsonValue };
+	| { phase: "parked"; arguments: JsonObject; replay: "safe" | "unsafe"; checkpoint?: JsonValue; tool?: string };
 
 /**
  * A model-issued call's result is its transcript entry; a nested call's result is in its caller's
@@ -155,10 +170,11 @@ type Content = (TextContent | ImageContent)[];
  */
 export const ToolTask = defineTask<ToolTaskInput, ToolTaskCheckpoint, ToolTaskResult, ToolHooks>({
 	name: "pi.tool",
-	version: 4,
+	version: 5,
 	initial: () => ({ phase: "call" }),
 	// Version 1 had only model-issued calls, without `kind`; version 3 added `unoffered`, absent in version 2 inputs;
-	// version 4 added `parked` and the optional fields of `execute`, absent in older checkpoints.
+	// version 4 added `parked` and the optional fields of `execute`, absent in older checkpoints; version 5 added the
+	// nested input's `namespace` and the checkpoints' `tool`, absent in older ones.
 	migrate: (input, checkpoint, fromVersion) => ({
 		input:
 			fromVersion === 1
@@ -168,13 +184,17 @@ export const ToolTask = defineTask<ToolTaskInput, ToolTaskCheckpoint, ToolTaskRe
 	}),
 	phases: {
 		call: async (task, runtime, context) => {
-			const call = await readCall(runtime, task.input, context);
-			if (cutOffTooOften(task, runtime)) return endCutOff(runtime, task, call, context);
-			const tool = isUnoffered(task.input) ? undefined : await resolveTool(runtime, task.input, call.name, context);
+			const made = await readCall(runtime, task.input, context);
+			if (cutOffTooOften(task, runtime)) return endCutOff(runtime, task, made, context);
+			const tool = isUnoffered(task.input) ? undefined : await resolveTool(runtime, task.input, made.name, context);
 			if (tool === undefined) {
-				const error = harnessError("tool_unavailable", `Tool ${call.name} is not available`);
-				return reject(runtime, task.input, call, undefined, error, context);
+				const missing = await missingTool(runtime, task.input, made.name, context);
+				if (missing.kind === "wait")
+					return parkAtGate(runtime, task.input, made, undefined, { until: missing.until }, context);
+				const error = harnessError("tool_unavailable", missing.message);
+				return reject(runtime, task.input, made, undefined, error, context);
 			}
+			const call = resolvedCall(made, tool.name, context);
 			const prepared = prepare(tool, call.arguments as JsonObject);
 			const checked = prepared.kind === "invalid" ? prepared : validate(tool, call, prepared.args);
 			if (checked.kind === "invalid")
@@ -204,7 +224,13 @@ export const ToolTask = defineTask<ToolTaskInput, ToolTaskCheckpoint, ToolTaskRe
 				return reject(runtime, task.input, call, tool, invalid(validated.error), context);
 			// Strict JSON: repair may set optional properties to undefined, which the slot and checkpoint cannot hold.
 			const final = copyJson(validated.args, { omitUndefinedProperties: true }) as JsonObject;
-			await commitIntent(runtime, { phase: "execute", arguments: final, replay: tool.replay ?? "unsafe" }, context);
+			const intent = {
+				phase: "execute",
+				arguments: final,
+				replay: tool.replay ?? "unsafe",
+				...renamed(task.input, call),
+			} as const;
+			await commitIntent(runtime, intent, context);
 			await run(runtime, task.input, call, tool, final, {}, context);
 		},
 		/**
@@ -212,9 +238,9 @@ export const ToolTask = defineTask<ToolTaskInput, ToolTaskCheckpoint, ToolTaskRe
 		 * no longer resolves cannot run or clean up; the call ends `failed`, so what it owns is aborted.
 		 */
 		parked: async (task, runtime, context) => {
-			const { arguments: args, checkpoint } = task.state.checkpoint;
+			const { arguments: args, checkpoint, tool: resolved } = task.state.checkpoint;
 			const wake = task.state.wake;
-			const call = await readCall(runtime, task.input, context);
+			const call = resolvedCall(await readCall(runtime, task.input, context), resolved, context);
 			if (cutOffTooOften(task, runtime)) return endCutOff(runtime, task, call, context);
 			const tool = await resolveTool(runtime, task.input, call.name, context);
 			if (tool === undefined) {
@@ -229,14 +255,15 @@ export const ToolTask = defineTask<ToolTaskInput, ToolTaskCheckpoint, ToolTaskRe
 				replay: tool.replay ?? "unsafe",
 				...(wake === undefined ? {} : { wake }),
 				...(checkpoint === undefined ? {} : { checkpoint }),
+				...(resolved === undefined ? {} : { tool: resolved }),
 			} as const;
 			await commitIntent(runtime, intent, context);
 			await run(runtime, task.input, call, tool, args, { wake, checkpoint }, context);
 		},
 		/** Recovery after intent: rerun only when the stored and the current policy both say `safe`. */
 		execute: async (task, runtime, context) => {
-			const { arguments: args, replay, wake, checkpoint } = task.state.checkpoint;
-			const call = await readCall(runtime, task.input, context);
+			const { arguments: args, replay, wake, checkpoint, tool: resolved } = task.state.checkpoint;
+			const call = resolvedCall(await readCall(runtime, task.input, context), resolved, context);
 			// Also before an interruption result: its `afterTool` hooks may be what cut the task off.
 			if (cutOffTooOften(task, runtime)) return endCutOff(runtime, task, call, context);
 			const tool = await resolveTool(runtime, task.input, call.name, context);
@@ -267,8 +294,9 @@ export const ToolTask = defineTask<ToolTaskInput, ToolTaskCheckpoint, ToolTaskRe
 		},
 	},
 	abort: async (task, runtime, context) => {
-		const call = await readCall(runtime, task.input, context);
 		const checkpoint = task.state.checkpoint;
+		const resolved = checkpoint.phase === "call" ? undefined : checkpoint.tool;
+		const call = resolvedCall(await readCall(runtime, task.input, context), resolved, context);
 		// Abandoned after a restart (`TaskOptions.abandonOnRestart`): say whether the call may have run. An unoffered call
 		// could not run in any case, and its result says so.
 		const [code, message] = isUnoffered(task.input)
@@ -308,7 +336,7 @@ async function parkAtGate(
 	runtime: Runtime,
 	input: ToolTaskInput,
 	call: ToolHookCall,
-	tool: ToolRegistration,
+	tool: ToolRegistration | undefined,
 	{ until, signals }: GateSleep,
 	context: Context,
 ): Promise<void> {
@@ -373,6 +401,7 @@ async function commitIntent(
 			if (found !== undefined) found.slot.status = "running";
 			// Assigned whole: an equal value records no change, and a rerun corrects what an earlier attempt showed.
 			if (found?.kind === "nested") found.slot.arguments = intent.arguments;
+			if (found?.kind === "nested" && intent.tool !== undefined) found.slot.name = intent.tool;
 			return undefined;
 		},
 		context,
@@ -466,7 +495,11 @@ function isUnoffered(input: ToolTaskInput): boolean {
 	return input.kind === "model" && input.unoffered === true;
 }
 
-/** The called tool: among the tools the model is offered for a model-issued call, else among those tools may call. */
+/**
+ * The called tool: among the tools the model is offered for a model-issued call, else among those tools may call, by
+ * its exact name; for a call naming a namespace's tool that may still arrive (the input's `namespace`), among that
+ * namespace's tools by {@link findToolNamed}, as code mode matches the members scripts write.
+ */
 async function resolveTool(
 	runtime: Runtime,
 	input: ToolTaskInput,
@@ -474,8 +507,62 @@ async function resolveTool(
 	context: Context,
 ): Promise<ToolRegistration | undefined> {
 	const agent = await runtime.agent(context);
-	return (input.kind === "model" ? agent.tools : agent.callable).find((tool) => tool.name === name);
+	if (input.kind === "model") return agent.tools.find((tool) => tool.name === name);
+	if (input.namespace === undefined) return agent.callable.find((tool) => tool.name === name);
+	return findToolNamed(toolsUnder(agent.callable, input.namespace), name);
 }
+
+/** The tools named `<namespace>__<tool>`. */
+function toolsUnder(tools: readonly ToolRegistration[], namespace: string): ToolRegistration[] {
+	return tools.filter((tool) => tool.name.startsWith(`${namespace}__`));
+}
+
+/** The call as it runs: named after the tool it resolved to, when that is not the name it was made with. */
+function resolvedCall(call: ToolHookCall, tool: string | undefined, context: Context): ToolHookCall {
+	if (tool === undefined || tool === call.name) return call;
+	context.telemetry.setAttributes({ "tool.name": tool });
+	return { ...call, name: tool };
+}
+
+/** A checkpoint's `tool`: the name the call runs under, when it is not the one the call was made with. */
+function renamed(input: ToolTaskInput, call: ToolHookCall): { tool?: string } {
+	return input.kind === "nested" && input.call.name !== call.name ? { tool: call.name } : {};
+}
+
+/**
+ * Why a call's tool did not resolve, or until when the call waits for it: a call naming a tool of a pending namespace
+ * (`ToolNamespace.pending`: its tools may still arrive) waits a minute at most from its first wait, waking at every
+ * registry change to resolve again. The message tells a namespace still connecting from one without such a tool.
+ */
+async function missingTool(
+	runtime: Runtime,
+	input: ToolTaskInput,
+	name: string,
+	context: Context,
+): Promise<{ kind: "wait"; until: number } | { kind: "unavailable"; message: string }> {
+	const unavailable = `Tool ${name} is not available`;
+	if (input.kind !== "nested" || input.namespace === undefined) return { kind: "unavailable", message: unavailable };
+	const namespace = input.namespace;
+	const agent = await runtime.agent(context);
+	if (pendingNamespaces(agent.extensions).includes(namespace)) {
+		const until = await runtime.memo(PENDING_UNTIL, runtime.now() + PENDING_TOOL_WAIT_MS, context);
+		if (runtime.now() < until) return { kind: "wait", until };
+		return { kind: "unavailable", message: `${unavailable}: ${namespace} is still connecting after a minute` };
+	}
+	const tools = toolsUnder(agent.callable, namespace).map((tool) => tool.name);
+	if (tools.length === 0) return { kind: "unavailable", message: `${unavailable}: ${namespace} has no tools` };
+	const listed = tools.slice(0, MISSING_TOOL_LIST).join(", ") + (tools.length > MISSING_TOOL_LIST ? ", ..." : "");
+	return { kind: "unavailable", message: `${unavailable}: ${namespace} has no such tool. Its tools: ${listed}` };
+}
+
+/** How long a nested call waits for a pending namespace's tool. */
+const PENDING_TOOL_WAIT_MS = 60_000;
+
+/** The memo of when a nested call stops waiting for its tool. */
+const PENDING_UNTIL = "pi.tool.pendingUntil";
+
+/** Tools a missing tool's message lists of its namespace. */
+const MISSING_TOOL_LIST = 10;
 
 /** The tool's output limits, the defaults filled in; all defaults when the tool did not resolve. */
 function outputLimits(tool: ToolRegistration | undefined): OutputLimits {
@@ -597,7 +684,8 @@ async function run(
 			ending = { status: "failed", message: `Tool ${call.name} returned an invalid park` };
 		}
 		const settled = await finalResult(runtime, input, call, tool, returned, attempt.reported, context);
-		await settle(runtime, input, call, ending, settled, context, measured);
+		const structured = tool.structuredOutputSchema !== undefined;
+		await settle(runtime, input, call, ending, settled, context, { measured, structured });
 	} catch (error) {
 		for (const waiter of pending) waiter.reject(error);
 		throw error;
@@ -767,7 +855,12 @@ async function startAttempt(
 			name: string,
 			toolArgs: JsonObject,
 			callContext: Context,
-			options: { readonly key?: string; readonly progress?: boolean; readonly wait?: boolean } = {},
+			options: {
+				readonly key?: string;
+				readonly progress?: boolean;
+				readonly wait?: boolean;
+				readonly namespace?: string;
+			} = {},
 		) => {
 			assertLive();
 			const key = options.key ?? defaultKey();
@@ -784,7 +877,7 @@ async function startAttempt(
 					call.id,
 					name,
 					toolArgs,
-					{ key, progress: options.progress, abandonOnRestart: !resumes },
+					{ key, progress: options.progress, namespace: options.namespace, abandonOnRestart: !resumes },
 					callContext,
 				),
 			);
@@ -852,6 +945,7 @@ async function park(
 		arguments: args,
 		replay: tool.replay ?? "unsafe",
 		...(checkpoint === undefined ? {} : { checkpoint }),
+		...renamed(input, call),
 	} as const;
 	const streams = input.kind === "model" || input.progress !== false;
 	try {
@@ -1155,7 +1249,8 @@ function structuredOutputError(tool: ToolRegistration, result: ToolExecutionResu
  * Commit the tool's terminal state and mark its slot done. A model-issued call appends its result entry and ends with
  * the entry ID; a nested call writes its result to the caller's `NestedCallDoc`, records its usage, and ends with a
  * small receipt. Nested calls this call left running are aborted first, so they report into their slots before the
- * slots below the call leave `pi.live`. `control` applies only when the task completes.
+ * slots below the call leave `pi.live`. `control` applies only when the task completes. `executed`: the tool ran, how
+ * long this attempt took and whether it declares `structuredOutputSchema`.
  */
 async function settle(
 	runtime: Runtime,
@@ -1164,7 +1259,7 @@ async function settle(
 	ending: Ending,
 	result: ToolExecutionResult,
 	context: Context,
-	measured?: number,
+	executed?: { readonly measured: number | undefined; readonly structured: boolean },
 ): Promise<void> {
 	// A crash in between leaves the call in `execute`: a safe rerun reattaches to the calls, an interruption ends here.
 	// Every live nested call the task owns, also those an earlier attempt made and this one never called again.
@@ -1179,12 +1274,12 @@ async function settle(
 		const conversationId = runtime.conversationId;
 		// The call's whole span, parks, reruns, and downtime included (spec suspendable §4.2); a record from before
 		// lifecycle times keeps the last attempt's execution time.
-		const durationMs = current.startedAt === undefined ? measured : runtime.now() - current.startedAt;
+		const durationMs = current.startedAt === undefined ? executed?.measured : runtime.now() - current.startedAt;
 		const live = await tx.doc(LiveDoc, conversationId);
 		const found = findSlot(live, runtime.taskId);
 		let settled: ToolTaskResult;
 		if (input.kind === "nested") {
-			const nested = nestedResult(runtime.taskId, result, durationMs);
+			const nested = nestedResult(runtime.taskId, result, durationMs, executed?.structured === true);
 			if (nested.usage !== undefined) await recordUsage(tx, conversationId, "tools", call.name, nested.usage);
 			// The caller is never terminal before its owned nested calls, so its document is open; another task in it is a
 			// bug, not a race.
@@ -1233,10 +1328,12 @@ function nestedResult(
 	taskId: TaskId,
 	result: ToolExecutionResult,
 	durationMs: number | undefined,
+	structured: boolean,
 ): NestedToolExecutionResult {
 	const nested = {
 		taskId,
 		structuredOutput: result.structuredOutput,
+		structured: structured ? true : undefined,
 		isError: result.isError ?? false,
 		details: result.details,
 		diagnostics: result.diagnostics ?? [],
@@ -1257,7 +1354,12 @@ async function startNestedCall(
 	parentCallId: string,
 	name: string,
 	args: JsonObject,
-	options: { readonly key: string; readonly progress: boolean | undefined; readonly abandonOnRestart: boolean },
+	options: {
+		readonly key: string;
+		readonly progress: boolean | undefined;
+		readonly namespace: string | undefined;
+		readonly abandonOnRestart: boolean;
+	},
 	context: Context,
 ): Promise<TaskId<ToolTaskResult>> {
 	const key = options.key;
@@ -1292,6 +1394,7 @@ async function startNestedCall(
 			key,
 			call,
 			...(options.progress === false ? { progress: false } : {}),
+			...(options.namespace === undefined ? {} : { namespace: options.namespace }),
 		};
 		const created = await tx.createTask(ToolTask, input, {
 			ownership: { kind: "task", taskId: runtime.taskId },

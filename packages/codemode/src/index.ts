@@ -9,7 +9,7 @@ export {
 	resolveSchemaRef,
 	schemaToType,
 } from "./declarations.ts";
-export { toCodemodeIdentifier } from "./identifier.ts";
+export { comparableName, findToolNamed, pendingNamespaceOf, toCodemodeIdentifier } from "./names.ts";
 export { CodemodeSandboxBase } from "./runtime/execution.ts";
 export { CodemodeSandbox } from "./runtime/host.ts";
 export {

@@ -249,6 +249,8 @@ export type NestedToolExecutionResult = {
 	 * blocked, interrupted, aborted); `diagnostics` say what went wrong.
 	 */
 	readonly structuredOutput?: JsonValue;
+	/** The tool ran and declares `structuredOutputSchema`: `structuredOutput` is its value, not its output. */
+	readonly structured?: true;
 	readonly isError: boolean;
 	readonly details?: JsonValue;
 	readonly diagnostics: readonly ToolDiagnostic[];
@@ -384,21 +386,31 @@ export interface ToolExecutionApi<TDetails extends JsonValue = JsonValue, C exte
 	 *
 	 * Awaiting a nested call holds this call's invocation for as long as it takes, also while it is parked; a tool that
 	 * starts calls with `wait: false` and parks on their tasks (`{ kind: "wait", on }`) lets the Session go idle instead.
+	 *
+	 * `namespace`: the call names a tool of this namespace (`<namespace>__<tool>`) that may still arrive, as code mode
+	 * calls a pending namespace's tools. The name resolves among the namespace's tools, the one of that exact name, else
+	 * the only one that differs from it only in case and punctuation; the call runs, and hooks see it, under the tool's
+	 * name. While the namespace is pending (`ToolNamespace.pending`) and the tool is missing, the call parks until a
+	 * registry change brings it, a minute at most from its first wait; then it fails `tool_unavailable`, saying whether
+	 * the namespace is still connecting or has no such tool.
 	 */
 	executeTool(
 		name: string,
 		args: JsonObject,
 		context: Context,
-		options?: { readonly key?: string; readonly progress?: boolean; readonly wait?: true },
+		options?: NestedCallOptions & { readonly wait?: true },
 	): Promise<NestedToolExecutionResult>;
 	/** As above, but returns once the nested call is started or found, with a handle to its result. */
 	executeTool(
 		name: string,
 		args: JsonObject,
 		context: Context,
-		options: { readonly key?: string; readonly progress?: boolean; readonly wait: false },
+		options: NestedCallOptions & { readonly wait: false },
 	): Promise<NestedToolCall>;
 }
+
+/** Options of `executeTool()` besides `wait`. */
+export type NestedCallOptions = { readonly key?: string; readonly progress?: boolean; readonly namespace?: string };
 
 /** A nested call started without waiting for it (`executeTool()` with `wait: false`). */
 export type NestedToolCall = {
@@ -514,9 +526,17 @@ export type Wrap<Tool extends ToolRegistration = ToolRegistration> =
 /**
  * A named group of tools for code mode: the extension that brings the tools declares it. `description` is one line,
  * shown in the `codemode` prompt section; `instructions` is the longer how-to, returned only by `describeNamespace()`;
- * `searchTools()` searches both.
+ * `searchTools()` searches both. `pending`: its tools may still arrive (an MCP server connecting). A script may call
+ * `<name>__<tool>` before it is registered (`executeTool()`'s `namespace`): the nested call waits for it, a minute at
+ * most, and runs once it is there; once the namespace is no longer pending (the first declaration of its name decides),
+ * a tool still missing fails as unavailable. The namespace's tools must be named `<name>__<tool>`.
  */
-export type ToolNamespace = { readonly name: string; readonly description: string; readonly instructions?: string };
+export type ToolNamespace = {
+	readonly name: string;
+	readonly description: string;
+	readonly instructions?: string;
+	readonly pending?: boolean;
+};
 
 export interface Extension<Tool extends ToolRegistration = ToolRegistration> {
 	readonly name: string;
@@ -525,6 +545,8 @@ export interface Extension<Tool extends ToolRegistration = ToolRegistration> {
 	 * `codemode` section lists it while the extension is selected, also before it has any tools.
 	 */
 	readonly namespace?: ToolNamespace;
+	/** Namespaces it declares besides its own and its tools', such as those of MCP servers whose tools are not there yet. */
+	readonly namespaces?: readonly ToolNamespace[];
 	readonly tools?: readonly Tool[];
 	readonly sections?: readonly PromptSection<Tool>[];
 	readonly hooks?: readonly HookRegistration[];

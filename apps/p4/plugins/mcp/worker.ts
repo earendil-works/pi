@@ -11,7 +11,10 @@
 // reads it), its answer the server's `CallToolResult`. A rename, a new listing, new instructions or a file server
 // started, stopped or listing again give the part again. A thing's call goes through the server's thing (`call`, Use),
 // checked again: it waits out `loading`, then runs only while the reference is live, grants Use, and the server still
-// lists the tool; a file server's goes to the program at the caller's location. The MCP files kind's part gives
+// lists the tool; a file server's goes to the program at the caller's location. A server whose tools are still coming
+// (on its first connect, nothing listed yet) gives its namespace marked pending (`ToolNamespace.pending`): a script
+// may call its tools already, and the call waits until they are listed, or fails once the first attempt failed: the
+// part is given again when either happens. The MCP files kind's part gives
 // nothing of its own: the nearest one held tells the file servers its switches (none held: none run). An object of
 // its own follows the open harness's locations, what the agents hold (a machine's Work) and the machine part's
 // starter for the file servers, and closes them at its end; another serves their status to the page
@@ -39,13 +42,14 @@ import {
 	HeldThings,
 	type OpenHarness,
 	SessionHarness,
+	type ToolNamespace,
 	thingHarness,
 } from "@earendil-works/p4/v1/worker/harness";
 import { answerOf, hashedPart, isObject, namePart, namespaceOf, toolShape } from "./code-mode-tools.ts";
-import { McpServerKind, type McpTool } from "./contract.ts";
+import { firstConnect, McpServerKind, type McpTool } from "./contract.ts";
 import { FileServers } from "./file-servers.ts";
 import { serveFileStatus } from "./file-status-object.ts";
-import { fileToolEntries, type ToolEntry } from "./file-tools.ts";
+import { fileTools, type ToolEntry } from "./file-tools.ts";
 import { McpFilesKind } from "./files-kind.ts";
 import { mcpPlugin } from "./plugin.ts";
 
@@ -66,7 +70,8 @@ export default defineFacet((host, self) => {
 	thingHarness(self, McpServerKind, (things) => {
 		const servers = serversOf(things);
 		const taken = new Set(servers.map(({ part }) => part));
-		const entries = [...servers.flatMap(thingEntries), ...fileToolEntries(files, taken)];
+		const fromFiles = fileTools(files, taken);
+		const entries = [...servers.flatMap(thingEntries), ...fromFiles.entries];
 		// A name two tools would share (`a-b` and `a_b`) gets pi-mcp's hash for both, whatever the listing's order: a
 		// relisting never hands a script's name to another tool.
 		const plainOf = (entry: ToolEntry) => createMcpToolName(entry.part, entry.tool);
@@ -88,15 +93,21 @@ export default defineFacet((host, self) => {
 		// A server's name, its schemas (made anew at each listing, with its tools) and its instructions, compared by
 		// identity: a change gives the part again; so does a file server's start, stop or listing.
 		const named = againWhen(followed, (value) => value);
+		// A first connect that fails: the server's tools are no longer coming.
+		const connected = againWhen(
+			servers.map(({ use }) => use.status),
+			(status) => firstConnect(status),
+		);
 		const again: NonNullable<HarnessPart["again"]> = (refresh) => {
-			const stops = [named(refresh), files.onTools(refresh)];
+			const stops = [named(refresh), connected(refresh), files.onTools(refresh)];
 			return () => {
 				for (const stop of stops) stop();
 			};
 		};
 		// Ready once the file servers at the conversations' locations started and connected or failed once, at most 1 s
 		// for the connects: a server slow to start gives its tools at a later request (`FileServers.ready`).
-		return { tools, again, ready: (context) => files.ready(context) };
+		const namespaces = [...servers.flatMap(pendingNamespace), ...fromFiles.pending];
+		return { tools, namespaces, again, ready: (context) => files.ready(context) };
 	});
 	thingHarness(self, McpFilesKind, (things) => {
 		// An `override` kind: the nearest held applies (held nearest last), the ones above it don't.
@@ -179,6 +190,12 @@ function serversOf(things: readonly Held[]): Server[] {
 		use,
 		part: nearest.get(plain) === held.thing ? plain : hashedPart(plain, held.thing, taken),
 	}));
+}
+
+/** `server`'s namespace marked pending while its tools are still coming: none listed yet, on its first connect. */
+function pendingNamespace({ held, use, part }: Server): ToolNamespace[] {
+	if (use.tools.value.length > 0 || !firstConnect(use.status.value)) return [];
+	return [{ ...namespaceOf(part, held.ref.name.value, "", use.instructions.value), pending: true }];
 }
 
 /** The tools `server` lists, each a `ToolEntry` (those whose input schema is no object left out). */
