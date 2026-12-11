@@ -10,9 +10,7 @@ import { type Api, BACKGROUND_CONTEXT as context, type Model, until, withCancel 
 import { callAnswer, ids, testModelProvider } from "@earendil-works/p4/v1/testing";
 import { createModels, withChordHost } from "@earendil-works/p4/v1/worker";
 import type { InterfaceHeld, SessionObjects } from "@earendil-works/p4/v1/worker/harness";
-import { FauxModelProvider } from "../../../src/api/v1/testing/faux-model-provider/contract.ts";
-import fauxServer from "../../../src/api/v1/testing/faux-model-provider/server.ts";
-import { scripted } from "../../../src/api/v1/testing/faux-model-provider/worker.ts";
+import { FauxModelProvider, fauxServer, scripted } from "../../../test/faux-model-provider.ts";
 import { within } from "../../../test/until.ts";
 import type { ModelProviderV1 } from "../contract.ts";
 import { SessionModels } from "../contract.ts";

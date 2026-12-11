@@ -11,8 +11,8 @@ import { BACKGROUND_CONTEXT as context, type Reference, type ThingId, until } fr
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { FileSystemSyncRemote, NodeExecutionEnv, OneThing, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { type TestServer, testServer, thingsStore } from "@earendil-works/p4/v1/testing";
+import { restoreServerStore } from "../../../test/server-restore.ts";
 import { within } from "../../../test/until.ts";
-import { restorePi } from "../../backup/restore.ts";
 import { Secrets, withSecret } from "../contract.server.ts";
 import { FileVaultKind } from "../contract.ts";
 import { fileVaultKeyPath, provisionFileVaultKey } from "../file-vault.ts";
@@ -84,7 +84,7 @@ it("restores source, mixed and completed backups only with their exact file keys
 			] as const;
 			for (const { device, selection, saved } of stages) {
 				const dataDir = join(root, device);
-				await restorePi(dataDir, remote, env, context, device);
+				await restoreServerStore(dataDir, remote, env, `server-${device}`, context);
 				const restored = await testServer({ dataDir }, context);
 				try {
 					const restoredSecrets = await restored.host.get(Secrets, {}, context);

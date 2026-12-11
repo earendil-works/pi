@@ -18,7 +18,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { callerKey, createHttp } from "@earendil-works/p4/v1/server";
 import { person } from "@earendil-works/p4/v1/testing";
-import { serverCoreFacet } from "../../../src/server.ts";
+import { serverCoreFacet } from "../../../test/base.ts";
 import { assertPlans, pages, recorded } from "../../../test/things/plans.ts";
 import { THINGS } from "../../../test/things/world.ts";
 import { eventually } from "../../../test/until.ts";

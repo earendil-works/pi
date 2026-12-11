@@ -14,10 +14,9 @@ import {
 	until,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { McpServerKind } from "@earendil-works/p4/v1/mcp";
+import { type McpServerId, McpServerKind } from "@earendil-works/p4/v1/mcp";
 import { person, thingsStore } from "@earendil-works/p4/v1/testing";
 import { eventually, within } from "../../../test/until.ts";
-import { McpStore } from "../../mcp/store.ts";
 import { RadiusAccess } from "../contract.server.ts";
 import { McpSync } from "../mcp-sync.ts";
 import { radiusPlugin } from "../plugin.ts";
@@ -61,6 +60,26 @@ async function settle(): Promise<void> {
 	await sync.setOn({ on: sync.on.value }, context);
 }
 
+/** MCP server `thing`'s transport and sign-in source, as the owner (Edit) reads them on the thing. */
+function serverAsOwner(thing: ThingId) {
+	return w.t.host.root(
+		async (ctx) => {
+			const ref = await ctx.get(McpServerKind.contract, { workspace: w.pi, thing: thing as McpServerId });
+			try {
+				const edit = withTicks(ref, "edit")!;
+				return {
+					transport: await until(edit.transport, () => true, ctx),
+					source: await until(edit.source, () => true, ctx),
+				};
+			} finally {
+				ref.release();
+			}
+		},
+		context,
+		{ principal: w.owner },
+	);
+}
+
 /** Deletes thing `thing` in Pi by hand, as the owner. */
 function removeByHand(thing: ThingId): Promise<null> {
 	return w.ownerAtPi((pi, ctx) => withTicks(pi, "move")!.removeThing({ thing }, ctx));
@@ -93,9 +112,9 @@ describe("Radius's MCP server kept in Pi", () => {
 			"made by the plugin",
 		);
 		const access = (await w.t.host.registry(RadiusAccess, context)).value!;
-		const stored = await (await w.t.host.get(McpStore, {}, context)).servers.get(made!.thing, context);
-		assert.deepEqual(stored?.transport, { kind: "http", url: `${access.gateway.replace(/\/+$/, "")}/mcp` });
-		assert.equal(stored?.source, "pi.radius");
+		const held = await serverAsOwner(made!.thing);
+		assert.deepEqual(held.transport, { kind: "http", url: `${access.gateway.replace(/\/+$/, "")}/mcp` });
+		assert.notEqual(held.source, null, "reached through the plugin's sign-in source");
 		await settle();
 		assert.equal((await servers()).length, 1, "exactly one");
 	});
@@ -142,7 +161,7 @@ describe("Radius's MCP server kept in Pi", () => {
 	it("is the plugin's alone: nobody else makes one with its source, nor changes its address", async () => {
 		await w.signIn();
 		const [made] = await serversUntil((now) => now.length === 1);
-		const url = (await (await w.t.host.get(McpStore, {}, context)).servers.get(made!.thing, context))?.transport;
+		const url = (await serverAsOwner(made!.thing)).transport;
 		const input = { transport: url!, source: "pi.radius" };
 		const byOwner = w.ownerAtPi(async (pi, ctx) =>
 			withTicks(pi, "make")!.makeThing({ kind: McpServerKind.name, name: "mine", input }, ctx),

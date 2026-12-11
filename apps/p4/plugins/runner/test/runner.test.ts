@@ -37,8 +37,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { type PluginScript, processLock, type WorkerIncarnation } from "@earendil-works/p4/v1/server";
 import { ids, workerScripts } from "@earendil-works/p4/v1/testing";
-import { WORKER } from "../../../src/install.ts";
-import { FORCED_EXIT_MS } from "../../../src/worker.ts";
+import { FORCED_EXIT_MS, WORKER } from "../../../test/base.ts";
 import { collected, eventually } from "../../../test/until.ts";
 import { LocalRunner, START_MS } from "../local-runner.ts";
 import { GRACE_MS, type RunnerRuntime } from "../worker-process.ts";
