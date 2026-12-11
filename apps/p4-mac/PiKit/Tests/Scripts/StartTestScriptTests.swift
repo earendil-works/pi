@@ -12,15 +12,11 @@ import Testing
 @testable import PiKit
 
 @Suite(.serialized, .timeLimit(.minutes(5))) struct StartTestScriptTests {
-	/// The checkout's app folder, from this file's place in it.
-	private static let appFolder = URL(filePath: #filePath).deletingLastPathComponent()
-		.appending(path: "../../..", directoryHint: .isDirectory).standardized
-
 	/// start-test.swift compiled once for the suite, in a folder of its own.
 	private static let compiled = Task {
 		try await compile(
-			["swiftc", appFolder.appending(path: "scripts/start-test.swift").path(percentEncoded: false),
-			 appFolder.appending(path: "PiKit/Sources/PiKit/Runtime.swift").path(percentEncoded: false)],
+			["swiftc", Checkout.appFolder.appending(path: "scripts/start-test.swift").path(percentEncoded: false),
+			 Checkout.appFolder.appending(path: "PiKit/Sources/Pi/Runtime.swift").path(percentEncoded: false)],
 			to: "start-test")
 	}
 

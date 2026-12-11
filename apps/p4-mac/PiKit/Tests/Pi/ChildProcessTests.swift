@@ -214,8 +214,7 @@ import Testing
 			print(outcome.end == .timedOut ? "timedOut" : "\(outcome.end)", cpu)
 			"""#.utf8).write(to: main)
 		let program = folder.appending(path: "program")
-		let source = URL(filePath: #filePath).deletingLastPathComponent()
-			.appending(path: "../../Sources/PiKit/ChildProcess.swift").standardized
+		let source = Checkout.appFolder.appending(path: "PiKit/Sources/Pi/ChildProcess.swift")
 		let swiftc = try await ChildProcess.run(
 			URL(filePath: "/usr/bin/xcrun"),
 			["swiftc", main.path(percentEncoded: false), source.path(percentEncoded: false), "-o", program.path(percentEncoded: false)],

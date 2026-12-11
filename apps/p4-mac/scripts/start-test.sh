@@ -41,6 +41,6 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-scripts/bounded 600 swiftc -O scripts/start-test.swift PiKit/Sources/PiKit/Runtime.swift -o "$work/start-test"
+scripts/bounded 600 swiftc -O scripts/start-test.swift PiKit/Sources/Pi/Runtime.swift -o "$work/start-test"
 compiled=yes
 scripts/bounded 900 "$work/start-test" run "$app" "$data" "$state"

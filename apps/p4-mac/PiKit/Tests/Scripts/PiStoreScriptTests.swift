@@ -7,9 +7,8 @@ import Testing
 @testable import PiKit
 
 @Suite struct PiStoreScriptTests {
-	/// The script, from this file's place in the checkout.
-	private let script = URL(filePath: #filePath)
-		.deletingLastPathComponent().appending(path: "../../../scripts/pi-store.sh").standardized
+	/// The script, in the checkout's app folder.
+	private let script = Checkout.appFolder.appending(path: "scripts/pi-store.sh")
 
 	/// What `pi_store` prints for `directory` and how it ended, with `prelude` run first (after the script is
 	/// sourced) and `home` as the home directory.

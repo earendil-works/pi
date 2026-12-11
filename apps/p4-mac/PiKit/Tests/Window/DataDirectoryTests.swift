@@ -25,8 +25,7 @@ struct PathsCase: Decodable, Sendable, CustomTestStringConvertible {
 /// The fixture's macOS cases; none is an error, not a test that checks nothing.
 private func macOSCases() throws -> [PathsCase] {
 	struct Fixture: Decodable { let cases: [PathsCase] }
-	let file = URL(filePath: #filePath).deletingLastPathComponent()
-		.appending(path: "../../../../../packages/env/docs/platform-paths.json").standardizedFileURL
+	let file = Checkout.root.appending(path: "packages/env/docs/platform-paths.json")
 	let cases = try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: file)).cases.filter { $0.platform == "darwin" }
 	guard !cases.isEmpty else { throw NoMacOSCases(file: file) }
 	return cases

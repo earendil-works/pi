@@ -72,8 +72,8 @@ The checks of the sources, which CI's test job runs too:
   `test-scripts.sh` sources first; ShellCheck checks each file alone.
 - **Swift:** swift-format (Xcode's, `.swift-format`: its defaults, tabs, 120 columns, the documentation rules on), over
   `PiKit`, `App`, `UITests` and `scripts` (its Swift programs, until they move into `p4mac`). `test-pikit.sh` reports
-  the number of findings without failing (a lint that cannot run fails it); the one reformat that fixes them comes with
-  the folders by feature (the plan's N3), which then makes the lint fail the run.
+  the number of findings without failing (a lint that cannot run fails it); the one reformat that fixes them is the
+  plan's N3's last step, which then makes the lint fail the run.
 - **TypeScript:** `scripts/contents.ts`, until it moves to Swift, against `tsconfig.json` (type stripping's rules) and
   `biome.json` (apps/p4's linter settings), with the checkout's tsc and Biome (`scripts/check-ts.sh`).
 
@@ -372,7 +372,15 @@ extended attribute holding a code signature makes no delta at all (only Mach-O f
 
 ## How it is built
 
-- `PiKit/`: a Swift package with all the code, its strings and its unit tests: the window (`PiWindow.swift`,
+- `PiKit/`: a Swift package with all the code, its strings and its unit tests, one target (`PiKit`, its files in
+  `Sources/`) and its tests (`PiKitTests`, in `Tests/`). Its files are in one level of folders by area: `Window/` (the
+  window, its chrome and full screen), `Page/` (the web page: bridge, navigation, sign-in), `Pi/` (which Pi, its
+  runtime copy, starting it, talking to it) and `Installation/` (the app's own copy: the move to Applications, the
+  updates), with `PiAppDelegate.swift` at the root. The tests mirror the areas, plus `Support/` (helpers several test
+  files share) and `Scripts/` (tests of `scripts/`). The files that need no UI (`SafeAreas.swift`, `WindowState.swift`,
+  `ChildProcess.swift`, `CommandChannel.swift`, `LocalPiState.swift`, `LoginEnvironment.swift`, `PiDataStore.swift`,
+  `Runtime.swift`) import no AppKit, WebKit, SwiftUI or Sparkle and stay nonisolated, a rule reviews hold.
+  What the code does: the window (`PiWindow.swift`,
   `PiWindowModel.swift`, its states in `WindowState.swift`: ERNDL-1474's "The window's states" with ERNDL-1185's
   recovery, shared with the Windows app and checked against `reference-window.ts`'s traces), the Pi's command channel
   (`CommandChannel.swift`), the app's own sign-in, which the Pi's windows share as a browser's tabs, reusing the kept

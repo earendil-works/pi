@@ -1,7 +1,7 @@
 // Copies a payload as the app does (PiKit's Runtime.swift, compiled in beside this file), for the smoke test: prints
 // the copy's key, its folder and the copy's time in milliseconds, one per line.
 //
-//   swiftc scripts/copy-runtime.swift PiKit/Sources/PiKit/Runtime.swift -o copy-runtime
+//   swiftc scripts/copy-runtime.swift PiKit/Sources/Pi/Runtime.swift -o copy-runtime
 //   copy-runtime <payload> <root>
 import Foundation
 

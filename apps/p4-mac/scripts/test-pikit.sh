@@ -5,9 +5,9 @@
 # round 3); `xcodebuild test` reports that run as failed.
 #
 # Then it lints the Swift files with swift-format (.swift-format) and says how many findings there are, without
-# failing on them: the reformat that fixes them comes with the folders by feature (the plan's N3), which then makes
-# the lint fail the run (`--strict`). The lint itself failing (no swift-format, a configuration it cannot read, a file
-# it cannot parse) fails the run now.
+# failing on them: the reformat that fixes them is the plan's N3's last step, which then makes the lint fail the run
+# (`--strict`). The lint itself failing (no swift-format, a configuration it cannot read, a file it cannot parse) fails
+# the run now.
 #
 #   scripts/test-pikit.sh [swift test arguments]
 set -euo pipefail

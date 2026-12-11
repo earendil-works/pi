@@ -9,9 +9,8 @@ import Testing
 @testable import PiKit
 
 @Suite struct MeasureScriptTests {
-	/// The script, from this file's place in the checkout.
-	private let script = URL(filePath: #filePath)
-		.deletingLastPathComponent().appending(path: "../../../scripts/measure.sh").standardized
+	/// The script, in the checkout's app folder.
+	private let script = Checkout.appFolder.appending(path: "scripts/measure.sh")
 
 	/// The p4 Pi at the cleanup.
 	enum P4Pi {

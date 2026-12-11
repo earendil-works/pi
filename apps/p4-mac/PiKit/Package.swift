@@ -26,15 +26,18 @@ let package = Package(
 		.package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.1"),
 	],
 	targets: [
+		// One target, its files in folders by area (Window, Page, Pi, Installation); the tests mirror them.
 		.target(
 			name: "PiKit",
 			dependencies: [.product(name: "Sparkle", package: "Sparkle")],
+			path: "Sources",
 			resources: [.process("Resources/Localizable.xcstrings")],
 			swiftSettings: swiftSettings
 		),
 		.testTarget(
 			name: "PiKitTests",
 			dependencies: ["PiKit", .product(name: "Sparkle", package: "Sparkle")],
+			path: "Tests",
 			swiftSettings: swiftSettings
 		),
 	]

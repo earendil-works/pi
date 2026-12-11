@@ -4,10 +4,5 @@
 import Foundation
 
 /// The fixture's folder: `apps/p4/plugins/host-bridge/spec/fixture`.
-let hostBridgeFixture = URL(filePath: #filePath)
-	.deletingLastPathComponent()  // PiKitTests
-	.deletingLastPathComponent()  // Tests
-	.deletingLastPathComponent()  // PiKit
-	.deletingLastPathComponent()  // p4-mac
-	.appending(path: "../p4/plugins/host-bridge/spec/fixture", directoryHint: .isDirectory)
-	.standardizedFileURL
+let hostBridgeFixture = Checkout.root.appending(
+	path: "apps/p4/plugins/host-bridge/spec/fixture", directoryHint: .isDirectory)

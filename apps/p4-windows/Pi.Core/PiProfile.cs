@@ -1,7 +1,7 @@
 // The WebView2 profile of the Pi a window shows: each Pi has its own, in the app's one user data folder, so no Pi ever
 // receives another's cookies (owner, 2026-11-28: with one profile, the local Pi and a teammate's remote Pi would each
 // get the other's cookie on every request, since a browser shares cookies between the ports of one host). As the macOS
-// app names its website data store (`apps/p4-mac/PiKit/Sources/PiKit/PiDataStore.swift`), the profile's name comes from
+// app names its website data store (`apps/p4-mac/PiKit/Sources/Pi/PiDataStore.swift`), the profile's name comes from
 // SHA-256 of `p4:<key>`: here all of it, in hex (64 characters, WebView2's longest profile name).
 //
 // A remote Pi's key is its id (ERNDL-1088). A Pi on this PC's is its data directory by its real path, in upper case,

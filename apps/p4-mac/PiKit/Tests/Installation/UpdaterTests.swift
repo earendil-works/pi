@@ -214,7 +214,7 @@ import Testing
 	}
 
 	@Test func theAppsInfoPlistHoldsTheDecidedKeysAndLeavesTheSignedFeedsFailureExpirationAtSparklesDefault() throws {
-		let url = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../App/Info.plist")
+		let url = Checkout.appFolder.appending(path: "App/Info.plist")
 		let info = try #require(
 			try PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: nil) as? [String: Any])
 		#expect(info["SUFeedURL"] as? String == "$(PI_FEED_URL)")

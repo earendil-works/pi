@@ -8,9 +8,8 @@ import Testing
 @testable import PiKit
 
 @Suite struct UITestsScriptTests {
-	/// The check, from this file's place in the checkout.
-	private let check = URL(filePath: #filePath)
-		.deletingLastPathComponent().appending(path: "../../../scripts/test-ui-tests-interrupts.sh").standardized
+	/// The check, in the checkout's app folder.
+	private let check = Checkout.appFolder.appending(path: "scripts/test-ui-tests-interrupts.sh")
 
 	// The check takes about 25 s; its own hang guard (GUARD) fails it after 600 s, the deadline a minute later (README,
 	// "How the tests are written").
