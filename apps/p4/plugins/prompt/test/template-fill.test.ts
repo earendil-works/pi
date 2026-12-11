@@ -27,10 +27,11 @@ import {
 	type TestServer,
 	testHarness,
 	testServer,
+	within,
 } from "@earendil-works/p4/v1/testing";
 import { type EntryRecord, fauxAssistantMessage } from "@earendil-works/p4/v1/worker";
 import { Expansion } from "@earendil-works/p4/v1/worker/mentions";
-import { eventually, within } from "../../../test/until.ts";
+import { eventually } from "../../../test/until.ts";
 import { type TemplatesId, TemplatesKind } from "../contract.ts";
 import { SkillMention } from "../skill-mention.ts";
 import { TemplatesStore } from "../switches-store.ts";

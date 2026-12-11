@@ -16,9 +16,9 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { OneThing, Things } from "@earendil-works/p4/v1/server";
-import { ids, type KindServer, kindServer } from "@earendil-works/p4/v1/testing";
+import { ids, type KindServer, kindServer, within } from "@earendil-works/p4/v1/testing";
 import { world } from "../../../test/things/world.ts";
-import { eventually, within } from "../../../test/until.ts";
+import { eventually } from "../../../test/until.ts";
 import { type TemplatesId, TemplatesKind } from "../contract.ts";
 import promptServer from "../server.ts";
 import { TemplatesStore } from "../switches-store.ts";

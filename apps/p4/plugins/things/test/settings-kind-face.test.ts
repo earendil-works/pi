@@ -8,6 +8,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { BROWSER_SKIP, ids, pageWorld } from "@earendil-works/p4/v1/testing";
 import { press, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { FACE } from "./share-page.ts";
@@ -19,7 +20,7 @@ describe("a Settings face by its kind and its host", { skip: BROWSER_SKIP }, () 
 	it("shows Share where the kind has a view, Opens with with two, Move and Delete unless the host leaves them out", async () => {
 		const w = await pageWorld({ as: "owner", plugins: PLUGINS });
 		try {
-			const plan = await w.thing("Plan");
+			const plan = await w.thing("Plan", { kind: NotesKind.name });
 			const card = await w.thing("Card", { kind: ids.kind("p4-test-chrome-kinds.card") });
 			const tag = await w.thing("Tag", { kind: ids.kind("p4-test-chrome-kinds.tag") });
 			await w.probe("settings-thing", { t: plan });
@@ -47,7 +48,7 @@ describe("a Settings face by its kind and its host", { skip: BROWSER_SKIP }, () 
 	it("a place's face hosted: Inherit things between Here and From, no Move, Archive or Delete", async () => {
 		const w = await pageWorld({ as: "owner", plugins: [THINGS_PROBE] });
 		try {
-			await w.thing("Pi notes", { workspace: w.pi });
+			await w.thing("Pi notes", { kind: NotesKind.name, workspace: w.pi });
 			await w.probe("settings-hosted");
 			await w.shows(`${FACE} [data-things-from="${w.pi}"] [data-things-row]`);
 			await w.shows(`${FACE} [data-things-inherit] [data-things-shows-things]`);
@@ -74,7 +75,7 @@ describe("a Settings face by its kind and its host", { skip: BROWSER_SKIP }, () 
 	it("goes up: a thing's face to its place's Settings, a place's to its parent's, none at Pi", async () => {
 		const w = await pageWorld({ as: "owner", plugins: [THINGS_PROBE] });
 		try {
-			const plan = await w.thing("Plan");
+			const plan = await w.thing("Plan", { kind: NotesKind.name });
 			await w.probe("settings-thing", { t: plan });
 			const up = `[data-things-settings-up="${w.team}"]`;
 			await w.shows(up);

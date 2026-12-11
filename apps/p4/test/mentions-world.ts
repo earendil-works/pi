@@ -79,7 +79,9 @@ export async function mentionsWorld(look: MentionLook) {
 }
 
 /** Opens a world with a session, a multiword person label and a path reader that needs no machine. */
-export async function answerWorld(look: MentionLook): Promise<{ readonly world: PageWorld; readonly session: SessionId }> {
+export async function answerWorld(
+	look: MentionLook,
+): Promise<{ readonly world: PageWorld; readonly session: SessionId }> {
 	const world = await pageWorld({
 		plugins: [TRANSCRIPT_PROBE, ANSWER_PATHS],
 		viewport: look.viewport,

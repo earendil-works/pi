@@ -36,9 +36,9 @@ import {
 	PHONE,
 	TEST_MODEL_PROVIDER,
 	type Viewport,
+	within,
 } from "@earendil-works/p4/v1/testing";
 import { BY } from "../../../test/things/kind-server.ts";
-import { within } from "../../../test/until.ts";
 import { type TemplatesId, TemplatesKind } from "../contract.ts";
 import { matchingTemplates } from "../found-search.ts";
 import type { FoundTemplates, Template } from "../templates-list.ts";

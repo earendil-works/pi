@@ -255,7 +255,7 @@ for (const [form, viewport] of [
 				plugins: ["test/plugins/things-probe", "test/plugins/chrome-kinds"],
 			});
 			try {
-				const plan = await w.thing("Plan");
+				const plan = await w.thing("Plan", { kind: NotesKind.name });
 				const tag = await w.thing("Tag", { kind: ids.kind("p4-test-chrome-kinds.tag") });
 				await w.probe("share");
 				await holder(w);
