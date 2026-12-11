@@ -29,6 +29,7 @@ const COST = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 const ROWS = [
 	{
 		provider: providerId("a"),
+		name: "Anthropic",
 		providerName: "Anthropic",
 		models: [
 			{ model: modelId("haiku"), name: "Claude Haiku", reasoning: false, contextWindow: 200_000, cost: COST },
@@ -37,6 +38,7 @@ const ROWS = [
 	},
 	{
 		provider: providerId("b"),
+		name: "OpenAI",
 		providerName: "OpenAI",
 		models: [{ model: modelId("gpt"), name: "GPT", reasoning: false, contextWindow: 128_000, cost: COST }],
 	},

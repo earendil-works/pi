@@ -3,7 +3,8 @@
 // Sonnet (Anthropic)") and, for a reasoning model or one not offered, the thinking level. In a form, field triggers in
 // a group named "Model"; in a toolbar (the composer's footer, Max's Composer spec), compact ghost triggers in the
 // toolbar's secondary text, laid out by the toolbar itself. The model's list is a search over the models grouped by
-// model provider (`model-list.ts`), a check at the end of the chosen one. Both lists are popovers at every width; the
+// model provider (`model-list.ts`), a check at the end of the chosen one; a provider is named by its own name (its row's
+// `name`: "Personal Radius" and "Radius models" apart, though both are Radius), in the groups and the trigger alike. Both lists are popovers at every width; the
 // search takes the focus as the model's opens, except on a touch screen, where it would raise the keyboard. A model
 // picked keeps the level, a level keeps the model; picking the choice there is changes nothing. Without `onChange` the
 // choice is plain text; while `models` is `undefined`, both triggers with skeletons; a `value` no longer offered shows
@@ -335,7 +336,7 @@ function ModelLabel({
 	return (
 		<span className={styles.modelLabel}>
 			<ModelName>{chosen.model.name}</ModelName>
-			<span className={styles.modelProvider}>({chosen.providerName})</span>
+			<span className={styles.modelProvider}>({chosen.providerLabel})</span>
 		</span>
 	);
 }
@@ -390,7 +391,7 @@ function PickModel({
 		if (!same)
 			onChange({ provider: next.provider, model: next.info.model, thinking: value?.thinking ?? DEFAULT_LEVEL });
 		usedProvider(next.provider);
-		if (!same) focus.picked(t("pickedModel", next.info.name, next.providerName));
+		if (!same) focus.picked(t("pickedModel", next.info.name, next.providerLabel));
 	});
 	// Opened from elsewhere, as its trigger's press opens it.
 	useImperativeHandle(
@@ -575,10 +576,10 @@ function ModelList({
 			<SearchableDropdown.Empty>{t("noneFound")}</SearchableDropdown.Empty>
 			<SearchableDropdown.List>
 				{searching
-					? found.map((each) => <ModelRow key={each.key} model={each} provider={each.providerName} />)
+					? found.map((each) => <ModelRow key={each.key} model={each} provider={each.providerLabel} />)
 					: groups.map((group) => (
 							<SearchableDropdown.Group data-providers-group={group.provider} key={group.provider}>
-								<SearchableDropdown.GroupLabel>{group.providerName}</SearchableDropdown.GroupLabel>
+								<SearchableDropdown.GroupLabel>{group.providerLabel}</SearchableDropdown.GroupLabel>
 								{group.models.map((each) => (
 									<ModelRow key={each.key} model={each} />
 								))}

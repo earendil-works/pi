@@ -1,31 +1,36 @@
 // The model picker's list (`model-picker.tsx`; Ramiz's model list in p3's max-roam): before anything is typed, the
 // models grouped by model provider, the one in use first, then those whose model was chosen last on this device, then
-// the rest nearest first; the models in a group by name. While searching, one list ranked by how well each model
+// the rest nearest first; the models in a group by name. A group is headed by its provider's own name (its row's
+// `name`: "Personal Radius" and "Radius models" apart, though both are Radius); its words search by both names. While searching, one list ranked by how well each model
 // matches, among equal matches in the groups' order. The words and the match are `search.ts`'s, the server's
 // `SessionModels.list` rule, folded once per change of the rows. Plain TypeScript, so tests import it.
 
 import type { ModelInfo, ProviderId, ProviderRows } from "./contract.ts";
 import { providersPlugin } from "./plugin.ts";
-import { matches, searchWords, startsOne } from "./search.ts";
+import { matches, providerWords, searchWords, startsOne } from "./search.ts";
 
 /**
- * A model the picker lists: its model provider (the thing), the provider's name, the model, its name's and id's words
+ * A model the picker lists: its model provider (the thing), the provider's name as people know it (`providerLabel`, its
+ * row's `name`), the model, its name's and id's words
  * as `searchWords` folds them, and `key`, its place among the models of one `listedProviders` (its React key: two
  * providers may offer one model id).
  */
 export type ListedModel = {
 	readonly key: number;
 	readonly provider: ProviderId;
-	readonly providerName: string;
+	readonly providerLabel: string;
 	readonly info: ModelInfo;
 	readonly nameWords: readonly string[];
 	readonly idWords: readonly string[];
 };
 
-/** One model provider's models as the picker lists them, by name, with its name's folded words. */
+/**
+ * One model provider's models as the picker lists them, by name, headed by its name as people know it
+ * (`providerLabel`), with its names' folded words (its own and its pi-ai provider's).
+ */
 export type ModelGroup = {
 	readonly provider: ProviderId;
-	readonly providerName: string;
+	readonly providerLabel: string;
 	readonly providerWords: readonly string[];
 	readonly models: readonly ListedModel[];
 };
@@ -40,19 +45,19 @@ export function listedProviders(rows: readonly ProviderRows[]): readonly ModelGr
 	let key = 0;
 	for (const row of rows) {
 		if (row.models.length === 0) continue;
-		const { provider, providerName } = row;
+		const { provider, name: providerLabel } = row;
 		const models = row.models
 			.slice()
 			.sort(byName)
 			.map((info) => ({
 				key: key++,
 				provider,
-				providerName,
+				providerLabel,
 				info,
 				nameWords: searchWords(info.name),
 				idWords: searchWords(info.model),
 			}));
-		groups.push({ provider, providerName, providerWords: searchWords(providerName), models });
+		groups.push({ provider, providerLabel, providerWords: providerWords(row), models });
 	}
 	return groups;
 }

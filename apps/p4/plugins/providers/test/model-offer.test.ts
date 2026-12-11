@@ -12,6 +12,7 @@ import { modelOffer } from "../model-offer.ts";
 function rows(provider: string, ...models: string[]): ProviderRows {
 	return {
 		provider: ids.thing(provider) as never,
+		name: provider,
 		providerName: provider,
 		models: models.map((model) => ({
 			model: model as never,

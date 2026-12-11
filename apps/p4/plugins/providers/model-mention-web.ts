@@ -7,8 +7,9 @@
 // picker shows them before anything is typed (the nearest provider first, a provider's models by name) and every
 // thinking level in Durable's order: the categories show without typing. A typed query lists only what it matches by
 // a word, a prefix or a substring (a score of `MATCH_MIN` or more; letters merely in order would bury people, things
-// and files under every model): a model ranked by its name, its id, and its provider's name with its name
-// (`rankLabel`), the newest first among equal matches, labelled by its name, its hint the provider's name; a level
+// and files under every model): a model ranked by its name, its id, and its provider's names with its name (its own,
+// "Personal Radius", and its pi-ai provider's, "Radius": `rankLabel`), the newest first among equal matches, labelled
+// by its name, its hint its provider's own name (so two logins of one provider are told apart); a level
 // labelled `thinking <level>`. Neither is opened by cmd+K (`purpose: "open"`: nothing found). A click on a model's chip
 // (the generic one) opens its provider's Settings face at the composer's place (`openProvider`: seen from there, as the
 // session's agents see it); a thinking level's chip opens nothing.
@@ -104,7 +105,7 @@ function everyModel(rows: readonly ProviderRows[]): readonly SourceItem<ModelSub
 		for (const { info } of group.models) {
 			if (items.length === ITEMS_MAX) return items;
 			// One whole score for all, each nudged below the one before it, so the group keeps this order.
-			items.push(modelItem(group.provider, group.providerName, info, 1 - items.length / 1_000));
+			items.push(modelItem(group.provider, group.providerLabel, info, 1 - items.length / 1_000));
 		}
 	}
 	return items;
@@ -113,14 +114,15 @@ function everyModel(rows: readonly ProviderRows[]): readonly SourceItem<ModelSub
 /** The models of `rows` matching `query` (not blank), best first (see `matchingModels`). */
 function rankedModels(rows: readonly ProviderRows[], query: string): readonly SourceItem<ModelSubject>[] {
 	const items: SourceItem<ModelSubject>[] = [];
-	for (const { provider, providerName, models } of rows) {
+	for (const { provider, name, providerName, models } of rows) {
 		for (const info of models) {
 			const score = Math.max(
 				rankLabel(query, info.name),
 				rankLabel(query, info.model),
+				rankLabel(query, `${name} ${info.name}`),
 				rankLabel(query, `${providerName} ${info.name}`),
 			);
-			if (score >= MATCH_MIN) items.push(modelItem(provider, providerName, info, score));
+			if (score >= MATCH_MIN) items.push(modelItem(provider, name, info, score));
 		}
 	}
 	// Among equal matches the newest first ("Claude Opus 5.5" before "Claude Opus 4.5": the higher version, as numbers),
@@ -130,15 +132,15 @@ function rankedModels(rows: readonly ProviderRows[], query: string): readonly So
 	return items.slice(0, ITEMS_MAX).map((item, at) => ({ ...item, score: item.score - at / 1_000 }));
 }
 
-/** A model's item: labelled by its name, its provider's name the hint, naming the provider's thing and the model. */
+/** A model's item: labelled by its name, its provider's own name the hint, naming the provider's thing and the model. */
 function modelItem(
 	provider: ProviderRows["provider"],
-	providerName: string,
+	providerLabel: string,
 	info: ProviderRows["models"][number],
 	score: number,
 ): SourceItem<ModelSubject> {
 	const subject = { provider, model: info.model };
-	return { key: modelKey(subject), subject, label: info.name, hint: providerName, score };
+	return { key: modelKey(subject), subject, label: info.name, hint: providerLabel, score };
 }
 
 /** Labels compared with their numbers as numbers ("4.10" after "4.9"): the newer model's name the greater. */

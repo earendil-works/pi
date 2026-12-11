@@ -32,13 +32,19 @@ const EMPTY = provider("e");
 const ROWS: readonly ProviderRows[] = [
 	{
 		provider: ANTHROPIC,
+		name: "Anthropic",
 		providerName: "Anthropic",
 		models: [model("sonnet-5", "Claude Sonnet 5"), model("opus-4-1", "Claude Opus 4.1")],
 	},
-	{ provider: MISTRAL, providerName: "Mistral", models: [model("large", "Mistral Large")] },
-	{ provider: EMPTY, providerName: "Empty", models: [] },
-	{ provider: OPENAI, providerName: "OpenAI", models: [model("gpt-5", "GPT-5")] },
-	{ provider: OPENROUTER, providerName: "OpenRouter", models: [model("claude-opus", "Anthropic: Claude Opus")] },
+	{ provider: MISTRAL, name: "Mistral", providerName: "Mistral", models: [model("large", "Mistral Large")] },
+	{ provider: EMPTY, name: "Empty", providerName: "Empty", models: [] },
+	{ provider: OPENAI, name: "OpenAI", providerName: "OpenAI", models: [model("gpt-5", "GPT-5")] },
+	{
+		provider: OPENROUTER,
+		name: "OpenRouter",
+		providerName: "OpenRouter",
+		models: [model("claude-opus", "Anthropic: Claude Opus")],
+	},
 ];
 
 const LISTED = listedProviders(ROWS);
@@ -47,7 +53,7 @@ const NONE: ReadonlyMap<ProviderId, number> = new Map();
 describe("listedProviders", () => {
 	it("lists each provider thing apart in the rows' order, its models by name, leaving out a provider offering none", () => {
 		assert.deepEqual(
-			LISTED.map((group) => [group.providerName, group.models.map((each) => each.info.name)]),
+			LISTED.map((group) => [group.providerLabel, group.models.map((each) => each.info.name)]),
 			[
 				["Anthropic", ["Claude Opus 4.1", "Claude Sonnet 5"]],
 				["Mistral", ["Mistral Large"]],
@@ -64,13 +70,15 @@ describe("listedProviders", () => {
 		assert.deepEqual(LISTED[3]!.providerWords, ["openrouter"]);
 	});
 
-	it("keeps two accounts of one provider apart, each model with its own key", () => {
+	it("keeps two accounts of one provider apart, each headed by its own name, each model with its own key", () => {
 		const second = provider("a2");
-		const listed = listedProviders([...ROWS, { ...ROWS[0]!, provider: second }]);
+		const listed = listedProviders([...ROWS, { ...ROWS[0]!, provider: second, name: "Personal Anthropic" }]);
 		assert.deepEqual(
-			listed.filter((group) => group.providerName === "Anthropic").map((group) => group.provider),
-			[ANTHROPIC, second],
+			listed.filter((group) => group.models[0]?.info.name === "Claude Opus 4.1").map((group) => group.providerLabel),
+			["Anthropic", "Personal Anthropic"],
 		);
+		// Its words: its own name's and its pi-ai provider's, so "anthropic" finds it too.
+		assert.deepEqual(listed.at(-1)!.providerWords, ["personal", "anthropic"]);
 		const keys = listed.flatMap((group) => group.models.map((each) => each.key));
 		assert.equal(new Set(keys).size, keys.length);
 	});

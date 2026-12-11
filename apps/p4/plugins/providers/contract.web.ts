@@ -5,7 +5,8 @@
 // field when none can (`useModelNotice`). `useSessionModels(workspace, agents)` holds the provider list of some agents
 // in a workspace (a session's own, or a new session's there) and each listed provider's `ModelProviderModels` through
 // the page's held objects (one hold per provider for the page, shared across sessions and components), and answers the
-// rows in the list's order, `undefined` while loading or denied.
+// rows in the list's order, each named as the list names it (`SessionModels.names`: its thing's name), `undefined`
+// while loading or denied.
 
 import type { Context, Reference, ThingId, Watchable } from "@earendil-works/p4/v1";
 import { BACKGROUND_CONTEXT, type WorkspaceId, withCancel } from "@earendil-works/p4/v1";
@@ -148,21 +149,24 @@ const MODELS = { follow: ["models"] } as const;
 /** The rows of the providers `list` names, once it is complete and each has its rows. */
 function useRows(list: Reference<typeof SessionModels> | undefined): readonly ProviderRows[] | undefined {
 	const providers = useWatch(list?.providers) ?? NONE;
+	const names = useWatch(list?.names);
 	const complete = useWatch(list?.complete);
 	const params = useMemo(() => providers.map((provider) => ({ provider })), [providers]);
 	const refs = useHeldAll(ModelProviderModels, params, MODELS);
 	const followed = useFollowed(refs);
 	return useMemo(() => {
-		if (complete !== true) return undefined;
+		if (complete !== true || names === undefined) return undefined;
 		const rows: ProviderRows[] = [];
 		for (const [at, provider] of providers.entries()) {
 			const ref = refs[at];
 			const now = ref === undefined ? undefined : followed.get(ref);
 			if (now?.name === undefined || now.models === undefined) return undefined;
-			rows.push({ provider, providerName: now.name, models: now.models as ModelInfo[] });
+			// Named as the server names its row: the thing's name, else its provider's.
+			const name = names[provider] ?? now.name;
+			rows.push({ provider, name, providerName: now.name, models: now.models as ModelInfo[] });
 		}
 		return rows;
-	}, [complete, providers, refs, followed]);
+	}, [complete, names, providers, refs, followed]);
 }
 
 /** A provider's `ModelProviderModels` as the page holds it. */

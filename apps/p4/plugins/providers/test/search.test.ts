@@ -21,10 +21,16 @@ describe("search", () => {
 		const rows = [
 			{
 				provider: ids.thing("a", ModelProviderV1),
+				name: "Anthropic",
 				providerName: "Anthropic",
 				models: [model("claude-sonnet-4", "Claude Sonnet 4"), model("claude-haiku", "Claude Haiku")],
 			},
-			{ provider: ids.thing("b", ModelProviderV1), providerName: "OpenAI", models: [model("gpt-5", "GPT-5")] },
+			{
+				provider: ids.thing("b", ModelProviderV1),
+				name: "OpenAI",
+				providerName: "OpenAI",
+				models: [model("gpt-5", "GPT-5")],
+			},
 		];
 		assert.deepEqual(
 			filtered(rows, "anth son").map(({ models }) => models.map(({ model }) => model)),
@@ -46,6 +52,7 @@ describe("search", () => {
 		const rows = [
 			{
 				provider: ids.thing("m", ModelProviderV1),
+				name: "Mistral",
 				providerName: "Mistral",
 				models: [
 					{ model: own.model("pixtral"), name: "Pixtral Élan", reasoning: false, contextWindow: 1, cost },

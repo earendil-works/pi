@@ -4,8 +4,8 @@
 import type { ModelChoice } from "@earendil-works/p4/v1/harness";
 import type { ModelInfo, ProviderRows } from "./contract.ts";
 
-/** The model a choice names among the rows, with its provider's name. */
-export type OfferedModel = { readonly providerName: string; readonly model: ModelInfo };
+/** The model a choice names among the rows, with its provider's name as people know it (its row's `name`). */
+export type OfferedModel = { readonly providerLabel: string; readonly model: ModelInfo };
 
 /**
  * Whether the choice is offered: `"offered"` (the choice is offered, or nothing is chosen and some model is there to
@@ -17,7 +17,7 @@ export type ModelOffer = "offered" | "gone" | "none";
 export function offeredModel(models: readonly ProviderRows[], choice: ModelChoice): OfferedModel | undefined {
 	const row = models.find(({ provider }) => provider === choice.provider);
 	const model = row?.models.find((info) => info.model === choice.model);
-	return row === undefined || model === undefined ? undefined : { providerName: row.providerName, model };
+	return row === undefined || model === undefined ? undefined : { providerLabel: row.name, model };
 }
 
 /** Whether `choice` is offered among `models` (see `ModelOffer`). */

@@ -7,6 +7,8 @@
 // gives counts), holds each listed model provider's `ModelProviderModels` as the server while it is listed, and
 // publishes the list nearest last, complete only once every listed provider's rows are in; while not, only providers
 // listed before stay listed, so a provider is never listed before its models, and what takes away applies at once.
+// Each row is named by its thing's name as the answers carry it ("Personal Radius"; its provider's name for a thing
+// with none), so two logins of one provider are told apart; `SessionModels.names` gives the page those names.
 // `SessionModels` gives the server and a session's own worker (of its `own` list) one model's definition and the merged
 // rows filtered by a search.
 
@@ -61,6 +63,7 @@ type Answers = Readonly<
 			readonly implements: KindName;
 			readonly ticks: readonly string[];
 			readonly depth: number;
+			readonly name: string;
 		}
 	>
 >;
@@ -86,6 +89,9 @@ export function serveSessionModels(host: FacetHost<P4Principal>): void {
 			return {
 				complete: self.derive([chosen], ([set]) => set.complete),
 				providers: self.derive([chosen], ([set]) => set.providers),
+				names: self.derive([chosen], ([set]) =>
+					Object.fromEntries(set.rows.map((row) => [row.provider, row.name])),
+				),
 				definition: async ({ provider, model }, ctx) => {
 					const set = chosen.value;
 					// The listed provider's rows now: a model it no longer lists is refused, never defined.
@@ -152,6 +158,8 @@ class ProviderHolding {
 	/** The providers the agents may Use, nearest last, and each one's kind. */
 	#providers: readonly ProviderId[] = [];
 	#kinds: Record<string, KindName> = {};
+	/** Each provider's thing's name, as the answers carry it (`""`: none). */
+	#names: Record<string, string> = {};
 	#synced = false;
 	readonly #held = new Map<ProviderId, Held>();
 	#ended = false;
@@ -175,6 +183,7 @@ class ProviderHolding {
 				return provider === undefined ? [] : [provider];
 			});
 		this.#kinds = Object.fromEntries(this.#providers.map((provider) => [provider, answers[provider]!.kind]));
+		this.#names = Object.fromEntries(this.#providers.map((provider) => [provider, answers[provider]!.name]));
 		const wanted = new Set(this.#providers);
 		for (const [thing, held] of this.#held) {
 			if (wanted.has(thing)) continue;
@@ -250,13 +259,25 @@ class ProviderHolding {
 		return held?.name !== undefined && held.models !== undefined;
 	}
 
-	/** `thing`'s rows (it is ready): the ones made before while its name and models are the same objects. */
+	/**
+	 * `thing`'s rows (it is ready), named by its thing's name (its provider's for a thing with none): the ones made
+	 * before while the names and models are the same.
+	 */
 	#rowsOf(thing: ProviderId): ProviderRows {
 		// Only called for a ready thing.
 		const held = this.#held.get(thing)!;
+		const providerName = held.name!;
+		const own = this.#names[thing] ?? "";
+		const name = own === "" ? providerName : own;
 		const before = held.rows;
-		if (before !== undefined && before.providerName === held.name && before.models === held.models) return before;
-		held.rows = { provider: thing, providerName: held.name!, models: held.models as ModelInfo[] };
+		if (
+			before !== undefined &&
+			before.name === name &&
+			before.providerName === providerName &&
+			before.models === held.models
+		)
+			return before;
+		held.rows = { provider: thing, name, providerName, models: held.models as ModelInfo[] };
 		return held.rows;
 	}
 }

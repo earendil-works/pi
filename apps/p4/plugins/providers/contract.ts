@@ -170,10 +170,11 @@ export const BUILT_IN_MODEL_PROVIDERS = BUILT_IN_PROVIDERS.map(({ providerType }
 );
 
 /**
- * One model provider's models as a picker lists them: the model provider (its thing's id), its provider's name
- * ("Anthropic", never the thing's) and its account's models.
+ * One model provider's models as a picker lists them: the model provider (its thing's id), its name as people know it
+ * there (`name`: the thing's, "Personal Radius", else its provider's when the thing has none; what tells two logins
+ * of one provider apart), its pi-ai provider's name (`providerName`: "Radius") and its account's models.
  */
-export const ProviderRows = obj({ provider: ProviderId, providerName: str(), models: arr(ModelInfo) });
+export const ProviderRows = obj({ provider: ProviderId, name: str(), providerName: str(), models: arr(ModelInfo) });
 
 /** One model provider's models as a picker lists them (see `ProviderRows`). */
 export type ProviderRows = Static<typeof ProviderRows>;
@@ -189,12 +190,13 @@ export type ProviderRows = Static<typeof ProviderRows>;
  * `Model`) as its provider's account has it now, and the merged rows filtered by a search.
  */
 export const SessionModels = providersPlugin.remote("session-models", {
-	// 2: keyed by a workspace and which agents there, `NewSessionModels` merged in.
-	version: 2,
+	// 2: keyed by a workspace and which agents there, `NewSessionModels` merged in. 3: the providers' names.
+	version: 3,
 	params: { workspace: WorkspaceId, agents: oneOf("own", "new") },
 	hostAddress: () => Server(),
 	admission: obj({}),
-	state: { complete: bool(), providers: arr(ProviderId) },
+	/** `names`: each listed provider's name as its row has it (`ProviderRows`' `name`), by provider. */
+	state: { complete: bool(), providers: arr(ProviderId), names: map(str()) },
 	methods: {
 		/**
 		 * Model `model` of model provider `provider` as pi-ai's definition; refused for one not listed or not offered.

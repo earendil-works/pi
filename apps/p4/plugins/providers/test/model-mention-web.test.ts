@@ -3,8 +3,9 @@
 // merely in order; it is labelled by its name with its provider's name as the hint, and names its provider thing and
 // its id; the same model id of two providers is two items; the best 20 by score, the newest first among equal matches.
 // A bare query lists every model in the picker's order (the nearest provider first, its models by name), the first
-// 20. A thinking level matches by its label (`thinking <level>`), a bare query lists every one, in Durable's order
-// among equal matches. On a page, phone and desktop: a bare `@` lists models and levels; `@` and a model's name lists
+// 20. Two logins of one provider: each model hinted by its login's own name, found by it and by the provider's. A
+// thinking level matches by its label (`thinking <level>`), a bare query lists every one, in Durable's order among
+// equal matches. On a page, phone and desktop: a bare `@` lists models and levels; `@` and a model's name lists
 // the models the session's agents may use, a pick is a chip the check finds readable, and the sent message shows it as
 // a model mention; a thinking level likewise. A model's chip opens its provider's Settings face at the composer's
 // place. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
@@ -38,11 +39,13 @@ const OTHER = ids.thing("p2");
 const ROWS: readonly ProviderRows[] = [
 	{
 		provider: ANTHROPIC as ProviderRows["provider"],
+		name: "Anthropic",
 		providerName: "Anthropic",
 		models: [info("claude-opus-4-5", "Claude Opus 4.5"), info("claude-haiku-4-5", "Claude Haiku 4.5")],
 	},
 	{
 		provider: OTHER as ProviderRows["provider"],
+		name: "Gateway",
 		providerName: "Gateway",
 		models: [info("claude-opus-4-5", "Claude Opus 4.5")],
 	},
@@ -76,6 +79,7 @@ describe("the models source", () => {
 		const many: ProviderRows[] = [
 			{
 				provider: ANTHROPIC as ProviderRows["provider"],
+				name: "Anthropic",
 				providerName: "Anthropic",
 				models: versions.map((version) => info(`opus-${version}`, `Claude Opus ${version}`)),
 			},
@@ -113,6 +117,7 @@ describe("the models source", () => {
 		const many: ProviderRows[] = [
 			{
 				provider: ANTHROPIC as ProviderRows["provider"],
+				name: "Anthropic",
 				providerName: "Anthropic",
 				models: Array.from({ length: 30 }, (_, at) => info(`m${at}`, `Model ${String(at).padStart(2, "0")}`)),
 			},
@@ -128,6 +133,7 @@ describe("the models source", () => {
 		const many: ProviderRows[] = [
 			{
 				provider: ANTHROPIC as ProviderRows["provider"],
+				name: "Anthropic",
 				providerName: "Anthropic",
 				models: Array.from({ length: 30 }, (_, at) => info(`m${at}`, `Model ${at}`)),
 			},
@@ -135,6 +141,20 @@ describe("the models source", () => {
 		const found = matchingModels(many, "model");
 		assert.equal(found.length, 20);
 		assert.ok(found.every(({ score }, at) => at === 0 || found[at - 1]!.score >= score));
+	});
+});
+
+describe("two logins of one provider", () => {
+	it("hint each model with its login's own name, found by it and by the provider's", () => {
+		const personal = ids.thing("p3") as ProviderRows["provider"];
+		const rows: readonly ProviderRows[] = [
+			{ ...ROWS[0]!, name: "Radius models", providerName: "Radius" },
+			{ ...ROWS[0]!, provider: personal, name: "Personal Radius", providerName: "Radius" },
+		];
+		const hints = (items: readonly { readonly hint?: string }[]) => [...new Set(items.map(({ hint }) => hint))];
+		assert.deepEqual(hints(matchingModels(rows, "")), ["Personal Radius", "Radius models"]);
+		assert.deepEqual(hints(matchingModels(rows, "personal opus")), ["Personal Radius"]);
+		assert.deepEqual(hints(matchingModels(rows, "radius opus")).sort(), ["Personal Radius", "Radius models"]);
 	});
 });
 
