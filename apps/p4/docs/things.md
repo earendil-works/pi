@@ -29,7 +29,8 @@ move: ({ caller, ...args }, ctx) =>
    permission first (none for server code), then the structure. A refused caller learns nothing about the target.
 2. The body only stages rows (`tree.ts`, `ticks.ts`, `people.ts`, `archive.ts`, `invites.ts`).
 3. In the same commit: `cleanup.settle` (the persons a removed source made), then the persisted jobs:
-   `pi.things.retire` per removed thing (`lifecycle.ts`, runs its `deleted` hook),
+   `pi.things.retire` per removed thing (`lifecycle.ts`, runs its `deleted` hook; a kind with thing values gets one
+   from `thingServer` that retires them after its own, `thing-value.ts`),
    `pi.things.remove` per cut workspace (`removal.ts`, which starts `pi.things.gone` per
    cleared one: `workspaceGone` hooks), the plugins' steps for removed persons (`persons-removed.ts`, the job
    `pi.things.sign-out` running every `PersonsRemoved` step: the sign-in plugin ends their sign-ins).
@@ -131,7 +132,7 @@ denied.
 | A Selection's rows or order | `selection-spec.ts`, `world-view.ts` (order fields, settle); a row that stays past its window: `expiries.ts` |
 | A make is refused | `make.ts`, `requires.ts`, `makes.ts` (the offer), `tree.ts` refusal functions |
 | A `made` hook never ran or keeps failing | `pending-makes.ts`; `Things.madePending` |
-| A `deleted` or `workspaceGone` hook | `lifecycle.ts`, `removal.ts`, `jobs.ts` |
+| A `deleted` or `workspaceGone` hook | `lifecycle.ts`, `removal.ts`, `jobs.ts`; a kind's thing values (their owners, `ThingValueWriters`, their retirement after `deleted`): `thing-value.ts` |
 | An archived workspace, the archive list | `archive.ts`, `archived-lists.ts`; what asks the list again: `list-watches.ts` |
 | Inert crumbs or children | `presence-paths.ts`, `world-view.ts` |
 | A page says Not available, or the wrong view or app opens | `page-view.ts`, `located.ts`, `view-order.ts`, `app-order.ts` (the last two pure: one rule per step) |

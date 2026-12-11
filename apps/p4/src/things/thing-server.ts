@@ -31,7 +31,7 @@ import type { RegisteredHooks, ServerHooks, WorkspaceHooks } from "./hooks.ts";
 import type { ThingInterface } from "./interface.ts";
 import { kindAccepts, type OwnAccepts, servedOf } from "./interface-accepts.ts";
 import type { IdOf, ThingKind } from "./kind.ts";
-import { type AnyThingValue, retireThingValue, serveThingValue, type ThingValueOwner } from "./thing-value.ts";
+import { deletedWithValues, serveThingValue, type ValueOf } from "./thing-value.ts";
 import type { WorkspaceKind } from "./workspace.ts";
 
 /** What `implement` gets: the thing, where the caller holds it, who calls, what they were granted, and `self`. */
@@ -55,7 +55,8 @@ export type ThingImplementation<C extends Contract, I, F = undefined> = ServerHo
 	 * Its values (`<plugin>Plugin.thingValue` of this kind, target §4 "A value per thing"): each owner served here, and a
 	 * thing's value retired with it, after the kind's own `deleted`.
 	 */
-	readonly values?: readonly AnyThingValue[];
+	// `NoInfer`: the kind is inferred from `Kind`, so a value of another kind is the error, not the kind.
+	readonly values?: readonly ValueOf<{ readonly contract: NoInfer<C>; readonly "~interface"?: NoInfer<F> }>[];
 	/**
 	 * The older versions it still serves, with the mappings Chord requires of each (target §7): its own members changed
 	 * since; for a kind implementing an interface, also what the interface's mappings leave to each kind (a removed
@@ -145,14 +146,6 @@ export function workspaceServer<I>(
 		const { making, ...rest } = hooks as WorkspaceHooks<unknown>;
 		self.contribute(KindHooks, { kind: Kind.name, ...(rest as RegisteredHooks), makingWorkspace: making });
 	});
-}
-
-/** A kind's `deleted` (if any), then the retirement of the thing's value of each of `owners`: safe to repeat. */
-function deletedWithValues(deleted: ServerHooks<unknown>["deleted"], owners: readonly ThingValueOwner[]) {
-	return async (thing: ThingId, ctx: Ctx<P4Principal>) => {
-		await deleted?.(thing, ctx);
-		for (const owner of owners) await retireThingValue(owner, thing, ctx);
-	};
 }
 
 /** A kind's object's params (`THING_PARAMS`). */

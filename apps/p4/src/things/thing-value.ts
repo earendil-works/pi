@@ -8,10 +8,13 @@
 // registry, which no plugin sees.
 
 import {
+	ChordError,
+	type Contract,
 	type Ctx,
 	type FacetHost,
 	type JsonObject,
 	type JsonValue,
+	type KindName,
 	keyed,
 	method,
 	obj,
@@ -19,13 +22,12 @@ import {
 	type Schema,
 	type Self,
 	type StoreSelf,
-	str,
 	type TableItem,
-	type ThingId,
-	until,
+	ThingId,
 	type Watchable,
 } from "@earendil-works/p4/v1";
 import type { DocumentDefiner, Local } from "../api/v1/plugin.ts";
+import type { ServerHooks } from "./hooks.ts";
 import type { IdOf, ThingKind } from "./kind.ts";
 import { thingsPlugin } from "./plugin.ts";
 
@@ -33,6 +35,7 @@ import { thingsPlugin } from "./plugin.ts";
 export type ThingValueOptions<T extends JsonValue> = {
 	/** The stored value's version: a schema change is a higher one with `migrate` (data.md). */
 	readonly version: number;
+	/** The value's schema: its fingerprint is the document's. */
 	readonly schema: Schema<T>;
 	/** What a thing's value is until its first `update` (and again after its thing went). */
 	readonly empty: T;
@@ -45,9 +48,11 @@ export type ThingValueAt<T> = {
 	/** The value, live: `empty` until written. */
 	readonly value: Watchable<T>;
 	/**
-	 * Replaces the value with `fn` of the current one (for an object value, the transaction's draft: read it, return
-	 * the new value) in one transaction of the value's owner; concurrent updates run one after another, each on the
-	 * value the one before left. `fn` is pure: no I/O, nothing kept past its return.
+	 * Replaces the value with `fn` of the current one in one transaction of the value's owner; concurrent updates run
+	 * one after another, each on the value the one before left. `fn` gets the current value (an object value as the
+	 * transaction's draft) and returns the new one: `current` changed in place, or a new value; no I/O, nothing kept
+	 * past its return. Refused `released` when the owner no longer serves this value, and `contract_mismatch` when it
+	 * serves another version of it (a method still running across a reload that changed the value).
 	 */
 	update(fn: (current: T) => T, ctx: Ctx<P4Principal>): Promise<null>;
 };
@@ -56,19 +61,22 @@ export type ThingValueAt<T> = {
 export type ThingValue<K extends ThingKind, T extends JsonValue> = {
 	/** `<plugin>.<short>`: its owner's name and its document's. */
 	readonly name: string;
-	/** In a factory only: thing `thing`'s value, pinned (loaded before the object goes live) while the attempt lives. */
+	/** In a factory only: thing `thing`'s value, pinned (loaded before the object goes live) while the object lives. */
 	at(self: Self<P4Principal>, thing: IdOf<K>): ThingValueAt<T>;
 	/** Its owner's contract and document, for `thingServer` (`serveThingValue`). */
 	readonly "~owner": ThingValueOwner;
 };
 
-/** A value of any type, as `thingServer`'s `values` takes it. */
-export type AnyThingValue = { readonly "~owner": ThingValueOwner };
+/** A value of kind `K`'s things, of any type, as `thingServer`'s `values` takes it. */
+export type ValueOf<K extends { readonly contract: Contract; readonly "~interface"?: unknown }> = {
+	at(self: Self<P4Principal>, thing: IdOf<K>): unknown;
+	readonly "~owner": ThingValueOwner;
+};
 
 /** What `serveThingValue` serves: a value's owner, its document and its contract; `kind` its kind's name. */
 export type ThingValueOwner = {
 	readonly name: string;
-	readonly kind: string;
+	readonly kind: KindName;
 	readonly Store: ThingValueStore;
 	readonly Values: ValuesDefinition;
 };
@@ -83,11 +91,13 @@ type ValuesDefinition = ReturnType<typeof makeValues>;
 export type ThingValueStore = ReturnType<typeof makeStore>;
 
 /**
- * A value's owner's writer: runs `fn` over thing `thing`'s value in the owner's transaction (`ThingValueAt.update`).
+ * A value's owner's writer: runs `fn` over thing `thing`'s value in the owner's transaction (`ThingValueAt.update`),
+ * with the contract it serves (a writer of another version of the value takes no function of this one's).
  * Contributor: each value's owner (`serveThingValue`); consumer: each kind object reading the value (`ThingValue.at`).
  */
-export type ThingValueWriter = {
+type ThingValueWriter = {
 	readonly name: string;
+	readonly contract: ThingValueStore;
 	update(thing: ThingId, fn: (current: JsonValue) => JsonValue, ctx: Ctx<P4Principal>): Promise<null>;
 };
 
@@ -101,7 +111,7 @@ export const ThingValueWriters = thingsPlugin.registry<
 >("thing-values", { version: 1 });
 
 /** Chord's definers `defineThingValue` makes the value's document and owner with (`/v1` exports neither). */
-export type ThingValueDefiners = { readonly local: Local; readonly document: DocumentDefiner };
+type ThingValueDefiners = { readonly local: Local; readonly document: DocumentDefiner };
 
 /**
  * Declares value `name` (`<plugin>.<short>`) of `Kind`'s things: its persisted keyed document and its owner's
@@ -126,11 +136,18 @@ export function defineThingValue<K extends ThingKind, T extends JsonValue>(
 				// The document's value is this value's: a `T`.
 				value: self.derive([pinned], ([{ value }]) => value as T),
 				update: async (fn, ctx) => {
-					// The owner's contribution composes in a batch after it went live: wait for it only on a miss.
-					const writer =
-						writers.value.get(name) ?? (await until(writers, (table) => table.has(name), ctx)).get(name)!;
-					// The writer is this value's own: what it hands `fn` is a `T`.
-					return writer.value.update(thing, fn as unknown as (current: JsonValue) => JsonValue, ctx);
+					// The owner went live with its writer contributed before this object did (it pins the owner's key),
+					// so a writer missing now is one a reload took away: refused, never waited for.
+					const writer = writers.value.get(name)?.value;
+					if (writer === undefined)
+						throw new ChordError({ code: "released", message: `${name}: its owner no longer serves it` });
+					if (writer.contract.version !== Store.version || writer.contract.fingerprint !== Store.fingerprint)
+						throw new ChordError({
+							code: "contract_mismatch",
+							message: `${name}: its owner serves another version`,
+						});
+					// The writer serves this value's contract: what it hands `fn` is a `T`.
+					return writer.update(thing, fn as unknown as (current: JsonValue) => JsonValue, ctx);
 				},
 			};
 		},
@@ -139,18 +156,18 @@ export function defineThingValue<K extends ThingKind, T extends JsonValue>(
 
 /**
  * Serves value `owner`'s owner on `host`: its document, its writer in `ThingValueWriters`, and `retire` for its kind's
- * `deleted`.
+ * `deleted` (`deletedWithValues`).
  */
 export function serveThingValue(host: FacetHost<P4Principal>, { name, Store, Values }: ThingValueOwner): void {
 	host.serve(Store, (_params, self: StoreSelf<P4Principal>) => {
 		const values = self.document(Values);
 		self.contribute(ThingValueWriters, {
 			name,
+			contract: Store,
 			update: (thing, fn, ctx) =>
 				self.tx(async (tx) => {
 					const stored = await tx.draft(values, thing);
-					// A draft's value is the stored value as `fn` reads it.
-					stored.value = fn(stored.value as JsonValue);
+					stored.value = fn(stored.value);
 					return null;
 				}, ctx),
 		});
@@ -164,9 +181,15 @@ export function serveThingValue(host: FacetHost<P4Principal>, { name, Store, Val
 	});
 }
 
-/** Retires thing `thing`'s value of `owner` (safe to repeat): what the kind's `deleted` runs for each of its values. */
-export async function retireThingValue(owner: ThingValueOwner, thing: ThingId, ctx: Ctx<P4Principal>): Promise<void> {
-	await (await ctx.get(owner.Store, {})).retire({ thing }, ctx);
+/** A kind's `deleted`, as `thingServer` registers it. */
+type Deleted = NonNullable<ServerHooks<unknown>["deleted"]>;
+
+/** Kind hook `deleted` (if any), then the retirement of the thing's value of each of `owners`: safe to repeat. */
+export function deletedWithValues(deleted: Deleted | undefined, owners: readonly ThingValueOwner[]): Deleted {
+	return async (thing, ctx) => {
+		await deleted?.(thing, ctx);
+		for (const { Store } of owners) await (await ctx.get(Store, {})).retire({ thing }, ctx);
+	};
 }
 
 function makeValues(
@@ -200,7 +223,7 @@ function makeStore(name: string, version: number, schema: Schema<Stored>, local:
 			/** Thing `key`'s value. */
 			values: keyed(schema),
 			/** Retires thing `thing`'s value; safe to repeat. */
-			retire: method(obj({ thing: str<ThingId>() })),
+			retire: method(obj({ thing: ThingId })),
 		},
 	});
 }

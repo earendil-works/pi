@@ -228,8 +228,8 @@ export const NotesKind = notesPlugin.thing("notes", {
 **A value per thing needs no store.** A kind whose data is one value per thing (a counter's count, a switch, a text)
 declares it with `<plugin>Plugin.thingValue` and serves it through `thingServer`'s `values`: the base keeps it (a keyed
 document of its own, one per thing), runs each `update` in one transaction, versions it and retires it with its thing
-(target-api §4, "A value per thing"; the recipe `rc-counter`). A store as below once anything reads across things (a
-list, an order, a sum), keeps several rows per thing, or commits with another table.
+(target-api §4, "A value per thing"; the recipe `rc-counter`). Keep a store, as below, once anything reads across
+things (a list, an order, a sum), keeps several rows per thing, or commits with another table.
 
 ```ts
 const Count = counterPlugin.thingValue(CounterKind, "count", { version: 1, schema: int(), empty: 0 });

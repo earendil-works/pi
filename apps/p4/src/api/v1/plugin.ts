@@ -31,7 +31,7 @@ import {
 } from "@earendil-works/chord";
 import type { JsonValue } from "@earendil-works/chord/json";
 import { defineEntry, type Entry } from "@earendil-works/pi-durable";
-import type { THING_PARAMS, ThingAdmission } from "../../things/contract.ts";
+import { pluginOfName, type THING_PARAMS, type ThingAdmission } from "../../things/contract.ts";
 import type { ChordTicks, Events, Methods, States } from "../../things/declaration.ts";
 import {
 	type InterfaceContract,
@@ -214,7 +214,7 @@ export function plugin<const P extends string>(name: P): Plugin<P> {
 		thing: (short, declaration) => thingsKind(id(short), declaration, remote),
 		thingValue: (Kind, short, options) => {
 			// Declaration policy: another plugin's kind is another bundle's object, which this plugin never serves.
-			if (Kind.name.slice(0, Kind.name.lastIndexOf(".")) !== name)
+			if (pluginOfName(Kind.name) !== (name as string))
 				throw new Error(`plugin "${name}": thing value "${short}" is of kind ${Kind.name}, another plugin's`);
 			return defineThingValue(id(short), Kind, options, { local, document: defineDocument });
 		},

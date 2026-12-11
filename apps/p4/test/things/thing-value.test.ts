@@ -1,8 +1,9 @@
 // A thing value (`thing-value.ts`, target §4 "A value per thing"): a thing's value reads `empty` until written and
 // follows each update; concurrent updates each apply to the value before; two values of one kind, and the values of
 // two kinds, are apart; deleting a thing retires its values, after the kind's own `deleted`; a value stored at an older
-// version migrates when its new owner reads it; a value is declared only for its plugin's own kind, and served only
-// with it.
+// version migrates when its new owner reads it; a method still running across a reload never writes another version
+// of its value, nor waits for a value the reload removed; a value is declared only for its plugin's own kind, and
+// served only with it.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -11,6 +12,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	int,
+	isChordError,
 	method,
 	obj,
 	type P4Principal,
@@ -63,6 +65,22 @@ const CountV2 = tally.thingValue(Tally, "count", {
 	migrate: (old) => ({ n: old as number, by: "" }),
 });
 
+/** A tally's value at another short name, what a reload may serve in `count`'s place. */
+const Renamed = tally.thingValue(Tally, "renamed", { version: 1, schema: int(), empty: 0 });
+
+/**
+ * What the tally's `increment` waits for before it updates (`undefined`: nothing), and what tells the case it waits: a
+ * method kept running across a reload.
+ */
+const GATE: { wait?: Promise<void>; entered?: () => void } = {};
+
+/** Waits for `GATE`, telling the case it waits. */
+async function gate(): Promise<void> {
+	if (GATE.wait === undefined) return;
+	GATE.entered?.();
+	await GATE.wait;
+}
+
 /** The scores whose `deleted` ran, each with its points as the hook read them. */
 const SCORES_DELETED: { readonly score: ThingId; readonly points: number | undefined }[] = [];
 
@@ -75,7 +93,10 @@ const server = defineFacet((host) => {
 			return {
 				count: () => count.value,
 				note: () => note.value,
-				increment: (ctx) => count.update((n) => n + 1, ctx),
+				increment: async (ctx) => {
+					await gate();
+					return count.update((n) => n + 1, ctx);
+				},
 				setNote: ({ note: text }, ctx) => note.update(() => text, ctx),
 			};
 		},
@@ -116,7 +137,11 @@ beforeEach(async () => {
 	k = await kindServer({ name: tally.name, root: "", server }, Tally, context);
 	ann = await k.person("Ann");
 });
-afterEach(() => k.close());
+afterEach(async () => {
+	delete GATE.wait;
+	delete GATE.entered;
+	await k.close();
+});
 
 /** A tally in Pi, Ann a Participant on it. */
 async function tallyOfAnn(): Promise<ThingId> {
@@ -239,6 +264,57 @@ describe("a value's next version", () => {
 	});
 });
 
+describe("a method still running across a reload", () => {
+	it("never runs its old function on the value's next version", async () => {
+		const thing = await tallyOfAnn();
+		await k.holding(ann, k.pi, thing, async (ref, ctx) => {
+			await ref.increment!(ctx);
+			const running = await runningIncrement(ref, ctx);
+			const reloading = k.world.reload(tally.name, context, serverV2);
+			const counts = await k.host.get(CountV2["~owner"].Store, {}, context);
+			assert.deepEqual(await counts.values.get(thing, context), { value: { n: 1, by: "" } });
+			running.go();
+			assert.equal(await running.refused, "contract_mismatch");
+			await reloading;
+			assert.deepEqual(await counts.values.get(thing, context), { value: { n: 1, by: "" } }, "nothing written");
+			counts.release();
+		});
+	});
+
+	it("is refused at once when the reload removed its value, holding up no drain", async () => {
+		const renamed = defineFacet((host) => {
+			thingServer(host, Tally, {
+				values: [Renamed, Note],
+				implement: ({ thing, self }) => {
+					const count = Renamed.at(self, thing);
+					const note = Note.at(self, thing);
+					return {
+						count: () => count.value,
+						note: () => note.value,
+						increment: (ctx) => count.update((n) => n + 1, ctx),
+						setNote: ({ note: text }, ctx) => note.update(() => text, ctx),
+					};
+				},
+			});
+		});
+		const thing = await tallyOfAnn();
+		await k.holding(ann, k.pi, thing, async (ref, ctx) => {
+			await ref.increment!(ctx);
+			const running = await runningIncrement(ref, ctx);
+			const reloading = k.world.reload(tally.name, context, renamed);
+			(await k.host.get(Renamed["~owner"].Store, {}, context)).release();
+			running.go();
+			assert.equal(await running.refused, "released");
+			await reloading;
+		});
+		assert.deepEqual(
+			k.world.errors.filter((error) => error.kind === "drain_timeout"),
+			[],
+			"the reload's drain waited for no writer",
+		);
+	});
+});
+
 describe("declaring and serving a value", () => {
 	it("refuses a value of another plugin's kind", () => {
 		assert.throws(
@@ -250,6 +326,7 @@ describe("declaring and serving a value", () => {
 	it("refuses to serve a value with another kind", async () => {
 		const wrong = defineFacet((host) => {
 			thingServer(host, Score, {
+				// @ts-expect-error: a value of another kind; the load refuses it too, for JavaScript callers.
 				values: [Count],
 				implement: ({ thing, self }) => ({ points: () => Points.at(self, thing).value, score: async () => null }),
 			});
@@ -259,6 +336,26 @@ describe("declaring and serving a value", () => {
 		);
 	});
 });
+
+/**
+ * An increment of `ref`'s started and held at `GATE` until `go`; `refused` is the code it was refused with (`null` if
+ * it was not).
+ */
+async function runningIncrement(
+	ref: Reference<typeof Tally.contract>,
+	ctx: Ctx<P4Principal>,
+): Promise<{ readonly go: () => void; readonly refused: Promise<string | null> }> {
+	const entered = Promise.withResolvers<void>();
+	const go = Promise.withResolvers<void>();
+	GATE.wait = go.promise;
+	GATE.entered = entered.resolve;
+	const refused = ref.increment!(ctx).then(
+		() => null,
+		(error: unknown) => (isChordError(error) ? error.code : String(error)),
+	);
+	await entered.promise;
+	return { go: go.resolve, refused };
+}
 
 /** A score in Pi, Ann a Viewer on it. */
 async function scoreOfAnn(): Promise<ThingId> {

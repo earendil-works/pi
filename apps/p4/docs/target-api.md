@@ -295,7 +295,7 @@ pollsPlugin.id("poll");                                              // "acme.po
 | Method | Makes |
 |---|---|
 | `thing`, `workspace`, `interface` | a kind, a workspace kind, an interface (sections 3, 8, 7) |
-| `thingValue(Kind, name, { version, schema, empty, migrate? })` | a value per thing of one of the plugin's own kinds, stored, versioned and retired with its thing by the base (section 4, "A value per thing") |
+| `thingValue(Kind, short, { version, schema, empty, migrate? })` | a value per thing of one of the plugin's own kinds, stored, versioned and retired with its thing by the base (section 4, "A value per thing") |
 | `local`, `remote`, `registry`, `table`, `document`, `job`, `columns`, `hostKind` | Chord's contracts, registries, tables, documents, jobs, column sets (other plugins' conditions and joins read them), host kinds |
 | `messages(catalog)`, `messages(catalog, short)` | the plugin's catalog, its namespace the plugin name; a second catalog of its own, `<plugin>.<short>` (the things layer keeps its page components' texts apart from those its base files read) |
 | `mark`, `selection` | a mark, a Selection (section 14) |
@@ -701,17 +701,20 @@ thingServer(host, CounterKind, {
   factory-only, as `self.get` and Chord's `at(key)` are: it pins the thing's key through the owner's keyed member, so the
   value is loaded before the object goes live and stays loaded while it lives.
 - **`update(fn, ctx)`** runs `fn` in one transaction of the owner, on its line, and answers `null`: concurrent updates
-  run one after another, each on the value the one before left. `fn` is pure: it gets the current value (an object
-  value as the transaction's draft) and returns the new one. A contract can't carry a function, so the owner hands its
-  writer to the kind's objects through a registry of the things layer that no plugin reads.
+  run one after another, each on the value the one before left. `fn` gets the current value (an object value as the
+  transaction's draft) and returns the new one: `current` changed in place, or a new value; no I/O, nothing kept past
+  its return. A contract can't carry a function, so the owner hands its writer to the kind's objects through a
+  registry of the things layer that no plugin reads, with the contract it serves: a method still running across a
+  reload is refused `contract_mismatch` when the value's version changed (its function never meets the new version's
+  value) and `released` when the reload removed the value (refused at once, holding up no drain).
 - **Deletion.** When a thing goes (section 22), its kind's own `deleted` runs first (a kind may have one beside its
   values), then each value's key of the thing is retired, in the same retried retirement. A kind with only values
   writes no `deleted`.
 - **Versions.** `version` is the stored value's: a schema change is a higher version with `migrate(old, from)`
   ([data.md](data.md)); the owner's contract takes the same version.
 - **Own kinds only.** A value is declared for one of the plugin's own kinds (another plugin's kind is refused at
-  declaration) and served only by that kind's `thingServer` (another kind's refuses it at load). Two values of one kind
-  have two short names.
+  declaration) and served only by that kind's `thingServer` (a type error, and another kind's refuses it at load). A
+  value's short name is one of the plugin's names: unique among its values, locals and documents.
 - **A store instead** for anything that reads across things (a list, an order, a sum, a search), several rows per
   thing, or a write that commits with another table: a value is read by its thing's key only.
 
