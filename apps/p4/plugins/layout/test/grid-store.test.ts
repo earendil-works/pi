@@ -135,11 +135,8 @@ import {
 	plugin,
 	Translations,
 } from "@earendil-works/p4/v1";
-import {
-	appView,
-	FolderIcon,
-	useStoredGrid,
-} from "@earendil-works/p4/v1/web";
+import { appView, FolderIcon } from "@earendil-works/p4/v1/web";
+import { useStoredGrid } from "@earendil-works/p4/v1/web/layout";
 
 const gridProbePlugin = plugin("grid-probe");
 const messages = gridProbePlugin.messages({ en: { grid: "Grid" } });

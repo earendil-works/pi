@@ -24,7 +24,8 @@ export const GONE = "gone-side.pane";
 
 /** A side entry, as the owner's single-file plugin a case writes and removes (titled with a built-in's text). */
 export const GONE_PLUGIN = `import { defineFacet } from "@earendil-works/p4/v1";
-import { DescriptionIcon, plugin, SessionParts, sidePart } from "@earendil-works/p4/v1/web";
+import { DescriptionIcon, plugin } from "@earendil-works/p4/v1/web";
+import { SessionParts, sidePart } from "@earendil-works/p4/v1/web/transcript";
 const GONE = plugin("gone-side").sidePart<undefined>("pane");
 export default defineFacet((_host, self) => {
 	self.contribute(SessionParts, [

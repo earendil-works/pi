@@ -345,7 +345,7 @@ async function writeLate(root: string, generation: string): Promise<void> {
 	await writeFile(
 		join(root, "late", "web.tsx"),
 		`import { defineFacet, plugin, Translations } from "@earendil-works/p4/v1";
-import { composerPart, type TextSourceProps } from "@earendil-works/p4/v1/web";
+import { composerPart, type TextSourceProps } from "@earendil-works/p4/v1/web/transcript";
 import { useEffect } from "react";
 
 const late = plugin("p4-test-late");

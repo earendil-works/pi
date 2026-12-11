@@ -26,10 +26,8 @@ const OTHER_HOME = `import {
 	plugin,
 	Translations,
 } from "@earendil-works/p4/v1";
-import {
-	appView,
-	TopBarSlot,
-} from "@earendil-works/p4/v1/web";
+import { appView } from "@earendil-works/p4/v1/web";
+import { TopBarSlot } from "@earendil-works/p4/v1/web/chrome";
 
 const otherPlugin = plugin("other");
 const messages = otherPlugin.messages({ en: { title: "Other" } });

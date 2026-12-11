@@ -56,8 +56,8 @@ it("a note added leaves every other row's props as they were, its callbacks incl
 		"@earendil-works/p4/v1": { hostLanguage: () => language, withTicks: (ref: unknown) => ref },
 		"@earendil-works/p4/v1/web": web,
 	};
-	modules["./texts.ts"] = await load("../../things/texts.ts", modules);
-	web.useAction = (await load("../../things/contract.web.ts", modules)).useAction;
+	modules["./texts.ts"] = await load("../../../src/things/texts.ts", modules);
+	web.useAction = (await load("../../../src/things/contract.web.ts", modules)).useAction;
 	const NotesScreen = (await load("../notes-view.tsx", modules)).NotesScreen as (props: unknown) => {
 		props: { children: ({ type?: unknown; props: { children: RowElement[] } } | undefined)[] };
 	};
