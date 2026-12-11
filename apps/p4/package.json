@@ -110,6 +110,7 @@
 		"ws": "8.21.0"
 	},
 	"devDependencies": {
-		"@earendil-works/pi-telemetry": "1.9.1"
+		"@earendil-works/pi-telemetry": "1.9.1",
+		"rolldown": "1.2.14"
 	}
 }
