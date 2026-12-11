@@ -285,9 +285,11 @@ class SignInFlow {
 		return this.#inLine(async () => {
 			const thing = await this.#accountThing(context);
 			const token = this.#parts.account.value.kept?.token;
-			await this.#parts.secrets.keepOnly({ thing, ...(token ? { token } : {}) }, context).catch((error: unknown) => {
-				reportError("radius: a replaced credential stayed in the vault", error, context);
-			});
+			await this.#parts.secrets
+				.keepOnly({ thing, ...(token === undefined ? {} : { token }) }, context)
+				.catch((error: unknown) => {
+					reportError("radius: a replaced credential stayed in the vault", error, context);
+				});
 		});
 	}
 

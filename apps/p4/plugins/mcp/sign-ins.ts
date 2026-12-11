@@ -68,8 +68,9 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 			async (ctx) => {
 				// Every secret of a server but the one it keeps goes (one a sign-in cancelled meanwhile put too).
 				for (const server of await store.ids({}, ctx)) {
-					const token = (await store.servers.get(server, ctx))?.token;
-					await secrets.keepOnly({ thing: server, ...(token ? { token } : {}) }, ctx);
+					// The store's token, `""` while the server keeps no sign-in: then none is kept.
+					const token = (await store.servers.get(server, ctx))?.token ?? "";
+					await secrets.keepOnly({ thing: server, ...(token === "" ? {} : { token }) }, ctx);
 				}
 			},
 			() => {},
