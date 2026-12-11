@@ -44,11 +44,11 @@ import {
 } from "../agent-parts.ts";
 import type { Holding } from "../contract.worker.ts";
 import { effectsOf } from "../effects.ts";
+import type { HarnessPart, HeldThing, SessionObjects } from "../harness-part.ts";
+import { defineTool } from "../harness-part.ts";
 import type { Own } from "../installs.ts";
 import { type InterfaceHarness, interfaceSlot, type KindPart } from "../thing-harness.ts";
 import type { KindToolsEntry } from "../thing-tools.ts";
-import type { HarnessPart, HeldThing, SessionObjects } from "../things-worker.ts";
-import { defineTool } from "../things-worker.ts";
 
 const testNames = plugin("test");
 

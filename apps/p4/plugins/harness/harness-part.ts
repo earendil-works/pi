@@ -5,8 +5,8 @@
 // it gives (`HarnessPart`): tools (`HarnessTool`, made with `defineTool`), prompt sections, Durable hooks, tasks, a
 // one-time effect, how it follows live state, an execution environment, model providers, and when it is complete.
 // Acting kinds (notes, sessions) give tools and the hooks guarding them with `thingTools` / `workspaceTools`
-// (`thing-tools.ts`), never held: their tools open a thing for one call. Types and `defineTool` only beside the
-// re-exports. `/v1/worker` re-exports it.
+// (`thing-tools.ts`), never held: their tools open a thing for one call. This file holds the types a part and a tool
+// are made of, and `defineTool` and `answered`; the contract (`contract.worker.ts`) exports them with the rest.
 
 import type {
 	AnyKind,
@@ -27,34 +27,6 @@ import type {
 import type { AgentKind } from "@earendil-works/p4/v1/sessions";
 import type { Agent, ConversationId, ExecutionEnv, Extension, PromptSection } from "@earendil-works/p4/v1/worker";
 import type { Harness, Submission, SubmissionId, ToolRegistration } from "@earendil-works/pi-durable";
-
-export {
-	inEffectAt,
-	MAKER_NOTE,
-	makeAsAgents,
-	makeWorkspaceAsAgents,
-	noPlace,
-	WORKSPACE_FROM,
-} from "./agent-make.ts";
-export { getThing, getThingWith } from "./get-thing.ts";
-export {
-	type ExactPart,
-	type InterfaceHarness,
-	InterfaceHarnessParts,
-	interfaceSlot,
-	type KindPart,
-	type ThingHarness,
-	ThingHarnessParts,
-	thingHarness,
-} from "./thing-harness.ts";
-export {
-	type KindTool,
-	KindTools,
-	type KindToolsDeclaration,
-	type KindToolsEntry,
-	thingTools,
-	workspaceTools,
-} from "./thing-tools.ts";
 
 /**
  * Where a thing is in the list its kind's part was given, once that give is installed: the nearest (`"last"`: in
@@ -181,8 +153,6 @@ export type HarnessEffects = Pick<Harness, "commit" | "snapshot" | "inspect"> & 
 	submission(id: SubmissionId, context: Context): Promise<Pick<Submission, "id" | "status" | "abort"> | undefined>;
 	agent(id: ConversationId, context: Context): Promise<Agent | undefined>;
 };
-
-export type { PromptSection };
 
 /** What the things of one kind give the agent together (target §6, every field optional). */
 export type HarnessPart = {

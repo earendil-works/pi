@@ -57,8 +57,8 @@ import {
 	SessionHarness,
 	SessionSettings,
 } from "../contract.worker.ts";
+import type { HarnessPart, HeldThing, SessionObjects } from "../harness-part.ts";
 import { type ExactPart, thingHarness } from "../thing-harness.ts";
-import type { HarnessPart, HeldThing, SessionObjects } from "../things-worker.ts";
 import harnessWorker from "../worker.ts";
 
 const testNames = plugin("test");

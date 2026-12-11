@@ -3,7 +3,7 @@
 // scheduling, and effects run before work resumes.
 
 import type { Harness } from "@earendil-works/p4/v1/worker";
-import type { HarnessEffects } from "./things-worker.ts";
+import type { HarnessEffects } from "./harness-part.ts";
 
 /** `durable`'s effects for the parts. */
 export function effectsOf(durable: Harness): HarnessEffects {

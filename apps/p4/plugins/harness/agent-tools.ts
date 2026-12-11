@@ -70,11 +70,11 @@ import {
 import { kindWord, noPlace, WORKSPACE_FROM } from "./agent-make.ts";
 import { HarnessPlugins, SessionHarness, shownText } from "./contract.worker.ts";
 import { unlessNotGiven } from "./get-thing.ts";
+import { answered, type CodeModeTool, defineTool } from "./harness-part.ts";
 import { openTool } from "./open-tool.ts";
 import { harnessPlugin } from "./plugin.ts";
 import { removeTool } from "./remove-tool.ts";
 import { renameTool } from "./rename-tool.ts";
-import { answered, type CodeModeTool, defineTool } from "./things-worker.ts";
 
 /** The extension's namespace: the `Workspace` contract's agent form. */
 export const WORKSPACE_TOOLS = agentKind(Workspace.name);

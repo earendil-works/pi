@@ -9,8 +9,8 @@
 import type { FacetSelf, KindName, TableItem } from "@earendil-works/p4/v1";
 import { type AnyKind, collect, type WorkspaceKind } from "@earendil-works/p4/v1";
 import type { Extension } from "@earendil-works/p4/v1/worker";
+import type { CodeModeTool, SessionObjects } from "./harness-part.ts";
 import { harnessPlugin } from "./plugin.ts";
-import type { CodeModeTool, SessionObjects } from "./things-worker.ts";
 
 /** A tool on a kind: behind code mode; its `name` is its verb (kebab case), installed under the kind's agent form. */
 export type KindTool = CodeModeTool;

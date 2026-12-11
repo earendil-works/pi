@@ -11,8 +11,8 @@ import { fauxAssistantMessage, fauxText, fauxToolCall, type SubmissionId, sectio
 import type { EntryRecord } from "@earendil-works/pi-durable";
 import { INPUT_ENTRY } from "../contract.ts";
 import type { OpenHarness } from "../contract.worker.ts";
+import { defineTool } from "../harness-part.ts";
 import { SENDERS_TEXT } from "../senders.ts";
-import { defineTool } from "../things-worker.ts";
 import {
 	FAUX,
 	type HarnessWorld,

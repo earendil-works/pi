@@ -17,8 +17,8 @@ import {
 	hookTask,
 } from "@earendil-works/p4/v1/worker";
 import type { ConversationKey } from "./contract.ts";
+import { defineTool } from "./harness-part.ts";
 import { harnessPlugin } from "./plugin.ts";
-import { defineTool } from "./things-worker.ts";
 
 /** The reply tool's name: every one-shot subagent's own. */
 export const REPLY_TOOL = "reply";

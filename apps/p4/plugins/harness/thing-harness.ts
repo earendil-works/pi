@@ -16,8 +16,8 @@ import {
 	type KindInfo,
 	type ThingInterface,
 } from "@earendil-works/p4/v1";
+import type { HarnessPart, HeldThing, InterfaceHeld, SessionObjects } from "./harness-part.ts";
 import { harnessPlugin } from "./plugin.ts";
-import type { HarnessPart, HeldThing, InterfaceHeld, SessionObjects } from "./things-worker.ts";
 
 /**
  * A kind as `pi.harness.parts` holds it: its name, its data with its version chain (what a

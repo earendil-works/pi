@@ -25,8 +25,8 @@ import {
 import { chord } from "@earendil-works/p4/v1/worker";
 import { noPlace } from "./agent-make.ts";
 import { unlessNotGiven } from "./get-thing.ts";
+import { answered, defineTool } from "./harness-part.ts";
 import { RENAME_TOOL } from "./rename-card.ts";
-import { answered, defineTool } from "./things-worker.ts";
 
 /** A name as `Workspace.setName` and `renameThing` take it. */
 const Name = str({ min: 1, max: NAME_MAX });

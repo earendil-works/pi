@@ -16,8 +16,8 @@ import {
 	ROOT_CONVERSATION_ID,
 } from "@earendil-works/p4/v1/worker";
 import { HarnessPlugins } from "../contract.worker.ts";
+import { defineTool } from "../harness-part.ts";
 import { installedTool } from "../installed-tool.ts";
-import { defineTool } from "../things-worker.ts";
 import {
 	FAUX,
 	type HarnessWorld,

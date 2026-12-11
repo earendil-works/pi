@@ -70,13 +70,13 @@ import {
 	SessionHarness,
 	SessionSettings,
 } from "../contract.worker.ts";
+import type { HarnessPart, HeldThing, SessionObjects } from "../harness-part.ts";
+import { defineTool } from "../harness-part.ts";
 import { AppliedHolding, LOADING_MS } from "../pair.ts";
 import { READY_MS } from "../runtime.ts";
 import { ConversationSettings } from "../settings.ts";
 import { interfaceSlot, thingHarness } from "../thing-harness.ts";
 import { thingTools } from "../thing-tools.ts";
-import type { HarnessPart, HeldThing, SessionObjects } from "../things-worker.ts";
-import { defineTool } from "../things-worker.ts";
 import {
 	CHOICE,
 	FAUX,

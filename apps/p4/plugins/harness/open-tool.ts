@@ -27,8 +27,8 @@ import {
 import { chord, LiveDoc, type ToolExecutionApi } from "@earendil-works/p4/v1/worker";
 import { inputAuthor } from "./contract.ts";
 import { unlessNotGiven } from "./get-thing.ts";
+import { answered, defineTool } from "./harness-part.ts";
 import { OPEN_TOOL, type OpenDetails } from "./open-shown.ts";
-import { answered, defineTool } from "./things-worker.ts";
 
 /** What `open` answers: shown, to whom (the asker's name as their message carried it). */
 const Opened = obj({ opened: lit(true), for: str() });

@@ -37,11 +37,6 @@ import {
 } from "@earendil-works/p4/v1/worker";
 import type { Holding } from "./contract.worker.ts";
 import { GivenWaits } from "./given-waits.ts";
-import { installedTool } from "./installed-tool.ts";
-import { Installs, type Own } from "./installs.ts";
-import { pairState } from "./pair.ts";
-import { type InterfaceHarness, interfaceSlot, type KindPart, type ThingHarness } from "./thing-harness.ts";
-import type { KindToolsEntry } from "./thing-tools.ts";
 import type {
 	HarnessEffects,
 	HarnessLocation,
@@ -49,7 +44,12 @@ import type {
 	HarnessTool,
 	HeldThing,
 	SessionObjects,
-} from "./things-worker.ts";
+} from "./harness-part.ts";
+import { installedTool } from "./installed-tool.ts";
+import { Installs, type Own } from "./installs.ts";
+import { pairState } from "./pair.ts";
+import { type InterfaceHarness, interfaceSlot, type KindPart, type ThingHarness } from "./thing-harness.ts";
+import type { KindToolsEntry } from "./thing-tools.ts";
 import { type ToolNaming, toolNameRefusal, verbRefusal } from "./tool-names.ts";
 import { Completion } from "./waits.ts";
 

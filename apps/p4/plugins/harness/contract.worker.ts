@@ -1,9 +1,10 @@
-// The harness plugin's contract for worker facets (target §19): the registries the harness serves on a session's
-// worker. `HarnessPlugins`: extensions installed in every conversation (decision 135). `HarnessSettings`: Durable's run
-// settings a plugin gives the session. `HeldThings` and `SessionSettings`: what the agent holds and the session's
-// desired model and locations, which the sessions plugin publishes and the harness applies (base-internal; Chord §25:
-// an optional dependency is a registry its dependent owns). `SessionHarness`: the open harness, for the transcript and
-// the reporter. `/v1/worker` re-exports it.
+// The harness plugin's contract for worker facets (`@earendil-works/p4/v1/worker/harness`, target §6, §19): what the
+// things a session's agent gets are made of (a kind's part, the tools of acting kinds, the session's objects,
+// `defineTool`), and the registries the harness serves on a session's worker. `HarnessPlugins`: extensions installed in
+// every conversation (decision 135). `HarnessSettings`: Durable's run settings a plugin gives the session. `HeldThings`
+// and `SessionSettings`: what the agent holds and the session's desired model and locations, which the sessions plugin
+// publishes and the harness applies (Chord §25: an optional dependency is a registry its dependent owns).
+// `SessionHarness`: the open harness, for the transcript and the reporter.
 
 import type {
 	Context,
@@ -33,48 +34,53 @@ import type {
 	ModelChoice,
 	ToolsAllowlist,
 } from "./contract.ts";
+import type { HeldThing, SessionObjects } from "./harness-part.ts";
 import { harnessPlugin } from "./plugin.ts";
-import type { HeldThing, SessionObjects } from "./things-worker.ts";
 
 export { againWhen } from "./again-when.ts";
-// The things a session's agent gets: parts, kind tools and the session's objects (`thing-harness.ts`, `thing-tools.ts`,
-// `things-worker.ts`).
+// The things a session's agent gets: its kinds' parts, the tools of acting kinds, the session's objects, a make as the
+// agents and a thing opened for one call.
+export {
+	inEffectAt,
+	MAKER_NOTE,
+	makeAsAgents,
+	makeWorkspaceAsAgents,
+	noPlace,
+	WORKSPACE_FROM,
+} from "./agent-make.ts";
+export { getThing, getThingWith } from "./get-thing.ts";
 export {
 	answered,
 	type CodeModeTool,
 	type DirectTool,
 	defineTool,
-	type ExactPart,
 	type GivenAnswer,
-	getThing,
-	getThingWith,
 	type HarnessEffects,
 	type HarnessLocation,
 	type HarnessPart,
 	type HarnessTool,
 	type HeldThing,
+	type InterfaceHeld,
+	type SessionObjects,
+} from "./harness-part.ts";
+export {
+	type ExactPart,
 	type InterfaceHarness,
 	InterfaceHarnessParts,
-	type InterfaceHeld,
-	inEffectAt,
 	interfaceSlot,
 	type KindPart,
+	type ThingHarness,
+	ThingHarnessParts,
+	thingHarness,
+} from "./thing-harness.ts";
+export {
 	type KindTool,
 	KindTools,
 	type KindToolsDeclaration,
 	type KindToolsEntry,
-	MAKER_NOTE,
-	makeAsAgents,
-	makeWorkspaceAsAgents,
-	noPlace,
-	type SessionObjects,
-	type ThingHarness,
-	ThingHarnessParts,
-	thingHarness,
 	thingTools,
-	WORKSPACE_FROM,
 	workspaceTools,
-} from "./things-worker.ts";
+} from "./thing-tools.ts";
 
 /**
  * Extensions installed in every conversation of the session, before work resumes: one contribution per facet, an array.
