@@ -33,7 +33,7 @@ import {
 	translationsFacet,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { NotesKind, NotesView } from "@earendil-works/p4/v1/notes";
 import { BROWSER_SKIP, ids } from "@earendil-works/p4/v1/testing";
 import {
 	Apps,
@@ -56,14 +56,13 @@ import {
 	workspacePage,
 	workspaceView,
 } from "@earendil-works/p4/v1/web";
-import { servePageRegistries } from "../../../src/things/page-registries.ts";
-import { InterfaceViews } from "../../../src/things/thing-page.ts";
-import { GroupViews, PersonViews, WorkspaceViews } from "../../../src/things/views.ts";
-import { BY, closeChecked, type HooksWorld, hooksWorld } from "../../../test/hooks-world.ts";
-import { BellKind } from "../../../test/plugins/hooks-probe/contract.ts";
-import { Device, Remote } from "../../../test/things/devices.ts";
-import { Board, Defaults, TestArea, TestLeaf } from "../../../test/things/kinds.ts";
-import { notesPlugin } from "../../notes/plugin.ts";
+import { servePageRegistries } from "../../src/things/page-registries.ts";
+import { InterfaceViews } from "../../src/things/thing-page.ts";
+import { GroupViews, PersonViews, WorkspaceViews } from "../../src/things/views.ts";
+import { BY, closeChecked, type HooksWorld, hooksWorld } from "../hooks-world.ts";
+import { BellKind } from "../plugins/hooks-probe/contract.ts";
+import { Device, Remote } from "./devices.ts";
+import { Board, Defaults, TestArea, TestLeaf } from "./kinds.ts";
 
 const testNames = plugin("test");
 
@@ -302,7 +301,7 @@ describe("a kind's declared views (typed parts)", () => {
 		// Type tests: never run, only checked.
 		const _typed = (self: FacetSelf) => {
 			const parts = { title: title("notes"), Icon: View };
-			const notes = { view: notesPlugin.view("notes"), title: title("notes"), area: "main" as const, View };
+			const notes = { view: NotesView, title: title("notes"), area: "main" as const, View };
 			thingPage(self, NotesKind, { ...parts, views: [{ ...notes, follow: ["list"] }] });
 			thingPage(self, NotesKind, { ...parts, views: [{ ...notes, follow: "all" }] });
 			// @ts-expect-error `order` is a plain member: it always comes

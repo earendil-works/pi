@@ -19,7 +19,7 @@ import { type MachineId, MachineV1, ThisDevice } from "@earendil-works/p4/v1/env
 import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
 import { OneThing } from "@earendil-works/p4/v1/server";
 import { ids, refused, testModelProvider } from "@earendil-works/p4/v1/testing";
-import { KindHooks } from "../../../src/things/contract.server.ts";
+import { kindHooks } from "../../../test/things/kind-hooks.ts";
 import { type Person, refusalKey } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
 import { AgentKind, SessionWorkspace } from "../contract.ts";
@@ -103,7 +103,7 @@ describe("a person's recent folders", () => {
 
 	// Astra, round 2: a move between the make's commit and its `made` put the moved folder in for the one made in.
 	it("keep the make's own folder when the session moved before its `made` ran", async (t) => {
-		const hooks = (await s.n.host.registry(KindHooks, context)).value.get(AgentKind.name)!.value;
+		const hooks = await kindHooks(s.n.host, AgentKind.name, context);
 		const original = hooks.made!;
 		const entered = Promise.withResolvers<void>();
 		const gate = Promise.withResolvers<void>();
@@ -137,7 +137,7 @@ describe("a person's recent folders", () => {
 
 	// Astra, round 2: a `made` whose write stood but whose answer was lost ran again later, promoting an older make.
 	it("keep their order when a make's `made` runs again after a newer make", async (t) => {
-		const hooks = (await s.n.host.registry(KindHooks, context)).value.get(AgentKind.name)!.value;
+		const hooks = await kindHooks(s.n.host, AgentKind.name, context);
 		const original = hooks.made!;
 		const firstDone = Promise.withResolvers<void>();
 		const gate = Promise.withResolvers<void>();

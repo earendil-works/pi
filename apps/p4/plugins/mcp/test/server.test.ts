@@ -27,11 +27,9 @@ import {
 } from "@earendil-works/p4/v1";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
 import { OneThing, ServerRuntime } from "@earendil-works/p4/v1/server";
-import { ids, type KindServer, kindServer, refused } from "@earendil-works/p4/v1/testing";
+import { builtInPlugin, ids, type KindServer, kindServer, pluginFacet, refused } from "@earendil-works/p4/v1/testing";
 import type { Person } from "../../../test/things/kind-server.ts";
 import { eventually, within } from "../../../test/until.ts";
-import environmentsServer from "../../environments/server.ts";
-import secretsServer from "../../secrets/server.ts";
 import { type McpServerId, McpServerKind, type McpStatus, type McpTransport } from "../contract.ts";
 import { mcpPlugin } from "../plugin.ts";
 import mcpServer from "../server.ts";
@@ -70,8 +68,8 @@ beforeEach(async () => {
 	k = await kindServer({ name: mcpPlugin.name, root: ROOT, server: mcpServer }, McpServerKind, context, [
 		runtime,
 		// The store removes a replaced sign-in's secret (`sign-in.test.ts`).
-		{ name: "pi.secrets", facet: secretsServer },
-		{ name: "pi.environments", facet: environmentsServer },
+		await pluginFacet(builtInPlugin("secrets"), "server", context),
+		await pluginFacet(builtInPlugin("environments"), "server", context),
 	]);
 	http = await httpMcp();
 });

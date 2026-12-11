@@ -26,7 +26,9 @@ import { fileURLToPath } from "node:url";
 import { collectedByKey, BACKGROUND_CONTEXT as context, defineFacet, ThingsList } from "@earendil-works/p4/v1";
 import { MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
 import {
+	builtInPlugin,
 	ids,
+	pluginFacet,
 	TEST_MODEL_PROVIDER,
 	type TestHarness,
 	type TestServer,
@@ -49,7 +51,6 @@ import {
 	SETTINGS,
 } from "../../../test/harness-world.ts";
 import { eventually } from "../../../test/until.ts";
-import environmentsWorker from "../../environments/worker.ts";
 import { AgentsFilesKind, InstructionsKind } from "../contract.ts";
 import promptWorker from "../worker.ts";
 
@@ -210,7 +211,11 @@ describe("AGENTS.md files in the harness", () => {
 		await writeFile(join(work, "AGENTS.md"), "Use npm.");
 		world = await harnessWorld(context, {
 			settings: { ...SETTINGS, location: { machine: DEVICE, folder: ids.folder(work) } },
-			facets: [{ name: "pi.environments", facet: environmentsWorker }, PROMPT_WORKER, MENTIONS_WORKER],
+			facets: [
+				await pluginFacet(builtInPlugin("environments"), "worker", context),
+				PROMPT_WORKER,
+				MENTIONS_WORKER,
+			],
 		});
 		const holding = (agentsFiles: readonly HeldThing[]) =>
 			holdingOf({
@@ -285,7 +290,11 @@ describe("AGENTS.md files in the harness", () => {
 		await writeFile(join(deep, "AGENTS.md"), "Use pnpm.");
 		world = await harnessWorld(context, {
 			settings: { ...SETTINGS, location: { machine: DEVICE, folder: ids.folder(deep) } },
-			facets: [{ name: "pi.environments", facet: environmentsWorker }, PROMPT_WORKER, MENTIONS_WORKER],
+			facets: [
+				await pluginFacet(builtInPlugin("environments"), "worker", context),
+				PROMPT_WORKER,
+				MENTIONS_WORKER,
+			],
 		});
 		world.hold(
 			holdingOf({
@@ -324,7 +333,11 @@ describe("AGENTS.md files in the harness", () => {
 		const at = (path: string) => ({ ...SETTINGS, location: { machine: DEVICE, folder: ids.folder(path) } });
 		world = await harnessWorld(context, {
 			settings: at(work),
-			facets: [{ name: "pi.environments", facet: environmentsWorker }, PROMPT_WORKER, MENTIONS_WORKER],
+			facets: [
+				await pluginFacet(builtInPlugin("environments"), "worker", context),
+				PROMPT_WORKER,
+				MENTIONS_WORKER,
+			],
 		});
 		world.hold(
 			holdingOf({

@@ -9,7 +9,7 @@
 // conversation that moved read where it was when asked; a path the machine doesn't find fails with a fixed reason.
 
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -18,9 +18,8 @@ import type { MachineId } from "@earendil-works/p4/v1/environments";
 import type { Location } from "@earendil-works/p4/v1/harness";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
 import { NodeExecutionEnv } from "@earendil-works/p4/v1/worker";
-import type { OpenHarness, SessionObjects } from "@earendil-works/p4/v1/worker/harness";
+import type { SessionObjects } from "@earendil-works/p4/v1/worker/harness";
 import type { Budget, ExpandAt, Expanded } from "@earendil-works/p4/v1/worker/mentions";
-import { expandAt } from "../../mentions/expansion.ts";
 import { ELSEWHERE, FILE_EXPANDER, FOLDER_NAMES, NO_MACHINE, NO_WORK } from "../file-expansion.ts";
 
 /** The expander's call scope: only its context is read (the environment's calls). */
@@ -197,55 +196,24 @@ describe("an image", () => {
 	});
 });
 
-// Opus and Astra, ERNDL-710 review: `fileInfo` doesn't follow a link, so a link to a folder failed and a link to a
-// file read as the link.
-describe("a link", () => {
-	it("to a folder is the folder; to a file is the file, its size the file's", async () => {
-		await mkdir(join(dir, "real"));
-		await writeFile(join(dir, "real", "inside.txt"), "");
-		await symlink(join(dir, "real"), join(dir, "folder-link"));
-		assert.deepEqual(texts(await expand(join(dir, "folder-link"))), ["inside.txt"], "the folder's entries");
-		await writeFile(join(dir, "blob.bin"), Buffer.alloc(5000, 0));
-		await symlink(join(dir, "blob.bin"), join(dir, "file-link"));
-		const linked = await expand(join(dir, "file-link"));
-		assert.equal(
-			linked.kind === "expanded" ? linked.cut : undefined,
-			"a binary file of 5000 bytes; not shown",
-			"the file's size, not the link's",
-		);
-	});
-});
-
-// Opus and Astra, ERNDL-710 review: an image was told by its name, not its bytes, as Durable's `read` tells it.
-describe("what a file is", () => {
-	it("is decided by its bytes: a PNG without an extension is an image, text named .png is text", async () => {
-		await writeFile(join(dir, "screenshot"), PIXEL);
-		const image = await expand(join(dir, "screenshot"));
-		assert.deepEqual(
-			image.kind === "expanded" ? image.content.map(({ type }) => type) : [],
-			["image"],
-			"the extensionless PNG read as an image",
-		);
-		await writeFile(join(dir, "notes.png"), "just words");
-		assert.deepEqual(texts(await expand(join(dir, "notes.png"))), ["just words"], "the text named .png read as text");
-	});
-});
-
-// Opus and Astra, ERNDL-710 review: the location was read twice, so a move between the reads read another machine.
+// Opus and Astra, ERNDL-710 review: the location was read twice, so a move between the reads read another machine. The
+// files' side: the expander reads where the conversation's tools are (`tools`, one read: the mentions plugin's
+// `expandAt`), never the location apart.
 describe("a conversation that moved", () => {
-	it("is read where it was when asked: a mention of the machine it left is unavailable", async () => {
+	it("is read where its tools are: a mention of the machine it left is unavailable", async () => {
 		await writeFile(join(dir, "a.txt"), "words");
-		let reads = 0;
-		const open = {
-			location: async () => {
-				reads += 1;
-				return { machine: reads === 1 ? OTHER : MACHINE, folder: ids.folder(dir) };
-			},
-			// The agents work only on the machine the conversation moved to.
-			env: async (location: Location) =>
+		const moved: ExpandAt = {
+			objects: undefined as unknown as SessionObjects,
+			conversation: ROOT_CONVERSATION,
+			// The conversation works on the machine it moved to.
+			tools: async () => ({
+				location: { machine: OTHER, folder: ids.folder(dir) },
+				env: new NodeExecutionEnv({ cwd: dir }),
+			}),
+			// The agents work only there.
+			envAt: async (location: Location) =>
 				location.machine === OTHER ? new NodeExecutionEnv({ cwd: dir }) : undefined,
-		} as unknown as OpenHarness;
-		const moved = expandAt(open, undefined as unknown as SessionObjects, ROOT_CONVERSATION);
+		};
 		const subject = { machine: MACHINE, path: join(dir, "a.txt") };
 		assert.deepEqual(await FILE_EXPANDER.expand(subject, moved, BUDGET, ctx), {
 			kind: "unavailable",

@@ -22,8 +22,7 @@ import { MAX_SECRET_VALUE_BYTES, Secrets, withSecret } from "@earendil-works/p4/
 import { ids } from "@earendil-works/p4/v1/testing";
 import { fauxProvider } from "@earendil-works/p4/v1/worker";
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
-import { RecordWrites } from "../../../src/things/thing-records.ts";
+import { RecordWrites, THINGS_STORE } from "../../../test/things/faults.ts";
 import { eventually } from "../../../test/until.ts";
 import { FileVaults, fileVaultKeyPath } from "../../secrets/file-vault.ts";
 import { flowOf, ModelProviderInput, ModelProviderV1, type ProviderId } from "../contract.ts";
@@ -784,7 +783,7 @@ describe("a new credential", () => {
 							(span) =>
 								span.name === "chord.method" &&
 								!span.settled &&
-								span.attributes.type === ThingsStore.name &&
+								span.attributes.type === THINGS_STORE &&
 								span.attributes.member === "pendingRecord",
 						),
 				Boolean,

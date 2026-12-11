@@ -16,11 +16,9 @@ import {
 } from "@earendil-works/p4/v1";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { makeThing, OneThing, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
-import { ids, testPlugin } from "@earendil-works/p4/v1/testing";
-import thingsServer from "../../../src/things/server.ts";
+import { builtInPlugin, ids, pluginFacet, testPlugin } from "@earendil-works/p4/v1/testing";
 import { BY } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
-import notesServer from "../../notes/server.ts";
 import { MachineConnections, MachineHosts, reachMachine } from "../contract.server.ts";
 import { ThisDevice } from "../contract.ts";
 
@@ -45,7 +43,7 @@ const LATER = {
 
 /** Runs `test` on the environments plugin's server facet with the things and notes plugins. */
 async function withHosts(test: (t: Awaited<ReturnType<typeof testPlugin>>, pi: WorkspaceId) => Promise<void>) {
-	const stubs = [{ name: "pi.things", facet: thingsServer }, { name: "pi.notes", facet: notesServer }, LATER];
+	const stubs = [await pluginFacet(builtInPlugin("notes"), "server", context), LATER];
 	const t = await testPlugin(ROOT, { kind: "server", stubs }, context);
 	try {
 		await test(t, await (await t.host.get(Things, {}, context)).pi({}, context));

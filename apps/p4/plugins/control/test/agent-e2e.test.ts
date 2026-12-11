@@ -15,8 +15,8 @@ import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BROWSER_SKIP, Browser, callAnswer, DESKTOP } from "@earendil-works/p4/v1/testing";
-import { askServer } from "../../../src/local-socket.ts";
 import { type CopiedApp, copyApp } from "../../../test/copied.ts";
+import { askServer } from "../../../test/local-socket.ts";
 import { type SupervisedPi, supervisedPi } from "../../../test/supervised.ts";
 import { eventually } from "../../../test/until.ts";
 

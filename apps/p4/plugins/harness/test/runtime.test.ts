@@ -31,7 +31,7 @@ import {
 import { MachineV1 } from "@earendil-works/p4/v1/environments";
 import type { MentionTypeName } from "@earendil-works/p4/v1/mentions";
 import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
-import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
+import { builtInPlugin, ids, pluginFacet, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
 import {
 	AgentDoc,
 	type Conversation,
@@ -57,7 +57,6 @@ import {
 	WorkerRuntime,
 } from "@earendil-works/p4/v1/worker";
 import { collected, eventually, within } from "../../../test/until.ts";
-import runnerWorker from "../../runner/worker.ts";
 import { againWhen } from "../again-when.ts";
 import { type ConversationKey, conversationKey, type ExpandedMention, INPUT_ENTRY } from "../contract.ts";
 import {
@@ -2051,7 +2050,7 @@ describe("the ready bound", () => {
 });
 
 /** The runner plugin on the worker: it stops the worker once idle for its idle time. */
-const RUNNER = { name: "pi.runner", facet: runnerWorker };
+const RUNNER = await pluginFacet(builtInPlugin("runner"), "worker", context);
 
 /** A task that sleeps until its input (an epoch time), then ends. */
 const SleepUntil = defineTask<number, { phase: "sleep" } | { phase: "end" }, null>({

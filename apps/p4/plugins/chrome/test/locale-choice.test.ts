@@ -5,9 +5,8 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { BACKGROUND_CONTEXT as context, isChordError, LocaleChoice } from "@earendil-works/p4/v1";
 import { MyPreferences } from "@earendil-works/p4/v1/preferences";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { builtInPlugin, ids, pluginFacet } from "@earendil-works/p4/v1/testing";
 import { world } from "../../../test/things/world.ts";
-import preferences from "../../preferences/server.ts";
 import { Language } from "../language-preference.ts";
 import chrome from "../server.ts";
 
@@ -16,7 +15,7 @@ const PAT = { kind: "person", person: ids.person("pat"), name: "Pat" } as const;
 
 const facets = [
 	{ name: "pi.chrome", facet: chrome },
-	{ name: "pi.preferences", facet: preferences },
+	await pluginFacet(builtInPlugin("preferences"), "server", context),
 ];
 
 it("shares the stored language with Chord's follower, for the same person only", async () => {

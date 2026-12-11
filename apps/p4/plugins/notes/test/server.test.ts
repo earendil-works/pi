@@ -23,7 +23,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { makeThing, ThingKinds, Things } from "@earendil-works/p4/v1/server";
 import { ids, type KindServer, kindServer, refused } from "@earendil-works/p4/v1/testing";
-import { KindHooks } from "../../../src/things/contract.server.ts";
+import { kindHooks } from "../../../test/things/kind-hooks.ts";
 import { BY, type Person } from "../../../test/things/kind-server.ts";
 import { collected, eventually, within } from "../../../test/until.ts";
 import { type NotebookId, NotesKind } from "../contract.ts";
@@ -128,8 +128,8 @@ describe("the kind", () => {
 			(rows) => rows.length === 0,
 		);
 		// The things layer runs `deleted` again after a failure or a restart: a second run finds nothing and succeeds.
-		const hook = (await n.host.registry(KindHooks, context)).value.get(NotesKind.name)?.value.deleted;
-		await n.host.root((ctx) => hook!(notebook, ctx), context);
+		const { deleted } = await kindHooks(n.host, NotesKind.name, context);
+		await n.host.root((ctx) => deleted!(notebook, ctx), context);
 		assert.deepEqual(
 			(await stored(other)).map(({ text }) => text),
 			["kept"],

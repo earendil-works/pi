@@ -37,12 +37,11 @@ import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
 import { callerKey, OneThing } from "@earendil-works/p4/v1/server";
 import { MachineHosts } from "@earendil-works/p4/v1/server/environments";
-import { ids, refused, testModelProvider } from "@earendil-works/p4/v1/testing";
+import { builtInPlugin, ids, pluginFacet, refused, testModelProvider } from "@earendil-works/p4/v1/testing";
 import { TestBox } from "../../../test/test-machine.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { TestArea } from "../../../test/things/kinds.ts";
 import { eventually, within } from "../../../test/until.ts";
-import notesServer from "../../notes/server.ts";
 import {
 	FIRST_DEFAULTS,
 	type SessionDefaults,
@@ -84,7 +83,7 @@ beforeEach(async () => {
 	s = await sessionsServer(context, [
 		...(await withMachines(context)),
 		...(await withModels(context)),
-		{ name: "pi.notes", facet: notesServer },
+		await pluginFacet(builtInPlugin("notes"), "server", context),
 	]);
 });
 

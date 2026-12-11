@@ -13,7 +13,7 @@ import {
 	translationsFacet,
 } from "@earendil-works/p4/v1";
 import { PageHolds, pageHold } from "@earendil-works/p4/v1/web";
-import { servePageRegistries } from "../../../src/things/page-registries.ts";
+import { servePageRegistries } from "../../src/things/page-registries.ts";
 
 /** Components standing in for holds (never rendered here). */
 const First = () => null;

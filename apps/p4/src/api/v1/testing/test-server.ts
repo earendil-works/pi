@@ -55,6 +55,7 @@ import {
 	usedRunner,
 } from "../../../server.ts";
 // The processes' own maps: a worker facet gets a worker's modules (never the server's), as in a real worker.
+import thingsServer from "../../../things/server.ts";
 import { WORKER_MODULES, workerCoreFacet, workerRuntime } from "../../../worker.ts";
 import { testSignIns } from "./identities.ts";
 
@@ -76,7 +77,8 @@ const NO_LANGUAGE_PICK = defineFacet((host) => {
 /**
  * Which facet of a plugin a test loads: its server facet, or its worker facet on session `session`'s worker. Each gets
  * the base's facet as its real host has it, with a directory of its own (a new temporary one, removed at the close):
- * the server's `ServerRuntime` (it does not listen, starts no session worker and applies nothing), or the worker's
+ * the server's `ServerRuntime` (it does not listen, starts no session worker and applies nothing) and the things
+ * layer, as a Pi's server has them in its core, or the worker's
  * `WorkerRuntime` and `WorkerBusy`, with its idle time `idleMs` (5 minutes by default) and `close`, what its
  * `WorkerRuntime.close` does (nothing by default; a real worker exits).
  */
@@ -193,7 +195,7 @@ function testDirs(own: string): PiDirs {
 	return { config: data, data, state: join(own, "state"), cache: join(own, "cache") };
 }
 
-/** The base's facet of the server on the test's host, with a runtime whose server does not listen. */
+/** The base's facets of the server on the test's host (its own and the things layer's), with a runtime whose server does not listen. */
 function serverStubs(host: Host<P4Principal>, store: ChordStore, dirs: PiDirs, home: FolderPath, context: Context) {
 	const sessions = host.route(
 		Session,
@@ -232,7 +234,11 @@ function serverStubs(host: Host<P4Principal>, store: ChordStore, dirs: PiDirs, h
 		// The plugin tier opens no link.
 		closeLinks: () => {},
 	};
-	return [{ name: "pi.server", facet: serverCoreFacet(runtime) }];
+	// The server's core as a Pi loads it: the base's facet and the things layer's.
+	return [
+		{ name: "pi.server", facet: serverCoreFacet(runtime) },
+		{ name: "pi.things", facet: thingsServer },
+	];
 }
 
 /** The base's facet of a worker on the test's host, as a real worker loads it. */

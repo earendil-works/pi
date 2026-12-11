@@ -13,7 +13,7 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { INPUT_ENTRY, inputMentions } from "@earendil-works/p4/v1/harness";
 import type { MentionTypeName } from "@earendil-works/p4/v1/mentions";
-import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
+import { builtInPlugin, ids, pluginFacet, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
 import { type EntryRecord, fauxAssistantMessage } from "@earendil-works/p4/v1/worker";
 import { type HeldThing, interfaceSlot } from "@earendil-works/p4/v1/worker/harness";
 import { Expansion } from "@earendil-works/p4/v1/worker/mentions";
@@ -27,8 +27,6 @@ import {
 	SENDER,
 	SETTINGS,
 } from "../../../test/harness-world.ts";
-import environmentsWorker from "../../environments/worker.ts";
-import mentionsWorker from "../../mentions/worker.ts";
 import { FileMention } from "../file-mention.ts";
 import filesWorker from "../worker.ts";
 
@@ -108,8 +106,8 @@ it("reads a mentioned file through the conversation's tools; Work withheld, the 
 		holding: holding(true),
 		settings: { ...SETTINGS, location: { machine: DEVICE, folder: ids.folder(folder) } },
 		facets: [
-			{ name: "pi.environments", facet: environmentsWorker },
-			{ name: "pi.mentions", facet: mentionsWorker },
+			await pluginFacet(builtInPlugin("environments"), "worker", context),
+			await pluginFacet(builtInPlugin("mentions"), "worker", context),
 			{ name: "pi.files", facet: filesWorker },
 		],
 	});

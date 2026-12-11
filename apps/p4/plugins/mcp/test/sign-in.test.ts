@@ -28,14 +28,12 @@ import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
 import { OneThing, ServerRuntime, ThingRecords } from "@earendil-works/p4/v1/server";
 import { CredentialSignIns } from "@earendil-works/p4/v1/server/providers";
 import { Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
-import { ids, type KindServer, kindServer } from "@earendil-works/p4/v1/testing";
+import { builtInPlugin, ids, type KindServer, kindServer, pluginFacet } from "@earendil-works/p4/v1/testing";
 import type { Person } from "../../../test/things/kind-server.ts";
 import { eventually, within } from "../../../test/until.ts";
-import environmentsServer from "../../environments/server.ts";
 import { serveCredentialFlows } from "../../providers/credential-flows.ts";
 import { serveCredentialSignIns } from "../../providers/credential-sign-ins.ts";
 import { CredentialSignIn } from "../../providers/own.ts";
-import secretsServer from "../../secrets/server.ts";
 import { type McpServerId, McpServerKind, type McpStatus, type McpTransport } from "../contract.ts";
 import { MCP_FLOW } from "../own.ts";
 import { mcpPlugin } from "../plugin.ts";
@@ -72,8 +70,8 @@ beforeEach(async () => {
 	};
 	k = await kindServer({ name: mcpPlugin.name, root: ROOT, server: mcpServer }, McpServerKind, context, [
 		runtime,
-		{ name: "pi.secrets", facet: secretsServer },
-		{ name: "pi.environments", facet: environmentsServer },
+		await pluginFacet(builtInPlugin("secrets"), "server", context),
+		await pluginFacet(builtInPlugin("environments"), "server", context),
 		{ name: "pi.providers", facet: signIns },
 	]);
 	const vault = await k.host.get(OneThing, { kind: FileVaultKind.name }, context);

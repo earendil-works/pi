@@ -32,10 +32,8 @@ import {
 import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
 import { OneThing, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { Secrets } from "@earendil-works/p4/v1/server/secrets";
-import { ids, type KindServer, kindServer } from "@earendil-works/p4/v1/testing";
+import { builtInPlugin, ids, type KindServer, kindServer, pluginFacet } from "@earendil-works/p4/v1/testing";
 import { eventually, within } from "../../../test/until.ts";
-import environmentsServer from "../../environments/server.ts";
-import secretsServer from "../../secrets/server.ts";
 import { hostKeyAlias, SshAccess } from "../access.ts";
 import { agentPaths } from "../agent.ts";
 import { type SignInChoice, SshHost, type SshHostId, type SshHostInput } from "../contract.ts";
@@ -74,8 +72,8 @@ beforeEach(async () => {
 	};
 	k = await kindServer({ name: sshPlugin.name, root: ROOT, server: sshServer }, SshHost, context, [
 		runtime,
-		{ name: "pi.secrets", facet: secretsServer },
-		{ name: "pi.environments", facet: environmentsServer },
+		await pluginFacet(builtInPlugin("secrets"), "server", context),
+		await pluginFacet(builtInPlugin("environments"), "server", context),
 	]);
 	const vault = await k.host.get(OneThing, { kind: FileVaultKind.name }, context);
 	await until(vault.thing, (thing) => thing !== "", within("the file vault", context));

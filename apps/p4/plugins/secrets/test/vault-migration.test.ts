@@ -19,7 +19,7 @@ import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { OneThing, ThingRecords } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { fauxProvider } from "@earendil-works/p4/v1/worker";
-import { RecordWrites } from "../../../src/things/thing-records.ts";
+import { RecordWrites } from "../../../test/things/faults.ts";
 import { eventually } from "../../../test/until.ts";
 import { ModelProviderStore } from "../../providers/own.server.ts";
 import { own } from "../../providers/test/own-ids.ts";

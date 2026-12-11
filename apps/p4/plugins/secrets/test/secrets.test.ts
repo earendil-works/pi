@@ -30,7 +30,7 @@ import {
 	workspaceServer,
 } from "@earendil-works/p4/v1/server";
 import { ids, thingsStore } from "@earendil-works/p4/v1/testing";
-import { RecordWrites } from "../../../src/things/thing-records.ts";
+import { RecordWrites } from "../../../test/things/faults.ts";
 import { Board, HOOKS, TestArea } from "../../../test/things/kinds.ts";
 import { type World, world } from "../../../test/things/world.ts";
 import { eventually, within } from "../../../test/until.ts";

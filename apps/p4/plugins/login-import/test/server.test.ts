@@ -12,10 +12,9 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type P4Principal } from "@earendil-works/p4/v1";
 import { BUILT_IN_MODEL_PROVIDERS, BUILT_IN_PROVIDERS, flowOf } from "@earendil-works/p4/v1/providers";
 import { CredentialSignIns } from "@earendil-works/p4/v1/server/providers";
-import { ids, refused, thingsStore } from "@earendil-works/p4/v1/testing";
+import { builtInPlugin, ids, pluginFacet, refused, thingsStore } from "@earendil-works/p4/v1/testing";
 import { BY } from "../../../test/things/kind-server.ts";
 import { type World, world } from "../../../test/things/world.ts";
-import providersServer from "../../providers/server.ts";
 import { LoginImport } from "../own.ts";
 import loginImportServer from "../server.ts";
 import { standIn } from "./environment.ts";
@@ -42,7 +41,7 @@ beforeEach(async () => {
 	// The server's environment: the home and one key.
 	restore = standIn({ HOME: home, ANTHROPIC_API_KEY: "sk-ant-env-1234" });
 	w = await world(context, [
-		{ name: "pi.providers", facet: providersServer },
+		await pluginFacet(builtInPlugin("providers"), "server", context),
 		{ name: NAME, facet: loginImportServer },
 	]);
 	const { person, name } = await (await thingsStore(w.host, context)).owner(context);
