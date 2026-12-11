@@ -1,12 +1,12 @@
 // The Radius plugin on a real server against a stand-in Radius's sign-in side: the Pi's one Radius sign-in (a device
 // code an owner starts and approves at Radius, then who it is; a declined code says so; only an owner signs in, cancels
-// and signs out; Manage is an Admin's, and anyone but an owner sees no device code), the base's `RadiusAccess` following
-// it live (a fresh access token, refreshed once for every caller asking meanwhile, the rotated refresh token kept also
-// when the plugin reloads mid-refresh; a refused refresh asks to sign in again and takes the access away; a new sign-in a
-// new access, the old one's tokens refused; signing out removes the credential from the vault), the sign-in kept
-// across a restart and a reload of the plugin, its server commands, and the Radius model provider over it (only an
-// owner makes one; signed out it says so and refuses requests; signed in, a request's auth is the sign-in's access
-// token at the signed-in gateway).
+// and signs out; Manage is an Admin's, and anyone but an owner sees no device code), `RadiusAccess` following it live
+// (a fresh access token, refreshed once for every caller asking meanwhile, the rotated refresh token kept also when the
+// plugin reloads mid-refresh; a refused refresh asks to sign in again and takes the access away; a new sign-in a new
+// access, the old one's tokens refused; signing out removes the credential from the vault), the sign-in kept across a
+// restart and a reload of the plugin, its server commands, and the Radius model provider over it (only an owner makes
+// one; signed out it says so and refuses requests; signed in, a request's auth is the sign-in's access token at the
+// signed-in gateway).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -23,20 +23,13 @@ import {
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import {
-	makeWorkspace,
-	OneThing,
-	RadiusAccess,
-	type RadiusAccessValue,
-	ServerCommands,
-	ThingRecords,
-	Things,
-} from "@earendil-works/p4/v1/server";
+import { makeWorkspace, OneThing, ServerCommands, ThingRecords, Things } from "@earendil-works/p4/v1/server";
 import { SECRETS_OWNER } from "@earendil-works/p4/v1/server/secrets";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { owner as machineOwner, person, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 import { kindE2E } from "../../../test/things/kind-e2e.ts";
 import { eventually, within } from "../../../test/until.ts";
+import { RadiusAccess, type RadiusAccessValue } from "../contract.server.ts";
 import { type AccountState, RadiusAccount, RadiusModelProvider } from "../contract.ts";
 import {
 	ORGANIZATION,

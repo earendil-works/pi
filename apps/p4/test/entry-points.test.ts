@@ -232,7 +232,6 @@ describe("the entry points", () => {
 			"OwnerAccess",
 			"People",
 			"PersonsRemoved",
-			"RadiusAccess",
 			"Redeemed",
 			"RefusalReason",
 			"RemoteExecutionEnv",

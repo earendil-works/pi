@@ -9,8 +9,9 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { type Context, type Host, type P4Principal, until } from "@earendil-works/p4/v1";
-import { RadiusAccess, type RadiusAccessValue, ServerCommands } from "@earendil-works/p4/v1/server";
+import { ServerCommands } from "@earendil-works/p4/v1/server";
 import { within } from "../../../test/until.ts";
+import { RadiusAccess, type RadiusAccessValue } from "../contract.server.ts";
 
 /** The organization and the person a stand-in sign-in is. */
 export const ORGANIZATION = "org-1";

@@ -24,8 +24,9 @@ import {
 	WorkspaceId,
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
-import { givesTo, RadiusAccess, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { givesTo, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { openChannel } from "./channel.ts";
+import { RadiusAccess } from "./contract.server.ts";
 import { RadiusMachineId } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { RadiusTarget } from "./own.ts";

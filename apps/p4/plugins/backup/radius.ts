@@ -17,7 +17,7 @@ import {
 	type Static,
 	str,
 } from "@earendil-works/p4/v1";
-import { RadiusAccess, type RadiusAccessValue } from "@earendil-works/p4/v1/server";
+import { RadiusAccess, type RadiusAccessValue } from "@earendil-works/p4/v1/server/radius";
 import { BackupDevice } from "./device.ts";
 import { messages } from "./messages.ts";
 import type { DeviceId } from "./own.ts";

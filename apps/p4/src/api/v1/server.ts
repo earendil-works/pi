@@ -482,28 +482,6 @@ export const ServerCommands = defineRegistry<ServerCommand, ReadonlyMap<string, 
 });
 
 /**
- * This Pi's Radius sign-in as server code uses it, the owner's: the gateway it is signed in to (an `https:` origin), the
- * organization the owner's machines are listed and enrolled in, and a bearer for Radius's API and client channels,
- * fresh at each call (the contributor refreshes it before it expires). Never sent to a worker or a page.
- */
-export type RadiusAccessValue = {
-	readonly gateway: string;
-	readonly organization: string;
-	token(context: Context): Promise<string>;
-};
-
-/**
- * The owner's Radius access (the Radius plugin's, ERNDL-721): `undefined` while this Pi isn't signed in to Radius. Its
- * contributor contributes a watchable of it (`undefined` while signed out), so signing in and out change it on a
- * running server; a reader stops using what it opened with an access that is gone. The first contribution by plugin
- * name; a second is reported as a conflict.
- */
-export const RadiusAccess = defineRegistry<RadiusAccessValue | undefined, RadiusAccessValue | undefined>(
-	"pi.radius-access",
-	{ version: 1 },
-);
-
-/**
  * The control plugin's answer to the command `apply`: the apply's record and the lines `p4 apply` prints as they are.
  * JSON as it crosses the data directory's socket.
  */

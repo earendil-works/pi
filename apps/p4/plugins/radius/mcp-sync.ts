@@ -6,8 +6,9 @@
 
 import { bool, contribute, type FacetHost, method, obj, type P4Principal } from "@earendil-works/p4/v1";
 import { McpServerId, McpServerKind } from "@earendil-works/p4/v1/mcp";
-import { makeThing, RadiusAccess, Things } from "@earendil-works/p4/v1/server";
+import { makeThing, Things } from "@earendil-works/p4/v1/server";
 import { McpSignInSources } from "@earendil-works/p4/v1/server/mcp";
+import { RadiusAccess } from "./contract.server.ts";
 import { FIRST_KEPT, Kept, keepOne } from "./kept-thing.ts";
 import { messages } from "./messages.ts";
 import { radiusPlugin } from "./plugin.ts";

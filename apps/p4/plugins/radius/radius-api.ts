@@ -18,7 +18,7 @@ import {
 	type Schema,
 	str,
 } from "@earendil-works/p4/v1";
-import { RadiusAccess, type RadiusAccessValue } from "@earendil-works/p4/v1/server";
+import { RadiusAccess, type RadiusAccessValue } from "./contract.server.ts";
 import { ListedMachine, RadiusServerId } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { Enrollment } from "./own.ts";

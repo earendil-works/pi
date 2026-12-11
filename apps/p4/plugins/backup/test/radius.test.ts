@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type SessionId } from "@earendil-works/p4/v1";
-import type { RadiusAccessValue } from "@earendil-works/p4/v1/server";
+import type { RadiusAccessValue } from "@earendil-works/p4/v1/server/radius";
 import type { DeviceId } from "../own.ts";
 import { radiusTarget } from "../radius.ts";
 

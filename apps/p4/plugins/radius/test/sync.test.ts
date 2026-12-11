@@ -9,12 +9,13 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type ThingId, until, Workspace, withTicks } from "@earendil-works/p4/v1";
-import { RadiusAccess, ServerCommands } from "@earendil-works/p4/v1/server";
+import { ServerCommands } from "@earendil-works/p4/v1/server";
 import { ids, person } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { sourceKey } from "../../../src/things/contract.ts";
 import { kindE2E } from "../../../test/things/kind-e2e.ts";
 import { within } from "../../../test/until.ts";
+import { RadiusAccess } from "../contract.server.ts";
 import type { MachineListing } from "../contract.ts";
 import { RadiusMachines } from "../own.ts";
 import { signInRadius } from "./oauth-stand-in.ts";

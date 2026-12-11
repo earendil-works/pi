@@ -8,7 +8,8 @@
 // only: the bearer never leaves it.
 
 import type { Context } from "@earendil-works/p4/v1";
-import { type RadiusAccessValue, type Transport, type TransportEvents, WebSocket } from "@earendil-works/p4/v1/server";
+import { type Transport, type TransportEvents, WebSocket } from "@earendil-works/p4/v1/server";
+import type { RadiusAccessValue } from "./contract.server.ts";
 import { messages } from "./messages.ts";
 import { radiusError, redacted } from "./problems.ts";
 

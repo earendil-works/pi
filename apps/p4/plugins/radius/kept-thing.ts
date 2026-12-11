@@ -21,7 +21,8 @@ import {
 	union,
 	type Watchable,
 } from "@earendil-works/p4/v1";
-import { RadiusAccess, Things } from "@earendil-works/p4/v1/server";
+import { Things } from "@earendil-works/p4/v1/server";
+import { RadiusAccess } from "./contract.server.ts";
 
 /**
  * Where the plugin's thing is: none, being made (its make claims the thing), made (its thing), or being deleted by the

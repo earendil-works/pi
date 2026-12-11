@@ -20,12 +20,13 @@ import {
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { OneThing, RadiusAccess, type RadiusAccessValue, Things } from "@earendil-works/p4/v1/server";
+import { OneThing, Things } from "@earendil-works/p4/v1/server";
 import { owner as machineOwner, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../../src/things/contract.server.ts";
 import { Place } from "../../../test/plugins/places/contract.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { within } from "../../../test/until.ts";
+import { RadiusAccess, type RadiusAccessValue } from "../contract.server.ts";
 import { RadiusAccount, RadiusMachine, type RadiusMachineId } from "../contract.ts";
 import { RadiusStore } from "../store.ts";
 import { RadiusSync } from "../sync.ts";
