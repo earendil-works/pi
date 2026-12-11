@@ -1,8 +1,9 @@
 // Where an import of a file an app's API publishes resolves (`ApiFiles`): the API package's `package.json` `exports`
-// entry of the subpath (an exact key, else the pattern with the longest prefix before its `*`), its target picked under
-// the files' conditions, then `import` and `default`, as Node picks: the first key of a conditions object that is
-// active. Only these imports take the files' conditions; every other resolution of the build is esbuild's own.
-
+// entry of the subpath as Node picks it (an exact key, else the most specific matching pattern, Node's
+// PATTERN_KEY_COMPARE order: the longest part up to its `*`, then the longest key), every `*` of its target replaced by
+// what the pattern's `*` matched, and the target picked under the files' conditions, then `import` and `default`: the
+// first key of a conditions object that is active. Only these imports take the files' conditions; every other
+// resolution of the build is esbuild's own.
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -19,27 +20,51 @@ export async function publishedExports(dir: string, conditions: readonly string[
 		const matched = matchExport(entries, subpath);
 		if (matched === undefined) return undefined;
 		const target = pick(matched.target, active);
-		return target === undefined ? undefined : join(dir, target.replace("*", matched.star));
+		return target === undefined
+			? undefined
+			: join(
+					dir,
+					target.replaceAll("*", () => matched.star),
+				);
 	};
 }
 
-/** The `exports` entry of `subpath` and what its `*` stands for: the exact key, else the longest matching pattern. */
+/**
+ * The `exports` entry of `subpath` and what its `*` stands for: the exact key, else the most specific pattern with one
+ * `*` that matches it with at least one character there (`patternKeyCompare`).
+ */
 function matchExport(
 	entries: Record<string, unknown>,
 	subpath: string,
 ): { readonly target: unknown; readonly star: string } | undefined {
 	if (subpath in entries) return { target: entries[subpath], star: "" };
-	let best: { readonly target: unknown; readonly star: string; readonly prefix: number } | undefined;
+	let best: { readonly key: string; readonly target: unknown; readonly star: string } | undefined;
 	for (const [key, target] of Object.entries(entries)) {
 		const star = key.indexOf("*");
-		if (star === -1) continue;
+		if (star === -1 || star !== key.lastIndexOf("*")) continue;
 		const prefix = key.slice(0, star);
 		const suffix = key.slice(star + 1);
-		if (!subpath.startsWith(prefix) || !subpath.endsWith(suffix) || subpath.length < key.length - 1) continue;
-		if (best !== undefined && best.prefix >= prefix.length) continue;
-		best = { target, star: subpath.slice(prefix.length, subpath.length - suffix.length), prefix: prefix.length };
+		if (!subpath.startsWith(prefix) || !subpath.endsWith(suffix) || subpath.length < key.length) continue;
+		if (best !== undefined && patternKeyCompare(best.key, key) !== 1) continue;
+		best = { key, target, star: subpath.slice(prefix.length, subpath.length - suffix.length) };
 	}
 	return best;
+}
+
+/**
+ * Node's order of two `exports` keys (PATTERN_KEY_COMPARE): the longer part up to and with the `*` first, a key with a
+ * `*` before one without, then the longer key; positive when `b` is the more specific.
+ */
+function patternKeyCompare(a: string, b: string): number {
+	const aStar = a.indexOf("*");
+	const bStar = b.indexOf("*");
+	const aBase = aStar === -1 ? a.length : aStar + 1;
+	const bBase = bStar === -1 ? b.length : bStar + 1;
+	if (aBase !== bBase) return aBase > bBase ? -1 : 1;
+	if (aStar === -1) return 1;
+	if (bStar === -1) return -1;
+	if (a.length !== b.length) return a.length > b.length ? -1 : 1;
+	return 0;
 }
 
 /** A target's file under the active conditions: a path, or a conditions object's first active key, followed. */

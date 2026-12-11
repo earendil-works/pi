@@ -81,7 +81,9 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   (`@earendil-works/chord`, but `/plugins`) are refused. With `api.files` (`ApiFiles`: the API package's real `dir`,
   its own `modules` below a version, the `conditions` the build resolves with), a subpath of a listed version that is
   none of those modules (`@acme/app/v3/notes`: a plugin's contract the app publishes through an `exports` pattern)
-  resolves from `dir` through the package's `exports`, never the importer's `node_modules`, and is inlined as a copy:
+  resolves from `dir` through the package's `exports` as Node resolves them (an exact key, else the most specific
+  pattern, every `*` of the target replaced; under `conditions`, then `import` and `default`), never the importer's
+  `node_modules`, and is inlined as a copy:
   in `copied` and `inputs`, with the files it imports by relative path, so an edit rebuilds every importer, whichever
   root it lies in; it counts as that version's import, and its own bare imports must be host packages. A plugin's root may lie under a `node_modules` (an app
   installed from npm with its plugins): only the path below the root counts. A single-file plugin imports host packages

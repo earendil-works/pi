@@ -646,19 +646,25 @@ class ImportRules {
 			return { kind: "error", text: `"${specifier}": ${api.name}/${version} is not available: ${provided}` };
 		}
 		const hosted = this.#hostPackages.has(specifier);
-		const { files } = api;
-		const published = !hosted && files !== undefined && !this.#apiModule(specifier, version, files);
-		if (!hosted && !published) {
+		// The API's published files when `specifier` names one of them (no host package, no API module of its own).
+		const published =
+			hosted || api.files === undefined || this.#apiModule(api.name, specifier, version, api.files)
+				? undefined
+				: api.files;
+		if (!hosted && published === undefined) {
 			return { kind: "error", text: `"${specifier}": not available to ${this.#kind} facets` };
 		}
 		if (!this.#versions.has(version)) this.#versions.set(version, importer);
-		if (!published || files === undefined) return { kind: "external" };
-		return { kind: "api-file", subpath: `.${specifier.slice(api.name.length)}`, files };
+		if (published === undefined) return { kind: "external" };
+		return { kind: "api-file", subpath: `.${specifier.slice(api.name.length)}`, files: published };
 	}
 
-	/** Whether `specifier` (of API version `version`) names one of the API's own modules: the version's, or `files.modules`'. */
-	#apiModule(specifier: string, version: string, files: ApiFiles): boolean {
-		const rest = specifier.slice(this.#options.api!.name.length + 1 + version.length + 1);
+	/**
+	 * Whether `specifier` (of API `name`, version `version`) names one of the API's own modules: the version's, or
+	 * `files.modules`'.
+	 */
+	#apiModule(name: string, specifier: string, version: string, files: ApiFiles): boolean {
+		const rest = specifier.slice(name.length + 1 + version.length + 1);
 		return rest === "" || files.modules.includes(rest);
 	}
 
