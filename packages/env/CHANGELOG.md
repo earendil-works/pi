@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- File search (`searchQuery`) ranks names starting with the query with names equal to it, shallower entries first and an equal name before a start at the same depth: `dev` finds `Development/` before a `DEV.md` five folders down.
+
 ## [1.9.1] - 2026-12-10
 
 ### Added
