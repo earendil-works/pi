@@ -107,13 +107,14 @@ export const WITHOUT_SESSIONS = ["sessions", "coding"] as const;
  * registry no plugin serves is reported on the page), the plugins that read the environments plugin's machine
  * connections on the server (the backup, Files, the login import: an object of theirs held waits for that registry and
  * is reported once it waited long), the SSH hosts, Radius machines and terminals, which contribute to its machine
- * registries, and the MCP servers, whose sign-in flow is the providers plugin's (`CredentialFlows`).
+ * registries, and Auth and the MCP servers (which contribute their flow to Auth).
  */
 export const WITHOUT_APPS = [
 	"home",
 	"coding",
 	"sessions",
 	"tools",
+	"auth",
 	"providers",
 	"environments",
 	"ssh",

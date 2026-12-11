@@ -8,9 +8,10 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, defineFacet, type Provider, type Reference } from "@earendil-works/p4/v1";
+import { flowOf } from "@earendil-works/p4/v1/auth";
 import { fauxProvider } from "@earendil-works/p4/v1/worker";
 import { EnvLogins } from "../contract.server.ts";
-import { flowOf, LoginSourceInfo, ModelProviderInput, ModelProviderV1, type ProviderId } from "../contract.ts";
+import { LoginSourceInfo, ModelProviderInput, ModelProviderV1, type ProviderId } from "../contract.ts";
 import { serveBuiltInKind } from "../model-provider.ts";
 import { ModelProviderStore } from "../own.server.ts";
 import { providersPlugin } from "../plugin.ts";

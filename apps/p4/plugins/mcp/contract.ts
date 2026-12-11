@@ -28,7 +28,7 @@ import {
 	unknown,
 	viewer,
 } from "@earendil-works/p4/v1";
-import { AttemptId } from "@earendil-works/p4/v1/providers";
+import { AttemptId } from "@earendil-works/p4/v1/auth";
 import { messages } from "./messages.ts";
 import { mcpPlugin } from "./plugin.ts";
 

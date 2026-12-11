@@ -6,6 +6,7 @@
 // Manage, and every reader where the part is shown read-only, see the same without Sign in again.
 
 import { Search, Stack, Text } from "@earendil-works/elanor-react";
+import type { FlowName } from "@earendil-works/p4/v1/auth";
 import {
 	ActionRow,
 	ErrorLine,
@@ -19,13 +20,13 @@ import {
 	useWatch,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
+import { SignInForm } from "@earendil-works/p4/v1/web/auth";
 import { type ComponentType, useState } from "react";
-import type { FlowName, ModelInfo } from "./contract.ts";
+import type { ModelInfo } from "./contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./model-provider-settings.module.css";
 import type { BuiltInModelProvider } from "./own.ts";
 import { filteredModels } from "./search.ts";
-import { SignInFormView } from "./sign-in-form.tsx";
 
 /** From how many models on the list offers a search field. */
 const SEARCH_FROM = 12;
@@ -111,7 +112,7 @@ function ModelProviderSettings({
 			) : null}
 			{again !== undefined && sheet.isOpen(SIGN_IN_SHEET) ? (
 				<SheetFrame onClose={sheet.close} title={t("signInAgain")}>
-					<SignInFormView
+					<SignInForm
 						flow={flow}
 						onDone={(attempt) =>
 							action.run(async (ctx) => {

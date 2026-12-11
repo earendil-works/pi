@@ -7,7 +7,7 @@
 // holds a credential the same way for a model provider it makes (`hold`), perhaps with its source (an environment
 // variable its key follows: the login import's). `CredentialSignIn` forwards a person's page to their own object, for
 // a sign-in for no thing (one for a thing starts through it). A flow its plugin replaced or removed (a reload)
-// interrupts the attempt running it, so the old code's work (a listener) stops.
+// interrupts the attempt running it, so the old code's work (a listener) stops, and drops its unadopted result.
 
 import {
 	type Admission,
@@ -30,12 +30,19 @@ import {
 	untilAborted,
 	type Watchable,
 } from "@earendil-works/p4/v1";
+import { ModelsError } from "@earendil-works/p4/v1/server";
 import { type CredentialFlow, CredentialFlows, CredentialSignIns } from "./contract.server.ts";
-import type { Attempt, AttemptId, FlowName, LoginSource, Notice, Prompt, PromptId } from "./contract.ts";
+import {
+	type Attempt,
+	type AttemptId,
+	CredentialSignIn,
+	type FlowName,
+	type LoginSource,
+	type Notice,
+	type Prompt,
+	type PromptId,
+} from "./contract.ts";
 import { messages } from "./messages.ts";
-import { nameOf } from "./model-provider-store.ts";
-import { CredentialSignIn, type FlowChoice } from "./own.ts";
-import { Turns } from "./turns.ts";
 
 /** How long a sign-in may take before it ends. */
 const DEADLINE_MS = 10 * 60_000;
@@ -57,7 +64,9 @@ type Held = {
 	readonly flow: FlowName;
 	readonly thing: ThingId | null;
 	readonly credential: JsonValue;
-	readonly source: LoginSource | undefined;
+	readonly source?: LoginSource;
+	/** The exact flow that produced this credential. A server-supplied hold did not run a flow. */
+	readonly implementation?: CredentialFlow;
 	readonly timer: ReturnType<typeof setTimeout>;
 };
 
@@ -70,7 +79,16 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 			const flows = self.registry(CredentialFlows);
 			const attempt = self.writable<Attempt | null>(null);
 			const held = new Map<AttemptId, Held>();
-			const turns = new Turns();
+			// Start, cancel and adopt are serialized. The queue does not retain adoption results (credentials).
+			let last = Promise.resolve();
+			const move = <T>(fn: () => Promise<T>): Promise<T> => {
+				const run = last.then(fn);
+				last = run.then(
+					() => undefined,
+					() => undefined,
+				);
+				return run;
+			};
 			let current: Running | undefined;
 			/** Set as the object ends, before its flows abort: nothing is shown after its state ended. */
 			let closed = false;
@@ -86,29 +104,39 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 					held.clear();
 				});
 			});
-			// A flow its plugin replaced or removed (a reload) ends the attempt running it: the old code's work stops.
-			self.on(flows, ({ value }) => {
-				const running = current;
-				if (running !== undefined && ![...value.values()].some((entry) => entry.value === running.flow)) {
-					running.interrupt();
-				}
-			});
 			const show = (next: Attempt | null) => {
 				if (!closed) attempt.set(next);
 			};
-			const drop = (id: AttemptId) => {
+			const drop = (id: AttemptId, replacement: Attempt | null = null) => {
 				clearTimeout(held.get(id)?.timer);
 				held.delete(id);
-				if (attempt.value?.attempt === id) show(null);
+				if (attempt.value?.attempt === id) show(replacement);
 			};
-			const keep = (
-				id: AttemptId,
-				flow: FlowName,
-				thing: ThingId | null,
-				credential: JsonValue,
-				source: LoginSource | undefined,
-			) => {
-				held.set(id, { flow, thing, credential, source, timer: setTimeout(() => drop(id), KEPT_MS) });
+			const keep = (id: AttemptId, result: Omit<Held, "timer">) => {
+				held.set(id, { ...result, timer: setTimeout(() => drop(id), KEPT_MS) });
+			};
+			const withdraw = (id: AttemptId) => {
+				const shown = attempt.value;
+				const stopped =
+					shown?.attempt === id && shown.status === "done"
+						? { ...shown, status: "ended" as const, message: messages.message("stopped") }
+						: null;
+				drop(id, stopped);
+			};
+			// A replaced or removed flow stops its running attempt and can no longer supply a held credential.
+			self.on(flows, ({ value }) => {
+				const running = current;
+				if (running !== undefined && value.get(running.flow.flow)?.value !== running.flow) running.interrupt();
+				for (const [id, { flow, implementation }] of held) {
+					if (implementation !== undefined && value.get(flow)?.value !== implementation) withdraw(id);
+				}
+			});
+			const methodOf = (name: FlowName, method: string) => {
+				const flow = flows.value.get(name)?.value;
+				if (flow === undefined || !flow.methods.some((offered) => offered.method === method)) {
+					throw invalid("args", `auth: ${name} offers no sign-in by ${method}`);
+				}
+				return flow;
 			};
 			/** Ends the current flow, and drops the credential the person's last sign-in left waiting. */
 			const replace = async () => {
@@ -120,13 +148,17 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 			};
 			return {
 				attempt: self.derive([attempt], ([value]) => value),
-				start: ({ flow: name, method, thing }) =>
-					turns.run("moves", async () => {
-						const flow = flows.value.get(name)?.value;
-						if (flow === undefined || !flow.methods.some((offered) => offered.method === method)) {
-							throw invalid("args", `providers: ${name} offers no sign-in by ${method}`);
-						}
+				start: ({ flow: name, method, thing }, ctx) =>
+					move(async () => {
+						const checkStart = () => {
+							ctx.abortSignal?.throwIfAborted();
+							lifetime.signal.throwIfAborted();
+							return methodOf(name, method);
+						};
+						checkStart();
 						await replace();
+						// A start may lose its caller or its requested flow while waiting its turn or for the old attempt.
+						const flow = checkStart();
 						// A new attempt's id, made here.
 						const running = new Running(crypto.randomUUID() as AttemptId, flow, lifetime.signal);
 						current = running;
@@ -148,15 +180,16 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 									answered: () => ask(null),
 									notice: (notice) => update({ ...state, notices: [...state.notices, notice] }),
 								});
-								// A flow ended meanwhile keeps nothing: after the object's end nothing would ever drop it.
-								if (running.signal.aborted) return;
-								keep(running.attempt, name, base.thing, credential, undefined);
+								// A flow ended meanwhile or replaced by a reload keeps nothing.
+								if (flows.value.get(name)?.value !== flow) running.interrupt();
+								running.signal.throwIfAborted();
+								keep(running.attempt, { flow: name, thing: base.thing, credential, implementation: flow });
 								update({ status: "done", ...base, notices: state.notices });
 							} catch (error) {
 								const why = running.why();
 								// Replaced or cancelled: nothing of it is shown any more (the next start or the cancel drops it).
 								if (why === "ended") return;
-								if (why === "failed") reportError(`providers: a sign-in of ${name} failed`, nameOf(error), ctx);
+								if (why === "failed") reportError(`auth: a sign-in of ${name} failed`, nameOf(error), ctx);
 								const message = why === "failed" ? failedMessage(error) : messages.message(why);
 								update({ status: "ended", ...base, message, notices: state.notices });
 							} finally {
@@ -167,12 +200,12 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 						return running.attempt;
 					}),
 				answer: async ({ prompt, value }) => {
-					if (current === undefined) throw invalid("args", "providers: no sign-in is running");
+					if (current === undefined) throw invalid("args", "auth: no sign-in is running");
 					current.answer(prompt, value);
 					return null;
 				},
 				cancel: ({ attempt: id }) =>
-					turns.run("moves", async () => {
+					move(async () => {
 						if (current?.attempt === id) {
 							// Ended at once, not waited for: a flow that ignores its abort holds up no later move, and its late
 							// outcome changes nothing (its signal is aborted and it is no longer the current one).
@@ -183,13 +216,20 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 						return null;
 					}),
 				adopt: ({ attempt: id, flow, thing }) =>
-					turns.run("moves", async () => {
-						const found = held.get(id);
+					move(async () => {
+						let found = held.get(id);
+						if (
+							found?.implementation !== undefined &&
+							flows.value.get(found.flow)?.value !== found.implementation
+						) {
+							withdraw(id);
+							found = undefined;
+						}
 						const other =
 							found !== undefined &&
 							((flow !== undefined && found.flow !== flow) || (thing !== undefined && found.thing !== thing));
 						if (found === undefined || other) {
-							throw invalid("args", "providers: no such sign-in of this person (used or expired)", {
+							throw invalid("args", "auth: no such sign-in of this person (used or expired)", {
 								message: messages.message("noAttempt"),
 							});
 						}
@@ -206,7 +246,12 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 					// A held credential's attempt id, made here.
 					const id = crypto.randomUUID() as AttemptId;
 					// Server code hands a flow's credential: JSON.
-					keep(id, flow, null, credential as JsonValue, source);
+					keep(id, {
+						flow,
+						thing: null,
+						credential: credential as JsonValue,
+						...(source === undefined ? {} : { source }),
+					});
 					return id;
 				},
 			};
@@ -235,7 +280,7 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 
 /** Any person; nobody else signs in on a page. */
 const PERSON: Admission<Record<never, never>> = allow({});
-const NOT_A_PERSON = deny("providers: only a person signs in here", messages.message("noAttempt"));
+const NOT_A_PERSON = deny("auth: only a person signs in here", messages.message("noAttempt"));
 
 /** Admits any person principal (an attempt alone makes nothing: Make is checked at the make). */
 function admitPerson(_params: object, principal: P4Principal, _self: AdmitSelf): Watchable<Admission<object>> {
@@ -322,10 +367,10 @@ class Running {
 	answer(prompt: PromptId, value: string): void {
 		const question = this.#question;
 		if (question === undefined || question.prompt.prompt !== prompt) {
-			throw invalid("args", "providers: that question is no longer asked");
+			throw invalid("args", "auth: that question is no longer asked");
 		}
 		if (question.prompt.type === "select" && !question.prompt.options.some(({ option }) => option === value)) {
-			throw invalid("args", "providers: pick one of the options");
+			throw invalid("args", "auth: pick one of the options");
 		}
 		question.resolve(value);
 	}
@@ -369,7 +414,7 @@ function signIn(
 }
 
 /** The flows people may start, with how, in flow order; those with no method left out. */
-function choices(flows: readonly CredentialFlow[]): FlowChoice[] {
+function choices(flows: readonly CredentialFlow[]) {
 	return flows
 		.filter(({ methods }) => methods.length > 0)
 		.map(({ flow, methods }) => ({ flow, methods: methods.map(({ method, label }) => ({ method, label })) }));
@@ -429,4 +474,27 @@ function noticeOf(event: AuthEvent): Notice {
 		case "progress":
 			return { type: "progress", message: event.message };
 	}
+}
+
+/** pi-ai's `ModelsError` codes: fixed texts, the only part of a thrown value that is logged. */
+const CODES: ReadonlySet<unknown> = new Set([
+	"model_source",
+	"model_validation",
+	"provider",
+	"stream",
+	"auth",
+	"oauth",
+]);
+
+/**
+ * A thrown value as the log may name it: pi-ai's `ModelsError` by its code, anything else as an error. A provider's
+ * error (its name, its text) may carry what its server answered, access or refresh tokens among it, and its fields may throw.
+ */
+function nameOf(error: unknown): string {
+	try {
+		if (error instanceof ModelsError && CODES.has(error.code)) return `ModelsError(${error.code})`;
+	} catch {
+		// A provider's value whose field throws: named as any other.
+	}
+	return "an error";
 }

@@ -14,7 +14,8 @@ import {
 	type P4Principal,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import type { AttemptId, ModelProviderV1, ProviderId } from "@earendil-works/p4/v1/providers";
+import type { AttemptId } from "@earendil-works/p4/v1/auth";
+import type { ModelProviderV1, ProviderId } from "@earendil-works/p4/v1/providers";
 
 /** A person, as the kit's cases hold the provider. */
 type Person = Extract<P4Principal, { kind: "person" }>;

@@ -6,14 +6,14 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { it } from "node:test";
 import { BACKGROUND_CONTEXT as context, until, type WorkspaceId } from "@earendil-works/p4/v1";
+import { CredentialSignIn, flowOf } from "@earendil-works/p4/v1/auth";
 import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
 import { OneThing, ThingRecords } from "@earendil-works/p4/v1/server";
 import { ids, owner, type TestServer, testServer, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { fileVaultKeyPath } from "../../../test/vault-key.ts";
-import { BUILT_IN_MODEL_PROVIDERS, flowOf, type ProviderId } from "../contract.ts";
+import { BUILT_IN_MODEL_PROVIDERS, type ProviderId } from "../contract.ts";
 import { ModelProviderStore } from "../own.server.ts";
-import { CredentialSignIn } from "../own.ts";
 import { own } from "./own-ids.ts";
 import { storedProvider } from "./server-world.ts";
 

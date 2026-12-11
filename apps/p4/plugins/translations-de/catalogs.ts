@@ -1,5 +1,6 @@
 // The installed German catalogs, offered together by this translation plugin.
 
+import { catalog as auth } from "./catalogs/auth.ts";
 import { catalog as backup } from "./catalogs/backup.ts";
 import { catalog as chrome } from "./catalogs/chrome.ts";
 import { catalog as coding } from "./catalogs/coding.ts";
@@ -29,6 +30,7 @@ import { catalog as tools } from "./catalogs/tools.ts";
 import { catalog as transcript } from "./catalogs/transcript.ts";
 
 export const catalogs = [
+	auth,
 	backup,
 	chrome,
 	coding,

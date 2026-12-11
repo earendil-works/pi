@@ -280,6 +280,17 @@ describe("p4's public API", () => {
 		assert.deepEqual(crossings, []);
 	});
 
+	it("external sign-ins in Auth and MCP do not import Providers", () => {
+		const imports = [...sources("plugins/auth"), ...sources("plugins/mcp")]
+			.filter((file) => !isTest(file))
+			.flatMap((file) =>
+				targets(file)
+					.filter((target) => pluginOf(target) === "providers")
+					.map((target) => `${file} -> ${target}`),
+			);
+		assert.deepEqual(imports, []);
+	});
+
 	it("the base's code imports no plugin, but for /v1/testing's helpers", () => {
 		const crossings = sources("src")
 			.filter((file) => !isTest(file) && !TESTING_ONLY.has(file))

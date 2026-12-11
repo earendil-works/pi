@@ -106,7 +106,8 @@ first apply; a release records none, its code changes by an upgrade).
 - `plugins/`: everything else, one directory per plugin: `runner` (a process per session); `control` (the command's
   `apply` and the owner's `ControlPlugins`); `things` (the things layer's pages and components: Settings, Share, the
   add, invite, manage and move dialogs, the person and group pages); `sign-in` (sign-ins by token, never a
-  cookie, the owner link and the invite page); `harness` (the agent's runtime on a session's worker: Durable with the
+  cookie, the owner link and the invite page); `auth` (external sign-in flows, attempts and their form, browser
+  returns); `harness` (the agent's runtime on a session's worker: Durable with the
   kinds' parts and tools, `thingHarness` and `thingTools`, and the agents' things tools);
   `sessions` (the session workspace kind and its agent thing); `transcript` (a conversation, and on the page the
   transcript and the composer, with its parts: buttons, completions and how files attach; the conversation's drop

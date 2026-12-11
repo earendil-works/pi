@@ -20,7 +20,7 @@ import {
 	startMcpSignIn,
 	waitForLoopbackSignIn,
 } from "@earendil-works/p4/v1/server";
-import type { CredentialFlow, CredentialInteraction } from "@earendil-works/p4/v1/server/providers";
+import type { CredentialFlow, CredentialInteraction } from "@earendil-works/p4/v1/server/auth";
 import { type Challenge, McpConnection } from "./connection.ts";
 import type { McpServerId } from "./contract.ts";
 import { type McpCredential, PI_CLIENT } from "./credential.ts";

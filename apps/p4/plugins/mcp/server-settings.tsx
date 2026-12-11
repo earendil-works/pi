@@ -27,7 +27,7 @@ import {
 	useWatch,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import { SignInForm } from "@earendil-works/p4/v1/web/providers";
+import { SignInForm } from "@earendil-works/p4/v1/web/auth";
 import { useMemo, useState } from "react";
 import type { McpServerKind, McpStatus, McpTool, McpTransport } from "./contract.ts";
 import { messages } from "./messages.ts";

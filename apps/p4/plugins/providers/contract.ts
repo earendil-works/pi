@@ -2,8 +2,7 @@
 // (`pi.providers.model-provider`, `ModelProviderV1`) with one kind per pi-ai built-in provider (`pi.providers.<id>`), a
 // model's summary as pickers show it, and `SessionModels`, which model providers some agents in a workspace may Use: a
 // session's own agents, or a new session's agents there. A finished sign-in's credential stays on the server; only its
-// attempt id reaches a make. One model provider's model rows and the sign-in a person runs before a model provider
-// exists are the plugin's own (`own.ts`).
+// attempt id reaches a make. One model provider's model rows are the plugin's own (`own.ts`).
 
 import {
 	arr,
@@ -11,9 +10,7 @@ import {
 	bool,
 	editor,
 	type IdOf,
-	type KindName,
 	lit,
-	MessageSchema,
 	map,
 	method,
 	nul,
@@ -24,16 +21,18 @@ import {
 	Server,
 	type Static,
 	str,
-	ThingId,
 	union,
 	unknown,
 	viewer,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { AttemptId } from "@earendil-works/p4/v1/auth";
 import { BUILT_IN_PROVIDERS } from "./kinds.ts";
 import { messages } from "./messages.ts";
 import { providersPlugin } from "./plugin.ts";
 
+/** Where a model provider's credential comes from: stored, or a key the server follows from the login shell. */
+export { LoginSource } from "@earendil-works/p4/v1/auth";
 export { BUILT_IN_PROVIDERS, providerTypeOf } from "./kinds.ts";
 // The plugin's message catalog, for translations (`translations-de`).
 export { messages } from "./messages.ts";
@@ -46,44 +45,11 @@ export const ModelId = str<ModelId>();
 export type ProviderTypeId = Brand<string, "pi.providers.providerType">;
 export const ProviderTypeId = str<ProviderTypeId>();
 
-/** A sign-in attempt's id: made when the attempt starts (or is held for server code's make). */
-export type AttemptId = Brand<string, "pi.providers.attempt">;
-export const AttemptId = str<AttemptId>();
-
-/**
- * A sign-in flow's name (a kind's flow is named as the kind: a model provider kind's, the MCP server's): made where the
- * flow is contributed.
- */
-export type FlowName = Brand<string, "pi.providers.flow">;
-export const FlowName = str<FlowName>();
-
-/**
- * The sign-in flow of kind `Kind` (a model provider kind, the MCP server): named as the kind (the name is made here).
- *
- */
-export function flowOf(Kind: { readonly name: KindName }): FlowName {
-	return Kind.name as string as FlowName;
-}
-
-/** A sign-in's question's id: made when the sign-in asks it. */
-export type PromptId = Brand<string, "pi.providers.prompt">;
-export const PromptId = str<PromptId>();
-
 /** How a model provider signs in: an API key (perhaps with provider settings) or OAuth. */
 export const SignInMethod = oneOf("api_key", "oauth");
 
 /** How a model provider signs in (see `SignInMethod`). */
 export type SignInMethod = Static<typeof SignInMethod>;
-
-/**
- * Where a model provider's credential comes from: `stored`, the one its sign-in stored (an OAuth sign-in, a key typed
- * or copied), used as it is; `env`, an API key copied from environment variable `variable` of the login shell on the
- * server's machine, which the server keeps following (a change there replaces the stored copy).
- */
-export const LoginSource = union([obj({ kind: lit("stored") }), obj({ kind: lit("env"), variable: str() })]);
-
-/** Where a model provider's credential comes from (see `LoginSource`). */
-export type LoginSource = Static<typeof LoginSource>;
 
 /**
  * Where a model provider's credential comes from, as everyone let in on it sees it: `LoginSource`, and for a key from
@@ -236,75 +202,3 @@ export const SessionModels = providersPlugin.remote("session-models", {
 	},
 	ticks: { worker: { gives: ["definition", "list"] } },
 });
-
-/** A question a sign-in waits for: text, a secret, one of some options, or a code pasted from the provider's page. */
-export const Prompt = union([
-	obj({ prompt: PromptId, type: lit("text"), message: str(), placeholder: opt(str()) }),
-	obj({ prompt: PromptId, type: lit("secret"), message: str(), placeholder: opt(str()) }),
-	obj({
-		prompt: PromptId,
-		type: lit("select"),
-		message: str(),
-		// An option's `option` is what an answer to it sends (pi-ai's option id).
-		options: arr(obj({ option: str(), label: str(), description: opt(str()) })),
-	}),
-	obj({ prompt: PromptId, type: lit("manual_code"), message: str(), placeholder: opt(str()) }),
-]);
-
-/** A question a sign-in waits for (see `Prompt`). */
-export type Prompt = Static<typeof Prompt>;
-
-/** What a sign-in told the person so far: information, an address to open, a device code, progress. */
-export const Notice = union([
-	obj({ type: lit("info"), message: str(), links: opt(arr(obj({ url: str(), label: opt(str()) }))) }),
-	obj({ type: lit("auth_url"), url: str(), instructions: opt(str()) }),
-	obj({
-		type: lit("device_code"),
-		userCode: str(),
-		verificationUri: str(),
-		intervalSeconds: opt(num()),
-		expiresInSeconds: opt(num()),
-	}),
-	obj({ type: lit("progress"), message: str() }),
-]);
-
-/** What a sign-in told the person so far (see `Notice`). */
-export type Notice = Static<typeof Notice>;
-
-/**
- * A person's sign-in (one per person at a time), tagged by `status`: `working` (perhaps waiting for an answer to
- * `prompt`), `done` (its credential waits on the server for the make or sign-in again that hands over `attempt`, for a
- * while), or `ended` (failed, expired, interrupted), with its message. `thing` is the thing it signs in for, when its
- * kind started it for one (an MCP server's), else `null`.
- */
-export const Attempt = union([
-	obj({
-		status: lit("working"),
-		attempt: AttemptId,
-		flow: FlowName,
-		method: str(),
-		thing: union([ThingId, nul()]),
-		prompt: union([Prompt, nul()]),
-		notices: arr(Notice),
-	}),
-	obj({
-		status: lit("done"),
-		attempt: AttemptId,
-		flow: FlowName,
-		method: str(),
-		thing: union([ThingId, nul()]),
-		notices: arr(Notice),
-	}),
-	obj({
-		status: lit("ended"),
-		attempt: AttemptId,
-		flow: FlowName,
-		method: str(),
-		thing: union([ThingId, nul()]),
-		message: MessageSchema,
-		notices: arr(Notice),
-	}),
-]);
-
-/** A person's sign-in (see `Attempt`). */
-export type Attempt = Static<typeof Attempt>;

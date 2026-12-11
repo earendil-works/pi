@@ -175,6 +175,7 @@ The contracts' names now (each described in its section):
 
 | Plugin | `/v1/<plugin>` (every host) | `/v1/server/<plugin>` | `/v1/worker/<plugin>` | `/v1/web/<plugin>` |
 |---|---|---|---|---|
+| auth | `Attempt`, `AttemptId`, `CredentialSignIn`, `FlowName`, `flowOf`, `LoginSource`, `messages`, `Notice`, `Prompt`, `PromptId` | `Adopted`, `CredentialFlow`, `CredentialFlows`, `CredentialInteraction`, `CredentialMethod`, `CredentialSignIns`, `OAuthReturn`, `OAuthReturnHandler`, `OAuthReturnReceiver` |  | `SignInForm`, `SignInFormProps`, `SignInForThing` |
 | backup | `BackupId`, `BackupKind`, `BackupState`, `BackupStatus`, `BackupTargetId`, `ChosenTarget`, `Counts`, `messages`, `PiBackup`, `TargetChoice` |  |  | `RestoreBackup` |
 | chrome |  |  |  | `Account`, `AppSwitcher`, `AppTiles`, `ChromeChoice`, `ChromeMenu`, `ChromeVariant`, `messages`, `PersonInitial`, `PluginsPage`, `Theme`, `TopBarSlot`, `useChrome` |
 | coding | `CodingApp`, `messages`, `Project`, `ProjectInput`, `ProjectView` |  |  | `CodingRailActions`, `CodingRailRow`, `CodingRailRows`, `CodingRailSection`, `CodingRailSections`, `RailAction`, `RailModel`, `RailRow`, `RailRowView`, `RailView` |
@@ -190,7 +191,7 @@ The contracts' names now (each described in its section):
 | notes | `Author`, `messages`, `Note`, `NotebookId`, `NoteId`, `NotesKind`, `NotesOrder`, `NotesPage`, `NotesView`, `NoteText` |  |  |  |
 | preferences | `messages`, `MyPreferences`, `PreferenceKey`, `readPreferenceValue` | `Preferences` |  | `PreferenceView`, `preferenceView`, `PreferenceViews`, `usePreference` |
 | prompt | `AgentsFilesId`, `AgentsFilesKind`, `AgentsFilesSwitches`, `InstructionsId`, `InstructionsKind`, `InstructionsText`, `messages`, `SkillsId`, `SkillsKind`, `SkillsSwitches`, `SomeSkillsSwitches`, `SomeSwitches`, `SomeTemplatesSwitches`, `TemplatesId`, `TemplatesKind`, `TemplatesSwitches` |  |  |  |
-| providers | `Attempt`, `AttemptId`, `BUILT_IN_MODEL_PROVIDERS`, `BUILT_IN_PROVIDERS`, `FlowName`, `flowOf`, `LoginSource`, `messages`, `ModelCost`, `ModelId`, `ModelInfo`, `ModelProviderInfo`, `ModelProviderInput`, `ModelProviderV1`, `Notice`, `Prompt`, `PromptId`, `ProviderId`, `ProviderRows`, `ProviderTypeId`, `providerTypeOf`, `RequestAuth`, `SessionModels`, `SignInMethod` | `Adopted`, `CredentialFlow`, `CredentialFlows`, `CredentialInteraction`, `CredentialMethod`, `CredentialSignIns`, `EnvLogins`, `listOffers`, `ModelDefinitions`, `ModelDefinitionSource`, `ModelProviderType`, `ModelProviderTypes` | `ModelProviderCode`, `ModelProviderRequests` | `ModelPicker`, `ModelPickerHandle`, `ModelPickerProps`, `ModelPickerVariant`, `SignInForm`, `SignInFormProps`, `SignInForThing`, `useModelNotice`, `useSessionModels` |
+| providers | `BUILT_IN_MODEL_PROVIDERS`, `BUILT_IN_PROVIDERS`, `LoginSource`, `messages`, `ModelCost`, `ModelId`, `ModelInfo`, `ModelProviderInfo`, `ModelProviderInput`, `ModelProviderV1`, `ProviderId`, `ProviderRows`, `ProviderTypeId`, `providerTypeOf`, `RequestAuth`, `SessionModels`, `SignInMethod` | `EnvLogins`, `listOffers`, `ModelDefinitions`, `ModelDefinitionSource`, `ModelProviderType`, `ModelProviderTypes` | `ModelProviderCode`, `ModelProviderRequests` | `ModelPicker`, `ModelPickerHandle`, `ModelPickerProps`, `ModelPickerVariant`, `useModelNotice`, `useSessionModels` |
 | radius | `AccountMachine`, `AccountState`, `InPi`, `ListedMachine`, `MachineFacts`, `MachineListing`, `messages`, `RadiusAccount`, `RadiusAccountId`, `RadiusMachine`, `RadiusMachineId`, `RadiusMachineInput`, `RadiusModelProvider`, `RadiusModelProviderId`, `RadiusServerId`, `RemoteLink` | `RadiusAccess`, `RadiusAccessValue` |  |  |
 | secrets | `FileVaultKind`, `messages`, `VaultV1` | `MAX_SECRET_VALUE_BYTES`, `SECRET_KEY_BYTES`, `secretError`, `Secrets`, `VaultBackend`, `VaultBackends`, `withSecret` |  |  |
 | shell-env |  | `ShellEnv`, `ShellVariableFollower`, `ShellVariableFollowers` |  |  |
@@ -1848,26 +1849,34 @@ new value (`keyChanged`): every login following it that holds another key takes 
 rotation, so a sign-in again meanwhile keeps its own; one whose stored key can't be read (a restored Pi's) takes it as a
 new secret and works again; keys are compared on the server, never logged. The login import follows those variables
 through the shell environment plugin (`ShellEnv`, `ShellVariableFollowers`, `/v1/server/shell-env`), which reads the
-login shell (`$SHELL -l -i -c`, Windows' registry) and reads again when a startup file it traced changes. A kind's
-sign-in is its flow in `CredentialFlows` (`/v1/server/providers`; named as the kind, `flowOf`): `{ flow, methods,
-run(interaction, { method, thing }, ctx) }`, its methods each with a label (a browser login, a device code, an API key),
-`run` asking and telling the person through `interaction` (pi-ai's prompts and events: a question, a secret, an address
-to open, a device code, progress) and answering the credential. `thing` is the thing the attempt signs in for, when its
-flow signs in for one (an MCP server's sign-in, its OAuth at the server's address), else `null`. A page starts only a
-sign-in for no thing (`CredentialSignIn.start({ flow, method })`); one for a thing is started by its kind's server code
-behind the thing's own tick (`CredentialSignIns.start({ flow, method, thing })`: the MCP server's `startSignIn`, Edit),
-so a flow checks no person, and adopted with the flow and thing it must be (`adopt({ attempt, flow, thing })`: another
-is refused and left in place). The attempt makes nothing: whoever adopts it checks (a make's Make, a tick). A flow its
-plugin replaced or removed (a reload) interrupts the attempt running it. Another plugin's page shows the sign-in with
-`SignInForm` (`/v1/web/providers`; `forThing` starts it through the thing). The first in plugin order wins a flow, so a plugin adds its
-own or stands in for a built-in kind's (a test's scripted flow, `test/plugins/flows-probe`). A flow that throws ends the
-attempt with its error's text as the person's message ("The sign-in failed." when it has none). On a session's worker
-the providers plugin's one interface-wide part gives a provider per held model provider with Use whose kind has request
+login shell (`$SHELL -l -i -c`, Windows' registry) and reads again when a startup file it traced changes. On a session's
+worker the providers plugin's one interface-wide part gives a provider per held model provider with Use whose kind has request
 code, registered under the thing's id (two model providers of one pi-ai provider are two providers; a `ModelChoice`'s
 `provider` names the thing), holding only the models in use, each fetched as its definition (`SessionModels.definition`,
 section 14) and given to the provider before the harness configures a conversation with it; the
 `pi__providers__model_provider` namespace's `models` tool; and `ready` (the session's models complete and the models in
 use defined).
+
+**External sign-ins** (`pi.auth`). MCP and Providers contribute flows and own their grants. Auth keeps pending
+attempts and unadopted credentials in memory; it does not make Things or grant access to Pi. A kind's sign-in is its
+flow in `CredentialFlows` (`/v1/server/auth`; named as the kind, `flowOf`): `{ flow, methods,
+run(interaction, { method, thing }, ctx) }`, its methods each with a label (a browser login,
+a device code, an API key), `run` asking and telling the person through `interaction` (pi-ai's prompts and events:
+a question, a secret, an address to open, a device code, progress) and answering the credential. `thing` is the thing
+this attempt signs in for (an MCP server's sign-in, its OAuth at the server's address), else `null`. A page starts only a
+sign-in for no thing (`CredentialSignIn.start({ flow, method })`); one for a thing is started by its kind's server code
+behind the thing's own tick (`CredentialSignIns.start({ flow, method, thing })`: the MCP server's `startSignIn`, Edit),
+so a flow checks no person, and adopted with the flow and thing it must be (`adopt({ attempt, flow, thing })`: another
+is refused and left in place). The attempt makes nothing: whoever adopts it checks (a make's Make, a tick). A flow its
+plugin replaced or removed (a reload) interrupts its running attempt and drops its unadopted result. Another plugin's
+page shows the sign-in with `SignInForm` (`/v1/web/auth`; `forThing` starts it through the thing). The first in plugin
+order wins a flow, so a plugin adds its own or stands in for a built-in kind's (a test's scripted flow,
+`test/plugins/flows-probe`). A flow that throws ends the attempt with its error's text as the person's message
+("The sign-in failed." when it has none).
+
+`OAuthReturnReceiver` (`/v1/server/auth`) holds pending browser returns for the server. It matches a reply by state
+and exact return origin and path, and delivers it once. The consumer serves its own callback route, exchanges the
+code and checks who can keep the resulting credential. No return is saved across reload.
 
 Workspaces are no interface: they are workspace kinds (section 8).
 
@@ -4673,7 +4682,7 @@ their folders' paths; no registration checks whose name it declares: section 2, 
 | server | `ThingCleanups` (`pi.things.thing-cleanups`) | the step of a plugin owning records bound to things (`ThingRecords`) once such a thing is deleted, keyed by owner: the things store's retirement runs each owner's after the kind's `deleted`, waiting for an owner's entry until its plugin contributes it (contributor: the secrets plugin; section 15) | |
 | server | `PersonsRemoved` (`pi.things.persons-removed`) | a plugin's step for persons removed from the Pi, run by the things store's job after the commit that removed them: the step of every contributor there once at least one is, each looked up as it is called. With none (the sign-in plugin off) the job waits; a plugin contributing only after a removal ran gets no call for it (contributor: the sign-in plugin, ending their sign-ins; section 10). Apart from `ThingCleanups`: no stored row names whose step a removed person needs | replaces `SignOuts` |
 | server | `VaultBackends` (`pi.secrets.backends`, the secrets plugin's) | a vault kind's key custody (`VaultBackend`: `provisionKey`, `loadKey`), by kind and plugin; `vaultBackendCases` (`/v1/testing`) checks one (section 15) | |
-| server | an interface owner's domain registry, keyed by kind (`MachineHosts`, the providers' per-kind sign-in flows `CredentialFlows` and model definitions `ModelDefinitions`) | each implementing kind's native code for the owner (section 7); Secrets has no vault registry and resolves its built-in fixed file custodian directly | replaces `MachineTypes`, `providers.catalogs` (`LoginCatalogs`) |
+| server | an interface owner's domain registry, keyed by kind (`MachineHosts`, Auth's `CredentialFlows`, Providers' `ModelDefinitions`) | each implementing kind's native code for the owner (section 7); Secrets has no vault registry and resolves its built-in fixed file custodian directly | replaces `MachineTypes`, `providers.catalogs` (`LoginCatalogs`) |
 | server | `Preferences` | preferences (new) | |
 | server | `serveSelections` (`pi.things.selections`) | the Selections a plugin's screens show, by name (section 14) (new) | |
 | server | `serveThingReferences` (`pi.things.thing-references`) | a plugin's stored choices naming things (a location's machine, a model's login), counted for a move's report (section 8) (new) | |

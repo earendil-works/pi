@@ -20,12 +20,14 @@ import {
 	type ThingId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { flowOf } from "@earendil-works/p4/v1/auth";
 import { thingServer } from "@earendil-works/p4/v1/server";
+import { CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
 import { Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
 import { ids, refused } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
-import { CredentialSignIns, EnvLogins } from "../contract.server.ts";
-import { BUILT_IN_MODEL_PROVIDERS, flowOf, ModelProviderV1, type ProviderId } from "../contract.ts";
+import { EnvLogins } from "../contract.server.ts";
+import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV1, type ProviderId } from "../contract.ts";
 import { ModelProviderStore } from "../own.server.ts";
 import { providersPlugin } from "../plugin.ts";
 import { own } from "./own-ids.ts";

@@ -54,9 +54,10 @@ export async function withMachines(context: Context): Promise<readonly PluginFac
 	return [await pluginFacet(builtInPlugin(ENVIRONMENTS), "server", context), BOXES];
 }
 
-/** The providers plugin and the test model provider (`testModelProvider`): models a session's agents are offered. */
+/** Auth, Providers and the test model provider (`testModelProvider`): models a session's agents are offered. */
 export async function withModels(context: Context): Promise<readonly PluginFacet<P4Principal>[]> {
 	return [
+		await pluginFacet(builtInPlugin("auth"), "server", context),
 		await pluginFacet(builtInPlugin("providers"), "server", context),
 		{ name: "pi.test-model-provider", facet: fauxServer },
 	];

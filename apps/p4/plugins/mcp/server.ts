@@ -7,7 +7,7 @@
 
 import { defineFacet, keyedEntries } from "@earendil-works/p4/v1";
 import { thingServer } from "@earendil-works/p4/v1/server";
-import { CredentialFlows } from "@earendil-works/p4/v1/server/providers";
+import { CredentialFlows } from "@earendil-works/p4/v1/server/auth";
 import { serveConnection } from "./connection.ts";
 import { McpSignInSources } from "./contract.server.ts";
 import { McpFilesKind } from "./files-kind.ts";

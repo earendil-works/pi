@@ -1,4 +1,4 @@
-// An MCP server's sign-in, beside the things, secrets, environments and providers plugins (the sign-ins and their
+// An MCP server's sign-in, beside the things, secrets, environments and Auth plugins (the sign-ins and their
 // flows), against a fake MCP server with its own OAuth authorization server (`oauth-server.ts`). A server answering 401
 // waits for a sign-in, started only through the server (Edit: not a Viewer, not a page naming it); the flow follows the
 // server's challenge, refuses clear text off this machine and a server without a web address, and is completed by the
@@ -23,10 +23,10 @@ import {
 	until,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import type { Attempt, AttemptId } from "@earendil-works/p4/v1/providers";
+import type { Attempt, AttemptId } from "@earendil-works/p4/v1/auth";
 import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
 import { OneThing, ServerRuntime, ThingRecords } from "@earendil-works/p4/v1/server";
-import { CredentialSignIns } from "@earendil-works/p4/v1/server/providers";
+import { CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
 import { Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
 import { builtInPlugin, ids, type KindServer, kindServer, pluginFacet, within } from "@earendil-works/p4/v1/testing";
 import type { Person } from "../../../test/things/kind-server.ts";
@@ -64,7 +64,7 @@ beforeEach(async () => {
 		await pluginFacet(builtInPlugin("secrets"), "server", context),
 		await pluginFacet(builtInPlugin("environments"), "server", context),
 		// The sign-ins and their flows.
-		await pluginFacet(builtInPlugin("providers"), "server", context),
+		await pluginFacet(builtInPlugin("auth"), "server", context),
 	]);
 	const vault = await k.host.get(OneThing, { kind: FileVaultKind.name }, context);
 	await until(vault.thing, (thing) => thing !== "", within("the file vault", context));
@@ -275,7 +275,7 @@ describe("signing in", () => {
 		assert.deepEqual(attempt.message.params, ["A sign-in needs the server's address to start with https://."]);
 	});
 
-	// A page's start naming a thing is the providers plugin's to refuse (its `credential-sign-ins.test.ts`).
+	// A page's start naming a thing is Auth's to refuse (its `credential-sign-ins.test.ts`).
 	it("starts only through the server: a Viewer can't", async () => {
 		const ann = await k.person("Ann");
 		const server = await makeAs(ann);

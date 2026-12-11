@@ -1,20 +1,12 @@
-// The sign-in flows on the server (`CredentialFlows`, generic by flow): one entry per flow, keyed by its name, each
-// with how it signs in and running it to a credential; the attempts (`credential-sign-ins.ts`) run any flow the same
-// way. This plugin contributes the model providers' flows: one per built-in kind, named as the kind, its methods from
+// The model providers' flows contributed to Auth: one per built-in kind, named as the kind, its methods from
 // the built-in list's labels (`kinds.ts`, pinned to pi-ai's `provider.auth`), running its pi-ai provider's own login
 // (OAuth, or an API key), the provider loaded when a sign-in starts. Other plugins add theirs (the MCP server's).
 
-import type { Credential, FacetHost, JsonValue, P4Principal, Provider } from "@earendil-works/p4/v1";
-import { type CredentialFlow, CredentialFlows, type CredentialMethod } from "./contract.server.ts";
-import type { FlowName } from "./contract.ts";
+import type { Credential, JsonValue, Provider } from "@earendil-works/p4/v1";
+import type { FlowName } from "@earendil-works/p4/v1/auth";
+import type { CredentialFlow, CredentialMethod } from "@earendil-works/p4/v1/server/auth";
 import { messages } from "./messages.ts";
 import { ModelProviderStore } from "./own.server.ts";
-import { firstByKey } from "./registries.ts";
-
-/** Serves `CredentialFlows` on `host`: every contribution's flows by name, the first by plugin name keeping one. */
-export function serveCredentialFlows(host: FacetHost<P4Principal>): void {
-	host.serve(CredentialFlows, { compose: firstByKey((flow: CredentialFlow) => flow.flow) });
-}
 
 /** The labels of a provider's sign-in methods (pi-ai's texts): OAuth's, and its API key's when the key has a login. */
 export type SignInLabels = { readonly oauth?: string; readonly apiKey?: string };

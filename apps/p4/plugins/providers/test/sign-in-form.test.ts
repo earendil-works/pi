@@ -11,9 +11,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BUILT_IN_MODEL_PROVIDERS, flowOf } from "@earendil-works/p4/v1/providers";
+import { flowOf } from "@earendil-works/p4/v1/auth";
+import { BUILT_IN_MODEL_PROVIDERS } from "@earendil-works/p4/v1/providers";
 import { makeThing, Things } from "@earendil-works/p4/v1/server";
-import { CredentialSignIns, EnvLogins } from "@earendil-works/p4/v1/server/providers";
+import { CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
+import { EnvLogins } from "@earendil-works/p4/v1/server/providers";
 import { BROWSER_SKIP, type PageWorld, pageWorld } from "@earendil-works/p4/v1/testing";
 
 import { LOOKS, THINGS_PROBE } from "../../../test/page-tools.ts";

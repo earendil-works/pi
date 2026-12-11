@@ -19,6 +19,7 @@ import {
 	thingsMessages as things,
 	translationsFacet,
 } from "@earendil-works/p4/v1";
+import { messages as auth } from "@earendil-works/p4/v1/auth";
 import { messages as backup } from "@earendil-works/p4/v1/backup";
 import { messages as coding } from "@earendil-works/p4/v1/coding";
 import { messages as control } from "@earendil-works/p4/v1/control";
@@ -50,6 +51,7 @@ import german from "../web.ts";
 
 /** The built-in plugins' catalogs, by file under `plugins/`. */
 const pluginSources: Record<string, Messages<string, Catalog>> = {
+	"auth/messages.ts": auth,
 	"backup/messages.ts": backup,
 	"chrome/messages.ts": chrome,
 	"coding/messages.ts": coding,
