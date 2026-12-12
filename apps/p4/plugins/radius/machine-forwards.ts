@@ -92,8 +92,11 @@ export function serveMachineForwards(
 /** The carrier, and how its owner tells it the machines or the sign-in changed (every followed machine asked again). */
 export type MachineForwardsCarrier = { readonly carrier: ForwardCarrier; refresh(context: Context): Promise<void> };
 
-/** A followed machine: its forwards as last asked, and its followers. */
-type Followed = { value: MachineForwards; readonly observers: Set<FollowObserver<unknown>> };
+/** A followed machine: its forwards as last asked, its followers, and its first ask. */
+type Followed = { value: MachineForwards; readonly observers: Set<FollowObserver<unknown>>; asked: Promise<void> };
+
+/** A followed machine's forwards before its first ask answered (no follower sees it: they wait for the ask). */
+const NOTHING_YET: MachineForwards = { status: { kind: "ready" }, forwards: [] };
 
 /** The Radius machines' carrier over `parts` (see the file's head). */
 export function machineForwards(parts: MachineForwardsParts): MachineForwardsCarrier {
@@ -132,10 +135,23 @@ export function machineForwards(parts: MachineForwardsParts): MachineForwardsCar
 			follow: async (machine, observer, context) => {
 				let entry = followed.get(machine);
 				if (entry === undefined) {
-					entry = { value: await read(machine, context), observers: new Set() };
-					followed.set(machine, entry);
+					// One first ask however many attach meanwhile; until it answers nobody follows the entry yet.
+					const made: Followed = { value: NOTHING_YET, observers: new Set(), asked: Promise.resolve() };
+					made.asked = read(machine, context).then(
+						(value) => {
+							made.value = value;
+						},
+						(error: unknown) => {
+							// Its asker went away (an abort): the next follower asks again.
+							if (followed.get(machine) === made) followed.delete(machine);
+							throw error;
+						},
+					);
+					followed.set(machine, made);
+					entry = made;
 				}
 				const kept = entry;
+				await kept.asked;
 				kept.observers.add(observer);
 				return {
 					value: kept.value,
