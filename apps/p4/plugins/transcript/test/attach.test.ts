@@ -141,9 +141,9 @@ async function paste(w: AttachWorld, files: readonly string[]): Promise<void> {
 }
 
 /**
- * Takes the page's uploads in hand: each one's `PUT` held after it reported 40% sent (`hold`, in `window.heldUploads`),
- * failed as a connection lost (`fail`), or sent (`pass`); `window.releaseUploads()` sends the held ones not aborted
- * and passes the rest.
+ * Takes the page's uploads in hand: each one's `PUT` held after it reported 40% sent (`hold`, in `window.heldUploads`,
+ * the percentage reported in `window.reportedProgress`), failed as a connection lost (`fail`), or sent (`pass`);
+ * `window.releaseUploads()` sends the held ones not aborted and passes the rest.
  */
 async function uploadsIn(w: AttachWorld, mode: "hold" | "fail"): Promise<void> {
 	await w.page.browser.evaluate(`(() => {
@@ -166,7 +166,9 @@ async function uploadsIn(w: AttachWorld, mode: "hold" | "fail"): Promise<void> {
 				queueMicrotask(() => this.onerror?.(new ProgressEvent("error")));
 				return;
 			}
-			this.upload.onprogress?.(new ProgressEvent("progress", { loaded: Math.floor(body.size * 0.4) }));
+			const loaded = Math.floor(body.size * 0.4);
+			this.upload.onprogress?.(new ProgressEvent("progress", { loaded }));
+			window.reportedProgress = String(Math.round((100 * loaded) / body.size));
 			window.heldUploads.push({ request: this, go: () => send.call(this, body) });
 		};
 		// A request aborted while held is not sent.
@@ -283,12 +285,10 @@ describe("a file attached in the composer", { skip: BROWSER_SKIP }, () => {
 					"Uploadscreen.png",
 					"Upload › its name",
 				);
-				assert.equal(
-					await browser.evaluate<string>(
-						`document.querySelector(${JSON.stringify(`${uploading} [role="progressbar"]`)}).getAttribute("aria-valuenow")`,
-					),
-					"40",
-					"the bar fills as the bytes go",
+				// The chip shows as the upload starts and its bar fills a render later, with the progress the mock
+				// reported (40% held): wait for that, not for the chip.
+				await browser.wait(
+					`window.reportedProgress === "40" && document.querySelector(${JSON.stringify(`${uploading} [role="progressbar"]`)})?.getAttribute("aria-valuenow") === window.reportedProgress`,
 				);
 				await shot(w, "01-pasted-uploading", form);
 				await browser.evaluate("window.releaseUploads()");
