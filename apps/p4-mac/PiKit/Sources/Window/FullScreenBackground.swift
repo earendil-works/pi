@@ -9,19 +9,18 @@ import AppKit
 /// so the bar window's small tree is walked on every update while in full screen.
 @MainActor
 final class FullScreenBackground {
-	/// The views hidden, shown again when the mode changes to opaque.
-	private var hidden: [WeakView] = []
+	/// The views hidden, shown again when the mode changes to opaque: weakly, and each view once (by identity).
+	private let hidden = NSHashTable<NSView>(options: [.weakMemory, .objectPointerPersonality])
 
 	/// Hides the backgrounds of the full-screen bar's window `bar` for `mode`, or shows the ones hidden again.
 	func follow(_ mode: FullScreenBar, bar: NSWindow) {
 		switch mode {
 		case .opaque:
 			// Nothing is looked up for the opaque mode: only views hidden before are shown again.
-			for view in hidden { view.view?.isHidden = false }
-			hidden = []
+			for view in hidden.allObjects { view.isHidden = false }
+			hidden.removeAllObjects()
 		case .transparent:
 			guard let backgroundClass = Self.backgroundClass else { return }
-			hidden.removeAll { $0.view == nil }
 			hide(backgroundClass, in: bar.contentView?.superview ?? bar.contentView)
 		}
 	}
@@ -35,15 +34,10 @@ final class FullScreenBackground {
 		if type(of: view) == backgroundClass {
 			if !view.isHidden {
 				view.isHidden = true
-				// AppKit shows the same view again on every reveal: it is kept once.
-				if !hidden.contains(where: { $0.view === view }) { hidden.append(WeakView(view: view)) }
+				hidden.add(view)
 			}
 			return
 		}
 		for sub in view.subviews { hide(backgroundClass, in: sub) }
-	}
-
-	private struct WeakView {
-		weak var view: NSView?
 	}
 }
