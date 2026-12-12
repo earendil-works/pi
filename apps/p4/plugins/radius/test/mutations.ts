@@ -553,8 +553,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "opening a port a machine forwards already changes that forward",
 		file: `${R}/machine-forwards.ts`,
-		find: "const tag = found === undefined ? { tag: tagOf(await parts.pi(context), request.opened) } : { id: found.id };",
-		replace: "const tag = { tag: tagOf(await parts.pi(context), request.opened) };",
+		find: "found === undefined ? { tag: tagOf(await parts.pi(context), request.opened) } : { id: found.id };",
+		replace: "{ tag: tagOf(await parts.pi(context), request.opened) };",
 		tests: MACHINE_FORWARDS,
 		fails: "one forward per port",
 	},

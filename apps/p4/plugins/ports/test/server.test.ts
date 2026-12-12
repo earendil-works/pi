@@ -1,9 +1,9 @@
 // The ports plugin on the server (`ports-kind.ts`, `forwards-on.ts`, `machine-carrier.ts`, `owner.ts`) on a test
 // server with the test carrier (`test/plugins/ports-carrier`: a box machine it carries, a bare one none carries): the one
 // port forwards thing in Pi; an owner opens, makes public and closes a forward through it, recorded as theirs, an Admin
-// who is no owner is refused; a machine's forwards show live to a reader with Read who sees the machine, and stop with
-// their role; a machine whose kind carries no forwards shows none and refuses an open, saying so; the carrier's
-// unavailable status is shown as it says it.
+// who is no owner is refused; a machine's forwards show live to a reader with Read who sees the machine, and stop once
+// their Read on port forwards goes; a machine whose kind carries no forwards shows none and refuses an open, saying so;
+// the carrier's unavailable status is shown as it says it.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -145,7 +145,7 @@ describe("an owner's forwards", () => {
 });
 
 describe("a machine's forwards", () => {
-	it("show to a Viewer who sees the machine, and stop with their role", async () => {
+	it("show to a Viewer who sees the machine, and stop once their Read on port forwards goes", async () => {
 		const viewer = await person(t, { name: "Vic", in: [things.pi], role: "viewer" }, context);
 		const me = await owner(t, context);
 		await holding(me, async (held, ctx) => withTicks(held, "manage")!.open({ machine: box, port: 8080 }, ctx));
@@ -153,16 +153,9 @@ describe("a machine's forwards", () => {
 			async (ctx) => {
 				const ref = await ctx.get(ForwardsOn, { workspace: things.pi, forwards: ports, machine: box });
 				await until(ref.machine, (now) => now.forwards.length === 1, within("the viewer's forwards", ctx));
-				await things.setRole(
-					{
-						workspace: things.pi,
-						party: { kind: "person", person: viewer.person },
-						role: "none",
-						source: BY,
-						by: BY,
-					},
-					ctx,
-				);
+				// None on port forwards alone: the machine is still theirs to see.
+				const party = { kind: "person", person: viewer.person } as const;
+				await things.setRole({ workspace: things.pi, thing: ports, party, role: "none", source: BY, by: BY }, ctx);
 				await until(
 					ref.state,
 					(state) => state.kind === "failed" && state.cause.kind === "denied",
