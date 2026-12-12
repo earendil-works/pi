@@ -8,13 +8,13 @@
  * reads streams their output into the same document.
  *
  * Solution: one watch of the conversation's `pi.live`, armed only once the call first has a script that waits on
- * nothing but nested calls, and stopped when the call's attempt ends. A commit whose operations touch no slot's
- * `status` (output, details, diagnostics, other conversations' parts of the document) is dropped after a look at its
- * operation paths; a status change, a slot added or removed, or a replaced document calls `changed`, which reads the
- * calls it cares about by task ID.
+ * nothing but nested calls, and stopped when the call's attempt ends. A commit that parks no nested call (output,
+ * details, diagnostics, a call that starts or ends, other parts of the document) is dropped after a look at its
+ * operations; one that may have parked one calls `changed`, which reads the calls it cares about by task ID.
  */
 import type { Context } from "@earendil-works/chord/context";
 import type { Op } from "@earendil-works/chord/delta";
+import type { JsonValue } from "@earendil-works/chord/json";
 import { LiveDoc, type LiveState } from "../harness/live.ts";
 import type { ToolExecutionApi } from "../harness/types.ts";
 import type { DocumentWatch } from "../types.ts";
@@ -44,7 +44,7 @@ export class NestedStatusWatch {
 				return undefined;
 			}
 			watch.start(async (call) => {
-				if (call.kind === "value" && call.ops.some(touchesStatus)) this.changed();
+				if (call.kind === "value" && call.ops.some(mayHaveParked)) this.changed();
 			});
 			return watch;
 		});
@@ -59,9 +59,28 @@ export class NestedStatusWatch {
 	}
 }
 
-/** Whether `op` may change a nested call's status: its slot's `status`, the slots themselves, or the whole document. */
-function touchesStatus(op: Op): boolean {
+/**
+ * Whether `op` may have parked a nested call: it sets a slot's `status` to `sleeping` or `waiting`, writes slots that
+ * hold such a status, or replaces the document. A call that starts running, ends, or is added `pending` cannot make
+ * the script parkable (an ended call's result reaches the code mode call by its own wait).
+ */
+function mayHaveParked(op: Op): boolean {
 	if (op[0] === "r") return true;
 	const path = op[1];
-	return path[0] === "nestedTools" && (path.length <= 2 || path[2] === "status");
+	if (path[0] !== "nestedTools") return false;
+	if (op[0] === "s" && path.length === 3 && path[2] === "status") return parked(op[2]);
+	if (op[0] === "s" && path.length <= 2) return holdsParked(op[2]);
+	if (op[0] === "p" && path.length === 1) return op[4].some(parkedSlot);
+	return false;
+}
+
+const parked = (status: JsonValue): boolean => status === "sleeping" || status === "waiting";
+
+/** Whether a written slot, or a written array of slots, holds a parked one. */
+function holdsParked(value: JsonValue): boolean {
+	return Array.isArray(value) ? value.some(parkedSlot) : parkedSlot(value);
+}
+
+function parkedSlot(value: JsonValue): boolean {
+	return typeof value === "object" && value !== null && !Array.isArray(value) && parked(value.status ?? null);
 }

@@ -143,9 +143,9 @@ describe("no park", () => {
 			expect(chat.counters.vmStarts).toBe(1);
 			expect(chat.counters.vmEnds).toBe(1);
 			expect(chat.counters.watches).toBe(code === "return 1" ? 0 : 1);
-			// One status read per call admitted (the call is not parked) and a few per status change at most: never a
-			// read of every call.
-			expect(chat.counters.taskReads).toBeLessThanOrEqual(code === "return 1" ? 0 : 3 * 40);
+			// One status read per call the script waited on alone (when it was admitted): a call that starts or ends reads
+			// nothing, and 20 parallel calls cost one read, not one per call.
+			expect(chat.counters.taskReads).toBe(code === "return 1" ? 0 : 20 + 1);
 			await harness.close(context);
 		}
 	});
