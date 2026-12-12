@@ -5193,16 +5193,15 @@ is a sleep or a wait, not both: its first park creates a `pi.codemode.deadline`
 task owned by the call, under the key `deadline`, sleeping until the start data's
 `deadline`, and every park adds it to `on`; the deadline is the original one,
 never moved by a park. When it fires, the call wakes, finds its deadline passed,
-and ends with the timeout error before starting a VM: "Script timed out: its
-deadline passed while it was not running.", as the script's own failure: followed
-by the calls already made ("they are not undone"), from their nested calls' keyed
-records, read at one point in one transaction (a call without a result
-`cancelled`), with their truncation notices and a note on generated images the
-script did not show, which the result's `details` list too, and its text cut to
-`max_output_tokens` like any result's, the full text in a file
-(`details.fullOutputPath`); nothing runs again, and its cleanup aborts the parked
-nested calls. The
-commit that stores the call's `result`, whatever ends it, first disarms the task
+and ends before starting a VM, with "Script timed out: its deadline passed while
+it was not running." as the script's own failure; nothing runs again, and its
+cleanup aborts the parked nested calls. As for any failed script, the result lists
+the calls already made ("they are not undone"), in its text and its `details`:
+they are read from their nested calls' keyed records at one point, in one
+transaction, a call without a result is `cancelled`, and their truncation notices
+and a note on generated images the script did not show come with them. Its text
+is cut to `max_output_tokens` like any result's, the full text in a file
+(`details.fullOutputPath`). The commit that stores the call's `result`, whatever ends it, first disarms the task
 with a private signal, so a finished call never waits for the timer as
 `completing`; the call finds the task by its key whatever is installed, so a
 reload without the deadline definition disarms it too (the task takes the signal

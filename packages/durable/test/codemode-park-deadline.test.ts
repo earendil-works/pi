@@ -5,8 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createModels } from "@earendil-works/pi-ai";
 import { createRegistry, Harness, MemoryStorage, type TaskId } from "@earendil-works/pi-durable";
+import { unknown } from "@earendil-works/pi-schema";
 import { describe, expect, it } from "vitest";
-import { CodemodeJournalDoc } from "../src/codemode/codemode.ts";
+import { CodemodeJournalDoc, type CodemodeToolDetails } from "../src/codemode/codemode.ts";
 import { CodemodeDeadlineTask, disarmDeadline } from "../src/codemode/deadline.ts";
 import { NodeExecutionEnv } from "../src/env/node.ts";
 import { openChat } from "./chat-support.ts";
@@ -413,6 +414,85 @@ describe("a timeout while parked, as the script's own failure", () => {
 		expect(text).toContain("Note: models.generateImages() returned 1 image that the script did not show");
 		await harness.close(context);
 	});
+
+	for (const structured of [true, false]) {
+		it(`reads each failed call's row, not its whole ${structured ? "value" : "text"}, out of the transaction`, async () => {
+			const chat = parkChat();
+			const marker = "AFTER_THE_PREVIEW";
+			const payload = `${"x".repeat(65_536)}${marker}`;
+			let timedOut = false;
+			let carried = 0;
+			// What code mode's commits hand back during the timeout: none may carry a failed call's whole output.
+			const codemode = chat.setup.registry.snapshot().extension("codemode")!;
+			chat.setup.registry.install({
+				...codemode,
+				tools: codemode.tools!.map((candidate) =>
+					candidate.name !== "codemode"
+						? candidate
+						: {
+								...candidate,
+								execute: (args, api, callContext) =>
+									candidate.execute(
+										args,
+										{
+											...api,
+											commit: (async (...commitArgs: Parameters<typeof api.commit>) => {
+												const result = await api.commit(...commitArgs);
+												if (timedOut) carried += (JSON.stringify(result) ?? "").split(marker).length - 1;
+												return result;
+											}) as typeof api.commit,
+										},
+										callContext,
+									),
+							},
+				),
+			});
+			addTool(chat.setup.registry, {
+				...tool("bad"),
+				outputLimits: { maxBytes: 1_048_576 },
+				...(structured ? { structuredOutputSchema: unknown() } : {}),
+				execute: async () => ({
+					isError: true,
+					output: [{ type: "text", text: structured ? "nonzero exit" : payload }],
+					diagnostics: [{ severity: "error", code: "failure", message: "nonzero exit" }],
+					...(structured
+						? {
+								structuredOutput: {
+									output: payload,
+									exitCode: 1,
+									items: Array.from({ length: 8192 }, (_, i) => i),
+								},
+							}
+						: {}),
+				}),
+			});
+			const { harness, root, submission } = await start(
+				chat,
+				`${TIMED}await note("global"); for (let i = 0; i < 8; i++) { try { await tools.bad({}); } catch {} } await tools.gated({ label: "a" });`,
+			);
+			await untilParked(harness, 2);
+			timedOut = true;
+			chat.clock.now += HOUR;
+			harness.resume();
+			expect((await submission.wait(context)).status).toBe("done");
+			expect((await scriptResult(harness)).text).toContain("Script timed out");
+			const entry = (await root.entries({}, 100, undefined, context)).items.find(
+				(candidate) => candidate.model?.[0]?.role === "toolResult",
+			)!;
+			const calls = (entry.model![0] as unknown as { details: CodemodeToolDetails }).details.calls;
+			expect(calls).toHaveLength(9);
+			// Call 1 is the global: rows by the VM's call IDs.
+			expect(calls[0]).toMatchObject({
+				id: 2,
+				name: "bad",
+				status: "error",
+				error: structured ? "nonzero exit" : `${"x".repeat(497)}...`,
+			});
+			expect(calls[8]).toMatchObject({ id: 10, name: "gated", status: "cancelled" });
+			expect(carried).toBe(0);
+			await harness.close(context);
+		});
+	}
 
 	it("keeps the spill path in details when its own text is cut", async () => {
 		const chat = parkChat();

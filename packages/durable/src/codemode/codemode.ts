@@ -560,37 +560,25 @@ class CodemodeCall {
 	 */
 	private async timedOut(): Promise<ToolExecutionResult> {
 		const { api, context } = this;
-		const keys: string[] = [];
+		const ids: number[] = [];
 		for (let id = 1; id <= this.durableIssued; id++) {
-			if ((await api.snapshot(NestedCallDoc, api.taskId, `c${id}`, context))?.taskId !== undefined)
-				keys.push(`c${id}`);
+			if ((await api.snapshot(NestedCallDoc, api.taskId, `c${id}`, context))?.taskId !== undefined) ids.push(id);
 		}
-		const recovered = await api.commit(
-			(tx) =>
-				Promise.all(
-					keys.map(async (key) => {
-						// The member exists: reading it creates nothing.
-						const member = await tx.doc(NestedCallDoc, api.taskId, key, null);
-						const input = (await tx.task(member.taskId!))!.input as unknown as Extract<
-							ToolTaskInput,
-							{ kind: "nested" }
-						>;
-						const call: CodemodeHostCall = {
-							id: Number(key.slice(1)),
-							target: "tool",
-							name: input.call.name,
-							args: input.call.arguments,
-						};
-						const stored = member.result as unknown as NestedToolExecutionResult | undefined;
-						return { call, result: stored === undefined ? undefined : recorded(call, stored) };
-					}),
-				),
-			context,
-		);
-		for (const { call, result } of recovered) {
-			this.started(call);
-			if (result !== undefined) this.record(call, result.result, result.images);
-		}
+		// The rows, notices and image counts are taken while the members are read: nothing of a stored result, which may
+		// be large, leaves the transaction.
+		await api.commit(async (tx) => {
+			for (const id of ids) {
+				// The member exists: reading it creates nothing.
+				const member = await tx.doc(NestedCallDoc, api.taskId, `c${id}`, null);
+				const input = (await tx.task(member.taskId!))!.input as unknown as Extract<
+					ToolTaskInput,
+					{ kind: "nested" }
+				>;
+				const call: CodemodeHostCall = { id, target: "tool", name: input.call.name, args: input.call.arguments };
+				this.started(call);
+				if (member.result !== undefined) this.record(call, member.result as unknown as NestedToolExecutionResult);
+			}
+		}, context);
 		return this.complete({
 			ok: false,
 			error: { kind: "timeout", message: "its deadline passed while it was not running." },
@@ -1126,15 +1114,15 @@ class CodemodeCall {
 		} finally {
 			if (model) this.releaseModelSlot();
 		}
-		return this.record(call, result, call.name === GENERATE_IMAGES_TOOL ? countImages(result.structuredOutput) : 0);
+		return this.record(call, result);
 	}
 
 	/**
 	 * What a nested result means for the script and the call's result: its outcome, its row, its truncation notice, and
 	 * the images it generated.
 	 */
-	private record(call: CodemodeHostCall, result: NestedToolExecutionResult, images: number): CodemodeOutcome {
-		this.generatedImages += images;
+	private record(call: CodemodeHostCall, result: NestedToolExecutionResult): CodemodeOutcome {
+		this.generatedImages += imagesOf(call, result);
 		// From the result: a pending namespace's tool was not declared when the script started.
 		const structured = result.structured === true;
 		// A structured tool's preview may be cut even though its value for scripts is complete.
@@ -1289,36 +1277,17 @@ type Earlier =
 const NONE: Earlier = { kind: "none" };
 const SAME: Earlier = { kind: "same" };
 
-/**
- * A stored nested result kept as far as `CodemodeCall.record()` reads it, and the images it generated: an error's
- * value (its message), never a success's, so a timeout's list keeps no full outputs.
- */
-function recorded(
-	call: CodemodeHostCall,
-	stored: NestedToolExecutionResult,
-): { result: NestedToolExecutionResult; images: number } {
-	const kept = {
-		taskId: stored.taskId,
-		isError: stored.isError,
-		structured: stored.structured,
-		durationMs: stored.durationMs,
-		diagnostics: stored.diagnostics,
-		structuredOutput: stored.isError ? stored.structuredOutput : undefined,
-	};
-	return {
-		result: copyJson(kept as unknown as JsonValue, {
-			omitUndefinedProperties: true,
-		}) as unknown as NestedToolExecutionResult,
-		images: call.name === GENERATE_IMAGES_TOOL ? countImages(stored.structuredOutput) : 0,
-	};
-}
-
 /** A script's call of `models.classify()` or `models.generateImages()` as the call of its internal tool. */
 function asToolCall(call: CodemodeHostCall): CodemodeHostCall {
 	const tool = call.target === "global" ? MODEL_CALLS[call.name] : undefined;
 	if (tool === undefined) return call;
 	const [model, context] = Array.isArray(call.args) ? call.args : [];
 	return { id: call.id, target: "tool", name: tool, args: { model: model ?? null, context: context ?? null } };
+}
+
+/** The images a nested call generated: those of a `models.generateImages()` result, none for any other call. */
+function imagesOf(call: CodemodeHostCall, result: NestedToolExecutionResult): number {
+	return call.name === GENERATE_IMAGES_TOOL ? countImages(result.structuredOutput) : 0;
 }
 
 /** Image blocks in a `models.generateImages()` result. */
