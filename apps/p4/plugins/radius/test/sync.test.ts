@@ -1,10 +1,11 @@
 // The sync of the owner's machines at Radius into Pi (`sync.ts`), on a real server against a stand-in Radius, signed in
 // through the real plugin: a machine Radius lists is made in Pi once signed in (named as Radius names it, by the
-// owner); one removed at Radius goes, and made again once listed again has the same id; a rename at Radius follows
-// unless the thing was renamed in Pi since; signed out, or with the sync off, nothing in Pi changes (the things made
-// stay); a machine deleted by hand isn't made again until an owner adds it back, under the same id; an enrollment syncs
-// at once; a sign-in to another organization deletes none of the first one's; the switch and adding back are an
-// owner's, the machines Manage's only; and what the sync knows survives a reload of the plugin.
+// owner); one removed at Radius goes, and made again once listed again has the same id; one whose make answered nothing
+// is known from the kind's `made`; a rename at Radius follows unless the thing was renamed in Pi since; signed out, or
+// with the sync off, nothing in Pi changes (the things made stay); a machine deleted by hand isn't made again until an
+// owner adds it back, under the same id; an enrollment syncs at once; a sign-in to another organization deletes none of
+// the first one's; the switch and adding back are an owner's, the machines Manage's only; and what the sync knows
+// survives a reload of the plugin.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -16,7 +17,7 @@ import {
 	Workspace,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { ServerCommands, thingIdFor } from "@earendil-works/p4/v1/server";
+import { makeThing, ServerCommands, Things, thingIdFor } from "@earendil-works/p4/v1/server";
 import { ids, owner as machineOwner, person, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { kindE2E } from "../../../test/things/kind-e2e.ts";
 import { eventually } from "../../../test/until.ts";
@@ -97,6 +98,27 @@ describe("the sync of the owner's machines into Pi", () => {
 		w.radius.machines.push(listed!);
 		// Made again by the first pass after its deletion's word reached the sync (its `deleted` forgets it).
 		assert.equal(await eventually(() => w.machineOf(box)), thing, "made again under the same id");
+	});
+
+	it("keeps a machine whose make answered nothing (a crash right after its commit): its `made` tells the sync", async () => {
+		const box = w.radius.add("Build box");
+		await w.managing((account, ctx) => account.setSync({ on: false }, ctx));
+		await w.signIn();
+		const organization = (await w.t.host.registry(RadiusAccess, context)).value!.organization;
+		// Made as the sync makes it, its answer never reaching the sync.
+		const thing = await w.t.host.root(async (ctx) => {
+			const things = await ctx.get(Things, {});
+			const input = { server: box, organization, name: "Build box" };
+			const by = { kind: "person", person: w.owner.person } as const;
+			return (
+				await makeThing(things, RadiusMachine, { workspace: w.pi, name: "Build box", input, by, key: box }, ctx)
+			).thing;
+		}, context);
+		assert.equal(await eventually(() => inPiOf(box)), "made", "the sync knows the machine from its `made`");
+		w.radius.machines.splice(0, 1);
+		await w.managing((account, ctx) => account.setSync({ on: true }, ctx));
+		await w.sync();
+		await assertGone(thing);
 	});
 
 	it("follows a rename at Radius, unless the thing was renamed in Pi since", async () => {

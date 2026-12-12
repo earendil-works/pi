@@ -39,7 +39,7 @@ import {
 	MachineListing,
 	RadiusMachine,
 	RadiusMachineId,
-	type RadiusMachineInput,
+	RadiusMachineInput,
 	RadiusServerId,
 } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -50,11 +50,11 @@ import { RadiusApi } from "./radius-api.ts";
 /**
  * The sync: whether it is `on`, the owner's `machines` as the Radius thing shows them, `setOn` (on: a pass at once),
  * `add` (machine `server`, listed now, made in Pi: one deleted by hand comes back), `wake` (a pass now, answered once
- * it ran), and `gone` (the machine kind's `deleted` tells it).
+ * it ran), and what the machine kind's hooks tell it: `made` (after a make's commit) and `gone` (after a delete).
  */
 export const RadiusSync = radiusPlugin.local("sync", {
-	// 2: no `made` (the sync records the thing its keyed make answers).
-	version: 2,
+	// 2: no `made`. 3: `made` again, told by the kind's `made` (after the commit) instead of its `making`.
+	version: 3,
 	params: {},
 	members: {
 		on: bool(),
@@ -62,6 +62,7 @@ export const RadiusSync = radiusPlugin.local("sync", {
 		setOn: method(obj({ on: bool() })),
 		add: method(obj({ server: RadiusServerId })),
 		wake: method(obj({})),
+		made: method(obj({ thing: RadiusMachineId, input: RadiusMachineInput })),
 		gone: method(obj({ thing: RadiusMachineId, server: RadiusServerId })),
 	},
 });
@@ -137,6 +138,10 @@ export function serveSync(host: FacetHost<P4Principal>): void {
 			},
 			wake: async () => {
 				await sync.wake();
+				return null;
+			},
+			made: async ({ thing, input }, ctx) => {
+				await sync.made(thing, input, ctx);
 				return null;
 			},
 			gone: async ({ thing, server }, ctx) => {
@@ -226,6 +231,20 @@ class MachineSync {
 		});
 	}
 
+	/**
+	 * Thing `thing` of machine `input` stands (its kind's `made`, after the commit, rerun after a crash): its entry names
+	 * it unless one does already (the make's answer wrote it, or a deletion by hand since marked it).
+	 */
+	async made(
+		thing: RadiusMachineId,
+		input: Static<typeof RadiusMachineInput>,
+		context: Ctx<P4Principal>,
+	): Promise<void> {
+		if (this.#entryOf(input.server) !== undefined) return;
+		const { server, organization, name } = input;
+		await this.write(server, { organization, name, place: { kind: "made", thing } }, context);
+	}
+
 	/** Thing `thing` of machine `server` was deleted: forgotten when the sync deleted it, else remembered as by hand. */
 	async gone(thing: RadiusMachineId, server: string, context: Ctx<P4Principal>): Promise<void> {
 		const entry = this.#entryOf(server);
@@ -302,11 +321,10 @@ class MachineSync {
 
 	/**
 	 * Makes a Radius machine of `input` in Pi, named as Radius names it, by the machine's owner (Admin of it), under its
-	 * Radius server id as the key, then keeps its entry: the thing the make answers (one that stood already too). Only
-	 * an answered make writes it, so a failed or cancelled one leaves none and the next pass makes it again (a failed
-	 * make's undo runs `deleted`, which finds no entry to mark; a retry's make waits for that retirement). Known gap: a
-	 * crash right after the commit leaves no entry; the next pass, while Radius still lists the machine, answers the
-	 * thing and writes it, but a machine removed at Radius before then leaves its thing in Pi.
+	 * Radius server id as the key, then keeps its entry: the thing the make answers (one that stood already too). Only a
+	 * committed make writes it, so a failed or cancelled one leaves none and the next pass makes it again (a failed
+	 * make's undo runs `deleted`, which finds no entry to mark; a retry's make waits for that retirement). A make whose
+	 * answer never came back (a crash right after its commit) gets its entry from the kind's `made`, rerun at the start.
 	 */
 	async #makeInPi(input: Static<typeof RadiusMachineInput>, context: Ctx<P4Principal>): Promise<void> {
 		const { things } = this.#parts;
