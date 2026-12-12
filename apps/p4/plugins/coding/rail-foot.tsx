@@ -1,16 +1,16 @@
 // The rail's foot (target §20, "The rail"; on a phone the drawer's foot): the person at the start (the chrome's
 // `Account`, the app placing the account itself: their account menu on a desktop, the account sheet with its status
-// lines on a phone) and at the end ⚙, Pi's Settings face in the app (`~settings` at Pi, a history entry) for anyone
+// lines on a phone) and at the end ⚙, Pi's Settings face in the app (`~settings` at Pi, an app's link with the app's
+// piece, so it stays in the app drawing the page: `useAppLinks`; a history entry) for anyone
 // present at Pi, shown pressed while it is open. In the collapsed sidebar compact: the person's initial over ⚙, each
 // named in a tooltip.
 
 import { IconButton, Tooltip } from "@earendil-works/elanor-react";
 import { PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
-	type AppChoice,
 	navigate,
 	SettingsIcon,
-	targetPath,
+	useAppLinks,
 	useMessages,
 	useNames,
 	useWatch,
@@ -21,21 +21,17 @@ import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
 import { SETTINGS_PIECE } from "./rail-model.ts";
 
-/**
- * The foot; `settingsOf` the place whose Settings face shows now, `choice` the app the ⚙'s address keeps, `variant` the
- * account's form.
- */
+/** The foot; `settingsOf` the place whose Settings face shows now, `variant` the account's form. */
 export function RailFoot({
-	choice,
 	settingsOf,
 	variant,
 }: {
-	readonly choice: AppChoice;
 	readonly settingsOf: WorkspaceId | undefined;
 	readonly variant: ChromeVariant;
 }) {
 	const { t } = useMessages(messages);
 	const names = useNames();
+	const linkTo = useAppLinks();
 	// Pi: the page's one hold (the chrome holds it for the page's life).
 	const pi = useWorkspace(PI_WORKSPACE);
 	const info = useWatch(pi.kind === "ready" ? pi.ref.info : undefined);
@@ -49,7 +45,14 @@ export function RailFoot({
 					named={variant === "compact"}
 					onOpen={() => {
 						const pi = { kind: "workspace", workspace: info.workspace } as const;
-						navigate(targetPath([info.workspace], pi, choice, SETTINGS_PIECE));
+						const to = linkTo({
+							target: pi,
+							path: [info.workspace],
+							opensWith: info.opensWith,
+							piece: SETTINGS_PIECE,
+						});
+						// A link with a piece is always known: it stays in the app drawing the page.
+						if (to !== undefined) navigate(to);
 					}}
 					open={piSettings}
 				/>

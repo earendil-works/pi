@@ -103,10 +103,7 @@ function Frame({
 			<SessionMarks.Provider value={Mark}>
 				<SettingsRoute.Provider value={settings}>
 					<StartOpener.Provider value={openStart}>
-						<AppFrame
-							foot={(variant) => <RailFoot choice={choice} settingsOf={settingsOf} variant={variant} />}
-							rail={<Rail />}
-						>
+						<AppFrame foot={(variant) => <RailFoot settingsOf={settingsOf} variant={variant} />} rail={<Rail />}>
 							<Focus focus={focus} root={railRoot} route={route} sessionFocus={sessionFocus} />
 						</AppFrame>
 					</StartOpener.Provider>
