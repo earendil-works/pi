@@ -1,11 +1,19 @@
 // A call's step (`call-step.ts`): its input, from arguments kept only cut (a settled script's long call) their cut
-// text whatever its card would make of whole ones, else its card's, else its arguments as JSON.
+// text whatever its card would make of whole ones, else its card's, else its arguments as JSON; and the lines an opened
+// step says after its parts (`stepLines`), every place, part, status and output against its table.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { stepInput } from "../call-step.ts";
-import type { ToolCall, ToolCard } from "../contract.web.ts";
+import {
+	type StepLines,
+	type StepOutputShown,
+	type StepPart,
+	type StepPlace,
+	stepInput,
+	stepLines,
+} from "../call-step.ts";
+import type { CallStatus, ToolCall, ToolCard } from "../contract.web.ts";
 
 /** A bash call as its step gets it. */
 const CALL: ToolCall = {
@@ -40,5 +48,77 @@ describe("a call's step input", () => {
 		const cut: ToolCall = { ...CALL, args: { kind: "cut", text } };
 		assert.deepEqual(stepInput(BASH, cut), { code: text });
 		assert.deepEqual(stepInput(undefined, cut), { code: text });
+	});
+});
+
+/** A row of `stepLines`' table: each of its cells the values it holds (`ANY`: every one), and the lines it says. */
+type Row = {
+	readonly place: readonly StepPlace[];
+	readonly part: readonly StepPart[];
+	readonly status: readonly CallStatus[];
+	readonly output: readonly StepOutputShown[];
+	readonly lines: StepLines;
+};
+
+const PLACES: readonly StepPlace[] = ["run", "script"];
+const PARTS: readonly StepPart[] = ["none", "own", "reused"];
+const STATUSES: readonly CallStatus[] = ["pending", "running", "parked", "done", "error", "interrupted", "cancelled"];
+const OUTPUTS: readonly StepOutputShown[] = ["shown", "none", "declined"];
+const OVER: readonly CallStatus[] = ["done", "error", "interrupted", "cancelled"];
+const UNDER_WAY: readonly CallStatus[] = ["pending", "running"];
+
+/** The lines a row says. */
+const WAITING: StepLines = { status: "statusParked", note: undefined };
+const RUNNING: StepLines = { status: "runningNow", note: undefined };
+const QUIET: StepLines = { status: undefined, note: undefined };
+
+/** `stepLines`' table, row by row as its doc comment writes it. */
+const TABLE: readonly Row[] = [
+	{ place: PLACES, part: PARTS, status: ["parked"], output: OUTPUTS, lines: WAITING },
+	{ place: PLACES, part: ["none"], status: UNDER_WAY, output: ["none", "declined"], lines: RUNNING },
+	{ place: PLACES, part: ["none"], status: UNDER_WAY, output: ["shown"], lines: QUIET },
+	{ place: PLACES, part: ["own", "reused"], status: UNDER_WAY, output: OUTPUTS, lines: QUIET },
+	{ place: PLACES, part: PARTS, status: OVER, output: ["shown"], lines: QUIET },
+	{ place: PLACES, part: PARTS, status: OVER, output: ["declined"], lines: QUIET },
+	{ place: PLACES, part: ["own"], status: OVER, output: ["none"], lines: QUIET },
+	{ place: ["run"], part: ["none"], status: OVER, output: ["none"], lines: { status: undefined, note: "noOutput" } },
+	{
+		place: ["script"],
+		part: ["none", "reused"],
+		status: OVER,
+		output: ["none"],
+		lines: { status: undefined, note: "outputNotKept" },
+	},
+];
+
+describe("an opened step's lines", () => {
+	it("say what the table says for every place, part, status and output", () => {
+		for (const place of PLACES)
+			for (const part of PARTS)
+				for (const status of STATUSES)
+					for (const output of OUTPUTS) {
+						// A call of the run draws no reused part: only a script's call reuses its card's `Detail`.
+						if (place === "run" && part === "reused") continue;
+						const at = `${place}, ${part}, ${status}, ${output}`;
+						const rows = TABLE.filter(
+							(row) =>
+								row.place.includes(place) &&
+								row.part.includes(part) &&
+								row.status.includes(status) &&
+								row.output.includes(output),
+						);
+						assert.equal(rows.length, 1, `one row of the table holds ${at}`);
+						assert.deepEqual(stepLines(place, status, part, output), rows[0]!.lines, at);
+					}
+	});
+
+	// Astra and Opus, merge recheck: a call of the run's own part was followed by "No output.", a parked script's call
+	// drawn by a part said no "Waiting", and a script's call's own part was followed by the not-kept note.
+	it("add nothing after a card's own part once over; Waiting whatever draws", () => {
+		assert.deepEqual(stepLines("run", "interrupted", "own", "none"), QUIET, "nothing after a call of the run's part");
+		assert.deepEqual(stepLines("run", "error", "own", "none"), QUIET);
+		assert.deepEqual(stepLines("script", "done", "own", "none"), QUIET, "nothing after a script's call's part");
+		assert.deepEqual(stepLines("script", "parked", "reused", "none"), WAITING, "a parked call waits");
+		assert.deepEqual(stepLines("script", "done", "reused", "none").note, "outputNotKept");
 	});
 });

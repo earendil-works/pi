@@ -27,7 +27,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { usePreference } from "@earendil-works/p4/v1/web/preferences";
 import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { CallParts, DescriptionWords, StepEnd } from "./call-parts.tsx";
+import { CallParts, DescriptionWords, OUTPUT_PART, StepEnd } from "./call-parts.tsx";
 import { stepInput, stepOutput, timelineStatus } from "./call-step.ts";
 import { CallIcon, CallWords, NoteIcon, NoteWords, ThoughtIcon, ThoughtWords, useFailureWord } from "./call-words.tsx";
 import { callFailed, callStatus, cardCallOf, resultPlacement, standaloneTools, toolCallOf } from "./cards.ts";
@@ -278,7 +278,6 @@ function CallItem(props: {
 	readonly call: CardCall;
 	readonly tool: ToolCall;
 }) {
-	const { t } = useMessages(messages);
 	const { id, card, call, tool } = props;
 	const failed = callFailed(call.status);
 	const failure = useFailureWord(call.status, call.status === "error" ? card?.failure?.(tool) : undefined);
@@ -315,12 +314,11 @@ function CallItem(props: {
 			</Timeline.Trigger>
 			<Timeline.Panel>
 				<CallParts
+					place="run"
+					card={card}
 					tool={tool}
 					input={input}
-					output={output}
-					detail={Detail === undefined ? undefined : <Detail call={tool} />}
-					// A card that says its output is nothing shows nothing; the generic output says so.
-					noOutput={card?.output === undefined ? t("noOutput") : undefined}
+					part={Detail === undefined ? OUTPUT_PART : { kind: "own", node: <Detail call={tool} /> }}
 				/>
 				<StepNotes diagnostics={tool.diagnostics} />
 			</Timeline.Panel>

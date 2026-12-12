@@ -4591,7 +4591,9 @@ type ToolCard = {
   input?(call: ToolCall): StepCode | null;                          // its step's input; null: none to show (not asked
                                                                     // for cut arguments: their text shows)
   output?(call: ToolCall): StepCode | null;                         // its step's output; null: none
-  Detail?: ComponentType<{ call: ToolCall }>;                       // its step's part in place of the output
+  Detail?: ComponentType<{ call: ToolCall }>;                       // its step's part in place of the output; also a
+                                                                    // script's call's (whole arguments, no CallDetail):
+                                                                    // no diagnostics, its error as its output
   CallInput?: ComponentType<{ call: NestedCall }>;                  // when a script calls it
   CallDetail?: ComponentType<{ call: NestedCall }>;
   standalone?: true;                                                // its calls are rows of their own
@@ -4637,11 +4639,12 @@ type ArrivedCall = { name: string; session: SessionId; args: JsonObject; details
   ("4 calls, 1 failed"), each a step of its own on one line: its own tool's card's icon and words (the generic words
   for a tool without one) and at the line's end, never cut, a failure's or a stop's word and the time it took ("Read
   secrets.json · Failed"). A call opens to what a call of the run shows: its card's `description` (in the opened part,
-  so its line stays one line; not when it failed), `CallInput` (else its `input`), `CallDetail` (else, while its
-  arguments are whole, its `Detail`: a command's terminal, a write's content, an edit's changes; else its error or
-  output; arguments kept only cut show as their text). A waiting call says it waits; Durable keeps a call's output only
-  while the call runs, so a call over without one says it isn't kept. A script's command that exited nonzero is named
-  by its code from the error code mode keeps ("exit 42"). Then the script's output, without the header code mode writes
+  so its line stays one line; not when it failed), `CallInput` (else its `input`), `CallDetail` in place of its
+  output (nothing after it), else while its arguments are whole its `Detail` (a command's terminal, a write's content,
+  an edit's changes), else its error or output (arguments kept only cut show as their text). A waiting call says it
+  waits, whatever draws it; Durable keeps a call's output only while the call runs, so a call over without one says it
+  isn't kept, under its `Detail` or the output part (never under a `CallDetail`). A script's command that exited
+  nonzero is named by its code from the error code mode keeps ("exit 42"). Then the script's output, without the header code mode writes
   for the model ("Script completed", the wall time, "Output:"), and its images.
 - **Built-in cards:** code mode's; read, write, edit and bash come with their tools' plugin (`plugins/tools`,
   `coding-cards.tsx`): their words by verb and file name ("Read build.mjs", "Ran npm test"), a file tool's failure in

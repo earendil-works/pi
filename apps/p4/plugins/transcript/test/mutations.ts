@@ -3,7 +3,8 @@
 // row measured as it is drawn, a row leaving the DOM unobserved, following only the reader's input (our scroll ending
 // never ending the reader's move), the end holding only measured room, and rows memoized; a run's line per step, never
 // per token, a compaction's one marker, an answer of only thinking shown; who sent a message (ERNDL-1485); the session
-// view's composer only with Send; a side entry's route of one type from the entry to its host, parsed by its own shape.
+// view's composer only with Send; a side entry's route of one type from the entry to its host, parsed by its own shape;
+// an opened step's lines (nothing after a card's own part, Waiting whatever draws).
 // `AgentConversation`'s rules (images as references, who sends) are the sessions plugin's.
 // Run by hand (through `heavy.sh test`; the page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm
 // test`:   node --conditions=source --disable-warning=ExperimentalWarning plugins/transcript/test/mutations.ts
@@ -622,6 +623,22 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "undefined",
 		tests: [`${T}/test/session-view.test.ts`],
 		fails: "the read mark at 1000000",
+	},
+	{
+		rule: "an opened step adds nothing after a card's own part",
+		file: `${T}/call-step.ts`,
+		find: 'if (output !== "none" || part === "own") return QUIET;',
+		replace: 'if (output !== "none") return QUIET;',
+		tests: [`${T}/test/call-step.test.ts`],
+		fails: "nothing after a call of the run's part",
+	},
+	{
+		rule: "a parked call says it waits, whatever draws it",
+		file: `${T}/call-step.ts`,
+		find: 'case "parked":\n\t\t\treturn WAITING;\n\t\tcase "pending":',
+		replace: 'case "pending":\n\t\tcase "parked":',
+		tests: [`${T}/test/call-step.test.ts`],
+		fails: "a parked call waits",
 	},
 ];
 

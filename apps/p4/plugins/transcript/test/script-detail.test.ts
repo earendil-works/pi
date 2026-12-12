@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
-import { areaWorld, noErrors } from "../../../test/coding-area.ts";
+import { areaWorld, makeNotes, noErrors } from "../../../test/coding-area.ts";
 import type { CodingWorld } from "../../../test/coding-world.ts";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
 
@@ -66,6 +66,9 @@ async function openScript(w: CodingWorld): Promise<void> {
 	await w.page.browser.click(`${STEP} button`);
 	await w.page.browser.wait(`document.querySelector('${STEP} [data-transcript-script]') !== null`);
 }
+
+/** A script's read of x.txt, its arguments as the test writer takes them (an object's JSON). */
+const READ_X = JSON.stringify({ path: "x.txt" });
 
 /** The script's calls: two reads, the second failing, and the test cards' `side_open` and a tool without a card. */
 const CALLS: readonly Listed[] = [
@@ -250,7 +253,7 @@ describe("code mode's step in the steps view", { skip: BROWSER_SKIP }, () => {
 			const read = (step: "start" | "end") =>
 				w.page.server.host.root(async (ctx) => {
 					const writer = await ctx.get(TranscriptAnswer, { session: w.deployFix });
-					await writer.read({ call: "probe", path: "x.txt", step }, ctx);
+					await writer.nested({ call: "probe", tool: "read", args: READ_X, step }, ctx);
 				}, context);
 			await read("start");
 			// Its icons breathe while it runs: nothing settles.
@@ -277,7 +280,7 @@ describe("code mode's step in the steps view", { skip: BROWSER_SKIP }, () => {
 		try {
 			await w.page.server.host.root(async (ctx) => {
 				const writer = await ctx.get(TranscriptAnswer, { session: w.deployFix });
-				await writer.read({ call: "probe", path: "x.txt", step: "wait" }, ctx);
+				await writer.nested({ call: "probe", tool: "read", args: READ_X, step: "wait" }, ctx);
 			}, context);
 			await openScript(w);
 			assert.equal(await openCall(w, 0), "x.txtWaiting", "a waiting call says it waits");
@@ -306,6 +309,80 @@ describe("code mode's step in the steps view", { skip: BROWSER_SKIP }, () => {
 			const command = await openCall(w, 2);
 			assert.ok(command.includes("exit 42"), `a command's terminal: ${command}`);
 			assert.ok(command.includes("Command exited with code 42"), `its error: ${command}`);
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
+	// Astra, merge recheck: a waiting call drawn by its card's part said no "Waiting".
+	it("a waiting script command shows its terminal and that it waits (desktop)", async () => {
+		const { w } = await areaWorld(DESKTOP);
+		try {
+			await w.page.server.host.root(async (ctx) => {
+				const writer = await ctx.get(TranscriptAnswer, { session: w.deployFix });
+				await writer.nested({ call: "probe", tool: "bash", args: '{"command":"pwd"}', step: "wait" }, ctx);
+			}, context);
+			await openScript(w);
+			const opened = await openCall(w, 0);
+			assert.ok(opened.includes("pwd"), `its terminal: ${opened}`);
+			assert.ok(opened.endsWith("Waiting"), `a waiting call says it waits: ${opened}`);
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
+	// Opus, merge recheck: a script's call drawn by its card's own part (`CallDetail`) was followed by the not-kept note.
+	it("a script's call drawn by its card's own part says nothing after it (desktop)", async () => {
+		const { w } = await areaWorld(DESKTOP);
+		try {
+			const plan = await makeNotes(w, "Plan");
+			const to = { kind: "person", person: w.page.as.person, name: w.page.as.name } as const;
+			for (const step of ["start", "settle"] as const)
+				await w.page.server.host.root(async (ctx) => {
+					const writer = await ctx.get(TranscriptAnswer, { session: w.deployFix });
+					await writer.shown({ call: "s1", things: [plan], workspace: w.deployFix, to, step }, ctx);
+				}, context);
+			await openedScript(w);
+			const item = `${STEP} [data-transcript-nested]`;
+			await w.page.browser.click(`${item} button`);
+			await w.page.browser.wait(`document.querySelector('${item} [role="region"] [data-things-shown]') !== null`);
+			const opened = await w.page.browser.evaluate<string>(
+				`document.querySelector('${item} [role="region"]').textContent`,
+			);
+			assert.ok(!opened.includes("isn't kept"), `nothing after a card's own part: ${opened}`);
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
+	// Astra, merge recheck: a step drawn by its card's part (the script's own, here a restart's error) was followed by
+	// "No output.".
+	it("a script a restart cut shows its error once, nothing after it (desktop)", async () => {
+		const { w } = await areaWorld(DESKTOP);
+		try {
+			await w.page.server.host.root(async (ctx) => {
+				const writer = await ctx.get(TranscriptAnswer, { session: w.deployFix });
+				const cut = [{ severity: "error", code: "interrupted", message: "A restart cut the call." }];
+				await writer.call(
+					{
+						tool: "codemode",
+						what: "",
+						args: JSON.stringify({ code: "// inspect" }),
+						result: "",
+						isError: true,
+						diagnostics: JSON.stringify(cut),
+					},
+					ctx,
+				);
+			}, context);
+			await openedScript(w);
+			const opened = await w.page.browser.evaluate<string>(
+				`document.querySelector('${STEP} [role="region"]').textContent`,
+			);
+			assert.ok(opened.endsWith("OutputA restart cut the call."), `its error, nothing after it: ${opened}`);
 			noErrors(w);
 		} finally {
 			await w.close();

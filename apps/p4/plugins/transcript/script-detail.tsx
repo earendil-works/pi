@@ -10,8 +10,8 @@
 import { Text } from "@earendil-works/elanor-react";
 import { useMessages, useRegistry } from "@earendil-works/p4/v1/web";
 import { memo, useMemo } from "react";
-import { CallImages, CallParts, DescriptionWords, StepEnd } from "./call-parts.tsx";
-import { stepInput, stepOutput, timelineStatus } from "./call-step.ts";
+import { CallImages, type CallPart, CallParts, DescriptionWords, OUTPUT_PART, StepEnd } from "./call-parts.tsx";
+import { stepInput, timelineStatus } from "./call-step.ts";
 import { CallIcon, CallWords, useFailureWord } from "./call-words.tsx";
 import { nestedToolCall } from "./cards.ts";
 import { scriptOutput } from "./codemode-card.ts";
@@ -68,12 +68,12 @@ const NestedStep = memo(function NestedStep(props: { readonly call: NestedCall; 
 	const { CallInput, CallDetail, Detail } = card ?? {};
 	// Its card's part for a script's call, else the one its calls of the run open to (a command's terminal, an edit's
 	// changes) while its arguments are whole; arguments kept only cut no card can read: their text, as its input.
-	const detail =
-		CallDetail !== undefined ? (
-			<CallDetail call={call} />
-		) : Detail !== undefined && tool.args.kind === "object" ? (
-			<Detail call={tool} />
-		) : undefined;
+	const part: CallPart =
+		CallDetail !== undefined
+			? { kind: "own", node: <CallDetail call={call} /> }
+			: Detail !== undefined && tool.args.kind === "object"
+				? { kind: "reused", node: <Detail call={tool} /> }
+				: OUTPUT_PART;
 	return (
 		<Timeline.Item value={call.toolCall} data-transcript-nested={call.name} status={status}>
 			<Timeline.Trigger
@@ -96,11 +96,11 @@ const NestedStep = memo(function NestedStep(props: { readonly call: NestedCall; 
 				)}
 				{CallInput === undefined ? null : <CallInput call={call} />}
 				<CallParts
+					place="script"
+					card={card}
 					tool={tool}
 					input={CallInput === undefined ? stepInput(card, tool) : null}
-					output={detail === undefined ? stepOutput(card, tool) : null}
-					detail={detail}
-					noOutput={t("outputNotKept")}
+					part={part}
 				/>
 			</Timeline.Panel>
 		</Timeline.Item>

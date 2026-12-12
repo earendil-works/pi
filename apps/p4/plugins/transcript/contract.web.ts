@@ -413,7 +413,11 @@ export type ToolCard = {
 	input?(call: ToolCall): StepCode | null;
 	/** What the call gave back, as code, in its step; `null`: nothing. Left out: its text output. */
 	output?(call: ToolCall): StepCode | null;
-	/** What its step shows below its input in place of its output (a script's calls). */
+	/**
+	 * What its step shows below its input in place of its output (a script's calls). Also drawn for a script's call of
+	 * the tool whose arguments are whole and whose card has no `CallDetail`, given as a call of the run: no diagnostics
+	 * or images, `details` only while it runs, its error as its output once it failed.
+	 */
 	Detail?: ComponentType<{ call: ToolCall }>;
 	/** When a script calls it. */
 	CallInput?: ComponentType<{ call: NestedCall }>;

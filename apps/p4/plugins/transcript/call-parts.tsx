@@ -1,14 +1,14 @@
 // A call's opened step on the steps view's timeline (target §18, "Tool cards"), for a call of the run and a script's
-// call alike: its input, then its card's detail in place of its output, else its images and its output or error, else
-// what it says without any; what stays at the end of its line (how it failed or ended, how long it took); and a card's
-// description in words.
+// call alike: its input, then its card's detail in place of its output, else its images and its output or error; its
+// status line and note (`stepLines`' table); what stays at the end of its line (how it failed or ended, how long it
+// took); and a card's description in words.
 
 import { Text } from "@earendil-works/elanor-react";
 import type { MessageData } from "@earendil-works/p4/v1";
 import { useMessages, useMessageText } from "@earendil-works/p4/v1/web";
 import type { ReactNode } from "react";
-import { timelineStatus } from "./call-step.ts";
-import type { CallStatus, StepCode, ToolCall } from "./contract.web.ts";
+import { type StepPlace, stepLines, stepOutput, timelineStatus } from "./call-step.ts";
+import type { StepCode, ToolCall, ToolCard } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import { Images } from "./rows/images.tsx";
 import rowStyles from "./rows/rows.module.css";
@@ -16,64 +16,52 @@ import * as Timeline from "./stand-ins/timeline.tsx";
 import { CodeSection } from "./step-code.tsx";
 import styles from "./steps-view.module.css";
 
+/** What draws in place of a call's output (`StepPart`): the output part, or a card's part, `node`. */
+export type CallPart = { readonly kind: "none" } | { readonly kind: "own" | "reused"; readonly node: ReactNode };
+
+/** No card's part: the output part draws. */
+export const OUTPUT_PART: CallPart = { kind: "none" };
+
 /**
- * A call's opened parts: `input`, then `detail` (its card's own part) in place of its output, else its images and
- * `output` (its error when it failed; none for a result that is an image), else "Running…" while it runs, "Waiting"
- * while it waits, and `noOutput` once over (none: nothing). `noOutput` follows a `detail` too once the call is over
- * without output: a script's call whose output went with its end.
+ * A call's opened parts, where it shows (`place`): `input`, then `part` in place of its output, else its images and its
+ * output (its error when it failed; none for a result that is an image); then its status line and its note as
+ * `stepLines`' table says.
  */
 export function CallParts(props: {
+	readonly place: StepPlace;
+	readonly card: ToolCard | undefined;
 	readonly tool: ToolCall;
 	readonly input: StepCode | null;
-	readonly output: StepCode | null;
-	readonly detail: ReactNode;
-	readonly noOutput: string | undefined;
+	readonly part: CallPart;
 }) {
-	const { tool, input, output, detail, noOutput } = props;
+	const { place, card, tool, input, part } = props;
 	const { t } = useMessages(messages);
 	const failed = timelineStatus(tool.status) === "failed";
-	const under = underWay(tool.status);
+	const output = stepOutput(card, tool);
+	const lines = stepLines(
+		place,
+		tool.status,
+		part.kind,
+		output !== null ? "shown" : card?.output !== undefined ? "declined" : "none",
+	);
 	return (
 		<>
 			{input === null ? null : <CodeSection label={t("input")} code={input} />}
-			{detail !== undefined ? (
-				<>
-					{detail}
-					{under !== undefined || tool.output !== "" || noOutput === undefined ? null : (
-						<Text className={styles.muted}>{noOutput}</Text>
-					)}
-				</>
+			{part.kind !== "none" ? (
+				part.node
 			) : (
 				<>
 					<CallImages images={tool.images} />
 					{/* A result that is an image is the image: its text only says so. */}
-					{tool.images.length > 0 && !failed ? null : output !== null ? (
+					{output === null || (tool.images.length > 0 && !failed) ? null : (
 						<CodeSection label={failed ? t("error") : t("output")} code={output} error={failed} />
-					) : under !== undefined ? (
-						<Text className={styles.muted}>{t(under)}</Text>
-					) : noOutput === undefined ? null : (
-						<Text className={styles.muted}>{noOutput}</Text>
 					)}
 				</>
 			)}
+			{lines.status === undefined ? null : <Text className={styles.muted}>{t(lines.status)}</Text>}
+			{lines.note === undefined ? null : <Text className={styles.muted}>{t(lines.note)}</Text>}
 		</>
 	);
-}
-
-/** What a call under way says without output: "Running…" while it waits to run or runs, "Waiting" while it waits. */
-function underWay(status: CallStatus): "runningNow" | "statusParked" | undefined {
-	switch (status) {
-		case "pending":
-		case "running":
-			return "runningNow";
-		case "parked":
-			return "statusParked";
-		case "done":
-		case "error":
-		case "interrupted":
-		case "cancelled":
-			return undefined;
-	}
 }
 
 /** A call's images under their label ("Image", "Images"); nothing without any. */

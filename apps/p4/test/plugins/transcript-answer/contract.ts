@@ -3,7 +3,7 @@
 // tool call, before the tool runs), a finished tool call, or an input by an author, to a conversation (the root unless
 // told), starts or ends a run of a conversation, makes a branch for a test to make main (or name a subagent), or a script's call of the
 // agents' `open` step by step (its run, its end, the script settled), as Durable writes them (its entries, and its live
-// slots in `pi.live`), or a script's read whose streamed output goes as it ends.
+// slots in `pi.live`), or a script's call whose streamed output goes as it ends, or that waits.
 
 import {
 	allow,
@@ -93,12 +93,12 @@ export const TranscriptAnswer = transcriptAnswerPlugin.remote("writer", {
 			}),
 		),
 		/**
-		 * A script (call `call`) reading `path`, as Durable writes it: `start`, the script's call and its running slot
-		 * with the read running, its output streamed so far; `wait`, the same with the read waiting (a hook parked
-		 * it), no output yet; `end`, the read over (its slot's output dropped, as Durable's `finishSlot` does) while the
-		 * script still runs.
+		 * A script (call `call`) calling `tool` with `args` (an object's JSON), as Durable writes it: `start`, the
+		 * script's call and its running slot with its call running, its output streamed so far ("streamed bytes");
+		 * `wait`, the same with its call waiting (a hook parked it), no output yet; `end`, its call over (its slot's
+		 * output dropped, as Durable's `finishSlot` does) while the script still runs.
 		 */
-		read: method(obj({ call: str(), path: str(), step: oneOf("start", "wait", "end") })),
+		nested: method(obj({ call: str(), tool: str(), args: str(), step: oneOf("start", "wait", "end") })),
 	},
 });
 

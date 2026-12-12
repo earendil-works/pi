@@ -106,6 +106,17 @@ for (const viewport of [PHONE, DESKTOP]) {
 					"the exit code on the title's line, whole",
 				);
 				assert.equal(await page.browser.evaluate(HARNESS_SHOWN), false, "no diagnostics block anywhere");
+				// Opus, merge recheck: a step's own part was followed by "No output.": its part says what it shows, so
+				// a failed edit's panel ends with its error.
+				const panels = await page.browser.evaluate<readonly string[]>(
+					`${JSON.stringify([0, 1, 2].map(step))}.map((at) => document.querySelector(at + ' [role="region"]').innerText.trimEnd())`,
+				);
+				assert.ok(
+					panels.every((panel) => !panel.includes("No output.")),
+					`nothing after a part: ${panels.join(" | ")}`,
+				);
+				const error = (edit!.lines[1] ?? "").trimEnd();
+				assert.ok(error !== "" && panels[1]!.endsWith(error), "a failed edit's panel ends with its error");
 				const marked = await page.browser.evaluate<number>(
 					`document.querySelectorAll('[data-transcript-steps] section:is([data-step-error], [data-tools-code-error])').length`,
 				);
