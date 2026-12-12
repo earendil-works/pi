@@ -1,7 +1,7 @@
 /*
  * A machine's terminals in its Settings (machine-terminals-part.tsx): a row's label of two lines, the terminal's
- * number and name, then its session, folder and time, muted, wrapping under it on a phone; Kill a full touch target
- * on a phone. Elanor's tokens only.
+ * number and name, then its session (a button looking like a link), folder and time, muted, wrapping under it on a
+ * phone; Kill a full touch target on a phone. Elanor's tokens only.
  */
 
 .lines {
@@ -16,6 +16,21 @@
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
 	overflow-wrap: anywhere;
+}
+
+/* A session's name: a button looking like a link in the line's own text (Elanor's inherit link). */
+.session {
+	padding: 0;
+	border: none;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-decoration: underline;
+	cursor: pointer;
+}
+
+.session:hover {
+	color: var(--semantic-color-text-primary);
 }
 
 /* Kill: 48 px tall on a phone. */

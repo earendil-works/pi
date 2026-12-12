@@ -8,8 +8,9 @@
 // the same terminal and screen (an open page can't follow: the next server listens on another port); after an apply of
 // the plugin the open pane reconnects on a new attach socket to them. An ended terminal keeps its screen, its footer
 // says its exit code (and where it ran, the whole path as a tooltip), Start again here replaces it, × removes it. A
-// machine's Settings list its terminals and kill one. On a 375 px phone a switcher at the top instead of the list, the
-// key row above the footer, full touch targets: Ctrl from the row and "c" interrupt a job, the switcher's menu kills.
+// machine's Settings list its terminals, a session's name opening it in the app drawing the page, and kill one. On a
+// 375 px phone a switcher at the top instead of the list, the key row above the footer, full touch targets: Ctrl from
+// the row and "c" interrupt a job, the switcher's menu kills.
 // The terminal's colours are the palette over the page's rendered text and canvas, light and dark, as the theme switches
 // (an `ls` in colour). Screenshots, dark and light, go to `SHOTS`. Skipped without `P4_BROWSER_TESTS=1` and
 // `CHROMIUM_BIN`.
@@ -293,6 +294,13 @@ describe("a machine's terminals in its Settings", { skip: BROWSER_SKIP }, () => 
 					"Deploy fix",
 				);
 				await pageShots(w, `terminals-machine-settings-${form}`, row);
+				// The session's name opens it in the app drawing the page, its path looked up at the click.
+				const settings = await page.browser.evaluate<string>("location.pathname + location.search");
+				await page.browser.click("[data-terminals-kept-session]");
+				await at(page, pathTo(w.path, "?app=pi.coding.app"));
+				await page.browser.back();
+				await at(page, settings);
+				await page.browser.wait(`document.querySelector(${JSON.stringify(row)}) !== null`);
 				const kept = await page.browser.evaluate<string>(
 					`document.querySelector(${JSON.stringify(row)}).dataset.terminalsKept`,
 				);
