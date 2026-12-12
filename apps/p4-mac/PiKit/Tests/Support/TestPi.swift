@@ -18,6 +18,7 @@
 import AppKit
 import Darwin
 import Foundation
+import Synchronization
 import Testing
 import WebKit
 
@@ -40,14 +41,11 @@ final class TestPi: @unchecked Sendable {
 	private let links: Links
 	/// Whether the root is the stand-in page.
 	private let standInRoot: Bool
-	private let silent = Countdown()
-	/// Whether its status says it is starting (no port yet), as a Pi's server does before it listens.
-	private let startingStatus = Switch()
+	/// What its command channel answers.
+	private let answers: ChannelAnswers
 	private var pageRequests: [String] = []
 	/// Whether `/cut-once` was cut.
 	private var cutOnce = false
-	/// The port the channel names: `port`, or another one the Pi listens on since (`listenOnAnotherPort`).
-	private let named: NamedPort
 	/// Its listeners, until each stopped.
 	private let listeners = DispatchGroup()
 
@@ -62,20 +60,23 @@ final class TestPi: @unchecked Sendable {
 		self.standInRoot = standInRoot
 		let (fd, port) = try Self.listening()
 		self.port = port
-		named = NamedPort(port)
+		let answers = ChannelAnswers(port: port)
+		self.answers = answers
 		// Tokens apart from other Pis': a sign-in says which Pi gave it.
-		links = Links(prefix: "pi\(port)-")
-		let named = self.named
-		let links = self.links
-		let silent = self.silent
-		let startingStatus = self.startingStatus
+		let links = Links(prefix: "pi\(port)-")
+		self.links = links
 		do {
 			channel = try HeldSocket { request in
+				let silenced = answers.silent.withLock { left in
+					guard left > 0 else { return false }
+					left -= 1
+					return true
+				}
 				// Nil keeps the connection open, unanswered.
-				guard !silent.take() else { return nil }
-				let port = named.port
+				guard !silenced else { return nil }
+				let port = answers.port.withLock { $0 }
 				guard request != #"{"kind":"status"}"# else {
-					if startingStatus.on { return #"{"kind":"starting","pid":4242,"workers":[]}"# }
+					if answers.starting.withLock({ $0 }) { return #"{"kind":"starting","pid":4242,"workers":[]}"# }
 					return
 						#"{"kind":"running","pid":4242,"workers":[],"port":\#(port),"version":"0.0.1","startedAt":1}"#
 				}
@@ -91,20 +92,20 @@ final class TestPi: @unchecked Sendable {
 
 	/// Has the Pi's status say it is starting (`on`), or running again.
 	func answerStarting(_ on: Bool) {
-		startingStatus.on = on
+		answers.starting.withLock { $0 = on }
 	}
 
 	/// Has the Pi also listen on another port, which its channel names from now on, as a Pi started again with the
 	/// same data directory; the origin there.
 	func listenOnAnotherPort() throws -> URL {
 		let (fd, port) = try Self.listening()
-		named.port = port
+		answers.port.withLock { $0 = port }
 		accept(on: fd)
 		return URL(string: "http://127.0.0.1:\(port)")!
 	}
 
-	/// A socket listening on a free port of 127.0.0.1, and the port.
-	private static func listening() throws -> (Int32, Int) {
+	/// A socket listening on a free port of 127.0.0.1, and the port; also PageSignInTests' server's.
+	static func listening() throws -> (Int32, Int) {
 		let fd = Darwin.socket(AF_INET, SOCK_STREAM, 0)
 		guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
 		var address = sockaddr_in()
@@ -368,7 +369,7 @@ final class TestPi: @unchecked Sendable {
 	/// Leaves the next request on the command channel unanswered, the connection open: the client waits out its
 	/// timeout.
 	func silenceNextChannelRequest() {
-		silent.add()
+		answers.silent.withLock { $0 += 1 }
 	}
 
 	/// Uses up the next owner link right after handing it out, as another `p4` asking for one would.
@@ -440,29 +441,17 @@ final class TestPi: @unchecked Sendable {
 	}
 }
 
-/// A switch other threads read.
-private final class Switch: @unchecked Sendable {
-	private let lock = NSLock()
-	private var value = false
+/// What a TestPi's command channel answers, as the tests set it from their thread.
+private final class ChannelAnswers: Sendable {
+	/// The port the channel names: the Pi's first one, or another it listens on since (`listenOnAnotherPort`).
+	let port: Mutex<Int>
+	/// Whether its status says it is starting (no port yet), as a Pi's server does before it listens.
+	let starting = Mutex(false)
+	/// How many of the next requests to leave unanswered.
+	let silent = Mutex(0)
 
-	var on: Bool {
-		get { lock.withLock { value } }
-		set { lock.withLock { value = newValue } }
-	}
-}
-
-/// The port a TestPi's channel names.
-private final class NamedPort: @unchecked Sendable {
-	private let lock = NSLock()
-	private var current: Int
-
-	init(_ port: Int) {
-		current = port
-	}
-
-	var port: Int {
-		get { lock.withLock { current } }
-		set { lock.withLock { current = newValue } }
+	init(port: Int) {
+		self.port = Mutex(port)
 	}
 }
 
@@ -520,26 +509,6 @@ private final class Links: @unchecked Sendable {
 
 	/// The tokens redeemed, in order.
 	var redeemedTokens: [String] { lock.withLock { redeemed } }
-}
-
-/// How many of the next requests to leave unanswered.
-private final class Countdown: @unchecked Sendable {
-	private let lock = NSLock()
-	private var left = 0
-
-	/// One more to leave unanswered.
-	func add() {
-		lock.withLock { left += 1 }
-	}
-
-	/// Whether to leave this one unanswered, counting it.
-	func take() -> Bool {
-		lock.withLock {
-			guard left > 0 else { return false }
-			left -= 1
-			return true
-		}
-	}
 }
 
 extension NSView {
