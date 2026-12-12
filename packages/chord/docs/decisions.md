@@ -5300,9 +5300,13 @@ Refines "A call that committed answers through a change of its admission" above,
 - **A reload waits for a spared call's drain** (the backlog question of the entry above, done with the owner's yes
   to this item): a reload's commit retires the spared calls (`Attempt.retire`) instead of ending them; each ends
   `released` once its sealed attempt's drain is over (`closeTimeout`), at once when it is (a restart's successor is
-  live only after it), so a call that finishes within the drain answers with its result. The reload itself waits for
-  no drain: the retirement is a step at the sealed attempt's own drain end, which waits only for its handlers
-  (ERNDL-1725's rule that no ending waits on a successor holds). The object's end still ends them at once.
+  live only after it), so a call that finishes within the drain answers with its result. Retiring the call adds no
+  wait to the reload commit: the retirement is a step at the sealed attempt's own drain end, which waits only for its
+  handlers. A retry's report still waits for its dependency check, which can follow the old drain. No ending waits
+  for a successor (ERNDL-1725's rule holds). A readmission that app code inside the reload's fate makes (a routine's
+  stop listener, as the ownership table allows) spares calls after the commit's retirement pass: an attempt whose
+  code the reload replaced already (its served type is not the object's) is retired as it is spared (code review
+  round 2, Astra). The object's end still ends them at once.
 - **Not changed:** a route's own admission denial (`RelayedHold.withheld`) still rejects its relayed calls: the relay
   cannot see whether the call committed upstream. A host's revocation of a principal ends its objects
   `forbidden/revoked` as before (not an admission change). (Design §6 "A call that committed answers", "What a denial

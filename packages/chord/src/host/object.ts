@@ -1241,7 +1241,9 @@ export class ChordObject implements Target {
 	 * for a denial (`denial`, its `forbidden` error), `unavailable` for another value or no decision, as a provider
 	 * rejects the hold's calls over a link. One whose write passed the seal fence answers with its result, whatever the
 	 * change, and the new admission holds from the next call on. The attempt stays with the object while such answers
-	 * are owed, so a later terminal transition (`#endSpared`) still reaches them.
+	 * are owed, so a later terminal transition (`#endSpared`) still reaches them. One whose code a reload replaced
+	 * already (app code inside the reload's fate readmitted it: a routine's stop, an opener's abort) is retired at
+	 * once, as the reload's commit retired the attempts spared before it.
 	 */
 	#sealAdmission(attempt: Attempt, denial: ChordError | undefined): void {
 		attempt.sealReadmitted(
@@ -1253,6 +1255,7 @@ export class ChordObject implements Target {
 		const more = this.#more();
 		more.spared ??= new Set();
 		more.spared.add(attempt);
+		if (attempt.served !== this.served) attempt.retire(this.#reloaded());
 	}
 
 	/**

@@ -2777,10 +2777,76 @@ describe("a call a readmission spared", () => {
 		await entered.promise;
 		await set("throw");
 		await waitFor(() => expect(doc.state.value).toMatchObject({ kind: "failed", cause: { kind: "waiting" } }));
-		// The reload waits for no drain (an ending never waits on a successor): it is done while the call still runs.
+		// This parked retry's reload waits for no drain (its successor parks before any dependency check that would wait
+		// for the old ending): it is done while the call still runs.
 		await h.reload([access, { name: "@test/doc", facet: docFacet({ built: [] }) }], context);
 		gate.resolve();
 		expect(await answer).toBe("write:x");
+		await h.close(context);
+	});
+
+	it("is retired when a readmission inside the reload's fate spares it: a routine's stop listener changes the source", async () => {
+		const gate = Promise.withResolvers<void>();
+		const entered = Promise.withResolvers<void>();
+		const watching = Promise.withResolvers<void>();
+		const SourceMode = local("test.source-mode", { version: 1, params: {}, members: { mode: str() } });
+		let switchMode = () => {};
+		const source = {
+			name: "@test/source",
+			facet: defineFacet<TestPrincipal>((facet) =>
+				facet.serve(SourceMode, (_, self) => {
+					const mode = self.writable("write");
+					switchMode = () => mode.set("read");
+					return { mode: self.derive([mode], ([value]) => value) };
+				}),
+			),
+		};
+		// Both values grant the same: only the admission's value changes.
+		const admit: Admit<typeof Doc, TestPrincipal> = (_params, _principal, self) =>
+			self.derive([self.get(SourceMode, {}).mode], ([mode]) =>
+				allow({ mode: mode === "write" ? "write" : "read", granted: ["writer"] }),
+			);
+		// Its routine's abort listener (a reload stops the routines first) moves the source, which readmits the object.
+		const declare = (self: Self<TestPrincipal>) =>
+			self.onLive(async (routine) => {
+				await new Promise<void>((resolve) => {
+					routine.abortSignal!.addEventListener(
+						"abort",
+						() => {
+							switchMode();
+							resolve();
+						},
+						{ once: true },
+					);
+					watching.resolve();
+				});
+			});
+		const after = async () => {
+			entered.resolve();
+			await gate.promise;
+		};
+		const built: string[] = [];
+		const errors: HostError[] = [];
+		const h = createHost<TestPrincipal>({
+			address: Server(),
+			principal: { kind: "server" },
+			closeTimeout: 20,
+			onError: (error) => errors.push(error),
+		});
+		const doc = { name: "@test/doc", facet: docFacet({ built: [], admit, declare, after }) };
+		await h.load([source, doc], context);
+		const held = await h.get(Doc, { id: "x" }, context);
+		await watching.promise;
+		const answer = rejection(held.write!("x", context));
+		await entered.promise;
+		await h.reload([source, { name: doc.name, facet: docFacet({ built, admit }) }], context);
+		await waitFor(() => {
+			expect(errors.map((error) => error.kind)).toContain("drain_timeout");
+			expect(held.state.value.kind).toBe("live");
+			expect(built).toContain("x:read");
+		});
+		expect(told(await answer)).toMatchObject({ code: "released" });
+		gate.resolve();
 		await h.close(context);
 	});
 

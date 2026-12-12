@@ -1211,8 +1211,11 @@ host.serve(Transcript, (params, principal, { mode, granted }, self) => ({ title,
     host; over a link a removal of its type answers the call `unavailable` "… is not served here", §21), at once. A
     reload's commit (`released`): new code replaces the call's, and the call ends once its sealed attempt's drain is
     over, at once when it is (a restart's successor goes live only after it), so one that finishes within the drain
-    still answers; the reload waits for no drain (an ending never waits on a successor). A call a readmission spares on
-    a restart's draining old attempt drains with it and ends at its seal. A denial (whichever path shows it) and a
+    still answers. Retiring the call adds no wait to the reload commit. A retry's report still waits for its dependency
+    check, which can follow the old drain. No ending waits for a successor. A call spared on code the reload replaced
+    already, by a readmission that app code inside the reload's fate makes (a routine's stop, an opener's abort), is
+    retired as it is spared. A call a readmission spares on a restart's draining old attempt drains with it and ends
+    at its seal. A denial (whichever path shows it) and a
     failure of the successor (its factory, a live failure) end nothing of it: the call answers.
   - **A limit:** a spared call that waits on its own object (calls it, `ctx.get`s it and waits for it live, or waits
     on an object that needs it) waits for the successor, which waits for this drain: it stalls until `closeTimeout`
