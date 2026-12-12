@@ -199,6 +199,15 @@
 	container: coding-session / inline-size;
 }
 
+/* A frame another app places (`SessionFrame`): it fills the app's pane, its header padded as in the app. */
+.placed {
+	--desktop-head-padding: var(--semantic-dimension-space-padding-medium);
+	display: flex;
+	flex-direction: column;
+	block-size: 100%;
+	min-block-size: 0;
+}
+
 /* On a desktop the session's header has the tone of its area's bands of tabs right below it (layout's
  * tab-bar.module.css), from the rail's edge to the window's. Its row and the rail's head share a centreline. The
  * padding is split above and below, so the tabs keep their place. */

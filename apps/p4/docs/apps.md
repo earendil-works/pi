@@ -259,6 +259,11 @@ redesign (Max's and Ramiz's) changes views and CSS only, never the rules, the da
 - **The start composer** is a token too, `StartComposer` (`/v1/web/coding`): another app places it to start sessions
   as the coding app's start screen does, with `onStarted` getting the session its first message made (left out, the
   session opens in its app; `test/plugins/coding-start-probe`).
+- **The session frame** is a token too, `SessionFrame` (`/v1/web/coding`, `{ session }`): another app places a whole
+  session in its pane as the coding app shows it (header, area with its side views, subagents' bar, Things · N,
+  composer). Its focused view and conversation are its own state, never the address (no history step: Back is the
+  placing app's); its layout is the session's stored area, as in the coding app; its gear opens the session's Settings
+  face where moves go; several frames on one page keep theirs apart (`test/plugins/coding-frame-probe`).
 
 ## Latency and cost
 

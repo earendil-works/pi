@@ -6,7 +6,8 @@
 // The rail's look is two component tokens (`RailView`, `RailRowView`) that only render a headless model
 // (`rail-model.ts`): a plugin replaces one through `Components`, the first in plugin order winning. Every rule lives in
 // the model. A place's settings are its Settings face (the things layer's `Settings`), shown in the main area. The
-// start composer is a token too (`StartComposer`), so another app starts sessions the way the coding app does.
+// start composer is a token too (`StartComposer`), so another app starts sessions the way the coding app does, and so
+// is the session frame (`SessionFrame`), so another app shows a session the way the coding app does.
 
 import type {
 	ChildPresence,
@@ -134,3 +135,13 @@ export type StartComposerProps = {
  * works, the first-login ask, and the composer whose first message makes the session there.
  */
 export const StartComposer = codingWeb.component<StartComposerProps>("start-composer");
+
+/** What `SessionFrame` takes: the session it shows. */
+export type SessionFrameProps = { readonly session: SessionId };
+
+/**
+ * The coding app's session frame (`session-frame.tsx`) for another app's pane: the header, the area with its side views,
+ * the subagents' bar, Things · N and the composer. Its focused view and conversation are its own state, never the
+ * address; several on one page keep theirs apart.
+ */
+export const SessionFrame = codingWeb.component<SessionFrameProps>("session-frame");

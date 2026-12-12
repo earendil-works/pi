@@ -38,7 +38,7 @@ import { RailView } from "./contract.web.ts";
 import { FocusHeader } from "./focus-header.tsx";
 import { RailProvider, useRail } from "./rail-data.tsx";
 import { RailFoot } from "./rail-foot.tsx";
-import { SessionFrame } from "./session-frame.tsx";
+import { RoutedSessionFrame } from "./session-frame.tsx";
 import { SessionMarks } from "./session-rows.tsx";
 import { CODING_MANAGE, SettingsRoute } from "./settings-route.tsx";
 import { PlaceHeader, PlaceSettings, PluginsScreen, Start, StartOpener } from "./start.tsx";
@@ -165,7 +165,7 @@ function Focus({
 		);
 	// A session draws in the app's own frame.
 	if (focus.kind === "workspace" && sessionFocus)
-		return <SessionFrame key={focus.workspace} route={route} session={sessionOf(focus.workspace)} />;
+		return <RoutedSessionFrame key={focus.workspace} route={route} session={sessionOf(focus.workspace)} />;
 	return (
 		<Inset>
 			<HostedFocus route={route} target={focus} />

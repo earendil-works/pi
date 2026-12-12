@@ -5343,7 +5343,7 @@ if (route.value.kind === "settings" && (focus === null || focus.kind === "worksp
   return <SettingsScreen key={level} level={level} />;                // level: the focus, the root at the start
 if (focus === null) return <Start root={root} />;
 if (focus.kind === "workspace" && sessionFocus)     // the frame reads its area's focused view from the app's route
-  return <SessionFrame key={focus.workspace} session={sessionOf(focus.workspace)} route={route} />;
+  return <RoutedSessionFrame key={focus.workspace} session={sessionOf(focus.workspace)} route={route} />;
 return <HostedFocus target={focus} route={route} />;            // its view by the order (HostedView), else <Settings>
 
 // coding/rail-row-view.tsx: "+" on a level row, the add sheet there; a session's pick opens the start screen at the
