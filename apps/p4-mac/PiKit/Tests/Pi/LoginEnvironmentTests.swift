@@ -1,8 +1,4 @@
-// The environment a started Pi runs in (LoginEnvironment.swift): the login shell's, read between markers as a login and
-// interactive shell, whatever its profile prints around them, without the shell's own bookkeeping, and started without
-// what launchd gives the app as an app; a shell that does not answer within its deadline, or prints no `PATH`, gives
-// the app's own environment with the usual tool folders before its `PATH`, as does one that prints one marker only,
-// exits before the markers, or is not there.
+// The environment a started Pi runs in (LoginEnvironment.swift), read from stand-in shells the test writes.
 
 import Foundation
 import Testing
@@ -51,7 +47,7 @@ import Testing
 	}
 
 	/// A shell that gives no environment the app can use.
-	enum Broken: CaseIterable, CustomTestStringConvertible {
+	enum Broken: CaseIterable {
 		case pastItsDeadline, noPath, oneMarker, exitsBeforeTheMarkers, noShell
 
 		/// The stand-in shell's body; none: no shell at its path.
@@ -67,16 +63,6 @@ import Testing
 
 		/// The shell's deadline: short only where it is what fails, so no other case falls back by running late.
 		var deadline: Duration { self == .pastItsDeadline ? .milliseconds(200) : LoginEnvironment.deadline }
-
-		var testDescription: String {
-			switch self {
-			case .pastItsDeadline: "a shell past its deadline"
-			case .noPath: "a shell without a PATH"
-			case .oneMarker: "a shell that prints one marker"
-			case .exitsBeforeTheMarkers: "a shell that exits before the markers"
-			case .noShell: "no shell"
-			}
-		}
 	}
 
 	@Test(arguments: Broken.allCases)

@@ -1,11 +1,5 @@
-// The command channel's client (CommandChannel.swift) against a socket the test holds, answering as p4's server does
-// (`apps/p4/src/local-socket.ts`): a running Pi gives its page's origin, and an owner link on it, each to its own
-// question; a sign-in given up asks for no link; no data directory, no socket, a socket nobody listens on and a file
-// that is no socket are no Pi; a data directory others can reach is not the owner's; a starting Pi, a holder that never
-// answers, and answers p4 does not give or refusals are each told apart, each with its reason; an owner link that is
-// not the Pi's own is refused; an answer split over several writes is read whole, and one over 1 MiB is refused; a
-// socket path longer than `sockaddr_un` holds is reached up to the longest a socket address holds, and a longer one
-// refused.
+// The command channel's client (CommandChannel.swift) against a socket the test holds (HeldSocket), answering as p4's
+// server does (`apps/p4/src/local-socket.ts`).
 
 import Darwin
 import Foundation
@@ -50,17 +44,8 @@ private let starting = #"{"kind":"starting","pid":4242,"workers":[]}"#
 	}
 
 	/// A data directory where no Pi holds the socket.
-	enum NoPi: CaseIterable, CustomTestStringConvertible {
+	enum NoPi: CaseIterable {
 		case noDirectory, noSocket, nobodyListening, aFileThatIsNoSocket
-
-		var testDescription: String {
-			switch self {
-			case .noDirectory: "no data directory"
-			case .noSocket: "no socket"
-			case .nobodyListening: "a socket nobody listens on"
-			case .aFileThatIsNoSocket: "a file that is no socket"
-			}
-		}
 	}
 
 	@Test(arguments: NoPi.allCases)

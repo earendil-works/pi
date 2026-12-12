@@ -1,11 +1,5 @@
-// A program run to its end within a deadline (ChildProcess.swift): its exit status, or the signal that ended it, and
-// its last line on standard error; its standard output only when asked for, else on `/dev/null`; in the environment and
-// folder given, with the signals a fresh process has; past its deadline it is ended; ended (a deadline or its caller
-// giving up), it is killed and reaped when it ignores SIGTERM, with what it started in its group, but not what left the
-// group (as p4's supervisor does), and the group has its grace also when the leader exits at once, without spinning; a
-// descendant that keeps its output open does not hold the result; a program that cannot start throws its spawn error;
-// each stream keeps its first MiB, and standard error with no line that is not empty has no last line. No case
-// times anything: each waits for its program's own signs (files it writes) and asserts effects.
+// A program run to its end within a deadline (ChildProcess.swift): shell scripts that write files as their signs, which
+// the tests wait for; no case times anything.
 
 import Foundation
 import Testing
@@ -64,7 +58,7 @@ import Testing
 		let script = "trap '' TERM; echo $$ > '\(ready)'; while :; do /bin/sleep 1; done"
 		let outcome = try await ended(["-c", script], once: [ready])
 		#expect(outcome.end == .timedOut)
-		// It ignored SIGTERM: gone, it was killed; without SIGKILL `ended` never returns, and its wait says so.
+		// It ignored SIGTERM: gone, it was killed; without SIGKILL the run never ends, and `ended`'s wait says so.
 		let pid = try Self.pid(in: ready)
 		#expect(kill(pid, 0) != 0, "killed and reaped: no process \(pid) left, not even a zombie")
 	}
@@ -187,8 +181,7 @@ import Testing
 		// In the cancelled caller's task, the grace's waits would return at once and spin. Measured in a process of its
 		// own (ChildProcess.swift compiled with a small program that runs, cancels and says its CPU time): this
 		// process's other tests would count too.
-		let folder = FileManager.default.temporaryDirectory.appending(path: "child-\(UUID().uuidString)")
-		try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+		let folder = try Self.folder()
 		defer { try? FileManager.default.removeItem(at: folder) }
 		let done = folder.appending(path: "done").path(percentEncoded: false)
 		let ready = folder.appending(path: "ready").path(percentEncoded: false)
@@ -261,15 +254,12 @@ import Testing
 		let folder = try Self.folder()
 		defer { try? FileManager.default.removeItem(at: folder) }
 		let started = folder.appending(path: "descendant").path(percentEncoded: false)
-		// Ended on every way out, also when the wait below throws: while the shell runs, the descendant is in its
-		// group, which `end` ends; once the shell exited, it had written the descendant's pid.
+		// Ended on every way out: while the shell runs, the descendant is in its group, which the run's end ends; once
+		// the shell exited, it had written the descendant's pid.
 		defer { if let descendant = Self.written(in: started) { kill(descendant, SIGKILL) } }
 		// The descendant holds standard error for 10 minutes; the result comes while it still runs.
 		let script = "/bin/sleep 600 & echo $! > '\(started)'; echo said >&2; exit 0"
-		let shell = self.shell
-		let running = Task.detached { try await ChildProcess.run(shell, ["-c", script], deadline: Self.lastBound) }
-		defer { await Self.end(running) }
-		let outcome = try await awaited(running, "the result, while the descendant still holds its output")
+		let outcome = try await ChildProcess.run(shell, ["-c", script], deadline: .seconds(240))
 		let descendant = try Self.pid(in: started)
 		#expect(outcome.end == .exited(0))
 		#expect(outcome.lastErrorLine == "said")
