@@ -1,10 +1,9 @@
 // A sessions server for built-in plugins' tests (the sessions plugin's own wrap it with its server facet as a module,
 // `plugins/sessions/test/sessions.ts`): the sessions plugin's server facet, built as a Pi builds it, beside the things
 // plugin's on a kind server's host (`kindServerOn`), with the base's `ServerRuntime` and `WorkerRunners` as a test sets
-// them: each session's current worker (what the report fence compares with), whether its worker runs (what
-// `followWorker` tells), a work root of the test's own, a runner keeping what a test says it keeps and recording each
-// removal, and the starts the start pass asks (its holds of `SessionStart`, recorded instead of routed: this tier has
-// no session workers).
+// them: each session's current worker (what the report fence compares with), a work root of the test's own, a runner
+// keeping what a test says it keeps and recording each removal, and the starts the start pass asks (its holds of
+// `SessionStart`, recorded instead of routed: this tier has no session workers).
 
 import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -15,8 +14,6 @@ import {
 	contribute,
 	defineFacet,
 	type FolderPath,
-	type FollowAttach,
-	type FollowObserver,
 	type Host,
 	type P4Principal,
 	type PluginFacet,
@@ -85,8 +82,6 @@ export type SessionsServer = {
 	readonly n: KindServer<typeof AgentKind> & { readonly world: ThingsHost };
 	/** Each session's current worker's incarnation, as the base records it. */
 	readonly current: Map<SessionId, string>;
-	/** Says whether session `session`'s worker runs now, to the followers of `ServerRuntime.followWorker`. */
-	running(session: SessionId, running: boolean): void;
 	/** The sessions the start pass started, in order. */
 	readonly starts: SessionId[];
 	/** The most starts the start pass had under way at once. */
@@ -148,15 +143,6 @@ export async function sessionsServer(
 	const home = ids.folder(join(own, "home"));
 	await mkdir(home);
 	const current = new Map<SessionId, string>();
-	const runs = new Map<SessionId, { running: boolean; observers: Set<FollowObserver<unknown>> }>();
-	const runOf = (session: SessionId) => {
-		let run = runs.get(session);
-		if (run === undefined) {
-			run = { running: false, observers: new Set() };
-			runs.set(session, run);
-		}
-		return run;
-	};
 	const starts: SessionId[] = [];
 	let held: Promise<void> | undefined;
 	let underWay = 0;
@@ -224,13 +210,6 @@ export async function sessionsServer(
 						home,
 						dataDir: join(own, "data"),
 						currentWorker: (session: SessionId) => current.get(session),
-						followWorker:
-							(session: SessionId): FollowAttach<boolean> =>
-							async (observer) => {
-								const run = runOf(session);
-								run.observers.add(observer);
-								return { value: run.running, detach: () => void run.observers.delete(observer) };
-							},
 						runner,
 						host: recording,
 					}) as unknown as ServerRuntime,
@@ -262,13 +241,6 @@ export async function sessionsServer(
 	return {
 		n,
 		current,
-		running: (session, running) => {
-			const run = runOf(session);
-			run.running = running;
-			for (const observer of run.observers) {
-				observer.advance({ kind: "value", value: running, ops: [["r", running]], retired: false }, context);
-			}
-		},
 		starts,
 		mostAtOnce: () => most,
 		holdStarts: () => {

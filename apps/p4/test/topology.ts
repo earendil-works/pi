@@ -23,7 +23,7 @@ import {
 import type { Context } from "@earendil-works/chord/context";
 import { createHttp, type HttpError } from "@earendil-works/chord/http";
 import { openNodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
-import { BACKGROUND_CONTEXT, type FollowAttach, type P4Principal, Server, Session } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, type P4Principal, Server, Session } from "@earendil-works/p4/v1";
 import type { ServerRuntime } from "@earendil-works/p4/v1/server";
 import { callerKey } from "@earendil-works/p4/v1/server";
 import { builtInPlugin, ids, pluginFacet } from "@earendil-works/p4/v1/testing";
@@ -92,8 +92,6 @@ export type Topology = {
 	readonly closed: readonly string[];
 	/** The Chord incarnation of session `session`'s current worker as the server records it (`ServerRuntime`'s). */
 	currentWorker(session: string): string | undefined;
-	/** Follows whether session `session` has a current worker (`ServerRuntime.followWorker`). */
-	followWorker(session: string): FollowAttach<boolean>;
 	/** The sum of the server's metric `name` so far (`chord.query.runs`, `chord.query.probes`, ...). */
 	count(name: string): number;
 	/** A client host connected to the server as `principal`, loaded with no plugins. */
@@ -185,7 +183,6 @@ export async function topology(context: Context, idleMs = 60_000, agents: Agents
 		plugins: idlePluginsView(failures),
 		workerReported: (session, report) => failures.worker(session, report),
 		currentWorker: (session) => current.of(session),
-		followWorker: (session) => current.follow(session),
 		runner: (ctx) => used.now(ctx),
 		supervised: false,
 		stop: () => {},
@@ -208,7 +205,6 @@ export async function topology(context: Context, idleMs = 60_000, agents: Agents
 		errors,
 		closed,
 		currentWorker: (session) => current.of(ids.session(session)),
-		followWorker: (session) => current.follow(ids.session(session)),
 		count: (name) =>
 			telemetry
 				.getMetrics()
