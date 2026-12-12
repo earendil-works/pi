@@ -2472,6 +2472,200 @@ describe("Editor component", () => {
 			}
 		});
 
+		// #12758: models copy a leading `@` into tool paths, so the editor keeps an item's trigger out of the text
+		it("removes an item's trigger and continues the completion inside an accepted directory", async (t) => {
+			t.mock.timers.enable({ apis: ["setTimeout"] });
+			const provider = new CombinedAutocompleteProvider([], process.cwd());
+			for (const [initial, directory, file] of [
+				["@sr", "src/", "main.ts"],
+				["@ty", "@types/", "global.d.ts"],
+			] as const) {
+				const editor = new Editor(createTestTUI(), defaultEditorTheme);
+				const requests: string[] = [];
+				editor.setAutocompleteProvider({
+					getSuggestions: async (lines, cursorLine, cursorCol) => {
+						const before = lines[cursorLine]!.slice(0, cursorCol);
+						requests.push(before);
+						const prefix = before.slice(before.indexOf("@"));
+						if (prefix === initial) {
+							return { prefix, items: [{ value: `@${directory}`, label: directory, trigger: "@" }] };
+						}
+						if (prefix === `@${directory}${file[0]}`) {
+							return { prefix, items: [{ value: `@${directory}${file}`, label: file, trigger: "@" }] };
+						}
+						return null;
+					},
+					applyCompletion: (...args) => provider.applyCompletion(...args),
+				});
+				editor.setText(`see ${initial}`);
+				editor.handleInput("\t");
+				await flushAutocomplete();
+				assert.strictEqual(editor.getText(), `see ${directory}`);
+
+				editor.handleInput(file[0]!);
+				t.mock.timers.tick(20);
+				await flushAutocomplete();
+				assert.strictEqual(requests.at(-1), `see @${directory}${file[0]}`, "the provider sees the trigger again");
+				assert.strictEqual(editor.isShowingAutocomplete(), true);
+				editor.handleInput("\r");
+				assert.strictEqual(editor.getText(), `see ${directory}${file} `);
+
+				// A backspace back into the accepted file continues the completion, as with the trigger in the text.
+				editor.handleInput("\x7f");
+				t.mock.timers.tick(20);
+				await flushAutocomplete();
+				assert.strictEqual(requests.at(-1), `see @${directory}${file}`);
+			}
+		});
+
+		// #12758: a provider replacing less than the whole token must not leave the editor's own `@` in the text
+		it("removes a trigger put back for the provider when the provider replaced only part of the token", async (t) => {
+			t.mock.timers.enable({ apis: ["setTimeout"] });
+			const provider = new CombinedAutocompleteProvider([], process.cwd());
+			const editor = new Editor(createTestTUI(), defaultEditorTheme);
+			editor.setAutocompleteProvider({
+				getSuggestions: async (lines, cursorLine, cursorCol) => {
+					const before = lines[cursorLine]!.slice(0, cursorCol);
+					if (before === "see @sr")
+						return { prefix: "@sr", items: [{ value: "@src/", label: "src/", trigger: "@" }] };
+					return before.endsWith("=ma") ? { prefix: "ma", items: [{ value: "main.ts", label: "main.ts" }] } : null;
+				},
+				applyCompletion: (...args) => provider.applyCompletion(...args),
+			});
+			editor.setText("see @sr");
+			editor.handleInput("\t");
+			await flushAutocomplete();
+			assert.strictEqual(editor.getText(), "see src/");
+			for (const char of "=ma") editor.handleInput(char);
+			t.mock.timers.tick(20);
+			await flushAutocomplete();
+			assert.strictEqual(editor.isShowingAutocomplete(), true);
+			editor.handleInput("\r");
+			assert.strictEqual(editor.getText(), "see src/=main.ts");
+		});
+
+		// #12758: a key typed before the refreshed list arrives must not apply the item with the old prefix
+		it("applies an item of a stale list to the token as it is now, or not at all", async (t) => {
+			t.mock.timers.enable({ apis: ["setTimeout"] });
+			const provider = new CombinedAutocompleteProvider([], process.cwd());
+			const create = () => {
+				const editor = new Editor(createTestTUI(), defaultEditorTheme);
+				editor.setAutocompleteProvider({
+					getSuggestions: async (lines, cursorLine, cursorCol) => {
+						const prefix = lines[cursorLine]!.slice(4, cursorCol);
+						if (prefix === "@sr") return { prefix, items: [{ value: "@src/", label: "src/", trigger: "@" }] };
+						return prefix.startsWith("@src/m")
+							? { prefix, items: [{ value: "@src/main.ts", label: "main.ts", trigger: "@" }] }
+							: null;
+					},
+					applyCompletion: (...args) => provider.applyCompletion(...args),
+				});
+				return editor;
+			};
+			const openList = async (editor: Editor) => {
+				editor.setText("see @sr");
+				editor.handleInput("\t");
+				await flushAutocomplete();
+				editor.handleInput("m");
+				t.mock.timers.tick(20);
+				await flushAutocomplete();
+				assert.strictEqual(editor.isShowingAutocomplete(), true);
+			};
+
+			// A key typed, Enter before the refreshed list: the item replaces `@src/ma`, not `@src/m`.
+			let editor = create();
+			await openList(editor);
+			editor.handleInput("a");
+			editor.handleInput("\r");
+			assert.strictEqual(editor.getText(), "see src/main.ts ");
+
+			// The cursor left the token: the list closes without a change and Enter does not submit.
+			editor = create();
+			const submitted: string[] = [];
+			editor.onSubmit = (text) => submitted.push(text);
+			await openList(editor);
+			editor.handleInput("\x01");
+			editor.handleInput("\r");
+			assert.strictEqual(editor.getText(), "see src/m");
+			assert.deepStrictEqual(submitted, []);
+			assert.strictEqual(editor.isShowingAutocomplete(), false);
+		});
+
+		// #12758: every completion decision reads the text as the provider sees it
+		it("decides on triggers and Tab with a removed trigger back in place", async (t) => {
+			t.mock.timers.enable({ apis: ["setTimeout"] });
+			const provider = new CombinedAutocompleteProvider([], process.cwd());
+			const editor = new Editor(createTestTUI(), defaultEditorTheme);
+			const requests: Array<{ text: string; force: boolean | undefined }> = [];
+			const checked: string[] = [];
+			editor.setAutocompleteProvider({
+				getSuggestions: async (lines, cursorLine, cursorCol, options) => {
+					const text = lines[cursorLine]!.slice(0, cursorCol);
+					requests.push({ text, force: options.force });
+					if (text === "@pack")
+						return { prefix: text, items: [{ value: "@packages/", label: "packages/", trigger: "@" }] };
+					if (text === "@/tm") return { prefix: text, items: [{ value: "@/tmp/", label: "tmp/", trigger: "@" }] };
+					return null;
+				},
+				applyCompletion: (...args) => provider.applyCompletion(...args),
+				shouldTriggerFileCompletion: (lines, cursorLine, cursorCol) => {
+					const text = lines[cursorLine]!.slice(0, cursorCol);
+					checked.push(text);
+					return text.startsWith("@");
+				},
+			});
+
+			// Typing a trigger character inside an accepted directory opens completion as before.
+			editor.setText("@pack");
+			editor.handleInput("\t");
+			await flushAutocomplete();
+			assert.strictEqual(editor.getText(), "packages/");
+			editor.handleInput("@");
+			t.mock.timers.tick(20);
+			await flushAutocomplete();
+			assert.deepStrictEqual(requests.at(-1), { text: "@packages/@", force: false });
+
+			// An accepted absolute directory at the start of the prompt is a path for Tab, not a slash command name.
+			editor.setText("@/tm");
+			editor.handleInput("\t");
+			await flushAutocomplete();
+			assert.strictEqual(editor.getText(), "/tmp/");
+			editor.handleInput("\t");
+			await flushAutocomplete();
+			assert.deepStrictEqual(checked.at(-1), "@/tmp/");
+			assert.deepStrictEqual(requests.at(-1), { text: "@/tmp/", force: true });
+		});
+
+		it("forgets a removed trigger once the text before its token changes", async (t) => {
+			t.mock.timers.enable({ apis: ["setTimeout"] });
+			const provider = new CombinedAutocompleteProvider([], process.cwd());
+			const editor = new Editor(createTestTUI(), defaultEditorTheme);
+			const requests: string[] = [];
+			editor.setAutocompleteProvider({
+				getSuggestions: async (lines, cursorLine, cursorCol) => {
+					const before = lines[cursorLine]!.slice(0, cursorCol);
+					requests.push(before);
+					return before === "see @sr"
+						? { prefix: "@sr", items: [{ value: "@src/", label: "src/", trigger: "@" }] }
+						: null;
+				},
+				applyCompletion: (...args) => provider.applyCompletion(...args),
+			});
+			editor.setText("see @sr");
+			editor.handleInput("\t");
+			await flushAutocomplete();
+			assert.strictEqual(editor.getText(), "see src/");
+
+			editor.handleInput("\x01");
+			editor.handleInput("I");
+			editor.handleInput("\x05");
+			editor.handleInput("m");
+			t.mock.timers.tick(20);
+			await flushAutocomplete();
+			assert.deepStrictEqual(requests, ["see @sr"]);
+			assert.strictEqual(editor.getText(), "Isee src/m");
+		});
+
 		it("auto-applies single force-file suggestion without showing menu", async () => {
 			const editor = new Editor(createTestTUI(), defaultEditorTheme);
 

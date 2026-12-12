@@ -2218,8 +2218,6 @@ Use `promptGuidelines` to add tool-specific bullets to the `<rules>` section of 
 
 **Important:** `promptGuidelines` bullets are appended flat to the `<rules>` section with no tool name prefix or grouping. Each guideline must name the tool it refers to — avoid "Use this tool when..." because the LLM cannot tell which tool "this" means. Write "Use my_tool when..." instead.
 
-Note: Some models include the @ prefix in tool path arguments. Built-in tools strip a leading @ before resolving paths. If your custom tool accepts a path, normalize a leading @ as well.
-
 If your custom tool mutates files, use `withFileMutationQueue()` so it participates in the same per-file queue as built-in `edit` and `write`. This matters because tool calls run in parallel by default. Without the queue, two tools can read the same old file contents, compute different updates, and then whichever write lands last overwrites the other.
 
 Example failure case: your custom tool edits `foo.ts` while built-in `edit` also changes `foo.ts` in the same assistant turn. If your tool does not participate in the queue, both can read the original `foo.ts`, apply separate changes, and one of those changes is lost.
@@ -3051,6 +3049,8 @@ Typical pattern:
 - return your own suggestions when your extension-specific syntax matches
 - otherwise delegate to `current.getSuggestions(...)`
 - delegate `applyCompletion(...)` unless you need custom insertion behavior
+
+An item's optional `trigger` names leading characters of its `value` that only opened the completion. The editor removes them from the text when the item is applied, and puts them back in the `lines` it passes to `getSuggestions`, `applyCompletion` and `shouldTriggerFileCompletion` while the cursor stays in the inserted token, so your provider sees the text it completed and can continue there. `applyCompletion` must replace only the `prefix` before the cursor and keep the rest of the line; the editor relies on that to map the result back to its text. The built-in `@` file items set `trigger: "@"`: the prompt gets `src/main.ts`, and after accepting a directory the search continues inside it. Items without `trigger` are inserted as they are. A wrapper that changes items should keep `trigger` (`{ ...item, label }`); rebuilding items without it inserts the `@`.
 
 ```typescript
 pi.on("session_start", (_event, ctx) => {

@@ -18,6 +18,8 @@ import {
 	extractPathPrefix,
 	outOfScope,
 	pathItems,
+	removeTriggers,
+	withRemovedTrigger,
 } from "../../src/runtime/completion.ts";
 import { FileIndex } from "../../src/runtime/file-index.ts";
 import { FileCompletionProvider, type FileSource, OUT_OF_SCOPE_HINT } from "../../src/tui/completion.ts";
@@ -40,7 +42,7 @@ test("prefix extraction, quoting and insertion follow pi-tui", () => {
 	for (const prefix of ["/etc", "~", "~/x", "..", "../x"]) assert(outOfScope(prefix), prefix);
 	assert(!outOfScope("src") && !outOfScope(".env") && !outOfScope("./src"));
 	assert.deepEqual(atItems([{ path: "my dir/a b.ts", dir: false }], { isQuotedPrefix: false }), [
-		{ value: '@"my dir/a b.ts"', label: "a b.ts", description: "my dir/a b.ts" },
+		{ value: '@"my dir/a b.ts"', label: "a b.ts", description: "my dir/a b.ts", trigger: "@" },
 	]);
 	assert.deepEqual(
 		pathItems(
@@ -68,6 +70,51 @@ test("prefix extraction, quoting and insertion follow pi-tui", () => {
 	});
 });
 
+// pi #12758: models copy a leading `@` into tool paths, so the editor keeps an item's trigger out of the text.
+test("an applied item loses its trigger, and completion continues in its token until the token changes", () => {
+	const item = { value: "@src/", label: "src/", trigger: "@" };
+	const applied = applyFileCompletion("see @sr", 7, item, "@sr");
+	const removed = removeTriggers(applied.line, applied.cursorCol, 4, item, undefined);
+	assert.deepEqual(removed, {
+		text: "see src/",
+		cursor: 8,
+		removed: { trigger: "@", at: 4, before: "see ", inserted: "src/" },
+	});
+	assert.deepEqual(withRemovedTrigger("see src/ma", 10, removed.removed), {
+		text: "see @src/ma",
+		cursor: 11,
+		removed: removed.removed,
+	});
+	// An `@` that is part of the name stays: `@ty` inserts `@@types/`, the text keeps `@types/`.
+	assert.equal(
+		removeTriggers("@@types/", 8, 0, { value: "@@types/", label: "@types/", trigger: "@" }, undefined).text,
+		"@types/",
+	);
+	// An item without a trigger (chat mode's `@pi`) keeps its text.
+	assert.equal(removeTriggers("ask @pi ", 8, 4, { value: "@pi", label: "@pi" }, undefined).text, "ask @pi ");
+	// An item that replaced only part of the token (`ma` in `@src/=ma`): the `@` the view put back goes too.
+	const view = withRemovedTrigger("see src/=ma", 11, removed.removed);
+	const partial = applyFileCompletion(view.text, view.cursor, { value: "main.ts", label: "main.ts" }, "ma");
+	assert.equal(
+		removeTriggers(partial.line, partial.cursorCol, 10, { value: "main.ts", label: "main.ts" }, view.removed).text,
+		"see src/=main.ts",
+	);
+	// Without its `@`, a path starting a message must not read as a shell command.
+	assert.deepEqual(
+		atItems([{ path: "!date", dir: false }], { isQuotedPrefix: false }).map((entry) => entry.value),
+		["@./!date"],
+	);
+	// The token changed (an edit before it, the path shortened, the caret left, a separator): forgotten.
+	for (const [text, cursor] of [
+		["Isee src/ma", 11],
+		["see src", 7],
+		["see src/ma", 3],
+		["see src/ma x", 12],
+	] as const) {
+		assert.deepEqual(withRemovedTrigger(text, cursor, removed.removed), { text, cursor, removed: undefined }, text);
+	}
+});
+
 test("the TUI provider: @ asks the index, Tab lists the directory, / goes to commands, outside the cwd hints", async () => {
 	const calls: string[] = [];
 	const hints: string[] = [];
@@ -92,7 +139,7 @@ test("the TUI provider: @ asks the index, Tab lists the directory, / goes to com
 	);
 	const signal = new AbortController().signal;
 	const at = await provider.getSuggestions(["fix @app"], 0, 8, { signal });
-	assert.deepEqual(at?.items[0], { value: "@src/app.ts", label: "app.ts", description: "src/app.ts" });
+	assert.deepEqual(at?.items[0], { value: "@src/app.ts", label: "app.ts", description: "src/app.ts", trigger: "@" });
 	assert.equal(at?.prefix, "@app");
 	assert(
 		hints.some((hint) => /partial/.test(hint)),
@@ -169,7 +216,7 @@ test("in the chat editor, @ completes from the session's FileIndex and inserts t
 	for (const char of "fix @pars") send(char);
 	await poll(async () => (await screen()).includes("src/parser.ts"));
 	send("\t");
-	await poll(() => runtime.drafts.get("s#1") === "fix @src/parser.ts ");
+	await poll(() => runtime.drafts.get("s#1") === "fix src/parser.ts ");
 });
 
 test(

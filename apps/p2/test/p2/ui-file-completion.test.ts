@@ -84,7 +84,7 @@ describe("web composer file completion", { skip: !browserTests }, () => {
 			"pars",
 		);
 		await enter(browser);
-		await browser.wait(`${composerText}==='fix @src/parser.ts '`);
+		await browser.wait(`${composerText}==='fix src/parser.ts '`);
 		assert.equal(await popover(browser), "");
 		assert.equal(
 			await browser.evaluate<number>(`document.querySelectorAll('.messages .user').length`),
@@ -95,7 +95,31 @@ describe("web composer file completion", { skip: !browserTests }, () => {
 		await browser.wait(`document.querySelector('.file-completion')?.textContent.includes('README.md')`);
 		await key(browser, "Escape", 27);
 		await browser.wait(`!document.querySelector('.file-completion')`);
-		assert.equal(await value(browser), "fix @src/parser.ts @READ");
+		assert.equal(await value(browser), "fix src/parser.ts @READ");
+		await clear();
+	});
+
+	// pi #12758: models copy a leading `@` into tool paths, so an applied item loses its `@`, a directory too.
+	it("an accepted directory loses its @ and the popover lists what is inside", async () => {
+		await browser.call("Input.insertText", { text: "see @sr" });
+		await browser.wait(`document.querySelector('.file-completion .selected')?.textContent.startsWith('src/')`);
+		await enter(browser);
+		await browser.wait(`${composerText}==='see src/'`);
+		await browser.wait(`document.querySelector('.file-completion')?.textContent.includes('parser.ts')`);
+		await enter(browser);
+		await browser.wait(`${composerText}==='see src/parser.ts '`);
+		await clear();
+	});
+
+	// pi #12758: Enter before the refreshed list arrives applies the item to the token as it is now.
+	it("applies an item of a list shown for a shorter token to the whole token", async () => {
+		await browser.call("Input.insertText", { text: "see @sr" });
+		await browser.wait(`document.querySelector('.file-completion .selected')?.textContent.startsWith('src/')`);
+		await enter(browser);
+		await browser.wait(`document.querySelector('.file-completion')?.textContent.includes('parser.ts')`);
+		await browser.call("Input.insertText", { text: "pa" });
+		await enter(browser);
+		await browser.wait(`${composerText}==='see src/parser.ts '`);
 		await clear();
 	});
 
