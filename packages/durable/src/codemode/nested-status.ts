@@ -84,13 +84,11 @@ export class NestedStatusWatch {
 	}
 
 	/**
-	 * Index the slots appended since the last lookup; all of them again when a removal shifted them (the last slot
-	 * indexed moved, or `task`'s remembered position holds another task).
+	 * Index the slots appended since the last lookup; all of them again when a removal shifted them. Slots are only
+	 * appended and removed, so any removal at or before the last slot indexed moves that slot: it tells.
 	 */
 	private locate(slots: readonly { readonly taskId: TaskId }[], task: TaskId): number | undefined {
-		const shifted =
-			this.positions.has(task) || (this.last !== undefined && slots[this.indexed - 1]?.taskId !== this.last);
-		if (shifted) {
+		if (this.last !== undefined && slots[this.indexed - 1]?.taskId !== this.last) {
 			this.positions.clear();
 			this.indexed = 0;
 		}

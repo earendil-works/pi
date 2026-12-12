@@ -965,6 +965,33 @@ describe("a call seen parked that runs again", () => {
 	});
 });
 
+describe("slots that move", () => {
+	it("finds a call's slot after a removal before it moved it, within one run of the script", async () => {
+		const chat = parkChat();
+		const { harness, root, submission } = await start(
+			chat,
+			// Slots: nesting p (it runs, waiting on its own gated call), that call, then gated q. P's end removes its
+			// call's slot, so q moves up while the script runs; it then waits on q alone.
+			`const p = tools.nesting({ label: "p" }); await hold(); const q = tools.gated({ label: "q" }); return [await p, await q];`,
+		);
+		const inner = await untilStatus(harness, "gated", "p", "sleeping");
+		chat.unhold("held");
+		const q = await untilStatus(harness, "gated", "q", "sleeping");
+		await running(harness);
+		await harness.signal(inner, Answer, "ok", { allow: true }, context);
+		expect(await untilParked(harness, 1)).toEqual([q]);
+		expect(chat.counters.vmStarts).toBe(1);
+		expect((await harness.snapshot(LiveDoc, root.id, context))?.nestedTools?.map((slot) => slot.name)).toEqual([
+			"nesting",
+			"gated",
+		]);
+		await answer(harness, "q");
+		expect((await submission.wait(context)).status).toBe("done");
+		expect(JSON.parse((await scriptResult(harness)).text)).toEqual(["nesting gated p", "gated q"]);
+		await harness.close(context);
+	});
+});
+
 describe("costs and the reattached batch (review round 1)", () => {
 	it("reads which held calls ended at one point: calls that end while the keys are read are one batch", async () => {
 		const chat = parkChat();
