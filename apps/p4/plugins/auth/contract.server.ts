@@ -64,10 +64,15 @@ export type CredentialMethod = { readonly method: string; readonly label: Messag
  * on the server until a make or a sign-in again adopts it). A person's page starts only a sign-in for no thing; one for
  * a thing is started by its kind's server code (`CredentialSignIns.start`), behind the thing's own tick, so a flow
  * checks no person. An attempt makes nothing: whoever adopts it checks the person may (a make's Make, a tick).
+ * `failures` says whose words its failures are: `own`, written for the person (the MCP server's), shown as they are;
+ * `pi-ai` (the default), pi-ai's login's, written for a terminal and possibly carrying what a provider's server answered,
+ * so Auth passes on only what its table of pi-ai's failures keeps and says any other in general words. The default is
+ * the safe one: a flow that forgets to say loses its wording, never leaks a provider's answer (a token endpoint's body).
  */
 export type CredentialFlow = {
 	readonly flow: FlowName;
 	readonly methods: readonly CredentialMethod[];
+	readonly failures?: "pi-ai" | "own";
 	run(
 		interaction: CredentialInteraction,
 		options: {
@@ -85,8 +90,8 @@ export const CredentialFlows = authPlugin.registry<
 	readonly CredentialFlow[],
 	ReadonlyMap<FlowName, TableItem<CredentialFlow>>
 >("credential-flows", {
-	// 2: `run` gets the attempt's `thing`.
-	version: 2,
+	// 2: `run` gets the attempt's `thing`; 3: a flow's `failures`.
+	version: 3,
 });
 
 /**
@@ -136,13 +141,6 @@ export const CredentialSignIns = authPlugin.local("credential-sign-ins", {
 		hold: method(obj({ flow: FlowName, credential: unknown(), source: opt(LoginSource) }), AttemptId),
 	},
 });
-
-/**
- * The error a flow running pi-ai's login ends with when that login failed (the model providers' flows): pi-ai's
- * failure as far as Auth's table passes it, any other in general words with at most its HTTP status, never a provider's
- * answer (`pi-ai-texts.ts`).
- */
-export { signInFailure } from "./pi-ai-texts.ts";
 
 /** The person and flow to claim, and its authorized destination. An unbound attempt was started without a Thing. */
 export type SignInDestination = {

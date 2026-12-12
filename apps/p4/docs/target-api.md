@@ -1869,7 +1869,7 @@ use defined).
 
 **External sign-ins** (`pi.auth`). MCP and Providers contribute flows and own their grants. Auth keeps pending
 attempts and unadopted credentials in memory; it does not make Things or grant access to Pi. A kind's sign-in is its
-flow in `CredentialFlows` (`/v1/server/auth`; named as the kind, `flowOf`): `{ flow, methods,
+flow in `CredentialFlows` (`/v1/server/auth`; named as the kind, `flowOf`): `{ flow, methods, failures?,
 run(interaction, { method, thing, browserOrigin? }, ctx) }`, its methods each with a label (a browser login,
 a device code, an API key), `run` asking and telling the person through `interaction` (pi-ai's prompts and events:
 a question, a secret, an address to open, a device code, progress) and answering the credential. `thing` is the thing
@@ -1881,13 +1881,15 @@ is refused and left in place). The attempt makes nothing: whoever adopts it chec
 plugin replaced or removed (a reload) interrupts its running attempt and drops its unadopted result. Another plugin's
 page shows the sign-in with `SignInForm` (`/v1/web/auth`; `forThing` starts it through the thing). The first in plugin
 order wins a flow, so a plugin adds its own or stands in for a built-in kind's (a test's scripted flow,
-`test/plugins/flows-probe`). A flow that throws ends the attempt with its error's text as the person's message
-("The sign-in failed." when it has none). The model providers' flows are pi-ai's, whose texts are written for a
-terminal: the form says each of them in the person's words (`plugins/auth/pi-ai-texts.ts`, every failure pi-ai's OAuth
-flows make pinned to a rule by its test), and of a failure the server passes on only pi-ai's words and a status or an
-OAuth error code, never a body a provider's server answered (a token endpoint's may hold tokens). A flow running pi-ai's
-login ends a failed one with `signInFailure(error)` (`/v1/server/auth`): a failure no rule takes (a request's, a
-parser's, a text of pi-ai's no rule has yet) becomes "The sign-in failed." with at most its HTTP status, never its text.
+`test/plugins/flows-probe`). A flow that throws ends the attempt; its `failures` says whose words the error's text is.
+`"own"` (the MCP server's): written for the person, it is the person's message as it is ("Signing in failed." when it
+has none). `"pi-ai"`, the default (the model providers' flows): pi-ai's login's, written for a terminal and possibly
+holding what a provider's server answered (a token endpoint's body may hold tokens), so Auth's server passes on only
+what its table of pi-ai's failures keeps (`plugins/auth/pi-ai-texts.ts`: pi-ai's words and at most a status or an OAuth
+error code; every failure pi-ai's OAuth flows make pinned to a rule by its test), and a failure no rule takes (a
+request's, a parser's, a text of pi-ai's no rule has yet) as "Signing in to <provider> failed." with at most its HTTP
+status. The default fails closed: a flow that doesn't say loses its wording, never leaks a provider's answer. The form
+says pi-ai's questions, notes and failures in the person's words.
 
 `saveSignInCredential` (`/v1/server/auth`) takes a finished attempt and writes a candidate credential through Secrets.
 The consumer must first authorize the destination. For Connect before Make, keep the attempt ID and call the helper

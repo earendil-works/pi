@@ -220,7 +220,7 @@ describe("pi-ai's sign-in texts in the person's words", { skip: BROWSER_SKIP }, 
 				await w.shows(`[data-providers-retry="same"]`);
 				assert.equal(
 					await b.text(`${form} [data-error-line]`),
-					"That code belongs to an older sign-in. Try again, then paste the new code.",
+					"That code is from an earlier attempt to sign in. Try again, then paste the new code.",
 				);
 				assert.equal(await b.evaluate(`document.querySelector("[data-providers-detail]")`), null);
 				// Try again answers pi-ai's choice as the person did: straight to the new address and the code's question.
@@ -304,7 +304,7 @@ describe("Try again", { skip: BROWSER_SKIP }, () => {
 				}
 			}, context);
 			await w.shows(`[data-providers-retry="choose"]`);
-			assert.match(await b.text("[data-error-line]"), /^That address belongs to an older sign-in\./);
+			assert.match(await b.text("[data-error-line]"), /^That address is from an earlier attempt to sign in\./);
 			await b.click(`[data-providers-retry="choose"]`);
 			await w.shows(`[data-providers-attempt="working"] [data-providers-option="copy_code"]`);
 			assert.deepEqual(b.errors, []);

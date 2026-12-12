@@ -3,7 +3,8 @@
 // value the page gets; a cancel ends the attempt; a new start replaces the running one (the old id adopts nothing); a
 // flow of no model provider runs through the same attempts, and adopting it into a model provider is refused; a sign-in
 // for a thing hands the thing to its flow and names it in its attempt; only a person signs in; a failure ends the
-// attempt in the flow's words, pi-ai's without what a provider's server answered after them.
+// attempt in the flow's own words (`failures: "own"`) or, pi-ai's (the default), without what a provider's server
+// answered: a failure no rule takes in general words with at most its status.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -202,45 +203,80 @@ describe("signing in", () => {
 		}
 	});
 
-	it("ends a failed flow's attempt with the flow's own words, else that the sign-in failed; of pi-ai's words never a provider's answer (Astra)", async () => {
-		const failing = defineFacet((_host, self) =>
-			self.contribute(CredentialFlows, [
-				{
-					flow: own.flow("test.failing"),
-					methods: ["worded", "mute", "token"].map((method) => ({
-						method,
-						label: { namespace: "test", key: method, params: [] },
-					})),
-					run: async (interaction, { method }) => {
-						const code = await interaction.prompt({ type: "manual_code", message: "Paste the code" });
-						// pi-ai's token exchange failing, the token endpoint's body after its words.
-						if (method === "token")
-							throw new Error(`OpenAI Codex token exchange failed (400): {"access_token":"tok-${code}"}`);
-						throw new Error(method === "worded" ? ` That code was wrong: ${code}. ` : "");
+	describe("a failed flow's end", () => {
+		/** What each test method's flow throws: words for the person, none, pi-ai's with a body, a status, a parser's. */
+		const THROWN = {
+			worded: " That code was wrong: 42. ",
+			mute: "",
+			token: 'OpenAI Codex token exchange failed (400): {"access_token":"tok-42"}',
+			teapot: "Something failed. status=418; body=tok-42",
+			parse: "Unexpected end of JSON input",
+		} as const;
+		type Thrown = keyof typeof THROWN;
+
+		/** A flow named `name` whose failures are `failures` (none: left to the default), failing by its method. */
+		const failing = (name: string, failures?: "own" | "pi-ai") =>
+			defineFacet((_host, self) =>
+				self.contribute(CredentialFlows, [
+					{
+						flow: own.flow(name),
+						...(failures === undefined ? {} : { failures }),
+						methods: Object.keys(THROWN).map((method) => ({
+							method,
+							label: { namespace: "test", key: method, params: [] },
+						})),
+						run: async (_interaction, { method }) => {
+							throw new Error(THROWN[method as Thrown]);
+						},
 					},
-				},
-			]),
-		);
-		s = await providersServer([], [{ name: "test-failing", facet: failing }]);
-		const ann = await s.person("Ann");
-		await s.signInAs(ann, async (sign, ctx) => {
-			for (const [method, message] of [
-				["worded", { key: "failedWith", params: ["That code was wrong: 42."] }],
-				["mute", { key: "failed", params: [] }],
-				["token", { key: "failedWith", params: ["OpenAI Codex token exchange failed (400)"] }],
-			] as const) {
-				const attempt = await sign.start({ flow: own.flow("test.failing"), method }, ctx);
-				const asked = await until(sign.attempt, (value) => at(value, attempt, "working"), within(method, context));
-				await sign.answer(
-					{ prompt: asked?.status === "working" ? asked.prompt!.prompt : own.prompt(""), value: "42" },
-					ctx,
-				);
-				const ended = await until(sign.attempt, (value) => at(value, attempt, "ended"), within("its end", context));
-				const shown = ended?.status === "ended" ? ended.message : undefined;
-				assert.deepEqual([shown?.key, shown?.params], [message.key, message.params], method);
-			}
+				]),
+			);
+
+		/** How each of `expected`'s methods ends an attempt of flow `name`: the message's key and params. */
+		async function ends(
+			name: string,
+			expected: Readonly<Partial<Record<Thrown, readonly [string, readonly string[]]>>>,
+		) {
+			const ann = await s!.person("Ann");
+			await s!.signInAs(ann, async (sign, ctx) => {
+				for (const [method, [key, params]] of Object.entries(expected)) {
+					const attempt = await sign.start({ flow: own.flow(name), method }, ctx);
+					const ended = await until(sign.attempt, (value) => at(value, attempt, "ended"), within(method, context));
+					const shown = ended?.status === "ended" ? ended.message : undefined;
+					assert.deepEqual([shown?.key, shown?.params], [key, params], method);
+				}
+			});
+		}
+
+		it("is a flow's own words as they are, else that signing in failed (`failures: own`)", async () => {
+			s = await providersServer([], [{ name: "test-own", facet: failing("test.own", "own") }]);
+			await ends("test.own", {
+				worded: ["failedWith", ["That code was wrong: 42."]],
+				mute: ["failed", []],
+				token: ["failedWith", [THROWN.token]],
+			});
+		});
+
+		it("is pi-ai's words without a provider's answer, any other failure general words with its status at most (`failures: pi-ai`; Astra)", async () => {
+			s = await providersServer([], [{ name: "test-pi-ai", facet: failing("test.pi-ai", "pi-ai") }]);
+			await ends("test.pi-ai", {
+				token: ["failedWith", ["OpenAI Codex token exchange failed (400)"]],
+				teapot: ["failedWith", ["HTTP 418"]],
+				parse: ["failed", []],
+				worded: ["failed", []],
+				mute: ["failed", []],
+			});
+		});
+
+		it("is pi-ai's for a flow that doesn't say: the default fails closed", async () => {
+			s = await providersServer([], [{ name: "test-default", facet: failing("test.default") }]);
+			await ends("test.default", {
+				token: ["failedWith", ["OpenAI Codex token exchange failed (400)"]],
+				worded: ["failed", []],
+			});
 		});
 	});
+
 	it("runs a sign-in its kind started for a thing: the flow gets it, the attempt and the adopt name it", async () => {
 		const seen: (string | null)[] = [];
 		const forThing = defineFacet((_host, self) =>

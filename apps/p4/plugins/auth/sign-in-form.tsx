@@ -187,19 +187,22 @@ function useSaid(providerName: string) {
 
 /**
  * Why `attempt` ended, as the person reads it: pi-ai's failure in their words (`failedWith` carries its text), said for
- * what the flow asked to paste; any other ending (another flow's own words among them) as it is, Try again asking again.
+ * what the flow asked to paste; a failure of no words as signing in to the provider failing; any other ending (another
+ * flow's own words among them) as it is. Try again asks again but where a pi-ai failure says otherwise.
  */
 function endingOf(attempt: Extract<Attempt, { status: "ended" }>, providerName: string): Failure {
 	const { message, notices } = attempt;
+	const ours = message.namespace === messages.namespace;
 	const why = message.params[0];
 	const notes = notices.flatMap((notice) =>
 		notice.type === "auth_url" && notice.instructions !== undefined ? [notice.instructions] : [],
 	);
 	const known =
-		message.namespace === messages.namespace && message.key === "failedWith" && typeof why === "string"
+		ours && message.key === "failedWith" && typeof why === "string"
 			? failureOf(why, providerName, pastedOf(notes))
 			: undefined;
-	return known ?? { message, detail: undefined, retry: "choose" };
+	const shown = ours && message.key === "failed" ? messages.message("failedTo", providerName) : message;
+	return known ?? { message: shown, detail: undefined, retry: "choose" };
 }
 
 /** A step's number in a row's icon column, one component per number (made once, kept). */

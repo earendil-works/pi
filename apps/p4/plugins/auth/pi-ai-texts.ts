@@ -1,14 +1,15 @@
 // pi-ai's login texts in the person's words: the model providers' OAuth flows ask, tell and fail in pi-ai's English
 // (the coding agent's terminal reads the same texts, so pi-ai keeps them), and the sign-in form shows each as one of
 // Auth's messages, the provider named by the form; a note that only repeats the step above it is left out. A text no
-// table lists is another flow's own, written for the person (the MCP server's), and shows as the flow said it. A
-// failure's text may carry what a provider's server answered (a token endpoint's body among it): the server passes on
-// only the part its entry matches (`publicText`) before the attempt reaches a page. The entries are pi-ai's texts whole,
-// or patterns anchored on pi-ai's own words (one exception: Copilot's failures start with GitHub's status line,
-// `503 Service Unavailable`, of which only the status is kept), whose match never runs past a status or an OAuth error
-// code into what a server sent after them; `test/pi-ai-sites.ts` pins each to the expression in pi-ai's source that makes it, and every failure
-// pi-ai's OAuth flows can make to an entry or a reason no sign-in meets it. A failure no entry has (a request's, a
-// parser's) is said in general words by the providers' adapter (`signInFailure`), never as its text.
+// table lists is another flow's own, written for the person (the MCP server's, `failures: "own"`), and shows as the flow
+// said it. A pi-ai failure's text may carry what a provider's server answered (a token endpoint's body among it): for a
+// flow whose failures are pi-ai's, the server passes on only what `publicText` keeps of it before the attempt reaches a
+// page, the part its entry matches or, for a failure no entry has (a request's, a parser's), at most its HTTP status.
+// The entries are pi-ai's texts whole, or patterns anchored on pi-ai's own words (one exception: Copilot's failures
+// start with GitHub's status line, `503 Service Unavailable`, of which only the status is kept), whose match never runs
+// past a status or an OAuth error code into what a server sent after them; `test/pi-ai-sites.ts` pins each to the
+// expression in pi-ai's source that makes it, and every failure pi-ai's OAuth flows can make to an entry or a reason no
+// attempt to sign in meets it.
 
 import type { MessageData } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
@@ -333,10 +334,10 @@ export const FAILURES: readonly FailureRule[] = [
 		detail: "shown",
 		retry: "choose",
 	},
-	// The providers' adapter's for a pi-ai failure no rule takes, with the status it held (`signInFailure`).
+	// `publicText`'s for a pi-ai failure no rule takes, with the status it held.
 	{
 		said: [/^HTTP [1-5]\d\d$/],
-		as: () => messages.message("failed"),
+		as: (provider) => messages.message("failedTo", provider),
 		detail: "shown",
 		retry: "choose",
 	},
@@ -386,26 +387,16 @@ export function failureOf(said: string, provider: string, pasted: Pasted): Failu
 }
 
 /**
- * What of failure `said` may leave the server: a known failure as its entry matches it (pi-ai's words and a status or
- * an OAuth error code, never a server's body), any other as it is.
+ * What of pi-ai's failure `said` may leave the server: a failure a rule takes, as its entry matches it (pi-ai's words
+ * and at most a status or an OAuth error code); any other (a text of pi-ai's no rule has yet, a request's or a parser's
+ * from below pi-ai) only the HTTP status it held (`HTTP 418`) or nothing, so the person reads that signing in failed and
+ * what a provider's server answered never reaches a page.
  */
 export function publicText(said: string): string {
-	return failureEntryOf(said)?.kept ?? said;
-}
-
-/**
- * The error a flow that ran pi-ai's login ends with when the login failed with `error`: a failure a rule takes, as its
- * entry matches it; any other (a text of pi-ai's no rule has yet, a request's or a parser's from below pi-ai) with no
- * text of its own, only the status it held (`HTTP 418`) or none at all, so the person reads "The sign-in failed." and
- * what a provider's server answered never reaches a page. A flow of its own words (the MCP server's) doesn't use it.
- */
-export function signInFailure(error: unknown): Error {
-	// A thrown value: an `Error` of pi-ai's, a request's, or anything a dependency throws.
-	const said = error instanceof Error ? error.message.trim() : "";
 	const known = failureEntryOf(said);
-	if (known !== undefined) return new Error(known.kept);
+	if (known !== undefined) return known.kept;
 	const status = STATUS.exec(said)?.[1];
-	return new Error(status === undefined ? "" : `HTTP ${status}`);
+	return status === undefined ? "" : `HTTP ${status}`;
 }
 
 /** Where pi-ai's texts hold an HTTP status: first (Copilot's), `status=` or `status ` or `(HTTP …)` or `(…)` after it. */

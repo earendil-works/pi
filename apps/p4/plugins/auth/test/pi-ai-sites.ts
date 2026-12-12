@@ -970,12 +970,12 @@ export const SITES: readonly Site[] = [
 	},
 ];
 
-/** Texts that come from elsewhere than pi-ai's source (Node; the providers' adapter): what the form says for each. */
+/** Texts that come from elsewhere than pi-ai's source (Node; `publicText`): what the form says for each. */
 export const OUTSIDE_TEXTS: readonly Pick<Site, "said" | "kind" | "key">[] = [
 	// Node's own text for a request that reached no server.
 	{ said: "fetch failed", kind: "failure", key: "unreachable" },
-	// The providers' adapter's for a pi-ai failure no rule takes, with the status it held (`signInFailure`).
-	{ said: "HTTP 418", kind: "failure", key: "failed" },
+	// `publicText`'s for a pi-ai failure no rule takes, with the status it held.
+	{ said: "HTTP 418", kind: "failure", key: "failedTo" },
 ];
 
 /** pi-ai's OAuth flows the built-in model providers sign in with, and the helpers they share: every failure they throw. */
@@ -1069,18 +1069,18 @@ export const UNREACHED: readonly (readonly [file: string, source: string, why: s
 /**
  * Failures those files make from no literal (a value thrown on, a text from elsewhere), each as the scan shows it, with
  * where its text comes from: a site's or an `UNREACHED` entry's literal, or a failure outside pi-ai's source (a
- * request's, a parser's), which the providers' adapter says in general words (`signInFailure`).
+ * request's, a parser's), which the server says in general words (`publicText`).
  */
 export const DYNAMIC: readonly (readonly [file: string, made: string, why: string])[] = [
 	[
 		`${A}openai-codex.ts`,
 		"throw error",
-		"a request's own failure (Node's `fetch failed`, a parser's), which the adapter says in general words",
+		"a request's own failure (Node's `fetch failed`, a parser's), which the server says in general words",
 	],
 	[
 		`${A}openai-chatgpt.ts`,
 		"throw error",
-		"the callback server's listen failing other than on a taken port, which the adapter says in general words",
+		"the callback server's listen failing other than on a taken port, which the server says in general words",
 	],
 	[`${A}openai-chatgpt.ts`, "throw error", "a failure of the flow's own, thrown on (its sites above)"],
 	[`${A}github-copilot.ts`, "throw error", "a cancel, which ends the attempt as cancelled whatever its text"],
@@ -1100,7 +1100,7 @@ export const DYNAMIC: readonly (readonly [file: string, made: string, why: strin
 	[
 		`${A}xai.ts`,
 		"throw error",
-		"a request's own failure (Node's `fetch failed`, a parser's), which the adapter says in general words",
+		"a request's own failure (Node's `fetch failed`, a parser's), which the server says in general words",
 	],
 	[
 		`${A}xai.ts`,
@@ -1112,12 +1112,12 @@ export const DYNAMIC: readonly (readonly [file: string, made: string, why: strin
 	[
 		`${A}radius.ts`,
 		"throw error",
-		"a request's own failure (Node's `fetch failed`, a parser's), which the adapter says in general words",
+		"a request's own failure (Node's `fetch failed`, a parser's), which the server says in general words",
 	],
 	[
 		`${A}radius.ts`,
 		"throw error",
-		"a request's own failure (Node's `fetch failed`, a parser's), which the adapter says in general words",
+		"a request's own failure (Node's `fetch failed`, a parser's), which the server says in general words",
 	],
 	[
 		`${A}radius.ts`,
@@ -1128,17 +1128,17 @@ export const DYNAMIC: readonly (readonly [file: string, made: string, why: strin
 	[
 		`${A}openrouter.ts`,
 		"throw error",
-		"a request's own failure (Node's `fetch failed`, a parser's), which the adapter says in general words",
+		"a request's own failure (Node's `fetch failed`, a parser's), which the server says in general words",
 	],
 	[
 		`${A}callback-server.ts`,
 		"new Error(String(error))",
-		"a value thrown that is no Error, which the adapter says in general words",
+		"a value thrown that is no Error, which the server says in general words",
 	],
 	[
 		`${A}callback-server.ts`,
 		"new Error(String(error))",
-		"a value thrown that is no Error, which the adapter says in general words",
+		"a value thrown that is no Error, which the server says in general words",
 	],
 	[
 		`${A}callback-server.ts`,

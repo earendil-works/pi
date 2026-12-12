@@ -27,7 +27,6 @@ import {
 	publicText,
 	QUESTIONS,
 	questionOf,
-	signInFailure,
 } from "../pi-ai-texts.ts";
 import { DYNAMIC, FLOW_FILES, OUTSIDE_TEXTS, SITES, type Site, UNREACHED } from "./pi-ai-sites.ts";
 
@@ -174,22 +173,10 @@ describe("a failure's text leaving the server", () => {
 		assert.equal(publicText(said), "418");
 		assert.equal(failureOf(publicText(said), "GitHub Copilot", "address")?.message.key, "notCompleted");
 	});
-
-	it("passes on a failure no table lists as it is (another flow's own words)", () => {
-		assert.equal(publicText("The server refused the sign-in."), "The server refused the sign-in.");
-	});
 });
 
-describe("a pi-ai login's failure, as its flow ends with it", () => {
-	it("is pi-ai's text as far as a rule passes it", () => {
-		assert.equal(signInFailure(new Error("Missing authorization code")).message, "Missing authorization code");
-		assert.equal(
-			signInFailure(new Error(`Meta API key mint failed with status 500: ${SECRET}`)).message,
-			"Meta API key mint failed with status 500",
-		);
-	});
-
-	it("is general words with at most the status a text no rule takes held, never its text (Astra)", () => {
+describe("a pi-ai failure no rule takes, as it leaves the server", () => {
+	it("is general words with at most the status it held, never its text (Astra)", () => {
 		for (const [said, sent] of [
 			[`418 I'm a teapot ${SECRET}`, "HTTP 418"],
 			[`Something failed. status=502; body=${SECRET}`, "HTTP 502"],
@@ -198,14 +185,13 @@ describe("a pi-ai login's failure, as its flow ends with it", () => {
 			["Unexpected end of JSON input", ""],
 			[`Token ${SECRET} is 12345 long`, ""],
 		] as const) {
-			assert.equal(signInFailure(new Error(said)).message, sent, said);
+			assert.equal(publicText(said), sent, said);
 		}
-		assert.equal(signInFailure("not an Error").message, "");
 	});
 
-	it("says a status alone as a failed sign-in, the status its detail", () => {
+	it("says a status alone as signing in to the provider failing, the status its detail", () => {
 		assert.deepEqual(failureOf("HTTP 418", PROVIDER, "address"), {
-			message: { namespace: "pi.auth", key: "failed", params: [] },
+			message: { namespace: "pi.auth", key: "failedTo", params: [PROVIDER] },
 			detail: "HTTP 418",
 			retry: "choose",
 		});

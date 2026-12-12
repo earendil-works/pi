@@ -196,7 +196,7 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 								// Replaced or cancelled: nothing of it is shown any more (the next start or the cancel drops it).
 								if (why === "ended") return;
 								if (why === "failed") reportError(`auth: a sign-in of ${name} failed`, nameOf(error), ctx);
-								const message = why === "failed" ? failedMessage(error) : messages.message(why);
+								const message = why === "failed" ? failedMessage(error, flow) : messages.message(why);
 								update({ status: "ended", ...base, message, notices: state.notices });
 							} finally {
 								running.close();
@@ -396,13 +396,15 @@ class Running {
 }
 
 /**
- * What the person reads of a flow that failed with `error`: its own words, else that the sign-in failed. pi-ai's words
- * go out only as far as `publicText` passes them (never a body a provider's server answered, which may hold tokens);
- * the form says them in the person's words (`pi-ai-texts.ts`).
+ * What the person reads of a flow that failed with `error`: its words, else that signing in failed. A flow's own words
+ * (`failures: "own"`) go as they are; pi-ai's (the default) only as far as `publicText` passes them, never a body a
+ * provider's server answered (it may hold tokens); the form says them in the person's words (`pi-ai-texts.ts`).
  */
-function failedMessage(error: unknown): MessageData {
+function failedMessage(error: unknown, flow: CredentialFlow): MessageData {
+	// A thrown value: a flow's `Error`, a request's, or anything a dependency throws.
 	const why = error instanceof Error ? error.message.trim() : "";
-	return why === "" ? messages.message("failed") : messages.message("failedWith", publicText(why));
+	const said = flow.failures === "own" ? why : publicText(why);
+	return said === "" ? messages.message("failed") : messages.message("failedWith", said);
 }
 
 /** Runs `flow` by `options` for `running`, its questions and steps told through `reports`: its credential. */

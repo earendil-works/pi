@@ -38,6 +38,8 @@ import { McpStore } from "./store.ts";
 export function mcpSignInFlow(returns: () => OAuthReturnHandler | undefined): CredentialFlow {
 	return {
 		flow: MCP_FLOW,
+		// Its failures are its own words, written for the person (`failureOf` below), the server's own kept out.
+		failures: "own",
 		methods: [
 			{ method: OAUTH, label: messages.message("signInBrowser") },
 			{ method: OAUTH_LOOPBACK, label: messages.message("signInLoopback") },

@@ -12,6 +12,8 @@ const label = (text: string) => messages.message("label", text);
 
 const flow: CredentialFlow = {
 	flow: "pi.providers.github-copilot" as never,
+	// Its failures are words written for the person ("That code was wrong."), shown as they are.
+	failures: "own",
 	methods: [
 		{ method: "browser", label: label("Browser login") },
 		{ method: "device", label: label("Device code") },

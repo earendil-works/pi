@@ -19,7 +19,7 @@ export const messages = authPlugin.messages({
 		tryAgain: "Try again",
 		otherWay: "Sign in another way",
 		cancel: "Cancel",
-		noSignIn: "This provider has no sign-in here.",
+		noSignIn: "You can't sign in to this provider here.",
 		// pi-ai's questions, choices and notes in the person's words (`pi-ai-texts.ts`).
 		chooseMethod: "How do you want to sign in?",
 		withBrowser: "Sign in with your browser",
@@ -28,45 +28,47 @@ export const messages = authPlugin.messages({
 		enterpriseAddress: "Your GitHub Enterprise address. Leave it empty for github.com.",
 		pasteProviderCode: (provider: string) => `Sign in there, then paste the code ${provider} shows.`,
 		pasteAddress: "If your browser ends on a page that doesn't open, copy its address and paste it here.",
-		finishing: "Finishing the sign-in…",
+		finishing: "Finishing signing in…",
 		waitingForYou: "Waiting for you to sign in…",
 		enablingModels: "Turning on your models…",
 		enablingAccess: (provider: string) => `Turning on API access at ${provider}…`,
-		// Why a sign-in ended.
-		failed: "The sign-in failed.",
+		// Why signing in ended.
+		failed: "Signing in failed.",
+		failedTo: (provider: string) => `Signing in to ${provider} failed.`,
 		// A flow's own words for why it failed, as the server sends them (pi-ai's only as far as `publicText` passes
 		// them); the form says pi-ai's in the person's words (`pi-ai-texts.ts`).
 		failedWith: (why: string) => why,
 		// pi-ai's failures in the person's words (`pi-ai-texts.ts`).
-		olderCode: "That code belongs to an older sign-in. Try again, then paste the new code.",
-		olderAddress: "That address belongs to an older sign-in. Try again, then paste the address your browser ends on.",
+		olderCode: "That code is from an earlier attempt to sign in. Try again, then paste the new code.",
+		olderAddress:
+			"That address is from an earlier attempt to sign in. Try again, then paste the address your browser ends on.",
 		noCode: (provider: string) => `There was no code in what you pasted. Paste the code ${provider} shows.`,
 		noCodeInAddress: (provider: string) =>
 			`That address holds no code from ${provider}. Paste the whole address your browser ended on after signing in.`,
 		wholeAddress: "Paste the whole address your browser ended on.",
 		otherAddress: "That address is from another page. Paste the address your browser ended on after signing in.",
 		portTaken: (provider: string) =>
-			`Another sign-in to ${provider} is still waiting on this Pi. Finish or cancel it, then try again.`,
+			`Another attempt to sign in to ${provider} is still waiting on this Pi. Finish or cancel it, then try again.`,
 		notEnterprise:
 			"That isn't a GitHub Enterprise address. Try again with an address like company.ghe.com, or leave it empty.",
 		codeRanOut: "The code ran out before you signed in. Try again for a new code.",
 		clockDrift: (provider: string) =>
-			`The code ran out before ${provider} confirmed the sign-in. Check this Pi's clock, then try again.`,
-		declined: (provider: string) => `The sign-in to ${provider} was declined. Try again to sign in.`,
-		cancelled: "The sign-in was cancelled.",
-		slowAnswer: (provider: string) => `${provider} took too long to answer. Try again.`,
-		noReturn: (provider: string) => `The sign-in to ${provider} didn't come back. Try again.`,
+			`The code ran out before ${provider} confirmed you signed in. Check this Pi's clock, then try signing in again.`,
+		declined: (provider: string) => `Signing in to ${provider} was declined. Try signing in again.`,
+		cancelled: "Signing in was cancelled.",
+		slowAnswer: (provider: string) => `${provider} took too long to answer. Try signing in again.`,
+		noReturn: (provider: string) => `Pi didn't hear back from ${provider}. Try signing in again.`,
 		noCodeSignIn: (provider: string) =>
-			`${provider} doesn't offer sign-in with a code here. Sign in with your browser instead.`,
+			`${provider} doesn't let you sign in with a code here. Sign in with your browser instead.`,
 		noApiKey: (provider: string) =>
 			`${provider} gave Pi no API key. Finish setting up your account there, then try again.`,
-		notAccepted: (provider: string) => `${provider} didn't accept the sign-in. Try again.`,
-		notCompleted: (provider: string) => `${provider} didn't complete the sign-in. Try again.`,
-		refused: (provider: string) => `${provider} refused the sign-in.`,
+		notAccepted: (provider: string) => `${provider} didn't let you sign in. Try signing in again.`,
+		notCompleted: (provider: string) => `Signing in to ${provider} didn't finish. Try signing in again.`,
+		refused: (provider: string) => `${provider} refused to sign you in.`,
 		notUnderstood: (provider: string) => `${provider} answered in a way Pi doesn't understand. Try again later.`,
 		unreachable: (provider: string) => `Pi couldn't reach ${provider}. Check this Pi's connection, then try again.`,
-		expired: "The sign-in took too long.",
-		stopped: "The sign-in was interrupted. Start it again.",
-		noAttempt: "That sign-in is not yours, was used, or ran out. Sign in again.",
+		expired: "Signing in took too long.",
+		stopped: "Signing in was interrupted. Try signing in again.",
+		noAttempt: "That attempt to sign in isn't yours, was used, or ran out. Try signing in again.",
 	},
 });

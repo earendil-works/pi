@@ -51,11 +51,12 @@ export const catalog = {
 		modelMention: "Modell",
 		thinkingTitle: "Denkstufen",
 		thinkingMention: "Denkstufe",
-		noAttempt: "Diese Anmeldung gehört dir nicht, wurde bereits verwendet oder ist abgelaufen. Melde dich erneut an.",
+		noAttempt:
+			"Dieser Versuch, dich anzumelden, gehört dir nicht, wurde bereits verwendet oder ist abgelaufen. Melde dich erneut an.",
 		notInSession: "Du hast keinen Zugriff auf diese Sitzung.",
 		notPresent: "Du bist nicht in diesem Arbeitsbereich.",
 		notOffered: "Dieses Modell wird hier nicht angeboten.",
 		signInFirst: "Melde dich erneut bei diesem Anbieter an.",
-		providersLine: "Die Anmeldungen, die die Sitzungen hier für Modelle verwenden.",
+		providersLine: "Die Modellanbieter, bei denen sich die Sitzungen hier für Modelle anmelden.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;
