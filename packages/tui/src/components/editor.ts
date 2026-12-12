@@ -557,7 +557,7 @@ export class Editor implements Component, Focusable {
 	}
 
 	invalidate(): void {
-		// No cached state to invalidate currently
+		this.visualLayout = undefined;
 	}
 
 	protected renderTopBorder(width: number, hiddenLineCount: number): string {
@@ -1029,8 +1029,8 @@ export class Editor implements Component, Focusable {
 				layoutLines.push({ text: row.text, hasCursor: false });
 				continue;
 			}
-			// The cursor may sit in whitespace a wrapped row does not show; keep it on the row.
-			const cursorPos = Math.min(this.state.cursorCol - row.startCol, row.text.length);
+			// A cursor column outside the row (a provider may set one past the line end) is drawn at the row edge.
+			const cursorPos = Math.max(0, Math.min(this.state.cursorCol - row.startCol, row.text.length));
 			layoutLines.push({ text: row.text, hasCursor: true, cursorPos });
 		}
 		return layoutLines;
@@ -1318,6 +1318,8 @@ export class Editor implements Component, Focusable {
 		const result = this.expandPasteMarkers(this.state.lines.join("\n")).trim();
 
 		this.state = { lines: [""], cursorLine: 0, cursorCol: 0 };
+		// The layout holds several times the text; a hidden editor would keep it until it renders again.
+		this.visualLayout = undefined;
 		this.pastes.clear();
 		this.pasteCounter = 0;
 		this.exitHistoryBrowsing();
@@ -1828,17 +1830,12 @@ export class Editor implements Component, Focusable {
 		const visualLines = layout.rows;
 		const first = layout.firstRows[line];
 		if (first === undefined) return visualLines.length - 1;
-		for (let i = first; i < visualLines.length && visualLines[i]!.logicalLine === line; i++) {
-			const vl = visualLines[i]!;
-			const offset = col - vl.startCol;
-			// Cursor is in this segment if it's within range. For the last
-			// segment of a logical line, cursor can be at length (end position)
-			const isLastSegmentOfLine = i === visualLines.length - 1 || visualLines[i + 1]?.logicalLine !== vl.logicalLine;
-			if (offset >= 0 && (offset < vl.length || (isLastSegmentOfLine && offset === vl.length))) {
-				return i;
-			}
-		}
-		return visualLines.length - 1;
+		// Rows of a line are contiguous: a row holds the columns from its start to the next row's start, and the last
+		// row also holds the end of the line. A column past the end (an autocomplete provider may return one) stays
+		// on the line's last row.
+		let row = first;
+		while (visualLines[row + 1]?.logicalLine === line && visualLines[row + 1]!.startCol <= col) row++;
+		return row;
 	}
 
 	/**

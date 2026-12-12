@@ -4825,6 +4825,48 @@ describe("Editor component", () => {
 			assert.strictEqual(editor.getCursor().line, 1);
 		});
 
+		it("wraps again when paste ids change but the text does not", () => {
+			const editor = new Editor(createTestTUI(), defaultEditorTheme);
+			editor.handleInput("A");
+			editor.handleInput(`\x1b[200~${"line\n".repeat(20).trimEnd()}\x1b[201~`);
+			const marker = editor.getText().slice(1);
+			assert.strictEqual(marker, "[paste #1 +20 lines]");
+
+			// Width 21 leaves 20 columns: a valid marker does not fit after "A" and wraps whole.
+			// Strip the fake cursor (an APC sequence) along with styles.
+			const rows = (lines: readonly string[]) =>
+				lines.slice(1, -1).map((line) => stripVTControlCharacters(line.replace(/\x1b_[^\x07]*\x07/g, "")).trim());
+			assert.deepStrictEqual(rows(editor.render(21)).slice(0, 2), ["A", marker]);
+
+			// setText clears the paste registry: the same text is now ordinary words and wraps at its spaces.
+			editor.setText(editor.getText());
+			assert.deepStrictEqual(rows(editor.render(21)).slice(0, 2), ["A[paste #1 +20", "lines]"]);
+		});
+
+		it("draws a cursor past the line end on that line", async () => {
+			const editor = new Editor(createTestTUI(), defaultEditorTheme);
+			editor.setText("ab\nsecond\nthird");
+			editor.setAutocompleteProvider({
+				getSuggestions: async (lines, cursorLine, cursorCol) =>
+					lines[cursorLine]?.slice(0, cursorCol) === "ab"
+						? { items: [{ value: "abc", label: "abc" }], prefix: "ab" }
+						: null,
+				// A provider may return any column; this one points past the end of "abc".
+				applyCompletion: (lines, cursorLine) => ({ lines: ["abc", ...lines.slice(1)], cursorLine, cursorCol: 9 }),
+			});
+			editor.handleInput("\x1b[A");
+			editor.handleInput("\x1b[A");
+			editor.handleInput("\x05"); // Ctrl+E
+			editor.handleInput("\t");
+			await flushAutocomplete();
+			assert.deepStrictEqual(editor.getCursor(), { line: 0, col: 9 });
+
+			// The fake cursor is drawn at the end of "abc", not on the last line.
+			const lines = editor.render(40).slice(1, 4);
+			assert.ok(lines[0]!.includes(FAKE_CURSOR_START), `cursor not on line 0: ${JSON.stringify(lines)}`);
+			assert.ok(!lines[2]!.includes(FAKE_CURSOR_START), "cursor drawn on the last line");
+		});
+
 		it("wraps again when the width changes", () => {
 			const editor = new Editor(createTestTUI(), defaultEditorTheme);
 			editor.setText("aaaa bbbb cccc dddd eeee\nlast");
