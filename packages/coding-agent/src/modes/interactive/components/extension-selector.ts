@@ -9,6 +9,8 @@ import { CountdownTimer } from "./countdown-timer.ts";
 import { DynamicBorder } from "./dynamic-border.ts";
 import { keyHint, rawKeyHint } from "./keybinding-hints.ts";
 
+const MAX_VISIBLE_OPTIONS = 10;
+
 export interface ExtensionSelectorOptions {
 	tui?: TUI;
 	timeout?: number;
@@ -26,6 +28,9 @@ export class ExtensionSelectorComponent extends Container {
 	private baseTitle: string;
 	private countdown: CountdownTimer | undefined;
 	private onToggleToolsExpanded: (() => void) | undefined;
+	private readonly tui: TUI | undefined;
+	private maxVisible = MAX_VISIBLE_OPTIONS;
+	private showScrollIndicator = true;
 
 	constructor(
 		title: string,
@@ -40,6 +45,7 @@ export class ExtensionSelectorComponent extends Container {
 		this.onSelectCallback = onSelect;
 		this.onCancelCallback = onCancel;
 		this.onToggleToolsExpanded = opts?.onToggleToolsExpanded;
+		this.tui = opts?.tui;
 		this.baseTitle = title;
 
 		this.addChild(new DynamicBorder());
@@ -82,16 +88,33 @@ export class ExtensionSelectorComponent extends Container {
 		this.updateList();
 	}
 
+	override render(width: number): readonly string[] {
+		if (this.tui) {
+			const chromeRows = this.children.reduce(
+				(rows, child) => rows + (child === this.listContainer ? 0 : child.render(width).length),
+				0,
+			);
+			const listRows = Math.max(1, this.tui.terminal.rows - chromeRows);
+			const showScrollIndicator = listRows > 1 && this.options.length > Math.min(MAX_VISIBLE_OPTIONS, listRows);
+			const maxVisible = Math.min(MAX_VISIBLE_OPTIONS, listRows - (showScrollIndicator ? 1 : 0));
+			if (maxVisible !== this.maxVisible || showScrollIndicator !== this.showScrollIndicator) {
+				this.maxVisible = maxVisible;
+				this.showScrollIndicator = showScrollIndicator;
+				this.updateList();
+			}
+		}
+		return super.render(width);
+	}
+
 	private updateList(): void {
 		this.listContainer.clear();
 
-		const maxVisible = 10;
 		// Center the window on the selection, then clamp it to the list boundaries.
 		const startIndex = Math.max(
 			0,
-			Math.min(this.selectedIndex - Math.floor(maxVisible / 2), this.options.length - maxVisible),
+			Math.min(this.selectedIndex - Math.floor(this.maxVisible / 2), this.options.length - this.maxVisible),
 		);
-		const endIndex = Math.min(startIndex + maxVisible, this.options.length);
+		const endIndex = Math.min(startIndex + this.maxVisible, this.options.length);
 
 		for (let i = startIndex; i < endIndex; i++) {
 			const isSelected = i === this.selectedIndex;
@@ -101,7 +124,7 @@ export class ExtensionSelectorComponent extends Container {
 			this.listContainer.addChild(new Text(text, 1, 0));
 		}
 
-		if (startIndex > 0 || endIndex < this.options.length) {
+		if (this.showScrollIndicator && (startIndex > 0 || endIndex < this.options.length)) {
 			const scrollInfo = theme.fg("muted", `  (${this.selectedIndex + 1}/${this.options.length})`);
 			this.listContainer.addChild(new Text(scrollInfo, 0, 0));
 		}

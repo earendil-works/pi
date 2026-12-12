@@ -1,5 +1,6 @@
-import { type Component, Container, Text } from "@earendil-works/pi-tui";
+import { type Component, Container, type Terminal, Text } from "@earendil-works/pi-tui";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { VirtualTerminal } from "../../tui/test/virtual-terminal.ts";
 import { InteractiveMode } from "../src/modes/interactive/interactive-mode.ts";
 import { initTheme } from "../src/modes/interactive/theme/theme.ts";
 
@@ -9,6 +10,7 @@ type DialogContext = {
 	editor: Component & { getText(): string; setText(text: string): void };
 	focused: Component | undefined;
 	ui: {
+		terminal: Terminal;
 		setFocus: (component: Component) => void;
 		requestRender: () => void;
 		showOverlay: (component: Component) => { hide: () => void; setHidden: (hidden: boolean) => void };
@@ -57,6 +59,7 @@ function createContext(): DialogContext & DialogMethods {
 		editor,
 		focused: undefined,
 		ui: {
+			terminal: new VirtualTerminal(),
 			setFocus: (component) => {
 				context.focused = component;
 			},
