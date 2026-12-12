@@ -14,8 +14,8 @@
 //   link yet (`undefined`), nor does a registry not in yet: a link given before would name the wrong app. A thing the
 //   reader only manages opens its Settings face in the app (`~settings`). `linkOf` is the link's `href`, under the
 //   host's link base (`linkHref`). `opensIn` names the other app a tap opens (the row draws its icon).
-// - A one-shot view (`Open in <App>` in the menu, only where it does something the tap doesn't): "Open in Coding" on a
-//   row whose tap leaves the coding app, naming the app with `?app=` once.
+// - "Open in Coding" in the menu, only where it does something the tap doesn't: on a row whose tap leaves the coding
+//   app, a view of it in the coding app (`?app=`, a push).
 // - The row menu (`menu`): the base items by the roles rules (a session: Rename, Copy link, Share, Move, Archive; a
 //   place: New, Settings, then the session's; a thing: Open settings, Rename, Move, Hide or Show; "Open in Coding"
 //   first where it applies), then the row kind's
@@ -45,7 +45,6 @@ import {
 	groupRows,
 	type KindGrouping,
 	type RegisteredApps,
-	type Target,
 	targetPath,
 	type WholeHold,
 } from "@earendil-works/p4/v1/web";
@@ -441,7 +440,10 @@ function lookOf(row: RailRow, inputs: RailInputs): RowLook {
 function tapOf(row: RailRow, rootIndex: number, inputs: RailInputs): AppChoice | typeof UNKNOWN {
 	if (inputs.apps === undefined) return UNKNOWN;
 	const own = ownOf(row, rootIndex, inputs);
-	return own === UNKNOWN ? UNKNOWN : appOfLink(inputs.choice, targetOf(row), own, inputs.apps);
+	if (own === UNKNOWN) return UNKNOWN;
+	// Most rows have none of their own (a thing never has, `ownOf`): no target is built for them, per row and render.
+	if (own === null) return inputs.choice;
+	return appOfLink(inputs.choice, { kind: "workspace", workspace: row.workspace }, own, inputs.apps);
 }
 
 /**
@@ -454,13 +456,6 @@ function ownOf(row: RailRow, rootIndex: number, inputs: RailInputs): OpensWith |
 	const held = inputs.levels.get(row.workspace) ?? inputs.menuLevels.get(row.workspace);
 	if (held === undefined) return treeHolds(row.path, row.path.length - 1, rootIndex, inputs) ? UNKNOWN : null;
 	return held.opensWith === undefined ? UNKNOWN : held.opensWith;
-}
-
-/** The target `row` names. */
-function targetOf(row: RailRow): Target {
-	return row.kind === "workspace"
-		? { kind: "workspace", workspace: row.workspace }
-		: { kind: "thing", workspace: row.workspace, thing: row.thing };
 }
 
 /** A row's own Opens with, or the registry, not known yet (see `tapOf`). */
@@ -499,7 +494,7 @@ function hrefWith(row: RailRow, to: AppChoice): string {
 }
 
 /** The coding app's settings piece (`app-route.ts`). */
-export const SETTINGS_PIECE = ["~settings"];
+const SETTINGS_PIECE = ["~settings"];
 
 /**
  * A workspace row's settings in the coding app (`-/~settings`), named as the address names it (`choice`, so a pick
@@ -525,7 +520,7 @@ function menuOf(
 	const tap = tapOf(row, rootIndex, inputs);
 	if (href === undefined || tap === UNKNOWN) return LOADING;
 	const base: MenuItem[] = [];
-	// The one-shot view in the app drawing the rail, where the tap leaves it (see the file's head).
+	// "Open in Coding": the row in the app drawing the rail, where the tap leaves it (see the file's head).
 	const openIn = tap.app !== inputs.choice.app ? inputs.choice : undefined;
 	const shown = openIn === undefined ? undefined : appOf(openIn.app, inputs);
 	if (openIn !== undefined && shown !== undefined)

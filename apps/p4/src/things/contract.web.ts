@@ -43,7 +43,6 @@ export {
 	type AppLinkTo,
 	type AppPick,
 	appOfLink,
-	type OpensWithRow,
 	pickApp,
 	pickHomeApp,
 } from "./app-order.ts";

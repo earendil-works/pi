@@ -165,7 +165,6 @@ export {
 	moveOption,
 	type Names,
 	NotAvailable,
-	type OpensWithRow,
 	type OverriddenStart,
 	type PageContent,
 	type PagedHold,

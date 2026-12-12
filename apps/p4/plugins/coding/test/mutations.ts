@@ -478,8 +478,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a place row's own Opens with names the app its tap opens",
 		file: `${C}/rail-model.ts`,
-		find: "return own === UNKNOWN ? UNKNOWN : appOfLink(inputs.choice, targetOf(row), own, inputs.apps);",
-		replace: "return own === UNKNOWN ? UNKNOWN : inputs.choice;",
+		find: 'return appOfLink(inputs.choice, { kind: "workspace", workspace: row.workspace }, own, inputs.apps);',
+		replace: "return inputs.choice;",
 		tests: MODEL,
 	},
 	{

@@ -1,25 +1,16 @@
 // The rail's foot (target §20, "The rail"; on a phone the drawer's foot): the person at the start (the chrome's
 // `Account`, the app placing the account itself: their account menu on a desktop, the account sheet with its status
-// lines on a phone) and at the end ⚙, Pi's Settings face in the app (`~settings` at Pi, an app's link with the app's
-// piece, so it stays in the app drawing the page: `useAppLinks`; a history entry) for anyone
-// present at Pi, shown pressed while it is open. In the collapsed sidebar compact: the person's initial over ⚙, each
+// lines on a phone) and at the end ⚙, Pi's Settings face in the app (`openTarget` with the Settings face, as the
+// session's gear: the app's `~settings` at Pi, a history entry; Pi is on every path the app shows, so no read) for
+// anyone present at Pi, shown pressed while it is open. In the collapsed sidebar compact: the person's initial over ⚙, each
 // named in a tooltip.
 
 import { IconButton, Tooltip } from "@earendil-works/elanor-react";
 import { PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
-import {
-	navigate,
-	SettingsIcon,
-	useAppLinks,
-	useMessages,
-	useNames,
-	useWatch,
-	useWorkspace,
-} from "@earendil-works/p4/v1/web";
+import { SettingsIcon, useMessages, useNames, useViewHost, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
 import { Account, type ChromeVariant } from "@earendil-works/p4/v1/web/chrome";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
-import { SETTINGS_PIECE } from "./rail-model.ts";
 
 /** The foot; `settingsOf` the place whose Settings face shows now, `variant` the account's form. */
 export function RailFoot({
@@ -31,7 +22,7 @@ export function RailFoot({
 }) {
 	const { t } = useMessages(messages);
 	const names = useNames();
-	const linkTo = useAppLinks();
+	const host = useViewHost();
 	// Pi: the page's one hold (the chrome holds it for the page's life).
 	const pi = useWorkspace(PI_WORKSPACE);
 	const info = useWatch(pi.kind === "ready" ? pi.ref.info : undefined);
@@ -43,23 +34,15 @@ export function RailFoot({
 				<Gear
 					label={t("settingsOf", names.place(info.kind, info.name))}
 					named={variant === "compact"}
-					onOpen={() => {
-						const pi = { kind: "workspace", workspace: info.workspace } as const;
-						const to = linkTo({
-							target: pi,
-							path: [info.workspace],
-							opensWith: info.opensWith,
-							piece: SETTINGS_PIECE,
-						});
-						// A link with a piece is always known: it stays in the app drawing the page.
-						if (to !== undefined) navigate(to);
-					}}
+					onOpen={() => host.openTarget({ kind: "workspace", workspace: info.workspace }, SETTINGS)}
 					open={piSettings}
 				/>
 			) : null}
 		</div>
 	);
 }
+
+const SETTINGS = { kind: "settings" } as const;
 
 /**
  * Pi's ⚙: pressed while its Settings face shows, else opening it; `named`, its name in a tooltip at its inline end (the

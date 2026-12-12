@@ -31,13 +31,10 @@ export type AppPick =
 	  }
 	| { readonly kind: "none" };
 
-/** A path row as the pick reads it: its workspace and its Opens with (a `PathRow`, or a level an app holds). */
-export type OpensWithRow = Pick<PathRow, "workspace" | "opensWith">;
-
 /** What draws a target's main area: `face` (not its Settings face, which no app draws) over `path` (see the head). */
 export function pickApp(
 	face: Exclude<Face, { readonly kind: "settings" }>,
-	path: readonly OpensWithRow[],
+	path: readonly PathRow[],
 	apps: RegisteredApps | undefined,
 ): AppPick {
 	if (apps === undefined) return LOADING;
@@ -127,7 +124,7 @@ const NONE = { kind: "none" } as const;
  * registered app ends it); none where no row names one.
  */
 function pathApp(
-	path: readonly OpensWithRow[],
+	path: readonly PathRow[],
 	apps: RegisteredApps,
 ): { readonly app: RegisteredApp; readonly root: WorkspaceId } | undefined {
 	let found: { app: RegisteredApp; root: WorkspaceId } | undefined;
@@ -141,6 +138,6 @@ function pathApp(
 }
 
 /** The registered app `row`'s Opens with names, if any. */
-function namedApp(row: OpensWithRow, apps: RegisteredApps): RegisteredApp | undefined {
+function namedApp(row: PathRow, apps: RegisteredApps): RegisteredApp | undefined {
 	return row.opensWith?.kind === "app" ? apps.byId.get(row.opensWith.app)?.value : undefined;
 }
