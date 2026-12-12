@@ -33,7 +33,7 @@ import {
 import { allEntries, chatSetup, openChat } from "./chat-support.ts";
 import { addHooks } from "./harness-support.ts";
 import { context } from "./session-support.ts";
-import { aborted, type Deferred, deferred } from "./task-support.ts";
+import { aborted, type Deferred, deferred, eventually } from "./task-support.ts";
 
 /** The answer a gate waits for, under the key `ok` of the gated call's task. */
 export const Answer = defineSignal({ name: "test.answer", version: 1, schema: obj({ allow: bool() }) });
@@ -348,11 +348,12 @@ export async function parkedCall(harness: Harness): Promise<{ on: readonly TaskI
 
 /** Wait (on Harness state, flushing turns) until the code mode call is parked on exactly `count` tasks. */
 export async function untilParked(harness: Harness, count: number): Promise<readonly TaskId[]> {
-	for (;;) {
-		const parked = await parkedCall(harness);
-		if (parked !== undefined && parked.on.length === count && !harness.wake().active) return parked.on;
-		await new Promise((resolve) => setImmediate(resolve));
-	}
+	let parked: { on: readonly TaskId[] } | undefined;
+	await eventually(async () => {
+		parked = await parkedCall(harness);
+		return parked?.on.length === count && !harness.wake().active;
+	});
+	return parked!.on;
 }
 
 /** Deliver the gate's answer to the gated call `label`. */

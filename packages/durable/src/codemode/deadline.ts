@@ -25,11 +25,11 @@ const Disarm = defineSignal({ name: "pi.codemode.deadline-disarm", version: 1, s
 
 type DeadlineCheckpoint = { phase: "arm" } | { phase: "end" };
 
-/** `fired`: the deadline came; otherwise the call disarmed it. */
-type DeadlineResult = { fired: boolean };
-
-/** The deadline task: sleeps until `until` or the disarm signal, whichever comes first, then completes. */
-export const CodemodeDeadlineTask = defineTask<{ until: number }, DeadlineCheckpoint, DeadlineResult>({
+/**
+ * The deadline task: sleeps until `until` or the disarm signal, whichever comes first, then completes. Its ending is all
+ * it tells: the woken call compares the clock with the deadline itself.
+ */
+export const CodemodeDeadlineTask = defineTask<{ until: number }, DeadlineCheckpoint, null>({
 	name: "pi.codemode.deadline",
 	version: 1,
 	initial: () => ({ phase: "arm" }),
@@ -45,14 +45,8 @@ export const CodemodeDeadlineTask = defineTask<{ until: number }, DeadlineCheckp
 				}),
 				context,
 			),
-		end: (task, runtime, context) =>
-			runtime.commit(
-				() => ({
-					status: "terminal",
-					outcome: { status: "completed", result: { fired: task.state.wake?.reason !== "signal" } },
-				}),
-				context,
-			),
+		end: (_task, runtime, context) =>
+			runtime.commit(() => ({ status: "terminal", outcome: { status: "completed", result: null } }), context),
 	},
 	abort: (_task, runtime, context) =>
 		runtime.commit(() => ({ status: "terminal", outcome: { status: "aborted" } }), context),

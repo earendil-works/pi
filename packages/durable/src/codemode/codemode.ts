@@ -376,7 +376,7 @@ class CodemodeCall {
 	private gate!: Promise<void>;
 	private openGate!: () => void;
 	/** Live tool calls whose result the script has not got yet, admitted under their keys: VM call ID to task. */
-	private readonly pending = new Map<number, TaskId>();
+	private readonly outstanding = new Map<number, TaskId>();
 	/** The VM's last report that it waits: having processed result `seq`, it had issued `issued` calls. */
 	private idle: { seq: number; issued: number } | undefined;
 	/**
@@ -388,7 +388,7 @@ class CodemodeCall {
 	/** The nested calls' slot statuses, and a call when one may have parked; armed at the first script that could park. */
 	private readonly statuses: NestedStatusWatch;
 	/**
-	 * The calls of `pending` not seen parked since they were admitted, in call order: a check reads from the first,
+	 * The calls of `outstanding` not seen parked since they were admitted, in call order: a check reads from the first,
 	 * which kept the last one from parking, and stops at the first not parked, so each call is read about once.
 	 */
 	private readonly unverified = new Set<number>();
@@ -636,7 +636,7 @@ class CodemodeCall {
 		}
 		if (this.deadline === undefined) return;
 		const status = (await api.getTask(this.deadline, context))?.state.status;
-		if ((status === "terminal" || status === "completing") && api.now() < until) this.parkable = false;
+		if (status === "terminal" && api.now() < until) this.parkable = false;
 	}
 
 	/**
@@ -668,14 +668,21 @@ class CodemodeCall {
 			);
 			return;
 		}
-		// The rule again after the reads, at the decision.
+		// The rule again at the decision, after the reads: what they ran (a lookup of the watch's value) must not have
+		// finished the run or cancelled the call unseen, which a park would hide as a decision of its own.
 		if (!this.allParked() || !this.mayPark()) return;
-		this.parked = { kind: "wait", on: [...this.pending.values()], policy: "any" };
+		this.parked = { kind: "wait", on: [...this.outstanding.values()], policy: "any" };
 		// Ends the run at once (`stopped`): what still arrives is dropped.
 		this.controller.abort(new Error("The script parked"));
 	}
 
-	/** The park rule's part about the call and its VM: it waits on live tool calls only, and nothing is underway. */
+	/**
+	 * The park rule's part about the call and its VM: it waits on live tool calls only, and nothing is underway. Some
+	 * conditions state the rule though others imply them, kept so it reads whole: a cancelled call has its run
+	 * finished (`stopped`), a run still replaying or unreleased has no live call outstanding, and an empty wait is a
+	 * stalled script, which the VM fails; nothing being journaled is the rule (a park could not land before a commit
+	 * in flight anyway).
+	 */
 	private mayPark(): boolean {
 		return (
 			this.parkable &&
@@ -688,25 +695,25 @@ class CodemodeCall {
 			!this.committing &&
 			this.queue.length === 0 &&
 			this.acks.size === 0 &&
-			this.waiting.length === 0 &&
-			this.held.length === 0 &&
-			this.durableIssued >= this.issued &&
-			this.pending.size > 0 &&
-			this.pending.size === this.issued - this.journalLength
+			this.outstanding.size > 0 &&
+			// Every issued call without a journaled result is an admitted nested call: none waits for its count, is held,
+			// is a global, or waits for a model slot (those are not in `outstanding`; a call leaves it as its result
+			// comes, before it is queued).
+			this.outstanding.size === this.issued - this.journalLength
 		);
 	}
 
 	/**
-	 * Whether every pending call's slot is parked. The calls not seen parked yet are read in order up to the first that
+	 * Whether every outstanding call's slot is parked. The calls not seen parked yet are read in order up to the first that
 	 * is not; once all were seen, all are read again, since one may have run meanwhile, and one that has is read first
 	 * next time.
 	 */
 	private allParked(): boolean {
 		for (const id of this.unverified) {
-			if (!parkedStatus(this.statuses.status(this.pending.get(id)!))) return false;
+			if (!parkedStatus(this.statuses.status(this.outstanding.get(id)!))) return false;
 			this.unverified.delete(id);
 		}
-		for (const [id, task] of this.pending) {
+		for (const [id, task] of this.outstanding) {
 			if (!parkedStatus(this.statuses.status(task))) {
 				this.unverified.add(id);
 				return false;
@@ -966,7 +973,7 @@ class CodemodeCall {
 					this.diverge(`call ${call.id} is ${describe(call)}, but was ${made.made}`);
 					return;
 				}
-				if (made.kind === "same" && made.endedAt !== undefined) ended.push({ call, at: made.endedAt });
+				if (made.kind === "ended") ended.push({ call, at: made.endedAt });
 				else launched.push(call);
 			}
 		} else launched.push(...calls);
@@ -1024,12 +1031,12 @@ class CodemodeCall {
 		return calls.map((call, index) => {
 			const record = records[index];
 			const input = record?.input as ToolTaskInput | undefined;
-			if (record === undefined || input?.kind !== "nested") return NOT_MADE;
+			if (record === undefined || input?.kind !== "nested") return NONE;
 			const made = input.call;
 			if (call.target !== "tool" || made.name !== call.name || !sameJson(made.arguments, call.args ?? {}))
 				return { kind: "other", made: `tools.${made.name}(${JSON.stringify(made.arguments)})` };
 			// A record written before lifecycle times has no `endedAt`: it ended before any that has one.
-			return record.state.status === "terminal" ? { kind: "same", endedAt: record.endedAt ?? 0 } : { kind: "same" };
+			return record.state.status === "terminal" ? { kind: "ended", endedAt: record.endedAt ?? 0 } : SAME;
 		});
 	}
 
@@ -1092,7 +1099,7 @@ class CodemodeCall {
 			// A journaled call's result is delivered by the replay; only a live one is something the script waits for.
 			const live = !this.replayIndex.has(call.id);
 			if (live) {
-				this.pending.set(call.id, nested.taskId);
+				this.outstanding.set(call.id, nested.taskId);
 				this.unverified.add(call.id);
 				this.checkPark();
 			}
@@ -1100,7 +1107,7 @@ class CodemodeCall {
 				result = await nested.result(this.context);
 			} finally {
 				if (live) {
-					this.pending.delete(call.id);
+					this.outstanding.delete(call.id);
 					this.unverified.delete(call.id);
 				}
 			}
@@ -1250,12 +1257,17 @@ class CodemodeCall {
 
 /** What an earlier attempt made under a call's key (`CodemodeCall.earlier()`). */
 type Earlier =
-	| { readonly kind: "new" }
-	/** `endedAt`: its nested call is terminal, ended then. */
-	| { readonly kind: "same"; readonly endedAt?: number }
+	/** No call under its key: a new one. */
+	| { readonly kind: "none" }
+	/** This call, still live. */
+	| { readonly kind: "same" }
+	/** This call, ended then (Harness clock). */
+	| { readonly kind: "ended"; readonly endedAt: number }
+	/** Another call: another target, tool, or arguments. */
 	| { readonly kind: "other"; readonly made: string };
 
-const NOT_MADE: Earlier = { kind: "new" };
+const NONE: Earlier = { kind: "none" };
+const SAME: Earlier = { kind: "same" };
 
 /** A script's call of `models.classify()` or `models.generateImages()` as the call of its internal tool. */
 function asToolCall(call: CodemodeHostCall): CodemodeHostCall {

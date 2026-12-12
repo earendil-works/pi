@@ -54,6 +54,13 @@ async function outcomeOf(harness: Harness, id: TaskId) {
 	return record?.state.status === "terminal" ? record.state.outcome : undefined;
 }
 
+/** How a deadline task ended: `fired` at or after its deadline (Harness clock), `disarmed` before it. */
+async function endOf(harness: Harness, id: TaskId): Promise<"fired" | "disarmed" | undefined> {
+	const record = await harness.getTask(id, context);
+	if (record?.state.status !== "terminal" || record.state.outcome.status !== "completed") return undefined;
+	return record.endedAt! >= (record.input as { until: number }).until ? "fired" : "disarmed";
+}
+
 /** Nothing live is left: no task holds `completing`, no timer `wake.at`. */
 async function nothingLive(harness: Harness): Promise<void> {
 	await eventually(async () => (await harness.inspect(context)).tasks.length === 0);
@@ -74,7 +81,7 @@ describe("a timed script that parks", () => {
 		await answer(harness, "a");
 		expect((await submission.wait(context)).status).toBe("done");
 		expect(await scriptResult(harness)).toEqual({ text: "gated a", isError: false });
-		expect(await outcomeOf(harness, deadline!.id)).toEqual({ status: "completed", result: { fired: false } });
+		expect(await endOf(harness, deadline!.id)).toBe("disarmed");
 		await nothingLive(harness);
 		await harness.close(context);
 	});
@@ -113,7 +120,7 @@ describe("a timed script that parks", () => {
 		const result = await scriptResult(harness);
 		expect(result.isError).toBe(true);
 		expect(result.text).toContain("Script timed out: its deadline passed while it was not running.");
-		expect(await outcomeOf(harness, deadline!.id)).toEqual({ status: "completed", result: { fired: true } });
+		expect(await endOf(harness, deadline!.id)).toBe("fired");
 		expect(chat.counters.effects.size).toBe(0);
 		expect(chat.counters.withdrawn.sort()).toEqual(["a", "b"]);
 		expect(chat.counters.vmStarts).toBe(1);
@@ -163,7 +170,7 @@ describe("a timed script that parks", () => {
 		const result = await scriptResult(harness);
 		expect(result.isError).toBe(true);
 		expect(result.text).toContain("timed out");
-		expect(await outcomeOf(harness, deadline!.id)).toEqual({ status: "completed", result: { fired: false } });
+		expect(await endOf(harness, deadline!.id)).toBe("disarmed");
 		await nothingLive(harness);
 		await harness.close(context);
 	});
@@ -186,7 +193,7 @@ describe("a timed script that parks", () => {
 			await answer(harness, "a", ending !== "denied");
 			expect((await submission.wait(context)).status).toBe("done");
 			expect((await scriptResult(harness)).isError).toBe(true);
-			expect(await outcomeOf(harness, deadline!.id)).toEqual({ status: "completed", result: { fired: false } });
+			expect(await endOf(harness, deadline!.id)).toBe("disarmed");
 			await nothingLive(harness);
 			await harness.close(context);
 		}
@@ -267,7 +274,7 @@ describe("a timed script's outcome (review round 1)", () => {
 		chat.setup.registry.install(codemode);
 		expect((await submission.wait(context)).status).toBe("done");
 		await eventually(async () => (await statusOf(harness, task)) === "terminal");
-		expect(await outcomeOf(harness, timer!)).toEqual({ status: "completed", result: { fired: false } });
+		expect(await endOf(harness, timer!)).toBe("disarmed");
 		await nothingLive(harness);
 		await harness.close(context);
 	});
@@ -374,10 +381,8 @@ describe("the deadline task", () => {
 		);
 		await harness.commit((tx) => disarmDeadline(tx, id), context);
 		harness.resume();
-		expect((await harness.waitForTask(id, context)).state.outcome).toEqual({
-			status: "completed",
-			result: { fired: false },
-		});
+		await harness.waitForTask(id, context);
+		expect(await endOf(harness, id)).toBe("disarmed");
 		// A second disarm of an ended task changes nothing.
 		await harness.commit((tx) => disarmDeadline(tx, id), context);
 		await harness.close(context);
