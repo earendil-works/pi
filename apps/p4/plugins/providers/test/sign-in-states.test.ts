@@ -1,7 +1,7 @@
 // Every state a sign-in shows, in a browser at both widths (`sign-in-form.tsx`), over the flows probe's scripted flow
 // in place of GitHub Copilot's (`test/plugins/flows-probe`, a `CredentialFlows` entry): a browser login's address and
-// its question, a wrong code ending the attempt with a failure the form doesn't know (said as a failed sign-in, the flow's
-// own words kept below as its detail) and Try again, the right one done; a device
+// its question, a wrong code ending the attempt with the flow's own words (a failure no table of pi-ai's takes) and
+// Try again, the right one done; a device
 // code with its progress, waiting; an API key's masked question. Nothing scrolls sideways at 360 px.
 
 import assert from "node:assert/strict";
@@ -16,7 +16,7 @@ const SIDEWAYS =
 
 describe("a sign-in's states", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [{ width: 360, height: 800, phone: true }, DESKTOP]) {
-		it(`shows each step of a sign-in, an unknown failure with the flow's words as its detail (${viewport.width}px)`, async () => {
+		it(`shows each step of a sign-in, a failure in the flow's words (${viewport.width}px)`, async () => {
 			const w = await pageWorld({ viewport, plugins: ["test/plugins/things-probe", "test/plugins/flows-probe"] });
 			const b = w.page.browser;
 			const pick = async (method: string) => {
@@ -42,8 +42,8 @@ describe("a sign-in's states", { skip: BROWSER_SKIP }, () => {
 				await b.type("[data-providers-prompt]", "bad");
 				await b.click("[data-providers-submit]");
 				await w.shows("[data-providers-retry]");
-				assert.equal(await b.text("[data-things-make-step] [data-error-line]"), "The sign-in failed.");
-				assert.equal(await b.text("[data-things-make-step] [data-providers-detail]"), "That code was wrong.");
+				assert.equal(await b.text("[data-things-make-step] [data-error-line]"), "That code was wrong.");
+				assert.equal(await b.evaluate(`document.querySelector("[data-providers-detail]")`), null);
 				await b.click("[data-providers-retry]");
 				await w.shows("[data-providers-prompt]");
 				await b.type("[data-providers-prompt]", "good");

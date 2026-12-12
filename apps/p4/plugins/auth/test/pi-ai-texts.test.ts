@@ -1,379 +1,438 @@
-// pi-ai's login texts in the person's words (`pi-ai-texts.ts`): each text the tables list becomes its own rule's
-// message (no earlier rule shadows it), each pattern takes pi-ai's texts as its flows make them, a failure keeps pi-ai's
-// text as its detail exactly where its rule says so, and texts the tables don't list show as said (questions, choices,
-// notes) or as "The sign-in failed." with the text as the detail (failures). Pinned to pi-ai's source: every text the
-// tables list, and every sample below, is found in pi-ai's OAuth flows, so a wording change in pi-ai fails here.
+// pi-ai's login texts in the person's words (`pi-ai-texts.ts`), site by site (`pi-ai-sites.ts`): each text pi-ai makes
+// becomes its message (a note that only repeats the step above left out), a failure said for what its flow asked to
+// paste (a code alone only in Anthropic's copy-code sign-in); a failure's text leaves the server only as far as its
+// entry matches it (no server's body: a token endpoint's never reaches a page); Try again repeats the person's way
+// only after a failure that way may survive; texts no table lists are another flow's, shown as said. Pinned to pi-ai's
+// source both ways: every site's whole expression is found in its file and its text fits that expression's literal,
+// every table entry is made by a site, and every failure pi-ai's OAuth flows throw is a site or named as one no
+// sign-in reaches, so a changed or new text fails here instead of reaching the page raw. Copilot's device flow runs
+// for real, on stubbed answers from GitHub.
 
 import assert from "node:assert/strict";
-import { globSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import type { AuthEvent, AuthPrompt } from "@earendil-works/p4/v1";
+import { loadProvider } from "@earendil-works/p4/v1/server";
 import {
 	FAILURES,
-	type FailureRule,
 	failureOf,
 	NOTES,
 	noteOf,
 	OPTIONS,
 	optionOf,
+	type Pasted,
+	pastedOf,
+	placeholderOf,
+	publicText,
 	QUESTIONS,
 	questionOf,
-	type TextRule,
 } from "../pi-ai-texts.ts";
+import { FLOW_FILES, NODE_TEXTS, SITES, type Site, UNREACHED } from "./pi-ai-sites.ts";
 
 const PROVIDER = "Anthropic";
 
-/** pi-ai's OAuth flows' source, by file name. */
-const OAUTH = fileURLToPath(new URL("../../../../../packages/ai/src/auth/oauth/", import.meta.url));
-const SOURCES = new Map(globSync("*.ts", { cwd: OAUTH }).map((file) => [file, readFileSync(OAUTH + file, "utf8")]));
+/** What a server answered, in the sites' texts: it must never leave the server. */
+const SECRET = "tok-SECRET";
 
-/**
- * A text as one of pi-ai's flows makes it at run time, the message key it becomes, and where pi-ai writes it (a file of
- * its OAuth flows and a fragment of its source there; none: Node's own text).
- */
-type Sample = { readonly said: string; readonly key: string; readonly from?: readonly [string, string] };
+/** pi-ai's source, by file under `packages/ai/src/`. */
+const SOURCE = fileURLToPath(new URL("../../../../../packages/ai/src/", import.meta.url));
+const SOURCES: ReadonlyMap<string, string> = new Map(
+	[
+		...new Set([...FLOW_FILES, ...SITES.flatMap((site) => [site.file, ...(site.with ?? []).map(([file]) => file)])]),
+	].map((file) => [file, readFileSync(SOURCE + file, "utf8")]),
+);
 
-const QUESTION_SAMPLES: readonly Sample[] = [
-	{ said: "Sign in to Radius:", key: "chooseMethod", from: ["radius.ts", "message: `Sign in to "] },
-];
-
-const NOTE_SAMPLES: readonly Sample[] = [
-	{
-		said: "Listening for OAuth callback on http://localhost:53693/callback",
-		key: "waitingForYou",
-		from: ["radius.ts", "`Listening for OAuth callback on "],
-	},
-	{
-		said: "Listening for OpenRouter OAuth callback on http://localhost:3000/callback",
-		key: "waitingForYou",
-		from: ["openrouter.ts", "`Listening for OpenRouter OAuth callback on "],
-	},
-];
-
-/** A failure sample: as `Sample`, and whether pi-ai's text stays as the detail. */
-type FailureSample = Sample & { readonly detail: boolean };
-
-const FAILURE_SAMPLES: readonly FailureSample[] = [
-	{
-		said: "The pasted callback URL must start with http://localhost:1455/auth/callback",
-		key: "otherAddress",
-		detail: false,
-		from: ["openai-chatgpt.ts", "`The pasted callback URL must start with "],
-	},
-	{
-		said: "Port 1455 is in use, probably by an unfinished login in another pi session or by the Codex CLI. Cancel that login and try again.",
-		key: "portTaken",
-		detail: false,
-		from: ["openai-chatgpt.ts", " is in use, probably by an unfinished login"],
-	},
-	{
-		said: "Device flow timed out after one or more slow_down responses. This is often caused by clock drift in WSL or VM environments. Please sync or restart the VM clock and try again.",
-		key: "clockDrift",
-		detail: false,
-		from: ["device-code.ts", '"Device flow timed out after one or more slow_down responses.'],
-	},
-	{
-		said: "Anthropic sign-in timed out",
-		key: "slowAnswer",
-		detail: false,
-		from: ["callback-server.ts", " sign-in timed out`"],
-	},
-	{
-		said: "OpenAI Codex device code login is not enabled for this server. Use browser login or verify the server URL.",
-		key: "noCodeSignIn",
-		detail: false,
-		from: [
-			"openai-codex.ts",
-			'"OpenAI Codex device code login is not enabled for this server. Use browser login or verify the server URL."',
-		],
-	},
-	{
-		said: "Meta did not issue an API key. Complete setup at https://developers.meta.com/setup",
-		key: "noApiKey",
-		detail: true,
-		from: ["meta.ts", "`Meta did not issue an API key."],
-	},
-	{
-		said: "Meta session expired (status 401). Run `/login meta` to sign in again.",
-		key: "notAccepted",
-		detail: false,
-		from: ["meta.ts", "`Meta session expired (status "],
-	},
-	{
-		said: "Token exchange request failed. url=https://platform.claude.com/v1/oauth/token; redirect_uri=x; response_type=authorization_code; details=Error: HTTP request failed. status=400",
-		key: "notCompleted",
-		detail: true,
-		from: ["anthropic.ts", "`Token exchange request failed. url="],
-	},
-	{
-		said: "OpenAI Codex token exchange failed (400): invalid_grant",
-		key: "notCompleted",
-		detail: true,
-		from: ["openai-codex.ts", "`OpenAI Codex token "],
-	},
-	{
-		said: "OpenAI OAuth token request failed (400): invalid_grant",
-		key: "notCompleted",
-		detail: true,
-		from: ["openai-chatgpt.ts", "`OpenAI OAuth token request failed ("],
-	},
-	{
-		said: "OpenRouter OAuth key exchange failed (HTTP 400): bad code",
-		key: "notCompleted",
-		detail: true,
-		from: ["openrouter.ts", "`OpenRouter OAuth key exchange failed (HTTP "],
-	},
-	{
-		said: "Radius OAuth token request failed: invalid_grant",
-		key: "notCompleted",
-		detail: true,
-		from: ["radius.ts", '"Radius OAuth token request failed"'],
-	},
-	{
-		said: "Meta API key mint failed with status 500",
-		key: "notCompleted",
-		detail: true,
-		from: ["meta.ts", "`Meta API key mint failed with status "],
-	},
-	{
-		said: "OpenAI Codex device code request failed with status 500: down",
-		key: "notStarted",
-		detail: true,
-		from: ["openai-codex.ts", "`OpenAI Codex device code request failed with status "],
-	},
-	{
-		said: "OpenAI Codex device auth failed with status 500",
-		key: "notStarted",
-		detail: true,
-		from: ["openai-codex.ts", "`OpenAI Codex device auth failed with status "],
-	},
-	{
-		said: "Kimi Code device authorization failed with status 500",
-		key: "notStarted",
-		detail: true,
-		from: ["kimi-coding.ts", "`Kimi Code device authorization failed with status "],
-	},
-	{
-		said: "Kimi Code device token request failed with status 500",
-		key: "notStarted",
-		detail: true,
-		from: ["kimi-coding.ts", "`Kimi Code device token request failed with status "],
-	},
-	{
-		said: "Kimi Code device token request failed (status 400): invalid_request",
-		key: "notStarted",
-		detail: true,
-		from: ["kimi-coding.ts", "`Kimi Code device token request failed (status "],
-	},
-	{
-		said: "Meta device authorization failed with status 500",
-		key: "notStarted",
-		detail: true,
-		from: ["meta.ts", "`Meta device authorization failed with status "],
-	},
-	{
-		said: "Meta device token request failed with status 500",
-		key: "notStarted",
-		detail: true,
-		from: ["meta.ts", "`Meta device token request failed with status "],
-	},
-	{
-		said: "Radius OAuth device authorization failed: invalid_client",
-		key: "notStarted",
-		detail: true,
-		from: ["radius.ts", '"Radius OAuth device authorization failed"'],
-	},
-	{
-		said: "Could not load Radius OAuth config from https://radius.example: 503 down",
-		key: "notStarted",
-		detail: true,
-		from: ["radius.ts", "`Could not load Radius OAuth config from "],
-	},
-	{
-		said: "xAI OAuth device authorization failed (HTTP 500)",
-		key: "notStarted",
-		detail: true,
-		from: ["xai.ts", "`xAI OAuth "],
-	},
-	{
-		said: "Device flow failed: access_denied: The user denied the request",
-		key: "notStarted",
-		detail: true,
-		from: ["github-copilot.ts", "`Device flow failed: "],
-	},
-	{
-		said: "ChatGPT authorization failed: access_denied",
-		key: "refused",
-		detail: true,
-		from: ["openai-chatgpt.ts", "`ChatGPT authorization failed: "],
-	},
-	{
-		said: "OpenAI authorization failed: The user denied access",
-		key: "refused",
-		detail: true,
-		from: ["callback-server.ts", " authorization failed: "],
-	},
-	{
-		said: "Invalid device code response",
-		key: "notUnderstood",
-		detail: true,
-		from: ["github-copilot.ts", '"Invalid device code response"'],
-	},
-	{
-		said: 'Invalid OpenAI Codex device code response: {"user_code":"X"}',
-		key: "notUnderstood",
-		detail: true,
-		from: ["openai-codex.ts", "`Invalid OpenAI Codex device code response: "],
-	},
-	{
-		said: "Kimi Code token exchange response missing fields: {}",
-		key: "notUnderstood",
-		detail: true,
-		from: ["kimi-coding.ts", " response missing fields:"],
-	},
-	{
-		said: "Token exchange returned invalid JSON. url=https://platform.claude.com/v1/oauth/token; body=<html>",
-		key: "notUnderstood",
-		detail: true,
-		from: ["anthropic.ts", "`Token exchange returned invalid JSON. url="],
-	},
-	{
-		said: "xAI OAuth returned invalid JSON (HTTP 502)",
-		key: "notUnderstood",
-		detail: true,
-		from: ["xai.ts", "`xAI OAuth returned invalid JSON (HTTP "],
-	},
-	{
-		said: "Untrusted verification_uri in device code response",
-		key: "notUnderstood",
-		detail: true,
-		from: ["github-copilot.ts", '"Untrusted verification_uri in device code response"'],
-	},
-	{
-		said: "OpenAI OAuth token response has invalid access_token",
-		key: "notUnderstood",
-		detail: true,
-		from: ["openai-chatgpt.ts", "`OpenAI OAuth token response has invalid "],
-	},
-	{
-		said: "OpenAI OAuth grant did not include api.responses.write",
-		key: "notUnderstood",
-		detail: true,
-		from: ["openai-chatgpt.ts", "`OpenAI OAuth grant did not include "],
-	},
-	// Node's own text for a fetch that reached no server.
-	{ said: "fetch failed", key: "unreachable", detail: true },
-];
-
-/** The texts a table lists as whole texts, each with its rule. */
-function listed<R extends TextRule>(rules: readonly R[]): (readonly [string, R])[] {
-	return rules.flatMap((rule) =>
-		rule.said.flatMap((said) => (typeof said === "string" ? [[said, rule] as const] : [])),
-	);
+/** The key the form says for `text` of `kind` (a failure after the flow asked to paste `pasted`); `hidden` for none. */
+function keyOf(kind: Site["kind"], text: string, pasted: Pasted): string | undefined {
+	switch (kind) {
+		case "question":
+			return questionOf(text, PROVIDER)?.key;
+		case "option":
+			return optionOf(text)?.key;
+		case "note": {
+			const note = noteOf(text, PROVIDER);
+			return note === "hidden" ? "hidden" : note?.key;
+		}
+		case "failure":
+			return failureOf(text, PROVIDER, pasted)?.message.key;
+	}
 }
 
-/** The key of rule `rule`'s message. */
-const keyOf = (rule: TextRule) => rule.as(PROVIDER).key;
-
-describe("pi-ai's questions, choices and notes", () => {
-	const tables = [
-		["question", QUESTIONS, questionOf],
-		["choice", OPTIONS, optionOf],
-		["note", NOTES, noteOf],
-	] as const;
-	for (const [what, rules, of] of tables) {
-		for (const [said, rule] of listed(rules)) {
-			it(`say the ${what} "${said}" as ${keyOf(rule)}`, () => {
-				assert.equal(of(said, PROVIDER)?.key, keyOf(rule));
-			});
-		}
-	}
-
-	for (const sample of QUESTION_SAMPLES) {
-		it(`say the question "${sample.said}" as ${sample.key}`, () => {
-			assert.equal(questionOf(sample.said, PROVIDER)?.key, sample.key);
+describe("pi-ai's texts, site by site", () => {
+	for (const site of SITES) {
+		it(`say ${site.file}'s "${site.said}" as ${site.key}`, () => {
+			assert.equal(keyOf(site.kind, site.said, site.pasted ?? "address"), site.key);
 		});
 	}
 
-	for (const sample of NOTE_SAMPLES) {
-		it(`say the note "${sample.said}" as ${sample.key}`, () => {
-			assert.equal(noteOf(sample.said, PROVIDER)?.key, sample.key);
+	for (const text of NODE_TEXTS) {
+		it(`say Node's "${text.said}" as ${text.key}`, () => {
+			assert.equal(keyOf(text.kind, text.said, "address"), text.key);
 		});
 	}
 
 	it("name the provider the form signs in to", () => {
 		assert.deepEqual(questionOf("Paste the code Anthropic shows after you sign in:", "Claude")?.params, ["Claude"]);
+		assert.deepEqual(failureOf("Missing authorization code", "Claude", "code")?.message.params, ["Claude"]);
 	});
 
-	it("leave a text they don't list as the flow said it (the MCP server's own)", () => {
+	it("leave a text no table lists as the flow said it (the MCP server's own)", () => {
 		assert.equal(questionOf("Paste the address your browser ended on.", PROVIDER), undefined);
-		assert.equal(optionOf("Bearer token", PROVIDER), undefined);
+		assert.equal(optionOf("Bearer token"), undefined);
 		assert.equal(noteOf("Finishing the sign-in…", PROVIDER), undefined);
+		assert.equal(
+			failureOf(
+				"Pi couldn't complete the server's sign-in. A pasted address must be the whole address.",
+				PROVIDER,
+				"address",
+			),
+			undefined,
+		);
+	});
+
+	it("leave out pi-ai's technical placeholders, keep an example the person reads", () => {
+		assert.equal(placeholderOf("Paste the code Anthropic shows after you sign in:", "code#state"), undefined);
+		assert.equal(
+			placeholderOf(
+				"Complete login in your browser, or paste the final redirect URL here:",
+				"http://127.0.0.1:1455/auth/callback",
+			),
+			undefined,
+		);
+		assert.equal(
+			placeholderOf("GitHub Enterprise URL/domain (blank for github.com)", "company.ghe.com"),
+			"company.ghe.com",
+		);
+		assert.equal(placeholderOf("Paste the address your browser ended on.", "https://…"), "https://…");
 	});
 });
 
-describe("pi-ai's failures", () => {
-	for (const [said, rule] of listed<FailureRule>(FAILURES)) {
-		it(`say "${said}" as ${keyOf(rule)}`, () => {
-			const failure = failureOf(said, PROVIDER);
-			assert.equal(failure.message.key, keyOf(rule));
-			assert.equal(failure.detail, rule.detail === "shown" ? said : undefined);
-		});
-	}
+describe("what a flow asked to paste", () => {
+	const notes = (file: string) =>
+		SITES.filter((site) => site.kind === "note" && site.file === file && site.key === "hidden");
 
-	for (const sample of FAILURE_SAMPLES) {
-		it(`say "${sample.said}" as ${sample.key}${sample.detail ? ", its text as the detail" : ""}`, () => {
-			const failure = failureOf(sample.said, PROVIDER);
-			assert.equal(failure.message.key, sample.key);
-			assert.equal(failure.detail, sample.detail ? sample.said : undefined);
-		});
-	}
-
-	it("say a state mismatch as a code from an older sign-in, naming the provider", () => {
-		assert.deepEqual(failureOf("OAuth state mismatch", PROVIDER), {
-			message: { namespace: "pi.auth", key: "olderCode", params: [PROVIDER] },
-			detail: undefined,
-		});
+	it("is a code alone after Anthropic's copy-code note, an address after any other", () => {
+		assert.equal(
+			pastedOf(["Complete login in your browser, then copy the code Anthropic shows and paste it here."]),
+			"code",
+		);
+		for (const site of SITES.filter(
+			(site) => site.kind === "note" && site.key === "hidden" && site.said.includes("redirect URL"),
+		)) {
+			assert.equal(pastedOf([site.said]), "address", site.file);
+		}
+		assert.equal(pastedOf([]), "address");
 	});
 
-	it("say a failure they don't list as a failed sign-in, its text kept as the detail", () => {
-		assert.deepEqual(failureOf(" Unknown Anthropic login method: x ", PROVIDER), {
-			message: { namespace: "pi.auth", key: "failed", params: [] },
-			detail: " Unknown Anthropic login method: x ",
-		});
+	it("says ChatGPT's old or code-less return address in address words, never to paste a code (Astra)", () => {
+		const chatGpt = pastedOf(notes("auth/oauth/openai-chatgpt.ts").map((site) => site.said));
+		assert.equal(chatGpt, "address");
+		assert.equal(failureOf("OAuth state mismatch", "OpenAI", chatGpt)?.message.key, "olderAddress");
+		assert.equal(failureOf("Missing authorization code", "OpenAI", chatGpt)?.message.key, "noCodeInAddress");
+		assert.equal(
+			failureOf("Paste the full callback URL from the browser", "OpenAI", chatGpt)?.message.key,
+			"wholeAddress",
+		);
+	});
+
+	it("says Anthropic's copy-code failures in code words", () => {
+		assert.equal(failureOf("OAuth state mismatch", PROVIDER, "code")?.message.key, "olderCode");
+		assert.equal(failureOf("Missing authorization code", PROVIDER, "code")?.message.key, "noCode");
 	});
 });
 
-describe("the tables, pinned to pi-ai's source", () => {
-	it("find every text they list in pi-ai's OAuth flows", () => {
-		const missing = [QUESTIONS, OPTIONS, NOTES, FAILURES]
-			.flatMap((rules) => listed<TextRule>(rules).map(([said]) => said))
-			.filter((said) => ![...SOURCES.values()].some((source) => source.includes(said)));
-		assert.deepEqual(missing, []);
+describe("a failure's text leaving the server", () => {
+	for (const site of SITES.filter((site) => site.kind === "failure")) {
+		it(`passes on ${site.file}'s "${site.said}" without a server's answer, still said as ${site.key}`, () => {
+			const sent = publicText(site.said);
+			assert.ok(!sent.includes(SECRET), sent);
+			const failure = failureOf(sent, PROVIDER, site.pasted ?? "address");
+			assert.equal(failure?.message.key, site.key);
+			assert.ok(!(failure?.detail ?? "").includes(SECRET));
+		});
+	}
+
+	it("keeps a token endpoint's serialized response on the server (Astra: Codex's missing fields)", () => {
+		const said = "OpenAI Codex token exchange response missing fields: {}";
+		assert.equal(publicText(said), "OpenAI Codex token exchange response missing fields");
+		assert.equal(
+			failureOf(said, "OpenAI Codex", "address")?.detail,
+			"OpenAI Codex token exchange response missing fields",
+		);
 	});
 
-	it("find every sample where it says it comes from", () => {
-		const samples = [...QUESTION_SAMPLES, ...NOTE_SAMPLES, ...FAILURE_SAMPLES];
-		const missing = samples.filter(({ from }) => from !== undefined && !SOURCES.get(from[0])?.includes(from[1]));
+	it("passes on a failure no table lists as it is (another flow's own words)", () => {
+		assert.equal(publicText("The server refused the sign-in."), "The server refused the sign-in.");
+	});
+});
+
+describe("what Try again does", () => {
+	it("repeats the person's way after a wrong or old paste or the moment's", () => {
+		for (const said of [
+			"OAuth state mismatch",
+			"Missing authorization code",
+			"Device flow timed out",
+			"Login cancelled",
+		]) {
+			assert.equal(failureOf(said, PROVIDER, "code")?.retry, "same", said);
+		}
+	});
+
+	it("asks again when the way itself failed or another way may work (Astra: Codex's device code not enabled)", () => {
+		for (const said of [
+			"OpenAI Codex device code login is not enabled for this server. Use browser login or verify the server URL.",
+			"OAuth callback did not complete.",
+			"OpenRouter sign-in timed out",
+			"OpenAI Codex device code request failed with status 500",
+			"fetch failed",
+		]) {
+			assert.equal(failureOf(said, PROVIDER, "address")?.retry, "choose", said);
+		}
+	});
+});
+
+/** Copilot's login on `answers` for GitHub's endpoints (by path), the failure's text it ends with. */
+async function copilotFailure(answers: (path: string) => Response): Promise<string> {
+	const oauth = (await loadProvider("github-copilot"))?.auth.oauth;
+	assert.ok(oauth !== undefined);
+	const real = globalThis.fetch;
+	globalThis.fetch = async (input: string | URL | Request) =>
+		answers(new URL(input instanceof Request ? input.url : input).pathname);
+	try {
+		await oauth.login({
+			signal: AbortSignal.timeout(60_000),
+			notify: (_event: AuthEvent) => {},
+			prompt: async (_prompt: AuthPrompt) => "",
+		});
+	} catch (error) {
+		return (error as Error).message;
+	} finally {
+		globalThis.fetch = real;
+	}
+	assert.fail("the login succeeded");
+}
+
+/** GitHub's device code, then `token` for every poll. */
+const deviceThen = (token: () => Response) => (path: string) =>
+	path === "/login/device/code"
+		? Response.json({
+				device_code: "device",
+				user_code: "ABCD-1234",
+				verification_uri: "https://github.com/login/device",
+				expires_in: 30,
+				interval: 1,
+			})
+		: token();
+
+describe("Copilot's device flow, driven", () => {
+	it("says a denied device code as declined (Astra)", async () => {
+		const said = await copilotFailure(deviceThen(() => Response.json({ error: "access_denied" })));
+		assert.equal(failureOf(publicText(said), "GitHub Copilot", "address")?.message.key, "declined");
+	});
+
+	it("says an expired device code as run out (Astra)", async () => {
+		const said = await copilotFailure(deviceThen(() => Response.json({ error: "expired_token" })));
+		assert.equal(failureOf(publicText(said), "GitHub Copilot", "address")?.message.key, "codeRanOut");
+	});
+
+	it("keeps GitHub's status, never its body, and the body never decides the failure (Astra: a 503)", async () => {
+		const said = await copilotFailure(
+			() => new Response(`upstream sign-in timed out ${SECRET}`, { status: 503, statusText: "Service Unavailable" }),
+		);
+		const failure = failureOf(publicText(said), "GitHub Copilot", "address");
+		assert.equal(failure?.message.key, "notCompleted");
+		assert.equal(failure?.detail, "503 Service Unavailable");
+	});
+});
+
+/** The sites whose expression `sources` no longer hold, each as its file and text. */
+function unpinned(sources: ReadonlyMap<string, string>): string[] {
+	return SITES.filter((site) =>
+		[[site.file, site.source] as const, ...(site.with ?? [])].some(
+			([file, source]) => !(sources.get(file) ?? "").includes(source),
+		),
+	).map((site) => `${site.file}: ${site.said}`);
+}
+
+describe("the sites, pinned to pi-ai's source", () => {
+	it("find every site's whole expression in its file", () => {
+		assert.deepEqual(unpinned(SOURCES), []);
+	});
+
+	it("fail when a text changes inside its literal (Astra: Anthropic's question extended, Radius's colon)", () => {
+		const changed = new Map(SOURCES);
+		const edit = (file: string, from: string, to: string) => {
+			const source = changed.get(file)!;
+			assert.ok(source.includes(from));
+			changed.set(file, source.replace(from, to));
+		};
+		edit(
+			"auth/oauth/anthropic.ts",
+			'message: "Select Anthropic login method:"',
+			'message: "Select Anthropic login method: choose one"',
+		);
+		// biome-ignore lint/suspicious/noTemplateCurlyInString: pi-ai's source, quoted.
+		edit("auth/oauth/radius.ts", "`Sign in to ${options.name}:`", "`Sign in to ${options.name}?`");
+		assert.deepEqual(unpinned(changed), [
+			"auth/oauth/anthropic.ts: Select Anthropic login method:",
+			"auth/oauth/radius.ts: Sign in to Radius:",
+		]);
+	});
+
+	it("make each site's text from its expression's literal", () => {
+		const misfits = SITES.filter(
+			(site) => !new RegExp(`^${lastLiteral(site.source)}${site.with === undefined ? "$" : ""}`).test(site.said),
+		);
 		assert.deepEqual(
-			missing.map(({ said }) => said),
+			misfits.map((site) => `${site.file}: ${site.said}`),
 			[],
 		);
 	});
 
-	it("take a sample for every pattern", () => {
-		const tables = [
-			[QUESTIONS, QUESTION_SAMPLES],
-			[NOTES, NOTE_SAMPLES],
-			[FAILURES, FAILURE_SAMPLES],
-		] as const;
-		const untaken = tables.flatMap(([rules, samples]) =>
-			rules.flatMap((rule: TextRule) =>
-				rule.said.filter(
-					(said): said is RegExp => typeof said !== "string" && !samples.some((sample) => said.test(sample.said)),
+	it("make every text and pattern the tables list at some site", () => {
+		const texts = [...SITES, ...NODE_TEXTS].map((site) => site.said);
+		const unmade = [QUESTIONS, OPTIONS, NOTES, FAILURES].flatMap((rules) =>
+			rules.flatMap((rule) =>
+				rule.said.filter((known) =>
+					typeof known === "string" ? !texts.includes(known) : !texts.some((text) => known.test(text)),
 				),
 			),
 		);
-		assert.deepEqual(untaken.map(String), []);
+		assert.deepEqual(unmade.map(String), []);
+	});
+
+	it("take every failure pi-ai's OAuth flows throw: a site of it, or named as one no sign-in reaches", () => {
+		const taken = (file: string) =>
+			new Set([
+				...SITES.filter((site) => site.file === file && site.kind === "failure").map((site) =>
+					lastLiteral(site.source),
+				),
+				...UNREACHED.filter(([at]) => at === file).map(([, source]) => lastLiteral(source)),
+			]);
+		const untaken = FLOW_FILES.flatMap((file) => {
+			const mine = taken(file);
+			return failureLiterals(SOURCES.get(file)!)
+				.filter((literal) => !mine.has(literal))
+				.map((literal) => `${file}: ${literal}`);
+		});
+		assert.deepEqual(untaken, []);
+	});
+
+	it("fail when a flow throws a failure no site takes", () => {
+		const added = `${SOURCES.get("auth/oauth/anthropic.ts")!}\nthrow new Error("Anthropic is out of tea");\n`;
+		assert.deepEqual(
+			failureLiterals(added).filter((literal) => literal.includes("tea")),
+			[patternOf("Anthropic is out of tea")],
+		);
 	});
 });
+
+/**
+ * The failures `source` throws, each its literal as a pattern: an `Error`'s text, a device poll's `failed` message, a
+ * Radius response error's words, a poller's `…_MESSAGE` constant (an `Error` of no literal, a message read from
+ * elsewhere, has none).
+ */
+function failureLiterals(source: string): string[] {
+	const found: string[] = [];
+	for (const match of source.matchAll(/new Error\(|readOAuthResponseError\(response, /g)) {
+		const literal = lastTopLiteral(source, match.index + match[0].length);
+		if (literal !== undefined) found.push(literal);
+	}
+	for (const match of source.matchAll(/status: "failed",\s*message: |const [A-Z_]+_MESSAGE =\s*/g)) {
+		const at = match.index + match[0].length;
+		const c = source[at];
+		if (c === '"' || c === "'") found.push(quoted(source, at)[0]);
+		else if (c === "`") found.push(template(source, at)[0]);
+	}
+	return found;
+}
+
+/** The last literal among a call's arguments from `at` (just past its `(`) to its `)`, as a pattern. */
+function lastTopLiteral(source: string, at: number): string | undefined {
+	let depth = 1;
+	let i = at;
+	let last: string | undefined;
+	while (depth > 0) {
+		const c = source[i]!;
+		if (c === '"' || c === "'" || c === "`") {
+			const [pattern, end] = c === "`" ? template(source, i) : quoted(source, i);
+			if (depth === 1) last = pattern;
+			i = end;
+		} else {
+			if (c === "(") depth++;
+			if (c === ")") depth--;
+			i++;
+		}
+	}
+	return last;
+}
+
+/**
+ * The last literal `source` holds (a string, or a template with its placeholders), as a pattern of the texts it makes:
+ * a template's `${…}` any text.
+ */
+function lastLiteral(source: string): string {
+	let last = "";
+	let at = 0;
+	while (at < source.length) {
+		const c = source[at]!;
+		if (c === '"' || c === "'") [last, at] = quoted(source, at);
+		else if (c === "`") [last, at] = template(source, at);
+		else at++;
+	}
+	return last;
+}
+
+/** The quoted string at `at` as a pattern, and where it ends. */
+function quoted(source: string, at: number): [string, number] {
+	const quote = source[at];
+	let text = "";
+	let i = at + 1;
+	while (source[i] !== quote) {
+		text += source[i] === "\\" ? source[++i] : source[i];
+		i++;
+	}
+	return [patternOf(text), i + 1];
+}
+
+/** The template at `at` as a pattern (each placeholder any text), and where it ends. */
+function template(source: string, at: number): [string, number] {
+	let pattern = "";
+	let i = at + 1;
+	while (source[i] !== "`") {
+		if (source[i] === "\\") {
+			pattern += patternOf(source[i + 1]!);
+			i += 2;
+		} else if (source[i] === "$" && source[i + 1] === "{") {
+			i = placeholderEnd(source, i + 2);
+			pattern += "[\\s\\S]*?";
+		} else {
+			pattern += patternOf(source[i]!);
+			i++;
+		}
+	}
+	return [pattern, i + 1];
+}
+
+/** Where the placeholder whose expression starts at `at` ends (past its `}`), over nested strings and templates. */
+function placeholderEnd(source: string, at: number): number {
+	let depth = 1;
+	let i = at;
+	while (depth > 0) {
+		const c = source[i]!;
+		if (c === "`") i = template(source, i)[1];
+		else if (c === '"' || c === "'") i = quoted(source, i)[1];
+		else {
+			if (c === "{") depth++;
+			if (c === "}") depth--;
+			i++;
+		}
+	}
+	return i;
+}
+
+/** `text` as a pattern matching itself. */
+function patternOf(text: string): string {
+	return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}

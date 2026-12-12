@@ -2,7 +2,8 @@
 // attempt through the person's `CredentialSignIn` (questions, their answers, the flow's notices), the credential in no
 // value the page gets; a cancel ends the attempt; a new start replaces the running one (the old id adopts nothing); a
 // flow of no model provider runs through the same attempts, and adopting it into a model provider is refused; a sign-in
-// for a thing hands the thing to its flow and names it in its attempt; only a person signs in.
+// for a thing hands the thing to its flow and names it in its attempt; only a person signs in; a failure ends the
+// attempt in the flow's words, pi-ai's without what a provider's server answered after them.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -201,17 +202,20 @@ describe("signing in", () => {
 		}
 	});
 
-	it("ends a failed flow's attempt with the flow's own words, else that the sign-in failed", async () => {
+	it("ends a failed flow's attempt with the flow's own words, else that the sign-in failed; of pi-ai's words never a provider's answer (Astra)", async () => {
 		const failing = defineFacet((_host, self) =>
 			self.contribute(CredentialFlows, [
 				{
 					flow: own.flow("test.failing"),
-					methods: ["worded", "mute"].map((method) => ({
+					methods: ["worded", "mute", "token"].map((method) => ({
 						method,
 						label: { namespace: "test", key: method, params: [] },
 					})),
 					run: async (interaction, { method }) => {
 						const code = await interaction.prompt({ type: "manual_code", message: "Paste the code" });
+						// pi-ai's token exchange failing, the token endpoint's body after its words.
+						if (method === "token")
+							throw new Error(`OpenAI Codex token exchange failed (400): {"access_token":"tok-${code}"}`);
 						throw new Error(method === "worded" ? ` That code was wrong: ${code}. ` : "");
 					},
 				},
@@ -223,6 +227,7 @@ describe("signing in", () => {
 			for (const [method, message] of [
 				["worded", { key: "failedWith", params: ["That code was wrong: 42."] }],
 				["mute", { key: "failed", params: [] }],
+				["token", { key: "failedWith", params: ["OpenAI Codex token exchange failed (400)"] }],
 			] as const) {
 				const attempt = await sign.start({ flow: own.flow("test.failing"), method }, ctx);
 				const asked = await until(sign.attempt, (value) => at(value, attempt, "working"), within(method, context));

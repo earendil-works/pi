@@ -43,6 +43,7 @@ import {
 	type PromptId,
 } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { publicText } from "./pi-ai-texts.ts";
 
 /** How long a sign-in may take before it ends. */
 const DEADLINE_MS = 10 * 60_000;
@@ -395,12 +396,13 @@ class Running {
 }
 
 /**
- * What the person reads of a flow that failed with `error`: its own words (the form says pi-ai's in the person's words,
- * `pi-ai-texts.ts`), else that the sign-in failed.
+ * What the person reads of a flow that failed with `error`: its own words, else that the sign-in failed. pi-ai's words
+ * go out only as far as `publicText` passes them (never a body a provider's server answered, which may hold tokens);
+ * the form says them in the person's words (`pi-ai-texts.ts`).
  */
 function failedMessage(error: unknown): MessageData {
 	const why = error instanceof Error ? error.message.trim() : "";
-	return why === "" ? messages.message("failed") : messages.message("failedWith", why);
+	return why === "" ? messages.message("failed") : messages.message("failedWith", publicText(why));
 }
 
 /** Runs `flow` by `options` for `running`, its questions and steps told through `reports`: its credential. */
