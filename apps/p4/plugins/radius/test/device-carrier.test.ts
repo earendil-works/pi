@@ -1,9 +1,9 @@
 // This device's forward carrier (`device-carrier.ts`, over `device-forwards.ts`) on p4's real server against a fake
 // relay (`remote-world.ts`): it forwards only while signed in and registered with Radius, saying why not otherwise
-// (its forwards still listed and closed); a forward's addresses are unknown until a link naming the origins connected,
-// then the relay's templates with its id, the public one only while public; opening a port again changes what it
-// names and keeps how it was opened; p4's own port and more than `MAX_FORWARDS` are refused; a follower sees each
-// change; a close of one gone does nothing.
+// (its forwards still listed and closed, its refusal saying what to do); a forward's addresses are unknown until a
+// link naming the origins connected, then the relay's templates with its id, the public one only while public; opening
+// a port again changes what it names and keeps how it was opened; p4's own port and more than `MAX_FORWARDS` are
+// refused; a follower sees each change; a close of one gone does nothing.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -84,11 +84,20 @@ describe("whether it forwards", () => {
 			"unavailable while registration is off",
 		);
 		await refused(carrier.open(machine, { port: 5173, opened: BY_PERSON }, context), "invalid", "forwardsRemoteOff");
+		await assert.rejects(
+			carrier.open(machine, { port: 5173, opened: BY_PERSON }, context),
+			/remote access is off: an owner turns on Register this Pi with Radius under Remote access/,
+			"an agent reads what to do",
+		);
 		await w.connected();
 		const { forward } = await carrier.open(machine, { port: 5173, opened: BY_PERSON }, context);
 		await w.managing((account, ctx) => account.signOut({}, ctx));
 		const out = await forwardsUntil((now) => now.status.kind === "unavailable", "signed out");
 		assert.deepEqual(out.status.kind === "unavailable" && out.status.problem.message.key, "forwardsSignedOut");
+		await assert.rejects(
+			carrier.open(machine, { port: 5173, opened: BY_PERSON }, context),
+			/isn't signed in to Radius: an owner signs it in/,
+		);
 		assert.deepEqual(
 			out.forwards.map((row) => row.forward),
 			[forward],

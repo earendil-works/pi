@@ -38,7 +38,7 @@ import { RadiusAccess, type RadiusAccessValue } from "./contract.server.ts";
 import { RadiusMachine } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { open } from "./oauth.ts";
-import { problemOf, radiusError } from "./problems.ts";
+import { problemOf, radiusError, SIGNED_OUT_FIX } from "./problems.ts";
 
 /** What the carrier works with: the keeper and the sign-in now, a machine's connection, this Pi's id. */
 export type MachineForwardsParts = {
@@ -251,13 +251,16 @@ function changes(request: ForwardOpen): Record<string, unknown> {
  * offline, or for an agent without the `forwards` feature).
  */
 async function agentOf(parts: MachineForwardsParts, machine: MachineId, context: Context): Promise<Connection> {
-	if (parts.access() === undefined) throw radiusError(messages.message("forwardsSignedOut"), "signed out of Radius");
+	if (parts.access() === undefined) throw radiusError(messages.message("forwardsSignedOut"), SIGNED_OUT_FIX);
 	const host = await parts.keep().reach(machine, RadiusMachine.name, context);
 	const connection = host === undefined ? undefined : parts.connectionOf(host);
 	if (connection === undefined) throw radiusError(FAILED, "no connection to the machine");
 	const { features } = await connection.info(context.abortSignal);
 	if (!(features ?? []).includes("forwards")) {
-		throw radiusError(messages.message("machineNoForwards"), "pi-env lacks the forwards feature");
+		throw radiusError(
+			messages.message("machineNoForwards"),
+			"the machine's pi-env agent is too old to forward ports: update pi-env on the machine",
+		);
 	}
 	return connection;
 }

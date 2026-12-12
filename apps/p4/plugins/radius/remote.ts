@@ -37,7 +37,7 @@ import { DeviceForwardsStore, MAX_FORWARDS } from "./device-forwards.ts";
 import { messages } from "./messages.ts";
 import { type Principal, shellOf } from "./oauth.ts";
 import { radiusPlugin } from "./plugin.ts";
-import { problemOf } from "./problems.ts";
+import { problemOf, REMOTE_OFF_FIX, SIGNED_OUT_FIX } from "./problems.ts";
 import { NO_ORIGINS, type RemoteOrigins } from "./relay-origins.ts";
 import { keepLink } from "./remote-link.ts";
 import { RemoteMark } from "./remote-mark.ts";
@@ -75,13 +75,13 @@ const READY: MachineForwards["status"] = { kind: "ready" };
 /** This device can't forward: the Pi is signed out of Radius. */
 const SIGNED_OUT: MachineForwards["status"] = {
 	kind: "unavailable",
-	problem: { message: messages.message("forwardsSignedOut"), details: "signed out of Radius" },
+	problem: { message: messages.message("forwardsSignedOut"), details: SIGNED_OUT_FIX },
 };
 
 /** This device can't forward: the Pi is not registered with Radius (the switch is off). */
 const REMOTE_OFF: MachineForwards["status"] = {
 	kind: "unavailable",
-	problem: { message: messages.message("forwardsRemoteOff"), details: "remote access is off" },
+	problem: { message: messages.message("forwardsRemoteOff"), details: REMOTE_OFF_FIX },
 };
 
 /** Serves `RadiusRemote` on `host`, and holds it for the plugin's life. */

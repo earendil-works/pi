@@ -135,9 +135,10 @@ export const messages = radiusPlugin.messages({
 		remoteSigningIn: "Signing in…",
 		remoteSignInFailed: "Radius couldn't sign you in to this Pi. Reload to try again.",
 		// This device's port forwards, carried on the link.
-		forwardsSignedOut: "This Pi isn't signed in to Radius: an owner signs it in from Radius, in Pi's things.",
+		forwardsSignedOut:
+			"This Pi isn't signed in to Radius: an owner signs it in on the Radius thing's Settings, in Global, to forward ports.",
 		forwardsRemoteOff:
-			"Remote access is off: an owner turns on Register this Pi with Radius, in Pi's things, to forward this device's ports.",
+			"Remote access is off: an owner turns on Register this Pi with Radius under Remote access, in the Radius thing's Settings, to forward this device's ports.",
 		noForward: "This port forward is gone.",
 		tooManyForwards: (count: number) => `This device has ${count} port forwards already: close one first.`,
 		ownPort: (port: number) => `Port ${port} is this Pi's own: it is never forwarded.`,

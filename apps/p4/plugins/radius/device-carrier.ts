@@ -37,7 +37,7 @@ export function deviceCarrier(parts: DeviceParts): ForwardCarrier {
 		open: async (_machine, { port, opened, ...change }, context) => {
 			const { status } = forwards.value;
 			if (status.kind === "unavailable") {
-				throw invalid("args", `radius: this device can't forward now (${status.problem.details})`, {
+				throw invalid("args", `radius: this device can't forward ports now: ${status.problem.details}`, {
 					message: status.problem.message,
 				});
 			}
