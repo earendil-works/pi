@@ -42,6 +42,7 @@ import type {
 	ContextEventResult,
 	ContextUsage,
 	ContextWithSystemEvent,
+	EditorFactory,
 	EntryRenderer,
 	ExecuteToolOptions,
 	Extension,
@@ -58,6 +59,7 @@ import type {
 	ExtensionShortcut,
 	ExtensionToolContext,
 	ExtensionUIContext,
+	FooterFactory,
 	InputEvent,
 	InputEventResult,
 	InputSource,
@@ -790,6 +792,26 @@ export class ExtensionRunner {
 			const renderer = ext.messageRenderers.get(customType);
 			if (renderer) {
 				return renderer;
+			}
+		}
+		return undefined;
+	}
+
+	/** The first editor declaration in extension load order, with its source for error reporting. */
+	getEditorFactory(): { factory: EditorFactory; extensionPath: string } | undefined {
+		for (const extension of this.extensions) {
+			if (extension.editorFactory) {
+				return { factory: extension.editorFactory, extensionPath: extension.path };
+			}
+		}
+		return undefined;
+	}
+
+	/** The first footer declaration in extension load order, with its source for error reporting. */
+	getFooterFactory(): { factory: FooterFactory; extensionPath: string } | undefined {
+		for (const extension of this.extensions) {
+			if (extension.footerFactory) {
+				return { factory: extension.footerFactory, extensionPath: extension.path };
 			}
 		}
 		return undefined;

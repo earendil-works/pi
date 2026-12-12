@@ -154,6 +154,13 @@ export interface WorkingIndicatorOptions {
 export type AutocompleteProviderFactory = (current: AutocompleteProvider) => AutocompleteProvider;
 export type EditorFactory = (tui: TUI, theme: EditorTheme, keybindings: KeybindingsManager) => EditorComponent;
 
+/** Creates a footer with access to the current session's branch and extension statuses. */
+export type FooterFactory = (
+	tui: TUI,
+	theme: Theme,
+	footerData: ReadonlyFooterDataProvider,
+) => Component & { dispose?(): void };
+
 /**
  * Formats the host's configured keybindings for display.
  * Extensions should use these instead of importing `keyText`/`keyHint`: an import may resolve to another copy of
@@ -223,11 +230,7 @@ export interface ExtensionUIContext {
 	 * git branch and extension statuses from setStatus(). Context usage is on
 	 * ctx.getContextUsage(), token stats on ctx.sessionManager.getEntries(), model info on ctx.model.
 	 */
-	setFooter(
-		factory:
-			| ((tui: TUI, theme: Theme, footerData: ReadonlyFooterDataProvider) => Component & { dispose?(): void })
-			| undefined,
-	): void;
+	setFooter(factory: FooterFactory | undefined): void;
 
 	/** Set a custom header component (shown at startup, above chat), or undefined to restore the built-in header. */
 	setHeader(factory: ((tui: TUI, theme: Theme) => Component & { dispose?(): void }) | undefined): void;
@@ -1800,6 +1803,12 @@ export interface ExtensionAPI {
 	/** Choose how tool calls are drawn. Resolvers run in extension load order. */
 	registerToolRenderer(resolver: ToolRendererResolver): void;
 
+	/** Register an editor for the first interactive frame. The first extension in load order wins. */
+	registerEditor(factory: EditorFactory): void;
+
+	/** Register a footer for the first interactive frame. The first extension in load order wins. */
+	registerFooter(factory: FooterFactory): void;
+
 	// =========================================================================
 	// Actions
 	// =========================================================================
@@ -2337,6 +2346,8 @@ export interface Extension {
 	messageRenderers: Map<string, MessageRenderer>;
 	toolRenderers?: ToolRendererResolver[];
 	markdownTransformer?: MarkdownTransformerRegistration;
+	editorFactory?: EditorFactory;
+	footerFactory?: FooterFactory;
 	entryRenderers?: Map<string, EntryRenderer>;
 	commands: Map<string, RegisteredCommand>;
 	flags: Map<string, ExtensionFlag>;

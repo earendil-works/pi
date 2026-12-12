@@ -95,12 +95,13 @@ import type {
 	ExtensionUIContext,
 	ExtensionUIDialogOptions,
 	ExtensionWidgetOptions,
+	FooterFactory,
 	MarkdownTransformer,
 	ProjectTrustContext,
 	UserBashEventResult,
 	WorkingIndicatorOptions,
 } from "../../core/extensions/index.ts";
-import { FooterDataProvider, type ReadonlyFooterDataProvider } from "../../core/footer-data-provider.ts";
+import { FooterDataProvider } from "../../core/footer-data-provider.ts";
 import { configureHttpDispatcher, formatHttpIdleTimeoutMs } from "../../core/http-dispatcher.ts";
 import { type AppKeybinding, KeybindingsManager } from "../../core/keybindings.ts";
 import { createCompactionSummaryMessage, createCustomMessage } from "../../core/messages.ts";
@@ -765,8 +766,10 @@ export class InteractiveMode {
 			this.resetExtensionUI();
 		});
 		this.runtimeHost.setRebindSession(async () => {
-			await this.rebindCurrentSession({ renderBeforeBind: true });
+			setRegisteredThemes(this.session.resourceLoader.getThemes().themes);
 			this.themeController.applyFromSettings();
+			await this.rebindCurrentSession({ renderBeforeBind: true });
+			this.themeController.applyDiscoveredThemes();
 			this.showRuntimeDiagnostics(this.runtimeHost.takeUnreportedDiagnostics());
 		});
 		this.version = VERSION;
@@ -1152,6 +1155,7 @@ export class InteractiveMode {
 		this.defaultEditor.onAction("app.clear", () => this.handleCtrlC());
 		this.defaultEditor.onCtrlD = () => this.handleCtrlD();
 		this.defaultEditor.onSubmit = (text) => this.handleStartupSubmit(text);
+		this.applyRegisteredEditorAndFooter();
 		this.ui.setFocus(this.editor);
 
 		// An external SIGTSTP (kill -TSTP) restores the terminal like Ctrl+Z (#12272).
@@ -1258,6 +1262,8 @@ export class InteractiveMode {
 		// Enable the remaining input handlers only after managed-tool setup completes.
 		this.setupKeyHandlers();
 		this.setupEditorSubmitHandler();
+		// Load-time editors copied the startup callbacks before managed-tool setup completed.
+		this.bindEditorHandlers(this.editor);
 		this.ui.requestRender();
 
 		// Initialize extensions first so resources are shown before messages
@@ -2336,6 +2342,7 @@ export class InteractiveMode {
 		this.applyRuntimeSettings();
 
 		if (options.renderBeforeBind) {
+			this.applyRegisteredEditorAndFooter();
 			this.renderCurrentSessionState();
 			this.subscribeToAgent();
 		}
@@ -2776,26 +2783,16 @@ export class InteractiveMode {
 	/**
 	 * Set a custom footer component, or restore the built-in footer.
 	 */
-	private setExtensionFooter(
-		factory:
-			| ((tui: TUI, thm: Theme, footerData: ReadonlyFooterDataProvider) => Component & { dispose?(): void })
-			| undefined,
-	): void {
+	private setExtensionFooter(factory: FooterFactory | undefined): void {
+		const nextFooter = factory?.(this.ui, theme, this.footerDataProvider);
 		// Dispose existing custom footer
 		if (this.customFooter?.dispose) {
 			this.customFooter.dispose();
 		}
 
 		this.footerContainer.clear();
-		if (factory) {
-			// Create and add custom footer, passing the data provider
-			this.customFooter = factory(this.ui, theme, this.footerDataProvider);
-			this.footerContainer.addChild(this.customFooter);
-		} else {
-			// Restore built-in footer
-			this.customFooter = undefined;
-			this.footerContainer.addChild(this.footer);
-		}
+		this.customFooter = nextFooter;
+		this.footerContainer.addChild(nextFooter ?? this.footer);
 
 		this.ui.requestRender();
 	}
@@ -3112,10 +3109,7 @@ export class InteractiveMode {
 		if (factory) {
 			// Create the custom editor with tui, theme, and keybindings
 			const newEditor = factory(this.ui, getEditorTheme(), this.keybindings);
-
-			// Wire up callbacks from the default editor
-			newEditor.onSubmit = this.defaultEditor.onSubmit;
-			newEditor.onChange = this.defaultEditor.onChange;
+			this.bindEditorHandlers(newEditor);
 
 			// Copy text from previous editor
 			newEditor.setText(currentText);
@@ -3136,28 +3130,6 @@ export class InteractiveMode {
 				newEditor.setAutocompleteProvider(this.autocompleteProvider);
 			}
 
-			// If extending CustomEditor, copy app-level handlers
-			// Use duck typing since instanceof fails across jiti module boundaries
-			const customEditor = newEditor as unknown as Record<string, unknown>;
-			if ("actionHandlers" in customEditor && customEditor.actionHandlers instanceof Map) {
-				if (!customEditor.onEscape) {
-					customEditor.onEscape = () => this.defaultEditor.onEscape?.();
-				}
-				if (!customEditor.onCtrlD) {
-					customEditor.onCtrlD = () => this.defaultEditor.onCtrlD?.();
-				}
-				if (!customEditor.onPasteImage) {
-					customEditor.onPasteImage = () => this.defaultEditor.onPasteImage?.();
-				}
-				if (!customEditor.onExtensionShortcut) {
-					customEditor.onExtensionShortcut = (data: string) => this.defaultEditor.onExtensionShortcut?.(data);
-				}
-				// Copy action handlers (clear, suspend, model switching, etc.)
-				for (const [action, handler] of this.defaultEditor.actionHandlers) {
-					(customEditor.actionHandlers as Map<string, () => void>).set(action, handler);
-				}
-			}
-
 			this.editor = newEditor;
 		} else {
 			// Restore default editor with text from custom editor
@@ -3175,6 +3147,55 @@ export class InteractiveMode {
 		}
 		if (!dialogOpen) this.ui.setFocus(this.editor as Component);
 		this.ui.requestRender();
+	}
+
+	/** Install load-time declarations after old extension components have been cleared. */
+	private applyRegisteredEditorAndFooter(): void {
+		const runner = this.session.extensionRunner;
+		const editor = runner.getEditorFactory();
+		if (editor) {
+			try {
+				this.setCustomEditorComponent(editor.factory);
+			} catch (error) {
+				this.setCustomEditorComponent(undefined);
+				this.showExtensionError(
+					editor.extensionPath,
+					`registerEditor: ${error instanceof Error ? error.message : String(error)}`,
+				);
+			}
+		}
+		const footer = runner.getFooterFactory();
+		if (footer) {
+			try {
+				this.setExtensionFooter(footer.factory);
+			} catch (error) {
+				this.setExtensionFooter(undefined);
+				this.showExtensionError(
+					footer.extensionPath,
+					`registerFooter: ${error instanceof Error ? error.message : String(error)}`,
+				);
+			}
+		}
+	}
+
+	/** Bind the active editor to the default editor's current input and app handlers. */
+	private bindEditorHandlers(editor: EditorComponent): void {
+		if (editor === this.defaultEditor) return;
+		editor.onSubmit = this.defaultEditor.onSubmit;
+		editor.onChange = this.defaultEditor.onChange;
+		// Feature detection: CustomEditor loaded through jiti may have a different class identity.
+		const customEditor = editor as unknown as Record<string, unknown>;
+		if ("actionHandlers" in customEditor && customEditor.actionHandlers instanceof Map) {
+			if (!customEditor.onEscape) customEditor.onEscape = () => this.defaultEditor.onEscape?.();
+			if (!customEditor.onCtrlD) customEditor.onCtrlD = () => this.defaultEditor.onCtrlD?.();
+			if (!customEditor.onPasteImage) customEditor.onPasteImage = () => this.defaultEditor.onPasteImage?.();
+			if (!customEditor.onExtensionShortcut) {
+				customEditor.onExtensionShortcut = (data: string) => this.defaultEditor.onExtensionShortcut?.(data);
+			}
+			for (const [action, handler] of this.defaultEditor.actionHandlers) {
+				(customEditor.actionHandlers as Map<string, () => void>).set(action, handler);
+			}
+		}
 	}
 
 	/**
@@ -6835,6 +6856,10 @@ export class InteractiveMode {
 			}
 			this.hideThinkingBlock = this.settingsManager.getHideThinkingBlock();
 			this.outputPad = this.settingsManager.getOutputPad();
+			this.keybindings.reload();
+			setRegisteredThemes(this.session.resourceLoader.getThemes().themes);
+			this.themeController.applyFromSettings();
+			this.applyRegisteredEditorAndFooter();
 			this.rebuildChatFromMessages();
 			chatRestoredBeforeSessionStart = true;
 		};
@@ -6842,14 +6867,13 @@ export class InteractiveMode {
 		try {
 			await this.session.reload({ beforeSessionStart: restoreChatBeforeSessionStart });
 			restoreChatBeforeSessionStart();
-			this.keybindings.reload();
 			const activeHeader = this.customHeader ?? this.builtInHeader;
 			if (isExpandable(activeHeader)) {
 				activeHeader.setExpanded(this.toolOutputExpanded);
 			}
 			setRegisteredThemes(this.session.resourceLoader.getThemes().themes);
 			this.applyRuntimeSettings();
-			this.themeController.applyFromSettings();
+			this.themeController.applyDiscoveredThemes();
 			this.setupAutocompleteProvider();
 			const runner = this.session.extensionRunner;
 			this.setupExtensionShortcuts(runner);
