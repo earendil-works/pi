@@ -3,13 +3,14 @@
 // reads "No role" (a normal state), a role picked there turns it into A's people row and taken away leaves the page
 // as it was; a member's Open their page shows only while `Locate` places them from A; a member present nowhere opens it
 // too, A an inert crumb, with no Used in, a co-member's sheet saying where their page opens, the manager named from
-// the home's path; anyone else reads "Not available". Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// the home's path; a member's own Groups row opens it at its home (Pi for a group no workspace manages); anyone else
+// reads "Not available". Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { GroupId, PersonId, WorkspaceId } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, ids, PHONE, type StoreWrites } from "@earendil-works/p4/v1/testing";
-import { at, pathTo, press } from "../../../test/page-tools.ts";
+import { BROWSER_SKIP, DESKTOP, ids, PHONE, pageWorld, type StoreWrites } from "@earendil-works/p4/v1/testing";
+import { at, pathTo, press, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { paging, personOf } from "../../../test/test-app-page.ts";
 
 /** Kids, managed by `workspace` with no role anywhere, Leo in it by hand and put in nowhere himself. */
@@ -73,6 +74,30 @@ for (const viewport of [DESKTOP, PHONE]) {
 }
 
 describe("a group with no role, for others", { skip: BROWSER_SKIP }, () => {
+	// Astra, ERNDL-1723 round 1 (must 3): a member's own Groups list is often the only one showing their group.
+	it("opens from its member's own Groups row, at its home: the managing workspace, else Pi", async () => {
+		const w = await pageWorld({ plugins: [THINGS_PROBE] });
+		try {
+			const me = w.party.person;
+			const [crew, club] = await w.store(async (store, ctx) => {
+				const crew = await store.makeWorkspaceGroup({ workspace: w.team, name: "Crew" }, ctx);
+				const club = await store.makeGroup({ name: "Club", managedBy: { kind: "people" } }, ctx);
+				for (const group of [crew, club])
+					await store.addToGroup({ group, person: me, source: { kind: "manual" } }, ctx);
+				return [crew, club];
+			});
+			for (const group of [crew, club]) {
+				await w.probe("person", { p: me });
+				await press(w, `[data-things-person-group="${group}"]`);
+				// The probe's tab takes the group in the person's stead: its page, there.
+				await w.shows(`[data-tab="group"] [data-things-group="${group}"] [data-things-members]`);
+			}
+			assert.deepEqual(w.page.browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
 	it("opens at its home for a member present nowhere there, A an inert crumb, with no Used in", async () => {
 		await paging("kim", async (page, tree, writes) => {
 			const { pi, A } = tree;

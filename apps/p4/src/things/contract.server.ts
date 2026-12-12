@@ -304,8 +304,9 @@ export const ThingsStore = thingsPlugin.local("store", {
 	// 6: `makeWorkspace` takes no starter things. 7: a group member row says whether `removeMember` takes it. 8: the
 	// records plugins bind to things (`records`, `*Record`), each with its owner, for the secrets' own; no `endSignIns`
 	// (the sign-in plugin's `PeopleSignIns.endSignIns`). 9: `checkRecordThing` (named for what it checks). 10:
-	// `renameGroup` and `removeGroup`. 11: `removeMember` takes the caller, checked at the write's turn.
-	version: 11,
+	// `renameGroup` and `removeGroup`. 11: `removeMember` takes the caller, checked at the write's turn. 12: a person's
+	// group row's `home`.
+	version: 12,
 	params: {},
 	members: {
 		things: queries(ThingRow, {

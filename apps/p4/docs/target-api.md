@@ -3072,7 +3072,7 @@ action.run((ctx) => change.renameGroup({ name: "Children" }, ctx));
 action.run((ctx) => share.removeGroup({ group: kids }, ctx));    // on the managing workspace (Family's Share)
 
 // a person as themself and the owners hold them: info { person, name, owner }, groups listOf({ group, name,
-// managedBy, source })
+// managedBy, home, source })
 const leoHeld = usePerson(leo, { follow: ["groups"] });             // useHeld(Person, { person: leo }) while live
 const rename = leoHeld && withTicks(leoHeld, "rename");             // Leo's own reference only
 action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
@@ -3119,8 +3119,10 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   and fails nothing. A rename decides nobody's access: as a person's, the World patches the group's label by key in
   every list and `Locate` showing it, and `Person.groups` follows the row as live queries do.
 - **`Person { person }`** (`/v1`, `usePerson` on the page) is what the person themself and the owners hold of a person:
-  `info` (`{ person, name, owner }`, the row read live) and `groups` (a list of `{ group, name, managedBy, source }`,
-  the group's id, name and manager, one row per source, whole), and `renamePerson({ name })` (1 to 200 characters as
+  `info` (`{ person, name, owner }`, the row read live) and `groups` (a list of `{ group, name, managedBy, home,
+  source }`, the group's id, name, manager and home (its managing workspace, else Pi's id: where its page opens,
+  section 14, `Locate`'s `"group"`; Pi's id comes with the row, as a member present nowhere could read it nowhere
+  else), one row per source, whole), and `renamePerson({ name })` (1 to 200 characters as
   sent; the page trims) behind the tick `rename`, granted to the person themself only. Owners hold it without `rename`;
   anyone else, a session's agent and the server are denied; a removed person denies every holder. A person renames only
   themself (no one renames another person in this rework; an owner removes a person or ends their sign-ins through
@@ -3134,7 +3136,8 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   `groupView`; another plugin's view of persons or groups registered first in plugin order comes first). A person's
   page: their row from the workspace (name, their role and where it comes from, the group they are here through, "Owner"
   for an owner, "You" on their own), then `PersonDetails { person }` (`/v1/web`) for themself and the owners (their name
-  with Rename for themself, their groups with who manages each and how they came in), on their own page a link to `/me`.
+  with Rename for themself, their groups with who manages each and how they came in, each opening the group's page at
+  its home), on their own page a link to `/me`.
   A group's page: its row (name, from, who manages it), its members (one row per person, each name opening their page
   through the view host where `Locate` places them from there), Remove and Add member (the people picker's persons, one pick at a time) for its manager; for
   its manager too, its name renamed in place, Invite link (Share's invite sheet at the place that invites into it, the

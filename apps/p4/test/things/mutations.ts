@@ -518,6 +518,14 @@ const APPS: readonly Mutation[] = [
 		fails: "a group's Share row opens where Locate places it",
 	},
 	{
+		rule: "a person's group row has its home: its managing workspace, else Pi",
+		file: "src/things/store.ts",
+		find: 'const home = managedBy.kind === "workspace" ? managedBy.workspace : pi();',
+		replace: "const home = pi();",
+		tests: ["test/things/person-object.test.ts"],
+		fails: "a group row's home is its managing workspace, else Pi",
+	},
+	{
 		rule: "ERNDL-1409 Locate's path rows run root first",
 		file: "src/things/located.ts",
 		find: "\trows.reverse();\n",

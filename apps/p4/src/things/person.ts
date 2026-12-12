@@ -4,7 +4,18 @@
 // anyone else sees of a person is their row in the people lists (`Locate`, `usePeople`). Data only: every host imports
 // it, and `/v1` promises `Person`.
 
-import { bool, GroupId, listOf, method, obj, PersonId, Server, type Static, str } from "@earendil-works/p4/v1";
+import {
+	bool,
+	GroupId,
+	listOf,
+	method,
+	obj,
+	PersonId,
+	Server,
+	type Static,
+	str,
+	WorkspaceId,
+} from "@earendil-works/p4/v1";
 import { ManagedBy, Source } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { thingsPlugin } from "./plugin.ts";
@@ -17,16 +28,24 @@ export type PersonInfo = Static<typeof PersonInfo>;
 
 /**
  * One of a person's groups as one source put them there (two sources: two rows, as `Group.members`), in the one row
- * shape: the group's id and name, who manages it, and the source.
+ * shape: the group's id and name, who manages it, its home (where its page opens for its members: its managing
+ * workspace, else Pi's id, which a member present nowhere couldn't read otherwise), and the source.
  */
-export const PersonGroup = obj({ group: GroupId, name: str(), managedBy: ManagedBy, source: Source });
+export const PersonGroup = obj({
+	group: GroupId,
+	name: str(),
+	managedBy: ManagedBy,
+	home: WorkspaceId,
+	source: Source,
+});
 
 /** One of a person's groups (see `PersonGroup`). */
 export type PersonGroup = Static<typeof PersonGroup>;
 
 /** A person: their info and groups for themselves and the owners; their name changed by themselves. */
 export const Person = thingsPlugin.remote("person", {
-	version: 1,
+	// 2: a group row's `home`.
+	version: 2,
 	params: { person: PersonId },
 	hostAddress: () => Server(),
 	admission: obj({}),

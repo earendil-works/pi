@@ -196,7 +196,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const cleanups = self.registry(ThingCleanups);
 		// The machine's user names the owner's person at the first start.
 		const runtime = self.registry(ServerRuntime);
-		const q = namedQueries(self, t);
+		// Pi's id, for a group row's home: the queries run once the store is live, when `open` has made the World.
+		const q = namedQueries(self, t, () => world!.pi);
 		const caches = openCaches(self, t);
 		const people = new PeopleWrites(t);
 		// The kinds as the World sees them: one snapshot, installed at each registry change (`kindsChanged`), so a
@@ -973,8 +974,8 @@ function deleteOf(hooks: ReadonlyMap<KindName, TableItem<KindHook>>, { kind }: R
 const NONE: DeleteOf = { kind: "none" };
 const WAIT: DeleteOf = { kind: "wait" };
 
-/** Every named query of the store, each with the index its condition and order search. */
-function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
+/** Every named query of the store, each with the index its condition and order search; `pi` answers Pi's id. */
+function namedQueries(self: StoreSelf<P4Principal>, t: Tables, pi: () => WorkspaceId) {
 	return {
 		things: self.queries(
 			t.things,
@@ -1157,12 +1158,12 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 			t.groupMembers,
 			{
 				// What `Person.groups` shows (the joined set is `GroupColumns`: its `name` and `managedByKey` are strings).
-				map: ({ group, source }, partner) => ({
-					group,
-					name: partner.name as string,
-					managedBy: managedByOf(partner.managedByKey as ManagedByKey),
-					source,
-				}),
+				map: ({ group, source }, partner) => {
+					const managedBy = managedByOf(partner.managedByKey as ManagedByKey);
+					// Its home: its managing workspace, else Pi (target §14, `Locate`'s "group").
+					const home = managedBy.kind === "workspace" ? managedBy.workspace : pi();
+					return { group, name: partner.name as string, managedBy, home, source };
+				},
 			},
 			{
 				// Index `by_person`, then the key; each joined with its group by key.

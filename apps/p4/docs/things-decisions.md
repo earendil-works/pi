@@ -3279,4 +3279,12 @@ builds it.
        normal state; left out for a reader not present there. A member's Open their page shows only where `Locate`
        places them from there. A list of every place a group has a role is not built: [ERNDL-1728 Group page: Used in
        lists every place the group has a role](https://linear.app/earendil/issue/ERNDL-1728).
-     - **Nothing stored changes:** `Locate`'s answer gains the placement; the contract moves (`Locate` 3).
+     - **A member's own groups open it** (review round 1; Mario, "(a) is fine"): `Person.groups`' rows carry the
+       group's `home` (its managing workspace, else Pi's id), and the person page's and `/me`'s group rows open the
+       group there. A member present nowhere can't hold Pi's `Workspace`, and `Locate` gives the empty workspace id no
+       home, so Pi's id comes with the row, read by the server. Rejected: opening only workspace-managed groups from the
+       list (a member present nowhere stuck for the rest); a page-wide Pi id object (broader than this needs).
+     - **Share's `opens`** of a group row uses the same home predicate as `Locate` (`groupAtHome`), so Share offers
+       a group's page wherever `Locate` opens it.
+     - **Nothing stored changes:** `Locate`'s answer gains the placement; the contracts move (`Locate` 3, `Person` 2,
+       the things store's 12).
