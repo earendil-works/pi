@@ -50,7 +50,6 @@ import { useShownRun } from "../steps-shown.ts";
 import { type StreamingStep, streamingId, useStreamingSteps } from "../streaming-steps.ts";
 import { useLiveSlice, useTranscript } from "../transcript-context.ts";
 import { WrittenIn } from "../written-in.tsx";
-import styles from "./rows.module.css";
 
 /** No steps: the run's line before anything of it is committed. */
 export const NO_STEPS: readonly Step[] = [];
@@ -150,7 +149,6 @@ export function ActivityRow(props: {
 	return (
 		<Ticker.Root ref={root} active={going} live={watched.current}>
 			<Ticker.Line
-				className={styles.line}
 				data-transcript-activity=""
 				render={
 					press === undefined

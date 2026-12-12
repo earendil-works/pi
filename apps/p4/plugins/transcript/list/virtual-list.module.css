@@ -21,18 +21,16 @@
 }
 
 /*
- * `--column-padding` is the column's room at each side of its rows' text: what reaches past the text (a run's line's
- * fill, rows.module.css) reaches into it, never past it, so the list never scrolls sideways.
+ * The column's room at each side of its rows' text: wider than what reaches past the text (the Ticker line's fill,
+ * Elanor's 16 px hang), so that fill keeps a margin to the pane's edge and the list never scrolls sideways.
  */
 .content {
-	--column-padding: var(--semantic-dimension-space-padding-large);
-
 	inline-size: 100%;
 	max-inline-size: var(--semantic-dimension-size-max-width-content-medium);
 	margin-inline: auto;
 	/* The fade's height above the first row, so the start of the conversation is clear of it. */
 	padding-block-start: var(--semantic-dimension-space-padding-xxx-large);
-	padding-inline: var(--column-padding);
+	padding-inline: var(--semantic-dimension-space-padding-xx-large);
 	box-sizing: border-box;
 }
 

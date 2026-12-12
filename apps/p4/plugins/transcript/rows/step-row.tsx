@@ -11,7 +11,6 @@ import { messages } from "../messages.ts";
 import type { CallRef } from "../rows.ts";
 import { useShownRun } from "../steps-shown.ts";
 import { useLiveSlice, useTranscript } from "../transcript-context.ts";
-import styles from "./rows.module.css";
 
 /** `call`'s line. */
 export function StepRow({ call }: { readonly call: CallRef }) {
@@ -40,7 +39,6 @@ export function StepRow({ call }: { readonly call: CallRef }) {
 	return (
 		<Ticker.Root active={running} live={false}>
 			<Ticker.Line
-				className={styles.line}
 				data-transcript-step-row={call.name}
 				data-status={status}
 				render={

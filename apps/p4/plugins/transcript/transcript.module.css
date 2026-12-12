@@ -18,7 +18,8 @@
 	inline-size: 100%;
 	max-inline-size: var(--semantic-dimension-size-max-width-content-medium);
 	margin: 0 auto;
-	padding: var(--semantic-dimension-space-padding-large);
+	/* The list's column padding at the sides, so the stand-in lines up with the rows. */
+	padding: var(--semantic-dimension-space-padding-large) var(--semantic-dimension-space-padding-xx-large);
 	box-sizing: border-box;
 }
 

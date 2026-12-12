@@ -27,11 +27,7 @@ export function ThoughtRow(props: {
 		// Keyed by its first state: the reader's level changed, the row opens or closes with it.
 		<Collapsible.Root key={String(open)} ref={root} defaultOpen={open} className={styles.thoughtRow}>
 			<Ticker.Root active={false} live={false}>
-				<Ticker.Line
-					className={styles.line}
-					data-transcript-thought-row=""
-					render={(line) => <Collapsible.Trigger {...line} />}
-				>
+				<Ticker.Line data-transcript-thought-row="" render={(line) => <Collapsible.Trigger {...line} />}>
 					<Ticker.Viewport>
 						<Ticker.Item value="thought">
 							<ThoughtIcon />
