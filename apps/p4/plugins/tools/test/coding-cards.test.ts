@@ -4,8 +4,9 @@
 // 127"), and opens to its error without Durable's diagnostics block, nowhere on the page; a read of a picture opens to
 // the picture alone, which opens the viewer as a history step (pushState) that Back closes; a command's step is one
 // terminal block: the command once, its output's last ten lines until "Show all N lines", a spilled output's file in a
-// line, its exit code and time at the end of its title's line. Shots in `SHOTS` (`coding-cards-<case>-<width>`).
-// Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// line, its exit code and time at the end of its title's line; an edit's step shows what changed as a diff (added and
+// removed lines marked), a write's the content written, neither the tool's sentence. Shots in `SHOTS`
+// (`coding-cards-<case>-<width>`). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -13,7 +14,18 @@ import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP, type OpenedPage, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
 import { areaWorld, moved, noErrors } from "../../../test/coding-area.ts";
 import { historyMoves } from "../../../test/page-tools.ts";
-import { BUILD_OUTPUT, COMMANDS, FAILING, imageRead, openStep, showSteps, step, write } from "./cards-page.ts";
+import {
+	BUILD_OUTPUT,
+	CHANGES,
+	COMMANDS,
+	EDIT_DIFF,
+	FAILING,
+	imageRead,
+	openStep,
+	showSteps,
+	step,
+	write,
+} from "./cards-page.ts";
 
 /** The texts of step `index`'s parts: its button (title and description) and its opened sections. */
 function stepTexts(page: OpenedPage, index: number): Promise<{ readonly button: string; readonly sections: string[] }> {
@@ -183,6 +195,37 @@ for (const viewport of [PHONE, DESKTOP]) {
 					await page.browser.text(`${step(0)} [data-tools-command] button[aria-expanded]`),
 					"Show the last 10 lines",
 				);
+				noErrors(w);
+			} finally {
+				await w.close();
+			}
+		});
+
+		it("an edit's step shows what changed as a diff, a write's the content written: never the tool's sentence", async () => {
+			const { w } = await areaWorld(viewport);
+			try {
+				const { page } = w;
+				await write(w, CHANGES, "Fixed the import.");
+				await showSteps(page, CHANGES.length);
+				for (let index = 0; index < CHANGES.length; index++) await openStep(page, index);
+				const [edit, written] = await Promise.all([0, 1].map((index) => stepTexts(page, index)));
+				// The diff alone (no input, no sentence), its long lines wrapped, perhaps cut until Show more.
+				assert.equal(edit!.sections.length, 1);
+				assert.ok(edit!.sections[0]?.startsWith(`Output${EDIT_DIFF}`), edit!.sections[0]);
+				const marked = await page.browser.evaluate<string[]>(
+					`[...document.querySelectorAll('${step(0)} [data-diff]')].map((line) => line.dataset.diff)`,
+				);
+				assert.deepEqual(marked, ["same", "same", "same", "remove", "add", "same", "same"]);
+				assert.equal(written!.sections.length, 1, "the content alone");
+				assert.ok(written!.sections[0]?.startsWith("Input// The webshop's design tokens."), written!.sections[0]);
+				assert.equal(
+					await page.browser.evaluate(
+						`document.querySelector("[data-transcript-steps]").textContent.includes("Successfully")`,
+					),
+					false,
+				);
+				await page.browser.settled("[data-transcript-steps]");
+				await page.browser.screenshot(join(SHOTS, `coding-cards-changes-${width}.png`));
 				noErrors(w);
 			} finally {
 				await w.close();

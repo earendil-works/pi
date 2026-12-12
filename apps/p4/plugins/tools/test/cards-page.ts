@@ -66,10 +66,16 @@ export async function showSteps(page: OpenedPage, count: number): Promise<void> 
 	await page.browser.wait(`document.querySelectorAll("[data-transcript-steps] [data-step]").length === ${count}`);
 }
 
-/** Opens step `index` of the steps view and waits until its panel shows. */
+/**
+ * Opens step `index` of the steps view and waits until its panel has opened for good: while it grows, the steps below
+ * it move, and a click aimed at one of them lands elsewhere.
+ */
 export async function openStep(page: OpenedPage, index: number): Promise<void> {
 	await page.browser.click(`${step(index)} button`);
 	await page.browser.wait(`document.querySelector(${JSON.stringify(`${step(index)}[data-open]`)}) !== null`);
+	await page.browser.wait(
+		`document.querySelector("[data-transcript-steps]").getAnimations({ subtree: true }).length === 0`,
+	);
 }
 
 /** Durable's error for a missing file, as the local environment throws it. */
@@ -166,6 +172,48 @@ export const COMMANDS: readonly Written[] = [
 		),
 		diagnostics: [{ severity: "info", code: "full_output", message: "Full output: /tmp/pi-bash-1a2b3c.log" }],
 		durationMs: 61,
+	},
+];
+
+/** Durable's display diff of the edit below (`details.diff`): line numbers, four lines of context. */
+export const EDIT_DIFF = [
+	'  1 import { readFileSync } from "node:fs";',
+	'  2 import { build } from "esbuild";',
+	"  3 ",
+	'- 4 const theme = readFileSync(new URL("./theme.css", import.meta.url), "utf8");',
+	'+ 4 const theme = readFileSync(new URL("../src/ui/theme.css", import.meta.url), "utf8");',
+	"  5 ",
+	'  6 await build({ entryPoints: ["src/main.tsx"], bundle: true });',
+].join("\n");
+
+/** An edit that fixed an import (its details' diff) and a write of a new file. */
+export const CHANGES: readonly Written[] = [
+	{
+		tool: "edit",
+		args: {
+			path: "scripts/build.mjs",
+			edits: [{ oldText: 'new URL("./theme.css"', newText: 'new URL("../src/ui/theme.css"' }],
+		},
+		result: "Successfully replaced 1 block(s) in scripts/build.mjs.",
+		details: { diff: EDIT_DIFF, patch: "", firstChangedLine: 4 },
+		durationMs: 9,
+	},
+	{
+		tool: "write",
+		args: {
+			path: "src/ui/tokens.ts",
+			content: [
+				"// The webshop's design tokens.",
+				"export const tokens = {",
+				'\tbrand: "#6b4cd6",',
+				'\tsurface: "#ffffff",',
+				'\ttext: "#1d1b26",',
+				"\tradius: 8,",
+				"};",
+			].join("\n"),
+		},
+		result: "Successfully wrote to src/ui/tokens.ts",
+		durationMs: 4,
 	},
 ];
 

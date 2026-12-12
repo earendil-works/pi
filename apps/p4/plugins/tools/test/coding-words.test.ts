@@ -2,7 +2,8 @@
 // first line), its description (a failure's first line, else its last output line; without output, Durable's error),
 // its exit code and no input (its terminal block shows the command); read's, write's and edit's verbs over the file's
 // name, their descriptions (a failure's first line, a missing or refused file or a folder in their words, else a read's
-// image or lines, else the path) and inputs (none, the content in its language, the edits as a diff); and each tool's
+// image or lines, else the path), inputs (none, the content in its language, the edits as a diff) and outputs (a done
+// edit's changes as Durable's diff, else a write's and an edit's error only, never their sentence); and each tool's
 // summary.
 
 import assert from "node:assert/strict";
@@ -141,6 +142,15 @@ describe("write's card", () => {
 		assert.deepEqual(writeWords.input!(call("write", { path: "notes.txt", content: "x" })), { code: "x" });
 		assert.deepEqual(writeWords.input!(call("write", { path: ".env", content: "x" })), { code: "x" });
 	});
+
+	it("shows no output but an error: never the tool's sentence", () => {
+		assert.equal(
+			writeWords.output!(call("write", { path: "a.ts", content: "x" }, "Successfully wrote to a.ts")),
+			null,
+		);
+		const failed = failedCall("write", { path: "a.ts", content: "x" }, "", "tool_error", "EACCES: permission denied");
+		assert.deepEqual(writeWords.output!(failed), { code: "EACCES: permission denied" });
+	});
 });
 
 describe("edit's card", () => {
@@ -171,5 +181,25 @@ describe("edit's card", () => {
 			language: "diff",
 		});
 		assert.equal(editWords.input!(call("edit", { path: "a.ts", edits: [{ oldText: 1 }] })), null);
+	});
+
+	it("done, shows what changed (Durable's diff) as its output and no input; failed, its replacements and its error", () => {
+		const edits = [{ oldText: "a", newText: "b" }];
+		const diff = "  1 x\n- 2 a\n+ 2 b";
+		const done: ToolCall = {
+			...call("edit", { path: "a.ts", edits }, "Successfully replaced 1 block(s) in a.ts."),
+			details: { diff, patch: "", firstChangedLine: 2 },
+		};
+		assert.equal(editWords.input!(done), null);
+		assert.deepEqual(editWords.output!(done), { code: diff, language: "diff" });
+		// Without Durable's diff: nothing, never the tool's sentence.
+		assert.equal(
+			editWords.output!(call("edit", { path: "a.ts", edits }, "Successfully replaced 1 block(s) in a.ts.")),
+			null,
+		);
+		const failed = failedCall("edit", { path: "a.ts", edits }, "", "tool_error", "Could not find the exact text");
+		assert.deepEqual(editWords.input!(failed), { code: "@@\n-a\n+b", language: "diff" });
+		assert.deepEqual(editWords.output!(failed), { code: "Could not find the exact text" });
+		assert.equal(editWords.output!({ ...done, status: "running" }), null, "running: nothing yet");
 	});
 });

@@ -4,15 +4,19 @@
 // step's description (a failure's first line, else a command's last output line, a read's lines or image, a file's
 // path, a file tool's known failure in its words: "No such file: server/secrets.json"); a failed command's exit code; a
 // run's summary per tool ("Ran 2 commands"); and its step's input in the steps view: none for a command (its terminal
-// block shows it), a written file's content in its language, an edit as a diff, nothing for a read. The file tools'
-// result is `coding-cards.tsx`'s, joined in the web facet.
+// block shows it), a written file's content in its language, an edit's replacements as a diff while it runs or once it
+// failed, nothing for a read; and its output: a done edit's changes (Durable's diff), a write's and an edit's only when
+// they failed. The file tools' result is `coding-cards.tsx`'s, joined in the web facet.
 
 import type { MessageData } from "@earendil-works/p4/v1";
-import type { CardCall, Label, ToolCall, ToolCard } from "@earendil-works/p4/v1/web/transcript";
+import type { CardCall, Label, StepCode, ToolCall, ToolCard } from "@earendil-works/p4/v1/web/transcript";
 import { messages } from "./messages.ts";
 
-/** A coding tool's card's words, description, failure and input. */
-export type CodingWords = Pick<ToolCard, "describe" | "running" | "description" | "failure" | "summary" | "input">;
+/** A coding tool's card's words, description, failure, input and output. */
+export type CodingWords = Pick<
+	ToolCard,
+	"describe" | "running" | "description" | "failure" | "summary" | "input" | "output"
+>;
 
 /** bash's words: "Ran" a command, or "Searched" for a search command (`rg`, `grep`, `find` …); no input of its own. */
 export const bashWords: CodingWords = {
@@ -40,12 +44,16 @@ export const readWords: CodingWords = {
 	input: () => null,
 };
 
-/** write's words: "Wrote" the file's name, described by its path; its input the content in the file's language. */
+/**
+ * write's words: "Wrote" the file's name, described by its path; its input the content in the file's language, its
+ * output only an error (the tool's sentence of success says nothing the content doesn't).
+ */
 export const writeWords: CodingWords = {
 	describe: (call) => ({ label: fileLabel(call, "edit", "cardWrote") }),
 	running: (call) => fileLabel(call, "edit", "cardWriting"),
 	description: (call) => fileFailure(call) ?? pathOf(call),
 	summary: (count) => ({ message: messages.message("wroteFiles", count), count }),
+	output: errorOutput,
 	input: (call) => {
 		const content = stringArg(call, "content");
 		if (content === undefined) return null;
@@ -54,17 +62,47 @@ export const writeWords: CodingWords = {
 	},
 };
 
-/** edit's words: "Edited" the file's name, described by its path; its input the replacements as a diff. */
+/**
+ * edit's words: "Edited" the file's name, described by its path. Done, its output is what changed in the file
+ * (Durable's diff: line numbers, context) and it has no input; while it runs or once it failed, its input is the
+ * replacements it asked for as a diff, and its output only an error.
+ */
 export const editWords: CodingWords = {
 	describe: (call) => ({ label: fileLabel(call, "edit", "cardEdited") }),
 	running: (call) => fileLabel(call, "edit", "cardEditing"),
 	description: (call) => fileFailure(call) ?? pathOf(call),
 	summary: (count) => ({ message: messages.message("editedFiles", count), count }),
 	input: (call) => {
+		if (changedOf(call) !== undefined) return null;
 		const edits = editsOf(call);
 		return edits.length === 0 ? null : { code: edits.map(diffOf).join("\n"), language: "diff" };
 	},
+	output: (call) => {
+		const changed = changedOf(call);
+		return changed === undefined ? errorOutput(call) : { code: changed, language: "diff" };
+	},
 };
+
+/** What a done edit changed: Durable's display diff (`details.diff`; the tool's details, a trust boundary). */
+function changedOf(call: ToolCall): string | undefined {
+	if (call.status !== "done" || typeof call.details !== "object" || call.details === null) return undefined;
+	const { diff } = call.details as { readonly diff?: unknown };
+	return typeof diff === "string" && diff !== "" ? diff : undefined;
+}
+
+/** A failed call's error as its step's output: its own output, else Durable's error words; none for any other call. */
+function errorOutput(call: ToolCall): StepCode | null {
+	if (call.status !== "error" && call.status !== "interrupted") return null;
+	const own = call.output.trimEnd();
+	const code =
+		own !== ""
+			? own
+			: call.diagnostics
+					.filter((each) => each.severity === "error")
+					.map((each) => each.message)
+					.join("\n");
+	return code === "" ? null : { code };
+}
 
 /** Commands that search: they read as "Searched". */
 const SEARCH = /^\s*(rg|grep|egrep|fgrep|find|fd|ag|ack)(\s|$)/;

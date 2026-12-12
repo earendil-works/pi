@@ -1,15 +1,17 @@
 // The steps view (`StepsPane`, a side entry of the session area; Max's Ticker spec, "Opening the steps"): one run of
 // the agent's work, its thoughts and calls in order on a timeline (the Timeline stand-in). A call's title is its card's
-// words (in the present tense while it runs), its description what its card says about it, else the first line of a
-// failure's output or of its card's input; a thought's title "Thought" ("Thinking…" while it is written), its
-// description its first line. Pressed, a step opens: a thought in full; a call its input (its card's, else its
-// arguments as JSON) and its output (its card's `Detail` in its place, else its card's output, else its text; an image
-// result as its images), each as code (`CodeSection`). It holds the conversation's feed through `useHeld` (the
-// transcript's reference, its model the transcript's) and finds the run in the committed rows, built as at detail 2 (at
-// 1 as at 1: a turn's one run), by one of its steps (`stepId`), with the streaming answer's steps while it is the run
-// going on; a note's step (detail 1) opens to its text. It opens at the step the pressed line showed, opened, else at
-// its end, and stays at its end as steps come; while it shows a run, the run's line keeps its pressed look
-// (`useShownRun`).
+// words (in the present tense while it runs), at its end, never cut, how it failed (its card's word: "exit 1") and how
+// long it ran; its description what its card says about it, else the first line of a failure's output or of its
+// card's input; a thought's title "Thought" ("Thinking…" while it is written), its description its first line.
+// Pressed, a step opens: a thought in full; a call its input (its card's, else its arguments as JSON) and its output
+// (its card's `Detail` in its place, else its card's output, nothing when that is none, else what it gave back without
+// Durable's diagnostics, a failure without output by its error's words; an image result as its images), each as code
+// (`CodeSection`). It holds the conversation's feed through `useHeld` (the transcript's reference, its model the
+// transcript's) and finds the run in the committed rows, built as at detail 2 (at 1 as at 1: a turn's one run), by one
+// of its steps (`stepId`), with the streaming answer's steps while it is the run going on; a note's step (detail 1)
+// opens to its text. It opens at the step the pressed line showed, opened, else at its end, and stays at its end as
+// steps come; while it shows a run, the run's line keeps its pressed look (`useShownRun`). Its pictures open its own
+// picture viewer.
 
 import { Text } from "@earendil-works/elanor-react";
 import { type SessionId, withTicks } from "@earendil-works/p4/v1";
@@ -331,10 +333,11 @@ function CallItem(props: {
 						{/* A result that is an image is the image: its text only says so. */}
 						{tool.images.length > 0 && !failed ? null : output !== null ? (
 							<CodeSection label={failed ? t("error") : t("output")} code={output} error={failed} />
-						) : (
-							<Text className={styles.muted}>
-								{call.status === "pending" || call.status === "running" ? t("runningNow") : t("noOutput")}
-							</Text>
+						) : call.status === "pending" || call.status === "running" ? (
+							<Text className={styles.muted}>{t("runningNow")}</Text>
+						) : card?.output !== undefined ? null : (
+							// A card that says its output is nothing shows nothing; the generic output says so.
+							<Text className={styles.muted}>{t("noOutput")}</Text>
 						)}
 					</>
 				)}
