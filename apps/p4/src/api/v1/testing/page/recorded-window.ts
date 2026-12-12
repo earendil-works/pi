@@ -5,7 +5,9 @@
 // (`back`, `forward`, `traverse`); other page code's `navigation.updateCurrentEntry` (`updateNavigationState`:
 // `currententrychange` alone, of no navigation type); the navigation that loaded the document (`navigation.activation`),
 // as the test gives it. Every move the page made is recorded twice: as the call (`calls`) and as where it went
-// (`moves`); each landing is told to `landed`, which a page stand-in uses to move its document's address.
+// (`moves`); each landing is told to `landed`, which a page stand-in uses to move its document's address. Ended
+// (`end`, a page stand-in's close), a traversal on its way never lands (its promises rejected as the person's own
+// Back rejects them), and nothing moves the history any more.
 
 import type { EntryChange, HistoryNavigation, HistoryWindow, NavigationEvent } from "../../web/page-history.ts";
 
@@ -34,12 +36,14 @@ export class RecordedWindow implements HistoryWindow {
 	readonly #landed: (url: string) => void;
 	#keys = 0;
 	#traversal: Traversal | undefined;
+	#ended = false;
 	readonly #navigate: ((event: NavigationEvent) => void)[] = [];
 	readonly #changed: ((event: EntryChange) => void)[] = [];
 
 	readonly history = {
 		state: null as unknown,
 		pushState: (state: unknown, _unused: string, url?: string | null) => {
+			if (this.#ended) return;
 			this.calls.push("pushState");
 			this.#fire({ navigationType: "push", info: undefined });
 			const from = this.index;
@@ -50,6 +54,7 @@ export class RecordedWindow implements HistoryWindow {
 			this.#land("push", from);
 		},
 		replaceState: (state: unknown, _unused: string, url?: string | null) => {
+			if (this.#ended) return;
 			this.calls.push("replaceState");
 			this.#fire({ navigationType: "replace", info: undefined });
 			const entry = this.entries[this.index]!;
@@ -65,6 +70,10 @@ export class RecordedWindow implements HistoryWindow {
 		entries: () => this.entries.map(({ key, url }) => ({ key, url })),
 		activation: null as HistoryNavigation["activation"],
 		traverseTo: (key: string, { info }: { readonly info: unknown }) => {
+			if (this.#ended) {
+				const aborted = Promise.reject(new Error("AbortError"));
+				return { committed: aborted, finished: aborted };
+			}
 			this.calls.push(`traverseTo ${key}`);
 			let settle: { resolve: () => void; reject: (error: Error) => void } | undefined;
 			const committed = new Promise<void>((resolve, reject) => {
@@ -128,16 +137,27 @@ export class RecordedWindow implements HistoryWindow {
 
 	/** The person's Back, Forward, or a step `delta` away: it aborts a traversal of the owner's on its way. */
 	traverse(delta: number): void {
-		const own = this.#traversal;
-		if (own !== undefined) {
-			clearTimeout(own.timer);
-			this.#traversal = undefined;
-			own.abort();
-		}
+		if (this.#ended) return;
+		this.#abortTraversal();
 		this.#fire({ navigationType: "traverse", info: undefined });
 		const from = this.index;
 		this.index = Math.max(0, Math.min(this.entries.length - 1, this.index + delta));
 		this.#land("traverse", from);
+	}
+
+	/** Ends the history: a traversal of the owner's on its way never lands, and nothing moves it any more. */
+	end(): void {
+		this.#ended = true;
+		this.#abortTraversal();
+	}
+
+	/** Aborts the owner's traversal on its way, if any: it never lands, its promises rejected. */
+	#abortTraversal(): void {
+		const own = this.#traversal;
+		if (own === undefined) return;
+		clearTimeout(own.timer);
+		this.#traversal = undefined;
+		own.abort();
 	}
 
 	/** Whether the current entry is a stack of sheets' entry (its state has the marker). */

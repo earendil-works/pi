@@ -251,10 +251,11 @@ view at an address. What is faked is the server side and the browser:
 
 | Faked | How |
 | --- | --- |
-| the things layer's server | a model the test seeds (`tree`: Pi and the places below, the person's ticks at each, facts, marks, things; `selections`; `preferences`; `defaultApp`), served as `Workspace` (info, makes, children), `ThingsList`, `ManagedThingsList`, `SelectionList` (paged by 50, `more`), `Locate`, `Me`, `MyMarks`, `MyPreferences`, `DefaultApp`; no World and no access rules: the ticks, rows and order are the seed's. People, archive, pickers, `RolePlaces` and invite links: [ERNDL-1738 Page stand-ins: the remaining things-layer lists](https://linear.app/earendil/issue/ERNDL-1738) (planned), until then through `standIn` |
-| a kind's object, any other contract | `serve: [standIn(Kind, ({ self, answer }) => members)]`, admitted with the thing's seeded ticks, live; its lists' rows `standInRows(name, Order, rows)`, its values `standInValue(v)` (each a source the test sets) |
+| the things layer's server | a model the test seeds (`tree`: Pi and the places below, the person's ticks at each, facts, marks, things; `selections`; `preferences`; `defaultApp`), served as `Workspace` (info, makes, children), `ThingsList`, `ManagedThingsList`, `SelectionList` (paged by 50, `more`), `Locate`, `Me`, `MyMarks`, `MyPreferences`, `DefaultApp`; no World and no access rules: the ticks, rows and order are the seed's. People, archive, pickers, `RolePlaces` and invite links: [ERNDL-1738 Page stand-ins: the remaining things-layer lists](https://linear.app/earendil/issue/ERNDL-1738) (planned), until then served by the test as any other contract (the next rows) |
+| a kind's object | `serve: [standIn(Kind, ({ self, answer }) => members)]`, admitted with the thing's seeded ticks, live (none, or a thing of another kind: denied), named by its row; its lists' rows `standInRows(name, Order, rows)`, its values `standInValue(v)` (each a source the test sets, followed with `watch(self)` or read as a list with `list(self, …)`) |
+| any other contract | a `StandIn` of the test's own, `{ serve: (host, calls) => host.serve(Contract, factory, { admit }) }`: Chord's own serve on the stand-in server's host, its members from `standInValue` and `standInRows` (a list: `rows.list(self, "list").value`, the rows' `StandInList` in `serve` too), its methods recording themselves (`calls.record(call)`, or `calls.answer(call, ctx)` to record and answer as `answers` says); `RolePlaces` so: `test/page-stand-ins.test.tsx`, "serves a contract with a `StandIn` of the test's own" |
 | other plugins' components | `components: [componentOf(Token, Fake)]`; or a built-in's real page facet, `builtIns: ["things", "layout", …]`, built as a Pi builds it (most pages want `things`: `SheetFrame`, the rows, `PageView`) |
-| the calls the page makes | `MyMarks.set` and `MyPreferences.set` change the model; every other is recorded and answered by `answers(call)`, refused where it answers `undefined` |
+| the calls the page makes | each recorded in `log.calls` as it is made, once: `MyMarks.set` and `MyPreferences.set` change the model; `SelectionList.more` loads the next page; a kind's stand-in answers its own methods (its `answer` passing one to `answers`); every other (`Workspace`'s, `DefaultApp.setApp`, …) is answered by `answers(call)`, refused where it answers `undefined` |
 | the browser | jsdom, a window per page stand-in; a recorded history (`RecordedWindow`) and `navigation`; media queries from `viewport` (`PHONE`, `DESKTOP`) and `colorScheme`; `localStorage` seeded by `storage`; no layout (`ResizeObserver` never calls back) |
 
 ```tsx
@@ -281,20 +282,29 @@ function opened(viewport: Viewport, ticks: StandInPlace["ticks"] = undefined): P
 
 - **Driving it:** `render(node)` (under the page's host, its Markdown engines and its page holds), `screen`
   (Testing Library's queries over the page), `user` (`user-event`), `behavior` (the setters: `setFacts`, `setMark`,
-  `setTicks` (`"none"`: denied; a thing's `[]`: not let in), `rename`, `addChild`, `removeChild`, `setThings`,
-  `setRows` (a row left out ages out), `setPreference`, `setViewport`, `setLanguage`), `back()` and `forward()` (the
-  person's), `history` (`index`, `url`, `urls()`); `host` and `server` are the two Chord hosts.
-- **What to assert:** `log.moves` (each `push`, `replace` or `traverse` with its address: the exact history steps),
-  `log.calls` (contract, params, method, arguments), `rendered(name)` (the renders of a component by its function's
-  name since the last read, each its key: a `memo` row that didn't render isn't counted), and `errors` empty at the
-  end (the hosts', React's and every `console.error`, `reportError` among them).
+  `setTicks` (a place's: a tick list, `"inert"` or `"none"`, denied; a thing's `[]`: not let in, out of the things list,
+  bare in the management listing), `rename`, `addChild`, `removeChild`, `setThings` (marks given with a thing are its
+  own; without them it keeps those it had), `setRows` (a row left out ages out; the rows kept keep their place in the
+  order, so a list's window keeps its end), `setPreference`, `setViewport`, `setLanguage`), `back()` and `forward()`
+  (the person's, synchronous), `history` (`index`, `url`, `urls()`); `host` and `server` are the two Chord hosts.
+- **What to assert:** `log.moves` (the page's own moves, each `push`, `replace` or `traverse` with its address: the
+  exact history steps; it starts with the page's start, a `replace` keying the first entry, so a test slices from a
+  length it took; the person's `back()` and `forward()` are not the page's and are not in it), `log.calls` (contract,
+  params, method, arguments), `rendered(name)` (the renders of a component by its function's name since the last
+  read, each its key: a `memo` row that didn't render isn't counted; a `memo` with a comparison counts under its key),
+  and `errors` empty at the end (the hosts', React's and every `console.error`, `reportError` among them).
+- **Closing:** `close` unmounts the page and releases every reference it held (nothing lingers on a timer), ends the
+  recorded history (a sheet's traversal under way never lands), closes both hosts and the window, and lets go of every
+  media query listener; each step runs also when one before it threw, what failed thrown together. A start that fails
+  closes what it opened and throws its own error. A case closes its page in `afterEach`.
 - **Waits:** Testing Library's `findBy…` and `waitFor`, with no deadline of their own (the register sets it): the
   case timeout is the guard. Inside `waitFor` assert on values, never on an element: a failed assertion prints the
   whole jsdom node, at every poll (`assert.ok(queryByText(…) === null)`, not `assert.equal(node, null)`).
 - **The identity rule's shape** (page.md, "Identity"): render the component, bump it with nothing changed, the
   hook's answer is the same object (`Object.is`); change the source (`behavior.setFacts`, `setTicks`), the answer is a
   new one. The base runs every exported hook's fixture this way on stand-ins: `test/hook-identity-stand-ins.test.tsx`.
-- An object nothing serves stays loading, and a contract the test needs is served with `standIn`.
+- An object nothing serves stays loading: a contract the test needs is served by `standIn` (a kind's) or a `StandIn`
+  of its own (any other).
 
 **Which tier.** Page stand-ins for what the components decide: the rows drawn from a seed and how they change live,
 a grant change, the exact history moves of an act, a sheet and Back, the calls a control makes, renders per row, a

@@ -1,10 +1,10 @@
 // The page stand-ins' media queries (`matchMedia`, which jsdom lacks): answered from the viewport the page stand-in
 // gives (`PHONE`, `DESKTOP`, or any width) and its colour scheme, telling a list's listeners when a change crosses its
-// query (`setViewport`). One for the process, as the page's own narrow query is (`useNarrowViewport` makes its list once
-// per process, `src/api/v1/web/viewport.ts`): the lists listened to are kept while they have listeners, so a page
-// stand-in's change reaches a list an earlier one made. The features a page reads: `width` (`<`, `<=`, `>`, `>=`,
-// `min-width`, `max-width`, in `px` or `rem` of 16 px), `prefers-color-scheme`, `pointer` and `hover` (a phone's coarse
-// pointer without hover); any other answers `false`.
+// query (`setViewport`). One for the process, as the page's own narrow query is (`useNarrowViewport` makes its list
+// once per process, `src/api/v1/web/viewport.ts`): the lists listened to are kept while they have listeners, so a page
+// stand-in's change reaches a list an earlier one made; a page stand-in's end lets go of every listener (`end`). The
+// features a page reads: `width` (`<`, `<=`, `>`, `>=`, `min-width`, `max-width`, in `px` or `rem` of 16 px),
+// `prefers-color-scheme`, `pointer` and `hover` (a phone's coarse pointer without hover); any other answers `false`.
 
 import type { Viewport } from "../browser.ts";
 
@@ -32,6 +32,15 @@ export class StandInMedia {
 	set(state: MediaState): void {
 		this.#state = state;
 		for (const list of [...this.#heard]) list.changed();
+	}
+
+	/**
+	 * The page stand-in using the media ended: every list listened to lets go of its listeners, so none fires for the
+	 * next page's media (each list stays usable: a component of the next page subscribes afresh).
+	 */
+	end(): void {
+		for (const list of this.#heard) list.forget();
+		this.#heard.clear();
 	}
 
 	/** `list` has listeners now (`heard`), or none any more. */
@@ -73,6 +82,12 @@ export class StandInMediaList {
 	) {
 		this.#listeners.delete(listener);
 		if (this.#listeners.size === 0) this.#from.heard(this, false);
+	}
+
+	/** Lets go of every listener (`StandInMedia.end`). */
+	forget(): void {
+		this.#listeners.clear();
+		this.onchange = null;
 	}
 
 	/** The media changed: tells the listeners when this query's answer did. */

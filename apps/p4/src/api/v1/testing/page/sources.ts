@@ -17,6 +17,7 @@ import {
 	sortedSplices,
 	type Watchable,
 } from "@earendil-works/p4/v1";
+import { sameValue } from "../../../../things/world-rows.ts";
 
 /** An observer attached to a source, with the context its attachment ran under. */
 type Attached = { readonly observer: FollowObserver<unknown>; readonly context: Context };
@@ -95,17 +96,4 @@ export class StandInRows<S extends Schema> {
 	#sorted(rows: readonly Static<S>[]): Static<S>[] {
 		return [...rows].sort((a, b) => this.order.compare(a, b));
 	}
-}
-
-/** Whether two JSON values are equal, field by field. */
-export function sameValue(a: JsonValue | undefined, b: JsonValue | undefined): boolean {
-	if (Object.is(a, b)) return true;
-	if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
-	if (Array.isArray(a) || Array.isArray(b)) {
-		if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
-		return a.every((each, at) => sameValue(each, b[at]));
-	}
-	const keys = Object.keys(a);
-	if (keys.length !== Object.keys(b).length) return false;
-	return keys.every((key) => Object.hasOwn(b, key) && sameValue(a[key], b[key]));
 }

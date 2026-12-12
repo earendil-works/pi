@@ -27,8 +27,8 @@ const WINDOWS_OWN: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Opens a window at `address` (a path of `ORIGIN`) with `own` on it (`history`, `navigation`, `matchMedia`), and makes it
- * the process's: every name of the window that Node lacks, and those of `WINDOWS_OWN`, read from it from now on.
+ * Opens a window at `address` (a path of `ORIGIN`) with `own` on it (`history`, `navigation`, `matchMedia`), and makes
+ * it the process's: every name of the window that Node lacks, and those of `WINDOWS_OWN`, read from it from now on.
  */
 export function openWindow(address: string, own: Readonly<Record<string, unknown>>): JSDOM {
 	const dom = new JSDOM("<!doctype html><html><head></head><body></body></html>", {

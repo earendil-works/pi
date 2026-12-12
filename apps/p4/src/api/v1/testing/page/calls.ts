@@ -1,7 +1,7 @@
-// The methods a page stand-in's page called on its server (`log.calls`), and their answers: a method writing the
-// person's own data changes the model (`objects.ts`) and is only recorded; any other is answered by the test's
-// `answers` (a value, or a refusal it throws), and refused when the test gives none, naming the call: a test states what
-// each call it causes answers.
+// The methods a page stand-in's page called on its server (`log.calls`), each recorded as it is called, and their
+// answers: a method writing the person's own data changes the model (`objects.ts`), a kind's stand-in answers its own
+// (`stand-in.ts`), and any other method is answered by the test's `answers` (a value, or a refusal it throws), refused
+// where the test gives none, naming the call: a test states what each call it causes answers.
 
 import type { Context, JsonValue } from "@earendil-works/p4/v1";
 
@@ -28,14 +28,19 @@ export class StandInCalls {
 		this.#answers = answers;
 	}
 
-	/** Records `call`, answered by the model (the person's own data). */
+	/** Records `call`, as it is made. */
 	record(call: StandInCall): void {
 		this.log.push(call);
 	}
 
-	/** Records `call` and answers it as the test says; refused when the test gives no answer. */
-	async answer(call: StandInCall, context: Context): Promise<never> {
-		this.log.push(call);
+	/** Records `call` and answers it as the test says (`respond`). */
+	answer(call: StandInCall, context: Context): Promise<never> {
+		this.record(call);
+		return this.respond(call, context);
+	}
+
+	/** Answers `call`, recorded already, as the test says; refused when the test gives no answer. */
+	async respond(call: StandInCall, context: Context): Promise<never> {
 		const answer = await this.#answers(call, context);
 		if (answer === undefined) {
 			throw new Error(`stand-ins: no answer for ${call.contract}.${call.method} (pageStandIns' answers gives none)`);

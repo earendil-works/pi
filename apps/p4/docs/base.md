@@ -172,7 +172,7 @@ web surface, which tells no one when, so that first apply waits a full deadline 
 | `/v1/web` | web facets | Chord's React bindings, `PageRoot`, `PageConnection`, component tokens, `namedContext`, the route, the link base (`LinkBase`, `useLinkHref`), sheets, popups, icons, the things layer's page side (`thingPage`, `appView`, the view host, its row components and hooks) |
 | `/v1/<plugin>`, `/v1/<facet>/<plugin>` | any facet, as its facet allows | a built-in plugin's contract files (`plugins/<plugin>/contract.ts`, `contract.<facet>.ts`), bundled into each importer as a tracked copy: the harness's `thingHarness` and `thingTools` (`/v1/worker/harness`), the chrome's `useChrome`, the layout, the sessions plugin's kinds and hooks |
 | `/v1/testing` | a plugin's `test/` | `testPlugin`, `testServer`, `workerScripts`, `testHarness` (`held`, `respond`, `harness`, `ask`, `results`, `sections`, `reload`, `restart`, `close`), `openPage`, `Browser`, `testModelProvider` with `callAnswer`, `person`, `owner`, `within`, `kindServer` with `refused`, `runTool`, `toolNames`, `thingsStore`, `pageWorld`, `Place` with `TEST_PLACES`, `pluginFacet` with `builtInPlugin` (its parts in `src/api/v1/testing/`) |
-| `/v1/testing/page` | a plugin's page tests (`*.test.tsx`), loaded first with `node --import` | `pageStandIns`, `standIn`, `standInRows` with `StandInList`, `standInValue`; its register (`testing/page/dom.ts`): `.tsx` and CSS modules loaded as a plugin's build compiles them, jsdom's window and React's DevTools hook in place before React DOM loads (its parts in `src/api/v1/testing/page/`) |
+| `/v1/testing/page` | a plugin's page tests (`*.test.tsx`), loaded first with `node --import` | `pageStandIns`, `standIn`, `standInRows` (its `StandInList`), `standInValue`, a `StandIn` of the test's own for any other contract; its register (`testing/page/dom.ts`): `.tsx` and CSS modules loaded as a plugin's build compiles them, jsdom's window and React's DevTools hook in place before React DOM loads (its parts in `src/api/v1/testing/page/`) |
 
 - **Where its files live** (`src/api/v1/`): the six entry files (`index.ts`, `server.ts`, `worker.ts`, `web.ts`,
   `testing.ts`, `testing-page.ts`) at the top, each re-exporting from the folders, so `package.json`'s exports and every import path stay
@@ -180,9 +180,9 @@ web surface, which tells no one when, so that first apply waits a full deadline 
   `plugin`, the control messages both sides of a worker's link read, `loadProvider`, `SessionAccess`), `worker/` what
   only a session worker loads (`chord`, `hold`, `admitBySessionAccess`), `web/` what only the page loads (holds, the
   address and its history, links, sheets, popups, the viewport), `testing/` `/v1/testing`'s helpers (`testing/page/`
-  `/v1/testing/page`'s). No file is the
-  server's alone yet: `server/` appears with the first. A host's folder imports no other host's folder, `shared/`
-  imports none, and no other host's entry reaches a host's folder (`test/api-surface.test.ts`).
+  `/v1/testing/page`'s). No file is the server's alone yet: `server/` appears with the first. A host's folder imports
+  no other host's folder, `shared/` imports none, and no other host's entry reaches a host's folder
+  (`test/api-surface.test.ts`).
 - **Instances:** each process hands plugins its own instance of the base's entry points (`SERVER_MODULES` in
   `server.ts`, `WORKER_MODULES` in `worker.ts`); a contract is no such module: each importer bundles its copy, so
   editing it is a reload of its importers, never a restart. The import rules are [plugins.md](plugins.md) §1.

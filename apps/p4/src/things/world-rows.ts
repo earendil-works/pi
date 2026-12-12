@@ -458,7 +458,7 @@ function lowerBound<S extends Schema>(rows: readonly Static<S>[], row: Static<S>
  * Whether two JSON values say the same, member by member (Chord's own comparison, `sameJson`, is not part of its API;
  * no value is serialized to compare).
  */
-function sameValue(a: JsonValue | undefined, b: JsonValue | undefined): boolean {
+export function sameValue(a: JsonValue | undefined, b: JsonValue | undefined): boolean {
 	if (a === b) return true;
 	if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
 	if (Array.isArray(a))

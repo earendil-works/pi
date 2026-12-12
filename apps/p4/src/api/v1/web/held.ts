@@ -288,6 +288,14 @@ export class HeldStore {
 	}
 
 	/**
+	 * Releases every lingering reference now, its linger's timer with it: the page they would come back to is gone (a
+	 * page stand-in closing, `/v1/testing/page`). References in use stay with their users.
+	 */
+	drain(): void {
+		for (const entry of [...this.#lingering]) this.#release(entry);
+	}
+
+	/**
 	 * `entry` follows `follow` too, its reference held with a smaller set: when it names a member the entry doesn't
 	 * follow yet, one lease over the union is taken, then the one before it ends (in that order: nothing is let go in
 	 * between). A name that is no followed member throws, nothing changed.

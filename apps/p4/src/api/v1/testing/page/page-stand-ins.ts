@@ -7,7 +7,10 @@
 // and stand-ins of other plugins' component tokens. The history is a recorded one (`RecordedWindow`): every move the
 // page makes is logged with its address, the person's Back and Forward are the test's. Its window is its own
 // (`window.ts`), with the viewport and colour scheme the test gives the media queries (`media.ts`). It records the
-// methods the page calls, the hosts' errors, React's and every `console.error` (p4's `reportError` among them).
+// methods the page calls, the renders (`renders.ts`), the hosts' errors, React's and every `console.error` (p4's
+// `reportError` among them). Each resource adds its closer as it is acquired: the close (and a start that fails) runs
+// them all, the last first, so nothing of a page (a lingering hold's timer, a traversal, a media listener, a host)
+// outlives it.
 
 import {
 	createHost,
@@ -43,6 +46,7 @@ import { Pi } from "../../../../things/workspace.ts";
 import { markdownEngines } from "../../../../web/engines.ts";
 import { pageFacet } from "../../../../web/page-facet.ts";
 import { WEB_MODULES } from "../../../../web/web-modules.ts";
+import { heldStoreOf } from "../../web/held.ts";
 import type { HistoryWindow } from "../../web/page-history.ts";
 import { startHistoryOf } from "../../web/route.ts";
 import { DESKTOP, type Viewport } from "../browser.ts";
@@ -60,6 +64,7 @@ import {
 	type Standing,
 } from "./model.ts";
 import { type StandInPerson, serveStandIns } from "./objects.ts";
+import { standInsPlugin } from "./plugin.ts";
 import { type Move, RecordedWindow } from "./recorded-window.ts";
 import { listen, type Renders } from "./renders.ts";
 import type { StandIn } from "./stand-in.ts";
@@ -77,7 +82,10 @@ export type PageStandInsOptions = {
 	readonly preferences?: readonly StandInPreference[];
 	/** The install's default app (by default none). */
 	readonly defaultApp?: ViewId | null;
-	/** The test's own stand-ins served beside the things layer's: kinds' objects, their lists' rows (`standIn`, …). */
+	/**
+	 * The test's own stand-ins served beside the things layer's: a kind's objects (`standIn`), the rows of their lists
+	 * (`standInRows`), any other contract's object (a `StandIn` of the test's own: `{ serve: (host, calls) => … }`).
+	 */
 	readonly serve?: readonly StandIn[];
 	/** How the page's calls are answered (see `StandInAnswers`; by default none is: every call is refused). */
 	readonly answers?: StandInAnswers;
@@ -91,6 +99,7 @@ export type PageStandInsOptions = {
 	readonly address?: string;
 	/** The viewport the media queries answer from (`PHONE`, `DESKTOP`: by default the desktop's). */
 	readonly viewport?: Viewport;
+	/** The colour scheme the media queries answer from (by default light). */
 	readonly colorScheme?: "light" | "dark";
 	/** The device's language (by default English). */
 	readonly language?: string;
@@ -102,7 +111,10 @@ export type PageStandInsOptions = {
 export type StandInBehavior = {
 	setFacts(row: ThingOrWorkspaceId, facts: StandInFacts): void;
 	setMark(row: ThingOrWorkspaceId, mark: string, value: boolean | number | string): void;
-	/** How the person stands at a place (`"none"`: denied), or their ticks on a thing (`[]`: not let in). */
+	/**
+	 * How the person stands at a place (a tick list, `"inert"`, or `"none"`: denied), or their ticks on a thing (`[]`:
+	 * not let in: out of the things list, bare in the management listing).
+	 */
 	setTicks(row: ThingOrWorkspaceId, ticks: Standing | readonly string[]): void;
 	rename(row: ThingOrWorkspaceId, name: string): void;
 	addChild(parent: WorkspaceId, place: StandInPlace): void;
@@ -128,7 +140,10 @@ export type PageStandIns = {
 	/** A person's input on the page (Testing Library's `user-event`). */
 	readonly user: UserEvent;
 	readonly behavior: StandInBehavior;
-	/** The moves the page made (`push`, `replace`, `traverse`, each with its address) and the calls it made. */
+	/**
+	 * The moves the page made (`push`, `replace`, `traverse`, each with its address; the first its start's replace; the
+	 * person's `back` and `forward` are not the page's) and the calls it made, each as it was made.
+	 */
 	readonly log: { readonly moves: readonly Move[]; readonly calls: readonly StandInCall[] };
 	/** The page's history now: its entries' addresses, the current one's place among them. */
 	readonly history: { readonly index: number; readonly url: string; urls(): readonly string[] };
@@ -142,7 +157,11 @@ export type PageStandIns = {
 	/** The person's Back and Forward. */
 	back(): void;
 	forward(): void;
-	/** Unmounts the page, then closes its hosts and its window. */
+	/**
+	 * Unmounts the page and lets go of every reference it held, then closes its hosts, its history (a traversal under
+	 * way never lands), its window and its media queries' listeners; every step also when one before it failed, what
+	 * failed thrown together (`AggregateError`).
+	 */
 	close(context: Context): Promise<void>;
 };
 
@@ -154,28 +173,30 @@ const MEDIA = new StandInMedia({ viewport: DESKTOP, colorScheme: "light" });
 
 /** A page stand-in (see the file's head), at `options.address`, its server seeded from `options`. */
 export async function pageStandIns(options: PageStandInsOptions, context: Context): Promise<PageStandIns> {
-	const errors: unknown[] = [];
-	const renders: Renders = new Map();
-	const stopRecording = recording(errors, renders);
-	MEDIA.set({ viewport: options.viewport ?? DESKTOP, colorScheme: options.colorScheme ?? "light" });
-	const { dom, recorded } = pageWindow(options.address ?? "/", options.storage ?? {});
-	const person: StandInPerson = {
-		person: options.as?.person ?? ids.person("anna"),
-		name: options.as?.name ?? "Anna",
-		owner: options.as?.owner ?? false,
-	};
-	const model = new StandInModel(
-		options.tree ?? { workspace: ids.workspace("pi"), kind: Pi.name, name: "Root" },
-		options.selections ?? [],
-		options.preferences ?? [],
-		options.defaultApp ?? null,
-	);
-	const calls = new StandInCalls(options.answers ?? NO_ANSWERS);
-	const onError = (error: HostError) => void errors.push(error);
-	const server = createHost<P4Principal>({ address: Server(), principal: SERVER, principalKey: callerKey, onError });
-	const host = createHost<P4Principal>({ principalKey: callerKey, onError });
+	// Each resource acquired adds its closer at once, so a start that fails closes what it got, the last first.
+	const closers: Closer[] = [];
 	try {
-		await loadHosts(server, host, options, { model, person, calls }, context);
+		const errors: unknown[] = [];
+		const renders: Renders = new Map();
+		closers.push(recording(errors, renders));
+		MEDIA.set({ viewport: options.viewport ?? DESKTOP, colorScheme: options.colorScheme ?? "light" });
+		closers.push(() => MEDIA.end());
+		const { dom, recorded } = pageWindow(options.address ?? "/", closers);
+		for (const [key, value] of Object.entries(options.storage ?? {})) dom.window.localStorage.setItem(key, value);
+		const model = new StandInModel(
+			options.tree ?? { workspace: ids.workspace("pi"), kind: Pi.name, name: "Root" },
+			options.selections ?? [],
+			options.preferences ?? [],
+			options.defaultApp ?? null,
+		);
+		const calls = new StandInCalls(options.answers ?? NO_ANSWERS);
+		const { server, host } = await hosts(
+			options,
+			{ model, person: personOf(options), calls },
+			errors,
+			closers,
+			context,
+		);
 		const language = await followActiveLanguage<P4Principal>(
 			host,
 			[options.language ?? "en"],
@@ -183,7 +204,13 @@ export async function pageStandIns(options: PageStandInsOptions, context: Contex
 			(report) => void errors.push(report),
 			context,
 		);
+		closers.push(() => language.stop());
 		const root = pageRoot(dom, errors);
+		// Unmounted first: its holds given back, then drained (`HeldStore.drain`), so no linger outlives the page.
+		closers.push(() => {
+			root.unmount();
+			heldStoreOf(host).drain();
+		});
 		// One set of engines for the page's life, as the page's entry makes it.
 		const engines = markdownEngines();
 		return {
@@ -203,29 +230,38 @@ export async function pageStandIns(options: PageStandInsOptions, context: Contex
 			},
 			back: () => recorded.traverse(-1),
 			forward: () => recorded.traverse(1),
-			close: async (ctx) => {
-				root.unmount();
-				language.stop();
-				await closeAll(server, host, dom, stopRecording, ctx);
-			},
+			close: (ctx) => closeAll(closers, ctx),
 		};
 	} catch (error) {
-		await closeAll(server, host, dom, stopRecording, context);
+		// The start's own error goes on; a closer's failure meanwhile is reported, not thrown in its place.
+		await closeAll(closers, context).catch((failed: unknown) =>
+			console.error("pageStandIns: closing failed", failed),
+		);
 		throw error;
 	}
 }
 
+/** Something a page stand-in acquired, let go of at its close (the hosts' closes take a context). */
+type Closer = (context: Context) => Promise<void> | void;
+
 /** What the stand-in server serves from: the model, the person signed in, the calls' log. */
 type Served = { readonly model: StandInModel; readonly person: StandInPerson; readonly calls: StandInCalls };
 
+/** Who the page is signed in as (`options.as`, by default Anna, no owner). */
+function personOf(options: PageStandInsOptions): StandInPerson {
+	return {
+		person: options.as?.person ?? ids.person("anna"),
+		name: options.as?.name ?? "Anna",
+		owner: options.as?.owner ?? false,
+	};
+}
+
 /**
  * The page's window at `address` (`window.ts`), its history recorded (`RecordedWindow`, its landings moving the window's
- * address) and started as the page's entry starts it, its `localStorage` holding `storage`.
+ * address) and started as the page's entry starts it; their closes added to `closers` (the window's last, after its
+ * history let go of every traversal under way).
  */
-function pageWindow(
-	address: string,
-	storage: Readonly<Record<string, string>>,
-): { readonly dom: JSDOM; readonly recorded: RecordedWindow } {
+function pageWindow(address: string, closers: Closer[]): { readonly dom: JSDOM; readonly recorded: RecordedWindow } {
 	const opened: { dom?: JSDOM } = {};
 	const recorded = new RecordedWindow([{ url: address }], 0, null, (url) =>
 		opened.dom?.reconfigure({ url: new URL(url, opened.dom.window.location.origin).href }),
@@ -236,7 +272,8 @@ function pageWindow(
 		matchMedia: MEDIA.matchMedia,
 	});
 	opened.dom = dom;
-	for (const [key, value] of Object.entries(storage)) dom.window.localStorage.setItem(key, value);
+	closers.push(() => dom.window.close());
+	closers.push(() => recorded.end());
 	// The page's start, as its entry makes it: the sheets' coordinator, the entry keyed (`useScreenId`). The window is
 	// jsdom's with the recorded history and navigation: what the history owner reads of a browser's.
 	startHistoryOf(dom.window as unknown as HistoryWindow);
@@ -244,22 +281,27 @@ function pageWindow(
 }
 
 /**
- * Loads the stand-in server (the things layer's objects and the test's own, `served`) and the page's host linked to it
- * as the person, with the base's page facets, the built-ins' real page facets, the test's facets and its component
- * stand-ins; throws naming the plugins that failed to load.
+ * The stand-in server (the things layer's objects and the test's own, `served`) and the page's host linked to it as the
+ * person, with the base's page facets, the built-ins' real page facets, the test's facets and its component stand-ins,
+ * their errors in `errors` and their closes in `closers`; throws naming the plugins that failed to load.
  */
-async function loadHosts(
-	server: Host<P4Principal>,
-	host: Host<P4Principal>,
+async function hosts(
 	options: PageStandInsOptions,
 	{ model, person, calls }: Served,
+	errors: unknown[],
+	closers: Closer[],
 	context: Context,
-): Promise<void> {
+): Promise<{ readonly server: Host<P4Principal>; readonly host: Host<P4Principal> }> {
+	const onError = (error: HostError) => void errors.push(error);
+	const server = createHost<P4Principal>({ address: Server(), principal: SERVER, principalKey: callerKey, onError });
+	closers.push((ctx) => server.close(ctx));
+	const host = createHost<P4Principal>({ principalKey: callerKey, onError });
+	closers.push((ctx) => host.close(ctx));
 	const served = defineFacet((serving) => {
 		serveStandIns(serving, model, person, calls);
-		for (const standIn of options.serve ?? []) standIn.serve(serving, model, calls);
+		for (const standIn of options.serve ?? []) standIn.serve(serving, calls);
 	});
-	throwFailed(await server.load([{ name: "pi.test-stand-ins", facet: served }], context));
+	throwFailed(await server.load([{ name: standInsPlugin.name, facet: served }], context));
 	const [toServer, fromPage] = memoryLinkPair();
 	server.accept(fromPage, { principal: { kind: "person", person: person.person, name: person.name } }, context);
 	host.connect(toServer, { principal: SERVER }, context);
@@ -275,11 +317,12 @@ async function loadHosts(
 				{ name: "pi.things", facet: thingsPageFacet },
 				...builtIns,
 				...(options.facets ?? []),
-				{ name: "pi.test-stand-ins", facet: components },
+				{ name: standInsPlugin.name, facet: components },
 			],
 			context,
 		),
 	);
+	return { server, host };
 }
 
 /** The page's React root in `dom`'s body, its errors (uncaught, caught by a boundary, recovered) pushed to `errors`. */
@@ -366,21 +409,17 @@ function recording(errors: unknown[], renders: Renders): () => void {
 	};
 }
 
-/** Closes the page's host, then the server's, then the window, and stops recording, also when a close throws. */
-async function closeAll(
-	server: Host<P4Principal>,
-	host: Host<P4Principal>,
-	dom: JSDOM,
-	stopRecording: () => void,
-	context: Context,
-): Promise<void> {
-	try {
-		await host.close(context);
-		await server.close(context);
-		dom.window.close();
-	} finally {
-		stopRecording();
+/** Runs every closer, the last added first, each also when an earlier one failed; throws what failed. */
+async function closeAll(closers: Closer[], context: Context): Promise<void> {
+	const failed: unknown[] = [];
+	for (const closer of closers.splice(0).reverse()) {
+		try {
+			await closer(context);
+		} catch (error) {
+			failed.push(error);
+		}
 	}
+	if (failed.length > 0) throw new AggregateError(failed, "pageStandIns: the page's close failed");
 }
 
 /** Throws naming the plugins `report` says failed to load. */

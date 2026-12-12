@@ -1,10 +1,12 @@
 // What a page stand-in's server shows (`pageStandIns`' seed, then its setters): the places from Pi down with the
-// person's ticks at each (present with the Workspace ticks given, inert on a path, or none), their facts and the person's
-// marks on them, the things living in each with their rows' fields and the person's ticks on them, the Selections' rows
-// by name and workspace, the person's preferences and the install's default app. No World and no access rules: the
-// ticks, the rows and their order are what the test seeds. Every answer an object reads is one source per question
-// (`StandInValue`, `StandInRows`), made at its first read and computed again at every change of the model, which tells
-// what changed only: an unchanged answer is not told, an unchanged row keeps its object.
+// person's ticks at each (present with the Workspace ticks given, inert on a path, or none), their facts and the
+// person's marks on them, the things living in each with their rows' fields and the person's ticks on them, the
+// Selections' rows by name and workspace, the person's preferences and the install's default app. No World and no
+// access rules: the ticks, the rows and their order are what the test seeds; a thing with no tick isn't let in (out of
+// the things list, bare in the management listing, denied to a hold), and a Selection's rows keep their order keys
+// across a change (`orderKeys`), as the real Selection's keep their order fields. Every answer an object reads is one
+// source per question (`StandInValue`, `StandInRows`), made at its first read and computed again at every change of the
+// model, which tells what changed only: an unchanged answer is not told, an unchanged row keeps its object.
 
 import {
 	type Attention,
@@ -27,17 +29,21 @@ import {
 	type ThingListRow,
 	type ThingOrWorkspaceId,
 	type TickName,
+	ticksOf,
 	type ViewId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import type { RowMarks, RowSummary } from "../../../../things/contract.ts";
+import { NO_KIND, type RowMarks, type RowSummary } from "../../../../things/contract.ts";
 import { ChildRowOrder, ManagedRowOrder, ThingRowOrder } from "../../../../things/lists.ts";
 import { SelectionRowOrder } from "../../../../things/selection-spec.ts";
-import type { Workspace, WorkspaceInfo } from "../../../../things/workspace.ts";
+import { isInternalTick, Workspace, type WorkspaceInfo } from "../../../../things/workspace.ts";
 import { StandInRows, StandInValue } from "./sources.ts";
 
-/** The Workspace ticks a person may hold at a place, besides `present` (given to whoever is present) and `make`. */
-export type PlaceTick = "move" | "rename" | "hide" | "share";
+/**
+ * The Workspace ticks a person may hold at a place, besides the internal ones the admission gives (`present`, to whoever
+ * is present; `make`, while `makes` offers anything).
+ */
+export type PlaceTick = Exclude<TickName<typeof Workspace>, "present" | "make">;
 
 /**
  * How the person stands at a place: present with these Workspace ticks, inert (on their path to a place below where
@@ -51,8 +57,8 @@ export type PlaceGrant = {
 	readonly ticks: TickName<typeof Workspace>[];
 };
 
-/** The person's ticks on a thing seen from a place, and its name (see `StandInModel.thingGrant`). */
-export type ThingGrant = { readonly ticks: string[]; readonly name: string };
+/** The person's ticks on a thing seen from a place, its kind and its name (see `StandInModel.thingGrant`). */
+export type ThingGrant = { readonly ticks: string[]; readonly kind: KindName; readonly name: string };
 
 /** A row's facts: when it was last touched, what it asks of its viewers, its kind's summary. */
 export type StandInFacts = {
@@ -84,8 +90,9 @@ export type StandInPlace = {
 
 /**
  * A thing living at a place, as its rows show it (`ThingListRow`'s fields, each left out as a plain thing has it: no
- * interface, no Opens with, shown, available, let in, not fixed, no Share), the person's ticks on it (what its row
- * carries and what a stand-in of its kind is granted, `standIn`; none: not let in), its facts and the person's marks.
+ * interface, no Opens with, shown, available, not fixed, no Share), the person's ticks on it (what its row carries and
+ * what a stand-in of its kind is granted, `standIn`; none: not let in, so the things list leaves it out and the
+ * management listing shows it bare, `letIn: false`), its facts and the person's marks.
  */
 export type StandInThing = {
 	readonly thing: ThingId;
@@ -95,7 +102,6 @@ export type StandInThing = {
 	readonly view?: ViewId | null;
 	readonly hidden?: boolean;
 	readonly available?: boolean;
-	readonly letIn?: boolean;
 	readonly fixed?: boolean;
 	readonly shares?: boolean;
 	readonly ticks?: readonly string[];
@@ -133,7 +139,10 @@ type Place = {
 };
 
 /** Every Workspace tick a person may hold: Pi's when its seed names none. */
-const EVERY_TICK: readonly PlaceTick[] = ["move", "rename", "hide", "share"];
+const EVERY_TICK = ticksOf(Workspace)
+	.map(({ name }) => name)
+	// The contract's tick names but the internal ones: the `PlaceTick`s.
+	.filter((name) => !isInternalTick(name)) as readonly PlaceTick[];
 
 /** A row's facts when its seed gives none. */
 const NO_FACTS: Required<StandInFacts> = { touchedAt: 0 as EpochMs, attention: "none", summary: null };
@@ -142,15 +151,13 @@ const NO_FACTS: Required<StandInFacts> = { touchedAt: 0 as EpochMs, attention: "
 export class StandInModel {
 	readonly #places = new Map<WorkspaceId, Place>();
 	readonly #marks = new Map<ThingOrWorkspaceId, RowMarks>();
-	readonly #selections = new Map<string, readonly ThingOrWorkspaceId[]>();
+	/** Each Selection's rows under a workspace, in its order, each with its order key (`orderKeys`). */
+	readonly #selections = new Map<string, ReadonlyMap<ThingOrWorkspaceId, number>>();
 	readonly #preferences = new Map<string, { readonly version: number; readonly value: JsonValue }>();
 	readonly #pi: WorkspaceId;
 	#defaultApp: ViewId | null;
 	/** Each answer read so far, by its question, with how it is computed. */
-	readonly #values = new Map<
-		string,
-		{ readonly source: StandInValue<JsonValue>; readonly compute: () => JsonValue }
-	>();
+	readonly #values = new Map<string, KeptValue>();
 	readonly #rows = new Map<string, KeptRows>();
 
 	constructor(
@@ -161,8 +168,9 @@ export class StandInModel {
 	) {
 		this.#pi = pi.workspace;
 		this.#add(pi, null);
-		for (const { selection, workspace, rows } of selections)
-			this.#selections.set(selectionKey(selection.name, workspace), rows);
+		for (const { selection, workspace, rows } of selections) {
+			this.#selections.set(selectionKey(selection.name, this.resolved(workspace)), orderKeys(new Map(), rows));
+		}
 		for (const [preference, value] of preferences) {
 			this.#preferences.set(preference.name, { version: preference.version, value });
 		}
@@ -208,15 +216,18 @@ export class StandInModel {
 			const standing = this.standing(id);
 			if (typeof standing === "string") return { standing, ticks: [] };
 			return { standing: "present", ticks: this.granted(id) };
-		}) as StandInValue<PlaceGrant>;
+		});
 	}
 
 	/** Workspace `workspace`'s info as the person sees it there, live (see `WorkspaceInfo`). */
 	info(workspace: WorkspaceId): StandInValue<WorkspaceInfo> {
 		const id = this.resolved(workspace);
-		return this.#value(`info:${id}`, () => {
+		return this.#value(`info:${id}`, (): WorkspaceInfo => {
 			const place = this.#places.get(id);
-			if (place === undefined) return null;
+			// A place removed while held (its holders are denied in the same change): no line to show, as the things
+			// layer's own info has none then.
+			if (place === undefined)
+				return { present: false, workspace: id, name: "", kind: NO_KIND, parent: null, opensWith: null };
 			const { name, kind, parent, opensWith } = place;
 			if (typeof this.standing(id) === "string")
 				return { present: false, workspace: id, name, kind, parent, opensWith };
@@ -231,13 +242,13 @@ export class StandInModel {
 				showsThings: place.showsThings,
 				...place.facts,
 			};
-		}) as StandInValue<WorkspaceInfo>;
+		});
 	}
 
 	/** What the person may make at `workspace`, live. */
 	makes(workspace: WorkspaceId): StandInValue<Makes> {
 		const id = this.resolved(workspace);
-		return this.#value(`makes:${id}`, () => this.#places.get(id)?.makes ?? []) as StandInValue<Makes>;
+		return this.#value(`makes:${id}`, (): Makes => this.#places.get(id)?.makes ?? NOTHING_TO_MAKE);
 	}
 
 	/** The places right below `workspace` the person is present or inert in, live, by id (`ChildRowOrder`). */
@@ -263,9 +274,9 @@ export class StandInModel {
 	}
 
 	/**
-	 * The things living at `workspace` and above it, as the things list (`managed`: the management listing, its bare
-	 * rows too) shows them to the person there, of `kind` (`""`: any; a kind or an interface's name), from `from`, live,
-	 * nearest last.
+	 * The things living at `workspace` and above it, as the things list shows them to the person there (those they are
+	 * let in on: ticks on them) or the management listing (`managed`: the others too, bare), of `kind` (`""`: any; a kind
+	 * or an interface's name), from `from`, live, nearest last.
 	 */
 	things(
 		workspace: WorkspaceId,
@@ -290,8 +301,8 @@ export class StandInModel {
 		const id = this.resolved(workspace);
 		const key = selectionKey(selection, id);
 		return this.#rowsOf(`selection:${key}`, SelectionRowOrder, () =>
-			(this.#selections.get(key) ?? []).flatMap((row, at) => {
-				const shown = this.#selectionRow(row, at);
+			[...(this.#selections.get(key) ?? NO_ROWS)].flatMap(([row, order]) => {
+				const shown = this.#selectionRow(row, order);
 				return shown === undefined ? [] : [shown];
 			}),
 		);
@@ -318,33 +329,29 @@ export class StandInModel {
 			if (row === undefined) return DENIED;
 			const placement = row.hidden ? "hidden" : row.from === null ? "here" : "above";
 			return { kind: "ready", placement, path, row };
-		}) as StandInValue<LocateAnswer>;
+		});
 	}
 
 	/**
-	 * The person's ticks on `thing` seen from `workspace` (its row there let in, the person present there) and its name,
-	 * live, what a stand-in of its kind admits by: no ticks where they aren't let in on it, and for a thing the model
-	 * doesn't have.
+	 * The person's ticks on `thing` seen from `workspace` (the person present there), its kind and its name, live: what a
+	 * stand-in of its kind admits by. No ticks where they aren't let in on it, and for a thing the model doesn't have.
 	 */
 	thingGrant(workspace: WorkspaceId, thing: ThingId): StandInValue<ThingGrant> {
 		const id = this.resolved(workspace);
 		return this.#value(`thing-grant:${id}:${thing}`, (): ThingGrant => {
 			const row = this.#thingRows(id).find((each) => each.thing === thing);
-			return { ticks: row === undefined || !row.letIn ? [] : row.ticks, name: row?.name ?? "" };
-		}) as StandInValue<ThingGrant>;
+			return row === undefined ? NO_GRANT : { ticks: row.ticks, kind: row.kind, name: row.name };
+		});
 	}
 
 	/** The person's value of preference `key` as `MyPreferences` answers it: version 0 for one the seed has none of. */
 	preference(key: string): StandInValue<{ readonly version: number; readonly value: JsonValue }> {
-		return this.#value(`preference:${key}`, () => this.#preferences.get(key) ?? NO_PREFERENCE) as StandInValue<{
-			readonly version: number;
-			readonly value: JsonValue;
-		}>;
+		return this.#value(`preference:${key}`, () => this.#preferences.get(key) ?? NO_PREFERENCE);
 	}
 
 	/** The install's default app, live (`null`: none set). */
 	defaultApp(): StandInValue<ViewId | null> {
-		return this.#value("default-app", () => this.#defaultApp) as StandInValue<ViewId | null>;
+		return this.#value("default-app", (): ViewId | null => this.#defaultApp);
 	}
 
 	/** Sets `row`'s facts (those given; the others stay). */
@@ -397,19 +404,20 @@ export class StandInModel {
 	/** Sets the things living at `workspace`. */
 	setThings(workspace: WorkspaceId, things: readonly StandInThing[]): void {
 		this.#places.get(this.resolved(workspace))!.things = [...things];
+		this.#fileMarks(things);
 		this.#changed();
 	}
 
 	/** Sets Selection `selection`'s rows under `workspace`, in the order it shows them. */
 	setRows(selection: string, workspace: WorkspaceId, rows: readonly ThingOrWorkspaceId[]): void {
-		this.#selections.set(selectionKey(selection, this.resolved(workspace)), rows);
+		const key = selectionKey(selection, this.resolved(workspace));
+		this.#selections.set(key, orderKeys(this.#selections.get(key) ?? NO_ROWS, rows));
 		this.#changed();
 	}
 
 	/** Sets the person's value of `preference`. */
 	setPreference(preference: Preference, value: JsonValue): void {
-		this.#preferences.set(preference.name, { version: preference.version, value });
-		this.#changed();
+		this.storePreference(preference.name, preference.version, value);
 	}
 
 	/** Sets the person's stored value of preference `key` as `MyPreferences.set` stores it. */
@@ -440,8 +448,13 @@ export class StandInModel {
 			if (!above.children.includes(place.workspace)) above.children.push(place.workspace);
 		}
 		if (seed.marks !== undefined) this.#marks.set(place.workspace, seed.marks);
-		for (const thing of place.things) if (thing.marks !== undefined) this.#marks.set(thing.thing, thing.marks);
+		this.#fileMarks(place.things);
 		for (const child of seed.children ?? []) this.#add(child, place.workspace);
+	}
+
+	/** Files the marks `things` carry, by thing; a thing carrying none keeps those set before. */
+	#fileMarks(things: readonly StandInThing[]): void {
+		for (const { thing, marks } of things) if (marks !== undefined) this.#marks.set(thing, marks);
 	}
 
 	/** Forgets `place` and everything below it. */
@@ -485,17 +498,18 @@ export class StandInModel {
 					level,
 					hidden: thing.hidden ?? false,
 					available: thing.available ?? true,
-					letIn: thing.letIn ?? true,
+					// Let in by any tick on it (the things layer's rule); a row without one is a manager's bare row.
+					letIn: (thing.ticks ?? NO_TICKS).length > 0,
 					fixed: thing.fixed ?? false,
 					shares: thing.shares ?? false,
-					ticks: [...(thing.ticks ?? [])].sort(),
+					ticks: [...(thing.ticks ?? NO_TICKS)].sort(),
 				}),
 			),
 		);
 	}
 
-	/** Selection row `row` at place `at` of its order; none for a row the model doesn't have. */
-	#selectionRow(row: ThingOrWorkspaceId, at: number): SelectionRow | undefined {
+	/** Selection row `row` with order key `order`; none for a row the model doesn't have. */
+	#selectionRow(row: ThingOrWorkspaceId, order: number): SelectionRow | undefined {
 		const place = this.#places.get(row as WorkspaceId);
 		const thing = place === undefined ? this.#thingAt(row as ThingId) : undefined;
 		const shown =
@@ -510,7 +524,7 @@ export class StandInModel {
 						}
 					: undefined;
 		if (shown === undefined) return undefined;
-		// The seed's order is the Selection's: each row's place in it is its one order field.
+		// The seed's order is the Selection's: each row's order key (`orderKeys`) is its one order field.
 		return {
 			row,
 			kind: shown.kind,
@@ -520,7 +534,7 @@ export class StandInModel {
 			marks: this.#marksOf(row),
 			g: "",
 			m1: false,
-			n1: at,
+			n1: order,
 			s1: "",
 			m2: false,
 			n2: 0,
@@ -552,13 +566,14 @@ export class StandInModel {
 	}
 
 	/** The value answering `key`, made at its first read. */
-	#value(key: string, compute: () => JsonValue): StandInValue<JsonValue> {
+	#value<T extends JsonValue>(key: string, compute: () => T): StandInValue<T> {
 		let kept = this.#values.get(key);
 		if (kept === undefined) {
-			kept = { source: new StandInValue(compute()), compute };
+			kept = { source: new StandInValue<JsonValue>(compute()), compute };
 			this.#values.set(key, kept);
 		}
-		return kept.source;
+		// The map keeps each question's value with its type erased; this key's is `T`, the `compute` that made it.
+		return kept.source as unknown as StandInValue<T>;
 	}
 
 	/** The rows answering `key` in `order`, made at their first read. */
@@ -583,6 +598,9 @@ export class StandInModel {
 	}
 }
 
+/** One question's value and how it is computed, its type erased (`#value` knows it). */
+type KeptValue = { readonly source: StandInValue<JsonValue>; readonly compute: () => JsonValue };
+
 /** One question's rows and how they are computed, their schema erased (`#rowsOf` knows it). */
 type KeptRows = { readonly source: StandInRows<Schema>; readonly compute: () => readonly Static<Schema>[] };
 
@@ -590,9 +608,85 @@ const DENIED = { kind: "denied" } as const;
 
 const NO_MARKS: RowMarks = {};
 
+const NO_TICKS: readonly string[] = [];
+
+const NOTHING_TO_MAKE: Makes = [];
+
+const NO_ROWS: ReadonlyMap<ThingOrWorkspaceId, number> = new Map();
+
+/** No grant on a thing: no ticks, of no kind. */
+const NO_GRANT: ThingGrant = { ticks: [], kind: NO_KIND, name: "" };
+
 const NO_PREFERENCE = { version: 0, value: null } as const;
 
 /** A Selection's rows' key in the model: its name and workspace. */
 function selectionKey(selection: string, workspace: WorkspaceId): string {
 	return `${selection}:${workspace}`;
+}
+
+/**
+ * The order keys of a Selection's `rows` (in the order it shows them), given the keys `before` of the rows it showed:
+ * the rows that keep their order among themselves keep their keys (the longest run of rows kept in order), so a list's
+ * window, whose end is a position, sees them where they were, as the real Selection keeps a remaining row's order
+ * fields; a row new or moved gets a key between its neighbours' (before the first, after the last).
+ */
+export function orderKeys(
+	before: ReadonlyMap<ThingOrWorkspaceId, number>,
+	rows: readonly ThingOrWorkspaceId[],
+): ReadonlyMap<ThingOrWorkspaceId, number> {
+	const kept = keptInOrder(rows.map((row) => before.get(row)));
+	const keys = new Map<ThingOrWorkspaceId, number>();
+	let at = 0;
+	while (at < rows.length) {
+		if (kept.has(at)) {
+			keys.set(rows[at]!, before.get(rows[at]!)!);
+			at += 1;
+			continue;
+		}
+		// A run of rows to key, from `at` up to the next kept one (or the end), between its neighbours' keys.
+		let end = at;
+		while (end < rows.length && !kept.has(end)) end += 1;
+		const low = at === 0 ? undefined : keys.get(rows[at - 1]!);
+		const high = end === rows.length ? undefined : before.get(rows[end]!);
+		for (let each = at; each < end; each++) {
+			const step = each - at + 1;
+			const span = end - at + 1;
+			const key =
+				low === undefined && high === undefined
+					? step
+					: low === undefined
+						? high! - (span - step)
+						: high === undefined
+							? low + step
+							: low + ((high - low) * step) / span;
+			keys.set(rows[each]!, key);
+		}
+		at = end;
+	}
+	return keys;
+}
+
+/**
+ * The places in `keys` (each a row's key before, none for a row new) of the longest run whose keys rise: the rows that
+ * keep their order among themselves (O(n log n)).
+ */
+function keptInOrder(keys: readonly (number | undefined)[]): ReadonlySet<number> {
+	// `tails[l]`: the place ending the best run of length l + 1 found so far; `previous`: each place's run predecessor.
+	const tails: number[] = [];
+	const previous = new Map<number, number | undefined>();
+	keys.forEach((key, at) => {
+		if (key === undefined) return;
+		let low = 0;
+		let high = tails.length;
+		while (low < high) {
+			const middle = (low + high) >> 1;
+			if (keys[tails[middle]!]! < key) low = middle + 1;
+			else high = middle;
+		}
+		previous.set(at, low === 0 ? undefined : tails[low - 1]);
+		tails[low] = at;
+	});
+	const kept = new Set<number>();
+	for (let at = tails.at(-1); at !== undefined; at = previous.get(at)) kept.add(at);
+	return kept;
 }

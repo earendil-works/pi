@@ -2,7 +2,8 @@
 // commit outside its own profiling build (performance.md, "Renders", counts the browser's the same way), installed by
 // the register before React DOM loads (React DOM finds the hook as it loads). At each commit the tree is walked as
 // DevTools walks it: a function component counts when it mounted or did its work in this commit, a subtree whose
-// children React reused is skipped, so a `memo` row that didn't render isn't counted. One hook for the process, as
+// children React reused is skipped, so a `memo` row that didn't render isn't counted, and a `memo` with a comparison of
+// its own counts under the memo's key. One hook for the process, as
 // React DOM's one instance is: it counts for the page stand-in that listens (`listen`), and nothing while none does.
 
 /** The renders counted since the last read, by component name: each render's key (`null` without one). */
@@ -53,16 +54,29 @@ export function listen(renders: Renders): () => void {
 }
 
 /** Counts the components under `next` that rendered in the commit (`prev`: its fiber before, none at a mount). */
-function walk(next: Fiber, prev: Fiber | null, renders: Renders): void {
+function walk(next: Fiber, prev: Fiber | null, renders: Renders, key: string | null = next.key): void {
 	const name = nameOf(next.type);
 	if (name !== undefined && (prev === null || (next.flags & PERFORMED_WORK) === PERFORMED_WORK)) {
 		const keys = renders.get(name) ?? [];
-		keys.push(next.key);
+		keys.push(key);
 		renders.set(name, keys);
 	}
 	// Children React reused whole: none of them rendered.
 	if (prev !== null && next.child === prev.child) return;
-	for (let child = next.child; child !== null; child = child.sibling) walk(child, child.alternate, renders);
+	// A `memo` with a comparison of its own is a fiber of the memo, keyed, over its function's, unkeyed: the function's
+	// render counts under the memo's key.
+	const memo = isMemo(next.type);
+	for (let child = next.child; child !== null; child = child.sibling) {
+		walk(child, child.alternate, renders, memo ? next.key : child.key);
+	}
+}
+
+/** React's mark of a `memo` component (`React.memo`'s `$$typeof`). */
+const MEMO = Symbol.for("react.memo");
+
+/** Whether `type` is a `memo` component's wrapper (a fiber of the memo itself, not of its function). */
+function isMemo(type: unknown): boolean {
+	return typeof type === "object" && type !== null && (type as { readonly $$typeof?: unknown }).$$typeof === MEMO;
 }
 
 /** A function component's name (a `memo`'s fiber carries its inner function); none for anything else. */

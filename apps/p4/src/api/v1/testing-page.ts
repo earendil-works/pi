@@ -26,7 +26,7 @@ export type { Move } from "./testing/page/recorded-window.ts";
 export type { StandInRows, StandInValue } from "./testing/page/sources.ts";
 export {
 	type StandIn,
-	StandInList,
+	type StandInList,
 	type StandInThingArgs,
 	standIn,
 	standInRows,

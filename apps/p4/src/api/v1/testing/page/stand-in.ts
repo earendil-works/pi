@@ -1,8 +1,10 @@
 // What a test serves on a page stand-in's server beside the things layer's objects (`pageStandIns`' `serve`): a kind's
 // object for each of its things (`standIn`), admitted by the ticks the model gives the person on the thing where it is
-// held (live: a ticks change grants or denies it as the things layer would) and named by its row; the rows of a list such
-// an object shows (`standInRows`: a source the test sets live, read by the object as a Chord list, so its rows keep their
-// identity and page as the real list's do); and a value it shows (`standInValue`).
+// held, of that kind (live: a ticks change grants or denies it as the things layer would) and named by its row, each
+// of its methods recorded as it is called; the rows of a list such an object shows (`standInRows`: a source the test
+// sets live, read by the object as a Chord list, so its rows keep their identity and page as the real list's do); a
+// value it shows (`standInValue`); and any other contract, served by the test itself (a `StandIn` of its own: `serve`
+// gets the server's host and the calls' log).
 
 import {
 	type AdmitSelf,
@@ -16,6 +18,7 @@ import {
 	type JsonValue,
 	type ListHandle,
 	type ListOptions,
+	memberNames,
 	type OrderedMember,
 	type OrderedRows,
 	type P4Principal,
@@ -29,21 +32,31 @@ import {
 } from "@earendil-works/p4/v1";
 import { DENIED } from "../../../../things/admission.ts";
 import { callerOfPrincipal } from "../../../../things/callers.ts";
-import type { StandInCalls } from "./calls.ts";
-import type { StandInModel } from "./model.ts";
+import type { StandInCall } from "./calls.ts";
 import { ThingGrants } from "./objects.ts";
 import { standInsPlugin } from "./plugin.ts";
 import { StandInRows, StandInValue } from "./sources.ts";
 
-/** What a page stand-in's server serves for a test: given its host, its model and its calls' log. */
+/**
+ * What a page stand-in's server serves for a test: given its host (`host.serve(Contract, factory, { admit })`) and the
+ * calls' log, where a method records its call as it is made (`record`) or records it and answers it as the test's
+ * `answers` say (`answer`).
+ */
 export type StandIn = {
-	readonly serve: (host: FacetHost<P4Principal>, model: StandInModel, calls: StandInCalls) => void;
+	readonly serve: (
+		host: FacetHost<P4Principal>,
+		calls: {
+			record(call: StandInCall): void;
+			answer(call: StandInCall, context: Context): Promise<never>;
+			respond(call: StandInCall, context: Context): Promise<never>;
+		},
+	) => void;
 };
 
 /**
  * What a kind's stand-in builds its object from: the thing, where it is held, who holds it and what they are granted,
- * the object's `self`, and `answer`, which records a method's call (`log.calls`) and answers it as the test's `answers`
- * say.
+ * the object's `self`, and `answer`, which answers a method's call (recorded already, as every method's is) as the
+ * test's `answers` say.
  */
 export type StandInThingArgs<K extends AnyKind> = {
 	readonly workspace: WorkspaceId;
@@ -56,14 +69,16 @@ export type StandInThingArgs<K extends AnyKind> = {
 
 /**
  * A stand-in of `Kind`'s object for every thing of the kind the model has: `implement` builds its members (`name` is
- * the thing's row's), admitted with the person's ticks on the thing where it is held, denied without any.
+ * the thing's row's), each method recorded as it is called (`log.calls`); admitted with the person's ticks on the thing
+ * where it is held, denied without any and for a thing of another kind.
  */
 export function standIn<K extends AnyKind>(
 	Kind: K,
 	implement: (args: StandInThingArgs<K>) => Omit<Implementation<K["contract"]>, "name">,
 ): StandIn {
 	return {
-		serve: (host, _model, calls) => {
+		serve: (host, calls) => {
+			const methods = new Set(memberNames(Kind.contract).methods);
 			const factory = (
 				{ workspace, thing }: ThingParams,
 				_principal: P4Principal,
@@ -72,25 +87,51 @@ export function standIn<K extends AnyKind>(
 			) => {
 				const params = { workspace, thing };
 				const grant = self.get(ThingGrants, params).grant;
-				const members = implement({
+				const members: Record<string, unknown> = implement({
 					workspace,
-					// The model's thing held as this kind's: its stand-in is held only as that kind's.
+					// The model's thing held as this kind's: its admission denies a thing of another kind.
 					thing: thing as IdOf<K>,
 					caller,
 					granted: granted as ReadonlySet<TickName<K["contract"]>>,
 					self,
-					answer: (method, args, context) => calls.answer({ contract: Kind.name, params, method, args }, context),
+					answer: (method, args, context) => calls.respond({ contract: Kind.name, params, method, args }, context),
 				});
-				return { ...members, name: self.derive([grant], ([{ name }]) => name) };
+				const recorded = Object.fromEntries(
+					Object.entries(members).map(([name, member]) =>
+						methods.has(name)
+							? [name, recording(member as Method, Kind.name, params, name, calls)]
+							: [name, member],
+					),
+				);
+				return { ...recorded, name: self.derive([grant], ([{ name }]) => name) };
 			};
 			const admit = ({ workspace, thing }: ThingParams, principal: P4Principal, self: AdmitSelf) =>
-				self.derive([self.get(ThingGrants, { workspace, thing }).grant], ([{ ticks, name }]) =>
-					ticks.length === 0 ? DENIED : allow({ granted: ticks, caller: callerOfPrincipal(principal), name }),
+				self.derive([self.get(ThingGrants, { workspace, thing }).grant], ([{ ticks, kind, name }]) =>
+					ticks.length === 0 || kind !== Kind.name
+						? DENIED
+						: allow({ granted: ticks, caller: callerOfPrincipal(principal), name }),
 				);
 			// Every kind's contract has the things layer's params and admission (`ThingParams`, `ThingAdmitted`), and the
 			// members `implement` builds are its own: a type parameter's contract TypeScript can't resolve to them.
 			host.serve(Kind.contract, factory as never, { admit } as never);
 		},
+	};
+}
+
+/** A method as Chord calls it: with its arguments and the call's context, or with the context alone (no arguments). */
+type Method = (...args: unknown[]) => unknown;
+
+/** `method` recording each call in `calls` as it is made (its arguments: none for a method taking only its context). */
+function recording(
+	method: Method,
+	contract: string,
+	params: StandInCall["params"],
+	name: string,
+	calls: { record(call: StandInCall): void },
+): Method {
+	return (...args) => {
+		calls.record({ contract, params, method: name, args: args.length > 1 ? args[0] : undefined });
+		return method(...args);
 	};
 }
 

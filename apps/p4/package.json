@@ -116,9 +116,9 @@
 		"ws": "8.21.0"
 	},
 	"peerDependencies": {
-		"@testing-library/dom": "10.4.2",
-		"@testing-library/user-event": "14.6.14",
-		"jsdom": "31.0.1"
+		"@testing-library/dom": "^10.4.2",
+		"@testing-library/user-event": "^14.6.14",
+		"jsdom": "^31.0.1"
 	},
 	"peerDependenciesMeta": {
 		"@testing-library/dom": {

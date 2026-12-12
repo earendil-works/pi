@@ -1,30 +1,55 @@
 // Page stand-ins (`/v1/testing/page`, `src/api/v1/testing/page/`): a page's components on a real page host in jsdom
 // against a stand-in server the test seeds and changes live. A place's level: its children with their facts and marks,
 // live (a fact set, a mark set, a child added, renamed, removed), a place on the person's way inert; the person's ticks
-// at a place re-admitting the page's hold live (fewer ticks, then none: denied); a things list along the path, nearest
-// last, by kind and `from`; a Selection's rows paged as the real list pages them (50 first, `more`), a row aging out;
-// `Locate`'s path rows and a thing's placement; a mark set through `MyMarks` reaching the row and the log; a preference
-// set from the page, stored and shown; a call the test answers and one it doesn't, both logged; `navigate` and
-// `redirect` logged as a push and a replace, the person's Back landing on the entry before; a sheet's open pushing its
-// entry, Back closing it; the viewport's form following `setViewport`; a stand-in of another plugin's component token;
-// a kind's stand-in admitted with the thing's ticks and denied once they go; the language followed; a real built-in page
-// facet (the layout's `PaneLayout`); a React error in `errors`; the entry's names (`test/entry-points.test.ts` pins the
-// other entries': this one installs a page's window in the process that imports it). Run with `node --import
+// at a place re-admitting the page's hold live (fewer ticks, then none: denied); a place's line and `make` while
+// `makes` offers anything; a things list along the path, nearest last, by kind and `from`, and the management listing,
+// a thing without ticks bare there and out of the things list, back once regranted; a thing held as another kind
+// denied; a Selection's rows paged as the real list pages them (50 first, `more`), seeded at `PI_WORKSPACE`, a row
+// aging out leaving the others' order and objects (no row renders again, the window's end kept), a row put in front, a
+// thing's marks given with it; `Locate`'s path rows and a thing's placement; a mark set through `MyMarks` and a
+// preference set from the page, stored and shown; every call recorded once as it is made (a kind's method answered by
+// its stand-in or refused, a Selection's `more` with its params), one the test doesn't answer refused; `navigate` and
+// `redirect` logged as a push and a replace, the person's Back and Forward, the history's entries; a sheet's open
+// pushing its entry, Back closing it; the viewport's form following `setViewport`; storage, colour scheme, default app
+// and preferences seeded, a preference set; a stand-in of another plugin's component token; a kind's stand-in admitted
+// with the thing's ticks and denied once they go; any other contract served by a `StandIn` of the test's own; the
+// language followed; a real built-in page facet (the layout's `PaneLayout`); renders of a `memo` with a comparison
+// under its key; a React error in `errors`; the close: no reference lingers, the page, its hosts, window and document
+// collectable, no traversal lands after it, no media listener fires in the next page, every closer runs when one
+// throws, and a start that fails closes what it opened; the entry's names (`test/entry-points.test.ts` pins the other
+// entries': this one installs a page's window in the process that imports it). Run with `node --import
 // @earendil-works/p4/v1/testing/page` (testing.md, "The page, stand-ins").
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import {
+	allow,
+	constant,
 	BACKGROUND_CONTEXT as context,
+	contribute,
+	DefaultApp,
 	defineFacet,
 	MyMarks,
+	ordered,
+	PI_WORKSPACE,
+	plugin,
+	RolePlaceRow,
+	RolePlaces,
+	SelectionList,
+	type SelectionRow,
 	Translations,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import * as testingPage from "@earendil-works/p4/v1/testing/page";
-import { type PageStandIns, pageStandIns, type StandInPlace, standIn } from "@earendil-works/p4/v1/testing/page";
+import {
+	type PageStandIns,
+	pageStandIns,
+	type StandInPlace,
+	standIn,
+	standInRows,
+} from "@earendil-works/p4/v1/testing/page";
 import {
 	componentOf,
 	navigate,
@@ -33,8 +58,10 @@ import {
 	useComponent,
 	useHeld,
 	useLocate,
+	useManagedThings,
 	useMessages,
 	useNarrowViewport,
+	useRolePlaces,
 	useSelection,
 	useSheet,
 	useThing,
@@ -46,7 +73,11 @@ import {
 import { PaneLayout } from "@earendil-works/p4/v1/web/layout";
 import { usePreference } from "@earendil-works/p4/v1/web/preferences";
 import { waitFor } from "@testing-library/dom";
+import { memo } from "react";
+import { turn } from "../src/api/v1/testing/page/recorded-window.ts";
+import { heldStoreOf } from "../src/api/v1/web/held.ts";
 import { BellKind, Flag, messages, PARTIAL, Places } from "./plugins/hooks-probe/contract.ts";
+import { collected } from "./until.ts";
 
 const pi = ids.workspace("pi");
 const webshop = ids.workspace("webshop");
@@ -259,7 +290,7 @@ describe("page stand-ins: calls", () => {
 	let page: PageStandIns | undefined;
 	afterEach(() => page?.close(context));
 
-	it("stores a mark and a preference the page sets and logs each call; one the test does not answer is refused", async () => {
+	it("stores the page's mark and preference, logs each call, refuses one the test does not answer", async () => {
 		page = await pageStandIns(
 			{
 				tree: TREE,
@@ -489,14 +520,555 @@ describe("page stand-ins: components, kinds, languages", () => {
 	});
 });
 
+describe("page stand-ins: seeds and setters", () => {
+	let page: PageStandIns | undefined;
+	afterEach(() => page?.close(context));
+
+	it("seeds the storage, the colour scheme, the default app and a preference; setters change them live", async () => {
+		page = await pageStandIns(
+			{
+				tree: TREE,
+				storage: { grid: "stored" },
+				colorScheme: "dark",
+				defaultApp: ids.view("pi.coding.app"),
+				preferences: [[Flag, true]],
+			},
+			context,
+		);
+		function Seeded() {
+			const app = useWatch(useHeld(DefaultApp, {})?.app);
+			const [flag] = usePreference(Flag);
+			return (
+				<p>
+					{localStorage.getItem("grid")} {matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"}{" "}
+					{app ?? "none"} {String(flag)}
+				</p>
+			);
+		}
+		page.render(<Seeded />);
+		await page.screen.findByText("stored dark pi.coding.app true");
+		page.behavior.setPreference(Flag, false);
+		await page.screen.findByText("stored dark pi.coding.app false");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("tells a place's line and what may be made there: `make` while `makes` offers anything", async () => {
+		const [shop] = TREE.children!;
+		page = await pageStandIns(
+			{
+				tree: {
+					...TREE,
+					children: [
+						{
+							...shop!,
+							opensWith: { kind: "app", app: ids.view("pi.coding.app") },
+							private: true,
+							showsThings: false,
+							makes: [BellKind.name],
+						},
+					],
+				},
+			},
+			context,
+		);
+		function Line() {
+			const held = useWorkspace(webshop);
+			const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+			const makes = useWatch(held.kind === "ready" ? held.ref.makes : undefined);
+			if (held.kind !== "ready" || info?.present !== true || makes === undefined) return null;
+			return (
+				<p>
+					{info.opensWith?.kind} {String(info.private)} {String(info.showsThings)} {makes.join()}{" "}
+					{held.ref.granted.has("makeThing") ? "make" : "no make"}
+				</p>
+			);
+		}
+		page.render(<Line />);
+		await page.screen.findByText(`app true false ${BellKind.name} make`);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("sets a place's things: the things list and the management listing follow, a thing without ticks bare", async () => {
+		page = await pageStandIns({ tree: TREE }, context);
+		function Listed() {
+			const things = useThings(webshop, { from: "here" });
+			const managed = useManagedThings(webshop, { from: "here" });
+			if (things.kind !== "ready" || managed.kind !== "ready") return null;
+			return (
+				<p>
+					{things.rows.map((row) => row.name).join()};{" "}
+					{managed.rows.map((row) => `${row.name} ${row.letIn ? "in" : "bare"}`).join()}
+				</p>
+			);
+		}
+		page.render(<Listed />);
+		await page.screen.findByText("Bell; Bell in");
+		page.behavior.setThings(webshop, [
+			{ thing: bell, kind: BellKind.name, name: "Bell", ticks: ["hear"] },
+			{ thing: ids.thing("gong"), kind: BellKind.name, name: "Gong" },
+		]);
+		await page.screen.findByText("Bell; Bell in,Gong bare");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("records the history: Back and Forward, its entries' addresses and the current one", async () => {
+		page = await pageStandIns({ tree: TREE, address: `/w/${pi}` }, context);
+		navigate(`/w/${pi}/${webshop}`);
+		page.back();
+		assert.equal(page.history.url, `/w/${pi}`);
+		page.forward();
+		assert.equal(page.history.url, `/w/${pi}/${webshop}`);
+		assert.equal(page.history.index, 1);
+		assert.deepEqual(page.history.urls(), [`/w/${pi}`, `/w/${pi}/${webshop}`]);
+		// The person's own Back and Forward are not the page's moves: the log has the page's start and its push.
+		assert.deepEqual(page.log.moves, [
+			{ kind: "replace", to: `/w/${pi}` },
+			{ kind: "push", to: `/w/${pi}/${webshop}` },
+		]);
+	});
+});
+
+/** The bell's stand-in: Hear's count and event, Pull's ring answering 4. */
+const BELL = standIn(BellKind, ({ self }) => ({
+	rings: () => self.derive([], () => 1),
+	rang: () => self.events(),
+	ring: async () => 4,
+}));
+
+describe("page stand-ins: a thing's grant", () => {
+	let page: PageStandIns | undefined;
+	afterEach(() => page?.close(context));
+
+	it("a thing losing its ticks leaves the things list, is bare in the management listing, and comes back", async () => {
+		page = await pageStandIns({ tree: TREE, serve: [BELL] }, context);
+		function Bell() {
+			const held = useThing(BellKind, webshop, bell);
+			const list = useThings(webshop, { from: "here" });
+			const managed = useManagedThings(webshop, { from: "here" });
+			if (list.kind !== "ready" || managed.kind !== "ready") return null;
+			const [row] = managed.rows;
+			return (
+				<p>
+					{held.kind} {list.rows.length} {String(row?.letIn)} {row?.ticks.length}
+				</p>
+			);
+		}
+		page.render(<Bell />);
+		await page.screen.findByText("ready 1 true 2");
+		page.behavior.setTicks(bell, []);
+		await page.screen.findByText("denied 0 false 0");
+		page.behavior.setTicks(bell, ["hear"]);
+		await page.screen.findByText("ready 1 true 1");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("denies a thing held as another kind, its tick names alike; a kind set back admits it", async () => {
+		const doorbell = ids.kind("other.bells.doorbell");
+		const at = (kind: typeof doorbell) => [{ thing: bell, kind, name: "Bell", ticks: ["hear"] }];
+		page = await pageStandIns(
+			{ tree: { ...TREE, children: [{ ...TREE.children![0]!, things: at(doorbell) }] }, serve: [BELL] },
+			context,
+		);
+		function Bell() {
+			return <p>{useThing(BellKind, webshop, bell).kind}</p>;
+		}
+		page.render(<Bell />);
+		await page.screen.findByText("denied");
+		page.behavior.setThings(webshop, at(BellKind.name));
+		await page.screen.findByText("ready");
+		page.behavior.setThings(webshop, at(doorbell));
+		await page.screen.findByText("denied");
+	});
+});
+
+/** Pi's places `a`, `b`, … by name, each a row of the Selection `Places`. */
+function placesTree(names: readonly string[], ids_: (name: string) => WorkspaceId = ids.workspace): StandInPlace {
+	return {
+		workspace: pi,
+		kind: PI,
+		name: "Root",
+		children: names.map((name) => ({ workspace: ids_(name), kind: ids.kind("pi.test-places.place"), name })),
+	};
+}
+
+/** A Selection's first page: its first row's name, its rows' count, whether more follow; a click loads more. */
+function FirstPage() {
+	const rows = useSelection(Places, { workspace: pi });
+	if (rows.kind !== "ready") return null;
+	return (
+		<button type="button" onClick={() => void rows.more(context)}>
+			{rows.rows[0]?.name}: {rows.rows.length} {String(rows.moreAfter)}
+		</button>
+	);
+}
+
+describe("page stand-ins: a Selection's rows", () => {
+	let page: PageStandIns | undefined;
+	afterEach(() => page?.close(context));
+
+	it("seeded at Pi's `PI_WORKSPACE`, reads at it", async () => {
+		const [a, b] = [ids.workspace("a"), ids.workspace("b")];
+		page = await pageStandIns(
+			{ tree: placesTree(["a", "b"]), selections: [{ selection: Places, workspace: PI_WORKSPACE, rows: [a, b] }] },
+			context,
+		);
+		function Rows() {
+			const rows = useSelection(Places, { workspace: PI_WORKSPACE });
+			return rows.kind === "ready" ? <p>ready {rows.rows.length}</p> : null;
+		}
+		page.render(<Rows />);
+		await page.screen.findByText("ready 2");
+	});
+
+	it("a row aging out leaves the others as they were: no row renders again", async () => {
+		const [a, b] = [ids.workspace("a"), ids.workspace("b")];
+		page = await pageStandIns(
+			{ tree: placesTree(["a", "b"]), selections: [{ selection: Places, workspace: pi, rows: [a, b] }] },
+			context,
+		);
+		const Item = memo(function Item({ row }: { readonly row: SelectionRow }) {
+			return <span>{row.name}</span>;
+		});
+		function Rows() {
+			const rows = useSelection(Places, { workspace: pi });
+			if (rows.kind !== "ready") return null;
+			return (
+				<>
+					<p>{rows.rows.length}</p>
+					{rows.rows.map((row) => (
+						<Item key={row.row} row={row} />
+					))}
+				</>
+			);
+		}
+		page.render(<Rows />);
+		await page.screen.findByText("2");
+		assert.deepEqual(page.rendered("Item"), [a, b]);
+		page.behavior.setRows(Places, pi, [b]);
+		await page.screen.findByText("1");
+		assert.deepEqual(page.rendered("Item"), []);
+		// A row put in front of it: only the new row renders, the kept one keeps its place in the order.
+		page.behavior.setRows(Places, pi, [a, b]);
+		await page.screen.findByText("2");
+		assert.deepEqual(page.rendered("Item"), [a]);
+		assert.deepEqual(
+			[...document.querySelectorAll("span")].map((span) => span.textContent),
+			["a", "b"],
+		);
+	});
+
+	it("the first of 51 rows aging out keeps the window's end: 49 rows, more after, nothing fetched", async () => {
+		// Ids falling as the names rise: an order field that followed the array's index would tie past the window's end.
+		const names = Array.from({ length: 51 }, (_, at) => `Place ${100 + at}`);
+		const idOf = (name: string) => ids.workspace(`s${250 - Number(name.slice(6))}`);
+		const rows = names.map(idOf);
+		page = await pageStandIns(
+			{ tree: placesTree(names, idOf), selections: [{ selection: Places, workspace: pi, rows }] },
+			context,
+		);
+		page.render(<FirstPage />);
+		await page.screen.findByText("Place 100: 50 true");
+		page.behavior.setRows(Places, pi, rows.slice(1));
+		await page.screen.findByText("Place 101: 49 true");
+		assert.deepEqual(page.log.calls, [], "no page fetched");
+	});
+
+	it("a thing's marks given with it reach its Selection row", async () => {
+		const bells = plugin("test.bells").selection("bells", {
+			kinds: [BellKind],
+			depth: "here",
+			sort: [{ by: "name", dir: "asc" }],
+		});
+		page = await pageStandIns(
+			{
+				as: { person: ids.person("anna"), name: "Anna", owner: true },
+				tree: { ...TREE, things: [] },
+				selections: [{ selection: bells, workspace: pi, rows: [] }],
+			},
+			context,
+		);
+		function Rows() {
+			const rows = useSelection(bells, { workspace: pi });
+			return rows.kind === "ready" ? (
+				<p>
+					{rows.rows[0]?.name ?? "none"} {String(rows.rows[0]?.marks.seen)}
+				</p>
+			) : null;
+		}
+		page.render(<Rows />);
+		await page.screen.findByText("none undefined");
+		const pole = ids.thing("pole");
+		page.behavior.setThings(pi, [
+			{ thing: pole, kind: BellKind.name, name: "Pole", ticks: ["hear"], marks: { seen: true } },
+		]);
+		page.behavior.setRows(bells, pi, [pole]);
+		await page.screen.findByText("Pole true");
+		// Given again without marks, the thing keeps the ones it has.
+		page.behavior.setThings(pi, [{ thing: pole, kind: BellKind.name, name: "Pole bell", ticks: ["hear"] }]);
+		await page.screen.findByText("Pole bell true");
+	});
+});
+
+describe("page stand-ins: the calls' log", () => {
+	let page: PageStandIns | undefined;
+	afterEach(() => page?.close(context));
+
+	it("records a kind's method as it is called, its stand-in's own answer or a refusal, once each", async () => {
+		page = await pageStandIns({ tree: TREE, serve: [BELL] }, context);
+		const rings: string[] = [];
+		function Bell() {
+			const held = useThing(BellKind, webshop, bell);
+			if (held.kind !== "ready") return null;
+			const pull = withTicks(held.ref, "pull");
+			return pull === undefined ? null : (
+				<button
+					type="button"
+					onClick={() =>
+						void pull.ring({}, context).then(
+							(count) => rings.push(String(count)),
+							() => rings.push("refused"),
+						)
+					}
+				>
+					Ring
+				</button>
+			);
+		}
+		page.render(<Bell />);
+		await page.user.click(await page.screen.findByText("Ring"));
+		await waitFor(() => assert.deepEqual(rings, ["4"]));
+		assert.deepEqual(
+			page.log.calls.map(({ contract, method, params, args }) => [contract, method, params, args]),
+			[[BellKind.name, "ring", { workspace: webshop, thing: bell }, {}]],
+		);
+	});
+
+	it("records a refused call of a kind's stand-in once", async () => {
+		page = await pageStandIns(
+			{
+				tree: TREE,
+				serve: [
+					standIn(BellKind, ({ self, answer }) => ({
+						rings: () => self.derive([], () => 1),
+						rang: () => self.events(),
+						ring: (args, ctx) => answer("ring", args, ctx),
+					})),
+				],
+			},
+			context,
+		);
+		const outcome: string[] = [];
+		function Bell() {
+			const held = useThing(BellKind, webshop, bell);
+			const pull = held.kind === "ready" ? withTicks(held.ref, "pull") : undefined;
+			return pull === undefined ? null : (
+				<button type="button" onClick={() => void pull.ring({}, context).catch(() => outcome.push("refused"))}>
+					Ring
+				</button>
+			);
+		}
+		page.render(<Bell />);
+		await page.user.click(await page.screen.findByText("Ring"));
+		await waitFor(() => assert.deepEqual(outcome, ["refused"]));
+		assert.deepEqual(
+			page.log.calls.map(({ method }) => method),
+			["ring"],
+		);
+	});
+
+	it("records a Selection's `more` with its list's params", async () => {
+		const names = Array.from({ length: 51 }, (_, at) => `Place ${100 + at}`);
+		const rows = names.map((name) => ids.workspace(name));
+		page = await pageStandIns(
+			{ tree: placesTree(names), selections: [{ selection: Places, workspace: pi, rows }] },
+			context,
+		);
+		page.render(<FirstPage />);
+		await page.user.click(await page.screen.findByText("Place 100: 50 true"));
+		await page.screen.findByText("Place 100: 51 false");
+		assert.deepEqual(
+			page.log.calls.map(({ contract, method, params }) => [contract, method, params.selection, params.workspace]),
+			[[SelectionList.name, "more", Places.name, pi]],
+		);
+	});
+});
+
+describe("page stand-ins: any other contract", () => {
+	let page: PageStandIns | undefined;
+	afterEach(() => page?.close(context));
+
+	it("serves a contract with a `StandIn` of the test's own: its list over rows the test sets, live", async () => {
+		const RolePlaceOrder = ordered(RolePlaceRow, { key: ["workspace"] });
+		const place = (workspace: WorkspaceId, name: string) => ({
+			workspace,
+			kind: PROJECT,
+			name,
+			role: "editor" as const,
+			path: [{ workspace, name }],
+		});
+		const places = standInRows("role-places", RolePlaceOrder, [place(webshop, "webshop")]);
+		page = await pageStandIns(
+			{
+				tree: TREE,
+				serve: [
+					places,
+					{
+						serve: (host) =>
+							host.serve(
+								RolePlaces,
+								(_params, _principal, _admitted, self) => ({ list: places.list(self, "list").value }),
+								{ admit: () => constant(allow({})) },
+							),
+					},
+				],
+			},
+			context,
+		);
+		function Places() {
+			const rows = useRolePlaces(pi, {});
+			return rows.kind === "ready" ? <p>{rows.rows.map((row) => row.name).join()}</p> : null;
+		}
+		page.render(<Places />);
+		await page.screen.findByText("webshop");
+		places.set([place(webshop, "webshop"), place(ids.workspace("docs"), "docs")]);
+		// In the list's order: by key.
+		await page.screen.findByText("docs,webshop");
+		assert.deepEqual(page.errors, []);
+	});
+});
+
+describe("page stand-ins: renders", () => {
+	let page: PageStandIns | undefined;
+	afterEach(() => page?.close(context));
+
+	it("counts a `memo` with a comparison of its own under its key", async () => {
+		page = await pageStandIns({}, context);
+		const Row = memo(
+			function Row() {
+				return <p>row</p>;
+			},
+			() => true,
+		);
+		page.render(<Row key="r" />);
+		await page.screen.findByText("row");
+		assert.deepEqual(page.rendered("Row"), ["r"]);
+	});
+});
+
+describe("page stand-ins: closing", () => {
+	it("releases every reference the page held at once: none lingers", async () => {
+		const page = await pageStandIns({ tree: TREE }, context);
+		function Probe() {
+			return <span>{useWorkspace(pi).kind}</span>;
+		}
+		page.render(<Probe />);
+		await page.screen.findByText("ready");
+		await page.close(context);
+		assert.equal(heldStoreOf(page.host).lingering, 0);
+	});
+
+	it("leaves the closed page, its hosts, window and document collectable once another page started", async () => {
+		function Probe() {
+			const held = useWorkspace(pi, { follow: ["children"] });
+			const narrow = useNarrowViewport();
+			return (
+				<p>
+					{held.kind} {String(narrow)}
+				</p>
+			);
+		}
+		async function run(): Promise<WeakRef<object>[]> {
+			const page = await pageStandIns({ tree: TREE }, context);
+			page.render(<Probe />);
+			await page.screen.findByText(/ready/);
+			const refs = [page, page.host, page.server, window, document].map((value) => new WeakRef(value));
+			await page.close(context);
+			return refs;
+		}
+		const refs = await run();
+		const next = await run();
+		const kept = ["page", "host", "server", "window", "document"].filter((_, at) => refs[at]!.deref() !== undefined);
+		assert.ok(await collected(refs), `kept: ${kept.join(", ")}`);
+		assert.equal(next.length, 5);
+	});
+
+	it("lets no traversal of a sheet released at the close land after it", async () => {
+		const page = await pageStandIns({}, context);
+		function Sheets() {
+			const sheet = useSheet();
+			return (
+				<button type="button" onClick={() => sheet.open("help")}>
+					{sheet.isOpen("help") ? "open" : "show"}
+				</button>
+			);
+		}
+		page.render(<Sheets />);
+		await page.user.click(await page.screen.findByText("show"));
+		await page.screen.findByText("open");
+		await page.close(context);
+		const moves = page.log.moves.length;
+		await turn();
+		assert.equal(page.log.moves.length, moves);
+	});
+
+	it("lets go of the media queries' listeners: none fires in the next page", async () => {
+		const page = await pageStandIns({ viewport: PHONE }, context);
+		let fired = 0;
+		window.matchMedia("(width < 48rem)").addEventListener("change", () => fired++);
+		await page.close(context);
+		const next = await pageStandIns({ viewport: DESKTOP }, context);
+		await next.close(context);
+		assert.equal(fired, 0);
+	});
+
+	it("closes the server and the window when a page facet's close throws, and throws what failed", async (t) => {
+		let serverClosed = false;
+		const failing = defineFacet((host) =>
+			contribute(host, "test.fail-close", (self) => {
+				self.open(
+					async () => 1,
+					() => {
+						throw new Error("the facet's close failed");
+					},
+				);
+			}),
+		);
+		const page = await pageStandIns(
+			{
+				facets: [{ name: "failing", facet: failing }],
+				serve: [
+					{
+						serve: (host) =>
+							contribute(host, "test.check-close", (self) => {
+								self.open(
+									async () => 1,
+									() => {
+										serverClosed = true;
+									},
+								);
+							}),
+					},
+				],
+			},
+			context,
+		);
+		const closing = t.mock.method(window, "close");
+		await assert.rejects(page.close(context), AggregateError);
+		assert.equal(serverClosed, true);
+		assert.equal(closing.mock.callCount(), 1, "the window closed");
+	});
+
+	it("a start that fails closes what it opened and keeps its own error: `console.error` back as it was", async () => {
+		const before = console.error;
+		await assert.rejects(pageStandIns({ storage: { grid: "x".repeat(5_000_001) } }, context), {
+			name: "QuotaExceededError",
+		});
+		assert.equal(console.error, before);
+	});
+});
+
 describe("`/v1/testing/page`", () => {
 	it("exports the page stand-ins and the test's own stand-ins", () => {
-		assert.deepEqual(Object.keys(testingPage).sort(), [
-			"StandInList",
-			"pageStandIns",
-			"standIn",
-			"standInRows",
-			"standInValue",
-		]);
+		assert.deepEqual(Object.keys(testingPage).sort(), ["pageStandIns", "standIn", "standInRows", "standInValue"]);
 	});
 });

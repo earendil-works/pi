@@ -2,17 +2,19 @@
 // `Workspace` (its info, what the person may make there, the places right below), the things lists (`ThingsList`,
 // `ManagedThingsList`), a Selection's list (`SelectionList`, paged as the real one is), `Locate`, `Me`, `MyMarks`,
 // `DefaultApp`, `ThingKindsView` (no kind: the page's registries name its kinds), the person's preferences
-// (`MyPreferences`) and Chord's `LocaleChoice` (no pick). Each admits the person by the ticks the model gives them there,
-// live, as the things layer's admissions follow its answers, so a ticks change re-admits and the page sees the grant
-// change; a list is a Chord list over an ordered source of the model's rows, as the World's are. A method writing the
-// person's own data (`MyMarks.set`, `MyPreferences.set`) changes the model, so the page sees it as it would its
-// server's; every other method is recorded and answered by the test (`StandInCalls`).
+// (`MyPreferences`) and Chord's `LocaleChoice` (no pick). Each admits the person by the ticks the model gives them
+// there, live, as the things layer's admissions follow its answers, so a ticks change re-admits and the page sees the
+// grant change; a list is a Chord list over an ordered source of the model's rows, as the World's are. Every method
+// call is recorded (`StandInCalls`) as it is made: one writing the person's own data (`MyMarks.set`,
+// `MyPreferences.set`) changes the model, so the page sees it as it would its server's; `SelectionList.more` loads the
+// list's next page; every other is answered by the test.
 
 import { LocaleChoice } from "@earendil-works/chord";
 import {
 	type AdmitSelf,
 	allow,
 	arr,
+	type Context,
 	constant,
 	type FacetHost,
 	type JsonValue,
@@ -55,11 +57,13 @@ export const PlaceGrants = standInsPlugin.local("place-grants", {
 	members: { grant: obj({ standing: oneOf("present", "inert", "none"), ticks: arr(str()) }) },
 });
 
-/** The person's ticks on a thing seen from a place, and its name: what a kind's stand-in admits by (`standIn`). */
+/**
+ * The person's ticks on a thing seen from a place, its kind and its name: what a kind's stand-in admits by (`standIn`).
+ */
 export const ThingGrants = standInsPlugin.local("thing-grants", {
 	version: 1,
 	params: { workspace: WorkspaceId, thing: ThingId },
-	members: { grant: obj({ ticks: arr(str()), name: str() }) },
+	members: { grant: obj({ ticks: arr(str()), kind: KindName, name: str() }) },
 });
 
 /** A place's children's rows, the source of `Workspace.children`. */
@@ -106,7 +110,7 @@ export function serveStandIns(
 	host.serve(PlaceGrants, ({ workspace }, self) => ({ grant: model.grant(workspace).watch(self) }));
 	host.serve(ThingGrants, ({ workspace, thing }, self) => ({ grant: model.thingGrant(workspace, thing).watch(self) }));
 	serveWorkspace(host, model, calls);
-	serveLists(host, model);
+	serveLists(host, model, calls);
 	host.serve(
 		Locate,
 		({ workspace, thing, person: someone, group, under }, _principal, _admitted, self) => ({
@@ -151,7 +155,10 @@ export function serveStandIns(
 		}),
 		{ admit: () => constant(allow({ person: person.person })) },
 	);
-	host.serve(LocaleChoice, () => ({ pick: constant(null), choose: async () => null }));
+	host.serve(LocaleChoice, () => ({
+		pick: constant(null),
+		choose: (args, ctx) => calls.answer({ contract: LocaleChoice.name, params: {}, method: "choose", args }, ctx),
+	}));
 }
 
 /** A list's admission for a person present at its place. */
@@ -167,7 +174,7 @@ function serveWorkspace(host: FacetHost<P4Principal>, model: StandInModel, calls
 	host.serve(
 		Workspace,
 		(params, _principal, { workspace }, self) => {
-			const answer = (method: string) => (args: unknown, ctx: Parameters<StandInCalls["answer"]>[1]) =>
+			const answer = (method: string) => (args: unknown, ctx: Context) =>
 				calls.answer({ contract: Workspace.name, params, method, args }, ctx);
 			return {
 				info: model.info(workspace).watch(self),
@@ -212,8 +219,8 @@ function serveWorkspace(host: FacetHost<P4Principal>, model: StandInModel, calls
 	);
 }
 
-/** Serves the things lists, the management listing and the Selections' lists. */
-function serveLists(host: FacetHost<P4Principal>, model: StandInModel): void {
+/** Serves the things lists, the management listing and the Selections' lists (a `more` recorded in `calls`). */
+function serveLists(host: FacetHost<P4Principal>, model: StandInModel, calls: StandInCalls): void {
 	host.serve(ThingRows, ({ workspace, kind, from }, self) => ({
 		rows: model.things(workspace, kind, from, false).ordered(self),
 	}));
@@ -244,11 +251,18 @@ function serveLists(host: FacetHost<P4Principal>, model: StandInModel): void {
 	);
 	host.serve(
 		SelectionList,
-		({ selection, workspace }, _principal, _admitted, self) => {
+		(params, _principal, _admitted, self) => {
+			const { selection, workspace } = params;
 			const list = self.list("rows", self.get(SelectionRows, { selection, workspace }).rows, {
 				first: SELECTION_PAGE,
 			});
-			return { list: list.value, more: (ctx) => list.more(ctx) };
+			return {
+				list: list.value,
+				more: (ctx) => {
+					calls.record({ contract: SelectionList.name, params, method: "more", args: undefined });
+					return list.more(ctx);
+				},
+			};
 		},
 		{ admit: present },
 	);
