@@ -5821,8 +5821,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "one keyed make of an id at a time",
 		file: "src/things/keyed-make.ts",
-		find: "for (let held = this.#claims.get(thing); held !== undefined; held = this.#claims.get(thing)) {",
-		replace: "for (let held: Promise<void> | undefined; held !== undefined; ) {",
+		find: "\t\tawait this.#claim(thing, ctx);\n\t\ttry {\n\t\t\treturn await this.#make(thing, makeAt, ctx);\n\t\t} finally {\n\t\t\tthis.#release(thing);\n\t\t}\n",
+		replace: "\t\treturn await this.#make(thing, makeAt, ctx);\n",
 		tests: [KEYED],
 		fails: "two keyed makes at once make one thing",
 	},

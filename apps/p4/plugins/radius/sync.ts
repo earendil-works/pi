@@ -31,7 +31,7 @@ import {
 	type Writable,
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
-import { makeThing, Things } from "@earendil-works/p4/v1/server";
+import { makeThing, Things, thingIdFor } from "@earendil-works/p4/v1/server";
 import { RadiusAccess, type RadiusAccessValue } from "./contract.server.ts";
 import {
 	type InPi,
@@ -291,7 +291,7 @@ class MachineSync {
 		}
 	}
 
-	/** Makes machine `input` in Pi, keeping its entry; a failure is reported, the next pass tries again. */
+	/** Makes machine `input` in Pi with its entry; a failure is reported, the next pass tries again. */
 	async #make(input: Static<typeof RadiusMachineInput>, context: Ctx<P4Principal>): Promise<void> {
 		try {
 			await this.#makeInPi(input, context);
@@ -302,20 +302,24 @@ class MachineSync {
 
 	/**
 	 * Makes a Radius machine of `input` in Pi, named as Radius names it, by the machine's owner (Admin of it), under its
-	 * Radius server id as the key, and keeps its entry: the thing the make answers (one that stood already too). A make
-	 * that failed leaves no entry, so the next pass makes it again (an undo's `deleted` finds none to mark).
+	 * Radius server id as the key. Its entry names the thing before the make (the id is known up front), so a make whose
+	 * answer never came back (a crash after its commit) is still the sync's to rename and delete, and a deletion by hand
+	 * right after the commit is told by `gone`. A make that failed forgets the entry, so the next pass makes it again:
+	 * its undo's `deleted` is no deletion by hand, whether its `gone` came before or comes after.
 	 */
 	async #makeInPi(input: Static<typeof RadiusMachineInput>, context: Ctx<P4Principal>): Promise<void> {
 		const { things } = this.#parts;
 		const { server, organization, name } = input;
 		const pi = await things.pi({}, context);
 		const by = { kind: "person", person: await things.owner({}, context) } as const;
-		const made = { workspace: pi, name, input, by, key: server };
-		const { thing } = await makeThing(things, RadiusMachine, made, context);
+		const thing = thingIdFor(pi, RadiusMachine, server);
 		await this.write(server, { organization, name, place: { kind: "made", thing } }, context);
-		// Deleted by hand before its entry named it: its `gone` found none, so it is marked here.
-		if ((await things.nameOf({ thing }, context)) === null)
-			await this.write(server, { organization, name, place: DELETED }, context);
+		try {
+			await makeThing(things, RadiusMachine, { workspace: pi, name, input, by, key: server }, context);
+		} catch (error) {
+			await this.write(server, undefined, context);
+			throw error;
+		}
 	}
 
 	/** Follows machine `server`'s rename at Radius to `name`: its thing's too, unless it was renamed in Pi since. */

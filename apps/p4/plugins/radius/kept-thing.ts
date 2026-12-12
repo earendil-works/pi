@@ -83,6 +83,18 @@ export function keepOne(
 		}, ctx);
 
 	/**
+	 * The thing the document names, checked against the world: one gone while the document didn't hear (deleted while
+	 * being made, or its deletion's word lost) is deleted by hand (the switch off) when it was made, and none when it was
+	 * going.
+	 */
+	const reconcile = async (ctx: Ctx<P4Principal>) => {
+		const { place } = kept.value;
+		if (place.kind !== "made" && place.kind !== "going") return;
+		if ((await things.nameOf({ thing: place.thing }, ctx)) !== null) return;
+		await write(place.kind === "made" ? { on: false, place: NONE } : { place: NONE }, ctx);
+	};
+
+	/**
 	 * Makes the plugin's thing and claims the one its make answers (none made: none); a failed make leaves none, for the
 	 * next pass.
 	 */
@@ -95,20 +107,9 @@ export function keepOne(
 			if (kept.value.place.kind === "making") await write({ place: NONE }, ctx);
 			throw error;
 		}
-		// Deleted right after its make: its `gone` found the place `making`, and the next pass's check tells it.
 		await write({ place: thing === undefined ? NONE : { kind: "made", thing } }, ctx);
-	};
-
-	/**
-	 * The thing the document names, checked against the world: one gone while the document didn't hear (deleted while
-	 * being made, or its deletion's word lost) is deleted by hand (the switch off) when it was made, and none when it was
-	 * going.
-	 */
-	const reconcile = async (ctx: Ctx<P4Principal>) => {
-		const { place } = kept.value;
-		if (place.kind !== "made" && place.kind !== "going") return;
-		if ((await things.nameOf({ thing: place.thing }, ctx)) !== null) return;
-		await write(place.kind === "made" ? { on: false, place: NONE } : { place: NONE }, ctx);
+		// Deleted right after its make: its `gone` found the place `making` and did nothing.
+		await reconcile(ctx);
 	};
 
 	/** Makes Pi follow the switch: on and signed in, one thing; off, none of the plugin's. */

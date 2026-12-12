@@ -33,7 +33,6 @@ import {
 	type P4Principal,
 	type ThingId,
 	until,
-	untilAborted,
 	type Watchable,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
@@ -69,8 +68,8 @@ export const KEYED_WAITS = thingsPlugin.id("keyed-waits");
 /** The keyed makes of one store object (the file's head). */
 export class KeyedMakes {
 	readonly #store: KeyedStore;
-	/** The keyed make under way per id, settled when it ends: a second one waits for it, then looks again. */
-	readonly #claims = new Map<ThingId, Promise<void>>();
+	/** The ids a keyed make holds, each with the makes waiting for it in order: the first one is handed the claim. */
+	readonly #claims = new Map<ThingId, Set<() => void>>();
 
 	constructor(store: KeyedStore) {
 		this.#store = store;
@@ -87,20 +86,49 @@ export class KeyedMakes {
 		ctx: Ctx<P4Principal>,
 	): Promise<ThingId> {
 		const thing = derivedId(this.#store.pi(), kind, key);
-		// Each waiter looks again once the claim it waited for ended: the first to resume takes the next one (nothing
-		// awaits between the look and the take), and one that gives up leaves nothing behind.
-		for (let held = this.#claims.get(thing); held !== undefined; held = this.#claims.get(thing)) {
-			await Promise.race([held, untilAborted(ctx)]);
-			ctx.abortSignal?.throwIfAborted();
-		}
-		const mine = Promise.withResolvers<void>();
-		this.#claims.set(thing, mine.promise);
+		await this.#claim(thing, ctx);
 		try {
 			return await this.#make(thing, makeAt, ctx);
 		} finally {
-			this.#claims.delete(thing);
-			mine.resolve();
+			this.#release(thing);
 		}
+	}
+
+	/**
+	 * Takes the claim on `thing`: at once while none holds it, else once the makes before this one ended; a make whose
+	 * `ctx` is cancelled while it waits leaves the line and holds nothing.
+	 */
+	async #claim(thing: ThingId, ctx: Ctx<P4Principal>): Promise<void> {
+		const waiting = this.#claims.get(thing);
+		if (waiting === undefined) {
+			this.#claims.set(thing, new Set());
+			return;
+		}
+		ctx.abortSignal?.throwIfAborted();
+		const { promise, resolve, reject } = Promise.withResolvers<void>();
+		const abandon = () => {
+			waiting.delete(handed);
+			reject(ctx.abortSignal!.reason);
+		};
+		const handed = () => {
+			ctx.abortSignal?.removeEventListener("abort", abandon);
+			resolve();
+		};
+		waiting.add(handed);
+		ctx.abortSignal?.addEventListener("abort", abandon, { once: true });
+		await promise;
+	}
+
+	/** Hands the claim on `thing` to the first make waiting for it, or drops it. */
+	#release(thing: ThingId): void {
+		const waiting = this.#claims.get(thing)!;
+		const [next] = waiting;
+		if (next === undefined) {
+			this.#claims.delete(thing);
+			return;
+		}
+		waiting.delete(next);
+		next();
 	}
 
 	/**
