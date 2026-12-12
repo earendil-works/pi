@@ -105,6 +105,7 @@ export const catalog = {
 		error: "Fehler",
 		images: (count: number) => (count === 1 ? "Bild" : "Bilder"),
 		noOutput: "Keine Ausgabe.",
+		outputNotKept: "Die Ausgabe dieses Aufrufs wird nach seinem Ende nicht aufbewahrt.",
 		runningNow: "Läuft…",
 		copy: "Kopieren",
 		message: "Nachricht",

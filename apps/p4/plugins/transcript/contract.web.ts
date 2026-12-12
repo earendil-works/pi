@@ -407,7 +407,8 @@ export type ToolCard = {
 	Result?: ComponentType<{ call: ToolCall; inline: boolean }>;
 	/**
 	 * What the call was given, as code, in its step in the steps view (a command, a script, a file's new content);
-	 * `null`: nothing worth showing (a read, whose path is its description). Left out: its arguments as JSON.
+	 * `null`: nothing worth showing (a read, whose path is its description). Left out: its arguments as JSON. Not
+	 * asked for arguments kept only cut (a settled script's long call): their cut text shows instead.
 	 */
 	input?(call: ToolCall): StepCode | null;
 	/** What the call gave back, as code, in its step; `null`: nothing. Left out: its text output. */

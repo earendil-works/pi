@@ -1,9 +1,10 @@
 // A call's words as a run's line and the steps view show them (Max's Ticker spec, "Label"): its kind's icon, then its
 // verb in the selected weight, what it acts on (a command or a search in the code typeface, else words) and a quiet
 // extra after a middle dot; a tool without words its name and its first short argument in the code typeface. The words
-// are the tool card's (`callLabel`): the transcript knows no tool by name.
+// are the tool card's (`callLabel`): the transcript knows no tool by name. And a failed call's word for how it failed.
 
 import { InlineCode } from "@earendil-works/elanor-react";
+import type { MessageData } from "@earendil-works/p4/v1";
 import {
 	AutoAwesomeIcon,
 	BuildIcon,
@@ -19,7 +20,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import type { ComponentType } from "react";
 import { callLabel, shortArgument } from "./cards.ts";
-import type { CardCall, Label, ToolCard } from "./contract.web.ts";
+import type { CallStatus, CardCall, Label, ToolCard } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./rows/rows.module.css";
 
@@ -88,6 +89,18 @@ export const NoteIcon = ChatBubbleIcon;
 export function NoteWords() {
 	const { t } = useMessages(messages);
 	return <span className={styles.verb}>{t("note")}</span>;
+}
+
+/**
+ * How a failed call failed, in a word: its card's (`cardWord`, "exit 1"), else "Failed"; "Interrupted" for one a
+ * restart cut; none for a call that didn't fail.
+ */
+export function useFailureWord(status: CallStatus, cardWord: MessageData | undefined): string | undefined {
+	const { t } = useMessages(messages);
+	const text = useMessageText();
+	if (status === "interrupted") return t("statusInterrupted");
+	if (status !== "error") return undefined;
+	return cardWord === undefined ? t("statusError") : text(cardWord);
 }
 
 /** A quiet addition after a middle dot (a comma for screen readers). */

@@ -2,16 +2,19 @@
 // error flag), else from its live slot (sleeping and waiting as parked), else pending while the run goes on and
 // interrupted after; its fields live from the slot (output, details, nested calls), then settled from the result (text
 // without the diagnostics Durable appends, images, the time it ran, a script's listed calls); what it gave back as
-// shown (a failure without output by its errors' words); the activity row's words from the cards' summaries and the
-// generic words (also for a call known only by its result); where a call's result shows: nowhere without a `Result`,
-// after the answer by default, else as its card's `hasResult` says, given the call as it ended (pending while it runs).
+// shown (a failure without output by its errors' words); a script's call as a call of the run (its error, else its live
+// output, as its text, parked while its slot sleeps); a running script's calls kept per unchanged slot, and collected
+// with them; the activity row's words from the cards' summaries and the generic words (also for a call known only by
+// its result); where a call's result shows: nowhere without a `Result`, after the answer by default, else as its card's
+// `hasResult` says, given the call as it ended (pending while it runs).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ids } from "@earendil-works/p4/v1/testing";
 import type { EntryRecord } from "@earendil-works/p4/v1/web";
-import { activityWords, callStatus, resultPlacement, shownOutput, toolCallOf } from "../cards.ts";
-import type { CallStatus, ToolCall, ToolCard, ToolCardEntry, ToolDiagnostic } from "../contract.web.ts";
+import { collected } from "../../../test/until.ts";
+import { activityWords, callStatus, nestedToolCall, resultPlacement, shownOutput, toolCallOf } from "../cards.ts";
+import type { CallStatus, NestedCall, ToolCall, ToolCard, ToolCardEntry, ToolDiagnostic } from "../contract.web.ts";
 import type { CallRef } from "../rows.ts";
 
 const result = (content: object[], isError = false, diagnostics: object[] = [], details?: object) =>
@@ -227,6 +230,78 @@ describe("what a call gave back, as shown", () => {
 		assert.equal(shown("", "done", notes), "", "a call that didn't fail shows no notes");
 	});
 });
+
+describe("a script's call as a call of the run", () => {
+	const nested: NestedCall = {
+		name: "read",
+		args: { kind: "object", value: { path: "a.txt" } },
+		status: "done",
+		session: ids.session("s1"),
+		toolCall: "c1/c1",
+		depth: 1,
+		durationMs: 4,
+	};
+
+	it("has its error as its text when it failed, else its live output, else none", () => {
+		const failed = nestedToolCall({ ...nested, status: "error", output: "partial", error: "ENOENT" });
+		assert.deepEqual(
+			[failed.output, failed.status, failed.toolCall, failed.images, failed.diagnostics],
+			["ENOENT", "error", "c1/c1", [], []],
+		);
+		assert.equal(nestedToolCall({ ...nested, output: "lines" }).output, "lines");
+		const settled = nestedToolCall(nested);
+		assert.deepEqual([settled.output, settled.args, settled.durationMs], ["", nested.args, 4]);
+		assert.equal(Object.hasOwn(settled, "depth"), false, "no field of a nested call only");
+	});
+
+	// Astra, round 1: a waiting or sleeping call of a script reached its card unparked.
+	it("is parked while its slot waits or sleeps, as a call of the run is", () => {
+		const parked = nestedToolCall({ ...nested, status: "parked" });
+		assert.equal(parked.parked, true);
+		assert.equal(Object.hasOwn(nestedToolCall(nested), "parked"), false);
+		const [waiting] = toolCallOf(call(), SCRIPT_SLOT, [child(1, "waiting")], "running", ids.session("s1")).calls!;
+		assert.equal(nestedToolCall(waiting!).parked, true);
+	});
+});
+
+describe("a running script's calls", () => {
+	// Astra, round 1: a frame changing one call made every call of the script anew, so their cards drew again.
+	it("keep an unchanged call's object as another's live output grows", () => {
+		const [a, b] = [child(1, "running"), child(2, "running")];
+		const before = toolCallOf(call(), SCRIPT_SLOT, [a, b], "running", ids.session("s1")).calls!;
+		const after = toolCallOf(call(), SCRIPT_SLOT, [a, { ...b, output: "next" }], "running", ids.session("s1")).calls!;
+		assert.strictEqual(after[0], before[0]);
+		assert.notStrictEqual(after[1], before[1]);
+		assert.equal(after[1]!.output, "next");
+		const other = toolCallOf(call(), SCRIPT_SLOT, [a], "running", ids.session("s2")).calls!;
+		assert.equal(other[0]!.session, "s2", "another session's call is its own");
+	});
+
+	it("are collected with their slots", async () => {
+		const refs = (() => {
+			const slots = [child(1, "running"), child(2, "running")];
+			const calls = toolCallOf(call(), SCRIPT_SLOT, slots, "running", ids.session("s1")).calls!;
+			return [...slots, ...calls].map((each) => new WeakRef(each));
+		})();
+		assert.ok(await collected(refs));
+	});
+});
+
+/** A running script's slot. */
+const SCRIPT_SLOT = { callId: "c1", name: "codemode", status: "running" as const };
+
+/** The script's call `n`'s slot, as Durable keeps it. */
+function child(n: number, status: "running" | "waiting") {
+	return {
+		callId: `c1/c${n}`,
+		parentCallId: "c1",
+		parentTaskId: 2 as never,
+		taskId: (2 + n) as never,
+		name: "bash",
+		arguments: { command: "test" },
+		status,
+	};
+}
 
 describe("the activity row's words", () => {
 	/** A card for bash whose summary says "ran". */

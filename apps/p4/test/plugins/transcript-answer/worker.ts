@@ -1,6 +1,6 @@
 // The answer writer's worker facet: `TranscriptAnswer`, appending a finished answer, a run's step, a finished tool
-// call, an input by an author, a run started or ended, or a script calling `open` step by step, through the session's open harness as Durable
-// would.
+// call, an input by an author, a run started or ended, a script calling `open` step by step, or a script's read whose
+// output streams and goes as it ends, through the session's open harness as Durable would.
 
 import {
 	AssistantEntry,
@@ -188,22 +188,7 @@ export default defineFacet((host) => {
 							case "start":
 							case "quick": {
 								await tx.appendEntry(ROOT, inputEntry(to, "show it"));
-								await tx.appendEntry(AssistantEntry, ROOT, {
-									model: [
-										{
-											role: "assistant",
-											content: [
-												{ type: "toolCall", id: call, name: "codemode", arguments: { code: "open" } },
-											],
-											api: "faux",
-											provider: "faux",
-											model: "m1",
-											usage: NO_USAGE,
-											stopReason: "toolUse",
-											timestamp: Date.now(),
-										},
-									],
-								});
+								await tx.appendEntry(AssistantEntry, ROOT, { model: [scriptAnswer(call, "open")] });
 								live.run = { taskId: 1 as never, inputs: [], turns: 1 };
 								live.tools = [{ callId: call, name: "codemode", status: "running", taskId: 2 as never }];
 								// `quick`: the calls ended before the page saw them run (a script's calls take milliseconds).
@@ -245,11 +230,48 @@ export default defineFacet((host) => {
 					}, ctx);
 					return null;
 				},
+				read: async ({ call, path, step }, ctx) => {
+					await (await open(ctx)).durable.commit(async (tx) => {
+						const live = await tx.doc(LiveDoc, ROOT);
+						const read = {
+							callId: `${call}/c1`,
+							name: "read",
+							parentCallId: call,
+							parentTaskId: 2 as never,
+							taskId: 3 as never,
+							arguments: { path },
+						};
+						if (step === "end") {
+							// Durable's `finishSlot`: the slot done with its summary, its output dropped.
+							live.nestedTools = [{ ...read, status: "done", summary: { isError: false, durationMs: 3 } }];
+							return;
+						}
+						await tx.appendEntry(AssistantEntry, ROOT, { model: [scriptAnswer(call, "read")] });
+						live.run = { taskId: 1 as never, inputs: [], turns: 1 };
+						live.tools = [{ callId: call, name: "codemode", status: "running", taskId: 2 as never }];
+						live.nestedTools = [{ ...read, status: "running", output: "streamed bytes" }];
+					}, ctx);
+					return null;
+				},
 			};
 		},
 		ADMIT,
 	);
 });
+
+/** The assistant's message calling code mode (call `call`) to run `code`. */
+function scriptAnswer(call: string, code: string) {
+	return {
+		role: "assistant" as const,
+		content: [{ type: "toolCall" as const, id: call, name: "codemode", arguments: { code } }],
+		api: "faux",
+		provider: "faux",
+		model: "m1",
+		usage: NO_USAGE,
+		stopReason: "toolUse" as const,
+		timestamp: Date.now(),
+	};
+}
 
 /** The agents' `open` tool's name (the things plugin's `OPEN_TOOL`). */
 const OPEN = "pi__things__workspace__open";

@@ -130,7 +130,7 @@ export function toolCallOf(
 			...(slot?.details === undefined ? {} : { details: slot.details }),
 			images: [],
 			diagnostics: slot?.diagnostics ?? [],
-			...(nested === undefined ? {} : { calls: nested.map((each) => liveNested(each, card)) }),
+			...(nested === undefined ? {} : { calls: nested.map((each) => keptNested(each, card)) }),
 		};
 	}
 	const message = result.model?.[0] as unknown as ResultMessage;
@@ -229,6 +229,21 @@ function diagnosticsOf(result: EntryRecord): readonly ToolDiagnostic[] {
 	return (result.data as { diagnostics?: readonly ToolDiagnostic[] } | undefined)?.diagnostics ?? [];
 }
 
+/**
+ * Each live slot's nested call, as last made: the live store keeps an unchanged slot's object, so a frame changing one
+ * call of a script gives the others' cards the same call, and their memos hold.
+ */
+const LIVE_NESTED = new WeakMap<LiveNestedSlot, NestedCall>();
+
+/** `slot`'s nested call in `script`'s turn: the one made for it before while the session and turn are the same. */
+function keptNested(slot: LiveNestedSlot, script: Pick<CardCall, "session" | "turn">): NestedCall {
+	const kept = LIVE_NESTED.get(slot);
+	if (kept !== undefined && kept.session === script.session && kept.turn === script.turn) return kept;
+	const made = liveNested(slot, script);
+	LIVE_NESTED.set(slot, made);
+	return made;
+}
+
 /** A running script's nested call from its slot, in the script's turn (`script`'s session and turn). */
 export function liveNested(slot: LiveNestedSlot, script: Pick<CardCall, "session" | "turn">): NestedCall {
 	const status: CallStatus =
@@ -251,6 +266,22 @@ export function liveNested(slot: LiveNestedSlot, script: Pick<CardCall, "session
 		...(slot.details === undefined ? {} : { details: slot.details }),
 		...(slot.summary?.error === undefined ? {} : { error: slot.summary.error }),
 		...(slot.summary?.durationMs === undefined ? {} : { durationMs: slot.summary.durationMs }),
+	};
+}
+
+/**
+ * A script's call as a call of the run, for the card functions that read one (`description`, `failure`, `input`,
+ * `output`): its error as its text when it failed (a failed call's result is its error), else its live output (a
+ * settled script keeps none), with no images or diagnostics; parked while its slot sleeps, as `toolCallOf` says.
+ */
+export function nestedToolCall(nested: NestedCall): ToolCall {
+	const { depth: _, error, output, ...call } = nested;
+	return {
+		...call,
+		...(nested.status === "parked" ? { parked: true as const } : {}),
+		output: error ?? output ?? "",
+		images: [],
+		diagnostics: [],
 	};
 }
 

@@ -1,6 +1,7 @@
 /*
  * The steps view's layout (the timeline's look is its stand-in's, a step's code `step-code.module.css`'s): the run's
- * steps with room around them in the pane, a thought's text as written, how a call failed in the negative colour.
+ * steps with room around them in the pane, a thought's text as written, quiet notes (a call's description opened,
+ * no output) wrapped anywhere, how a call failed in the negative colour.
  * Elanor's tokens only.
  */
 
@@ -22,6 +23,7 @@
 	margin: 0;
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
 }
 
 .thought {

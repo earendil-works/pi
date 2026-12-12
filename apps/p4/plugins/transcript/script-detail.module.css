@@ -1,0 +1,8 @@
+/*
+ * Code mode's step's detail: its parts lined up in the step's column as the step's own sections are (the column's gap
+ * between them). Elanor's tokens only.
+ */
+
+.script {
+	display: contents;
+}

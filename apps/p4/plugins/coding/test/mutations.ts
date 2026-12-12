@@ -147,9 +147,10 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "code mode's card shows the script's result",
 		file: "plugins/transcript/script-detail.tsx",
-		find: "<CallResult call={call} />",
-		replace: "",
-		tests: ["plugins/transcript/test/codemode-card.test.ts"],
+		find: '{output === null ? null : <CodeSection label={t("output")} code={output} />}',
+		replace: "null",
+		tests: ["plugins/transcript/test/script-detail.test.ts"],
+		fails: "the script's output shows below its source",
 	},
 	{
 		rule: "header items in plugin order",
@@ -198,7 +199,8 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/transcript/script-detail.tsx",
 		find: '(nested) => nested.status === "error"',
 		replace: "() => false",
-		tests: ["plugins/transcript/test/codemode-card.test.ts"],
+		tests: ["plugins/transcript/test/script-detail.test.ts"],
+		fails: "the calls' count names the failed one",
 	},
 	{
 		rule: "a focused thing with no view shows its Settings face in the app",

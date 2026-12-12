@@ -101,12 +101,6 @@
 	min-inline-size: 0;
 }
 
-.cardCaption {
-	margin: 0;
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-tertiary);
-}
-
 /* No press travel on a message's bubble while a press opens nothing (Ramiz's, p3: the message menu is a later step). */
 .bubble {
 	--semantic-dimension-travel-press: 0;

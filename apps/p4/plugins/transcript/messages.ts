@@ -115,6 +115,7 @@ export const messages = transcriptPlugin.messages({
 		error: "Error",
 		images: (count: number): string => (count === 1 ? "Image" : "Images"),
 		noOutput: "No output.",
+		outputNotKept: "This call's output isn't kept after it ends.",
 		runningNow: "Running…",
 		copy: "Copy",
 		/** The detail level on /me: its title and each level's name. */

@@ -4588,7 +4588,8 @@ type ToolCard = {
   summary?(count: number): { message: MessageData; count: number }; // "Wrote 2 notes"
   hasResult?(call: ToolCall): "after" | "inline" | false;
   Result?: ComponentType<{ call: ToolCall; inline: boolean }>;
-  input?(call: ToolCall): StepCode | null;                          // its step's input; null: none to show
+  input?(call: ToolCall): StepCode | null;                          // its step's input; null: none to show (not asked
+                                                                    // for cut arguments: their text shows)
   output?(call: ToolCall): StepCode | null;                         // its step's output; null: none
   Detail?: ComponentType<{ call: ToolCall }>;                       // its step's part in place of the output
   CallInput?: ComponentType<{ call: NestedCall }>;                  // when a script calls it
@@ -4631,9 +4632,15 @@ type ArrivedCall = { name: string; session: SessionId; args: JsonObject; details
   its turn's answer (once the turn is over), the turn's results one below the other; `inline` right after the call, the
   run's line split around it. A card with a `Result` and no `hasResult` is `after`. Never inside the run's line.
 - **Code mode's card** (the transcript plugin's): "Ran a script" ("Running a script" while it runs), summary "Ran 2
-  scripts", its description the script's first line when it is a comment, its input the script (JavaScript); its
-  detail the calls' count and failures ("4 calls, 1 failed") and each nested call described by its own tool's card
-  (`describe`, `CallInput`, `CallDetail`), the generic words for a tool without one, then the script's result.
+  scripts", its description why it failed (the first line of code mode's error) for a failed script, else its first
+  line when it is a comment; its input the script (JavaScript); its detail the calls under their count and failures
+  ("4 calls, 1 failed"), each a step of its own on one line: its own tool's card's icon and words (the generic words
+  for a tool without one) and at the line's end, never cut, a failure's or a stop's word and the time it took ("Read
+  secrets.json · Failed"). A call opens to what a call of the run shows: its card's `description` (in the opened part,
+  so its line stays one line; not when it failed), `CallInput` (else its `input`), `CallDetail` (else its error or
+  output). Durable keeps a call's output only while the call runs, so a call over without one says it isn't kept. Then
+  the script's output, without the header code mode writes for the model ("Script completed", the wall time,
+  "Output:"), and its images.
 - **Built-in cards:** code mode's; read, write, edit and bash come with their tools' plugin (`plugins/tools`,
   `coding-cards.tsx`): their words by verb and file name ("Read build.mjs", "Ran npm test"), a file tool's failure in
   its words with the path it named ("No such file: server/secrets.json"); bash's step one terminal block (`$ command`

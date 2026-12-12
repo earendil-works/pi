@@ -3,20 +3,17 @@
 // session area it is a button that shows the call in the steps view, opened; elsewhere it only shows.
 
 import { Ticker } from "@earendil-works/elanor-react";
-import { ChevronRightIcon, useMessages, useMessageText, useRegistry } from "@earendil-works/p4/v1/web";
+import { ChevronRightIcon, useRegistry } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";
-import { CallIcon, CallWords, Extra } from "../call-words.tsx";
+import { CallIcon, CallWords, Extra, useFailureWord } from "../call-words.tsx";
 import { callFailed, callStatus, cardCallOf, toolCallOf } from "../cards.ts";
 import { StepsPane, ToolCards, useSessionSide } from "../contract.web.ts";
-import { messages } from "../messages.ts";
 import type { CallRef } from "../rows.ts";
 import { useShownRun } from "../steps-shown.ts";
 import { useLiveSlice, useTranscript } from "../transcript-context.ts";
 
 /** `call`'s line. */
 export function StepRow({ call }: { readonly call: CallRef }) {
-	const { t } = useMessages(messages);
-	const text = useMessageText();
 	const { session, conversation } = useTranscript();
 	const side = useSessionSide();
 	const slot = useLiveSlice(`slot:${call.toolCall}`);
@@ -29,7 +26,10 @@ export function StepRow({ call }: { readonly call: CallRef }) {
 	const cardCall = useMemo(() => cardCallOf(call, status, session), [call, status, session]);
 	const running = status === "pending" || status === "running";
 	const failed = callFailed(status);
-	const failure = status === "error" ? card?.failure?.(toolCallOf(call, slot, nested, status, session)) : undefined;
+	const failure = useFailureWord(
+		status,
+		status === "error" ? card?.failure?.(toolCallOf(call, slot, nested, status, session)) : undefined,
+	);
 	const [showing] = useShownRun(session);
 	// The steps view names the run by the step pressed; it finds the run holding it.
 	const open = showing?.conversation === conversation && showing.run === call.toolCall;
@@ -52,13 +52,7 @@ export function StepRow({ call }: { readonly call: CallRef }) {
 					<Ticker.Item value={call.toolCall} semantic={failed ? "negative" : "neutral"}>
 						<CallIcon card={card} call={cardCall} />
 						<CallWords card={card} call={cardCall} />
-						{!failed ? null : (
-							<Extra negative>
-								{failure !== undefined
-									? text(failure)
-									: t(status === "error" ? "statusError" : "statusInterrupted")}
-							</Extra>
-						)}
+						{failure === undefined ? null : <Extra negative>{failure}</Extra>}
 					</Ticker.Item>
 				</Ticker.Viewport>
 				{press === undefined ? null : (
