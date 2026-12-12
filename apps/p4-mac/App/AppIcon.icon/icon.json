@@ -13,15 +13,7 @@
       "layers" : [
         {
           "glass" : true,
-          "image-name-specializations" : [
-            {
-              "value" : "pi-logo-on-light.svg"
-            },
-            {
-              "appearance" : "dark",
-              "value" : "pi-logo-on-dark.svg"
-            }
-          ],
+          "image-name" : "pi-logo.svg",
           "name" : "Pi"
         }
       ],
