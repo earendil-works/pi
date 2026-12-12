@@ -8,14 +8,17 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
-import { attachTerminal, Connection, closeTerminal, piEnvDaemons } from "@earendil-works/p4/v1/server";
+import { ThisDevice } from "@earendil-works/p4/v1/environments";
+import { attachTerminal, closeTerminal, type TerminalOptions } from "@earendil-works/p4/v1/server";
+import { MachineConnections } from "@earendil-works/p4/v1/server/environments";
 import { thingsStore, within } from "@earendil-works/p4/v1/testing";
+import { daemonConnection } from "../../../test/kept-terminals.ts";
 import { eventually } from "../../../test/until.ts";
 import type { TerminalId } from "../contract.ts";
 import type { TerminalRow } from "../own.ts";
-import { terminalsPlugin } from "../plugin.ts";
 import { TerminalsStore } from "../store.ts";
-import { as, attachTo, done, keptOf, reloadPlugin, signedIn, type World, world } from "./server-world.ts";
+import { keptOf, scopeOf } from "./kept-terminals.ts";
+import { as, attachTo, done, reloadPlugin, signedIn, type World, world } from "./server-world.ts";
 
 let w: World;
 
@@ -63,20 +66,22 @@ async function typed(terminal: TerminalId, line: string, shown: string): Promise
 	}
 }
 
-/** A connection of the test's own to this machine's daemon, for `work`. */
-async function daemonConnection<T>(work: (connection: Connection) => Promise<T>): Promise<T> {
-	const connection = new Connection({ command: [piEnvDaemons().local as string] });
-	try {
-		return await work(connection);
-	} finally {
-		connection.close();
-	}
-}
-
-/** Pi's kept terminals' scope. */
-const scope = () => `${terminalsPlugin.id("kept")}:${w.pi}`;
-
 describe("opening", () => {
+	it("closes a kept program that arrives after its row was closed", async (t) => {
+		const keep = (await w.server.host.registry(MachineConnections, context)).value;
+		const machine = await keep.reach(w.device, ThisDevice.name, context);
+		assert.ok(machine?.terminals);
+		const start = machine.terminals.open;
+		t.mock.method(machine.terminals, "open", async (options: TerminalOptions) => {
+			const remote = await start(options);
+			const [row] = await rowsWhen((rows) => rows.length === 1, "opening");
+			await as(w, w.owner, (terminals, ctx) => terminals.close({ terminal: row!.terminal, force: true }, ctx));
+			return remote;
+		});
+		await assert.rejects(open(), /has no terminal/);
+		assert.deepEqual(await keptOf(w.pi), []);
+	});
+
 	it("starts a kept terminal of the Pi's scope at the session's location, numbered, its screen shown", async () => {
 		const terminal = await open();
 		const [kept] = await keptOf(w.pi);
@@ -153,7 +158,7 @@ describe("a restart of the server", () => {
 		const [kept] = await keptOf(w.pi);
 		await w.server.stop(context);
 		await daemonConnection(async (connection) => {
-			const remote = await attachTerminal(connection, { scope: scope(), id: kept!.id, onData: () => {} });
+			const remote = await attachTerminal(connection, { scope: scopeOf(w.pi), id: kept!.id, onData: () => {} });
 			remote.write("exit 3\r");
 			assert.equal(await remote.exited, 3);
 		});
@@ -167,7 +172,7 @@ describe("a restart of the server", () => {
 		await open();
 		const [kept] = await keptOf(w.pi);
 		await w.server.stop(context);
-		await daemonConnection((connection) => closeTerminal(connection, scope(), kept!.id));
+		await daemonConnection((connection) => closeTerminal(connection, scopeOf(w.pi), kept!.id));
 		w.server = await w.server.restart(context);
 		const [row] = await rowsWhen((rows) => rows[0]?.run.kind === "ended", "ended");
 		assert.equal(row?.run.kind === "ended" ? row.run.exitCode : undefined, null);
@@ -205,9 +210,14 @@ describe("a reload of the plugin", () => {
 });
 
 describe("archiving the session", () => {
-	it("kills its programs and deletes its rows", async () => {
+	it("kills its programs, forgets ended ones and deletes their rows", async () => {
 		await open();
-		assert.equal((await keptOf(w.pi)).length, 1);
+		const ended = await open();
+		const page = await attach(ended);
+		page.socket.send(new TextEncoder().encode("exit 0\r"));
+		await page.closed;
+		await rowsWhen((rows) => rows.some((row) => row.terminal === ended && row.run.kind === "ended"), "ended");
+		assert.equal((await keptOf(w.pi)).length, 2);
 		await w.server.host.root(async (ctx) => {
 			const things = await thingsStore(w.server.host, ctx);
 			await things.setArchived({ parent: w.project, workspace: w.session, archived: true }, ctx);

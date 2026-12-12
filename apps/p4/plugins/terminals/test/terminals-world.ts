@@ -37,6 +37,8 @@ import {
 import { recordHistory } from "../../../test/page-tools.ts";
 import { starterOpensWith } from "../../../test/starter-coding.ts";
 import { BY } from "../../../test/things/kind-server.ts";
+import { closeTerminalTest } from "./kept-terminals.ts";
+
 /**
  * The Terminals pane's part (`TerminalsPane.part`, `contract.web.ts`), spelled out: that module reaches `/v1/web`,
  * which Node can't load outside a page.
@@ -152,10 +154,10 @@ export async function terminalsWorld(viewport: Viewport, options: WorldOptions =
 		},
 		close: async () => {
 			try {
-				await page.close(context);
+				// After a restart the page still owns the original server, not its successor.
+				const resources = server === page.server ? [page] : [page, server];
+				await closeTerminalTest(made.path[0]!, ...resources);
 			} finally {
-				// After a restart the page's server is stopped already; the next one is closed here.
-				if (server !== page.server) await server.close(context);
 				await rm(dir, { recursive: true, force: true });
 			}
 		},

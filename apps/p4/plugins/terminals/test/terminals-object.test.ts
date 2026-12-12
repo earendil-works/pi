@@ -12,7 +12,8 @@ import { ids, person, refused, within } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import type { TerminalId } from "../contract.ts";
 import { CLOSE_FORBIDDEN } from "../socket-protocol.ts";
-import { as, asAgents, attachTo, done, keptOf, signedIn, someone, use, type World, world } from "./server-world.ts";
+import { keptOf } from "./kept-terminals.ts";
+import { as, asAgents, attachTo, done, signedIn, someone, use, type World, world } from "./server-world.ts";
 
 let w: World;
 

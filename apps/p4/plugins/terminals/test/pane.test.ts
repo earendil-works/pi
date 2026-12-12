@@ -23,6 +23,7 @@ import { address, moved, settledArea } from "../../../test/coding-area.ts";
 import { at, historyMoves, pathTo } from "../../../test/page-tools.ts";
 import { terminalPalette } from "../terminal-palette.ts";
 import { colorNumber } from "../terminal-theme.ts";
+import { keptOf } from "./kept-terminals.ts";
 import {
 	countAttachOpens,
 	inScheme,
@@ -148,6 +149,7 @@ describe("the Terminals pane across a restart and an apply", { skip: BROWSER_SKI
 		} finally {
 			await w.close();
 		}
+		assert.deepEqual(await keptOf(w.path[0]!), [], "the program survives a restart but not test teardown");
 	});
 
 	it("reconnects the open pane to the same terminal and screen after an apply of the terminals plugin", async () => {

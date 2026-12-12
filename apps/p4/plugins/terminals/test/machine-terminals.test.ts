@@ -13,11 +13,13 @@ import {
 	type Reference,
 	until,
 } from "@earendil-works/p4/v1";
-import { Connection, openTerminal, piEnvDaemons } from "@earendil-works/p4/v1/server";
+import { openTerminal } from "@earendil-works/p4/v1/server";
 import { ids, person, refused, thingsStore, within } from "@earendil-works/p4/v1/testing";
+import { daemonConnection } from "../../../test/kept-terminals.ts";
 import { BY, type Person } from "../../../test/things/kind-server.ts";
 import { type MachineTerminalRow, MachineTerminals } from "../own.ts";
-import { as, done, keptOf, scopeOf, type World, world } from "./server-world.ts";
+import { keptOf, scopeOf } from "./kept-terminals.ts";
+import { as, done, type World, world } from "./server-world.ts";
 
 let w: World;
 
@@ -95,8 +97,7 @@ describe("the list", () => {
 	});
 
 	it("lists a kept terminal no row holds as lost, and a kill ends it on the machine", async () => {
-		const connection = new Connection({ command: [piEnvDaemons().local as string] });
-		try {
+		await daemonConnection(async (connection) => {
 			const tag = {
 				owner: { kind: "session", session: ids.session("gone") },
 				terminal: "orphan",
@@ -123,9 +124,7 @@ describe("the list", () => {
 				await listedWhen(terminals, (rows) => rows.length === 0, ctx);
 			});
 			assert.deepEqual(await keptOf(w.pi), []);
-		} finally {
-			connection.close();
-		}
+		});
 	});
 
 	it("kills a session's terminal as its close does: its row goes too", async () => {

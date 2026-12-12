@@ -144,7 +144,10 @@ plugin's contract.
 8. **GC.** Every cache is a `WeakMap` keyed by its owner, with no module-level strong caches (they keep old code alive
    after a reload). Drop the owner and assert `await collected([ref])`.
 9. **Serial and loaded.** The suite passes with `--test-concurrency=1` and with four `npm test` at once.
-10. **No leaks.** A failed case still closes its sockets, browsers and processes (`afterEach`, `finally`).
+10. **No leaks.** A failed case still closes its sockets, browsers and processes (`afterEach`, `finally`). A kept
+    terminal outlives the connection and the server: the terminals plugin's tests use `closeTerminalTest`
+    (`plugins/terminals/test/kept-terminals.ts`) with the test Pi's id and the closes in order, at final teardown
+    only. It stops the clients and server, then closes that Pi's kept terminals through a fresh local daemon.
 11. **A reviewer's reproduction becomes a test.**
 12. **The mutation check** over the rules you added or changed in the base, the things layer or the harness (for a
     plugin, where a rule is subtle), run beside your other work, never holding up a commit:

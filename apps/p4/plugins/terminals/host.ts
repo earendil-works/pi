@@ -47,7 +47,7 @@ import { messages } from "./messages.ts";
 import type { TerminalScreen } from "./own.ts";
 import { terminalsPlugin } from "./plugin.ts";
 import { RunningTerminal } from "./running.ts";
-import { type CallResult, type StoredTerminal, TerminalsStore } from "./store.ts";
+import { type CallResult, noTerminal, type StoredTerminal, TerminalsStore } from "./store.ts";
 
 /** A terminal to open: where, its name (`""`: none), who opens it, its first size and the opener's light or dark. */
 export type Opening = {
@@ -140,8 +140,8 @@ export class TerminalHost {
 	readonly #sessions = new Map<SessionId, FollowedSession>();
 	readonly #retries = new Map<TerminalId, { timer: ReturnType<typeof setTimeout>; delay: number }>();
 	/**
-	 * The kept terminals each terminal's attachment came through: what kills it while attached, also once its session
-	 * no longer reaches the machine (archived).
+	 * Keep the last connection even after exit: once the session is archived, we can no longer look up its machine
+	 * to close the holder that keeps the output.
 	 */
 	readonly #through = new Map<TerminalId, KeptTerminals>();
 	/** The agents' keyed calls running now, by session and key: a rerun meanwhile waits for the first. */
@@ -201,6 +201,7 @@ export class TerminalHost {
 			running.release();
 		}
 		this.#terminals.clear();
+		this.#through.clear();
 	}
 
 	/** The kept terminals' scope of this Pi on every machine. */
@@ -242,11 +243,13 @@ export class TerminalHost {
 		// A terminal's id is made here.
 		const terminal = crypto.randomUUID() as TerminalId;
 		const row = await this.#store.insert({ session, terminal, name, location, opener }, ctx);
+		ctx.abortSignal?.throwIfAborted();
 		const running = this.#hold(row, ghostty, { cols, rows });
 		this.#publish();
+		let remote: RemoteTerminal | undefined;
 		try {
 			const early = new Early(running);
-			const remote = await terminals.open({
+			remote = await terminals.open({
 				cwd: location.folder,
 				env: {
 					TERM: "xterm-256color",
@@ -260,17 +263,19 @@ export class TerminalHost {
 				onData: early.onData,
 			});
 			// The kept id comes with every started kept terminal.
-			const kept = remote.kept as string;
-			await this.#store.setKept({ session, terminal, kept }, ctx);
-			running.row = { ...running.row, kept };
+			await this.#recordKept(running, terminals, remote.kept as string, ctx);
+			if (running.closed) throw noTerminal(session, terminal);
 			running.attached(remote, { kind: "continued", from: 0, liveFrom: 0, cols, rows });
-			this.#through.set(terminal, terminals);
 			early.flush();
 			this.#follow(running, remote);
 			return running;
 		} catch (error) {
-			this.#let(running);
-			await this.#store.remove({ session, terminal }, ctx);
+			// Until attached, even a failed store write leaves the machine sending output to Early.
+			remote?.detach();
+			if (!running.closed) {
+				await this.#dispose(running, ctx);
+				await this.#store.remove({ session, terminal }, ctx);
+			}
 			throw refusalOf(error);
 		}
 	}
@@ -281,9 +286,8 @@ export class TerminalHost {
 	 */
 	async close(running: RunningTerminal): Promise<void> {
 		const ctx = this.#own();
-		await this.#kill(running, ctx);
+		await this.#dispose(running, ctx);
 		const { session, terminal } = running.row;
-		this.#let(running);
 		await this.#store.remove({ session, terminal }, ctx);
 	}
 
@@ -388,18 +392,44 @@ export class TerminalHost {
 	}
 
 	/**
-	 * Kills `running`'s program: through its attachment's connection while attached, else as far as its machine can be
-	 * reached now; one already gone is no failure.
+	 * Give close the kept id before the store write can yield. A restart leaves the program for adoption;
+	 * a close or archive that already removed its row leaves us responsible for closing it.
 	 */
-	async #kill(running: RunningTerminal, ctx: Ctx): Promise<void> {
-		const { session, location, kept, terminal } = running.row;
-		if (kept === "") return;
+	async #recordKept(running: RunningTerminal, terminals: KeptTerminals, kept: string, ctx: Ctx): Promise<void> {
+		const { session, terminal } = running.row;
+		running.row = { ...running.row, kept };
+		if (running.closed) {
+			if (!this.#stopped) await this.#kill(running.row, terminals, ctx);
+			return;
+		}
+		this.#through.set(terminal, terminals);
+		await this.#store.setKept({ session, terminal, kept }, ctx);
+	}
+
+	/** Mark closed before yielding to a pending open, then close the holder even if its program has ended. */
+	async #dispose(running: RunningTerminal, ctx: Ctx): Promise<void> {
+		const through = this.#through.get(running.row.terminal);
+		this.#let(running);
+		if (running.row.kept !== "") await this.#kill(running.row, through, ctx);
+	}
+
+	/** Try the last attachment's connection first: an archived session no longer reaches its machine. */
+	async #kill(row: StoredTerminal, through: KeptTerminals | undefined, ctx: Ctx): Promise<void> {
+		const { kept } = row;
+		if (through !== undefined) {
+			try {
+				await through.close(this.#scopeOf(), kept);
+				return;
+			} catch (error) {
+				if (codeOf(error) === "ENOENT") return;
+				// The keeper may have replaced this connection since the last attachment.
+			}
+		}
 		try {
-			const attached = running.attachment === undefined ? undefined : this.#through.get(terminal);
-			const terminals = attached ?? (await this.#keptTerminals(session, location, ctx));
+			const terminals = await this.#keptTerminals(row.session, row.location, ctx);
 			await terminals.close(this.#scopeOf(), kept);
 		} catch (error) {
-			if (codeOf(error) !== "ENOENT") reportError(`terminals: killing ${running.row.terminal}`, error, ctx);
+			if (codeOf(error) !== "ENOENT") reportError(`terminals: killing ${row.terminal}`, error, ctx);
 		}
 	}
 
@@ -417,6 +447,7 @@ export class TerminalHost {
 		try {
 			const terminals = await this.#keptTerminals(session, location, ctx);
 			const kept = running.row.kept === "" ? await this.#adopt(running, terminals, ctx) : running.row.kept;
+			if (running.closed) return;
 			if (kept === undefined) {
 				if (!running.ended) await this.#ended(running, null);
 				return;
@@ -457,11 +488,10 @@ export class TerminalHost {
 	 * the machine's kept terminal tagged with it, recorded now; none when there is none.
 	 */
 	async #adopt(running: RunningTerminal, terminals: KeptTerminals, ctx: Ctx): Promise<string | undefined> {
-		const { session, terminal } = running.row;
+		const { terminal } = running.row;
 		const found = (await terminals.list(this.#scopeOf())).find(({ tag }) => tagOf(tag)?.terminal === terminal);
 		if (found === undefined) return undefined;
-		await this.#store.setKept({ session, terminal, kept: found.id }, ctx);
-		running.row = { ...running.row, kept: found.id };
+		await this.#recordKept(running, terminals, found.id, ctx);
 		return found.id;
 	}
 
@@ -513,6 +543,7 @@ export class TerminalHost {
 		if (ctx === undefined) return;
 		const scope = withAbortSignal(signal, ctx);
 		const access = await ctx.get(SessionAccess, { session, callerKey: callerKey({ kind: "server" }) });
+		if (signal.aborted) return access.release();
 		signal.addEventListener("abort", () => access.release(), { once: true });
 		try {
 			for (;;) {
@@ -550,10 +581,7 @@ export class TerminalHost {
 
 	/** Closes every terminal of `session` (archived or removed): programs killed, rows deleted. */
 	async #closeSession(session: SessionId, ctx: Ctx): Promise<void> {
-		for (const running of this.ofSession(session)) {
-			await this.#kill(running, ctx);
-			this.#let(running);
-		}
+		for (const running of this.ofSession(session)) await this.#dispose(running, ctx);
 		await this.#store.clear({ session }, ctx);
 	}
 
