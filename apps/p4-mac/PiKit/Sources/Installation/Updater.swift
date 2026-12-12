@@ -1,9 +1,6 @@
-// The app's own updates, through Sparkle 2 (ERNDL-1383; the macOS part of the Updater, ERNDL-1218). Sparkle reads the
-// channel's appcast at `SUFeedURL` every 4 hours and at launch when the last check is older, checks the feed's and the
-// update's EdDSA signatures against `SUPublicEDKey`, downloads in the background and installs once the app quits
-// (without opening it again), or at once with Restart to Update (opening it again). Its settings are in the app's
-// Info.plist (App/Info.plist, values from Config/App.xcconfig); a build with no feed (Debug, a local package) has no
-// updater.
+// The app's own updates, through Sparkle 2 (ERNDL-1383; the macOS part of the Updater, ERNDL-1218); README's "Updates"
+// says what the person sees. Sparkle's settings are in the app's Info.plist (App/Info.plist, values from
+// Config/App.xcconfig); a build with no feed (Debug, a local package) has no updater.
 //
 // The updater is built as `SPUStandardUpdaterController` builds it (Sparkle 2.10.1,
 // Sparkle/SPUStandardUpdaterController.m, `_initUpdater`): an `SPUStandardUserDriver` for the host bundle and an
@@ -13,16 +10,9 @@
 // with a host, or a failed start, is logged with the reason and shown as `UpdateState.unavailable`. The feed is always
 // the bundle's: a feed left in the user defaults (Sparkle's deprecated override) is never read.
 //
-// Sparkle's standard windows cover a check started by hand, its progress and errors. A downloaded update opens no
-// window over the person's work: it waits as `UpdateState.ready`, offered as Restart to Update in the app menu
-// (UpdateCommands.swift). Sparkle then checks no more until the app quits, and never shows the update itself; so the
-// app reminds the person of it once it has waited a week, while Pi is the active app (UpdateReminder.swift). When to
-// ask, what an answer, another update or an abort does, is the updater's state machine (UpdateMachine.swift); here
-// Sparkle's delegate calls become its events and its effects become Sparkle's install block, the reminder's schedule
-// on the injected clock and the question. The week counts in this process only: Sparkle's installer installs the
-// update when the app ends, however it ends, so no update waits across a launch. Updates Sparkle shows itself on
-// schedule (one that needs attention before downloading) come as gentle reminders, in front only when the app was
-// just launched or the Mac was idle.
+// A downloaded update opens no window over the person's work: it waits as `UpdateState.ready`, and when to remind the
+// person of it is the updater's state machine (UpdateMachine.swift). Here Sparkle's delegate calls become its events,
+// and its effects become Sparkle's install block, the reminder's schedule on the injected clock and the question.
 
 import AppKit
 import OSLog

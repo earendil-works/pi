@@ -1,17 +1,11 @@
 // What the app's updater decides (Updater.swift runs it on Sparkle), as one state machine: a pure function from a state
 // and an event to the next state and its effects, as the start's (LocalPiState.swift). Sparkle's delegate calls, the
 // reminder's due time and the person's answers come in as events; the effects are the reminder's schedule, its
-// question, taking both back, and the install.
+// question, taking both back, and the install. The policy is README's "Updates".
 //
-// An update Sparkle downloaded waits for Quit, or for Restart to Update, which runs the install block Sparkle gave with
-// it (as often as asked: a termination cancelled may be tried again). Once it has waited `patience` (Sparkle's
-// impatient interval, a week), counted from the moment it became ready, the app asks whether to restart now, and again
-// `patience` after each answer, counted from the moment it was given, so a question left open for days is not asked
-// again at once. The same update again keeps its schedule and takes the new install block; another one replaces it, its
-// schedule and its question, and gets its own. When the update driver ends with an error, the update that waited is
-// gone, its schedule and its question too. Each question has a number, so the answer to one taken back never counts for
-// a later one. An install runs last among a transition's effects: the next reminder's time is taken from the answer,
-// and whatever the install sets off meets the machine with every other effect done.
+// Each question has a number, so the answer to one taken back never counts for a later one. An install runs last among
+// a transition's effects: the next reminder's time is taken from the answer, and whatever the install sets off meets
+// the machine with every other effect done.
 
 /// What the updater has for the person now, as the menus show it.
 public enum UpdateState: Equatable, Sendable {
@@ -147,6 +141,7 @@ struct UpdateMachine: Equatable {
 			state = .noUpdate
 			return [.withdraw]
 		case (.ready(let update), .restartAsked):
+			// As often as asked: a termination cancelled may be tried again.
 			return [.install(update.install)]
 		case (.ready(var update), .reminderDue):
 			guard update.reminder == .scheduled else { return [] }

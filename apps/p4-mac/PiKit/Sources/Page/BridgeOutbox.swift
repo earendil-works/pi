@@ -1,28 +1,12 @@
 // The app's messages to the page (ERNDL-1474; the wire format: HostBridgeWire.swift), numbered and in order, over the
-// page that runs their scripts (HostBridge.swift gives WebKit's):
+// page that runs their scripts (HostBridge.swift gives WebKit's). The page says `hello` as its bridge starts and the
+// app answers with its own (`sendHello()`), also after each commit; when to uncover is the window's state's
+// (WindowState.swift). Each message is a script run in the page, one after the other in the order sent: a pointer given
+// again after a `hello` reaches the page after it, and the page takes no pointer before its first `hello` (ERNDL-1474,
+// section 4, the host's rule 4).
 //
-// - The page says `hello` as its bridge starts; the app answers with its own `hello` (`sendHello()`): its values,
-//   numbered. It sends one after each commit too. The page answers each with `ready` once those values (or newer) are
-//   on screen, a page with no sign-in with `signedOut` first, numbered as the `hello` it answers (`signed-out.ts`);
-//   when to uncover is the window's state's (WindowState.swift). A change of the values is `values` (`update(_:)`),
-//   not answered. The page renders under the cover until the app's `hello` comes: nothing goes into the page before
-//   its scripts run.
-// - Every message the app sends with values takes the next number (`sequence`): it grows, and never starts again for
-//   this outbox's page, also not at a sign-in, so a number of the document before never counts for the next.
-// - The pointer in the titlebar area goes to the page as `pointer` (`sendPointer(at:ask:)`), numbered by the pointer
-//   (PagePointer.swift), the latest one once the one before was delivered.
-// - The messages go out one after the other, in the order sent (each is a script run in the page): a pointer given
-//   again after a `hello` reaches the page after it, and the page takes no pointer before its first `hello`
-//   (ERNDL-1474, section 4, the host's rule 4). The script runs in whatever document the page holds then (it
-//   dispatches only in one on the Pi's origin). How each ended goes to the window (`onScript`, ERNDL-1185, D1): the
-//   latest `hello` that ran, and a failed script sent since the latest `hello` (an earlier one's is carried by that
-//   `hello`, which gives the page everything again).
-// - Signed in anew (`origin` set), the messages waiting to go out go nowhere. Shown anyway (`isSpeaking` false), the
-//   app says nothing until the page's next `hello` or a commit (ERNDL-1474, section 5); signed out, until the window
-//   signs in again.
-// - The window's table (WindowState.swift) drives the outbox through two members: after each transition the app speaks
-//   as the state says (`speak(as:)`), then each effect goes out through `execute(_:)`, which gives the table the event
-//   that follows it.
+// The window's table drives the outbox through two members: after each transition the app speaks as the state says
+// (`speak(as:)`), then each effect goes out through `execute(_:)`, which gives the table the event that follows it.
 
 import CoreGraphics
 
@@ -82,7 +66,8 @@ final class BridgeOutbox {
 			}
 		}
 	}
-	/// The number of the values sent last: it grows with each, never starting again.
+	/// The number of the values sent last: it grows with each, never starting again, also not at a sign-in, so a number
+	/// of the document before never counts for the next.
 	private(set) var sequence = 0
 	/// How many times the origin was set or the app fell silent: a message waiting to go out goes nowhere once the app
 	/// signed in anew or stopped speaking.
