@@ -288,8 +288,10 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a call known only by its result counts in the generic words",
 		file: `${T}/cards.ts`,
-		find: 'let uncarded = calls.filter((call) => call.kind === "result").length;',
-		replace: "let uncarded = 0;",
+		find: '\t\tconst counts =\n\t\t\tcall.kind === "call" && cards?.get(call.name)?.value.card.summary !== undefined ? carded : uncarded;',
+		// A call known only by its result counted nowhere.
+		replace:
+			'\t\tif (call.kind === "result") continue;\n\t\tconst counts = cards?.get(call.name)?.value.card.summary !== undefined ? carded : uncarded;',
 		tests: [`${T}/test/cards.test.ts`],
 	},
 	{
@@ -346,9 +348,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an answer is no Message",
 		file: `${T}/rows/answer-row.tsx`,
-		find: '<article ref={root} className={styles.answer} data-transcript-answer={props.final ? "final" : "note"}>',
-		replace:
-			'<article ref={root} className={styles.answer} aria-roledescription="message" data-transcript-answer={props.final ? "final" : "note"}>',
+		find: 'data-transcript-answer={props.final ? "final" : "note"}',
+		replace: 'aria-roledescription="message"\n\t\t\tdata-transcript-answer={props.final ? "final" : "note"}',
 		tests: PAGE,
 		fails: "an answer is no Message",
 	},
@@ -601,7 +602,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a compaction is one marker from its start to its end",
 		file: `${T}/rows.ts`,
-		find: 'const key = afterKey("cmp", rows[lastIndex(rows)]!.key);',
+		find: 'const key = afterKey("cmp", rows.at(-1)!.key);',
 		replace: 'const key = "m:" + String(entry.id);',
 		tests: PAGE,
 		fails: "the same element",

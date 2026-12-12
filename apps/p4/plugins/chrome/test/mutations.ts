@@ -424,14 +424,14 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "leaveOut leaves the named built-in plugins out",
-		file: "src/api/v1/testing.ts",
+		file: "src/api/v1/testing/test-server.ts",
 		find: "if (!left.has(name)) await symlink",
 		replace: "await symlink",
 		tests: ["test/testing.test.ts"],
 	},
 	{
 		rule: "leaveOut refuses a name that is no built-in plugin",
-		file: "src/api/v1/testing.ts",
+		file: "src/api/v1/testing/test-server.ts",
 		find: "if (unknown.length > 0) throw",
 		replace: "if (unknown.length < 0) throw",
 		tests: ["test/testing.test.ts"],
@@ -613,14 +613,14 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "leaveOut resolves the built-in root",
-		file: "src/api/v1/testing.ts",
+		file: "src/api/v1/testing/test-server.ts",
 		find: "const root = resolve(builtIn);",
 		replace: "const root = builtIn;",
 		tests: ["test/testing.test.ts"],
 	},
 	{
 		rule: "leaveOut names only directories with a plugin",
-		file: "src/api/v1/testing.ts",
+		file: "src/api/v1/testing/test-server.ts",
 		find: "if (plugins.some((plugin) =>",
 		replace: "if (true || plugins.some((plugin) =>",
 		tests: ["test/testing.test.ts"],

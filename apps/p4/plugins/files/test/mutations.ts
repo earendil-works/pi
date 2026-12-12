@@ -504,7 +504,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-710: a sent chip opens its side pane entry",
 		file: "plugins/transcript/mention-chip.tsx",
-		find: ": side?.open(at.part, at.piece)",
+		find: ": side !== undefined && at.show(side)",
 		replace: ": undefined",
 		tests: MENTION_PAGE,
 		fails: "location.pathname",
@@ -576,7 +576,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-710: a folder picked continues the query inside it",
 		file: "plugins/transcript/suggestions.tsx",
-		find: 'if (item.kind === "mention" && item.continueWith !== undefined) {',
+		find: 'if (item.kind === "mention" && item.continueWith !== undefined && goesOn(event)) {',
 		replace: "if (false) {",
 		tests: PATHS,
 		fails: "@../other/",

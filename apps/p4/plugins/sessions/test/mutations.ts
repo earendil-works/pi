@@ -556,8 +556,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the first-login ask shows only while no model reaches a new session",
 		file: `${S}/first-login.tsx`,
-		find: "providers.length > 0) return null;",
-		replace: "providers.length >= 0) return null;",
+		find: "providers.length > 0) return importCard ?? null;",
+		replace: "providers.length >= 0) return importCard ?? null;",
 		tests: ["plugins/coding/test/coding-app.test.ts"],
 	},
 	{

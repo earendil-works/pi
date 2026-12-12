@@ -117,7 +117,9 @@ describe("the Radius model provider kept in Pi", () => {
 		await w.signIn();
 		const [made] = await providersUntil((now) => now.length === 1);
 		await removeByHand(made!.thing);
-		await w.managing((account, ctx) => until(account.models, (on) => !on, within("the switch off", ctx)));
+		await w.managing((account, ctx) =>
+			until(account.models, (on) => !on, within("the switch turned off by the delete", ctx)),
+		);
 		await settle();
 		assert.deepEqual(await providers(), [], "not made again");
 	});

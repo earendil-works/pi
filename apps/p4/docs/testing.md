@@ -152,6 +152,8 @@ plugin's contract.
       one must fail and print `fails`, the rule's own assertion message (`"the workspace's Settings shows its
       General"`); a failure elsewhere counts as `ELSEWHERE`, not caught. A `fails` text the passing run prints is refused.
     - Each case times out at two minutes, as in `npm test`: a mutant that hangs a wait prints its failure.
+    - A rule's `find` stays in its file exactly once: a change that moves the code updates the rule in the same commit.
+      `--check` checks every rule's `find` and runs nothing; `test/mutation-paths.test.ts` runs it over every runner.
 
 ## A kind's tests
 

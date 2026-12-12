@@ -20,8 +20,9 @@ const FILES = [`${P}/test/project-context.test.ts`];
 /** The start of the instructions kind's Edit tick. */
 const INSTRUCTIONS_EDIT = 'a text they can\'t see.\n\t\tedit: { label: messages.message("tickEdit"), ';
 
-/** The start of the AGENTS.md files kind's Edit tick. */
-const FILES_EDIT = 'switches they can\'t see.\n\t\tedit: { label: messages.message("tickEdit"), ';
+/** The start of the AGENTS.md files kind's Edit tick (its Read tick's end first: the skills' and templates' read alike). */
+const FILES_EDIT =
+	'atLeast: viewer,\n\t\t},\n\t\t// An editing tick gives the reading one: nobody changes switches they can\'t see.\n\t\tedit: { label: messages.message("tickEdit"), ';
 
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
@@ -506,8 +507,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a read another caller joined runs on when the caller that started it leaves",
 		file: "plugins/prompt/loads.ts",
-		find: "projectContextFiles(switches, this.#server, env, this.#own)",
-		replace: "projectContextFiles(switches, this.#server, env, context)",
+		find: "projectContextFiles(switches, this.#server, env, this.#own, this.#machine())",
+		replace: "projectContextFiles(switches, this.#server, env, context, this.#machine())",
 		tests: ["plugins/prompt/test/loads.test.ts"],
 		fails: "the first request stopped",
 	},

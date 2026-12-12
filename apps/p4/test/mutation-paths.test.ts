@@ -1,8 +1,10 @@
 // The mutation checks' runners (testing.md rule 12; `test/mutate.ts`) name files that exist: a rule's file and the test
-// files that must catch it, quoted as paths under `apps/p4`. A runner naming a moved test file has a baseline that
-// fails, so none of its mutations can be judged; this catches the move where the suite runs, not when a runner does.
+// files that must catch it, quoted as paths under `apps/p4`; and each rule's `find` is in its file exactly once (each
+// runner run with `--check`). A runner naming a moved test file has a baseline that fails, and a rule whose code moved
+// can't be undone; this catches both where the suite runs, not when a runner does.
 
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { it } from "node:test";
@@ -30,4 +32,25 @@ it("every path a mutation runner names exists", () => {
 			.map((path) => `${runner} -> ${path}`),
 	);
 	assert.deepEqual(missing, []);
+});
+
+/** A runner's `--check` run: whether it passed, and what it printed. */
+function checked(
+	runner: string,
+): Promise<{ readonly runner: string; readonly passed: boolean; readonly output: string }> {
+	return new Promise((resolve) => {
+		execFile(
+			process.execPath,
+			["--conditions=source", "--disable-warning=ExperimentalWarning", runner, "--check"],
+			{ cwd: APP, timeout: 120_000 },
+			(error, stdout, stderr) => resolve({ runner, passed: error === null, output: stdout + stderr }),
+		);
+	});
+}
+
+it("every rule's find is in its file exactly once", async () => {
+	const found = [...runners("plugins"), ...runners("test")].filter((runner) => /(^|\/)mutations\.ts$/.test(runner));
+	const runs = await Promise.all(found.map(checked));
+	const stale = runs.flatMap(({ runner, passed, output }) => (passed ? [] : [`${runner}:\n${output.trim()}`]));
+	assert.deepEqual(stale, []);
 });

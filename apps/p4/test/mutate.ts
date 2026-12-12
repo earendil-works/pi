@@ -6,7 +6,8 @@
 // its own, so several such runs go side by side. A mutation naming what its check must print (`fails`) is caught only
 // when the check fails there. It prints one line per mutation (`caught`, `SURVIVED`, or `ELSEWHERE` for a check that
 // failed without printing it, where it was applied) and exits non-zero if any was not caught (2 when a check fails
-// unmutated, or when a mutation's `fails` text is in its check's passing output).
+// unmutated, when a mutation's `fails` text is in its check's passing output, or when a rule's `find` is not in its file
+// exactly once: checked first, before any copy, and alone with `--check`; `test/mutation-paths.test.ts` runs that).
 
 import { spawn } from "node:child_process";
 import { cp, readFile, writeFile } from "node:fs/promises";
@@ -39,6 +40,17 @@ export async function mutate(all: readonly Mutation[]): Promise<void> {
 	for (const rule of named)
 		if (!all.some((mutation) => mutation.rule === rule)) throw new Error(`mutations: no rule ${rule}`);
 	const mutations = named.length === 0 ? all : all.filter((mutation) => named.includes(mutation.rule));
+	// A rule whose code moved can't be undone: told before a copy is made, and alone with `--check`.
+	const stale = await staleFinds(mutations);
+	for (const line of stale) console.log(line);
+	if (stale.length > 0) {
+		process.exitCode = 2;
+		return;
+	}
+	if (process.argv.includes("--check")) {
+		console.log(`finds: each of ${mutations.length} found once in its file`);
+		return;
+	}
 	const copy = await copyApp();
 	// The type checks read the repository's compiler options too: the app's config extends the root's, which extends its
 	// base.
@@ -56,6 +68,20 @@ export async function mutate(all: readonly Mutation[]): Promise<void> {
 		console.log(`${mutations.length - survived} of ${mutations.length} mutations caught`);
 		process.exitCode = survived === 0 ? 0 : 1;
 	}
+}
+
+/** This checkout's `apps/p4`, where a rule's `file` is. */
+const APP = fileURLToPath(new URL("..", import.meta.url));
+
+/** A line for each of `mutations` whose `find` its file in this checkout holds other than once (a stale rule). */
+async function staleFinds(mutations: readonly Mutation[]): Promise<string[]> {
+	const stale: string[] = [];
+	for (const mutation of mutations) {
+		const source = await readFile(join(APP, mutation.file), "utf8");
+		const count = source.split(mutation.find).length - 1;
+		if (count !== 1) stale.push(`STALE FIND ${mutation.rule} (${mutation.file}): found ${count} times`);
+	}
+	return stale;
 }
 
 /** A check's outcome: whether it passed, and what it printed (for a failure's reason). */

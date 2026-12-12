@@ -398,15 +398,15 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "4b a level's rows are kept while its held level is",
 		file: `${C}/rail-model.ts`,
-		find: "if (kept !== undefined && kept.showThings === showThings && kept.thingName === inputs.thingName) return kept.level;",
+		find: "\tif (\n\t\tkept !== undefined &&\n\t\tkept.showThings === showThings &&\n\t\tkept.thingName === inputs.thingName &&\n\t\tkept.grouping === inputs.grouping\n\t)\n\t\treturn kept.level;\n",
 		replace: "",
 		tests: MODEL,
 	},
 	{
 		rule: "4b things here and from above apart, the hidden ones apart",
 		file: `${C}/rail-model.ts`,
-		find: "above: rows.filter((row) => row.from !== null && !row.hidden).map(rowOf),",
-		replace: "above: rows.filter((row) => row.from !== null).map(rowOf),",
+		find: "const above = rows.filter((row) => row.from !== null && !row.hidden).map(rowOf);",
+		replace: "const above = rows.filter((row) => row.from !== null).map(rowOf);",
 		tests: MODEL,
 	},
 	{

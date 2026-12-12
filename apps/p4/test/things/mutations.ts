@@ -290,8 +290,8 @@ const APPS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1550 an app that can't show a place names the place",
 		file: "plugins/things/app-cannot-show.tsx",
-		find: "const place = rows.end ?? rows.rows.at(-1)!.name;",
-		replace: "const place = rows.rows.at(-1)!.name;",
+		find: "const place = rows.end ?? names.place(last.kind, last.name);",
+		replace: "const place = names.place(last.kind, last.name);",
 		tests: ["plugins/things/test/app-cannot-show.test.ts"],
 		fails: "App can't show Plans.",
 	},
@@ -965,8 +965,8 @@ const PEOPLE_PAGES: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1273 r1 (M1): a person here through a group is located",
 		file: "src/things/located.ts",
-		find: 'const member = source.person === "" ? undefined',
-		replace: 'const member = source.person !== "" || source.person === "" ? undefined',
+		find: "const member = memberThrough(r, here, source.person);",
+		replace: "const member = undefined;",
 		tests: ["test/things/locate.test.ts"],
 	},
 ];
@@ -1162,10 +1162,10 @@ const GUESTS_ROWS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1502: the invite route answers a refusal's reason",
 		file: "plugins/sign-in/invite.ts",
-		find: 'if (made.kind === "refused") return refused(made.reason);',
-		replace: 'if (made.kind === "refused") return refused("invalid");',
+		find: 'if (made.kind === "refused") return linkRefused(undefined, made.reason);',
+		replace: 'if (made.kind === "refused") return linkRefused(undefined, "invalid");',
 		tests: ["plugins/sign-in/test/invite.test.ts"],
-		fails: "Guests out",
+		fails: "the inviter",
 	},
 	{
 		rule: "ERNDL-1502: the link page words a refusal by its reason",
@@ -1657,8 +1657,8 @@ const REVIEW_1503: readonly Mutation[] = [
 	{
 		rule: "Locate places a thing for a reader let in by a row on it alone",
 		file: "src/things/located.ts",
-		find: 'if (here === undefined) return unnamed(source.thing === "" ? DENIED : letInAtHome(r, source));',
-		replace: "if (here === undefined) return unnamed(DENIED);",
+		find: 'if (source.thing !== "") return unnamed(letInAtHome(r, source, who));',
+		replace: 'if (source.thing !== "") return unnamed(DENIED);',
 		tests: ["test/things/list-objects.test.ts"],
 	},
 	{
@@ -1685,8 +1685,8 @@ const REVIEW_1503: readonly Mutation[] = [
 	{
 		rule: "a thing's move tells the paths of the parties with a row on it",
 		file: "src/things/world.ts",
-		find: 'for (const { partyKey } of this.c.roles.index("here").get(after.thing).values()) parties.add(partyKey);',
-		replace: "",
+		find: 'for (const { partyKey: party } of this.c.roles.index("here").get(after.thing).values()) {\n\t\t\t\tparties.add(party);',
+		replace: 'for (const { partyKey: party } of this.c.roles.index("here").get(after.thing).values()) {',
 		tests: ["test/things/presence-paths.test.ts"],
 	},
 	{
@@ -2082,8 +2082,8 @@ const SHARE: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1503 step 3: a person seen through a group opens",
 		file: "src/things/list-rows.ts",
-		find: 'return party.kind === "person" && memberThrough(r, here, party.person) !== undefined;',
-		replace: "return false;",
+		find: "? memberThrough(r, here, party.person) !== undefined",
+		replace: "? false",
 		tests: ["plugins/things/test/share-names.test.ts"],
 		fails: "a person through Crew opens from",
 	},
@@ -2801,8 +2801,8 @@ const AGENT_TOOLS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1547: a session right below Pi is said to be so",
 		file: "plugins/harness/agent-tools.ts",
-		find: "if (parent === undefined || path.length === 2)",
-		replace: "if (parent === undefined)",
+		find: "parent === undefined || path.length === 2",
+		replace: "parent === undefined",
 		tests: ["plugins/harness/test/agent-tools.test.ts"],
 	},
 	{
@@ -2884,14 +2884,14 @@ const WHERE_THEY_ARE: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1596: a row's toolsIn falls back to its interface's namespace",
 		file: "plugins/harness/agent-tools.ts",
-		find: "\tconst shared = agentKind(row.implements);\n\treturn namespaces.has(shared) ? shared : undefined;",
+		find: "\tconst shared = agentKind(row.implements);\n\treturn namespaces.names.has(shared) ? shared : undefined;",
 		replace: "\treturn undefined;",
 		tests: ["plugins/harness/test/agent-tools.test.ts"],
 	},
 	{
 		rule: "ERNDL-1596: a row's toolsIn names only a namespace the conversation has",
 		file: "plugins/harness/agent-tools.ts",
-		find: "\tif (namespaces.has(own)) return own;",
+		find: "\tif (namespaces.names.has(own)) return own;",
 		replace: "\treturn own;",
 		tests: ["plugins/harness/test/agent-tools.test.ts"],
 	},
@@ -4172,8 +4172,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a read of an archive list that got its turn takes what is asked from then on",
 		file: "src/things/world.ts",
-		find: "\t\tlist.queued = false;\n\t}\n",
-		replace: "\t}\n",
+		find: "started: () => {\n\t\t\t\tlist.queued = false;\n\t\t\t},",
+		replace: "started: () => {},",
 		tests: ["test/things/archived-lists.test.ts"],
 	},
 	{
@@ -5703,9 +5703,9 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "a workspace's Settings groups kinds of one interface with a heading as one row",
-		file: "plugins/things/workspace-settings.tsx",
-		find: "const key = heading === undefined ? kind : implemented;",
-		replace: "const key = kind;",
+		file: "src/things/kind-groups.ts",
+		find: "const heading = inputs.headingOf(kind);",
+		replace: "const heading = undefined as ReturnType<typeof inputs.headingOf>;",
 		tests: ["plugins/things/test/workspace-settings.test.ts"],
 		fails: "data-things-interface-group",
 	},
@@ -5727,7 +5727,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the add sheet sends a kind made elsewhere there, wherever it is opened (MakeElsewhere)",
 		file: "plugins/things/add-thing.tsx",
-		find: " ?? registered?.get(offer.kind)?.open;",
+		find: " ?? elsewhere?.get(offer.kind)?.open;",
 		replace: ";",
 		tests: ["plugins/coding/test/coding-app.test.ts"],
 		fails: "data-coding-start-composer",

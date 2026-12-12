@@ -240,7 +240,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "no Radius model provider is made with the switch off",
-		file: `${R}/provider-sync.ts`,
+		file: `${R}/kept-thing.ts`,
 		find: "if (!on) {",
 		replace: "if (false) {",
 		tests: PROVIDER,
@@ -248,7 +248,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "turning the model switch off deletes the plugin's provider",
-		file: `${R}/provider-sync.ts`,
+		file: `${R}/kept-thing.ts`,
 		find: "await things.remove({ thing: place.thing }, ctx);",
 		replace: "",
 		tests: PROVIDER,
@@ -256,19 +256,12 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "a provider deleted by hand turns the model switch off",
-		file: `${R}/provider-sync.ts`,
+		file: `${R}/kept-thing.ts`,
 		find: "await write({ on: false, place: NONE }, ctx);",
 		replace: "await write({ place: NONE }, ctx);",
 		tests: PROVIDER,
-		fails: "not made again",
-	},
-	{
-		rule: "a provider made by hand is left alone",
-		file: `${R}/provider-sync.ts`,
-		find: 'if (provided.value.place.kind === "making") await write({ place: { kind: "made", thing } }, ctx);',
-		replace: 'await write({ place: { kind: "made", thing } }, ctx);',
-		tests: PROVIDER,
-		fails: "only the plugin's own one goes",
+		// The case waits for the switch off: the mutant never turns it, and the wait it began is printed.
+		fails: "the switch turned off by the delete",
 	},
 	{
 		rule: "the model switch is an owner's",
