@@ -1,25 +1,22 @@
 // The copies of the app's payload the Pi runs from (ERNDL-1375): Node and p4, which the app carries in
 // `Contents/Resources/runtime/`, never run from the bundle (ERNDL-1197, Q7: an update swaps the bundle while the Pi
 // runs). The payload is copied into `<root>/<key>/`, the key being the sha256 of its manifest (`MANIFEST`, written by
-// `scripts/sign-app.sh`: one line `<sha256> <size> <path>` per file), so an unchanged payload is never copied twice and
-// the copies' lifecycle (ERNDL-1385: `Current`, backups, pruning) names a copy by its key. The root is the caller's
-// (ERNDL-1197: `~/Library/Application Support/Pi/Runtime/`, kept out of Time Machine: the bundle makes a copy again);
-// besides the copies it holds the lifecycle's `Current` link and records, and the lock below. A copy touches nothing
-// there but its own staging folders and its key's folder. The app's own updates (Sparkle) replace the bundle and use no
-// copy: the lifecycle is the one user `withRuntimeLock` and `RuntimeCopy.build` wait for (`removeRuntimeCopy` serves
-// `scripts/start-test.swift` too), and until it comes their tests are their contract.
+// `scripts/sign-app.sh`: one line `<sha256> <size> <path>` per file), so an unchanged payload is never copied twice.
+// The root is the caller's (ERNDL-1197: `~/Library/Application Support/Pi/Runtime/`, kept out of Time Machine: the
+// bundle makes a copy again); besides the copies it holds the lock below. A copy touches nothing there but its own
+// staging folders and its key's folder. The app's own updates (Sparkle) replace the bundle and use no copy.
 //
 // The copy is a clone of the payload's folder: one `clonefile`, under 1 s for p4's 28,000 files on an M2, where cloning
 // them one by one took 12 s. Across volumes, where APFS cannot clone, it is copied file by file instead (`copyItem`:
 // 97 s from the app's mounted, compressed DMG on an M2, measured before the payload carried pi-env's daemons), and then
 // every file's hash is checked too: a copy file by file is no snapshot of a folder an update may replace meanwhile. It
 // is made in a staging folder, checked (every file the manifest lists, with its size, and nothing else) and renamed
-// into place, under a lock (`<root>/.lock`, `flock`; the lifecycle's switch takes it too, `withRuntimeLock`), so two
-// app instances make one copy, and a folder under a key is always a complete copy: the rename is the copy's last step,
-// and a removal renames a copy away before it deletes it. What a crash leaves (a staging folder, half copied or half
-// deleted) the next copy clears. The check of a clone reads no file's bytes (6 s for the payload's 380 MiB before
-// pi-env's daemons; about 420 MiB with them): the bundle's signature covers them, and the clone shares them. The smoke
-// test checks the hashes. The copy's executables carry no quarantine (`unquarantine`, on Quarantine.swift).
+// into place, under a lock (`<root>/.lock`, `flock`; a removal takes it too), so two app instances make one copy, and a
+// folder under a key is always a complete copy: the rename is the copy's last step, and a removal renames a copy away
+// before it deletes it. What a crash leaves (a staging folder, half copied or half deleted) the next copy clears. The
+// check of a clone reads no file's bytes (6 s for the payload's 380 MiB before pi-env's daemons; about 420 MiB with
+// them): the bundle's signature covers them, and the clone shares them. The smoke test checks the hashes. The copy's
+// executables carry no quarantine (`unquarantine`, on Quarantine.swift).
 
 import CryptoKit
 import Darwin
@@ -38,6 +35,8 @@ struct RuntimeCopy: Sendable, Equatable {
 	/// The copy's folder.
 	let directory: URL
 	/// The build the copy holds (its `build.json`).
+	///
+	/// Nothing in the app reads it yet: it waits for the copies' lifecycle (ERNDL-1385).
 	let build: RuntimeBuild
 
 	/// The copy's Node.
@@ -130,46 +129,21 @@ func copyRuntime(manifest: Data, from payload: URL, into root: URL) throws -> Ru
 	return RuntimeCopy(key: key, directory: directory, build: try runtimeBuild(in: directory))
 }
 
-/// Removes the copy `key` from `root`, if there, under the lock.
+/// Removes the copy `key` from `root`, if there, under the lock: renamed away, which removes it (no folder under a
+/// key is ever half deleted), then deleted as far as it can be (what stays, the next copy clears).
 ///
-/// For the copies' pruning (ERNDL-1385); inside `withRuntimeLock`, use the `removeCopy` it hands its body.
+/// A key that is not 64 lowercase hex digits is refused: never a path, as `../Backups` would remove another folder.
 func removeRuntimeCopy(_ key: String, from root: URL) throws {
-	try checkKey(key)
+	guard key.count == 64, key.allSatisfy(\.isLowercaseHexDigit) else { throw RuntimeCopyError.notAKey(key) }
 	guard FileManager.default.fileExists(atPath: root.path(percentEncoded: false)) else { return }
-	try withRuntimeLock(root) { removeCopy in try removeCopy(key) }
-}
-
-/// Runs `body` holding the lock of the copies in `root` (made when missing), which `copyRuntime` takes too: the
-/// copies' lifecycle writes its `Current` link and records and prunes under it, so no copy is made or cleared
-/// halfway through (ERNDL-1385).
-///
-/// `body` gets `removeCopy`, which removes a copy by its key and, as a parameter, cannot outlive the lock. It blocks
-/// until the lock is free, and is not reentrant: `body` must not call `withRuntimeLock`, `copyRuntime` or
-/// `removeRuntimeCopy` for the same root, which would wait for the lock it holds.
-func withRuntimeLock<T>(
-	_ root: URL, _ body: (_ removeCopy: (_ key: String) throws -> Void) throws -> T
-) throws -> T {
 	try makeRoot(root)
 	let lock = try RuntimeLock(root)
 	defer { lock.release() }
-	return try body { key in try removeCopy(key, from: root) }
-}
-
-/// Removes the copy `key` from `root`, if there, its lock held: renamed away, which removes it (no folder under a key
-/// is ever half deleted), then deleted as far as it can be (what stays, the next copy clears).
-private func removeCopy(_ key: String, from root: URL) throws {
-	try checkKey(key)
 	let directory = root.appending(path: key, directoryHint: .isDirectory)
 	guard FileManager.default.fileExists(atPath: directory.path(percentEncoded: false)) else { return }
 	let away = stagingFolder(in: root)
 	try FileManager.default.moveItem(at: directory, to: away)
 	removeStagingFolder(away)
-}
-
-/// Refuses a key that is not 64 lowercase hex digits: never a path, since the lifecycle reads keys from a file of its
-/// own, and `../Backups` would remove another folder.
-private func checkKey(_ key: String) throws {
-	guard key.count == 64, key.allSatisfy(\.isLowercaseHexDigit) else { throw RuntimeCopyError.notAKey(key) }
 }
 
 /// `root`, made when missing and kept out of Time Machine: about 420 MiB a copy (with pi-env's daemons, 2026-12-08),
