@@ -46,12 +46,16 @@ export type WorkerBehaviour = {
 	readonly connect?: boolean;
 	/** Wait this long before connecting (forked, its start not returned yet). */
 	readonly connectMs?: number;
+	/** Wait until this file exists before connecting: a window the test closes itself. */
+	readonly connectAfter?: string;
 	/** Before connecting: close its IPC channel and block, alive (the server must reap it). */
 	readonly disconnectBeforeConnect?: boolean;
 	/** Every reload of its host rejects ("reload rejected") before it commits anything. */
 	readonly rejectReload?: boolean;
 	/** Wait this long after connecting, before the load. */
 	readonly loadMs?: number;
+	/** Wait until this file exists after connecting, before the load: a start the test ends itself. */
+	readonly loadAfter?: string;
 	/** Never load. */
 	readonly hang?: boolean;
 	/** Never call `plugins.load`: it runs its host with no plugin, as an app may. */
