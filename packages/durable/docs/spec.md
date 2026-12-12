@@ -5128,7 +5128,7 @@ resume on their own whatever the rerun decides; the call's cleanup aborts them.
 invocation: the call parks (section 7.3), and a wake replays the script. Example:
 `await Promise.all([tools.deploy({ env: "a" }), tools.deploy({ env: "b" })])`
 where a `beforeTool` gate parks both calls until a person approves them: once
-both are `sleeping`, the code mode call stops its VM and parks with
+both slots are `sleeping`, the code mode call stops its VM and parks with
 `{ kind: "wait", on: [taskA, taskB], policy: "any" }`, and `wake()` is inactive
 until an answer comes. The call parks when all of this holds at once:
 
@@ -5138,32 +5138,48 @@ until an answer comes. The call parks when all of this holds at once:
   acknowledged count for its recording, and no commit is in flight;
 - every call the VM issued is launched, and every call still without a result is a
   live nested call whose handle code mode holds (`executeTool(..., { key, wait:
-  false })`) and whose task is `sleeping` or `waiting`. A global still answering,
-  a model call waiting for its slot, a call being admitted, and a nested call that
-  is `pending`, `running`, or `completing` keep the script running;
-- the call is not aborted, and its replay is done.
+  false })`) and whose `pi.live` slot is `sleeping` or `waiting`. A global still
+  answering, a model call waiting for its slot, a call being admitted, and a
+  nested call whose slot is `pending`, `running`, or `done` (a `completing` call
+  included) keep the script running;
+- the call is not aborted, its run is not finished, and its replay is done.
 
-Code mode learns of nested calls' status changes from one watch of `pi.live`,
-armed once the script first waits only on nested calls and stopped when the
-attempt ends. A commit whose operations set no nested slot `sleeping` or
-`waiting` (running output, details, a call that starts or ends) is dropped by its
-operations; one that may have parked a call, and every call admitted while the
-script waits only on nested calls, reads the waited-for tasks by ID, the one that
-kept the last check from parking first. A sequential script of fast calls reads
-one status per call and 200 parallel calls one in all; a script that never waits
-only on nested calls arms no watch, and one that never parks is never replayed.
+The rule reads the slot, not the task: a call parked at its gates keeps its slot
+`sleeping` while a wake, a registry publication, or open runs its gates again
+before intent (intent sets the slot `running`, section 8.2), so its task runs
+while its slot says `sleeping`. Parking then is safe: a call that ends wakes the
+parked code mode call, and one whose gates sleep again, on another key or the
+same, leaves it parked. A rule by task status would keep the script running
+through that pass, and a gate that sleeps again writes no slot change that could
+end it.
 
-The first decision to park wins: from then on nothing is launched, journaled, or
+Code mode reads the slots from one watch of `pi.live`, armed once the script
+first waits only on nested calls and stopped when the attempt ends; each slot is
+found by the position it was appended at, remembered per task. A commit whose
+operations set no nested slot `sleeping` or `waiting` (running output, details, a
+call that starts or ends) is dropped by its operations. The rule is checked when
+a call is admitted, after a journal commit, and after a commit that may have
+parked a call, synchronously once the watch is armed: the calls not yet seen
+parked are read in order up to the first that is not, so each call is read about
+once whatever order they park in, and once all were seen, all are read again
+before the park is decided. A sequential script of fast calls reads one slot per
+call and 200 parallel calls one in all; a script that never waits only on nested
+calls arms no watch, and one that never parks is never replayed.
+
+The first decision to park wins, at the point the whole rule holds: stopping the
+VM finishes the run, so from then on nothing is launched, journaled, or
 delivered, results that still arrive are dropped (the next attempt reads them by
-key), the waits for nested results end, and the VM is stopped with no `result`
-written. Parking aborts no nested call and not the call's own context; a Stop
-that arrives meanwhile still aborts the call. A nested call that ends between the
-check and the wait's commit only makes the wait end at once (section 5.5).
+key), and no `result` is written. Parking aborts no nested call and not the
+call's own context; a Stop that arrives meanwhile still aborts the call. A
+nested call that wakes or ends after the decision only makes the wait end at
+once (section 5.5).
 
 A wake runs `execute()` again (section 8.4), which replays the script as a rerun
 does: the journal in its committed order, then the held calls checked against
 their keys. Held calls whose nested call is already terminal, the calls that
-ended while no VM ran, no VM has observed yet: they are journaled and delivered
+ended while no VM ran, no VM has observed yet. Which ended is read at one point:
+the keys' tasks first, then their records together in one transaction, so the
+batch is a state that existed. They are journaled and delivered
 first, in one batch, in the order their tasks ended (`endedAt`, then call ID for
 calls that ended at the same time); the others launch after them. So with
 `Promise.race(calls)`, of two calls answered while the script was parked the one
@@ -5176,10 +5192,16 @@ is a sleep or a wait, not both: its first park creates a `pi.codemode.deadline`
 task owned by the call, under the key `deadline`, sleeping until the start data's
 `deadline`, and every park adds it to `on`; the deadline is the original one,
 never moved by a park. When it fires, the call wakes, finds its deadline passed,
-and ends with the timeout error before starting a VM; its cleanup aborts the
-parked nested calls. The commit that stores the call's `result`, whatever ends
-it, first disarms the task with a private signal, so a finished call never waits
-for the timer as `completing`; an abort or a failed or cut-off call reaches it by
+and ends with the timeout error before starting a VM: "Script timed out: its
+deadline passed while it was not running.", followed, as for a failed script, by
+the calls already made ("they are not undone"), from their nested calls' keyed
+records (a call without a result `cancelled`), which the result's `details` list
+too; nothing runs again, and its cleanup aborts the parked nested calls. The
+commit that stores the call's `result`, whatever ends it, first disarms the task
+with a private signal, so a finished call never waits for the timer as
+`completing`; the call finds the task by its key whatever is installed, so a
+reload without the deadline definition disarms it too (the task takes the signal
+when its definition is back). An abort or a failed or cut-off call reaches it by
 the cascade. The task comes with `createCodemodeExtension()`: with the code mode
 tool installed alone, a timed script does not park (an untimed one does), and
 one whose deadline task ended on its own before the deadline came, aborted or

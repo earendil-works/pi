@@ -4,11 +4,11 @@
 
 ### Added
 
-- Code mode parks while its script waits on nothing but parked nested calls (a call a gate holds for a person's answer, a call that sleeps on a signal): the VM stops, no outcome is written, and the call waits on those calls' tasks (policy `any`), so `wake()` is inactive and the process may exit. A wake replays the script from its journal and reattaches its calls by key; calls that ended while no VM ran are delivered first, in the order they ended (`endedAt`, then call ID). A script with `timeout_ms` parks beside a `pi.codemode.deadline` task, installed by `createCodemodeExtension()`, which ends it at its original deadline and is disarmed when the call decides its outcome; with only the code mode tool installed, a timed script does not park ([#12026](https://github.com/earendil-works/pi/issues/12026))
+- Code mode parks while its script waits on nothing but parked nested calls (a call a gate holds for a person's answer, a call that sleeps on a signal; by the call's `pi.live` slot, `sleeping` or `waiting`): the VM stops, no outcome is written, and the call waits on those calls' tasks (policy `any`), so `wake()` is inactive and the process may exit. A wake replays the script from its journal and reattaches its calls by key; calls that ended while no VM ran are delivered first, in the order they ended (`endedAt`, then call ID). A script with `timeout_ms` parks beside a `pi.codemode.deadline` task, installed by `createCodemodeExtension()`, which ends it at its original deadline and is disarmed when the call decides its outcome; with only the code mode tool installed, a timed script does not park ([#12026](https://github.com/earendil-works/pi/issues/12026))
 
 ### Changed
 
-- A code mode script whose deadline passed while it did not run ends with "Script timed out: its deadline passed while it was not running." (was "... while it was interrupted.")
+- A code mode script whose deadline passed while it did not run ends with "Script timed out: its deadline passed while it was not running." (was "... while it was interrupted."), followed by the calls it made, as a failed script lists them, and its `details` list them too (they were empty)
 
 ### Fixed
 
