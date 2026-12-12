@@ -80,7 +80,8 @@ Options:
   --port <n>    The port for this start (also restore's), on 127.0.0.1 (0: a free one). Without it a Pi listens on its own port:
                 ${DEFAULT_PORT} for the default Pi, else a free one taken at its first start and kept
   --wait <s>    For stop and restart: how long the server gets to stop before it is killed (at least 1; default 10)
-  --json        For paths: print them as one JSON object
+  --json        For paths and list: print one JSON object (list's: { "v": 1, "pis": [{ name, state, port, dataDir }] },
+                a Pi p4 could not ask with state "unknown" and its "error")
   --from <path> For restore: a backup folder on this computer
   --radius      For restore: your Radius account
   --device <id> For restore: whose backup, when the folder holds several Pis'
@@ -184,7 +185,7 @@ async function run([command = "start", ...rest]: readonly string[], flags: Flags
 	// At least 1 s: a shorter wait would give a healthy server's first answer no time, and kill it unasked.
 	if (flags.wait !== undefined && !(stops && /^\d{1,4}(\.\d+)?$/.test(flags.wait) && Number(flags.wait) >= 1)) usage();
 	if (command === "list" && (flags.pi !== undefined || flags.dir !== undefined)) usage();
-	if (flags.json === true && command !== "paths") usage();
+	if (flags.json === true && command !== "paths" && command !== "list") usage();
 	const restores = command === "restore";
 	const restoreFlags = flags.from !== undefined || flags.radius === true || flags.device !== undefined;
 	if ((restoreFlags && !restores) || (flags.from !== undefined && flags.radius === true)) usage();
@@ -203,7 +204,7 @@ async function run([command = "start", ...rest]: readonly string[], flags: Flags
 		} else if (command === "stop") await stop(dirs.data, waitMs);
 		else if (command === "status") await status(dirs.data);
 		else if (command === "apply") await apply(dirs.data);
-		else if (command === "list") await list();
+		else if (command === "list") await list(flags.json === true);
 		else if (command === "paths") paths(dirs, flags.json === true);
 		else if (command === "restore") {
 			if (flags.from !== undefined) await requireMissingOrEmpty(dirs.data);
@@ -708,27 +709,70 @@ async function untilRestarted(dataDir: string, before: number): Promise<Running>
 	}
 }
 
-/** Lists the Pis of this machine (`pis`) that started once, each with its state, port and data directory. */
-async function list(): Promise<void> {
-	const rows: string[][] = [];
+/**
+ * A Pi's row of `p4 list`: its state as its server and supervisor say it, or why p4 could not ask them (`failed`, its
+ * data directory the path p4 looked at).
+ */
+type Row =
+	| {
+			readonly kind: "asked";
+			readonly name: string;
+			readonly state: string;
+			readonly port: number | undefined;
+			readonly dataDir: string;
+	  }
+	| { readonly kind: "failed"; readonly name: string; readonly dataDir: string; readonly error: string };
+
+/**
+ * Lists the Pis of this machine (`pis`) that started once, each with its state, port and data directory: as aligned
+ * text, or as one JSON object (`json`) for the hosts that read it.
+ */
+async function list(json: boolean): Promise<void> {
+	const rows: Row[] = [];
 	for (const pi of await pis()) {
-		const row = await rowOf(pi.name, pi.dirs).catch((error: unknown) => [
-			pi.name,
-			"unknown",
-			"-",
-			error instanceof Error ? error.message : String(error),
-		]);
+		const row = await rowOf(pi.name, pi.dirs).catch(
+			(error: unknown): Row => ({
+				kind: "failed",
+				name: pi.name,
+				dataDir: pi.dirs.data,
+				error: error instanceof Error ? error.message : String(error),
+			}),
+		);
 		if (row !== undefined) rows.push(row);
 	}
+	if (json) console.log(JSON.stringify({ v: 1, pis: rows.map(listedPi) }));
+	else printRows(rows);
+}
+
+/**
+ * A row as `list --json` gives it, version 1: the text's state words, the port a number or `null` where the text shows
+ * `-`; a failed row is `unknown` with its error.
+ */
+function listedPi(row: Row) {
+	switch (row.kind) {
+		case "asked":
+			return { name: row.name, state: row.state, port: row.port ?? null, dataDir: row.dataDir };
+		case "failed":
+			return { name: row.name, state: "unknown", port: null, dataDir: row.dataDir, error: row.error };
+	}
+}
+
+/** Prints the rows as aligned columns (a failed row's error where the data directory goes), or that there is no Pi. */
+function printRows(rows: readonly Row[]): void {
 	if (rows.length === 0) console.log(`no Pi yet: \`p4\` starts the default one (${DEFAULT_PI})`);
-	const width = (column: number): number => Math.max(...rows.map((row) => row[column]!.length));
-	for (const [name, state, port, dir] of rows) {
+	const cells = rows.map((row) =>
+		row.kind === "asked"
+			? [row.name, row.state, String(row.port ?? "-"), row.dataDir]
+			: [row.name, "unknown", "-", row.error],
+	);
+	const width = (column: number): number => Math.max(...cells.map((row) => row[column]!.length));
+	for (const [name, state, port, dir] of cells) {
 		console.log(`${name!.padEnd(width(0))}  ${state!.padEnd(width(1))}  ${port!.padEnd(width(2))}  ${dir}`);
 	}
 }
 
-/** The Pi `name`'s row of `p4 list`: name, state, port, data directory; `undefined` before its first start. */
-async function rowOf(name: string, dirs: PiDirs): Promise<string[] | undefined> {
+/** The Pi `name`'s row of `p4 list`; `undefined` before its first start. */
+async function rowOf(name: string, dirs: PiDirs): Promise<Row | undefined> {
 	const dataDir = await existingDataDir(dirs.data);
 	if (dataDir === undefined) return undefined;
 	const server = await serverOn(dataDir);
@@ -738,7 +782,7 @@ async function rowOf(name: string, dirs: PiDirs): Promise<string[] | undefined> 
 	const config = await readConfig(dirs.config);
 	if (config === undefined && state === "stopped") return undefined;
 	const port = server.kind === "running" ? server.port : config?.port;
-	return [name, state, String(port ?? "-"), dataDir];
+	return { kind: "asked", name, state, port, dataDir };
 }
 
 /**

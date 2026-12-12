@@ -82,6 +82,13 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
   stays the lock; the link holds no state, and each use makes it again when it is missing or leads elsewhere
   (`shortLink`). Its folder is private to the user, as the data directory is. The Mac app connects to the long path
   itself (an oversized `sockaddr_un`).
+- **`p4 list`** lists the Pis of this machine (`pis()`: the folders with a Pi's name in the Pis' data folder) that
+  started once (they have a config) or whose sockets something holds, by name: state, port, data directory. Its states
+  are `running`, `starting`, `stopped`, `not answering`, `supervisor not answering`, and `unknown` for a Pi p4 could not
+  ask (its data directory not private, an answer it does not understand: the error where the directory goes).
+  `--json` prints the same Pis in the same order as one object for the hosts (the Mac app's list of Pis), version 1,
+  its words the text's: `{ "v": 1, "pis": [{ "name", "state", "port", "dataDir" }] }`, `port` a number or `null`
+  (the text's `-`), an `unknown` Pi with its `"error"` too and the data directory p4 looked at; no Pi, `"pis": []`.
 - **`p4 stop`** asks `stop`; past `--wait` (10 s, `STOP_MS` in `src/bin.ts`) it kills the server, supervisor and workers
   still running.
 - **`p4 restore [--from <folder> | --radius] [--device <id>]`** makes a new Pi from a backup through the Pi itself,

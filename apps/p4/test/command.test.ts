@@ -5,8 +5,8 @@
 // cases include what a crash leaves behind, a server or a session worker that does not stop (each holder killed right
 // after its own answer), a server or supervisor that does not answer, a stop during a start, the stop's answer on the
 // socket, a held take guard (the supervisor's named in the log), a store that fails, two starts at once and the
-// supervisor's waits (a stop after a crash, none after a restart the server asked for). The cases run at once: each has
-// its own home, so nothing but the machine is shared.
+// supervisor's waits (a stop after a crash, none after a restart the server asked for), and `p4 list` as text and as
+// the JSON the hosts read. The cases run at once: each has its own home, so nothing but the machine is shared.
 
 import assert from "node:assert/strict";
 import { type ChildProcess, execFile, spawn } from "node:child_process";
@@ -370,6 +370,62 @@ describe("the p4 command", { concurrency: true }, () => {
 		assert.match((await p4("list")).out, /^no Pi yet/m);
 	});
 
+	it("lists the Pis as one JSON object: the text's Pis in its order, their states and ports, none never started", async (t) => {
+		const { home, p4 } = await homeOf(t);
+		const running = await p4("--port", "0");
+		assert.equal(running.code, 0, running.out);
+		const port = Number(/port (\d+)\. Open \S+$/m.exec(running.out)?.[1]);
+		assert.equal((await p4("--pi", "two")).code, 0);
+		// The server keeps its port a moment after it answers that it runs; stopped, the list reads it from there.
+		const kept = await eventually(
+			async () =>
+				JSON.parse(await readFile(join(piDirsIn(home, "two").config, "pi.json"), "utf8")) as { port?: number },
+			({ port }) => port !== undefined,
+		);
+		assert.equal((await p4("stop", "--pi", "two")).out.trim(), "stopped");
+		// A data directory with no config and nothing holding its sockets: a Pi that never started.
+		await mkdir(join(pisDirsIn(home).data, "never"), { recursive: true, mode: 0o700 });
+		const json = await p4("list", "--json");
+		assert.equal(json.code, 0, json.out);
+		const listed = JSON.parse(json.out) as { v: number; pis: { name: string; port: number | null }[] };
+		assert.deepEqual(listed, {
+			v: 1,
+			pis: [
+				{ name: "default", state: "running", port, dataDir: piDirsIn(home).data },
+				{ name: "two", state: "stopped", port: kept.port, dataDir: piDirsIn(home, "two").data },
+			],
+		});
+		const text = (await p4("list")).out.trim().split("\n");
+		assert.deepEqual(
+			text.map((line) => line.split(/\s+/)[0]),
+			listed.pis.map((pi) => pi.name),
+		);
+	});
+
+	it("lists a Pi it could not ask as unknown with its error, in JSON as in text", async (t) => {
+		const { home, p4 } = await homeOf(t);
+		const loose = join(pisDirsIn(home).data, "loose");
+		await mkdir(loose, { recursive: true, mode: 0o700 });
+		await chmod(loose, 0o755);
+		const json = await p4("list", "--json");
+		assert.equal(json.code, 0, json.out);
+		const listed = JSON.parse(json.out) as { pis: { error?: string }[] };
+		const error = listed.pis[0]?.error;
+		assert.match(error ?? "", /is not private/);
+		assert.deepEqual(listed, {
+			v: 1,
+			pis: [{ name: "loose", state: "unknown", port: null, dataDir: loose, error }],
+		});
+		assert.equal((await p4("list")).out, `loose  unknown  -  ${error}\n`);
+	});
+
+	it("lists no Pi as an empty JSON list", async (t) => {
+		const { p4 } = await homeOf(t);
+		const json = await p4("list", "--json");
+		assert.equal(json.code, 0, json.out);
+		assert.equal(json.out, '{"v":1,"pis":[]}\n');
+	});
+
 	it("refuses a command line it does not understand", async (t) => {
 		const { p4 } = await homeOf(t);
 		assert.equal((await p4("bogus")).code, 2);
@@ -377,6 +433,8 @@ describe("the p4 command", { concurrency: true }, () => {
 		assert.equal((await p4("status", "--port", "1")).code, 2);
 		assert.equal((await p4("status", "--wait", "1")).code, 2);
 		assert.equal((await p4("status", "--json")).code, 2);
+		assert.equal((await p4("stop", "--json")).code, 2);
+		assert.equal((await p4("list", "--json", "--pi", "two")).code, 2);
 	});
 
 	it("says where a Pi keeps its files, as lines and as JSON, and makes none of them", async (t) => {
