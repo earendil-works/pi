@@ -36,6 +36,7 @@ export const messages = portsPlugin.messages({
 		noAddress: "Not known yet",
 		open: "Open",
 		copyLink: "Copy link",
+		copyPublicLink: "Copy public link",
 		copied: "Copied",
 		closeForward: "Close the forward",
 		forward: "Forward",
@@ -47,8 +48,6 @@ export const messages = portsPlugin.messages({
 		cardListed: "Listed",
 		cardClosing: "Closing",
 		cardClosed: "Closed",
-		cardForwards: "Port forwards",
-		cardNoForwards: "No ports forwarded.",
 		cardRuns: (count: number) => (count === 1 ? "Forwarded a port" : `Forwarded ${count} ports`),
 		// Refusals.
 		noCarrier: "This machine can't forward ports.",

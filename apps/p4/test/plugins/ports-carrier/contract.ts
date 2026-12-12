@@ -26,5 +26,11 @@ export const Bare = testPortsPlugin.thing("bare", {
 	input: obj({}),
 });
 
-/** The test carrier: a carrier, and how a test makes a box unavailable or ready again. */
-export type TestCarrier = ForwardCarrier & { setStatus(machine: MachineId, status: ForwardStatus): void };
+/**
+ * The test carrier: a carrier, how a test makes a box unavailable or ready again, and how it holds an open's answer
+ * back after the forward is stored (as a restart cutting the caller off would find it), until the release it answers.
+ */
+export type TestCarrier = ForwardCarrier & {
+	setStatus(machine: MachineId, status: ForwardStatus): void;
+	holdAnswers(): () => void;
+};

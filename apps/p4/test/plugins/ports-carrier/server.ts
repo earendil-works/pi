@@ -1,7 +1,7 @@
 // The test carrier's server facet (test code): both machine kinds always ready, and the box's forwards kept in memory
 // by an object of its own for the plugin's life: one per port (opening it again changes what it names, keeping how it
 // was opened), ids `f1`, `f2`, ..., addresses `https://fwd--box--<id>.example` (and `pub--` while public), and every
-// follower told each change, whole.
+// follower told each change, whole; an open's answer held back after its forward is stored while a test asks.
 
 import {
 	BACKGROUND_CONTEXT,
@@ -35,6 +35,8 @@ const READY: ForwardStatus = { kind: "ready" };
 function testCarrier(): TestCarrier {
 	const boxes = new Map<MachineId, Kept>();
 	let next = 1;
+	// While a test holds answers back: what an open waits for after storing its forward.
+	let held: Promise<void> | undefined;
 	const keptOf = (machine: MachineId): Kept => {
 		let kept = boxes.get(machine);
 		if (kept === undefined) {
@@ -70,9 +72,11 @@ function testCarrier(): TestCarrier {
 			if (kept.value.status.kind !== "ready") throw invalid("args", "test: this box can't forward now");
 			const found = kept.value.forwards.find((row) => row.port === port);
 			if (found !== undefined) {
-				return change(machine, found.forward, (row) =>
+				const row = change(machine, found.forward, (row) =>
 					addresses({ ...row, name: name ?? row.name, public: open ?? row.public }),
 				);
+				await held;
+				return row;
 			}
 			// The test carrier's own ids.
 			const forward = `f${next++}` as ForwardId;
@@ -86,6 +90,7 @@ function testCarrier(): TestCarrier {
 				publicUrl: null,
 			});
 			set(kept, { ...kept.value, forwards: [...kept.value.forwards, row].sort((a, b) => a.port - b.port) });
+			await held;
 			return row;
 		},
 		setPublic: async (machine, { forward, public: open }) =>
@@ -97,6 +102,14 @@ function testCarrier(): TestCarrier {
 		setStatus: (machine, status) => {
 			const kept = keptOf(machine);
 			set(kept, { ...kept.value, status });
+		},
+		holdAnswers: () => {
+			const release = Promise.withResolvers<void>();
+			held = release.promise;
+			return () => {
+				held = undefined;
+				release.resolve();
+			};
 		},
 	};
 }

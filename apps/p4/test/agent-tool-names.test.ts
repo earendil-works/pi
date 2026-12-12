@@ -1,6 +1,6 @@
 // Every code-mode tool a session's agent gets, and its name (target §6, names.md): a worker with the built-in plugins'
 // worker facets and every recipe and test plugin giving the agent tools or hooks (`testHarness`, on a faux model, a
-// counter held so the harness probe's tools appear) installs every tool its plugins give with no name check reported.
+// counter held so the harness probe's tools appear, port forwards held so theirs do) installs every tool its plugins give with no name check reported.
 // The tools behind code mode are exactly the expected inventory, so a tool left out or renamed fails here, not only in
 // a report line. Each is named under a declared kind's, workspace kind's or interface's agent form (`toolOfAgent` reads
 // it back; the `Workspace` contract's for the things plugin's own extension), or, for an always-installed extension's
@@ -9,8 +9,9 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, ThingKindsView, toolOfAgent, Workspace } from "@earendil-works/p4/v1";
-import { makeThing, Things } from "@earendil-works/p4/v1/server";
+import { BACKGROUND_CONTEXT as context, ThingKindsView, toolOfAgent, until, Workspace } from "@earendil-works/p4/v1";
+import { PortsKind } from "@earendil-works/p4/v1/ports";
+import { makeThing, OneThing, Things } from "@earendil-works/p4/v1/server";
 import {
 	owner as machineOwner,
 	TEST_MODEL_PROVIDER,
@@ -39,6 +40,7 @@ const BUILT_IN = [
 	"plugins/environments",
 	"plugins/prompt",
 	"plugins/terminals",
+	"plugins/ports",
 ].map(folder);
 
 /**
@@ -70,6 +72,9 @@ const INVENTORY = [
 	"pi__notes__notes__order",
 	"pi__notes__notes__read",
 	"pi__notes__notes__remove",
+	"pi__ports__forwards__close",
+	"pi__ports__forwards__list",
+	"pi__ports__forwards__open",
 	"pi__providers__model_provider__models",
 	"pi__sessions__defaults__edit",
 	"pi__sessions__defaults__make",
@@ -129,6 +134,13 @@ describe("the agent's tool names", () => {
 			return made.thing;
 		}, context);
 		await h.held(counter, (held) => held.granted.has("count"), within("the counter held", context));
+		// Port forwards, seeded in Pi: their part gives the forward tools while held with Use.
+		const ports = await until(
+			(await t.host.get(OneThing, { kind: PortsKind.name }, context)).thing,
+			(id) => id !== "",
+			within("port forwards", context),
+		);
+		await h.held(ports, (held) => held.granted.has("use"), within("port forwards held", context));
 		const harness = await h.harness(context);
 		const agent = await (await harness.durable.root(context)).agent(context);
 		const kinds = await t.host.root(async (ctx) => {

@@ -35,6 +35,7 @@ export const catalog = {
 		noAddress: "Noch nicht bekannt",
 		open: "Öffnen",
 		copyLink: "Link kopieren",
+		copyPublicLink: "Öffentlichen Link kopieren",
 		copied: "Kopiert",
 		closeForward: "Weiterleitung schließen",
 		forward: "Weiterleiten",
@@ -45,8 +46,6 @@ export const catalog = {
 		cardListed: "Gelistet",
 		cardClosing: "Schließt",
 		cardClosed: "Geschlossen",
-		cardForwards: "Portweiterleitungen",
-		cardNoForwards: "Keine Ports weitergeleitet.",
 		cardRuns: (count: number) => (count === 1 ? "Einen Port weitergeleitet" : `${count} Ports weitergeleitet`),
 		noCarrier: "Dieser Rechner kann keine Ports weiterleiten.",
 		ownerOnly:
