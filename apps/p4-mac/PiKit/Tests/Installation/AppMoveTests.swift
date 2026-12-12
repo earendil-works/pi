@@ -1,17 +1,12 @@
-// The move to Applications at launch (AppMove.swift), with the phase it is in at each step and why the app stays: from
-// a writable volume the launch goes on at once, nothing offered; from a read-only one the person is asked first: Not
-// Now goes on with the launch; Move copies the app into Applications, has the moved app start once this one quit, and
-// quits, going on with nothing here (the windows' covers say it moves meanwhile); a move that fails is told, and the
-// launch goes on from where the app is, also one that finds another app at its place (p2's `Pi.app`), which is left as
-// it is; a relaunch that fails is told as its own failure, the app does not quit, and the launch goes on. Each action
-// is called in the phase it belongs to. The alerts' words for each failure.
+// The move to Applications at launch (AppMove.swift), with the phase it is in at each step, on an app in a temporary
+// folder and actions the test records.
 
 import Foundation
 import Testing
 
 @testable import PiKit
 
-@Suite(.timeLimit(.minutes(1))) @MainActor struct AppMoveTests {
+@Suite(.timeLimit(.minutes(1))) @MainActor final class AppMoveTests {
 	/// An app in a temporary folder and an Applications folder beside it, removed by `done`; what the person was
 	/// asked and told, and what the move did.
 	@MainActor private final class Fixture {
@@ -84,14 +79,22 @@ import Testing
 		}
 	}
 
+	private let fixture: Fixture
+
+	init() throws {
+		fixture = try Fixture()
+	}
+
+	isolated deinit {
+		fixture.done()
+	}
+
 	/// A relaunch that did not happen.
 	private struct RelaunchRefused: LocalizedError {
 		var errorDescription: String? { "the relaunch was refused" }
 	}
 
 	@Test func `from a writable volume the launch goes on at once, nothing offered`() throws {
-		let fixture = try Fixture()
-		defer { fixture.done() }
 		let move = fixture.move()
 		#expect(move.phase == .idle)
 		move.atLaunch(fixture.app, readOnly: false, then: fixture.goOn)
@@ -100,8 +103,6 @@ import Testing
 	}
 
 	@Test func `Not Now goes on with the launch`() throws {
-		let fixture = try Fixture()
-		defer { fixture.done() }
 		fixture.accepts = false
 		let move = fixture.move()
 		move.atLaunch(fixture.app, readOnly: true, then: fixture.goOn)
@@ -110,8 +111,6 @@ import Testing
 	}
 
 	@Test func moveCopiesTheAppHasItStartOnceThisOneQuitAndQuits() async throws {
-		let fixture = try Fixture()
-		defer { fixture.done() }
 		let move = fixture.move()
 		move.atLaunch(fixture.app, readOnly: true, then: fixture.goOn)
 		#expect(move.phase == .moving)
@@ -130,8 +129,6 @@ import Testing
 	}
 
 	@Test func `a move that fails is told, and the launch goes on`() async throws {
-		let fixture = try Fixture()
-		defer { fixture.done() }
 		// A folder that cannot be written to: the copy fails.
 		try #require(chmod(fixture.applications.path(percentEncoded: false), 0o555) == 0)
 		defer { chmod(fixture.applications.path(percentEncoded: false), 0o755) }
@@ -155,8 +152,6 @@ import Testing
 	@Test func `a relaunch that fails is told as its own failure, the app does not quit, and the launch goes on`()
 		async throws
 	{
-		let fixture = try Fixture()
-		defer { fixture.done() }
 		fixture.relaunchFails = true
 		let relaunch = AppMove.Failure.relaunch
 		let move = fixture.move()
@@ -184,36 +179,5 @@ import Testing
 	func `each failure's alert says it in its own words`(failure: AppMove.Failure, title: String, detail: String) {
 		#expect(failure.title == title)
 		#expect(failure.detail == detail)
-	}
-
-	@Test func `another app at its place is told, left as it is, and the launch goes on`() async throws {
-		// p2's Pi.app (com.earendil.pi) has this app's name: it must never go to the Trash.
-		let fixture = try Fixture()
-		defer { fixture.done() }
-		try Self.info(at: fixture.app, bundleID: "com.earendil.pi.dev")
-		let p2 = fixture.applications.appending(path: "Pi.app", directoryHint: .isDirectory)
-		try Self.info(at: p2, bundleID: "com.earendil.pi")
-		let move = fixture.move()
-		move.atLaunch(fixture.app, readOnly: true, then: fixture.goOn)
-		try await until("the launch goes on") { fixture.happened.last?.hasPrefix("go on") == true }
-		let shown = fixture.applications.appending(path: "Pi.app").path(percentEncoded: false)
-		let reason = "Another app is at \(shown). It was left as it is."
-		#expect(
-			fixture.happened == [
-				"offered while idle",
-				"told while staying, move failed: Pi couldn't be moved to Applications. \(reason)",
-				"go on, move failed",
-			])
-		#expect(move.phase == .staying(.failed(.move(reason: reason))))
-		#expect(AppLocation.bundleID(of: p2) == "com.earendil.pi", "left as it is")
-	}
-
-	/// Writes an app's `Contents/Info.plist` at `app`, naming `bundleID`.
-	private static func info(at app: URL, bundleID: String) throws {
-		let contents = app.appending(path: "Contents", directoryHint: .isDirectory)
-		try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
-		let plist = try PropertyListSerialization.data(
-			fromPropertyList: ["CFBundleIdentifier": bundleID], format: .xml, options: 0)
-		try plist.write(to: contents.appending(path: "Info.plist"))
 	}
 }

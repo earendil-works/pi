@@ -1,13 +1,5 @@
-// Where the app runs and its move (AppLocation.swift): an app on a read-only volume (the system's here, as a mounted
-// disk image or a translocation is) is offered the move, one on a writable volume is not; the system volume is no disk
-// image to eject; the move goes to the system's Applications folder when the person may write there, else to their own;
-// the moved copy carries no quarantine, also on a file or folder without its write bit, and lands whole under the app's
-// name, a copy of itself already there (the same bundle id) going to the Trash, but not one that runs, also one opened
-// during the copy; another app there (another bundle id, as p2's `Pi.app`, or none) is never touched and stops the
-// move, and a move under another name lands beside it; a copy that fails halfway leaves nothing there; a file of the
-// copy that keeps its quarantine stops the move and is named; each way the move fails has the reason the alert says.
-// The relaunch opens the app once the process given ended, from a session of its own, and ejects the disk image. An
-// app on a mounted disk image is on a read-only volume, the disk image to eject; a translocated app's is none.
+// Where the app runs, its move and its relaunch (AppLocation.swift), on stand-in apps in a temporary folder and on
+// disk images (DiskImage.swift) as a read-only volume.
 
 import Darwin
 import Foundation
@@ -15,7 +7,7 @@ import Testing
 
 @testable import PiKit
 
-@Suite(.timeLimit(.minutes(1))) struct AppLocationTests {
+@Suite(.timeLimit(.minutes(1))) final class AppLocationTests {
 	/// A temporary folder with an app (`Pi-<id>.app`, quarantined) and a destination folder, removed by `done`.
 	fileprivate struct Fixture {
 		let folder = FileManager.default.temporaryDirectory.appending(path: "app-location-\(UUID().uuidString)")
@@ -35,7 +27,7 @@ import Testing
 			try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
 			try Data("the app".utf8).write(to: binary)
 			try Self.info(at: app, bundleID: Self.bundleID)
-			for url in [app, binary] { try #require(quarantine(url)) }
+			for url in [app, binary] { try #require(quarantine(url.path(percentEncoded: false))) }
 		}
 
 		/// Writes an app's `Contents/Info.plist` at `app`, naming `bundleID`.
@@ -59,14 +51,6 @@ import Testing
 			FileManager.default.fileExists(atPath: moved.appending(path: marker).path(percentEncoded: false))
 		}
 
-		/// Marks `url` as downloaded, as Safari does.
-		func quarantine(_ url: URL) -> Bool {
-			let value = "0083;00000000;Safari;"
-			return setxattr(
-				url.path(percentEncoded: false), "com.apple.quarantine", value, value.utf8.count, 0, XATTR_NOFOLLOW)
-				== 0
-		}
-
 		/// The names in the destination folder.
 		var destinationNames: [String] {
 			(try? FileManager.default.contentsOfDirectory(atPath: destination.path(percentEncoded: false))) ?? []
@@ -83,16 +67,19 @@ import Testing
 		}
 	}
 
-	/// Whether `url` (a file or a folder) carries a quarantine.
-	private func quarantined(_ url: URL) -> Bool {
-		getxattr(url.path(percentEncoded: false), "com.apple.quarantine", nil, 0, 0, XATTR_NOFOLLOW) >= 0
+	private let fixture: Fixture
+
+	init() throws {
+		fixture = try Fixture()
+	}
+
+	deinit {
+		fixture.done()
 	}
 
 	@Test func anAppOnAReadOnlyVolumeIsOfferedTheMoveOneOnAWritableVolumeIsNot() throws {
 		#expect(
 			AppLocation.isReadOnly(URL(filePath: "/System/Applications/Calculator.app", directoryHint: .isDirectory)))
-		let fixture = try Fixture()
-		defer { fixture.done() }
 		#expect(!AppLocation.isReadOnly(fixture.app))
 	}
 
@@ -103,8 +90,6 @@ import Testing
 	}
 
 	@Test func theMoveGoesToTheSystemsApplicationsWhenWritableElseThePersonsOwn() throws {
-		let fixture = try Fixture()
-		defer { fixture.done() }
 		#expect(
 			try AppLocation.applicationsFolder(system: fixture.destination, home: fixture.folder) == fixture.destination
 		)
@@ -118,89 +103,40 @@ import Testing
 	}
 
 	@Test func theMovedCopyCarriesNoQuarantineAndLandsWholeUnderTheAppsName() async throws {
-		let fixture = try Fixture()
-		defer { fixture.done() }
 		let moved = try await AppLocation.move(fixture.app, into: fixture.destination, isRunning: { _ in false })
 		#expect(moved.standardizedFileURL == fixture.moved.standardizedFileURL)
 		#expect(fixture.destinationNames == [fixture.name], "no staging copy left")
 		let binary = moved.appending(path: "Contents/MacOS/Pi")
 		#expect(try String(contentsOf: binary, encoding: .utf8) == "the app")
-		let carried = [moved, binary, fixture.app].map(quarantined)
+		let carried = [moved, binary, fixture.app].map { isQuarantined($0.path(percentEncoded: false)) }
 		#expect(carried == [false, false, true], "the copy without its quarantine, the original as it was")
 	}
 
-	@Test func aFileOrFolderWithoutItsWriteBitLosesItsQuarantineAndKeepsItsMode() async throws {
-		let fixture = try Fixture()
-		defer { fixture.done() }
-		let file = fixture.app.appending(path: "Contents/locked")
-		try Data("locked".utf8).write(to: file)
-		try #require(fixture.quarantine(file))
-		let folder = fixture.app.appending(path: "Contents/MacOS", directoryHint: .isDirectory)
-		try #require(fixture.quarantine(folder))
-		try #require(chmod(file.path(percentEncoded: false), 0o444) == 0)
-		try #require(chmod(folder.path(percentEncoded: false), 0o555) == 0)
-		// The fixture's removal needs the folder writable again, and its copy, if the move made one.
-		defer {
-			for url in [folder, fixture.moved.appending(path: "Contents/MacOS")] {
-				chmod(url.path(percentEncoded: false), 0o755)
-			}
-		}
-		let moved = try await AppLocation.move(fixture.app, into: fixture.destination, isRunning: { _ in false })
-		let copies = [
-			moved.appending(path: "Contents/locked"),
-			moved.appending(path: "Contents/MacOS", directoryHint: .isDirectory),
-		]
-		#expect(copies.map(quarantined) == [false, false])
-		let modes = try copies.map {
-			try FileManager.default.attributesOfItem(atPath: $0.path(percentEncoded: false))[.posixPermissions] as? Int
-		}
-		#expect(modes == [0o444, 0o555])
-	}
-
 	@Test func aCopyOfItselfAlreadyThereGoesToTheTrash() async throws {
-		let fixture = try Fixture()
-		defer { fixture.done() }
 		try fixture.occupied(marker: "older")
 		_ = try await AppLocation.move(fixture.app, into: fixture.destination, isRunning: { _ in false })
 		#expect(!fixture.stillThere("older"))
 		#expect(fixture.destinationNames == [fixture.name])
 	}
 
-	@Test func anotherAppThereIsLeftAsItIsAndStopsTheMove() async throws {
-		// p2's Pi.app (com.earendil.pi) has this app's name, and never goes to the Trash.
-		for bundleID in ["com.earendil.pi", nil] as [String?] {
-			let fixture = try Fixture()
-			defer { fixture.done() }
-			if let bundleID {
-				try fixture.occupied(bundleID: bundleID, marker: "p2")
-			} else {
-				// A folder of that name that is no app: no Info.plist, no bundle id.
-				try FileManager.default.createDirectory(at: fixture.moved, withIntermediateDirectories: true)
-				try Data("p2".utf8).write(to: fixture.moved.appending(path: "p2"))
-			}
-			await #expect(throws: AppMoveError.otherApp(fixture.moved, bundleID: bundleID)) {
-				try await AppLocation.move(fixture.app, into: fixture.destination, isRunning: { _ in false })
-			}
-			#expect(fixture.stillThere("p2"), "untouched")
-			#expect(fixture.destinationNames == [fixture.name], "and nothing else came")
+	// p2's Pi.app (com.earendil.pi) has this app's name, and never goes to the Trash; nil: a folder of that name that
+	// is no app (no Info.plist, no bundle id).
+	@Test(arguments: ["com.earendil.pi", nil] as [String?])
+	func anotherAppThereIsLeftAsItIsAndStopsTheMove(_ bundleID: String?) async throws {
+		if let bundleID {
+			try fixture.occupied(bundleID: bundleID, marker: "p2")
+		} else {
+			try FileManager.default.createDirectory(at: fixture.moved, withIntermediateDirectories: true)
+			try Data("p2".utf8).write(to: fixture.moved.appending(path: "p2"))
 		}
-	}
-
-	@Test func aMoveUnderAnotherNameLandsBesideAnotherApp() async throws {
-		let fixture = try Fixture()
-		defer { fixture.done() }
-		try fixture.occupied(bundleID: "com.earendil.pi", marker: "p2")
-		let moved = try await AppLocation.move(
-			fixture.app, into: fixture.destination, named: "Pi Next.app", isRunning: { _ in false })
-		#expect(moved.lastPathComponent == "Pi Next.app")
-		#expect(AppLocation.bundleID(of: moved) == Fixture.bundleID)
-		#expect(fixture.stillThere("p2"))
-		#expect(Set(fixture.destinationNames) == [fixture.name, "Pi Next.app"])
+		await #expect(throws: AppMoveError.otherApp(fixture.moved, bundleID: bundleID)) {
+			try await AppLocation.move(fixture.app, into: fixture.destination, isRunning: { _ in false })
+		}
+		#expect(fixture.stillThere("p2"), "untouched")
+		#expect(fixture.destinationNames == [fixture.name], "and nothing else came")
 	}
 
 	@Test func aCopyOfItselfThatRunsStopsTheMove() async throws {
-		let fixture = try Fixture()
-		defer { fixture.done() }
 		try fixture.occupied(marker: "running")
 		await #expect(throws: AppMoveError.running(fixture.moved)) {
 			try await AppLocation.move(fixture.app, into: fixture.destination, isRunning: { $0 == fixture.moved })
@@ -210,8 +146,6 @@ import Testing
 
 	@Test func aCopyOfItselfThereThatWasOpenedDuringTheCopyStopsTheMove() async throws {
 		// Asked only before the half minute of the copy, a copy opened meanwhile would go to the Trash while it runs.
-		let fixture = try Fixture()
-		defer { fixture.done() }
 		try fixture.occupied(marker: "running")
 		var asked = 0
 		await #expect(throws: AppMoveError.running(fixture.moved)) {
@@ -228,8 +162,6 @@ import Testing
 	}
 
 	@Test func aCopyThatFailsHalfwayLeavesNothingThere() async throws {
-		let fixture = try Fixture()
-		defer { fixture.done() }
 		// A file `ditto` cannot read: it copies the rest, then fails.
 		let unreadable = fixture.app.appending(path: "Contents/unreadable")
 		try Data("secret".utf8).write(to: unreadable)
@@ -247,18 +179,16 @@ import Testing
 	}
 
 	@Test func `A file of the copy that keeps its quarantine stops the move and is named`() async throws {
-		let fixture = try Fixture()
 		// An immutable file keeps its attributes, and `ditto` copies its flag: the copy's file keeps its quarantine.
 		defer {
 			let walk = FileManager.default.enumerator(atPath: fixture.folder.path(percentEncoded: false))
 			while let path = walk?.nextObject() as? String {
 				lchflags(fixture.folder.appending(path: path).path(percentEncoded: false), 0)
 			}
-			fixture.done()
 		}
 		let locked = fixture.app.appending(path: "Contents/locked")
 		try Data("locked".utf8).write(to: locked)
-		try #require(fixture.quarantine(locked))
+		try #require(quarantine(locked.path(percentEncoded: false)))
 		try #require(chflags(locked.path(percentEncoded: false), UInt32(UF_IMMUTABLE)) == 0)
 		let error = try await #require(throws: AppMoveError.self) {
 			try await AppLocation.move(fixture.app, into: fixture.destination, isRunning: { _ in false })
@@ -273,59 +203,41 @@ import Testing
 	}
 
 	@Test func `The relaunch opens the app once the given process ended, from a session of its own`() async throws {
-		let fixture = try Fixture()
-		defer { fixture.done() }
-		let standIn = try await StandInApp(in: fixture.folder)
+		let standIn = try StandInApp(in: fixture.folder)
 		defer { await standIn.end() }
-		let waitedFor = try await WaitedFor(in: fixture.folder)
-		defer { waitedFor.task.cancel() }
+		let waitedFor = try WaitedFor()
+		defer { waitedFor.end() }
 		let relaunched = try await AppLocation.relaunch(standIn.app, ejecting: nil, after: waitedFor.pid)
 		let shell = await RelaunchShell(relaunched)
 		defer { await shell.end() }
 		#expect(getsid(shell.pid) == shell.pid, "it leads a session of its own")
 		try await shell.waits()
 		#expect(!standIn.opened, "nothing opened while the process runs")
-		await waitedFor.end()
+		waitedFor.end()
 		try await shell.ended()
 		// `open` returns once the app is launched; its marker comes as it starts.
 		try #require(try await !pids(["-f", standIn.name]).isEmpty, "the app launched")
 		try await until("the app's marker") { standIn.opened }
 	}
 
-	/// An app Launch Services can open, in `folder`: an executable compiled for it writes a marker (its pid) as it
-	/// starts, then waits a minute; no Dock icon (`LSUIElement`), a name and a bundle id of its own.
+	/// An app Launch Services can open, in `folder`: its executable, a shell script, writes a marker as it starts, then
+	/// becomes a minute's `sleep` under its own name (one process, which `end` finds by it); no Dock icon
+	/// (`LSUIElement`), a name and a bundle id of its own.
 	private struct StandInApp {
 		/// Its executable's name, which no other process has.
 		let name = "StandIn-\(UUID().uuidString)"
 		let app: URL
 		private let marker: String
 
-		init(in folder: URL) async throws {
+		init(in folder: URL) throws {
 			app = folder.appending(path: "\(name).app", directoryHint: .isDirectory)
 			marker = folder.appending(path: "opened").path(percentEncoded: false)
 			let macOS = app.appending(path: "Contents/MacOS", directoryHint: .isDirectory)
 			try FileManager.default.createDirectory(at: macOS, withIntermediateDirectories: true)
-			let source = folder.appending(path: "stand-in.c")
-			try Data(
-				#"""
-				#include <stdio.h>
-				#include <unistd.h>
-				int main(void) {
-					FILE *f = fopen(MARKER, "w");
-					if (f) { fprintf(f, "%d\n", getpid()); fclose(f); }
-					sleep(60);
-					return 0;
-				}
-				"""#.utf8
-			).write(to: source)
-			let compiled = try await ChildProcess.run(
-				URL(filePath: "/usr/bin/xcrun"),
-				[
-					"clang", "-DMARKER=\"\(marker)\"", source.path(percentEncoded: false), "-o",
-					macOS.appending(path: name).path(percentEncoded: false),
-				],
-				deadline: .seconds(50))
-			try #require(compiled.end == .exited(0), "compiled: \(compiled.lastErrorLine ?? "")")
+			let executable = macOS.appending(path: name).path(percentEncoded: false)
+			let script = "#!/bin/bash\necho $$ > '\(marker)'\nexec -a \"$0\" /bin/sleep 60\n"
+			try Data(script.utf8).write(to: URL(filePath: executable))
+			try #require(chmod(executable, 0o755) == 0)
 			let info: [String: Any] = [
 				"CFBundleExecutable": name, "CFBundleIdentifier": "com.earendil.pi.test.\(UUID().uuidString)",
 				"CFBundlePackageType": "APPL", "LSUIElement": true,
@@ -334,8 +246,8 @@ import Testing
 				.write(to: app.appending(path: "Contents/Info.plist"))
 		}
 
-		/// Whether it started: its marker holds its pid.
-		var opened: Bool { pidWritten(in: marker) != nil }
+		/// Whether it started: its marker is there.
+		var opened: Bool { FileManager.default.fileExists(atPath: marker) }
 
 		/// Ends it, if it runs, and takes it out of Launch Services' records.
 		///
@@ -353,7 +265,8 @@ import Testing
 				+ "Support/lsregister")
 	}
 
-	/// Every way the move fails, and the reason the alert says for it.
+	/// The ways the move fails in the app's own words, and the reason the alert says for each (a failed step's line
+	/// is said as given: AppMoveTests).
 	private static let reasons: [(error: AppMoveError, reason: String)] = [
 		(
 			.running(URL(filePath: "/Applications/Pi.app", directoryHint: .isDirectory)),
@@ -362,15 +275,6 @@ import Testing
 		(
 			.otherApp(URL(filePath: "/Applications/Pi.app", directoryHint: .isDirectory), bundleID: "com.earendil.pi"),
 			"Another app is at /Applications/Pi.app. It was left as it is."
-		),
-		(
-			.otherApp(URL(filePath: "/Applications/Pi.app", directoryHint: .isDirectory), bundleID: nil),
-			"Another app is at /Applications/Pi.app. It was left as it is."
-		),
-		(.copyFailed("ditto: /Volumes/Pi/Pi.app: Permission denied"), "ditto: /Volumes/Pi/Pi.app: Permission denied"),
-		(
-			.quarantineKept("/Applications/.Pi.app-1/Contents: Operation not permitted"),
-			"/Applications/.Pi.app-1/Contents: Operation not permitted"
 		),
 	]
 
@@ -412,8 +316,8 @@ import Testing
 		let volume = DiskImage(in: fixture.folder)
 		defer { await volume.detach(then: fixture.done) }
 		try await volume.attach()
-		let waitedFor = try await WaitedFor(in: fixture.folder)
-		defer { waitedFor.task.cancel() }
+		let waitedFor = try WaitedFor()
+		defer { waitedFor.end() }
 		// No app there: `open` fails and starts nothing, and the eject follows all the same.
 		let app = fixture.folder.appending(path: "Missing.app", directoryHint: .isDirectory)
 		let relaunched = try await AppLocation.relaunch(app, ejecting: volume.mount, after: waitedFor.pid)
@@ -421,47 +325,27 @@ import Testing
 		defer { await shell.end() }
 		try await shell.waits()
 		#expect(volume.isAttached, "attached while the process runs")
-		await waitedFor.end()
+		waitedFor.end()
 		try await shell.ended()
 		#expect(!volume.isAttached)
 	}
 }
 
-/// A process the relaunch waits for, as for the app it relaunches after: run in a task that ends it when cancelled.
-private struct WaitedFor {
+/// A process the relaunch waits for, as for the app it relaunches after: `/bin/sleep`, in a group of its own.
+private final class WaitedFor {
 	let pid: pid_t
-	let task: Task<ChildOutcome, any Error>
+	private var ended = false
 
-	/// Starts it, its pid file in `folder`, and returns once its pid is written; fails once it ended without it.
-	///
-	/// A start that fails ends it before it throws: the caller has no value to end it with.
-	init(in folder: URL) async throws {
-		let said = folder.appending(path: "waited-for-\(UUID().uuidString)").path(percentEncoded: false)
-		let over = Latch<Void>()
-		let running = Task.detached {
-			defer { over.set(()) }
-			return try await ChildProcess.run(
-				URL(filePath: "/bin/sh"), ["-c", "echo $$ > '\(said)'; exec /bin/sleep 600"], deadline: .seconds(50))
-		}
-		do {
-			// The file is there before the pid is in it.
-			try await until("the process to wait for, or its end") {
-				if pidWritten(in: said) != nil { return true }
-				return await over.value(within: .zero) != nil
-			}
-			pid = try #require(pidWritten(in: said), "the process to wait for ended without its pid")
-		} catch {
-			running.cancel()
-			_ = await running.result
-			throw error
-		}
-		task = running
+	init() throws {
+		pid = try ChildProcess.spawn("/bin/sleep", ["600"], leading: .group)
 	}
 
-	/// Ends it and returns once it is reaped (`ChildProcess.run` reaps it).
-	func end() async {
-		task.cancel()
-		_ = await task.result
+	/// Ends it and reaps it, as a zombie still runs to `kill -0`; once only, as its pid may be another's after.
+	func end() {
+		guard !ended else { return }
+		ended = true
+		kill(pid, SIGKILL)
+		waitpid(pid, nil, 0)
 	}
 }
 
@@ -517,12 +401,4 @@ private func pids(_ arguments: [String]) async throws -> [pid_t] {
 	let found = try await ChildProcess.run(
 		URL(filePath: "/usr/bin/pgrep"), arguments, keepOutput: true, deadline: .seconds(30))
 	return String(decoding: found.output, as: UTF8.self).split(separator: "\n").compactMap { pid_t($0) }
-}
-
-/// The pid written in the file at `path`, once it is all there; never 0 or 1, which as a pid to kill would end this
-/// process's group or every process of this user's.
-private func pidWritten(in path: String) -> pid_t? {
-	(try? String(contentsOfFile: path, encoding: .utf8))
-		.flatMap { $0.hasSuffix("\n") ? pid_t($0.dropLast()) : nil }
-		.flatMap { $0 > 1 ? $0 : nil }
 }

@@ -83,17 +83,17 @@ enum AppLocation {
 	/// How long the move's copy may take: 25 to 27 s out of the mounted DMG on an M2.
 	static let copyDeadline = Duration.seconds(600)
 
-	/// Copies the app at `bundle` into `folder`, under `name` (its own by default), without its quarantine: a staging
-	/// copy first, then a copy of itself already there (if any) to the Trash, then the rename.
+	/// Copies the app at `bundle` into `folder`, under its name, without its quarantine: a staging copy first, then a
+	/// copy of itself already there (if any) to the Trash, then the rename.
 	///
 	/// Only a copy of itself is replaced, an app of the same bundle id, and not while it runs (`isRunning` says whether
 	/// an app at a path runs; the default reads `NSWorkspace.runningApplications` off the main thread, which the SDK
 	/// documents as thread-safe); anything else there stops the move, untouched (`otherApp`). Off the caller's actor
 	/// (`@concurrent`): the walk that takes the quarantine off, the trash and the rename block their thread.
 	@concurrent static func move(
-		_ bundle: URL, into folder: URL, named name: String? = nil, isRunning: (URL) -> Bool = AppLocation.isRunning
+		_ bundle: URL, into folder: URL, isRunning: (URL) -> Bool = AppLocation.isRunning
 	) async throws -> URL {
-		let destination = folder.appending(path: name ?? bundle.lastPathComponent, directoryHint: .isDirectory)
+		let destination = folder.appending(path: bundle.lastPathComponent, directoryHint: .isDirectory)
 		let own = bundleID(of: bundle)
 		// Whether something is at the destination, once it is shown to be a copy of this app that does not run.
 		func replaceable() throws -> Bool {
