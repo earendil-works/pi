@@ -144,7 +144,7 @@ export async function hooksWorld(
 	let pi = "";
 	let team = "";
 	let secret = "";
-	let annaId: PersonId | undefined;
+	const annaMade = Promise.withResolvers<PersonId>();
 	const page = await openPage(
 		{
 			plugins: ["test/plugins/hooks-probe", TEST_PLACES, ...(options.plugins ?? [])],
@@ -169,7 +169,7 @@ export async function hooksWorld(
 					team = await make("Team");
 					secret = await make("Secret");
 					const id = await store.createPerson({ name: "Anna", madeBy: BY }, ctx);
-					annaId = id;
+					annaMade.resolve(id);
 					await store.setRole(
 						{
 							workspace: ids.workspace(team),
@@ -188,7 +188,7 @@ export async function hooksWorld(
 		context,
 	);
 	await recordFrames(page);
-	const anna = annaId!;
+	const anna = await annaMade.promise;
 	const store: HooksWorld["store"] = (write) =>
 		page.server.host.root(async (ctx) => write(await thingsStore(page.server.host, ctx), ctx), context);
 	const role: HooksWorld["role"] = async (thing, role) => {

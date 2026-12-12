@@ -461,7 +461,8 @@ function Grants({ w, t }: { readonly w: WorkspaceId; readonly t: ThingId }) {
 	const params = useBellParams(w, t);
 	const live = useLive(useHeld(BellKind.contract, params));
 	const granted = live?.granted;
-	const hears = useMemo(() => granted !== undefined && withTicks(live, "hear") !== undefined, [live, granted]);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `granted` is the grant changed, as page.md's recipe keys it.
+	const hears = useMemo(() => withTicks(live, "hear") !== undefined, [live, granted]);
 	const all = useHeldAll(
 		BellKind.contract,
 		useMemo(() => [params], [params]),
@@ -480,6 +481,7 @@ function Grants({ w, t }: { readonly w: WorkspaceId; readonly t: ThingId }) {
 function HeldHears({ held }: { readonly held: Reference<typeof BellKind.contract> | undefined }) {
 	const live = useLive(held);
 	const granted = live?.granted;
-	const hears = useMemo(() => granted !== undefined && withTicks(live, "hear") !== undefined, [live, granted]);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `granted` is the grant changed, as page.md's recipe keys it.
+	const hears = useMemo(() => withTicks(live, "hear") !== undefined, [live, granted]);
 	return <span data-grant-all-memo={String(hears)} />;
 }

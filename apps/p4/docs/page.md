@@ -220,7 +220,7 @@ const hears = useMemo(() => withTicks(ref, "hear") !== undefined, [ref, ref?.gra
 // right: useLive renders again at a grant change; the memo is keyed on the grant too
 const live = useLive(useHeld(BellKind.contract, params));
 const granted = live?.granted;
-const hears = useMemo(() => granted !== undefined && withTicks(live, "hear") !== undefined, [live, granted]);
+const hears = useMemo(() => withTicks(live, "hear") !== undefined, [live, granted]); // granted: the grant changed
 // right, several: a keyed child per reference reads its own through useLive
 const refs = useHeldAll(BellKind.contract, paramsList);
 return refs.map((ref, at) => <Bell key={keys[at]} held={ref} />); // in Bell: useLive(held), as above
