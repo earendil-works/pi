@@ -10,7 +10,8 @@
 // Run: npm run build (in apps/p4)
 
 import { execFileSync } from "node:child_process";
-import { chmod, copyFile, mkdir, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import type { Dirent } from "node:fs";
+import { chmod, copyFile, mkdir, readdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { isBuiltin } from "node:module";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -83,6 +84,7 @@ export async function buildRelease(dist: string = join(P4, "dist")): Promise<Bui
 	const tsc = join(REPOSITORY, "node_modules", "typescript", "bin", "tsc");
 	execFileSync(process.execPath, [tsc, "-p", join(P4, "tsconfig.build.json"), "--outDir", dist], { stdio: "inherit" });
 	await copyImportedStyles(dist);
+	await checkCompiledImports(dist);
 	const files = await readdir(dist, { recursive: true, withFileTypes: true });
 	return {
 		dist,
@@ -92,6 +94,51 @@ export async function buildRelease(dist: string = join(P4, "dist")): Promise<Bui
 			.sort(),
 		bytes: Object.values(outputs).reduce((sum, output) => sum + output.bytes, LAUNCHER.length),
 	};
+}
+
+/** A compiled module's relative import, re-export or dynamic import (`from "./x.js"`, `import("../y.js")`). */
+const RELATIVE_IMPORT = /(?:from|import)\s*\(?\s*"(\.{1,2}\/[^"]+)"/g;
+
+/**
+ * Fails unless every relative import of a compiled module (the API's, the page's entry's, the contracts': not the
+ * bundles) names a file in `dist`, naming those that do not. TypeScript emits no file it reached only through
+ * node_modules; a module of the package importing one would fail where an install loads it (the page's build in a
+ * release answered 503: p4-mac's nightly 48894461203). tsconfig.build.json's `paths` keep p4's own API out of
+ * node_modules; this says so at the build if anything else does.
+ */
+export async function checkCompiledImports(dist: string): Promise<void> {
+	const missing: string[] = [];
+	for (const entry of await compiledModules(dist)) {
+		const file = join(entry.parentPath, entry.name);
+		for (const [, path] of (await readFile(file, "utf8")).matchAll(RELATIVE_IMPORT)) {
+			if (!(await exists(join(entry.parentPath, path!)))) missing.push(`${relative(dist, file)} imports ${path}`);
+		}
+	}
+	if (missing.length > 0) {
+		throw new Error(
+			`build-release: compiled modules import files dist lacks:\n  ${missing.slice(0, 20).join("\n  ")}`,
+		);
+	}
+}
+
+/** The compiled modules in `dist`: its `.js` files but the bundles at its top and their chunks. */
+async function compiledModules(dist: string): Promise<Dirent[]> {
+	return (await readdir(dist, { recursive: true, withFileTypes: true })).filter(
+		(entry) =>
+			entry.isFile() &&
+			entry.name.endsWith(".js") &&
+			relative(dist, entry.parentPath).split(sep)[0] !== "chunks" &&
+			entry.parentPath !== dist,
+	);
+}
+
+/** Whether a file is at `path`. */
+async function exists(path: string): Promise<boolean> {
+	try {
+		return (await stat(path)).isFile();
+	} catch {
+		return false;
+	}
 }
 
 /**
@@ -109,14 +156,7 @@ const CSS_IMPORT = /@import\s+"(\.{1,2}\/[^"]+\.css)"/g;
  * path; a missing one fails the build.
  */
 export async function copyImportedStyles(dist: string): Promise<void> {
-	const compiled = (await readdir(dist, { recursive: true, withFileTypes: true })).filter(
-		(entry) =>
-			entry.isFile() &&
-			entry.name.endsWith(".js") &&
-			relative(dist, entry.parentPath).split(sep)[0] !== "chunks" &&
-			entry.parentPath !== dist,
-	);
-	for (const entry of compiled) {
+	for (const entry of await compiledModules(dist)) {
 		const file = join(entry.parentPath, entry.name);
 		for (const [, path] of (await readFile(file, "utf8")).matchAll(STYLE_IMPORT)) {
 			await copyStyle(dist, join(entry.parentPath, path!));

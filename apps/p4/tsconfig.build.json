@@ -9,7 +9,22 @@
 		"jsx": "react-jsx",
 		"customConditions": ["source"],
 		"sourceMap": false,
-		"inlineSources": false
+		"inlineSources": false,
+		// p4's own API by its package name (the plugins' contracts import it so) resolved to its sources here, never
+		// through node_modules' workspace link: TypeScript emits no file it reached through node_modules, and the parallel
+		// compiler could then leave out what only the API imports (p4-mac's nightly 48894461203). The same subpaths as
+		// package.json's `exports` (test/build-release.test.ts checks it).
+		"paths": {
+			"@earendil-works/p4/v1": ["./src/api/v1/index.ts"],
+			"@earendil-works/p4/v1/server": ["./src/api/v1/server.ts"],
+			"@earendil-works/p4/v1/worker": ["./src/api/v1/worker.ts"],
+			"@earendil-works/p4/v1/web": ["./src/api/v1/web.ts"],
+			"@earendil-works/p4/v1/testing": ["./src/api/v1/testing.ts"],
+			"@earendil-works/p4/v1/server/*": ["./plugins/*/contract.server.ts"],
+			"@earendil-works/p4/v1/worker/*": ["./plugins/*/contract.worker.ts"],
+			"@earendil-works/p4/v1/web/*": ["./plugins/*/contract.web.ts"],
+			"@earendil-works/p4/v1/*": ["./plugins/*/contract.ts"]
+		}
 	},
 	"include": ["src/api/v1/*.ts", "src/web/page.tsx", "plugins/*/contract.ts", "plugins/*/contract.*.ts"]
 }
