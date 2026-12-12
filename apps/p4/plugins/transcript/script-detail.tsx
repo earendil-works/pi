@@ -2,7 +2,8 @@
 // script's calls under how many it made and how many failed, each a step of its own on one line (its tool's card's icon
 // and words, a failure's or a stop's word and its time pinned at its end) that opens to what a call of the run shows
 // (its card's description, here in the opened part so the line stays one line; its input, its error or output; a card's
-// `CallInput` and `CallDetail` in their place), the generic words for a tool without a card; then the script's output
+// `CallInput` and `CallDetail` in their place, else its `Detail` while the call's arguments are whole: a command's
+// terminal, an edit's changes), the generic words for a tool without a card; then the script's output
 // (without code mode's header) and its images. A call's output lives only while it runs: an opened call over without
 // one says it isn't kept.
 
@@ -52,7 +53,8 @@ const NO_CALLS: readonly NestedCall[] = [];
 
 /**
  * A script's call as a step: one line, its failure's or stop's word and its time pinned at its end, opening to its
- * card's description (not when it failed: its error says why), its input and its error or output. Memoized: a frame
+ * card's description (not when it failed: its error says why), its input and its error or output, or its card's part
+ * for it (`CallDetail`, else its step's `Detail`), and that its output isn't kept once over without it. Memoized: a frame
  * changing another call of the script keeps this call's object.
  */
 const NestedStep = memo(function NestedStep(props: { readonly call: NestedCall; readonly card: ToolCard | undefined }) {
@@ -63,7 +65,15 @@ const NestedStep = memo(function NestedStep(props: { readonly call: NestedCall; 
 	const failure = useFailureWord(call.status, call.status === "error" ? card?.failure?.(tool) : undefined);
 	const word = failure ?? (call.status === "cancelled" ? t("statusCancelled") : undefined);
 	const description = status === "failed" ? undefined : card?.description?.(tool);
-	const { CallInput, CallDetail } = card ?? {};
+	const { CallInput, CallDetail, Detail } = card ?? {};
+	// Its card's part for a script's call, else the one its calls of the run open to (a command's terminal, an edit's
+	// changes) while its arguments are whole; arguments kept only cut no card can read: their text, as its input.
+	const detail =
+		CallDetail !== undefined ? (
+			<CallDetail call={call} />
+		) : Detail !== undefined && tool.args.kind === "object" ? (
+			<Detail call={tool} />
+		) : undefined;
 	return (
 		<Timeline.Item value={call.toolCall} data-transcript-nested={call.name} status={status}>
 			<Timeline.Trigger
@@ -88,8 +98,8 @@ const NestedStep = memo(function NestedStep(props: { readonly call: NestedCall; 
 				<CallParts
 					tool={tool}
 					input={CallInput === undefined ? stepInput(card, tool) : null}
-					output={CallDetail === undefined ? stepOutput(card, tool) : null}
-					detail={CallDetail === undefined ? undefined : <CallDetail call={call} />}
+					output={detail === undefined ? stepOutput(card, tool) : null}
+					detail={detail}
 					noOutput={t("outputNotKept")}
 				/>
 			</Timeline.Panel>

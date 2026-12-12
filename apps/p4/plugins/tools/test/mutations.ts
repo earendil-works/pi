@@ -255,6 +255,22 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: 'const onPath = located.value.kind === "ready" && located.value.path.some(',
 		tests: ["plugins/tools/test/agent-tools.test.ts"],
 	},
+	{
+		rule: "a script's command is named by the exit code mode kept of it",
+		file: `${T}/coding-words.ts`,
+		find: ' ??\n\t\t\tKEPT_EXIT.exec(keptError(call) ?? "")?.[1];',
+		replace: ";",
+		tests: [`${T}/test/coding-words.test.ts`],
+		fails: "the kept exit names the code",
+	},
+	{
+		rule: "only a failed call without diagnostics carries a kept error",
+		file: `${T}/coding-words.ts`,
+		find: 'callFailed(call.status) && call.diagnostics.length === 0 && call.output !== ""',
+		replace: 'call.output !== ""',
+		tests: [`${T}/test/coding-words.test.ts`],
+		fails: "a command's own text is never an exit",
+	},
 ];
 
 await mutate(MUTATIONS);

@@ -1,11 +1,11 @@
 // The coding tools' cards' words (`coding-words.ts`): bash's "Ran" and "Searched" (and their present tense, a command's
 // first line), its description (a failure's reason when its exit code doesn't say it, its first line, else its last
-// output line; without output, Durable's error), its word (its exit code, a timeout, an abort) and its errors apart
-// from its output; read's, write's and edit's verbs over the file's name, their descriptions (a failure's first line, a
-// missing or refused file or a folder in their words as This device and pi-env's daemon word them, never matched inside
-// a path, else a read's lines, else the path); a write's content in its language, an edit's changes (Durable's diff
-// once done, else the replacements read as Durable's edit reads its arguments, else the arguments), a failure's error;
-// and each tool's summary.
+// output line; without output, Durable's error), its word (its exit code, a timeout, an abort; a script's command's
+// from the error code mode keeps of it) and its errors apart from its output; read's, write's and edit's verbs over the
+// file's name, their descriptions (a failure's first line, a missing or refused file or a folder in their words as This
+// device and pi-env's daemon word them, never matched inside a path, else a read's lines, else the path); a write's
+// content in its language, an edit's changes (Durable's diff once done, else the replacements read as Durable's edit
+// reads its arguments, else the arguments), a failure's error; and each tool's summary.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -77,6 +77,29 @@ describe("bash's card", () => {
 		assert.deepEqual([failure?.key, failure?.params], ["exitCode", [2]]);
 		const other = failedCall("bash", { command: "x" }, "", "tool_error", "spawn /bin/bash ENOENT");
 		assert.equal(bashWords.failure!(other), undefined);
+	});
+
+	// Astra, merge recheck: a script's command that exited nonzero was named "Failed", not by its exit code.
+	it("names a script's command by the exit code mode kept of it, never by a command's own text", () => {
+		// A script's call: its error as code mode keeps it, no diagnostics.
+		const kept = (text: string) => call("bash", { command: "exit 42" }, text, "error");
+		const failure = bashWords.failure!(kept("Command exited with code 42"));
+		assert.deepEqual([failure?.key, failure?.params], ["exitCode", [42]], "the kept exit names the code");
+		assert.equal(bashWords.failure!(kept("Command timed out after 30 seconds"))?.key, "timedOut");
+		assert.equal(bashWords.failure!(kept("Command exited with code 42\nmore")), undefined, "only the whole error");
+		// A command that printed those words and succeeded, or failed with Durable's diagnostics, is told by those.
+		const said = call("bash", { command: "x" }, "Command exited with code 3");
+		assert.equal(bashWords.failure!(said), undefined, "a command's own text is never an exit");
+		const printed = failedCall(
+			"bash",
+			{ command: "x" },
+			"Command exited with code 3",
+			"exit_code",
+			"Command exited with code 1",
+		);
+		assert.deepEqual(bashWords.failure!(printed)?.params, [1]);
+		const other = failedCall("bash", { command: "x" }, "Command exited with code 3", "tool_error", "spawn ENOENT");
+		assert.equal(bashWords.failure!(other), undefined, "a command's own text is never an exit");
 	});
 
 	it("counts commands", () => {

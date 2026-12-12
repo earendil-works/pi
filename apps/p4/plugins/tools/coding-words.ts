@@ -3,10 +3,11 @@
 // build.mjs": a file by its name), in the present while it runs ("Running npm test", a command's first line only); its
 // step's description (a failure's first line, a command's reason when its exit code doesn't say it, else a command's
 // last output line, a read's lines, a file's path; a file tool's known failure in its words: "No such file:
-// server/secrets.json"); a failed command's word ("exit 1", "timed out", "aborted"); a run's summary per tool ("Ran 2
-// commands"); and what the steps' details show (`command-detail.tsx`, `file-details.tsx`): a command's errors, a
-// write's content in its language, an edit's changes (Durable's diff once done, else the replacements asked for, read
-// as Durable reads them), a failure's error. The cards are joined in `coding-cards.tsx`.
+// server/secrets.json"); a failed command's word ("exit 1", "timed out", "aborted"; a script's command's from the error
+// code mode keeps of it); a run's summary per tool ("Ran 2 commands"); and what the steps' details show
+// (`command-detail.tsx`, `file-details.tsx`): a command's errors, a write's content in its language, an edit's changes
+// (Durable's diff once done, else the replacements asked for, read as Durable reads them), a failure's error. The cards
+// are joined in `coding-cards.tsx`.
 
 import type { MessageData } from "@earendil-works/p4/v1";
 import type { CallStatus, CardCall, Label, StepCode, ToolCall, ToolCard } from "@earendil-works/p4/v1/web/transcript";
@@ -32,14 +33,27 @@ export const bashWords: CodingWords = {
 	description: (call) =>
 		callFailed(call.status) ? (firstLine(commandErrors(call) ?? "") ?? failureLine(call)) : lastLine(call.output),
 	failure: (call) => {
-		const code = EXITED.exec(call.diagnostics.find((each) => each.code === "exit_code")?.message ?? "")?.[1];
+		const code =
+			EXITED.exec(call.diagnostics.find((each) => each.code === "exit_code")?.message ?? "")?.[1] ??
+			KEPT_EXIT.exec(keptError(call) ?? "")?.[1];
 		if (code !== undefined) return messages.message("exitCode", Number(code));
-		const errors = commandErrors(call) ?? "";
+		const errors = commandErrors(call) ?? keptError(call) ?? "";
 		if (TIMED_OUT.test(errors)) return messages.message("timedOut");
 		return ABORTED.test(errors) ? messages.message("cardAborted") : undefined;
 	},
 	summary: (count) => ({ message: messages.message("ranCommands", count), count }),
 };
+
+/** Durable's bash's error for a nonzero exit, whole: what code mode keeps of a script's command that exited so. */
+const KEPT_EXIT = /^Command exited with code (\d+)$/;
+
+/**
+ * A script's call's error as code mode keeps it: a script's result lists a call's error and nothing else of it (no
+ * diagnostics, no output), so a failed call without diagnostics carries it as its text; none for any other call.
+ */
+function keptError(call: ToolCall): string | undefined {
+	return callFailed(call.status) && call.diagnostics.length === 0 && call.output !== "" ? call.output : undefined;
+}
 
 /** Durable's bash's words for a timeout and an abort, in the error it throws. */
 const TIMED_OUT = /^Command timed out\b/m;

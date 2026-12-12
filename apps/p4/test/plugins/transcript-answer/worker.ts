@@ -249,7 +249,11 @@ export default defineFacet((host) => {
 						await tx.appendEntry(AssistantEntry, ROOT, { model: [scriptAnswer(call, "read")] });
 						live.run = { taskId: 1 as never, inputs: [], turns: 1 };
 						live.tools = [{ callId: call, name: "codemode", status: "running", taskId: 2 as never }];
-						live.nestedTools = [{ ...read, status: "running", output: "streamed bytes" }];
+						live.nestedTools = [
+							step === "wait"
+								? { ...read, status: "waiting" }
+								: { ...read, status: "running", output: "streamed bytes" },
+						];
 					}, ctx);
 					return null;
 				},

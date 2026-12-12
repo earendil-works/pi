@@ -1,8 +1,10 @@
 // Code mode's step in the steps view of the coding app's session area (`script-detail.tsx`), opened: the script, the
 // calls' count and failures, each call a step on one line by its own tool's card (`test/plugins/coding-side`'s or the
-// coding tools'), or the generic words for a tool without one, a failed one marked with its word in sight and its own
-// icon's colour, opening to its description, input and error, or saying its output isn't kept, also for a call over
-// while its script runs; and the script's output without code mode's header, at both widths.
+// coding tools'), or the generic words for a tool without one, a failed one marked with its word (a command's exit
+// code mode kept) in sight and its own icon's colour, a stopped one's word neutral, each with its time; opening to its
+// description, input and error, or as the calls of the run open (a write's content, an edit's changes, a command's
+// terminal), saying its output isn't kept once over without it (also for a call over while its script runs) and that
+// it waits while it waits; and the script's output without code mode's header, at both widths.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -76,6 +78,24 @@ const CALLS: readonly Listed[] = [
 	},
 	{ name: "side_open", args: '{"what":"it"}', status: "ok" },
 	{ name: "mystery", args: "{}", status: "ok" },
+];
+
+/** A script's coding tools' calls, kept whole: a write, an edit, a command that exited 42, and a stopped call. */
+const CODING_CALLS: readonly Listed[] = [
+	{ name: "write", args: JSON.stringify({ path: "greet.ts", content: "export const GREETING = 17;" }), status: "ok" },
+	{
+		name: "edit",
+		args: JSON.stringify({ path: "greet.ts", edits: [{ oldText: "17", newText: "42" }] }),
+		status: "ok",
+	},
+	{
+		name: "bash",
+		args: JSON.stringify({ command: "exit 42" }),
+		status: "error",
+		error: "Command exited with code 42",
+		durationMs: 37,
+	},
+	{ name: "mystery", args: JSON.stringify({ name: "example" }), status: "cancelled", durationMs: 12 },
 ];
 
 /** A failed script's calls: a read that went well, and a read of a file with a long generated name that failed. */
@@ -245,6 +265,47 @@ describe("code mode's step in the steps view", { skip: BROWSER_SKIP }, () => {
 				await w.page.browser.evaluate<string>(opened),
 				"x.txtThis call's output isn't kept after it ends.",
 			);
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
+	// Astra, merge recheck: a waiting call was told its output had gone.
+	it("a waiting call of a running script says it waits, not that its output is gone (desktop)", async () => {
+		const { w } = await areaWorld(DESKTOP);
+		try {
+			await w.page.server.host.root(async (ctx) => {
+				const writer = await ctx.get(TranscriptAnswer, { session: w.deployFix });
+				await writer.read({ call: "probe", path: "x.txt", step: "wait" }, ctx);
+			}, context);
+			await openScript(w);
+			assert.equal(await openCall(w, 0), "x.txtWaiting", "a waiting call says it waits");
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
+	// Astra, merge recheck: a script's write, edit and command opened to their path alone, and a command's exit was
+	// "Failed".
+	it("a script's write, edit and command open as calls of the run do; its failure and stop named at the line's end (desktop)", async () => {
+		const { w } = await areaWorld(DESKTOP);
+		try {
+			await script(w, "// review", "ok", CODING_CALLS);
+			await openedScript(w);
+			const shown = await shownCalls(w);
+			assert.deepEqual(shown.ends, ["", "", ", exit 42,  · 37ms", ", Cancelled,  · 12ms"]);
+			const stopped = `document.querySelector('${STEP} [data-transcript-nested="mystery"] [data-step-failure]')`;
+			assert.equal(await w.page.browser.evaluate<boolean>(`${stopped} === null`), true, "a stop is no failure");
+			const write = await openCall(w, 0);
+			assert.ok(write.includes("export const GREETING = 17;"), `a write's content: ${write}`);
+			assert.ok(write.endsWith("This call's output isn't kept after it ends."), write);
+			const edit = await openCall(w, 1);
+			assert.ok(edit.includes("17") && edit.includes("42"), `an edit's changes: ${edit}`);
+			const command = await openCall(w, 2);
+			assert.ok(command.includes("exit 42"), `a command's terminal: ${command}`);
+			assert.ok(command.includes("Command exited with code 42"), `its error: ${command}`);
 			noErrors(w);
 		} finally {
 			await w.close();

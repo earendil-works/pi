@@ -94,10 +94,11 @@ export const TranscriptAnswer = transcriptAnswerPlugin.remote("writer", {
 		),
 		/**
 		 * A script (call `call`) reading `path`, as Durable writes it: `start`, the script's call and its running slot
-		 * with the read running, its output streamed so far; `end`, the read over (its slot's output dropped, as
-		 * Durable's `finishSlot` does) while the script still runs.
+		 * with the read running, its output streamed so far; `wait`, the same with the read waiting (a hook parked
+		 * it), no output yet; `end`, the read over (its slot's output dropped, as Durable's `finishSlot` does) while the
+		 * script still runs.
 		 */
-		read: method(obj({ call: str(), path: str(), step: oneOf("start", "end") })),
+		read: method(obj({ call: str(), path: str(), step: oneOf("start", "wait", "end") })),
 	},
 });
 
