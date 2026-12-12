@@ -3,7 +3,7 @@
 // calls, and the effects that completed must be the same whatever the cut; a stored wait starts no VM on open.
 
 import type { JsonValue } from "@earendil-works/chord/json";
-import type { Seq, StorageWrite, TaskRecord } from "@earendil-works/pi-durable";
+import type { DocumentId, Seq, StorageWrite, TaskRecord } from "@earendil-works/pi-durable";
 import { type Harness, type TaskId, ToolTask, type ToolTaskInput } from "@earendil-works/pi-durable";
 import { describe, expect, it } from "vitest";
 import type { SessionImpl } from "../src/session/session.ts";
@@ -29,7 +29,7 @@ type Tags = readonly string[];
  * as it does when Storage refuses: nothing of that batch is stored) or right `after` it was.
  */
 class CuttingStorage extends ControlledStorage {
-	readonly kinds = new Map<string, string>();
+	readonly kinds = new Map<DocumentId, string>();
 	cut: { matches: (tags: Tags) => boolean; count: number; when: "before" | "after"; harness?: Harness } | undefined;
 	/** Whether the cut happened. */
 	cutDone = false;

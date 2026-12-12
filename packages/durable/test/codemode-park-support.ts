@@ -1,8 +1,6 @@
 // A chat for code mode's park (spec §7.6, "Parking"): code mode with counters on what a park costs, tools a gate parks
-// until a test answers, and helpers that read what the Harness committed.
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+// until a test answers, and helpers that read what the Harness committed. Also loaded outside vitest, by the process
+// a kill test forks (test/fixtures/codemode-park-process.ts), so it imports nothing of vitest.
 import type { Context } from "@earendil-works/chord/context";
 import type { JsonValue } from "@earendil-works/chord/json";
 import { type AssistantMessage, fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai";
@@ -24,7 +22,6 @@ import {
 	type ToolTaskInput,
 } from "@earendil-works/pi-durable";
 import { bool, obj, opt, str } from "@earendil-works/pi-schema";
-import { afterEach } from "vitest";
 import {
 	type CodemodeGlobal,
 	CodemodeJournalDoc,
@@ -50,19 +47,6 @@ export const DONE = fauxAssistantMessage([fauxText("done")]);
 /** The model's tool-calling answer: one code mode call with `code`. */
 export function script(code: string): AssistantMessage {
 	return fauxAssistantMessage([fauxToolCall("codemode", { code }, { id: "s1" })], { stopReason: "toolUse" });
-}
-
-const directories = new Set<string>();
-afterEach(async () => {
-	for (const directory of directories) await rm(directory, { recursive: true, force: true });
-	directories.clear();
-});
-
-/** A fresh SQLite path, removed after the case. */
-export async function sqlitePath(): Promise<string> {
-	const directory = await mkdtemp(join(tmpdir(), "pi-durable-codemode-park-"));
-	directories.add(directory);
-	return join(directory, "session.sqlite");
 }
 
 /** What a park costs and what ran, counted where it happens. */
