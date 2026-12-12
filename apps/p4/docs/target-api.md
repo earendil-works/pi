@@ -3781,9 +3781,10 @@ code asks only the few questions it has (a caller's things of a kind or interfac
     }`, `present: false` for an inert ancestor (one the caller isn't present in), named all the same (workspace names on
     a reader's own paths, section 8); the caller is present at least at `workspace`, but for a thing they are let in on
     by a row on it alone (an invite to the thing): located at the workspace it lives in only, every row of its path
-    inert as they are; `under`, when given, must be a present row of it (else denied); O(depth), keyed reads of the
-    World's lines. It is what an address names (section 21: a path that isn't it is not available) and what an app gets
-    (`usePathRows`);
+    inert as they are; and for a group at its home (`"group"` below), whose rows are inert where they aren't present (a
+    member present nowhere there); `under`, when given, must be a present row of it (else denied); O(depth), keyed
+    reads of the World's lines. It is what an address names (section 21: a path that isn't it is not available) and
+    what an app gets (`usePathRows`);
   - `placement` `"here" | "above" | "hidden"` with `row` the thing's management row (`ManagedRow`;
     hidden only for Hide holders, a bare row only in the management listing's terms); `"people"` with the person's or
     group's `usePeople` row as seen from `workspace`, and `through`: `null` for a party present there by its own row,

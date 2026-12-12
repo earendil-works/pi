@@ -48,13 +48,14 @@ export const PathRow = obj({
 export type PathRow = Static<typeof PathRow>;
 
 /**
- * Where a target sits: `path`, the path rows from Pi down to `workspace` (the caller present at least there, and at
- * `under` when it is given); then, tagged by `placement`, a thing's row as the management listing has it (`here`, `above`,
- * `hidden`; a bare row, `letIn: false`, for a manager not let in), a person's or group's row as Share's list has it (`people`; `through`: `null` for a party present by its
- * own row, else the group a person is present through, for a reader who may see that group's members, the row's
- * `from` where that group's row sits), the group itself at its home when no people row places it there (`group`:
- * its info, as `Group` has it; no role there), or the workspace's own path row, the path's last (`workspace`: no
- * thing, person or group asked).
+ * Where a target sits: `path`, the path rows from Pi down to `workspace` (the caller present at least there, but for a
+ * thing they are let in on by a row on it alone or a group at its home: each row inert where they aren't; and present
+ * at `under` when it is given); then, tagged by `placement`, a thing's row as the management listing has it (`here`,
+ * `above`, `hidden`; a bare row, `letIn: false`, for a manager not let in), a person's or group's row as Share's list
+ * has it (`people`; `through`: `null` for a party present by its own row, else the group a person is present through,
+ * for a reader who may see that group's members, the row's `from` where that group's row sits), the group itself at its
+ * home when no people row places it there (`group`: its info, as `Group` has it; no role there), or the workspace's own
+ * path row, the path's last (`workspace`: no thing, person or group asked).
  */
 export const LocateAnswer = union([
 	obj({ kind: lit("denied") }),

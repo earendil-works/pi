@@ -1997,7 +1997,7 @@ builds it.
        judgement decides who may see a group's members for `Group`'s admission and for this route, for every
        principal (`AccessRules.groupAccess`: the server and the manager change, a person present where they meet sees,
        an agent only where it manages). Rejected: members' names as plain text; a person tab not addressed through a
-       workspace.
+       workspace. (Amended by 261: a group with no people row is located at its home as itself.)
 
 ## The agent thing built (ERNDL-1250, 2026-12-03)
 
