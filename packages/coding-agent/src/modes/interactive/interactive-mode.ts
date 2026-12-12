@@ -1156,6 +1156,13 @@ export class InteractiveMode {
 
 		// An external SIGTSTP (kill -TSTP) restores the terminal like Ctrl+Z (#12272).
 		this.ui.setSuspendSignalHandler(() => this.handleCtrlZ());
+		// Before extensions initialize: a session_start dialog may be open when the theme file changes, and cached
+		// output (such as Box backgrounds) only follows a theme change through invalidate().
+		onThemeChange(() => {
+			this.ui.invalidate();
+			this.updateEditorBorderColor();
+			this.ui.requestRender();
+		});
 		// Start the UI before initializing extensions so session_start handlers can use interactive dialogs
 		this.ui.start();
 		this.isInitialized = true;
@@ -1265,13 +1272,6 @@ export class InteractiveMode {
 
 		// Render initial messages AFTER showing loaded resources
 		this.renderInitialMessages();
-
-		// Set up theme file watcher
-		onThemeChange(() => {
-			this.ui.invalidate();
-			this.updateEditorBorderColor();
-			this.ui.requestRender();
-		});
 
 		// Set up git branch watcher (uses provider instead of footer)
 		this.footerDataProvider.onBranchChange(() => {
@@ -2970,6 +2970,8 @@ export class InteractiveMode {
 	private showTopExtensionDialog(): void {
 		const top = this.extensionDialogs.at(-1);
 		const component = top?.component ?? this.editor;
+		// A covered dialog or the editor missed invalidations while unmounted, such as a theme change.
+		component.invalidate();
 		this.editorContainer.clear();
 		this.editorContainer.addChild(component);
 		this.ui.setFocus(component);
@@ -5231,6 +5233,8 @@ export class InteractiveMode {
 			if (this.activeSelectorToken !== token) return;
 			this.activeSelectorToken = undefined;
 			this.activeSelectorDispose = undefined;
+			// The editor missed invalidations while the selector replaced it, such as a theme change.
+			this.editor.invalidate();
 			this.editorContainer.clear();
 			this.editorContainer.addChild(this.editor);
 			this.ui.setFocus(this.editor);

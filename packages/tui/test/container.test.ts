@@ -115,6 +115,41 @@ describe("container output reuse", () => {
 		assert.strictEqual(spacer.render(10).length, 3);
 	});
 
+	it("does not call the background function while box output is reused", () => {
+		let calls = 0;
+		const box = new Box(1, 0, (text) => {
+			calls++;
+			return `[${text}]`;
+		});
+		box.addChild(new Text("boxed", 0, 0));
+		const first = box.render(20);
+		const callsAfterFirst = calls;
+		assert.strictEqual(box.render(20), first);
+		assert.strictEqual(calls, callsAfterFirst);
+	});
+
+	it("renders a box again for a new background function or after invalidate", () => {
+		let color = "red";
+		const bg = (text: string) => `<${color}>${text}`;
+		const box = new Box(0, 0, bg);
+		box.addChild(new Text("x", 0, 0));
+		assert.ok(box.render(10)[0]!.startsWith("<red>"));
+
+		// Without a call, a change in what the function reads keeps the output: a theme change invalidates.
+		color = "blue";
+		assert.ok(box.render(10)[0]!.startsWith("<red>"));
+		box.invalidate();
+		assert.ok(box.render(10)[0]!.startsWith("<blue>"));
+
+		// Setting the same function again paints again, like Text.setCustomBgFn().
+		color = "yellow";
+		box.setBgFn(bg);
+		assert.ok(box.render(10)[0]!.startsWith("<yellow>"));
+
+		box.setBgFn((text) => `<green>${text}`);
+		assert.ok(box.render(10)[0]!.startsWith("<green>"));
+	});
+
 	it("dispatches mouse events by the rendered child heights", () => {
 		const hits: string[] = [];
 		const target = (name: string, lines: number) => ({

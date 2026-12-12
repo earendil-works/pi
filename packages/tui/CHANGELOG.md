@@ -15,6 +15,7 @@
 
 - `@` file completion inserts selected files and directories as plain paths, without the `@`: models copied the `@` into tool paths. After a directory, the search continues inside it while the cursor stays in that path. An `@` that is part of the name stays (`@types/global.d.ts`). A path that would read as a command at the start of a prompt is written as a path: `./!date`, `"/export"` ([#12758](https://github.com/earendil-works/pi/issues/12758))
 - Markdown links whose href is not an http, https, mailto or file URL (or not resolved by `resolveLink`) now render as plain text followed by the target instead of as a dead clickable link
+- `Box` no longer calls its background function on every render to detect a changed background: it paints again after `setBgFn()` (also with the same function), `invalidate()`, or a change of children, width or padding. A background function whose output changes on its own, such as one reading the current theme, needs `invalidate()`, which pi calls on theme changes ([#13061](https://github.com/earendil-works/pi/pull/13061))
 
 ### Fixed
 
@@ -23,6 +24,7 @@
 - Fixed slow cursor movement and typing in the `Editor` with a long text: every key wrapped the whole text up to four times. Cursor movement and rendering now share one layout, which wraps again only lines that changed, and rendering builds only the visible rows. In a 1,000-line prompt Up takes 0.5 ms instead of 365 ms and typing 0.8 ms instead of 92 ms ([#8029](https://github.com/earendil-works/pi/issues/8029), [#13054](https://github.com/earendil-works/pi/pull/13054))
 - Fixed `Editor` and `Input` undo history growing without bound: each undo step holds a full copy of the text, so typing into a large prompt kept adding copies. The history now keeps the last 1,000 steps. Typing 3,000 words into a 180 KB prompt holds about 200 MB instead of 580 MB ([#13059](https://github.com/earendil-works/pi/pull/13059))
 - Fixed long transcripts doing work for unchanged components on every frame: a container whose children did not change allocates nothing, a child that returns new but equal lines is compared by identity again from the next frame, and `Spacer` returns the same array. A streaming frame of a 4,500-entry session takes about 12 ms instead of 20, and peak memory while streaming drops from about 1 GB to 500-700 MB ([#13060](https://github.com/earendil-works/pi/pull/13060))
+- Fixed every `Box` building a background sample string on every frame: on a long transcript with thousands of tool rows this was about 12% of all allocation while a message streamed ([#13061](https://github.com/earendil-works/pi/pull/13061))
 
 ## [1.10.0] - 2026-12-11
 
