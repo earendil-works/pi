@@ -235,6 +235,25 @@ describe("no park", () => {
 		await harness.close(context);
 	});
 
+	it("while one call runs beside ten parked ones: each check reads the running one first, not every call", async () => {
+		const chat = parkChat();
+		const { harness, root, submission } = await start(
+			chat,
+			`return (await Promise.all([...Array.from({ length: 10 }, (_, i) => tools.gated({ label: "g" + i })), tools.slow({ label: "s" })])).length;`,
+		);
+		await eventually(async () => {
+			const slots = (await harness.snapshot(LiveDoc, root.id, context))?.nestedTools ?? [];
+			return slots.filter((slot) => slot.status === "sleeping").length === 10;
+		});
+		await running(harness);
+		// The first full check reads the ten parked calls and the running one; every later check, one per call that
+		// parked, reads the running one alone.
+		expect(chat.counters.taskReads).toBeLessThanOrEqual(11 + 10);
+		await root.abort(context);
+		expect((await submission.wait(context)).status).toBe("unanswered");
+		await harness.close(context);
+	});
+
 	it("while a nested call streams output: its output commits read no task", async () => {
 		const chat = parkChat();
 		const { harness, submission } = await start(
