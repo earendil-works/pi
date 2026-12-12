@@ -114,7 +114,7 @@ function Chrome({ onSlot }: { readonly onSlot: (element: HTMLElement | null) => 
 								onFailed={setFailed}
 								title={t("stopped")}
 							>
-								<Shown page={page} />
+								<Shown current={page === next} page={page} />
 							</ViewBoundary>
 						</OwnBar.Provider>
 					</ChromeChoice.Provider>
@@ -125,8 +125,11 @@ function Chrome({ onSlot }: { readonly onSlot: (element: HTMLElement | null) => 
 	);
 }
 
-/** What the main area shows for `page`: `/me`, a note, or the page host's rendering. */
-function Shown({ page }: { readonly page: PageShown }) {
+/**
+ * What the main area shows for `page`: `/me`, a note, or the page host's rendering (`current`: `page` is the page decided
+ * for the address now, not one only still drawn).
+ */
+function Shown({ page, current }: { readonly page: PageShown; readonly current: boolean }) {
 	switch (page.kind) {
 		case "me":
 			return <MePage />;
@@ -135,7 +138,7 @@ function Shown({ page }: { readonly page: PageShown }) {
 		case "nothing":
 			return <Note text="nothingToShow" />;
 		default:
-			return <PageView page={page} />;
+			return <PageView current={current} page={page} />;
 	}
 }
 

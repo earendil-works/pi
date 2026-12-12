@@ -181,9 +181,11 @@ export const HostedView = thingsWeb.component<HostedViewProps>("hosted-view");
 
 /**
  * The page host's rendering: draws the page it's given. A frame gives it what still draws, `useDrawnPage(usePageView())`
- * (the chrome's frame calls them once and renders this).
+ * (the chrome's frame calls them once and renders this), and whether that is the page decided for the address now
+ * (`current`, by default: `false` for one only still drawn while the next address loads, so no correction of its piece
+ * replaces the next address's entry).
  */
-export const PageView = thingsWeb.component<{ readonly page: PageShown }>("page-view");
+export const PageView = thingsWeb.component<{ readonly page: PageShown; readonly current?: boolean }>("page-view");
 
 /** What a sheet frame shows: its title, its content, and what a dismissal asks of its owner. */
 export type SheetFrameProps = {

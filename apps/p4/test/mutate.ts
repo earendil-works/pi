@@ -117,9 +117,12 @@ async function typeCheck(app: string, tests: readonly string[]): Promise<Outcome
  * out at two minutes, so the file goes on and its failures print before the check's kill at five.
  */
 function runTests(app: string, tests: readonly string[]): Promise<Outcome> {
+	// Page stand-ins' tests (`.tsx`) run with their DOM loaded first, as `npm run test:page` runs them.
+	const page = tests.some((test) => test.endsWith(".tsx")) ? ["--import", "@earendil-works/p4/v1/testing/page"] : [];
 	return run(app, [
 		"--conditions=source",
 		"--disable-warning=ExperimentalWarning",
+		...page,
 		"--test",
 		"--test-timeout=120000",
 		"--test-reporter=spec",

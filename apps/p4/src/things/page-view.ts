@@ -41,7 +41,6 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type AppPick, appNamed, pickApp, pickHomeApp } from "./app-order.ts";
 import { Apps, type RegisteredApp, type RegisteredApps } from "./apps.ts";
 import { DefaultApp } from "./default-app.ts";
-import { parsePiece } from "./hosted-route.ts";
 import { isPathOf, usePathRows } from "./path-rows.ts";
 import { showedAt, wasShownAt } from "./shown-targets.ts";
 import { useThingHold } from "./thing-page.ts";
@@ -152,8 +151,7 @@ export function useDrawnPage(page: PageShown): PageShown {
  * as `denied` refused), `last` what was drawn before (`loading` at first), at `route`, among the apps registered now
  * (`undefined` while they load: what was drawn stays as it was).
  * - `page` loading: `last`, but an app page only while `apps` registers its app (by id: the live registration, with the
- *   live registry, so what draws and what it moves and links by are never an older copy; a reloaded registration's
- *   piece read with its own shape, one it can't read its start); gone, nothing.
+ *   live registry, so what draws and what it moves and links by are never an older copy); gone, nothing.
  * - `page` denied, not refused, at the address an app page `last` was drawn at: `last` the same way (the app shows its
  *   target unreadable in place while the page goes up).
  * - else `page`.
@@ -168,10 +166,7 @@ export function drawnPage(page: PageShown, last: PageShown, route: Route, apps: 
 	const app = apps.byId.get(last.app.app)?.value;
 	if (app === undefined) return page;
 	if (app === last.app) return apps === last.apps ? last : { ...last, apps };
-	// A reloaded registration reads the piece the old one drew with its own shape: one it can't read draws its start,
-	// with no correction of the address (the address is the next page's now; the page corrects its own when it is).
-	const read = parsePiece(app.route, last.piece);
-	return { ...last, app, apps, piece: read.malformed ?? last.piece };
+	return { ...last, app, apps };
 }
 
 /** A page an app draws. */

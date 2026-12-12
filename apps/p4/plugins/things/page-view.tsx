@@ -1,12 +1,15 @@
 // `PageView` (the token is `/v1/web`'s, `contract.web.ts`): the page host's rendering of the page its frame gives it,
-// what the page still draws (`useDrawnPage(usePageView())`, target §21). An app gets its `AppProps` (how the address names it, its root, the path rows, the focus, its route
-// over the piece); a target its view with its piece, or the Settings face; a denied target, and an address naming
-// another path than its real one, the neutral "Not available". Each piece's changes become the page's history: a push
-// is a new entry (`navigate`), a replace corrects the current one (`redirect`), always at the same path with the app
-// (`?app=`) or the view pinned. A target the page's view host found denied comes as `denied` too (`usePageView` binds
-// the host to what shows). It draws the page as given: the frame keeps the page shown last while the next address
-// loads (`useDrawnPage`), so an app stays the same component (its frame and its state kept: a move inside an app
-// doesn't blank or rebuild it).
+// what the page still draws (`useDrawnPage(usePageView())`, target §21). An app gets its `AppProps` (how the address
+// names it, its root, the path rows, the focus, its route over the piece); a target its view with its piece, or the
+// Settings face; a denied target, and an address naming another path than its real one, the neutral "Not available".
+// Each piece's changes become the page's history, always at the same path with the app (`?app=`) or the view pinned: a
+// push is a new entry (`navigate`); a replace corrects the current entry (`redirect`) only while the page is the one
+// decided for the address (`current`): one only still drawn while the next address loads never rewrites the next
+// address's entry, whatever level of its piece asks (a hosted view's correction comes up through its host's `replace`);
+// its own address corrects itself when it is drawn for it again. A target the page's view host found denied comes as
+// `denied` too (`usePageView` binds the host to what shows). It draws the page as given: the frame keeps the page shown
+// last while the next address loads (`useDrawnPage`), so an app stays the same component (its frame and its state
+// kept: a move inside an app doesn't blank or rebuild it).
 
 import type { WorkspaceId } from "@earendil-works/p4/v1";
 import {
@@ -25,8 +28,11 @@ import { useCallback, useMemo } from "react";
 import { HostedShown } from "./hosted-view.tsx";
 import { NotAvailable, NoView } from "./not-available.tsx";
 
-/** The page it is given: what the page still draws, as its frame follows the rule (see the file's head). */
-export function PageViewPart({ page }: { readonly page: PageShown }) {
+/**
+ * The page it is given: what the page still draws, as its frame follows the rule; `current` (by default), whether it is
+ * the page decided for the address now (see the file's head).
+ */
+export function PageViewPart({ page, current = true }: { readonly page: PageShown; readonly current?: boolean }) {
 	switch (page.kind) {
 		case "loading":
 		case "me":
@@ -36,9 +42,9 @@ export function PageViewPart({ page }: { readonly page: PageShown }) {
 		case "denied":
 			return <NotAvailable />;
 		case "app":
-			return <App page={page} />;
+			return <App current={current} page={page} />;
 		case "target":
-			return <Shown page={page} />;
+			return <Shown current={current} page={page} />;
 	}
 }
 
@@ -46,12 +52,12 @@ export function PageViewPart({ page }: { readonly page: PageShown }) {
 type AppPage = Extract<PageShown, { readonly kind: "app" }>;
 
 /** The app drawing the main area, its changes at the same path (or home) with it pinned as the address names it. */
-function App({ page }: { readonly page: AppPage }) {
+function App({ page, current }: { readonly page: AppPage; readonly current: boolean }) {
 	const { app, choice, target, path } = page;
 	const ids = useMemo(() => path.map(({ workspace }) => workspace), [path]);
 	const onPiece = useCallback<OnPiece>(
-		(next, how) => step(target === undefined ? homePath(next, choice) : at(ids, target, choice, next), how),
-		[ids, target, choice],
+		(next, how) => step(target === undefined ? homePath(next, choice) : at(ids, target, choice, next), how, current),
+		[ids, target, choice, current],
 	);
 	const route = useHostedRoute(app.route, page.piece, onPiece);
 	return <app.View choice={choice} focus={page.focus} path={path} root={page.root} route={route} />;
@@ -63,13 +69,20 @@ function at(ids: readonly WorkspaceId[], target: Target, choice: AppChoice, piec
 }
 
 /** A target's content with no app, its changes at the target's address in its face. */
-function Shown({ page }: { readonly page: Extract<PageShown, { readonly kind: "target" }> }) {
+function Shown({
+	page,
+	current,
+}: {
+	readonly page: Extract<PageShown, { readonly kind: "target" }>;
+	readonly current: boolean;
+}) {
 	const { target, face, content, path } = page;
 	const view = face.kind === "view" ? face.view : undefined;
 	const ids = useMemo(() => path.map(({ workspace }) => workspace), [path]);
 	const onPiece = useCallback<OnPiece>(
-		(piece, how) => step(targetPath(ids, target, view === undefined ? NONE : { kind: "view", view }, piece), how),
-		[ids, target, view],
+		(piece, how) =>
+			step(targetPath(ids, target, view === undefined ? NONE : { kind: "view", view }, piece), how, current),
+		[ids, target, view, current],
 	);
 	switch (content.kind) {
 		case "view":
@@ -85,8 +98,11 @@ function Shown({ page }: { readonly page: Extract<PageShown, { readonly kind: "t
 
 const NONE = { kind: "none" } as const;
 
-/** One history step to `path`: a new entry, or the current one corrected. */
-function step(path: string, how: "push" | "replace"): void {
+/**
+ * One history step to `path`: a new entry; or the current one corrected, only by the page decided for the address now
+ * (`current`): a page only still drawn leaves the next address's entry as it is.
+ */
+function step(path: string, how: "push" | "replace", current: boolean): void {
 	if (how === "push") navigate(path);
-	else redirect(path);
+	else if (current) redirect(path);
 }

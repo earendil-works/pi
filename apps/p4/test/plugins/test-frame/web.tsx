@@ -53,7 +53,7 @@ function Frame() {
 				data-target={target === undefined ? "" : JSON.stringify(target)}
 				data-area={page.kind === "target" ? page.area : ""}
 			>
-				<PageView page={drawn} />
+				<PageView current={drawn === page} page={drawn} />
 			</main>
 		</>
 	);

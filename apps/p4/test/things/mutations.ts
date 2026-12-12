@@ -1446,7 +1446,7 @@ const MAKING_4A: readonly Mutation[] = [
 	{
 		rule: "what still draws re-resolves a kept app page from the live registry",
 		file: "src/things/page-view.ts",
-		find: "return { ...last, app, apps, piece: read.malformed ?? last.piece };",
+		find: "return { ...last, app, apps };",
 		replace: "return last;",
 		tests: ["test/things/page-view.test.ts"],
 	},
@@ -1455,13 +1455,6 @@ const MAKING_4A: readonly Mutation[] = [
 		file: "src/things/page-view.ts",
 		find: "if (app === last.app) return apps === last.apps ? last : { ...last, apps };",
 		replace: "if (app === last.app) return last;",
-		tests: ["test/things/page-view.test.ts"],
-	},
-	{
-		rule: "what still draws reads a reloaded registration's piece with its own shape, its start where it can't",
-		file: "src/things/page-view.ts",
-		find: "piece: read.malformed ?? last.piece",
-		replace: "piece: last.piece",
 		tests: ["test/things/page-view.test.ts"],
 	},
 	{
@@ -1486,11 +1479,19 @@ const MAKING_4A: readonly Mutation[] = [
 		tests: ["test/things/page-view.test.ts"],
 	},
 	{
+		rule: "a page only still drawn never corrects the next address's entry, at any level of its piece",
+		file: "plugins/things/page-view.tsx",
+		find: "else if (current) redirect(path);",
+		replace: "else redirect(path);",
+		tests: ["plugins/things/test/page-view.test.tsx"],
+		fails: "no replace of the next address's entry",
+	},
+	{
 		rule: "the page's view host binds no app while an open refused shows Not available (in a browser)",
 		file: "src/things/page-view.ts",
 		find: "useBindPageHost(useDrawnPage(usePageRefused() ? REFUSED : decided));",
 		replace: "useBindPageHost(useDrawnPage(decided));",
-		tests: ["test/app-links.test.ts"],
+		tests: ["test/drawn-page.test.ts"],
 		fails: "no app bound while Not available shows",
 	},
 	{
