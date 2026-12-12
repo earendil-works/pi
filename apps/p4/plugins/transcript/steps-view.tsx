@@ -302,7 +302,11 @@ function CallItem(props: {
 		<Timeline.Item value={id} data-step={id} data-transcript-step={call.name} status={timelineStatus(call.status)}>
 			<Timeline.Trigger
 				icon={<CallIcon card={card} call={call} />}
-				end={failure === undefined ? undefined : <StepEnd failure={text(failure)} />}
+				end={
+					failure === undefined && tool.durationMs === undefined ? undefined : (
+						<StepEnd failure={failure === undefined ? undefined : text(failure)} durationMs={tool.durationMs} />
+					)
+				}
 			>
 				<Timeline.Title>
 					<CallWords card={card} call={call} />
@@ -339,13 +343,29 @@ function CallItem(props: {
 	);
 }
 
-/** What stays at the end of a call's title line: how it failed (its card's word, "exit 1"). */
-function StepEnd({ failure }: { readonly failure: string }) {
+/**
+ * What stays at the end of a call's title line: how it failed (its card's word, "exit 1") and, once it ran, how long
+ * it took, quietly.
+ */
+function StepEnd(props: { readonly failure: string | undefined; readonly durationMs: number | undefined }) {
+	const { t } = useMessages(messages);
+	const { failure, durationMs } = props;
 	return (
-		<span className={styles.failure} data-step-failure="">
-			<span className={rowStyles.hidden}>, </span>
-			{failure}
-		</span>
+		<>
+			{failure === undefined ? null : (
+				<span className={styles.failure} data-step-failure="">
+					<span className={rowStyles.hidden}>, </span>
+					{failure}
+				</span>
+			)}
+			{durationMs === undefined ? null : (
+				<span data-step-time="">
+					<span className={rowStyles.hidden}>, </span>
+					{failure === undefined ? null : <span aria-hidden="true"> · </span>}
+					{t("stepTime", durationMs)}
+				</span>
+			)}
+		</>
 	);
 }
 

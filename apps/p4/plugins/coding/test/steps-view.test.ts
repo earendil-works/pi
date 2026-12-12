@@ -5,8 +5,8 @@
 // `~side/pi.transcript.steps/<conversation>/<run>` (the run named by its first step's id), its steps in order, none
 // opened; the line keeps `aria-expanded` while the view shows its run, and drops it once the view closes; a line turned
 // back to a step opens the view at that step, opened (`/<step>` in the address); a step opens to its Input and Output as
-// code, a failed one marked failed and opening to its Error (marked as one), each described by its output's last line
-// or its failure's first; a long output wraps its lines, cut to its first ones until Show more opens it, nothing in it
+// code (a tool without a card: its arguments as JSON, its text), a failed one marked failed and opening to its Error
+// (marked as one), described by its failure's first line; a long output wraps its lines, cut to its first ones until Show more opens it, nothing in it
 // scrolling; while the run goes on, its new steps come into the open view. Skipped without `P4_BROWSER_TESTS=1` and
 // `CHROMIUM_BIN`.
 
@@ -200,7 +200,7 @@ for (const { name, viewport, phone } of LOOKS) {
 					`document.querySelector('[data-transcript-steps] [data-step="${step}"][data-open]') !== null`,
 				);
 				await page.browser.wait(
-					`${sections(step)}.some((text) => text.startsWith("Input") && text.includes("npm test"))`,
+					`${sections(step)}.some((text) => text.startsWith("Terminal") && text.includes("$ npm test"))`,
 				);
 				noErrors(w);
 			} finally {
@@ -215,9 +215,9 @@ for (const { name, viewport, phone } of LOOKS) {
 				await write(
 					w,
 					[
-						{ tool: "bash", args: { command: "npm test" }, result: "building\n2 passed" },
+						{ tool: "lookup", args: { command: "npm test" }, result: "building\n2 passed" },
 						{
-							tool: "bash",
+							tool: "lookup",
 							args: { command: "npm run lint" },
 							result: "lint: 3 problems\nsrc/a.ts",
 							isError: true,
@@ -229,9 +229,9 @@ for (const { name, viewport, phone } of LOOKS) {
 				await page.browser.wait(`${SHOWN_STEPS}.length === 2`);
 				const [passed, failed] = (await shownSteps(page)).map((step) => step.id);
 				const item = (id: string | undefined) => `[data-transcript-steps] [data-step="${id}"]`;
-				// Each described by its output's last line, a failure by its first.
-				assert.match(await page.browser.text(`${item(passed)} button`), /Ran npm test\s*2 passed/);
-				assert.match(await page.browser.text(`${item(failed)} button`), /Ran npm run lint\s*lint: 3 problems/);
+				// A tool without a card: its name and first short argument; a failure described by its first line.
+				assert.match(await page.browser.text(`${item(passed)} button`), /^lookup npm test$/);
+				assert.match(await page.browser.text(`${item(failed)} button`), /^lookup npm run lint\s*lint: 3 problems$/);
 				assert.equal(
 					await page.browser.evaluate(`document.querySelector('${item(failed)}').dataset.status`),
 					"failed",
@@ -267,7 +267,7 @@ for (const { name, viewport, phone } of LOOKS) {
 				const { page } = w;
 				const lines = Array.from({ length: 40 }, (_, index) => `line ${index + 1}`);
 				const result = [`${"wide ".repeat(80)}end`, ...lines].join("\n");
-				await write(w, [{ tool: "bash", args: { command: "cat log" }, result }], "Looked.");
+				await write(w, [{ tool: "lookup", args: { command: "cat log" }, result }], "Looked.");
 				await page.browser.click(LINE);
 				await page.browser.wait(`${SHOWN_STEPS}.length === 1`);
 				const [step] = (await shownSteps(page)).map((each) => each.id);
@@ -275,6 +275,10 @@ for (const { name, viewport, phone } of LOOKS) {
 				await page.browser.click(`${item} button`);
 				const output = `${item} section:last-of-type`;
 				await page.browser.wait(`document.querySelector('${output} [data-step-code="cut"]') !== null`);
+				// The step's panel opened for good: while it grows, Show more moves under the click.
+				await page.browser.wait(
+					`document.querySelector("[data-transcript-steps]").getAnimations({ subtree: true }).length === 0`,
+				);
 				// Nothing in the output scrolls, sideways or down: the long line wraps, the rest is cut.
 				const scrolls = `[...document.querySelectorAll('${output} *')].some((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== "visible" && getComputedStyle(e).overflowX !== "hidden" || e.scrollHeight > e.clientHeight + 1 && getComputedStyle(e).overflowY !== "visible" && getComputedStyle(e).overflowY !== "hidden")`;
 				assert.equal(await page.browser.evaluate(scrolls), false, "nothing scrolls in the output");

@@ -2,8 +2,10 @@
 // calls written as Durable writes them (`cards-page.ts`): a failed call's step says what went wrong in the card's words
 // ("No such file: server/secrets.json"), a failed command's exit code at the end of its title's line, never cut ("exit
 // 127"), and opens to its error without Durable's diagnostics block, nowhere on the page; a read of a picture opens to
-// the picture alone, which opens the viewer as a history step (pushState) that Back closes. Shots in `SHOTS`
-// (`coding-cards-<case>-<width>`). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// the picture alone, which opens the viewer as a history step (pushState) that Back closes; a command's step is one
+// terminal block: the command once, its output's last ten lines until "Show all N lines", a spilled output's file in a
+// line, its exit code and time at the end of its title's line. Shots in `SHOTS` (`coding-cards-<case>-<width>`).
+// Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -11,7 +13,7 @@ import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP, type OpenedPage, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
 import { areaWorld, moved, noErrors } from "../../../test/coding-area.ts";
 import { historyMoves } from "../../../test/page-tools.ts";
-import { FAILING, imageRead, openStep, showSteps, step, write } from "./cards-page.ts";
+import { BUILD_OUTPUT, COMMANDS, FAILING, imageRead, openStep, showSteps, step, write } from "./cards-page.ts";
 
 /** The texts of step `index`'s parts: its button (title and description) and its opened sections. */
 function stepTexts(page: OpenedPage, index: number): Promise<{ readonly button: string; readonly sections: string[] }> {
@@ -50,7 +52,7 @@ for (const viewport of [PHONE, DESKTOP]) {
 					edit!.sections.at(-1)?.startsWith("ErrorCould not find the exact text"),
 					`edit: ${edit!.sections}`,
 				);
-				assert.match(bash!.button, /^Ran \.\/deploy\.sh --dry-run\/bin\/bash: line 1.*, exit 127$/);
+				assert.match(bash!.button, /^Ran \.\/deploy\.sh --dry-run\/bin\/bash: line 1.*, exit 127, {2}· 240ms$/);
 				// The exit code shows whole at the end of the title's line, however long the title.
 				const end = await page.browser.evaluate<{ shown: boolean; whole: boolean; inLine: boolean }>(`(() => {
 					const end = document.querySelector(${JSON.stringify(`${step(2)} [data-step-failure]`)});
@@ -67,10 +69,12 @@ for (const viewport of [PHONE, DESKTOP]) {
 					{ shown: true, whole: true, inLine: true },
 					"the exit code on the title's line, whole",
 				);
-				assert.ok(bash!.sections.at(-1)?.startsWith("Error/bin/bash: line 1"), `bash: ${bash!.sections}`);
+				assert.deepEqual(bash!.sections, [
+					"Terminal$ ./deploy.sh --dry-run\n/bin/bash: line 1: ./deploy.sh: No such file or directory",
+				]);
 				assert.equal(await page.browser.evaluate(HARNESS_SHOWN), false, "no diagnostics block anywhere");
 				const marked = await page.browser.evaluate<number>(
-					`document.querySelectorAll('[data-transcript-steps] section[data-step-error]').length`,
+					`document.querySelectorAll('[data-transcript-steps] section:is([data-step-error], [data-tools-command="failed"])').length`,
 				);
 				assert.equal(marked, 3, "each error marked as one");
 				await page.browser.settled("[data-transcript-steps]");
@@ -91,7 +95,7 @@ for (const viewport of [PHONE, DESKTOP]) {
 				const picture = `${step(0)} [data-transcript-image="loaded"]`;
 				await page.browser.wait(`document.querySelector(${JSON.stringify(picture)})?.naturalWidth === 192`);
 				const read = await stepTexts(page, 0);
-				assert.match(read.button, /^Read logo\.pngImage$/);
+				assert.match(read.button, /^Read logo\.pngImage, 20ms$/);
 				assert.deepEqual(read.sections, ["Image"], "the picture alone: no output, no note");
 				assert.equal(await page.browser.evaluate(HARNESS_SHOWN), false);
 				await page.browser.settled("[data-transcript-steps]");
@@ -113,6 +117,71 @@ for (const viewport of [PHONE, DESKTOP]) {
 				assert.equal(
 					await page.browser.evaluate(`document.querySelector(${JSON.stringify(picture)}) !== null`),
 					true,
+				);
+				noErrors(w);
+			} finally {
+				await w.close();
+			}
+		});
+
+		it("a command's step: one terminal block, the command once, its output's last lines until Show all, its exit code and time", async () => {
+			const { w } = await areaWorld(viewport);
+			try {
+				const { page } = w;
+				await write(w, COMMANDS, "The build fails.");
+				await showSteps(page, COMMANDS.length);
+				for (let index = 0; index < COMMANDS.length; index++) await openStep(page, index);
+				const ends = await page.browser.evaluate<{ failure: string | null; time: string | null }[]>(
+					`[...document.querySelectorAll("[data-transcript-steps] [data-step]")].map((item) => ({
+						failure: item.querySelector("[data-step-failure]")?.textContent ?? null,
+						time: item.querySelector("[data-step-time]")?.textContent ?? null,
+					}))`,
+				);
+				assert.deepEqual(ends, [
+					{ failure: ", exit 1", time: ",  · 2.3s" },
+					{ failure: null, time: ", 61ms" },
+				]);
+				const blocks = await page.browser.evaluate<
+					{ sections: number; code: string; toggle: string; note: string | null }[]
+				>(
+					`[...document.querySelectorAll("[data-transcript-steps] [data-step]")].map((item) => ({
+						sections: item.querySelectorAll("section").length,
+						code: item.querySelector("[data-tools-command] code").textContent,
+						toggle: item.querySelector("[data-tools-command] button[aria-expanded]")?.textContent ?? "",
+						note: item.querySelector("[data-tools-command-spilled]")?.textContent ?? null,
+					}))`,
+				);
+				const build = BUILD_OUTPUT.split("\n");
+				assert.deepEqual(
+					blocks[0],
+					{
+						sections: 1,
+						code: ["$ npm run build 2>&1 | tail -40", ...build.slice(-10)].join("\n"),
+						toggle: "Show all 38 lines",
+						note: null,
+					},
+					"the command once, then its last ten lines; no Input section",
+				);
+				assert.equal(blocks[1]?.toggle, "Show all 400 lines");
+				assert.equal(blocks[1]?.note, "The whole output is in /tmp/pi-bash-1a2b3c.log");
+				assert.equal(
+					await page.browser.evaluate(
+						`document.querySelector('${step(0)} [data-tools-command]').dataset.toolsCommand`,
+					),
+					"failed",
+				);
+				// Nothing in a block scrolls sideways: the long command wraps.
+				const scrolls = `[...document.querySelectorAll("[data-tools-command] *")].some((e) => e.scrollWidth > e.clientWidth + 1 && !["visible", "hidden"].includes(getComputedStyle(e).overflowX))`;
+				assert.equal(await page.browser.evaluate(scrolls), false, "nothing scrolls sideways");
+				await page.browser.settled("[data-transcript-steps]");
+				await page.browser.screenshot(join(SHOTS, `coding-cards-command-${width}.png`));
+				await page.browser.click(`${step(0)} [data-tools-command] button[aria-expanded]`);
+				await page.browser.wait(
+					`document.querySelector('${step(0)} [data-tools-command] code').textContent.split("\\n").length === 39`,
+				);
+				assert.equal(
+					await page.browser.text(`${step(0)} [data-tools-command] button[aria-expanded]`),
+					"Show the last 10 lines",
 				);
 				noErrors(w);
 			} finally {

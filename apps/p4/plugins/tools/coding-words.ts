@@ -3,9 +3,9 @@
 // build.mjs": a file by its name), in the present while it runs ("Running npm test", a command's first line only); its
 // step's description (a failure's first line, else a command's last output line, a read's lines or image, a file's
 // path, a file tool's known failure in its words: "No such file: server/secrets.json"); a failed command's exit code; a
-// run's summary per tool ("Ran 2 commands"); and its step's input in the steps view: a command in bash, a written
-// file's content in its language, an edit as a diff, nothing for a read. The file tools' result is
-// `coding-cards.tsx`'s, joined in the web facet.
+// run's summary per tool ("Ran 2 commands"); and its step's input in the steps view: none for a command (its terminal
+// block shows it), a written file's content in its language, an edit as a diff, nothing for a read. The file tools'
+// result is `coding-cards.tsx`'s, joined in the web facet.
 
 import type { MessageData } from "@earendil-works/p4/v1";
 import type { CardCall, Label, ToolCall, ToolCard } from "@earendil-works/p4/v1/web/transcript";
@@ -14,7 +14,7 @@ import { messages } from "./messages.ts";
 /** A coding tool's card's words, description, failure and input. */
 export type CodingWords = Pick<ToolCard, "describe" | "running" | "description" | "failure" | "summary" | "input">;
 
-/** bash's words: "Ran" a command, or "Searched" for a search command (`rg`, `grep`, `find` …); its input in bash. */
+/** bash's words: "Ran" a command, or "Searched" for a search command (`rg`, `grep`, `find` …); no input of its own. */
 export const bashWords: CodingWords = {
 	describe: (call) => ({ label: commandLabel(commandOf(call), "cardRan", "cardSearched") }),
 	running: (call) => commandLabel(firstLine(commandOf(call)) ?? "", "cardRunning", "cardSearching"),
@@ -25,7 +25,8 @@ export const bashWords: CodingWords = {
 		return code === undefined ? undefined : messages.message("exitCode", Number(code));
 	},
 	summary: (count) => ({ message: messages.message("ranCommands", count), count }),
-	input: (call) => ({ code: commandOf(call), language: "bash" }),
+	// Its command shows once, at the top of its terminal block (`command-detail.tsx`).
+	input: () => null,
 };
 
 /** read's words: "Read" the file's name; described as an image, by the lines it read, else by its path; no input. */
@@ -201,7 +202,7 @@ function lastLine(text: string): string | undefined {
 }
 
 /** A command's text: its `command` argument. */
-function commandOf(call: CardCall): string {
+export function commandOf(call: CardCall): string {
 	return stringArg(call, "command") ?? "";
 }
 

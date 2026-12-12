@@ -1,6 +1,7 @@
 // A tool call as its card sees it (target §18, "Tool cards"): the call's fields from Durable's live slot while it runs
 // (`pending`, `running`, `sleeping` and `waiting` as `parked`, `done`) with its running output and `details()`, then
-// from its result entry (its text without the diagnostics Durable appends to it, `details`, images, diagnostics; code
+// from its result entry (its text without the diagnostics Durable appends to it, `details`, images, diagnostics, the
+// time it ran; code
 // mode's nested calls from its `details.calls`, their arguments parsed whole where code mode kept them whole); what it
 // gave back as shown (`shownOutput`: a failure without output by its error's words); how it ended from the result's
 // last diagnostic (`interrupted`: a restart cut it, counted as an error; `aborted` and `abandoned`: cancelled). And a
@@ -30,6 +31,8 @@ type ResultMessage = {
 	readonly content: readonly ({ type: "text"; text: string } | ImageReference)[];
 	readonly isError: boolean;
 	readonly details?: JsonValue;
+	/** How long the tool ran, as Durable measured it. */
+	readonly durationMs?: number;
 };
 
 /** A script's nested call as code mode's result details list it. */
@@ -148,6 +151,7 @@ export function toolCallOf(
 		...(message.details === undefined ? {} : { details: message.details }),
 		images: content.filter((part): part is ImageReference => part.type === "image"),
 		diagnostics,
+		...(message.durationMs === undefined ? {} : { durationMs: message.durationMs }),
 		...(listed === undefined ? {} : { calls: listed.map((each) => settledNested(each, call.toolCall, card)) }),
 	};
 }

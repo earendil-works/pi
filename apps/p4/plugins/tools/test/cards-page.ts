@@ -86,6 +86,21 @@ export function exited(code: number): Diagnostic {
 	return { severity: "error", code: "exit_code", message: `Command exited with code ${code}` };
 }
 
+/** A build's failing output: 38 lines, its error near the end. */
+export const BUILD_OUTPUT = [
+	"> webshop@2.3.1 build",
+	"> node scripts/build.mjs",
+	"",
+	...Array.from({ length: 28 }, (_, index) => `  bundling src/components/Component${index + 1}.tsx`),
+	"node:fs:624",
+	"    return binding.readFileUtf8(path, stringToFlags(options.flag));",
+	"Error: ENOENT: no such file or directory, open '/home/kim/webshop/scripts/theme.css'",
+	"    at readFileSync (node:fs:624:20)",
+	"    at file:///home/kim/webshop/scripts/build.mjs:4:15",
+	"  code: 'ENOENT',",
+	"Node.js v26.11.1",
+].join("\n");
+
 /** Three calls failing: a read of a file that isn't there, an edit whose text didn't match, a script that isn't there. */
 export const FAILING: readonly Written[] = [
 	{
@@ -132,6 +147,27 @@ export function imageRead(): Written {
 		durationMs: 20,
 	};
 }
+
+/** A failing build's command (its output's 38 lines) and a listing whose 400 lines were spilled to a file. */
+export const COMMANDS: readonly Written[] = [
+	{
+		tool: "bash",
+		args: { command: "npm run build 2>&1 | tail -40" },
+		result: BUILD_OUTPUT,
+		isError: true,
+		diagnostics: [exited(1)],
+		durationMs: 2300,
+	},
+	{
+		tool: "bash",
+		args: { command: 'for i in $(seq 1 400); do echo "src/components/generated/Component$i.tsx"; done' },
+		result: Array.from({ length: 400 }, (_, index) => `src/components/generated/Component${index + 1}.tsx`).join(
+			"\n",
+		),
+		diagnostics: [{ severity: "info", code: "full_output", message: "Full output: /tmp/pi-bash-1a2b3c.log" }],
+		durationMs: 61,
+	},
+];
 
 /** A `width` by `height` PNG of one colour, as base64: a picture a read returns. */
 export function png(width: number, height: number): string {

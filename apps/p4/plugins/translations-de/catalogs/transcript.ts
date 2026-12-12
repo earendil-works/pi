@@ -66,6 +66,14 @@ export const catalog = {
 		working: "Arbeitet…",
 		thinking: "Denkt nach…",
 		steps: (count: number) => (count === 1 ? "1 Schritt" : `${count} Schritte`),
+		stepTime: (ms: number) =>
+			ms < 1000
+				? `${Math.round(ms)} ms`
+				: ms < 10_000
+					? `${(Math.floor(ms / 100) / 10).toFixed(1).replace(".", ",")} s`
+					: ms < 60_000
+						? `${Math.floor(ms / 1000)} s`
+						: `${Math.floor(ms / 60_000)} min ${String(Math.floor(ms / 1000) % 60).padStart(2, "0")} s`,
 		elapsed: (seconds: number) =>
 			seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${String(seconds % 60).padStart(2, "0")} s`,
 		joined: (parts: readonly string[]) =>

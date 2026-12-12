@@ -1,8 +1,9 @@
 // The coding tools' cards' words (`coding-words.ts`): bash's "Ran" and "Searched" (and their present tense, a command's
 // first line), its description (a failure's first line, else its last output line; without output, Durable's error),
-// its exit code and input; read's, write's and edit's verbs over the file's name, their descriptions (a failure's first
-// line, a missing or refused file or a folder in their words, else a read's image or lines, else the path) and inputs
-// (none, the content in its language, the edits as a diff); and each tool's summary.
+// its exit code and no input (its terminal block shows the command); read's, write's and edit's verbs over the file's
+// name, their descriptions (a failure's first line, a missing or refused file or a folder in their words, else a read's
+// image or lines, else the path) and inputs (none, the content in its language, the edits as a diff); and each tool's
+// summary.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -67,8 +68,8 @@ describe("bash's card", () => {
 		assert.equal(bashWords.failure!(timedOut), undefined);
 	});
 
-	it("shows the command in bash, and counts commands", () => {
-		assert.deepEqual(bashWords.input!(call("bash", { command: "npm test" })), { code: "npm test", language: "bash" });
+	it("shows no input of its own (its terminal block shows the command), and counts commands", () => {
+		assert.equal(bashWords.input!(call("bash", { command: "npm test" })), null);
 		const summary = bashWords.summary!(2);
 		assert.deepEqual([summary.message.key, summary.message.params, summary.count], ["ranCommands", [2], 2]);
 	});

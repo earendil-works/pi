@@ -1,10 +1,10 @@
 // A call as its card sees it (`cards.ts`): its status from its result (its last diagnostic: interrupted, cancelled; its
 // error flag), else from its live slot (sleeping and waiting as parked), else pending while the run goes on and
 // interrupted after; its fields live from the slot (output, details, nested calls), then settled from the result (text
-// without the diagnostics Durable appends, images, a script's listed calls); what it gave back as shown (a failure
-// without output by its errors' words); the activity row's words from the cards' summaries and the generic words (also for
-// a call known only by its result); where a call's result shows: nowhere without a `Result`, after the answer by
-// default, else as its card's `hasResult` says, given the call as it ended (pending while it runs).
+// without the diagnostics Durable appends, images, the time it ran, a script's listed calls); what it gave back as
+// shown (a failure without output by its errors' words); the activity row's words from the cards' summaries and the
+// generic words (also for a call known only by its result); where a call's result shows: nowhere without a `Result`,
+// after the answer by default, else as its card's `hasResult` says, given the call as it ended (pending while it runs).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -183,6 +183,18 @@ describe("a call's fields", () => {
 			ids.session("s1"),
 		);
 		assert.equal(plain.output, "a\nb");
+	});
+});
+
+describe("how long a call ran", () => {
+	it("is its result's time as Durable measured it; none while it runs or without one", () => {
+		const timed = { ...result([{ type: "text", text: "ok" }]) };
+		const message = (timed.model as unknown as { durationMs?: number }[])[0]!;
+		message.durationMs = 2300;
+		assert.equal(toolCallOf(call(timed), undefined, undefined, "done", ids.session("s1")).durationMs, 2300);
+		assert.equal(toolCallOf(call(result([])), undefined, undefined, "done", ids.session("s1")).durationMs, undefined);
+		const slot = { callId: "c1", name: "bash", status: "running" as const };
+		assert.equal(toolCallOf(call(), slot, undefined, "running", ids.session("s1")).durationMs, undefined);
 	});
 });
 
