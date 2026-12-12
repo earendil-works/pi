@@ -627,3 +627,46 @@ describe("replay after a wake", () => {
 		}
 	});
 });
+
+describe("stock: calls the model makes, gated directly (no code mode)", () => {
+	const round = (labels: readonly string[]) =>
+		fauxAssistantMessage(
+			labels.map((label, index) => fauxToolCall("gated", { label }, { id: `t${index}` })),
+			{ stopReason: "toolUse" },
+		);
+
+	for (const mode of ["parallel", "sequential"] as const) {
+		it(`a ${mode} round of two gated calls holds no invocation while they wait, answered B then A`, async () => {
+			const chat = parkChat();
+			chat.setup.settings.toolExecution = mode;
+			chat.setup.faux.setResponses([round(["a", "b"]), DONE]);
+			const { harness, root } = await openPark(chat, new MemoryStorage());
+			const submission = await root.submit({ type: "input", content: "go" }, context);
+			/** The gated call `label` once its gate parked it, and the Session inactive. */
+			const parked = async (label: string) => {
+				await eventually(
+					async () =>
+						chat.counters.gated.has(label) &&
+						(await statusOf(harness, chat.counters.gated.get(label)!)) === "sleeping" &&
+						!harness.wake().active,
+				);
+				return chat.counters.gated.get(label)!;
+			};
+			const a = await parked("a");
+			if (mode === "parallel") {
+				const b = await parked("b");
+				await harness.signal(b, Answer, "ok", { allow: true }, context);
+				await eventually(async () => (await statusOf(harness, b)) === "terminal");
+				await eventually(() => !harness.wake().active);
+			} else expect(chat.counters.gated.has("b")).toBe(false);
+			// The run stays busy while its process may go.
+			expect((await harness.snapshot(LiveDoc, root.id, context))?.run).toBeDefined();
+			await harness.signal(a, Answer, "ok", { allow: true }, context);
+			if (mode === "sequential") await harness.signal(await parked("b"), Answer, "ok", { allow: true }, context);
+			expect((await submission.wait(context)).status).toBe("done");
+			expect(Object.fromEntries(chat.counters.effects)).toEqual({ a: 1, b: 1 });
+			expect(chat.counters.vmStarts).toBe(0);
+			await harness.close(context);
+		});
+	}
+});
