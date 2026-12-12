@@ -2,20 +2,29 @@
 // follows (a full-screen transition, a sheet, a menu's tracking) is ended by the test that posted it, in a `defer`.
 // Left open, AppKit took the app's later left mouse-downs before some local monitors saw them (measured: a
 // `willEnterFullScreen` left open made TitlebarDragTests' press through `NSApp.sendEvent` reach no drag in about half
-// the runs, by the monitors' order).
+// the runs, by the monitors' order). A test whose subject is the ending posts it where it belongs as well, through
+// `end()`; the `defer` then posts nothing more. An ending posted with no start, as some ObserversTests rows post one to
+// check its own observer, is deliberate and harmless: it ends nothing that is open.
 
 import AppKit
 
 /// A notification the test posted, and what ends what it started.
 @MainActor
-struct Posted {
-	/// The notification ending what the post started; none for one that starts nothing.
-	fileprivate let ending: Notification.Name?
-	fileprivate let object: AnyObject?
+final class Posted {
+	/// The notification ending what the post started; none for one that starts nothing, or once it was posted.
+	private var ending: Notification.Name?
+	private let object: AnyObject?
 
-	/// Posts the ending, if the notification started something.
+	fileprivate init(ending: Notification.Name?, object: AnyObject?) {
+		self.ending = ending
+		self.object = object
+	}
+
+	/// Posts the ending, if the notification started something and it was not ended yet.
 	func end() {
-		if let ending { NotificationCenter.default.post(name: ending, object: object) }
+		guard let ending else { return }
+		self.ending = nil
+		NotificationCenter.default.post(name: ending, object: object)
 	}
 }
 

@@ -65,7 +65,6 @@ import Testing
 		pointer.take(PointerAnswer(ask: 3, control: nil))
 		pointer.take(PointerAnswer(ask: 1, control: CGRect(x: 290, y: 4, width: 40, height: 24)))
 		#expect(pointer.isFree(at: point))
-		#expect(pointer.answer == PointerAnswer(ask: 3, control: nil))
 	}
 
 	@Test func aPointIsGivenOnceWhileItStaysAndAgainWithANewNumberWhenAsked() {

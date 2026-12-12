@@ -13,8 +13,9 @@
 // nothing and read the pointer once; a resize or a move of the window ends the visit of a pointer at rest; a menu
 // tracking makes the window movable until it ends, so does a sheet on the window, also one there as the drag starts and
 // one left under a critical one that ended (no point the page's meanwhile), a key while it is dispatched (the Window
-// menu's shortcuts); a drag stopped takes the pointer back, so the next window's drag on the same pointer finds nothing
-// free.
+// menu's shortcuts); a double click at a free point does what a double click on a title bar does as set, and drags
+// nothing; a drag stopped takes the pointer back, so the next window's drag on the same pointer finds nothing free,
+// leaves the window movable and follows nothing more, no event the app dispatches either.
 
 import AppKit
 import CoreGraphics
@@ -104,10 +105,14 @@ extension OnScreen {
 			#expect(sent == [point, nil, point])
 		}
 
-		/// A window that records the drags it is asked to perform.
+		/// A window that records the drags, zooms and minimizes it is asked to perform.
 		private final class DragWindow: NSWindow {
 			var drags = 0
+			var zooms = 0
+			var minimizes = 0
 			override func performDrag(with event: NSEvent) { drags += 1 }
+			override func performZoom(_ sender: Any?) { zooms += 1 }
+			override func performMiniaturize(_ sender: Any?) { minimizes += 1 }
 		}
 
 		/// A drag on a window 600 by 400 points (not key: the pointer is followed over a window in the background too),
@@ -243,6 +248,91 @@ extension OnScreen {
 				}, now: { now })
 		}
 
+		/// What a double click on a title bar does, as System Settings writes it (`AppleActionOnDoubleClick`).
+		enum DoubleClickSetting: String, CaseIterable {
+			/// Zoom.
+			case zoom = "Maximize"
+			/// Fill, which has no public action: zooms.
+			case fill = "Fill"
+			/// Minimize.
+			case minimize = "Minimize"
+			/// Do nothing.
+			case nothing = "None"
+			/// A value System Settings does not write: zooms, as AppKit's default does.
+			case unknown = "Unknown"
+
+			/// The zooms and the minimizes a double click asks of the window.
+			var asks: (zooms: Int, minimizes: Int) {
+				switch self {
+				case .zoom, .fill, .unknown: (1, 0)
+				case .minimize: (0, 1)
+				case .nothing: (0, 0)
+				}
+			}
+		}
+
+		@Test(arguments: DoubleClickSetting.allCases)
+		func `a double click on a free point does what a double click on a title bar does`(
+			setting: DoubleClickSetting
+		) throws {
+			let defaults = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+			UserDefaults.standard.setVolatileDomain(
+				defaults.merging(["AppleActionOnDoubleClick": setting.rawValue]) { $1 },
+				forName: UserDefaults.argumentDomain)
+			defer { UserDefaults.standard.setVolatileDomain(defaults, forName: UserDefaults.argumentDomain) }
+			var now: CGPoint?
+			try eventDrag(
+				{ drag, window, sent in
+					drag.area = area
+					now = point
+					let at = CGPoint(x: point.x, y: 400 - point.y)
+					try send(.mouseMoved, at: at, to: window, through: drag)
+					drag.take(PointerAnswer(ask: sent().count, control: nil))
+					let down = try #require(
+						NSEvent.mouseEvent(
+							with: .leftMouseDown, location: at, modifierFlags: [], timestamp: 1,
+							windowNumber: window.windowNumber,
+							context: nil, eventNumber: 1, clickCount: 2, pressure: 1))
+					#expect(drag.handle(down) == nil, "the page never gets it")
+					#expect(window.drags == 0)
+					#expect(window.zooms == setting.asks.zooms)
+					#expect(window.minimizes == setting.asks.minimizes)
+				}, now: { now })
+		}
+
+		@Test func `a stopped drag takes the pointer back, leaves the window movable, follows nothing more`() throws {
+			var now: CGPoint?
+			try eventDrag(
+				{ drag, window, sent in
+					now = point
+					drag.area = area
+					let down = try #require(
+						NSEvent.mouseEvent(
+							with: .leftMouseDown, location: CGPoint(x: point.x, y: 400 - point.y), modifierFlags: [],
+							timestamp: 1, windowNumber: window.windowNumber, context: nil, eventNumber: 1,
+							clickCount: 1, pressure: 1))
+					// The monitor sees what the app dispatches: a press at a free point drags.
+					drag.take(PointerAnswer(ask: 1, control: nil))
+					NSApp.sendEvent(down)
+					try #require(window.drags == 1)
+					drag.take(PointerAnswer(ask: 1, control: CGRect(x: 290, y: 4, width: 40, height: 24)))
+					try #require(!window.isMovable)
+					drag.stop()
+					#expect(sent() == [point, nil])
+					#expect(window.isMovable)
+					#expect(window.contentView?.trackingAreas.contains { $0.owner !== window.contentView } == false)
+					// A press, the window moving under the pointer, and a menu tracking would each give the pointer
+					// again.
+					NSApp.sendEvent(down)
+					NotificationCenter.default.post(name: NSWindow.didMoveNotification, object: window)
+					let menu = NSMenu()
+					NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: menu)
+					NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: menu)
+					#expect(sent() == [point, nil])
+					#expect(window.drags == 1)
+				}, now: { now })
+		}
+
 		@Test func thePointerOverAnotherWindowOnTopIsNotThePages() throws {
 			// Opus and Astra, review round 8: also a drag or a release, which comes to the window of its press
 			// wherever it is.
@@ -315,7 +405,8 @@ extension OnScreen {
 					drag.area = area
 					drag.take(PointerAnswer(ask: sent().count, control: CGRect(x: 290, y: 4, width: 40, height: 24)))
 					#expect(!window.isMovable)
-					NotificationCenter.default.post(name: NSWindow.willBeginSheetNotification, object: window)
+					let sheet = postNotification(NSWindow.willBeginSheetNotification, object: window)
+					defer { sheet.end() }
 					#expect(sent().last == .some(nil))
 					#expect(window.isMovable, "as under a browser's dialog")
 					let at = CGPoint(x: point.x + 10, y: 400 - point.y)
@@ -323,7 +414,7 @@ extension OnScreen {
 					try send(.mouseMoved, at: at, to: window, through: drag)
 					#expect(sent().last == .some(nil), "no point the page's meanwhile")
 					#expect(window.isMovable)
-					NotificationCenter.default.post(name: NSWindow.didEndSheetNotification, object: window)
+					sheet.end()
 					#expect(sent().last == now, "given again once it ended")
 					#expect(!window.isMovable, "not answered yet")
 				}, now: { now })
@@ -433,11 +524,12 @@ extension OnScreen {
 					#expect(!window.isMovable, "not answered yet")
 					let menu = NSMenu()
 					now = nil
-					NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: menu)
+					let tracking = postNotification(NSMenu.didBeginTrackingNotification, object: menu)
+					defer { tracking.end() }
 					try send(.mouseExited, at: CGPoint(x: point.x, y: 401), to: window, through: drag)
 					// The menu closed (Escape) with the pointer over the bar; the menu took its moves.
 					now = point
-					NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: menu)
+					tracking.end()
 					#expect(sent() == [point, nil, point])
 					#expect(!window.isMovable, "not answered yet")
 				}, now: { now })
@@ -519,18 +611,20 @@ extension OnScreen {
 					let menu = NSMenu()
 					// A submenu too, which closes first (Astra, review round 12).
 					let submenu = NSMenu()
-					NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: menu)
-					NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: submenu)
+					let tracking = postNotification(NSMenu.didBeginTrackingNotification, object: menu)
+					defer { tracking.end() }
+					let subTracking = postNotification(NSMenu.didBeginTrackingNotification, object: submenu)
+					defer { subTracking.end() }
 					drag.area = area
 					drag.giveAgain()
 					NotificationCenter.default.post(name: NSWindow.didMoveNotification, object: window)
 					try send(.mouseMoved, at: CGPoint(x: point.x, y: 400 - point.y), to: window, through: drag)
 					let during = try #require(drag.pointer.lastAsk)
 					#expect(sent() == [nil], "a new bridge still gets its nil")
-					NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: submenu)
+					subTracking.end()
 					#expect(sent() == [nil], "the menu still tracks")
 					#expect(reads == 0, "the pointer not even read while a menu tracks (Astra, review round 13)")
-					NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: menu)
+					tracking.end()
 					drag.take(PointerAnswer(ask: during, control: nil))
 					#expect(sent() == [nil, point])
 					#expect(!window.isMovable, "the visit after the menu has no answer yet")

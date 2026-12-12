@@ -1,7 +1,9 @@
 // The window's tracker (ChromeTracker.swift): a window attached before it is on screen is measured as it will show
 // (being ordered in sends no resize); a full-screen transition belongs to the window it began in, so a window the
 // tracker follows next, neither in full screen nor on its way there, gets no display link; a fade of the window buttons
-// under way at the last event is followed frame by frame, to its end, and no longer after it.
+// under way at the last event is followed frame by frame, to its end, and no longer after it. Each change is reported
+// once, a window followed again after `detach` from anew; a defaults change and a change of the content's layout with
+// no resize measure the window again.
 
 import AppKit
 import QuartzCore
@@ -38,7 +40,8 @@ extension OnScreen {
 			defer { tracker.detach() }
 			let (first, firstView) = window()
 			tracker.attach(first)
-			NotificationCenter.default.post(name: NSWindow.willEnterFullScreenNotification, object: first)
+			let transition = postNotification(NSWindow.willEnterFullScreenNotification, object: first)
+			defer { transition.end() }
 			#expect(firstView.displayLinks == 1, "the transition is followed frame by frame")
 			tracker.detach()
 			let (next, nextView) = window()
@@ -120,6 +123,81 @@ extension OnScreen {
 			try await until("the fade under way again") { (layer.presentation()?.opacity ?? 1) < 1 }
 			tracker.update()
 			#expect(view.displayLinks == 2, "following requested anew")
+		}
+
+		/// A window with the window buttons over a full-size content view, as the app's, not on screen.
+		private func windowWithButtons() -> NSWindow {
+			_ = NSApplication.shared
+			return NSWindow(
+				contentRect: CGRect(x: 0, y: 0, width: 480, height: 360),
+				styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered,
+				defer: false)
+		}
+
+		/// A tracker following `window`, and the safe areas it reported so far.
+		private func following(_ window: NSWindow) -> (ChromeTracker, () -> [SafeAreas]) {
+			let tracker = ChromeTracker()
+			var reported: [SafeAreas] = []
+			tracker.onChange = { reported.append($0) }
+			tracker.attach(window)
+			return (tracker, { reported })
+		}
+
+		@Test func `each change is reported once, and a measurement with no change not at all`() {
+			let window = windowWithButtons()
+			let (tracker, reported) = following(window)
+			defer { tracker.detach() }
+			#expect(reported().count == 1, "the first measurement")
+			tracker.update()
+			#expect(reported().count == 1)
+			// Both the resize and the content's layout tell of it.
+			window.setContentSize(CGSize(width: 640, height: 360))
+			#expect(reported().count == 2)
+			#expect(reported().last?.titlebarArea.maxX == 640)
+		}
+
+		@Test func `a window followed again after detach is reported again, also unchanged`() {
+			let window = windowWithButtons()
+			let (tracker, reported) = following(window)
+			defer { tracker.detach() }
+			tracker.detach()
+			tracker.attach(window)
+			#expect(reported().count == 2)
+			#expect(reported().first == reported().last)
+		}
+
+		@Test func `a defaults change measures the window again`() async throws {
+			// The Debug menu's full-screen bar is a default; any default changing measures anew, here a key of the
+			// test's own, so the value changes whatever the domain held.
+			let window = windowWithButtons()
+			let (tracker, reported) = following(window)
+			defer { tracker.detach() }
+			// The buttons drawn half opaque: nothing tells of it.
+			try #require(window.standardWindowButton(.closeButton)?.superview).alphaValue = 0.5
+			try #require(reported().count == 1)
+			let defaults = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+			UserDefaults.standard.setVolatileDomain(
+				defaults.merging(["ChromeTrackerTests-\(UUID())": true]) { $1 },
+				forName: UserDefaults.argumentDomain)
+			defer { UserDefaults.standard.setVolatileDomain(defaults, forName: UserDefaults.argumentDomain) }
+			try await until("measured again") { reported().count == 2 }
+		}
+
+		@Test func `a change of the content's layout with no resize measures the window again`() throws {
+			// A toolbar makes the title bar taller and moves the window buttons, the window's frame as it was.
+			let window = windowWithButtons()
+			let (tracker, reported) = following(window)
+			defer { tracker.detach() }
+			let frame = window.frame
+			let layout = window.contentLayoutRect
+			window.toolbar = NSToolbar()
+			try #require(window.frame == frame)
+			try #require(window.contentLayoutRect != layout)
+			// Reported as AppKit lays the bar out, ending where a tracker attached now measures it.
+			let (now, _) = following(window)
+			defer { now.detach() }
+			#expect(reported().count > 1)
+			#expect(reported().last == now.current)
 		}
 	}
 }
