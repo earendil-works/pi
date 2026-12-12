@@ -85,6 +85,8 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 		touching: false,
 		/** The reader moves the list (a wheel, a finger, a key, the scroll bar) until the scroll comes to rest. */
 		user: false,
+		/** The last scroll was ours (a pin, a glide's step, a kept anchor), not the reader's or the browser's. */
+		ours: false,
 		hidden: false,
 		frame: 0,
 		programmatic: -1,
@@ -319,7 +321,9 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 					"scrollend",
 					() => {
 						if (s.touching) return;
-						s.user = false;
+						// Our scroll ending doesn't end the reader's move: under load a pin's scroll and its end come after
+						// the reader's wheel event, and the wheel's own scroll after them.
+						if (!s.ours) s.user = false;
 						settle();
 					},
 				],
@@ -341,12 +345,8 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 		const atEnd = element.scrollHeight - element.clientHeight - element.scrollTop <= AT_END;
 		// Only the reader's own moves say where they want to be: ours (a glide's too), and the browser's anchoring as rows
 		// grow, don't.
-		if (
-			s.user &&
-			s.glide === undefined &&
-			Math.abs(element.scrollTop - s.programmatic) > 1 &&
-			s.following !== atEnd
-		) {
+		s.ours = Math.abs(element.scrollTop - s.programmatic) <= 1;
+		if (s.user && s.glide === undefined && !s.ours && s.following !== atEnd) {
 			s.following = atEnd;
 			setAway(!atEnd);
 			if (!atEnd) {

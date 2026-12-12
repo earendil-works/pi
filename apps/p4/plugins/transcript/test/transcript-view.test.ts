@@ -1035,6 +1035,42 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await w.page.browser.call("Page.removeScriptToEvaluateOnNewDocument", { identifier: id });
 			});
 
+			// Seen under load: the list pinned the end, the reader's wheel event came, then the pin's scroll and its end,
+			// then the wheel's scroll; the pin's end ended the reader's move, so the wheel's scroll stayed unread and the
+			// list went on following. Here in that order: the page made shorter (the list pins the end), a wheel event
+			// right after the pin, the wheel's scroll once the pin's scroll ended, then the page shorter again (followed,
+			// the list would pin the end once more).
+			it("a reader's wheel turn whose scroll comes after a pin's scroll ended leaves the end", async () => {
+				const late = await w.session("Late wheel");
+				await w.writer(late, (probe) => probe.seed({ from: w.reader, count: 60 }, context));
+				await w.show(late);
+				await w.shows("[data-composer]");
+				const at = await rested(w);
+				assert.equal(at.atEnd, true, "at the end");
+				await read(
+					w,
+					`(() => {
+						const page = document.querySelector("[data-probe-page]");
+						const s = document.querySelector("[data-transcript-scroller]");
+						const shorter = () => { page.style.height = (page.offsetHeight - 40) + "px"; };
+						// Observers run in the order they were made: this one after the list's, which pinned the end.
+						new ResizeObserver((_, observer) => {
+							observer.disconnect();
+							s.dispatchEvent(new WheelEvent("wheel", { deltaY: -300 }));
+							s.addEventListener("scrollend", () => {
+								s.addEventListener("scrollend", () => { shorter(); window.lateWheel = true; }, { once: true });
+								s.scrollTop -= 300;
+							}, { once: true });
+						}).observe(s);
+						shorter();
+					})()`,
+				);
+				await w.page.browser.wait(
+					`window.lateWheel === true && (${TO_END_SHOWN} || (() => { const s = document.querySelector("[data-transcript-scroller]"); return s.scrollHeight - s.clientHeight - s.scrollTop <= 4; })())`,
+				);
+				assert.equal(await read(w, TO_END_SHOWN), true, "the reader's late wheel turn left the end");
+			});
+
 			it("a step's thinking streaming after tool calls: the list is as tall as its rows, and no to-end button at the end", async () => {
 				const steps = await w.session("Steps");
 				await w.show(steps);

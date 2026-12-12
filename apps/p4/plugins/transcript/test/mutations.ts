@@ -1,9 +1,9 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the transcript's rules (ERNDL-1267): the rows' identity
-// cache, the live slices notified per key once per frame, the DOM bound, anchoring by hand, the
-// kept heights' bound, a row measured as it is drawn, a row leaving the DOM unobserved, following only the reader's
-// input, the end holding only measured room, and rows memoized; a run's line per step, never per token, a compaction's
-// one marker, an answer of only thinking shown; who sent a message (ERNDL-1485); the session view's
-// composer only with Send; a side entry's route of one type from the entry to its host, parsed by its own shape.
+// cache, the live slices notified per key once per frame, the DOM bound, anchoring by hand, the kept heights' bound, a
+// row measured as it is drawn, a row leaving the DOM unobserved, following only the reader's input (our scroll ending
+// never ending the reader's move), the end holding only measured room, and rows memoized; a run's line per step, never
+// per token, a compaction's one marker, an answer of only thinking shown; who sent a message (ERNDL-1485); the session
+// view's composer only with Send; a side entry's route of one type from the entry to its host, parsed by its own shape.
 // `AgentConversation`'s rules (images as references, who sends) are the sessions plugin's.
 // Run by hand (through `heavy.sh test`; the page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm
 // test`:   node --conditions=source --disable-warning=ExperimentalWarning plugins/transcript/test/mutations.ts
@@ -79,9 +79,17 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "only the reader's own input stops following the end",
 		file: `${T}/list/virtual-list.tsx`,
-		find: "s.user &&\n\t\t\ts.glide === undefined &&",
-		replace: "s.glide === undefined &&",
+		find: "if (s.user && s.glide === undefined &&",
+		replace: "if (s.glide === undefined &&",
 		tests: PAGE,
+	},
+	{
+		rule: "our scroll ending doesn't end the reader's move",
+		file: `${T}/list/virtual-list.tsx`,
+		find: "if (!s.ours) s.user = false;",
+		replace: "s.user = false;",
+		tests: PAGE,
+		fails: "the reader's late wheel turn left the end",
 	},
 	{
 		rule: "an unchanged row never renders again (rows memoized)",
