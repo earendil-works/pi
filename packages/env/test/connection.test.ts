@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Connection, isConnectionLost, RemoteError, type Transport, type TransportEvents } from "../src/connection.ts";
 import { daemon } from "./daemon.ts";
 
@@ -221,6 +221,81 @@ describe("Connection of a ready daemon", () => {
 		expect(outcome.message).toBe("pi-env connection lost");
 		// The process the daemon started holds its pipes for 3 s; the request must not wait for them.
 		expect(Date.now() - started).toBeLessThan(2000);
+	});
+});
+
+describe("Connection timeouts", () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	function replyFrame(type: number, id: number, json: Record<string, unknown>): Buffer {
+		const body = Buffer.from(JSON.stringify(json));
+		const header = Buffer.alloc(13);
+		header.writeUInt32BE(9 + body.length, 0);
+		header.writeUInt8(type, 4);
+		header.writeUInt32BE(id, 5);
+		header.writeUInt32BE(body.length, 9);
+		return Buffer.concat([header, body]);
+	}
+
+	/** A transport whose daemon answers `hello` only when `answer` is called. */
+	function slowDaemon(): { connection: Connection; answer: () => void } {
+		let answer = () => {};
+		const connection = new Connection({
+			transport: async (token, events) => {
+				let hello: number | undefined;
+				answer = () => {
+					events.data(Buffer.from(`PI-ENV ${token}\n`));
+					const info = { protocol: 1, version: "test", os: "linux", arch: "x86_64", home: "/", tmpdir: "/tmp" };
+					events.data(replyFrame(2, hello!, info));
+				};
+				return {
+					write: (data) => {
+						const bytes = Buffer.from(data);
+						if (bytes.readUInt8(4) === 1) hello ??= bytes.readUInt32BE(5);
+					},
+					close: () => {},
+				};
+			},
+		});
+		connections.push(connection);
+		return { connection, answer: () => answer() };
+	}
+
+	// #12648: the silence limit (30 s) applied before hello and cut the 60 s start short.
+	it("lets the daemon take longer than the silence limit to answer hello", async () => {
+		const { connection, answer } = slowDaemon();
+		const info = connection.info();
+		await vi.advanceTimersByTimeAsync(40_000);
+		answer();
+		expect((await info).protocol).toBe(1);
+	});
+
+	it("fails the start after 60 s without hello", async () => {
+		const { connection } = slowDaemon();
+		const info = connection.info().catch((error: unknown) => error);
+		await vi.advanceTimersByTimeAsync(60_000);
+		const error = await info;
+		expect(isConnectionLost(error)).toBe(true);
+		expect((error as Error).message).toBe("pi-env did not answer within 60 s");
+	});
+
+	it("counts a ready daemon silent for over 30 s as lost", async () => {
+		const { connection, answer } = slowDaemon();
+		const info = connection.info();
+		await vi.advanceTimersByTimeAsync(40_000);
+		answer();
+		await info;
+		const pending = connection.request("lstat", { path: "/" }).catch((error: unknown) => error);
+		await vi.advanceTimersByTimeAsync(35_000);
+		const error = await pending;
+		expect(isConnectionLost(error)).toBe(true);
+		expect((error as Error).message).toBe("pi-env connection timed out");
 	});
 });
 
