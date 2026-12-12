@@ -62,7 +62,7 @@ final class TestPi: Sendable {
 	/// A stand-in Pi whose root is the empty document, or the bridge's stand-in page (`standInRoot`).
 	init(standInRoot: Bool = false) throws {
 		self.standInRoot = standInRoot
-		let (fd, port) = try Self.listening()
+		let (fd, port) = try Loopback.listening()
 		self.port = port
 		let answers = ChannelAnswers(port: port)
 		self.answers = answers
@@ -102,70 +102,27 @@ final class TestPi: Sendable {
 	/// Has the Pi also listen on another port, which its channel names from now on, as a Pi started again with the
 	/// same data directory; the origin there.
 	func listenOnAnotherPort() throws -> URL {
-		let (fd, port) = try Self.listening()
+		let (fd, port) = try Loopback.listening()
 		answers.port.withLock { $0 = port }
 		accept(on: fd)
 		return URL(string: "http://127.0.0.1:\(port)")!
 	}
 
-	/// A socket listening on a free port of 127.0.0.1, and the port; also PageSignInTests' server's.
-	static func listening() throws -> (Int32, Int) {
-		let fd = Darwin.socket(AF_INET, SOCK_STREAM, 0)
-		guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-		var address = sockaddr_in()
-		address.sin_family = sa_family_t(AF_INET)
-		address.sin_addr.s_addr = inet_addr("127.0.0.1")
-		address.sin_port = 0
-		var size = socklen_t(MemoryLayout<sockaddr_in>.size)
-		let bound = withUnsafeMutablePointer(to: &address) {
-			$0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-				bind(fd, $0, size) == 0 && getsockname(fd, $0, &size) == 0
-			}
-		}
-		guard bound, listen(fd, 16) == 0 else {
-			let code = POSIXErrorCode(rawValue: errno) ?? .EIO
-			Darwin.close(fd)
-			throw POSIXError(code)
-		}
-		return (fd, Int(UInt16(bigEndian: address.sin_port)))
-	}
-
 	/// Answers the connections `fd` accepts until the server stops, then closes it.
 	private func accept(on fd: Int32) {
 		listeners.enter()
-		Thread.detachNewThread { [self] in
-			while isServing {
-				var entry = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
-				guard poll(&entry, 1, 20) > 0 else { continue }
-				let client = Darwin.accept(fd, nil, nil)
-				guard client >= 0 else { continue }
-				// One thread per connection: WebKit opens connections it sends nothing on (preconnects).
-				Thread.detachNewThread { [self] in serve(client) }
-			}
-			Darwin.close(fd)
-			listeners.leave()
-		}
+		// One thread per connection (Loopback): WebKit opens connections it sends nothing on (preconnects).
+		Loopback.accept(
+			on: fd, while: { [self] in isServing }, ended: { [listeners] in listeners.leave() },
+			serve: { [self] head, client in serve(head, client) })
 	}
 
 	private var isServing: Bool { state.withLock { $0.serving } }
 
-	/// Answers one connection: reads its request, waits while answers are held, writes the empty document.
+	/// Answers one connection, given its request's head: waits while answers are held, writes the empty document.
 	///
 	/// Every wait gives up when the server stops.
-	private func serve(_ client: Int32) {
-		defer { Darwin.close(client) }
-		var noSignal: Int32 = 1
-		setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &noSignal, socklen_t(MemoryLayout<Int32>.size))
-		var request = Data()
-		var byte: UInt8 = 0
-		while !request.suffix(4).elementsEqual("\r\n\r\n".utf8) {
-			var entry = pollfd(fd: client, events: Int16(POLLIN), revents: 0)
-			guard isServing else { return }
-			guard poll(&entry, 1, 20) > 0 else { continue }
-			guard read(client, &byte, 1) == 1 else { return }
-			request.append(byte)
-		}
-		let head = String(decoding: request, as: UTF8.self)
+	private func serve(_ head: String, _ client: Int32) {
 		let response: Data
 		if head.hasPrefix("POST /_p4/sign-in/owner/ ") {
 			state.withLock { $0.redeemPosts += 1 }
@@ -229,12 +186,7 @@ final class TestPi: Sendable {
 				response = Self.ok("text/html", Data(Self.emptyDocument.utf8))
 			}
 		}
-		var left = response[...]
-		while !left.isEmpty {
-			let written = left.withUnsafeBytes { write(client, $0.baseAddress, $0.count) }
-			guard written > 0 else { return }
-			left = left.dropFirst(written)
-		}
+		Loopback.write(response, to: client)
 	}
 
 	/// Answers with the start of a document, enough for it to commit, never the rest: after half a second it resets the
@@ -315,17 +267,8 @@ final class TestPi: Sendable {
 	/// The owner link's post: reads its body, answers the sign-in token for the current link's token (`signIn(for:)`)
 	/// as p4 does, 403 for any other.
 	private func signIn(_ head: String, _ client: Int32) -> String {
-		let length =
-			head.split(separator: "\r\n").first { $0.lowercased().hasPrefix("content-length:") }
-			.flatMap { Int($0.split(separator: ":")[1].trimmingCharacters(in: .whitespaces)) } ?? 0
-		var posted = [UInt8](repeating: 0, count: length)
-		var got = 0
-		while got < length {
-			let n = read(client, &posted[got], length - got)
-			guard n > 0 else { break }
-			got += n
-		}
-		let token = (try? JSONSerialization.jsonObject(with: Data(posted)) as? [String: String])?["token"]
+		let posted = Loopback.body(after: head, from: client)
+		let token = (try? JSONSerialization.jsonObject(with: posted) as? [String: String])?["token"]
 		guard let token, links.redeem(token) else {
 			return "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
 		}

@@ -13,8 +13,7 @@ import Testing
 
 		init(_ body: String) throws {
 			try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-			try Data("#!/bin/sh\n\(body)\n".utf8).write(to: URL(filePath: path))
-			try #require(chmod(path, 0o755) == 0)
+			try writeShellScript(body, to: URL(filePath: path))
 		}
 
 		func done() {

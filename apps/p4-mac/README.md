@@ -301,8 +301,8 @@ A channel holds its feed (`<channel>/appcast.xml`) and its files (`<channel>/fil
 as JSON (`<channel>`). The job holds the channel's Sparkle key and its OIDC tokens for dl, nothing else, and runs:
 
 - `scripts/sparkle-tools.sh`: Sparkle's command-line tools of the version the app embeds, from Sparkle's Swift package
-  artifact checked against the sha256 in `scripts/sparkle.env` (`SparkleToolsTests` keeps it,
-  `PiKit/Package.swift` and `scripts/sparkle-files.txt` one version);
+  artifact checked against the sha256 in `scripts/sparkle.env` (one version with `PiKit/Package.swift` and
+  `scripts/sparkle-files.txt`);
 - `scripts/appcast.sh`: reads the channel's feed, which must be in the state the job found the channel in, checks its
   signature and every build it lists, downloads the DMGs of the 7 newest and checks each against its item, and refuses a
   build not newer than those, following another feed or for another minimum macOS (Sparkle would then keep the older
@@ -325,8 +325,7 @@ A delta is small only if a build changes no file it need not change: Sparkle com
 extended attribute holding a code signature makes no delta at all (only Mach-O files and bundles are signed, by
 `sign-app.sh`). `scripts/test/appcast.sh` runs `appcast.sh` against a stand-in of dl on the loopback
 (`scripts/test/stand-in-dl.py`) with the Sparkle tools of PiKit's resolved package; `scripts/test/publish.sh` runs
-`publish.sh` against it, and `ChannelTests` (`PiKit/Tests/Scripts/`) runs `channel.sh` against stand-ins of dl and
-GitHub.
+`publish.sh` against it.
 
 ## Known limits
 

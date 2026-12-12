@@ -1,11 +1,6 @@
-// scripts/channel.sh: how a commit stands to an update channel, against a stand-in of dl's channel JSON (StandInDl)
-// and of GitHub's command-line tool (its commit and compare answers). Newer when the channel is empty or the commit is
-// ahead of its commit with a higher version; published when this run (in any attempt) published, whichever commit;
-// older when another run published the commit, it is behind, on another line of history, ahead in the same minute, or
-// a later run published the channel's commit. Each answer names the channel's version. It fails closed on a channel dl
-// does not know, a committer time not in UTC, or a comparison it cannot read.
+// scripts/channel.sh: how a commit stands to an update channel, or why it cannot tell, against stand-ins of dl's
+// channel JSON (StandInDl) and of GitHub's command-line tool (its commit and compare answers).
 
-import Darwin
 import Foundation
 import Testing
 
@@ -19,8 +14,8 @@ import Testing
 	/// What dl and GitHub give the script for `sha` in run 200, and what it must say.
 	struct Given: Sendable, CustomTestStringConvertible {
 		let testDescription: String
-		/// The channel's JSON, and the status dl answers it with.
-		let channel: String
+		/// The channel's JSON, and the status dl answers it with; by default `other` a minute before `sha`, by run 100.
+		var channel = at(other, "202612100213", run: 100)
 		var status = 200
 		/// The commit's committer time, as GitHub gives it.
 		var committed = "2026-12-10T03:14:59Z"
@@ -40,8 +35,7 @@ import Testing
 			testDescription: "an empty channel", channel: #"{"error": "pi-mac-dev has no nightly build yet"}"#,
 			status: 404, says: "newer none: "),
 		Given(
-			testDescription: "ahead with a higher version", channel: at(other, "202612100213", run: 100),
-			says: "newer 202612100213: \(sha) (202612100314) is ahead"),
+			testDescription: "ahead with a higher version", says: "newer 202612100213: \(sha) (202612100314) is ahead"),
 		Given(
 			testDescription: "this run published it", channel: at(sha, "202612100314", run: 200),
 			says: "published 202612100314: this run"),
@@ -79,17 +73,11 @@ import Testing
 			testDescription: "a channel dl does not know", channel: #"{"error": "Not found"}"#, status: 404,
 			says: "is no channel of dl's"),
 		Given(
-			testDescription: "a committer time with an offset", channel: at(other, "202612100213", run: 100),
-			committed: "2026-12-10T03:14:59+01:00", says: "not in UTC"),
-		Given(
-			testDescription: "no committer time", channel: at(other, "202612100213", run: 100), committed: "",
+			testDescription: "a committer time with an offset", committed: "2026-12-10T03:14:59+01:00",
 			says: "not in UTC"),
-		Given(
-			testDescription: "a comparison it does not know", channel: at(other, "202612100213", run: 100),
-			compare: "identical", says: "as identical"),
-		Given(
-			testDescription: "a failed comparison", channel: at(other, "202612100213", run: 100), compare: "",
-			says: "cannot compare"),
+		Given(testDescription: "no committer time", committed: "", says: "not in UTC"),
+		Given(testDescription: "a comparison it does not know", compare: "identical", says: "as identical"),
+		Given(testDescription: "a failed comparison", compare: "", says: "cannot compare"),
 	]
 
 	@Test(arguments: failures)
@@ -104,24 +92,17 @@ import Testing
 	/// with a `gh` that answers the commit's committer time and the comparison as `given` says.
 	private func channel(_ given: Given) async throws -> ChildOutcome {
 		let dl = try StandInDl()
-		defer { await dl.stop() }
+		defer { dl.stop() }
 		dl.answer("/pi-mac-dev/nightly", status: given.status, body: given.channel)
-		let bin = FileManager.default.temporaryDirectory.appending(
-			path: "channel-test-\(UUID())", directoryHint: .isDirectory)
-		try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+		let bin = try temporaryDirectory()
 		defer { try? FileManager.default.removeItem(at: bin) }
-		let gh = bin.appending(path: "gh")
-		try Data(
+		try writeShellScript(
 			"""
-			#!/bin/bash
 			case "$2" in
 				*/commits/*) echo "$STUB_COMMITTED" ;;
 				*/compare/*) [ -n "$STUB_COMPARE" ] || exit 1; echo "$STUB_COMPARE" ;;
 			esac
-
-			""".utf8
-		).write(to: gh)
-		try #require(chmod(gh.path(percentEncoded: false), 0o755) == 0)
+			""", to: bin.appending(path: "gh"))
 		return try await ChildProcess.run(
 			Checkout.appFolder.appending(path: "scripts/channel.sh"), ["\(dl.origin)/pi-mac-dev/nightly", Self.sha],
 			environment: [
