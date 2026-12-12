@@ -96,7 +96,8 @@ final class PiWindowModel {
 	@ObservationIgnored private(set) var drag: TitlebarDrag?
 	@ObservationIgnored private(set) var keyboard: PageKeyboard?
 	@ObservationIgnored private weak var window: NSWindow?
-	@ObservationIgnored private var closing: NSObjectProtocol?
+	/// The window's close, followed while it is attached.
+	@ObservationIgnored private var closing: Observers<PiWindowModel>?
 
 	isolated deinit {
 		follower?.cancel()
@@ -197,11 +198,9 @@ final class PiWindowModel {
 		// Its first measurement comes as a change (`measured`).
 		tracker.attach(window)
 		followCover()
-		closing = NotificationCenter.default.addObserver(
-			forName: NSWindow.willCloseNotification, object: window, queue: .main
-		) {
-			[weak self] _ in MainActor.assumeIsolated { self?.detach() }
-		}
+		let closing = Observers(self)
+		closing.observe(.willClose, of: window) { $0.detach() }
+		self.closing = closing
 	}
 
 	private func detach() {
@@ -216,7 +215,7 @@ final class PiWindowModel {
 		keyboard = nil
 		dialogs.window = nil
 		tracker.detach()
-		if let closing { NotificationCenter.default.removeObserver(closing) }
+		closing?.removeAll()
 		closing = nil
 		window = nil
 	}

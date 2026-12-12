@@ -12,13 +12,10 @@ final class EventMonitor {
 	private var monitor: Any?
 
 	init(_ types: NSEvent.EventTypeMask, handle: @escaping @MainActor (NSEvent) -> NSEvent?) {
-		monitor = NSEvent.addLocalMonitorForEvents(matching: types) { event in
-			// Local monitors run on the main thread, in the app's event dispatch.
-			nonisolated(unsafe) let event = event
-			nonisolated(unsafe) var result: NSEvent?
-			MainActor.assumeIsolated { result = handle(event) }
-			return result
-		}
+		// Local monitors run on the main thread, in the app's event dispatch. A `@MainActor` closure passed as an
+		// Objective-C block with no isolation of its own gets Swift 6's run-time isolation check (SE-0423): called off
+		// the main actor, it traps, as `MainActor.assumeIsolated` did.
+		monitor = NSEvent.addLocalMonitorForEvents(matching: types) { @MainActor event in handle(event) }
 	}
 
 	/// Stops looking.

@@ -37,7 +37,7 @@ final class FullScreenClickForwarder {
 		}
 		// A press held while the window left full screen: its release went elsewhere, also when no mouse event came
 		// before full screen again (left and entered by keyboard: Astra, review round 16).
-		observers.observe(NSWindow.didExitFullScreenNotification, object: window) { $0.forwarding.removeAll() }
+		observers.observe(.didExitFullScreen, of: window) { $0.forwarding.removeAll() }
 	}
 
 	/// Stops passing clicks on.

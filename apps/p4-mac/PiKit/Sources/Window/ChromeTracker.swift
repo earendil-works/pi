@@ -19,7 +19,6 @@ import QuartzCore
 final class ChromeTracker: NSObject {
 	private weak var window: NSWindow?
 	private lazy var observers = Observers(self)
-	private var layoutObservation: NSKeyValueObservation?
 	private var displayLink: CADisplayLink?
 	private var transitioning = false
 	private let background = FullScreenBackground()
@@ -32,19 +31,17 @@ final class ChromeTracker: NSObject {
 	/// Follows `window` until `detach`.
 	func attach(_ window: NSWindow) {
 		self.window = window
-		observers.observe(NSWindow.didResizeNotification, object: window) { $0.update() }
-		for name in [NSWindow.willEnterFullScreenNotification, NSWindow.willExitFullScreenNotification] {
-			observers.observe(name, object: window) { $0.transition(started: true) }
+		observers.observe(.didResize, of: window) { $0.update() }
+		for notification in [WindowNotification.willEnterFullScreen, .willExitFullScreen] {
+			observers.observe(notification, of: window) { $0.transition(started: true) }
 		}
-		for name in [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification] {
-			observers.observe(name, object: window) { $0.transition(started: false) }
+		for notification in [WindowNotification.didEnterFullScreen, .didExitFullScreen] {
+			observers.observe(notification, of: window) { $0.transition(started: false) }
 		}
 		// The Debug menu's full-screen bar.
 		observers.observe(UserDefaults.didChangeNotification, object: nil) { $0.update() }
 		// The title bar's height changes without a resize (a toolbar added, full screen).
-		layoutObservation = window.observe(\.contentLayoutRect) { [weak self] _, _ in
-			MainActor.assumeIsolated { self?.update() }
-		}
+		observers.observe(\.contentLayoutRect, of: window) { $0.update() }
 		update()
 	}
 
@@ -54,7 +51,6 @@ final class ChromeTracker: NSObject {
 	/// its first measurement is a change, also at the same size.
 	func detach() {
 		observers.removeAll()
-		layoutObservation = nil
 		transitioning = false
 		followFrames(false)
 		window = nil

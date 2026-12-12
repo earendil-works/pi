@@ -33,10 +33,13 @@ final class AppActivation: Activation {
 	var isActive: Bool { NSApp.isActive }
 
 	func activated() async throws {
-		let activations = NotificationCenter.default.notifications(named: NSApplication.didBecomeActiveNotification)
-			.makeAsyncIterator()
-		// The notifications end only when the task is cancelled.
-		guard await activations.next() != nil else { throw CancellationError() }
+		let (activations, activated) = AsyncStream<Void>.makeStream()
+		let observers = Observers(self)
+		observers.observe(.didBecomeActive) { _ in activated.yield() }
+		defer { observers.removeAll() }
+		// The stream ends only when the task is cancelled.
+		var iterator = activations.makeAsyncIterator()
+		guard await iterator.next() != nil else { throw CancellationError() }
 	}
 }
 

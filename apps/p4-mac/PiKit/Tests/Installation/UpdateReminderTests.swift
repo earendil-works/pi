@@ -4,7 +4,8 @@
 // `runModal()` held it for as long as the alert stayed open); its buttons and the keys Return and Escape answer;
 // withdrawn, it goes away and answers Later. Every alert a test opens is taken away when the test ends, also when it
 // fails (Opus, review round 3: one left on screen ended the test process early, with exit status 0). Pi's activation is
-// AppKit's: whether Pi is active, and AppKit's word that it became so ends the wait for it, by returning.
+// AppKit's: whether Pi is active, and AppKit's word that it became so ends the wait for it, by returning; a wait
+// cancelled before throws.
 //
 // Not pinned (Astra and Opus, review round 4): that the alert becomes the key window (`makeKeyAndOrderFront`), and that
 // `AppActivation.isActive` answers true while Pi is active. Both need the tests' process to be the active app, and
@@ -116,6 +117,23 @@ extension OnScreen {
 				NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
 				return ended
 			}
+		}
+
+		@Test func `a wait for Pi to become active that is cancelled throws CancellationError`() async throws {
+			let activation = AppActivation()
+			var started = false
+			var ended = false
+			var thrown: (any Error)?
+			let waiting = Task {
+				started = true
+				do { try await activation.activated() } catch { thrown = error }
+				ended = true
+			}
+			defer { waiting.cancel() }
+			try await until("the wait started") { started }
+			waiting.cancel()
+			try await until("the wait ended") { ended }
+			#expect(thrown is CancellationError)
 		}
 	}
 }

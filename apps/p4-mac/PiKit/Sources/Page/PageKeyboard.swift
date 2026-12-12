@@ -19,7 +19,7 @@ final class PageKeyboard {
 	private weak var window: NSWindow?
 	/// Whether a web view in the window is the page's (a docked Web Inspector is one too: Opus, review round 19).
 	private let isPage: (WKWebView) -> Bool
-	private var observation: NSKeyValueObservation?
+	private lazy var observers = Observers(self)
 	/// What holds the keyboard while the page is covered.
 	private let holder = Holder()
 	/// Whether the page is on screen; none before the first `follow`, which applies whichever it is.
@@ -30,14 +30,12 @@ final class PageKeyboard {
 		self.window = window
 		self.isPage = isPage
 		window.contentView?.addSubview(holder)
-		observation = window.observe(\.firstResponder) { [weak self] _, _ in
-			MainActor.assumeIsolated { self?.hold() }
-		}
+		observers.observe(\.firstResponder, of: window) { $0.hold() }
 	}
 
 	/// Stops holding the keyboard.
 	func stop() {
-		observation?.invalidate()
+		observers.removeAll()
 		holder.removeFromSuperview()
 	}
 
