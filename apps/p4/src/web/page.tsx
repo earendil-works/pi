@@ -1,7 +1,8 @@
 // The page's entry (the base bundle the web surface builds from it at the first page request): Chord's page host with
-// p4's web modules, the shared packages listed in `KINDS.web`, and the base's page facet, which
-// serves the registries every page has (`PageRoot`, `PageConnection`, `Components`, `LinkBase`) and follows a plain
-// click on a link to an address of the page's own in place (`followLinks`). It renders the one slot, `PageRoot`, which
+// p4's web modules, the shared packages listed in `KINDS.web` (`web-modules.ts`), and the base's page facet
+// (`page-facet.ts`), which serves the registries every page has (`PageRoot`, `PageConnection`, `Components`,
+// `LinkBase`) and follows a plain click on a link to an address of the page's own in place (`followLinks`), with the
+// connection its link reports. It renders the one slot, `PageRoot`, which
 // the chrome plugin fills; everything else on the page is a plugin. Light and dark follow the system through Elanor's
 // tokens, so Chord's own themes are off. Signing in: the page connects with the token a sign-in provider's route left
 // in `localStorage`, as its link's second subprotocol (the server answers the first, so the token is never echoed); no
@@ -15,31 +16,17 @@
 // without the network.
 
 import "./page.css";
-import * as BaseUiAccordion from "@base-ui/react/accordion";
-import * as BaseUiButton from "@base-ui/react/button";
-import * as BaseUiCollapsible from "@base-ui/react/collapsible";
-import * as BaseUiContextMenu from "@base-ui/react/context-menu";
-import * as BaseUiPopover from "@base-ui/react/popover";
-import * as BaseUiTooltip from "@base-ui/react/tooltip";
 import { startPage } from "@earendil-works/chord/web";
-import * as ElanorMarkdownCore from "@earendil-works/elanor-markdown/core";
 import * as ElanorMarkdown from "@earendil-works/elanor-markdown/react";
 import * as Elanor from "@earendil-works/elanor-react";
-import * as v1 from "@earendil-works/p4/v1";
-import { type ConnectionState, contribute, defineFacet, type P4Principal } from "@earendil-works/p4/v1";
-import * as v1web from "@earendil-works/p4/v1/web";
-import { Components, HostProvider, LinkBase, PageConnection, PageRoot, useRegistry } from "@earendil-works/p4/v1/web";
-import * as Marked from "marked";
-import * as React from "react";
-import * as jsx from "react/jsx-runtime";
-import * as ReactDom from "react-dom";
+import type { ConnectionState, P4Principal } from "@earendil-works/p4/v1";
+import { HostProvider, PageRoot, useRegistry } from "@earendil-works/p4/v1/web";
+import type { ReactNode } from "react";
 import * as ReactDomClient from "react-dom/client";
-import { followLinks } from "../api/v1/web/links.ts";
 import { startPageHistory } from "../api/v1/web/route.ts";
 import {
 	forgetSignIn,
 	HEAD_SIGNED_OUT,
-	type KINDS,
 	LINK_PROTOCOL,
 	PAGE_SIGN_IN_STORAGE,
 	SIGN_IN_STORAGE,
@@ -47,47 +34,23 @@ import {
 	TOKEN_PROTOCOL,
 } from "../app.ts";
 import { thingsPageFacet } from "../things/page-registries.ts";
-import { composedComponents } from "./components.ts";
 import { markdownEngines } from "./engines.ts";
+import { type ConnectionFeed, pageFacet } from "./page-facet.ts";
 import { SignedOut } from "./signed-out.tsx";
 import { TooOld } from "./too-old.tsx";
+import { WEB_MODULES } from "./web-modules.ts";
 
 /** The connection's state, kept from the first report on: the page facet's object may go live after it. */
 let connection: ConnectionState = "connecting";
 let setConnection: ((state: ConnectionState) => void) | undefined;
 
-/**
- * The base's page facet: `PageRoot` (the first by plugin name; a second is reported), `Components` (each
- * component's declared override, else its first contribution by plugin name: `components.ts`), `PageConnection`,
- * which it contributes itself, and `LinkBase` (the first base given: the host bridge's in a framing host). It follows
- * the links to the page's own addresses (`followLinks`, through `/v1/web`: the plugins' history owner) for its life,
- * reading the link base at each click.
- */
-const pageFacet = defineFacet((host) => {
-	host.serve(PageRoot, {
-		compose: ([first, ...others], { report }) => {
-			for (const other of others) {
-				report({ message: "a second page root is contributed", plugins: [first!.plugin, other.plugin] });
-			}
-			return first?.value;
-		},
-	});
-	host.serve(Components, { compose: (table, { report }) => composedComponents(table, report) });
-	host.serve(PageConnection, { compose: ([first]) => first?.value ?? "connecting" });
-	contribute(host, "pi.page-connection", (self) => {
-		const state = self.writable(connection);
-		setConnection = (next) => state.set(next);
-		self.contribute(PageConnection, state);
-	});
-	host.serve(LinkBase, { compose: (table) => table.find((entry) => entry.value !== null)?.value ?? null });
-	contribute(host, "pi.follow-links", (self) => {
-		const base = self.registry(LinkBase);
-		self.open(
-			async () => followLinks(() => base.value),
-			(stop) => stop(),
-		);
-	});
-});
+/** The connection as the base's page facet reads it: its state now, and its object's setter for the next ones. */
+const CONNECTION: ConnectionFeed = {
+	now: () => connection,
+	follow: (set) => {
+		setConnection = set;
+	},
+};
 
 /** The page's one React root (the entry's page template has the element): the page, or the signed-out view. */
 const root = ReactDomClient.createRoot(document.getElementById("root")!);
@@ -101,7 +64,7 @@ const ENGINES = markdownEngines();
  * scroll area and dropdown use them). One provider here covers every plugin: the Base UI parts on the page are the page
  * bundle's (Elanor's and the host packages), one instance with one context; so are Elanor's Markdown and its engines.
  */
-function show(page: React.ReactNode): void {
+function show(page: ReactNode): void {
 	root.render(
 		<Elanor.CSPProvider disableStyleElements>
 			<ElanorMarkdown.MarkdownEnginesProvider engines={ENGINES}>{page}</ElanorMarkdown.MarkdownEnginesProvider>
@@ -171,27 +134,10 @@ function start(token: string): void {
 		connect: () =>
 			new WebSocket(`${location.origin.replace(/^http/, "ws")}/chord`, [LINK_PROTOCOL, `${TOKEN_PROTOCOL}${token}`]),
 		canRetry: () => stillSignedIn(token),
-		// Exactly the web kind's host packages (`KINDS.web`): one missing or one more fails the type check.
-		modules: {
-			"@earendil-works/p4/v1": v1,
-			"@earendil-works/p4/v1/web": v1web,
-			react: React,
-			"react/jsx-runtime": jsx,
-			"react-dom": ReactDom,
-			"react-dom/client": ReactDomClient,
-			"@earendil-works/elanor-react": Elanor,
-			marked: Marked,
-			"@earendil-works/elanor-markdown/core": ElanorMarkdownCore,
-			"@earendil-works/elanor-markdown/react": ElanorMarkdown,
-			"@base-ui/react/accordion": BaseUiAccordion,
-			"@base-ui/react/button": BaseUiButton,
-			"@base-ui/react/collapsible": BaseUiCollapsible,
-			"@base-ui/react/context-menu": BaseUiContextMenu,
-			"@base-ui/react/popover": BaseUiPopover,
-			"@base-ui/react/tooltip": BaseUiTooltip,
-		} satisfies Record<(typeof KINDS.web.hostPackages)[number], object>,
+		// Exactly the web kind's host packages (`KINDS.web`: `web-modules.ts`).
+		modules: WEB_MODULES,
 		core: [
-			{ name: "pi.page", facet: pageFacet },
+			{ name: "pi.page", facet: pageFacet(CONNECTION) },
 			{ name: "pi.things", facet: thingsPageFacet },
 		],
 		themes: false,
