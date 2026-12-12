@@ -2887,6 +2887,89 @@ describe("counting", () => {
 
 See: [`testing.md`](testing.md).
 
+### I want to test my page components fast
+
+Page stand-ins (`/v1/testing/page`) render your page code, unchanged, in jsdom on a real page host against a server
+you seed: milliseconds a case. Test files are `*.test.tsx`, run with the register loaded first:
+`node --conditions=source --import @earendil-works/p4/v1/testing/page --test ./test/counter-view.test.tsx` (a plugin
+outside p4 installs `jsdom`, `@testing-library/dom` and `@testing-library/user-event`, p4's optional peers).
+
+```tsx
+// rc-counter/test/counter-view.test.tsx
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, it } from "node:test";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
+import { type PageStandIns, pageStandIns, standIn, standInValue } from "@earendil-works/p4/v1/testing/page";
+import { PageView, usePageView } from "@earendil-works/p4/v1/web";
+import { waitFor } from "@testing-library/dom";
+import { CounterKind, CounterView } from "../contract.ts";
+import counterWeb from "../web.tsx";
+
+const pi = ids.workspace("pi");
+const counter = ids.thing("c1", CounterKind);
+
+/** The page: what its address shows, drawn by the page host (as the chrome's frame draws it). */
+function Page() {
+  return <PageView page={usePageView()} />;
+}
+
+let page: PageStandIns;
+beforeEach(async () => {
+  // The count the stand-in shows: the test sets it, as the counter's server would.
+  const count = standInValue<number>(0);
+  page = await pageStandIns(
+    {
+      tree: {
+        workspace: pi,
+        kind: ids.kind("pi.things.pi"),
+        name: "Root",
+        things: [{ thing: counter, kind: CounterKind.name, name: "Visits", ticks: ["read", "write"] }],
+      },
+      // The counter's server, as the test plays it: the count, and +1 adding one.
+      serve: [
+        standIn(CounterKind, ({ self }) => ({
+          count: () => count.watch(self),
+          increment: async () => {
+            count.set(count.value + 1);
+            return null;
+          },
+        })),
+      ],
+      builtIns: ["things"],
+      facets: [{ name: "rc-counter", facet: counterWeb }],
+      address: `/w/${pi}/t/${counter}?view=${CounterView}`,
+    },
+    context,
+  );
+  page.render(<Page />);
+});
+afterEach(() => page.close(context));
+
+it("counts with Write, shows the count with Read alone, and is gone without a tick", async () => {
+  await page.user.click(await page.screen.findByRole("button", { name: "+1" }));
+  await page.screen.findByText("1");
+  // The grant changes live: Read alone draws the count, no +1.
+  page.behavior.setTicks(counter, ["read"]);
+  await waitFor(() => assert.ok(page.screen.queryByRole("button", { name: "+1" }) === null));
+  page.behavior.setTicks(counter, []);
+  await waitFor(() => assert.ok(page.screen.queryByText("1") === null));
+  assert.deepEqual(page.errors, []);
+});
+```
+
+- `tree` is Pi and the places below with the person's ticks, facts, marks and things; `behavior` changes them live
+  (`setTicks(thing, ["read"])`: a grant change, re-admitted as on a real server; `setFacts`, `setMark`, `addChild`,
+  `setRows`, …).
+- Your kind's object is a `standIn`: you play its server, with `standInValue` and `standInRows` (a list's rows) you set.
+- `builtIns` loads built-in plugins' real page facets (`things` draws `PageView`, sheets and rows; `layout` the panes);
+  `components` stands in for other plugins' tokens.
+- Assert `page.log.moves` (each history step with its address), `page.log.calls`, `page.rendered("MyRow")` (renders by
+  key) and `page.errors` empty.
+- Keep a browser test (`openPage`) for the look at both widths, light and dark, and for layout and the real history.
+
+See: [`testing.md`](testing.md) "The page, stand-ins".
+
 ### I want to test an agent tool
 
 A kind's tools act as the session's agents through a real worker: test them with `testHarness` (below), a script per

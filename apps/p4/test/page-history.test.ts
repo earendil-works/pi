@@ -1,4 +1,4 @@
-// The page's history owner (`src/api/v1/web/page-history.ts`) on a recorded window (`recorded-window.ts`): an idle
+// The page's history owner (`src/api/v1/web/page-history.ts`) on a recorded window (`RecordedWindow`): an idle
 // owner moves at once; a traversal holds the moves asked after it until it committed, then they are made in the order
 // asked; a replace asked during a traversal lands on the entry it goes to, after the replaces asked before it and ahead
 // of a waiting push, also behind a second traversal waiting; two pushes during a traversal are both made; the person's
@@ -10,8 +10,8 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { RecordedWindow, turn } from "../src/api/v1/testing/page/recorded-window.ts";
 import { historyOf, PageHistory } from "../src/api/v1/web/page-history.ts";
-import { RecordedWindow, turn } from "./recorded-window.ts";
 import { collected } from "./until.ts";
 
 const plain = () => ({});

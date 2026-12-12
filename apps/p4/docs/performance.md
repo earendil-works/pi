@@ -168,6 +168,10 @@ fixture: pin it at two sizes when the rule is "constant".
 				assert.ok(renders[streamed]! <= drawn + 2, `${renders[streamed]} renders in ${drawn} frames`);
 ```
 
+  On page stand-ins the same hook counts in milliseconds: `rendered(name)` answers each render of a component since the
+  last read, by key (`plugins/notes/test/notes-view.test.tsx`: an add renders only its row); a count that needs the
+  production build or frames stays in the browser.
+
 ## Rules
 
 - **No O(n) walk where an index or a keyed read exists.** A named query searches its index, with no temporary
@@ -249,8 +253,6 @@ after a start, whichever comes first: time them in the order a Pi meets them.
 
 ## Don't copy
 
-- `plugins/notes/test/notes-view.test.ts` (its `vm` module loader): renders counted in a `vm` with a stubbed page API,
-  not on the page.
 - `plugins/coding/test/rail-data.test.ts`: a second copy of the DevTools render counter; use `COUNT_RENDERS`.
 
 ## Where to read next

@@ -1,14 +1,24 @@
 // A browser's window as the page's history owner sees it (`src/api/v1/web/page-history.ts`), recorded for the tests of
-// the owner and the sheets: entries with a URL, a state and a key; `pushState` and `replaceState` as the History API
-// makes them (a `navigate` event, then `currententrychange`, both at once); `navigation.traverseTo` in a later task, as
-// a browser traverses, aborted by the person's own traversal (`back`, `forward`, `traverse`); other page code's
-// `navigation.updateCurrentEntry` (`updateNavigationState`: `currententrychange` alone, of no navigation type); the
-// navigation that loaded the document (`navigation.activation`), as the test gives it.
+// the owner and the sheets and for a page stand-in's history (`page-stand-ins.ts`): entries with a URL, a state and a
+// key; `pushState` and `replaceState` as the History API makes them (a `navigate` event, then `currententrychange`, both
+// at once); `navigation.traverseTo` in a later task, as a browser traverses, aborted by the person's own traversal
+// (`back`, `forward`, `traverse`); other page code's `navigation.updateCurrentEntry` (`updateNavigationState`:
+// `currententrychange` alone, of no navigation type); the navigation that loaded the document (`navigation.activation`),
+// as the test gives it. Every move the page made is recorded twice: as the call (`calls`) and as where it went
+// (`moves`); each landing is told to `landed`, which a page stand-in uses to move its document's address.
 
-import type { EntryChange, HistoryNavigation, HistoryWindow, NavigationEvent } from "../src/api/v1/web/page-history.ts";
+import type { EntryChange, HistoryNavigation, HistoryWindow, NavigationEvent } from "../../web/page-history.ts";
 
 /** One history entry. */
 export type Entry = { url: string; state: unknown; readonly key: string };
+
+/** The recorded navigation: the owner's part, and taking a listener back (`useRoute`'s and the popups' own). */
+type RecordedNavigation = HistoryNavigation & {
+	removeEventListener(type: "navigate" | "currententrychange", listener: (event: never) => void): void;
+};
+
+/** A move the page made: an entry pushed, the current one replaced, or a traversal to an entry, with its address. */
+export type Move = { readonly kind: "push" | "replace" | "traverse"; readonly to: string };
 
 /** A traversal of the owner's on its way: its target and how it ends. */
 type Traversal = { readonly timer: ReturnType<typeof setTimeout>; readonly abort: () => void };
@@ -19,6 +29,9 @@ export class RecordedWindow implements HistoryWindow {
 	index: number;
 	/** Every call the owner made, in order: `pushState`, `replaceState`, `traverseTo <key>`. */
 	readonly calls: string[] = [];
+	/** Every move the page made, in order, with the address it went to (a traversal: once it landed). */
+	readonly moves: Move[] = [];
+	readonly #landed: (url: string) => void;
 	#keys = 0;
 	#traversal: Traversal | undefined;
 	readonly #navigate: ((event: NavigationEvent) => void)[] = [];
@@ -32,6 +45,7 @@ export class RecordedWindow implements HistoryWindow {
 			const from = this.index;
 			this.entries.splice(this.index + 1);
 			this.entries.push({ url: url ?? this.url, state, key: this.#key() });
+			this.moves.push({ kind: "push", to: url ?? this.url });
 			this.index += 1;
 			this.#land("push", from);
 		},
@@ -41,6 +55,7 @@ export class RecordedWindow implements HistoryWindow {
 			const entry = this.entries[this.index]!;
 			entry.state = state;
 			entry.url = url ?? entry.url;
+			this.moves.push({ kind: "replace", to: entry.url });
 			this.#land("replace", this.index);
 		},
 	};
@@ -65,6 +80,7 @@ export class RecordedWindow implements HistoryWindow {
 				this.#fire({ navigationType: "traverse", info });
 				const from = this.index;
 				this.index = to;
+				this.moves.push({ kind: "traverse", to: this.url });
 				this.#land("traverse", from);
 				settle!.resolve();
 			}, 0);
@@ -76,17 +92,27 @@ export class RecordedWindow implements HistoryWindow {
 			if (type === "navigate") this.#navigate.push(listener as (event: NavigationEvent) => void);
 			else this.#changed.push(listener as (event: EntryChange) => void);
 		},
-	} satisfies HistoryNavigation;
+		removeEventListener: (type: string, listener: (event: never) => void) => {
+			const listeners: ((event: never) => void)[] = type === "navigate" ? this.#navigate : this.#changed;
+			const at = listeners.indexOf(listener);
+			if (at !== -1) listeners.splice(at, 1);
+		},
+	} satisfies RecordedNavigation;
 
-	/** A document loaded on `entries[index]`, by the navigation `activation` names (by default none: a fresh load). */
+	/**
+	 * A document loaded on `entries[index]`, by the navigation `activation` names (by default none: a fresh load);
+	 * `landed` is told each entry the page lands on (none told for the first).
+	 */
 	constructor(
 		entries: readonly { readonly url: string; readonly state?: unknown }[],
 		index = entries.length - 1,
 		activation: HistoryNavigation["activation"] = null,
+		landed: (url: string) => void = () => {},
 	) {
 		this.entries = entries.map(({ url, state }) => ({ url, state: state ?? null, key: this.#key() }));
 		this.index = index;
 		this.navigation.activation = activation;
+		this.#landed = landed;
 		this.#sync();
 	}
 
@@ -139,6 +165,7 @@ export class RecordedWindow implements HistoryWindow {
 
 	#land(navigationType: EntryChange["navigationType"], from: number): void {
 		this.#sync();
+		this.#landed(this.url);
 		for (const listener of this.#changed) listener({ navigationType, from: { index: from } });
 	}
 

@@ -58,7 +58,7 @@ export function serveSelections(host: FacetHost<P4Principal>, selections: readon
 }
 
 /** How many rows a list's first page and each `more` take (target §14: a page of 50). */
-const PAGE = 50;
+export const SELECTION_PAGE = 50;
 
 /**
  * The rows of a registered Selection as `callerKey` (a person's or the server's) sees it under `workspace`: the World's
@@ -105,7 +105,7 @@ export function serveSelectionList(host: FacetHost<P4Principal>): void {
 		SelectionList,
 		({ selection, workspace }, principal, _admitted, self) => {
 			const source = self.get(SelectionSource, { selection, workspace, callerKey: callerKey(principal) });
-			const list = self.list("rows", source.rows, { first: PAGE });
+			const list = self.list("rows", source.rows, { first: SELECTION_PAGE });
 			return { list: list.value, more: (ctx) => list.more(ctx) };
 		},
 		{ admit: admitSelection },

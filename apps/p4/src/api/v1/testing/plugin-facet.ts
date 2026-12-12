@@ -41,12 +41,26 @@ export async function pluginFacet(
 	context: Context,
 	options: PluginFacetOptions = {},
 ): Promise<PluginFacet<P4Principal>> {
+	return builtFacet(dir, kind, MODULES[kind], context, options);
+}
+
+/**
+ * The facet of `kind` of the plugin in `dir`, as `pluginFacet` builds it, evaluated with `modules`, the API modules and
+ * host packages that kind's process has: a page stand-in's web facets (`/v1/testing/page`) with the page's.
+ */
+export async function builtFacet(
+	dir: string,
+	kind: keyof typeof KINDS,
+	modules: Readonly<Record<string, unknown>>,
+	context: Context,
+	options: PluginFacetOptions = {},
+): Promise<PluginFacet<P4Principal>> {
 	const real = await realpath(dir);
 	const root = options.root === undefined ? undefined : await realpath(options.root);
 	const key = `${kind} ${root ?? ""} ${real}`;
 	let built = BUILT.get(key);
 	if (built === undefined) {
-		built = build(real, root, kind, context);
+		built = build(real, root, kind, modules, context);
 		BUILT.set(key, built);
 		// A failed build is not kept: the next call builds again.
 		built.catch(() => BUILT.delete(key));
@@ -60,14 +74,17 @@ export async function pluginFacet(
  */
 const BUILT = new Map<string, Promise<PluginFacet<P4Principal>>>();
 
-/** Builds and evaluates the facet of `kind` of the plugin in `real`, found in `root` (see `pluginFacet`). */
+/**
+ * Builds and evaluates the facet of `kind` of the plugin in `real`, found in `root`, with `modules` (see
+ * `pluginFacet`).
+ */
 async function build(
 	real: string,
 	root: string | undefined,
-	kind: "server" | "worker",
+	kind: keyof typeof KINDS,
+	modules: Readonly<Record<string, unknown>>,
 	context: Context,
 ): Promise<PluginFacet<P4Principal>> {
-	const modules = MODULES[kind];
 	return discovered(real, root, context, async (plugin, plugins) => {
 		const built = await buildFacet(
 			plugin,

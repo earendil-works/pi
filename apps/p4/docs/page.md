@@ -399,8 +399,10 @@ the app you're in ("Where a move inside an app goes"); the switcher's and the ti
 
 ## Browser tests
 
-[testing.md](testing.md) "UI tests" owns them: both widths, visibility, the exact history moves of a sheet, the
-first wave from gated frames, and the A → B → A switch that catches a missing `key`.
+[testing.md](testing.md) owns them: page stand-ins ("The page, stand-ins": a component's rows and changes, a grant
+change, the exact history moves of an act or a sheet, renders per row, a hook's identity, in milliseconds), and "UI
+tests" in a browser: both widths, visibility, the first wave from gated frames, the real history, and the A → B → A
+switch that catches a missing `key`.
 
 ## Footguns
 
