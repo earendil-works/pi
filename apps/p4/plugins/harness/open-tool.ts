@@ -100,7 +100,9 @@ async function letInFrom(
 ): Promise<WorkspaceId | undefined> {
 	const answer = (await unlessNotGiven(ctx.get(Locate, { ...NOT_ASKED, workspace, thing })))?.located.value;
 	if (answer === undefined) return undefined;
-	if (answer.kind !== "ready" || answer.placement === "people" || answer.placement === "workspace") return undefined;
+	if (answer.kind !== "ready") return undefined;
+	if (answer.placement === "people" || answer.placement === "group" || answer.placement === "workspace")
+		return undefined;
 	if (!answer.row.letIn) return undefined;
 	return answer.row.from ?? workspace;
 }

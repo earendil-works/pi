@@ -36,6 +36,7 @@ import {
 	AddThing,
 	ConfirmSheet,
 	LockIcon,
+	locatedThing,
 	MoveDialog,
 	type Names,
 	RowHeading,
@@ -105,8 +106,9 @@ function Face({
 	const faces = useThingFaces();
 	const root = useRef<HTMLDivElement>(null);
 	const drawn = useDrawn(root, pages === undefined || people.kind === "loading");
-	if (located.kind !== "ready" || located.placement === "people" || located.placement === "workspace") return null;
-	const { row, path } = located;
+	const row = locatedThing(located);
+	if (row === undefined || located.kind !== "ready") return null;
+	const { path } = located;
 	const here = row.from === null;
 	const page = pages?.get(row.kind)?.value;
 	const face = faces(row.kind);

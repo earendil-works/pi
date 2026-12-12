@@ -3254,3 +3254,29 @@ builds it.
        The Invite link row waits, disabled, until the group's role at that place is known.
      - **Nothing stored changes:** the rename writes the groups table's `name`; the contracts move (`Group` 4,
        `Workspace` 3, the things store's 10).
+
+## Every group has a home (ERNDL-1723, 2026-12-11)
+
+261. DECIDED (Mario, "locate, i suppose", on [ERNDL-1723 A workspace-managed group with no role row shows "Not
+     available" to its own Admin](https://linear.app/earendil/issue/ERNDL-1723); the main session on the plan):
+     **a group's page opens at its home for its manager, its members and the owners, with a role anywhere or not.**
+     Amends 208 (a group is located by its row on the path).
+     - **The problem:** `Locate` placed a group only by a role row of its own on the path, so a group with none (made
+       without one, its last role taken away, the place it had it in deleted) was "Not available" to everyone, its
+       manager included, for every kind of manager.
+     - **The home:** a workspace-managed group's managing workspace; Pi for one the people, a sign-in provider or a
+       plugin manage. There, with no people row for the caller (none of its own on the path, a None row, or the caller
+       not present), `Locate` answers `placement: "group"` with the group's info (`{ group, name, managedBy }`, as
+       `Group` has it), the path's rows inert where the caller isn't present. Anywhere else, and with a people row, the
+       answers stay as they were.
+     - **Who:** `Group`'s admission without its meeting route (`groupAccess` with no meeting): the server, its manager,
+       its members, the owners. One who sees it only by being present where it is present reaches it from that place's
+       people list; keeping that route live at the home would need the World to file the home's answer under every
+       place the group has a row (a role row asks only the lists at and below its place). Rejected: a role row given to
+       every group at its making (a removed role, a deleted place still leave it without one; and a role it was never
+       meant to have).
+     - **The page:** the same group page; Used in is the role at the place it is seen from, "No role" at its home a
+       normal state; left out for a reader not present there. A member's Open their page shows only where `Locate`
+       places them from there. A list of every place a group has a role is not built: [ERNDL-1728 Group page: Used in
+       lists every place the group has a role](https://linear.app/earendil/issue/ERNDL-1728).
+     - **Nothing stored changes:** `Locate`'s answer gains the placement; the contract moves (`Locate` 3).

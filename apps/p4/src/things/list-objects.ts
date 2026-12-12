@@ -346,7 +346,8 @@ function serveRolePlaces(host: FacetHost<P4Principal>): void {
 
 /** Where one target sits for one caller (`Locate`): the World's keyed answer, followed. */
 const Located = thingsPlugin.local("located", {
-	version: 2,
+	// 3: its answer's `group` placement (`Locate` 3).
+	version: 3,
 	params: {
 		workspace: WorkspaceId,
 		thing: ThingId,

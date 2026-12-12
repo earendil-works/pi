@@ -40,6 +40,7 @@ import { GroupAccess, ThingsStore, WorkspaceKinds } from "../../src/things/contr
 import { partyKey, sourceKey } from "../../src/things/contract.ts";
 import { hereOf, shareList, shareRow } from "../../src/things/list-rows.ts";
 import { InviteLinks, ShareList, ThingRowOrder } from "../../src/things/lists.ts";
+import { locatedThing } from "../../src/things/locate.ts";
 import { locatedOf } from "../../src/things/located.ts";
 import type { InviteId } from "../../src/things/people.ts";
 import { thingsPlugin } from "../../src/things/plugin.ts";
@@ -1433,9 +1434,8 @@ describe("a hidden thing's row", () => {
 						under: NOT_ASKED.under,
 					};
 					const answer = locatedOf(engine.listReads(), source).value;
-					return answer.kind === "ready" && answer.placement !== "people" && answer.placement !== "workspace"
-						? [answer.placement === "hidden", answer.row.letIn]
-						: undefined;
+					const row = locatedThing(answer);
+					return row === undefined ? undefined : [row.hidden, row.letIn];
 				};
 				const states = [shape()];
 				for (const shown of [false, true]) {

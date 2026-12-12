@@ -13,6 +13,7 @@ import type { MakeProps } from "./hooks.ts";
 import { useHostedRoute } from "./hosted-route.ts";
 import type { AnyKind } from "./kind.ts";
 import { useLocate } from "./lists-page.ts";
+import { locatedThing } from "./locate.ts";
 import { type HostedThingProps, ThingPages, type ViewIdsOf, WorkspacePages } from "./thing-page.ts";
 import type { HostedEntry } from "./views.ts";
 
@@ -35,9 +36,9 @@ export type ThingPartProps<K extends AnyKind = AnyKind> = {
 export function ThingPart<K extends AnyKind>({ workspace, thing, part, readOnly }: ThingPartProps<K>): ReactNode {
 	const located = useLocate({ workspace, thing });
 	const pages = useRegistry(ThingPages);
-	if (located.kind !== "ready" || located.placement === "people" || located.placement === "workspace") return null;
-	if (!located.row.letIn) return null;
-	const entry = pages?.get(located.row.kind)?.value;
+	const row = locatedThing(located);
+	if (row === undefined || !row.letIn) return null;
+	const entry = pages?.get(row.kind)?.value;
 	if (part === "Settings" || part === "Status") {
 		const Part = part === "Settings" ? entry?.Settings : entry?.Status;
 		return Part === undefined ? null : createElement(Part, { workspace, thing, readOnly: readOnly === true });

@@ -5,7 +5,7 @@
 // name, Escape cancels, a refusal shows under it with the text kept.
 
 import { type ManagedRow, type ThingId, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
-import { useLocate, useNames, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
+import { locatedThing, useLocate, useNames, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
 import { TitleInPlace } from "./title-in-place.tsx";
 
 /**
@@ -14,8 +14,8 @@ import { TitleInPlace } from "./title-in-place.tsx";
  */
 export function ThingTitle({ workspace, thing }: { readonly workspace: WorkspaceId; readonly thing: ThingId }) {
 	const located = useLocate({ workspace, thing });
-	if (located.kind !== "ready" || located.placement === "people" || located.placement === "workspace") return null;
-	return <Name inline row={located.row} workspace={workspace} />;
+	const row = locatedThing(located);
+	return row === undefined ? null : <Name inline row={row} workspace={workspace} />;
 }
 
 /**

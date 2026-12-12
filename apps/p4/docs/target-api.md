@@ -3136,12 +3136,17 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   for an owner, "You" on their own), then `PersonDetails { person }` (`/v1/web`) for themself and the owners (their name
   with Rename for themself, their groups with who manages each and how they came in), on their own page a link to `/me`.
   A group's page: its row (name, from, who manages it), its members (one row per person, each name opening their page
-  through the view host), Remove and Add member (the people picker's persons, one pick at a time) for its manager; for
+  through the view host where `Locate` places them from there), Remove and Add member (the people picker's persons, one pick at a time) for its manager; for
   its manager too, its name renamed in place, Invite link (Share's invite sheet at the place that invites into it, the
   managing workspace or, for a people-managed group, the place it is seen from, with the group and its role there chosen
-  to begin with) with that place's open links joining the group under it (each with Revoke), and Delete… under Manage,
-  asking first, then the Settings of the place it was seen from; a reader the group's row shows to but its admission
-  refuses reads that they can't see its members. `/me` shows `PersonDetails` above the sign-ins, its heading marked
+  to begin with) with that place's open links joining the group under it (each with Revoke), Used in (its role at the
+  place it is seen from, a pick for a Share holder there; "No role" at its home without one, a normal state; left out
+  for a reader not present there), and Delete… under Manage, asking first, then the Settings of the place it was seen
+  from; a reader the group's row shows to but its admission refuses reads that they can't see its members. **Every
+  group's page opens at its home** (`/w/<path>/g/<group>` at its managing workspace, or at Pi for a group the people, a
+  sign-in provider or a plugin manage; read-only where p4 can't change it) for its manager, its members and the owners,
+  with a role anywhere or not (section 14, `Locate`'s `"group"`): Make group, All groups and a person's groups open it
+  there; from a place where it has a role it opens as that place's people row, as before. `/me` shows `PersonDetails` above the sign-ins, its heading marked
   "Owner" for an owner. Share's person and group names open their pages.
 - **Groups** are managed by `people` (the owners), a workspace, a sign-in provider or a plugin. One manager check
   decides every change of members, direct or through an invite: for a workspace-managed group, Share (Admin) in that
@@ -3789,8 +3794,17 @@ code asks only the few questions it has (a caller's things of a kind or interfac
     has its row (of several such groups, the one with the nearest row, then by key), that group's role and setter, and
     the person's own `rowHere` (false), `inherited`, `whenPrivate` and `opens`, so a group's page opens its members'
     pages; it follows live (leaving the group, the group's row unset or set to None, turns it `denied`). It costs
-    O(groups × depth). `"workspace"` (no thing, person or group asked) with the
-    workspace's own `PathRow` (the path's last).
+    O(groups × depth). `"group"` with the group's own info (`{ group, name, managedBy }`, as `Group` has it) where a
+    group has no people row there for the caller (no row of its own on the path, a None row, or the caller not
+    present there) and `workspace` is its **home**: its managing workspace, or Pi for a group the people, a sign-in
+    provider or a plugin manage. Every group's page opens there, a role anywhere or not (made without one, its last
+    role taken away, the place it had it in deleted), for whoever its admission lets see it as its manager, a member
+    or an owner (`AccessRules.groupAccess` with no meeting; one who sees it only by being present where it is present
+    reaches it from that place's people list), the path's rows inert where the caller isn't present (a member at its
+    home); "no role here" is a normal state, nothing missing. It follows live: a row there turns it `"people"`, a None
+    row or none back to `"group"`, a rename patches it, the group's removal or the caller's leaving it (as manager or
+    member) turns it `denied`. `"workspace"` (no thing, person or group asked) with the workspace's own `PathRow` (the
+    path's last).
   It follows live: a revoke turns it `denied`; a rename of any workspace on the path, inert ones too, or a presence
   change at one, reaches the answer.
 - **The management listing.** Problem: a manager must hide, delete or share things they aren't let in on (one with their
@@ -5646,7 +5660,8 @@ every piece, Back must step back through them, and the address pasted into anoth
 ```
 
 - **The path** is every workspace id from Pi down to the target's workspace, inert ancestors included (ids aren't
-  secret, section 8). After it the base reads `t`, `p`, `g`, `settings` and `-`; ids are never one of them.
+  secret, section 8). A group's address names a workspace whose people list shows it, or its home (its managing
+  workspace, else Pi: section 14, `Locate`'s `"group"`). After it the base reads `t`, `p`, `g`, `settings` and `-`; ids are never one of them.
 - **A path that isn't the target's real path for this reader** (`Locate`'s path rows, section 14) is "Not available",
   naming nothing, exactly as a denied target: `/w/<deploy-fix>` alone is such a path. It is never rewritten, and no old
   link is honoured. Code holding only ids (a tool card, an inbox item, a notification) resolves the

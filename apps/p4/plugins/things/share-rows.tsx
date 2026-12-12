@@ -19,6 +19,7 @@ import {
 	GroupIcon,
 	Invite,
 	LinkIcon,
+	locatedThing,
 	PickRow,
 	RowHeading,
 	RowList,
@@ -74,10 +75,7 @@ export function ShareRows({
 	const people = usePeople(workspace, { thing });
 	const share = useShareTicks(workspace, thing);
 	const located = useLocate(thing === undefined ? undefined : { workspace, thing });
-	const kind =
-		located.kind === "ready" && located.placement !== "people" && located.placement !== "workspace"
-			? located.row.kind
-			: undefined;
+	const kind = locatedThing(located)?.kind;
 	const rows = people.kind === "ready" ? people.rows : undefined;
 	const roles = usePluginRoles(
 		share !== undefined || rows?.some((row) => row.extras.length > 0) === true ? { workspace, kind } : undefined,
@@ -95,10 +93,7 @@ export function ShareRows({
 	// The party whose sheet is open, by its key (its row read live from the list).
 	const [party, setParty] = useState<string | undefined>(undefined);
 	// Where a role row written here sits: the thing's home (what makes a session Private).
-	const home =
-		located.kind === "ready" && located.placement !== "people" && located.placement !== "workspace"
-			? (located.row.from ?? workspace)
-			: workspace;
+	const home = locatedThing(located)?.from ?? workspace;
 	const shown = sorted?.find((row) => row.partyKey === party);
 	const filtering = sorted !== undefined && sorted.length > FILTER_FROM;
 	const found =

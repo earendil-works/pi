@@ -5,7 +5,15 @@
 // under it.
 
 import type { ThingId, WorkspaceId } from "@earendil-works/p4/v1";
-import { Share, SheetFrame, useDialog, useLocate, useMessages, useNames } from "@earendil-works/p4/v1/web";
+import {
+	locatedThing,
+	Share,
+	SheetFrame,
+	useDialog,
+	useLocate,
+	useMessages,
+	useNames,
+} from "@earendil-works/p4/v1/web";
 import { page } from "./page-messages.ts";
 
 /** Share of `workspace` (of `thing` there, when given), in a sheet. */
@@ -23,10 +31,8 @@ export function ManageDialog({
 	const { sheet, open } = useDialog(onClose);
 	const located = useLocate(thing === undefined ? undefined : { workspace, thing });
 	if (!open) return null;
-	const named =
-		located.kind === "ready" && located.placement !== "people" && located.placement !== "workspace"
-			? names.thing(located.row.kind, located.row.name)
-			: undefined;
+	const row = locatedThing(located);
+	const named = row === undefined ? undefined : names.thing(row.kind, row.name);
 	return (
 		<SheetFrame onClose={sheet.close} title={named === undefined ? t("share") : t("shareOf", named)}>
 			<div data-things-manage="share">

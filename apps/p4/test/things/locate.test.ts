@@ -7,7 +7,8 @@
 // through a hidden group, for a person switched off; live as they leave the group or the group leaves); one identical
 // `denied` for not present, not let in, hidden, gone, `under` off the path or inert; it follows live (a rename of the
 // target or of an inert ancestor, a presence change above, a revoke) and reads by key, O(depth); a fixed thing's row is
-// marked `fixed`.
+// marked `fixed`; a group with no people row is located at its home as itself (`group`), for its manager, its members
+// and the owners only, live as roles there, its name, its manager and its members change.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
@@ -569,6 +570,145 @@ describe("Locate, served by the World", () => {
 		);
 		const answer = await located(server, { workspace: team, person: leo.id });
 		assert.equal(answer.kind === "ready" && answer.placement === "people" && answer.through, kids);
+	});
+
+	/**
+	 * Org > Family > Room; Kids managed by Family with no role anywhere; Ann Family's Admin (its manager), Bob an
+	 * Editor there, Leo a member of Kids with no role anywhere.
+	 */
+	async function roleless() {
+		const org = await plain(pi, "Org");
+		const family = await plain(org, "Family");
+		const room = await plain(family, "Room");
+		const ann = await person("Ann");
+		await give(family, ann.party, "admin");
+		const bob = await person("Bob", family);
+		const kids = await store.makeWorkspaceGroup({ workspace: family, name: "Kids" }, context);
+		const leo = await person("Leo");
+		await store.addToGroup({ group: kids, person: leo.id, source: { kind: "manual" } }, context);
+		const owner = (await store.machineOwner({}, context)).person;
+		const asOwner: P4Principal = { kind: "person", person: owner, name: "Owner" };
+		return { org, family, room, ann, bob, kids, leo, asOwner };
+	}
+
+	// ERNDL-1723: every group has a home where its page opens, with a role anywhere or not.
+	it("locates a group with no people row at its home as itself, for its manager, its members and the owners", async () => {
+		const { org, family, ann, kids, leo, asOwner } = await roleless();
+		const answer = await located(ann.principal, { workspace: family, group: kids });
+		assert.deepEqual(
+			answer.kind === "ready" && answer.placement === "group" && answer.row,
+			{ group: kids, name: "Kids", managedBy: { kind: "workspace", workspace: family } },
+			"a roleless group is located at its home for its manager",
+		);
+		assert.deepEqual(pathOf(answer), [`(${pi}:Root)`, `(${org}:Org)`, `${family}:Family`]);
+		const forOwner = await located(asOwner, { workspace: family, group: kids });
+		assert.equal(forOwner.kind === "ready" && forOwner.placement, "group");
+		// Leo, present nowhere: its home's path, inert all the way.
+		const forLeo = await located(leo.principal, { workspace: family, group: kids });
+		assert.equal(forLeo.kind === "ready" && forLeo.placement, "group");
+		assert.deepEqual(pathOf(forLeo), [`(${pi}:Root)`, `(${org}:Org)`, `(${family}:Family)`]);
+		assert.equal((await located({ kind: "server" }, { workspace: family, group: kids })).kind, "ready");
+		// `under` checks as everywhere: a present row of the path.
+		assert.equal((await located(ann.principal, { workspace: family, group: kids, under: family })).kind, "ready");
+		assert.deepEqual(await located(leo.principal, { workspace: family, group: kids, under: family }), REFUSED);
+	});
+
+	it("denies a roleless group away from its home, and at its home to anyone it doesn't admit as manager, member or owner", async () => {
+		const { org, family, room, ann, bob, kids } = await roleless();
+		const stranger = await person("Stranger");
+		const denied = [
+			// Away from its home: above it, below it.
+			await located(ann.principal, { workspace: org, group: kids }),
+			await located(ann.principal, { workspace: room, group: kids }),
+			// An Editor at its home: present, but neither its manager nor a member.
+			await located(bob.principal, { workspace: family, group: kids }),
+			await located(stranger.principal, { workspace: family, group: kids }),
+			await located(ann.principal, { workspace: family, group: ids.group("no-such-group") }),
+		];
+		assert.deepEqual(
+			denied,
+			Array(denied.length).fill(REFUSED),
+			"a roleless group is denied away from its home and to whom it doesn't admit",
+		);
+		// A session's agents: only where they manage it, as `Group` admits them.
+		const lab = await plain(family, "Lab");
+		const agent: Party = { kind: "agent", session: sessionOf(lab) };
+		const worker: P4Principal = { kind: "worker", session: sessionOf(lab) };
+		await give(family, agent, "editor");
+		assert.equal((await located(worker, { workspace: family, group: kids })).kind, "denied");
+		await give(family, agent, "admin");
+		const managing = await located(worker, { workspace: family, group: kids });
+		assert.equal(managing.kind === "ready" && managing.placement, "group");
+		// Its home archived: no path, denied.
+		await store.setArchived({ parent: org, workspace: family, archived: true }, context);
+		assert.deepEqual(await located(ann.principal, { workspace: family, group: kids }), REFUSED);
+	});
+
+	it("locates a group the people, a provider or a plugin manage at Pi only, for the owners and its members", async () => {
+		const { org, leo, asOwner } = await roleless();
+		const bob = await person("Bob", pi);
+		for (const managedBy of [
+			{ kind: "people" },
+			{ kind: "provider", name: "radius" },
+			{ kind: "plugin", plugin: ids.plugin("test.maker") },
+		] as const) {
+			const group = await store.makeGroup({ name: "Crew", managedBy }, context);
+			await store.addToGroup({ group, person: leo.id, source: { kind: "manual" } }, context);
+			for (const reader of [asOwner, leo.principal]) {
+				const answer = await located(reader, { workspace: pi, group });
+				assert.deepEqual(
+					answer.kind === "ready" && answer.placement === "group" && answer.row.managedBy,
+					managedBy,
+					"a group no workspace manages is located at Pi",
+				);
+				assert.deepEqual(await located(reader, { workspace: org, group }), REFUSED, managedBy.kind);
+			}
+			assert.deepEqual(await located(bob.principal, { workspace: pi, group }), REFUSED, managedBy.kind);
+		}
+	});
+
+	it("follows live at its home: `people` with a row there, `group` with a None row or none, its rename, denied once gone", async () => {
+		const { family, ann, bob, kids, leo } = await roleless();
+		const party: Party = { kind: "group", group: kids };
+		await locating(ann.principal, { workspace: family, group: kids }, async (ref, ctx) => {
+			const placed = (want: string) =>
+				until(
+					ref.located,
+					(answer) => answer.kind === "ready" && answer.placement === want,
+					within(`placed ${want}`, ctx),
+				);
+			await give(family, party, "participant");
+			const asShared = await placed("people");
+			assert.equal(asShared.kind === "ready" && asShared.placement === "people" && asShared.row.role, "participant");
+			await give(family, party, "none");
+			await placed("group");
+			await give(family, party, "editor");
+			await placed("people");
+			await store.unsetRole({ workspace: family, party }, context);
+			await placed("group");
+			await store.renameGroup({ group: kids, name: "Children" }, context);
+			await until(
+				ref.located,
+				(answer) => answer.kind === "ready" && answer.placement === "group" && answer.row.name === "Children",
+				within("renamed", ctx),
+			);
+			await store.removeGroup({ workspace: family, group: kids }, context);
+			await until(ref.state, (state) => state.kind === "failed", within("denied once removed", ctx));
+		});
+		// Its manager losing Share there, a member leaving: denied.
+		const crew = await store.makeWorkspaceGroup({ workspace: family, name: "Crew" }, context);
+		await store.addToGroup({ group: crew, person: leo.id, source: { kind: "manual" } }, context);
+		await store.addToGroup({ group: crew, person: bob.id, source: { kind: "manual" } }, context);
+		await locating(ann.principal, { workspace: family, group: crew }, async (ref, ctx) => {
+			assert.equal(ref.located.value.kind, "ready");
+			await give(family, ann.party, "editor");
+			await until(ref.state, (state) => state.kind === "failed", within("denied once no manager", ctx));
+		});
+		await locating(leo.principal, { workspace: family, group: crew }, async (ref, ctx) => {
+			assert.equal(ref.located.value.kind, "ready");
+			await store.removeFromGroup({ group: crew, person: leo.id, source: { kind: "manual" } }, context);
+			await until(ref.state, (state) => state.kind === "failed", within("denied once he left", ctx));
+		});
 	});
 
 	/**

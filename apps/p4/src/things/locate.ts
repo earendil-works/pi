@@ -1,9 +1,10 @@
 // Where one target sits, by id (target §14, "Locating a target by id"), shared through `/v1`: `Locate`, a keyed live
 // read as the caller, for an address or a tab that knows only ids. It answers the path rows of every workspace from Pi
 // down to `workspace` (named, each saying whether the caller is present there: an address names this whole path) and
-// the target's row, tagged by where a list would show it; or one identical `denied` for every case no list would show
-// (not present, not let in, hidden from a non-holder, gone, not under `under`), so it is no existence oracle. Served by the things layer's World
-// (ERNDL-1379); the page's hook is `useLocate` (`lists-page.ts`).
+// the target's row, tagged by where a list would show it (a group with no people row there at its home: the group
+// itself); or one identical `denied` for every case no list would show (not present, not let in, hidden from a
+// non-holder, gone, not under `under`), so it is no existence oracle. Served by the things layer's World; the page's
+// hook is `useLocate` (`lists-page.ts`).
 //
 // Import order: `/v1` is the entry (see `contract.ts`).
 
@@ -25,6 +26,7 @@ import {
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { OpensWith } from "./contract.ts";
+import { GroupInfo } from "./group.ts";
 import { ManagedRow, ShareRow } from "./lists.ts";
 import { thingsPlugin } from "./plugin.ts";
 
@@ -50,8 +52,9 @@ export type PathRow = Static<typeof PathRow>;
  * `under` when it is given); then, tagged by `placement`, a thing's row as the management listing has it (`here`, `above`,
  * `hidden`; a bare row, `letIn: false`, for a manager not let in), a person's or group's row as Share's list has it (`people`; `through`: `null` for a party present by its
  * own row, else the group a person is present through, for a reader who may see that group's members, the row's
- * `from` where that group's row sits), or the workspace's own path row, the path's last (`workspace`: no thing,
- * person or group asked).
+ * `from` where that group's row sits), the group itself at its home when no people row places it there (`group`:
+ * its info, as `Group` has it; no role there), or the workspace's own path row, the path's last (`workspace`: no
+ * thing, person or group asked).
  */
 export const LocateAnswer = union([
 	obj({ kind: lit("denied") }),
@@ -63,6 +66,7 @@ export const LocateAnswer = union([
 		row: ShareRow,
 		through: union([GroupId, nul()]),
 	}),
+	obj({ kind: lit("ready"), placement: lit("group"), path: arr(PathRow), row: GroupInfo }),
 	obj({ kind: lit("ready"), placement: lit("workspace"), path: arr(PathRow), row: PathRow }),
 ]);
 
@@ -74,7 +78,8 @@ export type LocateAnswer = Static<typeof LocateAnswer>;
  * seen from `workspace`, under `under` when it is set: live, so a revoke turns it `denied`.
  */
 export const Locate = thingsPlugin.remote("locate", {
-	version: 2,
+	// 3: a group at its home with no people row there answers `group`.
+	version: 3,
 	params: { workspace: WorkspaceId, thing: ThingId, person: PersonId, group: GroupId, under: WorkspaceId },
 	hostAddress: () => Server(),
 	admission: obj({}),

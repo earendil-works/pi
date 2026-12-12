@@ -176,7 +176,8 @@ describe("the rows", () => {
 // of any plugin to things (the secrets plugin's before) and ends no sign-ins (the sign-in plugin's); version 9 names
 // `checkRecordThing` for what it checks. A group's manager removes it through `Workspace` (version 3) and renames it
 // through `Group`: the store's `removeGroup` and `renameGroup` at version 10; no stored member changed. Version 11:
-// `removeMember` takes the caller, its manager checked at the write's turn.
+// `removeMember` takes the caller, its manager checked at the write's turn. `Locate` 3 answers a group at its home as
+// itself (`group`).
 describe("the lists' contracts", () => {
 	it("change their declaration only with their version", () => {
 		const pinned = [ThingsList, ManagedThingsList, ShareList, Locate, Workspace, ThingsStore, ArchivedList].map(
@@ -186,7 +187,7 @@ describe("the lists' contracts", () => {
 			["pi.things.things-list", 2, "1d1cbd22f9c92cfd"],
 			["pi.things.managed-things-list", 2, "1d1cbd22f9c92cfd"],
 			["pi.things.share-list", 1, "a281b3ed9aaf5b46"],
-			["pi.things.locate", 2, "164876e45567700f"],
+			["pi.things.locate", 3, "147f015eed134267"],
 			["pi.things.workspace", 3, "0b4ac44e2357bc19"],
 			["pi.things.store", 11, "2db9252ad313ff0d"],
 			["pi.things.archived-list", 2, "24f9a72bd0638b38"],
@@ -196,7 +197,7 @@ describe("the lists' contracts", () => {
 
 // The lists' own sources (local contracts, `list-objects.ts`) change their declaration only with their version too:
 // ERNDL-1547's row ticks changed the things lists' and `Locate`'s sources' members, so they moved to version 2; the
-// archive list's rows moved its source to version 2.
+// archive list's rows moved its source to version 2; `Locate`'s source moved to version 3 with its answer's `group`.
 describe("the lists' sources' contracts", () => {
 	it("change their declaration only with their version", () => {
 		const served: [string, number, string][] = [];
@@ -215,7 +216,7 @@ describe("the lists' sources' contracts", () => {
 		assert.deepEqual(
 			served.filter(([name]) => sources.includes(name)),
 			[
-				["pi.things.located", 2, "c31ec12e03b2a701"],
+				["pi.things.located", 3, "eb1c3ff466e81b69"],
 				["pi.things.archived-rows", 2, "fdd1d5ae600e649d"],
 				["pi.things.thing-rows", 2, "758886128d6cca81"],
 				["pi.things.managed-rows", 2, "758886128d6cca81"],

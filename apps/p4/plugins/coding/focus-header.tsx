@@ -62,6 +62,8 @@ function useShown(target: Exclude<Target, { readonly kind: "workspace" }>): {
 	switch (located.placement) {
 		case "people":
 			return { name: located.row.name, Icon: target.kind === "group" ? GroupIcon : PersonIcon };
+		case "group":
+			return { name: located.row.name, Icon: GroupIcon };
 		case "workspace":
 			return { name: names.place(located.row.kind, located.row.name), Icon: undefined };
 		default:
