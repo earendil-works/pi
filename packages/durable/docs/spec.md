@@ -5145,11 +5145,13 @@ until an answer comes. The call parks when all of this holds at once:
 
 Code mode learns of nested calls' status changes from one watch of `pi.live`,
 armed once the script first waits only on nested calls and stopped when the
-attempt ends; a commit whose operations change no nested slot's `status` (running
-output, details) is dropped by its operation paths, and a status change reads the
-waited-for tasks by ID, the one that kept the last check from parking first. A
-script that never waits only on nested calls arms no watch and is never
-replayed.
+attempt ends. A commit whose operations set no nested slot `sleeping` or
+`waiting` (running output, details, a call that starts or ends) is dropped by its
+operations; one that may have parked a call, and every call admitted while the
+script waits only on nested calls, reads the waited-for tasks by ID, the one that
+kept the last check from parking first. A sequential script of fast calls reads
+one status per call and 200 parallel calls one in all; a script that never waits
+only on nested calls arms no watch, and one that never parks is never replayed.
 
 The first decision to park wins: from then on nothing is launched, journaled, or
 delivered, results that still arrive are dropped (the next attempt reads them by
