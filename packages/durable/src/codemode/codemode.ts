@@ -33,6 +33,12 @@
  * aborted by the call's cleanup) when this module's version or the VM's fingerprint changed, when the deadline passed,
  * or when the script diverges: it makes another call, or calls in another order, than the journal says. Each ends the
  * call with an error result.
+ *
+ * The same replay lets a script wait without a process (spec §7.6, "Parking"). A script that waits on nothing but
+ * nested calls a gate or the tool itself parked (`checkPark()`) parks too: the VM stops, nothing is decided, and the
+ * call waits on those calls' tasks with policy `any`. Their status reaches the call through one watch of `pi.live`
+ * (`nested-status.ts`). A wake runs `execute()` again, which replays the script and delivers the calls that ended
+ * meanwhile in the order they ended. A script with `timeout_ms` parks beside a deadline task (`deadline.ts`).
  */
 import type { Context } from "@earendil-works/chord/context";
 import { ownedSlice } from "@earendil-works/chord/delta";
