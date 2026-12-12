@@ -193,7 +193,8 @@ function Members({
 
 /**
  * A member's sheet: Open their page (where `Locate` places them from `workspace`: a member of a group with no role
- * there may be placed nowhere here), Remove from <group> (where the manager may), its line saying what it does.
+ * there may be placed nowhere here; disabled while it loads, so nothing below it moves), Remove from <group> (where
+ * the manager may), its line saying what it does.
  */
 function MemberSheet({
 	joined,
@@ -227,15 +228,16 @@ function MemberSheet({
 			{({ close }) => (
 				<>
 					<RowList>
-						{located.kind === "ready" ? (
+						{located.kind === "denied" ? null : (
 							<ActionRow
 								data={{ "data-things-member-open": person }}
+								disabled={located.kind === "loading"}
 								Icon={ChevronRightIcon}
 								label={t("openPage", joined.row.name)}
 								onChoose={() => host.openTarget({ kind: "person", workspace, person })}
 								plain
 							/>
-						) : null}
+						)}
 						{onRemove === undefined ? null : (
 							<ActionRow
 								danger
@@ -261,7 +263,8 @@ function MemberSheet({
 /**
  * Used in: the group's role at `workspace` ("Role in Family"), as Share shows it there (`Locate`'s people row; none,
  * the group at its home with no role there: "No role"); a Share holder there picks it (a rung, or none to take it
- * away), others read it. Nothing for a reader not present there (`Locate`'s path ends inert: a member at its home).
+ * away), others read it. Nothing while `Locate` loads, nor for a reader not present there (its path ends inert: a member
+ * at its home).
  */
 function UsedIn({ group, workspace }: { readonly group: GroupId; readonly workspace: WorkspaceId }) {
 	const { t } = useMessages(page);
@@ -273,7 +276,8 @@ function UsedIn({ group, workspace }: { readonly group: GroupId; readonly worksp
 	const place = info === undefined ? "" : names.place(info.kind, info.name);
 	const share = withTicks(ref, "share");
 	const action = useAction();
-	if (located.kind === "ready" && located.path.at(-1)?.present === false) return null;
+	// Nothing guessed before the answer; nothing for a reader not present there.
+	if (located.kind === "loading" || (located.kind === "ready" && located.path.at(-1)?.present === false)) return null;
 	const row = located.kind === "ready" && located.placement === "people" ? located.row : undefined;
 	const role: Rung | typeof NONE = row === undefined ? NONE : row.role;
 	const options = [

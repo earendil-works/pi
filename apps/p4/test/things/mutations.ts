@@ -504,7 +504,7 @@ const APPS: readonly Mutation[] = [
 	{
 		rule: "a group at its home only for its manager, its members and the owners",
 		file: "src/things/located.ts",
-		find: 'if (r.rules.groupAccess(group, who, meeting) === "none") return DENIED;',
+		find: 'if (r.rules.groupAccess(group, who, NO_MEETING) === "none") return DENIED;',
 		replace: "",
 		tests: ["test/things/locate.test.ts"],
 		fails: "a roleless group is denied away from its home and to whom it doesn't admit",

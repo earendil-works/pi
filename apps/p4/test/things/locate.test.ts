@@ -88,6 +88,8 @@ const party = {
 	owner: false,
 };
 
+const group = { group: ids.group("kids"), name: "Kids", managedBy: { kind: "people" } };
+
 describe("Locate's answer", () => {
 	it("is tagged by placement, each with its row", () => {
 		for (const answer of [
@@ -95,6 +97,7 @@ describe("Locate's answer", () => {
 			{ kind: "ready", placement: "here", path: [step], row: managed },
 			{ kind: "ready", placement: "people", path: [step], row: party, through: null },
 			{ kind: "ready", placement: "people", path: [step], row: party, through: "kids" },
+			{ kind: "ready", placement: "group", path: [step], row: group },
 			{ kind: "ready", placement: "workspace", path: [step], row: step },
 		])
 			assert.equal(checkValue(LocateAnswer, answer), undefined, JSON.stringify(answer));
@@ -103,6 +106,7 @@ describe("Locate's answer", () => {
 			undefined,
 		);
 		assert.notEqual(checkValue(LocateAnswer, { kind: "ready", placement: "here", path: [], row: party }), undefined);
+		assert.notEqual(checkValue(LocateAnswer, { kind: "ready", placement: "group", path: [], row: party }), undefined);
 	});
 });
 

@@ -150,15 +150,14 @@ function groupAtHome(r: ListReads, source: LocateSource): LocateAnswer {
 			: r.c.workspaces.get({ workspace })!.parent === NO_PARENT;
 	if (!home) return DENIED;
 	const who = r.rules.who(source.asker);
-	// No meeting: its manager, a member or an owner; the route through a place where both are present is that place's.
-	const meeting: GroupMeeting = { kind: "meetings", meetings: NOWHERE, looked: new Set() };
-	if (r.rules.groupAccess(group, who, meeting) === "none") return DENIED;
+	if (r.rules.groupAccess(group, who, NO_MEETING) === "none") return DENIED;
 	const path = pathOf(r, workspace, who, source.under);
 	if (path === undefined) return DENIED;
 	return { kind: "ready", placement: "group", path, row: { group, name, managedBy } };
 }
 
-const NOWHERE: ReadonlySet<WorkspaceId> = new Set();
+/** Its manager, a member or an owner: the route through a place where both are present is that place's people list. */
+const NO_MEETING: GroupMeeting = { kind: "none" };
 
 /**
  * The path rows from Pi down to `workspace`, each with whether `who` is present there; its names are shown, inert ones

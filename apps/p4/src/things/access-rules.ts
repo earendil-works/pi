@@ -63,12 +63,13 @@ export type GroupAccess = "change" | "see" | "none";
 
 /**
  * Where `AccessRules.groupAccess` finds a caller meeting the group: at `meetings` (`Group`'s view, noting in `looked`
- * where its answer can change), or `met` (the caller has found the group present where they are present: `Locate`'s
- * route).
+ * where its answer can change), `met` (the caller has found the group present where they are present: `Locate`'s
+ * route through a group), or `none` (nowhere: its manager, a member or an owner only; `Locate`'s group at its home).
  */
 export type GroupMeeting =
 	| { readonly kind: "meetings"; readonly meetings: ReadonlySet<WorkspaceId>; readonly looked: Set<WorkspaceId> }
-	| { readonly kind: "met" };
+	| { readonly kind: "met" }
+	| { readonly kind: "none" };
 
 /**
  * Who asks, as the rules read them once per question: their key (a caller's `callerKey`, or a list viewer's own, what
@@ -487,19 +488,21 @@ export class AccessRules implements Asks {
 	 * (it has no person's entries) `none`; a person who is an owner, a member, or present where the group is present
 	 * where they meet `see`, else `none`. Where they meet is `meeting`'s: `Group`'s view looks at its meetings and notes
 	 * in `looked` where its answer can change (the meeting that gave `see`, else every one); `Locate` has met them
-	 * already (`met`). `none` for a group that doesn't exist.
+	 * already (`met`), or looks for none (`none`: its manager, a member or an owner only). `none` for a group that
+	 * doesn't exist.
 	 */
 	groupAccess(group: GroupId, who: Who, meeting: GroupMeeting): GroupAccess {
 		const managedBy = this.reads.groups.get({ group })?.managedBy;
 		if (managedBy === undefined) return "none";
 		if (who.server) return "change";
-		const looked = meeting.kind === "met" ? new Set<WorkspaceId>() : meeting.looked;
+		const looked = meeting.kind === "meetings" ? meeting.looked : new Set<WorkspaceId>();
 		if (this.manages(managedBy, who, looked)) return "change";
 		const entries = who.entries;
 		if (entries === undefined) return "none";
 		if (meeting.kind === "met") return "see";
 		const target = partyKey({ kind: "group", group });
 		if (entries.owner || entries.groups.includes(target)) return "see";
+		if (meeting.kind === "none") return "none";
 		for (const at of meeting.meetings) {
 			if (this.#partyPresentAt(at, target) && this.presentAt(at, who)) {
 				meeting.looked.add(at);

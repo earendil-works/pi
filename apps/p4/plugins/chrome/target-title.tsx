@@ -8,6 +8,7 @@
 // Settings"). The row is the one title row (`TitleRow`), as an app's header.
 
 import {
+	locatedThing,
 	navigate,
 	type PageShown,
 	redirect,
@@ -83,8 +84,7 @@ function useThingIcon(page: Extract<PageShown, { readonly kind: "target" }>) {
 	const iconOf = useKindIcon();
 	const { target } = page;
 	const located = useLocate(target.kind === "thing" ? target : undefined);
-	if (target.kind !== "thing" || located.kind !== "ready") return undefined;
-	return located.placement === "here" || located.placement === "above" || located.placement === "hidden"
-		? iconOf(located.row.kind)
-		: undefined;
+	if (target.kind !== "thing") return undefined;
+	const row = locatedThing(located);
+	return row === undefined ? undefined : iconOf(row.kind);
 }
