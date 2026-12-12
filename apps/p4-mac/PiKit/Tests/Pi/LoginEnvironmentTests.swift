@@ -1,7 +1,8 @@
 // The environment a started Pi runs in (LoginEnvironment.swift): the login shell's, read between markers as a login and
 // interactive shell, whatever its profile prints around them, without the shell's own bookkeeping, and started without
 // what launchd gives the app as an app; a shell that does not answer within its deadline, or prints no `PATH`, gives
-// the app's own environment with the usual tool folders before its `PATH`.
+// the app's own environment with the usual tool folders before its `PATH`, as does one that prints one marker only,
+// exits before the markers, or is not there.
 
 import Foundation
 import Testing
@@ -49,18 +50,43 @@ import Testing
 		#expect(own == ["HOME": "/Users/x", "__CF_USER_TEXT_ENCODING": "0x1F5:0:0"])
 	}
 
-	@Test func aShellPastItsDeadlineGivesTheFallback() async throws {
-		let shell = try Shell("while :; do /bin/sleep 0.05; done")
-		defer { shell.done() }
-		let environment = await LoginEnvironment.read(shell: shell.path, within: .milliseconds(200))
-		#expect(environment["PATH"]?.hasPrefix("/opt/homebrew/bin:/usr/local/bin:") == true)
+	/// A shell that gives no environment the app can use.
+	enum Broken: CaseIterable, CustomTestStringConvertible {
+		case pastItsDeadline, noPath, oneMarker, exitsBeforeTheMarkers, noShell
+
+		/// The stand-in shell's body; none: no shell at its path.
+		var body: String? {
+			switch self {
+			case .pastItsDeadline: "while :; do /bin/sleep 0.05; done"
+			case .noPath: "printf '__PI_LOGIN_ENVIRONMENT__HOME=/x\\0__PI_LOGIN_ENVIRONMENT__'"
+			case .oneMarker: "printf '__PI_LOGIN_ENVIRONMENT__PATH=/x\\0'"
+			case .exitsBeforeTheMarkers: "exit 1; printf '__PI_LOGIN_ENVIRONMENT__PATH=/x\\0__PI_LOGIN_ENVIRONMENT__'"
+			case .noShell: nil
+			}
+		}
+
+		/// The shell's deadline: short only where it is what fails, so no other case falls back by running late.
+		var deadline: Duration { self == .pastItsDeadline ? .milliseconds(200) : LoginEnvironment.deadline }
+
+		var testDescription: String {
+			switch self {
+			case .pastItsDeadline: "a shell past its deadline"
+			case .noPath: "a shell without a PATH"
+			case .oneMarker: "a shell that prints one marker"
+			case .exitsBeforeTheMarkers: "a shell that exits before the markers"
+			case .noShell: "no shell"
+			}
+		}
 	}
 
-	@Test func aShellWithoutAPathGivesTheFallback() async throws {
-		let shell = try Shell("printf '__PI_LOGIN_ENVIRONMENT__HOME=/x\\0__PI_LOGIN_ENVIRONMENT__'")
+	@Test(arguments: Broken.allCases)
+	func `A shell that gives no environment gives the fallback`(_ broken: Broken) async throws {
+		let shell = try Shell(broken.body ?? "")
 		defer { shell.done() }
-		let environment = await LoginEnvironment.read(shell: shell.path)
-		#expect(environment["PATH"]?.hasPrefix("/opt/homebrew/bin:") == true)
+		if broken.body == nil { try FileManager.default.removeItem(atPath: shell.path) }
+		let environment = await LoginEnvironment.read(shell: shell.path, within: broken.deadline)
+		let own = LoginEnvironment.own(ProcessInfo.processInfo.environment)
+		#expect(environment == LoginEnvironment.fallback(own, home: .homeDirectory))
 	}
 
 	@Test func theFallbackPutsTheUsualToolFoldersBeforeThePath() {

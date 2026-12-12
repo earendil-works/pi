@@ -1,6 +1,7 @@
-// The key of a Pi's data store (PiDataStore.swift): the same directory gives the same store in every run, also reached
-// through a link; a directory not made yet the same with or without a trailing slash, and the same once made; another
-// directory gives another store, also the one a `..` after a link would lead to by its spelling.
+// The key of a Pi's data store (PiDataStore.swift): a directory's store has the id its path gives, pinned; the same
+// directory gives the same store in every run, also reached through a link; a directory not made yet the same with or
+// without a trailing slash, and the same once made; another directory gives another store, also the one a `..` after a
+// link would lead to by its spelling.
 
 import Foundation
 import Testing
@@ -22,6 +23,16 @@ import Testing
 		try files.createDirectory(at: made, withIntermediateDirectories: false)
 		defer { try? files.removeItem(at: made) }
 		try body(piDataDirectory(made))
+	}
+
+	/// The store's id is a storage contract: another derivation would drop every person's sign-in and local storage.
+	///
+	/// The value is the first 16 bytes of SHA-256 of `p4:/Users/x/.pi/p4/default`, computed apart from the app
+	/// (`printf %s 'p4:/Users/x/.pi/p4/default' | shasum -a 256`), as the Windows app pins its profile's name
+	/// (`apps/p4-windows/Pi.Core.Tests/PiProfileTests.cs`) and p2-mac derives its own (`dataStoreID`).
+	@Test func `A directory's store has the id its path gives, in every version of the app`() {
+		let directory = URL(filePath: "/Users/x/.pi/p4/default", directoryHint: .isDirectory)
+		#expect(piDataStoreID(for: directory) == UUID(uuidString: "7DA7AD50-BDD8-25BE-244D-99F8DBDFD068"))
 	}
 
 	@Test func aDirectoryHasTheSameStoreThroughALinkAndAnotherDirectoryAnother() throws {

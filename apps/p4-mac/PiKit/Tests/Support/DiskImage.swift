@@ -50,14 +50,17 @@ struct DiskImage {
 		}
 	}
 
-	private func detach() async throws {
-		// Attached: the mount point is on another device than the folder holding it.
+	/// Whether a volume is attached at `mount`: the mount point is on another device than the folder holding it.
+	var isAttached: Bool {
 		var point = stat()
 		var folder = stat()
-		guard stat(mount.path(percentEncoded: false), &point) == 0,
-			stat(mount.deletingLastPathComponent().path(percentEncoded: false), &folder) == 0,
-			point.st_dev != folder.st_dev
-		else { return }
+		return stat(mount.path(percentEncoded: false), &point) == 0
+			&& stat(mount.deletingLastPathComponent().path(percentEncoded: false), &folder) == 0
+			&& point.st_dev != folder.st_dev
+	}
+
+	private func detach() async throws {
+		guard isAttached else { return }
 		let detach = ["detach", "-force", mount.path(percentEncoded: false)]
 		// In a task of its own: a cancelled caller ends its program at once.
 		let outcome = try await Task { try await ChildProcess.run(Self.hdiutil, detach, deadline: Self.step) }.value

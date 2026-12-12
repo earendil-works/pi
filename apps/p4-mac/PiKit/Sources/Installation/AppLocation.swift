@@ -162,14 +162,18 @@ enum AppLocation {
 	/// of its own, so the app's end does not end it (launchd ends what is left in an app's process group).
 	///
 	/// Off the caller's actor (`@concurrent`): the spawn is a system call the main actor need not wait for.
-	@concurrent static func relaunch(_ app: URL, ejecting diskImage: URL?, after pid: pid_t = getpid()) async throws {
+	///
+	/// - Returns: The shell's pid.
+	@discardableResult @concurrent static func relaunch(
+		_ app: URL, ejecting diskImage: URL?, after pid: pid_t = getpid()
+	) async throws -> pid_t {
 		// At most a minute's wait for the app's end: a pid taken again by another process ends it too.
 		let script = """
 			n=0; while kill -0 "$1" 2>/dev/null && [ "$n" -lt 300 ]; do sleep 0.2; n=$((n + 1)); done
 			/usr/bin/open "$2"
 			[ -z "$3" ] || /usr/bin/hdiutil detach -quiet "$3"
 			"""
-		_ = try ChildProcess.spawn(
+		return try ChildProcess.spawn(
 			"/bin/sh",
 			["-c", script, "sh", String(pid), app.standardizedFileURL.path, diskImage?.standardizedFileURL.path ?? ""],
 			leading: .session)

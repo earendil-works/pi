@@ -3,8 +3,9 @@
 // folder given, with the signals a fresh process has; past its deadline it is ended; ended (a deadline or its caller
 // giving up), it is killed and reaped when it ignores SIGTERM, with what it started in its group, but not what left the
 // group (as p4's supervisor does), and the group has its grace also when the leader exits at once, without spinning; a
-// descendant that keeps its output open does not hold the result; a program that cannot start throws. No case times
-// anything: each waits for its program's own signs (files it writes) and asserts effects.
+// descendant that keeps its output open does not hold the result; a program that cannot start throws its spawn error;
+// each stream keeps its first MiB, and standard error with no line that is not empty has no last line. No case
+// times anything: each waits for its program's own signs (files it writes) and asserts effects.
 
 import Foundation
 import Testing
@@ -276,8 +277,27 @@ import Testing
 	}
 
 	@Test func aProgramThatCannotStartThrows() async throws {
-		await #expect(throws: (any Error).self) {
+		await #expect(throws: ChildStartError(code: ENOENT)) {
 			try await ChildProcess.run(URL(filePath: "/nonexistent/program"), [], deadline: .seconds(30))
 		}
+	}
+
+	@Test func `Each stream keeps its first MiB`() async throws {
+		// 2 MiB on each stream after 3 bytes, so the limit falls inside a piece the pipe gives: read to its end (the
+		// program exits), its first 1,048,576 bytes kept.
+		let script =
+			"printf abc; /usr/bin/head -c 2097152 /dev/zero; printf abc >&2; /usr/bin/head -c 2097152 /dev/zero >&2"
+		let outcome = try await ChildProcess.run(shell, ["-c", script], keepOutput: true, deadline: .seconds(30))
+		#expect(outcome.end == .exited(0))
+		let kept = Data("abc".utf8) + Data(count: 1_048_576 - 3)
+		#expect(outcome.output == kept)
+		#expect(outcome.errors == kept)
+	}
+
+	@Test(arguments: ["exit 0", #"printf '\n  \n\t\n' >&2"#])
+	func `Standard error with no line that is not empty has no last error line`(_ script: String) async throws {
+		let outcome = try await ChildProcess.run(shell, ["-c", script], deadline: .seconds(30))
+		#expect(outcome.end == .exited(0))
+		#expect(outcome.lastErrorLine == nil)
 	}
 }
