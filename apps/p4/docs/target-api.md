@@ -5033,8 +5033,10 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   labelled "Opens in <App>" (the name always shown, truncating first; a tap on the icon is the link's); a view Opens
   with, or one naming an app no plugin registers, passes; Back returns to the coding app. A place row whose own
   `Workspace` is held, or about to be, with its Opens with not in yet has no link until it is: one given before would
-  name the wrong app. This rule is the rail's own: elsewhere (a link, `openTarget`, Home's tiles, a typed address) the
-  inherited Opens with decides (section 21, "Where a move inside an app goes"). The row's menu offers a one-shot view
+  name the wrong app. This is the rule of every app's links (`appOfLink`, section 21, "An app's links";
+  [ERNDL-1736 App links](https://linear.app/earendil/issue/ERNDL-1736), planned), a session counted as having none
+  of its own (the tree never holds a session's `Workspace`); elsewhere (`openTarget`, Home's tiles, a typed address)
+  the inherited Opens with decides (section 21, "Where a move inside an app goes"). The row's menu offers a one-shot view
   in the other app only where it does something the tap doesn't: "Open in Coding" on a row whose tap leaves the coding
   app; "Open in <App>" on a row whose tap stays though the app its path picks through Opens with is another (the
   robot session: "Open in Game lab"). Each names the app with `?app=` once (a push); the next move goes where moves
@@ -5662,8 +5664,8 @@ sentences:
   too.
 
 The switcher and the app tiles show the current place in another app (`?app=`, a push) until the next move, which goes
-where moves go: there is no sticky choice to remember or to end. The coding rail's rows have a rule of their own (only
-a place's own Opens with leaves the coding app, section 20). The move names its app with `?app=`, one push, so every
+where moves go: there is no sticky choice to remember or to end. An app's links have a rule of their own (below, "An
+app's links"; the coding rail's rows follow it, section 20). The move names its app with `?app=`, one push, so every
 link's href is its real destination. An `openTarget` asking a view names the view where the move leaves the app, and
 the app where it stays. A target the page shows that moves keeps its `?app=` (nobody moved the page).
 
@@ -5671,6 +5673,49 @@ the app where it stays. A target the page shows that moves keeps its `?app=` (no
 /** How the address names the app a move to a place goes to from the app `from`: the path's app, else `from`. */
 export function appOfMove(from: AppChoice, path: readonly OpensWithRow[], apps: RegisteredApps): AppChoice;
 ```
+
+**An app's links** ([ERNDL-1736 App links](https://linear.app/earendil/issue/ERNDL-1736), planned): a link an app
+builds to a target (a row, a toast, a session's name) opens in **the app drawing the page**, except a workspace whose
+**own** Opens with names a registered app, which opens in that app; a link carrying a piece stays in the drawing app
+(the piece is its own); with no app drawing and none of its own, the link names nothing (the page resolves it). So an
+app named by the switcher (`?app=`) keeps its reader as they follow its links: Herd, drawing Pi's places by `?app=`,
+links a space and a session in Herd though Pi opens with the coding app; the coding rail's game lab row opens Game lab.
+`openTarget` and a typed address keep the inherited rule above (`appOfMove`).
+
+**A link never reads while it renders,** so no page, however naive or broken, floods the server with holds: nothing
+below the page bounds them (one reference per object per page is shared, but the references in use are never capped,
+and the server admits every hold a page makes). A link in a list takes its address from the rows the caller already
+holds (a level's path and children, a space it holds, a Selection row's parent path where held): no read at all. A
+target known by id alone (a tool card's session, a kept terminal's) resolves at the person's action: one `Locate` per
+click, never one per rendered row:
+
+```ts
+/** How a link to `target` names its app from a page `from` draws (none: no app): its own Opens with's app, else `from`. */
+export function appOfLink(from: AppChoice | undefined, target: Target, own: OpensWith, apps: RegisteredApps):
+  AppChoice | undefined;
+/** A link from rows the caller holds: Pi down to `target.workspace`, the workspace's own Opens with
+  (`null`: none; `undefined`: not in yet, no link), the drawing app's piece. */
+type AppLinkTo = { readonly target: Target; readonly path: readonly WorkspaceId[];
+  readonly opensWith: OpensWith | undefined; readonly piece?: readonly string[] };
+/** Once per list: a link's address in the app drawing the page, from rows the caller holds; reads nothing. */
+function useAppLinks(): (to: AppLinkTo) => string | undefined;
+/** Opens a target known by id alone as an app's link would, at the person's action (one function for the page's life). */
+function useOpenAppLink(): (target: Target, piece?: readonly string[]) => void;
+
+const linkTo = useAppLinks();                       // Herd's sidebar: once per list
+const to = linkTo({ target: space, path, opensWith: info.opensWith, piece: herdRoute.format(tab) }); // stays in Herd
+const open = useOpenAppLink();                      // a kept terminal's session, by id: a button, not a link
+<button onClick={() => open({ kind: "workspace", workspace: session })}>
+```
+
+`useAppLinks` answers the address (for `navigate` and Copy link; an `<a>` takes `useLinkHref()` of it), none while the
+apps (for a link without a piece) or a workspace's own Opens with aren't in. A row that doesn't carry its place's own
+Opens with (`ChildRow`, a Selection row) passes `null` for a session, as the coding rail does: a session's own Opens
+with is not held there. `useOpenAppLink` is the page's view host's: the path from the shown path where the target's
+workspace is on it (no read), else one `Locate` for the call, released once answered; one open pending per page,
+shared with `openTarget` (a newer one of another target drops it, one of the same target joins it, so repeated clicks
+make one read). An id-only target therefore has no `href` (no new tab, no Copy link): a list that needs them holds its
+rows.
 
 **While the next address loads** (its path rows, what draws it), the app the page showed last stays drawn as it was, the
 same component, so an app's frame and what it holds (the coding app's rail) survive a move inside the app; nothing of
@@ -5782,7 +5827,8 @@ const host = useViewHost();      // host.openTarget(target, face?): show another
   at once). One owner binds it to what the page shows, on every page, the chrome's own (`/me`, an unknown address) too:
   the things layer's page hold (`PageHostBinding`; every frame renders the page's holds), so a caller anywhere on the
   page gets the same rules; `usePageView()` only reads it (its refusal), however many components ask. One open is
-  pending at a time: a newer call drops it, and so do any move to another screen (Back, Forward, a navigation) and the
+  pending at a time: a newer call drops it (one asking the same target in the same face joins it instead, so repeated
+  clicks make one read; [ERNDL-1736](https://linear.app/earendil/issue/ERNDL-1736), planned), and so do any move to another screen (Back, Forward, a navigation) and the
   first departure from the history entry it was asked from (Back from a sheet over the same screen, as from the coding
   app's drawer; a return to that entry doesn't revive it), so a late answer never moves the page. Inside an app a place
   names the app the move goes to (`appOfMove`: the app its path picks, else the drawing app), a thing (a person, a
@@ -5920,7 +5966,9 @@ address, desktop and phone alike:
   is outside the contract, like a veto; the moves after it are still made, and nothing is thrown to `navigate` or
   `redirect`. The page plays no animation of its own on a history step, so none doubles a browser's transition.
 - **Links:** a link to an address of the page's own is `<a href={href(path)}>` (`useLinkHref()`, section 18) and nothing
-  else, no click handler. The base's page facet has one `click` listener on the document (`followLinks`), which moves
+  else, no click handler; an app's link to a target takes its address from `useAppLinks` over the rows it holds, and
+  a target known by id alone opens at the click (`useOpenAppLink`): no link reads while it renders ("An app's links",
+  above; [ERNDL-1736](https://linear.app/earendil/issue/ERNDL-1736), planned). The base's page facet has one `click` listener on the document (`followLinks`), which moves
   the page in place (`navigate`, a step) at a plain click on a link to an address the page can show: on its own origin
   (the path and query), or under the link base (what follows the base at a segment boundary, the base itself `/`),
   either way an http(s) URL and one local path the router reads (`//host/…`, `/x/<plugin>/…`, `/_p4/…`, `/fonts/…` never
