@@ -6,12 +6,14 @@
 // Secrets and the connection sends its access token. A token run out is refreshed, the rotated tokens written back to
 // Secrets; a refresh refused asks to sign in again. `signIn` refuses an attempt for another server or another flow
 // (leaving it for its own) and one at an address the server no longer has (its secret going again); signing in again
-// and out, and a new address, each take the replaced secret out of Secrets.
+// and out, and a new address, each take the replaced secret out of Secrets. A reload after an interrupted selection
+// keeps the committed token and removes its predecessor.
 
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
@@ -21,6 +23,7 @@ import {
 	type P4Principal,
 	type PluginFacet,
 	until,
+	withCancel,
 	withTicks,
 } from "@earendil-works/p4/v1";
 import type { Attempt, AttemptId } from "@earendil-works/p4/v1/auth";
@@ -35,6 +38,7 @@ import { type McpServerId, McpServerKind, type McpStatus, type McpTransport } fr
 import type { MCP_FLOW } from "../own.ts";
 import { mcpPlugin } from "../plugin.ts";
 import mcpServer from "../server.ts";
+import { McpSignIns } from "../sign-ins.ts";
 import { McpStore } from "../store.ts";
 import { browse, type OAuthMcp, oauthMcp } from "./oauth-server.ts";
 
@@ -392,6 +396,53 @@ describe("keeping the sign-in", () => {
 			await until(edit.status, is("signIn"), within("the sign-in asked again", ctx));
 		});
 		assert.deepEqual(await bound(server), [], "signed out: its secret went");
+	});
+
+	it("keeps the selected token across reload when its commit reply is interrupted", async (t) => {
+		const ann = await k.person("Ann");
+		const server = await makeAs(ann);
+		const first = await signedIn(ann, server);
+		await k.holding(ann, k.pi, server, (ref, ctx) => withTicks(ref, "edit")!.signIn({ attempt: first }, ctx));
+		const previous = (await stored(server)).token;
+		const attempt = await signedIn(ann, server);
+
+		using db = new DatabaseSync(k.world.path, { readOnly: true });
+		const entry = db.prepare(
+			"SELECT revision FROM chord_documents WHERE owner = ? AND namespace = 'chord' AND kind = ? AND key = ? AND retired_at IS NULL",
+		);
+		const revision = () => entry.get(McpStore.name, mcpPlugin.id("servers"), server)?.revision;
+		const before = revision();
+		assert.notEqual(before, undefined, "the server's document exists");
+		await k.holding(ann, k.pi, server, async (ref, ctx) => {
+			const caller = withCancel(ctx);
+			const exec = DatabaseSync.prototype.exec;
+			const gate = t.mock.method(DatabaseSync.prototype, "exec", function (this: DatabaseSync, sql: string) {
+				exec.call(this, sql);
+				// Match the keyed document's write, not the earlier commits that create its candidate secret.
+				if (sql === "COMMIT" && revision() !== before) caller.cancel(new Error("selection reply interrupted"));
+			});
+			try {
+				await assert.rejects(
+					withTicks(ref, "edit")!.signIn({ attempt }, caller.context),
+					/selection reply interrupted/,
+				);
+			} finally {
+				gate.mock.restore();
+			}
+		});
+
+		const tokens = await bound(server);
+		assert.equal(tokens.length, 2, "the cancelled reply left both secrets for reconciliation");
+		assert.ok(tokens.includes(previous));
+		const selected = tokens.find((token) => token !== previous);
+		assert.ok(selected);
+		await k.reload();
+		// Reload publishes the new code before activation finishes its cleanup.
+		(await k.host.get(McpSignIns, {}, context)).release();
+		assert.deepEqual(await bound(server), [selected], "activation kept only the selected secret");
+		const kept = await stored(server);
+		assert.equal(kept.token, selected);
+		assert.equal(kept.state?.tokens?.refresh_token, "refresh-2");
 	});
 
 	it("a new address drops the sign-in, its secret leaving Secrets", async () => {

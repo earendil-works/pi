@@ -24,6 +24,7 @@ import {
 	type Context,
 	type Credential,
 	type CredentialStore,
+	type Ctx,
 	EpochMs,
 	epochNow,
 	eq,
@@ -48,11 +49,12 @@ import {
 	union,
 } from "@earendil-works/p4/v1";
 import { createModels, ModelsError, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { saveSignInCredential } from "@earendil-works/p4/v1/server/auth";
 import { MAX_SECRET_VALUE_BYTES, Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
 import { ModelProviderTypes } from "./contract.server.ts";
 import { type LoginSource, ModelId, ProviderId, ProviderTypeId, type RequestAuth, SignInMethod } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { DeviceId, ModelProviderStore, type ProviderChange } from "./own.server.ts";
+import { DeviceId, ModelProviderStore, type ProviderChange, type ProviderSignIn } from "./own.server.ts";
 import { providersPlugin } from "./plugin.ts";
 import { Turns } from "./turns.ts";
 
@@ -343,6 +345,51 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 				}
 				return { method: credential.type, models, failedAt: NO_TIME, ...RELEASED };
 			};
+			/** Saves a finished sign-in and selects it in this writer. A replace may not recreate a missing row. */
+			const selectSignIn = async (
+				mode: "create" | "replace",
+				{ provider, providerType, person, attempt, flow }: ProviderSignIn,
+				context: Ctx<P4Principal>,
+			) => {
+				const allowed = (row: ProviderRow | undefined) =>
+					mode === "create" ? row === undefined : row?.providerType === providerType;
+				const refused = () =>
+					invalid(
+						"args",
+						mode === "create"
+							? "providers: this model provider already has a credential"
+							: "providers: this model provider cannot sign in again",
+					);
+				if (!allowed(await read(provider, context))) throw refused();
+				const { token, metadata, source } = await saveSignInCredential(
+					{ person, attempt, flow, thing: provider, binding: "unbound" },
+					// The matched provider flow supplies pi-ai's credential, including account-specific fields.
+					async (credential) => ({
+						value: credential,
+						metadata: await signedIn(providerType, credential as Credential),
+					}),
+					context,
+				);
+				const selected = await self.tx(async (tx) => {
+					const row = await tx.get(rows, { provider });
+					if (!allowed(row)) return false;
+					const updated = { token, ...metadata, variable: variableOf(source) };
+					if (mode === "create") tx.put(rows, { provider, providerType, ...updated });
+					else tx.update(rows, { provider }, updated);
+					// The displaced token is the one we saw in this transaction, not the one before the vault write.
+					return { previous: row?.token };
+				}, context);
+				// An interrupted call can have committed. Only an explicit refusal deletes the candidate here;
+				// reopening the store reconciles against the actual selection.
+				if (selected === false) {
+					await secrets.remove({ thing: provider, token }, context).catch(() => undefined);
+					throw refused();
+				}
+				if (selected.previous !== undefined) {
+					await secrets.remove({ thing: provider, token: selected.previous }, context).catch(() => undefined);
+				}
+				return null;
+			};
 			return {
 				notFollowed: self.derive([notFollowed], ([variables]) => variables),
 				rows: self.queries(
@@ -365,49 +412,8 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 							query(Rows).where((row) => eq(row.provider, provider)),
 					},
 				),
-				create: async ({ provider, providerType, credential, source }, ctx) => {
-					// Only this plugin's server code writes a pi-ai credential from the kind's adopted attempt.
-					const saved = credential as Credential;
-					const change = await signedIn(providerType, saved);
-					if ((await read(provider, ctx)) !== undefined) {
-						throw invalid("args", "providers: this model provider already has a credential");
-					}
-					const token = await writeCredential(saved, (value) => secrets.put({ thing: provider, value }, ctx));
-					const kept = await self.tx(async (tx) => {
-						if ((await tx.get(rows, { provider })) !== undefined) return false;
-						tx.put(rows, { provider, providerType, token, ...change, variable: variableOf(source) });
-						return true;
-					}, ctx);
-					if (!kept) {
-						await secrets.remove({ thing: provider, token }, ctx);
-						throw invalid("args", "providers: this model provider already has a credential");
-					}
-					return null;
-				},
-				replace: async ({ provider, providerType, credential, source }, ctx) => {
-					const saved = credential as Credential;
-					const change = await signedIn(providerType, saved);
-					if ((await read(provider, ctx))?.providerType !== providerType) {
-						throw invalid("args", "providers: this model provider cannot sign in again");
-					}
-					const token = await writeCredential(saved, (value) => secrets.put({ thing: provider, value }, ctx));
-					// The selected token and its metadata commit together. Read the displaced token inside
-					// this transaction: another sign-in may have won while the new secret was being created.
-					const previous = await self.tx(async (tx) => {
-						const row = await tx.get(rows, { provider });
-						if (row?.providerType !== providerType) return undefined;
-						tx.update(rows, { provider }, { token, ...change, variable: variableOf(source) });
-						return row.token;
-					}, ctx);
-					if (previous === undefined) {
-						await secrets.remove({ thing: provider, token }, ctx);
-						throw invalid("args", "providers: this model provider cannot sign in again");
-					}
-					// Cleanup cannot undo the selected credential. Reopening the store reconciles unused
-					// credentials left by interrupted sign-ins or failed cleanup.
-					await secrets.remove({ thing: provider, token: previous }, ctx).catch(() => {});
-					return null;
-				},
+				create: (signIn, ctx) => selectSignIn("create", signIn, ctx),
+				replace: (signIn, ctx) => selectSignIn("replace", signIn, ctx),
 				remove: ({ provider }, ctx) =>
 					self.tx(async (tx) => {
 						tx.delete(rows, { provider });

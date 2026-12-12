@@ -17,15 +17,13 @@ import {
 	type PersonId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import type { AttemptId } from "@earendil-works/p4/v1/auth";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
 import { callerOf, OneThing, Things, thingServer } from "@earendil-works/p4/v1/server";
 import { CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
 import { machineAnswer, machineAvailable } from "@earendil-works/p4/v1/server/environments";
 import { McpConnection } from "./connection.ts";
 import { McpSignInSources } from "./contract.server.ts";
-import { type McpServerId, McpServerKind, type McpTransport } from "./contract.ts";
-import type { McpCredential } from "./credential.ts";
+import { McpServerKind, type McpTransport } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { MCP_FLOW } from "./own.ts";
 import { browserOriginOf } from "./sign-in-http.ts";
@@ -80,7 +78,7 @@ export function serveMcpServer(host: FacetHost<P4Principal>): void {
 				},
 				signIn: async ({ attempt }, ctx) => {
 					await unsourced(ctx);
-					await keepSignIn(thing, personOf(caller), attempt, ctx);
+					await signIns.keep({ server: thing, person: personOf(caller), attempt }, ctx);
 					return null;
 				},
 				signOut: async (_args, ctx) => {
@@ -117,18 +115,6 @@ export function serveMcpServer(host: FacetHost<P4Principal>): void {
 function personOf(caller: Caller): PersonId {
 	if (caller.kind !== "person") throw invalid("args", "mcp: only a person signs in at an MCP server");
 	return caller.person;
-}
-
-/**
- * Keeps `person`'s finished sign-in `attempt` as MCP server `thing`'s: adopted (once; only one `startSignIn` started for
- * this server), then kept while the server is still at the address it signed in at (`McpSignIns.keep`).
- */
-async function keepSignIn(thing: McpServerId, person: PersonId, attempt: AttemptId, ctx: Ctx<P4Principal>) {
-	const sign = await ctx.get(CredentialSignIns, { person });
-	const adopted = await sign.adopt({ attempt, flow: MCP_FLOW, thing }, ctx);
-	// The MCP server flow's answer (its flow checked by the adopt).
-	const { url, state } = adopted.credential as McpCredential;
-	await (await ctx.get(McpSignIns, {})).keep({ server: thing, url, state }, ctx);
 }
 
 /**

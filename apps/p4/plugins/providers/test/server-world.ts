@@ -1,7 +1,11 @@
+// Provider server fixtures and their sign-ins, using the built-in Auth and Secrets facets.
+
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
 	type AuthPrompt,
+	type Context,
+	type Credential,
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
@@ -16,8 +20,15 @@ import {
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { type Attempt, type AttemptId, CredentialSignIn, type FlowName, flowOf } from "@earendil-works/p4/v1/auth";
-import { CredentialFlows } from "@earendil-works/p4/v1/server/auth";
+import {
+	type Attempt,
+	type AttemptId,
+	CredentialSignIn,
+	type FlowName,
+	flowOf,
+	type LoginSource,
+} from "@earendil-works/p4/v1/auth";
+import { CredentialFlows, CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { builtInPlugin, ids, pluginFacet, type TestThings, thingsStore } from "@earendil-works/p4/v1/testing";
 import { agentThingOf } from "../../../test/sessions-server.ts";
@@ -28,6 +39,7 @@ import { vaultRoot, vaultWorld } from "../../../test/vault-world.ts";
 import { ModelProviderTypes } from "../contract.server.ts";
 import { ModelProviderV1, type ProviderId } from "../contract.ts";
 import { modelProviderFlow, type SignInLabels } from "../credential-flows.ts";
+import type { ProviderSignIn } from "../own.server.ts";
 import providersFacet from "../server.ts";
 import { own } from "./own-ids.ts";
 
@@ -186,6 +198,32 @@ async function startProvidersServer(
 		},
 		close,
 	};
+}
+
+/** Holds a test credential in Auth and returns the attempt for the provider store to adopt. */
+export async function holdProviderSignIn(
+	host: Host<P4Principal>,
+	{
+		person = ids.person("test-provider"),
+		flow,
+		credential,
+		source,
+		provider,
+		providerType,
+	}: Omit<ProviderSignIn, "attempt" | "person"> & {
+		readonly person?: Person["person"];
+		readonly credential: Credential;
+		readonly source?: LoginSource;
+	},
+	ctx: Context,
+): Promise<ProviderSignIn> {
+	const signIns = await host.get(CredentialSignIns, { person }, ctx);
+	try {
+		const attempt = await signIns.hold({ flow, credential, source }, ctx);
+		return { provider, providerType, person, flow, attempt };
+	} finally {
+		signIns.release();
+	}
 }
 
 /** Reads a provider's private persisted row without using its public projection. */

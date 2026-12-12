@@ -52,7 +52,6 @@ export const catalog = {
 		thinkingTitle: "Denkstufen",
 		thinkingMention: "Denkstufe",
 		noAttempt: "Diese Anmeldung gehört dir nicht, wurde bereits verwendet oder ist abgelaufen. Melde dich erneut an.",
-		otherFlow: "Diese Anmeldung war für einen anderen Anbieter.",
 		notInSession: "Du hast keinen Zugriff auf diese Sitzung.",
 		notPresent: "Du bist nicht in diesem Arbeitsbereich.",
 		notOffered: "Dieses Modell wird hier nicht angeboten.",

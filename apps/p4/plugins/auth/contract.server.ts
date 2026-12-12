@@ -1,9 +1,11 @@
-// Auth's server contract (`@earendil-works/p4/v1/server/auth`): sign-in flows, per-person attempts and browser returns.
+// Auth's server contract (`@earendil-works/p4/v1/server/auth`): sign-in flows, per-person attempts, the handoff to the
+// vault and browser returns.
 
 import {
 	type AuthEvent,
 	type AuthPrompt,
 	type Ctx,
+	invalid,
 	type JsonValue,
 	type MessageData,
 	method,
@@ -18,6 +20,7 @@ import {
 	union,
 	unknown,
 } from "@earendil-works/p4/v1";
+import { MAX_SECRET_VALUE_BYTES, Secrets } from "@earendil-works/p4/v1/server/secrets";
 import { Attempt, AttemptId, FlowName, LoginSource, PromptId } from "./contract.ts";
 import { authPlugin } from "./plugin.ts";
 
@@ -133,3 +136,63 @@ export const CredentialSignIns = authPlugin.local("credential-sign-ins", {
 		hold: method(obj({ flow: FlowName, credential: unknown(), source: opt(LoginSource) }), AttemptId),
 	},
 });
+
+/** The person and flow to claim, and its authorized destination. An unbound attempt was started without a Thing. */
+export type SignInDestination = {
+	readonly person: PersonId;
+	readonly attempt: AttemptId;
+	readonly flow: FlowName;
+	readonly thing: ThingId;
+	readonly binding: "unbound" | "thing";
+};
+
+/**
+ * Takes the finished sign-in once and stores its JSON in Secrets under `thing`. Trusted server code only, after the
+ * consumer's Make or edit permission check. For a new Thing, call from its `making` hook with the ID the hook gets:
+ * Secrets accepts a pending make, not an ID chosen before Make. Calling too early can spend the attempt without saving.
+ * `prepare` chooses the stored value and non-secret facts for selection. It must not retain or log the plaintext.
+ * A mismatch writes nothing and leaves the attempt alone. Once taken, the attempt is spent even if preparation or the
+ * vault write fails. The answer is a candidate, not a selected credential: the consumer commits its token with domain
+ * checks and metadata, and owns recovery and refresh.
+ */
+export async function saveSignInCredential<Metadata>(
+	{ person, attempt, flow, thing, binding }: SignInDestination,
+	prepare: (
+		credential: unknown,
+	) =>
+		| { readonly value: unknown; readonly metadata: Metadata }
+		| Promise<{ readonly value: unknown; readonly metadata: Metadata }>,
+	ctx: Ctx<P4Principal>,
+): Promise<{ readonly token: string; readonly metadata: Metadata; readonly source?: LoginSource }> {
+	const signIns = await ctx.get(CredentialSignIns, { person });
+	const secrets = await ctx.get(Secrets, {});
+	const { credential, source } = await signIns.adopt(
+		{ attempt, flow, thing: binding === "thing" ? thing : null },
+		ctx,
+	);
+	const { value, metadata } = await prepare(credential);
+	ctx.abortSignal?.throwIfAborted();
+	const bytes = credentialBytes(value);
+	try {
+		const token = await secrets.put({ thing, value: bytes }, ctx);
+		return { token, metadata, ...(source === undefined ? {} : { source }) };
+	} finally {
+		bytes.fill(0);
+	}
+}
+
+/** Encodes bounded JSON; the caller wipes the returned bytes after writing. */
+function credentialBytes(value: unknown): Uint8Array {
+	let text: string | undefined;
+	try {
+		text = JSON.stringify(value);
+	} catch {
+		// A serialization error may include parts of a credential.
+		throw invalid("args", "auth: the credential is not JSON");
+	}
+	if (text === undefined) throw invalid("args", "auth: the credential is not JSON");
+	if (Buffer.byteLength(text, "utf8") > MAX_SECRET_VALUE_BYTES) {
+		throw invalid("args", "auth: the credential is too large");
+	}
+	return Buffer.from(text, "utf8");
+}

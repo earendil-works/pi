@@ -13,6 +13,7 @@ import {
 	obj,
 	oneOf,
 	opt,
+	PersonId,
 	queries,
 	type Static,
 	str,
@@ -20,6 +21,7 @@ import {
 	unknown,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { AttemptId, FlowName } from "@earendil-works/p4/v1/auth";
 import {
 	LoginSource,
 	ModelId,
@@ -65,31 +67,36 @@ export const ProviderChange = obj({
 /** A conditional provider metadata update (see `ProviderChange`). */
 export type ProviderChange = Static<typeof ProviderChange>;
 
+/** A person's finished, unbound sign-in of the provider kind's flow. */
+const ProviderSignInInput = obj({
+	provider: ProviderId,
+	providerType: ProviderTypeId,
+	person: PersonId,
+	attempt: AttemptId,
+	flow: FlowName,
+});
+
+/** The attempt a Provider Make or Manage operation gives the store. */
+export type ProviderSignIn = Static<typeof ProviderSignInInput>;
+
 /**
  * Every model provider of a built-in kind, keyed by its thing's id: its Secrets token, its account's model
  * ids, and its request auth, refreshed here and only here. Server code of this plugin only: it checks
  * no caller (the things layer admits them).
  */
 export const ModelProviderStore = providersPlugin.local("model-providers", {
-	// 5: a row's `source`, the variables not followed.
-	version: 5,
+	// 5: a row's `source`, the variables not followed; 6: `create` and `replace` take a finished sign-in's attempt.
+	version: 6,
 	params: {},
 	members: {
 		/** The variables whose changes are not picked up now (`EnvLogins.notFollowed`), in memory only. */
 		notFollowed: arr(str()),
 		/** Model provider `provider`'s row, without its Secrets token. */
 		rows: queries(ModelProviderRow, { one: obj({ provider: ProviderId }) }),
-		/** Stores a new model provider's credential in Pi's fixed file vault, with its source (none: stored). */
-		create: method(
-			obj({ provider: ProviderId, providerType: ProviderTypeId, credential: unknown(), source: opt(LoginSource) }),
-		),
-		/**
-		 * Selects a new secret of the same provider (a sign-in again; another account allowed), with its source (none:
-		 * stored, which ends the following of a variable).
-		 */
-		replace: method(
-			obj({ provider: ProviderId, providerType: ProviderTypeId, credential: unknown(), source: opt(LoginSource) }),
-		),
+		/** Selects the maker's finished sign-in for a new model provider. */
+		create: method(ProviderSignInInput),
+		/** Selects a finished sign-in of the same provider type, replacing the old secret and its source. */
+		replace: method(ProviderSignInInput),
 		/** Removes a model provider's row. Safe to repeat. */
 		remove: method(obj({ provider: ProviderId })),
 		/** One request's auth for model provider `provider`, refreshed here when it expired (one refresh at a time). */

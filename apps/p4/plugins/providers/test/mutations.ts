@@ -9,6 +9,26 @@ import { type Mutation, mutate } from "../../../test/mutate.ts";
 const P = "plugins/providers";
 const A = "plugins/auth";
 
+const SELECT_SIGN_IN = `				if (!allowed(await read(provider, context))) throw refused();
+				const { token, metadata, source } = await saveSignInCredential(
+					{ person, attempt, flow, thing: provider, binding: "unbound" },
+					// The matched provider flow supplies pi-ai's credential, including account-specific fields.
+					async (credential) => ({
+						value: credential,
+						metadata: await signedIn(providerType, credential as Credential),
+					}),
+					context,
+				);
+				const selected = await self.tx(async (tx) => {
+					const row = await tx.get(rows, { provider });
+					if (!allowed(row)) return false;
+					const updated = { token, ...metadata, variable: variableOf(source) };
+					if (mode === "create") tx.put(rows, { provider, providerType, ...updated });
+					else tx.update(rows, { provider }, updated);
+					// The displaced token is the one we saw in this transaction, not the one before the vault write.
+					return { previous: row?.token };
+				}, context);`;
+
 const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1612: models list the newest first among equal matches",
@@ -87,10 +107,11 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "an attempt of another flow makes nothing",
-		file: `${P}/model-provider.ts`,
-		find: "if (found.flow !== flow) {",
-		replace: "if (false) {",
+		file: `${A}/credential-sign-ins.ts`,
+		find: "flow !== undefined && found.flow !== flow",
+		replace: "false && flow !== undefined && found.flow !== flow",
 		tests: [`${P}/test/model-provider.test.ts`],
+		fails: "✖ refuses used, foreign and wrong-flow attempts",
 	},
 	{
 		rule: "an attempt is adopted once",
@@ -102,15 +123,15 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "sign-in selects a new secret",
 		file: `${P}/model-provider-store.ts`,
-		find: "tx.update(rows, { provider }, { token, ...change });",
-		replace: "tx.update(rows, { provider }, change);",
+		find: "else tx.update(rows, { provider }, updated);",
+		replace: "else tx.update(rows, { provider }, { ...metadata, variable: variableOf(source) });",
 		tests: [`${P}/test/model-provider.test.ts`],
 		fails: "sign-in again reused the old secret",
 	},
 	{
 		rule: "sign-in removes its displaced secret",
 		file: `${P}/model-provider-store.ts`,
-		find: "await secrets.remove({ thing: provider, token: previous }, ctx).catch(() => {});",
+		find: "await secrets.remove({ thing: provider, token: selected.previous }, context).catch(() => undefined);",
 		replace: "",
 		tests: [`${P}/test/model-provider.test.ts`],
 		fails: "sign-in retained the displaced secret",
@@ -118,9 +139,11 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "concurrent sign-ins remove the token displaced by their own commit",
 		file: `${P}/model-provider-store.ts`,
-		find: '\t\t\t\treplace: async ({ provider, providerType, credential }, ctx) => {\n\t\t\t\t\tconst saved = credential as Credential;\n\t\t\t\t\tconst change = await signedIn(providerType, saved);\n\t\t\t\t\tif ((await read(provider, ctx))?.providerType !== providerType) {\n\t\t\t\t\t\tthrow invalid("args", "providers: this model provider cannot sign in again");\n\t\t\t\t\t}\n\t\t\t\t\tconst token = await writeCredential(saved, (value) => secrets.put({ thing: provider, value }, ctx));\n\t\t\t\t\t// The selected token and its metadata commit together. Read the displaced token inside\n\t\t\t\t\t// this transaction: another sign-in may have won while the new secret was being created.\n\t\t\t\t\tconst previous = await self.tx(async (tx) => {\n\t\t\t\t\t\tconst row = await tx.get(rows, { provider });\n\t\t\t\t\t\tif (row?.providerType !== providerType) return undefined;\n\t\t\t\t\t\ttx.update(rows, { provider }, { token, ...change });\n\t\t\t\t\t\treturn row.token;\n\t\t\t\t\t}, ctx);\n',
-		replace:
-			'\t\t\t\treplace: async ({ provider, providerType, credential }, ctx) => {\n\t\t\t\t\tconst saved = credential as Credential;\n\t\t\t\t\tconst change = await signedIn(providerType, saved);\n\t\t\t\t\tconst before = await read(provider, ctx);\n\t\t\t\t\tif (before?.providerType !== providerType) {\n\t\t\t\t\t\tthrow invalid("args", "providers: this model provider cannot sign in again");\n\t\t\t\t\t}\n\t\t\t\t\tconst token = await writeCredential(saved, (value) => secrets.put({ thing: provider, value }, ctx));\n\t\t\t\t\t// The selected token and its metadata commit together. Read the displaced token inside\n\t\t\t\t\t// this transaction: another sign-in may have won while the new secret was being created.\n\t\t\t\t\tconst previous = await self.tx(async (tx) => {\n\t\t\t\t\t\tconst row = await tx.get(rows, { provider });\n\t\t\t\t\t\tif (row?.providerType !== providerType) return undefined;\n\t\t\t\t\t\ttx.update(rows, { provider }, { token, ...change });\n\t\t\t\t\t\treturn before.token;\n\t\t\t\t\t}, ctx);\n',
+		find: SELECT_SIGN_IN,
+		replace: SELECT_SIGN_IN.replace(
+			"if (!allowed(await read(provider, context)))",
+			"const before = await read(provider, context);\n\t\t\t\tif (!allowed(before))",
+		).replace("return { previous: row?.token };", "return { previous: before?.token };"),
 		tests: [`${P}/test/model-provider-store.test.ts`],
 		fails: "concurrent sign-ins retained a displaced secret",
 	},

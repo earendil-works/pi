@@ -15,7 +15,7 @@ import { fileVaultKeyPath } from "../../../test/vault-key.ts";
 import { BUILT_IN_MODEL_PROVIDERS, type ProviderId } from "../contract.ts";
 import { ModelProviderStore } from "../own.server.ts";
 import { own } from "./own-ids.ts";
-import { storedProvider } from "./server-world.ts";
+import { holdProviderSignIn, storedProvider } from "./server-world.ts";
 
 /** The secrets plugin's records' owner on the things store: its name. */
 const SECRETS_OWNER = ids.plugin("pi.secrets");
@@ -49,15 +49,20 @@ it("opens the Provider store and retires an unreadable credential after restart"
 		);
 		assert.equal(state.kind, "live", "an unreadable credential blocked Provider startup");
 		assert.equal((await store.rows.one.page({ provider: thing }, 1, context)).items[0]?.method, "api_key");
+		const person = await owner(server, context);
+		const signIn = await holdProviderSignIn(
+			server.host,
+			{
+				provider: thing,
+				providerType: own.providerType("anthropic"),
+				person: person.person,
+				flow: flowOf(Anthropic),
+				credential: { type: "api_key", key: "sk-faux-again" },
+			},
+			context,
+		);
 		await assert.rejects(
-			store.replace(
-				{
-					provider: thing,
-					providerType: own.providerType("anthropic"),
-					credential: { type: "api_key", key: "sk-faux-again" },
-				},
-				context,
-			),
+			store.replace(signIn, context),
 			{ code: "pi.secrets.key-missing" },
 			"signing in again did not report the missing vault key",
 		);

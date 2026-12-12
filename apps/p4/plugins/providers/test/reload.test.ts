@@ -20,10 +20,11 @@ import { fauxProvider } from "@earendil-works/p4/v1/worker";
 import { BUILT_IN_MODEL_PROVIDERS, SessionModels } from "../contract.ts";
 import { ModelProviderStore } from "../own.server.ts";
 import { own } from "./own-ids.ts";
-import { type ProvidersServer, providersServer, storedProvider } from "./server-world.ts";
+import { holdProviderSignIn, type ProvidersServer, providersServer, storedProvider } from "./server-world.ts";
 
 const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.anthropic")!;
 const PLUGIN = "pi.providers";
+const TEST_FLOW = own.flow("test.oauth");
 
 let s: ProvidersServer | undefined;
 
@@ -63,17 +64,20 @@ function slowOAuth() {
 describe("a reload of the providers plugin while used", () => {
 	it("keeps a refresh in flight: its rotated refresh token stored, the next request waiting for it, not refreshing again", async () => {
 		const test = slowOAuth();
-		s = await providersServer([{ flow: own.flow("test.oauth"), provider: test.provider }]);
+		s = await providersServer([{ flow: TEST_FLOW, provider: test.provider }]);
 		const store = await s.host.get(ModelProviderStore, {}, context);
 		const thing = await s.thing();
-		await store.create(
+		const signIn = await holdProviderSignIn(
+			s.host,
 			{
 				provider: thing,
 				providerType: own.providerType("test-oauth"),
+				flow: TEST_FLOW,
 				credential: { type: "oauth", access: "old", refresh: "faux-reload-original-token", expires: 1 },
 			},
 			context,
 		);
+		await store.create(signIn, context);
 		const first = store.authorize({ provider: thing }, context).catch(() => undefined);
 		try {
 			await test.state.started.promise;
@@ -130,30 +134,26 @@ describe("a reload of the providers plugin while used", () => {
 				},
 			},
 		};
-		s = await providersServer([{ flow: own.flow("test.oauth"), provider }]);
+		s = await providersServer([{ flow: TEST_FLOW, provider }]);
 		const { host, w } = s;
 		const store = await host.get(ModelProviderStore, {}, context);
 		const thing = await s.thing();
-		const providerType = own.providerType(provider.id);
-		await store.create(
-			{
-				provider: thing,
-				providerType,
-				credential: { type: "oauth", access: "old", refresh: "old-refresh", expires: 1 },
-			},
+		const args = { provider: thing, providerType: own.providerType(provider.id), flow: TEST_FLOW };
+		const signIn = await holdProviderSignIn(
+			host,
+			{ ...args, credential: { type: "oauth", access: "old", refresh: "old-refresh", expires: 1 } },
 			context,
 		);
+		await store.create(signIn, context);
 		const first = store.authorize({ provider: thing }, context).catch(() => undefined);
 		try {
 			await old.state.started.promise;
-			await store.replace(
-				{
-					provider: thing,
-					providerType,
-					credential: { type: "oauth", access: "new", refresh: "new-refresh", expires: 1 },
-				},
+			const again = await holdProviderSignIn(
+				host,
+				{ ...args, credential: { type: "oauth", access: "new", refresh: "new-refresh", expires: 1 } },
 				context,
 			);
+			await store.replace(again, context);
 			await w.reload(PLUGIN, context);
 			await first;
 			const next = await host.get(ModelProviderStore, {}, context);

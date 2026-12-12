@@ -13,15 +13,16 @@ import {
 	type PluginFacet,
 	type Provider,
 } from "@earendil-works/p4/v1";
+import type { FlowName } from "@earendil-works/p4/v1/auth";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { fauxProvider } from "@earendil-works/p4/v1/worker";
 import { collected } from "../../../test/until.ts";
 import { ModelProviderTypes } from "../contract.server.ts";
-import { ModelProviderV1, type ProviderId } from "../contract.ts";
+import { ModelProviderV1, type ProviderId, type ProviderTypeId } from "../contract.ts";
 import { modelInfo } from "../model-provider-account.ts";
 import { ModelProviderAccount, ModelProviderStore } from "../own.server.ts";
 import { own } from "./own-ids.ts";
-import { type ProvidersServer, providersServer } from "./server-world.ts";
+import { holdProviderSignIn, type ProvidersServer, providersServer } from "./server-world.ts";
 
 let s: ProvidersServer | undefined;
 
@@ -36,8 +37,19 @@ const provider: Provider = {
 	filterModels: (models) => models.filter(({ id }) => id === "small"),
 };
 
-/** An API key credential. */
-const KEY = { type: "api_key", key: "k" } as const;
+const GATED_FLOW = own.flow("test.gated");
+const COUNTED_FLOW = own.flow("test.counted");
+
+/** Gives a fixture Thing a provider account signed in with a test API key. */
+async function createAccount(s: ProvidersServer, provider: ProviderId, providerType: ProviderTypeId, flow: FlowName) {
+	const store = await s.host.get(ModelProviderStore, {}, context);
+	const signIn = await holdProviderSignIn(
+		s.host,
+		{ provider, providerType, flow, credential: { type: "api_key", key: "k" } },
+		context,
+	);
+	await store.create(signIn, context);
+}
 
 /** Lets the event loop turn a few times (what was ready to run has run). */
 async function turns(): Promise<void> {
@@ -70,9 +82,8 @@ describe("the account", () => {
 				},
 			],
 		);
-		const store = await s.host.get(ModelProviderStore, {}, context);
 		const thing = await s.thing();
-		await store.create({ provider: thing, providerType: own.providerType("test-gated"), credential: KEY }, context);
+		await createAccount(s, thing, own.providerType("test-gated"), GATED_FLOW);
 		const before = loads;
 		gate = open.promise;
 		let account: unknown;
@@ -98,12 +109,11 @@ describe("the account", () => {
 	it("is null for a thing without a row of its provider, and for a provider no plugin contributes", async () => {
 		const other = fauxProvider({ provider: "test-other", models: [{ id: "small" }] }).provider;
 		s = await providersServer([
-			{ flow: own.flow("test.gated"), provider },
+			{ flow: GATED_FLOW, provider },
 			{ flow: own.flow("test.other"), provider: other },
 		]);
-		const store = await s.host.get(ModelProviderStore, {}, context);
 		const thing = await s.thing();
-		await store.create({ provider: thing, providerType: own.providerType("test-gated"), credential: KEY }, context);
+		await createAccount(s, thing, own.providerType("test-gated"), GATED_FLOW);
 		const read = async (provider: ProviderId, providerType: string) =>
 			(await s!.host.get(ModelProviderAccount, { provider, providerType: own.providerType(providerType) }, context))
 				.account.value;
@@ -131,15 +141,9 @@ describe("the account", () => {
 				},
 			],
 		};
-		s = await providersServer([{ flow: own.flow("test.counted"), provider: counted }]);
-		const store = await s.host.get(ModelProviderStore, {}, context);
+		s = await providersServer([{ flow: COUNTED_FLOW, provider: counted }]);
 		const things = [await s.thing(), await s.thing()];
-		for (const thing of things) {
-			await store.create(
-				{ provider: thing, providerType: own.providerType("test-counted"), credential: KEY },
-				context,
-			);
-		}
+		for (const thing of things) await createAccount(s, thing, own.providerType("test-counted"), COUNTED_FLOW);
 		const [one, two] = await Promise.all(
 			things.map(
 				async (thing) =>
@@ -178,10 +182,9 @@ describe("the account", () => {
 				]),
 			),
 		});
-		s = await providersServer([{ flow: own.flow("test.counted"), provider: counted }], [other()]);
-		const store = await s.host.get(ModelProviderStore, {}, context);
+		s = await providersServer([{ flow: COUNTED_FLOW, provider: counted }], [other()]);
 		const thing = await s.thing();
-		await store.create({ provider: thing, providerType: own.providerType("test-counted"), credential: KEY }, context);
+		await createAccount(s, thing, own.providerType("test-counted"), COUNTED_FLOW);
 		await s.host.root(async (ctx) => {
 			const account = await ctx.get(ModelProviderAccount, {
 				provider: thing,
@@ -196,10 +199,9 @@ describe("the account", () => {
 	});
 
 	it("lets its provider's shared models go with the registry's entry", async () => {
-		s = await providersServer([{ flow: own.flow("test.gated"), provider }]);
-		const store = await s.host.get(ModelProviderStore, {}, context);
+		s = await providersServer([{ flow: GATED_FLOW, provider }]);
 		const thing = await s.thing();
-		await store.create({ provider: thing, providerType: own.providerType("test-gated"), credential: KEY }, context);
+		await createAccount(s, thing, own.providerType("test-gated"), GATED_FLOW);
 		const kept = await s.host.root(async (ctx) => {
 			const account = await ctx.get(ModelProviderAccount, {
 				provider: thing,

@@ -60,7 +60,6 @@ export const messages = providersPlugin.messages({
 		thinkingMention: "thinking level",
 		// Refusals a person can cause.
 		noAttempt: "That sign-in is not yours, was used, or ran out. Sign in again.",
-		otherFlow: "That sign-in was for another provider.",
 		notInSession: "Nothing of this session is given to you.",
 		notPresent: "You are not in this workspace.",
 		notOffered: "This model is not offered here.",

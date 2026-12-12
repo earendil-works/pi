@@ -18,20 +18,21 @@ import {
 	type PersonId,
 	type Reference,
 	type ThingId,
+	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { flowOf } from "@earendil-works/p4/v1/auth";
 import { thingServer } from "@earendil-works/p4/v1/server";
 import { CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
 import { Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
-import { ids, refused } from "@earendil-works/p4/v1/testing";
+import { ids, refused, within } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { EnvLogins } from "../contract.server.ts";
 import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV1, type ProviderId } from "../contract.ts";
 import { ModelProviderStore } from "../own.server.ts";
 import { providersPlugin } from "../plugin.ts";
 import { own } from "./own-ids.ts";
-import { type ProvidersServer, providersServer, storedProvider } from "./server-world.ts";
+import { holdProviderSignIn, type ProvidersServer, providersServer, storedProvider } from "./server-world.ts";
 
 /** The Anthropic kind (an API key or OAuth). */
 const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.anthropic")!;
@@ -117,7 +118,7 @@ describe("making a model provider", () => {
 		}
 	});
 
-	it("refuses an attempt used once, another person's, and one of another flow", async () => {
+	it("refuses used, foreign and wrong-flow attempts, leaving a wrong-flow attempt usable", async () => {
 		const ann = await s.person("Ann");
 		const bob = await s.person("Bob");
 		const attempt = await s.signIn(ann, flowOf(Anthropic), "api_key");
@@ -128,7 +129,8 @@ describe("making a model provider", () => {
 		await make(ann.person);
 		await refused(make(ann.person), "invalid", "noAttempt");
 		const openai = await s.signIn(ann, flowOf(OpenAI), "api_key");
-		await refused(make(ann.person, Anthropic.name, { attempt: openai }), "invalid", "otherFlow");
+		await refused(make(ann.person, Anthropic.name, { attempt: openai }), "invalid", "noAttempt");
+		await make(ann.person, OpenAI.name, { attempt: openai });
 	});
 
 	it("cleans provider metadata and its secret when the Thing commit is refused", async () => {
@@ -146,14 +148,17 @@ describe("making a model provider", () => {
 							making: async ({ thing }, ctx) => {
 								const store = await ctx.get(ModelProviderStore, {});
 								// The store keys its rows by any thing's id: this kind's thing stands for a model provider.
-								await store.create(
+								const signIn = await holdProviderSignIn(
+									s.host,
 									{
 										provider: ids.thing(thing, ModelProviderV1),
 										providerType: own.providerType("anthropic"),
+										flow: flowOf(Anthropic),
 										credential: { type: "api_key", key: "sk-faux-refused" },
 									},
 									ctx,
 								);
+								await store.create(signIn, ctx);
 								entered.resolve(thing);
 								await release.promise;
 							},
@@ -197,6 +202,51 @@ describe("making a model provider", () => {
 });
 
 describe("ticks", () => {
+	it("refuses a Thing-bound attempt both for Make and for the bound provider's Manage", async () => {
+		const ann = await s.person("Ann");
+		const workspace = await s.workspace("s1");
+		const thing = await s.make(ann, workspace, Anthropic);
+		const flow = flowOf(Anthropic);
+		const sign = await s.host.get(CredentialSignIns, { person: ann.person }, context);
+		try {
+			const attempt = await sign.start({ flow, method: "api_key", thing }, context);
+			const asked = await until(
+				sign.attempt,
+				(value) => value?.attempt === attempt && value.status === "working" && value.prompt !== null,
+				within("the bound attempt's prompt", context),
+			);
+			assert.ok(asked?.status === "working" && asked.prompt !== null);
+			await sign.answer({ prompt: asked.prompt.prompt, value: "sk-bound" }, context);
+			await until(
+				sign.attempt,
+				(value) => value?.attempt === attempt && value.status === "done",
+				within("the bound attempt finishes", context),
+			);
+			await refused(
+				s.things.make(
+					{
+						kind: Anthropic.name,
+						name: "Another",
+						workspace,
+						input: { attempt },
+						by: { kind: "person", person: ann.person },
+					},
+					context,
+				),
+				"invalid",
+				"noAttempt",
+			);
+			await refused(
+				holding(ann, workspace, thing, (ref) => ref.signInAgain!({ attempt }, context)),
+				"invalid",
+				"noAttempt",
+			);
+			assert.equal((await sign.adopt({ attempt, flow, thing }, context)).thing, thing);
+		} finally {
+			sign.release();
+		}
+	});
+
 	it("gives authorize to agents with Use only: a person lacks it, a withheld Use takes it", async () => {
 		const ann = await s.person("Ann");
 		const ws = await s.workspace("s1");

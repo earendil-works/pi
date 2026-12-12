@@ -16,7 +16,7 @@ import { serveBuiltInKind } from "../model-provider.ts";
 import { ModelProviderStore } from "../own.server.ts";
 import { providersPlugin } from "../plugin.ts";
 import { own } from "./own-ids.ts";
-import { type ProvidersServer, providersServer } from "./server-world.ts";
+import { holdProviderSignIn, type ProvidersServer, providersServer } from "./server-world.ts";
 
 const TEST_ENV = own.providerType("test-env");
 
@@ -77,7 +77,12 @@ afterEach(() => s.close());
 async function login(key: string, variable?: string): Promise<ProviderId> {
 	const provider = await s.thing();
 	const source = variable === undefined ? undefined : ({ kind: "env", variable } as const);
-	await store.create({ provider, providerType: TEST_ENV, credential: { type: "api_key", key }, source }, context);
+	const signIn = await holdProviderSignIn(
+		s.host,
+		{ provider, providerType: TEST_ENV, flow: flowOf(Kind), credential: { type: "api_key", key }, source },
+		context,
+	);
+	await store.create(signIn, context);
 	return provider;
 }
 

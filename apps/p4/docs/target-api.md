@@ -1874,6 +1874,19 @@ order wins a flow, so a plugin adds its own or stands in for a built-in kind's (
 `test/plugins/flows-probe`). A flow that throws ends the attempt with its error's text as the person's message
 ("The sign-in failed." when it has none).
 
+`saveSignInCredential` (`/v1/server/auth`) takes a finished attempt and writes a candidate credential through Secrets.
+The consumer must first authorize the destination. For Connect before Make, keep the attempt ID and call the helper
+from the authorized `making` hook with the Thing ID it receives. Secrets accepts that pending make, not a destination
+that doesn't exist yet. Calling earlier can spend the attempt without saving it.
+
+The caller names the person, expected flow, and whether the attempt was unbound (a model provider Make or Manage) or
+bound to the destination Thing (managed MCP's Edit). A mismatch writes nothing and leaves the attempt alone. A trusted
+server callback prepares the JSON to vault and the non-secret facts needed for selection. The helper returns the opaque
+token, those facts, and the held login source, not the plaintext. Once taken, the attempt is spent even if the write
+fails. The consumer still checks its own rules when committing the selection (for example, MCP's address must still
+match), cleans up unselected tokens, and handles refresh. A failed call is not always a refused selection: the writer
+reconciles interrupted writes against the token it actually selected.
+
 `OAuthReturnReceiver` (`/v1/server/auth`) holds pending browser returns for the server. It matches a reply by state
 and exact return origin and path, and delivers it once. The consumer serves its own callback route, exchanges the
 code and checks who can keep the resulting credential. No return is saved across reload.

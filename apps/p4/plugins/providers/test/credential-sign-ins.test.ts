@@ -155,7 +155,7 @@ describe("signing in", () => {
 				context,
 			),
 			"invalid",
-			"otherFlow",
+			"noAttempt",
 		);
 	});
 
