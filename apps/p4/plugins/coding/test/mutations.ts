@@ -100,16 +100,16 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "the rail stays drawn while the next address loads",
-		file: "plugins/things/page-view.tsx",
-		find: "return still ? <App page={kept.current!} /> : null;",
-		replace: "return null;",
+		file: "src/things/page-view.ts",
+		find: 'page.kind === "loading" ||',
+		replace: "",
 		tests: [`${C}/test/rail-data.test.ts`],
 	},
 	{
 		rule: "an archived focus stays in the app, which shows it Not available",
-		file: "plugins/things/page-view.tsx",
-		find: "return inApp && still ? <App page={kept.current!} /> : <NotAvailable />;",
-		replace: "return <NotAvailable />;",
+		file: "src/things/page-view.ts",
+		find: '(page.kind === "denied" && !page.refused && last.kind === "app" && drawsAt(last, route));',
+		replace: "false;",
 		tests: APP,
 	},
 	{
@@ -135,7 +135,7 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "",
 		tests: ["plugins/things/test/view-host.test.ts"],
 	},
-	// No rule for an app kept only at the address it drew (`page-view.tsx`'s `shows`): a target gone while shown takes
+	// No rule for an app kept only at the address it drew (`page-view.ts`'s `drawsAt`): a target gone while shown takes
 	// the page up at once, so another app at that address is never seen kept.
 	{
 		rule: "widening the viewport closes the drawer",
