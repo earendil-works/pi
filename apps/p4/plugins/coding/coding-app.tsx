@@ -96,7 +96,6 @@ function Frame({
 		}),
 		[shown, route],
 	);
-	// One opener while the route stays: its readers render only when it changed.
 	const openStart = useCallback((place: WorkspaceId) => route.go({ kind: "start", place }), [route]);
 	return (
 		// One rail per root: another root starts it afresh.

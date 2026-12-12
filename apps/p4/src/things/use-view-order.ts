@@ -78,7 +78,6 @@ export type ViewChoice =
 export function useViewOrder(target: Target | undefined, options: ViewAsked): ViewPick {
 	const facts = useFacts(target, options.asked);
 	const { where } = options;
-	// One pick per facts and place: a memo or an effect keyed on it runs again only when what decides it changed.
 	return useMemo(() => pickOf(facts, where), [facts, where]);
 }
 

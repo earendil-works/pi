@@ -5465,8 +5465,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the picker's agents read a first page at each query (in a browser)",
 		file: "src/things/lists-page.ts",
-		find: '\t}, [ref, state, query]);\n\tif (hold.kind === "refused")',
-		replace: '\t}, [ref, state]);\n\tif (hold.kind === "refused")',
+		find: "}, [ref, state, query]);",
+		replace: "}, [ref, state]);",
 		tests: ["plugins/things/test/lists-page.test.ts"],
 	},
 	{

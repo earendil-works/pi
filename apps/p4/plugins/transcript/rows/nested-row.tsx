@@ -14,7 +14,6 @@ import styles from "./rows.module.css";
 /** Settled script `call`'s call `toolCall`. */
 export function NestedRow({ call, toolCall }: { readonly call: CallRef; readonly toolCall: string }) {
 	const { session } = useTranscript();
-	// One nested call while the script's result and the session stay: its card's memos keyed on it hold.
 	const nested = useMemo(
 		() =>
 			toolCallOf(call, undefined, undefined, callStatus(call, undefined, false), session).calls?.find(

@@ -1699,10 +1699,7 @@ export function TeamBoard({ workspace }: WorkspaceViewProps<undefined>) {
 - A row's `fixed`, `available` and `from` say what to offer: no Remove on a fixed thing, where it comes from with
   `<FromLabel from={row.from} />` (`null`: set here).
 - `kind` takes a kind or an interface token; the hook sends its name.
-- The answer is one object per change of the list (page.md, "Identity"): the sort above runs once per list, and a
-  memo or an effect keyed on it runs when the list changed. A hook of your own that wraps it memoizes what it builds
-  (`useMemo(() => ({ notebooks, empty }), [notebooks, empty])`), never an object made in render: a value derived from
-  that and set into a parent's state by an effect renders without end.
+- The answer is one object per change of the list (page.md, "Identity"): the sort above runs once per list.
 
 See: target [§14](target-api.md#14-lists-finding-things).
 

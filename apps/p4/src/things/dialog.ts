@@ -15,7 +15,6 @@ export function useDialog(onClose: () => void): { readonly sheet: Sheet; readonl
 	const { open: openSheet } = sheet;
 	useEffect(() => openSheet(DIALOG, { ended: () => closed.current() }), [openSheet]);
 	const open = sheet.isOpen(DIALOG);
-	// One answer while the sheet and its state stay.
 	return useMemo(() => ({ sheet, open }), [sheet, open]);
 }
 

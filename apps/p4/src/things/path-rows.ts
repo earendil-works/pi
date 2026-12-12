@@ -6,7 +6,7 @@
 
 import type { GroupId, PathRow, PersonId, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import type { Target } from "@earendil-works/p4/v1/web";
-import { answerCache } from "./answer-cache.ts";
+import { answerCache } from "../api/v1/web/answer-cache.ts";
 import { useLocate } from "./lists-page.ts";
 import type { LocateAnswer } from "./locate.ts";
 

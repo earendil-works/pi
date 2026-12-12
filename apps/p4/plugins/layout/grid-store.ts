@@ -183,6 +183,5 @@ export function useStoredGrid<G>(
 	}, [store, person, key]);
 	const shown =
 		written !== undefined && written.meeting === meeting ? written.grid : (meeting?.stored ?? options.initial);
-	// One tuple while its members stay (each stable on its own).
 	return useMemo(() => [shown, set, drop] as const, [shown, set, drop]);
 }

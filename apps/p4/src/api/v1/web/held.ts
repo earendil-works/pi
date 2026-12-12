@@ -22,6 +22,7 @@ import {
 	reportError,
 	withAbortSignal,
 } from "../index.ts";
+import { answerCache } from "./answer-cache.ts";
 
 /** How long a reference no component uses stays held. */
 export const HELD_LINGER_MS = 30_000;
@@ -83,7 +84,8 @@ export function useHeldOutcome<C extends Contract>(
 			setLease({ store, Type, key, outcome: { kind: "refused", error: taken.error } });
 			return taken.give;
 		}
-		setLease({ store, Type, key, outcome: heldOf(taken.ref) });
+		// Filed under its own reference, so it holds a `Reference<C>`.
+		setLease({ store, Type, key, outcome: heldOf(taken.ref) as HeldOutcome<C> });
 		return taken.give;
 	}, [store, Type, key, follows]);
 	if (key === undefined) return NONE;
@@ -92,24 +94,17 @@ export function useHeldOutcome<C extends Contract>(
 	// Before this component's own take (its first render, or new params): what the page holds already, so a screen
 	// reopened within the linger renders at once.
 	const peeked = store.peek(Type, key);
-	return peeked === undefined ? NONE : heldOf(peeked);
+	return peeked === undefined ? NONE : (heldOf(peeked) as HeldOutcome<C>);
 }
 
 /**
- * The outcome holding `ref`: one object per reference, so the peek before a component's own take and the take itself
+ * The outcome holding a reference: one per reference, so the peek before a component's own take and the take itself
  * answer the same, and every reader of the reference gets it.
  */
-function heldOf<C extends Contract>(ref: Reference<C>): HeldOutcome<C> {
-	// Filed under its own reference, so it holds a `Reference<C>`.
-	const kept = outcomes.get(ref) as HeldOutcome<C> | undefined;
-	if (kept !== undefined) return kept;
-	const outcome: HeldOutcome<C> = { kind: "held", ref };
-	outcomes.set(ref, outcome);
-	return outcome;
-}
-
-/** Each reference's held outcome, gone with the reference. */
-const outcomes = new WeakMap<object, unknown>();
+const heldOf = answerCache(
+	// The caller's reference, of its own `C` (read back as `HeldOutcome<C>`).
+	(ref: object): HeldOutcome<Contract> => ({ kind: "held", ref: ref as Reference<Contract> }),
+);
 
 const NONE = { kind: "none" } as const;
 

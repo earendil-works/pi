@@ -30,7 +30,6 @@ function Result({ call, inline }: { readonly call: CallRef; readonly inline: boo
 	const busy = useLiveSlice("busy");
 	const Card = useRegistry(ToolCards)?.get(call.name)?.value.card.Result;
 	const status = callStatus(call, slot, busy);
-	// One call object while its fields stay: the card's own memos and effects keyed on it run only when it changed.
 	const tool = useMemo(() => toolCallOf(call, slot, nested, status, session), [call, slot, nested, status, session]);
 	return Card === undefined ? null : <Card call={tool} inline={inline} />;
 }

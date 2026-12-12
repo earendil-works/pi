@@ -166,8 +166,6 @@ function useDecided(): Decided {
 		target?.kind === "workspace" && route.kind === "target" && appNamed(route.face) === undefined && !rejected;
 	useHeld(Workspace, own ? { workspace: target.workspace } : undefined);
 	useHoldAskedView(rejected ? undefined : target, asked, pick);
-	// One decision while what it is made of stays (each of them one object per change): the page a reader keys a memo,
-	// an effect or a `memo` on changes only when the page does.
 	return useMemo(
 		() => up ?? decide(route, rows, real, follows, apps, app, pick),
 		[up, route, rows, real, follows, apps, app, pick],

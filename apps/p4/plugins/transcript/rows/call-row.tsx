@@ -25,7 +25,6 @@ export function CallRow({ call }: { readonly call: CallRef }) {
 	// A call known only by its result has no arguments its tool's card could read: the generic card, until it loads.
 	const card = call.kind === "call" ? cards?.get(call.name)?.value.card : undefined;
 	const status = callStatus(call, slot, busy);
-	// One call object while its fields stay: the card's own memos and effects keyed on it run only when it changed.
 	const tool = useMemo(() => toolCallOf(call, slot, nested, status, session), [call, slot, nested, status, session]);
 	return (
 		<div className={styles.card} data-transcript-call={call.name} data-status={status}>

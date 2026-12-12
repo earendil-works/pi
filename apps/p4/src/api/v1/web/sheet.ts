@@ -194,9 +194,11 @@ export class SheetCoordinator {
 		return this.#stack.some((open) => open.key === key);
 	}
 
-	/** The keys of `owner`'s open sheets, bottom first (a new array each call). */
+	/** The keys of `owner`'s open sheets, bottom first: one empty array for an owner with none, else a new array. */
 	openOf(owner: string): readonly string[] {
-		return this.#stack.flatMap(({ key }) => (key.startsWith(`${owner}:`) ? [key] : []));
+		const prefix = `${owner}:`;
+		if (!this.#stack.some(({ key }) => key.startsWith(prefix))) return NONE_OPEN;
+		return this.#stack.flatMap(({ key }) => (key.startsWith(prefix) ? [key] : []));
 	}
 
 	/** Closes the sheets from stack index `to` up; with none left, the page goes back to the entry under the stack. */

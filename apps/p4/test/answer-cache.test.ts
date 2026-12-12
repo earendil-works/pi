@@ -2,11 +2,10 @@
 // a new one built when an input changed (by identity, never by value), one per source (another source builds its own),
 // and nothing kept once the source is gone.
 
-import "@earendil-works/p4/v1";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { answerCache } from "../../src/things/answer-cache.ts";
-import { collected } from "../until.ts";
+import { answerCache } from "../src/api/v1/web/answer-cache.ts";
+import { collected } from "./until.ts";
 
 /** A list's value as a source, its answer counted per build. */
 function counted() {

@@ -11,7 +11,7 @@
 import { BACKGROUND_CONTEXT, type PluginError, reportError, type WorkspaceId } from "@earendil-works/p4/v1";
 import { useHeld, useRegistry, useWatch } from "@earendil-works/p4/v1/web";
 import { useEffect, useMemo } from "react";
-import { answerCache } from "./answer-cache.ts";
+import { answerCache } from "../api/v1/web/answer-cache.ts";
 import { type Advertised, advertisedKinds, INTERFACE_MISMATCH, INTERFACE_VERSION, pageBinding } from "./binding.ts";
 import type { ThingInterface } from "./interface.ts";
 import type { InterfaceRef } from "./interface-ref.ts";

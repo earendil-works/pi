@@ -159,8 +159,8 @@ The rules (whole or paged, no caps, `more`): [plugins.md](plugins.md) §7. On th
 
 ## Identity
 
-Every hook `/v1/web` and the built-in page contracts (`/v1/web/<plugin>`) export answers the same object, array or
-function while its inputs and what it tells are unchanged, and a new one when they change; a function it answers
+Every hook exported by `/v1/web` and by the built-in page contracts (`/v1/web/<plugin>`) answers the same object, array
+or function while its inputs and what it tells are unchanged, and a new one when they change; a function it answers
 (`more`, a setter, `open`) is one function for as long as what it acts on. So any answer may be a `useMemo` or
 `useEffect` dependency or a `memo` component's prop: it runs again exactly when something changed. An object you pass
 in counts by identity (a target, a filter's `kind`, `useMove`'s `moved`): keep it in a constant or a memo; ids, texts
@@ -168,11 +168,12 @@ and `params` count by value.
 
 - **How p4 keeps it.** A hook reading a hold or a list answers the source's own object (`useWatch`'s value, the held
   reference) or an answer built once per change at the source and shared by every reader: `answerCache`
-  (`src/things/answer-cache.ts`) builds a list's `{ kind: "ready", rows }` once per value the list tells, a hold's
-  answer once per reference, state and grant. A hook composing several answers memoizes over them (`useMemo`,
-  `useCallback`).
-- **A hook of your own** builds on those and memoizes what it composes; it never answers an object literal or an
-  inline function made in render.
+  (`src/api/v1/web/answer-cache.ts`, the base's) builds a list's `{ kind: "ready", rows }` once per value the list
+  tells, a hold's answer once per reference, state and grant, `useHeldOutcome`'s once per reference. A hook composing
+  several answers, or a component's own state, memoizes over them (`useMemo`, `useCallback`).
+- **A hook or a context of your own** builds on those and memoizes what it composes; it never answers, or provides as
+  a context's value, an object literal or an inline function made in render (a provider's value made afresh renders
+  every reader with each render of the provider, and a reader reflecting it up loops the same way).
 
 ```tsx
 // wrong: a new object every render; a memo or an effect keyed on it runs every render
@@ -182,7 +183,15 @@ function useBoard(workspace: WorkspaceId) {
 	return { notebooks, empty };
 }
 // right: one object per change of what it is made of (`notebooks` is one per change of the list)
+function useBoard(workspace: WorkspaceId) {
+	const notebooks = useThings(workspace, { kind: NotesKind });
+	const empty = notebooks.kind === "ready" && notebooks.rows.length === 0;
 	return useMemo(() => ({ notebooks, empty }), [notebooks, empty]);
+}
+// a context's value alike
+<Opener.Provider value={(place) => route.go({ kind: "start", place })}> // wrong: new each render
+const open = useCallback((place: WorkspaceId) => route.go({ kind: "start", place }), [route]);
+<Opener.Provider value={open}> // right
 ```
 
 - **The loop it causes.** A value derived from an answer made afresh and handed up through an effect renders without
@@ -195,8 +204,9 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
 ```
 
   Fix it in the hook (above), never by comparing in the effect.
-- **The exceptions.** `useHeld`, `useHold`, `useLive`, `usePerson` and `useSessionAgent` answer the reference itself,
-  one object across grant changes (Chord's references): what you derive from its ticks (`withTicks`) keys on the
+- **The exceptions.** `useHeld`, `useHeldOutcome`, `useHeldAll`, `useHold`, `useLive`, `usePerson` and
+  `useSessionAgent` answer the reference itself (or an outcome or an array of references, one per reference), one
+  object across grant changes (Chord's references): what you derive from its ticks (`withTicks`) keys on the
   hold's answer (`useThing`, `useWorkspace`, `useThingHold`: a new answer when the grant changes) or reads
   `ref.granted` beside the reference. Chord's `usePageState` answers a new pair per render, each member stable:
   destructure it and key on the members.
@@ -463,12 +473,8 @@ const mine = useLive(useHeld(MySignIns, {}, LIST) as (Reference<typeof MySignIns
 const mine = useLive(useHeld(MySignIns, {}, LIST)); // right
 ```
 
-**An answer made afresh in a hook of your own**, then reflected up: renders without end ("Identity").
-
-```tsx
-return { notebooks, empty }; // wrong: new each render
-return useMemo(() => ({ notebooks, empty }), [notebooks, empty]); // right
-```
+**An answer or a context value made afresh in render**, then reflected up: renders without end (the wrong and right
+code: "Identity").
 
 **A focus thief.**
 
@@ -486,7 +492,7 @@ return useMemo(() => ({ notebooks, empty }), [notebooks, empty]); // right
 | A page hold: one hook, renders null, gated by params | `plugins/chrome/web.tsx` (`MeHold`, `PiHold`), `plugins/chrome/plugins-chip.tsx` (`OwnerPluginsHold`) |
 | `useHeld`, `useHeldOutcome` (the API, not `HeldStore`); a follow set as a module constant | `src/api/v1/web/held.ts` (`useHeld`, `useHeldOutcome`), `plugins/chrome/me-page.tsx` (`LIST`) |
 | `useThing`, `useWorkspace` over `useThingHold`; a hook of your own copies this shape | `src/things/thing-page.ts` (`useThing`, `useWorkspace`, `useThingHold`) |
-| An answer built once per change at its source; a hook composing answers memoizes them | `src/things/answer-cache.ts` (`answerCache`), `src/things/lists-page.ts` (`wholeOf`, `pagedOf`), `plugins/preferences/contract.web.ts` (`usePreference`) |
+| An answer built once per change at its source; a hook composing answers memoizes them | `src/api/v1/web/answer-cache.ts` (`answerCache`), `src/api/v1/web/held.ts` (`heldOf`), `src/things/lists-page.ts` (`wholeOf`, `pagedOf`), `plugins/preferences/contract.web.ts` (`usePreference`) |
 | Whole and paged list hooks | `src/things/lists-page.ts` (`useThings`, `useWhole`; `usePicker`, `usePagedHold`) |
 | A one-shot hold with `until` | `src/things/view-host.ts` (`pathOf`) |
 | A sheet: `open`, render while `isOpen`, `SheetFrame` | `plugins/chrome/corner-button.tsx` (`PhoneCorner`), `plugins/chrome/page-sheets.tsx` (`AppsSheet`), `plugins/things/sheet-frame.tsx` (`FramedSheet`) |

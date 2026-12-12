@@ -36,7 +36,7 @@ import {
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
 import { type ComponentType, createElement, type ReactNode, useCallback } from "react";
-import { answerCache } from "./answer-cache.ts";
+import { answerCache } from "../api/v1/web/answer-cache.ts";
 import { collect } from "./collect.ts";
 import type { MakeProps } from "./hooks.ts";
 import type { InterfaceIdentity, ThingInterface } from "./interface.ts";

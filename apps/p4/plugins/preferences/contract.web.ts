@@ -56,8 +56,6 @@ export function usePreference<T extends JsonValue>(
 			: last.current?.held === held && last.current !== undefined
 				? last.current.value
 				: preference.default;
-	// One setter per reference and preference, one pair while both stay: a memo or an effect keyed on them runs again
-	// only when the value or the reference changed.
 	const set = useCallback(
 		async (next: T, ctx: Context) => {
 			if (ref === undefined)

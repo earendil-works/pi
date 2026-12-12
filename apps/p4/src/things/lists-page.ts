@@ -25,7 +25,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { useScreenId, useWatch } from "@earendil-works/p4/v1/web";
 import { useEffect, useMemo, useState } from "react";
-import { answerCache } from "./answer-cache.ts";
+import { answerCache } from "../api/v1/web/answer-cache.ts";
 import { NO_KIND } from "./contract.ts";
 import type { ThingInterface } from "./interface.ts";
 import type { AnyKind } from "./kind.ts";
@@ -386,35 +386,26 @@ function useAgentPages(hold: HoldAnswer<typeof AgentsPicker>, query: string): Pa
 		);
 		return () => abort.abort();
 	}, [ref, state, query]);
+	const ready = useMemo((): PagedHold<PickerRow> | undefined => {
+		if (ref === undefined || pages === undefined) return undefined;
+		return {
+			kind: "ready",
+			rows: pages.rows,
+			moreAfter: pages.next !== null,
+			more: async (ctx) => {
+				if (pages.next === null) return null;
+				const page = await ref.agents({ query: pages.query, after: pages.next }, ctx);
+				setPages((now) =>
+					now === pages ? { ...pages, rows: appended(pages.rows, page.rows), next: page.next } : now,
+				);
+				return null;
+			},
+		};
+	}, [ref, pages]);
 	if (hold.kind === "refused") return failedOf(hold);
 	if (hold.kind === "denied") return DENIED;
-	if (ref === undefined || pages === undefined) return LOADING;
-	return agentPagesOf(pages, ref, setPages);
+	return ready ?? LOADING;
 }
-
-/**
- * The agents' pages read for a query as the picker answers them: one answer per pages read (a new query's, a page
- * more), its `more` reading the next page into them through `setPages`.
- */
-const agentPagesOf = answerCache(
-	(
-		pages: AgentPages,
-		ref: Reference<typeof AgentsPicker>,
-		setPages: (update: (now: AgentPages | undefined) => AgentPages | undefined) => void,
-	): PagedHold<PickerRow> => ({
-		kind: "ready",
-		rows: pages.rows,
-		moreAfter: pages.next !== null,
-		more: async (ctx) => {
-			if (pages.next === null) return null;
-			const page = await ref.agents({ query: pages.query, after: pages.next }, ctx);
-			setPages((now) =>
-				now === pages ? { ...pages, rows: appended(pages.rows, page.rows), next: page.next } : now,
-			);
-			return null;
-		},
-	}),
-);
 
 /** `rows` with `more` after them, a key already shown dropped. */
 function appended(rows: readonly PickerRow[], more: readonly PickerRow[]): PickerRow[] {

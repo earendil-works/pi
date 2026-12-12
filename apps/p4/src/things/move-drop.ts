@@ -32,7 +32,6 @@ export function useMoveDrop(): MoveDrop {
 	const action = useAction();
 	const [shown, setShown] = useState<Shown | undefined>(undefined);
 	const { run, error } = action;
-	// `drop` and `view` change only with what they read: a row or a memo keyed on them holds while nothing changed.
 	const drop = useCallback(
 		(args: MoveDropArgs) =>
 			run(async (ctx) => {

@@ -34,7 +34,6 @@ export function useConversationLocation(
 	const own = useWatch(read?.location);
 	// The main conversation: a switch of the session's tree moves it.
 	const main = useWatch(read?.main) ?? undefined;
-	// One answer while what it is read from stays (each the hold's own value per change).
 	return useMemo(() => {
 		if (settings === undefined || conversations === undefined || own === undefined || main === undefined)
 			return undefined;

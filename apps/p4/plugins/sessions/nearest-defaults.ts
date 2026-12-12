@@ -20,6 +20,5 @@ export function useNearestDefaults(workspace: WorkspaceId) {
 	);
 	const defaults = useWatch(ref === undefined ? undefined : withTicks(ref, "read")?.defaults);
 	const known = listed.kind !== "loading" && (row === undefined || defaults !== undefined);
-	// One answer while its parts stay (each one object per change).
 	return useMemo(() => ({ row, defaults, known }), [row, defaults, known]);
 }

@@ -18,6 +18,5 @@ export function usePopup(): Popup {
 		navigation.addEventListener("currententrychange", close);
 		return () => navigation.removeEventListener("currententrychange", close);
 	}, [open]);
-	// One object per open state: a menu's root (or a memo) keyed on it sees a change only when it opened or closed.
 	return useMemo(() => ({ open, onOpenChange: setOpen }), [open]);
 }

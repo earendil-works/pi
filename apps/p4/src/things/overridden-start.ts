@@ -44,6 +44,5 @@ export function useOverriddenStart<K extends AnyKind, T>(
 	if (start === undefined && value !== undefined) setStart(value);
 	else if (start === undefined && held.kind === "denied") setStart(first);
 	const source = held.kind;
-	// One answer while the start and the hold's state stay.
 	return useMemo(() => ({ start, source }), [start, source]);
 }

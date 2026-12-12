@@ -513,7 +513,6 @@ export function useAction(): Action {
 		[errorText],
 	);
 	const pending = running > 0;
-	// One object while nothing it tells changed: a memo or an effect keyed on it runs again only then.
 	return useMemo(() => ({ pending, error, run }), [pending, error, run]);
 }
 
