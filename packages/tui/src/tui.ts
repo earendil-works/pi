@@ -365,6 +365,9 @@ type ActiveOverlayFocusRestoreState = EligibleOverlayFocusRestoreState | Blocked
 type OverlayFocusRestoreState = { status: "inactive" } | ActiveOverlayFocusRestoreState;
 type OverlayFocusRestorePolicy = "clear" | "preserve";
 
+/** Container's method that renders its children without joining their lines, see Container[RENDER_CHILD_LINES]. */
+const RENDER_CHILD_LINES = Symbol("renderChildLines");
+
 /**
  * One child's output in a container's {@link ChildLines}: the lines a component rendered, or the child lines of a
  * nested plain container, which are not joined on their own.
@@ -433,10 +436,11 @@ function sameLines(a: readonly string[], b: readonly string[]): boolean {
 
 /**
  * A container whose render() is Container's own. Its output is exactly its children's lines, so a parent can take
- * them without joining them at this level. Subclasses that render differently are read through render().
+ * them without joining them at this level. A subclass or instance with its own render(), or a render() patched onto
+ * Container.prototype later (instrumentation), is read through render().
  */
 function isPlainContainer(component: Component): component is Container {
-	return component instanceof Container && component.render === Container.prototype.render;
+	return component instanceof Container && component.render === containerRender;
 }
 
 /**
@@ -494,7 +498,7 @@ export function renderChildLines(
 /** Render one child into an entry, returning `previous` when its output is the same object as then. */
 function renderEntry(child: Component, width: number, previous: ChildEntry | undefined): ChildEntry {
 	if (isPlainContainer(child)) {
-		const childLines = child.renderChildren(width);
+		const childLines = child[RENDER_CHILD_LINES](width);
 		return previous?.kind === "nested" && previous.childLines === childLines
 			? previous
 			: { kind: "nested", childLines };
@@ -559,18 +563,23 @@ export class Container implements Component {
 	}
 
 	render(width: number): readonly string[] {
-		return this.renderChildren(width).joinLines();
+		return this[RENDER_CHILD_LINES](width).joinLines();
 	}
 
 	/**
 	 * Render the children and keep their output without joining it. A parent container calls this instead of render()
-	 * on a nested plain container, so the lines are joined once, by the outermost container.
+	 * on a nested plain container, so the lines are joined once, by the outermost container. Keyed by a module symbol, so
+	 * it is not public and no subclass method can take its place by name.
 	 */
-	renderChildren(width: number): ChildLines {
+	[RENDER_CHILD_LINES](width: number): ChildLines {
 		this.childLines = renderChildLines(this.children, width, this.childLines);
 		return this.childLines;
 	}
 }
+
+// The render() plain containers have; compared by identity, so a later patch of Container.prototype.render counts as
+// a render() of their own.
+const containerRender = Container.prototype.render;
 
 /** Ends every text line written to the terminal, so styles and hyperlinks never carry into the next line. */
 export const SEGMENT_RESET = "\x1b[0m\x1b]8;;\x07";

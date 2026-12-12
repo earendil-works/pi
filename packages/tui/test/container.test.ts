@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { Box } from "../src/components/box.ts";
 import { Spacer } from "../src/components/spacer.ts";
 import { Text } from "../src/components/text.ts";
-import { Container, type TuiMouseEvent } from "../src/tui.ts";
+import { ChildLines, Container, type TuiMouseEvent } from "../src/tui.ts";
 
 function wheelAt(y: number, width: number, height: number): TuiMouseEvent {
 	return {
@@ -154,27 +154,51 @@ describe("container output reuse", () => {
 		const message = new Text("message", 0, 0);
 		const chat = new Container();
 		chat.addChild(message);
-		const joins = countJoins(chat);
 		const document = new Container();
 		document.addChild(new Text("header", 0, 0));
 		document.addChild(chat);
 
+		let first: readonly string[] = [];
+		let changed: readonly string[] = [];
+		const joins = countJoins(() => {
+			first = document.render(20);
+			message.setText("changed");
+			changed = document.render(20);
+		});
 		assert.deepStrictEqual(
-			document.render(20).map((line) => line.trimEnd()),
+			first.map((line) => line.trimEnd()),
 			["header", "message"],
 		);
-		message.setText("changed");
 		assert.deepStrictEqual(
-			document.render(20).map((line) => line.trimEnd()),
+			changed.map((line) => line.trimEnd()),
 			["header", "changed"],
 		);
-		// The inner container never built a joined array of its own.
-		assert.strictEqual(joins(), 0);
-		// Rendering it directly still works.
+		// One join per frame, by the outer container; the inner one never builds its own array.
+		assert.strictEqual(joins, 2);
+		// Rendering the inner container directly still works.
 		assert.deepStrictEqual(
 			chat.render(20).map((line) => line.trimEnd()),
 			["changed"],
 		);
+	});
+
+	it("reads a nested container through a render() patched onto the prototype", () => {
+		const inner = new Container();
+		inner.addChild(new Text("x", 0, 0));
+		const outer = new Container();
+		outer.addChild(inner);
+		const render = Container.prototype.render;
+		Container.prototype.render = function (this: Container, width: number) {
+			return render.call(this, width).map((line) => `*${line}`);
+		};
+		try {
+			assert.deepStrictEqual(
+				outer.render(10).map((line) => line.trimEnd()),
+				["**x"],
+			);
+		} finally {
+			Container.prototype.render = render;
+		}
 	});
 
 	it("keeps the outer lines while a nested container is unchanged", () => {
@@ -264,18 +288,18 @@ function countComparisons(lines: string[], run: () => void): number {
 	return reads;
 }
 
-/** Count joins of a container's child lines, by wrapping joinLines() on the child lines it returns. */
-function countJoins(container: Container): () => number {
+/** Count calls of ChildLines.joinLines() while `run` runs. */
+function countJoins(run: () => void): number {
 	let joins = 0;
-	const render = container.renderChildren.bind(container);
-	container.renderChildren = (width: number) => {
-		const childLines = render(width);
-		const join = childLines.joinLines.bind(childLines);
-		childLines.joinLines = () => {
-			joins++;
-			return join();
-		};
-		return childLines;
+	const join = ChildLines.prototype.joinLines;
+	ChildLines.prototype.joinLines = function (this: ChildLines) {
+		joins++;
+		return join.call(this);
 	};
-	return () => joins;
+	try {
+		run();
+	} finally {
+		ChildLines.prototype.joinLines = join;
+	}
+	return joins;
 }
