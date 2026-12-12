@@ -142,7 +142,98 @@ describe("TUI render scheduling", () => {
 		assert.deepStrictEqual(component.lines, ["typed"]);
 		tui.stop();
 	});
+
+	it("spaces out content frames by twice their median cost", async () => {
+		const { tui, component, lastFrameStart } = startSlowTui();
+
+		component.lines = ["next"];
+		tui.requestRender();
+		const frameAt = await waitForRenderOf(component);
+
+		// Five 40 ms frames make the interval 80 ms, measured from the start of the last frame.
+		assert.ok(frameAt - lastFrameStart >= 75, `content frame after ${frameAt - lastFrameStart} ms`);
+		tui.stop();
+	});
+
+	it("does not space out frames after a single slow frame", async () => {
+		// The median of the last five costs is 2 ms; their average would make the interval about 70 ms.
+		const { tui, component, lastFrameStart } = startSlowTui([160, 2, 2, 2, 2]);
+
+		component.lines = ["next"];
+		tui.requestRender();
+		const frameAt = await waitForRenderOf(component);
+
+		assert.ok(frameAt - lastFrameStart < 50, `content frame after ${frameAt - lastFrameStart} ms`);
+		tui.stop();
+	});
+
+	it("renders a view change at the minimum interval after expensive frames", async () => {
+		const { tui, component, lastFrameStart } = startSlowTui();
+
+		tui.requestViewChange();
+		const frameAt = await waitForRenderOf(component);
+
+		assert.ok(frameAt - lastFrameStart < 75, `view frame after ${frameAt - lastFrameStart} ms`);
+		tui.stop();
+	});
+
+	it("lets a view change preempt a content frame waiting for its longer interval", async () => {
+		const { tui, component, lastFrameStart } = startSlowTui();
+
+		component.lines = ["next"];
+		tui.requestRender();
+		await new Promise<void>((resolve) => process.nextTick(resolve));
+		tui.requestViewChange();
+		const frameAt = await waitForRenderOf(component);
+
+		assert.ok(frameAt - lastFrameStart < 75, `frame after ${frameAt - lastFrameStart} ms`);
+		tui.stop();
+	});
 });
+
+/** A component whose render takes `costMs` of wall time and records when each render started. */
+class SlowComponent extends TestComponent {
+	costMs = 40;
+	renderStarts: number[] = [];
+
+	override render(width: number): string[] {
+		this.renderStarts.push(performance.now());
+		const end = performance.now() + this.costMs;
+		while (performance.now() < end) {}
+		return super.render(width);
+	}
+}
+
+class ViewChangeTui extends TuiMainScreen {
+	requestViewChange(): void {
+		this.requestViewRender();
+	}
+}
+
+/** Start a TUI whose last frames took `costs` ms each, by default five frames of 40 ms. */
+function startSlowTui(costs = [40, 40, 40, 40, 40]): {
+	tui: ViewChangeTui;
+	component: SlowComponent;
+	lastFrameStart: number;
+} {
+	const tui = new ViewChangeTui(new VirtualTerminal(40, 10));
+	const component = new SlowComponent();
+	component.lines = ["initial"];
+	tui.addChild(component);
+	tui.start();
+	for (const cost of costs) {
+		component.costMs = cost;
+		tui.renderNow();
+	}
+	component.costMs = 0;
+	return { tui, component, lastFrameStart: component.renderStarts.at(-1)! };
+}
+
+async function waitForRenderOf(component: SlowComponent): Promise<number> {
+	const count = component.renderStarts.length;
+	while (component.renderStarts.length === count) await new Promise((resolve) => setTimeout(resolve, 1));
+	return component.renderStarts.at(-1)!;
+}
 
 describe("TUI debug logging", () => {
 	it("writes redraw logs to the provided directory", async () => {

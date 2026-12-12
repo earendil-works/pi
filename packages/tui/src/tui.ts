@@ -613,6 +613,15 @@ export abstract class TuiBase extends Container implements TUI {
 	private renderTimer: NodeJS.Timeout | undefined;
 	private lastRenderAt = 0;
 	private static readonly MIN_RENDER_INTERVAL_MS = 16;
+	// Frames that change content wait twice the median cost of the last five, so rendering a long transcript takes at
+	// most about half a core; the median ignores a single slow frame (a GC pause, a resize). The cap keeps a slow frame
+	// rate from lagging behind streamed text.
+	private static readonly MAX_RENDER_INTERVAL_MS = 100;
+	private static readonly FRAME_COST_SAMPLES = 5;
+	private frameCosts: number[] = [];
+	private frameCostIndex = 0;
+	/** A scroll, selection or other view change is waiting for a frame; it renders at the minimum interval. */
+	private viewChangeRequested = false;
 	private showHardwareCursor = false;
 	private clearOnShrink = false;
 	protected fullRedrawCount = 0;
@@ -1143,8 +1152,7 @@ export abstract class TuiBase extends Container implements TUI {
 		this.contentChanged = true;
 		this.renderRequested = false;
 		this.cancelRenderTimer();
-		this.lastRenderAt = performance.now();
-		this.doRender();
+		this.renderFrame();
 	}
 
 	requestRender(force = false): void {
@@ -1154,14 +1162,46 @@ export abstract class TuiBase extends Container implements TUI {
 			return;
 		}
 		this.contentChanged = true;
-		this.requestViewRender();
+		this.requestFrame();
 	}
 
-	/** Request a frame for a change that leaves component output unchanged, such as a scroll position. */
+	/**
+	 * Request a frame for a change that leaves component output unchanged, such as a scroll position. It renders at
+	 * the minimum interval, also when expensive content frames are spaced out.
+	 */
 	protected requestViewRender(): void {
+		this.viewChangeRequested = true;
+		if (this.renderTimer) {
+			// The pending timer may wait for a content frame's longer interval.
+			this.cancelRenderTimer();
+			this.scheduleRender();
+			return;
+		}
+		this.requestFrame();
+	}
+
+	private requestFrame(): void {
 		if (this.renderRequested) return;
 		this.renderRequested = true;
 		process.nextTick(() => this.scheduleRender());
+	}
+
+	/** Render a frame and record its cost when it may have changed content. */
+	private renderFrame(): void {
+		const measured = this.contentChanged;
+		this.viewChangeRequested = false;
+		this.lastRenderAt = performance.now();
+		this.doRender();
+		if (!measured) return;
+		this.frameCosts[this.frameCostIndex] = performance.now() - this.lastRenderAt;
+		this.frameCostIndex = (this.frameCostIndex + 1) % TuiBase.FRAME_COST_SAMPLES;
+	}
+
+	private getRenderInterval(): number {
+		if (this.viewChangeRequested || this.frameCosts.length === 0) return TuiBase.MIN_RENDER_INTERVAL_MS;
+		const sorted = [...this.frameCosts].sort((a, b) => a - b);
+		const interval = 2 * sorted[Math.floor(sorted.length / 2)]!;
+		return Math.min(TuiBase.MAX_RENDER_INTERVAL_MS, Math.max(TuiBase.MIN_RENDER_INTERVAL_MS, interval));
 	}
 
 	private requestImmediateRender(): void {
@@ -1177,8 +1217,7 @@ export abstract class TuiBase extends Container implements TUI {
 			// callback runs. User input must preempt that throttled frame.
 			this.cancelRenderTimer();
 			this.renderRequested = false;
-			this.lastRenderAt = performance.now();
-			this.doRender();
+			this.renderFrame();
 		});
 	}
 
@@ -1193,15 +1232,14 @@ export abstract class TuiBase extends Container implements TUI {
 			return;
 		}
 		const elapsed = performance.now() - this.lastRenderAt;
-		const delay = Math.max(0, TuiBase.MIN_RENDER_INTERVAL_MS - elapsed);
+		const delay = Math.max(0, this.getRenderInterval() - elapsed);
 		this.renderTimer = setTimeout(() => {
 			this.renderTimer = undefined;
 			if (this.stopped || !this.renderRequested) {
 				return;
 			}
 			this.renderRequested = false;
-			this.lastRenderAt = performance.now();
-			this.doRender();
+			this.renderFrame();
 			if (this.renderRequested) {
 				this.scheduleRender();
 			}
