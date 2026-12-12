@@ -111,7 +111,17 @@ export function parkChat(options: { readonly extension?: boolean; readonly model
 		counters.vmStarts++;
 		const run = start(code, runOptions);
 		void run.result.then(() => counters.vmEnds++);
-		return run;
+		// The run as code mode sees it: its result settles once `beforeRunResult` lets it, as a slow sandbox's would.
+		return {
+			get finished() {
+				return run.finished;
+			},
+			deliver: (...args) => run.deliver(...args),
+			result: run.result.then(async (result) => {
+				await hooks.beforeRunResult?.();
+				return result;
+			}),
+		};
 	};
 	/** Test hooks: before each code mode attempt runs, and before a nested call's handle reaches code mode. */
 	const hooks: {
@@ -121,6 +131,8 @@ export function parkChat(options: { readonly extension?: boolean; readonly model
 		gatedBody?: (label: string) => Promise<void>;
 		/** In each pass of the gate, before it reads its answer. */
 		beforeGate?: (label: string) => Promise<void>;
+		/** Before a VM's result reaches code mode, after the run finished. */
+		beforeRunResult?: () => Promise<void>;
 		/** After code mode acquired its `pi.live` watch, before it gets it. */
 		afterWatch?: () => Promise<void>;
 		/** After each document read (`api.snapshot()`), with the family member's key, if any. */

@@ -789,10 +789,17 @@ describe("the park decided at one point", () => {
 		// After the gated call's park commit, before code mode sees it: closing finishes the run at once, as a host's
 		// shutdown does.
 		storage.onGatedPark = () => void chat.sandbox.close();
+		// The closed run's result reaches code mode only after the gated call's park has: the park check sees the run
+		// finished, and must not park.
+		const later = deferred();
+		chat.hooks.beforeRunResult = () => later.promise;
 		chat.setup.faux.setResponses([script(`return await tools.gated({ label: "a" });`), DONE]);
 		const first = await openPark(chat, storage);
 		const submission = await first.root.submit({ type: "input", content: "go" }, context);
 		await eventually(() => chat.counters.vmEnds === 1);
+		await untilStatus(first.harness, "gated", "a", "sleeping");
+		for (let turn = 0; turn < 10; turn++) await flush();
+		later.resolve();
 		for (let turn = 0; turn < 10; turn++) await flush();
 		// The run ended without the call deciding anything: it stays running until the Harness closes.
 		expect(await statusOf(first.harness, await scriptTask(first.harness))).toBe("running");
