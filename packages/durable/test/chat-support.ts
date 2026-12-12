@@ -23,6 +23,12 @@ import {
 import type { ExecutionEnv } from "../src/env/index.ts";
 import { context } from "./session-support.ts";
 
+/**
+ * Whether the harness tests run on Durable's storage on Chord's store (`vitest.store.config.ts`): a test that edits or reads
+ * `SqliteStorage`'s own tables with raw SQL skips there.
+ */
+export const ON_STORE_STORAGE = process.env.PI_DURABLE_TEST_STORAGE === "store";
+
 /** Models and registry that survive a close/reopen, like a host process's own objects. */
 export type ChatSetup = {
 	readonly faux: FauxProviderHandle;

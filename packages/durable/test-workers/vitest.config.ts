@@ -35,7 +35,7 @@ export default defineConfig({
 			miniflare: { serviceBindings: { PHOTO: () => new Response(twelveMegapixels()) } },
 		}),
 	],
-	test: { include: ["*.test.ts"] },
+	test: { name: "durable-workers", include: ["*.test.ts"] },
 	resolve: {
 		conditions: ["source"],
 		alias: [
