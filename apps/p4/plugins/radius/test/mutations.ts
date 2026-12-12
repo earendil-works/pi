@@ -16,7 +16,11 @@
 // new only for another account; only the owner's channels (by principal id and organization, whatever kind) are
 // opened; once replaced the link connects without `replace=1`; a response body goes within the relay's credit, a
 // request body's parts are credited once p4 took them, a head the relay would refuse fails only its channel; only the
-// expected shell frames the page; the sign-in route trusts its marks only on a request the relay admitted. The
+// expected shell frames the page; the sign-in route trusts its marks only on a request the relay admitted. This
+// device's forwards: a private one looks unknown to visitors and every one to anyone but the owner, p4's own port is
+// never reached, another page's WebSocket gets no owner's access, visitors hold at most so many channels and theirs
+// end once the forward is private, a redirect to the program's address points at the forward, and the device forwards
+// only while registered. The
 // channel, revocation and end-to-end cases need a pi-env daemon (`P4_PI_ENV_DAEMONS` in a copy, which has
 // no cargo build).
 // Run by hand (through `heavy.sh test`), not by `npm test`:
@@ -35,6 +39,8 @@ const REMOTE = [`${R}/test/remote.test.ts`];
 const LINK = [`${R}/test/remote-link.test.ts`];
 const HTTP = [`${R}/test/remote-http.test.ts`];
 const SIGN_IN = [`${R}/test/remote-sign-in.test.ts`];
+const FORWARD = [`${R}/test/remote-forward.test.ts`];
+const CARRIER = [`${R}/test/device-carrier.test.ts`];
 
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
@@ -408,8 +414,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "only the owner's channels are opened",
 		file: `${R}/remote-link.ts`,
-		find: "\t\t\t!this.#isOwner(message.principal)\n",
-		replace: "\t\t\tfalse\n",
+		find: "if (!this.#isOwner(message.principal)) {",
+		replace: "if (false) {",
 		tests: LINK,
 		fails: "refused: {}",
 	},
@@ -469,6 +475,70 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "",
 		tests: SIGN_IN,
 		fails: 'GET {"x-pi-radius-principal"',
+	},
+	{
+		rule: "a forward that is not public looks unknown to anyone not signed in",
+		file: `${R}/remote-forward.ts`,
+		find: 'if (caller === "anonymous" && !forward.public) return UNKNOWN;',
+		replace: "",
+		tests: FORWARD,
+		fails: "a private forward looks unknown",
+	},
+	{
+		rule: "nobody but the owner and a public forward's visitors reaches a forward",
+		file: `${R}/remote-forward.ts`,
+		find: ' || caller === "other") return UNKNOWN;',
+		replace: ") return UNKNOWN;",
+		tests: FORWARD,
+		fails: "unknown to",
+	},
+	{
+		rule: "a forward never reaches p4's own port",
+		file: `${R}/remote-forward.ts`,
+		find: "forward.port === ask.ownPort || ",
+		replace: "",
+		tests: FORWARD,
+		fails: "p4's own port looks unknown",
+	},
+	{
+		rule: "another page's WebSocket gets no owner's access to a forward",
+		file: `${R}/forward-origin.ts`,
+		find: 'if (kind === "ws") return false;',
+		replace: "",
+		tests: FORWARD,
+		fails: "another page's WebSocket refused",
+	},
+	{
+		rule: "visitors hold at most so many channels of a kind at once",
+		file: `${R}/remote-forward.ts`,
+		find: "if (visitor && ask.visitors >= VISITORS[ask.kind]) return BUSY;",
+		replace: "",
+		tests: FORWARD,
+		fails: "the ninth visitor refused",
+	},
+	{
+		rule: "a visitor's channels end once their forward is private",
+		file: `${R}/remote-link.ts`,
+		find: "if (!visitor || this.#forwardOf(forward)?.public === true) continue;",
+		replace: "continue;",
+		tests: FORWARD,
+		fails: "the visitor's socket closed",
+	},
+	{
+		rule: "a redirect to the program's own address points at the forward",
+		file: `${R}/remote-http.ts`,
+		find: 'lower === "location" ? publicLocation(raw[at + 1]!, target.port, pass.origin) : raw[at + 1]!',
+		replace: "raw[at + 1]!",
+		tests: FORWARD,
+		fails: "the redirect at the forward's origin",
+	},
+	{
+		rule: "this device forwards only while the Pi is registered with Radius",
+		file: `${R}/remote.ts`,
+		find: "isOn ? READY : REMOTE_OFF",
+		replace: "READY",
+		tests: CARRIER,
+		fails: "unavailable while registration is off",
 	},
 ];
 

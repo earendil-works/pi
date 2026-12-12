@@ -6,7 +6,8 @@
 // API `radius-api.ts`, every channel to a machine through the server's relay `machine-channels.ts`, its connector for
 // the keeper `connector.ts`, and its workers' way to their machines `targets.ts`), and the Radius model provider
 // (`model-provider.ts`, its models `models.ts`, the one the plugin keeps in Pi `provider-sync.ts`), and this Pi's
-// registration with Radius: its link to Radius's relay and its sign-in through it (`remote.ts`).
+// registration with Radius: its link to Radius's relay and its sign-in through it (`remote.ts`), with This device's
+// port forwards it carries (`device-forwards.ts`, `device-carrier.ts`).
 
 import { contribute, defineFacet, type Reference } from "@earendil-works/p4/v1";
 import { ServerCommands } from "@earendil-works/p4/v1/server";
@@ -16,6 +17,7 @@ import { serveAccount } from "./account.ts";
 import { RADIUS_COMMANDS, runCommand } from "./commands.ts";
 import { radiusConnector } from "./connector.ts";
 import { RadiusAccess, type RadiusAccessValue } from "./contract.server.ts";
+import { serveDeviceForwards } from "./device-forwards.ts";
 import { serveMachine } from "./machine.ts";
 import { RadiusChannels, serveChannels } from "./machine-channels.ts";
 import { serveMachines } from "./machines.ts";
@@ -48,6 +50,7 @@ export default defineFacet((host, self) => {
 	serveModelProvider(host);
 	serveProviderSync(host);
 	serveMcpSync(host);
+	serveDeviceForwards(host);
 	serveRemote(host);
 	self.contribute(ModelDefinitions, [radiusModelDefinitions]);
 	host.serve(RadiusAccess, {

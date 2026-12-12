@@ -4145,8 +4145,12 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   origin from it). Channels go to p4 on loopback, marked as relayed by the plugin's `HttpRelay` (a per-process secret,
   the public origin, the shell from cortex's `x-radius-shell-origin` when it is the gateway's own: `P4_RADIUS_SHELL`
   for another gateway): HTTP ones on the host socket with credit, WebSocket ones on a socket of their own. Only the
-  owner's channels (principal id and organization) to p4's own page are opened; members, guests, forwards, streams
-  and Pi clients' channels are refused (1008). The `radius` sign-in provider (`/_p4/sign-in/radius/`, where the shell
+  owner's channels (principal id and organization) to p4's own page are opened; members, guests, streams and Pi
+  clients' channels are refused (1008). A channel naming one of This device's forwards (the ports plugin's, below)
+  goes to its program on `localhost:<port>` as pi-env's forward proxy sends a Radius machine's (never p4's own port):
+  the owner's to any forward, no principal's only to a public one, anything else answered as unknown (404, 1008). The
+  relay's upgrade answer names the forward origins' templates (`x-radius-forward-origin`,
+  `x-radius-public-forward-origin`, a literal `{forward}`), which p4 fills with a forward's id. The `radius` sign-in provider (`/_p4/sign-in/radius/`, where the shell
   sends a signed-out frame) signs in the owner's principal as the Pi's owner (`SignInFlow`, identity `radius` and the
   principal's id). Turning the switch off, signing out or another account's sign-in closes the link; Radius has no
   way for a Pi to remove its registration (it drops a Pi offline for 30 days).
@@ -4785,6 +4789,7 @@ their folders' paths; no registration checks whose name it declares: section 2, 
 | server | `Authenticators` (`chord.http.authenticators`) | how a request is signed in; the sign-in plugin's reads its tokens | kept |
 | server | `pi.server-commands`, `pi.link-opened`, `pi.worker-runners`, `WorkerRunnerWraps` | CLI commands and sockets, links opened, worker runners and their wraps; `p4 apply` and the owner's `pi.control.plugins` (section 21) call the base's one apply path | kept |
 | server | `SignedOutPageScripts` (`pi.signed-out-page-scripts`) | plain script a page with no sign-in runs (`SignedOutPageScript`, run as section 10 says: the host bridge's tells the page's host, ERNDL-1474) (new) | |
+| server | `ForwardCarriers` (`pi.ports.carriers`, `/v1/server/ports`; its name and the plugin's, `pi.ports`, Mario's to confirm) | a machine kind's forward carrier, by kind (`{ kind, follow, read, open, setPublic, close }`: a machine's forwards, followed or read now, and whether it can forward; opening a port, one forward per port, making one public or private, closing it), read by the ports plugin; the Radius plugin contributes This device's and the Radius machine's; a kind contributed twice is reported, the first in plugin order kept; a machine kind with none (an SSH host) can't forward (ERNDL-1623) | |
 | server | `RadiusAccess` (`pi.radius.access`, `/v1/server/radius`) | the owner's Radius sign-in for server code (`RadiusAccessValue`: gateway, organization, a fresh bearer), served and contributed by the Radius plugin (`pi.radius`, section 15; a real-Radius test leaves it out and loads `test/plugins/radius-access`, which serves it in its place); the first contribution by plugin name | |
 | server, page | `Translations` | the plugin's messages in every language | kept |
 | page | `thingPage` (views, Settings, Make), `personView`, `groupView` | a kind's views and parts; views of persons and groups (the things plugin's `pi.things.person` and `pi.things.group`, section 10) | replace `ThingParts`, `Views` |

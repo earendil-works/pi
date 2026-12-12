@@ -1,10 +1,8 @@
 // The Radius plugin's texts people see: the sign-in's, the Radius machine's and the model provider's titles and ticks,
 // the Radius thing's Settings (the sign-in, the owner's machines and adding one, the models' and tools' switches, the
 // registration with Radius and its link), its MCP server's sign-in source, the sign-in through Radius's page, a Radius
-// machine's Settings, and what
-// a failed sign-in, refresh, request, connection or model request says. Imported by the contract and by every facet
-// that renders.
-
+// machine's Settings, what a failed sign-in, refresh, request, connection or model request says, and why a machine
+// can't forward a port. Imported by the contract and by every facet that renders.
 import { radiusPlugin } from "./plugin.ts";
 
 /** The plugin's texts, by key. */
@@ -135,5 +133,12 @@ export const messages = radiusPlugin.messages({
 		remoteSignIn: "Radius",
 		remoteSigningIn: "Signing in…",
 		remoteSignInFailed: "Radius couldn't sign you in to this Pi. Reload to try again.",
+		// This device's port forwards, carried on the link.
+		forwardsSignedOut: "This Pi isn't signed in to Radius: an owner signs it in from Radius, in Pi's things.",
+		forwardsRemoteOff:
+			"Remote access is off: an owner turns on Register this Pi with Radius, in Pi's things, to forward this device's ports.",
+		noForward: "This port forward is gone.",
+		tooManyForwards: (count: number) => `This device has ${count} port forwards already: close one first.`,
+		ownPort: (port: number) => `Port ${port} is this Pi's own: it is never forwarded.`,
 	},
 });

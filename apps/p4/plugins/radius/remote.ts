@@ -7,7 +7,9 @@
 // another account or gateway connects: Radius derives the Pi's origin from the organization, the principal and the
 // server id, so a new id is a new origin, without the pages' storage and sign-ins of the old one. Its object
 // contributes the relay that admits the link's loopback requests and the `radius` sign-in provider, with the secret
-// they share (`remote-mark.ts`); a contribution holds it for the plugin's life.
+// they share (`remote-mark.ts`), and This device's forward carrier (`device-carrier.ts`): the link carries this
+// device's forwards (`device-forwards.ts`), at the origins its relay named (`relay-origins.ts`). A contribution holds it
+// for the plugin's life.
 
 import { randomUUID } from "node:crypto";
 import {
@@ -25,13 +27,18 @@ import {
 	until,
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
+import type { MachineForwards } from "@earendil-works/p4/v1/ports";
 import { Http, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { ForwardCarriers } from "@earendil-works/p4/v1/server/ports";
 import { RadiusAccess, type RadiusAccessValue } from "./contract.server.ts";
 import { RadiusServerId, RemoteLink } from "./contract.ts";
+import { deviceCarrier, forwardOf } from "./device-carrier.ts";
+import { DeviceForwardsStore, MAX_FORWARDS } from "./device-forwards.ts";
 import { messages } from "./messages.ts";
 import { type Principal, shellOf } from "./oauth.ts";
 import { radiusPlugin } from "./plugin.ts";
 import { problemOf } from "./problems.ts";
+import { NO_ORIGINS, type RemoteOrigins } from "./relay-origins.ts";
 import { keepLink } from "./remote-link.ts";
 import { RemoteMark } from "./remote-mark.ts";
 import { serveRemoteSignIn } from "./remote-sign-in.ts";
@@ -62,6 +69,21 @@ const Remote = radiusPlugin.document("remote", {
 
 const OFF: RemoteLink = { status: "off" };
 
+/** This device forwards. */
+const READY: MachineForwards["status"] = { kind: "ready" };
+
+/** This device can't forward: the Pi is signed out of Radius. */
+const SIGNED_OUT: MachineForwards["status"] = {
+	kind: "unavailable",
+	problem: { message: messages.message("forwardsSignedOut"), details: "signed out of Radius" },
+};
+
+/** This device can't forward: the Pi is not registered with Radius (the switch is off). */
+const REMOTE_OFF: MachineForwards["status"] = {
+	kind: "unavailable",
+	problem: { message: messages.message("forwardsRemoteOff"), details: "remote access is off" },
+};
+
 /** Serves `RadiusRemote` on `host`, and holds it for the plugin's life. */
 export function serveRemote(host: FacetHost<P4Principal>): void {
 	host.serve(RadiusRemote, (_params, self) => {
@@ -71,9 +93,23 @@ export function serveRemote(host: FacetHost<P4Principal>): void {
 		const link = self.writable<RemoteLink>(OFF);
 		const mark = new RemoteMark();
 		self.contribute(Http, { relays: [mark.relay] });
+		const store = self.get(DeviceForwardsStore, {});
+		// Index `by_port`, read whole: at most `MAX_FORWARDS`.
+		const rows = self.liveQuery(store.forwards.all, {}, { first: MAX_FORWARDS });
+		const stored = self.derive([rows], ([{ rows: now }]) => now);
+		const origins = self.writable<RemoteOrigins>(NO_ORIGINS);
 		serveRemoteSignIn(self, () => remote.value.registration ?? undefined);
 		// The access to connect with: the sign-in while the switch is on, none otherwise; a new one is a new link.
 		const on = self.derive([remote], ([{ on }]) => on);
+		const forwards = self.derive(
+			[stored, on, access, origins],
+			([now, isOn, signedIn, named]): MachineForwards => ({
+				status: signedIn === undefined ? SIGNED_OUT : isOn ? READY : REMOTE_OFF,
+				forwards: now.map((row) => forwardOf(row, named)),
+			}),
+		);
+		const port = () => runtime.value.listening()?.port;
+		self.contribute(ForwardCarriers, [deviceCarrier({ forwards, store, port, origins: () => origins.value })]);
 		const wanted = self.writable<RadiusAccessValue | undefined>(undefined);
 		const want = () => wanted.set(on.value ? access.value : undefined);
 		self.on(on, want);
@@ -106,9 +142,14 @@ export function serveRemote(host: FacetHost<P4Principal>): void {
 						mark,
 						shell: shellOf(current.gateway),
 						name: runtime.value.machine.hostname,
-						port: () => runtime.value.listening()?.port,
+						port,
 						serverOf: (owner, ctx) => serverOf(current.gateway, owner, ctx),
 						show,
+						forwards: stored,
+						origins: (named) => {
+							const was = origins.value;
+							if (named.forward !== was.forward || named.publicForward !== was.publicForward) origins.set(named);
+						},
 					},
 					context,
 				);

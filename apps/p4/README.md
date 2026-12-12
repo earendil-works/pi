@@ -135,7 +135,10 @@ first apply; a release records none, its code changes by an upgrade).
   listed as connecting, and a script's call to one waits for it); `radius`
   (the Pi's one Radius sign-in on the Radius thing in Pi, `RadiusAccess`; the Radius machines, synced from the owner's
   machines at Radius; the Radius model provider and Radius's MCP server, each kept in Pi while signed in unless
-  switched off; this Pi registered with Radius and opened through it by its owner, once switched on); `providers`
+  switched off; this Pi registered with Radius and opened through it by its owner, once switched on; the forward
+  carriers of This device, its forwards kept in the plugin's store and carried on that link, and of the Radius
+  machines); `ports` (port forwards: a program on a port of a machine reached at an address of its own, private to the
+  owner or public; the carriers registry by machine kind, which knows no relay); `providers`
   (the model provider interface and its kinds, a login's source); `login-import` (the owner's API keys found on the
   server's machine, in its login shell's environment or pi's auth.json, taken over as sign-ins; a key from a variable
   keeps following it); `shell-env` (the login shell's environment on the server's machine, read and followed as its

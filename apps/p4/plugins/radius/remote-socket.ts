@@ -1,23 +1,23 @@
-// A relayed WebSocket channel on a socket of its own (relay protocol v5): first the loopback WebSocket to p4 with the
-// browser's subprotocols (a refused upgrade refuses the channel: 1008 for 401 and 403, which the browser sees as 403,
-// else 1011), then the channel's socket to the relay (`/v1/servers/<id>/channels/<connection>`, `pi-server.channel.v1`,
-// the owner's bearer); once both are open, messages pass between them unchanged (text stays text) and a close of
-// either closes the other with its code. Until the channel's socket is open the relay still waits for it, so a channel
-// that ends before is refused on the host socket, and the browser's upgrade fails at once. Each direction holds back
-// its source while its destination has more than 256 KiB unsent (resumed under 64 KiB, as sends complete), so a slow
-// reader slows only its own channel and nothing buffers here without bound.
-
+// A relayed WebSocket channel on a socket of its own (relay protocol v5): first the loopback WebSocket (to p4, or to a
+// forward's program: `LoopbackTarget`) with the browser's subprotocols (a refused upgrade refuses the channel: 1008 for
+// 401 and 403, which the browser sees as 403, else 1011), then the channel's socket to the relay
+// (`/v1/servers/<id>/channels/<connection>`, `pi-server.channel.v1`, the owner's bearer); once both are open, messages
+// pass between them unchanged (text stays text) and a close of either closes the other with its code. Until the
+// channel's socket is open the relay still waits for it, so a channel that ends before is refused on the host socket,
+// and the browser's upgrade fails at once. Each direction holds back its source while its destination has more than
+// 256 KiB unsent (resumed under 64 KiB, as sends complete), so a slow reader slows only its own channel and nothing
+// buffers here without bound.
 import type { Context } from "@earendil-works/p4/v1";
 import { WebSocket } from "@earendil-works/p4/v1/server";
-import type { Channel, ChannelSink } from "./remote-channel.ts";
+import type { Channel, ChannelSink, LoopbackTarget } from "./remote-channel.ts";
 import { CHANNEL_SUBPROTOCOL, type RequestHead } from "./remote-protocol.ts";
 
-/** What opens a WebSocket channel: its id and head, the loopback request's headers, p4's port, the relay's socket. */
+/** What opens a WebSocket channel: its id and head, the loopback request's headers, where it goes, the relay's socket. */
 export type SocketOpen = {
 	readonly id: string;
 	readonly head: RequestHead;
 	readonly headers: readonly (readonly [string, string])[];
-	readonly port: number;
+	readonly target: LoopbackTarget;
 	/** The channel's socket at the relay. */
 	readonly url: URL;
 	/** A fresh bearer for it. */
@@ -33,13 +33,17 @@ const OPEN_MS = 15_000;
 /** A WebSocket channel: see the file's head. */
 export function socketChannel(open: SocketOpen, sink: ChannelSink, context: Context): Channel {
 	const { id } = open;
-	const loopback = new WebSocket(`ws://127.0.0.1:${open.port}${open.head.path}`, subprotocols(open.head), {
-		headers: joined(open.headers),
-		maxPayload: MESSAGE_MAX_BYTES,
-		perMessageDeflate: false,
-		followRedirects: false,
-		handshakeTimeout: OPEN_MS,
-	});
+	const loopback = new WebSocket(
+		`ws://${open.target.host}:${open.target.port}${open.head.path}`,
+		subprotocols(open.head),
+		{
+			headers: joined(open.headers),
+			maxPayload: MESSAGE_MAX_BYTES,
+			perMessageDeflate: false,
+			followRedirects: false,
+			handshakeTimeout: OPEN_MS,
+		},
+	);
 	let relay: WebSocket | undefined;
 	let paired = false;
 	let over = false;

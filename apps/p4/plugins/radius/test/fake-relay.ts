@@ -5,7 +5,10 @@
 // host holds the server unless `replace=1`; a refusal a case sets: 401, 403, 429 with `Retry-After`), control messages
 // and data frames on it, an HTTP channel's request body sent within its window and its response's credit granted as a
 // case reads it, and a WebSocket channel paired with the socket the Pi opens for it
-// (`/v1/servers/<id>/channels/<connection>`, `pi-server.channel.v1`, the bearer). What the cases check is kept: every
+// (`/v1/servers/<id>/channels/<connection>`, `pi-server.channel.v1`, the bearer). Its upgrade answer names the
+// forwards' origin templates (`x-radius-forward-origin`, `x-radius-public-forward-origin`) unless a case clears them, as
+// an older gateway; a case opens a forward's channel by naming it (`forward`, the forward's public origin, no principal
+// for a visitor) in `open`. What the cases check is kept: every
 // connect attempt, the most unacknowledged response bytes of a channel. Every wait is named (`within`), with no
 // deadline of its own, and a reply pending when the host socket closes fails.
 
@@ -26,6 +29,20 @@ export const SHELL = "http://radius.localhost:8787";
 
 /** The public origin the relay names for the Pi's channels. */
 export const PUBLIC_ORIGIN = "http://pi-test.radius.localhost:8787";
+
+/** The label Radius makes this Pi's forward origins with. */
+const LABEL = "0123456789abcdef0123456789abcdef";
+
+/** The forwards' origin templates the relay names, Radius's own (`{forward}` the forward's id). */
+export const FORWARD_ORIGINS = {
+	forward: `http://fwd--${LABEL}--{forward}.radius.localhost:8787`,
+	publicForward: `http://pub--${LABEL}--{forward}.radius.localhost:8787`,
+} as const;
+
+/** Forward `forward`'s origin: the owner's, or with `"public"` anyone's. */
+export function forwardOrigin(forward: string, which: "owner" | "public" = "owner"): string {
+	return (which === "owner" ? FORWARD_ORIGINS.forward : FORWARD_ORIGINS.publicForward).replace("{forward}", forward);
+}
 
 /** A connect attempt the relay saw: its URL, the bearer and subprotocols it came with, whether it was refused. */
 export type Attempt = {
@@ -77,6 +94,8 @@ export class FakeRelay {
 	readonly attempts: Attempt[] = [];
 	/** Whether another host holds the server: a connect without `replace=1` is refused with 409. */
 	occupied = false;
+	/** The forwards' origin templates its upgrade answer names; `undefined`: none, as an older gateway. */
+	origins: { readonly forward: string; readonly publicForward: string } | undefined = FORWARD_ORIGINS;
 	/** The next connects' refusal (a status, and `Retry-After` for 429), until a case clears it. */
 	refusing: { readonly status: number; readonly retryAfter?: string } | undefined;
 	gateway = "";
@@ -109,6 +128,13 @@ export class FakeRelay {
 		this.#server.on("upgrade", (request: IncomingMessage, socket: Duplex, head: Buffer) =>
 			this.#upgrade(request, socket, head),
 		);
+		this.#sockets.on("headers", (headers, request) => {
+			if (this.origins === undefined || !(request.url ?? "").includes("/connect")) return;
+			headers.push(
+				`x-radius-forward-origin: ${this.origins.forward}`,
+				`x-radius-public-forward-origin: ${this.origins.publicForward}`,
+			);
+		});
 	}
 
 	/** Starts listening on a loopback port; the gateway is its origin. */

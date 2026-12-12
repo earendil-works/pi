@@ -1,9 +1,8 @@
 // The host link (`remote-link.ts`) on p4's real server against a fake relay (`remote-world.ts`): only the owner's
-// channels are opened (by principal id and organization, whatever kind), every other refused with 1008; replaced by
-// another host (1012) it connects without `replace=1` (refused with 409) until it is the host again, then replaces
-// again; a refused handshake says why (401, 403, 429 waiting out `Retry-After`); the heartbeat pings after 20 s of
-// silence and gives up after 60 s.
-
+// channels to p4's page are opened (by principal id and organization, whatever kind), every other refused with 1008
+// (forwards' channels: `remote-forward.test.ts`); replaced by another host (1012) it connects without `replace=1`
+// (refused with 409) until it is the host again, then replaces again; a refused handshake says why (401, 403, 429
+// waiting out `Retry-After`); the heartbeat pings after 20 s of silence and gives up after 60 s.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { heartbeat } from "../remote-link.ts";
@@ -21,14 +20,13 @@ beforeEach(async () => {
 afterEach(() => w?.close());
 
 describe("whose channels", () => {
-	it("refuses no principal, another, a guest, a forward, a stream and a Pi client's with 1008", async () => {
+	it("refuses no principal, another, a guest, a stream and a Pi client's with 1008", async () => {
 		await w.connected();
 		const opens: Readonly<Record<string, unknown>>[] = [
 			{ principal: undefined },
 			{ principal: { kind: "user", id: "principal-2", organization_id: ORGANIZATION, email: "b@example.com" } },
 			{ principal: { kind: OWNER.kind, id: OWNER.id, organization_id: "org-other" } },
 			{ principal: { kind: "guest", id: "0b6f0b52-6f0c-4b55-8a8e-0f1f6b7e9c11" } },
-			{ forward: "fwd1" },
 			{ kind: "stream" },
 		];
 		for (const open of opens) {
