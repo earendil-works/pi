@@ -118,6 +118,8 @@ export function parkChat(options: { readonly extension?: boolean; readonly model
 		beforeHandle?: (name: string) => Promise<void>;
 		/** Synchronous, at each slot status lookup, with the value read. */
 		onSlotsRead?: (live: Readonly<LiveState>) => void;
+		/** In each run of the `gated` tool's body, before it answers. */
+		gatedBody?: (label: string) => Promise<void>;
 		/** In each pass of the gate, before it reads its answer. */
 		beforeGate?: (label: string) => Promise<void>;
 		/** After code mode acquired its `pi.live` watch, before it gets it. */
@@ -174,6 +176,7 @@ export function parkChat(options: { readonly extension?: boolean; readonly model
 	};
 	const tools: ToolRegistration[] = [
 		tool("gated", "safe", async ({ label = "" }) => {
+			await hooks.gatedBody?.(label);
 			effect(label);
 			return text(`gated ${label}`);
 		}),

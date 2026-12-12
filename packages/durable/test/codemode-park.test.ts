@@ -811,6 +811,12 @@ describe("the park decided at one point (review round 1)", () => {
 	});
 });
 
+/** The root conversation's nested slots' statuses, by task. */
+async function nestedSlots(harness: Harness): Promise<Map<TaskId, string>> {
+	const slots = (await harness.snapshot(LiveDoc, 1 as never, context))?.nestedTools ?? [];
+	return new Map(slots.map((slot) => [slot.taskId, slot.status]));
+}
+
 /** Until the code mode call is parked, whatever else runs (a gate asked again keeps the Session active). */
 async function untilWaiting(harness: Harness): Promise<{ on: readonly TaskId[] }> {
 	let found: { on: readonly TaskId[] } | undefined;
@@ -922,6 +928,40 @@ describe("a gate asked again counts as parked (by its slot)", () => {
 		expect((await (await second.harness.submission(submission.id, context))!.wait(context)).status).toBe("done");
 		expect(chat.counters.vmStarts).toBe(2);
 		await second.harness.close(context);
+	});
+});
+
+describe("a call seen parked that runs again", () => {
+	it("keeps the script running when another call parks: every call is read again before the park", async () => {
+		const chat = parkChat();
+		const bGate = deferred();
+		const aBody = deferred();
+		chat.hooks.beforeGate = async (label) => {
+			if (label === "b") await bGate.promise;
+		};
+		chat.hooks.gatedBody = async (label) => {
+			if (label === "a") await aBody.promise;
+		};
+		const { harness, submission } = await start(
+			chat,
+			`return await Promise.all([tools.gated({ label: "a" }), tools.gated({ label: "b" })]);`,
+		);
+		const a = await untilStatus(harness, "gated", "a", "sleeping");
+		// A was seen parked (B's gate still runs). A is answered and runs its body; then B parks.
+		await eventually(() => chat.counters.slotReads > 0);
+		await answer(harness, "a");
+		await eventually(async () => (await nestedSlots(harness)).get(a) === "running");
+		bGate.resolve();
+		await untilStatus(harness, "gated", "b", "sleeping");
+		for (let turn = 0; turn < 10; turn++) await flush();
+		expect(await parkedCall(harness)).toBeUndefined();
+		expect(chat.counters.vmEnds).toBe(0);
+		aBody.resolve();
+		await untilParked(harness, 1);
+		await answer(harness, "b");
+		expect((await submission.wait(context)).status).toBe("done");
+		expect(chat.counters.vmStarts).toBe(2);
+		await harness.close(context);
 	});
 });
 
