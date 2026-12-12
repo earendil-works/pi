@@ -7,11 +7,6 @@
          </BuildActionEntry>
       </BuildActionEntries>
    </BuildAction>
-   <!--
-      The Test action runs the test plan UITests (TestPlans/UITests.xctestplan): the UI tests, which start their own p4
-      (UITests/Support/P4.swift). The package's tests run through `swift test` (scripts/test-pikit.sh). Xcode may drop
-      this comment when it saves the scheme.
-   -->
    <TestAction buildConfiguration = "Debug" selectedDebuggerIdentifier = "Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB" shouldUseLaunchSchemeArgsEnv = "NO">
       <TestPlans>
          <TestPlanReference reference = "container:TestPlans/UITests.xctestplan" default = "YES"/>

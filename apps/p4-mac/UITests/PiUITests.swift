@@ -20,22 +20,25 @@ final class PiUITests: XCTestCase {
 	private var root: URL!
 
 	/// The p4 this class's tests show: started by its first test, stopped after its last (the class's `tearDown()`).
-	private static var p4: Result<P4, any Error>?
+	///
+	/// A failed start is not kept: the next test starts it again, as the owner link's ask may time out under load.
+	private static var p4: P4?
 
 	override func setUp() async throws {
 		continueAfterFailure = false
-		if Self.p4 == nil {
-			// A failed start fails each of the class's tests at once, not after another wait.
-			do { Self.p4 = .success(try await P4.start()) } catch { Self.p4 = .failure(error) }
-		}
-		root = try Self.p4?.get().root
+		// User defaults do not follow `CFFIXED_USER_HOME`: a stored data directory would show another Pi.
+		XCTAssertNil(
+			UserDefaults(suiteName: "com.earendil.pi.dev")?.string(forKey: "PiDataDirectory"),
+			"the dev app shows a stored data directory: `defaults delete com.earendil.pi.dev PiDataDirectory`")
+		if Self.p4 == nil { Self.p4 = try await P4.start(pis: ["default"]) }
+		root = Self.p4?.root
 		launch()
 	}
 
 	override class func tearDown() {
 		// XCTest calls it on the main thread, after the class's last test.
 		MainActor.assumeIsolated {
-			try? p4?.get().stop()
+			p4?.stop()
 			p4 = nil
 		}
 		super.tearDown()

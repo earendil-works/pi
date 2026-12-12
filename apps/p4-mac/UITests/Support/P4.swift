@@ -2,16 +2,16 @@ import Foundation
 import Synchronization
 import XCTest
 
-/// A p4 server from this checkout, in a home of its own, which ends with the test runner.
+/// p4 servers from this checkout, one per Pi, in a home of their own, which end with the test runner.
 ///
-/// p4 is `apps/p4`'s built `dist`, run under a shell wrapper whose stdin the runner holds. When the runner ends in any
-/// way, SIGKILL included, the pipe ends: the wrapper sends p4 the SIGTERM it closes on, waits for it and removes its
-/// home. That home is a short root under /tmp, as a socket's path has at most 103 bytes. So p4's default Pi is at
-/// `<root>/Library/Application Support/Pi/Pis/default`, where the app finds it when launched with `CFFIXED_USER_HOME`
-/// set to the root.
+/// Each runs `apps/p4`'s source (`src/bin.ts`) under one shell wrapper whose stdin the runner holds. When the runner
+/// ends in any way, SIGKILL included, the pipe ends: the wrapper sends the servers the SIGTERM they close on, kills
+/// those still running 30 s later, and removes their home. That home is a short root under /tmp, as a socket's
+/// path has at most 103 bytes. So a Pi named `name` is at `<root>/Library/Application Support/Pi/Pis/<name>`, where
+/// the app finds the default one when launched with `CFFIXED_USER_HOME` set to the root.
 @MainActor
 final class P4 {
-	/// The home p4 runs in, removed once p4 ended.
+	/// The home the Pis run in, removed once they ended.
 	let root: URL
 	private let wrapper: Process
 	private let input: Pipe
@@ -22,89 +22,114 @@ final class P4 {
 		self.input = input
 	}
 
-	/// Starts p4 and waits until it listens: it printed its port line.
+	/// How long the Pis have to print their port lines.
+	private static let startLimit: TimeInterval = 60
+
+	/// Starts a server for each of the Pis named `pis` and waits until each listens: it printed its port line.
 	///
-	/// - Throws: `Failure` when it did not listen within a minute, with p4's error output; on a failure nothing it
-	///   started is left.
-	static func start() async throws -> P4 {
+	/// - Throws: `Failure` when one did not listen within `startLimit`, with the servers' error output; on a failure
+	///   nothing it started is left.
+	static func start(pis: [String]) async throws -> P4 {
 		let node = try node()
-		let script = try script()
 		let root = try makeRoot()
 		let input = Pipe()
 		let output = Pipe()
-		let listening = Listening()
+		let listening = Listening(count: pis.count)
 		output.fileHandleForReading.readabilityHandler = { listening.read($0) }
 		let wrapper = Process()
 		wrapper.executableURL = URL(filePath: "/bin/sh")
-		// Node, p4 and the root are `$1` to `$3`, so no path needs quoting. The wrapper leaves p4 the only writer of the
-		// output, so it ends when p4 does; it removes the root once p4 ended, also after a killed run.
-		wrapper.arguments = [
-			"-c",
-			#""$1" "$2" server --port 0 2>"$3/stderr" & echo "p4 pid $!"; exec >/dev/null 2>&1; cat; kill $!; wait $!; "#
-				+ #"rm -rf "$3""#,
-			"p4", node, script, root.path,
-		]
-		wrapper.environment = ProcessInfo.processInfo.environment.merging(["HOME": root.path]) { $1 }
+		wrapper.arguments = ["-c", wrapperScript, "p4", root.path, node, bin] + pis
+		// The login session's variables only: the runner's XCTest, DYLD and debugging ones are not p4's.
+		let session: Set = ["PATH", "USER", "LOGNAME", "SHELL", "TMPDIR"]
+		wrapper.environment = ProcessInfo.processInfo.environment.filter { session.contains($0.key) }
 		wrapper.standardInput = input
 		wrapper.standardOutput = output
-		do {
-			try wrapper.run()
-		} catch {
-			try? FileManager.default.removeItem(at: root)
-			throw error
-		}
+		try wrapper.run()
+		print("p4 wrapper \(wrapper.processIdentifier) in \(root.path)")
 		let p4 = P4(root: root, wrapper: wrapper, input: input)
-		let waited = await XCTWaiter.fulfillment(of: [listening.expectation], timeout: 60)
-		// The wrapper's first line, `p4 pid <pid>`: which p4 to look for after a killed run.
-		print(listening.text.withLock { $0.prefix { $0 != "\n" } }, "in \(root.path)")
-		if waited == .completed, listening.text.withLock({ $0.contains("p4 on ") }) { return p4 }
-		let stderr = (try? String(contentsOf: root.appending(path: "stderr"), encoding: .utf8)) ?? ""
-		p4.stop()
-		throw Failure(waited == .completed ? "p4 ended: \(stderr)" : "p4 did not listen within 60 s: \(stderr)")
+		let waited = await XCTWaiter.fulfillment(of: [listening.expectation], timeout: startLimit)
+		if waited == .completed, listening.listens { return p4 }
+		let errors = p4.errors
+		p4.end()
+		throw Failure(
+			waited == .completed ? "p4 ended: \(errors)" : "p4 did not listen within \(Int(startLimit)) s: \(errors)")
 	}
 
-	/// Ends p4 and returns once its close is done and the root removed.
+	/// The wrapper, run as `sh -c <script> p4 <root> <node> <bin> <pi>…`.
+	///
+	/// The servers' stdin is /dev/null, as a background job's; once they started, the wrapper writes nothing to the
+	/// runner's pipe, which may be gone. `jobs -p` names only the servers still running, so no signal reaches a pid
+	/// that was reaped and may be another process's by now.
+	private static let wrapperScript = #"""
+		root=$1 node=$2 bin=$3
+		shift 3
+		for pi; do
+			HOME=$root "$node" --conditions=source --disable-warning=ExperimentalWarning "$bin" server --pi "$pi" \
+				--port 0 2>>"$root/stderr" &
+		done
+		exec >/dev/null 2>&1
+		cat
+		kill $(jobs -p)
+		n=0
+		while [ -n "$(jobs -p)" ] && [ $n -lt 300 ]; do
+			sleep 0.1
+			n=$((n + 1))
+		done
+		kill -KILL $(jobs -p)
+		wait
+		rm -rf "$root"
+		"""#
+
+	/// What the servers wrote to stderr so far.
+	private var errors: String {
+		(try? String(contentsOf: root.appending(path: "stderr"), encoding: .utf8)) ?? ""
+	}
+
+	/// Ends the Pis and returns once their close is done (or they were killed 30 s after the stop) and the root
+	/// removed.
+	///
+	/// First prints what they wrote to stderr, which goes with the root; what they write while closing is not shown.
 	func stop() {
+		if !errors.isEmpty { print("p4's stderr:\n\(errors)") }
+		end()
+	}
+
+	/// Ends the Pis and returns once the wrapper removed the root.
+	private func end() {
 		try? input.fileHandleForWriting.close()
 		wrapper.waitUntilExit()
 	}
 
 	/// A new directory `/tmp/p4ui-XXXX`.
 	///
+	/// After a kill -9 of xcodebuild, the abandoned Debug app can recreate `<root>/Library/WebKit` until the next run
+	/// ends it; macOS clears /tmp at reboot.
+	///
 	/// - Throws: `Failure`; a sandboxed runner is refused here, before p4 could be refused its listen.
 	private static func makeRoot() throws -> URL {
 		var template = Array("/tmp/p4ui-XXXX".utf8CString)
-		guard let path = template.withUnsafeMutableBufferPointer({ mkdtemp($0.baseAddress) }) else {
+		guard
+			let path = template.withUnsafeMutableBufferPointer({ mkdtemp($0.baseAddress).map { String(cString: $0) } })
+		else {
 			if errno == EPERM {
 				throw Failure("the runner is sandboxed: Xcode no longer merges UITestRunner.entitlements")
 			}
 			throw Failure("no root in /tmp: \(String(cString: strerror(errno)))")
 		}
-		return URL(filePath: String(cString: path), directoryHint: .isDirectory)
+		return URL(filePath: path, directoryHint: .isDirectory)
 	}
 
-	/// The Node p4 runs on: `P4_NODE`, else the first `node` on the `PATH`, else Homebrew's.
+	/// The Node p4 runs on: `P4_NODE`, else Homebrew's; the runner's `PATH` is launchd's, which has none.
 	private static func node() throws -> String {
-		let environment = ProcessInfo.processInfo.environment
-		if let node = environment["P4_NODE"] { return node }
-		let directories = (environment["PATH"] ?? "").split(separator: ":").map(String.init) + ["/opt/homebrew/bin"]
-		let nodes = directories.map { $0 + "/node" }
-		guard let node = nodes.first(where: FileManager.default.isExecutableFile(atPath:)) else {
-			throw Failure("no Node on the PATH or Homebrew's: set P4_NODE (to xcodebuild: TEST_RUNNER_P4_NODE)")
+		let node = ProcessInfo.processInfo.environment["P4_NODE"] ?? "/opt/homebrew/bin/node"
+		guard FileManager.default.isExecutableFile(atPath: node) else {
+			throw Failure("no Node at \(node): set P4_NODE (given to xcodebuild as TEST_RUNNER_P4_NODE)")
 		}
 		return node
 	}
 
-	/// p4's built script in this checkout: `apps/p4/dist/p4.js`.
-	private static func script() throws -> String {
-		let apps = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-			.deletingLastPathComponent().deletingLastPathComponent()
-		let script = apps.appending(path: "p4/dist/p4.js").path
-		guard FileManager.default.fileExists(atPath: script) else {
-			throw Failure("no \(script): build p4 first (`npm run build` in apps/p4)")
-		}
-		return script
-	}
+	/// p4's command in this checkout's source: `apps/p4/src/bin.ts`.
+	private static let bin = URL(filePath: #filePath).appending(path: "../../../../p4/src/bin.ts").standardized.path
 
 	/// Why p4 did not start.
 	struct Failure: Error, CustomStringConvertible {
@@ -114,21 +139,32 @@ final class P4 {
 	}
 }
 
-/// p4's output, read as it comes until its port line or its end.
+/// The servers' output, read as it comes until each printed its port line, or the output ended.
 private final class Listening: Sendable {
-	let text = Mutex("")
-	/// Fulfilled at the port line, or when the output ends without one.
-	let expectation = XCTestExpectation(description: "p4 prints its port")
+	private let count: Int
+	private let text = Mutex("")
+	/// Fulfilled once every server printed its port line, or when the output ends before.
+	let expectation = XCTestExpectation(description: "every p4 prints its port line")
 
-	/// Reads what `output` has; past the port line, the rest is drained so that p4 never blocks on writing it.
+	init(count: Int) { self.count = count }
+
+	/// Whether every server printed its port line.
+	var listens: Bool { text.withLock { Self.portLines(in: $0) >= count } }
+
+	/// Reads what `output` has; past the port lines, the rest is drained so that no server blocks on writing it.
 	func read(_ output: FileHandle) {
 		let data = output.availableData
 		if data.isEmpty { output.readabilityHandler = nil }
 		let fulfills = text.withLock { text in
-			guard !text.contains("p4 on ") else { return false }
+			guard Self.portLines(in: text) < count else { return false }
 			text += String(decoding: data, as: UTF8.self)
-			return data.isEmpty || text.contains("p4 on ")
+			return data.isEmpty || Self.portLines(in: text) >= count
 		}
 		if fulfills { expectation.fulfill() }
+	}
+
+	/// How many port lines (`p4 on <data directory>, port <n>`) `text` has.
+	private static func portLines(in text: String) -> Int {
+		text.split(separator: "\n").count { $0.hasPrefix("p4 on ") }
 	}
 }

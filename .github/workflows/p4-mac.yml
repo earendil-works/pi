@@ -238,7 +238,7 @@ jobs:
         run: ./scripts/test-pikit.sh
 
       # The app and its UI tests, compiled as the scheme's Test action builds them (Debug), without running them: they
-      # take the screen and the UI tests' p4, which the scheme's actions start only for `test`.
+      # take the screen, and each test class starts its own p4 (UITests/Support/P4.swift).
       - name: Build the app and its UI tests
         run: |
           xcodebuild build-for-testing -quiet -scheme Pi -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO \
