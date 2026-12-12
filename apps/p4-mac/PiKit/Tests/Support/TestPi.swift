@@ -120,7 +120,7 @@ final class TestPi: Sendable {
 
 	/// Answers one connection, given its request's head: waits while answers are held, writes the empty document.
 	///
-	/// Every wait gives up when the server stops.
+	/// A held answer's wait gives up when the server stops.
 	private func serve(_ head: String, _ client: Int32) {
 		let response: Data
 		if head.hasPrefix("POST /_p4/sign-in/owner/ ") {

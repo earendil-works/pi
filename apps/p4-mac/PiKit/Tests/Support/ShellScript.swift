@@ -1,3 +1,5 @@
+// The stand-in programs the tests write.
+
 import Darwin
 import Foundation
 import Testing

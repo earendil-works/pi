@@ -10,8 +10,7 @@ import Testing
 @Suite(.timeLimit(.minutes(15))) struct SettleImagesTests {
 	/// A row: the `hdiutil info` answers, one per call the script makes, and the failure it then says (nil: none).
 	///
-	/// The last answer stands for every call after it; a nil answer fails. `{scratch}` stands for the scratch folder,
-	/// which holds the folder waited on, `folder`.
+	/// A nil answer fails. `{scratch}` stands for the scratch folder, which holds the folder waited on, `folder`.
 	struct Given: Sendable, CustomTestStringConvertible {
 		let testDescription: String
 		let answers: [String?]
@@ -41,9 +40,8 @@ import Testing
 		try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
 		let root = String(scratch.path(percentEncoded: false).dropLast())  // no trailing slash
 		let cases = given.answers.enumerated().map { index, answer in
-			let call = index == given.answers.count - 1 ? "*" : "\(index + 1)"
 			let reply = answer.map { "printf '%s\\n' '\($0.replacing("{scratch}", with: root))'" } ?? "exit 1"
-			return "\(call)) \(reply) ;;"
+			return "\(index + 1)) \(reply) ;;"
 		}
 		try writeShellScript(
 			"echo \"$*\" >>\"$0.calls\"\ncase $(($(wc -l <\"$0.calls\"))) in\n\(cases.joined(separator: "\n"))\nesac",

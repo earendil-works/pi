@@ -1,3 +1,5 @@
+// A stand-in HTTP server that records the requests it answers.
+
 import Foundation
 import Synchronization
 
@@ -27,7 +29,7 @@ final class RecordingServer: Sendable {
 			})
 	}
 
-	/// Stops serving: it accepts no more connections, and its socket closes within 20 ms.
+	/// Asks the listener to stop: it accepts no more connections once it sees that.
 	func close() {
 		state.withLock { $0.serving = false }
 	}

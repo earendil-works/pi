@@ -88,8 +88,6 @@ import Testing
 		#expect(said.contains(given.says), "said: \(said)")
 	}
 
-	/// Runs channel.sh for `sha` in run 200 on the stand-in's channel `pi-mac-dev/nightly`, answered as `given` says,
-	/// with a `gh` that answers the commit's committer time and the comparison as `given` says.
 	private func channel(_ given: Given) async throws -> ChildOutcome {
 		let dl = try RecordingServer { _ in
 			"HTTP/1.1 \(given.status) Stand-in\r\nContent-Length: \(given.channel.utf8.count)\r\nConnection: close\r\n\r\n"
