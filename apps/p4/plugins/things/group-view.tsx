@@ -51,7 +51,7 @@ import { Invite } from "./invite-dialog.tsx";
 import { LinkRows } from "./link-rows.tsx";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { PartyPicker } from "./party-picker.tsx";
-import { type Joined, joinedBy, type PeopleTexts, useManagingWorkspace, usePeopleTexts } from "./people-lines.ts";
+import { type Joined, joinedBy, type PeopleTexts, usePeopleTexts } from "./people-lines.ts";
 import { PersonRow } from "./person-row.tsx";
 import { ConfirmSheet } from "./row-sheet.tsx";
 import { SETTINGS } from "./settings-up.tsx";
@@ -111,9 +111,11 @@ export function GroupScreen({ workspace, group }: GroupViewProps) {
 }
 
 /**
- * "Group · managed by <place>": the managing workspace named by the row of `path` (the group's answer here) where it is
- * on it, as at its home (its name is on the reader's own path, also where they aren't present there), else from its
- * own hold (a component of its own: its hook holds it).
+ * "Group · managed by <place>": the managing workspace named by its row of `path`, the group's answer here. The view
+ * draws only once `Locate` placed the group (the view order waits for it, on an address and in a host's tab), and a
+ * workspace-managed group is placed only within its managing workspace's subtree (at its home, or where a row of its
+ * own sits, which stays in that subtree), so the row is there; its name is on the reader's own path, also where they
+ * aren't present.
  */
 function ManagerLine({
 	managedBy,
@@ -128,8 +130,7 @@ function ManagerLine({
 	const names = useNames();
 	const onPath =
 		managedBy.kind === "workspace" ? path?.find((row) => row.workspace === managedBy.workspace) : undefined;
-	const held = useManagingWorkspace(onPath === undefined ? managedBy : undefined);
-	const named = onPath === undefined ? held : names.place(onPath.kind, onPath.name);
+	const named = onPath === undefined ? undefined : names.place(onPath.kind, onPath.name);
 	return (
 		<span className={styles.line} data-things-group-manager="">
 			{managedBy.kind === "workspace" && named !== undefined
