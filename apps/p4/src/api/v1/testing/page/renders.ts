@@ -64,10 +64,10 @@ function walk(next: Fiber, prev: Fiber | null, renders: Renders, key: string | n
 	// Children React reused whole: none of them rendered.
 	if (prev !== null && next.child === prev.child) return;
 	// A `memo` with a comparison of its own is a fiber of the memo, keyed, over its function's, unkeyed: the function's
-	// render counts under the memo's key.
+	// render counts under the memo's key, the key it has itself (a memo around a memo passes on the outer one's).
 	const memo = isMemo(next.type);
 	for (let child = next.child; child !== null; child = child.sibling) {
-		walk(child, child.alternate, renders, memo ? next.key : child.key);
+		walk(child, child.alternate, renders, memo ? key : child.key);
 	}
 }
 

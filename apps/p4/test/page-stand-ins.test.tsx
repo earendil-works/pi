@@ -5,8 +5,9 @@
 // `makes` offers anything; a things list along the path, nearest last, by kind and `from`, and the management listing,
 // a thing without ticks bare there and out of the things list, back once regranted; a thing held as another kind
 // denied; a Selection's rows paged as the real list pages them (50 first, `more`), seeded at `PI_WORKSPACE`, a row
-// aging out leaving the others' order and objects (no row renders again, the window's end kept), a row put in front, a
-// thing's marks given with it; `Locate`'s path rows and a thing's placement; a mark set through `MyMarks` and a
+// aging out leaving the others' order and objects (no row renders again, the window's end kept), a row put in front,
+// rows put again and again into one place and in batches in front, in the middle and at the end paging in the order
+// set, a thing's marks given with it; `Locate`'s path rows and a thing's placement; a mark set through `MyMarks` and a
 // preference set from the page, stored and shown; every call recorded once as it is made (a kind's method answered by
 // its stand-in or refused, a Selection's `more` with its params), one the test doesn't answer refused; `navigate` and
 // `redirect` logged as a push and a replace, the person's Back and Forward, the history's entries; a sheet's open
@@ -14,11 +15,12 @@
 // and preferences seeded, a preference set; a stand-in of another plugin's component token; a kind's stand-in admitted
 // with the thing's ticks and denied once they go; any other contract served by a `StandIn` of the test's own; the
 // language followed; a real built-in page facet (the layout's `PaneLayout`); renders of a `memo` with a comparison
-// under its key; a React error in `errors`; the close: no reference lingers, the page, its hosts, window and document
-// collectable, no traversal lands after it, no media listener fires in the next page, every closer runs when one
-// throws, and a start that fails closes what it opened; the entry's names (`test/entry-points.test.ts` pins the other
-// entries': this one installs a page's window in the process that imports it). Run with `node --import
-// @earendil-works/p4/v1/testing/page` (testing.md, "The page, stand-ins").
+// under its key, also inside another `memo`; a React error in `errors`; the close: no reference lingers, the page, its
+// hosts, window and document collectable, the history ended first (no traversal lands while a facet closes, or after),
+// no media listener fires in the next page, every closer runs when one throws, and a start that fails closes what it
+// opened; the entry's names (`test/entry-points.test.ts` pins the other entries': this one installs a page's window in
+// the process that imports it). Run with `node --import @earendil-works/p4/v1/testing/page` (testing.md, "The page,
+// stand-ins").
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -702,6 +704,37 @@ function FirstPage() {
 	);
 }
 
+/** A Selection's loaded rows: their count (a click loads more) and their names in order. */
+function LoadedRows() {
+	const rows = useSelection(Places, { workspace: pi });
+	if (rows.kind !== "ready") return null;
+	return (
+		<>
+			<button type="button" onClick={() => void rows.more(context)}>
+				{rows.rows.length}
+			</button>
+			<p>{rows.rows.map((row) => row.name).join(",")}</p>
+		</>
+	);
+}
+
+/** Loads `names`' rows page by page through `LoadedRows`, each page showing them in order. */
+async function loadsInOrder(page: PageStandIns, names: readonly string[]): Promise<void> {
+	for (let count = Math.min(50, names.length); ; count = Math.min(count + 50, names.length)) {
+		const more = await page.screen.findByText(String(count));
+		assert.equal(document.querySelector("p")?.textContent, names.slice(0, count).join(","));
+		if (count === names.length) return;
+		await page.user.click(more);
+	}
+}
+
+/** `count` places named from "Place 100" up, their ids falling as the names rise: an order tied on keys shows. */
+function fallingPlaces(count: number) {
+	const names = Array.from({ length: count }, (_, at) => `Place ${100 + at}`);
+	const idOf = (name: string) => ids.workspace(`s${1000 - Number(name.slice(6))}`);
+	return { names, tree: placesTree(names, idOf), rows: names.map(idOf) };
+}
+
 describe("page stand-ins: a Selection's rows", () => {
 	let page: PageStandIns | undefined;
 	afterEach(() => page?.close(context));
@@ -759,18 +792,39 @@ describe("page stand-ins: a Selection's rows", () => {
 
 	it("the first of 51 rows aging out keeps the window's end: 49 rows, more after, nothing fetched", async () => {
 		// Ids falling as the names rise: an order field that followed the array's index would tie past the window's end.
-		const names = Array.from({ length: 51 }, (_, at) => `Place ${100 + at}`);
-		const idOf = (name: string) => ids.workspace(`s${250 - Number(name.slice(6))}`);
-		const rows = names.map(idOf);
-		page = await pageStandIns(
-			{ tree: placesTree(names, idOf), selections: [{ selection: Places, workspace: pi, rows }] },
-			context,
-		);
+		const { tree, rows } = fallingPlaces(51);
+		page = await pageStandIns({ tree, selections: [{ selection: Places, workspace: pi, rows }] }, context);
 		page.render(<FirstPage />);
 		await page.screen.findByText("Place 100: 50 true");
 		page.behavior.setRows(Places, pi, rows.slice(1));
 		await page.screen.findByText("Place 101: 49 true");
 		assert.deepEqual(page.log.calls, [], "no page fetched");
+	});
+
+	it("rows put one after another at one place keep the order set: 53 new rows below the first", async () => {
+		const { names, tree, rows } = fallingPlaces(55);
+		page = await pageStandIns(
+			{ tree, selections: [{ selection: Places, workspace: pi, rows: [rows[0]!, rows[54]!] }] },
+			context,
+		);
+		// Each new row goes right below the first, into the same ever narrower gap.
+		for (let at = 53; at > 0; at--) page.behavior.setRows(Places, pi, [rows[0]!, ...rows.slice(at)]);
+		page.render(<LoadedRows />);
+		await loadsInOrder(page, names);
+	});
+
+	it("rows put in the middle, at the end and in front, then 60 times in front, page in the order set", async () => {
+		const { names, tree, rows } = fallingPlaces(154);
+		page = await pageStandIns(
+			{ tree, selections: [{ selection: Places, workspace: pi, rows: [rows[80]!, rows[140]!] }] },
+			context,
+		);
+		page.behavior.setRows(Places, pi, rows.slice(80, 141));
+		page.behavior.setRows(Places, pi, rows.slice(80));
+		page.behavior.setRows(Places, pi, rows.slice(60));
+		for (let at = 59; at >= 0; at--) page.behavior.setRows(Places, pi, rows.slice(at));
+		page.render(<LoadedRows />);
+		await loadsInOrder(page, names);
 	});
 
 	it("a thing's marks given with it reach its Selection row", async () => {
@@ -953,7 +1007,39 @@ describe("page stand-ins: renders", () => {
 		await page.screen.findByText("row");
 		assert.deepEqual(page.rendered("Row"), ["r"]);
 	});
+
+	it("counts a `memo` around a `memo` with a comparison under the outer one's key", async () => {
+		page = await pageStandIns({}, context);
+		const Row = memo(
+			memo(
+				function Row() {
+					return <p>row</p>;
+				},
+				() => true,
+			),
+		);
+		page.render(<Row key="r" />);
+		await page.screen.findByText("row");
+		assert.deepEqual(page.rendered("Row"), ["r"]);
+	});
 });
+
+/** A button opening the sheet "help", "open" while it is. */
+function HelpSheet() {
+	const sheet = useSheet();
+	return (
+		<button type="button" onClick={() => sheet.open("help")}>
+			{sheet.isOpen("help") ? "open" : "show"}
+		</button>
+	);
+}
+
+/** Draws `HelpSheet` on `page` and opens the sheet. */
+async function helpOpen(page: PageStandIns): Promise<void> {
+	page.render(<HelpSheet />);
+	await page.user.click(await page.screen.findByText("show"));
+	await page.screen.findByText("open");
+}
 
 describe("page stand-ins: closing", () => {
 	it("releases every reference the page held at once: none lingers", async () => {
@@ -994,21 +1080,27 @@ describe("page stand-ins: closing", () => {
 
 	it("lets no traversal of a sheet released at the close land after it", async () => {
 		const page = await pageStandIns({}, context);
-		function Sheets() {
-			const sheet = useSheet();
-			return (
-				<button type="button" onClick={() => sheet.open("help")}>
-					{sheet.isOpen("help") ? "open" : "show"}
-				</button>
-			);
-		}
-		page.render(<Sheets />);
-		await page.user.click(await page.screen.findByText("show"));
-		await page.screen.findByText("open");
+		await helpOpen(page);
 		await page.close(context);
 		const moves = page.log.moves.length;
 		await turn();
 		assert.equal(page.log.moves.length, moves);
+	});
+
+	it("ends the history first: a sheet's traversal never lands while a facet's close takes a while", async () => {
+		const slow = defineFacet((host) =>
+			contribute(host, "test.slow-close", (self) => {
+				self.open(
+					async () => 1,
+					() => turn(),
+				);
+			}),
+		);
+		const page = await pageStandIns({ facets: [{ name: "slow", facet: slow }] }, context);
+		await helpOpen(page);
+		const moves = page.log.moves.length;
+		await page.close(context);
+		assert.deepEqual(page.log.moves.slice(moves), []);
 	});
 
 	it("lets go of the media queries' listeners: none fires in the next page", async () => {

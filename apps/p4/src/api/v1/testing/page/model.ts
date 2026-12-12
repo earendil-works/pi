@@ -152,7 +152,7 @@ export class StandInModel {
 	readonly #places = new Map<WorkspaceId, Place>();
 	readonly #marks = new Map<ThingOrWorkspaceId, RowMarks>();
 	/** Each Selection's rows under a workspace, in its order, each with its order key (`orderKeys`). */
-	readonly #selections = new Map<string, ReadonlyMap<ThingOrWorkspaceId, number>>();
+	readonly #selections = new Map<string, ReadonlyMap<ThingOrWorkspaceId, string>>();
 	readonly #preferences = new Map<string, { readonly version: number; readonly value: JsonValue }>();
 	readonly #pi: WorkspaceId;
 	#defaultApp: ViewId | null;
@@ -509,7 +509,7 @@ export class StandInModel {
 	}
 
 	/** Selection row `row` with order key `order`; none for a row the model doesn't have. */
-	#selectionRow(row: ThingOrWorkspaceId, order: number): SelectionRow | undefined {
+	#selectionRow(row: ThingOrWorkspaceId, order: string): SelectionRow | undefined {
 		const place = this.#places.get(row as WorkspaceId);
 		const thing = place === undefined ? this.#thingAt(row as ThingId) : undefined;
 		const shown =
@@ -524,7 +524,7 @@ export class StandInModel {
 						}
 					: undefined;
 		if (shown === undefined) return undefined;
-		// The seed's order is the Selection's: each row's order key (`orderKeys`) is its one order field.
+		// The seed's order is the Selection's: each row's order key (`orderKeys`), a text, is its one order field.
 		return {
 			row,
 			kind: shown.kind,
@@ -534,8 +534,8 @@ export class StandInModel {
 			marks: this.#marksOf(row),
 			g: "",
 			m1: false,
-			n1: order,
-			s1: "",
+			n1: 0,
+			s1: order,
 			m2: false,
 			n2: 0,
 			s2: "",
@@ -612,7 +612,7 @@ const NO_TICKS: readonly string[] = [];
 
 const NOTHING_TO_MAKE: Makes = [];
 
-const NO_ROWS: ReadonlyMap<ThingOrWorkspaceId, number> = new Map();
+const NO_ROWS: ReadonlyMap<ThingOrWorkspaceId, string> = new Map();
 
 /** No grant on a thing: no ticks, of no kind. */
 const NO_GRANT: ThingGrant = { ticks: [], kind: NO_KIND, name: "" };
@@ -628,49 +628,47 @@ function selectionKey(selection: string, workspace: WorkspaceId): string {
  * The order keys of a Selection's `rows` (in the order it shows them), given the keys `before` of the rows it showed:
  * the rows that keep their order among themselves keep their keys (the longest run of rows kept in order), so a list's
  * window, whose end is a position, sees them where they were, as the real Selection keeps a remaining row's order
- * fields; a row new or moved gets a key between its neighbours' (before the first, after the last).
+ * fields; a run of rows new or moved gets keys between its neighbours' (before the first, after the last), spread by
+ * halving the gap, so a run of n rows takes keys of about log n digits. Keys are texts compared by code unit (Chord's
+ * order of a text field), so there is always one between two others, however many rows go into one place.
  */
-export function orderKeys(
-	before: ReadonlyMap<ThingOrWorkspaceId, number>,
+function orderKeys(
+	before: ReadonlyMap<ThingOrWorkspaceId, string>,
 	rows: readonly ThingOrWorkspaceId[],
-): ReadonlyMap<ThingOrWorkspaceId, number> {
+): ReadonlyMap<ThingOrWorkspaceId, string> {
 	const kept = keptInOrder(rows.map((row) => before.get(row)));
-	const keys = new Map<ThingOrWorkspaceId, number>();
+	const keys: string[] = [];
 	let at = 0;
 	while (at < rows.length) {
 		if (kept.has(at)) {
-			keys.set(rows[at]!, before.get(rows[at]!)!);
+			keys[at] = before.get(rows[at]!)!;
 			at += 1;
 			continue;
 		}
-		// A run of rows to key, from `at` up to the next kept one (or the end), between its neighbours' keys.
+		// A run of rows to key, from `at` up to the next kept one (none: the end), between its neighbours' keys.
 		let end = at;
 		while (end < rows.length && !kept.has(end)) end += 1;
-		const low = at === 0 ? undefined : keys.get(rows[at - 1]!);
-		const high = end === rows.length ? undefined : before.get(rows[end]!);
-		for (let each = at; each < end; each++) {
-			const step = each - at + 1;
-			const span = end - at + 1;
-			const key =
-				low === undefined && high === undefined
-					? step
-					: low === undefined
-						? high! - (span - step)
-						: high === undefined
-							? low + step
-							: low + ((high - low) * step) / span;
-			keys.set(rows[each]!, key);
-		}
+		keyRun(keys, at, end, at === 0 ? "" : keys[at - 1]!, end === rows.length ? undefined : before.get(rows[end]!));
 		at = end;
 	}
-	return keys;
+	return new Map(rows.map((row, place) => [row, keys[place]!]));
+}
+
+/** Fills `keys` from `from` up to `to` with keys rising above `low`, below `high`: the middle first, then each half. */
+function keyRun(keys: string[], from: number, to: number, low: string, high: string | undefined): void {
+	if (from === to) return;
+	const middle = (from + to) >> 1;
+	const key = keyBetween(low, high);
+	keys[middle] = key;
+	keyRun(keys, from, middle, low, key);
+	keyRun(keys, middle + 1, to, key, high);
 }
 
 /**
  * The places in `keys` (each a row's key before, none for a row new) of the longest run whose keys rise: the rows that
  * keep their order among themselves (O(n log n)).
  */
-function keptInOrder(keys: readonly (number | undefined)[]): ReadonlySet<number> {
+function keptInOrder(keys: readonly (string | undefined)[]): ReadonlySet<number> {
 	// `tails[l]`: the place ending the best run of length l + 1 found so far; `previous`: each place's run predecessor.
 	const tails: number[] = [];
 	const previous = new Map<number, number | undefined>();
@@ -689,4 +687,26 @@ function keptInOrder(keys: readonly (number | undefined)[]): ReadonlySet<number>
 	const kept = new Set<number>();
 	for (let at = tails.at(-1); at !== undefined; at = previous.get(at)) kept.add(at);
 	return kept;
+}
+
+/** The digits of an order key, in their code units' order. */
+const DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz";
+
+/**
+ * A key above `low` (`""`: none below) and below `high` (none above), keys being fractions in `DIGITS` that never end
+ * in its first digit, so one always lies between two (the midpoint digit, else one digit more).
+ */
+function keyBetween(low: string, high: string | undefined): string {
+	if (high !== undefined) {
+		// Their common prefix, `low` read as ending in zeros.
+		let common = 0;
+		while ((low[common] ?? DIGITS[0]) === high[common]) common += 1;
+		if (common > 0) return high.slice(0, common) + keyBetween(low.slice(common), high.slice(common));
+	}
+	const below = low === "" ? 0 : DIGITS.indexOf(low[0]!);
+	const above = high === undefined ? DIGITS.length : DIGITS.indexOf(high[0]!);
+	if (above - below > 1) return DIGITS[Math.round((below + above) / 2)]!;
+	// Adjacent digits: `high`'s first digit is above `low` where `high` goes on, else one more digit after `low`'s.
+	if (high !== undefined && high.length > 1) return high.slice(0, 1);
+	return DIGITS[below]! + keyBetween(low.slice(1), undefined);
 }

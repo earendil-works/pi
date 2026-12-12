@@ -253,7 +253,7 @@ view at an address. What is faked is the server side and the browser:
 | --- | --- |
 | the things layer's server | a model the test seeds (`tree`: Pi and the places below, the person's ticks at each, facts, marks, things; `selections`; `preferences`; `defaultApp`), served as `Workspace` (info, makes, children), `ThingsList`, `ManagedThingsList`, `SelectionList` (paged by 50, `more`), `Locate`, `Me`, `MyMarks`, `MyPreferences`, `DefaultApp`; no World and no access rules: the ticks, rows and order are the seed's. People, archive, pickers, `RolePlaces` and invite links: [ERNDL-1738 Page stand-ins: the remaining things-layer lists](https://linear.app/earendil/issue/ERNDL-1738) (planned), until then served by the test as any other contract (the next rows) |
 | a kind's object | `serve: [standIn(Kind, ({ self, answer }) => members)]`, admitted with the thing's seeded ticks, live (none, or a thing of another kind: denied), named by its row; its lists' rows `standInRows(name, Order, rows)`, its values `standInValue(v)` (each a source the test sets, followed with `watch(self)` or read as a list with `list(self, …)`) |
-| any other contract | a `StandIn` of the test's own, `{ serve: (host, calls) => host.serve(Contract, factory, { admit }) }`: Chord's own serve on the stand-in server's host, its members from `standInValue` and `standInRows` (a list: `rows.list(self, "list").value`, the rows' `StandInList` in `serve` too), its methods recording themselves (`calls.record(call)`, or `calls.answer(call, ctx)` to record and answer as `answers` says); `RolePlaces` so: `test/page-stand-ins.test.tsx`, "serves a contract with a `StandIn` of the test's own" |
+| any other contract | a `StandIn` of the test's own, `{ serve: (host, calls) => host.serve(Contract, factory, { admit }) }`: Chord's own serve on the stand-in server's host, its members from `standInValue` and `standInRows` (a list: `rows.list(self, "list").value`, the rows' `StandInList` in `serve` too), its methods recording themselves (`calls.record(call)`, or `calls.answer(call, ctx)` to record and answer as `answers` says, `calls.respond(call, ctx)` to answer one recorded already); `RolePlaces` so: `test/page-stand-ins.test.tsx`, "serves a contract with a `StandIn` of the test's own" |
 | other plugins' components | `components: [componentOf(Token, Fake)]`; or a built-in's real page facet, `builtIns: ["things", "layout", …]`, built as a Pi builds it (most pages want `things`: `SheetFrame`, the rows, `PageView`) |
 | the calls the page makes | each recorded in `log.calls` as it is made, once: `MyMarks.set` and `MyPreferences.set` change the model; `SelectionList.more` loads the next page; a kind's stand-in answers its own methods (its `answer` passing one to `answers`); every other (`Workspace`'s, `DefaultApp.setApp`, …) is answered by `answers(call)`, refused where it answers `undefined` |
 | the browser | jsdom, a window per page stand-in; a recorded history (`RecordedWindow`) and `navigation`; media queries from `viewport` (`PHONE`, `DESKTOP`) and `colorScheme`; `localStorage` seeded by `storage`; no layout (`ResizeObserver` never calls back) |
@@ -293,10 +293,11 @@ function opened(viewport: Viewport, ticks: StandInPlace["ticks"] = undefined): P
   params, method, arguments), `rendered(name)` (the renders of a component by its function's name since the last
   read, each its key: a `memo` row that didn't render isn't counted; a `memo` with a comparison counts under its key),
   and `errors` empty at the end (the hosts', React's and every `console.error`, `reportError` among them).
-- **Closing:** `close` unmounts the page and releases every reference it held (nothing lingers on a timer), ends the
-  recorded history (a sheet's traversal under way never lands), closes both hosts and the window, and lets go of every
-  media query listener; each step runs also when one before it threw, what failed thrown together. A start that fails
-  closes what it opened and throws its own error. A case closes its page in `afterEach`.
+- **Closing:** `close` ends the recorded history first (nothing the close does moves it: a sheet released at the
+  unmount, a traversal under way), unmounts the page and releases every reference it held (nothing lingers on a
+  timer), closes both hosts and the window, and lets go of every media query listener; each step runs also when one
+  before it threw, what failed thrown together. A start that fails closes what it opened and throws its own error. A
+  case closes its page in `afterEach`.
 - **Waits:** Testing Library's `findBy…` and `waitFor`, with no deadline of their own (the register sets it): the
   case timeout is the guard. Inside `waitFor` assert on values, never on an element: a failed assertion prints the
   whole jsdom node, at every poll (`assert.ok(queryByText(…) === null)`, not `assert.equal(node, null)`).

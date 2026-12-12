@@ -230,7 +230,12 @@ export async function pageStandIns(options: PageStandInsOptions, context: Contex
 			},
 			back: () => recorded.traverse(-1),
 			forward: () => recorded.traverse(1),
-			close: (ctx) => closeAll(closers, ctx),
+			close: (ctx) => {
+				// The history ends first: nothing the close does (a sheet released at the unmount, a facet's close that
+				// takes a while) moves it. Its registered end stays for a start that fails.
+				recorded.end();
+				return closeAll(closers, ctx);
+			},
 		};
 	} catch (error) {
 		// The start's own error goes on; a closer's failure meanwhile is reported, not thrown in its place.
