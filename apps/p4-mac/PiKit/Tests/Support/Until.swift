@@ -1,12 +1,12 @@
-// The tests' wait for something to hold, shared by the window and model tests (Astra, review round 21: two copies).
+// The tests' wait for something to hold, shared by the window and model tests.
 
 import Testing
 
 /// Waits until `done` holds, asked again every 10 ms.
 ///
 /// It has no deadline of its own: the suite's `.timeLimit` bounds the test, as Swift Testing provides, and cancels it,
-/// which ends the wait with `what` recorded and lets the test's cleanup run (Astra, review round 20: setup went on
-/// after a wait that gave up).
+/// which ends the wait with `what` recorded and lets the test's cleanup run (setup went on after a wait that gave up
+/// otherwise).
 @MainActor
 func until(
 	_ what: Comment, sourceLocation: SourceLocation = #_sourceLocation, _ done: () async throws -> Bool

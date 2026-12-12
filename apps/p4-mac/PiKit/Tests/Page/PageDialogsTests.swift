@@ -1,10 +1,6 @@
-// The page's dialogs as sheets (PageDialogs.swift): a dialog of a frame on another origin says whose it is, the Pi's
-// own say their message only; every dialog open on the page's window is answered with cancel once the page leaves it,
-// also two at once (a file chooser does not hold the page's script, which may show a dialog meanwhile: Astra, review
-// round 24). The file chooser itself is not here: ending an open panel's sheet ends the `swift test` process (measured,
-// review round 24); in an app's process it answers cancel and the app goes on (Opus, review round 25), the path its
-// sheet takes here too. The page's script gets what the person pressed, through a real page: a confirm's OK true and
-// Cancel false, a prompt's OK the text in its field (its default text first) and Cancel null.
+// The page's dialogs as sheets (PageDialogs.swift), and what the page's script gets from them through a real page. The
+// file chooser itself is not here: ending an open panel's sheet ends the `swift test` process (measured); in an app's
+// process it answers cancel and the app goes on, the path its sheet takes here too.
 
 import AppKit
 import Testing
@@ -26,7 +22,7 @@ extension OnScreen {
 			#expect(
 				PageDialogs.heading(isMainFrame: false, origin: nil, pi: pi) == "An embedded page says:",
 				"an opaque origin")
-			// Before the app connected too (Opus and Astra, review round 34).
+			// Before the app connected too.
 			#expect(PageDialogs.heading(isMainFrame: false, origin: nil, pi: nil) == "An embedded page says:")
 			#expect(
 				PageDialogs.heading(isMainFrame: false, origin: other, pi: nil)

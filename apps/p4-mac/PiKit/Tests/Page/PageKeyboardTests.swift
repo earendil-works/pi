@@ -33,7 +33,7 @@ extension OnScreen {
 				defer: false)
 			let page = WKWebView(frame: CGRect(x: 0, y: 40, width: 600, height: 360))
 			let button = NSButton(frame: CGRect(x: 0, y: 0, width: 80, height: 30))
-			// Another web view before the page's, as a docked Web Inspector's (Opus, review round 19).
+			// Another web view before the page's, as a docked Web Inspector's.
 			let inspector = WKWebView(frame: CGRect(x: 100, y: 0, width: 80, height: 30))
 			window.contentView?.addSubview(inspector)
 			window.contentView?.addSubview(page)
@@ -52,8 +52,7 @@ extension OnScreen {
 		}
 
 		@Test func theCoverTakesTheKeyboardAndItsKeysSilentlyAndGivesItBackOnceShown() throws {
-			// Astra, review rounds 16 and 17: a covered page kept the keyboard, or got it back; Opus, review round 17:
-			// with no responder each key beeped.
+			// A covered page kept the keyboard, or got it back; with no responder each key beeped.
 			try keyboard { keyboard, window, page, _ in
 				window.makeFirstResponder(page)
 				keyboard.follow(shown: false)
@@ -84,7 +83,7 @@ extension OnScreen {
 		}
 
 		@Test func aPageFocusedAsTheWindowIsAttachedCoveredLosesTheKeyboardAtOnce() {
-			// Astra, review round 18: the first state applied nothing, and the observer sees only later changes.
+			// The first state applied nothing, and the observer sees only later changes.
 			keyboard(covered: true, focused: true) { keyboard, window, page, _ in
 				#expect(!inPage(window, page))
 				keyboard.follow(shown: true)
@@ -93,7 +92,7 @@ extension OnScreen {
 		}
 
 		@Test func theCoversResponderIsNoKeyView() throws {
-			// Opus and Astra, review round 18: in the recalculated loop it took a shown page's keys after Tab.
+			// In the recalculated loop it took a shown page's keys after Tab.
 			try keyboard { _, window, page, button in
 				window.autorecalculatesKeyViewLoop = true
 				window.recalculateKeyViewLoop()
@@ -103,8 +102,8 @@ extension OnScreen {
 					seen.append(next)
 					view = next
 				}
-				// The window's own views only: the web views and the button (Opus, review round 20: not any view
-				// holding a web view, as the content view).
+				// The window's own views only: the web views and the button, not any view holding a web view, as the
+				// content view.
 				let inspector = try #require(window.contentView?.webView { $0 !== page })
 				let own = { (view: NSView) in
 					view === button || [page, inspector].contains { view === $0 || view.isDescendant(of: $0) }
@@ -118,7 +117,7 @@ extension OnScreen {
 		}
 
 		@Test func focusMovedElsewhereWhileCoveredStaysThereOnceShown() throws {
-			// Astra, review round 17: showing the page took the keyboard back from a native control.
+			// Showing the page took the keyboard back from a native control.
 			try keyboard { keyboard, window, page, button in
 				window.makeFirstResponder(page)
 				keyboard.follow(shown: false)

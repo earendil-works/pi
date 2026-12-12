@@ -1,10 +1,6 @@
 // The bridge's shared conformance cases (`conformance.json`, ERNDL-1474, section 8) against the app, one test case
-// each, by its name in the fixture: the app reads each of the page's messages as the case expects (taken, ignored
-// quietly, reported, or a `hello` in another version); the window's state with the bridge's numbers follows every trace
-// for any host and for the apps (`Host`); and the window's table follows every window trace of both apps and of the
-// Mac's own (the table of `reference-window.ts`: ERNDL-1474's window states with ERNDL-1185's recovery), the Windows
-// app's own (WebView2's browser process) left out. Both kinds of trace run the table with the bridge as the window
-// model does (`Window`): the outbox speaks as each state says, and each effect goes out through the outbox.
+// each: the page's messages, the traces for any host and for the apps, and the window traces of both apps and of the
+// Mac's own, run through the window's table with the bridge as the window model does (`Window`).
 
 import Foundation
 import JavaScriptCore
@@ -76,37 +72,9 @@ import Testing
 		var testDescription: String { name }
 	}
 
-	/// What the fixture does not hold as the tests expect it.
-	enum FixtureError: Error, CustomStringConvertible {
-		/// JavaScriptCore read no object from the fixture.
-		case unreadable
-		/// The fixture has no list of that name.
-		case noList(String)
-		/// The case at that index of the list has no name.
-		case noName(list: String, index: Int)
-		/// Two cases of the list have that name.
-		case duplicateName(list: String, name: String)
-		/// The list has no case to run.
-		case noCase(list: String)
-		/// A window trace names apps the fixture does not.
-		case unknownApps(trace: String, apps: String?)
-		/// A trace has an event the app does not know.
-		case unknownEvent(String)
-		/// A sign-in step's event has a result the app does not know.
-		case unknownResult(event: String, result: String)
-
-		var description: String {
-			switch self {
-			case .unreadable: "conformance.json: no object"
-			case .noList(let list): "conformance.json: no list \(list)"
-			case .noName(let list, let index): "\(list), case \(index): no name"
-			case .duplicateName(let list, let name): "\(list): two cases named \(name)"
-			case .noCase(let list): "\(list): no case to run"
-			case .unknownApps(let trace, let apps): "\(trace): apps \(apps ?? "none")"
-			case .unknownEvent(let kind): "an event the app does not know: \(kind)"
-			case .unknownResult(let event, let result): "\(event): a result the app does not know: \(result)"
-			}
-		}
+	/// What the fixture does not hold as the tests expect it, said.
+	struct FixtureError: Error, CustomStringConvertible {
+		let description: String
 	}
 
 	/// The fixture, read once: the cases' names and their data both come from it.
@@ -125,15 +93,21 @@ import Testing
 	static func cases(
 		_ list: String, where keep: ([String: Any]) throws -> Bool = { _ in true }
 	) throws -> [Case] {
-		guard let cases = try fixture.get()[list] as? [[String: Any]] else { throw FixtureError.noList(list) }
+		guard let cases = try fixture.get()[list] as? [[String: Any]] else {
+			throw FixtureError(description: "conformance.json: no list \(list)")
+		}
 		var names: Set<String> = []
 		var kept: [Case] = []
 		for (index, object) in cases.enumerated() {
-			guard let name = object["name"] as? String else { throw FixtureError.noName(list: list, index: index) }
-			guard names.insert(name).inserted else { throw FixtureError.duplicateName(list: list, name: name) }
+			guard let name = object["name"] as? String else {
+				throw FixtureError(description: "\(list), case \(index): no name")
+			}
+			guard names.insert(name).inserted else {
+				throw FixtureError(description: "\(list): two cases named \(name)")
+			}
 			if try keep(object) { kept.append(Case(name: name)) }
 		}
-		guard !kept.isEmpty else { throw FixtureError.noCase(list: list) }
+		guard !kept.isEmpty else { throw FixtureError(description: "\(list): no case to run") }
 		return kept
 	}
 
@@ -145,7 +119,8 @@ import Testing
 			switch trace["apps"] as? String {
 			case "both", "mac": true
 			case "windows": false
-			case let apps: throw FixtureError.unknownApps(trace: trace["name"] as? String ?? "", apps: apps)
+			case let apps:
+				throw FixtureError(description: "\(trace["name"] as? String ?? ""): apps \(apps ?? "none")")
 			}
 		}
 	}
@@ -154,12 +129,12 @@ import Testing
 	/// and arrays): Foundation's JSON reader refuses the lone surrogates a JavaScript string may hold and a page may post
 	/// (the cases' titles of 256 lone surrogates).
 	///
-	/// - Throws: What reading the file throws, or `FixtureError.unreadable`.
+	/// - Throws: What reading the file throws, or `FixtureError`.
 	private static func readFixture() throws -> [String: Any] {
 		let text = try String(contentsOf: hostBridgeFixture.appending(path: "conformance.json"), encoding: .utf8)
 		let json = JSContext()?.objectForKeyedSubscript("JSON")
 		guard let fixture = json?.invokeMethod("parse", withArguments: [text])?.toObject() as? [String: Any] else {
-			throw FixtureError.unreadable
+			throw FixtureError(description: "conformance.json: no object")
 		}
 		return fixture
 	}
@@ -230,7 +205,7 @@ import Testing
 			case "none": return .checked(.none)
 			case "refused": return .checked(.refused)
 			case "failed": return .checked(.failed)
-			case let result: throw FixtureError.unknownResult(event: kind, result: result)
+			case let result: throw FixtureError(description: "\(kind): a result the app does not know: \(result)")
 			}
 		case "redeemed":
 			let measured = try #require(event["measured"] as? Bool)
@@ -238,7 +213,7 @@ import Testing
 			case "kept": return .redeemed(.kept(measured: measured))
 			case "refused": return .redeemed(.refused)
 			case "failed": return .redeemed(.failed)
-			case let result: throw FixtureError.unknownResult(event: kind, result: result)
+			case let result: throw FixtureError(description: "\(kind): a result the app does not know: \(result)")
 			}
 		case "ready": return .ready(sequence: latest)
 		case "delivered": return .delivered
@@ -250,7 +225,7 @@ import Testing
 		case "scriptFailed": return .scriptFailed
 		case "slow": return .slow
 		case "showAnyway": return .showAnyway
-		default: throw FixtureError.unknownEvent(kind)
+		default: throw FixtureError(description: "an event the app does not know: \(kind)")
 		}
 	}
 
@@ -380,7 +355,7 @@ import Testing
 				// what the window has it speak.
 				if window.outbox.isSpeaking { sent.append(Sent(kind: "values", sequence: window.outbox.sequence)) }
 			case let kind:
-				throw FixtureError.unknownEvent(kind)
+				throw FixtureError(description: "an event the app does not know: \(kind)")
 			}
 			return window.hellos[hellosBefore...].map { Sent(kind: "hello", sequence: $0) } + sent
 		}

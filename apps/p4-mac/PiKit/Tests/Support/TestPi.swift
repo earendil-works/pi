@@ -181,8 +181,7 @@ final class TestPi: @unchecked Sendable {
 			while lock.withLock({ (path == Self.signedIn ? holdingSignInDocument : holding) && serving }) {
 				usleep(10_000)
 			}
-			// The one cut of `/cut-once` claimed at once: requests come on threads of their own (Astra, review round
-			// 38).
+			// The one cut of `/cut-once` claimed at once: requests come on threads of their own.
 			let firstCut =
 				path == "/cut-once"
 				&& lock.withLock { () -> Bool in

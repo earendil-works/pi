@@ -1,13 +1,5 @@
 // The sign-in's steps in the Pi's document (PageSignIn.swift), each a script in a real WebPage on `/_p4/signed-in` of a
-// server standing in for p4: `redeem` posts the owner link's token from that document, with the web view's own user
-// agent, and keeps the sign-in token p4 answers with where p4's page reads it; a Pi that answers the post with a
-// redirect (307 keeps the method and the body) gets `failed`, and the redirect's target never receives the token; a 403
-// is `refused`; an answer without a sign-in token is `failed`. `check` finds no sign-in kept without asking, asks
-// `/_p4/signed-in` with the kept one as `Bearer`, which a 200 makes `valid` (with the one it asked about), a 401
-// `refused` and anything else `failed`, removing none, also when another one was kept meanwhile; another window's
-// sign-in is checked without being kept, and kept only over the one the document held when read. All fail in any other
-// document, also another origin's `/_p4/signed-in`, asking nothing. (The model's tests sign in against a stand-in Pi:
-// PiWindowModelTests.swift.)
+// server standing in for p4. (The window model's tests sign in against a stand-in Pi: PiWindowModelTests.swift.)
 
 import Darwin
 import Foundation
@@ -30,7 +22,6 @@ import WebKit
 	}
 
 	@Test func theTokenIsNeverPostedToWhereThePiRedirects() async throws {
-		// Opus, review round 1.
 		let elsewhere = try RecordingServer { _ in Self.answer(#"{"token":"stolen","open":"/"}"#) }
 		defer { elsewhere.close() }
 		let pi = try RecordingServer(
@@ -88,7 +79,7 @@ import WebKit
 			#expect(asked.hasPrefix("GET /_p4/signed-in "), "\(status)")
 			#expect(Self.header("authorization", of: asked) == "Bearer kept-token", "\(status)")
 			#expect(pi.requests.filter { $0.contains("/elsewhere") }.isEmpty, "no redirect followed: \(status)")
-			// Never removed, a refused one neither (Astra, review round 40): a redeem replaces it.
+			// Never removed, a refused one neither: a redeem replaces it.
 			#expect(try await Self.kept(in: page) == "kept-token", "\(status)")
 		}
 	}
@@ -110,8 +101,8 @@ import WebKit
 	func aCheckTellsOfTheSignInItAskedAboutAndLeavesTheOneKeptMeanwhile(_ status: String, _ found: KeptSignIn)
 		async throws
 	{
-		// Astra, review rounds 37 to 40: another window of the Pi may keep a newer one while the check is under way.
-		// The answer goes out only once the newer one is kept (Astra, review round 38: a sleep did not order them).
+		// Another window of the Pi may keep a newer one while the check is under way. The answer goes out only once the
+		// newer one is kept: a sleep did not order them.
 		let newerKept = DispatchSemaphore(value: 0)
 		let pi = try RecordingServer(
 			Self.p4 { _ in
@@ -121,7 +112,7 @@ import WebKit
 				return "HTTP/1.1 \(status)\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
 			})
 		defer { pi.close() }
-		// Released on every exit, a failed step's too: the server's worker waits on it (Astra, review round 39).
+		// Released on every exit, a failed step's too: the server's worker waits on it.
 		defer { newerKept.signal() }
 		let page = try await Self.signInDocument(of: pi)
 		_ = try await page.callJavaScript("localStorage.setItem('pi.sign-in', 'kept-token')")
@@ -149,19 +140,19 @@ import WebKit
 		#expect(try await Self.kept(in: page) == nil, "checked, not kept")
 		#expect(await keep("good-token", over: nil, on: Self.origin(pi), in: page) == .kept)
 		#expect(try await Self.kept(in: page) == "good-token")
-		// Only over what the document held when read (Astra, review round 41): another one there is not overwritten.
+		// Only over what the document held when read: another one there is not overwritten.
 		#expect(await keep("newer-token", over: "revoked-token", on: Self.origin(pi), in: page) == .other)
 		#expect(try await Self.kept(in: page) == "good-token")
 		#expect(await keep("newer-token", over: "good-token", on: Self.origin(pi), in: page) == .kept)
 		#expect(try await Self.kept(in: page) == "newer-token")
-		// An empty one is one like any other, not none (Astra, review round 42).
+		// An empty one is one like any other, not none.
 		_ = try await page.callJavaScript("localStorage.setItem('pi.sign-in', '')")
 		#expect(await keep("good-token", over: nil, on: Self.origin(pi), in: page) == .other)
 		#expect(await keep("good-token", over: "", on: Self.origin(pi), in: page) == .kept)
 	}
 
 	@Test func theStepsFailInAnotherOriginsSignInDocumentAskingNothing() async throws {
-		// Astra, review round 37: the path alone is not the Pi's document.
+		// The path alone is not the Pi's document.
 		let pi = try RecordingServer(Self.p4 { _ in Self.answer(#"{"token":"signed-in","open":"/"}"#) })
 		defer { pi.close() }
 		let other = try RecordingServer(Self.p4 { _ in Self.answer(#"{"token":"signed-in","open":"/"}"#) })

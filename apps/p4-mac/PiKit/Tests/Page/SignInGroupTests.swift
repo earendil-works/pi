@@ -1,7 +1,7 @@
 // The windows of one Pi signing in at the same time (SignInGroup.swift): their turns run one at a time, in order; a
 // window that joins while another signs in finds what a turn kept, also after that window left; a turn still running
-// keeps the group after its last window left (Astra, review round 40), and it ends with that turn; once no window signs
-// in and no turn runs, a window that joins starts a new group, with nothing kept; groups of other Pis are apart.
+// keeps the group after its last window left, and it ends with that turn; once no window signs in and no turn runs, a
+// window that joins starts a new group, with nothing kept; groups of other Pis are apart.
 
 import Foundation
 import Testing
@@ -25,7 +25,7 @@ import Testing
 			ran.append("first ends")
 		}
 		let second = group.turn { ran.append("second") }
-		// The first turn runs (Astra, review round 41: yields proved nothing).
+		// The first turn runs: yields proved nothing.
 		for await _ in started { break }
 		#expect(ran == ["first starts"], "the second waits")
 		open.yield()
@@ -63,7 +63,6 @@ import Testing
 	}
 
 	@Test func theGroupEndsWhenItsLastTurnEndsAfterItsLastWindowLeft() async {
-		// Astra, review round 41.
 		let group = SignInGroup.join(pi)
 		let (gate, open) = AsyncStream.makeStream(of: Void.self)
 		let posting = group.turn {
