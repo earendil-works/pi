@@ -23,15 +23,21 @@ pub fn uid() -> u32 {
     unsafe { libc::getuid() }
 }
 
-/// The folder of `scope`'s kept terminals: with `create`, it and the runtime folder are created (mode 0700) if missing;
-/// without, `None` when it does not exist. Either folder existing but not a directory of this user closed to others
-/// fails with `EACCES`.
-///
-/// The runtime folder is `<tmpdir>/pi-env-<uid>`, never `XDG_RUNTIME_DIR`: systemd-logind removes that folder when the
-/// user's last session ends (an SSH connection dropping), and the next connection would not find the holders that
-/// outlived it.
+/// Never `XDG_RUNTIME_DIR`: systemd-logind removes it when the user's last session ends (an SSH connection
+/// dropping), and the next connection would not find the holders.
+fn runtime_folder() -> PathBuf {
+    PathBuf::from(sys::tmpdir()).join(format!("pi-env-{}", uid()))
+}
+
+/// The path alone, for the holder's arguments. Check both folders before using them (`scope_folder`).
+pub fn scope_path(scope: &str) -> PathBuf {
+    runtime_folder().join(scope_name(scope))
+}
+
+/// The private folder of `scope`'s kept terminals, or `None` if missing. A holder creates it and the runtime
+/// folder (mode 0700) just before binding. Another holder may remove the empty folder before we see it.
 pub fn scope_folder(scope: &str, create: bool) -> Result<Option<PathBuf>, Failure> {
-    let root = PathBuf::from(sys::tmpdir()).join(format!("pi-env-{}", uid()));
+    let root = runtime_folder();
     if !private_folder(&root, create)? {
         return Ok(None);
     }
@@ -63,7 +69,7 @@ fn private_folder(path: &Path, create: bool) -> Result<bool, Failure> {
     }
     let metadata = match fs::symlink_metadata(path) {
         Ok(metadata) => metadata,
-        Err(error) if !create && error.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
         Err(error) => return Err(Failure::io(&error, "lstat", &display)),
     };
     if !metadata.is_dir() || metadata.uid() != uid() || metadata.mode() & 0o077 != 0 {
@@ -121,6 +127,8 @@ pub fn remove(folder: &Path, id: &str) {
     ] {
         let _ = fs::remove_file(path);
     }
+    // Only the last holder succeeds. A new holder retries if this wins the race with its bind.
+    let _ = fs::remove_dir(folder);
 }
 
 /// The ids of the terminals with files in `folder`, sorted.

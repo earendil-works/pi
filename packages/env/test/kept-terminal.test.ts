@@ -291,6 +291,26 @@ describe.skipIf(process.platform === "win32")("kept terminals", () => {
 		);
 	}, 20_000);
 
+	it("removes a scope folder only after its last close, even as another daemon opens in it", async () => {
+		const place = newPlace();
+		const first = connectTo(place);
+		const second = connectTo(place);
+		const root = join(place.tmpdir, `pi-env-${process.getuid!()}`);
+		const open = (connection: Connection) =>
+			openTerminal(
+				connection,
+				keptOptions(place, "s", ["/bin/sh"], () => {}),
+			);
+		const active = await open(first);
+		const next = await open(second);
+		await closeTerminal(first, "s", active.kept!);
+		expect((await listTerminals(first, "s")).map(({ id }) => id)).toEqual([next.kept]);
+		const [last] = await Promise.all([open(first), closeTerminal(second, "s", next.kept!)]);
+		expect((await listTerminals(second, "s")).map(({ id }) => id)).toEqual([last.kept]);
+		await closeTerminal(first, "s", last.kept!);
+		expect(readdirSync(root)).toEqual([]);
+	});
+
 	it("keeps scopes apart", async () => {
 		const place = newPlace();
 		const connection = connectTo(place);

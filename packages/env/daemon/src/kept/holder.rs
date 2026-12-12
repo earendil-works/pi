@@ -77,12 +77,29 @@ impl Ring {
     }
 }
 
+/// Replay needs neither a PTY nor a thread waiting for input.
+enum Program {
+    Running {
+        master: Arc<File>,
+        input: Sender<Vec<u8>>,
+    },
+    Ended(i64),
+}
+
+impl Program {
+    fn exit(&self) -> Option<i64> {
+        match self {
+            Self::Running { .. } => None,
+            Self::Ended(code) => Some(*code),
+        }
+    }
+}
+
 struct State {
     ring: Ring,
     cols: u16,
     rows: u16,
-    /// The exit code, once the program ended and its output was collected.
-    exit: Option<i64>,
+    program: Program,
     /// Attachments still sending output.
     sending: usize,
     closing: bool,
@@ -95,9 +112,7 @@ struct Holder {
     tag: Value,
     pid: u32,
     started_at: u64,
-    master: Arc<File>,
-    input: Sender<Vec<u8>>,
-    /// Stops the reader of the program's output once the end is recorded.
+    /// Stops the reader and writer once the end is recorded.
     stop: Arc<AtomicBool>,
     groups: Groups,
     registered: Registered,
@@ -112,6 +127,9 @@ pub fn main(args: &[String]) -> i32 {
         eprintln!("usage: pi-env hold <folder> <id> (started by pi-env serve)");
         return 2;
     };
+    if !place::valid_id(id) {
+        return 2;
+    }
     let mut request = Vec::new();
     let _ = io::stdin().read_to_end(&mut request);
     // SAFETY: plain signal disposition; the program's own start resets it. Without a terminal of its own the holder gets
@@ -121,21 +139,17 @@ pub fn main(args: &[String]) -> i32 {
     }
     let started = start(PathBuf::from(folder), id, &request);
     let report = match &started {
-        Ok((holder, _, _)) => json!({ "pid": holder.pid }),
+        Ok((holder, _)) => json!({ "pid": holder.pid }),
         Err(failure) => json!({ "error": failure.to_json() }),
     };
     let mut stdout = io::stdout();
     let _ = writeln!(stdout, "{report}");
     let _ = stdout.flush();
-    let Ok((holder, listener, messages)) = started else {
+    let Ok((holder, messages)) = started else {
         return 1;
     };
     // The daemon's pipes are no business of the holder's: a connection over SSH must close when the daemon exits.
     detach_stdio();
-    {
-        let holder = holder.clone();
-        let _ = thread::Builder::new().spawn(move || accept(&holder, listener));
-    }
     collect(&holder, messages);
     linger(&holder)
 }
@@ -145,7 +159,7 @@ fn start(
     folder: PathBuf,
     id: &str,
     request: &[u8],
-) -> Result<(Arc<Holder>, Listener, Receiver<Message>), Failure> {
+) -> Result<(Arc<Holder>, Receiver<Message>), Failure> {
     let json: Value = serde_json::from_slice(request)
         .map_err(|error| Failure::new("EINVAL", format!("invalid request: {error}")))?;
     let scope = json["keep"]["scope"]
@@ -159,7 +173,7 @@ fn start(
             format!("Working directory does not exist: {}", pty.cwd),
         ));
     }
-    let listener = listen(&folder, id)?;
+    let listener = listen(&folder, id, &scope)?;
     let fail = |error: io::Error| {
         place::remove(&folder, id);
         Failure::new("spawn_error", error.to_string())
@@ -182,8 +196,6 @@ fn start(
             .duration_since(UNIX_EPOCH)
             .map(|elapsed| elapsed.as_millis() as u64)
             .unwrap_or(0),
-        master: master.clone(),
-        input,
         stop: stop.clone(),
         groups: groups.clone(),
         registered,
@@ -191,7 +203,10 @@ fn start(
             ring: Ring::default(),
             cols: pty.cols,
             rows: pty.rows,
-            exit: None,
+            program: Program::Running {
+                master: master.clone(),
+                input,
+            },
             sending: 0,
             closing: false,
         }),
@@ -218,8 +233,8 @@ fn start(
     if let Err(error) = started {
         return Err(abandon(child, error));
     }
+    let stop = holder.stop.clone();
     let started = thread::Builder::new().spawn(move || {
-        let stop = AtomicBool::new(false);
         for bytes in inputs {
             if !terminal::write_all(&master, &bytes, &stop) {
                 return;
@@ -243,7 +258,14 @@ fn start(
         return Err(abandon(child, error));
     }
     holder.write_metadata(&holder.state.lock().unwrap());
-    Ok((holder, listener, messages))
+    // Never report a running program if no thread can serve the request to close it.
+    let serving = holder.clone();
+    if let Err(error) = thread::Builder::new().spawn(move || accept(&serving, listener)) {
+        registered.kill(&groups);
+        collect(&holder, messages);
+        return Err(fail(error));
+    }
+    Ok((holder, messages))
 }
 
 /// The holder's listening socket and the inode it was bound as, to tell when the file was removed or replaced.
@@ -254,14 +276,29 @@ struct Listener {
 
 /// Bind the socket under a draft name and rename it into place, so a socket file at its path always listens: a client
 /// refused there may remove it as stale.
-fn listen(folder: &std::path::Path, id: &str) -> Result<Listener, Failure> {
+fn listen(folder: &std::path::Path, id: &str, scope: &str) -> Result<Listener, Failure> {
     let draft = place::socket_draft(folder, id);
     let path = place::socket(folder, id);
     place::check_socket_path(&path)?;
     let display = path.to_string_lossy().into_owned();
-    let _ = std::fs::remove_file(&draft);
-    let socket =
-        UnixListener::bind(&draft).map_err(|error| Failure::io(&error, "bind", &display))?;
+    // The last holder can remove the empty folder between mkdir and bind. Once bound, even the draft keeps it.
+    let socket = loop {
+        let Some(checked) = place::scope_folder(scope, true)? else {
+            continue;
+        };
+        if checked != folder {
+            return Err(Failure::new(
+                "EINVAL",
+                "wrong folder for the terminal's scope",
+            ));
+        }
+        let _ = std::fs::remove_file(&draft);
+        match UnixListener::bind(&draft) {
+            Ok(socket) => break socket,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(Failure::io(&error, "bind", &display)),
+        }
+    };
     let placed = std::fs::set_permissions(&draft, std::fs::Permissions::from_mode(0o600))
         .and_then(|()| std::fs::rename(&draft, &path))
         .and_then(|()| std::fs::metadata(&path))
@@ -333,7 +370,7 @@ fn collect(holder: &Holder, messages: Receiver<Message>) {
     }
     holder.stop.store(true, Ordering::SeqCst);
     let mut state = holder.state.lock().unwrap();
-    state.exit = Some(status.unwrap_or(-1));
+    state.program = Program::Ended(status.unwrap_or(-1));
     holder.write_metadata(&state);
     drop(state);
     holder.changed.notify_all();
@@ -388,15 +425,13 @@ fn repair(holder: &Holder, listener: &Listener) -> Option<Listener> {
     if std::fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.ino() == listener.inode) {
         return None;
     }
-    if holder.state.lock().unwrap().closing {
+    // Serialize repair with close so it cannot put the socket back after close removed it.
+    let state = holder.state.lock().unwrap();
+    if state.closing {
         return None;
     }
-    let folder = place::scope_folder(&holder.scope, true).ok()??;
-    if folder != holder.folder {
-        return None;
-    }
-    let repaired = listen(&folder, &holder.id).ok()?;
-    holder.write_metadata(&holder.state.lock().unwrap());
+    let repaired = listen(&holder.folder, &holder.id, &holder.scope).ok()?;
+    holder.write_metadata(&state);
     Some(repaired)
 }
 
@@ -500,7 +535,9 @@ fn attach(
     while let Ok(Some(request)) = frame::read_frame(reader) {
         match request.json["op"].as_str() {
             Some("write") => {
-                let _ = holder.input.send(request.payload);
+                if let Program::Running { input, .. } = &holder.state.lock().unwrap().program {
+                    let _ = input.send(request.payload);
+                }
             }
             Some("resize") => holder.resize(&request.json),
             Some("foreground") => {
@@ -513,6 +550,8 @@ fn attach(
             _ => {}
         }
     }
+    // The sender tests detached under this lock. Do not lose the wakeup between its test and wait.
+    let _state = holder.state.lock().unwrap();
     detached.store(true, Ordering::SeqCst);
     holder.changed.notify_all();
 }
@@ -554,14 +593,14 @@ fn send_output(holder: &Holder, writer: &Writer, requested: u64, detached: &Atom
                 if detached.load(Ordering::SeqCst) {
                     break Next::Detached;
                 }
-                if let Some(code) = state.exit.filter(|_| !ended_sent) {
+                if let Some(code) = state.program.exit().filter(|_| !ended_sent) {
                     break Next::Ended(code, state.ring.end());
                 }
                 if offset < state.ring.end() {
                     let at = offset.max(state.ring.start);
                     break Next::Output(at, state.ring.read(at));
                 }
-                if state.exit.is_some() {
+                if state.program.exit().is_some() {
                     break Next::Done;
                 }
                 state = holder.changed.wait(state).unwrap();
@@ -600,7 +639,7 @@ impl Holder {
             "rows": state.rows,
             "startedAt": self.started_at,
             "end": state.ring.end(),
-            "exitCode": state.exit,
+            "exitCode": state.program.exit(),
         })
     }
 
@@ -614,8 +653,8 @@ impl Holder {
             "cols": state.cols,
             "rows": state.rows,
             "startedAt": self.started_at,
-            "exitCode": state.exit,
-            "end": state.exit.map(|_| state.ring.end()),
+            "exitCode": state.program.exit(),
+            "end": state.program.exit().map(|_| state.ring.end()),
         });
         let draft = place::metadata_draft(&self.folder, &self.id);
         let written = std::fs::write(&draft, metadata.to_string())
@@ -631,7 +670,9 @@ impl Holder {
             return;
         };
         let mut state = self.state.lock().unwrap();
-        if state.exit.is_none() && terminal::set_size(&self.master, cols, rows).is_ok() {
+        if let Program::Running { master, .. } = &state.program
+            && terminal::set_size(master, cols, rows).is_ok()
+        {
             state.cols = cols;
             state.rows = rows;
             self.write_metadata(&state);
@@ -639,11 +680,13 @@ impl Holder {
     }
 
     fn foreground(&self) -> Result<Value, Failure> {
-        if self.state.lock().unwrap().exit.is_some() {
+        let state = self.state.lock().unwrap();
+        let Program::Running { master, .. } = &state.program else {
             return Err(Failure::new("EBADF", "the terminal has ended"));
-        }
-        let group = terminal::foreground(&self.master)
+        };
+        let group = terminal::foreground(master)
             .map_err(|error| Failure::io(&error, "tcgetpgrp", "pty"))?;
+        drop(state);
         if group <= 0 || group as u32 == self.pid {
             return Ok(json!({ "foreground": null }));
         }
@@ -661,7 +704,7 @@ impl Holder {
         let state = self.state.lock().unwrap();
         let (state, _) = self
             .changed
-            .wait_timeout_while(state, KILL_LIMIT, |state| state.exit.is_none())
+            .wait_timeout_while(state, KILL_LIMIT, |state| state.program.exit().is_none())
             .unwrap();
         let _ = self
             .changed

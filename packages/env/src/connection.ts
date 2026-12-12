@@ -94,8 +94,8 @@ export interface Transport {
 	/** Bytes to the daemon: frames, as on its stdin. */
 	write(data: Uint8Array): void;
 	/**
-	 * Ends the stream; the daemon then kills everything it started for it, as on stdin EOF. A promise resolves once the
-	 * stream is gone (a daemon's process exited, say): `Connection.close` waits for it.
+	 * Ends the stream, as on stdin EOF. Kept terminals detach; other programs stop. A promise resolves once the stream
+	 * is gone (a daemon's process exited, say): `Connection.close` waits for it.
 	 */
 	close(): void | Promise<void>;
 }
@@ -309,8 +309,8 @@ export class Connection {
 	}
 
 	/**
-	 * Stop the daemon; it kills everything it started. Resolves once a start in flight stopped (`command`'s and
-	 * `transport`'s signal) and every transport the connection opened is gone, as far as it tells (`Transport.close`).
+	 * Stop the daemon. Kept terminals detach; use `closeTerminal` to end them. Resolves once a start in flight stopped
+	 * (`command`'s and `transport`'s signal) and every transport is gone, as far as it tells (`Transport.close`).
 	 */
 	async close(): Promise<void> {
 		this.#closed = true;

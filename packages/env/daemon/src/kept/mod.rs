@@ -114,7 +114,7 @@ mod unix {
         // Checked here too, so a bad request fails before a holder starts.
         PtyRequest::from_json(json)?;
         let scope = scope(&json["keep"]["scope"])?;
-        let folder = place::scope_folder(scope, true)?.ok_or_else(unknown)?;
+        let folder = place::scope_path(scope);
         let terminal = place::new_id();
         place::check_socket_path(&place::socket(&folder, &terminal))?;
         start_holder(&folder, &terminal, json)?;
