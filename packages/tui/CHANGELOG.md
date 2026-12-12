@@ -16,7 +16,7 @@
 
 ### Fixed
 
-- Fixed slow cursor movement and typing in the `Editor` with a long text: every key wrapped the whole text up to four times. Cursor movement and rendering now share one layout, which wraps again only lines that changed, and rendering builds only the visible rows. In a 1,000-line prompt Up takes 0.5 ms instead of 365 ms and typing 0.8 ms instead of 92 ms ([#8029](https://github.com/earendil-works/pi/issues/8029), [#13054](https://github.com/earendil-works/pi/pull/13054) by [@petrroll](https://github.com/petrroll))
+- Fixed slow cursor movement and typing in the `Editor` with a long text: every key wrapped the whole text up to four times. Cursor movement and rendering now share one layout, which wraps again only lines that changed, and rendering builds only the visible rows. In a 1,000-line prompt Up takes 0.5 ms instead of 365 ms and typing 0.8 ms instead of 92 ms ([#8029](https://github.com/earendil-works/pi/issues/8029), [#13054](https://github.com/earendil-works/pi/pull/13054))
 
 ### Fixed
 
