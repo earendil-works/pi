@@ -4785,4 +4785,100 @@ describe("Editor component", () => {
 			assert.strictEqual(submitted, pastedText);
 		});
 	});
+
+	describe("Layout cache", () => {
+		// Regression test for https://github.com/earendil-works/pi/issues/8029: every key wrapped the whole text
+		// several times, so one Up press in a 7,000-line prompt took over two seconds.
+		it("moves the cursor through a large prompt without wrapping every line again", () => {
+			const editor = new Editor(createTestTUI(), defaultEditorTheme);
+			const line = "The quick brown fox jumps over the lazy dog and keeps running across the field. ";
+			editor.setText(Array.from({ length: 5000 }, (_, i) => `${i} ${line}${line}`).join("\n"));
+			editor.render(80);
+
+			const start = performance.now();
+			for (let i = 0; i < 200; i++) {
+				editor.handleInput("\x1b[A");
+				editor.render(80);
+			}
+			const elapsed = performance.now() - start;
+
+			// Each line wraps to 3 rows at width 79, so 200 rows up from the end is line 4933.
+			assert.strictEqual(editor.getCursor().line, 4933);
+			assert.ok(elapsed < 1000, `200 Up presses took ${elapsed.toFixed(0)} ms`);
+		});
+
+		it("wraps an edited line again", () => {
+			const editor = new Editor(createTestTUI(), defaultEditorTheme);
+			editor.setText("short\nlast");
+			editor.render(20);
+			editor.handleInput("\x1b[A");
+			editor.handleInput("\x05"); // Ctrl+E
+			editor.handleInput(" and now long enough to wrap");
+			editor.render(20);
+
+			// Line 0 now wraps; Down from its first row stays on line 0.
+			editor.handleInput("\x01"); // Ctrl+A
+			editor.handleInput("\x1b[B");
+			assert.strictEqual(editor.getCursor().line, 0);
+			editor.handleInput("\x1b[B");
+			editor.handleInput("\x1b[B");
+			assert.strictEqual(editor.getCursor().line, 1);
+		});
+
+		it("wraps again when paste ids change but the text does not", () => {
+			const editor = new Editor(createTestTUI(), defaultEditorTheme);
+			editor.handleInput("A");
+			editor.handleInput(`\x1b[200~${"line\n".repeat(20).trimEnd()}\x1b[201~`);
+			const marker = editor.getText().slice(1);
+			assert.strictEqual(marker, "[paste #1 +20 lines]");
+
+			// Width 21 leaves 20 columns: a valid marker does not fit after "A" and wraps whole.
+			// Strip the fake cursor (an APC sequence) along with styles.
+			const rows = (lines: readonly string[]) =>
+				lines.slice(1, -1).map((line) => stripVTControlCharacters(line.replace(/\x1b_[^\x07]*\x07/g, "")).trim());
+			assert.deepStrictEqual(rows(editor.render(21)).slice(0, 2), ["A", marker]);
+
+			// setText clears the paste registry: the same text is now ordinary words and wraps at its spaces.
+			editor.setText(editor.getText());
+			assert.deepStrictEqual(rows(editor.render(21)).slice(0, 2), ["A[paste #1 +20", "lines]"]);
+		});
+
+		it("draws a cursor past the line end on that line", async () => {
+			const editor = new Editor(createTestTUI(), defaultEditorTheme);
+			editor.setText("ab\nsecond\nthird");
+			editor.setAutocompleteProvider({
+				getSuggestions: async (lines, cursorLine, cursorCol) =>
+					lines[cursorLine]?.slice(0, cursorCol) === "ab"
+						? { items: [{ value: "abc", label: "abc" }], prefix: "ab" }
+						: null,
+				// A provider may return any column; this one points past the end of "abc".
+				applyCompletion: (lines, cursorLine) => ({ lines: ["abc", ...lines.slice(1)], cursorLine, cursorCol: 9 }),
+			});
+			editor.handleInput("\x1b[A");
+			editor.handleInput("\x1b[A");
+			editor.handleInput("\x05"); // Ctrl+E
+			editor.handleInput("\t");
+			await flushAutocomplete();
+			assert.deepStrictEqual(editor.getCursor(), { line: 0, col: 9 });
+
+			// The fake cursor is drawn at the end of "abc", not on the last line.
+			const lines = editor.render(40).slice(1, 4);
+			assert.ok(lines[0]!.includes(FAKE_CURSOR_START), `cursor not on line 0: ${JSON.stringify(lines)}`);
+			assert.ok(!lines[2]!.includes(FAKE_CURSOR_START), "cursor drawn on the last line");
+		});
+
+		it("wraps again when the width changes", () => {
+			const editor = new Editor(createTestTUI(), defaultEditorTheme);
+			editor.setText("aaaa bbbb cccc dddd eeee\nlast");
+			editor.render(40);
+			editor.handleInput("\x1b[A");
+			assert.deepStrictEqual(editor.getCursor(), { line: 0, col: 4 });
+
+			editor.handleInput("\x1b[B");
+			editor.render(10);
+			editor.handleInput("\x1b[A");
+			// At width 9 line 0 wraps to four rows; Up from col 4 of line 1 lands on col 4 of the last one, "dddd eeee".
+			assert.deepStrictEqual(editor.getCursor(), { line: 0, col: 19 });
+		});
+	});
 });
