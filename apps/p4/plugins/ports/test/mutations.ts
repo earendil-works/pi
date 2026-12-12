@@ -18,7 +18,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "if (access.owner.value) return caller.person;",
 		replace: "return caller.person;",
 		tests: SERVER,
-		fails: "refuses an Admin who is no owner",
+		fails: "only an owner opens",
 	},
 	{
 		rule: "a machine's forwards show only to a reader with Read",
@@ -34,7 +34,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "if (carrier === undefined) {",
 		replace: "if (carrier === undefined && false) {",
 		tests: SERVER,
-		fails: "are none on a machine whose kind carries none",
+		fails: "no carrier, no open",
 	},
 	{
 		rule: "a session's Settings lists only what its agents opened",

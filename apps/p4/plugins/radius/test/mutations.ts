@@ -564,7 +564,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: 'if (!(features ?? []).includes("forwards")) {',
 		replace: "if (false) {",
 		tests: MACHINE_FORWARDS,
-		fails: "an agent too old",
+		fails: "the old agent refused",
 	},
 ];
 

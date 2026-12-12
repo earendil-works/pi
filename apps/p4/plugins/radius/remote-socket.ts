@@ -7,6 +7,7 @@
 // and the browser's upgrade fails at once. Each direction holds back its source while its destination has more than
 // 256 KiB unsent (resumed under 64 KiB, as sends complete), so a slow reader slows only its own channel and nothing
 // buffers here without bound.
+
 import type { Context } from "@earendil-works/p4/v1";
 import { WebSocket } from "@earendil-works/p4/v1/server";
 import type { Channel, ChannelSink, LoopbackTarget } from "./remote-channel.ts";

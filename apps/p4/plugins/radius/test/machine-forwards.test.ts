@@ -135,7 +135,7 @@ describe("a Radius machine that can't forward", () => {
 		assert.deepEqual(
 			old.status.kind === "unavailable" && old.status.problem.message.key,
 			"machineNoForwards",
-			"an agent too old",
+			"the old agent refused",
 		);
 		await w.managing((account, ctx) => account.signOut({}, ctx));
 		const out = await carrier.read(machine, context);
