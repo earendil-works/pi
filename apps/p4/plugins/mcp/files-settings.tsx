@@ -10,14 +10,14 @@
 // that couldn't be read, with why; a file that is there but whose switch is off, saying so (the project's with how to
 // turn it on); or one line saying none run there or why (no machine there, no MCP files thing held). It says instead
 // "Reading…" before the worker knew its locations, or that another MCP files thing applies there (a nearer one
-// overrides this one); Not available when the session's worker object can't be held. It holds `McpFileStatus` for that,
-// on the session's worker, but only while that worker runs (the sessions plugin's `SessionWorker`): the part never
-// starts a worker, and says the session isn't running instead. Elsewhere (Global, a project) only the note and the
-// switches. One column, desktop and phone alike.
+// overrides this one); Not available when the status can't be held. It reads `McpFileStatus` for that, on the server,
+// as the session's worker reports it: the part never starts a worker nor keeps one up, and says the session isn't
+// running while no worker reports. Elsewhere (Global, a project) only the note and the switches. One column, desktop
+// and phone alike.
 
 import { Stack, Text } from "@earendil-works/elanor-react";
 import { type SessionId, sessionOf, type ThingId, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
-import { SessionWorker, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	ErrorLine,
 	type MakeProps,
@@ -30,7 +30,6 @@ import {
 	type ThingSettingsProps,
 	useAction,
 	useHeld,
-	useLive,
 	useLocate,
 	useMakeState,
 	useMessages,
@@ -128,28 +127,17 @@ function useSessionHere(workspace: WorkspaceId, thing: McpFilesId): SessionId | 
 }
 
 /**
- * Under the switches in a session: whether its worker runs, read on the server (`SessionWorker`), and the servers only
- * while it does, so showing the part never starts a worker.
+ * Under the switches in a session: Not available, one line, or each location's servers (see the file's head), read on
+ * the server, so showing the part never starts a worker.
  */
 function SessionServers({ session, thing }: { readonly session: SessionId; readonly thing: McpFilesId }) {
-	const worker = useHeld(SessionWorker, { session });
-	const state = useRefState(worker);
-	const running = useWatch(worker?.running);
-	if (state?.kind === "failed") return <NotAvailable />;
-	if (running === undefined) return <Line line="filesReading" />;
-	if (!running) return <Line line="filesStopped" />;
-	return <RunningServers session={session} thing={thing} />;
-}
-
-/** The servers of a session whose worker runs: Not available, one line, or each location's (see the file's head). */
-function RunningServers({ session, thing }: { readonly session: SessionId; readonly thing: McpFilesId }) {
 	const held = useHeld(McpFileStatus, { session });
-	const live = useLive(held);
 	const state = useRefState(held);
-	const read = withTicks(live, "read");
-	const status = useWatch(read?.status);
-	if (state?.kind === "failed" || (live !== undefined && read === undefined)) return <NotAvailable />;
-	if (status === undefined || status.kind === "reading") return <Line line="filesReading" />;
+	const status = useWatch(held?.status);
+	if (state?.kind === "failed") return <NotAvailable />;
+	if (status === undefined) return <Line line="filesReading" />;
+	if (status === null) return <Line line="filesStopped" />;
+	if (status.kind === "reading") return <Line line="filesReading" />;
 	// A nearer MCP files thing applies to the agents: its servers are not this thing's to show.
 	if (status.thing !== null && status.thing !== thing) return <Line line="filesOther" />;
 	if (status.thing === null || status.places.length === 0) return <Line line="filesNone" />;

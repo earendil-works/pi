@@ -27,6 +27,8 @@ import { BY, type Person } from "./kind-server.ts";
 /** p4's real server on a copy of the built-in plugins, and what a kind's end-to-end cases do there. */
 export type KindE2E = {
 	readonly t: TestServer;
+	/** The copy of the built-in plugins the server loads. */
+	readonly root: string;
 	/** Pi's workspace, the root. */
 	readonly pi: WorkspaceId;
 	/** Makes person `name`, put into Pi; their principal. */
@@ -49,12 +51,15 @@ export type KindE2E = {
 /** The built-in plugins' folder. */
 const PLUGINS = fileURLToPath(new URL("../../plugins/", import.meta.url));
 
-/** Starts p4's real server on a copy of the built-in plugins. */
-export async function kindE2E(context: Context): Promise<KindE2E> {
+/**
+ * Starts p4's real server on a copy of the built-in plugins, with the plugins `plugins` names beside them (the test model
+ * provider for a `testHarness`).
+ */
+export async function kindE2E(context: Context, plugins: readonly string[] = []): Promise<KindE2E> {
 	const dir = await mkdtemp(join(tmpdir(), "p4-kind-e2e-"));
 	const root = join(dir, "built-in");
 	await cp(PLUGINS, root, { recursive: true });
-	const t = await testServer({ builtIn: root }, context).catch(async (error: unknown) => {
+	const t = await testServer({ builtIn: root, plugins }, context).catch(async (error: unknown) => {
 		await rm(dir, { recursive: true, force: true });
 		throw error;
 	});
@@ -63,6 +68,7 @@ export async function kindE2E(context: Context): Promise<KindE2E> {
 	let edits = 0;
 	return {
 		t,
+		root,
 		pi,
 		person: async (name) => {
 			const id = await things.createPerson({ name, madeBy: BY }, context);

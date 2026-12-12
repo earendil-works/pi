@@ -5,9 +5,10 @@
 // (an HTTP server) is a row "Not loaded", a press opening its reason; a project's file that is there while its switch
 // is off says so; a server whose program fails shows Can't connect, and its sheet the program's error output in
 // the details. Opened from a project's Settings it shows only the note and the switches. While the session's worker
-// isn't running, the part says so and starts none; once the worker runs, the servers show. The session works on This
-// device in a folder of the case's own, the machine's home in a short folder of its own with its `mcp.json`; its worker
-// is started first unless a case says otherwise. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// isn't running, the part says so and starts none; once the worker runs, the servers show. The part open keeps no
+// worker up: once nothing else holds it, the worker stops and the part says so. The session works on This device in a
+// folder of the case's own, the machine's home in a short folder of its own with its `mcp.json`; its worker is started
+// first unless a case says otherwise. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -55,8 +56,10 @@ type FilesWorld = {
 	/** Pi's MCP files. */
 	readonly thing: McpFilesId;
 	readonly work: string;
-	/** Starts the session's worker, as the start pass does, and keeps it running until the world closes. */
+	/** Starts the session's worker, as the start pass does, and keeps it running until `stop` or the world's close. */
 	start(): Promise<void>;
+	/** Lets go of the start's hold: nothing of the world keeps the worker up any more. */
+	stop(): void;
 	/** Whether the session's worker runs now. */
 	running(): Promise<boolean>;
 	close(): Promise<void>;
@@ -125,11 +128,15 @@ async function filesWorld(
 		start: async () => {
 			worker ??= await page.server.host.get(SessionStart, { session }, context);
 		},
+		stop: () => {
+			worker?.release();
+			worker = undefined;
+		},
 		running: async () =>
 			(await page.server.host.registry(ServerRuntime, context)).value.currentWorker(session) !== undefined,
 		close: async () => {
 			try {
-				worker?.release();
+				world.stop();
 				await page.close(context);
 			} finally {
 				if (homeBefore === undefined) delete process.env.HOME;
@@ -267,6 +274,21 @@ describe("the MCP files seen from a session", { skip: BROWSER_SKIP }, () => {
 				assert.equal(await w.running(), false, "showing the part started no worker");
 				await w.start();
 				await shows(w, '[data-mcp-file-server="fake"] [data-mcp-status="connected"]');
+				noErrors(w);
+			} finally {
+				await w.close();
+			}
+		});
+
+		it(`keeps no worker up while open: once nothing else holds it, it stops and the part says so (${form})`, async () => {
+			const w = await filesWorld(viewport, { fake: fake() });
+			try {
+				await openFromSettings(w, 2);
+				await shows(w, '[data-mcp-file-server="fake"] [data-mcp-status="connected"]');
+				w.stop();
+				// The worker's idle stop (300 ms under `testServer`) with the part still open.
+				await shows(w, '[data-mcp-files-state="filesStopped"]');
+				assert.equal(await w.running(), false, "the open part kept no worker up");
 				noErrors(w);
 			} finally {
 				await w.close();

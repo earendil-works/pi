@@ -1,20 +1,23 @@
-// `McpFileStatus` (`pi.mcp.file-status`): the servers of `mcp.json` files running for a session, served on its worker
-// and admitted from the caller's answer on the session's agent thing (`admitBySessionAccess`), so everyone who may read
-// the session reads it. Its one member, `places`: each location a conversation works at, what was read there (each
-// file read with the entries it left out and why, or why nothing runs: no MCP files thing held, no machine) and each
-// server's status with its tools; and the MCP files thing in effect (`thing`: the nearest the agents hold, `null`:
-// none), so the page can tell whether the list is the one of the thing it shows. Nothing is stored: a holder always
-// reads the worker's current state, and holding it wakes the session's worker. Plugin-internal: the MCP files'
-// Settings part holds it in a session only while the worker runs (`files-settings.tsx`), so it never starts one.
+// The file servers' status contracts, both on the server: `McpFileReport { session }`, where the session's worker
+// reports the servers of its `mcp.json` files (that worker only, held for its whole life), and `McpFileStatus
+// { session }`, where pages read the last report of the worker running now (`null`: none runs), admitted from the
+// caller's answer on the session's agent thing (`SessionAccess`), so everyone who may read the session reads it. Pages
+// never hold a worker's object for it, so showing the status never starts a worker nor keeps one up (`file-board.ts`
+// serves both). The status: each location a conversation works at, what was read there (each file read with the
+// entries it left out and why, or why nothing runs: no MCP files thing held, no machine) and each server's status with
+// its tools; and the MCP files thing in effect (`thing`: the nearest the agents hold, `null`: none), so the page can
+// tell whether the list is the one of the thing it shows. Nothing is stored. Plugin-internal: the worker's part
+// (`file-report.ts`) and the MCP files' Settings part (`files-settings.tsx`) use them.
 
 import {
 	arr,
 	bool,
 	FolderPath,
 	lit,
+	method,
 	nul,
 	obj,
-	Session,
+	Server,
 	SessionId,
 	type Static,
 	str,
@@ -65,15 +68,28 @@ export const FileStatus = union([
 /** The file servers' status (see `FileStatus`). */
 export type FileStatus = Static<typeof FileStatus>;
 
-/** The session's file servers on its worker (see the file's head). */
+/**
+ * The session's file servers as its running worker last reported them (see the file's head); `null` while no worker of
+ * the session reports (it isn't running).
+ */
 export const McpFileStatus = mcpPlugin.remote("file-status", {
+	// 2: on the server, `null` while no worker reports (1 was served on the worker).
+	version: 2,
+	params: { session: SessionId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { status: union([FileStatus, nul()]) },
+});
+
+/**
+ * Where session `session`'s worker reports its file servers (see the file's head); `missing`: the server shows no
+ * report (none reported yet, or it was lost: a reload of this plugin on the server), so the worker reports again.
+ */
+export const McpFileReport = mcpPlugin.remote("file-report", {
 	version: 1,
 	params: { session: SessionId },
-	hostAddress: ({ session }) => Session({ session }),
+	hostAddress: () => Server(),
 	admission: obj({}),
-	state: { status: FileStatus },
-	ticks: {
-		// Named like the agent thing's Read, which every tick there gives: `admitBySessionAccess` grants it.
-		read: { gives: ["status"] },
-	},
+	state: { missing: bool() },
+	methods: { report: method(obj({ status: FileStatus })) },
 });

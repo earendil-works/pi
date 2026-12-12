@@ -17,8 +17,8 @@
 // part is given again when either happens. The MCP files kind's part gives
 // nothing of its own: the nearest one held tells the file servers its switches (none held: none run). An object of
 // its own follows the open harness's locations, what the agents hold (a machine's Work) and the machine part's
-// starter for the file servers, and closes them at its end; another serves their status to the page
-// (`file-status-object.ts`).
+// starter for the file servers, and closes them at its end; another reports their status to the server, where pages
+// read it (`file-report.ts`).
 
 import {
 	type Context,
@@ -44,8 +44,8 @@ import {
 } from "@earendil-works/p4/v1/worker/harness";
 import { answerOf, hashedPart, isObject, namePart, namespaceOf, toolShape } from "./code-mode-tools.ts";
 import { McpServerKind, type McpTool } from "./contract.ts";
+import { serveFileReport } from "./file-report.ts";
 import { FileServers } from "./file-servers.ts";
-import { serveFileStatus } from "./file-status-object.ts";
 import { fileTools, type ToolEntry } from "./file-tools.ts";
 import { McpFilesKind } from "./files-kind.ts";
 import { firstConnect } from "./own.ts";
@@ -115,7 +115,7 @@ export default defineFacet((host, self) => {
 		);
 		return read === undefined ? {} : { again: againWhen([read.machineFile, read.projectFile], (value) => value) };
 	});
-	serveFileStatus(host, files);
+	serveFileReport(host, files);
 	// The machine part's starter from an object of its own: a worker without the environments plugin (a test's) still
 	// follows the locations, its servers' starts refused until a starter is there.
 	contribute(host, mcpPlugin.id("file-starter"), (part) => {

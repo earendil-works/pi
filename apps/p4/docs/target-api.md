@@ -1687,11 +1687,12 @@ which a watchdog kills when the worker dies without its close; on Windows only w
   machine's on or off, never redefine it. A server restarts when its entry changes, stops when it goes, the location
   is left, the thing is no longer held or the machine gives no environment there (Work withdrawn), and starts again
   after a pause when its program ends (1 s doubling to 60 s). Read (Viewer) gives the switches; Edit (`set`), a
-  person's at Editor, the agents' at Admin. A session's `pi.mcp.file-status` (on its worker, admitted like the prompt
-  context) shows each location's files (one that is there while its switch is off too), the entries they left out
-  ("Not loaded", with the reason: an HTTP server isn't loaded from a file yet) and each server's status and tools. The
-  Settings part holds it only while the session's worker runs (`SessionWorker`, section 9, "Reaching the worker"), so
-  showing it never starts a worker; it says the session isn't running instead.
+  person's at Editor, the agents' at Admin. A session's `pi.mcp.file-status` (on the server, admitted like
+  `SessionPresence`) shows each location's files (one that is there while its switch is off too), the entries they
+  left out ("Not loaded", with the reason: an HTTP server isn't loaded from a file yet) and each server's status and
+  tools, as the session's worker reports them to `pi.mcp.file-report` (section 9, "Reaching the worker"); `null` while
+  no worker reports. So showing the Settings part never starts a worker nor keeps one up; it says the session isn't
+  running instead.
 - **The SSH host** (`pi.ssh.host`, the ssh plugin; version 2, version 1's holders refused): its address (`{ host, port?,
   user? }`) and its sign-in in its own store, given with the trusted keys' fingerprints, the last connection problem,
   `setAddress` and `setSignIn` by its Edit tick (people). A sign-in is a password, Pi's key, a pasted private key
@@ -2975,11 +2976,13 @@ What the session does with it:
   once; one person's message is theirs alone), through Durable's abort of a queued submission: `withdrawn`, or `gone`
   when it is no longer queued (the run took it, or a Stop withdrew it), nothing changed. The worker follows its settings
   through the sessions plugin's `SessionSettings`, contributed from `OwnAgent` (above).
-- **Whether the worker runs, without waking it:** the sessions plugin's `SessionWorker { session }` (on the server,
-  `{ running }`, admitted like `SessionPresence`) follows the base's record of S's current worker
-  (`ServerRuntime.followWorker`: from its link's greeting until that link closes). A page that wants a worker object
-  only from a running worker (the mcp.json Settings part's `pi.mcp.file-status`) holds it only while `running`. A hold
-  made while it runs keeps the worker up, as any hold does.
+- **A worker's live state, without waking it:** a page's hold on a worker object starts the worker and keeps it up.
+  State a page only shows while the worker runs (the mcp.json Settings part's servers) goes the other way: the worker
+  holds an object on the server for its whole life and reports to it; the server keeps the last report in memory with
+  the reporting worker's incarnation (`ctx.incarnation`) and shows it only while `host.references` lists that worker's
+  hold (Chord's presence: an idle stop or a killed worker's dropped link removes it in that batch), else `null`. A
+  `missing` member on the reporting object tells the worker to report again (a reload of the plugin on the server lost
+  the report). Pages hold only the server's object (the mcp plugin's `file-board.ts`).
 - **Routes are checked before any wake:** a page caller needs an answer on A, so a visitor present in S without a tick
   on A can't wake its worker. The server's own paths (the start pass, inbox deliveries) are separate. A route from one
   session's worker to another's is refused.
