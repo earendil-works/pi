@@ -67,8 +67,8 @@ enum Appearance: String, Equatable {
 enum PageMessage: Equatable {
 	/// The bridge started in this document, in the app's version, with the page's preference.
 	case hello(Appearance)
-	/// A bridge in another version (`version`) started in this document: it speaks nothing the app does.
-	case foreignHello(version: Int)
+	/// A bridge in another version started in this document: it speaks nothing the app does.
+	case foreignHello
 	/// The values numbered `sequence` (or newer) are applied and a frame with them is on screen.
 	case ready(sequence: Int)
 	/// The page's preference changed.
@@ -103,12 +103,13 @@ extension PageMessage {
 	static func read(_ body: Any) -> PageReading {
 		guard let message = body as? [String: Any] else { return .ignore }
 		let kind = message["kind"] as? String
-		guard let version = HostBridgeWire.number(message["version"]), version == Double(HostBridgeWire.version) else {
+		let version = HostBridgeWire.number(message["version"])
+		guard version == Double(HostBridgeWire.version) else {
 			// `Number.isSafeInteger` of the page side's reader.
-			if kind == "hello", let version = HostBridgeWire.number(message["version"]),
-				let integer = Int(exactly: version), integer.magnitude <= UInt(HostBridgeWire.maxSequence)
+			if kind == "hello", let version, let integer = Int(exactly: version),
+				integer.magnitude <= UInt(HostBridgeWire.maxSequence)
 			{
-				return .message(.foreignHello(version: integer))
+				return .message(.foreignHello)
 			}
 			return .ignore
 		}

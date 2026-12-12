@@ -28,8 +28,8 @@ struct HostBridgeWireTests {
 		),
 		(#"{"kind":"signedOut","version":1,"sequence":3}"#, .signedOut(sequence: 3)),
 		// Another version: only hello, whatever else it holds (its shape is that version's).
-		(#"{"kind":"hello","version":2,"more":true}"#, .foreignHello(version: 2)),
-		(#"{"kind":"hello","version":-1}"#, .foreignHello(version: -1)),
+		(#"{"kind":"hello","version":2,"more":true}"#, .foreignHello),
+		(#"{"kind":"hello","version":-1}"#, .foreignHello),
 		// Lengths in code points, as JSON Schema counts them: 129 characters outside the BMP are 258 UTF-16 units.
 		(route(key: "/", title: String(repeating: "\u{1D11E}", count: 129)), .route),
 		(route(key: "/" + String(repeating: "\u{1D11E}", count: 2_047), title: ""), .route),
