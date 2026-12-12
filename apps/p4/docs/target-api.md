@@ -4559,7 +4559,8 @@ type CardCall = {
 type ToolCall = CardCall & {
   toolCall: string;                     // the model's tool call id (pi-ai's)
   parked?: true;                        // its slot sleeps: a hook's `sleep`, a durable wait
-  output: string;                       // running output, then the result's text
+  output: string;                       // running output, then the result's text: the tool's own, without the
+                                        // diagnostics Durable appends for the model (they are `diagnostics`)
   details?: JsonValue;                  // live details(), then the result's
   images: readonly ShownImage[];
   diagnostics: readonly ToolDiagnostic[];
@@ -4600,8 +4601,9 @@ type ArrivedCall = { name: string; session: SessionId; args: JsonObject; details
 ```
 
 - **Where the fields come from:** live, from Durable's slots (`pending`, `running`, `sleeping` and `waiting` →
-  `parked`, `done`) with their running output and `details()`; settled, from the result entry (its text, `details`,
-  images, diagnostics; a model result stores no `structuredOutput`) and, for a script, its `details.calls` (cut
+  `parked`, `done`) with their running output and `details()`; settled, from the result entry (its text without the
+  diagnostics Durable appends to it, `details`, images, diagnostics, the time it ran; a model result stores no
+  `structuredOutput`) and, for a script, its `details.calls` (cut
   arguments, ok, error or cancelled). A field the producer didn't keep stays absent.
 - **States:** a parked call shows as parked. `interrupted` (a restart cut it, not run again) counts as an error. A
   settled call's state is its result's: its last diagnostic's code (`interrupted`; `aborted` and `abandoned` as
@@ -4613,10 +4615,12 @@ type ArrivedCall = { name: string; session: SessionId; args: JsonObject; details
   and count ("used web_fetch 3 times"). Its steps are never rows of the transcript: pressed, the line shows the run in
   the steps view.
 - **The steps view** (`StepsPane`, the transcript plugin's own side entry of `SessionParts`): one run on a timeline,
-  each step its words (`running` while it runs, else `describe`) and its `description` (left out: why it failed, else
-  the first line of the card's `input`), opening to its `input` (left out: the arguments as JSON) and its `output`
-  (left out: its text; `Detail` in its place where the card has one; an image result as its images), as code with a
-  copy button. Its piece names the conversation, the run by its first step's id and the step opened; a press on the
+  each step its words (`running` while it runs, else `describe`), its title line ending, never cut, with its card's
+  `failure` word when it failed ("exit 1") and, once it ran, how long it took ("exit 1 · 2.3s"), and its `description`
+  (left out: why it failed, else the first line of the card's `input`), opening to its `input` (left out: the
+  arguments as JSON) and its `output` (left out: its text, or for a failure without text its error diagnostics'
+  words; `null`: nothing; `Detail` in its place where the card has one; an image result as its images), as code with
+  a copy button. Its piece names the conversation, the run by its first step's id and the step opened; a press on the
   line opens it at the step in front, at its end from the newest step or the summary, and the line keeps its pressed
   look while the view shows its run. Where a session shows without an area (its own view) the line only turns.
 - **Results** (Max's Transcript spec, "Result"): a call whose card's `hasResult` says `after` shows its `Result` after
