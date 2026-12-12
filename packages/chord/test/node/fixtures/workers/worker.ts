@@ -1,12 +1,12 @@
 // Fixture worker (slice 10): `workerMain` with a host at its address, the shipped plugins, and a core facet serving
 // `Control` (crash, fatal, block, busy, local calls) and `Busy` (the app's keep-alive counts). Its start data picks a
-// behaviour for the tests: exit or throw before connecting, never connect, connect late, drop its channel before
-// connecting or after its load, reloads that reject, a slow or endless load, no load or a failed one it goes on after,
-// slow closers that log their order to a file, a closer importing a lazy module, a report to the server during its
-// startup, a process that keeps its IPC channel open after its exit.
+// behaviour for the tests: exit or throw before connecting, never connect, connect late or when the test lets it, drop
+// its channel before connecting or after its load, reloads that reject, a slow, gated or endless load, no load or a
+// failed one it goes on after, slow closers that log their order to a file, a closer importing a lazy module, a report
+// to the server during its startup, a process that keeps its IPC channel open after its exit.
 
 import { spawn } from "node:child_process";
-import { appendFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, writeFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { BACKGROUND_CONTEXT } from "../../../../src/context/index.ts";
 import { int, local, map, method } from "../../../../src/contracts/index.ts";
@@ -154,11 +154,13 @@ workerMain(
 		});
 		if (behaviour.connect === false) await sleep(1e9, undefined, { signal: ctx.abortSignal });
 		if (behaviour.connectMs !== undefined) await sleep(behaviour.connectMs, undefined, { signal: ctx.abortSignal });
+		if (behaviour.connectAfter !== undefined) await fileExists(behaviour.connectAfter, ctx.abortSignal);
 		if (behaviour.disconnectBeforeConnect === true) disconnectAndBlock();
 		// fd 3 is the IPC channel of a forked child (`stdio: [.., "ipc"]`).
 		if (behaviour.holdsChannel === true) spawn("sleep", ["60"], { stdio: ["ignore", "ignore", "ignore", 3] });
 		worker.connect(parent, { principal: { kind: "server" }, trusted: true }, ctx);
 		if (behaviour.loadMs !== undefined) await sleep(behaviour.loadMs, undefined, { signal: ctx.abortSignal });
+		if (behaviour.loadAfter !== undefined) await fileExists(behaviour.loadAfter, ctx.abortSignal);
 		if (behaviour.hang === true) await sleep(1e9, undefined, { signal: ctx.abortSignal });
 		if (behaviour.noLoad === true) return undefined;
 		try {
@@ -193,3 +195,8 @@ workerMain(
 		onError: (error) => console.error(error),
 	},
 );
+
+/** Resolves once the file at `path` exists (checked every 10 ms); rejects at `signal`'s abort. */
+async function fileExists(path: string, signal: AbortSignal | undefined): Promise<void> {
+	while (!existsSync(path)) await sleep(10, undefined, { signal });
+}

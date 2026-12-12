@@ -11,8 +11,9 @@ import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { withAbortSignal } from "../../../src/context/index.ts";
 import { arr, local, method, obj, remote, str } from "../../../src/contracts/index.ts";
 import { isChordError } from "../../../src/data/index.ts";
@@ -85,6 +86,34 @@ function holdTimer(ms: number) {
 		return original(() => {}, 60_000);
 	}) as typeof setTimeout);
 	return { held: () => held, restore: () => spy.mockRestore() };
+}
+
+/** The workers component's source: its timers are the ones `shortGrace` shortens. */
+const WORKERS_SOURCE = fileURLToPath(new URL("../../../src/node/workers/workers.ts", import.meta.url));
+
+/**
+ * Runs the workers component's grace (the 5 s a stopping child, or one whose link is gone, gets before its tree is
+ * killed) for 300 ms in this test: a test of what follows the kill need not wait it out (each of these waited 5 to
+ * 10 s). Only that timer changes, told by its length and its caller's file: the host's reload drain waits 5 s too.
+ */
+function shortGrace(): void {
+	const original = globalThis.setTimeout;
+	const spy = vi.spyOn(globalThis, "setTimeout").mockImplementation(((
+		fn: () => void,
+		delay?: number,
+		...args: unknown[]
+	) => {
+		const grace = delay === 5_000 && new Error().stack?.includes(WORKERS_SOURCE) === true;
+		return original(fn, grace ? 300 : delay, ...args);
+	}) as typeof setTimeout);
+	onTestFinished(() => spy.mockRestore());
+}
+
+/** A temporary directory for the files that open a fixture worker's gates (`connectAfter`, `loadAfter`). */
+async function gateDir(): Promise<string> {
+	const dir = await mkdtemp(join(tmpdir(), "chord-workers-gate-"));
+	onTestFinished(() => rm(dir, { recursive: true, force: true }));
+	return dir;
 }
 
 /** The server's journal of its workers' reports. */
@@ -370,6 +399,7 @@ describe("failures stay until retry or a rollout (R2)", () => {
 	});
 
 	it("a running worker's lost link (a blocked event loop past the heartbeat): killed after the grace, its holders get a new worker past the lock file the kill left; a second within a minute fails the address", async () => {
+		shortGrace();
 		const { server, workers, starts, errors } = await fleet({ heartbeat: { ping: 100, close: 300 } });
 		const notes = await server.get(Notes, { id: "S1" }, context);
 		const control = await server.get(Control, { id: "S1" }, context);
@@ -537,11 +567,14 @@ describe("stop", () => {
 	it("a stop asked after the start forked, before it returned its link: the refused link is that stop, no failure", async () => {
 		const telemetry = new InMemoryTelemetryContext();
 		const { server, workers, errors, hostErrors, behaviours } = await fleet({ telemetry });
-		// Two seconds between the fork and the link: the stop lands in them.
-		behaviours.set("S1", { connectMs: 2_000 });
+		// The child connects once the stop was asked: the stop lands between the fork and the link.
+		const connect = join(await gateDir(), "connect");
+		behaviours.set("S1", { connectAfter: connect });
 		const notes = server.hold(Notes, { id: "S1" }, context);
 		await until(() => stateOf(workers.state.value, "S1")?.status === "starting");
-		await workers.stop(Session({ id: "S1" }), context);
+		const stopping = workers.stop(Session({ id: "S1" }), context);
+		await writeFile(connect, "");
+		await stopping;
 		await until(() => stateOf(workers.state.value, "S1") === undefined);
 		expect([errors, hostErrors, resolveOutcomes(telemetry)]).toEqual([[], [], ["refused"]]);
 		expect(notes.state.value).toMatchObject({ cause: { error: { message: "session|S1: suspended" } } });
@@ -550,6 +583,7 @@ describe("stop", () => {
 
 	// ERNDL-1293 round 1 (Opus M1, Fable M1): the start's rejection was reported `resolve_failed` and failed the span.
 	it("a child that drops its link, or exits, before started while a stop waits on its start ends as that stop: reaped by the grace, no failure anywhere", async () => {
+		shortGrace();
 		for (const behaviour of [{ disconnectBeforeConnect: true }, { exit: 0 }] satisfies WorkerBehaviour[]) {
 			const telemetry = new InMemoryTelemetryContext();
 			const gated = gatedStart(behaviour);
@@ -596,6 +630,7 @@ describe("stop", () => {
 	// drops its link before started. The route resolves again (the start ran under a stop the retry lifted): a new
 	// worker serves the holder, before or after the fork.
 	it("a retry during the start, then the child drops its link before started: the route resolves again and a new worker serves the holder", async () => {
+		shortGrace();
 		for (const forked of [false, true]) {
 			// Before the fork: the start waits for its start data. After: the child waits a second before it drops its link.
 			const gated = gatedStart({ disconnectBeforeConnect: true });
@@ -732,6 +767,7 @@ describe("stop", () => {
 	});
 
 	it("a child kept after a stop and a retry during its start is shut down when the heartbeat cuts off its link", async () => {
+		shortGrace();
 		const gated = gatedStart();
 		const { server, workers } = await fleet({ start: gated.start, heartbeat: { ping: 100, close: 300 } });
 		const notes = server.hold(Notes, { id: "S1" }, context);
@@ -1055,13 +1091,17 @@ describe("what a worker runs decides what a rollout ships", () => {
 	// D144: a starting worker whose start set is not the rollout's gets the reload at once; it applies it after `ready`.
 	it("a changed set ships to a worker still starting at once, decided from its start message; it applies it once ready", async () => {
 		const { server, workers, plugins, behaviours, label } = await fleet();
-		behaviours.set("S1", { loadMs: 5_000 });
+		// The child starts its load (and sends its start message, which the rollout decides from) once the apply began:
+		// it is starting until then.
+		const load = join(await gateDir(), "load");
+		behaviours.set("S1", { loadAfter: load });
 		const notes = server.hold(Notes, { id: "S1" }, context);
 		await until(() => stateOf(workers.state.value, "S1")?.incarnation !== undefined);
 		await label("v2");
 		await until(() => plugins.state.value.dirty.length > 0);
 		const applying = plugins.apply([workers.step("workers")], context);
 		expect(stateOf(workers.state.value, "S1")?.status).toBe("starting");
+		await writeFile(load, "");
 		expect(listed((await applying).steps[0]!.hosts)).toEqual([
 			["session|S1", { added: [], changed: ["notes"], removed: [] }],
 		]);
@@ -1256,6 +1296,7 @@ describe("what a worker runs decides what a rollout ships", () => {
 	// ERNDL-1296 round 1 (Astra 2): the server dropping a retried start's link before `ready` (the heartbeat) recorded no
 	// public error, and its shutdown then made the exit read "worker exited (code 0)".
 	it("a retried start whose link the heartbeat closes before ready keeps 'worker failed to start'", async () => {
+		shortGrace();
 		const { server, workers, plugins, behaviours } = await fleet({
 			heartbeat: { ping: 100, close: 300 },
 			plugins: {
@@ -1736,6 +1777,7 @@ describe("fix round 1", () => {
 	});
 
 	it("reaps a worker that closed its own IPC channel and lives on: killed after the grace, a lost link its holder gets a new worker for (Sol)", async () => {
+		shortGrace();
 		const { server, workers, behaviours, starts, errors } = await fleet();
 		behaviours.set("S1", { disconnectAndBlock: true });
 		const notes = await server.get(Notes, { id: "S1" }, context);

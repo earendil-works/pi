@@ -32,7 +32,7 @@ import { changesOf, flushed, rejection } from "../../support.ts";
 import { waitFor } from "../../wait-for.ts";
 import { send } from "../http/support.ts";
 import { holdPipe, readerHolds, untilHeld } from "../pipes.ts";
-import { gitRepository, writePlugin } from "../plugins/support.ts";
+import { gitRepository, settleFileEvents, writePlugin } from "../plugins/support.ts";
 import {
 	ECHO_SERVER,
 	NOTES_PLUGIN,
@@ -318,6 +318,7 @@ describe("applying changes one after another", () => {
 		const edit = async (text: string): Promise<void> => {
 			const seen = marks.length;
 			await writeFile(join(root, "echo", "server.ts"), ECHO_SERVER.replace('"echo"', JSON.stringify(text)));
+			await settleFileEvents();
 			await waitFor(() => expect(marks.length).toBeGreaterThan(seen));
 		};
 		try {
@@ -352,6 +353,7 @@ describe("base code", () => {
 			['import { label } from "./helper.ts";'],
 			[
 				"await started.baseWatched;",
+				"await settle();",
 				"console.log(label, named());",
 				`await writeFile(${helper}, 'export const label = "v2";\\n');`,
 				'await until("helper.ts");',
@@ -375,6 +377,7 @@ describe("base code", () => {
 			],
 			[
 				"await started.baseWatched;",
+				"await settle();",
 				'console.log("started", label, errors.length);',
 				`await writeFile(${JSON.stringify(join(dir, "helper.ts"))}, 'export const label = "v2";\\n');`,
 				'await until("helper.ts");',
@@ -535,6 +538,7 @@ describe("base code", () => {
 				await new Promise((resolve) => setTimeout(resolve, 200));
 				expect(app.plugins.state.value.base).toEqual([]);
 				await writeFile(changed, "export const changed = 1;");
+				await settleFileEvents();
 				await waitFor(() => expect(app.plugins.state.value.base).toEqual([realpathSync(changed)]));
 			} finally {
 				await app.close(context);
@@ -694,6 +698,7 @@ describe("bases built after the listen", () => {
 				fd = -1;
 				await old.app.basesBuilt;
 				await writeFile(join(dir, "go"), "");
+				await settleFileEvents();
 				await waitFor(async () => expect(await readFile(join(dir, "result"), "utf8")).toBe("lazy"));
 			} finally {
 				if (fd >= 0) closeSync(fd);
@@ -777,7 +782,10 @@ describe('restart needed (decision "A base change answers restart needed")', () 
 			await app.baseWatched;
 			const base = app.web!.base;
 			expect((await app.applyChanges(context)).restartNeeded).toEqual([]);
+			// Its watches deliver the edit's event (macOS starts them on a thread of its own).
+			await settleFileEvents();
 			await writeFile(join(dir, "dep.ts"), "export const v = 2;\n");
+			await settleFileEvents();
 			await waitFor(() => expect(app.plugins.state.value.base).toEqual([join(dir, "dep.ts")]));
 			const result = await app.applyChanges(context);
 			expect(result.restartNeeded).toEqual([join(dir, "dep.ts")]);
@@ -802,7 +810,10 @@ describe('restart needed (decision "A base change answers restart needed")', () 
 		});
 		try {
 			await app.baseWatched;
+			// Its watches deliver the edit's event (macOS starts them on a thread of its own).
+			await settleFileEvents();
 			await writeFile(join(dir, "lazy.ts"), "export const v = 2;\n");
+			await settleFileEvents();
 			await waitFor(() => expect(app.plugins.state.value.base).toEqual([join(dir, "lazy.ts")]));
 			expect((await app.applyChanges(context)).restartNeeded).toEqual([join(dir, "lazy.ts")]);
 		} finally {
@@ -905,7 +916,7 @@ describe('restart needed (decision "A base change answers restart needed")', () 
 			await app.baseWatched;
 			expect(app.plugins.state.value.base).toEqual([join(dir, "main.ts")]);
 			await writeFile(join(dir, "main.ts"), "export const fixed = 1;\n");
-			await new Promise((resolve) => setTimeout(resolve, 200));
+			await settleFileEvents();
 			const result = await app.applyChanges(context);
 			expect(result.restartNeeded).toEqual([join(dir, "main.ts")]);
 			expect(app.plugins.state.value.base).toEqual([join(dir, "main.ts")]);
@@ -1231,13 +1242,14 @@ describe("export and import per address", () => {
 /**
  * Runs a start script in `dir` (a child Node process, the script its entry: what the kit scans): `head` at its top, a
  * server started with an empty plugins root (`started`, its reports in `errors`, `named()` the base files its marks name
- * by file name, `until(files)` waiting until they are `files`: comma-separated, `none` for none),
- * then `body`; what it printed, by line.
+ * by file name, `until(files)` waiting until they are `files`: comma-separated, `none` for none, `settle()` waiting
+ * until its watches deliver an edit's events: `FileEvents`), then `body`; what it printed, by line.
  */
 async function runStart(dir: string, head: readonly string[], body: readonly string[]): Promise<string[]> {
 	await mkdir(join(dir, "plugins"));
 	const app = fileURLToPath(new URL("../../../src/node/app/index.ts", import.meta.url));
 	const ctx = fileURLToPath(new URL("../../../src/context/index.ts", import.meta.url));
+	const events = fileURLToPath(new URL("../file-events.ts", import.meta.url));
 	await writeFile(
 		join(dir, "start.ts"),
 		[
@@ -1246,7 +1258,11 @@ async function runStart(dir: string, head: readonly string[], body: readonly str
 			`import { basename } from "node:path";`,
 			`import { BACKGROUND_CONTEXT as context } from ${JSON.stringify(ctx)};`,
 			`import { startServer } from ${JSON.stringify(app)};`,
+			`import { FileEvents } from ${JSON.stringify(events)};`,
 			...head,
+			// Made before the server watches anything; `settle()` waits until its watches deliver an edit's events.
+			"const fileEvents = new FileEvents();",
+			"const settle = () => fileEvents.settle();",
 			"const errors: { kind: string }[] = [];",
 			'const named = () => started.plugins.state.value.base.map((path) => basename(path)).join(",") || "none";',
 			"const until = async (files: string) => { while (named() !== files) await new Promise((resolve) => setTimeout(resolve, 20)); };",
@@ -1257,6 +1273,7 @@ async function runStart(dir: string, head: readonly string[], body: readonly str
 			"}, context);",
 			...body,
 			"await started.close(context);",
+			"await fileEvents.close();",
 		].join("\n"),
 	);
 	const { stdout } = await promisify(execFile)(
