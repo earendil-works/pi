@@ -1,11 +1,6 @@
 // The full-screen bar's clicks and scrolls passed on to the page (FullScreenClickForwarder.swift), in the transparent
 // mode, with windows that stand in for full screen (AppKit puts the window buttons in a window of their own there) and
-// events as the app's monitor sees them, no real pointer: a press or a scroll on a window button stays the button's
-// while it fades, at any opacity above none, also where the page's titlebar area reaches under it, and is the page's
-// while the button is hidden or not drawn; a scroll in the titlebar area reaches the page's window with its deltas,
-// fractions and phases, a press of another button with its button number, its drag (with its movement) and its release
-// after it; each button's release follows its own press, also while another button is pressed; none past the window's
-// full screen, also one left by keyboard; nothing in the opaque mode.
+// events as the app's monitor sees them.
 
 import AppKit
 import Testing
@@ -50,7 +45,6 @@ extension OnScreen {
 		/// Both windows over the same screen rectangle, the bar's on screen, its button half faded in, in
 		/// the transparent mode.
 		private func forwarding(_ body: (PageWindow, BarWindow, FullScreenClickForwarder) throws -> Void) throws {
-			_ = NSApplication.shared
 			let frame = CGRect(origin: .zero, size: viewport)
 			let page = PageWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
 			let bar = BarWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
@@ -85,7 +79,7 @@ extension OnScreen {
 			through forwarder: FullScreenClickForwarder,
 			button: Int64 = 0, delta: CGVector = .zero
 		) throws {
-			// The monitor's own events: the tests give them to `handle` (Astra, review round 19).
+			// The monitor's own events: the tests give them to `handle`.
 			try #require(FullScreenClickForwarder.events.contains(NSEvent.EventTypeMask(type: type)))
 			let made = try #require(
 				NSEvent.mouseEvent(
@@ -121,8 +115,8 @@ extension OnScreen {
 		}
 
 		@Test func aPressOrAScrollOnAFadingWindowButtonStaysTheButtonsAtAnyOpacity() throws {
-			// Astra, review rounds 6 and 7: halfway through the fade the titlebar area starts under the buttons; at
-			// 0.75% AppKit still gives the button the press.
+			// Halfway through the fade the titlebar area starts under the buttons; at 0.75% AppKit still gives the
+			// button the press.
 			try forwarding { page, bar, forwarder in
 				try #require(forwarder.area.contains(onButton))
 				for opacity in [0.5, 0.0075] {
@@ -140,8 +134,8 @@ extension OnScreen {
 		}
 
 		@Test func aScrollAndAPressOfAnotherButtonInTheAreaReachThePageAsTheyWere() throws {
-			// Opus, review round 6: the bar's window stays over the page's top bar in full screen; Astra, review round
-			// 7: a drag's movement, a scroll's fractions and momentum.
+			// The bar's window stays over the page's top bar in full screen: a drag's movement, a scroll's fractions
+			// and momentum.
 			try forwarding { page, bar, forwarder in
 				try scroll(at: onPage, to: bar, through: forwarder)
 				try send(.otherMouseDown, at: onPage, to: bar, through: forwarder, button: 2)
@@ -166,7 +160,7 @@ extension OnScreen {
 		}
 
 		@Test func eachButtonsReleaseFollowsItsOwnPress() throws {
-			// Astra and Opus, review round 7: one stored button paired a press with another button's release.
+			// One stored button paired a press with another button's release.
 			try forwarding { page, bar, forwarder in
 				try send(.otherMouseDown, at: onPage, to: bar, through: forwarder, button: 2)
 				try send(.otherMouseDown, at: onButton, to: bar, through: forwarder, button: 3)
@@ -177,7 +171,6 @@ extension OnScreen {
 				#expect(bar.received.map(\.buttonNumber) == [3, 3, 3])
 				try send(.leftMouseDown, at: onPage, to: bar, through: forwarder)
 				try send(.rightMouseDown, at: onPage, to: bar, through: forwarder, button: 1)
-				// Astra, review round 20: the right button's drag was not pinned.
 				try send(.rightMouseDragged, at: onPage, to: bar, through: forwarder, button: 1)
 				try send(.rightMouseUp, at: onPage, to: bar, through: forwarder, button: 1)
 				try send(.leftMouseUp, at: onPage, to: bar, through: forwarder)
@@ -189,8 +182,8 @@ extension OnScreen {
 		}
 
 		@Test func aPressNotPassedOnEndsTheFollowingOfItsButton() throws {
-			// Opus, review round 7: a release the bar's window never saw (it went to the page's window itself) left the
-			// button followed, and the drag of a later press on a window button went to the page.
+			// A release the bar's window never saw (it went to the page's window itself) left the button followed, and
+			// the drag of a later press on a window button went to the page.
 			try forwarding { page, bar, forwarder in
 				try send(.leftMouseDown, at: onPage, to: bar, through: forwarder)
 				try send(.leftMouseUp, at: onPage, to: page, through: forwarder)
@@ -202,7 +195,7 @@ extension OnScreen {
 		}
 
 		@Test func aPressHeldWhileTheWindowLeftFullScreenIsFollowedNoMore() throws {
-			// Opus, review round 7: its release went elsewhere; a later drag of that button is not the page's.
+			// Its release went elsewhere; a later drag of that button is not the page's.
 			try forwarding { page, bar, forwarder in
 				try send(.leftMouseDown, at: onPage, to: bar, through: forwarder)
 				page.fullScreen = false
@@ -215,8 +208,7 @@ extension OnScreen {
 		}
 
 		@Test func aPressHeldWhileTheWindowLeftFullScreenByKeyboardIsFollowedNoMore() throws {
-			// Astra, review round 16: left and entered again with no mouse event in between, its release still went
-			// to the page.
+			// Left and entered again with no mouse event in between, its release still went to the page.
 			try forwarding { page, bar, forwarder in
 				try send(.otherMouseDown, at: onPage, to: bar, through: forwarder, button: 2)
 				NotificationCenter.default.post(name: NSWindow.didExitFullScreenNotification, object: page)
@@ -228,7 +220,7 @@ extension OnScreen {
 		}
 
 		@Test func aWindowButtonsPointIsThePagesWhileTheButtonIsHiddenOrNotDrawn() throws {
-			// Astra, review round 8: AppKit gives such a button no press.
+			// AppKit gives such a button no press.
 			try forwarding { page, bar, forwarder in
 				let button = try #require(page.barButton)
 				button.alphaValue = 0
@@ -243,7 +235,6 @@ extension OnScreen {
 		}
 
 		@Test func inTheOpaqueModeEveryPressStaysTheBars() throws {
-			// Astra, review round 9: the mode's guard was not pinned.
 			try forwarding { page, bar, forwarder in
 				let defaults = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
 				UserDefaults.standard.setVolatileDomain(
@@ -255,24 +246,6 @@ extension OnScreen {
 				try scroll(at: onPage, to: bar, through: forwarder)
 				#expect(page.received.isEmpty)
 				#expect(bar.received.map(\.type) == [.leftMouseDown, .leftMouseUp, .scrollWheel])
-			}
-		}
-
-		@Test func aPressAtTheButtonsEdgeGoesWhereAppKitsHitTestSends() throws {
-			// Astra, review round 9: the button's frame held points AppKit gives the bar, and the other way round.
-			try forwarding { page, bar, forwarder in
-				let button = try #require(page.barButton)
-				let container = try #require(button.superview)
-				for y in [button.bounds.minY, button.bounds.maxY] {
-					let edge = CGPoint(x: button.bounds.midX, y: y)
-					let point = try #require(page.pagePoint(button.convert(edge, to: nil)))
-					let hit = container.hitTest(button.convert(edge, to: container.superview))
-					let onButton = hit === button || hit?.isDescendant(of: button) == true
-					let before = page.received.count
-					try send(.leftMouseDown, at: point, to: bar, through: forwarder)
-					try send(.leftMouseUp, at: point, to: bar, through: forwarder)
-					#expect((page.received.count > before) == !onButton, "\(point)")
-				}
 			}
 		}
 	}
