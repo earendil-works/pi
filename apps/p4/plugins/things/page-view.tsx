@@ -4,94 +4,47 @@
 // another path than its real one, the neutral "Not available". Each piece's changes become the page's history: a push
 // is a new entry (`navigate`), a replace corrects the current one (`redirect`), always at the same path with the app
 // (`?app=`) or the view pinned. A target the page's view host found denied comes as `denied` too (`usePageView` binds
-// the host to what shows). While the next address loads, the app shown last stays drawn as it was (the same component,
-// so its frame and its state are kept: a move inside an app doesn't blank or rebuild it); nothing of the next address
-// shows before it is decided. A target an app shows that turns unreadable at the address it drew (its target, path,
-// app and piece) stays drawn by the app while the page goes up to the nearest place the reader still sees
-// (`page-view.ts`); where there is none, the app shows it "Not available" itself.
+// the host to what shows). What draws is what the page still draws (`useDrawnPage`, the base's rule): while the next
+// address loads, the page shown last stays drawn as it was (the same component, so an app's frame and its state are
+// kept: a move inside an app doesn't blank or rebuild it), an app only while its plugin registers it; nothing of the
+// next address shows before it is decided. A target an app shows that turns unreadable at the address it drew stays
+// drawn by the app while the page goes up to the nearest place the reader still sees; where there is none, the app
+// shows it "Not available" itself.
 
 import type { WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	type AppChoice,
-	Apps,
-	appNamed,
 	homePath,
 	navigate,
 	type OnPiece,
 	type PageShown,
-	type Route,
 	redirect,
 	Settings,
 	type Target,
 	targetPath,
+	useDrawnPage,
 	useHostedRoute,
-	useRegistry,
-	useRoute,
 } from "@earendil-works/p4/v1/web";
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useMemo } from "react";
 import { HostedShown } from "./hosted-view.tsx";
 import { NotAvailable, NoView } from "./not-available.tsx";
 
 /** What `usePageView()` decided (see the file's head). */
 export function PageViewPart({ page }: { readonly page: PageShown }) {
-	// The app page shown last, kept while the next address loads; another page ends it. Written in the render: it only
-	// ever holds a page that was decided, so a render React drops leaves a valid one.
-	const kept = useRef<AppPage | undefined>(undefined);
-	const apps = useRegistry(Apps);
-	const route = useRoute();
-	// Denied at the address the kept app shows (not an open the view host found denied): the app stays.
-	const inApp = page.kind === "denied" && !page.refused && kept.current !== undefined && shows(kept.current, route);
-	if (page.kind === "app") kept.current = page;
-	else if (page.kind !== "loading" && !inApp) kept.current = undefined;
-	// An app gone from the registry (its plugin removed) isn't kept: it draws nothing of a plugin no longer there.
-	const still = kept.current !== undefined && apps?.byId.get(kept.current.app.app)?.value === kept.current.app;
-	switch (page.kind) {
+	// What the page still draws: the base's one rule (the frame and the page's view host follow it too).
+	const drawn = useDrawnPage(page);
+	switch (drawn.kind) {
 		case "loading":
-			return still ? <App page={kept.current!} /> : null;
 		case "me":
 		case "unknown":
 		case "nothing":
 			return null;
 		case "denied":
-			return inApp && still ? <App page={kept.current!} /> : <NotAvailable />;
+			return <NotAvailable />;
 		case "app":
-			return <App page={page} />;
+			return <App page={drawn} />;
 		case "target":
-			return <Shown page={page} />;
-	}
-}
-
-/**
- * Whether `route` is the address `page` was drawn at: its target at its path, drawn by its app as the address named it
- * with its piece (the target's Settings face, another app or view, or the app named the other way is another address).
- */
-function shows(page: AppPage, route: Route): boolean {
-	if (route.kind !== "target" || page.target === undefined || !sameTarget(page.target, route.target)) return false;
-	if (appNamed(route.face)?.app !== page.app.app) return false;
-	return (
-		sameIds(
-			page.path.map((row) => row.workspace),
-			route.path,
-		) && sameIds(page.piece, route.piece)
-	);
-}
-
-/** Whether `a` and `b` hold the same ids in the same order. */
-function sameIds(a: readonly string[], b: readonly string[]): boolean {
-	return a.length === b.length && a.every((id, i) => id === b[i]);
-}
-
-/** Whether `a` and `b` name the same target, field by field. */
-function sameTarget(a: Target, b: Target): boolean {
-	switch (a.kind) {
-		case "workspace":
-			return b.kind === "workspace" && a.workspace === b.workspace;
-		case "thing":
-			return b.kind === "thing" && a.workspace === b.workspace && a.thing === b.thing;
-		case "person":
-			return b.kind === "person" && a.workspace === b.workspace && a.person === b.person;
-		case "group":
-			return b.kind === "group" && a.workspace === b.workspace && a.group === b.group;
+			return <Shown page={drawn} />;
 	}
 }
 

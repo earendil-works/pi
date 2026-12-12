@@ -37,7 +37,7 @@ import {
 	useRoute,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type AppPick, appNamed, pickApp, pickHomeApp } from "./app-order.ts";
 import { Apps, type RegisteredApp, type RegisteredApps } from "./apps.ts";
 import { DefaultApp } from "./default-app.ts";
@@ -125,26 +125,47 @@ export function usePageView(): PageShown {
  * hold, so one owner binds it however many components read the page (the base's page code: the one copy of the host).
  */
 export function PageHostBinding() {
-	useBindPageHost(useDrawn(shownOf(useDecided())));
+	const decided = shownOf(useDecided());
+	useBindPageHost(useDrawnPage(usePageRefused() ? REFUSED : decided));
 	return null;
 }
 
 /**
- * What the frame draws for `page` (`PageView`, the things plugin's): the app page drawn last while the next address
- * loads, or while the address it drew turned unreadable in place, so the app the person still sees keeps its path and
- * its app for what it opens; ended once another page is decided, or once its app is no longer registered.
+ * What the page still draws for `page`, the page decided now (keeping its identity while that doesn't change): the one
+ * rule (`drawnPage`) the chrome's frame, the page host's rendering and the page's view host's binding all follow, each
+ * from its own last answer, so what draws, what links name and what opens move from agree.
  */
-function useDrawn(page: PageShown): PageShown {
+export function useDrawnPage(page: PageShown): PageShown {
 	const route = useRoute();
 	const apps = useRegistry(Apps);
-	// Written in the render, as the frame's own: it only ever holds a page that was decided.
-	const kept = useRef<AppPage | undefined>(undefined);
-	const inApp = page.kind === "denied" && kept.current !== undefined && drawsAt(kept.current, route);
-	if (page.kind === "app") kept.current = page;
-	else if (page.kind !== "loading" && !inApp) kept.current = undefined;
-	const drawn = kept.current;
-	if (page.kind === "app" || drawn === undefined) return page;
-	return apps?.byId.get(drawn.app.app)?.value === drawn.app ? drawn : page;
+	const last = useRef<PageShown>(LOADING);
+	const drawn = drawnPage(page, last.current, route, apps);
+	useLayoutEffect(() => {
+		last.current = drawn;
+	});
+	return drawn;
+}
+
+/**
+ * What the page still draws (target §21, "While the next address loads"): `page` decided now (a refusal on this screen
+ * as `denied` refused), `last` what was drawn before (`loading` at first), at `route`, among the apps registered now
+ * (`undefined` while they load: what was drawn stays as it was).
+ * - `page` loading: `last`, but an app page only while `apps` registers its app (by id: the live registration, with the
+ *   live registry, so what draws and what it moves and links by are never an older copy); gone, nothing.
+ * - `page` denied, not refused, at the address an app page `last` was drawn at: `last` the same way (the app shows its
+ *   target unreadable in place while the page goes up).
+ * - else `page`.
+ * `last` itself where nothing changed, so a reader keyed on the answer runs again only for a change.
+ */
+export function drawnPage(page: PageShown, last: PageShown, route: Route, apps: RegisteredApps | undefined): PageShown {
+	const kept =
+		page.kind === "loading" ||
+		(page.kind === "denied" && !page.refused && last.kind === "app" && drawsAt(last, route));
+	if (!kept) return page;
+	if (last.kind !== "app" || apps === undefined) return last;
+	const app = apps.byId.get(last.app.app)?.value;
+	if (app === undefined) return page;
+	return app === last.app && apps === last.apps ? last : { ...last, app, apps };
 }
 
 /** A page an app draws. */

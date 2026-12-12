@@ -95,7 +95,7 @@ export { type OnePerPlaceState, onePerPlaceStateOf } from "./one-per-place-state
 export { type OverriddenStart, type ReadOf, useOverriddenStart } from "./overridden-start.ts";
 export { type OverrideState, overrideStateOf } from "./override-state.ts";
 export { type PageHoldEntry, PageHolds, pageHold } from "./page-holds.ts";
-export { type PageContent, PageHostBinding, type PageShown, usePageView } from "./page-view.ts";
+export { type PageContent, PageHostBinding, type PageShown, useDrawnPage, usePageView } from "./page-view.ts";
 export { type PathRows, usePathRows } from "./path-rows.ts";
 export { useGroup, useMe, usePerson } from "./people-page.ts";
 export { type PiSetting, PiSettings } from "./pi-settings.ts";

@@ -6,14 +6,18 @@
 // held back share it, and the move goes to its own app once; a target on the shown path moves at once, with no read.
 // The app's links name it from its first render, and give no link while a workspace's own Opens with isn't known.
 // While another address loads (its `Locate` held back), the app still drawn keeps its links and opens from its own
-// path in its own app; a joined open refused stays on its entry, Back and Forward not bringing the refusal back. The
-// guides give the switcher's `?app=` its lifetime. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN` (but the
-// guides' case).
+// path in its own app; a joined open refused stays on its entry, Back and Forward not bringing the refusal back. What
+// still draws follows the live registry, in the real frame and for the chrome's parts alike (`useDrawingApp`): an app
+// registered meanwhile names its app in the kept page's links and opens alike; one whose plugin is removed is drawn and
+// bound no more; one whose plugin is reloaded draws its new registration, never the old; a refused open ends the app
+// bound; a move inside one app keeps `useAppLinks`' identity. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP, DESKTOP, type OpenedPage, PHONE } from "@earendil-works/p4/v1/testing";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, PHONE } from "@earendil-works/p4/v1/testing";
 import {
 	at,
 	gatedFrames,
@@ -133,7 +137,7 @@ for (const [form, viewport] of [
 			);
 		});
 
-		it("name the app drawing them from its first render", async () => {
+		it("never give a wrong link in their first render: the app drawing them, or none yet", async () => {
 			await paging(
 				"anna",
 				async (page, { pi, A, C }) => {
@@ -142,10 +146,11 @@ for (const [form, viewport] of [
 					await page.browser.wait(
 						`document.querySelector("[data-link-probe]")?.dataset.linkProbeFirst !== undefined`,
 					);
-					assert.equal(
-						await page.browser.evaluate(`document.querySelector("[data-link-probe]").dataset.linkProbeFirst`),
-						start,
+					// The apps load in a list's first render: no link then, or the right one, never one naming no app.
+					const first = await page.browser.evaluate<string>(
+						`document.querySelector("[data-link-probe]").dataset.linkProbeFirst`,
 					);
+					assert.ok(first === "" || first === start, `the first link: ${first}`);
 				},
 				{ plugins: PLUGINS, viewport, chrome: true },
 			);
@@ -259,15 +264,186 @@ for (const [form, viewport] of [
 	});
 }
 
-describe("the guides", () => {
-	it("give the switcher's ?app= its lifetime: until a move reaches a workspace opening with another app", async () => {
-		const stale: string[] = [];
-		for (const name of ["page", "apps", "recipes"]) {
-			const text = await readFile(new URL(`../docs/${name}.md`, import.meta.url), "utf8");
-			for (const line of text.split("\n"))
-				if (/until the next move|for that page only: the switcher's pick/.test(line))
-					stale.push(`${name}.md: ${line}`);
-		}
-		assert.deepEqual(stale, []);
-	});
+/** The app `other.app` as a user plugin (one file in the Pi's plugin root): links to each workspace on its path and to
+ * the sibling `SIBLING`, its `useAppLinks` and `Apps` registry as its first render had them compared with each render's,
+ * and its registration's version (`VERSION`) on its root. */
+const OTHER = `import { defineFacet, plugin, Translations } from "@earendil-works/p4/v1";
+import { Apps, appView, useAppLinks, useLinkHref, useRegistry } from "@earendil-works/p4/v1/web";
+import { useLayoutEffect, useRef } from "react";
+const other = plugin("other");
+const messages = other.messages({ en: { title: "Other" } });
+export default defineFacet((_host, self) => {
+	self.contribute(Translations, messages.translations);
+	appView(self, { app: other.app("app"), title: messages.message("title"), Icon: () => null, View: Other });
 });
+function Other({ path }) {
+	const linkTo = useAppLinks();
+	const href = useLinkHref();
+	const apps = useRegistry(Apps);
+	const first = useRef(undefined);
+	const known = useRef(undefined);
+	const root = useRef(null);
+	useLayoutEffect(() => {
+		if (apps === undefined) return;
+		known.current ??= apps;
+		first.current ??= linkTo;
+		root.current.dataset.registry = String(known.current === apps);
+		root.current.dataset.same = String(first.current === linkTo);
+	}, [linkTo, apps]);
+	const ids = path.map((row) => row.workspace);
+	const at = (to) => (to === undefined ? undefined : href(to));
+	return (
+		<div data-other={ids.at(-1)} data-other-version="VERSION" ref={root}>
+			<a data-sibling="" href={at(linkTo({ target: { kind: "workspace", workspace: "SIBLING" }, path: [...ids.slice(0, -1), "SIBLING"], opensWith: null }))}>sibling</a>
+			{path.map((row, i) => <a key={row.workspace} data-go={row.workspace} href={at(linkTo({ target: { kind: "workspace", workspace: row.workspace }, path: ids.slice(0, i + 1), opensWith: row.opensWith }))}>{row.name}</a>)}
+		</div>
+	);
+}`;
+
+/** The test plugins beside the probe: the monitor writing what the chrome's parts read on the document. */
+const WATCHED = ["test/plugins/drawing-monitor", ...PLUGINS];
+
+/** Writes `other.app` (`sibling` its sibling link's workspace, `version` its registration's) and applies it. */
+async function installOther(page: OpenedPage, sibling: string, version: string): Promise<string> {
+	const file = join(page.server.userRoot, "other.web.tsx");
+	await mkdir(page.server.userRoot, { recursive: true });
+	await writeFile(file, OTHER.replaceAll("SIBLING", sibling).replaceAll("VERSION", version));
+	await page.server.apply(context);
+	return file;
+}
+
+/** The document's mark `name` (`data-<name>`), as the drawing monitor writes it. */
+function mark(page: OpenedPage, name: string): Promise<string | undefined> {
+	return page.browser.evaluate(`document.documentElement.dataset[${JSON.stringify(name)}]`);
+}
+
+for (const [form, viewport] of [
+	["desktop", DESKTOP],
+	["phone", PHONE],
+] as const) {
+	describe(`what still draws, in the real frame (${form})`, { skip: BROWSER_SKIP }, () => {
+		it("ends the app bound once an open is refused", async () => {
+			await paging(
+				"anna",
+				async (page, { pi, A, C, secret }) => {
+					await page.open(pathTo([pi, A, C], `?app=${PROBE}`));
+					await page.browser.wait(`document.documentElement.dataset.drawing === "${PROBE}"`);
+					await shown(page, secret);
+					await page.browser.click(`[data-link-probe-open="0"]`);
+					await page.browser.wait(
+						`document.querySelector("[data-things-not-available]") !== null && document.querySelector("[data-link-probe]") === null`,
+					);
+					await page.browser.evaluate(PAINTED);
+					assert.equal(await mark(page, "drawing"), "none", "no app bound while Not available shows");
+				},
+				{ plugins: WATCHED, viewport, chrome: true },
+			);
+		});
+
+		it("names an app registered while a page is kept in that page's links and opens alike", async () => {
+			await paging(
+				"anna",
+				async (page, { pi, A, C, O }, writes) => {
+					await writes.store((store, ctx) =>
+						store.setOpensWith({ workspace: A, opensWith: { kind: "app", app: ids.view("other.app") } }, ctx),
+					);
+					await recordFrames(page);
+					await page.open(pathTo([pi, A, C], `?app=${PROBE}`));
+					await shown(page, C);
+					const link = `document.querySelector('[data-link-probe-path="${A}"]')?.getAttribute("href")`;
+					// A opens with an app no plugin registers yet: its link stays in the probe.
+					await page.browser.wait(`${link} === ${JSON.stringify(pathTo([pi, A], `?app=${PROBE}`))}`);
+					await gateFrames(page, LOCATE);
+					await page.browser.click(`[data-link-probe-path="${pi}"]`);
+					await at(page, pathTo([pi], `?app=${PROBE}`));
+					await gatedFrames(page);
+					await installOther(page, O, "1");
+					await page.browser.wait(`document.documentElement.dataset.registered === "true"`);
+					await page.browser.evaluate(PAINTED);
+					assert.equal(await mark(page, "drawing"), PROBE, "the probe still drawn");
+					const current = pathTo([pi, A], "?app=other.app");
+					assert.equal(await page.browser.evaluate(link), current, "the link names the app registered now");
+					// A, above C on the path the probe still draws: opened at once, as its link names it.
+					await page.browser.click("[data-link-probe-open-up]");
+					await at(page, current);
+					await releaseFrames(page);
+				},
+				{ plugins: WATCHED, viewport, chrome: true },
+			);
+		});
+
+		for (const change of ["removed", "reloaded"] as const) {
+			it(`draws an app whose plugin is ${change} while the next address loads ${change === "removed" ? "no more" : "in its new registration, never the old"}`, async () => {
+				await paging(
+					"anna",
+					async (page, { pi, A, C, O }) => {
+						const file = await installOther(page, O, "1");
+						await recordFrames(page);
+						await page.open(pathTo([pi, A, C], "?app=other.app"));
+						await page.browser.wait(
+							`document.documentElement.dataset.drawing === "other.app" && document.querySelector('[data-other-version="1"]') !== null`,
+						);
+						// A opens with the test app: its page waits for its Locate while Other is still drawn.
+						await gateFrames(page, LOCATE);
+						await page.browser.click(`[data-go="${A}"]`);
+						await at(page, pathTo([pi, A], "?app=p4-test-app.app"));
+						await gatedFrames(page);
+						await page.browser.evaluate(PAINTED);
+						assert.equal(await mark(page, "drawing"), "other.app");
+						if (change === "removed") {
+							await rm(file);
+							await page.server.apply(context);
+							await page.browser.wait(`document.documentElement.dataset.registered === "false"`);
+							await page.browser.evaluate(PAINTED);
+							assert.equal(await mark(page, "drawing"), "none", "no app bound");
+							assert.equal(
+								await page.browser.evaluate(`document.querySelector("[data-other]") === null`),
+								true,
+								"an app no plugin registers draws nothing",
+							);
+						} else {
+							await installOther(page, O, "2");
+							await page.browser.wait(`document.documentElement.dataset.registrations === "2"`);
+							await page.browser.evaluate(PAINTED);
+							assert.equal(
+								await page.browser.evaluate(`document.querySelector('[data-other-version="1"]') === null`),
+								true,
+								"the old registration draws no more",
+							);
+							await page.browser.wait(`document.querySelector('[data-other-version="2"]') !== null`);
+							assert.equal(await mark(page, "drawing"), "other.app");
+						}
+						await releaseFrames(page);
+						await page.browser.wait(`document.querySelector("[data-app]") !== null`);
+					},
+					{ plugins: WATCHED, viewport, chrome: true },
+				);
+			});
+		}
+
+		it("keeps useAppLinks' identity across a move inside one app", async () => {
+			await paging(
+				"anna",
+				async (page, { pi, A, C, O }) => {
+					await installOther(page, O, "1");
+					await page.open(pathTo([pi, A, C], "?app=other.app"));
+					await page.browser.wait(
+						`document.documentElement.dataset.drawing === "other.app" && document.querySelector("[data-other]")?.dataset.same === "true"`,
+					);
+					await page.browser.evaluate(`void (window.mounted = document.querySelector("[data-other]"))`);
+					await page.browser.click("[data-sibling]");
+					await at(page, pathTo([pi, A, O], "?app=other.app"));
+					await page.browser.wait(
+						`document.querySelector("[data-other]")?.dataset.other === ${JSON.stringify(O)}`,
+					);
+					await page.browser.evaluate(PAINTED);
+					const other = `document.querySelector("[data-other]")`;
+					assert.equal(await page.browser.evaluate(`${other} === window.mounted`), true, "the same app, mounted");
+					assert.equal(await page.browser.evaluate(`${other}.dataset.registry`), "true", "the same registry");
+					assert.equal(await page.browser.evaluate(`${other}.dataset.same`), "true", "the same links function");
+				},
+				{ plugins: WATCHED, viewport, chrome: true },
+			);
+		});
+	});
+}

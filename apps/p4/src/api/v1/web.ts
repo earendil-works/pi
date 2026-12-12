@@ -223,6 +223,7 @@ export {
 	useAction,
 	useAgentName,
 	useArchived,
+	useDrawnPage,
 	useErrorText,
 	useHostedRoute,
 	useHostedView,

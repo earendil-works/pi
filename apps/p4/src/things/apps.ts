@@ -111,15 +111,15 @@ export function appView<R = undefined>(self: FacetSelf, app: AppView<R>): void {
 }
 
 /**
- * How the address names the app drawing the subtree, given to it in the same render it draws (`useAppLinks` reads it):
- * the page host's binding comes a commit later. `undefined` outside an app.
+ * The app drawing the subtree, its id given to it in the same render it draws (`useDrawingApp` reads it first): the page
+ * host's binding comes a commit later. An id, so a move inside the app keeps the value. `undefined` outside an app.
  */
-export const DrawingApp = createContext<AppChoice | undefined>(undefined);
+export const DrawingApp = createContext<ViewId | undefined>(undefined);
 
 /** `View`, its subtree told the app drawing it (`DrawingApp`); made once per registration, so it never remounts. */
 function drawnBy(View: ComponentType<AppProps<unknown>>): ComponentType<AppProps<unknown>> {
 	return function Drawn(props: AppProps<unknown>) {
-		return createElement(DrawingApp.Provider, { value: props.choice }, createElement(View, props));
+		return createElement(DrawingApp.Provider, { value: props.choice.app }, createElement(View, props));
 	};
 }
 

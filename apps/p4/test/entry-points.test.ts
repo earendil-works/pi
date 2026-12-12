@@ -476,6 +476,7 @@ describe("the entry points", () => {
 				"useComponent",
 				"useDialog",
 				"useDrawingApp",
+				"useDrawnPage",
 				"useErrorText",
 				"useHeld",
 				"useHeldAll",

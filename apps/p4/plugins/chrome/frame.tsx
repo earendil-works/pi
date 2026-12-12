@@ -9,7 +9,9 @@
 // (`ViewBoundary`), the frame draws its own bar with the account, so the way Home stays with the app's own controls
 // gone; an app that decides on the chrome (`frame: "app"`) gets the whole page without it until it says, with
 // `useChrome`, that the chrome shows (`ChromeChoice`). A page no app draws gets its title row above its view
-// (`TargetTitle`). The view keeps one place in the tree whatever the frame shows around it, so it keeps its state. The
+// (`TargetTitle`). While the next address loads the frame draws what the page still draws (`useDrawnPage`, the base's
+// rule: the page drawn last, an app only while its plugin registers it), its bar with it. The view keeps one place in
+// the tree whatever the frame shows around it, so it keeps its state. The
 // document stays at the window's height and the main area below the bar scrolls (frame.module.css): its position is
 // kept per history entry, and it takes the focus where the page arrives with nothing focused (`entry-scroll.ts`). `/me`
 // and an unknown path are the chrome's own; home without an app says there is nothing yet. The page's holds
@@ -21,6 +23,7 @@ import {
 	PageHolds,
 	type PageShown,
 	PageView,
+	useDrawnPage,
 	useMessages,
 	useNarrowViewport,
 	usePageView,
@@ -119,19 +122,6 @@ function Chrome({ onSlot }: { readonly onSlot: (element: HTMLElement | null) => 
 			</Layout.Root>
 		</ShownPage.Provider>
 	);
-}
-
-/**
- * The page the frame draws: `page`, or while the next address loads the one it drew last, so an app's bar and view
- * stay up until the next page is decided (no frame of the bar an app hides, no empty main area between two screens).
- * Loading at the first address: nothing drawn yet.
- */
-function useDrawnPage(page: PageShown): PageShown {
-	const drawn = useRef(page);
-	useLayoutEffect(() => {
-		if (page.kind !== "loading") drawn.current = page;
-	});
-	return page.kind === "loading" ? drawn.current : page;
 }
 
 /** What the main area shows for `page`: `/me`, a note, or the page host's rendering. */
