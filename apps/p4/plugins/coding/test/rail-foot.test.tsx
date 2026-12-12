@@ -1,4 +1,5 @@
-// The rail's foot (`rail-foot.tsx`) on page stand-ins, with the chrome's real page facet (its `Account`): the person,
+// The rail's foot (`rail-foot.tsx`) on page stand-ins, with the chrome's real page facet (its `Account`) and the coding
+// app drawing the address (so ⚙ opens Settings in it, as the page's view host does): the person,
 // their account menu on a desktop (Escape closes it) and the account sheet on a phone (one entry, Back closes it); ⚙
 // for a reader present at Pi, opening Pi's Settings face in the app in one push, from an open sheet (the phone's drawer)
 // a replace of the sheet's entry, shown pressed while it shows and then moving nothing; none for a reader inert at Pi,
@@ -11,9 +12,9 @@ import { DESKTOP, ids, PHONE, type Viewport } from "@earendil-works/p4/v1/testin
 import { type PageStandIns, pageStandIns, type StandInPlace } from "@earendil-works/p4/v1/testing/page";
 import { targetPath, useRoute, useSheet } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
+import { codingRoute, SETTINGS as SETTINGS_ROUTE } from "../app-route.ts";
 import { CodingApp, Project } from "../contract.ts";
 import { RailFoot } from "../rail-foot.tsx";
-import { SETTINGS_PIECE } from "../rail-model.ts";
 
 const pi = ids.workspace("pi");
 const p3 = ids.workspace("p3");
@@ -30,6 +31,9 @@ function tree(ticks: StandInPlace["ticks"]): StandInPlace {
 	};
 }
 
+/** The coding app's piece showing the focus's Settings face. */
+const SETTINGS_PIECE = codingRoute.format(SETTINGS_ROUTE);
+
 /** Pi's Settings face in the coding app: what ⚙ opens. */
 const SETTINGS = targetPath([pi], { kind: "workspace", workspace: pi }, APP, SETTINGS_PIECE);
 
@@ -38,7 +42,7 @@ function Foot({ variant }: { readonly variant: "rail" | "drawer" }) {
 	const route = useRoute();
 	const settingsOf: WorkspaceId | undefined =
 		route.kind === "target" && route.piece[0] === SETTINGS_PIECE[0] ? route.target.workspace : undefined;
-	return <RailFoot choice={APP} settingsOf={settingsOf} variant={variant} />;
+	return <RailFoot settingsOf={settingsOf} variant={variant} />;
 }
 
 /** The foot in a sheet, as the phone's drawer holds it: open at once. */
@@ -60,7 +64,8 @@ function opened(viewport: Viewport, ticks: StandInPlace["ticks"] = undefined): P
 		{
 			as: { person: ids.person("anna"), name: "Anna", owner: true },
 			tree: tree(ticks),
-			builtIns: ["chrome", "preferences", "things"],
+			// The coding app registered, so it draws the address: ⚙ opens Settings as the page's view host does in it.
+			builtIns: ["chrome", "coding", "preferences", "things"],
 			address: targetPath([pi], { kind: "workspace", workspace: pi }, APP),
 			viewport,
 		},
