@@ -31,6 +31,7 @@ import {
 	type RouteShape,
 	Settings,
 	type Target,
+	useOpenWorkspace,
 	useSheet,
 	useViewHost,
 	type WorkspaceViewProps,
@@ -51,7 +52,6 @@ import {
 	useStoredGrid,
 } from "@earendil-works/p4/v1/web/layout";
 import type { ReactNode } from "react";
-import { useOpenWorkspace } from "../../../src/things/view-host.ts";
 import {
 	TestApp,
 	TestAppApp,

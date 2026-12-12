@@ -496,6 +496,7 @@ describe("the entry points", () => {
 				"useNames",
 				"useNarrowViewport",
 				"useOpenThing",
+				"useOpenWorkspace",
 				"useOpensWith",
 				"useOverriddenStart",
 				"usePageView",
